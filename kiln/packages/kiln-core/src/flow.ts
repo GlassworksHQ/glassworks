@@ -4,10 +4,10 @@
 // UI for a click unless permission was given before.
 import type { AdbKey, PanelShell } from '@glassworks/adb';
 import type { FelDevice } from '@glassworks/fel';
-import { backupFile, backupId, type BackupFile, type BackupMeta, type BackupStore } from './backup';
+import { backupFile, backupId, isBackupIdTaken, verifyStoredFile, type BackupFile, type BackupMeta, type BackupStore } from './backup';
 import type { BackupPlan, FlashStep, InstallerLink, LoaderDevice, PatchContext, Recipe } from './recipe';
 import { restartAfterVerification } from './rockusb';
-import { WipeFailed, checkWipe, queueWipe } from './wipe';
+import { PendingReset, WipeFailed, assertNoPendingReset, checkNoPendingReset, checkWipe, queueWipe } from './wipe';
 
 /** How long one adb check may take before the connection counts as gone (adbd restarted under it). */
 const ADB_CHECK_MS = 10_000;
@@ -43,6 +43,8 @@ export interface Devices {
   knownFastboot(): Promise<InstallerLink | undefined>;
   requestFastboot(): Promise<InstallerLink>;
   knownAdb(key: AdbKey): Promise<PanelShell | undefined>;
+  /** How many already-permitted adb devices are connected right now; omitted means one. */
+  knownAdbCount?(): Promise<number>;
   /** The browser's list, then this browser's key. With `authMs`, it gives up when the device hasn't let the key in by then. */
   requestAdb(key: AdbKey, o?: { authMs?: number }): Promise<PanelShell>;
 }
@@ -69,6 +71,11 @@ export interface FlowDeps<A extends string> {
    * Never stored as a restorable Undo backup; lets the UI offer a raw diagnostic download (#2442).
    */
   onUnparsedBackup?: (id: string, files: BackupFile[]) => void;
+  /**
+   * Called once the backup has been stored in browser storage AND verified by reading back
+   * (before any main write begins). Never called when save or read-back fails.
+   */
+  onBackupVerified?: (meta: BackupMeta, files: BackupFile[]) => void;
 }
 
 const MiB = 1024 * 1024;
@@ -186,9 +193,9 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
   }
 
   /** Steps 3-8. Returns once the panel is rebooting into the patched Android. */
-  async install(fb: InstallerLink): Promise<{ meta: BackupMeta; files: BackupFile[]; bootSha256: string }> {
+  async install(fb: InstallerLink, opts?: { checkPendingReset?: string }): Promise<{ meta: BackupMeta; files: BackupFile[]; bootSha256: string }> {
     checkBackupPlan(this.recipe.backup);
-    fb.log = (l) => this.log(l);
+    fb.log = (l) => { this.log(l); };
     let wroteMain = false;
     try {
       // started now, so it downloads while the backup reads; awaited before the first write
@@ -196,15 +203,19 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
       ahead?.catch(() => {});
       // 3: layout
       this.log(await this.recipe.checkLayout(fb));
+      const pendingResetPart = opts?.checkPendingReset;
+      const parts = this.recipe.backup.parts;
+      if (pendingResetPart && !parts.includes(pendingResetPart)) {
+        await checkNoPendingReset(fb, pendingResetPart);
+      }
 
       // 4: back up (boot read twice and compared)
-      const parts = this.recipe.backup.parts;
       const sizes = new Map<string, number>();
       for (const part of parts) {
         sizes.set(part, await fb.partitionSize(part));
         this.ui.partition(part, 'pend', { size: sizes.get(part) });
       }
-      const bootSize = sizes.get('boot')!;
+      const bootSize = sizes.get('boot') ?? 0;
       const total = [...sizes.values()].reduce((a, b) => a + b, 0) + bootSize;
       let doneBytes = 0;
       const backupProgress = (sub: string, n: number) => {
@@ -213,10 +224,11 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
       };
       const files: BackupFile[] = [];
       for (const [i, part] of parts.entries()) {
-        const size = sizes.get(part)!;
+        const size = sizes.get(part) ?? 0;
         const label = `Saving ${part} · ${i + 1} of ${parts.length}`;
         this.ui.partition(part, 'cur', { size, pct: 0 });
         const data = await fb.readPartition(part, (n, t) => { backupProgress(label, n); this.ui.partition(part, 'cur', { size, pct: n / t }); });
+        if (pendingResetPart === part) assertNoPendingReset(data, part);
         doneBytes += size;
         const f = await backupFile(part, data);
         files.push(f);
@@ -235,17 +247,42 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
         this.d.onUnparsedBackup?.(backupId(`${this.recipe.backup.idPrefix}-diagnostic`), files);
         throw err;
       }
-      const meta: BackupMeta = {
-        id: backupId(this.recipe.backup.idPrefix), created: new Date().toISOString(), bootWasPatched,
-        files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })),
-      };
-      await this.d.backups.save(meta, files);
-      this.log(`backup ${meta.id} stored in this browser`);
+      let at = Date.now();
+      let meta!: BackupMeta;
+      const fileEntries = files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 }));
+      for (let attempt = 0; ; attempt++) {
+        const when = new Date(at);
+        meta = {
+          id: backupId(this.recipe.backup.idPrefix, when), created: when.toISOString(), bootWasPatched,
+          files: fileEntries,
+        };
+        try {
+          await this.d.backups.save(meta, files);
+          break;
+        } catch (err) {
+          if (isBackupIdTaken(err) && attempt < 60) { at += 1000; continue; }
+          throw err;
+        }
+      }
+      if (this.d.backups.files) {
+        const readBack = await this.d.backups.files(meta);
+        if (readBack.length !== files.length) {
+          throw new Error('the backup saved in this browser did not read back completely. Nothing was written.');
+        }
+        const byPart = new Map(readBack.map((f) => [f.part, f]));
+        for (const want of meta.files) {
+          await verifyStoredFile(want, byPart.get(want.part), meta.id);
+        }
+        this.log(`backup ${meta.id} stored and verified in this browser`);
+      } else {
+        this.log(`backup ${meta.id} stored in this browser`);
+      }
+      this.d.onBackupVerified?.(meta, files);
       if (bootWasPatched) {
         const orig = await this.d.backups.original();
         this.log(orig
-          ? `NOTE: boot was already patched; your original software is backup ${orig.id}`
-          : 'NOTE: boot was already patched, so this backup is not the original software. Keep the one from your first install.');
+          ? `NOTE: boot was already patched; your latest stock backup is ${orig.id}`
+          : 'NOTE: boot was already patched, so this backup is not stock software. Keep the backup from before Glassworks was installed.');
       }
 
       // 5: patch
@@ -308,7 +345,8 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
       await restartAfterVerification(fb.reboot(), (s) => { this.log(s); });
       return { meta, files, bootSha256: patchedSha };
     } catch (err) {
-      if (!wroteMain && this.recipe.restoreLoader) {
+      // Never run restoreLoader on PendingReset: putting the loader back reboots the panel into the waiting request.
+      if (!wroteMain && this.recipe.restoreLoader && !(err instanceof PendingReset)) {
         this.log('install stopped before writing boot; restoring the original loader');
         try {
           const log = (s: string) => { this.log(s); };
@@ -370,13 +408,20 @@ export async function checkRestorable(plan: BackupPlan, files: ReadonlyMap<strin
   checkBackupPlan(plan);
   const missing = plan.restore.filter((p) => !files.get(p));
   if (missing.length) throw new BackupRefused(`this backup is missing ${missing.join(' and ')}`);
+  // The last check before a write: a part that isn't there refuses the backup, it is never skipped.
+  const need = (part: string): Uint8Array => {
+    const data = files.get(part);
+    if (!data) throw new BackupRefused(`this backup is missing ${part}`);
+    return data;
+  };
   const bootPart = plan.restoreBoot ?? 'boot';
-  if (await plan.isPatched(files.get(bootPart)!)) throw new BackupRefused('this backup was taken after an earlier install, so please choose the backup from your first install');
-  if (bootPart !== 'boot' && files.get('boot') && await plan.isPatched(files.get('boot')!)) {
-    throw new BackupRefused('this backup was taken after an earlier install, so please choose the backup from your first install');
+  if (await plan.isPatched(need(bootPart))) throw new BackupRefused("this backup was taken after an earlier install, so please choose the backup made before Glassworks was installed on your panel's current firmware");
+  const boot = files.get('boot');
+  if (bootPart !== 'boot' && boot && await plan.isPatched(boot)) {
+    throw new BackupRefused("this backup was taken after an earlier install, so please choose the backup made before Glassworks was installed on your panel's current firmware");
   }
   for (const [part, { what, is }] of Object.entries(plan.ours ?? {})) {
-    if (await is(files.get(part)!)) throw new BackupRefused(`this backup's ${what} is already modified, so please choose the backup from your first install`);
+    if (await is(need(part))) throw new BackupRefused(`this backup's ${what} is already modified, so please choose the backup made before Glassworks was installed on your panel's current firmware`);
   }
 }
 
@@ -388,14 +433,16 @@ export async function checkRestorable(plan: BackupPlan, files: ReadonlyMap<strin
  */
 export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, files: Map<string, Uint8Array>, log: (s: string) => void,
   onProgress?: (part: string, phase: 'write' | 'verify', done: number, total: number) => void,
-  restoreLoader?: (fb: InstallerLink, log: (s: string) => void) => Promise<void>, wipe?: string): Promise<void> {
+  restoreLoader?: (fb: InstallerLink, log: (s: string) => void) => Promise<void>, wipe?: string, pendingResetPart?: string): Promise<void> {
   let wipeRead: Uint8Array | undefined;
   try {
     await checkRestorable(plan, files);
     await plan.checkUndo?.(fb, files);
     if (wipe) wipeRead = await checkWipe(fb, wipe);
+    else if (pendingResetPart) await checkNoPendingReset(fb, pendingResetPart);
   } catch (err) {
-    if (restoreLoader) {
+    // Never run restoreLoader on PendingReset: putting the loader back reboots the panel into the waiting request.
+    if (restoreLoader && !(err instanceof PendingReset)) {
       log('undo refused before writing boot; restoring the original loader');
       try {
         await restartAfterVerification(restoreLoader(fb, log), log);

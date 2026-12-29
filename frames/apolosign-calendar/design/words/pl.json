@@ -1,0 +1,13 @@
+{
+  "device": {
+    "short": "kalendarz",
+    "the": "kalendarz",
+    "theForms": {
+      "acc": "kalendarz",
+      "dat": "kalendarzowi",
+      "gen": "kalendarza",
+      "ins": "kalendarzem",
+      "loc": "kalendarzu"
+    }
+  }
+}

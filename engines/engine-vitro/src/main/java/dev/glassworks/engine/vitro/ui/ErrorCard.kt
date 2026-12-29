@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.ui
 
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -78,7 +79,7 @@ internal fun showsErrorTitle(ctx: VitroCardContext): Boolean =
  */
 internal class ErrorCardRow(private val ctx: VitroCardContext) : LinearLayout(ctx.context), ExactHeight {
     override val exactHeightPx: Float = 32f * ctx.dp + TextView(ctx.context).run {
-        textSize = ctx.scaledSp(FONT)
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(FONT))
         cssTypeface = VitroFonts.typeface(ctx.context, 400, ctx.scaledSp(FONT))
         iconLinePx(this, LINE * textSize, 24f * ctx.dp)
     }
@@ -173,7 +174,7 @@ internal fun errorCardContent(
     // heading and one block per missing series). Ordinary titles still have just one line.
     fun titleLine() = GeckoCutText(ctx.context).apply {
         val size = ctx.scaledSp(14f)
-        textSize = size
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, size)
         setTextColor(ctx.theme.primaryTextColor)
         cssTypeface = VitroFonts.typeface(ctx.context, ctx.pageWeight(PageWeight.BOLD), size)
         includeFontPadding = false
@@ -206,6 +207,14 @@ internal fun errorCardContent(
 }
 
 /**
+ * Outer fill for [filledErrorCard] that carries its header's exact CSS height so `hui-card-features` can give an
+ * error feature its natural height (~56 CSS px) instead of capping it at `--feature-height` (42 px).
+ */
+internal class ErrorCardFill(ctx: VitroCardContext, private val header: ErrorCardRow) : FrameLayout(ctx.context), ExactHeight {
+    override val exactHeightPx: Float get() = header.exactHeightPx
+}
+
+/**
  * hui-error-card as tall as its slot (`:host, ha-card { height: 100% }`): its header ([errorCardContent]) at the top, as
  * ha-card is a block box, and its fill and wash (`ha-card::after`, `inset: 0`) over the whole slot. A slot in a sections
  * grid may be taller than the header: a card with `rows: 3`, a tile with features.
@@ -215,9 +224,9 @@ internal fun filledErrorCard(
     severity: HaErrorSeverity = HaErrorSeverity.ERROR,
     title: String? = null,
     over: Int? = null,
-): FrameLayout {
+): ErrorCardFill {
     val header = errorCardContent(ctx, severity, title, over)
-    return FrameLayout(ctx.context).apply {
+    return ErrorCardFill(ctx, header).apply {
         background = header.background
         header.background = null
         foreground = header.foreground

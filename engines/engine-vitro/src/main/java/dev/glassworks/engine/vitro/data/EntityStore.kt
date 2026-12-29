@@ -14,6 +14,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
+private typealias EntityListeners = ConcurrentHashMap<String, CopyOnWriteArrayList<(EntityState?) -> Unit>>
+
 /**
  * A state as HA's `ValuePart`s give it: [value] (`valueFromParts`: all but the unit), [unit] (`unitFromParts`, null for
  * none), whether the unit comes before the value (`unitPosition`), and the whole [text].
@@ -89,11 +91,11 @@ data class EntityState(
      * HA's numeric display path (compute_state_display.ts): `isNumericFromAttributes` (a unit or a truthy state class),
      * a number domain, or a sensor of a numeric device class. A number state on it is number-formatted.
      */
-    val numericDisplay: Boolean get() = unit != null || stateClassSet || domain in NUMBER_DOMAINS ||
+    val numericDisplay: Boolean get() = numericFromAttributes || domain in NUMBER_DOMAINS ||
         (domain == "sensor" && deviceClass in SENSOR_NUMERIC_DEVICE_CLASSES)
 
-    /** `Boolean(attributes.state_class)`: an empty one is unset. */
-    private val stateClassSet: Boolean get() = when (val c = attributes["state_class"]) {
+    /** HA's isNumericFromAttributes accepts a unit or a truthy state class. */
+    internal val numericFromAttributes: Boolean get() = unit != null || when (val c = attributes["state_class"]) {
         null, "", false -> false
         is Number -> c.toDouble() != 0.0 && !c.toDouble().isNaN()
         else -> true
@@ -290,7 +292,7 @@ class EntityStore {
         private set
     private var cachedOrder: List<String>? = null
     private val orderLock = OrderedLock(OrderedLock.LEAF, "EntityStore.orderLock", leaf = true)
-    private val listeners = ConcurrentHashMap<String, CopyOnWriteArrayList<(EntityState?) -> Unit>>()
+    private val listeners = EntityListeners()
     private val anyListeners = CopyOnWriteArrayList<(Set<String>) -> Unit>()
 
     /**
@@ -302,7 +304,7 @@ class EntityStore {
     private val delivered = ConcurrentHashMap<String, EntityState>()
     private val deliveredVersions = ConcurrentHashMap<String, Long>()
     private var deliveredSeq = 0L
-    private val equalSnapshotListeners = ConcurrentHashMap<String, CopyOnWriteArrayList<(EntityState?) -> Unit>>()
+    private val equalSnapshotListeners = EntityListeners()
 
     /** Told after every [markSnapshot] that lands: HA has answered for more entities ([isAnswered]). */
     private val snapshotListeners = CopyOnWriteArrayList<() -> Unit>()
@@ -332,10 +334,7 @@ class EntityStore {
     internal fun deliveredVersion(entityId: String): Long = deliveredVersions[entityId] ?: 0L
     internal fun stateWithVersion(entityId: String): Pair<EntityState?, Long> = orderLock.locked { states[entityId] to (deliveredVersions[entityId] ?: 0L) }
     /** Notifies [listener] on equal snapshots elided by [subscribe], without redrawing cards. */
-    internal fun subscribeEqualSnapshot(entityId: String, listener: (EntityState?) -> Unit): () -> Unit = synchronized(equalSnapshotListeners) {
-        (equalSnapshotListeners[entityId] ?: CopyOnWriteArrayList<(EntityState?) -> Unit>().also { equalSnapshotListeners[entityId] = it })
-            .let { l -> l += listener; { synchronized(equalSnapshotListeners) { l -= listener; if (l.isEmpty() && equalSnapshotListeners[entityId] === l) equalSnapshotListeners.remove(entityId) } } }
-    }
+    internal fun subscribeEqualSnapshot(entityId: String, listener: (EntityState?) -> Unit) = equalSnapshotListeners.subscribe(entityId, listener)
 
     private fun invalidateOrder() { cachedOrder = null; orderVersion++ }
 
@@ -415,11 +414,17 @@ class EntityStore {
     internal fun anyListenerCount(): Int = anyListeners.size
 
     /** Subscribes to changes for one [entityId]. Returns an unsubscribe handle. */
-    fun subscribe(entityId: String, listener: (EntityState?) -> Unit): () -> Unit {
-        // getOrPut on a ConcurrentMap is get + putIfAbsent: computeIfAbsent needs API 24, and this module is minSdk 23.
-        val list = listeners.getOrPut(entityId) { CopyOnWriteArrayList() }
-        list += listener
-        return { list -= listener }
+    fun subscribe(entityId: String, listener: (EntityState?) -> Unit): () -> Unit = listeners.subscribe(entityId, listener)
+
+    // Adding a listener and retiring the last one's list must exclude each other. Dispatch stays lock-free.
+    private fun EntityListeners.subscribe(id: String, listener: (EntityState?) -> Unit): () -> Unit {
+        val list = synchronized(this) { getOrPut(id) { CopyOnWriteArrayList() }.also { it += listener } }
+        return {
+            synchronized(this) {
+                list -= listener
+                if (list.isEmpty() && this[id] === list) remove(id)
+            }
+        }
     }
 
     /**

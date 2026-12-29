@@ -140,17 +140,19 @@ describe('Undo with backup files', () => {
     expect(s.store.state.undo.note?.usable).toBeUndefined();
   });
 
-  it('keeps a locked backup: no other file, and not this browser\'s', async () => {
+  it('after apps are given back, keeps the previous valid backup if a newly picked file fails checkRestorable', async () => {
     const s = session(async () => browserFiles);
     await s.openUndo();
     const file = s.undoFromFile(new File(['b'], 'b.zip'));
     gates.open('b.zip');
     await file;
-    s.store.dispatch({ type: 'undo', patch: { depth: 'keep', appsBack: true, locked: true } }); // what giveBack ends with
-    void s.undoFromFile(new File(['a'], 'a.zip'));
-    expect(gates.waiting.has('a.zip')).toBe(false); // not even read
-    await s.undoFromBrowser();
-    expect(s.store.state.undo).toMatchObject({ source: 'file', ready: true, file: 'b · 1 file · verified' });
+    s.store.dispatch({ type: 'undo', patch: { depth: 'keep', appsBack: true } }); // what giveBack ends with
+    // a.zip only has boot (missing vbmeta & bootloader), so checkRestorable refuses it and keeps b.zip
+    const next = s.undoFromFile(new File(['a'], 'a.zip'));
+    await reading('a.zip');
+    gates.open('a.zip');
+    await next;
+    expect(s.store.state.undo).toMatchObject({ source: 'file', ready: true, file: 'b · 1 file · verified', note: { kind: 'err', usable: true } });
     expect(boot(s)).toEqual(new Uint8Array([2]));
   });
 });

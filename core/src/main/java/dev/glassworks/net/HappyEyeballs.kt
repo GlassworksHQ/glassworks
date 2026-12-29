@@ -42,7 +42,8 @@ class HappyEyeballs(
 ) : SocketConnector {
     /**
      * A socket connected to [host]:[port] within [timeoutMs], not counting the name lookup. Blocking. Throws the
-     * last attempt's [IOException] when every address failed, or [SocketTimeoutException] at the deadline.
+     * last attempt's [IOException] when every address failed, or [SocketTimeoutException] at the deadline; how the
+     * others failed is in its [Throwable.getSuppressed].
      */
     @Throws(IOException::class)
     override fun connect(host: String, port: Int, timeoutMs: Int): Socket {
@@ -53,12 +54,12 @@ class HappyEyeballs(
         val outcomes = LinkedBlockingQueue<Outcome>()
         val attempts = ArrayList<Socket>(addresses.size)
         var winner: Socket? = null
-        var failures = 0
+        val failed = ArrayList<IOException>()
         var nextStart = System.nanoTime()
         try {
             while (true) {
                 val now = System.nanoTime()
-                if (now >= deadline) throw SocketTimeoutException("connect to $host:$port timed out after $timeoutMs ms")
+                if (now >= deadline) throw SocketTimeoutException("connect to $host:$port timed out after $timeoutMs ms").with(failed)
                 if (attempts.size < addresses.size && now >= nextStart) {
                     val leftMs = ((deadline - now) / 1_000_000L).coerceAtLeast(1L).toInt()
                     attempts += start(InetSocketAddress(addresses[attempts.size], port), leftMs, outcomes)
@@ -71,13 +72,16 @@ class HappyEyeballs(
                     throw InterruptedIOException("interrupted while connecting to $host:$port")
                 } ?: continue
                 if (o.error == null) { winner = o.socket; return o.socket }
-                if (++failures == addresses.size) throw o.error
+                if (failed.size + 1 == addresses.size) throw o.error.with(failed)
+                failed += o.error
                 nextStart = System.nanoTime()
             }
         } finally {
             for (s in attempts) if (s !== winner) runCatching { s.close() }
         }
     }
+
+    private fun <E : IOException> E.with(others: List<IOException>): E = apply { for (o in others) if (o !== this) addSuppressed(o) }
 
     private class Outcome(val socket: Socket, val error: IOException?)
 

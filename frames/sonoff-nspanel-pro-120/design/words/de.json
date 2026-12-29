@@ -66,12 +66,12 @@
       "factory": {
         "title": "Originalsoftware wiederherstellen (nur Wiederherstellungsmodus)",
         "detail": "Stellt das originale Boot-Image und U-Boot von SONOFF direkt im Loader wieder her. Nutze das, wenn Android nicht startet. Deine Daten und Einstellungen bleiben, wie sie sind.",
-        "restored": "Dein Panel startet mit der Originalsoftware von SONOFF neu. Deine Daten und Einstellungen sind geblieben, wie sie waren."
+        "restored": "Dein Panel startet mit der Originalsoftware von SONOFF neu. Deine Daten und Einstellungen sind geblieben, wie sie waren. Wenn das Startlogo länger als zwei Minuten zu sehen ist, zieh das Micro-USB-Kabel ab und steck es wieder ein."
       },
       "keep": {
         "title": "Meine Einstellungen behalten",
         "detail": "Gibt eWeLink über ADB den Startbildschirm zurück, entfernt Glassworks und stellt dann das originale Boot-Image und U-Boot von SONOFF aus deinem Backup wieder her.",
-        "restored": "Dein Panel startet mit der Originalsoftware von SONOFF und eWeLink als Startbildschirm neu. Deine Daten und Einstellungen sind erhalten geblieben."
+        "restored": "Dein Panel startet mit der Originalsoftware von SONOFF und eWeLink als Startbildschirm neu. Deine Daten und Einstellungen sind erhalten geblieben. Wenn das Startlogo länger als zwei Minuten zu sehen ist, zieh das Micro-USB-Kabel ab und steck es wieder ein."
       },
       "giveBack": {
         "lede": "Lass dein Panel eingeschaltet und angeschlossen, damit Kiln den Zigbee-Funk wiederherstellen und eWeLink den Startbildschirm zurückgeben kann. Überspringst du diesen Schritt, stellt Kiln nur die Startsoftware wieder her. Kiln ändert nichts mehr an Glassworks oder am Funkmodul. Ein früherer Versuch hat die App möglicherweise schon entfernt oder das Funkmodul wiederhergestellt.",
@@ -102,6 +102,6 @@
       "Ein kleines Stück blankes Metall, etwa eine aufgebogene Büroklammer, um UBOOT und GND zu überbrücken",
       "Netzstrom getrennt: Versorge die offene Platine nur über USB"
     ],
-    "wayBack": "Kiln sichert die Startsoftware deines Panels, bevor etwas geschrieben wird, und mit „Rückgängig“ spielst du sie wieder ein."
+    "wayBack": "Kiln sichert die Startsoftware deines Panels, bevor etwas geschrieben wird, und mit „Rückgängig machen“ spielst du sie wieder ein."
   }
 }

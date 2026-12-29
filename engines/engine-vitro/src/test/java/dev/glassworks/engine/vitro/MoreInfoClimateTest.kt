@@ -339,6 +339,16 @@ class MoreInfoClimateTest {
         ), services)
     }
 
+    @Test fun zeroHumidityUsesTheEntityStateButStillHasAnEditableTarget() {
+        val sheet = open("supported_features" to 5, "min_humidity" to 0, "max_humidity" to 100, "humidity" to 0)
+        all(sheet).filterIsInstance<HaIconToggleGroup<*>>().single().getChildAt(1).performClick()
+        ShadowLooper.idleMainLooper()
+        val dial = all(sheet).filterIsInstance<ThermostatDialView>().single { it.isShown }
+        assertEquals("Cool", dial.label)
+        dial.onCommit(5.0)
+        assertEquals(listOf("""climate.set_humidity {"entity_id":"$AC","humidity":5}"""), services)
+    }
+
     @Test
     fun targetHumidityAddsTheToggleAndItsDial() {
         val sheet = open("supported_features" to (1 or 4), "humidity" to 45, "current_humidity" to 52)

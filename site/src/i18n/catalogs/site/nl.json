@@ -398,7 +398,7 @@
   "device.perf.both": "Clarity-scores · Browser {web} → Vitro {vitro}",
   "device.perf.vitro": "Ontdek Vitro Bèta →",
   "device.perf.check": "Check je dashboard-YAML lokaal →",
-  "device.mirror.install": "De installatie op de originele software reset de app-gegevens en maakt een herstelpunt voor het systeem van lululemon. De beoordelingen hieronder gaan over de volledige image, die het originele systeem voorgoed vervangt. Terug kan dan alleen naar de kale Lemon Glass Panes.",
+  "device.mirror.install": "De installatie op de originele software reset de app-gegevens en maakt een herstelpunt voor het systeem van lululemon. De volledige image vervangt het originele systeem voorgoed. Terug kan dan alleen naar de kale Lemon Glass Panes.",
   "device.android.install": "Download de APK op je tablet, of sluit hem aan op een computer en laat Kiln je door de installatie leiden.",
   "device.notInKiln": "Nog niet in Kiln.",
   "device.base": "Dit model gebruikt de app {app}.",

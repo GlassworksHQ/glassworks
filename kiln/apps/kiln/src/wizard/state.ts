@@ -2,14 +2,14 @@
 // data. Every change goes through `reduce`; the rail, the stack, the plain log and the chip are
 // derived from it by the selectors below, so a screen never keeps its own copy.
 import type { DetectedFrame } from '@glassworks/frames/catalog';
-import { LOADER_PUT_BACK, type AskKind, type BackupMeta, type PartState, type Phase, type Progress } from '@glassworks/kiln-core';
+import { LOADER_PUT_BACK, type AskKind, type BackupMeta, type PartState, type PendingResetKind, type Phase, type Progress } from '@glassworks/kiln-core';
 import type { SetupState } from '@glassworks/setup-channel';
 import type { Go } from '../components/Nav';
 import { kilnText as t } from '../i18n/kiln';
 import { cap } from '../i18n/made';
 import { SET_UP, type SetUpStep } from './routes';
 import type { SilentWords } from '../components/SilentUpdates';
-import type { AppPhase, AppSettings, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
+import type { AppPhase, AppSettings, GiveBackResult, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
 
 export type Flow = 'install' | 'undo';
 /**
@@ -92,40 +92,78 @@ export interface Failure {
   at: number;
   /** true when Connect failed to find or open the device, so Failure shows recovery and driver help */
   connectHelp?: boolean;
+  /** Set when Keep or Install stopped for a waiting bootloader command in `misc` (no write, no restart). */
+  pendingReset?: { kind: PendingResetKind; command: string };
+}
+
+export interface UndoBackupOption {
+  id: string;
+  /** ISO timestamp (or empty when unavailable). */
+  created: string;
+  firmware?: string;
+  fileCount: number;
+  /**
+   * Present when this saved backup failed a check:
+   * - `damaged`: checksum or size mismatch (disabled)
+   * - `refused`: failed restorable checks (disabled)
+   * - `unreadable`: browser storage read error (stays clickable to retry)
+   */
+  problem?: 'damaged' | 'refused' | 'unreadable';
 }
 
 export interface UndoState {
   /** where the backup comes from; undefined until one is chosen and checked */
   source?: 'browser' | 'file';
   inBrowser?: string;
+  /** True when this browser holds at least one candidate backup record (stays true if a file is picked while loading). */
+  hasBrowserBackups?: boolean;
+  /** Currently selected browser backup id when `source === 'browser'`. */
+  selectedId?: string;
+  /** Date of the selected browser backup (ISO string or empty). */
+  selectedDate?: string;
+  /** Recorded firmware version of the selected browser backup, if known. */
+  selectedFirmware?: string;
+  /** Deduplicated browser backups (newest first); shown as a picker when 2+ or when damaged/unreadable. */
+  browserBackups?: UndoBackupOption[];
+  /** Browser backup currently being read and verified on pick (shows "Checking…" on that row). */
+  checkingId?: string;
+  /** True only when Kiln automatically picked the active browser backup (cleared on manual pick). */
+  autoPicked?: boolean;
+  /** One-sentence note when the newest saved backup was damaged, unreadable, or unusable so an older one was selected. */
+  fallbackNote?: string;
   file?: string;
   ready: boolean;
-  /** a backup file is being checked */
+  /** browser backups or a picked backup file are being checked */
   checking?: boolean;
   /** The depth picked on Undo; unset, the frame's first (`undoDepth`). */
   depth?: UndoDepth;
-  /** The give-back over adb finished: the device is on its own apps again. Either depth then goes on to recovery mode. */
+  /** The give-back over adb finished: the device is on its own apps again. Belongs to the panel; stays across backup picks. */
   appsBack: boolean;
+  /** Kept separately from transient USB messages when returning to backup selection. */
+  removal?: UndoState['note'];
   /** The give-back also restarted the device into recovery mode itself (FrameCode `giveBack`'s `inRecovery`). */
   inRecovery?: boolean;
   /**
-   * The give-back was tried against this backup, whatever came of it (no device picked, adb gone, the app still on).
-   * Enough for "factory", whose reset removes what it couldn't; "keep" still needs `appsBack`.
+   * The give-back was tried on this panel, whatever came of it (no device picked, adb gone, the app still on).
+   * Enough for "factory", whose reset removes what it couldn't. Opening Undo again only keeps `tried` when
+   * `giveBackStarted` or `appsBack` is true (never a cancelled device list or an earlier skip).
    */
   tried?: boolean;
-  /** Remove Glassworks was skipped on purpose (factory only), as opposed to tried and stopped short. */
+  /** True only once give-back actually started touching the panel (never on a cancelled device list or skip). */
+  giveBackStarted?: boolean;
+  /** Remove Glassworks was skipped on purpose (factory/no-wipe only), as opposed to tried and stopped short. */
   skipped?: boolean;
-  /**
-   * The apps were given back against this backup, so it is the one to restore: no other may be
-   * picked in this session. Unlike `appsBack`, a depth change or a new Undo keeps it.
-   */
-  locked?: boolean;
+  /** Set when a waiting bootloader command in `misc` stopped Install or Undo: never send the user to Remove Glassworks. */
+  resetWaiting?: true;
   /** `link`: a way forward when undo here can't go on, e.g. undoing by hand */
   /** `usable`: an error that leaves the backup already in use ready, so Continue stays on. */
   note?: { kind: 'busy' | 'ok' | 'err'; title: string; sub: string; link?: { href: string; text: string }; usable?: boolean };
 }
 
 export interface DoneState {
+  /** Recovery restored the backup without running Android's radio recovery step. */
+  radioSkipped?: boolean;
+  removal?: UndoState['removal'];
   title: string;
   body: string;
   /** The device's Manage page (`http://<address>:8099/`, #34), when the app on it has one: Done hands off to it. */
@@ -205,6 +243,8 @@ export interface WizardState extends Partial<SetupOffers> {
   wrongFrame?: DetectedFrame;
   /** Progress/result of Connect's optional WebUSB ADB reboot into Loader. */
   loaderRestart?: LoaderRestartState;
+  /** True when the frame's release line has no stable release yet and Kiln will install its newest beta (issue 4902). */
+  releaseBeta?: boolean;
 }
 
 export type Action =
@@ -226,7 +266,8 @@ export type Action =
   | { type: 'backup'; backup: SavedBackup }
   | { type: 'offered'; steps: SetupOffers }
   | { type: 'wrong-frame'; detected?: DetectedFrame }
-  | { type: 'loader-restart'; state?: LoaderRestartState };
+  | { type: 'loader-restart'; state?: LoaderRestartState }
+  | { type: 'release-beta'; beta: boolean };
 
 export const LOG_LIMIT = 400;
 
@@ -241,7 +282,7 @@ export function initial(flow: Flow = 'install'): WizardState {
     log: [],
     parts: [],
     setup: { phase: 'waiting', note: '' },
-    undo: { ready: false, appsBack: false },
+    undo: { ready: false, appsBack: false, tried: false },
   };
 }
 
@@ -257,8 +298,8 @@ export function reduce(s: WizardState, a: Action): WizardState {
       return {
         ...s, flow: a.flow, screen: 'firing', ask: undefined, loaderRestart: undefined, wrote: false, touched: false, putBack: false, changedAtStart: s.changed,
         log: [], parts: [], failure: undefined, backupSavedThisRun: false,
-        // an install changes what undo would give back: a give-back before it no longer counts, nor its backup's lock
-        ...(a.flow === 'install' ? { undo: { ready: false, appsBack: false } } : {}),
+        // an install changes what undo would give back: a give-back before it no longer counts
+        ...(a.flow === 'install' ? { undo: { ready: false, appsBack: false, tried: false, ...(s.undo.resetWaiting ? { resetWaiting: true as const } : {}) } } : {}),
         progress: { overall: 0, phase: 'boot', title: t('wizard.progress.starting'), sub: '', started: a.now },
       };
     case 'progress': {
@@ -294,9 +335,23 @@ export function reduce(s: WizardState, a: Action): WizardState {
     case 'undo':
       return { ...s, undo: { ...s.undo, ...a.patch } };
     case 'fail':
-      return { ...s, screen: 'error', ask: undefined, failure: a.failure };
+      return {
+        ...s,
+        screen: 'error',
+        ask: undefined,
+        failure: a.failure,
+        ...(a.failure.pendingReset ? { undo: { ...s.undo, resetWaiting: true } } : {}),
+      };
     case 'done':
-      return { ...s, screen: 'done', ask: undefined, done: a.done, changed: undefined };
+      return {
+        ...s,
+        screen: 'done',
+        ask: undefined,
+        done: a.done,
+        changed: undefined,
+        // A finished restore belongs to that panel; clear give-back state so a second Undo for another panel starts fresh.
+        ...(s.flow === 'undo' ? { undo: { ready: false, appsBack: false, tried: false } } : {}),
+      };
     case 'busy':
       return { ...s, busy: a.busy };
     case 'backup':
@@ -307,6 +362,8 @@ export function reduce(s: WizardState, a: Action): WizardState {
       return { ...s, wrongFrame: a.detected, ask: undefined };
     case 'loader-restart':
       return { ...s, loaderRestart: a.state };
+    case 'release-beta':
+      return s.releaseBeta === a.beta ? s : { ...s, releaseBeta: a.beta };
     case 'changed': // a write outranks the apps, and both outrank not knowing
       return { ...s, changed: s.changed && OUTRANKS[s.changed] > OUTRANKS[a.by] ? s.changed : a.by };
   }
@@ -501,6 +558,34 @@ export const undoCanFactoryReset = (frame: Pick<KilnFrame, 'wayBack'>): boolean 
 export const undoCanSkipRemove = (u: Pick<UndoState, 'depth'>, frame: Pick<KilnFrame, 'wayBack'>): boolean =>
   undoDepth(u, frame) === 'factory' || !frame.wayBack?.wipe;
 
+export function removalNote(r: GiveBackResult, frame: KilnFrame): NonNullable<UndoState['note']> {
+  const launcher = frame.undoLauncher;
+  const active = r.app === 'running';
+  if (!launcher || !r.launcher) {
+    return { kind: active ? 'err' : 'ok', title: active ? frame.undo.giveBack.stillOn : frame.undo.giveBack.back, sub: r.note };
+  }
+  if (active) {
+    const sub = r.adminRetained ? t('undo.result.admin', { launcher }) : t('undo.result.active', { launcher });
+    return { kind: 'err', title: t('undo.result.running'), sub };
+  }
+  const title = r.app === 'disabled' ? t('undo.result.disabled') : t('undo.result.removed');
+  const sub = r.launcher === 'enabled' ? t('undo.result.enabled', { launcher }) : t('undo.result.unknown', { launcher });
+  return { kind: r.launcher === 'enabled' ? 'ok' : 'err', title, sub };
+}
+
+export function undoDone(u: UndoState, frame: KilnFrame): DoneState {
+  const skipped = u.skipped && !u.appsBack;
+  const radioSkipped = (u.skipped || u.resetWaiting) && !u.appsBack;
+  const body = frame.undo[skipped ? 'factory' : undoDepth(u, frame)].restored;
+  if (radioSkipped && frame.restoresControllerFirmwareOnRemoval) {
+    return { title: t('undo.done.bootOnly'), body, radioSkipped: true };
+  }
+  if (u.appsBack && u.removal) {
+    return { title: t('undo.restored.title'), body: t('undo.result.restarting'), removal: u.removal };
+  }
+  return { title: t('undo.restored.title'), body };
+}
+
 /** Whether Undo's Continue goes on to recovery mode: the give-back is behind it, as far as this depth needs. */
-export const undoGivenBack = (u: Pick<UndoState, 'depth' | 'appsBack' | 'tried' | 'skipped'>, frame: Pick<KilnFrame, 'wayBack'>): boolean =>
-  u.appsBack || !!u.skipped || (undoDepth(u, frame) === 'factory' && !!u.tried);
+export const undoGivenBack = (u: Pick<UndoState, 'depth' | 'appsBack' | 'tried' | 'skipped' | 'resetWaiting'>, frame: Pick<KilnFrame, 'wayBack'>): boolean =>
+  Boolean(u.resetWaiting) || u.appsBack || !!u.skipped || (undoDepth(u, frame) === 'factory' && !!u.tried);

@@ -1,6 +1,10 @@
 // A stdio MCP client of one Gather room. The secret part of the agent capability
 // stays in this process. The model receives only the human verification code.
 import { upload, download, binaryLimit } from './worker/public/transfers.mjs';
+import { betaSchema, kilnBeta } from './beta.mjs';
+import { frameSchema } from './checks/frames.mjs';
+import { publishFrame } from './frame-push.mjs';
+import { makeScript, scriptSchema } from './checks/new-device.mjs';
 import { asks, steps } from './worker/public/steps.mjs';
 import { watcher } from './wake.mjs';
 import { forget, recall, remember } from './pairing.mjs';
@@ -15,6 +19,23 @@ const origin = process.argv.includes('--local')
   ? 'http://127.0.0.1:' + (process.env.GATHER_PORT || 8792)
   : 'https://gather.glassworks.dev';
 const definitions = [
+  [
+    'beta',
+    'Find the verified Kiln beta installer for an open PR and frame at its current head. No room required. If no matching build exists, returns the manual workflow and pinned inputs. Does not deploy.',
+    betaSchema,
+  ],
+  [
+    'frame',
+    'Create or update a team frame and its named Gather scripts without a room or PR. Use only when asked to publish to the team. Works before a PR, with a PR number, or on an existing frame. Never edits GitHub. Returns published status or a maintainer review link when sign-in is needed.',
+    frameSchema,
+    ['id','name'],
+  ],
+  [
+    'script',
+    'Generate a shareable Gather script for day 0 recon or hardware compatibility. No room, pairing or sign-in. Read-only unless modeSwitch is explicitly requested and the owner separately approves a restart. Omit steps for the standard day-zero questions, USB and optional Android checks. Returns a link, exact plan and message to give the owner. Never runs a command or sends a message.',
+    scriptSchema,
+    [],
+  ],
   [
     'connect',
     'Pair this thread using the room ID from Connect AI. Show the verification code to the maintainer. Both people must accept before any shared data arrives.',
@@ -99,7 +120,7 @@ const definitions = [
   ],
   [
     'steps',
-    'List ready-made device steps and owner requests that worked in earlier bring-ups. Prefer these over writing your own.',
+    'List sessionless gather_script options and ready-made device steps and owner requests that worked in earlier bring-ups. Prefer these over writing your own.',
     {},
   ],
   ['disconnect', 'Leave Gather and clear the displayed thinking state.', {}],
@@ -270,7 +291,10 @@ async function action(event) {
 }
 async function execute(name, args) {
   if (name === 'gather_connect') return connect(args.room);
-  if (name === 'gather_steps') return { steps, asks };
+  if (name === 'gather_beta') return kilnBeta(args);
+  if (name === 'gather_frame') return publishFrame(origin, args);
+  if (name === 'gather_script') return makeScript(origin, args);
+  if (name === 'gather_steps') return { script: scriptSchema, steps, asks };
   if (name === 'gather_disconnect') {
     disconnect();
     return { disconnected: true };

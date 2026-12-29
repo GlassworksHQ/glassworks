@@ -2,6 +2,7 @@
   "version": 1,
   "about": "What each card Vitro draws natively supports: every option and value it draws exactly as Home Assistant does. A card whose config has anything else falls back (an island for a custom card, HA's frontend for a built-in one). Read by compat/NativeOptions.kt in the engine, site/src/lib/vitroCompat.ts and the audit script; the format is in NativeOptions.kt.",
   "bubbleMenus": {
+    "alarm_control_panel": ["alarm_modes"],
     "select": [""],
     "input_select": [""],
     "climate": ["hvac_modes", "fan_modes", "swing_modes", "swing_horizontal_modes", "preset_modes"],
@@ -632,7 +633,7 @@
           "keys": {
             "type": "any",
             "style": {"values": ["dropdown", "buttons"]},
-            "options": {"list": "text"}
+            "options": {"list": "text", "array": true, "why": "HA's filterModes throws on options that aren't a list"}
           }
         },
         "numeric-input": {"keys": {"type": "any", "style": {"values": ["buttons", "slider"]}}},
@@ -672,7 +673,7 @@
         "alarm-modes": {
           "keys": {
             "type": "any",
-            "modes": {"list": {"values": ["armed_home", "armed_away", "armed_night", "armed_vacation", "armed_custom_bypass", "disarmed"]}}
+            "modes": {"list": {"values": ["armed_home", "armed_away", "armed_night", "armed_vacation", "armed_custom_bypass", "disarmed"]}, "array": true, "why": "HA's filterModes throws on modes that aren't a list"}
           }
         },
         "lawn-mower-commands": {
@@ -730,7 +731,9 @@
                   "turn_on", "turn_off", "power", "media_play", "media_pause", "media_play_pause", "media_stop",
                   "media_previous_track", "media_next_track", "volume_down", "volume_up", "volume_mute", "shuffle", "repeat"
                 ]
-              }
+              },
+              "array": true,
+              "why": "HA filters controls as a list and throws on anything else"
             },
             "hide_disabled_controls": {"values": [true, false]}
           }
@@ -742,7 +745,7 @@
           "keys": {"type": "any", "fan_speeds": {"list": "text", "array": true, "why": "HA's filterModes throws on fan_speeds that aren't a list"}}
         },
         "vacuum-commands": {
-          "keys": {"type": "any", "commands": {"list": {"values": ["start_pause", "stop", "clean_spot", "locate", "return_home"]}}}
+          "keys": {"type": "any", "commands": {"list": {"values": ["start_pause", "stop", "clean_spot", "locate", "return_home"]}, "array": true, "why": "HA filters commands as a list and throws on anything else"}}
         }
       }
     },
@@ -1714,7 +1717,7 @@
         }
       ]
     },
-    "bubbleSubMenu": {"gap": "a sub-button's menu of a list Vitro doesn't draw: an alarm's modes, which can need a code, or a list this kind of entity doesn't have"},
+    "bubbleSubMenu": {"gap": "a sub-button's menu of a list this kind of entity doesn't have"},
     "bubbleShortStack": {"gap": "a sub-button with its icon over or under its text in the layout `large-2-rows`, where it's too short for both"},
     "bubbleSubLayout": {"values": ["inline", "rows"]},
     "bubbleSubButtons": {

@@ -50,11 +50,18 @@ class StatisticsGraphLiveTest {
     private val start = 1_765_382_400_000L
     private var now = start + 360_000
     private val main = shadowOf(Looper.getMainLooper())
+    // Robolectric can discard another test's posted answer. Count only work started here.
+    private val left = graphWorkLeft()
+    private val pending get() = GraphWork.pending.get() - left
     private lateinit var legend: ChartLegendView
     private lateinit var chart: ChartView
     private lateinit var card: StatisticsGraphCardView
 
-    @After fun close() = ChartTips.close()
+    @After fun close() {
+        ChartTips.close()
+        // Toggling a legend can still be sampling when the test ends.
+        awaitGraphWork(left)
+    }
 
     private fun sensor(state: String, name: String = "Inside", unit: String = "°C") {
         store.putLocal(EntityState("sensor.in", state, mapOf("friendly_name" to name, "unit_of_measurement" to unit)))
@@ -137,7 +144,7 @@ class StatisticsGraphLiveTest {
     private fun labels() = views(legend).filterIsInstance<TextView>().filter { it.text.isNotEmpty() }
 
     private fun holdWorker(changes: () -> Unit) {
-        waitFor("idle graph worker") { GraphWork.pending.get() == 0 }
+        waitFor("idle graph worker") { pending == 0 }
         val release = CountDownLatch(1)
         GraphWork.run(Handler(Looper.getMainLooper()), { release.await(10, TimeUnit.SECONDS) }) {}
         try {
@@ -157,7 +164,7 @@ class StatisticsGraphLiveTest {
                 sensor(n.toString())
                 main.idleFor(Duration.ofMillis(10))
             }
-            assertEquals("the barrier and one build", 2, GraphWork.pending.get())
+            assertEquals("the barrier and one build", 2, pending)
         }
         waitFor("the first reading") { chart.builtScene !== original }
         lastValue(21)
@@ -178,10 +185,10 @@ class StatisticsGraphLiveTest {
             card.visibility = View.INVISIBLE
             sensor("32")
             main.idleFor(Duration.ofMillis(1200))
-            assertEquals("only the barrier", 1, GraphWork.pending.get())
+            assertEquals("only the barrier", 1, pending)
             card.visibility = View.VISIBLE
             main.idleFor(Duration.ofMillis(50))
-            assertEquals("one catch-up", 2, GraphWork.pending.get())
+            assertEquals("one catch-up", 2, pending)
         }
         waitFor("the visible graph") { chart.builtScene !== original }
         lastValue(32)

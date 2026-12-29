@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.cards
 import android.graphics.Canvas
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -661,7 +662,7 @@ class BubbleCardView internal constructor(
     private fun bubbleText(ctx: VitroCardContext, look: BubbleLook.TextLook): TextView =
         GeckoCutText(ctx.context).apply {
             val scaled = ctx.scaledSp(look.size)
-            textSize = scaled
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, scaled)
             setTextColor(look.color)
             cssTypeface = VitroFonts.typeface(ctx.context, look.weight, scaled)
             if (look.spacingEm != 0f) setCssLetterSpacing(look.spacingEm)

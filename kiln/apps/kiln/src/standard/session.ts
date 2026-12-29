@@ -465,6 +465,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
   set panesDraft(v: Record<string, boolean> | undefined) { this.setUp.panesDraft = v; }
   get haAddress(): string | undefined { return this.setUp.haAddress; }
   set haAddress(v: string | undefined) { this.setUp.haAddress = v; }
+  dashboardVisible(first: number) { this.setUp.dashboardVisible(first); }
   get dashboardDraft() { return this.setUp.dashboardDraft; }
   set dashboardDraft(v: { dashboard?: string; engine?: DashboardEngine } | undefined) { this.setUp.dashboardDraft = v; }
   homeAssistant(): Promise<void> { return this.setUp.homeAssistant(); }
@@ -541,4 +542,6 @@ export class StandardSession implements SetupSteps, WifiSteps {
   get canUndo(): boolean { return !!this.sd.wayBack; }
   /** The way back, from Done or an error. */
   undo(): Promise<void> { this.sd.wayBack?.(); return Promise.resolve(); }
+  /** Open Undo directly on the factory-reset depth (e.g. finishing a waiting factory reset). */
+  undoFactory(): Promise<void> { return this.undo(); }
 }

@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.ui
 
 import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.model.ViewConfig
+import dev.glassworks.engine.vitro.navigationPath
 
 /**
  * A subview's way back, as HA's back arrow takes it (frontend 20261125.1 `hui-root.ts` `_goBack`): to the view's
@@ -22,7 +23,7 @@ internal fun VitroView.subviewBack(navigateReplace: (String) -> Unit): Boolean {
     if (!onSubview) return false
     val views = dashboard?.views ?: return false
     val view = views.getOrNull(currentViewIndex)?.takeIf { it.subview } ?: return false
-    val backPath = sameOriginPath(view.backPath, haOrigin())
+    val backPath = sameOriginPath(view.backPath, haOrigin(), session?.pageUrl())
     val pageBack = pageBack
     when {
         backPath != null -> navigateReplace(backPath)
@@ -56,26 +57,26 @@ private const val HA_ROOT = "/home"
  * HA's `sanitizeNavigationPath` and the navigation after it, as a browser resolves the path: the path on Home
  * Assistant's origin that [path] names, else null (a `javascript:` or another site's URL), and then the arrow goes back
  * as if there were no `back_path`. HA keeps a path when `new URL(path, origin).origin` is HA's, then `navigate` puts it
- * in the history, which the browser resolves the same way. So, as WHATWG's URL parser: tabs and newlines go, and
+ * in the history, which resolves a relative path against the current page. As in WHATWG's URL parser, tabs and newlines go, and
  * leading and trailing controls and spaces; `\` is `/`; a scheme is any case (`HTTP://`); and the controls left are
  * percent-encoded, never refused. The result is always a path (`/…`), which Vitro navigates to on HA's origin
  * ([dev.glassworks.web.FrontendUrls.pathOn] refuses a control character, so one left in would end Back with nothing
  * loaded).
  */
-internal fun sameOriginPath(path: String?, origin: String?): String? {
+internal fun sameOriginPath(path: String?, origin: String?, pageUrl: String? = null): String? {
     val p = path?.filterNot { it == '\t' || it == '\n' || it == '\r' }?.trim { it <= ' ' }?.replace('\\', '/')
         ?.takeIf { it.isNotEmpty() } ?: return null
     val haScheme = origin?.substringBefore(':')?.lowercase()
     val scheme = SCHEME.find(p)?.value?.dropLast(1)?.lowercase()
     val afterScheme = scheme?.let { p.substring(it.length + 1) }
     val absolute = when {
-        // HA's own scheme with no host (`http:view`): relative to HA's origin, as the URL parser reads it.
-        scheme == haScheme && afterScheme?.startsWith("//") == false -> return percentEncoded(rooted(afterScheme))
+        // HA's own scheme with no host (`http:view`) is also relative.
+        scheme == haScheme && afterScheme?.startsWith("//") == false -> return navigationPath(afterScheme, pageUrl)
         scheme == "http" || scheme == "https" -> "$scheme:$afterScheme"
         scheme != null -> return null
         // Scheme-relative: HA's scheme, with the host the path names.
         p.startsWith("//") -> "${haScheme ?: return null}:$p"
-        else -> return percentEncoded(rooted(p))
+        else -> return navigationPath(p, pageUrl)
     }
     if (!absolute.substringAfter(':').startsWith("//") || !VitroCardContext.sameOrigin(absolute, origin)) return null
     val afterHost = absolute.substringAfter("://")

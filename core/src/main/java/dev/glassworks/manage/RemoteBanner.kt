@@ -47,7 +47,7 @@ class RemoteBanner(
         if (view != null) raise = null
         view?.let { wm.takeDown(it, softly = who == null && touch) }
         view = null
-        screen.stayOn(REASON, who != null && !watches)
+        screen.stayReadable(REASON, who != null, keepOn = !watches)
         if (who == null) return
         before()
         if (!watches) screen.wake(REASON)
@@ -72,6 +72,7 @@ class RemoteBanner(
         }.onFailure {
             // Nobody at the panel would know: it ends.
             Log.w(AppManage.TAG, "can't show that a browser controls the panel, so it stops", it)
+            screen.stayReadable(REASON, false)
             stop()
         }
     }

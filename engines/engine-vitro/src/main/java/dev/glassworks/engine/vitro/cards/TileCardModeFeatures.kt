@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.text.TextUtils
+import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.View.GONE
@@ -44,12 +45,14 @@ private val ALARM_DISARM_ONLY_STATES = setOf("triggered", "arming", "pending")
  */
 internal class SelectMenuControl(
     val box: HaSelectMenuBox,
+    private val fill: GradientDrawable,
     val leadingIcon: MdiIconView?,
     val valueView: TextView,
     val arrowIcon: MdiIconView,
 ) {
     fun bind(ctx: VitroCardContext, text: String, unavailable: Boolean, iconName: String? = null) {
-        val fg = if (unavailable) disabledColor(ctx) else ctx.primaryInk
+        fill.setColor(inkOpacity(ctx.featureDisabled, 0.2f))
+        val fg = if (unavailable) ctx.featureDisabled else ctx.primaryInk
         // `ha-control-select-menu` only disables itself while unavailable: the value the caller passes stays, greyed.
         valueView.setTextIfChanged(text)
         valueView.setTextColor(fg)
@@ -76,7 +79,8 @@ internal fun buildSelectMenuControl(
     var leading: MdiIconView? = null
     lateinit var arrow: MdiIconView
     // `.select-anchor` is a flex row: the icon on the right in a right-to-left page and the arrow on the left (#3104).
-    val box = object : HaSelectMenuBox(ctx.context, featureFill(ctx)), ReadsTileOriginY {
+    val fill = featureFill(ctx)
+    val box = object : HaSelectMenuBox(ctx.context, fill), ReadsTileOriginY {
         private val insets = FeatureIconInsets(ctx)
 
         // `.icon` is a flex box, so its icon is in the row's middle whatever draws it.
@@ -105,7 +109,7 @@ internal fun buildSelectMenuControl(
         addView(arrow, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginStart = ctx.px(10f) })
         setGuardedClickListener { if (isEnabled) onTap(this) }
     }
-    return SelectMenuControl(box, leading, valueView, arrow)
+    return SelectMenuControl(box, fill, leading, valueView, arrow)
 }
 
 /**
@@ -128,13 +132,23 @@ private fun checkRegistryDefaultCode(
 }
 
 /**
+ * Reads an optional string-list filter ([key]) from a feature config. Returns null only when absent or JSON null;
+ * any non-array value returns an empty list so a malformed filter never exposes more buttons than listed.
+ */
+internal fun JSONObject?.configuredStringList(key: String): List<String>? {
+    if (this == null || !has(key) || isNull(key)) return null
+    val arr = optJSONArray(key) ?: return emptyList()
+    return (0 until arr.length()).mapNotNull { arr.opt(it) as? String }
+}
+
+/**
  * `hui-alarm-modes-card-feature.ts`: for an `alarm_control_panel`, shows a single Disarm `ha-control-button` while
  * `triggered`, `arming` or `pending`, and an `ha-control-select` of the supported modes in HA's reversed order
  * (filtered by `modes` when configured) otherwise. Asks for a code via [HaCodeDialog] when `setProtectedAlarmControlPanelMode`
  * requires one and no `default_code` is stored in the entity registry.
  */
 internal fun TileCardView.buildAlarmModesFeature(cfg: JSONObject?, entityId: String): View {
-    val configured = cfg?.optJSONArray("modes")?.let { a -> (0 until a.length()).map { a.optString(it) } }
+    val configured = cfg.configuredStringList("modes")
     val select = HaControlSelect(ctx)
     val disarmGroup = ButtonGroup(ctx)
     val holder = FrameLayout(ctx.context).apply {
@@ -254,7 +268,7 @@ internal fun TileCardView.buildAlarmModesFeature(cfg: JSONObject?, entityId: Str
                 }
                 val current = supportedModes.firstOrNull { it == s.state }
                 val color = HaStateColor.of(ctx, s) ?: featureColor(s)
-                select.bind(current, color, s.state == "unavailable", background = disabledColor(ctx))
+                select.bind(current, color, s.state == "unavailable", background = ctx.featureDisabled)
             }
         }
     }
@@ -356,7 +370,7 @@ internal fun TileCardView.buildLockCommandsFeature(entityId: String): View {
  */
 internal fun TileCardView.buildSelectOptionsFeature(cfg: JSONObject?, entityId: String): View {
     val style = cfg?.optString("style", "").orEmpty().ifEmpty { "dropdown" }
-    val configured = cfg?.optJSONArray("options")?.let { a -> (0 until a.length()).map { a.optString(it) } }
+    val configured = cfg.configuredStringList("options")
 
     fun supported(s: EntityState): List<String> =
         (s.attributes["options"] as? List<*>)?.mapNotNull { it?.toString() }.orEmpty()
@@ -366,7 +380,7 @@ internal fun TileCardView.buildSelectOptionsFeature(cfg: JSONObject?, entityId: 
 
     fun pickOption(opt: String) {
         val cur = ctx.store[entityId] ?: return
-        if (cur.state == "unavailable" || opt == cur.state || opt !in supported(cur)) return
+        if (cur.state == "unavailable" || opt.isEmpty() || opt == cur.state || opt !in supported(cur)) return
         ctx.callOptimistic(
             cur.copy(state = opt),
             cur.domain,
@@ -391,7 +405,7 @@ internal fun TileCardView.buildSelectOptionsFeature(cfg: JSONObject?, entityId: 
                         },
                     )
                 }
-                select.bind(s.state, featureColor(s), s.state == "unavailable", background = disabledColor(ctx))
+                select.bind(s.state, featureColor(s), s.state == "unavailable", background = ctx.featureDisabled)
             }
         }
         return select
@@ -427,11 +441,11 @@ internal fun TileCardView.buildSelectOptionsFeature(cfg: JSONObject?, entityId: 
  */
 internal fun FeatureHost.buildClimateHvacModesFeature(cfg: JSONObject?, entityId: String): View {
     val style = cfg?.optString("style", "").orEmpty().ifEmpty { "icons" }
-    val configured = cfg?.optJSONArray("hvac_modes")?.let { a -> (0 until a.length()).map { a.optString(it) } }
+    val configured = cfg.configuredStringList("hvac_modes")
 
     fun pickMode(mode: String) {
         val cur = ctx.store[entityId] ?: return
-        if (mode == cur.state || cur.state == "unavailable") return
+        if (mode.isEmpty() || mode == cur.state || cur.state == "unavailable") return
         ctx.callOptimistic(
             cur.copy(state = mode),
             "climate",
@@ -484,7 +498,7 @@ internal fun FeatureHost.buildClimateHvacModesFeature(cfg: JSONObject?, entityId
                     },
                 )
             }
-            select.bind(s.state, HaStateColor.of(ctx, s) ?: featureColor(s), s.state == "unavailable", background = disabledColor(ctx))
+            select.bind(s.state, HaStateColor.of(ctx, s) ?: featureColor(s), s.state == "unavailable", background = ctx.featureDisabled)
         }
     }
     return select

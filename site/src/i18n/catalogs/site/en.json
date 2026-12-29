@@ -398,7 +398,7 @@
   "device.perf.both": "Clarity grades · Browser {web} → Vitro {vitro}",
   "device.perf.vitro": "Explore Vitro Beta →",
   "device.perf.check": "Check your dashboard YAML locally →",
-  "device.mirror.install": "The stock install resets app data and creates a restore point for lululemon’s system. The ratings below cover the full image, which permanently replaces the original system. Its recovery option is plain Lemon Glass Panes.",
+  "device.mirror.install": "The stock install resets app data and creates a restore point for lululemon’s system. The full image permanently replaces the original system. Its recovery option is plain Lemon Glass Panes.",
   "device.android.install": "Download the APK on your tablet or connect it to a computer for guided setup with Kiln.",
   "device.notInKiln": "Not in Kiln yet.",
   "device.base": "This model uses the {app} app.",

@@ -104,6 +104,17 @@ class MoreInfoControlsTest {
     }
 
     @Test
+    fun alarmCodeFormatMustBeNonemptyEvenWhenArmingRequiresACode() {
+        fun alarm(format: String) = EntityState(
+            "alarm_control_panel.home", "disarmed", mapOf("code_format" to format, "code_arm_required" to true),
+        )
+        for (mode in listOf("armed_home", "disarmed")) {
+            assertEquals(false, AlarmModes.needsCode(alarm(""), mode))
+            assertEquals(true, AlarmModes.needsCode(alarm("number"), mode))
+        }
+    }
+
+    @Test
     fun coverPillFillsFromTheTopAsItCloses() {
         assertEquals(90f, VerticalCoverSliderView.fillBottom(70, 300f), 0.001f) // 70 % open fills the top 30 %
         assertEquals(300f, VerticalCoverSliderView.fillBottom(0, 300f), 0.001f)

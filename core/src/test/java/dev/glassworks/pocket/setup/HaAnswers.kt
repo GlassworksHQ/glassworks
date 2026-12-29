@@ -10,6 +10,7 @@ import dev.glassworks.auth.HaAuth
 import dev.glassworks.auth.HaSocket
 import dev.glassworks.auth.HttpPoster
 import dev.glassworks.web.HaPageData
+import dev.glassworks.web.finishPageWrites
 import org.json.JSONObject
 import org.junit.Assert.assertTrue
 import java.util.concurrent.CountDownLatch
@@ -58,6 +59,7 @@ internal class HaAuthForATest(private val app: Context, http: HttpPoster = Nobod
         val idle = CountDownLatch(1)
         HaAuth.accessToken(force = false) { idle.countDown() } // behind all that's still waiting there
         assertTrue("HaAuth is still busy", idle.await(20, TimeUnit.SECONDS))
+        finishPageWrites()
         HaAuth.http = http0
         HaAuth.dashboardClient = dashboards0
         HaAuth.homeFactsClient = facts0

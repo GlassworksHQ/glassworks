@@ -398,7 +398,7 @@
   "device.perf.both": "Oceny Clarity · Przeglądarka {web} → Vitro {vitro}",
   "device.perf.vitro": "Poznaj Vitro Beta →",
   "device.perf.check": "Sprawdź lokalnie YAML swojego dashboardu →",
-  "device.mirror.install": "Instalacja na fabrycznym oprogramowaniu resetuje dane aplikacji i tworzy punkt przywracania systemu lululemon. Oceny poniżej dotyczą pełnego obrazu, który trwale zastępuje oryginalny system. W jego przypadku można wrócić tylko do zwykłego obrazu Lemon Glass Panes.",
+  "device.mirror.install": "Instalacja na fabrycznym oprogramowaniu resetuje dane aplikacji i tworzy punkt przywracania systemu lululemon. Pełny obraz trwale zastępuje oryginalny system. W jego przypadku można wrócić tylko do zwykłego obrazu Lemon Glass Panes.",
   "device.android.install": "Pobierz APK na tablet albo podłącz go do komputera, a Kiln przeprowadzi cię przez konfigurację.",
   "device.notInKiln": "Jeszcze niedostępne w Kiln.",
   "device.base": "Ten model używa aplikacji {app}.",

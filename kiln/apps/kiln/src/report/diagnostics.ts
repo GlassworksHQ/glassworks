@@ -10,6 +10,7 @@ export const DIAGNOSTICS = {
   imageWrite: en['problem.diagnostic.imageWrite'],
   firstBoot: en['problem.diagnostic.firstBoot'],
   restore: en['problem.diagnostic.restore'],
+  restoreRestart: en['problem.diagnostic.restoreRestart'],
   connection: en['problem.diagnostic.connection'],
   release: en['problem.diagnostic.release'],
   apkReady: en['problem.diagnostic.apkReady'],

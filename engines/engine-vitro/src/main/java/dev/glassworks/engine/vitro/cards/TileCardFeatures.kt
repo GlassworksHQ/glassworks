@@ -27,7 +27,6 @@ import dev.glassworks.engine.vitro.data.LightColor
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.ActionGestures
-import dev.glassworks.engine.vitro.ui.CardSurface.Companion.withAlpha
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.HaGridSize
@@ -36,6 +35,7 @@ import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.filledErrorCard
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
@@ -311,8 +311,13 @@ private fun TileCardView.buildFeatureView(
                 // it the info row takes the whole card, centred.
                 sb.visibility = if (s != null && s.domain == "light" && lightSupportsBrightness(s)) VISIBLE else GONE
                 // HA's feature color: the tile's (`--feature-color: var(--tile-color)`).
-                sb.setAccentColor(if (tintsFeatures) featureColor(s) else s?.lightTintColor() ?: ctx.theme.activeColor("light"))
-                sb.inactiveColor = if (s?.state == "unavailable") ctx.theme.disabledTextColor else ctx.theme.stateInactiveColor
+                val color = if (tintsFeatures) featureColor(s) else s?.lightTintColor() ?: ctx.theme.activeColor("light")
+                sb.setAccentColor(color)
+                sb.inactiveColor = when {
+                    isTile -> color
+                    s?.state == "unavailable" -> ctx.theme.disabledTextColor
+                    else -> ctx.theme.stateInactiveColor
+                }
                 val on = s?.isActive == true
                 // HA's `.disabled=${stateObj.state === UNAVAILABLE}`: no drag, nothing sent.
                 sb.isEnabled = s?.state != "unavailable"
@@ -389,7 +394,8 @@ private fun TileCardView.buildFeatureView(
                     }
                     b.view.isEnabled = enabled
                     b.view.isClickable = enabled
-                    val color = if (enabled) ctx.primaryInk else ctx.theme.disabledTextColor
+                    (b.view.background as GradientDrawable).setColor(inkOpacity(ctx.featureDisabled, 0.2f))
+                    val color = if (enabled) ctx.primaryInk else ctx.featureDisabledText
                     if (b.icon is MdiIconView) {
                         val name = if (b.bit == COVER_OPEN) CoverState.openIcon(state, modern) else CoverState.closeIcon(state, modern)
                         b.icon.setIcon(name, color)
@@ -433,8 +439,12 @@ private fun TileCardView.buildFeatureView(
             slider
         }
         "light-color" -> {
-            val columns = if (ctx.cardLayout == "grid") HaGridSize.of(config, ctx.store[entityId]).columns ?: 12 else 12
-            TileLightColor(ctx, entityId, cfg.nullishText("controls") ?: "hue", columns).also { featureBinders += it::bind }
+            if (!HaRelease.has(HaChange.LIGHT_COLOR_FEATURE, ctx.haConfig())) {
+                filledErrorCard(ctx)
+            } else {
+                val columns = if (ctx.cardLayout == "grid") HaGridSize.of(config, ctx.store[entityId]).columns ?: 12 else 12
+                TileLightColor(ctx, entityId, cfg.nullishText("controls") ?: "hue", columns).also { featureBinders += it::bind }
+            }
         }
         "light-color-temp" -> {
             val bar = HaColorTempBarView(ctx) { kelvin ->
@@ -566,7 +576,7 @@ private fun TileCardView.buildFeatureView(
                     on -> st?.lightTintColor() ?: ctx.theme.activeColor(domain)
                     else -> ctx.theme.stateInactiveColor
                 }
-                track.setColor(withAlpha(color, 0.2f))
+                track.setColor(inkOpacity(color, 0.2f))
                 (knob.background as GradientDrawable).setColor(color)
                 (knob.layoutParams as LayoutParams).gravity = if (on) Gravity.END else Gravity.START
                 knob.requestLayout()
@@ -655,8 +665,7 @@ private fun TileCardView.buildFeatureView(
             holder
         }
         "media-player-playback" -> {
-            val controls = cfg.optJSONArray("controls")
-                ?.let { arr -> (0 until arr.length()).map { arr.optString(it) }.filter { it in MEDIA_CONTROL_FEATURES } }
+            val controls = cfg.configuredStringList("controls")?.filter { it in MEDIA_CONTROL_FEATURES }
             val hideDisabled = cfg.optBoolean("hide_disabled_controls") == true
             val group = ButtonGroup(ctx, forWidth = ::playbackForWidth)
             featureBinders += { s ->
@@ -688,8 +697,7 @@ private fun TileCardView.buildFeatureView(
             group
         }
         "vacuum-commands" -> {
-            val commands = cfg.optJSONArray("commands")
-                ?.let { arr -> (0 until arr.length()).map { arr.optString(it) }.filter { it in VACUUM_COMMAND_FEATURES } }
+            val commands = cfg.configuredStringList("commands")?.filter { it in VACUUM_COMMAND_FEATURES }
                 ?: VACUUM_DEFAULT_COMMANDS
             val group = ButtonGroup(ctx)
             featureBinders += { s ->

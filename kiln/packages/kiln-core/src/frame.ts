@@ -40,7 +40,7 @@ export interface FrameWords {
   /** The device in recovery mode, as the browser lists it. */
   felPick: string;
   drivers: { win: string; winHelp?: string; linux: string };
-  help: { recovery: string; undo: string; undoCli: string; drivers: string; learn: string };
+  help: { recovery: string; undo: string; undoCli: string; drivers: string; learn: string; pendingReset?: string };
   /**
    * Undo's two depths (UndoDepth), and `giveBack`, the step before recovery mode that puts the device back on its own
    * apps over adb. `lede`: what the Remove screen tells the person; `giving`: while it runs; `back`: when it's done;
@@ -93,6 +93,21 @@ export interface AppSettings { locale?: string; timezone?: string; clock24: bool
  */
 export interface AppResult { ip?: string; switched?: { wifi: 'kept' | 'resent' | 'lost'; ssid?: string }; otherLaunchers?: string[] }
 
+export interface GiveBackResult {
+  app: 'removed' | 'disabled' | 'running';
+  note: string;
+  inRecovery?: boolean;
+  /** A separate launcher enable step can fail or lose USB after the app is already gone. */
+  launcher?: 'enabled' | 'unconfirmed' | 'not-tried';
+  adminRetained?: boolean;
+}
+
+export class LauncherError extends Error {
+  constructor(readonly app: 'removed' | 'disabled', cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+  }
+}
+
 /** The steps of the frame's real install only code can say, from its installer package (kiln.ts). */
 export interface FrameCode {
   recipe: Recipe<string, unknown, AppResult, LoaderDevice>;
@@ -106,6 +121,11 @@ export interface FrameCode {
   appId: AppId;
   /** False when the frame uses its existing keyboard and ships no keyboard APK. */
   offersKeyboard?: boolean;
+  /**
+   * Read-only Android system properties carrying the maker's firmware version text (checked in order, with
+   * `ro.build.display.id` as fallback). Never device-unique (no serial or MAC).
+   */
+  firmwareProps?: readonly string[];
   /** The recipe's setUp options from the person's settings. `confirm` asks the person; `onPhase` reports progress. */
   appOptions(s: AppSettings, confirm: (question: string) => boolean, onPhase: (p: AppPhase) => void): unknown;
   /** The Wi-Fi network the device is on, read-only. */
@@ -114,11 +134,15 @@ export interface FrameCode {
   updates(p: PanelShell, signal?: AbortSignal): Promise<{ state: string; log: string }>;
   /** Every state `updates` can give: each needs its `words.silent`. */
   updateStates: readonly string[];
+  /** Skipping Android also skips restoring the firmware of a separate controller. */
+  restoresControllerFirmwareOnRemoval?: boolean;
+  /** Display name when the recipe reports launcher enablement separately. */
+  undoLauncher?: string;
   /**
    * Undo's `keep` depth: the device's own apps back, ours removed or disabled. `inRecovery`: it also restarted the device
    * into recovery mode by itself (e.g. `reboot:bootloader` where that lands in the loader), so the person needn't.
    */
-  giveBack(p: PanelShell, on: (step: string, detail?: string) => void): Promise<{ app: 'removed' | 'disabled' | 'running'; note: string; inRecovery?: boolean }>;
+  giveBack(p: PanelShell, on: (step: string, detail?: string) => void): Promise<GiveBackResult>;
 }
 
 /** A frame's own USB for the wizard (FrameCode `usb`). */
@@ -239,6 +263,7 @@ export function frameWords(w: unknown, silent: readonly string[]): FrameWords {
   need(o.drivers, 'drivers.', ['win', 'linux']);
   if (o.drivers.winHelp !== undefined) need(o.drivers, 'drivers.', ['winHelp']);
   need(o.help, 'help.', ['recovery', 'undo', 'undoCli', 'drivers', 'learn']);
+  if (o.help.pendingReset !== undefined) need(o.help, 'help.', ['pendingReset']);
   need(o.undo?.factory, 'undo.factory.', ['title', 'detail', 'restored']);
   need(o.undo?.keep, 'undo.keep.', ['title', 'detail', 'restored']);
   need(o.undo?.giveBack, 'undo.giveBack.', ['lede', 'giving', 'back', 'stillOn']);

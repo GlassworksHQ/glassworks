@@ -6,6 +6,8 @@ import type { Diagnostic } from './diagnostics';
 
 export function imageDiagnostic(s: ImageState): Diagnostic | undefined {
   if (s.undo?.at === 'error') return 'restore';
+  if (s.undo?.at === 'restart-error') return 'restoreRestart';
+  if (s.undo?.at === 'startup') return undefined;
   if (s.screen === 'done') return 'done';
   if (s.screen === 'download' || s.screen === 'image') {
     if (s.files.some((f) => f.state === 'bad')) return 'mismatch';

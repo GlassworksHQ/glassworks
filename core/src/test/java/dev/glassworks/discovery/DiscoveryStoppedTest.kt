@@ -111,7 +111,7 @@ class DiscoveryStoppedTest {
         listener().onServiceFound(service)
         resolver().onServiceResolved(service)
         assertEquals(HaDiscovery.Found("Harbour House", "http://192.168.1.20:8123"), found.poll(10, TimeUnit.SECONDS))
-        d.check(listOf("http://192.168.1.21:8123")) { found += HaDiscovery.Found("", it!!) }
+        d.check(listOf("http://192.168.1.21:8123")) { it, _ -> found += HaDiscovery.Found("", it!!) }
         assertEquals("http://192.168.1.21:8123", found.poll(10, TimeUnit.SECONDS)?.url)
         d.stop()
         val said = ShadowLog.getLogsForTag("Glassworks.Discovery").joinToString("\n") { it.msg }
