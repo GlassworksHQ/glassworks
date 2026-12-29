@@ -75,22 +75,25 @@ import dev.glassworks.engine.vitro.VitroFailures
  * hole as its own pixels. The island then stays blank while its page draws and sizes the card. The 160 px an island
  * holds before its page reports a size is already big on the S1, so every masonry island was blank there.
  *
- * And only while the view's layers fit its budget ([CardLayerBudget], [LayerPool.budgetBytes]), first laid out first:
+ * And only while the view's layers fit its budget ([CardLayerBudget], [LayerPool.budgetBytes]), first laid out first,
+ * or, with a [place] in the view's config, in that order whenever each is laid out:
  * the layers stay in HWUI's GPU cache, and once they fill it, Skia purges the masks and atlases every card draws
  * with and makes them again each frame. On the S1, heavy's masonry columns made 39 entities cards big (36 MB of
  * layers): the path-mask cache went and issuing a scrolling frame's draw commands took 18 ms instead of 6.7.
  */
-internal fun VitroView.cacheCardAsLayer(cardView: View, card: CardConfig, ctx: VitroCardContext, rank: Int = 0, scrolls: () -> Boolean = { true }) {
+internal fun VitroView.cacheCardAsLayer(cardView: View, card: CardConfig, ctx: VitroCardContext, rank: Int = 0, place: Int? = null, scrolls: () -> Boolean = { true }) {
     if (playsLiveVideo(card) || VitroView.keepsMoving(card, context)) return
     val budget = layerPool.buildingLayers ?: CardLayerBudget(layerPool.budgetBytes())
     val want = { v: View, w: Int, h: Int ->
-        when {
-            !scrolls() || islandsIn(v).isNotEmpty() -> LAYER_TYPE_NONE
+        val wants = when {
+            !scrolls() || islandsIn(v).isNotEmpty() -> false
             // Content that spills past the card, found as it laid out ([CardSurface.spillContent]).
-            spillsPastCard(v) || movesInside(v) -> LAYER_TYPE_NONE
-            (layerPool.cardLayers == CardLayers.ALL || isBigCard(w, h, width, height)) && budget.claim(v, w, h, rank) -> LAYER_TYPE_HARDWARE
-            else -> LAYER_TYPE_NONE
-        }.also { if (it == LAYER_TYPE_NONE) budget.release(v) }
+            spillsPastCard(v) || movesInside(v) -> false
+            else -> layerPool.cardLayers == CardLayers.ALL || isBigCard(w, h, width, height)
+        }
+        // One that's refused waits for room; one that wants none gives its share back.
+        if (!wants) budget.release(v)
+        if (wants && budget.claim(v, w, h, rank, place)) LAYER_TYPE_HARDWARE else LAYER_TYPE_NONE
     }
     layerPool.watch(cardView, budget, want)
     if (layerPool.cardLayers == CardLayers.ALL) cardView.setLayerType(want(cardView, 0, 0), null)

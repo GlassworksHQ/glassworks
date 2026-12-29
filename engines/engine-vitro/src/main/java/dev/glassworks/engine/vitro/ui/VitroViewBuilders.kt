@@ -583,7 +583,7 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
         val v = wrapVisibility(card, buildCard(card, ctx, fillViewport = false), ctx)
         clarity?.cardBuilt(viewIndex, configIndex, card, v)
         viewCache.masonryListenerForTests?.let(v::addOnAttachStateChangeListener)
-        cacheCardAsLayer(v, card, ctx)
+        cacheCardAsLayer(v, card, ctx, place = configIndex)
         if (earlyCameras) startCamerasEarly(v)
         return v
     }
