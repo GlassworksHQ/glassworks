@@ -147,7 +147,7 @@ Your chosen time zone is preserved automatically across reboots (see [Time zone]
 </tr>
 </table>
 
-**Home Assistant:** Confirm the Home Assistant server discovered on your network (or type its URL manually) and click **Sign in**. Home Assistant's login page opens in a pop-up window proxied through the panel so your credentials go directly from Home Assistant to the panel; once signed in, the window closes and Kiln advances automatically. *(If your browser blocks pop-ups, it opens a regular tab instead.)*
+**Home Assistant:** Confirm the server or enter its full address and click **Sign in**. Kiln opens the panel’s sign-in link in a new window or tab. The panel redirects you to Home Assistant. Check that you’re on your Home Assistant site before entering your password. After sign-in, Kiln advances automatically. If nothing opens, allow pop-ups for Kiln and try again. You can also skip this step and sign in on the panel.
 
 <img src="../../../docs/img/kiln/home-assistant.webp" alt="Sign in to Home Assistant. Found at homeassistant.local:8123. An Address field. Link: Skip, sign in on the panel. Button: Sign in." width="100%">
 
@@ -210,7 +210,10 @@ Never unplug the panel while Kiln is actively flashing. Once Kiln has stopped, u
 
 ## Undo
 
-Open **Undo install** from Kiln's home screen (or **Undo** on the Done screen). The left rail walks through **Backup → Remove Glassworks → Recovery → Restore → Done**.
+> [!WARNING]
+> If a factory reset was interrupted, stop before trying Undo again. The panel may still erase itself on its next start. **Keep your settings** won’t cancel a pending reset. [Known issue #5189](https://github.com/GlassworksHQ/glassworks/issues/5189)
+
+Open **Undo install** from Kiln’s home screen or **Undo** on the Done screen. Follow **Backup → Remove Glassworks → Recovery → Restore → Done**.
 
 <img src="../../../docs/img/kiln/undo.webp" alt="Restore original software. Two choices: Keep your settings (selected): restores Aqara's original software and apps while keeping your Wi-Fi and panel settings. Reset to Aqara factory settings: restores Aqara's original software and erases the panel so it starts like new. A row: Backup saved in this browser, with Download backup. Buttons: Back, Choose a backup file, Continue. Prefer the command line? frames/aqara-s1-plus/tools/install/fel-install.sh --undo ~/s1-backup." width="100%">
 
