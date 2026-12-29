@@ -131,7 +131,12 @@ export const errors = {
   apkCopy: 'App copy',
   apkInstall: 'App installation',
   grants: 'Permission setup',
+  home: 'Home screen setup',
+  prefs: 'App settings',
   launch: 'App startup',
+  wrongFrame: 'Different supported panel',
+  unsupportedDevice: 'Unsupported device or ABI',
+  deviceCheck: 'Device check',
   other: 'Unclassified stop',
 };
 

@@ -379,8 +379,8 @@ export class Session extends StandardSession {
       this.measurement.success();
       return result;
     } catch (e) {
-      const { code, last } = appFailure(this.s.setup.phase === 'settings' ? this.s.setup.installing ?? [] : []);
-      this.measurement.fail('app', code, last);
+      const { phase, code, last } = appFailure(this.s.setup.phase === 'settings' ? this.s.setup.installing ?? [] : []);
+      this.measurement.fail(phase, code, last);
       throw e;
     }
   }

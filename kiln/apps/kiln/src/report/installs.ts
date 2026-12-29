@@ -1,7 +1,7 @@
 // Separate from support. No report id, session key, device name, technical log or browser information.
 import { INSTALLERS } from '@glassworks/frames/catalog';
 import type { PanelShell } from '@glassworks/adb';
-import { readFirmwareVersion } from '@glassworks/kiln-core';
+import { OwnFrameRefused, readFirmwareVersion, Refused } from '@glassworks/kiln-core';
 import {
   firmwareBuild,
   firmwareProps,
@@ -74,21 +74,57 @@ export function failureFacts(s: WizardState) {
   return { phase, last, code: d?.loader === 'unconfirmed' ? 'loaderRecovery' : reason(d?.check) };
 }
 
-export function appFailure(phases: { step: string; stage?: string }[]) {
-  const phase = phases.at(-1);
-  const code =
-    phase?.stage === 'copy'
-      ? 'apkCopy'
-      : phase?.stage === 'install'
-        ? 'apkInstall'
-        : phase?.step === 'grant'
-          ? 'grants'
-          : phase?.step === 'start'
-            ? 'launch'
-            : 'other';
-  const last: Milestone =
-    code === 'grants' || code === 'launch' ? 'installed' : code === 'apkInstall' ? 'copied' : 'connected';
-  return { code, last };
+export type UsbInstallStage = 'check' | 'download' | 'plan' | 'install';
+
+export function appFailure(phases: { step: string; stage?: string }[]): {
+  phase: InstallPhase;
+  code: string;
+  last: Milestone;
+} {
+  const current = phases.at(-1);
+  const installed = phases.some(
+    (p) =>
+      p.step === 'grant' ||
+      p.step === 'updates' ||
+      p.step === 'granted' ||
+      p.step === 'home' ||
+      p.step === 'prefs' ||
+      p.step === 'start' ||
+      p.step === 'handoff',
+  );
+  const copied = installed || phases.some((p) => p.step === 'apk' && p.stage === 'install');
+  const last: Milestone = installed ? 'installed' : copied ? 'copied' : 'connected';
+  if (current?.step === 'read') return { phase: 'connect', code: 'deviceCheck', last: 'connected' };
+  if (current?.stage === 'copy') return { phase: 'app', code: 'apkCopy', last: 'connected' };
+  if (current?.stage === 'install') return { phase: 'app', code: 'apkInstall', last: 'copied' };
+  if (current?.step === 'grant' || current?.step === 'updates' || current?.step === 'granted') {
+    return { phase: 'app', code: 'grants', last: 'installed' };
+  }
+  if (current?.step === 'home') return { phase: 'setup', code: 'home', last: 'installed' };
+  if (current?.step === 'prefs' || current?.step === 'handoff') {
+    return { phase: 'setup', code: 'prefs', last: 'installed' };
+  }
+  if (current?.step === 'start') return { phase: 'app', code: 'launch', last: 'installed' };
+  return { phase: installed ? 'setup' : 'app', code: 'other', last };
+}
+
+export function usbFailure(
+  stage: UsbInstallStage,
+  phases: { step: string; stage?: string }[],
+  error: unknown,
+  noRelease = false,
+): { phase: InstallPhase; code: string; last: Milestone } {
+  if (error instanceof OwnFrameRefused) {
+    return { phase: 'connect', code: 'wrongFrame', last: 'connected' };
+  }
+  if (stage === 'install' || phases.length > 0) return appFailure(phases);
+  if (stage === 'download') {
+    return { phase: 'download', code: noRelease ? 'noRelease' : 'appDownload', last: 'connected' };
+  }
+  if (error instanceof Refused) {
+    return { phase: 'connect', code: 'unsupportedDevice', last: 'connected' };
+  }
+  return { phase: 'connect', code: 'deviceCheck', last: 'connected' };
 }
 
 // A single, in-memory latch per attempt. No queue, tracking identifier, retries or recording of individual
@@ -112,6 +148,10 @@ export class InstallMeasurement {
     return this.start !== undefined;
   }
 
+  get hasVersion() {
+    return this.version.android !== undefined || this.version.firmware !== undefined;
+  }
+
   firmware(value?: string) {
     if (!this.active || !sharesInstalls()) return;
     const firmware = firmwareBuild(this.frame, value);
@@ -121,6 +161,22 @@ export class InstallMeasurement {
   usbDevice(device: { release: string; fingerprint?: string }) {
     if (!this.active || !sharesInstalls()) return;
     this.version = usbVersion(this.frame, device);
+  }
+
+  /** Fallback when a USB install stops before plan() returns device metadata. Uses only the existing connection. */
+  async readUsbVersion(panel: Pick<PanelShell, 'run'>) {
+    const attempt = this.start;
+    if (attempt === undefined || this.hasVersion || !sharesInstalls()) return;
+    try {
+      const prop = this.frame === 'generic-android' ? 'ro.build.version.release' : 'ro.build.fingerprint';
+      const res = await panel.run(`getprop ${prop}`, AbortSignal.timeout(1000));
+      if (this.start !== attempt || res.code !== 0) return;
+      const value = res.out.trim();
+      if (!value) return;
+      this.usbDevice(this.frame === 'generic-android' ? { release: value } : { release: '', fingerprint: value });
+    } catch {
+      /* unknown */
+    }
   }
 
   /** Dedicated app and image flows have no backup metadata. Only use the existing authorized connection. */

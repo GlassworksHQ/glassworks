@@ -15,7 +15,7 @@ import { OwnFrameRefused, Refused, cap, type OwnFrame, type UsbApp, type UsbFram
 import { FRAMES } from '../frames/catalog';
 import { askAdb, nothingPicked } from './adbAsk';
 import { kilnText as t } from '../i18n/kiln';
-import { appFailure, InstallMeasurement } from '../report/installs';
+import { InstallMeasurement, usbFailure, type UsbInstallStage } from '../report/installs';
 import { detectWrongFrame } from '../standard/detectFrame';
 import type { DeviceProgress } from './imageSession';
 import { NoRelease, apkAbi, apkMode, installable, releaseApk, type ApkFrom, type ListedRelease, type ReleaseApk, type ReleaseLine } from '../release/apk';
@@ -303,15 +303,18 @@ export class UsbSession {
   }
 
   private async install(): Promise<void> {
-    await this.work(async (stats) => {
+    await this.work(async (stats, setStage) => {
+      setStage('check');
       const device = await this.checkedDevice();
-      if (this.d.release) await this.releaseFor(device);
+      if (this.d.release) await this.releaseFor(device, () => setStage('download'));
       const apk = this.apk;
       if (!apk || device !== this.device) throw new Error(t('usb.error.interrupted'));
+      setStage('plan');
       const plan = await this.d.frame.plan(device, apk);
       if (device !== this.device) throw new Error(t('usb.error.disconnected'));
       stats.usbDevice(plan.device);
       this.set({ plan, identified: plan.identified });
+      setStage('install');
       const installed = await this.d.frame.install(device, {
         apk, onStep: this.log, sleep: this.d.sleep, homeTimeoutMs: this.d.homeTimeoutMs, setupTries: this.d.setupTries,
         // the standard flow sets it up next, over this USB: no hand-over to its setup page
@@ -326,7 +329,7 @@ export class UsbSession {
    * With the APK from the release: the build for the ABIs this device runs (`ro.product.cpu.abilist`, preferred
    * first), from the release the first screen downloaded from, when it isn't that ABI. Reads only, each read bounded.
    */
-  private async releaseFor(p: Device): Promise<void> {
+  private async releaseFor(p: Device, onDownload?: () => void): Promise<void> {
     const abis = (await within(p, 'getprop ro.product.cpu.abilist', this.d.readMs ?? USB_READ_MS, cap(this.d.frame.the))).out.split(',').map((a) => a.trim()).filter(Boolean);
     const ships = FRAMES.find((x) => x.id === this.d.frame.id)?.abis ?? [];
     const abi = apkAbi(abis, ships);
@@ -335,6 +338,7 @@ export class UsbSession {
       return; // the recipe reads the device itself, and says what it can't take
     }
     if (abi === this.releaseAbi && this.apk) return;
+    onDownload?.();
     this.log(`${cap(this.d.frame.the)} runs ${abis.join(', ')}: the release's ${abi} build`);
     const got = await releaseApk({ line: this.d.frame.apk.line, abi, ...(this.listed ? { from: this.listed } : {}) }, this.d.release!, (release) => this.set({ release }), { requireDigest: true }).catch((e: unknown) => {
       if (!(e instanceof NoRelease)) throw e;
@@ -357,14 +361,17 @@ export class UsbSession {
     });
   }
 
-  private async work(run: (stats: InstallMeasurement) => Promise<UsbResult>): Promise<void> {
+  private async work(
+    run: (stats: InstallMeasurement, setStage: (stage: UsbInstallStage) => void) => Promise<UsbResult>,
+  ): Promise<void> {
     if (this.state.screen === 'working') return;
     const stats = new InstallMeasurement();
+    let stage: UsbInstallStage = 'check';
     if (this.state.flow === 'install') stats.begin(this.frame.id);
     this.set({ screen: 'working', phases: [], granted: undefined, result: undefined, error: undefined, own: undefined });
     this.d.progress?.set({ at: 'written' });
     try {
-      const result = await run(stats);
+      const result = await run(stats, (next) => { stage = next; });
       if (result.flow === 'install') stats.success();
       this.d.progress?.set(undefined);
       if (result.flow === 'install' && this.d.handOver && this.device) {
@@ -378,8 +385,11 @@ export class UsbSession {
       this.release();
       this.set({ screen: 'done', changed: undefined, result });
     } catch (e) {
-      const { code, last } = appFailure(this.state.phases);
-      stats.fail('app', code, last);
+      if (stats.active && !stats.hasVersion && this.device && !(e instanceof OwnFrameRefused)) {
+        await stats.readUsbVersion(this.device);
+      }
+      const { phase, code, last } = usbFailure(stage, this.state.phases, e, this.state.release?.state === 'none');
+      stats.fail(phase, code, last);
       if (e instanceof OwnFrameRefused) {
         const device = this.device;
         this.device = undefined;
