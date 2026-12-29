@@ -1006,6 +1006,7 @@ public final class dev/glassworks/esphome/VoiceEventType {
 	public static final field TTS_STREAM_END I
 	public static final field TTS_STREAM_START I
 	public static final field WAKE_WORD_END I
+	public static final field WAKE_WORD_REJECTED I
 	public static final field WAKE_WORD_START I
 }
 
@@ -1017,12 +1018,30 @@ public final class dev/glassworks/esphome/VoiceFeature {
 	public static final field START_CONVERSATION I
 	public static final field TIMERS I
 	public static final field VOICE_ASSISTANT I
+	public static final field WAKE_WORD_AUDIO I
 }
 
 public final class dev/glassworks/esphome/VoiceRequestFlag {
 	public static final field INSTANCE Ldev/glassworks/esphome/VoiceRequestFlag;
 	public static final field USE_VAD I
 	public static final field USE_WAKE_WORD I
+}
+
+public final class dev/glassworks/esphome/VoiceSubscribeFlag {
+	public static final field INSTANCE Ldev/glassworks/esphome/VoiceSubscribeFlag;
+	public static final field WAKE_WORD_AUDIO I
+}
+
+public abstract interface class dev/glassworks/esphome/VoiceSubscription {
+	public abstract fun getActive ()Z
+	public abstract fun getFlags ()I
+	public abstract fun send (ILdev/glassworks/esphome/ProtoWriter;)Z
+}
+
+public abstract interface class dev/glassworks/esphome/VoiceSubscriptionHandler : dev/glassworks/esphome/VoiceAssistantHandler {
+	public abstract fun onEvent (Ldev/glassworks/esphome/VoiceSubscription;ILjava/util/Map;)V
+	public abstract fun onStartResponse (Ldev/glassworks/esphome/VoiceSubscription;IZ)V
+	public abstract fun onSubscribe (Ldev/glassworks/esphome/VoiceSubscription;Z)V
 }
 
 public final class dev/glassworks/esphome/WakeWordInfo {
