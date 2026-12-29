@@ -1297,6 +1297,38 @@ test("an Energy header tap reaches the generated dashboard", () => {
   assert.deepEqual(hits, [key]);
 });
 
+test("Security's pencil is pressed once HA has read the settings, and the page goes back when its editor closes", () => {
+  const p = page({ hui: true, panel: "ha-panel-security", pathname: "/security" });
+  delete p.panelHolds["hui-root"]; // ha-panel-security has none
+  let clicks = 0;
+  p.send({ type: "headerAction", key: "ui.common.edit" });
+  p.advance(500);
+  assert.equal(clicks, 0, "still reading");
+  p.panelHolds['ha-icon-button[slot="actionItems"]'] = { click: () => clicks++ };
+  p.advance(100);
+  p.advance(5_000);
+  assert.equal(clicks, 1);
+  p.emit("show-dialog", { dialogTag: "dialog-edit-security" });
+  const closes = () => p.posted.filter((m) => m.type === "headerClosed").length;
+  p.frame(); p.frame();
+  assert.equal(closes(), 0, "the editor is open");
+  p.emit("dialog-closed", { dialog: "dialog-edit-security" });
+  p.frame(); p.frame();
+  assert.equal(closes(), 1);
+});
+
+test("a Security page without a pencil goes back by itself, and no other page's button is taken for it", () => {
+  for (const panel of ["ha-panel-security", "ha-panel-lovelace"]) {
+    const p = page({ hui: true, panel });
+    let clicks = 0;
+    if (panel === "ha-panel-lovelace") p.panelHolds['ha-icon-button[slot="actionItems"]'] = { click: () => clicks++ };
+    p.send({ type: "headerAction", key: "ui.common.edit" });
+    for (let i = 0; i < 110; i++) p.advance(50);
+    assert.equal(clicks, 0);
+    assert.equal(p.posted.filter((m) => m.type === "headerClosed").length, 1);
+  }
+});
+
 test("wide dashboard buttons use HA's own translated label, only in the top document", () => {
   for (const frame of [false, true]) {
     const p = page({ hui: true, frame, hass: { localize: () => "Rechercher" } });

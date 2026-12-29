@@ -497,6 +497,14 @@
           menu.dispatchEvent(new CustomEvent("action", { detail }));
           return true;
         }
+        if (m.key === "ui.common.edit") {
+          // ha-panel-security.ts: a header of its own, whose one action is an administrator's pencil. It comes once
+          // the panel has read its settings, and never when it couldn't.
+          const panel = sr(mainElement())?.querySelector("ha-panel-security");
+          const pencil = sr(panel)?.querySelector('ha-icon-button[slot="actionItems"]');
+          pencil?.click();
+          return !!pencil;
+        }
         const hui = root();
         const bar = sr(hui);
         if (!bar) return false;

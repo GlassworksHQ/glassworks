@@ -19,7 +19,6 @@ import dev.glassworks.engine.vitro.data.locked
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.DashboardSummary
 import dev.glassworks.engine.vitro.model.LovelaceResource
-import dev.glassworks.engine.vitro.model.SecurityPanel
 import dev.glassworks.engine.vitro.theme.ProfileTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import org.json.JSONArray
@@ -3253,7 +3252,7 @@ class HaDashboardClientTest {
 
     @Test
     fun haSecurityPanelIsGeneratedWithItsSystemDataNeverAskedOfLovelace() {
-        // `/security`: HA's Security panel, drawn natively (#1893) for a user who isn't an admin: its view from HA's
+        // `/security`: HA's Security panel, drawn natively (#1893): its view from HA's
         // `security` strategy with the panel's `security` system data (its favorites and alerts).
         securityHome()
         server.currentUser = JSONObject("""{"id": "wall-user", "name": "Wall Panel", "is_owner": false, "is_admin": false}""")
@@ -3271,28 +3270,151 @@ class HaDashboardClientTest {
         assertTrue(listener.failedConfigs.none { it.first == "security" })
     }
 
-    @Test
-    fun haSecurityPanelOfAnAdminIsHaFrontendsToAnswer() {
-        // HA's header gives an admin a pencil that opens its editor of the alerts and favorites, which Vitro doesn't draw.
+    private fun security(admin: Boolean, before: () -> Unit = {}): HaDashboardClient {
         securityHome()
-        val c = connected()
-        c.fetchDashboard("security")
-        awaitCondition("handed to HA's frontend") { listener.failedConfigs.any { it.first == "security" } }
-        assertEquals(listOf("security" to SecurityPanel.ADMIN_EDITS), listener.failedConfigs.toList())
+        if (!admin) server.currentUser = wallUser
+        before()
+        return connected().also { it.fetchDashboard("security") }
+    }
+
+    private fun securityFavorites() = securityView().sections.first().cards.mapNotNull { it.raw.opt("entity") }
+    private fun securityAlerts() = securityView().sidebar?.sections.orEmpty().flatMap { it.cards }.filter { it.type == "alert" }.map { it.raw.opt("entity") }
+    private fun securityReads() = server.commands("frontend/get_system_data").count { it.optString("key") == "security" }
+    private fun securityFollows() = server.commands("frontend/subscribe_system_data").count { it.optString("key") == "security" }
+
+    /** The panel is told its settings are [value] now, as HA's `subscribe_system_data` does. */
+    private fun sendSecurity(value: JSONObject) {
+        server.systemData["security"] = value
+        server.pushEvent(server.lastId("frontend/subscribe_system_data")!!, JSONObject().put("value", value))
     }
 
     @Test
-    fun haSecurityPanelWhoseSystemDataHaRefusesHasNoAlertsOrFavoritesAndNoPencil() {
-        // `_loadConfig` failing leaves `this._config` undefined: no alerts, no favorites, and no pencil even for an
-        // admin, so Vitro draws it.
+    fun anAdminsSecurityPanelIsTheMembersAndAsksForNothingMore() {
+        securityHome()
+        fun open(admin: Boolean): Pair<String, Map<String, Int>> {
+            server.currentUser = JSONObject(wallUser.toString()).put("is_admin", admin)
+            val delivered = listener.configs.count { it.first == "security" }
+            val follows = securityFollows()
+            val c = newClient()
+            c.start("security")
+            awaitCondition("the Security panel") { listener.configs.count { it.first == "security" } > delivered && securityFollows() > follows }
+            c.roundTrip()
+            c.close()
+            val asked = server.sockets.last().received.map { listOf(it.optString("type"), it.optString("key"), it.optString("event_type")).joinToString(" ") }
+            return listener.configs.last { it.first == "security" }.second.source.orEmpty() to asked.groupingBy { it }.eachCount()
+        }
+        val member = open(admin = false)
+        val admin = open(admin = true)
+        assertTrue(listener.failedConfigs.isEmpty())
+        assertTrue("lock.front" in admin.first)
+        assertEquals(member.first, admin.first)
+        assertEquals("nothing only an administrator's page asks", emptySet<String>(), admin.second.keys - member.second.keys)
+        for (once in listOf("get_states  ", "auth/current_user  ", "frontend/get_system_data security ")) assertEquals(once, 1, admin.second[once])
+    }
+
+    @Test
+    fun anAdminsSecurityPanelWhoseSettingsHaRefusesIsHaFrontendsToAnswer() {
+        // HA's page says it couldn't load them. Vitro's would only miss the alerts and say nothing.
+        security(admin = true) { server.failSystemDataKeys = setOf("security") }
+        awaitCondition("handed to HA's frontend") { listener.failedConfigs.any { it.first == "security" } }
+        assertEquals(listOf("security" to "home_assistant_error"), listener.failedConfigs.toList())
+        assertTrue(listener.configs.none { it.first == "security" })
+    }
+
+    @Test
+    fun anAdminsRefusedSecuritySettingsWaitForTheRoleBeforeAnythingIsDrawn() {
         securityHome()
         server.failSystemDataKeys = setOf("security")
-        val c = connected()
-        c.fetchDashboard("security")
+        server.holdTypes += "auth/current_user"
+        val c = newClient()
+        c.start("security")
+        awaitCondition("the panels, and still no user") { c.panels() != null && server.commands("auth/current_user").isNotEmpty() }
+        Thread.sleep(200)
+        assertTrue("nothing is decided without the role", listener.configs.isEmpty() && listener.failedConfigs.isEmpty())
+        server.release("auth/current_user")
+        awaitCondition("handed to HA's frontend") { listener.failedConfigs.isNotEmpty() }
+        assertEquals(listOf("security" to "home_assistant_error"), listener.failedConfigs.toList())
+        assertTrue(listener.configs.isEmpty())
+    }
+
+    @Test
+    fun anOpenSecurityPageWaitsForTheRoleAfterAReconnectBeforeItReadsAgain() {
+        // The registries answer first on a new connection, and generate the open page again before HA has said who this is.
+        val c = security(admin = true)
+        awaitCondition("the page") { securityFollows() == 1 && listener.configs.any { it.first == "security" } }
+        c.roundTrip()
+        val drawn = listener.configs.count { it.first == "security" }
+        server.holdTypes += "auth/current_user"
+        server.failSystemDataKeys = setOf("security")
+        val panels = server.answered.count { it == "get_panels" }
+        val registries = server.answered.count { it == "config/entity_registry/list_for_display" }
+        server.dropConnection()
+        awaitCondition("everything but the user") {
+            server.answered.count { it == "get_panels" } > panels && server.answered.count { it == "config/entity_registry/list_for_display" } > registries
+        }
+        Thread.sleep(300)
+        assertEquals("not drawn as a member's, without its alerts", drawn, listener.configs.count { it.first == "security" })
+        assertTrue(listener.failedConfigs.isEmpty())
+        server.release("auth/current_user")
+        awaitCondition("handed to HA's frontend") { listener.failedConfigs.any { it.first == "security" } }
+        assertEquals(drawn, listener.configs.count { it.first == "security" })
+    }
+
+    @Test
+    fun aMembersSecurityPanelWhoseSystemDataHaRefusesHasNoAlertsOrFavoritesUntilHaSendsThem() {
+        // `_loadConfig` failing leaves `this._config` undefined: no alerts and no favorites.
+        server.holdTypes += "frontend/subscribe_system_data"
+        security(admin = false) { server.failSystemDataKeys = setOf("security") }
         awaitCondition("the Security panel") { listener.configs.any { it.first == "security" } }
-        val view = securityView()
-        assertTrue("no favorites", view.sections.flatMap { it.cards }.none { it.raw.optJSONArray("state_content") != null })
-        assertTrue("no alerts", view.sidebar?.sections.orEmpty().flatMap { it.cards }.none { it.type == "alert" })
+        assertTrue("no favorites", securityView().sections.flatMap { it.cards }.none { it.raw.optJSONArray("state_content") != null })
+        assertEquals(emptyList<Any>(), securityAlerts())
+        awaitCondition("followed all the same") { securityFollows() == 1 }
+        server.release("frontend/subscribe_system_data")
+        awaitCondition("the alerts Home Assistant sent") { securityAlerts() == listOf("lock.front") }
+        assertTrue(listener.failedConfigs.isEmpty())
+    }
+
+    @Test
+    fun securitySettingsThatComeLateDrawThePageOnceWithThem() {
+        security(admin = true) { server.holdTypes += "frontend/get_system_data" }
+        awaitCondition("asked for") { securityReads() == 1 }
+        Thread.sleep(200)
+        assertTrue("no page without its alerts", listener.configs.none { it.first == "security" })
+        assertEquals("nothing followed before the page is there", 0, securityFollows())
+        server.release("frontend/get_system_data")
+        awaitCondition("the Security panel") { listener.configs.any { it.first == "security" } }
+        assertEquals(listOf("lock.front"), securityAlerts())
+        awaitCondition("followed") { securityFollows() == 1 }
+        Thread.sleep(200)
+        assertEquals("the first event is what the page has", 1, listener.configs.count { it.first == "security" })
+        assertEquals(1, securityReads())
+    }
+
+    @Test
+    fun securitySettingsChangedElsewhereReachTheOpenPage() {
+        val c = security(admin = true)
+        awaitCondition("followed") { securityFollows() == 1 && listener.configs.any { it.first == "security" } }
+        c.roundTrip()
+        val drawn = listener.configs.size
+        sendSecurity(JSONObject(server.systemData.getValue("security").toString()))
+        c.roundTrip()
+        Thread.sleep(200)
+        assertEquals("the same settings generate nothing", 1, securityReads())
+        assertEquals(drawn, listener.configs.size)
+
+        sendSecurity(JSONObject("""{"alert_entities": [{"entity": "binary_sensor.door"}], "favorite_entities": ["binary_sensor.door"]}"""))
+        awaitCondition("the new alert and favorite") { securityAlerts() == listOf("binary_sensor.door") && securityFavorites() == listOf("binary_sensor.door") }
+        assertEquals("one subscription for the connection", 1, securityFollows())
+
+        server.dropConnection()
+        awaitCondition("followed on the next connection") { securityFollows() == 2 }
+        sendSecurity(JSONObject("""{"favorite_entities": ["lock.front"]}"""))
+        awaitCondition("a change after the reconnect") { securityAlerts().isEmpty() && securityFavorites() == listOf("lock.front") }
+
+        val sub = server.lastId("frontend/subscribe_system_data")!!
+        c.releaseDashboard()
+        awaitCondition("ended with the page") { server.commands("unsubscribe_events").any { it.optInt("subscription") == sub } }
+        assertTrue(listener.failedConfigs.isEmpty())
     }
 
     private fun gridEnergy() {

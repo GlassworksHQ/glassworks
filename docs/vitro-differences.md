@@ -14,6 +14,13 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | Edit area in a room's header | HA 2026.10 through 2026.12 offer it to members too (read in `ha-panel-home.ts`, not tried) | Only an administrator sees Edit area. HA opens its own editor. | A member cannot save the change. | #1893, `WebFallbackTest.aMemberStartingInAnAreaGetsItsDeviceHeadingFromTheRegistry`, `WarmStartTest.adminBecomesMemberOnReconnect` |
 | Mixed-case names after the room prefix in October | In HA 2026.10, `strip_prefix_from_entity_name.ts` checks an empty substring for a single word and turns “Lounge iPhone” into “IPhone” (read, not tried). | Vitro keeps “iPhone”. | Preserve the capitalization the user chose. | #1893, `HaDashboardClientTest.octoberRoomStripsTheAreaPrefixAndHasNoPowerBadgeLabels` |
 
+## The Security page
+
+| What | Home Assistant | Vitro | Why | Issue and test |
+|---|---|---|---|---|
+| Alerts or favorites somebody changes while the page is open | HA 2026.10 through 2026.12 read them once, when the page opens (read in `ha-panel-security.ts`, not tried) | They change on the open page | A wall panel can stay on this page for weeks, and an alert missing from it looks like nothing is wrong | #1893, `HaDashboardClientTest.securitySettingsChangedElsewhereReachTheOpenPage` |
+| The pencil's name for TalkBack | “Edit security and safety page” | “Edit” | Home Assistant keeps the long name in a translation file only this page loads. Vitro has the short one already, so the page opens without another download | #1893, `VitroFallbackReturnTest.anAdminEditsSecurityInHomeAssistantsDialogAndComesBackToTheNewSettings` |
+
 ## Questions before an action
 
 | What | Home Assistant | Vitro | Why | Issue and test |

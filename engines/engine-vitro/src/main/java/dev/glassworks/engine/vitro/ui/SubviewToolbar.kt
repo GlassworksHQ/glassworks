@@ -14,6 +14,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.model.SecurityPanel
 import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.theme.CssVarCalls
@@ -35,7 +36,8 @@ import kotlin.math.roundToInt
  *
  * HA's native summary panels ([StrategyPanels.SINGLE]) draw their view with `ha-top-app-bar-fixed`: the same geometry,
  * keeping 12 px (`--ha-space-3`) section padding when narrow, showing the back arrow with `?historyBack` and
- * `ha-menu-button` without it (hidden next to a docked sidebar or in a sidebar-free kiosk). Its `.scrolled` shadow,
+ * `ha-menu-button` without it (hidden next to a docked sidebar or in a sidebar-free kiosk). Security's has a pencil for
+ * administrators at its end, in the kiosk too: HA's page keeps it there ([HeaderActions.forView]). Its `.scrolled` shadow,
  * once the view scrolls, isn't drawn (#1893).
  */
 internal fun VitroView.subviewBackRow(view: ViewConfig, ctx: VitroCardContext): View {
@@ -64,7 +66,7 @@ internal fun VitroView.subviewBackRow(view: ViewConfig, ctx: VitroCardContext): 
         ellipsize = TextUtils.TruncateAt.END
         includeFontPadding = false
     }
-    val buttons = if (panel) null else HeaderButtons(this, theme)
+    val buttons = if (panel && drawnDashboard() != SecurityPanel.PANEL) null else HeaderButtons(this, theme, panel)
     return SubviewToolbar(
         this, panel, border, borderColor, px(height), backButton, sidebarToggle, title, buttons,
     ).apply {
@@ -157,11 +159,13 @@ internal class SubviewToolbar(
             if (minimumHeight != headerPx + insetTop) minimumHeight = headerPx + insetTop
         }
         syncNavigationForWidth(narrow)
+        val actions = buttons?.bind(narrow) ?: 0
         (titleView.layoutParams as LayoutParams).apply {
             marginStart = owner.px(if (narrow) 8f else 24f)
+            // ha-top-app-bar-fixed: the title's section and the actions' each have 12 px at their sides.
+            marginEnd = if (panel && actions > 0) owner.px(24f) else 0
             resolveLayoutDirection(this@SubviewToolbar.layoutDirection)
         }
-        buttons?.bind(narrow)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 

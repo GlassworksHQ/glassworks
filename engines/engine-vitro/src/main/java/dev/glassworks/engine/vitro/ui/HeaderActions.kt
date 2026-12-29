@@ -10,6 +10,7 @@ import dev.glassworks.engine.vitro.cards.MdCascade
 import dev.glassworks.engine.vitro.cards.applyHaRipple
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
+import dev.glassworks.engine.vitro.model.SecurityPanel
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 
 /** hui-root.ts, _renderActionItems (frontend 20261125.1). Keys also identify HA's own dropdown items. */
@@ -31,6 +32,11 @@ internal enum class HeaderAction(val icon: String, val key: String) {
     EDIT("pencil", "ui.panel.lovelace.menu.configure_ui"),
     EDIT_OVERVIEW("pencil", "ui.panel.lovelace.menu.edit_overview"),
     EDIT_AREA("pencil", "ui.panel.lovelace.menu.edit_area"),
+    /**
+     * ha-panel-security's pencil. HA names it `editor.title` of its `security` translations, a file of its own that
+     * Vitro doesn't load: this word comes with the others, and content.js finds the button by its place.
+     */
+    EDIT_SECURITY("pencil", "ui.common.edit"),
     /** ha-sidebar's hold on its menu: HA's own sidebar editor (showEditSidebarDialog). Not a toolbar button. */
     EDIT_SIDEBAR("pencil", "ui.sidebar.edit_sidebar");
 
@@ -42,9 +48,16 @@ internal data class HeaderActions(
     val overflow: List<HeaderAction> = emptyList(),
 ) {
     companion object {
+        /** What only an administrator may open, checked again as it's tapped. */
+        val adminOnly = setOf(HeaderAction.EDIT_AREA, HeaderAction.EDIT_SECURITY)
         val addItems = listOf(HeaderAction.DEVICE, HeaderAction.AUTOMATION, HeaderAction.AREA, HeaderAction.PERSON)
 
         fun forView(owner: VitroView, narrow: Boolean): HeaderActions {
+            // HA's Security page has a header of its own, with one action. The kiosk hides hui-root's actions, never this.
+            if (owner.drawnDashboard() == SecurityPanel.PANEL) {
+                val admin = owner.session?.haUser?.invoke()?.optBoolean("is_admin") == true
+                return if (admin) HeaderActions(listOf(HeaderAction.EDIT_SECURITY)) else HeaderActions()
+            }
             if (owner.hideHeader) return HeaderActions()
             val config = owner.session?.haConfig?.invoke()
             val admin = owner.session?.haUser?.invoke()?.optBoolean("is_admin") == true
@@ -81,7 +94,7 @@ internal data class HeaderActions(
 }
 
 /** Both the ordinary toolbar and the fixed subview row end in the same action items. */
-internal class HeaderButtons(private val owner: VitroView, private val theme: ResolvedTheme) : MirrorLinearLayout(owner.context) {
+internal class HeaderButtons(private val owner: VitroView, private val theme: ResolvedTheme, private val panel: Boolean = false) : MirrorLinearLayout(owner.context) {
     private var shown: HeaderActions? = null
     private var words = -1L
 
@@ -98,7 +111,7 @@ internal class HeaderButtons(private val owner: VitroView, private val theme: Re
                     HeaderAction.ADD -> HeaderActions.addItems
                     else -> emptyList()
                 }
-                addView(owner.headerButton(item, theme) { anchor ->
+                addView(owner.headerButton(item, theme, panel) { anchor ->
                     if (entries.isEmpty()) owner.header.invokeAction(item)
                     else owner.header.menu.show(anchor, entries, theme)
                 }, LayoutParams(side, side))

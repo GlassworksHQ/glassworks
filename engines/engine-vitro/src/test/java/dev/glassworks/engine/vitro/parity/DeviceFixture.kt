@@ -11,6 +11,7 @@ import dev.glassworks.engine.vitro.data.HassRegistries
 import dev.glassworks.engine.vitro.model.EnergyPanel
 import dev.glassworks.engine.vitro.model.HomeEntityFilters
 import dev.glassworks.engine.vitro.model.LightPanel
+import dev.glassworks.engine.vitro.model.SecurityPanel
 import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
@@ -61,14 +62,18 @@ class DeviceFixture(internal val spec: JSONObject) {
         return when (path) {
             EnergyPanel.PANEL -> checkNotNull(EnergyPanelRead.generate(result(fixture.get("energy_prefs")),
                 result(JSONObject().put("value", fixture.optJSONObject("system_data")?.opt("energy"))), registry))
-            LightPanel.PANEL -> {
+            LightPanel.PANEL, SecurityPanel.PANEL -> {
                 val reg = HomeEntityFilters.Registries.of(
                     registry.optJSONObject(HassRegistries.Kind.ENTITIES.key), registry.optJSONObject(HassRegistries.Kind.DEVICES.key),
                     list("areas"), list("floors"),
                 )
                 val panels = fixture.optJSONArray("panels") ?: JSONArray()
-                LightPanel.dashboard(view.store.all().keys.toList(), reg, { key, args -> HaText.ui(key, args) },
-                    (0 until panels.length()).any { panels.optString(it) == "home" })
+                val home = (0 until panels.length()).any { panels.optString(it) == "home" }
+                val states = view.store.all()
+                val words = { key: String, args: Map<String, String> -> HaText.ui(key, args) }
+                if (path == LightPanel.PANEL) LightPanel.dashboard(states.keys.toList(), reg, words, home)
+                else SecurityPanel.dashboard(states.keys.toList(), { states[it]?.let { s -> JSONObject(s.attributes) } }, reg, words, home,
+                    SecurityPanel.Config.of(fixture.optJSONObject("system_data")?.optJSONObject("security")), logbook = fixture.has("logbook"))
             }
             else -> error("No generator for $path")
         }

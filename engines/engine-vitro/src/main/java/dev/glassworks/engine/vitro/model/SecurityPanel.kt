@@ -12,7 +12,7 @@ import org.json.JSONObject
  * (`strategies/security-view-strategy.ts`, `security-alerts.ts`), ported from its frontend (Apache-2.0) at the build the
  * parity harness pins (20261125.1). The panel's shell is the summaries' panels' ([StrategyPanels]); this is its view,
  * titled `panel.security`, generated with the panel's `security` system data ([Config]: the alerts and favorites an
- * admin picks in its editor).
+ * admin picks in HA's editor, which the header's pencil opens on HA's page: [dev.glassworks.engine.vitro.ui.HeaderActions]).
  *
  * The view: the favorites first; then per floor (then the areas on none), each area with a security device, its
  * heading and a tile (a camera's picture) for each; then the devices in no area. Its sidebar, labelled "Devices" and
@@ -22,12 +22,6 @@ import org.json.JSONObject
 object SecurityPanel {
     /** The panel's url path and its `get_panels` `component_name`. */
     const val PANEL = "security"
-
-    /**
-     * The reason an admin's panel is HA's page: HA's header has a pencil for them that opens HA's editor of the panel's
-     * alerts and favorites, which Vitro doesn't draw.
-     */
-    const val ADMIN_EDITS = "admin_edits"
 
     /** `ALERT_DOMAINS` (`common/entity/alert_active.ts`). */
     private val ALERT_DOMAINS = setOf("alarm_control_panel", "binary_sensor", "cover", "lock")

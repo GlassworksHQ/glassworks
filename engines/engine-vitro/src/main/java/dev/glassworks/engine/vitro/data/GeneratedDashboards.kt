@@ -119,6 +119,7 @@ internal class GeneratedDashboards(
     /** The Home panel's dashboard this [start] delivered last, as JSON text: the same one again isn't delivered. */
     private var delivered: String? = null
     private val shownPanel = ShownStrategyPanel()
+    private val securityWatch = SecurityWatch(transport)
     private var energy: HomeEnergy? = null
 
     // The deadline and the socket can finish Home on different threads. The first one drains
@@ -165,16 +166,12 @@ internal class GeneratedDashboards(
     private val alertStates = HashMap<String, Any?>()
     private var alertsKnown = false
 
-    /**
-     * The Home panel's `security` system data as last read or sent (`ha-panel-home`'s `_securityConfig`), in [canonical]
-     * form: an event that brings the same is no change (HA's `deepEqual`). [UNREAD] until this start's first read.
-     */
-    private var securitySeen: Any? = UNREAD
-    private var securityValue: JSONObject? = null
+    /** The `security` system data the Home or Security panel has; under [lock]. */
+    private val security = SecuritySettings()
 
     /** The confirmed user or role changed: drop cached area, registry and security copies from the previous user. */
     fun userChanged() = lock.locked {
-        lastAreas = null; registries = null; securitySeen = UNREAD; securityValue = null; delivered = null; homeRead = null
+        lastAreas = null; registries = null; security.clear(); delivered = null; homeRead = null
         shownPanel.clear()
     }
 
@@ -199,13 +196,13 @@ internal class GeneratedDashboards(
     }
 
     /**
-     * The config ([canonical]), panels, HA's strings ([HaText.version]) and the sensor classes' words the panel's last
+     * The config ([jsonContent]), panels, HA's strings ([HaText.version]) and the sensor classes' words the panel's last
      * generation read: [configChanged] with the same is none.
      */
     private var homeRead: Any? = null
 
     private fun readNow(config: JSONObject, panelsNow: Map<String, String>?) =
-        listOf(canonical(config), panelsNow, HaText.version, SENSOR_NAMES.map { HaDisplay.deviceClassName("sensor", it) })
+        listOf(jsonContent(config), panelsNow, HaText.version, SENSOR_NAMES.map { HaDisplay.deviceClassName("sensor", it) })
 
     /** The generation run the alert entities' changes start again: the one that followed them, never a later start's. */
     private var alertRun: (() -> Unit)? = null
@@ -272,47 +269,10 @@ internal class GeneratedDashboards(
     private fun followedSeverities(alerts: HomeOverviewRead.Alerts) =
         HomeOverviewStrategy.alertSeverities(alerts.strategy, { it in alertStates }, { alertStates[it]?.takeUnless { v -> v == JSONObject.NULL } })
 
-    /**
-     * Whether [value], the `security` system data read or sent for generation [mine], differs from what the panel has
-     * ([securitySeen]); it's what the panel has from now on. `value || {}`, as HA's panel takes it.
-     */
-    private fun securityChanged(mine: Int, value: Any?): Boolean {
-        val effective = value.takeUnless { it == null || it == JSONObject.NULL || it == false || it == "" || it == 0 } ?: JSONObject()
-        val now = canonical(effective)
-        val asObj = effective as? JSONObject
-        return lock.locked {
-            when {
-                epoch != mine -> false
-                // Before the first read settles: record the event's value; a successful read brings this value or
-                // newer, and a failed read falls back to [securityValue] directly via [securityReadFailed].
-                securitySeen === UNREAD -> { securitySeen = now; securityValue = asObj; false }
-                now == securitySeen -> false
-                else -> { securitySeen = now; securityValue = asObj; true }
-            }
-        }
-    }
+    /** Whether [value], the `security` system data read or sent for generation [mine], differs from what the panel has. */
+    private fun securityChanged(mine: Int, value: Any?): Boolean = lock.locked { epoch == mine && security.changed(value) }
 
-    /**
-     * A non-transport failure reading `security` system data (connection still up): record `{}` when [UNREAD] (matching
-     * HA's `_loadConfig` setting `_securityConfig = {}` on failure so a subsequent event with alerts triggers
-     * regeneration), and return the recorded value (`securityValue ?: {}`) for this generation to use.
-     */
-    private fun securityReadFailed(mine: Int): JSONObject = lock.locked {
-        if (epoch == mine && securitySeen === UNREAD) {
-            securitySeen = canonical(JSONObject())
-            securityValue = JSONObject()
-        }
-        if (epoch == mine) securityValue ?: JSONObject() else JSONObject()
-    }
-
-    /** [v] compared by content: objects as maps (no key order), lists as lists, numbers by value. */
-    private fun canonical(v: Any?): Any? = when (v) {
-        is JSONObject -> v.keys().asSequence().toList().associateWith { canonical(v.opt(it)) }
-        is JSONArray -> (0 until v.length()).map { canonical(v.opt(it)) }
-        JSONObject.NULL -> null
-        is Number -> v.toDouble()
-        else -> v
-    }
+    private fun securityReadFailed(mine: Int): JSONObject = lock.locked { if (epoch == mine) security.readFailed() else JSONObject() }
 
     /**
      * Home Assistant's config, its panels or HA's strings changed (`core_config_updated`, `get_panels`, a language's
@@ -327,7 +287,7 @@ internal class GeneratedDashboards(
         // Before the first read, nothing was generated yet: the generation on its way reads them as they are. Unless
         // it waited for the panels: their answer runs it, the same panels or not.
         val run = lock.locked {
-            val waited = shownPanel.takeWait(livePath, panelsKnown(), core.answer != null)
+            val waited = shownPanel.takeWait(livePath, accessKnown(livePath), core.answer != null)
             // Starting and recovery need no overview inputs. Don't queue them behind an unfinished read.
             if (livePath == HomeDashboardStrategy.PANEL && HomeOverviewRead.statusOnly(config) && (running || now != homeRead)) {
                 energy?.cancel()
@@ -372,8 +332,7 @@ internal class GeneratedDashboards(
             run = { generate(e, urlPath, raw, stillShown, deliver, fail) }
             livePath = urlPath
             liveRun = run
-            securitySeen = UNREAD
-            securityValue = null
+            security.clear()
             homeRead = null
             generatedPaths += urlPath
             // Home and its summary panels also follow Home Assistant's config and panels (its start:
@@ -386,7 +345,7 @@ internal class GeneratedDashboards(
         // The feed calls back at once when it has the registries, and again on every change: each is a generation.
         val feed = watchRegistries { reg -> registries = reg; run() }
         val sub = if (!home) -1 else transport.subscribe(JSONObject().put("type", "frontend/subscribe_system_data").put("key", "security")) { ev -> if (securityChanged(mine, ev.opt("value"))) run() }
-        val handle = { if (onConfigChange === run) onConfigChange = null; feed(); if (sub >= 0) transport.unsubscribe(sub); followAlerts(null, null) }
+        val handle = { if (onConfigChange === run) onConfigChange = null; feed(); if (sub >= 0) transport.unsubscribe(sub); followAlerts(null, null); securityWatch.stop() }
         val keep = lock.locked { if (epoch == mine) { unwatch = handle; true } else false }
         if (!keep) handle()
     }
@@ -466,6 +425,9 @@ internal class GeneratedDashboards(
                         else -> deliver(parsed)
                     }
                 }
+            }
+            if (panel == SecurityPanel.PANEL && config != null) {
+                securityWatch.follow({ lock.locked { epoch == mine } }) { if (securityChanged(mine, it)) onConfigChange?.invoke() }
             }
             if (rerun && error == null) generate(mine, urlPath, raw, stillShown, deliver, fail)
         }
@@ -578,7 +540,7 @@ internal class GeneratedDashboards(
                 val refused = listOf(all["states"], all["areas"], all["floors"]).firstOrNull { !ok(it) && !noFloors(it) }
                 when {
                     all.values.any { it == null || HaDashboardClient.isTransportError(it) } -> done(null, null)
-                    refused != null -> done(null, refused.optJSONObject("error")?.optString("code", "").orEmpty().ifEmpty { "unknown_error" })
+                    refused != null -> done(null, errorCode(refused))
                     else -> {
                         val states = all.getValue("states")!!.optJSONArray("result")
                         // `hass.states`: each state's attributes by its id, in Home Assistant's order.
@@ -597,17 +559,19 @@ internal class GeneratedDashboards(
                         )
                         val homePanel = panelsNow?.containsKey(HomeDashboardStrategy.PANEL) == true
                         val localize = { key: String, args: Map<String, String> -> panelText(key, args) }
-                        // HA's header gives an admin a pencil once the panel's config is read (`is_admin && this._config`), which
-                        // opens HA's own editor: Vitro has neither, so that page is HA's to draw.
-                        if (panel == SecurityPanel.PANEL && ok(all["security"]) && access()?.admin == true) {
-                            return@settle done(null, SecurityPanel.ADMIN_EDITS)
-                        }
+                        // HA's page tells an admin that it couldn't read the Security settings.
+                        val unread = all["security"]?.takeUnless { ok(it) }
+                        if (unread != null && access()?.admin == true) return@settle done(null, errorCode(unread))
                         val made = when (panel) {
                             ClimatePanel.PANEL -> ClimatePanel.dashboard(ids, { attributes[it] }, registries, localize, homePanel)
                             MaintenancePanel.PANEL -> MaintenancePanel.dashboard(attributes, registries, localize, homePanel)
                             SecurityPanel.PANEL -> try {
-                                // A refused read leaves HA without a config, so there are no alerts or favorites.
-                                val data = all["security"]?.takeIf { ok(it) }?.optJSONObject("result")?.optJSONObject("value")
+                                // A refused read leaves HA without a config: no alerts or favorites, until Home Assistant sends some.
+                                val data = if (unread != null) securityReadFailed(mine) else {
+                                    val value = all["security"]?.optJSONObject("result")?.opt("value")
+                                    securityChanged(mine, value)
+                                    value as? JSONObject
+                                }
                                 val components = core.current.optJSONArray("components")
                                 val logbook = components != null && (0 until components.length()).any { components.optString(it) == "logbook" }
                                 SecurityPanel.dashboard(ids, { attributes[it] }, registries, localize, homePanel, SecurityPanel.Config.of(data), logbook)
@@ -634,11 +598,17 @@ internal class GeneratedDashboards(
             COMPONENT_NAME.matchEntire(key)?.let { m -> HaDisplay.deviceClassName(m.groupValues[1], m.groupValues[2]) }.orEmpty()
         }
 
+    /** Security also needs the user's role: what happens when its settings can't be read depends on it. */
+    private fun accessKnown(panel: String?) = panelsKnown() && (panel != SecurityPanel.PANEL || access() != null)
+
+    /** This connection said who the user is: a Security page that waited for it goes on. */
+    fun userKnown() { if (lock.locked { livePath == SecurityPanel.PANEL }) configChanged() }
+
     private fun panelListed(panel: String, mine: Int, panelsNow: Map<String, String>?, done: (JSONObject?, String?) -> Unit): Boolean {
         // The check and the wait are one step under [lock], which [configChanged] decides under too: the panels' answer,
         // set before its [configChanged], either is seen here or sees the wait there, never between.
         val known = lock.locked {
-            shownPanel.checkKnown(panel, panelsKnown(), core.answer != null, epoch == mine, betweenPanelsCheck)
+            shownPanel.checkKnown(panel, accessKnown(panel), core.answer != null, epoch == mine, betweenPanelsCheck)
         }
         if (!known) {
             done(null, null)
@@ -710,9 +680,6 @@ internal class GeneratedDashboards(
     }
 
     companion object {
-        /** [securitySeen] before the panel has read its `security` system data. */
-        private val UNREAD = Any()
-
         /**
          * The strategy's inputs from Home Assistant's own answers: `get_states`, `list_for_display`'s compressed
          * entities, the device and area lists, and the `title` translations. Lists keep Home Assistant's order, which

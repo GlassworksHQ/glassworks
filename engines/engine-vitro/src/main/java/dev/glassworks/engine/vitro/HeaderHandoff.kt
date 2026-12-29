@@ -8,6 +8,8 @@ import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
+import dev.glassworks.engine.vitro.model.SecurityPanel
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.ui.HeaderAction
 import dev.glassworks.engine.vitro.ui.PageControls
@@ -55,6 +57,13 @@ internal data class FrontendVisit(
     val popUpOnly: Boolean = false,
     val moreInfo: MoreInfoTarget? = null,
 ) {
+    /** A tap can wait while the page changes under it. One page's action opens nothing on another ([panel], [view]: their paths). */
+    fun actsOn(panel: String?, view: String?): Boolean = when (action) {
+        HeaderAction.EDIT_SECURITY -> panel == SecurityPanel.PANEL
+        HeaderAction.EDIT_AREA -> panel == HomeDashboardStrategy.PANEL && view?.startsWith("areas-") == true
+        else -> true
+    }
+
     fun target(url: String) = linkUrl ?: if (dialog == null) url else "$url${if ('?' in url) '&' else '?'}$dialog"
 }
 
