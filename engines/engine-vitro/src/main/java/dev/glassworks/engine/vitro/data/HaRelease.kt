@@ -204,6 +204,9 @@ enum class HaChange(val year: Int, val month: Int) {
     /** Energy keeps the query when selecting the first tab and offers combining sources on detail tabs. */
     ENERGY_PANEL_COMBINE(2026, 12),
 
+    /** A tile can set the hour and minute of a time or date and time entity. */
+    TILE_TIME_SET(2027, 1),
+
     /** A timer tile can show the fraction of its duration remaining. */
     TILE_TIMER_PROGRESS(2027, 1),
 }
