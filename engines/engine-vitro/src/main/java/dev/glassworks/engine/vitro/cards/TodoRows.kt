@@ -207,7 +207,7 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
         val row = when {
             modern -> TodoItemRow(ctx.context, item.completed)
             isMultiline(item) -> TodoItemRow(ctx.context, item.completed, oldLinePx = 21f * ctx.dp)
-            else -> LinearLayout(ctx.context)
+            else -> dev.glassworks.engine.vitro.ui.MirrorLinearLayout(ctx.context)
         }
         row.apply {
             orientation = LinearLayout.HORIZONTAL
@@ -440,6 +440,15 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
         /** The delete button's side, CSS px (`--ha-icon-button-size`'s default). */
         const val TODO_DELETE = 48f
     }
+}
+
+// HA's h2 has .83em above and below it. Its menu, when visible, sets a fixed minimum.
+internal fun todoHeaderCss(ctx: VitroCardContext, h: LinearLayout): Float {
+    // Gecko rounds each .83em margin to a CSS app unit before adding it to the line box.
+    val em = if (h is TodoHeaderRow) ctx.pageCssPx(PageSize.M) else 14f
+    val margin = (0.83f * em * 60f).roundToInt() / 60f
+    val title = 2f * margin + if (h is TodoHeaderRow) em * 1.6f * h.lines else 21f
+    return if (h.getChildAt(1).visibility == View.VISIBLE) maxOf(48f, title) else title
 }
 
 internal fun VitroCardContext.followTodoInput(input: TextView) {

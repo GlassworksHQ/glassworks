@@ -20,7 +20,8 @@ import dev.glassworks.engine.vitro.cards.ShortcutCardView
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.model.LovelaceParser
-import dev.glassworks.engine.vitro.panels.nativePanel
+import dev.glassworks.engine.vitro.panels.nativePanel as overlayPanel
+import dev.glassworks.engine.vitro.panels.RecorderPanelView
 import dev.glassworks.engine.vitro.parity.ParityViews
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.HeaderAction
@@ -53,6 +54,7 @@ import kotlin.math.roundToInt
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class VitroFallbackReturnTest {
+    private val VitroView.nativePanel get() = overlayPanel as? RecorderPanelView
     /** Its clients never go to the network for HA's frontend files ([NoHaFrontendFetch]). */
     @get:org.junit.Rule val noFrontendFetch = NoHaFrontendFetch()
     @get:org.junit.Rule val clockMoves = ClockMoves()
@@ -776,6 +778,38 @@ class VitroFallbackReturnTest {
             assertNative(page, fb.fallbackPage())
             assertEquals("and back with it", View.VISIBLE, surface.visibility)
         }
+    }
+
+    @Test fun theTodoPanelUsesTheExistingSessionAndBackRestoresDashboardFocus() {
+        server.otherPanels = mapOf("todo" to "todo")
+        server.initialEntities.put("todo.chores", JSONObject("""{"s":"1","a":{"friendly_name":"Chores","supported_features":127}}"""))
+        server.entityRegistryDisplay = JSONObject("""{"entities":[{"ei":"todo.chores","pl":"local_todo"}]}""")
+        val fb = RecordingEngine()
+        val page = warmPage(fb)
+        val owner = vitroView(page)
+        val panelUrl = "$base/todo?entity_id=todo.chores"
+        page.load(panelUrl)
+        awaitMain("to-do items") { server.commands("todo/item/subscribe").isNotEmpty() }
+        assertEquals("todo", owner.overlayPanel?.sidebarPath)
+        assertEquals(1, server.commands("todo/item/subscribe").size)
+        assertTrue(fb.opens.none { it.background == Color.BLACK })
+        assertEquals(panelUrl, host.locations.last())
+        assertTrue(owner.insetViews.all { it.importantForAccessibility == View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS })
+        page.goBack()
+        idle()
+        assertNull(owner.overlayPanel)
+        assertEquals(living, host.locations.last())
+        assertTrue(owner.insetViews.none { it.importantForAccessibility == View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS })
+    }
+
+    @Test fun anUnlistedTodoPanelStaysInHomeAssistant() {
+        val fb = RecordingEngine()
+        val page = warmPage(fb)
+        page.load("$base/todo")
+        idle()
+        assertNull(vitroView(page).overlayPanel)
+        assertTrue(fb.opens.any { it.background == Color.BLACK })
+        assertTrue(server.commands("todo/item/subscribe").isEmpty())
     }
 
     /**

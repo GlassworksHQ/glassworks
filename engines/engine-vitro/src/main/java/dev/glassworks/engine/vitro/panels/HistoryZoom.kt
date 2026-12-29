@@ -54,7 +54,7 @@ internal class HistoryZoom(private val ctx: VitroCardContext, private val scroll
         setState(enabled = true, loading = false)
         setOnClickListener { reset() }
     }
-    private val buttonShadow = DialogShadow(ctx.theme.dark, ctx.dp, ctx.px(48f) / 2f)
+    private val buttonShadow = floatingButtonShadow(ctx)
     private val charts = ArrayList<Drawn>()
     private var measureLabels: (ChartZoom) -> Float = { 0f }
 
@@ -299,3 +299,6 @@ internal class HistoryZoom(private val ctx: VitroCardContext, private val scroll
         return at[1] < top + scroll.height && at[1] + v.height > top
     }
 }
+
+/** `--ha-box-shadow-l` under a panel's floating 48 px `ha-button`, a pill: Reset zoom here, Add item over a to-do list. */
+internal fun floatingButtonShadow(ctx: VitroCardContext) = DialogShadow(ctx.theme.dark, ctx.dp, ctx.px(48f) / 2f)

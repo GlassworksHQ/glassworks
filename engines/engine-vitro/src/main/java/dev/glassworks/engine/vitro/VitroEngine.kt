@@ -51,6 +51,9 @@ import dev.glassworks.engine.vitro.model.DashboardSummary
 import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.panels.NativePanels
+import dev.glassworks.engine.vitro.data.panelListed
+import dev.glassworks.engine.vitro.panels.TodoPanelView
+import dev.glassworks.engine.vitro.panels.nativePanel
 import dev.glassworks.engine.vitro.panels.RecorderStorage
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.camera.pageCameraPlayers
@@ -550,10 +553,7 @@ class VitroEngine(
 
         private fun frontendPanel(url: String) = OAuth.origin(url) == currentOrigin && client?.panels()?.frontendPanel(url) == true
 
-        private fun panelListed(path: String): Boolean {
-            val current = client ?: return false
-            return current.accessKnown() && !StrategyPanels.unlisted(path, current.panels()?.components)
-        }
+        private fun panelListed(path: String) = client.panelListed(path)
 
         private fun webStrategy(url: String) =
             StrategyPanels.webOnly(url, client?.haConfig?.takeIf { OAuth.origin(url) == currentOrigin })
@@ -1495,8 +1495,8 @@ class VitroEngine(
         }
 
         private fun openNativePanel(url: String): Boolean = NativePanels.open(vitroView, url, container.width / vitroView.dp,
-            origin = currentOrigin.takeIf { client != null }, storage = recorder,
-            shown = { showVitroLayer(); host.onPageStart(url); host.onLocationChange(url); signalReady("panel") },
+            origin = currentOrigin.takeIf { client != null }, storage = recorder, todoAllowed = panelListed("todo"),
+            shown = { showVitroLayer(); labs.publish(); host.onPageStart(url); host.onLocationChange(url); signalReady("panel") },
             toFrontend = { openInFallback(it, VitroDrawing.NOT_A_DASHBOARD_PAGE) },
             moved = { p -> FrontendUrls.pathOn(currentOrigin, p)?.let { currentUrl = it; host.onLocationChange(it) } }, back = { goBack() },
         )
@@ -1560,6 +1560,7 @@ class VitroEngine(
                 pageWatchers.forEach { it() } // the panel's name came with them
                 post {
                     dropStaleHome(); vitroView.refreshHeader()
+                    (vitroView.nativePanel as? TodoPanelView)?.accessChanged(panelListed("todo"))
                     if (fallbackInFront()) {
                         linkState.closeIfCannotEdit(currentOrigin, client)?.let(::finishEdit)
                         fallbackLocation?.let { url ->

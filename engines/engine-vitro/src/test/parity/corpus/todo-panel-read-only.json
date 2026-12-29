@@ -1,0 +1,60 @@
+{
+ "title": "To-do lists, read-only (#1736)",
+ "frames": [],
+ "device_viewports": [
+  "narrow",
+  "wide"
+ ],
+ "dark": false,
+ "route": "native",
+ "panel": "/todo?entity_id=todo.chores",
+ "fixture": {
+  "admin": false,
+  "panels": [
+   "todo"
+  ],
+  "states": {
+   "todo.chores": {
+    "state": "1",
+    "attributes": {
+     "friendly_name": "Chores",
+     "supported_features": 0
+    }
+   },
+   "todo.garden": {
+    "state": "0",
+    "attributes": {
+     "friendly_name": "Garden",
+     "supported_features": 0
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "todo.garden",
+    "pl": "local_todo",
+    "en": "Garden"
+   },
+   {
+    "ei": "todo.chores",
+    "pl": "local_todo",
+    "en": "Chores"
+   }
+  ],
+  "todo": {
+   "todo.chores": [
+    {
+     "uid": "milk",
+     "summary": "Buy milk",
+     "status": "needs_action"
+    },
+    {
+     "uid": "plants",
+     "summary": "Water plants",
+     "status": "completed"
+    }
+   ],
+   "todo.garden": []
+  }
+ }
+}
