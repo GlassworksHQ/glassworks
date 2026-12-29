@@ -67,7 +67,7 @@ KILN = (
     'frames/aqara-s1-plus/tools/install', 'frames/shelly-wall-display-x1i/tools/root', 'frames/shelly-wall-display-x2i/tools/root', 'frames/shelly-wall-display-xl/tools/root',
     'frames/sonoff-nspanel-pro-120/tools/root', 'frames/sonoff-nspanel-pro-120/research/board-recovery.webp',
     'frames/sonoff-nspanel-pro-gen2/tools/root',
-    'frames/lululemon-mirror-1.1/tools/root',
+    'frames/lululemon-mirror-1.1/tools/root', 'frames/lululemon-mirror-1.1/research/board-recovery.webp',
     'frames/dahua-vth5341g/tools/root',
     'docs/img/fel-button.jpg', 'docs/img/shelly-xl-recovery-button.webp', 'docs/img/shelly-x1i-recovery-button.webp', 'docs/img/shelly-x2i-recovery-connector.webp', 'docs/img/dahua-vth5341g-recovery-board.webp',  # frame recipes import these
     'package.json', 'package-lock.json', 'tsconfig.base.json',

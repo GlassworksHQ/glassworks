@@ -135,7 +135,7 @@
     }
   },
   "install": {
-    "how": "Automatic browser install in Chrome or Edge over USB (no command line). Open the case to reach the internal micro-USB port and bridge UBOOT to GND once; Kiln backs up your stock software first, installs Glassworks, and supports one-click Undo. Verified on stock 3.7.0 and 4.5.3 (beta)."
+    "how": "Automatic browser install in Chrome or Edge over USB (no command line). Open the case to reach the internal micro-USB port and bridge UBOOT to GND once. Kiln backs up your original software before installing Glassworks. For Undo, reconnect over USB and follow Kiln’s steps with your first backup. Verified on stock 3.7.0 and 4.5.3 (beta)."
   },
   "ratings": {
     "difficulty": {
@@ -144,7 +144,7 @@
     },
     "reversible": {
       "value": "yes",
-      "detail": "One-click Undo in Kiln restores SONOFF's stock software from the automatic backup"
+      "detail": "Use your first backup and a USB connection to restore the original SONOFF software in Kiln"
     },
     "modifiesAndroid": {
       "value": "yes",
