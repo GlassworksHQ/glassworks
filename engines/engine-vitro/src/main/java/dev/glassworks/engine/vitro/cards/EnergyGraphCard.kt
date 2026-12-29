@@ -37,6 +37,7 @@ import dev.glassworks.engine.vitro.model.truthy
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.CardSpill
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.coverPadding
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -121,9 +122,11 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
         say(ctx.now())
     }
 
+    override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) = coverPadding(message)
+
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         // `_getDefaultHeight`: half its width, 200 px at least and `--chart-max-height` (350) at most.
-        val width = (MeasureSpec.getSize(widthMeasureSpec) - drawnBorderAcrossPx) / ctx.dp - 32f
+        val width = (MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight) / ctx.dp - 32f
         host.sizeInCard(this, (width / 2).coerceIn(200f, 350f))
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
     }
@@ -145,6 +148,8 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
     override fun show(d: EnergyData) {
         val before = data
         if (kind != Kind.SOLAR || d.prefs.sources.none { it.type == "solar" && (it.raw.optJSONArray("config_entry_solar_forecast")?.length() ?: 0) > 0 }) {
+            // A previous meter's forecast can still arrive after this one has drawn.
+            asked++
             forecasts = null
             return draw(d)
         }
@@ -166,12 +171,13 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
 
     private fun draw(d: EnergyData) {
         data = d
-        val local = collection?.calendar()?.first?.local ?: return
-        val wall = dev.glassworks.engine.vitro.energy.Wall(local)
+        val zones = collection?.calendar()?.first ?: return
         val now = ctx.now()
-        val input = EnergyGraphInput(d, local, now, EnergyPeriod.endOfDay(now, wall), ::word, EnergyStatNames(ctx, d), combined())
+        val input = EnergyGraphInput(d, zones.local, now, EnergyPeriod.endOfDay(now, zones.browser), ::word, EnergyStatNames(ctx, d), combined())
         val meter = kind.meter
-        val today = wall.local(d.start).toLocalDate().let { it == wall.local(now).toLocalDate() && it == wall.local(input.end).toLocalDate() }
+        val today = zones.calc.local(d.start).toLocalDate().let {
+            it == zones.calc.local(now).toLocalDate() && it == zones.calc.local(d.end ?: EnergyPeriod.endOfDay(now, zones.calc)).toLocalDate()
+        }
         // Nothing here touches a view, for the power chart's sake: it's made on the graph thread ([aside]).
         fun make(): EnergyGraph = when {
             meter != null -> EnergyMeterGraph.of(meter, input, forecasts)

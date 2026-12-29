@@ -82,7 +82,7 @@ A shard can crash the panel app. Glassworks already guards Vitro this way ([`Vit
 
 ## The SDK
 
-`dev.glassworks:shard-sdk` is a small, MIT-licensed library of interfaces that Core implements. It's versioned with an `apiVersion`, 1 from day one and 2 since touch gestures (#3919).
+`dev.glassworks:shard-sdk` is a small, MIT-licensed library of interfaces that Core implements. Its `apiVersion` started at 1. Version 2 adds touch gestures (#3919) and room light (#4710).
 
 ```kotlin
 interface Shard {
@@ -109,6 +109,7 @@ interface ShardContext {
     val overlays: OverlayHost          // below voice, timers and setup
     val fullScreen: FullScreenHost     // apiVersion 2: over the dashboard and the screensaver, below everything else
     val mediaPlayers: MediaPlayers     // apiVersion 2: what Home Assistant's media players play, and play, pause, skip, seek
+    val panel: PanelControls           // panel.roomLight gives the latest lux and its age from apiVersion 2
     val volume: PanelVolume            // the panel's master volume: level, set, stepUp, stepDown (for everyone)
     val settings: SettingsHost         // a SettingsSection on the panel and on Manage
 }

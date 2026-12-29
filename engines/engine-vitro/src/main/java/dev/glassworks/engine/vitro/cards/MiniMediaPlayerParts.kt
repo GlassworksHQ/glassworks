@@ -374,7 +374,9 @@ internal class MmpArtView(private val ctx: VitroCardContext) : View(ctx.context)
         overlayStopCss = css
         invalidate()
     }
-    /** The player's box in this view, device px (the full-cover gradient's), top and bottom. */
+    /** The player's box in this view, device px (the full-cover gradient's). */
+    var playerPadding: dev.glassworks.engine.vitro.theme.EdgeInsetsDp? = null
+        set(value) { if (field != value) { field = value; invalidate() } }
     var playerTop = 0f
     var playerBottom = 0f
 
@@ -424,7 +426,7 @@ internal class MmpArtView(private val ctx: VitroCardContext) : View(ctx.context)
                 val start = Color.argb(Math.round(Color.alpha(overlay) / (1f - stop)), Color.red(overlay), Color.green(overlay), Color.blue(overlay))
                 LinearGradient(0f, playerBottom, 0f, playerTop, start, Color.TRANSPARENT, Shader.TileMode.CLAMP)
             }
-            rect.set(0f, playerTop, w, playerBottom)
+            rect.set((playerPadding?.left ?: 0f) * ctx.dp, playerTop, w - (playerPadding?.right ?: 0f) * ctx.dp, playerBottom)
             if (ph > 0f) canvas.drawRoundRect(rect, radiusPx, radiusPx, fillPaint)
             fillPaint.shader = null
         }

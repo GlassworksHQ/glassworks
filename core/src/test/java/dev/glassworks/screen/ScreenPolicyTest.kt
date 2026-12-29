@@ -18,8 +18,10 @@ import dev.glassworks.shard.HomeAssistantMedia
 import dev.glassworks.shard.Screensaver
 import dev.glassworks.shards.IdleDisplay
 import dev.glassworks.shards.IdleHost
+import dev.glassworks.shards.roomLight
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -67,7 +69,8 @@ class ScreenPolicyTest {
         override fun start(context: Context, onReading: (near: Boolean, raw: Float) -> Unit) { starts++; presence = onReading }
         var lux: ((Float) -> Unit)? = null
         override fun start(context: Context, onLux: (Float) -> Unit) { starts++; lux = onLux }
-        override fun available(context: Context) = true
+        var available = true
+        override fun available(context: Context) = available
         override fun stop(context: Context) { stops++; presence = null }
     }
 
@@ -81,6 +84,121 @@ class ScreenPolicyTest {
         presence, light, admin = Application::class.java, settings = { settings },
         logTag = "Test.Screen", wakeLockTag = "test:wake", sleepMode = sleepMode, screenButton = screenButton,
     )
+
+    @Test fun intercomWaitsForHangupAtNormalBrightnessAndReportsTheActualScreen() {
+        val settings = Settings(false, 0.4f).apply { idleOffSec = 3 }
+        val screen = policy(settings = settings, sleepMode = SleepMode.BACKLIGHT_OFF)
+        screen.start(context)
+        val changes = mutableListOf<Boolean>()
+        screen.addListener { changes += screen.screenOn }
+        try {
+            screen.intercom.show(true)
+            advance(6_000)
+            assertTrue(screen.screenOn)
+            assertFalse(screen.held)
+            assertEquals(0.4f, screen.brightness, 0.001f)
+            screen.sleep("home assistant")
+            screen.intercom.touched() // Mute or Hang up while the card is still up.
+            advance(6_000)
+            assertTrue(screen.screenOn)
+            assertFalse(screen.offByRequest)
+            assertFalse(changes.contains(false))
+            screen.intercom.show(false)
+            screen.userActivity() // A page or voice event after the call isn't a touch.
+            power(true) // A late screen-on broadcast without an intervening screen-off.
+            advance(2_000)
+            assertTrue(screen.blackout)
+            assertTrue(screen.offByRequest)
+            assertEquals(false, changes.last())
+        } finally { screen.stop() }
+    }
+
+    @Test fun intercomDropsWaitingOffOnWakeOrATouchAfterTheCall() {
+        val screen = policy(sleepMode = SleepMode.BACKLIGHT_OFF)
+        screen.start(context)
+        try {
+            for (cancel in listOf("wake", "touch", "on")) {
+                screen.intercom.show(true)
+                screen.sleep("intent")
+                if (cancel == "wake") screen.wake("home assistant")
+                screen.intercom.show(false)
+                when (cancel) {
+                    "touch" -> screen.intercom.touched()
+                    "on" -> screen.wake("intent")
+                }
+                advance(3_000)
+                assertTrue(cancel, screen.screenOn)
+                assertFalse(screen.offByRequest)
+            }
+        } finally { screen.stop() }
+    }
+
+    @Test fun intercomScreenKeyAndSystemOffStillWorkAndWakeDoesNotReplayAnOff() {
+        val button = object : ScreenButtonSource {
+            lateinit var press: () -> Unit
+            override fun start(onPress: () -> Unit) { press = onPress }
+            override fun stop() {}
+        }
+        val screen = policy(settings = Settings().apply { idleOffSec = 3 }, screenButton = button)
+        var keep = true
+        screen.onKeepScreenOn = { keep = it }
+        screen.start(context)
+        try {
+            screen.intercom.show(true)
+            screen.sleep("intent")
+            assertTrue(keep)
+            button.press()
+            assertFalse(keep)
+            power(false)
+            assertFalse(screen.screenOn)
+            button.press()
+            power(true)
+            advance(5_000)
+            assertTrue(keep)
+            screen.sleep("home assistant")
+            power(false)
+            assertFalse(screen.screenOn)
+            power(true)
+            screen.intercom.show(false)
+            advance(2_000)
+            assertTrue("no delayed off on the wake", keep)
+            advance(3_000)
+            assertFalse("ordinary idle restored", keep)
+        } finally { screen.stop() }
+    }
+
+    @Test fun intercomStuckCardCannotHoldTheDisplayForever() {
+        val screen = policy(settings = Settings().apply { idleOffSec = 3 }, sleepMode = SleepMode.BACKLIGHT_OFF)
+        screen.start(context)
+        try {
+            screen.intercom.show(true)
+            shadowOf(Looper.getMainLooper()).idle()
+            org.robolectric.shadows.ShadowSystemClock.advanceBy(Duration.ofMillis(IntercomScreen.MAX_MS))
+            screen.intercom.show(true) // A repaint of the same stuck card.
+            advance(6_000)
+            assertTrue(screen.blackout)
+            screen.wake("touch")
+            screen.intercom.show(false)
+            screen.intercom.show(true)
+            advance(6_000)
+            assertTrue("next call has its own limit", screen.screenOn)
+        } finally { screen.stop() }
+    }
+
+    @Test fun intercomStopForgetsTheCallAndAnyWaitingOff() {
+        val screen = policy(settings = Settings().apply { idleOffSec = 5 }, sleepMode = SleepMode.BACKLIGHT_OFF)
+        screen.start(context)
+        screen.intercom.show(true)
+        screen.sleep("home assistant")
+        screen.stop()
+        screen.start(context)
+        try {
+            advance(2_000)
+            assertTrue(screen.screenOn)
+            advance(5_000)
+            assertTrue(screen.blackout)
+        } finally { screen.stop() }
+    }
 
     @Test fun screenButtonTogglesWhilePresenceStaysNearAndNewApproachesStillWake() {
         val radar = FakeSource()
@@ -804,6 +922,42 @@ class ScreenPolicyTest {
         assertEquals(emptyList<Boolean>(), keepOn)
         advance(1_000)
         assertEquals(listOf(false), keepOn)
+    }
+
+    @Test fun roomLightOnlyReportsValidReadingsFromThisRunOfTheSensor() {
+        val bare = policy()
+        bare.start(context)
+        assertNull(bare.roomLight)
+        bare.stop()
+
+        val light = FakeSource()
+        val screen = policy(light = light, settings = Settings(autoBrightness = false))
+        screen.start(context)
+        light.available = false
+        assertNull(screen.roomLight)
+        light.available = true
+        assertNull(checkNotNull(screen.roomLight).lux)
+        assertNull(checkNotNull(screen.roomLight).ageMillis)
+        light.lux!!(0f)
+        advance(500)
+        val dark = checkNotNull(screen.roomLight)
+        assertEquals(0f, dark.lux)
+        assertEquals(500L, dark.ageMillis)
+        light.lux!!(1.5f) // Too small to notify the settings page.
+        assertEquals(1.5f, screen.roomLight?.lux)
+        assertEquals(0L, screen.roomLight?.ageMillis)
+        for (invalid in listOf(Float.NaN, Float.POSITIVE_INFINITY, -1f)) {
+            light.lux!!(invalid)
+            assertNull(checkNotNull(screen.roomLight).lux)
+            assertNull(checkNotNull(screen.roomLight).ageMillis)
+        }
+        light.lux!!(80f)
+        screen.stop()
+        assertNull(screen.roomLight)
+        screen.start(context)
+        assertNull(checkNotNull(screen.roomLight).lux)
+        assertNull(checkNotNull(screen.roomLight).ageMillis)
+        screen.stop()
     }
 
     @Test fun stopUndoesStartAndStartWorksAgain() {

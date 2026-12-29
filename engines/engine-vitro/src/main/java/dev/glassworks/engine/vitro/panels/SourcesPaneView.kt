@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.panels
 
 import android.graphics.drawable.GradientDrawable
+import android.text.TextPaint
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -15,13 +16,20 @@ import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.FractionalColumn
 import dev.glassworks.engine.vitro.cards.FractionalHeight
+import dev.glassworks.engine.vitro.cards.GeckoMiddleIcon
 import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.cards.HaButton
+import dev.glassworks.engine.vitro.cards.HaHistory
 import dev.glassworks.engine.vitro.cards.HaSpinner
+import dev.glassworks.engine.vitro.cards.PageFont
+import dev.glassworks.engine.vitro.cards.PageSize
+import dev.glassworks.engine.vitro.cards.PageWeight
 import dev.glassworks.engine.vitro.cards.baselineAt
 import dev.glassworks.engine.vitro.cards.lineBox
+import dev.glassworks.engine.vitro.cards.pageCssPx
+import dev.glassworks.engine.vitro.cards.pageSize
+import dev.glassworks.engine.vitro.cards.pageWeight
 import dev.glassworks.engine.vitro.data.EntityStore
-import dev.glassworks.engine.vitro.cards.HaHistory
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -31,7 +39,6 @@ import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.cssNoOptionalLigatures
 import dev.glassworks.engine.vitro.ui.rtlByHand
-import dev.glassworks.ui.Inter
 
 /**
  * The History panel's sources pane in its wide layout (#1736): `ha-filter-pane` as a 340 px column
@@ -68,6 +75,10 @@ internal class SourcesPaneView(
     private val worker: java.util.concurrent.Executor = java.util.concurrent.Executor { it.run() },
 ) : LinearLayout(ctx.context) {
     private val theme = ctx.theme
+    private val bodySize = ctx.pageSize(PageSize.M)
+    private val smallSize = ctx.pageSize(PageSize.S)
+    private val chipLine = controlLine(PageSize.M)
+    private val addLine = controlLine(PageSize.S)
     private val content = LinearLayout(ctx.context).apply { orientation = VERTICAL }
     private var entitiesOpen = restored.entitiesOpen
     private var filterColumn: LinearLayout? = null
@@ -185,6 +196,34 @@ internal class SourcesPaneView(
 
     private fun hairline() = ctx.px(1f).coerceAtLeast(1)
 
+    private class ControlLine(val above: Float, val below: Float)
+
+    /**
+     * A 32px inline control sits in an M line. The chip aligns its middle to that line, the picker button to
+     * its own S host's line. The inherited text can reach past either edge of the control. At M20 GeckoView
+     * leaves 3.5 CSS px above Add target, pushing all three filters down with it.
+     */
+    private fun controlLine(host: PageSize): ControlLine {
+        val dp = ctx.dp
+        val font = PageFont.of(ctx.pageWeight(PageWeight.NORMAL))
+        val paint = TextPaint()
+        fun use(size: PageSize) {
+            val css = ctx.pageCssPx(size)
+            paint.textSize = css * dp
+            paint.typeface = font.face(ctx, css)
+        }
+        use(PageSize.M)
+        val line = GeckoSnap.lineAu(paint, dp)
+        val baseline = GeckoSnap.baselineInLine(paint, line, dp)
+        if (host != PageSize.M) use(host)
+        val halfX = GeckoMiddleIcon.xHeight(paint) / 2f
+        val half = ctx.px(32f) / 2f
+        val per = GeckoSnap.perPx(dp).toFloat()
+        val above = baseline / per - halfX - half
+        val below = (line - baseline) / per + halfX - half
+        return ControlLine(above.coerceAtLeast(0f), below.coerceAtLeast(0f))
+    }
+
     private fun color(name: String, fallback: Int): Int =
         theme.vars[name]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, theme.vars, 0)) } ?: fallback
 
@@ -199,7 +238,11 @@ internal class SourcesPaneView(
             val spare = ctx.px(RecorderPanelView.HEADER) - hairline() - ctx.px(32f)
             setPadding(ctx.px(16f), spare % 2, ctx.px(16f), 0)
         }
-        row.addView(control(sourcesChip(ctx, label, active = true) { if (!disabled) onClose() }, header = true), LayoutParams(WRAP_CONTENT, ctx.px(32f)))
+        val chip = control(sourcesChip(ctx, label, active = true) { if (!disabled) onClose() }, header = true)
+        row.addView(chip, LayoutParams(WRAP_CONTENT, ctx.px(32f)).apply {
+            val spare = ctx.px(RecorderPanelView.HEADER) - hairline() - height
+            topMargin = Math.round((spare + chipLine.above - chipLine.below) / 2f) - Math.round(spare / 2f)
+        })
         row.addView(View(ctx.context), LayoutParams(0, 1, 1f))
         row.addView(pending, LayoutParams(ctx.px(20f), ctx.px(20f)))
         if (query.targetCount > 0 || query.filters.active) {
@@ -237,12 +280,12 @@ internal class SourcesPaneView(
                 setPadding(ctx.px(24f), 0, ctx.px(24f), 0)
                 minimumHeight = ctx.px(92f)
             }
-            val text = recorderText(ctx, 14f, theme.secondaryTextColor).apply {
+            val text = recorderText(ctx, bodySize, theme.secondaryTextColor).apply {
                 text = HaText.ui(if (query.isLogbook) "ui.panel.logbook.no_targets" else "ui.panel.history.no_targets")
                 gravity = Gravity.CENTER
             }
             // ha-sources-picker .description inherits the body line height.
-            lineBox(ctx, text, 14f, 1.6f)
+            lineBox(ctx, text, bodySize, 1.6f)
             box.addView(text, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER))
             content.addView(box, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
                 setMargins(ctx.px(16f), ctx.px(16f), ctx.px(16f), 0)
@@ -255,7 +298,7 @@ internal class SourcesPaneView(
         }
         if (ids.isNotEmpty()) picker.addView(groups(ids), LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // `.add-target-wrapper`: 12 px over `ha-generic-picker`'s add button (`size="s"`, `appearance="filled"`).
-        val add = HaButton(ctx, accent = false, small = true, filled = true).apply {
+        val add = HaButton(ctx, accent = false, small = true, filled = true, labelSize = bodySize).apply {
             setLabel(HaText.ui("ui.components.target-picker.add_target"))
             setStartIcon("mdi:playlist-plus")
             setState(enabled = true, loading = false)
@@ -263,7 +306,8 @@ internal class SourcesPaneView(
         }
         control(add)
         picker.addView(add, LayoutParams(WRAP_CONTENT, ctx.px(32f)).apply {
-            topMargin = ctx.px(12f)
+            topMargin = ctx.px(12f) + Math.round(addLine.above)
+            bottomMargin = Math.round(addLine.above + addLine.below) - Math.round(addLine.above)
             gravity = if (rtlByHand(picker)) Gravity.RIGHT else Gravity.START
         })
         content.addView(picker, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -319,11 +363,11 @@ internal class SourcesPaneView(
         val chevron = MdiIconView(ctx.context).apply { setIcon("mdi:chevron-down", theme.secondaryTextColor) }
         chevron.rotation = if (entitiesOpen) 180f else 0f
         summary.addView(chevron, LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginEnd = ctx.px(8f) })
-        val heading = recorderText(ctx, 14f, theme.primaryTextColor, 700).apply {
+        val heading = recorderText(ctx, bodySize, theme.primaryTextColor, ctx.pageWeight(PageWeight.BOLD)).apply {
             text = HaText.ui("ui.components.target-picker.type.entities") +
                 if (entitiesOpen) "" else " (${ids.size})"
         }
-        lineBox(ctx, heading, 14f, 1.6f, gecko = true)
+        lineBox(ctx, heading, bodySize, 1.6f, gecko = true)
         summary.addView(heading, LayoutParams(0, WRAP_CONTENT, 1f))
         summary.contentDescription = heading.text
         summary.setOnClickListener {
@@ -347,19 +391,19 @@ internal class SourcesPaneView(
         val (primary, context) = pickerDisplay(id)
         val secondary = if (notFound) HaText.ui("ui.components.target-picker.entity_not_found") else context
         val texts = LinearLayout(ctx.context).apply { orientation = VERTICAL }
-        val name = recorderText(ctx, 14f, theme.primaryTextColor).apply {
+        val name = recorderText(ctx, bodySize, theme.primaryTextColor).apply {
             text = primary
             cssNoOptionalLigatures()
             maxLines = 1
         }
-        lineBox(ctx, name, 14f, 1.6f, gecko = true)
+        lineBox(ctx, name, bodySize, 1.6f, gecko = true)
         texts.addView(name, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         val support = secondary?.let { value ->
             val tint = if (notFound) theme.color("ha-color-on-warning-normal") else theme.secondaryTextColor
-            recorderText(ctx, 12f, tint).apply {
+            recorderText(ctx, smallSize, tint).apply {
                 text = value
                 maxLines = 1
-                lineBox(ctx, this, 12f, 1.6f, gecko = true)
+                lineBox(ctx, this, smallSize, 1.6f, gecko = true)
                 texts.addView(this, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             }
         }
@@ -458,8 +502,8 @@ internal class SourcesPaneView(
         val chevron = if (filterState?.kind == kind) "mdi:chevron-up" else "mdi:chevron-down"
         row.addView(MdiIconView(ctx.context).apply { setIcon(chevron, theme.primaryTextColor) },
             LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginEnd = ctx.px(8f) })
-        val text = recorderText(ctx, 14f, theme.primaryTextColor, Inter.MEDIUM).apply { this.text = label }
-        lineBox(ctx, text, 14f, 1.6f, gecko = true)
+        val text = recorderText(ctx, bodySize, theme.primaryTextColor, ctx.pageWeight(PageWeight.MEDIUM)).apply { this.text = label }
+        lineBox(ctx, text, bodySize, 1.6f, gecko = true)
         row.addView(text, sourceLabelParams(text))
         if (count > 0) {
             row.addView(filterBadge(ctx, count), LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(8f) })

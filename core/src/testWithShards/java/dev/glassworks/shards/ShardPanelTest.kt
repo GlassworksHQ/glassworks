@@ -12,12 +12,14 @@ import dev.glassworks.PanelExtensions
 import dev.glassworks.pane.PanelSignals
 import dev.glassworks.shard.KeyPress
 import dev.glassworks.shard.PanelEventKind
+import dev.glassworks.shard.PanelLight
 import dev.glassworks.shard.PlaybackState
 import dev.glassworks.shard.ShardEvent
 import dev.glassworks.shard.VoiceState
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -33,6 +35,7 @@ class ShardPanelTest {
     private class Screen(override var hasPresence: Boolean = true) : ShardPanel.Screen {
         override var on = true
         override var near = false
+        override var roomLight: PanelLight? = null
         val listeners = ArrayList<() -> Unit>()
         var offByRequest = false
         val wakes = HashSet<String>()
@@ -95,6 +98,22 @@ class ShardPanelTest {
     private fun shard(id: String = "a"): Pair<ShardPanel.Controls, MutableList<ShardEvent>> {
         val heard = ArrayList<ShardEvent>()
         return panel.Controls(id) { heard += it }.also { it.running() } to heard
+    }
+
+    @Test fun `room light reads the screen on demand without subscribing or waking it`() {
+        val (controls, heard) = shard()
+        assertNull(controls.roomLight)
+        screen.roomLight = PanelLight(null, null)
+        assertNull(checkNotNull(controls.roomLight).lux)
+        screen.roomLight = PanelLight(0f, 42L)
+        val reading = checkNotNull(controls.roomLight)
+        assertEquals(0f, reading.lux)
+        assertEquals(42L, reading.ageMillis)
+        controls.close()
+        assertNull(controls.roomLight)
+        assertTrue(screen.listeners.isEmpty())
+        assertTrue(heard.isEmpty())
+        assertEquals(0, screen.woken)
     }
 
     /** Holds the top right corner for over a second, as the activity passes it on. */

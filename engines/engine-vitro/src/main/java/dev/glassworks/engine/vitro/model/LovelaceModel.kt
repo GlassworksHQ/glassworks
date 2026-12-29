@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.compat.VitroSupport
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaEntityName
+import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.theme.CssMedia
 import org.json.JSONArray
 import org.json.JSONObject
@@ -76,6 +77,7 @@ data class DashboardConfig(
      * in); null when it is [source]. What the warm start keeps on disk ([sentText]).
      */
     val asSent: String? = null,
+    val namedViewsOnly: Boolean = false,
     /** Carried beside the JSON and never serialized. Disk reads get the access that selected the file. */
     val homeAccess: HomeAccess? = null,
 ) {
@@ -83,14 +85,13 @@ data class DashboardConfig(
     val sentText: String? get() = asSent ?: source
 
     /**
-     * The view a path opens, as HA's router picks it: none (or blank) is the first view, then a view's own `path`,
-     * then an index; anything else the first view. The renderer and the compat warm-up both read it.
+     * HA's hui-root takes the first matching path or index. Energy accepts only named paths.
+     * The renderer and the compat warm-up both default to the first view.
      */
     fun viewIndex(path: String?): Int {
         if (views.isEmpty() || path.isNullOrBlank()) return 0
-        views.indexOfFirst { it.path == path }.takeIf { it >= 0 }?.let { return it }
-        path.toIntOrNull()?.takeIf { it in views.indices }?.let { return it }
-        return 0
+        val index = if (namedViewsOnly) Double.NaN else HaFormat.jsNumberOrNaN(path)
+        return views.indices.firstOrNull { views[it].path == path || it.toDouble() == index } ?: 0
     }
 
     /**
@@ -120,7 +121,7 @@ data class ViewConfig(
     val backPath: String? = null,
     /** Saved as a `strategy:`: HA's frontend generates the cards, so the config has none ([WebFallback]). */
     val strategy: Boolean = false,
-    /** The view's config as HA stores it: a layout-card view's `layout:` and the like. */
+    /** The view's config, including the dashboard background when the view inherits it. */
     val raw: JSONObject = JSONObject(),
     /** A sections view's `sidebar` ([ViewSidebar]), or null. */
     val sidebar: ViewSidebar? = null,
@@ -738,9 +739,16 @@ object LovelaceParser {
         val title = raw.optString("title", "").ifEmpty { null }
         val viewsArr = raw.optJSONArray("views") ?: JSONArray()
         val views = ArrayList<ViewConfig>(viewsArr.length())
+        val background = raw.opt("background")?.takeIf(::jsTruthy)
         for (i in 0 until viewsArr.length()) {
             val v = viewsArr.optJSONObject(i) ?: continue
-            views += parseView(i, v)
+            // hui-root uses view.background || config.background. Fallback checks read the effective view too.
+            // Copy only its top level so the saved dashboard and warm-start source stay unchanged.
+            val effective = if (background == null || jsTruthy(v.opt("background"))) v else JSONObject().apply {
+                for (key in v.keys()) put(key, v.get(key))
+                put("background", background)
+            }
+            views += parseView(i, effective)
         }
         // Without templates, the text HA sent is the source itself: no second copy.
         val source = if (raw === dashboard) encoded ?: raw.toString() else raw.toString()
@@ -762,8 +770,9 @@ object LovelaceParser {
         val inferredType = when {
             explicitType != null -> explicitType
             raw.optBoolean("panel", false) -> "panel"
-            raw.has("sections") && !raw.isNull("sections") -> "sections"
-            else -> "masonry"
+            jsTruthy(raw.opt("sections")) -> "sections"
+            jsTruthy(raw.opt("cards")) -> "masonry"
+            else -> "sections"
         }
         val backgroundObj = raw.optJSONObject("background")
         return ViewConfig(

@@ -40,6 +40,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.PageHorizontalScrollView
+import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -130,13 +131,12 @@ internal class TargetPickerView(
         // A tap outside closes the picker (the popover's light dismiss, the sheet's backdrop).
         isClickable = true
         setOnClickListener { onClose() }
-        // Focusable, so Back reaches it ([dispatchKeyEvent]) before the panel's own Back.
-        isFocusable = true
-        isFocusableInTouchMode = true
+        VitroAccess.notAControl(this)
         // The sheet's scrim: `--ha-dialog-scrim-backdrop-filter: brightness(68%)`, which over the opaque page is black at
         // 32 % on top. The popover has none.
         if (sheet) setBackgroundColor(0x52000000)
         surface.isClickable = true
+        VitroAccess.notAControl(surface)
         surface.background = GradientDrawable().apply {
             val fill = color("card-background-color", theme.plainCardColor)
             setColor(if (sheet) dialogSurface(theme, wide = false, unfiltered = fill) else fill)
@@ -260,7 +260,8 @@ internal class TargetPickerView(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         ensureBrands()
-        requestFocus()
+        // HA focuses the combo box. Back and Escape still pass through dispatchKeyEvent here.
+        search.requestFocus()
     }
 
     private fun ensureBrands() {

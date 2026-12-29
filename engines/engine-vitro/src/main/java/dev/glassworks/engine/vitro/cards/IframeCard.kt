@@ -198,6 +198,17 @@ class IframeCardView(
         return "Unable to load iframes pointing at websites using $target: if Home Assistant is served over $context:."
     }
 
+    private class FrameSlot(
+        private val wrapper: () -> String,
+        private val visible: () -> Unit = {},
+    ) : VitroIslandServer.IframeSlot {
+        override val html get() = wrapper()
+        override fun onPageVisible() = visible()
+        override fun onConnected(send: (JSONObject) -> Unit) = Unit
+        override fun onMessage(msg: JSONObject, send: (JSONObject) -> Unit) = Unit
+        override fun onDisconnected(send: (JSONObject) -> Unit) = Unit
+    }
+
     private fun open() {
         val server = ctx.islandServer
         val opener = ctx.openIslandPage
@@ -210,16 +221,10 @@ class IframeCardView(
             })
             return
         }
-        val handler = object : VitroIslandServer.IframeSlot {
-            override val html: String get() = this@IframeCardView.html
-            override fun onPageVisible() {
-                // Gecko can drop a pause while loading, or activate the session when its surface
-                // returns. Check again on main in case the card came back or gave up its page.
-                ctx.main.post { if (!pageActive) page?.setActive(false) }
-            }
-            override fun onConnected(send: (JSONObject) -> Unit) = Unit
-            override fun onMessage(msg: JSONObject, send: (JSONObject) -> Unit) = Unit
-            override fun onDisconnected(send: (JSONObject) -> Unit) = Unit
+        val handler = FrameSlot({ html }) {
+            // Gecko can drop a pause while loading, or activate the session when its surface
+            // returns. Check again on main in case the card came back or gave up its page.
+            ctx.main.post { if (!pageActive) page?.setActive(false) }
         }
         // The earlier build's page, if its slot is still there: it already shows this very frame.
         val kept = adopted?.takeIf { server.replaceSlot(it.slotId, handler) }
@@ -291,7 +296,9 @@ class IframeCardView(
         val server = ctx.islandServer ?: return null
         pageGone = true
         ctx.main.removeCallbacks(retryShow)
-        server.replaceSlot(id, WebIslandCardView.PARKED)
+        // The first request can arrive before adoption. Keep serving the frame without retaining this card.
+        val wrapper = html
+        server.replaceSlot(id, FrameSlot({ wrapper }))
         loading?.leave()
         loading = null
         frame.removeView(p.view)

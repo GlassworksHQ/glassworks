@@ -85,7 +85,8 @@ class OfflineRelaysTest {
             else -> OfflineStatus()
         }
     }, { overSetup }, { clockMayShow }, ClockTrust({ seenAt }, { seenAt = it; saves++ }, { wall }), openSettings = { settings++ },
-        answers = { checks++; up }, clock = { now }, checks = { if (!stuck) it.run() }, switching = { it.run() })
+        answers = { _, _ -> checks++; if (up) HomeAssistantReach.Answer.ONLINE else HomeAssistantReach.Answer.OFFLINE },
+        clock = { now }, checks = { if (!stuck) it.run() }, switching = { it.run() })
 
     private val bakeOn = Uplight.bakeOn
 
@@ -674,12 +675,12 @@ class OfflineRelaysTest {
                     c.getOutputStream().write("HTTP/1.1 $status\r\nContent-Length: 0\r\n\r\n".toByteArray())
                 }
             }
-            HomeAssistantReach.answers("http://127.0.0.1:${s.localPort}/")
+            HomeAssistantReach.check("http://127.0.0.1:${s.localPort}/", readManifest = false).online
         }
         assertTrue(answering("200 OK"))
         assertTrue(answering("404 Not Found"))
         assertFalse(answering("502 Bad Gateway"))
         val closed = ServerSocket(0).use { it.localPort } // nosemgrep
-        assertFalse(HomeAssistantReach.answers("http://127.0.0.1:$closed"))
+        assertFalse(HomeAssistantReach.check("http://127.0.0.1:$closed", readManifest = false).online)
     }
 }

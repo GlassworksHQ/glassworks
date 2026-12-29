@@ -28,6 +28,7 @@ import dev.glassworks.shards.ShardServices
 import dev.glassworks.shards.ShardVolume
 import dev.glassworks.shards.TouchGestures
 import dev.glassworks.shards.WakeTouch
+import dev.glassworks.shards.roomLight
 
 /**
  * What every build that runs shards gives the panel, wherever their code comes from: the panes, the overlays above the
@@ -36,7 +37,7 @@ import dev.glassworks.shards.WakeTouch
  * (src/play, #2483). Each says how its Shards page, factory reset and Manage page go.
  */
 internal abstract class ShardExtensions(protected val runtime: Glassworks) : PanelExtensions {
-    protected val overlays = ShardOverlays()
+    protected val overlays = ShardOverlays { runtime.screen.intercom.show(it) }
     private val fullScreens = FullScreens()
     @Volatile protected var active: List<ShardPane> = emptyList()
     @Volatile private var microphone: ShardMicrophone? = null
@@ -55,6 +56,7 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
                 screen = object : ShardPanel.Screen {
                     override val on get() = screen.screenOn
                     override val near get() = screen.near
+                    override val roomLight get() = screen.roomLight
                     override val hasPresence get() = runtime.frame.presence != null
                     override fun addListener(l: () -> Unit) = screen.addListener(l)
                     override fun removeListener(l: () -> Unit) = screen.removeListener(l)

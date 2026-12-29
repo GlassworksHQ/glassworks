@@ -145,6 +145,10 @@ interface CameraStreamFactory {
      * EGL) may get ready off the main thread meanwhile. Optional; main thread.
      */
     fun prewarm() {}
+
+    /** While shared setup is running, call [ready] on the main thread when it ends. Returns a cancellation,
+     * or null if there is no setup to wait for. The caller can close the stream while waiting. */
+    fun whenPreparing(ready: () -> Unit): (() -> Unit)? = null
 }
 
 /**

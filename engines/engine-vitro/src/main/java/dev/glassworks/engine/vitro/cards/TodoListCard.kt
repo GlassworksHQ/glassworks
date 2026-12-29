@@ -477,8 +477,8 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             eid,
             item,
             features,
-            onSaved = { updated ->
-                items = items.map { if (it.uid == updated.uid) updated else it }
+            onSaved = { patch ->
+                items = items.map { if (it.uid == patch.uid) patch.apply(it) else it }
                 fetchGeneration++
                 renderItems()
             },
@@ -506,7 +506,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     private fun addItem() {
         val eid = config.entity ?: return
         if (unavailable) return
-        val text = input.text?.toString()?.trim().orEmpty()
+        val text = input.text?.toString().orEmpty()
         if (text.isEmpty()) return
         input.setText("")
         val local = TodoItem(uid = "$LOCAL_UID${System.nanoTime()}", summary = text, completed = false, pending = true)
@@ -647,6 +647,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         activeRowsCss = fill(activeBox, active)
         noStatusRowsCss = fill(noStatusBox, open)
         doneRowsCss = fill(completedBox, done)
+        rows.releaseRemovedRows()
         // A row that was kept says when it's due as of then.
         if (reorder.on) rows.refreshDue(ctx.now())
         if (active.isEmpty() && open.isEmpty()) {

@@ -28,42 +28,148 @@ MAX_FRAMES = 60
 # run-from-apk, assume-verified) leaves most of it to the interpreter and the JIT.
 COMPILED = {"speed-profile", "speed", "everything"}
 DEXOPT_RE = re.compile(r"^\s*([\w-]+): \[status=([^\]]*)\] \[reason=([^\]]*)\]")
+# Android 8.0 (`Instruction Set: <isa>` + `status: <dump>`) and Android 8.1 (`<isa>: <dump>`), both calling ART's
+# OatFileAssistant::GetStatusDump() (android-8.0.0_r51 and android-8.1.0_r81).
+DEXOPT8_ISA_RE = re.compile(r"^\s*(arm64|arm|x86_64|x86|mips64|mips|riscv64):\s*(.*)$")
+DEXOPT8_INSTR_RE = re.compile(r"^\s*Instruction Set:\s*([\w-]+)\s*$")
+DEXOPT8_STATUS_RE = re.compile(r"^\s*status:\s*(.*)$")
+DEXOPT8_ENTRY_RE = re.compile(r"[^\s\[\]]+\[status=(kOat\w+),\s*(?:compilation_filter=([^\s,\]]+)|(vdex-only))\]")
+OAT8_KNOWN = {"kOatUpToDate", "kOatDexOutOfDate", "kOatBootImageOutOfDate", "kOatRelocationOutOfDate"}
+OAT8_USEABLE = {"kOatUpToDate", "kOatRelocationOutOfDate"}
 # ProfileInstaller's receiver answers 1 (RESULT_INSTALL_SUCCESS) when it wrote the app's baseline profile.
 PROFILE_INSTALLED = 1
 # A compile that took longer than this is given up on (perfrun.py compile); the run goes on, provisional.
 COMPILE_TIMED_OUT = "timed out"
 
 
+def _oat8_entry_status(oat_status, cfilter, vdex_only):
+    """Effective compile status of one OatFileAssistant::GetStatusDump entry (AOSP android-8.0/8.1).
+    Only kOatUpToDate executes compiled native code (OatFileInfo::ReleaseFileForUse reloads kOatRelocationOutOfDate
+    non-executable to interpret, and returns null for kOatDexOutOfDate / kOatBootImageOutOfDate / vdex-only)."""
+    if vdex_only:
+        return "vdex-only"
+    if oat_status == "kOatUpToDate":
+        return cfilter
+    return oat_status
+
+
+def _parse_dexopt_8(raw):
+    """Parse one OatFileAssistant::GetStatusDump() string (android-8.0.0_r51 / android-8.1.0_r81) -> effective status
+    string, or None if unparseable or ambiguous between an oat and an odex entry."""
+    s = " ".join(raw.split())
+    if s == "invalid[]":
+        return "run-from-apk"
+    pos, entries = 0, []
+    for m in DEXOPT8_ENTRY_RE.finditer(s):
+        if s[pos:m.start()].strip():
+            return None
+        oat_status, cfilter, vdex_only = m.group(1), m.group(2), bool(m.group(3))
+        if oat_status not in OAT8_KNOWN:
+            return None
+        entries.append((oat_status, cfilter, vdex_only))
+        pos = m.end()
+    if pos == 0 or s[pos:].strip() or len(entries) > 2:
+        return None
+    if len(entries) == 1:
+        return _oat8_entry_status(*entries[0])
+    # Two entries: GetStatusDump() always prints oat_ first, odex_ second. Follow OatFileAssistant::GetBestInfo():
+    # when dex_parent_writable_ is true, ART picks odex_; when false, it picks oat_ if oat_.IsUseable()
+    # (kOatUpToDate or kOatRelocationOutOfDate), else odex_ if kOatUpToDate. Since dumpsys does not record
+    # dex_parent_writable_, settle only when both branches agree; otherwise return None (unknown).
+    (oat_s, oat_f, oat_v), (odex_s, odex_f, odex_v) = entries
+    e_oat = _oat8_entry_status(oat_s, oat_f, oat_v)
+    e_odex = _oat8_entry_status(odex_s, odex_f, odex_v)
+    if oat_s not in OAT8_USEABLE:
+        if odex_s == "kOatUpToDate":
+            return e_odex
+        return e_odex if e_oat == e_odex else "run-from-apk"
+    return e_oat if e_oat == e_odex else None
+
+
 def parse_dexopt(text, package):
     """`dumpsys package dexopt` -> [{isa, status, reason}] for `package`'s APKs (its `[package]` block), in order, in the
-    form Android 10 to 14 print (`arm: [status=…] [reason=…]` per ISA; verified on the S1's Android 10). [] when the
-    package isn't listed (Android 6 has no such dump); None when it is, in a form this doesn't read (Android 7 and 8
-    print theirs differently): then the state is unknown, never guessed."""
+    forms Android 8 to 14 print (`arm: [status=…] [reason=…]` on Android 9–14; Android 8.0/8.1's GetStatusDump form,
+    with `reason: None` since Android 8 prints none). [] when the package isn't listed (Android 6 has no such dump);
+    None when it is, in a form this doesn't read (Android 7 prints `[compilation_filter=…, status=…]`) or when two
+    Android 8 entries leave ART's choice open: then the state is unknown, never guessed."""
     out, inside, depth, listed = [], False, None, False
+    cur_isa, in_secondary, sec_indent = None, False, None
+    pending_isa, pending_parts, unsettled = None, [], False
+
+    def flush():
+        nonlocal pending_isa, pending_parts, unsettled
+        if pending_isa is None:
+            return
+        status = _parse_dexopt_8(" ".join(pending_parts))
+        if status is None:
+            unsettled = True
+        else:
+            out.append({"isa": pending_isa, "status": status, "reason": None})
+        pending_isa, pending_parts = None, []
+
     for line in text.splitlines():
         stripped = line.strip()
+        indent = len(line) - len(line.lstrip())
         if stripped.startswith("[") and stripped.endswith("]") and " " not in stripped:
-            indent = len(line) - len(line.lstrip())
             if inside and indent <= depth:
+                flush()
                 break
             if stripped[1:-1] == package:
                 inside, depth, listed = True, indent, True
             continue
-        if inside:
-            m = DEXOPT_RE.match(line)
-            if m:
-                out.append({"isa": m.group(1), "status": m.group(2), "reason": m.group(3)})
+        if not inside:
+            continue
+        if not stripped:
+            flush()
+            continue
+        if in_secondary:
+            if indent <= sec_indent:
+                in_secondary, sec_indent = False, None
+            else:
+                continue
+        if stripped == "known secondary dex files:":
+            flush()
+            in_secondary, sec_indent = True, indent
+            continue
+        if stripped.startswith(("path:", "used by other apps:", "class loader context:", "[location is ")):
+            flush()
+            continue
+        m = DEXOPT_RE.match(line)
+        if m:
+            flush()
+            out.append({"isa": m.group(1), "status": m.group(2), "reason": m.group(3)})
+            continue
+        m = DEXOPT8_INSTR_RE.match(line)
+        if m:
+            flush()
+            cur_isa = m.group(1)
+            continue
+        m = DEXOPT8_STATUS_RE.match(line)
+        if m and cur_isa:
+            flush()
+            pending_isa, pending_parts = cur_isa, [m.group(1)]
+            continue
+        m = DEXOPT8_ISA_RE.match(line)
+        if m:
+            flush()
+            pending_isa, pending_parts = m.group(1), [m.group(2)]
+            continue
+        if pending_isa is not None:
+            pending_parts.append(stripped)
+    flush()
+    if unsettled:
+        return None
     return None if listed and not out else out
 
 
 def compile_state(dexopt, primary_abi, before=None, clarity_compiled=False, **compile_run):
     """device.json's `compile`: how ART had compiled the app when it was measured (`dexopt`, the dexopt lines), as it
-    was found (`before`), whether Clarity compiled it in between (`clarity_compiled`, with what the compile said in
-    `compile_run`: the ProfileInstaller result, the compile's answer, the compiled code's size), the APK's primary ABI,
-    and `compiled`: true, false, or None when Android didn't say in a form Clarity reads (Android 6 has no such dump; it
-    compiles an app in full when it installs). `warning` says what is wrong in a sentence, for stderr, the report and
-    the grade's provisional reason; `notes` what to read the state with."""
-    state = {"dexopt": dexopt or [], "before": (dexopt or []) if before is None else before,
+    was found (`before`, [] when Android didn't say), whether Clarity compiled it in between (`clarity_compiled`, with
+    what the compile said in `compile_run`: the ProfileInstaller result, the compile's answer, the compiled code's size),
+    the APK's primary ABI, and `compiled`: true, false, or None when Android didn't say in a form Clarity reads (Android 6
+    has no such dump; it compiles an app in full when it installs). `warning` says what is wrong in a sentence, for
+    stderr, the report and the grade's provisional reason; `notes` what to read the state with."""
+    state = {"dexopt": dexopt or [], "before": (before if clarity_compiled else dexopt) or [],
              "clarity_compiled": clarity_compiled, **compile_run,
              "primary_cpu_abi": None if primary_abi in (None, "", "null") else primary_abi,
              "compiled": None, "warning": None}
@@ -76,12 +182,12 @@ def compile_state(dexopt, primary_abi, before=None, clarity_compiled=False, **co
     if notes:
         state["notes"] = notes
     if dexopt is None:
-        state["warning"] = ("Android listed the app's dexopt state in a form Clarity doesn't read (Android 7 or 8?): "
+        state["warning"] = ("Android listed the app's dexopt state in a form Clarity doesn't read (Android 7?): "
                             "its compile state is unknown")
         return state
     if not dexopt:
         return state
-    bad = [d for d in dexopt if d["status"] not in COMPILED or d["reason"] == "run-from-apk"]
+    bad = [d for d in dexopt if d["status"] not in COMPILED or d.get("reason") == "run-from-apk"]
     timed_out = clarity_compiled and compile_run.get("compile_said") == COMPILE_TIMED_OUT
     state["compiled"] = not bad and not timed_out
     if bad or timed_out:
@@ -89,8 +195,9 @@ def compile_state(dexopt, primary_abi, before=None, clarity_compiled=False, **co
         how = (f"Clarity's compile didn't take ({compile_run.get('compile_said') or 'no answer'})" if clarity_compiled
                else "run without --no-compile, and Clarity compiles it first as an update does (ProfileInstaller's "
                     "profile, then cmd package compile -m speed-profile -f)")
-        state["warning"] = (f"the app wasn't compiled when measured ({d['isa']}: status {d['status']}, reason "
-                            f"{d['reason']}): ART ran its code interpreted or JIT-compiled, so every timing is slower "
+        why = f", reason {d['reason']}" if d.get("reason") else ""
+        state["warning"] = (f"the app wasn't compiled when measured ({d['isa']}: status {d['status']}{why}): "
+                            f"ART ran its code interpreted or JIT-compiled, so every timing is slower "
                             f"than the app's own. {how[0].upper()}{how[1:]}")
     return state
 
@@ -103,11 +210,12 @@ def compile_line(comp):
     if d is None:
         return "Compile state: Android didn't say (no dexopt state Clarity reads; Android 6 compiles an app in full when it installs)."
     odex = f", compiled code {comp['odex_bytes'] / 1e6:.1f} MB" if comp.get("odex_bytes") else ""
-    state = f"{d['status']} ({d['reason']}, {d['isa']}{', ' + comp['primary_cpu_abi'] if comp.get('primary_cpu_abi') else ''}{odex})"
+    parts = [p for p in (d.get("reason"), d["isa"], comp.get("primary_cpu_abi")) if p]
+    state = f"{d['status']} ({', '.join(parts)}{odex})"
     notes = "".join(f" Note: {n}." for n in comp.get("notes") or [])
     if comp.get("clarity_compiled"):
         b = (comp.get("before") or [None])[0]
-        was = f", from {b['status']} ({b['reason']})" if b else ""
+        was = (f", from {b['status']} ({b['reason']})" if b.get("reason") else f", from {b['status']}") if b else ""
         # The update's own way is ProfileInstaller's broadcast: profman as root is that done surely (perfrun.profman_profile).
         by = (", its baseline profile written by profman as root, as an update's broadcast should leave it"
               if comp.get("profile_by") == "profman" else "")
@@ -259,9 +367,12 @@ def table(prof, device=None, width=110):
     if comp.get("dexopt"):
         d = comp["dexopt"][0]
         b = (comp.get("before") or [None])[0]
-        lines.append(f"Compiled: {d['status']} ({d['reason']}), {d['isa']}, {comp.get('primary_cpu_abi') or 'n/a'}"
-                     + (f"; Clarity compiled it, from {b['status']} ({b['reason']})" if comp.get("clarity_compiled") and b
-                        else "; as installed" if not comp.get("clarity_compiled") else "")
+        head = f"{d['status']} ({d['reason']})" if d.get("reason") else d["status"]
+        was = (f"; Clarity compiled it, from {b['status']} ({b['reason']})" if b.get("reason")
+               else f"; Clarity compiled it, from {b['status']}") if comp.get("clarity_compiled") and b else (
+            "; as installed" if not comp.get("clarity_compiled") else "")
+        lines.append(f"Compiled: {head}, {d['isa']}, {comp.get('primary_cpu_abi') or 'n/a'}"
+                     + was
                      + (f"; compiled code {comp['odex_bytes'] / 1e6:.1f} MB" if comp.get("odex_bytes") else "")
                      + ("" if comp.get("compiled") else "  << NOT COMPILED: timings are slower than the app's own"))
         lines += [f"  note: {n}" for n in comp.get("notes") or []]

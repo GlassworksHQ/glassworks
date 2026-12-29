@@ -273,7 +273,7 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
         val column = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
         column.addView(text, lineLp())
         // The description wraps in both (`white-space: initial`), its lines 21 px before 2026.12.
-        val description = item.description?.let { description(it) }
+        val description = item.description?.let { description(it, row) }
         description?.views?.forEachIndexed { i, v ->
             column.addView(v, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(description.gapCss(i)) })
         }
@@ -318,7 +318,22 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
         return row
     }
 
-    private fun description(markdown: String): TodoDescription? {
+    private val renderers = HashMap<View, MarkdownRenderer>()
+
+    /** Reordering and scrolling can detach a live row. Release only rows missing from the rebuilt list. */
+    fun releaseRemovedRows() {
+        val it = renderers.iterator()
+        while (it.hasNext()) {
+            val (row, renderer) = it.next()
+            if (row !in built) {
+                renderer.clearPictures()
+                it.remove()
+            }
+        }
+    }
+
+    private fun description(markdown: String, row: View): TodoDescription? {
+        fun renderer() = renderers.getOrPut(row) { MarkdownRenderer(ctx) }
         val (blocks, last) = blocks(markdown)
         if (blocks.isEmpty()) return null
         val lineRatio = if (modern) 1.6f else 21f / 12f
@@ -330,13 +345,19 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
         return TodoDescription(
             blocks, last, line, bullet, ctx.dp,
             make = { wrapLabel(secondarySize, ctx.theme.secondaryTextColor) },
+            makeTable = { node ->
+                ctx.descriptionStyle(node, size.textSize, linePx)
+                renderer().table(node)
+            },
             makeAlert = { type, body ->
                 HaAlert(ctx, type).apply {
-                    bindDescription(body, secondarySize, ctx.theme.secondaryTextColor, if (modern) ctx.theme.fontScale else 1f)
+                    bindDescription(body, secondarySize, ctx.theme.secondaryTextColor, if (modern) ctx.theme.fontScale else 1f, ::renderer)
                 }
             },
         ).apply {
-            for (v in views) if (v is TodoText) lineBox(ctx, v, secondarySize, lineRatio, cumulative = true)
+            for (v in views) if (v is TodoText && !v.bindTodoImages(ctx, v.text, linePx, above, ::renderer)) {
+                lineBox(ctx, v, secondarySize, lineRatio, cumulative = true)
+            }
         }
     }
 

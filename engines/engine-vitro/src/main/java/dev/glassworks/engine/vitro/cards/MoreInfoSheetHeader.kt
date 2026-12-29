@@ -36,13 +36,14 @@ internal class MoreInfoSheetHeader(
     isShowingHistory: () -> Boolean,
     onClose: () -> Unit,
     onHistory: () -> Unit,
+    onEnlarge: (() -> Unit)? = null,
 ) {
     private val theme = ctx.theme
     private val closeIcon = MdiIconView(ctx.context)
     private val historyIcon = MdiIconView(ctx.context)
 
     /** The header's two lines: `.breadcrumb` (area ▸ device) over `.main` (the entity's own name). */
-    private val breadcrumbView = cssText(ctx, 14f, theme.secondaryTextColor).apply {
+    private val breadcrumbView = cssText(ctx, ctx.pageSize(PageSize.M), theme.secondaryTextColor).apply {
         if (this is GeckoCutText) pageParagraph = true
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
@@ -53,7 +54,9 @@ internal class MoreInfoSheetHeader(
     var breadcrumbWeight = Inter.REGULAR
         private set
 
-    private val titleView = cssText(ctx, 20f, theme.primaryTextColor, Inter.MEDIUM).apply {
+    private val titleSize = ctx.pageCssPx(PageSize.XL)
+    private val titleWeight = ctx.pageWeight(PageWeight.MEDIUM)
+    private val titleView = cssText(ctx, ctx.pageSize(PageSize.XL), theme.primaryTextColor, titleWeight).apply {
         if (this is GeckoCutText) pageParagraph = true
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
@@ -67,9 +70,8 @@ internal class MoreInfoSheetHeader(
     }
 
     val historyButton: FrameLayout = iconButton(historyIcon, "mdi:chart-box-outline").apply {
-        // HA's header button between the controls and the history: pressed while the history shows.
-        VitroAccess.role(this, A11yRole.TOGGLE_BUTTON, "History") { isShowingHistory() }
-        setOnGuardedClick { onHistory() }
+        VitroAccess.role(this, A11yRole.BUTTON, HaText.ui("ui.dialogs.more_info_control.history").ifEmpty { "History" })
+        setOnGuardedClick { if (!isShowingHistory()) onHistory() }
     }
 
     /** The header's place for a child view's action (HA's `viewHeaderTag`), where the History button was. */
@@ -80,6 +82,7 @@ internal class MoreInfoSheetHeader(
     }
 
     var onSettings: () -> Unit = {}
+    var onRelated: () -> Unit = {}
     var onMenu: (anchor: View) -> Unit = {}
 
     /** An administrator's gear, beside History. */
@@ -101,6 +104,17 @@ internal class MoreInfoSheetHeader(
 
     /** What the entity has ([MoreInfoActions]): only the dialog's main view shows them (`isDefaultView`). */
     fun offer(settings: Boolean, menu: Boolean) {
+        if (settings != hasSettings) {
+            if (settings) {
+                breadcrumbView.setOnGuardedClick { onRelated() }
+                VitroAccess.role(breadcrumbView, A11yRole.BUTTON)
+            } else {
+                breadcrumbView.setOnClickListener(null)
+                breadcrumbView.isClickable = false
+                breadcrumbView.isFocusable = false
+                breadcrumbView.accessibilityDelegate = null
+            }
+        }
         hasSettings = settings
         hasMenu = menu
         placeActions()
@@ -128,9 +142,18 @@ internal class MoreInfoSheetHeader(
     private val buttonWidth = ctx.span(0f, 48f)
     private val buttonHeight = ctx.span(10f, 58f)
 
+    // HA centers a single title in 68px. With the breadcrumb its 16px line and negative margins
+    // put the title center 12px lower. Round the common edge only once at each density.
+    private val halfLine = titleSize * 0.6f
     private val titles = FrameLayout(ctx.context).apply {
-        addView(breadcrumbView, FrameLayout.LayoutParams(MATCH_PARENT, ctx.span(18f, 34f)).apply { topMargin = ctx.span(0f, 18f) })
-        addView(titleView, FrameLayout.LayoutParams(MATCH_PARENT, ctx.span(34f, 58f)).apply { topMargin = ctx.span(0f, 34f) })
+        if (onEnlarge != null) setOnGuardedClick { onEnlarge() }
+        val edge = 46f - halfLine
+        addView(breadcrumbView, FrameLayout.LayoutParams(MATCH_PARENT, ctx.span(edge - 16f, edge)).apply {
+            topMargin = ctx.span(0f, edge - 16f)
+        })
+        addView(titleView, FrameLayout.LayoutParams(MATCH_PARENT, ctx.span(edge, 46f + halfLine)).apply {
+            topMargin = ctx.span(0f, edge)
+        })
     }
 
     private fun View.applySides(wide: Boolean) {
@@ -236,9 +259,9 @@ internal class MoreInfoSheetHeader(
         breadcrumbView.visibility = if (crumb.isEmpty()) View.GONE else View.VISIBLE
         applyBreadcrumbStyle()
         (titleView.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
-            val start = if (crumb.isEmpty()) 22f else 34f
-            val top = ctx.span(0f, start)
-            val line = ctx.span(start, start + 24f)
+            val center = if (crumb.isEmpty()) 34f else 46f
+            val top = ctx.span(0f, center - halfLine)
+            val line = ctx.span(center - halfLine, center + halfLine)
             if (lp.topMargin != top || lp.height != line) {
                 lp.topMargin = top
                 lp.height = line
@@ -259,7 +282,7 @@ internal class MoreInfoSheetHeader(
             lp.gravity = gravity
             breadcrumbView.layoutParams = lp
         }
-        val crumbWeight = moreInfoBreadcrumbWeight(user)
+        val crumbWeight = moreInfoBreadcrumbWeight(user, titleWeight)
         if (crumbWeight != breadcrumbWeight) {
             breadcrumbWeight = crumbWeight
             breadcrumbView.pageFont(ctx, crumbWeight)
@@ -271,7 +294,7 @@ internal class MoreInfoSheetHeader(
         if (footer.childCount > 0) refreshMoreInfoFontsInPlace(ctx, footer)
         if (detail != null) refreshMoreInfoFontsInPlace(ctx, detail)
         breadcrumbView.pageFont(ctx, breadcrumbWeight)
-        titleView.pageFont(ctx, Inter.MEDIUM)
+        titleView.pageFont(ctx, titleWeight)
     }
 
     private fun iconButton(icon: MdiIconView, name: String): FrameLayout = FrameLayout(ctx.context).apply {

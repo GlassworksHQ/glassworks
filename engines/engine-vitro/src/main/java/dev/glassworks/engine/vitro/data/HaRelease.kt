@@ -65,8 +65,14 @@ enum class HaChange(val year: Int, val month: Int) {
     /** The outlined button takes a dedicated outline variable. Before, its own host sets the Material outline. */
     OUTLINED_ICON_BUTTON_COLOR(2026, 11),
 
+    /** ha-combo-box-item switches from a Material list to a separate headline color. */
+    COMBO_BOX_HEADLINE_COLOR(2026, 11),
+
     /** More Info's dial labels and PendingValueSync for target changes. */
     MORE_INFO_DIAL_SYNC(2026, 11),
+
+    /** ha-assist-chip's label variable moves from the Material name to Home Assistant's own. */
+    ASSIST_CHIP_LABEL_COLOR(2026, 11),
 
     /** An entity's picture in a `state-badge` has the theme's picture corners (12 px), not a circle's. */
     STATE_BADGE_PICTURE_CORNERS(2026, 11),
@@ -151,6 +157,9 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** A fan's speed buttons give way to the slider when they don't fit at 24 px each. */
     FAN_SPEED_FIT(2026, 12),
+
+    /** ha-control-slider announces a missing value as unknown instead of its lower bound. */
+    SLIDER_UNKNOWN_VALUE(2026, 12),
 
     /** A gauge's single level starts at `min`; before, at 0. */
     GAUGE_LEVEL_FROM_MIN(2026, 12),

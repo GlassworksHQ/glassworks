@@ -108,15 +108,19 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         override fun run() {
             // Attached but hidden (a cached tab behind another, the screen off) or culled: no ticking; resuming catches up.
             if (!running || !isShown || paused) return
-            renderNow()
-            ctx.main.postDelayed(this, if (showSeconds) 1_000L else 5_000L)
+            renderAndSchedule()
         }
     }
 
     /** Only the digits and the date change here. */
-    private fun renderNow() {
+    private fun renderAndSchedule() {
+        val now = VitroClock.now()
         val l = local
-        if (l != null) l.run { render(Date(VitroClock.now())) } else render(Date(VitroClock.now()))
+        if (l != null) l.run { render(Date(now)) } else render(Date(now))
+        if (!isShown) return
+        // Check for clock and zone changes as before, but never sleep past the next displayed minute.
+        val delay = if (showSeconds) 1_000L else minOf(5_000L, 60_000L - now % 60_000L)
+        ctx.main.postDelayed(tick, delay)
     }
 
     init {
@@ -498,8 +502,7 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         if (paused) return
         // The current time at once, also while the window's decor is still invisible (the activity starting again):
         // the timer runs once it's shown ([onVisibilityChanged]).
-        renderNow()
-        if (isShown) ctx.main.postDelayed(tick, if (showSeconds) 1_000L else 5_000L)
+        renderAndSchedule()
     }
 
     internal val renderedTime: String get() = "${hourView.text}:${minuteView.text}"

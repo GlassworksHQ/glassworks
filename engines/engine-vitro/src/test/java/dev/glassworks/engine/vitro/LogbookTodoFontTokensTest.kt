@@ -215,6 +215,24 @@ class LogbookTodoFontTokensTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun onlyATruncatedTimelineTimeStartsAtTheLeadingEdge() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            for (size in listOf(9, 22)) {
+                val ctx = makeCtx(controller.get(), mapOf("ha-font-size-s" to "${size}px"))
+                val rows = LogbookRows(ctx, { shortUser }, LogbookRows.Layout.TIMELINE, details = LogbookDetails(ctx))
+                val row = rows.row(sampleEntry, true, true, HaLogbook.NameDetail.NONE) as ViewGroup
+                layout(row, 740)
+                val time = row.getChildAt(0) as TextView
+                assertEquals(ctx.px(72f), time.width)
+                val cut = size == 22
+                assertEquals(cut, time.layout.getEllipsisCount(0) > 0)
+                assertEquals("leading edge for a cut time", cut, time.layout.getLineLeft(0) < 1f)
+            }
+        }
+    }
+
+    @Test
     fun twentyPixelBodyLeavesSecondaryTextAndTheDialogTitleAtTheirOwnSizes() {
         Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
             val ctx = makeCtx(controller.get(), mapOf("ha-font-size-m" to "20px"))
@@ -274,6 +292,26 @@ class LogbookTodoFontTokensTest {
                     assertEquals(size.toFloat(), blocks.single().gapCss, 0f)
                     assertEquals(size.toFloat(), trailing, 0f)
                 }
+            }
+        }
+    }
+
+    @Test fun picturesAndTablesKeepTheDescriptionSizeAndQuoteMargins() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            val ctx = makeCtx(controller.get(), mapOf("ha-font-size-s" to "20px", "vitro-font-scale" to "1.25"))
+            val card = sampleTodo(ctx, "> **Bring** ![logo](/local/brand.png)\n\n| Part |\n| --- |\n| *Filter* |")
+            val picture = texts(card).single { it.text.startsWith("Bring") }
+            val cell = texts(card).single { it.text.toString() == "Filter" }
+            for (view in listOf(picture, cell)) {
+                assertEquals(25f * ctx.dp, view.textSize, 0.01f)
+                val rich = view.text as Spanned
+                val span = rich.getSpans(0, rich.length, MdTypefaceSpan::class.java).single()
+                assertEquals(25f, span.size, 0.01f)
+            }
+            val table = allViews(card).filterIsInstance<dev.glassworks.engine.vitro.cards.MdTableView>().single()
+            for (block in listOf(picture, table)) {
+                val lp = block.layoutParams as android.view.ViewGroup.MarginLayoutParams
+                assertEquals("one em above and below the quote", 25f * ctx.dp, lp.topMargin.toFloat(), 1f)
             }
         }
     }

@@ -58,7 +58,7 @@ What each fake records or lets a test set:
 | `FakePeerDirectory` (`peers`) | `values`, the peer values other panels publish; `reachable = false` makes `list` throw; `asks` |
 | `FakeShardTheme` (`theme`) | The panel's dark palette with system fonts |
 | `FakeShardCamera` (`camera`) | `available`, `takes`, `analyzer` and `maxFps`; `push(frame)` gives the analyzer a frame, and `FakeCameraFrame.gray(w, h)` makes one |
-| `FakePanelControls` (`panel`) | `listening`, `wakes`, `keepsScreenOn`, `views`, `voiceTurns`; `allowed = false` makes every control refuse |
+| `FakePanelControls` (`panel`) | `listening`, `wakes`, `keepsScreenOn`, `views`, `voiceTurns`. Set `roomLight = PanelLight(0f, 0L)` for darkness or `allowed = false` to refuse controls. |
 | `FakeShardContext` | `sentEvents`, `entitiesChangedCount`, `publishStatesCount`; `apiVersion` and `device` to set |
 
 Events: `send`, `languageChanged`, `settingChanged`, `pressSettingsButton`, `claimHeld`, `volumeChanged` and

@@ -33,6 +33,7 @@ import dev.glassworks.auth.HaTokenClient
 import dev.glassworks.auth.SignInServer
 import dev.glassworks.camera.CameraWiring
 import dev.glassworks.device.DeviceHost
+import dev.glassworks.device.PanelChimes
 import dev.glassworks.s1.manage.S1Manage
 import dev.glassworks.notifications.NotificationOverlay
 import dev.glassworks.radio.RadioDefinition
@@ -258,6 +259,7 @@ class S1Panes : AppParts {
 
     /** What each pane is built with for the panel's device, in the order the device starts them and lists their entities. */
     override fun devicePanes(runtime: GlassworksRuntime, host: DeviceHost): List<Pane> {
+        val chimes = PanelChimes(host)
         val paneContext = host.paneContext
         val ctx = paneContext.context
         val prefs = KioskPrefs(ctx)
@@ -278,7 +280,7 @@ class S1Panes : AppParts {
                 override fun resume() = host.mediaPlayer.resume()
             },
             resolveUrl = host::resolveUrl,
-            wakeChime = { sound -> host.chimes().wakeChime(sound) },
+            wakeChime = { sound -> chimes.wake.wakeChime(sound) },
             onVoiceEvent = { e -> main.post { onVoiceEvent(runtime, e) } },
             createInput = { cfg, model, onModelChanged -> VoiceEngine(ctx, cfg, model, onModelChanged) },
         )
@@ -291,8 +293,8 @@ class S1Panes : AppParts {
                 paneContext,
                 screen,
                 schedule = { ms, action -> exec.schedule({ action() }, ms, TimeUnit.MILLISECONDS) },
-                play = { assistPane.timerChime(host.chimes()) },
-                silence = host::silenceChimes,
+                play = { assistPane.timerChime(chimes.timer) },
+                silence = chimes.timer::cancel,
             ),
             NotificationsPane(
                 paneContext, panePrefs.notifications, notifications,
@@ -303,9 +305,9 @@ class S1Panes : AppParts {
                 },
                 play = { sound, done ->
                     val pcm = NotificationSounds.pcm(sound)
-                    if (pcm == null) done() else host.chimes().run { begin(pcm.rate, 2, 1); write(pcm.data); end(done) }
+                    if (pcm == null) done() else chimes.notification.run { begin(pcm.rate, 2, 1); write(pcm.data); end(done) }
                 },
-                silence = host::silenceChimes,
+                silence = chimes.notification::cancel,
                 schedule = { ms, action -> exec.schedule({ action() }, ms, TimeUnit.MILLISECONDS) },
                 haBase = { prefs.haBase },
                 now = SystemClock::elapsedRealtime,

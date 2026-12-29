@@ -100,8 +100,10 @@ over the screensaver looks the same, and brightness stays with the panel's **Scr
 
 There are two ways to turn it on by itself, and you can use both:
 
-- **By the light in the room.** With **Turn on in a dark room**, night mode comes on once the room has been dark for ten
-  seconds, and goes off two seconds after a lamp or the sun is back. The setting shows only on panels with a light sensor.
+- **By the light in the room.** With **Turn on in a dark room**, Photos uses the panel's latest light reading when it
+  opens. On older panels or while there's no reading, it waits for Android's light sensor. After the first reading,
+  night mode comes on after ten seconds of darkness and goes off two seconds after a lamp or the sun is back.
+  The setting shows only on panels with a light sensor.
 - **From Home Assistant.** Night mode is a switch there, called **Screensaver night mode** on the panel's device page, so
   any automation can turn it on: at a set time, at sunset, or when everyone is in bed. While the switch is on, night mode
   stays on, however light the room is. The panel has no schedule of its own.
