@@ -429,7 +429,7 @@
   "image.undo.chooseInstall": "Elegir otra instalación",
   "image.undo.error.title": "Se ha detenido la restauración",
   "image.undo.error.safe": "Deja {the} conectado y comprueba si se ha reiniciado. Kiln ha guardado el punto de restauración en este navegador.",
-  "image.undo.error.fix": "Si el Mirror sigue en modo fastboot, haz clic en «Volver a intentarlo». También puedes restaurar el sistema más tarde desde este navegador o con un archivo ZIP guardado.",
+  "image.undo.error.fix": "Si {the} sigue en modo fastboot, haz clic en «Volver a intentarlo». También puedes restaurar el sistema más tarde desde este navegador o con un archivo ZIP guardado.",
   "image.undo.row.check": "Comprobar el punto de restauración",
   "image.undo.row.write": "Restaurar las partes originales del sistema",
   "image.undo.working.title": "Restaurando el sistema original",

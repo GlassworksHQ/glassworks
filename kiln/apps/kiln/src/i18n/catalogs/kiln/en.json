@@ -441,7 +441,7 @@
   "image.undo.chooseInstall": "Choose another install",
   "image.undo.error.title": "The restore stopped",
   "image.undo.error.safe": "Leave {the} plugged in and check whether it restarted. Kiln saved the restore point in this browser.",
-  "image.undo.error.fix": "If the Mirror is still in fastboot mode, click Try again. You can also restore later from this browser or a saved ZIP file.",
+  "image.undo.error.fix": "If {the} is still in fastboot mode, click Try again. You can also restore later from this browser or a saved ZIP file.",
   "image.undo.row.check": "Check the restore point",
   "image.undo.row.write": "Put the original parts back",
   "image.undo.working.title": "Putting the original system back",

@@ -429,7 +429,7 @@
   "image.undo.chooseInstall": "Andere installatie kiezen",
   "image.undo.error.title": "Het terugzetten is gestopt",
   "image.undo.error.safe": "Laat {the} aangesloten en kijk of hij opnieuw is opgestart. Kiln heeft het herstelpunt in deze browser opgeslagen.",
-  "image.undo.error.fix": "Staat de Mirror nog in de fastbootmodus? Klik dan op ‘Opnieuw proberen’. Je kunt het systeem ook later herstellen vanuit deze browser of met een opgeslagen zipbestand.",
+  "image.undo.error.fix": "Staat {the} nog in de fastbootmodus? Klik dan op ‘Opnieuw proberen’. Je kunt het systeem ook later herstellen vanuit deze browser of met een opgeslagen zipbestand.",
   "image.undo.row.check": "Het herstelpunt controleren",
   "image.undo.row.write": "De originele delen terugzetten",
   "image.undo.working.title": "Het originele systeem wordt teruggezet",

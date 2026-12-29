@@ -429,7 +429,7 @@
   "image.undo.chooseInstall": "Wybierz inną instalację",
   "image.undo.error.title": "Przywracanie się zatrzymało",
   "image.undo.error.safe": "Nie odłączaj {the.gen} i sprawdź, czy uruchomił się ponownie. Kiln zapisał punkt przywracania w tej przeglądarce.",
-  "image.undo.error.fix": "Jeśli Mirror nadal jest w trybie fastboot, kliknij „Spróbuj ponownie”. Możesz też przywrócić system później z tej przeglądarki lub z zapisanego pliku ZIP.",
+  "image.undo.error.fix": "Jeśli {the} nadal jest w trybie fastboot, kliknij „Spróbuj ponownie”. Możesz też przywrócić system później z tej przeglądarki lub z zapisanego pliku ZIP.",
   "image.undo.row.check": "Sprawdź punkt przywracania",
   "image.undo.row.write": "Przywróć oryginalne części",
   "image.undo.working.title": "Przywracanie oryginalnego systemu",

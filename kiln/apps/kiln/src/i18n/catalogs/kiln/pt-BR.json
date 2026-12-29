@@ -429,7 +429,7 @@
   "image.undo.chooseInstall": "Escolher outra instalação",
   "image.undo.error.title": "A restauração foi interrompida",
   "image.undo.error.safe": "Mantenha {the} conectado e verifique se ele reiniciou. O Kiln salvou o ponto de restauração neste navegador.",
-  "image.undo.error.fix": "Se o Mirror ainda estiver no modo fastboot, clique em Tentar novamente. Você também pode restaurar o sistema mais tarde neste navegador ou com um arquivo ZIP salvo.",
+  "image.undo.error.fix": "Se {the} ainda estiver no modo fastboot, clique em Tentar novamente. Você também pode restaurar o sistema mais tarde neste navegador ou com um arquivo ZIP salvo.",
   "image.undo.row.check": "Verificar o ponto de restauração",
   "image.undo.row.write": "Restaurar as partes originais do sistema",
   "image.undo.working.title": "Restaurando o sistema original",

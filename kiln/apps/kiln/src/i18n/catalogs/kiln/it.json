@@ -429,7 +429,7 @@
   "image.undo.chooseInstall": "Scegli un’altra installazione",
   "image.undo.error.title": "Il ripristino è stato interrotto",
   "image.undo.error.safe": "Lascia {the} collegato e controlla se si è riavviato. Kiln ha salvato il punto di ripristino in questo browser.",
-  "image.undo.error.fix": "Se il Mirror è ancora in modalità fastboot, fai clic su Riprova. Puoi anche ripristinare il sistema in seguito da questo browser o da un file ZIP salvato.",
+  "image.undo.error.fix": "Se {the} è ancora in modalità fastboot, fai clic su Riprova. Puoi anche ripristinare il sistema in seguito da questo browser o da un file ZIP salvato.",
   "image.undo.row.check": "Controlla il punto di ripristino",
   "image.undo.row.write": "Ripristina i componenti originali",
   "image.undo.working.title": "Ripristino del sistema originale",

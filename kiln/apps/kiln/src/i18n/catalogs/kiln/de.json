@@ -429,7 +429,7 @@
   "image.undo.chooseInstall": "Andere Installation wählen",
   "image.undo.error.title": "Die Wiederherstellung wurde angehalten",
   "image.undo.error.safe": "Lass {the.acc} angeschlossen und sieh nach, ob der Neustart geklappt hat. Kiln hat den Wiederherstellungspunkt in diesem Browser gespeichert.",
-  "image.undo.error.fix": "Wenn der Mirror noch im Fastboot-Modus ist, klicke auf „Erneut versuchen“. Du kannst das System auch später über diesen Browser oder aus einer gespeicherten ZIP-Datei wiederherstellen.",
+  "image.undo.error.fix": "Wenn {the} noch im Fastboot-Modus ist, klicke auf „Erneut versuchen“. Du kannst das System auch später über diesen Browser oder aus einer gespeicherten ZIP-Datei wiederherstellen.",
   "image.undo.row.check": "Den Wiederherstellungspunkt prüfen",
   "image.undo.row.write": "Die Originalteile zurückschreiben",
   "image.undo.working.title": "Das Originalsystem wird zurückgeschrieben",
