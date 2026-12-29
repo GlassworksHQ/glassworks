@@ -73,7 +73,8 @@ class SweepTest(unittest.TestCase):
 
     def assert_null_option(self, card, field):
         with self.subTest(card=card, field=field):
-            case = self.cases[f"s-{card}-{field}-null"]
+            slug = S.target_slug("card:" + card)
+            case = self.cases[f"s-{slug}-{field}-null"]
             self.assertEqual(card, case["card"]["type"])
             self.assertIsNone(case["card"][field])
             self.assertEqual([{"field": field, "arm": "null"}], case["branches"])
@@ -195,6 +196,38 @@ class SweepTest(unittest.TestCase):
                     self.assertEqual(card, case["card"]["type"])
                     self.assertIsNone(case["card"][key])
                     self.assertEqual([{"field": key, "arm": "null"}], case["branches"])
+
+    def test_webpage_and_community_cards_keep_explicit_null_options(self):
+        fields = {
+            "iframe": ("allow", "aspect_ratio", "title", "url"),
+            "custom:auto-entities": ("card_param", "unique"),
+            "custom:stack-in-card": ("mode", "title"),
+        }
+        for card, keys in fields.items():
+            for field in keys:
+                self.assert_null_option(card, field)
+
+    def test_layout_card_keeps_octobers_columns_for_omitted_and_null_layout_types(self):
+        arms = [a for a in self.arms if a["target"] == "card:custom:layout-card" and a["field"] == "layout_type"
+                and a["arm"] in ("$unset", None)]
+        self.assertCountEqual([a["arm"] for a in arms], ["$unset", None])
+        for arm in arms:
+            self.assertNotIn("case", arm)
+            self.assertIn("#3369", arm["skip"])
+
+    def test_energy_cards_keep_explicit_null_options(self):
+        for resource in ("carbon-consumed", "grid-neutrality", "self-sufficiency", "solar-consumed"):
+            self.assert_null_option(f"energy-{resource}-gauge", "collection_key")
+        for field in ("collection_key", "opening_direction", "vertical_opening_direction"):
+            self.assert_null_option("energy-date-selection", field)
+        for card in ("energy-devices-detail-graph", "energy-devices-graph", "energy-distribution",
+                     "energy-gas-graph", "energy-grid-balance", "energy-solar-graph", "energy-sources-table",
+                     "energy-usage-graph", "energy-water-graph", "power-sources-graph"):
+            for field in ("collection_key", "title"):
+                self.assert_null_option(card, field)
+        for card in ("energy-sankey", "power-sankey", "water-flow-sankey", "water-sankey"):
+            for field in ("collection_key", "layout", "title"):
+                self.assert_null_option(card, field)
 
     def test_tile_features_keep_explicit_null_options(self):
         fields = {

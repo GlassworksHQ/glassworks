@@ -746,6 +746,8 @@ NULL_AXIS = (
     "card:shopping-list",
     "card:entities", "card:glance", "card:toggle-group", "card:grid", "card:history-graph", "card:logbook",
     "card:calendar", "card:todo-list", "card:statistic", "card:statistics-graph",
+    "card:iframe", "card:custom:auto-entities", "card:custom:layout-card", "card:custom:stack-in-card",
+    "card:energy-*", "card:power-*", "card:water-*",
 )
 NULL_ARM = {"value": None, "from": ["#1866: a YAML key left empty reaches the card as JSON null"]}
 
@@ -755,10 +757,11 @@ def null_arm(target, field, spec, claimed):
     return ("string" in spec["kind"].split("|") and field in claimed and not BEHAVIOR.search(field)
             and any(fnmatch.fnmatchcase(target, g) for g in NULL_AXIS))
 
-# Cases whose HA render the capture couldn't take, by id, with why: their arms have no case.
+# Cases without a usable HA reference, including the deliberate difference in docs/vitro-differences.md (#3369).
 UNCAPTURED = {
     "s-bubble-card_type-pop-up": "a Bubble Card pop-up draws nothing until it opens",
-    "s-layout-layout_type-unset": "HA 2026.11 and later draw it blank, and Vitro draws HA 2026.10's masonry columns (#3369)",
+    **{f"s-layout-layout_type-{arm}": "HA 2026.11 and later draw it blank, and Vitro draws HA 2026.10's masonry columns (#3369)"
+       for arm in ("unset", "null")},
 }
 
 
