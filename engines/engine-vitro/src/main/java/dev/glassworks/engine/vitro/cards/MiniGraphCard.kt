@@ -123,6 +123,7 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
     private var undrawn = false
     private val changedSeries = BooleanArray(mg.entities.size)
     private var stateReadAt = Long.MAX_VALUE
+    private var stateReadAllowedAt = 0L
     private val historyRefresh = Runnable { loadHistory(changesOnly = stateReadAt < lastReadAt + HISTORY_REFRESH_MS) }
 
     /**
@@ -157,12 +158,12 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
                 states[i] = s
                 if (s == null || missingWarning != null) updateWarning()
                 render()
-                // main.js:57-82,905-910 queues the changed series for one second. A burst shares
-                // the first deadline, so a sensor reporting continuously can't postpone its own read.
+                // main.js:57-82,905-910 queues the changed series for one second. Space out reads
+                // on a busy panel, keeping the first deadline so new changes can't postpone it.
                 if (changed && s != null && e.showGraph && lastReadAt != 0L) {
                     changedSeries[i] = true
                     if (stateReadAt == Long.MAX_VALUE) {
-                        stateReadAt = ctx.now() + STATE_READ_DELAY_MS
+                        stateReadAt = maxOf(ctx.now() + STATE_READ_DELAY_MS, stateReadAllowedAt)
                         scheduleHistory()
                     }
                 }
@@ -416,7 +417,8 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
         // Hidden by its conditions: it reads as it shows.
         if (!ctx.whileShown.now) return
         val gen = historyGeneration
-        if (!changesOnly) lastReadAt = ctx.now()
+        if (changesOnly) stateReadAllowedAt = ctx.now() + STATE_READ_INTERVAL_MS
+        else lastReadAt = ctx.now()
         stateReadAt = Long.MAX_VALUE
         scheduleHistory()
         mg.entities.forEachIndexed { i, e ->
@@ -594,6 +596,7 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
         const val HISTORY_REFRESH_MS = 5 * 60_000L
 
         const val STATE_READ_DELAY_MS = 1_000L
+        const val STATE_READ_INTERVAL_MS = 15_000L
     }
 }
 

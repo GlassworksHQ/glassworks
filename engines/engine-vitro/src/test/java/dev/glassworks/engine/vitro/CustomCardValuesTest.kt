@@ -67,25 +67,55 @@ class CustomCardValuesTest {
 
     private fun power(n: Int) = store.putLocal(EntityState("sensor.desk_power", n.toString(), mapOf("unit_of_measurement" to "W")))
 
-    @Test fun aSecondReadingWithinAMinuteUpdatesTheGraphAndMaximum() {
+    private fun powerGraph(onRead: (Int) -> Unit): MiniGraphCardView {
         power(10)
-        val reads = mutableListOf<Int>()
         val ctx = testContext(activity, session = testSession(store, now = ::now, fetchHistory = { ids, _, done ->
             val value = store[ids.single()]!!.state.toInt()
-            reads += value
+            onRead(value)
             done(mapOf(ids.single() to listOf(HistoryPoint(now() / 1000.0 - 60, 10.0), HistoryPoint(now() / 1000.0 - 1, value.toDouble()))))
         }))
         val card = MiniGraphCardView(ctx, native("""{"type":"custom:mini-graph-card","entities":["sensor.desk_power"],
             "cache":false,"show":{"extrema":true}}"""))
         activity.setContentView(card)
         idleMainLooper(61, TimeUnit.SECONDS)
+        return card
+    }
+
+    @Test fun aSecondReadingWithinAMinuteUpdatesTheGraphAndMaximum() {
+        val reads = mutableListOf<Int>()
+        val card = powerGraph { reads += it }
         power(20)
         idleMainLooper(10, TimeUnit.SECONDS)
         assertEquals(listOf(10, 20), reads)
         power(200)
         idleMainLooper(2, TimeUnit.SECONDS)
+        assertTrue("200" in texts(card))
+        assertEquals(listOf(10, 20), reads)
+        card.setCulled(true)
+        idleMainLooper(5, TimeUnit.SECONDS)
+        assertEquals(listOf(10, 20), reads)
+        card.setCulled(false)
+        idleMainLooper()
         assertEquals(listOf(10, 20, 200), reads)
         assertTrue(texts(card).toString(), "200 W" in texts(card))
+    }
+
+    @Test fun aMinuteOfSecondBySecondChangesReadsAtMostFiveTimesAndIncludesTheLastPeak() {
+        val reads = mutableListOf<Long>()
+        val card = powerGraph { reads += now() }
+        reads.clear() // The initial load was over a minute ago.
+        val start = now()
+        for (watts in 1..60) {
+            power(watts)
+            idleMainLooper()
+            assertTrue(watts.toString() in texts(card))
+            idleMainLooper(1, TimeUnit.SECONDS)
+        }
+        idleMainLooper(1, TimeUnit.SECONDS) // The final queued read is due at second 61.
+        assertEquals(start + 1_000L, reads.first())
+        assertTrue(reads.toString(), reads.size <= 5)
+        assertTrue(reads.toString(), reads.zipWithNext().all { (a, b) -> b - a >= 15_000L })
+        assertTrue(texts(card).toString(), "60 W" in texts(card))
     }
 
     @Test fun aBurstRefreshesOnlyTheChangedSeriesOnceBackInSight() {
