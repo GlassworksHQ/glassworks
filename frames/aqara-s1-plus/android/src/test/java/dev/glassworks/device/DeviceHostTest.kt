@@ -1,6 +1,7 @@
 package dev.glassworks.device
 
 import android.app.Application
+import android.media.AudioTrack
 import dev.glassworks.Glassworks
 import dev.glassworks.PanelExtensions
 import dev.glassworks.TimerBoard
@@ -18,16 +19,23 @@ import dev.glassworks.platform.AppBuild
 import dev.glassworks.update.GithubRelease
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowAudioTrack
 import dev.glassworks.s1.KioskApp
 import dev.glassworks.s1.PanePrefs
 import dev.glassworks.s1.frame.AqaraS1Plus
 import java.net.InetAddress
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /** The device runs the panes the app builds from its [DeviceHost], and hands back what they left with it. */
 @RunWith(RobolectricTestRunner::class)
@@ -117,12 +125,44 @@ class DeviceHostTest {
     @Test fun aTimerRepeatWaitsForTheCurrentNotificationToFinish() = finishedTimer { speaker, doorbell ->
         val stale = speaker.done!!
         doorbell()
+        val notificationDone = speaker.done!!
         stale()
         exec.advance(3_000)
         assertEquals(16_000, speaker.rate)
-        speaker.done!!()
+        assertSame("the refused repeat leaves the doorbell playing", notificationDone, speaker.done)
+        notificationDone()
         exec.advance(3_000)
         assertEquals(Chimes.RATE, speaker.rate)
+    }
+
+    @Implements(AudioTrack::class)
+    class BrokenPlaybackHead : ShadowAudioTrack() {
+        companion object { val reads = AtomicInteger() }
+
+        @Implementation override fun getPlaybackHeadPosition(): Int {
+            if (reads.incrementAndGet() == 1) error("playback head unavailable")
+            return super.getPlaybackHeadPosition()
+        }
+    }
+
+    @Test @Config(shadows = [BrokenPlaybackHead::class])
+    fun aFailedNotificationDrainLetsTheNextTimerChimeThrough() {
+        device.initEntities(DeviceIdentity("panel", "Panel", "", "test", "test", "Example", "Panel", 0))
+        val chimes = PanelChimes(requireNotNull(host))
+        val completions = AtomicInteger()
+        fun play(output: AudioOutput) {
+            val done = CountDownLatch(1)
+            output.begin(16_000, 2, 1)
+            output.write(ByteArray(320))
+            output.end { completions.incrementAndGet(); done.countDown() }
+            assertTrue("the player finished the sound", done.await(5, TimeUnit.SECONDS))
+        }
+        BrokenPlaybackHead.reads.set(0)
+        play(chimes.notification)
+        assertEquals("the first drain failed", 1, BrokenPlaybackHead.reads.get())
+        play(chimes.timer)
+        assertTrue("the timer reached the player", BrokenPlaybackHead.reads.get() > 1)
+        assertEquals("one completion per sound", 2, completions.get())
     }
 
     @Test fun theDeviceRunsTheAppsPanesInOrderWithoutTheOnesTheFrameCantRun() {
