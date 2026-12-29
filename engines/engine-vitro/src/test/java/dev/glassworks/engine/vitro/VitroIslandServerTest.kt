@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro
 
+import dev.glassworks.engine.vitro.device.openTestPath
 import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.web.HttpRequest
 import dev.glassworks.web.HttpResponse
@@ -1741,7 +1742,7 @@ class VitroIslandServerTest {
         val mediaServer = VitroIslandServer(haBase = { "http://127.0.0.1:${mediaHa.localPort}" }, accessToken = { "fake-tok" })
         try {
             val base = mediaServer.ensureStarted()
-            val c206 = (URL("$base${mediaServer.capPath}/api/media/clip.mp4").openConnection() as HttpURLConnection).apply {
+            val c206 = mediaServer.openTestPath("/api/media/clip.mp4").apply {
                 setRequestProperty("Range", "bytes=2-5")
                 setRequestProperty("If-Range", "\"v1\"")
             }
@@ -1772,7 +1773,7 @@ class VitroIslandServerTest {
             assertNull(seenHeaders.last()["range"])
             assertNull(seenHeaders.last()["if-range"])
 
-            val c416 = (URL("$base${mediaServer.capPath}/api/media/clip.mp4").openConnection() as HttpURLConnection).apply {
+            val c416 = mediaServer.openTestPath("/api/media/clip.mp4").apply {
                 setRequestProperty("Range", "bytes=99-120")
             }
             try {
@@ -1807,9 +1808,8 @@ class VitroIslandServerTest {
         }, bindAddress = loopback)
         media.start()
         haBase = "http://127.0.0.1:${media.localPort}"
-        val url = URL("${island.ensureStarted()}${island.capPath}/api/media/movie")
         fun checkVideo(range: Boolean, stale: Boolean, status: Int, size: Int) {
-            val c = url.openConnection() as HttpURLConnection
+            val c = island.openTestPath("/api/media/movie")
             try {
                 c.readTimeout = 10_000
                 if (range) c.setRequestProperty("Range", "bytes=1-")
@@ -1853,7 +1853,7 @@ class VitroIslandServerTest {
         }, bindAddress = loopback)
         media.start()
         haBase = "http://127.0.0.1:${media.localPort}"
-        val c = URL("${island.ensureStarted()}${island.capPath}/api/media/live").openConnection() as HttpURLConnection
+        val c = island.openTestPath("/api/media/live")
         try {
             c.readTimeout = 3_000
             assertEquals(200, c.responseCode)
@@ -1905,10 +1905,7 @@ class VitroIslandServerTest {
             proxyReadTimeoutMs = 120,
         )
         try {
-            val base = srv.ensureStarted()
-            val conn = (URL("$base${srv.capPath}/api/camera_proxy_stream/cam").openConnection() as HttpURLConnection).apply {
-                readTimeout = 5_000
-            }
+            val conn = srv.openTestPath("/api/camera_proxy_stream/cam")
             assertEquals(200, conn.responseCode)
             assertEquals("multipart/x-mixed-replace; boundary=frame", conn.contentType)
             assertEquals("no-store", conn.getHeaderField("Cache-Control"))
@@ -1986,14 +1983,14 @@ class VitroIslandServerTest {
 
             // Open MAX_STREAMS concurrent streams.
             repeat(8) {
-                val c = (URL("$base${srv.capPath}/api/camera_proxy_stream/cam").openConnection() as HttpURLConnection).apply { readTimeout = 5_000 }
+                val c = srv.openTestPath("/api/camera_proxy_stream/cam")
                 assertEquals(200, c.responseCode)
                 assertEquals("--f", c.inputStream.bufferedReader(Charsets.US_ASCII).readLine())
                 openConns += c
             }
 
             // Next concurrent stream is rejected with 503 immediately.
-            val over = (URL("$base${srv.capPath}/api/camera_proxy_stream/cam").openConnection() as HttpURLConnection).apply { readTimeout = 3_000 }
+            val over = srv.openTestPath("/api/camera_proxy_stream/cam").apply { readTimeout = 3_000 }
             try {
                 assertEquals(503, over.responseCode)
             } finally {
@@ -2018,7 +2015,7 @@ class VitroIslandServerTest {
 
             // A fresh stream succeeds after slots are freed, and stop() closes its upstream.
             phase.set(1)
-            val after = (URL("$base${srv.capPath}/api/camera_proxy_stream/cam").openConnection() as HttpURLConnection).apply { readTimeout = 5_000 }
+            val after = srv.openTestPath("/api/camera_proxy_stream/cam")
             openConns += after
             assertEquals(200, after.responseCode)
             assertEquals("--f", after.inputStream.bufferedReader(Charsets.US_ASCII).readLine())

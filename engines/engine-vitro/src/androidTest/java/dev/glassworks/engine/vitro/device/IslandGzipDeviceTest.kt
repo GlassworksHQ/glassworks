@@ -13,7 +13,6 @@ import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.InetAddress
-import java.net.URL
 import java.util.zip.GZIPOutputStream
 
 /** Android transparently decodes gzip. The host JDK leaves Content-Length intact. */
@@ -43,23 +42,18 @@ class IslandGzipDeviceTest {
         val origin = "http://127.0.0.1:${ha.localPort}"
         val server = VitroIslandServer(haBase = { origin }, accessToken = { null })
         val clients = ArrayList<HttpURLConnection>()
-        fun open(url: String) = (URL(url).openConnection() as HttpURLConnection).apply {
-            readTimeout = 5_000
-            clients += this
-        }
         try {
-            val direct = open("$origin/hacsfiles/card.js")
+            val direct = ha.openTestPath("/hacsfiles/card.js").also { clients += it }
             assertEquals(200, direct.responseCode)
             assertEquals("decoded response has no length", -1, direct.contentLength)
             assertArrayEquals(script, direct.inputStream.use { it.readBytes() })
-            val base = server.ensureStarted() + server.capPath
             val cameras = List(8) {
-                val camera = open("$base/api/camera_proxy_stream/cam")
+                val camera = server.openTestPath("/api/camera_proxy_stream/cam").also { clients += it }
                 assertEquals(200, camera.responseCode)
                 assertEquals("--f", camera.inputStream.bufferedReader().readLine())
                 camera
             }
-            val proxied = open("$base/hacsfiles/card.js")
+            val proxied = server.openTestPath("/hacsfiles/card.js").also { clients += it }
             assertEquals("gzip script with ${cameras.size} cameras open", 200, proxied.responseCode)
             assertArrayEquals(script, proxied.inputStream.use { it.readBytes() })
             assertEquals(script.size, proxied.contentLength)

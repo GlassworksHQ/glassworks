@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro
 
 import dev.glassworks.engine.vitro.island.IslandProxyStream
+import dev.glassworks.engine.vitro.device.openTestPath
 import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.web.HttpResponse
 import dev.glassworks.web.HttpServer
@@ -42,10 +43,8 @@ internal class SilentMedia(private val beforeHeaders: () -> Unit = {}) : Closeab
     private var client: HttpURLConnection? = null
 
     fun open(proxy: VitroIslandServer, range: Boolean = false): HttpURLConnection {
-        val url = URL(proxy.ensureStarted() + proxy.capPath + "/api/media/live")
-        return (url.openConnection() as HttpURLConnection).apply {
+        return proxy.openTestPath("/api/media/live").apply {
             client = this
-            readTimeout = 5_000
             if (range) setRequestProperty("Range", "bytes=0-")
         }
     }
@@ -123,6 +122,22 @@ class IslandProxyStreamTest {
         }
     }
 
+    @Test fun testClientOnlyAcceptsPathsAndDoesNotFollowRedirects() {
+        val ha = HttpServer(0, { req ->
+            if (req.path == "/redirect") HttpResponse.seeOther("/target") else HttpResponse.text(200, "target")
+        }, bindAddress = InetAddress.getByName("127.0.0.1"))
+        ha.start()
+        try {
+            org.junit.Assert.assertThrows(IllegalArgumentException::class.java) { ha.openTestPath("//homeassistant.local/") }
+            val c = ha.openTestPath("/redirect")
+            try {
+                assertEquals("127.0.0.1", c.url.host)
+                assertEquals(ha.localPort, c.url.port)
+                assertEquals(303, c.responseCode)
+            } finally { c.disconnect() }
+        } finally { ha.stop() }
+    }
+
     @Test fun incompleteScriptFailsBeforeSendingAnyOfIt() {
         val ha = HttpServer(0, {
             HttpResponse(200, mapOf("Connection" to "close", "Content-Type" to "application/javascript",
@@ -131,9 +146,8 @@ class IslandProxyStreamTest {
         ha.start()
         val proxy = VitroIslandServer(haBase = { "http://127.0.0.1:${ha.localPort}" }, accessToken = { null })
         try {
-            val c = URL(proxy.ensureStarted() + proxy.capPath + "/hacsfiles/test.js").openConnection() as HttpURLConnection
+            val c = proxy.openTestPath("/hacsfiles/test.js")
             try {
-                c.readTimeout = 5_000
                 assertEquals(502, c.responseCode)
             } finally { c.disconnect() }
         } finally {
