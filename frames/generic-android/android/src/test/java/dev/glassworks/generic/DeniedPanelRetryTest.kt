@@ -18,7 +18,6 @@ import java.net.InetSocketAddress
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -127,7 +126,9 @@ class DeniedPanelRetryTest {
             h.within(10, "the dashboard loads") { h.events.drop(before).any { ".load $base" in it } }
             assertEquals("one try was enough", 2, tokenRequests.get())
             assertTrue("before the first scheduled one", SystemClock.elapsedRealtime() - deniedAt < 5 * 60_000L)
-            assertFalse("the way back isn't on screen any more", h.offersRetry())
+            // GeckoView says that the page starts, which the activity ignores for as long as it holds the panel for denied.
+            h.progress.onPageStart(h.session, "$base/lovelace/0")
+            h.within(5, "the way back isn't on screen any more") { !h.offersRetry() }
             h.noSetup()
         }
 }
