@@ -20,7 +20,6 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.truthy
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.ActionGestures
-import dev.glassworks.engine.vitro.ui.CardSurface.Companion.withAlpha
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
@@ -118,7 +117,7 @@ internal fun TileCardView.buildValveOpenCloseFeature(entityId: String): View {
     fun paintSwitch(checked: Boolean, s: EntityState) {
         switchChecked = checked
         val color = featureColor(s)
-        switchTrack.setColor(withAlpha(color, 0.2f))
+        switchTrack.setColor(inkOpacity(color, 0.2f))
         (knob.background as GradientDrawable).setColor(color)
         (knob.layoutParams as FrameLayout.LayoutParams).gravity = if (checked) Gravity.END else Gravity.START
         knob.requestLayout()
@@ -251,8 +250,8 @@ internal fun TileCardView.buildValveOpenCloseFeature(entityId: String): View {
                         fill.setColor(activeColor)
                         b.icon.setIcon(b.iconName, Color.WHITE)
                     } else {
-                        fill.setColor(withAlpha(disabledColor(ctx), 0.2f))
-                        b.icon.setIcon(b.iconName, if (enabled) ctx.theme.primaryTextColor else ctx.theme.disabledTextColor)
+                        fill.setColor(inkOpacity(ctx.featureDisabled, 0.2f))
+                        b.icon.setIcon(b.iconName, if (enabled) ctx.primaryInk else ctx.featureDisabledText)
                     }
                 }
             } else {
