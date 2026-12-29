@@ -189,10 +189,12 @@ class VitroAccessTest {
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             })
         }
+        activity.setContentView(card)
+        ShadowLooper.idleMainLooper()
         VitroAccess.applyDefaults(card)
         assertEquals(View.FOCUSABLE, card.focusable)
         assertEquals("android.widget.Button", card.node().className)
-        assertEquals("Desk lamp", card.node().contentDescription)
+        assertEquals("Desk lamp", card.node().contentDescription.toString())
         val controls = mutableListOf<View>()
         assertTrue(A11yWalk.problems(card) { controls.add(it) }.isEmpty())
         assertEquals(listOf(card), controls)
