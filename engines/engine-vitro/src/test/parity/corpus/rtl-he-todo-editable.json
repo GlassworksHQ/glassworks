@@ -2,9 +2,19 @@
  "title": "Hebrew to-do card with an add field and menus for reordering and removing completed items (#1736)",
  "frames": [],
  "route": "native",
- "card": {
-  "type": "todo-list",
-  "entity": "todo.chores"
+ "view_config": {
+  "type": "sections",
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "todo-list",
+      "entity": "todo.chores"
+     }
+    ]
+   }
+  ]
  },
  "fixture": {
   "admin": false,
@@ -50,5 +60,9 @@
     }
    ]
   }
- }
+ },
+ "device_viewports": [
+  "narrow",
+  "compact"
+ ]
 }

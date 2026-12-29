@@ -10,7 +10,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.TextView
-import dev.glassworks.engine.vitro.cards.DialogShadow
 import dev.glassworks.engine.vitro.cards.GeckoMiddleIcon
 import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.cards.baselineAt
@@ -59,7 +58,7 @@ internal class TwoPanePicker(private val ctx: VitroCardContext, title: TextView,
 
 /** Both panels put a pill-shaped ha-button with --ha-box-shadow-l above their scrolling content. */
 internal class TwoPaneContent(ctx: VitroCardContext, private val fab: View) : MirrorFrameLayout(ctx.context) {
-    private val shadow = DialogShadow(ctx.theme.dark, ctx.dp, ctx.px(48f) / 2f)
+    private val shadow = floatingButtonShadow(ctx)
 
     override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
         if (child === fab) shadow.draw(canvas, child)

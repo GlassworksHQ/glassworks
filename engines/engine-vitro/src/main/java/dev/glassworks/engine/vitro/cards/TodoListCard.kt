@@ -6,7 +6,6 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
-import android.graphics.drawable.GradientDrawable
 import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
@@ -26,7 +25,6 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.Draft
-import dev.glassworks.engine.vitro.ui.PageHorizontalScrollView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.engine.vitro.ui.whileShown
@@ -98,7 +96,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     private val hideCompleted = config.raw.optBoolean("hide_completed", false)
     /** `hide_create: true` drops the add-item row (display-only dashboards). */
     private val hideCreate = config.raw.optBoolean("hide_create", false)
-    private val addRow: PageHorizontalScrollView
+    private val addRow: LinearLayout
     private val plus: View
 
     private val sortMode = config.raw.text("display_order") ?: "none"
@@ -149,9 +147,9 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         if (config.title != null) lineBox(ctx, titleView, ctx.titleSize(), 1.2f, gecko = true)
         col.addView(titleView, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
-        addRow = PageHorizontalScrollView(ctx.context).apply {
-            isFillViewport = true
-            isHorizontalScrollBarEnabled = false
+        addRow = LinearLayout(ctx.context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(ctx.px(16f), ctx.px(16f), ctx.px(16f), ctx.px(8f))
             // Shown once the list says it can create items (HA's CREATE_TODO_ITEM), unless `hide_create`.
             visibility = GONE
         }
@@ -188,35 +186,8 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             setGuardedClickListener { addItem() }
             applyHaRipple(this, 999f, ctx.theme.dark)
         }
-        val fieldHeight = (56f * ctx.dp).roundToInt()
-        val field = dev.glassworks.engine.vitro.ui.MirrorFrameLayout(ctx.context).apply {
-            // ha-input: a filled field with 4 px top corners and a 1 px indicator line along the bottom.
-            val fill = GradientDrawable().apply {
-                cornerRadii = floatArrayOf(4f * ctx.dp, 4f * ctx.dp, 4f * ctx.dp, 4f * ctx.dp, 0f, 0f, 0f, 0f)
-            }
-            val line = GradientDrawable()
-            fun colors() {
-                fill.setColor(ctx.formFill(disabled = false))
-                line.setColor(ctx.formLine())
-            }
-            colors()
-            ctx.onColors(this) { colors() }
-            background = android.graphics.drawable.LayerDrawable(arrayOf(fill, line)).apply {
-                setLayerInsetTop(1, fieldHeight - ctx.px(1f).coerceAtLeast(1))
-            }
-            addView(input, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            addView(plus, FrameLayout.LayoutParams(ctx.px(32f), ctx.px(32f), Gravity.CENTER_VERTICAL or Gravity.END).apply {
-                marginEnd = ctx.px(16f)
-            })
-        }
-        // ha-input grows in .addRow without shrinking below the text control's default 20 columns.
-        // Keep the hint at the inline start and let a very narrow card scroll to the end button.
-        val column = EntityRowControls.geckoColumnPx(input.paint, VitroFonts.faceFor(VitroFonts.familyOf(context)))
-        val fieldMin = EntityRowControls.geckoInputWidthPx(20, column, ctx.dp).roundToInt() + input.paddingLeft + input.paddingRight
-        addRow.addView(LinearLayout(context).apply {
-            setPadding(ctx.px(16f), ctx.px(16f), ctx.px(16f), ctx.px(8f))
-            addView(field, LinearLayout.LayoutParams(fieldMin, fieldHeight, 1f))
-        }, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        // At 150 px Home Assistant's field pushes the + out of the card. Here it shrinks (docs/vitro-differences.md, #4804).
+        addRow.addView(todoAddField(ctx, input, plus), LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(56f)))
         col.addView(addRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         // The list starts 24 px under the field (measured: 8 px under the add row, then 16 to the first header).

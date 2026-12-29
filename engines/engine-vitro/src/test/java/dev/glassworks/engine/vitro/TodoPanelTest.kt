@@ -11,7 +11,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.HorizontalScrollView
 import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.cards.PageFont
 import dev.glassworks.engine.vitro.cards.TodoItemRow
@@ -313,30 +312,26 @@ class TodoPanelTest {
         }
     }
 
-    @Test fun aNarrowAddFieldStartsAtTheHintAndCanScrollToThePlusInBothDirections() {
+    /** Home Assistant pushes the + out of a 150 px card. Vitro keeps it in reach (docs/vitro-differences.md, #4804). */
+    @Test fun aNarrowAddFieldKeepsThePlusInsideTheCardInBothDirections() {
         for (lang in listOf("en", "he")) {
             HaLocale.set(FrontendLocale(language = lang), notify = false)
             show()
             val input = all(card).filterIsInstance<EditText>().single()
-            val row = all(card).filterIsInstance<HorizontalScrollView>().single()
-            fun place(css: Int) {
+            val plus = all(input.parent as View).filterIsInstance<MdiIconView>().single().parent as View
+            fun place(css: Int): android.graphics.Rect {
                 val w = (css * activity.resources.displayMetrics.density).toInt()
                 card.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
                 card.layout(0, 0, w, card.measuredHeight)
+                val box = android.graphics.Rect().also(plus::getDrawingRect)
+                card.offsetDescendantRectToMyCoords(plus, box)
+                assertTrue("$lang $css $box", android.graphics.Rect(0, 0, w, card.height).contains(box))
+                assertEquals("$lang $css: at the end of the line", lang == "he", box.centerX() < w / 2)
+                return box
             }
             place(150)
-            val range = row.getChildAt(0).width - row.width
-            assertTrue(range > 0)
-            assertEquals(if (lang == "he") range else 0, row.scrollX)
-            assertTrue(input.width - input.paddingLeft - input.paddingRight > input.paint.measureText(input.hint.toString()))
-            row.scrollTo(if (lang == "he") 0 else range, 0)
-            val plus = all(input.parent as View).filterIsInstance<MdiIconView>().single()
-            val box = android.graphics.Rect()
-            plus.getDrawingRect(box)
-            row.offsetDescendantRectToMyCoords(plus, box)
-            assertTrue(box.left >= row.scrollX && box.right <= row.scrollX + row.width)
             place(324)
-            assertEquals(row.width, row.getChildAt(0).width)
+            assertTrue(input.width - input.paddingLeft - input.paddingRight > input.paint.measureText(input.hint.toString()))
         }
     }
 }
