@@ -1176,8 +1176,6 @@ test('only an affirmative reply to this custom action fires it, once, on the ori
   const first = page.sent('action')[0];
   assert.deepEqual(first.action, { action: 'fire-dom-event', confirmation });
   assert.ok(Number.isInteger(first.id));
-  hold();
-  assert.equal(page.sent('action').length, 1, 'a second hold cannot replace the pending action');
   assert.deepEqual(events, []);
   reply(first.id, false);
   hold();
@@ -1193,6 +1191,54 @@ test('only an affirmative reply to this custom action fires it, once, on the ori
   page.ws().drop();
   reply(last.id, true);
   assert.equal(events.length, 1);
+});
+
+async function customConfirmations() {
+  const page = await openPage({ card: plainCard });
+  const node = new EventTarget();
+  const events = [];
+  node.addEventListener('ll-custom', (ev) => events.push(ev.detail.name));
+  const ask = (name) => {
+    const action = { action: 'fire-dom-event', confirmation: true, name };
+    hassAction(page, { tap_action: action }, 'tap', node);
+  };
+  const reply = (index, ok) => {
+    const { id } = page.sent('action')[index];
+    page.ws().push({ type: 'domConfirmation', id, ok });
+  };
+  return { page, events, ask, reply };
+}
+
+test('an unanswered custom confirmation does not block the next tap on a reused page', async () => {
+  const { page, events, ask, reply } = await customConfirmations();
+  ask('old');
+  // Native teardown can close a dialog without sending a reply to the kept island.
+  ask('new');
+  assert.equal(page.sent('action').length, 2);
+  reply(1, true);
+  reply(1, true);
+  assert.deepEqual(events, ['new']);
+});
+
+test('a refused second custom confirmation leaves the first callback intact', async () => {
+  const { page, events, ask, reply } = await customConfirmations();
+  ask('first');
+  ask('second');
+  assert.equal(page.sent('action').length, 2);
+  reply(1, false);
+  reply(0, true);
+  reply(0, true);
+  assert.deepEqual(events, ['first']);
+});
+
+test('a kept page drops the oldest unanswered custom confirmation after four requests', async () => {
+  const { page, events, ask, reply } = await customConfirmations();
+  for (let i = 0; i < 5; i++) ask(i);
+  assert.equal(page.sent('action').length, 5);
+  reply(0, true);
+  reply(1, true);
+  reply(4, true);
+  assert.deepEqual(events, [1, 4]);
 });
 
 test('a custom confirmation cannot follow a change of account, connection or card', async () => {

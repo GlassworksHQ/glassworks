@@ -77,8 +77,9 @@ const haUser = __VITRO_FILL_haUserJson__;
 const haLocale = __VITRO_FILL_haLocaleJson__;
 let accessToken = __VITRO_FILL_tokenJson__;
 const wsPending = new Map();
-// Only the original page can fire a confirmed ll-custom. Keep its callback here, off the wire.
-let pendingDomAction = null;
+// A dialog can close without a reply when a page is kept for reuse. Bound the callbacks it can retain.
+const pendingDomActions = new Map();
+const MAX_PENDING_DOM_ACTIONS = 4;
 // Lines waiting for the bridge: { line, id } (id: the call's, when it is one).
 const outQueue = [];
 // A call that can't go out within this long is rejected and leaves the queue: never sent much later, when the
@@ -1080,7 +1081,7 @@ function connectBridge() {
         }
         // A user not known (yet) for this sign-in: the anonymous panel, never the previous account.
         const user = (m.user && typeof m.user === 'object') ? m.user : ANON_USER;
-        if (user.id !== hassBase.user.id) pendingDomAction = null;
+        if (user.id !== hassBase.user.id) pendingDomActions.clear();
         if (JSON.stringify(user) !== JSON.stringify(hassBase.user)) {
           hassBase.user = user;
           changed = true;
@@ -1094,7 +1095,7 @@ function connectBridge() {
         // The panel's connection to HA went down or is back (its subscriptions start again on the panel's side).
         const up = !!m.connected;
         const epoch = typeof m.epoch === 'number' ? m.epoch : connEpoch;
-        if (!up || epoch !== connEpoch) pendingDomAction = null;
+        if (!up || epoch !== connEpoch) pendingDomActions.clear();
         if (replayOnConn) {
           replayOnConn = false;
           // HA's connection changed while this page had no bridge: as HA's client, a subscription that started and
@@ -1291,9 +1292,10 @@ function connectBridge() {
         registriesIn = true;
         if (cardEl) feedCard();
       } else if (m.type === 'domConfirmation') {
-        if (!pendingDomAction || pendingDomAction.id !== m.id) continue;
-        const { node, action } = pendingDomAction;
-        pendingDomAction = null;
+        const pending = pendingDomActions.get(m.id);
+        if (!pending) continue;
+        pendingDomActions.delete(m.id);
+        const { node, action } = pending;
         if (m.ok === true && node.isConnected !== false) fireCustomAction(node, action);
       } else if (m.type === 'wsReply') {
         const entry = wsPending.get(m.id);
@@ -1305,7 +1307,7 @@ function connectBridge() {
     }
   };
   sock.onclose = () => {
-    pendingDomAction = null;
+    pendingDomActions.clear();
     // A call that went out on this socket gets no answer now: reject it (never resend, HA may have run it).
     for (const [id, entry] of wsPending) {
       if (entry.sent) { wsPending.delete(id); entry.reject(new Error('Connection lost')); }
@@ -1627,11 +1629,15 @@ function runAction(config, gesture, node) {
   if (action.action === 'fire-dom-event') {
     if (!node) return;
     if (!action.confirmation) return fireCustomAction(node, action);
-    // The native dialog accepts one request at a time. Never queue a callback for a later connection.
-    if (pendingDomAction || !haConnected) return;
+    if (!haConnected) return;
     const id = wsId++;
     const ask = { action: 'fire-dom-event', confirmation: action.confirmation };
-    if (sendIfOpen({ type: 'action', id, action: ask })) pendingDomAction = { id, node, action };
+    if (sendIfOpen({ type: 'action', id, action: ask })) {
+      pendingDomActions.set(id, { node, action });
+      if (pendingDomActions.size > MAX_PENDING_DOM_ACTIONS) {
+        pendingDomActions.delete(pendingDomActions.keys().next().value);
+      }
+    }
     return;
   }
   if (action.action === 'toggle') {
