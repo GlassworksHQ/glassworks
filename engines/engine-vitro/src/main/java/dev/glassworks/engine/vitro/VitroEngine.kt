@@ -611,6 +611,7 @@ class VitroEngine(
             client = { client },
             disposed = { disposed },
             sidebarEntities = { vitroView.sidebar.entityIds },
+            connectionBanner = vitroView::setConnectionBanner,
             isAttached = { vitroView.isAttachedToWindow },
             postOnAnimation = { vitroView.postOnAnimation(it) },
             setAwaitingOtherViews = { awaiting, notify -> vitroView.scheduler.setAwaitingOtherViewsStates(awaiting, notify) },
@@ -760,6 +761,7 @@ class VitroEngine(
                 haUser = { clientFor(sessionSignIn)?.currentUser ?: JSONObject() }, knownUserId = { clientFor(sessionSignIn)?.knownUserId },
                 callService = { d, s, data, target -> reqs.callService(d, s, data, target) { _, _ -> } },
                 watchEntity = { id -> main.post { if (sameSignIn(sessionSignIn)) watchRuntimeEntity(id) } },
+                watchViewEntity = { view, id -> main.post { if (sameSignIn(sessionSignIn) && view.walkGen == walkGeneration) entities.watchRuntime(id, view.viewIndex) } },
                 loadDisplay = { ids -> clientFor(sessionSignIn)?.loadDisplayFor(ids) ?: false },
                 watchAllEntities = { view -> main.post { if (sameSignIn(sessionSignIn)) followAllForIsland(view.viewIndex, view.walkGen) } },
                 watchRegistries = { onChange -> registryFeed.watch(onChange) },
@@ -1532,7 +1534,7 @@ class VitroEngine(
         /** The listener of the client of [generation]; once that client is replaced or closed, its calls do nothing. */
         private inner class WsListener(
             private val generation: Int, private val origin: String, firstPath: String?, private val refusals: VitroSignIn.Refused.Client,
-        ) : HaDashboardClient.Listener {
+        ) : HaDashboardClient.Listener, dev.glassworks.engine.vitro.data.ViewSnapshotListener {
             /**
              * The client this listens to, set once it's made (its calls on the socket's thread use it). Not named
              * `client`: that's the page's own, which the callbacks below close and clear.
@@ -1586,6 +1588,7 @@ class VitroEngine(
                 main.post { if (generation == clientGeneration) block() }
             }
 
+            override fun onViewSnapshot(ids: Set<String>) = post { entities.onSnapshot(ids) }
             override fun onConnected(haVersion: String) {
                 Log.i(logTag, "Connected to Home Assistant $haVersion over native WebSocket")
                 refusals.signedIn()
@@ -1604,7 +1607,6 @@ class VitroEngine(
                     val failed = fallbackLocation?.let { frontendDashboards.failed(OAuth.origin(it) to LovelaceParser.parseRoute(it).first) } == true
                     frontendDashboards.retryFailed()
                     edited.reconnected(failed)
-                    vitroView.setConnectionBanner(null)
                     vitroView.connectionRestored()
                     entities.onConnected(vitroView.currentViewIndex, vitroView.currentViewBuilt)
                 }
@@ -1741,7 +1743,6 @@ class VitroEngine(
                 if (!forced && displayedDashboard == (currentOrigin to urlPath) && shown != null &&
                     config.source != null && config.source == shown.source
                 ) {
-                    vitroView.setConnectionBanner(null)
                     client?.dashboardShown()
                     entities.onUnchangedConfigShown(vitroView.currentViewIndex, vitroView.currentViewBuilt)
                     // Only while the native view owns the page (a view HA's frontend draws signalled ready itself).
@@ -1760,7 +1761,6 @@ class VitroEngine(
                 entities.onDashboardConfig(anotherDashboard)
                 walkedViews.clear()
                 walkGeneration++
-                vitroView.setConnectionBanner(null)
                 // Another dashboard: the view last built was the old one's, until this one's first is. A new config of the
                 // same one keeps it until the view is built again, so Labs doesn't blink "Nothing on screen yet".
                 if (anotherDashboard) {
@@ -1842,7 +1842,7 @@ class VitroEngine(
                     pendingHome = null
                     if (firstPaintReported) {
                         if (nativeActive) reportConnection(false)
-                        vitroView.setConnectionBanner("Connection lost. Reconnecting…")
+                        entities.onDisconnected()
                     } else if (nativeActive) {
                         // Only the native dashboard's own load fails: the host is shared with the fallback page,
                         // which may have loaded (or be loading) normally.

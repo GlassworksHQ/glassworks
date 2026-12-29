@@ -189,7 +189,7 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
 
     override fun show(d: EnergyData) {
         data = d
-        if (now) live = sensors(d).also { it.forEach(ctx.watchEntity) }
+        if (now) live = sensors(d).also { it.forEach(ctx::watchEntity) }
         draw()
     }
 

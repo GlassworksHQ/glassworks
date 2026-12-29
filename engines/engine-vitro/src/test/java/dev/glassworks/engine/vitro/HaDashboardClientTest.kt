@@ -8,6 +8,7 @@ import dev.glassworks.auth.HaSocket
 import dev.glassworks.engine.vitro.data.ClientRequests
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.ViewSnapshotListener
 import dev.glassworks.engine.vitro.data.COMPONENT_LOADED_DEBOUNCE_MS
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFrontend
@@ -59,7 +60,9 @@ class HaDashboardClientTest {
 
 
     /** Records what the client tells its listener; [mark] puts connects and drops on the server's timeline too. */
-    private class RecordingListener(private val mark: (String) -> Unit) : HaDashboardClient.Listener {
+    private class RecordingListener(private val mark: (String) -> Unit) : HaDashboardClient.Listener, ViewSnapshotListener {
+        val acceptedSnapshots = CopyOnWriteArrayList<Set<String>>()
+        override fun onViewSnapshot(ids: Set<String>) { acceptedSnapshots.add(ids) }
         val connected = CopyOnWriteArrayList<String>()
         val authRequired = AtomicInteger(0)
         val dashboards = CopyOnWriteArrayList<List<DashboardSummary>>()
@@ -1777,6 +1780,7 @@ class HaDashboardClientTest {
             }
         }
         val c = newClient()
+        val accepted = listener.acceptedSnapshots
         c.subscribeViewEntities(null)
         c.start(null)
         assertTrue("snapshot reached the store", inSnapshot.await(10, TimeUnit.SECONDS))
@@ -1790,6 +1794,8 @@ class HaDashboardClientTest {
         // The retired snapshot's mark doesn't land: the new subscription's own does, once its first event arrives.
         awaitCondition("resubscribed") { server.commands("subscribe_entities").size == 2 }
         awaitCondition("new snapshot") { store["sensor.kitchen_temp"] != null && store.isMissing("sensor.not_in_ha").not() }
+        awaitCondition("the current snapshot reached the banner") { setOf("sensor.kitchen_temp") in accepted }
+        assertEquals("the retired all-entities answer must not clear the banner", listOf(setOf("sensor.kitchen_temp")), accepted.toList())
         c.subscribeViewEntities(setOf("sensor.kitchen_temp", "sensor.not_in_ha"))
         awaitCondition("missing entity reported by the third subscription") { store.isMissing("sensor.not_in_ha") }
     }

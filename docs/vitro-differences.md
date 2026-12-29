@@ -209,6 +209,7 @@ While music plays, the panel's own [audio tab](sendspin.md#show-whats-playing) s
 
 | What | Home Assistant | Vitro | Why | Issue and test |
 |---|---|---|---|---|
+| Play and Pause in mini-media-player | The upstream card sends `media_play_pause` for both icons (read in source) | Vitro sends `media_play` or `media_pause` for the icon shown at touch-down | A player that stopped during a reconnect must not start when someone taps Pause | #5198, `MiniMediaPlayerCardTest` |
 | A sensor changes every second on a mini-graph | The card queues history reads with a one-second delay (read in the source, not tried) | The header updates immediately. The graph reads history one second after the first change and waits at least 15 seconds between reads. It keeps the last change queued | Fewer requests to Home Assistant and less work for the panel | #5083, `CustomCardValuesTest` |
 | A tap on a disabled "Leave" or "Group all" in mini-media-player | It goes through to the card and opens More Info (read in the source, not tried) | Nothing happens | A disabled button shouldn't open something else | `MmpAddsTest` |
 | "Send" in mini-media-player with an empty text | It sends an empty message (read in the source, not tried) | Nothing is sent | A speaker has nothing to say then | `MmpAddsTest` |
