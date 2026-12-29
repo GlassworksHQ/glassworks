@@ -32,6 +32,10 @@ describe('diagnostic summaries', () => {
     expect(imageDiagnostic(image.state)).toBe(expected);
   });
 
+  it('keeps the restore restart summary independent of any device name', () => {
+    expect(DIAGNOSTICS.restoreRestart).toBe('The device accepted every write. Kiln couldn’t confirm the restart.');
+  });
+
   it('recognizes USB phases and gives connection and release failures priority', () => {
     const state = { screen: 'working' as const, flow: 'install' as const, log: [], phases: [] };
     expect(appDiagnostic({ ...state, phases: [{ step: 'apk', stage: 'install' }] })).toBe('apkInstall');

@@ -38,6 +38,7 @@ describe('the image install in German', () => {
   it('asks the owner to confirm startup after a restore', async () => {
     await show('place-undo-startup');
     expect(screen.getByRole('heading', { name: 'Startbildschirm prüfen' })).toBeTruthy();
+    expect(document.body.textContent).toContain('The Mirror hat alles angenommen, was Kiln geschrieben hat.');
     expect(screen.getByRole('button', { name: 'Ich sehe den ursprünglichen Startbildschirm' })).toBeTruthy();
   });
 

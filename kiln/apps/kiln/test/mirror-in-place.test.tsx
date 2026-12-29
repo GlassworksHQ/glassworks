@@ -1360,7 +1360,7 @@ describe('routes and screens', () => {
     const failed = name === 'place-undo-restart-error';
     expect(screen.getByRole('heading', { name: failed ? 'Restart unconfirmed' : 'Check the start screen' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Try again' }) !== null).toBe(failed);
-    expect(document.body.textContent).toContain('Fastboot accepted every restore write.');
+    expect(document.body.textContent).toContain('The Mirror accepted everything Kiln wrote.');
     expect(document.body.textContent).not.toContain('The restore stopped');
     expect(screen.queryByText('Startup confirmed')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'I see the original start screen' }));

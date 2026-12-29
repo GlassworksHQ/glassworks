@@ -675,7 +675,7 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
     return (
       <section className="card" aria-labelledby="h">
         <h2 id="h">{failed ? t('image.undo.startup.failed') : t('image.undo.startup.check')}</h2>
-        <p className="lede">{t('image.undo.startup.written')} {failed ? t('image.undo.startup.retry') : t('image.undo.done.lede', { the: d.the })}</p>
+        <p className="lede">{cap(t('image.undo.startup.written', { the: d.the }))} {failed ? t('image.undo.startup.retry') : t('image.undo.done.lede', { the: d.the })}</p>
         <p className="small">{t('image.undo.done.checked')} {cap(t('image.undo.done.unreadable', { the: d.the }))}</p>
         {s.connectError && <Note tone="bad">{tx(s.connectError)}</Note>}
         <Foot back={null} busy={s.connecting}>
