@@ -4,9 +4,6 @@
 
 package dev.glassworks.discovery
 
-import com.sun.net.httpserver.HttpServer
-import com.sun.net.httpserver.HttpsConfigurator
-import com.sun.net.httpserver.HttpsServer
 import dev.glassworks.auth.UrlConnectionPoster
 import dev.glassworks.net.HappyEyeballs
 import dev.glassworks.platform.HttpsTrust
@@ -15,9 +12,7 @@ import java.io.IOException
 import java.math.BigInteger
 import java.net.ConnectException
 import java.net.InetAddress
-import java.net.InetSocketAddress
 import java.net.NoRouteToHostException
-import java.net.ServerSocket
 import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
@@ -33,6 +28,7 @@ import java.security.cert.X509Certificate
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.Date
+import javax.net.ServerSocketFactory
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
@@ -64,7 +60,7 @@ class NoHomeTest {
         HttpsURLConnection.setDefaultHostnameVerifier(verifier)
     }
 
-    private val here = InetAddress.getByName("127.0.0.1")
+    private val here = InetAddress.getLoopbackAddress()
 
     /** What the app's own client makes of [url]; every name leads to this machine. */
     private fun why(url: String, timeoutMs: Int = 5_000, resolve: (String) -> List<InetAddress> = { listOf(here) }): NoHome {
@@ -87,20 +83,32 @@ class NoHomeTest {
         val leaf = if (selfSigned) certificate(name, k, name, k, from, to) else certificate(name, k, "Made-up Authority", ca, from, to)
         val store = KeyStore.getInstance("PKCS12").apply { load(null, null); setKeyEntry("it", k.private, PASS, if (selfSigned) arrayOf(leaf) else arrayOf(leaf, authority)) }
         val mine = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(store, PASS) }
-        val server = HttpsServer.create(InetSocketAddress(here, 0), 0)
-        server.httpsConfigurator = HttpsConfigurator(SSLContext.getInstance("TLS").apply { init(mine.keyManagers, null, null) })
-        HttpsURLConnection.setDefaultSSLSocketFactory(SSLContext.getInstance("TLS").apply { init(null, arrayOf(HttpsTrust.trustManager(listOf(authority))), null) }.socketFactory)
+        val server = SSLContext.getInstance("TLSv1.2").apply { init(mine.keyManagers, null, null) }.serverSocketFactory
+        HttpsURLConnection.setDefaultSSLSocketFactory(SSLContext.getInstance("TLSv1.2").apply { init(null, arrayOf(HttpsTrust.trustManager(listOf(authority))), null) }.socketFactory)
         // The JVM's own refuses every name: it leaves that to HttpURLConnection. Android's compares them, as this does.
         HttpsURLConnection.setDefaultHostnameVerifier { host, session -> (session.peerCertificates[0] as X509Certificate).subjectAlternativeNames.any { it[1] == host } }
-        return "https://$NAME:${serve(server)}"
+        return "https://$NAME:${serve(server, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")}"
     }
 
-    private fun serve(server: HttpServer): Int {
-        server.createContext("/") { x -> x.sendResponseHeaders(200, 2); x.responseBody.use { it.write("ok".toByteArray()) } }
-        server.start()
-        closing += { server.stop(0) }
-        return server.address.port
+    /** A server made by [by] that reads a request, says [raw] and hangs up; its port. [greets]: it says so to whatever comes first. */
+    private fun serve(by: ServerSocketFactory, raw: String, greets: Boolean = false): Int {
+        val server = by.createServerSocket(0, 5, InetAddress.getLoopbackAddress())
+        closing += { server.close() }
+        Thread {
+            while (!server.isClosed) runCatching {
+                server.accept().use { s ->
+                    s.soTimeout = 5_000
+                    if (greets) s.getInputStream().read(ByteArray(16 * 1024))
+                    else s.getInputStream().bufferedReader().let { lines -> generateSequence { lines.readLine() }.takeWhile { it.isNotEmpty() }.count() }
+                    s.getOutputStream().apply { write(raw.toByteArray()); flush() }
+                }
+            }
+        }.apply { isDaemon = true; start() }
+        return server.localPort
     }
+
+    /** Sockets without TLS: what these servers get wrong is that, or comes before it. */
+    private val plain = ServerSocketFactory.getDefault()
 
     @Test fun aCertificateNobodySigned() = assertEquals(NoHome.UNTRUSTED, why(https(selfSigned = true)))
     @Test fun aCertificateForAnotherName() = assertEquals(NoHome.ANOTHER_NAME, why(https(name = "elsewhere.example")))
@@ -113,7 +121,7 @@ class NoHomeTest {
 
     @Test fun httpsWhereOnlyHttpIsSpoken() {
         https() // for the trust alone
-        assertEquals(NoHome.OTHER, why("https://$NAME:${serve(HttpServer.create(InetSocketAddress(here, 0), 0))}"))
+        assertEquals(NoHome.OTHER, why("https://$NAME:${serve(plain, "HTTP/1.1 400 Bad Request\r\n\r\n", greets = true)}"))
     }
 
     // ---- the network
@@ -121,30 +129,16 @@ class NoHomeTest {
     @Test fun aNameNobodyKnows() = assertEquals(NoHome.NAME, why("http://$NAME:8123") { throw UnknownHostException(it) })
 
     @Test fun aPortNobodyListensOn() {
-        val port = ServerSocket(0, 1, here).use { it.localPort }
+        val port = plain.createServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { it.localPort }
         assertEquals(NoHome.REFUSED, why("http://$NAME:$port"))
     }
 
     @Test fun oneThatConnectsAndSaysNothing() {
-        val silent = ServerSocket(0, 5, here).also { s -> closing += { s.close() } }
+        val silent = plain.createServerSocket(0, 5, InetAddress.getLoopbackAddress()).also { s -> closing += { s.close() } }
         assertEquals(NoHome.SILENT, why("http://$NAME:${silent.localPort}", timeoutMs = 300))
     }
 
-    /** A server that reads the request, says [raw] and hangs up. */
-    private fun saying(raw: String): String {
-        val server = ServerSocket(0, 5, here).also { s -> closing += { s.close() } }
-        Thread {
-            runCatching {
-                while (true) server.accept().use { s ->
-                    val input = s.getInputStream()
-                    var tail = 0
-                    while (tail != 0x0d0a0d0a) tail = (tail shl 8) or input.read()
-                    s.getOutputStream().apply { write(raw.toByteArray()); flush() }
-                }
-            }
-        }.apply { isDaemon = true; start() }
-        return "http://$NAME:${server.localPort}"
-    }
+    private fun saying(raw: String) = "http://$NAME:${serve(plain, raw)}"
 
     @Test fun oneThatHangsUp() = assertEquals(NoHome.OTHER, why(saying("")))
     @Test fun oneThatSpeaksSomethingElse() = assertEquals(NoHome.OTHER, why(saying("SSH-2.0-example\r\n")))
