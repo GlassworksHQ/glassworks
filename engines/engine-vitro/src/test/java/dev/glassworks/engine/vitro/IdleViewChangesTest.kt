@@ -149,7 +149,6 @@ class IdleViewChangesTest {
         start(List(16) { card }.joinToString())
         while (pending.isNotEmpty()) pending.removeFirst().run()
         idle()
-        if (at == Interruption.PINNED) owner.buildHiddenForTest(1)
         while (pending.isNotEmpty() && owner.viewCache[1] == null) pending.removeFirst().run()
         val old = checkNotNull(owner.viewCache[1])
         assertTrue(1 in owner.viewCache.unfinished)
