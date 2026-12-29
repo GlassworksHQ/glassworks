@@ -433,13 +433,17 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
      * With an [owner], the picture is fetched once the view shows, and again when Home Assistant is back if nothing answered
      * ([PictureAsk]): [done] then runs a second time, with the picture. A card checks there that it still wants this one.
      * [refused] runs before it when there's no such picture ([LoadedPicture.refused]).
+     * A new request in the same [slot] replaces any previous wait for visibility or a connection.
      */
     fun loadImage(
         rawUrl: String, owner: View? = null, public: Boolean = false, fullColor: Boolean = false, maxDim: Int = MAX_IMAGE_DIM,
-        box: PictureBox? = null, refused: () -> Unit = {}, choose: ((Int, Int) -> Boolean)? = null, done: (Bitmap?) -> Unit,
+        box: PictureBox? = null, refused: () -> Unit = {}, choose: ((Int, Int) -> Boolean)? = null,
+        slot: PictureSlot? = null, done: (Bitmap?) -> Unit,
     ) {
-        val fetch = { got: (LoadedPicture) -> Unit -> fetchImage(rawUrl, public, fullColor, got, maxDim = maxDim, box = box, choose = choose) }
-        if (owner == null) fetch { if (it.refused) refused(); done(it.bitmap) } else PictureAsk(rawUrl, owner, session.picturesAgain, main, fetch, done, box, refused).start()
+        val reveal = slot != null && owner?.isAttachedToWindow == true && !owner.isShown
+        val fetch = { got: (LoadedPicture) -> Unit -> fetchImage(rawUrl, public, fullColor, got, maxDim = maxDim, box = box, choose = choose, reveal = reveal) }
+        if (owner == null) fetch { if (it.refused) refused(); done(it.bitmap) }
+        else PictureAsk(rawUrl, owner, session.picturesAgain, main, fetch, done, box, refused, slot).start()
     }
 
     /** Runs [action] at the first frame that shows [view], or [dropped] when it leaves the page before that. */
@@ -475,12 +479,12 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
 
     private fun fetchImage(
         rawUrl: String, public: Boolean, fullColor: Boolean, done: (LoadedPicture) -> Unit, snapshot: SnapshotFetch? = null, maxDim: Int = MAX_IMAGE_DIM,
-        box: PictureBox? = null, choose: ((Int, Int) -> Boolean)? = null, shared: ByteArray? = null,
+        box: PictureBox? = null, choose: ((Int, Int) -> Boolean)? = null, shared: ByteArray? = null, reveal: Boolean = false,
     ) {
         // A `data:` picture with whitespace around it is one too: the browser trims `src` first (#1826).
         val trimmed = rawUrl.trim { it <= ' ' }
         if (MediaSourceResolver.isMediaSource(trimmed)) return MediaSourceResolver.loadCached(
-            this, trimmed, maxDim, fullColor = fullColor || box?.small == true, snapshot = snapshot, box = box, done = done,
+            this, trimmed, maxDim, fullColor = fullColor || box?.small == true, snapshot = snapshot, box = box, reveal = reveal, done = done,
         )
         if (dev.glassworks.engine.vitro.compat.DataImages.isDataUri(trimmed)) return fetchDataImage(trimmed, fullColor, maxDim, box, done = done)
         // What the browser loads no picture from (another scheme, an empty src) is none, never a path on HA.
@@ -502,25 +506,11 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         fun depth(color: Boolean) = if (color || box?.small == true) "$accessKey#argb8888" else accessKey
         val depthKey = depth(full)
         val cacheKey = depthKey + VitroImageCache.sizeKey(accessKey, maxDim) + VitroImageCache.boxKey(accessKey, box, fullColor = full)
-        val load = ImageLoads.start("image", fullUrl)
+        val deliver = PictureDelivery(main, fullUrl, shape, snapshot, done)
         // The cache generation this load started under: a clear while it was in flight (another sign-in) keeps its
         // image out of the cache and off the card; a critical memory trim keeps it out of the cache while delivering.
-        val generation = VitroImageCache.generation
+        val generation = deliver.generation
         val trimEpoch = VitroImageCache.trimEpoch
-        val deliver: (LoadedPicture?) -> Unit = { got ->
-            main.post {
-                try {
-                    // Share even a fast 404 with other sizes until delivery. It leaves no cached bitmap.
-                    shape?.over(got ?: LoadedPicture(null))
-                    if (got != null && generation == VitroImageCache.generation) done(got) else {
-                        if (snapshot != null) got?.bitmap?.recycle()
-                        done(LoadedPicture(null))
-                    }
-                } finally {
-                    ImageLoads.end(load)
-                }
-            }
-        }
         // A picture already on its way (ten cards with the same avatar on a cold view) isn't fetched or decoded again:
         // this load waits for that one, and each caller still gets its own delivery. A live picture is always fetched.
         val key = InFlight.Key(generation, cacheKey)
@@ -532,7 +522,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                 }
             }
             if (hit != null) {
-                deliver(LoadedPicture(hit))
+                deliver.cached(hit, reveal)
                 return
             }
         }
