@@ -67,7 +67,7 @@ solved runtime device identification (`DeviceFrame.kt`):
 | Sensors | **Ambient light sensor** confirmed streaming (`160 lx`, brightness scale `10..255`); G-sensor auto-rotate; no proximity/ToF/mmWave sensor; thermal zones unreadable to unprivileged apps (`[unlisted]`) | Live 21.5" log (`#462`); specs | read |
 | Wireless & Audio | Wi-Fi 6 (802.11ax), Bluetooth 5.4, quad microphone array, dual 3 W speakers | Product specs | read |
 | RK3576 mic HAL quirk | Vendor audio HAL (`/vendor/lib64/hw/audio.primary.rk30board.so` + `/vendor/etc/rkaudio_effect_preprocess.json`) runs Rockchip ANR + downward expander on all built-in mic sources, zeroing quiet audio (< ~−50 dBFS) and limiting built-in mic wake-word range to ~1 m in quiet rooms; USB mics bypass via `audio.usb.default.so` | Live RK3576 Apolosign adb diagnosis (`jxlarrea/kiosk-satellite#1110`) | read |
-| Vendor screensaver overlay | `com.elclcd.screensaver` draws a full-screen `APPLICATION_OVERLAY` clock/agenda over Android dreams unless its Calendar Widget setting is set to `None`; Kiln's USB installer reversibly sets `settings put secure screensaver_enabled 0` and `appops set com.elclcd.screensaver SYSTEM_ALERT_WINDOW deny` (restored on Undo) | Owner setup findings (`iT3E/tnwks-ops#1539`, `docs/apps/immichframe.md`) | read |
+| Vendor screensaver overlay | `com.elclcd.screensaver` draws a full-screen `APPLICATION_OVERLAY` clock/agenda over Android dreams unless its Calendar Widget setting is set to `None` (`read`). Kiln's USB installer saves `screensaver_enabled` (including `unset` when `settings get` prints `null`) to `glassworks_prev_screensaver_enabled` and `com.elclcd.screensaver`'s package-level `SYSTEM_ALERT_WINDOW` mode to `glassworks_prev_screensaver_overlay`, verifies read-back before changing each setting, and only deletes a saved key on Undo after confirming the restore (`untested` on real Apolosign hardware). | Owner setup findings (`iT3E/tnwks-ops#1539`, `docs/apps/immichframe.md`); AOSP `AppOpsService.java`, `AppOpsManager.java`, `SettingsService.java` (`android-15.0.0_r32`, `android-16.0.0_r2`) | read / untested |
 | Android 16 `adb install` restriction | On a 27" 4K (`2160 × 3840`) Apolosign running Android 16, `adb install` of a third-party APK failed with `INSTALL_FAILED_USER_RESTRICTED` despite no Android user restriction being set; on-device APK install (`/apolosign-calendar/tablet`) or Google Play is the fallback | Owner setup findings (`iT3E/tnwks-ops`, `docs/apps/immichframe.md`) | read |
 | Ports & buttons | DC-in, USB-C (ADB/data — some community reports note finicky USB-C ADB authorization, falling back to Wi-Fi ADB or on-device APK install), USB-A on select revisions; Power, Vol+, Vol− (`Vol+` on boot enters Android recovery) | Manuals; community reports | read |
 
@@ -80,9 +80,20 @@ solved runtime device identification (`DeviceFrame.kt`):
   presents the panel cleanly as **Apolosign Digital Calendar** in Home Assistant instead of
   `Electron Apolosign Calendar`.
 - **Kiln install:** `/apolosign-calendar` runs on Kiln's shared `usb` engine (`UsbRoutes`), offering both
-  USB debugging install (which reversibly disables Android's screensaver and revokes
-  `com.elclcd.screensaver`'s overlay permission, restoring both on Undo) and direct on-device APK download
-  at `/apolosign-calendar/tablet`.
+  USB debugging install and direct on-device APK download at `/apolosign-calendar/tablet`. During USB
+  install, Kiln attempts to suppress Android's screensaver (`screensaver_enabled=0`) and
+  `com.elclcd.screensaver`'s `SYSTEM_ALERT_WINDOW` app-op (`deny`), but only after reading, recognizing,
+  saving (`glassworks_prev_screensaver_enabled` / `glassworks_prev_screensaver_overlay`), and reading back
+  each prior value; on Undo, Kiln restores each saved value, confirms read-back, and only then deletes the
+  saved key (leaving any unknown or unconfirmed setting untouched and telling the owner on the Done screen).
+  Per AOSP `AppOpsService.java` (`android-15.0.0_r32` lines 5776–5873; `android-16.0.0_r2` lines 5867–5964)
+  and `AppOpsManager.java` (`MODE_NAMES`: `allow`, `ignore`, `deny`, `default`, `foreground`), `appops get`
+  prints either `No operations.` + `Default mode: <mode>`, a package-mode `SYSTEM_ALERT_WINDOW: <mode>` line
+  (optionally followed by `; time=…`, `; rejectTime=…`, `; duration=…`, or ` (running)`), or a `Uid mode:`
+  line that overrides package mode (`read`). Kiln leaves the overlay permission alone whenever `appops get`
+  reports `Uid mode:` or any unrecognized output, because package-mode `appops set` cannot safely change or
+  restore a UID-level override. **Untested:** nobody has tried this screensaver save/restore flow on a real
+  Apolosign calendar yet; all behavior so far is verified only against AOSP source reading and simulated tests.
 
 ## Day-1 verification checklist (read-only first)
 
@@ -95,9 +106,11 @@ Once a real unit is on the bench:
    `ro.boot.verifiedbootstate`, and `ro.boot.flash.locked`.
 3. **Confirm features & sensors:** Run `pm list features`, `dumpsys media.camera`, and `dumpsys sensorservice`
    to verify `FEATURE_CAMERA_ANY` is absent (or properly gated), ambient light sensor readings, and auto-rotate.
-4. **Sleep, backlight & launcher check:** Verify Device Admin `lockNow` cleanly turns off the backlight and
-   wakes via touch / power button / ESPHome without display artifacts, confirm Glassworks persists as `HOME`
-   across reboots, and check whether `com.elclcd.screensaver` interferes with Glassworks.
+4. **Sleep, backlight, screensaver & launcher check:** Verify Device Admin `lockNow` cleanly turns off the
+   backlight and wakes via touch / power button / ESPHome without display artifacts, confirm Glassworks
+   persists as `HOME` across reboots, capture exact `settings get secure screensaver_enabled` and
+   `appops get com.elclcd.screensaver SYSTEM_ALERT_WINDOW` output before install, after install, and after
+   Undo, and check whether `com.elclcd.screensaver` interferes with Glassworks.
 5. **Audio & panes:** Test Assist wake word at 1 m and 3 m (check whether the RK3576 HAL noise gate affects
    Glassworks' microWakeWord), Sendspin playback, BLE proxy, silent self-updates (`REQUEST_INSTALL_PACKAGES`
    on Android 15/16), and Clarity benchmarks (Web + Vitro).
@@ -128,3 +141,10 @@ Once a real unit is on the bench:
   (RK3576 Apolosign vendor audio HAL denoiser/expander diagnosis)
 - `iT3E/tnwks-ops` [issue #1539](https://github.com/iT3E/tnwks-ops/issues/1539)
   (`com.elclcd.screensaver` `APPLICATION_OVERLAY` finding)
+- AOSP `frameworks/base/services/core/java/com/android/server/appop/AppOpsService.java`
+  (`android-15.0.0_r32` lines 5776–5873, `android-16.0.0_r2` lines 5867–5964, `Shell` `get`/`set` output and
+  `Uid mode:` override behavior)
+- AOSP `frameworks/base/core/java/android/app/AppOpsManager.java`
+  (`android-16.0.0_r2`, `MODE_NAMES`, `modeToName`, `OP_SYSTEM_ALERT_WINDOW`)
+- AOSP `frameworks/base/packages/SettingsProvider/src/com/android/providers/settings/SettingsService.java`
+  (`android-16.0.0_r2`, `settings get` printing `null` for unset keys and `settings delete`)
