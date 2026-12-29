@@ -163,12 +163,20 @@ internal object PinnedLifts {
 }
 
 /** A view's pinned cards (card-mod `position: fixed`) and its sidebar's tabs: they move up from under [cover] ([PinnedLifts]). */
-internal class PinnedFrame(context: Context, private val cover: () -> Rect?, private val footer: () -> Lifted?) : FrameLayout(context) {
+internal class PinnedFrame(context: Context, private val cover: () -> Rect?, private val footer: () -> Lifted?) : FrameLayout(context), FollowsViewport {
     private val lifted = HashMap<View, Int>()
 
     init {
         clipChildren = false
         clipToPadding = false
+    }
+
+    override fun viewportChanged() {
+        for (i in 0 until childCount) {
+            val child = getChildAt(i)
+            val params = child.layoutParams as? PinnedLayoutParams ?: continue
+            if (params.refresh()) child.layoutParams = params
+        }
     }
 
     fun lift() {
@@ -204,9 +212,11 @@ internal class PinnedFrame(context: Context, private val cover: () -> Rect?, pri
     }
 }
 
+internal fun sectionsIn(tree: View): SectionsViewLayout? =
+    ((tree as? SubviewFrame)?.scroll ?: tree as? ScrollView)?.getChildAt(0) as? SectionsViewLayout
+
 /** The footer of the sections view in [tree], where it moves up now. */
-internal fun footerLiftedIn(tree: View): Lifted? =
-    (((tree as? SubviewFrame)?.scroll ?: tree as? ScrollView)?.getChildAt(0) as? SectionsViewLayout)?.footerLifted()
+internal fun footerLiftedIn(tree: View): Lifted? = sectionsIn(tree)?.footerLifted()
 
 /**
  * The room at the end of what [scroller] scrolls, for as much of its bottom as is covered: its bottom padding, on top of

@@ -62,6 +62,9 @@ enum class HaChange(val year: Int, val month: Int) {
     /** A light group's members get a color slider while its More Info is in color mode; before, no control. */
     LIGHT_GROUP_MEMBER_COLOR(2026, 11),
 
+    /** The outlined button takes a dedicated outline variable. Before, its own host sets the Material outline. */
+    OUTLINED_ICON_BUTTON_COLOR(2026, 11),
+
     /** More Info's dial labels and PendingValueSync for target changes. */
     MORE_INFO_DIAL_SYNC(2026, 11),
 

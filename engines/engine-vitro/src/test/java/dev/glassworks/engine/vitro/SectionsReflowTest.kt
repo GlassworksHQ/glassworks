@@ -12,23 +12,27 @@ import android.graphics.Rect
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.ScrollView
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.SidebarPanel
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.SectionsViewLayout
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.rebuildForColumns
 import dev.glassworks.engine.vitro.ui.renderView
+import dev.glassworks.engine.vitro.ui.restoreScrollShare
 import dev.glassworks.engine.vitro.ui.viewColumnsStable
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -59,6 +63,174 @@ import kotlin.math.roundToInt
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w1600dp-h900dp-mdpi")
 class SectionsReflowTest {
+    @Test
+    fun returningToACachedGridKeepsTheUnsentTodo() = checkUnsentField(todo = true)
+
+    @Test
+    fun returningToACachedGridKeepsTheUnsentTextRow() = checkUnsentField(todo = false)
+
+    @Test
+    fun aViewWaitingForStatesKeepsBothViewsUnsentTextSeparate() = checkUnsentField(todo = true, wait = true)
+
+    private fun checkUnsentField(todo: Boolean, wait: Boolean = false) {
+        val st = store().apply {
+            putLocal(EntityState("todo.shopping", "0", mapOf("supported_features" to 127)))
+            putLocal(EntityState("input_text.note", "old", mapOf("min" to 0, "max" to 100, "mode" to "text")))
+        }
+        val list = JSONObject("""{"type":"todo-list","entity":"todo.shopping"}""")
+        val card = if (todo) list else JSONObject("""{"type":"entities","entities":["input_text.note"]}""")
+        val sections = JSONArray().put(section("Notes", card)).put(section("Wide", tile("light.lounge", 18), columnSpan = 3))
+        val other = section("Second", JSONObject(list.toString()), tile(if (wait) "light.late" else "light.lounge"))
+        val dash = sectionsDashboard(sections)
+        dash.getJSONArray("views").put(JSONObject().put("title", "Other").put("type", "sections")
+            .put("sections", JSONArray().put(other)))
+        RuntimeEnvironment.setQualifiers("w1280dp-h500dp-mdpi")
+        try {
+            Robolectric.buildActivity(Activity::class.java).setup().use { ctrl ->
+                val owner = buildDockedOwner(ctrl.get(), dash, 1280, 500, st = st)
+                fun input(index: Int = 0) = all(requireNotNull(owner.viewCache[index])).filterIsInstance<EditText>().single()
+                val before = input()
+                before.setText("unsent")
+                owner.holdFirstBuildForStatesMs = 5000
+                owner.renderView(1, forceRebuild = false)
+                if (wait) {
+                    assertNull(owner.viewCache[1])
+                    st.putLocal(EntityState("light.late", "on", emptyMap()))
+                }
+                settleDock(owner, 1280, 500)
+                assertSame(before, input())
+                assertEquals("still in the cached view", "unsent", before.text.toString())
+                assertEquals("", input(1).text.toString())
+                input(1).setText("other draft")
+                owner.sidebar.toggle()
+                owner.renderView(0, forceRebuild = false)
+                settleDock(owner, 1280, 500)
+                assertNotSame("the wide section now spans three columns", before, input())
+                assertEquals("after rebuilding", "unsent", input().text.toString())
+                owner.renderView(1, forceRebuild = false)
+                settleDock(owner, 1280, 500)
+                assertEquals("the view left behind", "other draft", input(1).text.toString())
+            }
+        } finally {
+            RuntimeEnvironment.setQualifiers("w1600dp-h900dp-mdpi")
+        }
+    }
+
+    @Test
+    fun scrollShareWaitsForContentAndNeverOverridesANewerScroll() {
+        for (userScroll in listOf(0, 37)) {
+            val scroll = ScrollView(RuntimeEnvironment.getApplication())
+            val child = View(scroll.context)
+            child.minimumHeight = 100
+            scroll.addView(child)
+            val exact = MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY)
+            scroll.restoreScrollShare(0.5f)
+            scroll.measure(exact, exact)
+            scroll.layout(0, 0, 100, 100)
+            assertEquals(0, scroll.scrollY)
+            child.minimumHeight = 500
+            scroll.measure(exact, exact)
+            // The child grew before the scroller's next layout callback.
+            child.layout(0, 0, 100, child.measuredHeight)
+            scroll.scrollTo(0, userScroll)
+            assertEquals(userScroll, scroll.scrollY)
+            scroll.layout(0, 0, 100, 100)
+            assertEquals(500, child.height)
+            assertEquals(if (userScroll == 0) 200 else userScroll, scroll.scrollY)
+            scroll.scrollTo(0, 88)
+            scroll.requestLayout()
+            scroll.measure(exact, exact)
+            scroll.layout(0, 0, 100, 100)
+            assertEquals(88, scroll.scrollY)
+        }
+    }
+
+    @Test
+    fun returningToACachedGridThatMustRebuildKeepsTheScrollShare() = checkGridReturn(250)
+
+    @Test
+    fun returningToAnUnscrolledGridStartsAtTheTop() = checkGridReturn(0)
+
+    @Test
+    fun returningToAnEvictedGridRestoresTheSavedOffsetOnlyOnce() = checkGridReturn(75, evict = true)
+
+    private fun checkGridReturn(offset: Int, evict: Boolean = false) {
+        val sections = richSections().put(section("Wide", tile("light.lounge", 18), columnSpan = 3))
+        val dash = sectionsDashboard(sections)
+        dash.getJSONArray("views").put(JSONObject().put("title", "Other").put("type", "sections")
+            .put("sections", JSONArray().put(section("Second", tile("light.lounge", 12)))))
+        RuntimeEnvironment.setQualifiers("w1280dp-h500dp-mdpi")
+        try {
+            Robolectric.buildActivity(Activity::class.java).setup().use { ctrl ->
+                val owner = buildDockedOwner(ctrl.get(), dash, 1280, 500, dock = "docked")
+                fun ScrollView.range() = getChildAt(0).height - height
+                val before = requireNotNull(owner.currentScroll())
+                val oldRange = before.range()
+                assertTrue(oldRange > offset)
+                before.scrollTo(0, offset)
+                assertEquals(offset, before.scrollY)
+                owner.renderView(1, forceRebuild = false)
+                settleDock(owner, 1280, 500)
+                if (evict) owner.keptViews.drop(0)
+                owner.sidebar.toggle()
+                owner.renderView(0, forceRebuild = false)
+                layout(owner, 1280, 500)
+                val after = requireNotNull(owner.currentScroll())
+                assertNotSame("the wide section now spans three columns", before, after)
+                assertTrue(after.range() > 100 && after.range() != oldRange)
+                val expected = if (evict) offset else (offset.toFloat() / oldRange * after.range()).roundToInt()
+                assertEquals("first frame", expected, after.scrollY)
+                after.scrollTo(0, 100)
+                after.requestLayout()
+                settleDock(owner, 1280, 500)
+                assertEquals("later layouts keep the user's position", 100, after.scrollY)
+            }
+        } finally {
+            RuntimeEnvironment.setQualifiers("w1600dp-h900dp-mdpi")
+        }
+    }
+
+    @Test
+    fun switchingBeforeTheNextLayoutUsesTheCollapsedDockOnTheFirstFrame() {
+        val dash = sectionsDashboard(richSections(), maxColumns = 4)
+        dash.getJSONArray("views").put(JSONObject().put("title", "Other").put("type", "sections")
+            .put("max_columns", 4).put("sections", richSections()))
+        RuntimeEnvironment.setQualifiers("w1280dp-h800dp-mdpi")
+        try {
+            for (cached in listOf(false, true)) {
+                Robolectric.buildActivity(Activity::class.java).setup().use { ctrl ->
+                    val owner = buildDockedOwner(ctrl.get(), dash, 1280, 800, dock = "docked")
+                    fun visibleGrid() = all(owner).filterIsInstance<SectionsViewLayout>().single { it.isShown }
+                    val previous = if (cached) {
+                        owner.renderView(1, forceRebuild = false)
+                        settleDock(owner, 1280, 800)
+                        val frame = visibleGrid()
+                        val cards = all(frame).filterIsInstance<CardSurface>().toList()
+                        assertTrue(cards.isNotEmpty())
+                        owner.renderView(0, forceRebuild = false)
+                        settleDock(owner, 1280, 800)
+                        frame to cards
+                    } else null
+                    assertEquals(2, visibleGrid().columnCount)
+                    owner.sidebar.toggle()
+                    owner.renderView(1, forceRebuild = false)
+                    layout(owner, 1280, 800)
+                    assertEquals(56, owner.sidebar.inset)
+                    val shown = visibleGrid()
+                    assertEquals("first frame, cached=$cached", 3, shown.columnCount)
+                    previous?.let { (frame, cards) ->
+                        assertSame(frame, shown)
+                        val now = all(shown).filterIsInstance<CardSurface>().toList()
+                        assertEquals(cards.size, now.size)
+                        cards.forEachIndexed { i, card -> assertSame("cached card $i", card, now[i]) }
+                    }
+                }
+            }
+        } finally {
+            RuntimeEnvironment.setQualifiers("w1600dp-h900dp-mdpi")
+        }
+    }
+
     private val sidebarPanels = listOf(
         SidebarPanel("lovelace", "Overview", "mdi:view-dashboard", dashboard = true, admin = false, show = true, defaultVisible = true, configured = true),
         SidebarPanel("energy", "Energy", "mdi:lightning-bolt", dashboard = false, admin = false, show = true, defaultVisible = true, configured = true),
