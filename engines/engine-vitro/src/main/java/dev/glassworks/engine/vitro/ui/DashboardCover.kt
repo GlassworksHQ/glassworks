@@ -11,9 +11,8 @@ import dev.glassworks.engine.vitro.cards.HaMotion
  * they do with the screen off: no live change is drawn and no clock ticks, and all are current again before [set] with
  * false returns, while the screensaver still covers them.
  *
- * Only drawing waits. States and the connection go on, and so do web cards and live cameras: a page may play a sound, and
- * a stopped one can show an empty frame as it comes back. An open sheet (More Info with its camera and Talk, a pop-up)
- * keeps the cards going too: someone left it open to watch it. Main thread.
+ * States, the connection, web cards and live video keep going. An open sheet keeps the cards drawing too.
+ * A hidden camera's More Info mutes playback and ends Talk even when the video stays live. Main thread.
  */
 internal class DashboardCover(private val owner: VitroView) {
     var covered = false
@@ -28,17 +27,20 @@ internal class DashboardCover(private val owner: VitroView) {
         set(value) {
             if (field == value) return
             field = value
+            notifyHidden()
             owner.updateCamerasCovered()
             owner.idlePreparer.onScreenStateChanged()
         }
 
-    /** Whether either hides the page, each time one of them comes or goes. */
+    /** Whether the camera controls are hidden, each time a cover comes or goes. */
     var onHidden: (Boolean) -> Unit = {}
+
+    private fun notifyHidden() = onHidden(covered || dark || assistCovering)
 
     fun setDark(dark: Boolean) {
         if (this.dark == dark) return
         this.dark = dark
-        onHidden(covered || dark)
+        notifyHidden()
         OpenWindows.follow(owner)
         owner.idlePreparer.onScreenStateChanged()
     }
@@ -49,7 +51,7 @@ internal class DashboardCover(private val owner: VitroView) {
     fun set(covered: Boolean) {
         if (this.covered == covered) return
         this.covered = covered
-        onHidden(covered || dark)
+        notifyHidden()
         // They're over the screensaver, whatever is open under it.
         OpenWindows.follow(owner)
         // As the screensaver goes everything is there in full, what a time condition shows or hides too: no fade is left to see.
