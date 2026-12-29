@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.ui.PreparedViewMemory
 import dev.glassworks.engine.vitro.ui.ViewportCull
 import dev.glassworks.engine.vitro.ui.VitroSession
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.fallbackReason
 import dev.glassworks.engine.vitro.ui.simpleToPrepare
 import org.json.JSONArray
 import org.json.JSONObject
@@ -161,7 +162,10 @@ class MasonryPreparationTest {
             idle()
             drain()
             idle(200)
-            assertTrue(1 in owner.viewCache.preparedViews)
+            assertTrue(
+                "prepared views ${owner.viewCache.preparedViews}, route ${owner.fallbackReason(dash.views[1])}, calls $calls",
+                1 in owner.viewCache.preparedViews,
+            )
             assertFalse(owner.idlePreparer.isScheduled)
             assertNull(owner.scheduler.building)
             assertEquals(PreparedViewMemory(owner).estimateTreeBytes(1), owner.viewCache.preparedBytes[1])
@@ -236,13 +240,14 @@ class MasonryPreparationTest {
     }
 
     private fun rows() = (0 until 60).joinToString { i ->
-        JSONObject(if (i % 4 == 1) heavy else simple).put("number", i).toString()
+        if (i % 4 == 1) heavy else simple
     }
 
     private fun Run.track(): MutableList<ProbeCard> {
         val made = mutableListOf<ProbeCard>()
         owner.testCards = { card, _ ->
-            val key = card.raw.getInt("number")
+            val key = dash.views[1].cards.indexOfFirst { it === card }
+            check(key >= 0)
             val dp = if (card.type == "gauge") 239.25f else 147.6f
             ProbeCard(key, dp * activity.resources.displayMetrics.density).also { made += it }
         }
@@ -254,6 +259,7 @@ class MasonryPreparationTest {
         val cold = Run(dash)
         val expected = cold.track()
         cold.open()
+        assertTrue("cold open: ${cold.calls}", expected.isNotEmpty())
         val first = expected.map { it.key }
         cold.drain()
         cold.draw()
@@ -358,7 +364,7 @@ class MasonryPreparationTest {
     @Test fun visibilityAtOpeningDeterminesTheFirstScreen() {
         val condition = """[{"condition":"state","entity":"sensor.visible","state":"on"}]"""
         val cards = (0 until 30).joinToString { i ->
-            val config = JSONObject(if (i % 2 == 0) heavy else simple).put("number", i)
+            val config = JSONObject(if (i % 2 == 0) heavy else simple)
             if (i < 15) config.put("visibility", JSONArray(condition))
             config.toString()
         }
@@ -367,6 +373,7 @@ class MasonryPreparationTest {
         val cold = Run(dash, EntityStore().apply { putLocal(visible("off")) })
         val expected = cold.track()
         cold.open()
+        assertTrue("cold open: ${cold.calls}", expected.isNotEmpty())
         val first = expected.map { it.key }.toSet()
         cold.drain()
         val run = Run(dash, EntityStore().apply { putLocal(visible("on")) })
