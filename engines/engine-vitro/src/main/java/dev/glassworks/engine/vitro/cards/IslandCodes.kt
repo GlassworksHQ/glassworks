@@ -57,7 +57,7 @@ internal class IslandCodes(private val ctx: VitroCardContext, private val sender
     private inner class Prompt(
         val send: Reply, val id: Int, val visible: () -> Boolean, msg: JSONObject, var expected: String?,
     ) {
-        val epoch = (msg.opt("epoch") as? Number)?.toLong()
+        val epoch = msg.opt("epoch")
         val user = ctx.session.knownUserId()
         val page = ctx.pageUrl()
         val kind = msg.opt("kind")
@@ -70,7 +70,8 @@ internal class IslandCodes(private val ctx: VitroCardContext, private val sender
         var unwatchToken: () -> Unit = {}
 
         fun live() = visible() && senders.lastOrNull() === send && ctx.pageUrl() == page &&
-            ctx.haConnected() && ctx.haConnectionEpoch() == epoch && ctx.session.knownUserId() == user && !ctx.scope.lookOnly
+            ctx.haConnected() && (epoch is Int || epoch is Long) && ctx.haConnectionEpoch() == (epoch as Number).toLong() &&
+            ctx.session.knownUserId() == user && !ctx.scope.lookOnly
 
         fun validAlarm(): Boolean {
             if (!entity.startsWith("alarm_control_panel.") || !CardRouter.isEntityId(entity)) return false
@@ -108,12 +109,13 @@ internal class IslandCodes(private val ctx: VitroCardContext, private val sender
             } else {
                 if ((kind != "pin" && kind != "password") || expected.isNullOrEmpty()) return finish("cancelled")
                 format = if (kind == "pin") "number" else "text"
-                title = if (kind == "pin") HaText.ui("ui.dialogs.enter_code.input_label") else "Password"
+                title = if (kind == "pin") HaText.ui("ui.dialogs.enter_code.input_label") else HaText.ui("ui.login-form.password")
             }
             unwatch = ctx.watchConnection { up -> if (!up) ctx.main.post { finish("cancelled") } }
             unwatchToken = ctx.watchToken { ctx.main.post { finish("cancelled") } }
             HaCodeDialog.ask(ctx, format, title, submitText = if (alarm) title else null,
-                onCancel = { finish("cancelled") }, manageDismissal = { close = it }, onCode = ::submit)
+                onCancel = { finish("cancelled") }, manageDismissal = { close = it },
+                onAbandoned = { finish("cancelled") }, onCode = ::submit)
         }
 
         fun submit(code: String) {

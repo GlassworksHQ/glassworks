@@ -111,6 +111,7 @@ internal object HaCodeDialog {
      * it; [submitText] names Submit (HA's `ui.common.submit` when null). [over]: where it was asked for
      * ([OpenWindows.spot]), when something was looked up first. By default a disconnect cancels entry.
      * [manageDismissal] lets the alarm sheet keep the prompt through a reconnect and cancel it with the choice.
+     * [onAbandoned] releases a pending comparison when the page dismisses the window without either callback.
      */
     fun ask(
         ctx: VitroCardContext,
@@ -120,6 +121,7 @@ internal object HaCodeDialog {
         onCancel: () -> Unit = {},
         over: Any? = OpenWindows.spot(ctx.context),
         manageDismissal: ((close: () -> Unit) -> Unit)? = null,
+        onAbandoned: () -> Unit = {},
         onCode: (String) -> Unit,
     ) {
         if (over != OpenWindows.spot(ctx.context) || !OpenWindows.canOpen(ctx.context)) return onCancel()
@@ -145,7 +147,14 @@ internal object HaCodeDialog {
             // What TalkBack says it's for, as it opens and with its title gone (`makeRoom`), on every Android version.
             dialog.setTitle(title)
             // However it goes (an answer, Back, a page that went away), the typed code goes with it.
-            dialog.setOnDismissListener { content.forgetCode(); unwatch() }
+            dialog.setOnDismissListener {
+                content.forgetCode()
+                unwatch()
+                if (!settled) {
+                    settled = true
+                    onAbandoned()
+                }
+            }
             dialog.setOnCancelListener { settle(null) }
             dialog.window?.let { w ->
                 if (w.drawsBehindKeyboard(ctx.context) && !content.numeric) content.avoidKeyboard()

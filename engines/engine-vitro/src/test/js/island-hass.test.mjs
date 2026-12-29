@@ -1232,6 +1232,24 @@ test('protected button drops late decisions after detach, disconnect, cancellati
   assert.deepEqual(page.sent('action'), []);
 });
 
+test('a changed or unreadable button credential cannot approve a different press', async () => {
+  const page = await protectedPage();
+  for (const change of [
+    (node) => { node.isConnected = false; },
+    (node) => { node._protectedAction.tap_action.protect.password = 'different'; },
+    (node) => { Object.defineProperty(node._protectedAction.tap_action.protect, 'password', { get() { throw new Error(); } }); },
+    () => page.listeners.pagehide.forEach(fn => fn()),
+  ]) {
+    const { node, request, result } = askButton(page, 'invented');
+    change(node);
+    page.ws().push({ type: 'codeResult', id: request.id, result: 'approved' });
+    await result;
+    assert.equal(node._protectedAction, undefined);
+  }
+  assert.deepEqual(page.sent('action'), []);
+  assert.deepEqual(page.sent('toast'), []);
+});
+
 test('Mushroom protected alarm sends only the requested operation and waits for HA', async () => {
   const page = await protectedPage();
   const entity_id = 'alarm_control_panel.example';
@@ -1247,6 +1265,23 @@ test('Mushroom protected alarm sends only the requested operation and waits for 
   await request;
   assert.equal(done, true);
   await assert.rejects(page.hass().callService('alarm_control_panel', 'alarm_disarm', { entity_id, code }));
+  assert.equal(page.sent('code').length, 1);
+  assert.deepEqual(page.sent('callWs'), []);
+});
+
+test('a cancelled or obsolete alarm request is never retried', async () => {
+  const page = await protectedPage();
+  const entity_id = 'alarm_control_panel.example';
+  const node = { localName: 'mushroom-alarm-control-panel-card', isConnected: true, _config: { entity: entity_id } };
+  const ask = () => page.helpers.showEnterCodeDialog(node, { codeFormat: 'text' });
+  const call = code => page.hass().callService('alarm_control_panel', 'alarm_disarm', { entity_id, code });
+  const stale = await ask();
+  page.ws().push({ type: 'discardActions' });
+  await assert.rejects(call(stale));
+  const request = call(await ask());
+  const [msg] = page.sent('code');
+  page.ws().push({ type: 'codeResult', id: msg.id, result: 'cancelled' });
+  await assert.rejects(request);
   assert.equal(page.sent('code').length, 1);
   assert.deepEqual(page.sent('callWs'), []);
 });

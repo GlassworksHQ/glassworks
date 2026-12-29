@@ -125,6 +125,52 @@ class IslandCodeTest {
         assertTrue(watchers.isEmpty())
     }
 
+    @Test fun dismissalAndSocketReplacementInvalidateEvenASavedSubmit() {
+        password(1)
+        val old = HaCodeDialog.lastView!!
+        old.codeInput.setText(sample)
+        HaCodeDialog.closeFor(activity)
+        idle()
+        old.press("submit")
+        assertEquals(listOf("cancelled"), results())
+        assertTrue(watchers.isEmpty())
+        password(2)
+        val pending = HaCodeDialog.lastView!!
+        pending.codeInput.setText(sample)
+        val other: (JSONObject) -> Unit = { fail("reply to a different socket") }
+        sockets += other
+        actions.codes.connected(other)
+        idle()
+        assertEquals(0, pending.codeInput.length())
+        pending.press("submit")
+        sockets.remove(other)
+        actions.codes.disconnected(other)
+        idle()
+        password(3)
+        val last = HaCodeDialog.lastView!!
+        last.codeInput.setText(sample)
+        sockets.remove(send)
+        actions.codes.disconnected(send)
+        idle()
+        assertEquals(0, last.codeInput.length())
+        last.press("submit")
+        assertEquals(listOf("cancelled"), results())
+        assertTrue(watchers.isEmpty())
+    }
+
+    @Test fun invalidOrOutOfDateRequestsNeverOpenADialog() {
+        for ((i, value) in listOf(null, "", false, JSONObject()).withIndex()) {
+            actions.receive(request(i + 1).put("expected", value), send)
+            idle()
+            assertFalse(HaCodeDialog.lastShown?.isShowing == true)
+        }
+        actions.receive(request(5).put("expected", sample), send)
+        epoch++
+        idle()
+        assertFalse(HaCodeDialog.lastShown?.isShowing == true)
+        assertTrue(results().all { it == "cancelled" })
+    }
+
     @Test fun onlyTheNativeAlarmCallGetsTheCodeAndOnlyHASettlesIt() {
         store.putLocal(EntityState(alarm, "armed_home", mapOf("code_format" to "number")))
         fun ask(id: Int) {
