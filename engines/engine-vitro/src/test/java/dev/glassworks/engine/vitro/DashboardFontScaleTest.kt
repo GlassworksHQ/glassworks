@@ -170,12 +170,14 @@ class DashboardFontScaleTest {
             assertEquals(24f * unit, size("Tasks"), 0.01f)
             assertEquals(14f * unit, size("Shopping"), 0.01f)
             assertEquals(12f * unit, size("Buy milk"), 0.01f)
-            assertEquals(14f * ctx.dp, views.filterIsInstance<EditText>().single().textSize, 0.01f)
+            // The add field uses the page's M token even before the rows switch to it in December.
+            assertEquals(17.5f * ctx.dp, views.filterIsInstance<EditText>().single().textSize, 0.01f)
         }
     }
 
     @Test fun dialUsesCssPixelsForTheStateAndWhenResized() {
         val readings = object : DialReadings {
+            override val ink = android.graphics.Color.WHITE
             override val target = 21.0
             override val low = null
             override val high = null

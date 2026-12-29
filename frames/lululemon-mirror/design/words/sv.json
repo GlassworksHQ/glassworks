@@ -96,12 +96,12 @@
       "inPlace.receive.ble": "Kopierar via Bluetooth. Det tar ungefär fem minuter, så håll den här datorn nära Mirror.",
       "inPlace.receive.file": "Öppna Mirrors nedladdningssida, spara filen och välj den sedan här.",
       "inPlace.restorePoint.lede": "Innan Kiln ändrar något i systemet sparar den exakt de delar den ska ändra, från din Mirrors egen kopia. De sparas i den här webbläsaren, och du behåller också en kopia.",
-      "inPlace.confirm.lede": "Kiln lägger till en liten konfigurationshjälp i Mirrors applagring. lululemons system rörs inte än, och inget i det ändras förrän du har sparat en återställningspunkt.",
+      "inPlace.confirm.lede": "Kiln raderar appdata på Mirror för att installera ett litet hjälpprogram. Du sparar en återställningspunkt innan Kiln ändrar lululemons system.",
       "inPlace.appInstall.lede": "Sedan installerar Kiln Glassworks, döljer lululemons appar och låter Glassworks installera sina egna uppdateringar.",
       "inPlace.wayBack": "Kiln skriver återställningspunkten över de delar som ändrades, vilket återställer lululemons system som det var. Mirrors appdata börjar om från början i båda fallen.",
       "inPlace.fastboot.again": "**Stäng av Mirror** med vippbrytaren.\n**Håll in VOL− (SW3)** på det lilla gröna kortet.\n**Fortsätt hålla in den medan du slår på Mirror**, och i ungefär 5 sekunder till. Skärmen förblir mörk.",
       "inPlace.coverNote": "Du behöver VOL− en gång till, när Kiln har kopierat det som behövs. Låt bakstycket vara av tills installationen är klar.",
-      "inPlace.changes": "Mirrors appdata börjar om från början, medan lululemons system finns kvar. Bara de delar som Kiln sparade i återställningspunkten ändras, så du kan alltid gå tillbaka.",
+      "inPlace.changes": "Spara den första återställningspunkten. Den innehåller de systemfiler som Kiln ändrar. Om du ångrar installationen raderas appdata på Mirror igen.",
       "inPlace.startOver": "Kiln lägger till konfigurationshjälpen igen, och Mirrors appdata börjar om från början igen. lululemons system förblir som det är."
     },
     "silent": {
@@ -161,6 +161,6 @@
       "En micro-USB-datakabel",
       "Vid en första installation från lululemons programvara: en skruvmejsel till bakstycket"
     ],
-    "wayBack": "Två sätt att installera. Det ena behåller lululemons system och sparar en återställningspunkt först. Det andra ersätter det permanent."
+    "wayBack": "Installationen på lululemons system raderar appdata och sparar sedan en återställningspunkt för systemet. Den fullständiga systemavbildningen ersätter lululemons system permanent."
   }
 }

@@ -152,8 +152,20 @@ class TodoRowGeometryTest {
         val label = row.summary
         val box = Rect(0, 0, label.width, label.height)
         row.offsetDescendantRectToMyCoords(label, box)
-        val drawn = Bitmap.createBitmap(bitmap(row), box.left, box.top, box.width(), box.height())
+        // Draw both samples at the same origin. At fractional text sizes Skia can round a glyph
+        // differently after translation. Keep the row and its column clips in both comparisons.
+        val drawn = Bitmap.createBitmap(box.width(), box.height(), Bitmap.Config.ARGB_8888)
+        row.draw(Canvas(drawn).apply { translate(-box.left.toFloat(), -box.top.toFloat()) })
         assertTrue("Clipped summary at $tag", bitmap(label).sameAs(drawn))
+
+        val alone = Bitmap.createBitmap(row.width, row.height, Bitmap.Config.ARGB_8888)
+        label.draw(Canvas(alone).apply { translate(box.left.toFloat(), box.top.toFloat()) })
+        fun crop(b: Bitmap) = Bitmap.createBitmap(b, box.left, box.top, box.width(), box.height())
+        val throughColumn = crop(bitmap(row))
+        assertTrue("Clipped summary in the full row at $tag", crop(alone).sameAs(throughColumn))
+        if (System.getProperty("vitro.mockupDir") != null && !drawn.sameAs(throughColumn)) {
+            println("Glyph rounding differs between origins at $tag in $box")
+        }
     }
 
     private fun assertScaledRows(scale: Float) {
@@ -392,6 +404,42 @@ class TodoRowGeometryTest {
         }
         assertEquals(listOf(641, 669, 781, 862, 895), baselines)
     }
+
+    // Solid rows above the H baseline in GeckoView, at 14, 16, 17.5 and 20 CSS px.
+    private fun checkStrikes(vararg expected: IntRange) {
+        val list = card(true)
+        list.setItemsForTest(listOf(TodoItem("one", "HHH HHH HHH", true)))
+        val row = descendants(list).filterIsInstance<TodoItemRow>().single()
+        val text = row.summary
+        for ((i, size) in listOf(14f, 16f, 17.5f, 20f).withIndex()) {
+            text.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, size)
+            relayout(list)
+            val image = bitmap(row)
+            val box = android.graphics.Rect()
+            row.offsetDescendantRectToMyCoords(text, box)
+            val baseline = box.top + text.baseline
+            val end = box.left + text.layout.getLineRight(0).toInt() - 1
+            val solid = (1..16).filter { rise ->
+                (box.left + 1..end).all { x -> image.getPixel(x, baseline - rise) == text.currentTextColor }
+            }
+            assertEquals("size=$size at ${text.resources.displayMetrics.density}", expected[i].toList(), solid)
+        }
+    }
+
+    @Test @Config(qualifiers = "mdpi")
+    fun strikeAtOne() = checkStrikes(4..4, 4..4, 4..4, 5..5)
+
+    @Test @Config(qualifiers = "tvdpi")
+    fun strikeAtOneAndAThird() = checkStrikes(5..5, 5..5, 6..6, 7..7)
+
+    @Test @Config(qualifiers = "hdpi")
+    fun strikeAtOneAndAHalf() = checkStrikes(5..5, 6..6, 6..6, 7..7)
+
+    @Test @Config(qualifiers = "xhdpi")
+    fun strikeAtTwo() = checkStrikes(7..7, 7..8, 8..9, 9..10)
+
+    @Test @Config(qualifiers = "420dpi")
+    fun strikeAt420Dpi() = checkStrikes(8..9, 9..10, 10..11, 11..13)
 
     @Test fun fallbackGlyphsKeepTheSameOnePixelStrikeAsLatin() {
         val list = card(true)

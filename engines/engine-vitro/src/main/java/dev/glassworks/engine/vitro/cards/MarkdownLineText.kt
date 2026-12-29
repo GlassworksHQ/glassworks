@@ -77,10 +77,10 @@ internal fun MutableList<CssLineBoxSpan.Run>.addHebrewBoxes(source: String, text
 }
 
 /** Hang the outside marker in the list's inline-start padding, beyond its item's text box. */
-internal fun FrameLayout.addMarkdownMarker(marker: View, width: Int, height: Int, gap: Int = 0, rtl: Boolean = pageRtl(this)) {
+internal fun FrameLayout.addMarkdownMarker(marker: View, width: Int, height: Int, rtl: Boolean = pageRtl(this)) {
     val side = if (rtl) Gravity.RIGHT else Gravity.LEFT
     addView(marker, FrameLayout.LayoutParams(width, height, side).apply {
-        if (rtl) rightMargin = -width - gap else leftMargin = -width - gap
+        if (rtl) rightMargin = -width else leftMargin = -width
     })
 }
 

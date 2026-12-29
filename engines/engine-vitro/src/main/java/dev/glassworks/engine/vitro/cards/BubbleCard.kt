@@ -477,10 +477,11 @@ class BubbleCardView internal constructor(
         val iconDouble = bubbleDoubleTap(raw.optJSONObject("double_tap_action"), iconDefaults.third, eid)
         // A slider that a tap moves has no actions of its own under it.
         val buttonAction = if (slider != null && raw.optBoolean("tap_to_slide", false)) NO_ACTIONS else raw.optJSONObject("button_action")
-        val buttonTap = bubbleAction(buttonAction?.optJSONObject("tap_action"), buttonDefaults.first, eid)
+        val buttonEntity = buttonAction?.text("entity") ?: eid
+        val buttonTap = bubbleAction(buttonAction?.optJSONObject("tap_action"), buttonDefaults.first, buttonEntity)
         // A hold is the slide's, but on a slider nobody moves.
-        val buttonHold = bubbleAction(buttonAction?.optJSONObject("hold_action").takeIf { slider == null || raw.optBoolean("read_only_slider", false) }, buttonDefaults.second, eid)
-        val buttonDouble = bubbleDoubleTap(buttonAction?.optJSONObject("double_tap_action"), buttonDefaults.third, eid)
+        val buttonHold = bubbleAction(buttonAction?.optJSONObject("hold_action").takeIf { slider == null || raw.optBoolean("read_only_slider", false) }, buttonDefaults.second, buttonEntity)
+        val buttonDouble = bubbleDoubleTap(buttonAction?.optJSONObject("double_tap_action"), buttonDefaults.third, buttonEntity)
         // A target's name: the card's name, else its entity's, else what its tap does (an icon-only `name` button).
         fun label(tap: ActionConfig): () -> CharSequence? = {
             name.line.ifEmpty { null } ?: eid?.let { ctx.store[it]?.friendlyName } ?: eid ?: bubbleActionLabel(tap)
@@ -489,7 +490,7 @@ class BubbleCardView internal constructor(
         if (showIcon && wireActions(iconContainer, iconTap, iconHold, iconDouble, eid, oval = iconRadius == null, radius = (iconRadius ?: 0f) * ctx.dp, label(iconTap))) {
             iconTarget = iconContainer
         }
-        if (wireActions(backgroundLayer, buttonTap, buttonHold, buttonDouble, eid, oval = false, radius = radius, label(buttonTap))) buttonTarget = backgroundLayer
+        if (wireActions(backgroundLayer, buttonTap, buttonHold, buttonDouble, buttonEntity, oval = false, radius = radius, label(buttonTap))) buttonTarget = backgroundLayer
 
         sliderFrame?.holdsAt = { x, y ->
             // Where a press has a hold of its own; where a tap slides, anything that has a tap of its own.
@@ -630,14 +631,11 @@ class BubbleCardView internal constructor(
         VitroAccess.role(view, A11yRole.BUTTON, name = label)
     }
 
-    /**
-     * One of Bubble's actions (`sendActionEvent`): a service call whose `target.entity_id` is the word `entity` acts on
-     * the card's entity.
-     */
     /** A Bubble double tap ([bubbleAction]), or null with none: Bubble checks `action !== "none"`. */
     private fun bubbleDoubleTap(raw: JSONObject?, default: String, eid: String?): ActionConfig? =
         bubbleAction(raw, default, eid).takeIf { it.action != "none" }
 
+    /** Bubble's `sendActionEvent` replaces a service's literal `target.entity_id: entity` with this control's ID. */
     private fun bubbleAction(raw: JSONObject?, default: String, eid: String?): ActionConfig {
         val action = ActionConfig.parse(raw, default)
         val target = action.target

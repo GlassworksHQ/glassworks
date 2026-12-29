@@ -105,7 +105,7 @@ internal interface GroupedRows {
                 minimumHeight = ctx.px(40f)
                 setPadding(ctx.px(12f), ctx.px(8f), ctx.px(12f), ctx.px(8f))
             }
-            addView(text(14f, ctx.theme.secondaryTextColor, Inter.REGULAR, label), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
+            addView(text(ctx.pageSize(PageSize.M), ctx.theme.secondaryTextColor, Inter.REGULAR, label), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
                 rightMargin = if (anchored) ctx.span(0f, gap) else ctx.px(gap)
             })
             addView(value, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
@@ -117,7 +117,8 @@ internal interface GroupedRows {
 
     /** The list's name over it, [on] whose page it is. [normal]: its line is the font's own (`line-height: normal`). */
     fun FractionalColumn.heading(words: String, on: View, top: Float, normal: Boolean = false) {
-        val tv = text(14f, ctx.theme.secondaryTextColor, Inter.MEDIUM, words)
+        val body = ctx.pageSize(PageSize.M)
+        val tv = text(body, ctx.theme.secondaryTextColor, Inter.MEDIUM, words)
         val anchored = this is DialogColumn
         val lp = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
             topMargin = ctx.px(top)
@@ -127,7 +128,7 @@ internal interface GroupedRows {
             if (!anchored) bottomMargin = ctx.px(4f)
         }
         if (!normal) {
-            line(14f, tv, lp)
+            line(body, tv, lp)
             if (anchored) cssMarginAbove(ctx, tv, top)
             return
         }

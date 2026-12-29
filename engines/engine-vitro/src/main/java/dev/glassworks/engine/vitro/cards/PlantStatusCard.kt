@@ -85,6 +85,7 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
         addView(root, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // The sensors are followed from the build: a view dropped without ever being attached ends them then.
         endOnDrop(::dropSensors)
+        ctx.onColors(this) { ctx.store[entityId]?.let(::fillValues) }
         observe(entityId, ::render)
     }
 
@@ -180,8 +181,9 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
         // lineBox applies the font scale. The picture's 16 CSS px stay fixed even when the name wraps.
         val headerLine = if (hasPicture) 16f / ctx.theme.fontScale else 1.6f * headerSize
         // Its words stay whole: one wider than the card runs past it, as the card clips nothing (#4123).
-        val header = cssBlockText(ctx, headerSize, if (hasPicture) Color.WHITE else ctx.theme.primaryTextColor,
+        val header = cssBlockText(ctx, headerSize, if (hasPicture) Color.WHITE else ctx.cardInk,
             if (hasPicture) ctx.pageWeight(PageWeight.MEDIUM) else Inter.REGULAR).apply {
+            if (!hasPicture) ctx.onColors(this) { setTextColor(ctx.cardInk) }
             text = name
             lineBox(ctx, this, headerLine, 1f, cumulative = true)
             gravity = Gravity.CENTER_VERTICAL
@@ -255,12 +257,13 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
             val problem = problems.contains(item)
             // `.attributes div { text-align: center }`: the value and the unit wrap where CSS breaks a line, each line
             // centered in the reading's column.
-            val value = smallText(ctx, 14f, if (problem) errorColor() else ctx.theme.primaryTextColor, if (problem) ctx.pageWeight(PageWeight.BOLD) else Inter.REGULAR).apply {
+            val value = smallText(ctx, 14f, if (problem) errorColor() else ctx.cardInk, if (problem) ctx.pageWeight(PageWeight.BOLD) else Inter.REGULAR).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
                 wraps()
             }
+            ctx.onColors(value) { value.setTextColor(if (problem) errorColor() else ctx.cardInk) }
             cell.addView(value, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            val uom = smallText(ctx, 14f, ctx.theme.secondaryTextColor).apply {
+            val uom = smallText(ctx, 14f, ctx.secondaryInk).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
                 wraps()
                 (this as? GeckoCutText)?.pageParagraph = true
@@ -269,6 +272,7 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
                 if (text.isEmpty()) visibility = View.GONE
                 lineBox(ctx, this, 14f, 1.6f, cumulative = true)
             }
+            ctx.onColors(uom) { uom.setTextColor(ctx.secondaryInk) }
             cell.addView(uom, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             values += Triple(item, icon, value)
             content.addView(cell, ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
@@ -280,7 +284,7 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
         followSensors(s)
     }
 
-    private fun errorColor(): Int = ctx.theme.color("error-color")
+    private fun errorColor(): Int = ctx.componentInk("error-color") ?: ctx.theme.color("error-color")
 
     private fun sensorOf(s: EntityState?, item: String): String? = (s?.attributes?.get("sensors") as? Map<*, *>)?.get(item) as? String
 
@@ -291,9 +295,9 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
                 val color = level?.toString()?.toDoubleOrNull()?.let { v ->
                     HaStateColor.property(ctx, when { v >= 70 -> "state-sensor-battery-high-color"; v >= 30 -> "state-sensor-battery-medium-color"; else -> "state-sensor-battery-low-color" })
                 }
-                icon.setIcon(batteryLevelIcon(level), color ?: ctx.theme.stateIconColor)
+                icon.setIcon(batteryLevelIcon(level), color ?: ctx.iconInk)
             } else {
-                icon.setIcon(ICONS.getValue(item), ctx.theme.stateIconColor)
+                icon.setIcon(ICONS.getValue(item), ctx.iconInk)
             }
             val sensor = sensorOf(s, item)?.let { ctx.store[it] }
             val text = if (sensor != null) EntityCardView.valueAndUnit(JSONObject(), sensor).first
