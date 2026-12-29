@@ -27,6 +27,13 @@ const german = (children: ReactNode) => <I18nProvider loaders={{}} initial={{ la
 const heading = () => document.querySelector('h2')?.textContent ?? '';
 
 describe('Android over USB in German', () => {
+  it('explains how to remove the remaining Play app', async () => {
+    const s = await androidDemo('undo-done-mixed', true);
+    render(german(<Screens session={s} />));
+    expect(heading()).toBe('Glassworks-APK entfernt');
+    expect(document.body.textContent).toContain('Einstellungen → Apps → Glassworks → Deinstallieren');
+  });
+
   it('the rail and the USB debugging steps, the brand\'s own path as the frame gives it', async () => {
     const s = await androidDemo('debug', true);
     render(german(<Screens session={s} />));

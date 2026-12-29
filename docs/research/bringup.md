@@ -92,6 +92,11 @@ how likely the device is to work with Glassworks and which entry points to test 
 | Android 8+ with locked bootloader / enforced AVB / signed FIT, but sideloading or `adb` works | **`generic-android` (`tested` or `device` frame):** run unrooted Glassworks app; do not attempt bootloader bypass |
 | Non-Android OS, < 1 GB RAM, or locked-down Android with no sideloading/ADB and signed boot | **Unlikely / out of scope:** stop early and document why so nobody wastes a purchase |
 
+For an owner-assisted follow-up, use [Gather scripts](../../gather/README.md#scripts-without-a-room).
+Ask `gather_script` for the questions and hardware checks that would resolve the remaining uncertainties.
+The owner can run the link without a session and return an edited report. Keep public research and
+owner observations distinct. Generating a script does not verify the hardware.
+
 ### Phase 1 — Bench recon before opening the case
 
 1. **Inspect USB and network behavior first.** Start with a **USB-C to USB-A data cable** — many embedded

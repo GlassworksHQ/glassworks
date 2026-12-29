@@ -111,6 +111,8 @@ internal fun VitroView.rebuildDashboard(index: Int) {
  * being built lays out at each chunk, so it waits for the whole build.
  */
 internal fun VitroView.scrollOnLayout(scroll: ScrollView, y: Int) {
+    val scroller = scroll as? ViewportCull.Scroller
+    scroller?.cancelRestore?.invoke()
     lateinit var stop: () -> Unit
     val timeout = Runnable { stop() }
     val listener = object : OnLayoutChangeListener {
@@ -130,10 +132,12 @@ internal fun VitroView.scrollOnLayout(scroll: ScrollView, y: Int) {
         override fun onViewDetachedFromWindow(v: View) = stop()
     }
     stop = {
+        scroller?.cancelRestore = null
         scroll.removeOnLayoutChangeListener(listener)
         scroll.removeOnAttachStateChangeListener(detach)
         scroll.removeCallbacks(timeout)
     }
+    scroller?.cancelRestore = stop
     scroll.addOnLayoutChangeListener(listener)
     scroll.addOnAttachStateChangeListener(detach)
     scroll.postDelayed(timeout, RESTORE_SCROLL_MS)
@@ -335,7 +339,7 @@ internal fun VitroView.showView(
 }
 
 /** [inPlace]: the view on screen is built again as it was, for a theme or a width: nobody opened it. */
-internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory: Boolean = true, inPlace: Boolean = false) {
+internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory: Boolean = true, inPlace: Boolean = false, freshVisit: Boolean = false) {
     if (scheduler.hasDeferredRebuild) {
         keptViews.rememberAll()
         dropBuiltViews(keepIslands = true, rebuilding = inPlace)
@@ -383,6 +387,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
         webViewIndex = index
         return
     }
+    val fromWeb = webViewIndex != null
     webViewIndex = null
     val t0 = SystemClock.elapsedRealtime()
     val prev = currentViewIndex
@@ -390,6 +395,9 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
         viewBackStack.addLast(prev)
         while (viewBackStack.size > MAX_BACK_STACK) viewBackStack.removeFirst()
     }
+    // hui-root restores on popstate. A fresh visit includes subviews and a return from HA's page,
+    // where currentViewIndex still names the last native view.
+    if (freshVisit && (prev != index || fromWeb)) keptViews.startAtTop(index, viewCache.viewKey(viewCfg))
     currentViewIndex = index
     hideStatus()
 
