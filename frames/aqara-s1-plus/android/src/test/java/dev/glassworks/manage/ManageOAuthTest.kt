@@ -139,6 +139,17 @@ class ManageOAuthTest {
         assertEquals("actions diagnostics", swap(id, query(back)["code"]!!).json().getString("scope"))
     }
 
+    @Test fun onlyReadingIsEverTicked() {
+        val b = admin()
+        val id = register().json().getString("client_id")
+        fun page(scope: String) = b.get(b.get(ask(id, scope = scope)).headers["Location"]!!).text().substringAfter("<form")
+        val one = page("software")
+        assertTrue(one.contains("name=\"scope.software\"") && !one.contains("name=\"scope.diagnostics\"") && !one.contains(" checked"))
+        val unknown = page("openid profile")
+        for (s in ManageScope.entries) assertTrue(s.wire, unknown.contains("name=\"scope.${s.wire}\""))
+        assertEquals(1, Regex(" checked").findAll(unknown).count())
+    }
+
     @Test fun theQuestionSaysWhereTheAppReallyIs() {
         val b = admin()
         fun page(redirect: String) = b.get(b.get(ask(register(redirect).json().getString("client_id"), redirect = redirect)).headers["Location"]!!).text()
@@ -217,7 +228,7 @@ class ManageOAuthTest {
         assertEquals(200, self(second.getString("access_token")).status)
         assertEquals("one client on Security throughout", 1, f.clients.list(f.haBase).size)
         // Another window of the app, or an answer that got lost: the old one works a moment longer.
-        assertEquals(200, renew(id, first.getString("refresh_token")).status)
+        assertEquals("and gets the same new one", second.getString("refresh_token"), renew(id, first.getString("refresh_token")).json().getString("refresh_token"))
         assertEquals("another app can't use it", 400, renew(register(name = "Other").json().getString("client_id"), second.getString("refresh_token")).status)
         f.now += ClientStore.REUSE_MS
         assertEquals(400, renew(id, first.getString("refresh_token")).status)
@@ -234,6 +245,46 @@ class ManageOAuthTest {
         assertEquals("the real app's token was pushed out", 400, renew(id, mine.getString("refresh_token")).status)
         assertEquals("so everything is revoked", 401, self(theirs.getString("access_token")).status)
         assertTrue(f.clients.list(f.haBase).isEmpty())
+    }
+
+    @Test fun aThiefCantGoOnRenewingBesideTheApp() {
+        val (id, first) = signedIn()
+        val mine = renew(id, first.getString("refresh_token")).json()
+        f.now += 5_000
+        val theirs = renew(id, first.getString("refresh_token")).json()
+        f.now += ClientStore.ACCESS_TTL_MS
+        val later = renew(id, mine.getString("refresh_token")).json()
+        assertEquals("the app goes on", 200, self(later.getString("access_token")).status)
+        f.now += ClientStore.REUSE_MS
+        assertEquals(400, renew(id, theirs.getString("refresh_token")).status)
+        assertEquals("used by two, so it's revoked", 401, self(later.getString("access_token")).status)
+        assertTrue(f.clients.list(f.haBase).isEmpty())
+    }
+
+    @Test fun windowsThatRenewAtOnceGoOnForDays() {
+        val (id, t) = signedIn()
+        var one = t.getString("refresh_token")
+        repeat(30) {
+            f.now += ClientStore.ACCESS_TTL_MS
+            f.monoMs += ClientStore.ACCESS_TTL_MS
+            val (a, b) = List(2) { renew(id, one).also { r -> assertEquals(r.text(), 200, r.status) }.json() }
+            for (w in listOf(a, b)) assertEquals(200, self(w.getString("access_token")).status)
+            assertEquals("whichever they save last is good", a.getString("refresh_token"), b.getString("refresh_token"))
+            one = b.getString("refresh_token")
+        }
+        assertEquals(1, f.clients.list(f.haBase).size)
+    }
+
+    @Test fun anAnswerLostAsTheAppRestartsCanBeAskedForAgain() {
+        val (id, t) = signedIn()
+        assertEquals(200, renew(id, t.getString("refresh_token")).status)
+        val g = ManageFixture(dir = f.dir)
+        g.shardDiagnosticsList = f.shardDiagnosticsList
+        fun again(refresh: String) = g.Browser().post(ManageOAuth.TOKEN, mapOf("grant_type" to "refresh_token", "client_id" to id, "refresh_token" to refresh), emptyMap())
+        val next = again(t.getString("refresh_token"))
+        assertEquals(next.text(), 200, next.status)
+        g.now += ClientStore.ACCESS_TTL_MS
+        assertEquals(200, again(next.json().getString("refresh_token")).status)
     }
 
     @Test fun itsSignInOutlivesARestart() {

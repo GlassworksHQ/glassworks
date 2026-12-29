@@ -119,11 +119,10 @@ internal class McpProtocol(
     private fun handleDelete(req: McpHttpRequest): McpHttpResponse {
         requestsCounter.incrementAndGet()
         val token = extractClientToken(req) ?: return unauthorized(req, "unauthorized")
-        val sessionId = req.headers[SESSION_HEADER]?.trim()?.takeIf { it.isNotEmpty() }
-            ?: return McpHttpResponse.json(400, """{"code":"missing_session"}""", corsHeaders(req))
-        val session = lookupSession(sessionId)
-            ?: return McpHttpResponse.json(404, """{"code":"session_not_found"}""", corsHeaders(req))
-        if (!tokenMatches(token, session) && !renewed(token, session)) return sessionErrorResponse(req, token)
+        val sessionId = when (val c = checkSession(req, token)) {
+            is SessionCheck.Ok -> c.session.id
+            is SessionCheck.Refused -> return c.answer
+        }
         when (val auth = verifyWithCore(token)) {
             is CoreAuth.Ok -> {
                 removeSession(sessionId)
@@ -204,7 +203,10 @@ internal class McpProtocol(
         if (!hasMethod) {
             // Client-sent JSON-RPC response (result/error without method): validate session and acknowledge with 202.
             if (rpc.has("result") || rpc.has("error")) {
-                val session = requireSession(req, token) ?: return sessionErrorResponse(req, token)
+                val session = when (val c = checkSession(req, token)) {
+                    is SessionCheck.Ok -> c.session
+                    is SessionCheck.Refused -> return c.answer
+                }
                 return handleNotification(req, session, token)
             }
             return jsonRpcErrorResponse(req, 400, rpc.opt("id") ?: JSONObject.NULL, -32600, "invalid_request")
@@ -223,7 +225,10 @@ internal class McpProtocol(
             return handleInitialize(req, id, params, token)
         }
 
-        val session = requireSession(req, token) ?: return sessionErrorResponse(req, token)
+        val session = when (val c = checkSession(req, token)) {
+            is SessionCheck.Ok -> c.session
+            is SessionCheck.Refused -> return c.answer
+        }
         if (!hasId) {
             return handleNotification(req, session, token)
         }
@@ -244,46 +249,36 @@ internal class McpProtocol(
         }
     }
 
-    private fun requireSession(req: McpHttpRequest, token: String): Session? {
-        val sessionId = req.headers[SESSION_HEADER]?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        val session = lookupSession(sessionId) ?: return null
-        return if (tokenMatches(token, session) || renewed(token, session)) session else null
+    /** The session a request is for, or what to answer when it has none it may use. */
+    private sealed class SessionCheck {
+        class Ok(val session: Session) : SessionCheck()
+        class Refused(val answer: McpHttpResponse) : SessionCheck()
     }
 
-    /** Whether [token] is a newer one of the client that opened [session], as Core says. */
-    private fun renewed(token: String, session: Session): Boolean {
-        val auth = verifyWithCore(token) as? CoreAuth.Ok ?: return false
-        if (auth.clientId != session.clientId) return false
-        session.tokenHash = sha256(token)
-        return true
+    /** A token that didn't open the session is fine when Core says it's a newer one of the same client. */
+    private fun checkSession(req: McpHttpRequest, token: String): SessionCheck {
+        fun refused(status: Int, code: String) = SessionCheck.Refused(McpHttpResponse.json(status, JSONObject().put("code", code).toString(), corsHeaders(req)))
+        val sessionId = req.headers[SESSION_HEADER]?.trim()?.takeIf { it.isNotEmpty() } ?: return refused(400, "missing_session")
+        val session = lookupSession(sessionId) ?: return refused(404, "session_not_found")
+        if (tokenMatches(token, session)) return SessionCheck.Ok(session)
+        return when (val auth = verifyWithCore(token)) {
+            is CoreAuth.Ok -> if (auth.clientId == session.clientId) {
+                session.tokenHash = sha256(token)
+                SessionCheck.Ok(session)
+            } else {
+                authFailureCounter.incrementAndGet()
+                refused(403, "session_mismatch")
+            }
+            is CoreAuth.Denied -> SessionCheck.Refused(authDeniedResponse(req, auth))
+            // No answer says nothing about the token: the client tries again and keeps its session.
+            CoreAuth.Timeout -> refused(503, "upstream_timeout")
+            is CoreAuth.Unreachable -> refused(503, auth.code)
+        }
     }
 
     /** [session] ends with its client's access, but not when only the token ran out: the client renews that and goes on. */
     private fun endUnlessExpired(session: Session, code: String?) {
         if (code != TOKEN_EXPIRED) removeSession(session.id)
-    }
-
-    private fun sessionErrorResponse(req: McpHttpRequest, token: String): McpHttpResponse {
-        val sessionId = req.headers[SESSION_HEADER]?.trim()?.takeIf { it.isNotEmpty() }
-            ?: return McpHttpResponse.json(400, """{"code":"missing_session"}""", corsHeaders(req))
-        val session = lookupSession(sessionId)
-            ?: return McpHttpResponse.json(404, """{"code":"session_not_found"}""", corsHeaders(req))
-        if (!tokenMatches(token, session)) {
-            when (val auth = verifyWithCore(token)) {
-                is CoreAuth.Denied -> {
-                    authFailureCounter.incrementAndGet()
-                    return authDeniedResponse(req, auth)
-                }
-                // No answer says nothing about the token: the client tries again and keeps its session.
-                CoreAuth.Timeout -> return McpHttpResponse.json(503, """{"code":"upstream_timeout"}""", corsHeaders(req))
-                is CoreAuth.Unreachable -> return unavailableResponse(req, auth.code)
-                // Its own client after all: Core didn't answer the first time.
-                is CoreAuth.Ok -> if (auth.clientId == session.clientId) return McpHttpResponse.json(503, """{"code":"upstream_timeout"}""", corsHeaders(req))
-            }
-            authFailureCounter.incrementAndGet()
-            return McpHttpResponse.json(403, """{"code":"session_mismatch"}""", corsHeaders(req))
-        }
-        return McpHttpResponse.json(404, """{"code":"session_not_found"}""", corsHeaders(req))
     }
 
     private fun handleInitialize(

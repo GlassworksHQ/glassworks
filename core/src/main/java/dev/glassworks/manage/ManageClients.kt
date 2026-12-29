@@ -87,8 +87,9 @@ data class ManageClient(
 
 /**
  * What a client that signed in through [ManageOAuth] holds: hashes only, never a token. Several access tokens may be
- * good at once, since two windows of one app renew on their own. [family]: what all its refresh tokens start with, so one
- * that's no longer in [refresh] is still known as this client's, however long ago it was replaced.
+ * good at once, since two windows of one app can renew at the same moment. The last of [refresh] is the newest, the only
+ * one that never runs out. [family]: what all its refresh tokens start with, so one that's no longer in [refresh] is
+ * still known as this client's, however long ago it was replaced.
  */
 data class OAuthGrant(val app: String, val family: String, val access: List<Token>, val refresh: List<Token>) {
     /** [untilMs]: when it runs out. A refresh token gets one shortly after its first use ([ClientStore.REUSE_MS]); until then it has none. */
@@ -137,6 +138,8 @@ class ClientStore(
     private val recentlyRevoked = LinkedHashSet<String>()
     private val recentlyExpired = LinkedHashSet<String>()
     private val recentlyAddressChanged = LinkedHashSet<String>()
+    /** Each client's newest refresh token and until when a replaced one still gets it ([refresh]), by [ManageClient.key]. In RAM only. */
+    private val newest = HashMap<String, Pair<String, Long>>()
     private var lastObservedHa: String? = null
     private var hasObservedHa = false
 
@@ -218,8 +221,9 @@ class ClientStore(
 
     /**
      * New tokens for [app]'s [refresh] token, which then goes: it's good for [REUSE_MS] more, for another window that
-     * renews at the same moment or an answer that got lost. Used after that, someone else may have it, and the client is
-     * revoked (OAuth 2.1, 4.3.1). A client in use never has to sign in again; one unused for [MAX_TTL_MS] does.
+     * renews at the same moment or an answer that got lost. That gets the same new refresh token, never one of its own: a
+     * thief with one of its own could go on unnoticed for good. Used after that, someone else may have it, and the client
+     * is revoked (OAuth 2.1, 4.3.1). A client in use never has to sign in again; one unused for [MAX_TTL_MS] does.
      */
     @Synchronized
     fun refresh(refresh: String, app: String, haBase: String?): Refreshed {
@@ -236,15 +240,20 @@ class ClientStore(
             return Refreshed.Replayed
         }
         val access = TOKEN_PREFIX + randomToken(32)
-        val next = REFRESH_PREFIX + family + randomToken(32)
+        newest.values.removeAll { now >= it.second }
+        // Null for the newest itself, and for a replaced one when the app restarted since: that makes a new one too, and
+        // the one it takes the place of has [REUSE_MS] left like any other.
+        val same = newest[c.key]?.first?.takeIf { hash != grant.refresh.last().hash }
+        val next = same ?: REFRESH_PREFIX + family + randomToken(32)
+        val good = grant.refresh.filter { now < it.untilMs }
         val live = grant.access.filter { now < it.untilMs } + OAuthGrant.Token(SessionStore.hash(access), now + ACCESS_TTL_MS)
         val renewed = c.copy(
             lastUsedMs = now, expiresMs = now + MAX_TTL_MS,
             oauth = grant.copy(
                 access = live.takeLast(MAX_LIVE_TOKENS),
-                // Past the limit the oldest goes, and counts as used: renewing over and over can't push another window's out unnoticed.
-                refresh = (grant.refresh.filter { now < it.untilMs }.map { if (it.hash == hash) it.copy(untilMs = minOf(it.untilMs, now + REUSE_MS)) else it } +
-                    OAuthGrant.Token(SessionStore.hash(next), Long.MAX_VALUE)).takeLast(MAX_LIVE_TOKENS),
+                // Past the limit the oldest goes, and counts as used too late.
+                refresh = if (same != null) good else
+                    (good.map { it.copy(untilMs = minOf(it.untilMs, now + REUSE_MS)) } + OAuthGrant.Token(SessionStore.hash(next), Long.MAX_VALUE)).takeLast(MAX_LIVE_TOKENS),
             ),
         )
         clients[c.key] = renewed
@@ -252,6 +261,7 @@ class ClientStore(
             clients[c.key] = c
             return Refreshed.NotSaved
         }
+        if (same == null) newest[c.key] = next to now + REUSE_MS
         for (t in live.dropLast(MAX_LIVE_TOKENS)) remember(recentlyExpired, t.hash)
         return Refreshed.Ok(OAuthTokens(access, next, renewed))
     }

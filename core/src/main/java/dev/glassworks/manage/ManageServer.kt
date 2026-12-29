@@ -964,7 +964,7 @@ class ManageServer(
     // ------------------------------------------------------------------ signed in
 
     private fun signedIn(req: HttpRequest, s: Session): HttpResponse {
-        val viewer = ManagePages.Viewer(who(s), s.csrf, homeAssistant = s.with == SignedInWith.HOME_ASSISTANT)
+        val viewer = ManagePages.Viewer(who(s), s.csrf, homeAssistant = s.with == SignedInWith.HOME_ASSISTANT, host = req.headers["host"].orEmpty())
         if (req.method == "POST") {
             if (!csrfOk(req, s)) return HttpResponse.text(403, manageText("manage.error.expired"))
             return posted(req, s, viewer)
@@ -1039,7 +1039,9 @@ class ManageServer(
     /** What Home Assistant's own MCP integration asks for, under the MCP Server shard's settings. */
     private fun addToHomeAssistant(viewer: ManagePages.Viewer): String {
         val port = mcpPort() ?: return ""
-        val ip = ownHosts().firstOrNull { h -> h.count { it == '.' } == 3 && h.all { it.isDigit() || it == '.' } && !ManageApi.isLoopbackAddress(h) && !h.startsWith("169.254.") } ?: return ""
+        val ips = ownHosts().filter { h -> h.count { it == '.' } == 3 && h.all { it.isDigit() || it == '.' } && !ManageApi.isLoopbackAddress(h) && !h.startsWith("169.254.") }
+        // The one this browser uses is known to work, on a panel with a hotspot or a cable too.
+        val ip = viewer.host.substringBefore(':').takeIf { it in ips } ?: ips.firstOrNull() ?: return ""
         // The secret goes to a Home Assistant administrator's page only.
         val secret = if (viewer.homeAssistant) oauth.homeAssistantSecret() ?: return "" else null
         return pages.addToHomeAssistant("http://" + ip + ":" + port + ManageOAuth.MCP_PATH, ManageOAuth.HOME_ASSISTANT, secret)
@@ -1480,7 +1482,7 @@ class ManageServer(
     private fun shardUpload(req: HttpRequest, s: Session?): HttpResponse {
         val sh = shards ?: return HttpResponse.text(404, manageText("manage.error.notFound"))
         if (s == null || !uploadOk(req, s)) return HttpResponse.text(403, manageText("manage.error.expired"))
-        val viewer = ManagePages.Viewer(who(s), s.csrf, homeAssistant = s.with == SignedInWith.HOME_ASSISTANT)
+        val viewer = ManagePages.Viewer(who(s), s.csrf, homeAssistant = s.with == SignedInWith.HOME_ASSISTANT, host = req.headers["host"].orEmpty())
         if (!viewer.homeAssistant) {
             logShards(ManageUsbDebugging.refusedWithoutHa(who(s), "upload a shard"))
             return shardsPage(s, viewer, manageText("manage.action.admin"), 403)

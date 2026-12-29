@@ -53,7 +53,8 @@ class ManagePages(private val zone: TimeZone = TimeZone.getDefault(), private va
      * The signed-in browser, for the nav's foot and the forms' CSRF field. [homeAssistant]: it signed in with
      * Home Assistant (a blueprints card says what the panel's code can't do).
      */
-    class Viewer(val who: String, val csrf: String, val homeAssistant: Boolean = true)
+    /** [host]: the panel's address this browser uses, with its port. */
+    class Viewer(val who: String, val csrf: String, val homeAssistant: Boolean = true, val host: String = "")
 
     // ------------------------------------------------------------------ sign in
 
@@ -691,7 +692,7 @@ ${foot(viewer)}"""
     fun oauth(name: String, v: Viewer, ask: ManageOAuth.Ask, problem: String?): String {
         val rows = ManageScope.entries.filter { it in ask.scopes }.joinToString("") { scope ->
             OAUTH.fill("scope", "name" to "scope." + scope.wire, "text" to manageText("manage.oauth.scope.${scope.wire}"),
-                "checked_html" to if (scope == ManageScope.DIAGNOSTICS || ask.scopes.size == 1) " checked" else "")
+                "checked_html" to if (scope == ManageScope.DIAGNOSTICS) " checked" else "")
         }
         val form = OAUTH.fill("form", "csrf" to v.csrf, "request" to ask.id, "scopes_html" to rows, "may" to manageText("manage.oauth.may"),
             "connect" to manageText("manage.oauth.connect"), "cancel" to manageText("manage.cancel"))

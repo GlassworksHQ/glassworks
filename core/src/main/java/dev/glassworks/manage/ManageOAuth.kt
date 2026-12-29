@@ -47,7 +47,7 @@ class ManageOAuth(
     /** What an app asked for, waiting for an administrator. */
     class Ask(
         val id: String, val app: App, val redirect: String, val state: String?, val challenge: String,
-        val scopes: Set<ManageScope>, val resource: String?, val issuer: String, val untilMs: Long,
+        val scopes: Set<ManageScope>, val issuer: String, val untilMs: Long,
     ) {
         /** Where the browser goes after the answer, for the person to recognize. */
         val goesTo: String get() = URI(redirect).let { u ->
@@ -152,9 +152,9 @@ class ManageOAuth(
         val resource = q["resource"]?.takeIf { it.isNotEmpty() }
         if (resource != null && !ours(resource)) return refuse("invalid_target")
         // Scopes this panel doesn't have are left out; what's granted is the administrator's choice anyway. An app that
-        // names none leaves all of it to them.
+        // names none, or none this panel knows, leaves all of it to them.
         val wanted = q["scope"].orEmpty().split(' ').mapNotNull(ManageScope::fromWire).toSet()
-        val ask = Ask(token(), app, redirect, q["state"], challenge, wanted.ifEmpty { ManageScope.ALL }, resource, issuer, monoMs() + ASK_MS)
+        val ask = Ask(token(), app, redirect, q["state"], challenge, wanted.ifEmpty { ManageScope.ALL }, issuer, monoMs() + ASK_MS)
         synchronized(asks) {
             asks.values.removeAll { it.untilMs <= monoMs() }
             while (asks.size >= MAX_WAITING) asks.remove(asks.keys.first())

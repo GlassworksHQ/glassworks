@@ -127,7 +127,9 @@ class McpServerTest {
         val next = manage.renew(old)
         val ping = JSONObject().put("jsonrpc", "2.0").put("id", 3).put("method", "ping").toString()
         manage.nextSelfStatus = 503
+        val asked = manage.requests.size
         assertEquals("not a mismatch: the client tries again", 503, rawMcp("POST", "/mcp", ping, auth = next, sessionId = session).status)
+        assertEquals("Core is asked once", asked + 1, manage.requests.size)
         assertEquals(200, rawMcp("POST", "/mcp", ping, auth = next, sessionId = session).status)
     }
 
@@ -146,6 +148,18 @@ class McpServerTest {
         manage.revoke(next)
         assertEquals(401, rawMcp("POST", "/mcp", ping, auth = next, sessionId = session).status)
         assertEquals("a revoked client's session ends", 0, mcpProtocol.activeSessionCount)
+    }
+
+    @Test fun aRefusedNewTokenCountsOnce() {
+        val old = manage.enroll("App", "mcp", setOf("diagnostics"))
+        val session = initialize(old)
+        val next = manage.renew(old)
+        manage.revoke(next)
+        val ping = JSONObject().put("jsonrpc", "2.0").put("id", 4).put("method", "ping").toString()
+        val (asked, failed) = manage.requests.size to mcpProtocol.authFailures
+        assertEquals(401, rawMcp("POST", "/mcp", ping, auth = next, sessionId = session).status)
+        assertEquals(asked + 1, manage.requests.size)
+        assertEquals(failed + 1, mcpProtocol.authFailures)
     }
 
     @Test fun enforcesStrictHostOriginAndStatelessMethods() {
