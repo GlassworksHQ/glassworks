@@ -272,11 +272,11 @@ abstract class SetupBuiltLatePins(private vararg val shapes: String, private val
             forgetEverything()
             GeckoPinHarness(prefs = { it.urlSetting = "$HOME/lovelace/0"; it.markSetupUpAtRestart(true) }).use { h ->
                 assertTrue("$shape: up in the first pass, so the dashboard never shows in between", h.up)
-                h.advance(2_000)
+                h.advance(25_000) // past the check whether a sign-in is needed
                 val before = h.looks()
                 h.controller.recreate()
                 assertTrue("$shape: and when Android makes the activity anew", h.up)
-                h.advance(2_000)
+                h.advance(25_000)
                 assertEquals(shape, before.joinToString("\n"), h.looks().joinToString("\n"))
             }
         }
