@@ -189,6 +189,7 @@ internal object MediaSourceResolver {
         fullColor: Boolean = false,
         snapshot: SnapshotFetch? = null,
         box: PictureBox? = null,
+        reveal: Boolean = false,
         done: (LoadedPicture) -> Unit,
     ) {
         if (SvgFallback.reason(mediaId) != null) {
@@ -210,24 +211,9 @@ internal object MediaSourceResolver {
             plainKey + VitroImageCache.sizeKey(plainKey, maxDim, loaded) + VitroImageCache.boxKey(plainKey, box, loaded, fullColor = fullColor)
         val shape = if (box != null && cacheable) ShapeFirst(ctx, plainKey, plainKey, name = mediaId) else null
         if (shape?.waits(again = { loadCached(ctx, mediaId, maxDim, fullColor, box = box, done = done) }, none = done) == true) return
-        val load = ImageLoads.start("image", mediaId)
-        val generation = VitroImageCache.generation
+        val deliver = PictureDelivery(ctx.main, mediaId, shape, snapshot, done)
+        val generation = deliver.generation
         val trimEpoch = VitroImageCache.trimEpoch
-        val deliver: (LoadedPicture?) -> Unit = { got ->
-            ctx.main.post {
-                try {
-                    // Keep sizes sharing the first answer until delivery. A fast 404 leaves no cached
-                    // bitmap for another card laid out in the same frame.
-                    shape?.over(got ?: LoadedPicture(null))
-                    if (got != null && generation == VitroImageCache.generation) done(got) else {
-                        if (snapshot != null) got?.bitmap?.recycle()
-                        done(LoadedPicture(null))
-                    }
-                } finally {
-                    ImageLoads.end(load)
-                }
-            }
-        }
         val lookup = cacheKey()
         val key = InFlight.Key(generation, lookup)
         if (cacheable) {
@@ -238,7 +224,7 @@ internal object MediaSourceResolver {
                 }
             }
             if (hit != null) {
-                deliver(LoadedPicture(hit))
+                deliver.cached(hit, reveal)
                 return
             }
         }

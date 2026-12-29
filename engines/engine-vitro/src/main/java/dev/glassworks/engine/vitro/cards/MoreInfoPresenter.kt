@@ -249,6 +249,24 @@ internal data class MoreInfoControlShape(
     }
 }
 
+/** ha-more-info-dialog keeps the chosen width across views. A camera can change its
+ * preferred width while enlarged, so keep that width for the next tap on the title. */
+internal class MoreInfoWidth(private val ctx: VitroCardContext) {
+    var preferred = MEDIUM
+    var enlarged = false
+
+    fun exact(viewportDp: Float): Float {
+        val full = viewportDp * ctx.dp * 0.95f
+        return if (enlarged) full else minOf(full, preferred * ctx.dp)
+    }
+
+    fun pixels(viewportDp: Float): Int = centeredWidthPx(ctx.px(viewportDp), exact(viewportDp))
+
+    companion object {
+        const val MEDIUM = 580f
+    }
+}
+
 /**
  * A [width] px box centered in [viewport] px, as the browser draws it: each edge snapped to its nearest pixel, not the
  * width cut down. The camera's 500 px tall Talk dialog is 888.89 CSS px wide, 1333.33 at 1.5x: HA's spans

@@ -163,6 +163,7 @@ public final class dev/glassworks/shard/OverlayOptions {
 }
 
 public abstract interface class dev/glassworks/shard/PanelControls {
+	public fun getRoomLight ()Ldev/glassworks/shard/PanelLight;
 	public abstract fun letScreenSleep ()V
 	public abstract fun listen (Ljava/util/Set;)V
 	public abstract fun showView (Ljava/lang/String;)Z
@@ -181,6 +182,12 @@ public final class dev/glassworks/shard/PanelEventKind : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Ldev/glassworks/shard/PanelEventKind;
 	public static fun values ()[Ldev/glassworks/shard/PanelEventKind;
+}
+
+public final class dev/glassworks/shard/PanelLight {
+	public fun <init> (Ljava/lang/Float;Ljava/lang/Long;)V
+	public final fun getAgeMillis ()Ljava/lang/Long;
+	public final fun getLux ()Ljava/lang/Float;
 }
 
 public abstract interface class dev/glassworks/shard/PanelVolume {

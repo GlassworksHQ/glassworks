@@ -94,6 +94,7 @@ class HaReleaseTableTest {
             "LIGHT_GROUP_MEMBER_COLOR" to "2026.11",
             "OUTLINED_ICON_BUTTON_COLOR" to "2026.11",
             "MORE_INFO_DIAL_SYNC" to "2026.11",
+            "ASSIST_CHIP_LABEL_COLOR" to "2026.11",
             "STATE_BADGE_PICTURE_CORNERS" to "2026.11",
             "ELEMENT_PICTURE_RADII" to "2026.11",
             "HISTORY_ZOOM_BAR" to "2026.11",

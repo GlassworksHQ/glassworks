@@ -136,9 +136,12 @@ class TtsPlayer(
                         play(cmd.pcm)
                     }
                     is Cmd.End -> {
-                        if (cmd.gen == gen) drain()
-                        closeTrack()
-                        cmd.onDone()
+                        try {
+                            if (cmd.gen == gen) drain()
+                        } finally {
+                            // The next chime needs the player back even if AudioTrack failed.
+                            try { closeTrack() } finally { cmd.onDone() }
+                        }
                     }
                     Cmd.Quit -> { closeTrack(); return }
                 }
