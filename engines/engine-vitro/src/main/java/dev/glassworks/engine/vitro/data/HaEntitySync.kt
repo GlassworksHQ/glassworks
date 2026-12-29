@@ -43,6 +43,8 @@ internal class HaEntitySync(
     private val closed: AtomicBoolean,
     /** The client's close fence ([HaDashboardClient]'s `storeWriteLock`). */
     private val storeWriteLock: OrderedLock,
+    /** The authenticated release is known before the first subscription, even while get_config is pending. */
+    private val separateFailures: () -> Boolean,
     /** A subscription's first snapshot landed for these entity ids: the client loads their display data. Under [storeWriteLock]. */
     private val onSnapshot: (Collection<String>) -> Unit,
     /** [everyEntityTooLarge] just became true. On the reader thread, under no lock. */
@@ -428,17 +430,22 @@ internal class HaEntitySync(
             ) onSnapshotsSettled()
         }
         // Refused by HA: its ids are no longer counted as followed, so the next followEntities asks for them again.
-        val onError: (JSONObject?) -> Unit = { _ ->
-            entitySubLock.locked {
+        val onError: (JSONObject?) -> Unit = { error ->
+            val notifyFailure = entitySubLock.locked {
                 val live = entitySubs
-                if (live != null && live.gen == gen && live.cover.isNotEmpty() && filter.isNotEmpty()) {
+                if (closed.get() || entityOwner !== owner || live == null || live.gen != gen) return@locked null
+                val failed = error != null && separateFailures()
+                if (live.cover.isNotEmpty() && filter.isNotEmpty()) {
                     val left = live.cover - filter
                     // Nothing left followed: the next followEntities subscribes anew (an empty cover reads as every entity).
                     entitySubs = if (left.isEmpty()) null else EntitySubs(live.gen, live.ids, left)
-                }
+                } else if (failed && filter.isEmpty()) entitySubs = null
+                if (failed) store.recordFailure(filter, owner) else null
             }
+            notifyFailure?.invoke()
             settlePart()
         }
+        store.retry(filter, owner)
         val wireId = transport.subscribeWithId(msg, onError = onError) { subId, ev ->
             // An event over the socket's limit, never held: a stand-in came instead ([HaOversize]).
             if (HaOversize.isStandIn(ev)) return@subscribeWithId oversized(filter, owner, gen, subId, snapshot = first.get(), settleParent = ::settlePart)
@@ -480,8 +487,8 @@ internal class HaEntitySync(
      *   follows what it followed before (the dashboard's entities, or none), and the client's listener sends the views
      *   that need every entity to HA's frontend ([onEveryEntityTooLarge]).
      * - Some (heavy attributes): asked for in two halves, each split again if it is still too large.
-     * - One: no message carries it, so it is missing: a state it had before goes, as HA's frontend never shows an old
-     *   state as the current one.
+     * - One: no message carries it. Clear the stale reading. Since January the read failed. Older releases
+     *   treated it as a missing entity.
      *
      * On the reader thread, as its event. Its subscriptions change under [entitySubLock], which close() drains ([drain]);
      * the store's write under [storeWriteLock] after it, never inside it.
@@ -535,8 +542,11 @@ internal class HaEntitySync(
         if (missing) {
             storeWriteLock.locked {
                 if (closed.get() || entityOwner !== owner) return
+                // Retire the previous answer before a listener sees the state disappear.
+                val failed = separateFailures()
+                val notifyFailure = if (failed) store.recordFailure(filter, owner) else null
                 store.applyCompressedEvent(JSONObject().put("r", JSONArray(filter.toList())))
-                store.markSnapshot(filter, owner)
+                if (failed) notifyFailure?.invoke() else store.markSnapshot(filter, owner)
             }
             settleParent()
         }

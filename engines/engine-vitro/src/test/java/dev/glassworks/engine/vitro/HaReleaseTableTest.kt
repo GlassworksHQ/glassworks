@@ -131,6 +131,7 @@ class HaReleaseTableTest {
             "CLIMATE_RANGE_PUSH" to "2027.1",
             "ENERGY_RESOURCES" to "2027.1",
             "DURATION_SPLIT" to "2027.1",
+            "ENTITY_LOADING" to "2027.1",
         )
         val expected = HaChange.values().associate { it.name to (exceptions[it.name] ?: "2026.12") }
         assertEquals(expected, table)
@@ -151,6 +152,11 @@ class HaReleaseTableTest {
         assertFalse(HaRelease.has(HaChange.COVER_BUTTONS, cfg("2026.11.3")))
         // Unknown: the newest.
         assertTrue(HaRelease.has(HaChange.COVER_BUTTONS, JSONObject()))
+        assertTrue(HaRelease.has(HaChange.ENTITY_LOADING, JSONObject()))
+        assertTrue(HaRelease.has(HaChange.ENTITY_LOADING, "2027.1.0b1"))
+        for (version in listOf("2026.10.0", "2026.11.0", "2026.12.0")) {
+            assertFalse(HaRelease.has(HaChange.ENTITY_LOADING, version))
+        }
         assertTrue(HaRelease.has(HaChange.COVER_MORE_INFO, null as String?))
         assertFalse(HaRelease.has(HaChange.COVER_MORE_INFO, "2026.11.0"))
     }

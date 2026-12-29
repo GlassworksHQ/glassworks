@@ -192,6 +192,21 @@ class HaOversizeTest {
     }
 
     @Test
+    fun januaryDoesNotCallAnUnreadableEntityMissingWhenTheRestLoad() {
+        server.haVersion = "2027.1.0b1"
+        server.initialEntities = JSONObject(FakeHaServer.ENTITIES_JSON).put("sensor.giant", priceSensor(0, extraBytes = 5 * 1024 * 1024))
+        val c = client()
+        c.followEntities(setOf("sensor.giant", "light.lounge_lamp", "sensor.absent"))
+        c.start(null)
+        awaitCondition("the parts settled", timeoutMs = 20_000) {
+            store["light.lounge_lamp"] != null && store.isMissing("sensor.absent") && !c.hasPendingEntitySnapshots()
+        }
+        assertEquals(false, store.isMissing("sensor.giant"))
+        assertEquals(false, store.isAnswered("sensor.giant"))
+        assertTrue(store.isFailed("sensor.giant"))
+    }
+
+    @Test
     fun oneEntityOverTheLimitIsMissingAndTheRestLoad() {
         val home = JSONObject(FakeHaServer.ENTITIES_JSON).put("sensor.giant", priceSensor(0, extraBytes = 5 * 1024 * 1024))
         server.initialEntities = home
@@ -250,6 +265,30 @@ class HaOversizeTest {
     /** A change to [entity] over the socket's limit: a 5 MB attribute, as Home Assistant sends a live diff. */
     private fun giantChange(entity: String): JSONObject = JSONObject().put("c", JSONObject().put(entity,
         JSONObject().put("+", JSONObject().put("s", "off").put("a", JSONObject().put("raw", "x".repeat(5 * 1024 * 1024))))))
+
+    @Test
+    fun januaryAReplacementReadCanFailAfterTheSameSubscriptionDeliveredAState() {
+        val id = "light.lounge_lamp"
+        server.haVersion = "2027.1.0"
+        val c = client()
+        c.followEntities(setOf(id))
+        c.start(null)
+        awaitCondition("first reading") { store[id] != null && store.anyAnswered }
+        val absent = AtomicInteger()
+        val off = store.subscribe(id) { if (store.isMissing(id)) absent.incrementAndGet() }
+        try {
+            server.initialEntities = JSONObject().put(id, priceSensor(0, extraBytes = 5 * 1024 * 1024))
+            server.pushEvent(server.lastId("subscribe_entities")!!, giantChange(id))
+            awaitCondition("the stale state cleared", timeoutMs = 20_000) {
+                store[id] == null && !c.hasPendingEntitySnapshots()
+            }
+            assertEquals(0, absent.get())
+            assertTrue(store.isFailed(id))
+            assertEquals(false, store.isMissing(id))
+        } finally {
+            off()
+        }
+    }
 
     @Test
     fun aLiveEventOverTheLimitAsksForItsEntitiesAgain() {

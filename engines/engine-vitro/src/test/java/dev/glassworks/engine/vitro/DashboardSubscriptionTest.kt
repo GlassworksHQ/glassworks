@@ -612,6 +612,22 @@ class DashboardSubscriptionTest {
     }
 
     @Test
+    fun januaryRefusalReleasesTheFirstBuildWithoutClaimingAnEntityIsMissing() {
+        server.haVersion = "2027.1.0"
+        server.refuseEntityIds = setOf("light.lounge_lamp")
+        val page = readyPage()
+        val states = store(page)
+        // Showing the view can reselect its refused subscription. The socket reader owns that
+        // reply, so a built tree alone is not a barrier for the current subscription's answer.
+        awaitMain("the view builds and the refusal lands without advancing the one-second timeout") {
+            0 in vitroView(page).viewCache && states.isFailed("light.lounge_lamp")
+        }
+        assertFalse(states.isMissing("light.lounge_lamp"))
+        assertFalse(states.isAnswered("light.lounge_lamp"))
+        assertFalse(states.answeredAll)
+    }
+
+    @Test
     fun refusedSecondSubscribeEndsAwaitingAndStaleStatesDoNotClearItEarly() {
         // 1. Refused second subscribe must clear awaitingOtherViewsStates and invoke the ready hook.
         server.refuseEntityIds += "sensor.kitchen_temp"

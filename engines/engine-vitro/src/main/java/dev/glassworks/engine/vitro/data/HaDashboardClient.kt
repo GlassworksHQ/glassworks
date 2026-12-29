@@ -281,6 +281,7 @@ class HaDashboardClient(
         transport = transport,
         closed = closed,
         storeWriteLock = storeWriteLock,
+        separateFailures = { HaRelease.has(HaChange.ENTITY_LOADING, metadata.haVersion) },
         onSnapshot = { ids -> metadata.loadDisplayFor(ids) },
         onEveryEntityTooLarge = { listener.onEveryEntityTooLarge() },
         onSnapshotsSettled = { onEntitySnapshotsSettled?.invoke() },

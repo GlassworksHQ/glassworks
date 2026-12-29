@@ -453,6 +453,7 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `CLIMATE_RANGE_PUSH` | 2027.1 | Moving one temperature past the other moves both to the new value on a thermostat, in More Info and on a tile. Earlier controls stop at the other end | `ThermostatDial.kt`, `TileCardNumericFeatures.kt`, `ClimateTargets.kt` |
 | `ENERGY_RESOURCES` | 2027.1 | Home Assistant draws the Energy panel when its settings include resources, device charts or costs Vitro cannot show. On other dashboards only views with affected cards open in Home Assistant. | `energy/EnergyResources.kt` |
 | `DURATION_SPLIT` | 2027.1 | Duration sensors count whole sub-units before splitting the value. Negative fractions keep one sign. | `data/HaDuration.kt`, `island/format-duration.js` |
+| `ENTITY_LOADING` | 2027.1 | A refused dashboard state read or a state too large to read ends the loading wait without reporting a missing entity | `data/HaEntitySync.kt`, `data/EntityAnswers.kt`, `ui/BuildScheduler.kt` |
 
 Some changes need no gate, because an older Home Assistant never sends what they read: the new release-notes answer, and the `timer_list` domain's colors and dialog.
 

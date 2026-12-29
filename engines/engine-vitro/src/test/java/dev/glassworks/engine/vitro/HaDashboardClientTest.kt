@@ -1942,18 +1942,27 @@ class HaDashboardClientTest {
     }
 
     @Test
-    fun aRefusedPartIsAskedForAgainOnTheNextFollow() {
+    fun aRefusedPartIsAskedForAgainOnTheNextFollow() = checkRefusedPart("2026.12.0", failed = false)
+
+    @Test
+    fun januarySeparatesFailedFromPendingUntilTheNextFollow() = checkRefusedPart("2027.1.0", failed = true)
+
+    private fun checkRefusedPart(version: String, failed: Boolean) {
+        server.haVersion = version
         val c = newClient()
         server.refuseEntityIds = setOf("binary_sensor.front_door")
         c.followEntities(setOf("light.lounge_lamp", "binary_sensor.front_door"), first = setOf("light.lounge_lamp"), additive = true)
         c.start(null)
         awaitCondition("the view's part answered") { server.commands("subscribe_entities").size == 2 && store["light.lounge_lamp"] != null }
         readerBarrier(c)
+        assertEquals(failed, store.isFailed("binary_sensor.front_door"))
+        assertFalse(store.isMissing("binary_sensor.front_door"))
         // HA is fine again: the next follow (a view switch) asks for the refused id, and only it.
         server.refuseEntityIds = emptySet()
         c.followEntities(setOf("light.lounge_lamp", "binary_sensor.front_door"), first = setOf("binary_sensor.front_door"), additive = true)
         awaitCondition("asked again") { server.commands("subscribe_entities").size == 3 }
         assertEquals(setOf("binary_sensor.front_door"), ids(server.commands("subscribe_entities")[2]))
+        assertFalse(store.isFailed("binary_sensor.front_door"))
         awaitCondition("its state") { store["binary_sensor.front_door"] != null }
     }
 

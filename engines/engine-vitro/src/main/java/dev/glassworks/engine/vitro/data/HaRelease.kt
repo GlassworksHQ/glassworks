@@ -288,4 +288,7 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** A duration sensor splits whole sub-units before applying the sign. */
     DURATION_SPLIT(2027, 1),
+
+    /** A failed read ends the wait for a state without saying the entity is absent. */
+    ENTITY_LOADING(2027, 1),
 }

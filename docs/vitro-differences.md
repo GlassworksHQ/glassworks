@@ -154,6 +154,7 @@ The humidifier and water heater follow fresh readings immediately after a call i
 | The bottom shadow when More Info changes height | Home Assistant checks on opening, scroll and resize. On a short screen it can miss the fan menus below the edge or keep a shadow after text fits. | Vitro checks the current content height when drawing, so the shadow appears above partially visible fan menus. | The shadow tells you when there's more to scroll to | #4636, `MoreInfoScrollFadeTest.bottomFadeTracksContentHeightWithoutAScrollOrWindowResize` |
 | A very long attribute in an entity's details | All of it at once, its name beside the middle (seen on its page) | 100 lines at a time as you scroll, its name at the top | A forecast can have thousands of lines, and a small panel would stand still | #2473, `MoreInfoDetailsTest` |
 | A picture of the screen while an entity's details are open | Not applicable | Glassworks takes none: not for Manage, not behind a notification, and on Android 13 and later not for the recent apps | An attribute can hold a token | #2473, `MoreInfoDetailsTest`, `PagePictureGuardTest` |
+| A dashboard state read fails on Home Assistant 2027.1 | A pending state and an absent entity are distinct (`entity-states.ts`) | A refusal ends the wait and leaves existing readings in place. A state too large for the panel clears the old reading. Neither failure reports a missing entity | A failed request cannot confirm that an entity was removed | #5276, `DashboardSubscriptionTest`, `HaOversizeTest` |
 
 ## Under the audio tab
 
