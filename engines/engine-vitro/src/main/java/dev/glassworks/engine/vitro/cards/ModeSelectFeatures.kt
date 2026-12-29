@@ -108,7 +108,7 @@ internal fun FeatureHost.buildModeSelectFeature(f: ModeSelectFeature, cfg: JSONO
                 }
                 select.contentDescription = label(s)
                 val color = if (f.order != null) HaStateColor.of(ctx, s) ?: featureColor(s) else featureColor(s)
-                select.bind(value(s), color, s.state == "unavailable", background = disabledColor(ctx))
+                select.bind(value(s), color, s.state == "unavailable", background = ctx.featureDisabled)
             }
         }
         return select

@@ -1,0 +1,93 @@
+{
+ "title": "Bubble stacked select menus, rtl (#4975)",
+ "frames": [],
+ "dark": false,
+ "route": "native",
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "sub-buttons",
+    "sub_button": {
+     "bottom": [
+      {
+       "entity": "input_select.mode",
+       "content_layout": "icon-bottom"
+      },
+      {
+       "entity": "input_select.mode",
+       "content_layout": "icon-top",
+       "show_name": true
+      }
+     ]
+    }
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "sub-buttons",
+    "sub_button": {
+     "bottom": [
+      {
+       "entity": "input_select.mode",
+       "content_layout": "icon-bottom",
+       "show_name": true,
+       "show_arrow": false
+      }
+     ]
+    }
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "sub-buttons",
+    "sub_button": {
+     "bottom": [
+      {
+       "entity": "input_select.mode",
+       "content_layout": "icon-top",
+       "show_name": true,
+       "custom_height": 60
+      }
+     ]
+    },
+    "rows": 2
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "sub-buttons",
+    "sub_button": {
+     "bottom": [
+      {
+       "entity": "input_select.mode",
+       "content_layout": "icon-top",
+       "show_state": true,
+       "show_icon": false
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "input_select.mode": {
+    "state": "Day",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Mode",
+     "options": [
+      "Day",
+      "Evening"
+     ]
+    }
+   }
+  },
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  }
+ }
+}

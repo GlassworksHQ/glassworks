@@ -22,8 +22,8 @@
 # Undo: --undo <backup-dir> (FEL again, then boot, vbmeta and the splash partition from the backup,
 #       each verified by read-back).
 #       It refuses a backup whose boot is already Magisk-patched (a re-run's backup), or whose splash
-#       is already ours (branding/bootlogos.json): use the one from the first install. /data is left
-#       alone (the kiosk app keeps working without root).
+#       is already ours (branding/bootlogos.json): use the backup made before Glassworks was installed
+#       on your panel's current firmware. /data is left alone (the kiosk app keeps working without root).
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 FEL=${SUNXI_FEL:-sunxi-fel}; FB=${FASTBOOT:-fastboot}; ADB=${ADB:-adb}
@@ -76,13 +76,13 @@ if [ "$MODE" = undo ]; then
   for f in boot.img vbmeta.img bootloader.img; do
     (cd "$UNDO" && grep " $f\$" SHA256SUMS | shasum -a 256 -c -) || die "$UNDO/$f does not match its SHA256SUMS"
   done
-  ! is_magisk "$UNDO/boot.img" || die "$UNDO/boot.img is Magisk-patched (a re-run backup); use the first install's backup"
+  ! is_magisk "$UNDO/boot.img" || die "$UNDO/boot.img is Magisk-patched (a re-run backup); use the backup made before Glassworks was installed on your panel's current firmware"
   # A stock boot alone doesn't make it the original: boot put back without its splash, then installed
   # again, gives a backup whose splash is ours, and undo would write ours back as Aqara's (#106).
   splash=$(python3 "$HERE/../../../../tools/branding/set-bootlogo.py" --ours "$UNDO/bootloader.img" "$HERE/../../../../branding/bootlogos.json") ||
     die "could not check the splash in $UNDO/bootloader.img. Nothing was changed."
   case "$splash" in ours*) die "$UNDO/bootloader.img holds our splash (${splash#ours }), not Aqara's: this backup was taken after an install. Nothing was changed.
-       Use the backup from your first install. Without one, put back only boot and vbmeta by hand (the
+       Use the backup made before Glassworks was installed on your panel's current firmware. Without one, put back only boot and vbmeta by hand (the
        splash stays ours): frames/aqara-s1-plus/docs/install.md#undo." ;; esac
 else
   mkdir -p "$OUT"; chmod 700 "$OUT"
@@ -139,7 +139,7 @@ say "5/9 Patching boot (Magisk + S1 helper + this computer's adb key)"
 "$HERE/../root/patch-boot-magisk.sh" "$OUT/boot.img" "$OUT/s1-boot.img" | tee "$OUT/patch.log" | tail -4
 if grep -q "Magisk patched boot image detected" "$OUT/patch.log"; then
   echo "NOTE: this panel's boot was already Magisk-patched, so boot.img in this backup is NOT stock."
-  echo "      Keep the stock boot.img from your first install for a full undo."
+  echo "      Keep the stock boot.img from the backup made before Glassworks was installed on your panel's current firmware for a full undo."
 fi
 
 say "6/9 vbmeta"

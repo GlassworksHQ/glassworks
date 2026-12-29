@@ -487,8 +487,10 @@ export async function pageProbe(opts, topLevelViewCards) {
       return null;
     };
     const pill = find(badge);
-    if (!pill) return {};
-    const s = getComputedStyle(pill);
+    return pill ? { corners: radii(pill, r) } : {};
+  };
+  const radii = (surface, r) => {
+    const s = getComputedStyle(surface);
     // "6px", "50%", or both ways of an ellipse: "6px 8px".
     const both = ['TopLeft', 'TopRight', 'BottomRight', 'BottomLeft'].map((c) => {
       const [x, y] = String(s[`border${c}Radius`]).split(' ');
@@ -498,7 +500,20 @@ export async function pageProbe(opts, topLevelViewCards) {
     const [tl, tr, br, bl] = both;
     const fit = (room, sum) => (sum > room ? room / sum : 1);
     const f = Math.min(fit(r.width, tl[0] + tr[0]), fit(r.width, bl[0] + br[0]), fit(r.height, tl[1] + bl[1]), fit(r.height, tr[1] + br[1]));
-    return { corners: both.map(([x]) => Math.round(x * f * 100) / 100) };
+    return both.map(([x]) => Math.round(x * f * 100) / 100);
+  };
+  // The stack is one slot. Its children's faint outlines can disappear without tripping a color gate (#4541).
+  // Only after HA restores their shape, read the actual ha-card surfaces in the row's order, as VitroDump does.
+  const panelCorners = (card, inner) => {
+    if (card.layout !== 'panel' || inner?.localName !== 'hui-horizontal-stack-card' || !inner.hasAttribute('ispanel')) return {};
+    const corners = [];
+    for (const child of inner.shadowRoot.querySelectorAll('hui-card')) {
+      const surface = child.firstElementChild?.shadowRoot?.querySelector('ha-card');
+      if (!surface) continue;
+      const r = surface.getBoundingClientRect();
+      if (r.width && r.height) corners.push(...radii(surface, r));
+    }
+    return corners.length ? { corners } : {};
   };
   let alignedCards = 0;
   // The cells `align` has at a whole pixel, moved there or there already.
@@ -822,7 +837,7 @@ export async function pageProbe(opts, topLevelViewCards) {
       const r = card.getBoundingClientRect();
       if (r.width < 1 || r.height < 1) continue;
       owners.set(card, slots.length);
-      slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: inner ? inner.localName : null, section: -1, ...(wholeTops.has(card) ? { wholeTop: true } : {}) });
+      slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: inner ? inner.localName : null, section: -1, ...panelCorners(card, inner), ...(wholeTops.has(card) ? { wholeTop: true } : {}) });
     }
   }
   if (!dialogMode && !panelMode && !chromeMode && !toastMode && !popUpMode) {
@@ -2064,15 +2079,22 @@ export function moreInfoDialog(opts) {
     }
     if (!editor.shadowRoot || !editor.shadowRoot.querySelector('.cm-line')) return wait('no lines in the editor');
     // The editor colors plain values as it's made, from what it has parsed by then, and again only when its text or its
-    // window changes (codemirror.ts, `yamlScalarHighlighter`): on a slow device they stay black. A letter set to itself is a change.
-    if (![...editor.shadowRoot.querySelectorAll('.yaml-string')].length) {
-      const cm = editor.codemirror;
-      if (cm && !(nowMs() - at.colored < 1000)) {
-        at.colored = nowMs();
-        cm.dispatch({ changes: { from: 0, to: 1, insert: cm.state.doc.sliceString(0, 1) } });
-      }
-      return wait('the editor never colored its plain values');
+    // window changes (codemirror.ts, `yamlScalarHighlighter`). A letter set to itself is a change. CodeMirror gives its
+    // parser 20 ms a change by Date.now(), and the held clock moves 1 ms each time it's read (holdClock): 20 steps, on any
+    // device, and the next change starts it over. Only once the page had read the clock 999 times did it get to the end
+    // (#4977). So the clock stands still during the change, and the parser gets through the whole text in it.
+    const cm = editor.codemirror;
+    const plain = editor.shadowRoot.querySelectorAll('.yaml-string').length > 0;
+    if (cm && (at.editor !== editor || (!plain && nowMs() - at.colored >= 1000))) {
+      at.editor = editor;
+      at.colored = nowMs();
+      const read = Date.now;
+      const now = Date.now();
+      Date.now = () => now;
+      try { cm.dispatch({ changes: { from: 0, to: 1, insert: cm.state.doc.sliceString(0, 1) } }); } finally { Date.now = read; }
+      return wait('the editor was just colored');
     }
+    if (!plain) return wait('the editor never colored its plain values');
     for (const part of opts.editorOnly || []) {
       const root = part.host ? editor.shadowRoot.querySelector(part.host)?.shadowRoot : editor.shadowRoot;
       const found = root ? root.querySelectorAll(part.select).length : 0;
@@ -3090,7 +3112,8 @@ export function chromeState(opts, panelInfo) {
     const trigger = hui && hui.shadowRoot && hui.shadowRoot.querySelector('#dashboardmenu');
     dropdownEl = trigger && typeof trigger.closest === 'function' ? trigger.closest('ha-dropdown') : null;
     menuEl = dropdownEl && dropdownEl.shadowRoot && (dropdownEl.shadowRoot.querySelector('#menu') || dropdownEl.shadowRoot.querySelector('[part="menu"]'));
-    if (dropdownEl && dropdownEl.open && shown(menuEl)) {
+    // ha-dropdown.showMenu selects its trigger after the menu opens. Wait for the button's background too.
+    if (dropdownEl && dropdownEl.open && shown(menuEl) && trigger.hasAttribute('selected')) {
       menuOpen = true;
     } else {
       pending++;
@@ -3785,10 +3808,14 @@ export function panelLayoutSettle() {
         for (const card of (e.shadowRoot || e).querySelectorAll('hui-card')) {
           const el = card.firstElementChild;
           if (!card.layout || !el?.requestUpdate || !el.constructor.elementProperties?.has('layout')) continue;
-          if (el.__gwLaidOut !== card.layout) {
+          // HuiStackCard.update restores the children's shape only for changedProperties.has('layout').
+          // Assigning the same value and requesting an unnamed update doesn't take that branch (#4541).
+          const stack = ['hui-horizontal-stack-card', 'hui-vertical-stack-card', 'hui-grid-card'].includes(el.localName);
+          if (el.__gwLaidOut !== card.layout || (stack && !el.hasAttribute('ispanel'))) {
             el.__gwLaidOut = card.layout;
             el.layout = card.layout;
-            el.requestUpdate();
+            if (stack) el.requestUpdate('layout');
+            else el.requestUpdate();
             pending++;
           } else if (el.isUpdatePending) pending++;
         }

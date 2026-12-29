@@ -397,7 +397,9 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `DEFAULT_NAME_FROM_REGISTRY` | 2026.11 | A button-card without a `name` is named from the device and entity registries, so an entity with an area of its own drops its device's name; before, its friendly name | `cards/ButtonCardText.kt` |
 | `HOME_AREA_NAMES` | 2026.11 | Home's area strategy lets the tile choose its name and labels the area power buttons. October strips the room name from tile names and omits the labels. | `model/HomeAreaStrategy.kt` |
 | `CONDITION_LIST_LEFTOVERS` | 2026.11 | An empty entry in a list of visibility conditions (a `-` with nothing after it) is left out; before, the card never showed | `ui/ConditionsNow.kt`, `model/VisibilityCondition.kt` |
+| `MORE_INFO_CAMERA_SNAPSHOT` | 2026.11 | The camera menu offers Download snapshot. Native panels show an unsupported notice and do not save an image. | `cards/MoreInfoActions.kt` |
 | `SECTION_SIDEBAR_BACKGROUND` | 2026.11 | A section in a sections view's sidebar draws its `background` | `ui/SectionsViewChrome.kt` |
+| `KEEP_SELECTED_TAB_SCROLL` | 2026.11 | Tapping the selected tab leaves the scroll position alone. October scrolls to the top. | `ui/VitroView.kt` |
 | `TARGET_TEMPERATURE_SLIDER` | 2026.11 | `target-temperature` honors `style: slider`; before, it always draws buttons | `cards/TileCardNumericFeatures.kt` |
 | `LIGHT_COLOR_FEATURE` | 2026.11 | The `light-color` tile feature is registered; before, HA draws an error card for the unknown type | `cards/TileCardFeatures.kt` |
 | `TILE_ICON_GESTURE_ACTIONS` | 2026.11 | `icon_hold_action` and `icon_double_tap_action` make a tile icon interactive; before, only `icon_tap_action` does | `cards/TileCard.kt` |

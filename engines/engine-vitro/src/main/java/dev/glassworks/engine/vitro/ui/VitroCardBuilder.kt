@@ -510,6 +510,7 @@ internal fun VitroView.buildCardWithVars(
         // only sizes, in an island.
         spec?.build?.invoke(b) ?: b.island()
     }
+    if (built is Draft) keptViews.noteEditor(built)
     (built as? CardSurface)?.let { surface ->
         // A conditional's child keeps its own type.
         if (surface.cardType == null) surface.cardType = card.type

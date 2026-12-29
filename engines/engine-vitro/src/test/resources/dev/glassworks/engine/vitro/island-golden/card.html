@@ -3496,12 +3496,14 @@ function connectBridge() {
         for (const key of Object.keys(registries)) registries[key] = m.registries[key] || {};
         registriesIn = true;
         if (cardEl) feedCard();
+      } else if (m.type === 'discardActions') {
+        pendingDomActions.clear();
       } else if (m.type === 'domConfirmation') {
         const pending = pendingDomActions.get(m.id);
         if (!pending) continue;
         pendingDomActions.delete(m.id);
-        const { node, action } = pending;
-        if (m.ok === true && node.isConnected !== false) fireCustomAction(node, action);
+        const { node } = pending;
+        if (m.ok === true && node.isConnected !== false) pending.run();
       } else if (m.type === 'wsReply') {
         const entry = wsPending.get(m.id);
         if (!entry) continue;
@@ -3820,6 +3822,13 @@ function cleanAction(action) {
   return action;
 }
 
+function keepAction(id, node, run) {
+  pendingDomActions.set(id, { node, run });
+  if (pendingDomActions.size > MAX_PENDING_DOM_ACTIONS) {
+    pendingDomActions.delete(pendingDomActions.keys().next().value);
+  }
+}
+
 function fireCustomAction(node, action) {
   const event = new Event('ll-custom', { bubbles: true, composed: true });
   event.detail = action;
@@ -3838,10 +3847,7 @@ function runAction(config, gesture, node) {
     const id = wsId++;
     const ask = { action: 'fire-dom-event', confirmation: action.confirmation };
     if (sendIfOpen({ type: 'action', id, action: ask })) {
-      pendingDomActions.set(id, { node, action });
-      if (pendingDomActions.size > MAX_PENDING_DOM_ACTIONS) {
-        pendingDomActions.delete(pendingDomActions.keys().next().value);
-      }
+      keepAction(id, node, () => fireCustomAction(node, action));
     }
     return;
   }
@@ -3887,6 +3893,21 @@ function runAction(config, gesture, node) {
 
 function wireEvents() {
   // HA's fireEvent bubbles and is composed, so window hears what any card or nested card sends.
+  window.addEventListener('pagehide', () => pendingDomActions.clear());
+  // Mushroom menu-chip and back-chip use HA's drawer event and the dashboard window's history.
+  window.addEventListener('hass-toggle-menu', () => { sendIfOpen({ type: 'pageControl', control: 'menu' }); });
+  if (window.history) window.history.back = () => { sendIfOpen({ type: 'pageControl', control: 'back' }); };
+  window.addEventListener('hass-notification', (ev) => {
+    const { message, duration, dismissable, action } = ev.detail || {};
+    if (typeof message !== 'string') return;
+    const toast = { type: 'toast', message, duration, dismissable };
+    const node = ev.composedPath?.()[0] ?? ev.target;
+    if (node && typeof action?.text === 'string' && typeof action.action === 'function') {
+      toast.id = wsId++;
+      toast.button = action.text;
+    }
+    if (sendIfOpen(toast) && toast.id) keepAction(toast.id, node, () => action.action());
+  });
   window.addEventListener('hass-more-info', (ev) => {
     const id = ev && ev.detail && ev.detail.entityId;
     if (id) sendBridge({ type: 'moreInfo', entity_id: id });

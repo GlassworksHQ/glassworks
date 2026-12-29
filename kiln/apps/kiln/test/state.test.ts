@@ -8,9 +8,9 @@ const progress = (overall: number, phase: 'boot' | 'backup' | 'patch' | 'flash' 
 const marks = (s: WizardState) => rail(s).map((r) => r.mark).join(' ');
 
 describe('wizard state', () => {
-  it('an install starts undo afresh: a give-back before it, and its backup lock, no longer count', () => {
-    const before = reduce(initial('undo'), { type: 'undo', patch: { ready: true, appsBack: true, tried: true, locked: true, depth: 'keep' } });
-    expect(reduce(before, { type: 'start', flow: 'install', now: 0 }).undo).toEqual({ ready: false, appsBack: false });
+  it('an install starts undo afresh: a give-back before it no longer counts', () => {
+    const before = reduce(initial('undo'), { type: 'undo', patch: { ready: true, appsBack: true, tried: true, depth: 'keep' } });
+    expect(reduce(before, { type: 'start', flow: 'install', now: 0 }).undo).toEqual({ ready: false, appsBack: false, tried: false });
     expect(reduce(before, { type: 'start', flow: 'undo', now: 0 }).undo).toBe(before.undo); // undo's own restore keeps it
   });
 

@@ -99,7 +99,7 @@
     },
     "help": {
       "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-x2i/README.md#troubleshooting",
-      "undo": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-x2i/README.md#status",
+      "undo": "https://github.com/GlassworksHQ/glassworks/blob/main/docs/restore-rockusb.md#shelly-wall-display-x2i",
       "undoCli": "rkdeveloptool wl 51200 boot.img && rkdeveloptool wl 16384 uboot_a.img (from the backup, in Loader)",
       "drivers": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-x2i/README.md#one-time-setup-for-your-computer",
       "learn": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-x2i/README.md"

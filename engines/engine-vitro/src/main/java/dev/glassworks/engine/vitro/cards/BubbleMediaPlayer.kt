@@ -179,7 +179,7 @@ internal class BubbleMediaPlayer(
 
         /** Bubble gives this slider its own ways: a press moves it at once, and it sends when the finger lifts, whatever the card says. */
         private val options = JSONObject(raw.toString()).apply { put("tap_to_slide", true); remove("slider_live_update") }
-        internal val track: BubbleSliderFrame = BubbleSliderFrame(ctx, options, BubbleSlider(options, entity, celsius = true), palette, palette.mediaRadius(rowHeight) * dp, entity, label = { HaText.ui("ui.card.media_player.volume") }, steady = true, look = look).apply {
+        internal val track: BubbleSliderFrame = BubbleSliderFrame(ctx, options, BubbleSlider(options, entity, celsius = true), palette, palette.mediaRadius(rowHeight) * dp, entity, label = { HaText.ui("ui.card.media_player.volume") }, role = BubbleSliderFrame.Role.VOLUME, look = look).apply {
             background = GradientDrawable().apply { cornerRadius = palette.mediaRadius(rowHeight) * dp; setColor(palette.mediaSliderBackground()) }
             clipToOutline = true
         }

@@ -277,9 +277,12 @@ class TodoDescriptionTest {
     }
 
     private fun tap(card: View, v: TextView, word: String, dy: Float = 0f) {
-        val i = v.text.toString().indexOf(word) + 1
+        tapAt(card, v, v.text.toString().indexOf(word) + 1, dy)
+    }
+
+    private fun tapAt(card: View, v: TextView, i: Int, dy: Float = 0f, dx: Float = 1f) {
         val at = IntArray(2).also { v.getLocationInWindow(it) }
-        val x = at[0] + v.totalPaddingLeft + v.layout.getPrimaryHorizontal(i) + 1
+        val x = at[0] + v.totalPaddingLeft + v.layout.getPrimaryHorizontal(i) + dx
         val line = v.layout.getLineForOffset(i)
         val y = at[1] + v.totalPaddingTop + (v.layout.getLineTop(line) + v.layout.getLineBottom(line)) / 2f
         val t = SystemClock.uptimeMillis()
@@ -502,6 +505,52 @@ class TodoDescriptionTest {
         val alertText = all(narrowAlert).filterIsInstance<TextView>().single()
         val mWidth = alertText.paint.measureText("m")
         assertTrue("narrow alert text (${alertText.width} px) is at least as wide as 'm' ($mWidth px)", alertText.width >= mWidth.toInt())
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h720dp-land-mdpi")
+    fun aSqueezedAlertKeepsTapsOnTheLinkAndOnTheTask() {
+        fun warning(body: String): Pair<TodoListCardView, TextView> {
+            val list = card("> [!WARNING]\n> $body")
+            list.layoutParams = list.layoutParams.apply { width = 150 }
+            idleMainLooper(100, TimeUnit.MILLISECONDS)
+            return list to all(all(list).filterIsInstance<HaAlert>().single()).filterIsInstance<TextView>().single()
+        }
+        val (list, text) = warning("wow [fix](/lovelace/x)")
+        val lines = text.layout.text as Spanned
+        val link = lines.getSpans(0, lines.length, MdLinkSpan::class.java).single()
+        val at = lines.getSpanStart(link)
+        assertTrue("the displayed link moved past inserted breaks", at > text.text.indexOf("fix"))
+        tapAt(list, text, at)
+        assertEquals(listOf("/lovelace/x"), navigated)
+        assertNull(list.editDialog)
+
+        val (tasks, task) = warning("wow\n>\n> - [x] Done")
+        val shown = task.layout.text as Spanned
+        val box = shown.getSpans(0, shown.length, MdCheckboxSpan::class.java).single()
+        assertTrue(box.checked)
+        tapAt(tasks, task, shown.getSpanStart(box), dx = 7f)
+        assertNotNull(tasks.editDialog)
+        assertEquals(listOf("/lovelace/x"), navigated)
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h720dp-land-mdpi")
+    fun aSqueezedHebrewAlertKeepsAndroidLineBreaksAndItsIconOnTheRight() {
+        val previous = dev.glassworks.engine.vitro.data.HaLocale.current
+        dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(language = "he"), notify = false)
+        try {
+            val list = card("> [!WARNING]\n> מים חמים")
+            list.layoutParams = list.layoutParams.apply { width = 150 }
+            idleMainLooper(100, TimeUnit.MILLISECONDS)
+            val alert = all(list).filterIsInstance<HaAlert>().single()
+            val text = all(alert).filterIsInstance<TextView>().single()
+            assertTrue(alert.getChildAt(0).left >= text.right)
+            assertTrue(text.lineCount > 1)
+            assertFalse(text.layout.text.contains('\n'))
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.set(previous, notify = false)
+        }
     }
 
     @Test

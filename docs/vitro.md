@@ -95,11 +95,10 @@ If you use an AI coding agent, it can do the same audit for you and go further. 
 
 ## Known issues
 
-- **Camera cards in browser views can't show an endless MJPEG stream yet.** A HACS camera card that Vitro runs in a
-  small browser view of its own, and that plays the camera's MJPEG stream, shows nothing, and several such cards can
-  keep other cards in browser views from loading. Home Assistant's own camera cards, which Vitro draws natively, aren't
-  affected. Until this is fixed, use Home Assistant's picture entity or picture glance card for those cameras, or turn
-  Vitro off.
+- **Browser cards share eight stream slots.** A camera card running in a browser view can show live MJPEG from
+  Home Assistant. Media players in those views can seek when Home Assistant supports byte ranges. If all eight
+  slots are busy, the next stream gets a 503 response. Close another stream and try again. Card scripts, API
+  responses and cameras that Vitro draws natively don't use these slots.
 
 ## Show a dashboard view over the screensaver
 

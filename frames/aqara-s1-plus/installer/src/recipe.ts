@@ -3,7 +3,7 @@
 // root helper, radio and update services, and provisioning is frames/aqara-s1-plus/tools/install.sh (provision.ts).
 import { isMagiskPatched, magiskBusybox, patchBoot, replaceBootlogo, vbmetaFlags, withVbmetaFlags } from '@glassworks/bootpatch';
 import { WrongChip, bootUboot, checkChip } from '@glassworks/fel';
-import type { FlashStep, Recipe } from '@glassworks/kiln-core';
+import type { BackupMeta, FlashStep, Recipe } from '@glassworks/kiln-core';
 import { provision, type Provisioned, type ProvisionOptions } from './provision';
 import { isOurSplash } from './splash';
 import { s1Overlay } from './overlay';
@@ -53,6 +53,41 @@ export const s1Plus: Recipe<AssetName, SetUpOptions, Provisioned> = {
     isPatched: isMagiskPatched,
     // A backup taken after our splash went on (boot put back without it, then installed again)
     ours: { bootloader: { what: 'splash', is: isOurSplash } },
+    // If an install stopped after `writesBeforeBoot` turned off verified boot in `vbmeta` (or an Undo stopped after
+    // `boot`), a later install backs up stock `boot` with flags-3 `vbmeta`. Prefer an older saved copy of the same
+    // firmware (identical `boot` SHA-256 and identical `vbmeta` once flags are normalized) whose verified boot is intact.
+    async preferEarlier({ candidate, older, readPart }) {
+      const bootSha = candidate.files.find((f) => f.part === 'boot')?.sha256;
+      const candVbSha = candidate.files.find((f) => f.part === 'vbmeta')?.sha256;
+      if (!bootSha || !candVbSha) return [];
+      const sameBoot = older.filter((m) => {
+        const b = m.files.find((f) => f.part === 'boot')?.sha256;
+        const v = m.files.find((f) => f.part === 'vbmeta')?.sha256;
+        return Boolean(b && v && b === bootSha && v !== candVbSha);
+      });
+      if (!sameBoot.length) return [];
+      const candVb = await readPart(candidate, 'vbmeta');
+      if (!candVb) return [];
+      let candFlags: number;
+      try { candFlags = vbmetaFlags(candVb); } catch { return []; }
+      if ((candFlags & 3) !== 3) return [];
+      const matches: BackupMeta[] = [];
+      for (const m of sameBoot) {
+        const vb = await readPart(m, 'vbmeta');
+        if (!vb) continue;
+        let normalized: Uint8Array;
+        try {
+          if ((vbmetaFlags(vb) & 3) === 3) continue;
+          normalized = withVbmetaFlags(vb, 3);
+        } catch {
+          continue;
+        }
+        if (normalized.length === candVb.length && normalized.every((x, i) => x === candVb[i])) {
+          matches.push(m);
+        }
+      }
+      return matches;
+    },
   },
 
   patching: 'Adding root, the frame loader and this browser\'s key',

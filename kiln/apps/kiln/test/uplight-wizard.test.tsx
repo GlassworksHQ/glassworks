@@ -591,14 +591,14 @@ describe('Uplight wizard Firing, Backup truth, Wi-Fi preview, Undo & Done', () =
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
     cleanup();
 
-    // Locked Undo BackupRefused: Restore by hand is the ember action, never reopens the locked choice
-    const lockedSess = await show('error-undo-backup-refused', { frame: xlFrame, sim: xlSim }, xlFrame, '/shelly-wall-display-xl');
+    // Undo BackupRefused even after appsBack: Choose another backup (ember) first + Restore by hand (ghost) second
+    const appsBackSess = await show('error-undo-backup-refused', { frame: xlFrame, sim: xlSim }, xlFrame, '/shelly-wall-display-xl');
     await act(async () => {
-      lockedSess.store.dispatch({ type: 'undo', patch: { locked: true, ready: true } });
+      appsBackSess.store.dispatch({ type: 'undo', patch: { appsBack: true, ready: true } });
     });
-    const guideEmber = screen.getByRole('button', { name: 'Restore by hand' });
-    expect(guideEmber.className).toContain('ember');
-    expect(screen.queryByRole('button', { name: 'Choose another backup' })).toBeNull();
+    const chooseEmber = screen.getByRole('button', { name: 'Choose another backup' });
+    expect(chooseEmber.className).toContain('ember');
+    expect(screen.getByRole('button', { name: 'Restore by hand' }).className).toContain('ghost');
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
     cleanup();
 
@@ -852,11 +852,13 @@ describe('Part 2a: Mirror choice and Uplight Undo & Remove screens', () => {
     expect(document.body.textContent).toContain('An earlier try already changed your panel.');
     cleanup();
 
-    // Locked without appsBack: eyebrow is "Restore from backup" (NOT "App step done") and lede says started switching
+    // After apps changed without appsBack: eyebrow is "Restore from backup" (NOT "App step done"), backup stays selectable, and lede never says "Nothing changes yet"
     const lockedSess = await show('undo-locked');
     expect(document.body.textContent).toContain('Restore from backup');
     expect(document.body.textContent).not.toContain('App step done');
-    expect(document.body.textContent).toContain('Kiln already started switching apps back on the panel using this backup, so this restore stays with the same backup.');
+    expect(document.body.textContent).toContain('Choose how you\'d like to go back and which backup to use.');
+    expect(document.body.textContent).not.toContain('Nothing changes on');
+    expect(screen.getByRole('button', { name: 'Choose file' })).toBeTruthy();
     await act(async () => {
       lockedSess.store.dispatch({ type: 'undo', patch: { appsBack: true } });
     });
@@ -890,7 +892,8 @@ describe('Part 2a: Mirror choice and Uplight Undo & Remove screens', () => {
     cleanup();
 
     await show('undo-locked', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
-    expect(document.body.textContent).toContain('Kiln already started switching apps back on the mirror using this backup, so this restore stays with the same backup.');
+    expect(document.body.textContent).toContain('Restore from backup');
+    expect(document.body.textContent).not.toContain('Nothing changes on');
     cleanup();
 
     await show('restore', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');

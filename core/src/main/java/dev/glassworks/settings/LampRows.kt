@@ -11,10 +11,18 @@ import dev.glassworks.ui.LampLight
 internal sealed interface OverLamp
 
 /**
- * A number: what [slider] sets, from 0 to its top, the lamp as high as it says and out while it isn't [lit]. [label]: what it is,
- * or who set it.
+ * A number: what [slider] sets, from 0 to its top, the lamp as high as it says and out while it isn't [lit]. Over it stands
+ * the slider's title, or [alternate] while [showAlternate] (muted, or set by the room). Both are given up front so the page
+ * can leave room for the longer one.
  */
-internal class LampDial(val slider: SettingsItem.Slider, val label: () -> String, val lit: () -> Boolean = { true }) : OverLamp
+internal class LampDial(
+    val slider: SettingsItem.Slider,
+    val alternate: String,
+    private val showAlternate: () -> Boolean,
+    val lit: () -> Boolean = { true },
+) : OverLamp {
+    fun label() = if (showAlternate()) alternate else slider.title
+}
 
 /** A word about how things stand [now], the lamp as high as it means. */
 internal class LampSays(val now: () -> Said) : OverLamp {

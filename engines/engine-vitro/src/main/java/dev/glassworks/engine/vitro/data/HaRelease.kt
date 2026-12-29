@@ -104,8 +104,14 @@ enum class HaChange(val year: Int, val month: Int) {
     /** An empty entry in a list of visibility conditions is left out; before, the page broke on it and never showed the card. */
     CONDITION_LIST_LEFTOVERS(2026, 11),
 
+    /** A camera's More Info menu offers Download snapshot. */
+    MORE_INFO_CAMERA_SNAPSHOT(2026, 11),
+
     /** A section inside a sections view's sidebar draws its `background` (`hui-view-sidebar.ts` uses `renderSectionContainer`). */
     SECTION_SIDEBAR_BACKGROUND(2026, 11),
+
+    /** Tapping the selected dashboard tab no longer scrolls to the top. */
+    KEEP_SELECTED_TAB_SCROLL(2026, 11),
 
     /** `target-temperature` honors `style: slider`; before, it always draws stepper buttons. */
     TARGET_TEMPERATURE_SLIDER(2026, 11),

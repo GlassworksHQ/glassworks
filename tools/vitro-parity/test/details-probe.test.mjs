@@ -70,16 +70,62 @@ test('as YAML the button is pressed once, and what Vitro leaves out is hidden be
   assert.deepEqual(styles.map((s) => s.textContent).sort(), EDITOR_ONLY.map((e) => `${e.select} { ${e.css} !important; }`).sort(), 'each once');
 });
 
-test('an editor that left its plain values black is made to color them', () => {
+/** CodeMirror as far as the probe meets it: a change parses [need] steps of the text for 20 ms by Date.now(), from the start, and colors what it got through to the end. */
+function codeMirror(lines, need) {
+  const sent = [];
+  return {
+    sent,
+    state: { doc: { sliceString: (a, b) => 'entity_id'.slice(a, b) } },
+    dispatch: (t) => {
+      sent.push(t);
+      const until = Date.now() + 20;
+      let steps = 0;
+      while (steps < need && !(Date.now() > until)) steps++;
+      lines['.yaml-string'] = steps === need ? 5 : 0;
+    },
+  };
+}
+
+/** Runs [body] with the run's held clock: 1 ms on each time it's read (holdClock in the parity extension). */
+function held(body) {
+  const real = Date.now;
+  let reads = 0;
+  const now = () => 1_800_000_000_000 + reads++;
+  Date.now = now;
+  try { body(() => reads); assert.equal(Date.now, now, 'the clock goes on afterwards'); } finally { Date.now = real; }
+}
+
+test('the editor colors its whole text at the first change, however long the text and few the clock\'s reads (#4977)', () => held((reads) => {
+  const lines = { ...LINES, '.yaml-string': 0 };
+  const p = page({ lines });
+  const cm = p.editor.codemirror = codeMirror(lines, 5000);
+  for (let i = 0; i < 4; i++) p.ask('details-yaml');
+  assert.deepEqual(cm.sent, [{ changes: { from: 0, to: 1, insert: 'e' } }], 'one change that changes nothing');
+  assert.ok(reads() < 5, `${reads()} reads`);
+  p.pass(400);
+  assert.equal(p.ask('details-yaml').tab, 'details-yaml');
+  p.pass(5000); p.ask('details-yaml');
+  assert.equal(cm.sent.length, 1, 'and is left alone from then on');
+}));
+
+test('an editor that has only some of its values colored is colored whole before it counts', () => held(() => {
+  const lines = { ...LINES, '.yaml-string': 1 };
+  const p = page({ lines });
+  p.editor.codemirror = codeMirror(lines, 300);
+  for (let i = 0; i < 4; i++) p.ask('details-yaml');
+  p.pass(400);
+  assert.equal(p.ask('details-yaml').tab, 'details-yaml');
+  assert.equal(lines['.yaml-string'], 5);
+}));
+
+test('an editor that stays black is asked again each second, and the screen says why', () => {
   const lines = { ...LINES, '.yaml-string': 0 };
   const p = page({ lines });
   const sent = [];
-  p.editor.codemirror = { state: { doc: { sliceString: (a, b) => 'entity_id'.slice(a, b) } }, dispatch: (t) => { sent.push(t); lines['.yaml-string'] = 5; } };
-  for (let i = 0; i < 3; i++) p.ask('details-yaml');
-  assert.deepEqual(sent, [{ changes: { from: 0, to: 1, insert: 'e' } }], 'one change that changes nothing');
-  p.ask('details-yaml');
-  p.pass(400);
-  assert.equal(p.ask('details-yaml').tab, 'details-yaml');
+  p.editor.codemirror = { state: { doc: { sliceString: () => 'e' } }, dispatch: (t) => sent.push(t) };
+  for (let i = 0; i < 8; i++) { assert.equal(p.ask('details-yaml'), null); p.pass(500); }
+  assert.ok(sent.length >= 3 && sent.length <= 4, `${sent.length} changes in 4 s`);
+  assert.equal(p.window.__gwDetails.waits, 'the editor never colored its plain values');
 });
 
 test('a part that is gone keeps the screen from counting, and says which', () => {

@@ -27,7 +27,6 @@ import dev.glassworks.engine.vitro.data.LightColor
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.ActionGestures
-import dev.glassworks.engine.vitro.ui.CardSurface.Companion.withAlpha
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.HaGridSize
@@ -312,8 +311,13 @@ private fun TileCardView.buildFeatureView(
                 // it the info row takes the whole card, centred.
                 sb.visibility = if (s != null && s.domain == "light" && lightSupportsBrightness(s)) VISIBLE else GONE
                 // HA's feature color: the tile's (`--feature-color: var(--tile-color)`).
-                sb.setAccentColor(if (tintsFeatures) featureColor(s) else s?.lightTintColor() ?: ctx.theme.activeColor("light"))
-                sb.inactiveColor = if (s?.state == "unavailable") ctx.theme.disabledTextColor else ctx.theme.stateInactiveColor
+                val color = if (tintsFeatures) featureColor(s) else s?.lightTintColor() ?: ctx.theme.activeColor("light")
+                sb.setAccentColor(color)
+                sb.inactiveColor = when {
+                    isTile -> color
+                    s?.state == "unavailable" -> ctx.theme.disabledTextColor
+                    else -> ctx.theme.stateInactiveColor
+                }
                 val on = s?.isActive == true
                 // HA's `.disabled=${stateObj.state === UNAVAILABLE}`: no drag, nothing sent.
                 sb.isEnabled = s?.state != "unavailable"
@@ -390,7 +394,8 @@ private fun TileCardView.buildFeatureView(
                     }
                     b.view.isEnabled = enabled
                     b.view.isClickable = enabled
-                    val color = if (enabled) ctx.primaryInk else ctx.theme.disabledTextColor
+                    (b.view.background as GradientDrawable).setColor(inkOpacity(ctx.featureDisabled, 0.2f))
+                    val color = if (enabled) ctx.primaryInk else ctx.featureDisabledText
                     if (b.icon is MdiIconView) {
                         val name = if (b.bit == COVER_OPEN) CoverState.openIcon(state, modern) else CoverState.closeIcon(state, modern)
                         b.icon.setIcon(name, color)
@@ -571,7 +576,7 @@ private fun TileCardView.buildFeatureView(
                     on -> st?.lightTintColor() ?: ctx.theme.activeColor(domain)
                     else -> ctx.theme.stateInactiveColor
                 }
-                track.setColor(withAlpha(color, 0.2f))
+                track.setColor(inkOpacity(color, 0.2f))
                 (knob.background as GradientDrawable).setColor(color)
                 (knob.layoutParams as LayoutParams).gravity = if (on) Gravity.END else Gravity.START
                 knob.requestLayout()

@@ -2,13 +2,17 @@
 // (<refract>/glassworks/<tag>/<name>, with Range as Refract answers it), answered in the page with a stand-in release,
 // so the ?apk=release screens can be seen without a real one.
 //   out: <line>-v0.2.0 with its APKs, GitHub's SHA-256 of each, and .sha256   none: no release yet
+//   beta: <line>-v0.2.0-beta.1 (a line with no stable release yet, beta: true)
 //   bad: a SHA-256 (GitHub's and the .sha256) that isn't the APK's            stuck: the APK download stops part way
 //   undigested: as out, but GitHub's list gives no SHA-256 of its own (only the .sha256 beside the file on Refract)
 
-export type FakeRelease = 'out' | 'none' | 'bad' | 'stuck' | 'undigested';
+export type FakeRelease = 'out' | 'beta' | 'none' | 'bad' | 'stuck' | 'undigested';
 
 /** The stand-in release of `line`: its tag and its arm64-v8a APK. */
-export const demoRelease = (line: string) => ({ tag: `${line}-v0.2.0`, apk: `glassworks-${line}-arm64-v8a-0.2.0.apk` });
+export const demoRelease = (line: string, kind: FakeRelease = 'out') => {
+  const version = kind === 'beta' ? '0.2.0-beta.1' : '0.2.0';
+  return { tag: `${line}-v${version}`, apk: `glassworks-${line}-arm64-v8a-${version}.apk`, version };
+};
 
 const sha256 = async (b: Uint8Array) =>
   [...new Uint8Array(await crypto.subtle.digest('SHA-256', b as Uint8Array<ArrayBuffer>))].map((x) => x.toString(16).padStart(2, '0')).join('');
@@ -18,7 +22,7 @@ const sha256 = async (b: Uint8Array) =>
  * an ABI is named as `demoRelease`'s arm64-v8a one, with that ABI.
  */
 export function fakeReleaseRoute(kind: FakeRelease, apk: Uint8Array | Readonly<Record<string, Uint8Array>>, tick: (ms: number) => Promise<void>, line: string): typeof fetch {
-  const { tag: DEMO_TAG, apk: DEMO_APK } = demoRelease(line);
+  const { tag: DEMO_TAG, apk: DEMO_APK, version: DEMO_VERSION } = demoRelease(line, kind);
   const byAbi: Record<string, Uint8Array> = ArrayBuffer.isView(apk) ? { 'arm64-v8a': apk as Uint8Array, 'armeabi-v7a': apk as Uint8Array } : { ...(apk as Readonly<Record<string, Uint8Array>>) };
   const named = Object.fromEntries(Object.entries(byAbi).map(([abi, bytes]) => [DEMO_APK.replace('arm64-v8a', abi), bytes]));
   return (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -27,7 +31,11 @@ export function fakeReleaseRoute(kind: FakeRelease, apk: Uint8Array | Readonly<R
       const assets = Object.keys(named);
       // GitHub's own SHA-256 of each file, as the real route lists it (its `digest`): what Kiln checks the APK against
       const digests = Object.fromEntries(await Promise.all(Object.entries(named).map(async ([n, b]) => [n, kind === 'bad' ? 'ab'.repeat(32) : await sha256(b)] as const)));
-      return Response.json({ release: kind === 'none' ? null : { tag: DEMO_TAG, version: '0.2.0', assets, ...(kind === 'undigested' ? {} : { digests }) } });
+      return Response.json({
+        release: kind === 'none'
+          ? null
+          : { tag: DEMO_TAG, version: DEMO_VERSION, assets, ...(kind === 'undigested' ? {} : { digests }), ...(kind === 'beta' ? { beta: true } : {}) },
+      });
     }
     const [, prefix, tag, name, ...more] = url.pathname.split('/').map(decodeURIComponent);
     if (prefix !== 'glassworks' || tag !== DEMO_TAG || !name || more.length) return new Response('not on the allowlist', { status: 404 });
