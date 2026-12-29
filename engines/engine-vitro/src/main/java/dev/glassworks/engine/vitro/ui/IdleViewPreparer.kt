@@ -580,7 +580,8 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         val view = cfg.views.getOrNull(index) ?: return null
         if (!view.visibleTo(owner.currentUserId()) || !owner.canPrepare(view)) return null
         val route = owner.iconSetRoute(view, IslandScripts.of(owner.resourcesList))
-        if (owner.fallbackDecision(view, iconRoute = route, builtIcons = route.islands) != null) return null
+        val checkFallback = owner.onWebView != null || view.type == "masonry"
+        if (checkFallback && owner.fallbackDecision(view, iconRoute = route, builtIcons = route.islands) != null) return null
         val verdict = owner.islands.scriptVerdict(view, owner.resourcesList)
         if (verdict.islands > 0 || route.islands.isNotEmpty() || owner.bubbleWebCards(view, verdict.bubbles).isNotEmpty()) return null
         return route
