@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -180,7 +181,7 @@ internal class MushroomTitleCardView(private val ctx: VitroCardContext, private 
         var currentText = ""
         fun applyLook() {
             val scaled = ctx.scaledSp(line.look.size)
-            tv.textSize = scaled
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, scaled)
             tv.cssTypeface = VitroFonts.typeface(ctx.context, line.look.weight, scaled, fontFamily = line.look.family)
             tv.setTextColor(line.look.color)
             tv.setCssLetterSpacing(if (line.look.size > 0f) line.look.letter / line.look.size else 0f)

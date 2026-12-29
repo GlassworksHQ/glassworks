@@ -9,6 +9,7 @@ import android.annotation.SuppressLint
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -1347,7 +1348,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     private fun text(sp: Float, color: Int, weight: Int = Inter.REGULAR, cut: Boolean = false): TextView =
         (if (cut) dev.glassworks.engine.vitro.ui.GeckoCutText(ctx.context) else TextView(ctx.context)).apply {
-        textSize = sp
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, sp)
         setTextColor(color)
         pageFont(ctx, weight)
         includeFontPadding = false

@@ -47,9 +47,9 @@ import org.robolectric.annotation.GraphicsMode
 class RecorderChromeTest {
     private val activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
 
-    private fun panel(dark: Boolean = false, vars: Map<String, String> = emptyMap()): LogbookPanelView {
+    private fun panel(dark: Boolean = false, vars: Map<String, String> = emptyMap(), path: String = "/logbook"): LogbookPanelView {
         val ctx = testContext(activity, theme = testTheme(dark).copy(vars = vars))
-        val panel = LogbookPanelView(ctx, HistoryQuery.of("/logbook", 1700000000000L), {}, {}, {}, true)
+        val panel = LogbookPanelView(ctx, HistoryQuery.of(path, 1700000000000L), {}, {}, {}, true)
         panel.measure(View.MeasureSpec.makeMeasureSpec(1620, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY))
         panel.layout(0, 0, 1620, 1080)
@@ -216,6 +216,33 @@ class RecorderChromeTest {
         assertEquals(112, title.height)
         assertEquals(55, center(title))
         assertEquals(55, center(icon))
+    }
+
+    @Test @Config(qualifiers = "w1080dp-h720dp-213dpi")
+    fun activityHintWrapsAtTheSameWordAsGecko() {
+        val root = panel()
+        val hint = descendants(root).filterIsInstance<TextView>().single {
+            it.text.toString() == HaText.ui("ui.panel.logbook.no_targets")
+        }
+        assertEquals("narrow it down.", hint.text.substring(hint.layout.getLineStart(1)).trim())
+        assertEquals(346, hint.width)
+        assertEquals(listOf(224, 253), baselines("ui.panel.logbook.no_targets"))
+    }
+
+    @Test @Config(qualifiers = "w1080dp-h720dp-213dpi")
+    fun selectedSourcesKeepTheirFractionalRowHeights() {
+        val ids = listOf("light.one", "light.two", "light.three", "light.four")
+        val root = panel(path = "/logbook?entity_id=" + ids.joinToString(","))
+        val labels = descendants(root).filterIsInstance<TextView>().filter { it.text.toString() in ids }.toList()
+        // The two bars, picker padding, hairline and 32px summary put the first row at
+        // (112 + 16 + 32) * 60/45 + 1. Each 56px target then adds 74 and two thirds.
+        val rows = labels.map { it.parent.parent as View }
+        assertEquals(listOf(214, 289, 364, 438), rows.map { dev.glassworks.engine.vitro.cards.GeckoSnap.topIn(it, root) })
+        for (label in labels) {
+            val rect = Rect(0, 0, label.width, label.height)
+            root.offsetDescendantRectToMyCoords(label, rect)
+            assertEquals(97, rect.left)
+        }
     }
 
     @Test fun theHintUsesTheInheritedLineHeightAroundItsCenter() {

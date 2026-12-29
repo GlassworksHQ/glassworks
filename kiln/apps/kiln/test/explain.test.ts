@@ -39,13 +39,13 @@ describe('a failure, in words', () => {
     const why = 'this backup\'s splash is already ours, not the original: use the one from your first install';
     const f = explain(new BackupRefused(why), 2, 'none');
     expect(f.title).toBe('This backup can\'t undo the install');
-    expect(f.body).toBe('Don\'t worry, nothing was written to your panel. Pick the backup from your very first install, or follow the manual restore guide.');
+    expect(f.body).toBe("Don't worry, nothing was written to your panel. Pick the backup made before Glassworks was installed on your panel's current firmware, or follow the manual restore guide.");
     expect(f.raw).toBe(why);
     expect(f.wrote).toBe(false);
     // after an earlier try changed the panel: still the refusal's way on, not "use Undo" with this backup again
     const after = explain(new BackupRefused(why), 2, 'none', false, 'written');
     expect(after.title).toBe('This backup can\'t undo the install');
-    expect(after.body).toBe('This try wrote nothing, though an earlier try did write to your panel. Pick the backup from your very first install, or follow the manual restore guide.');
+    expect(after.body).toBe("This try wrote nothing, though an earlier try did write to your panel. Pick the backup made before Glassworks was installed on your panel's current firmware, or follow the manual restore guide.");
     expect(after.wrote).toBe(true); // the Undo screen is where another backup is picked
   });
 

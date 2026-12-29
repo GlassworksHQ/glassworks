@@ -62,6 +62,8 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")
     testImplementation("org.robolectric:robolectric:4.17")
+    // DashboardTextUnitsTest distinguishes TextView's SP setter from Paint's pixel setter.
+    testImplementation("org.ow2.asm:asm:9.10.1")
     // The HLS player's tests run ExoPlayer on fake renderers and a fake MediaSource.
     testImplementation("androidx.media3:media3-test-utils:1.11.1")
     testImplementation("androidx.media3:media3-test-utils-robolectric:1.11.1")
