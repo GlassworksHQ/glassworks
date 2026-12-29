@@ -69,6 +69,13 @@ class ManageLanguageTest {
         dir.deleteRecursively()
     }
 
+    @Test fun signedInOverviewShowsTheHostWithoutItsPort() {
+        fun detail(base: String) = AppManage.haTile(base, connected = true, seen = true, signInMissing = false).detail
+        assertEquals("[2001:db8::1]", detail("https://[2001:db8::1]"))
+        assertEquals("[2001:db8::1]", detail("http://[2001:db8::1]:8123"))
+        assertEquals("homeassistant.local", detail("http://homeassistant.local:8123"))
+    }
+
     @Test fun overviewTilesFollowThePanelLanguageAndNumberFormat() {
         fun memory() = AppManage.memoryTile(4_000_000_000L, 1_500_000_000L)
         Language.setProfile("en")
