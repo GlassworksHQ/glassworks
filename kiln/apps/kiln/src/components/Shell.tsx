@@ -211,6 +211,7 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
     return { ...(b.back ? { back: b.back } : {}), ...(b.locked && lock ? { lock } : {}) };
   }, [steps, back, lock]);
   const locked = !!lock && steps.some((s) => s.mark === 'done' && s.lock);
+  const beforeInstall = at <= 2 && !locked && !error && !allDone && cur?.mark !== 'bad';
   const activeSub = cur?.sub;
   const brandLink = (
     <Link className="brand" href="/" aria-label={t('shell.home')}>
@@ -289,13 +290,14 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
 
           <div className={`${u.layout}${howto ? ' howto' : ''}`}>
             <main className={u.col} ref={main}>
+              {beforeInstall && <StatsChoice upfront />}
               <NavContext.Provider value={{ ...nav, report: reportUnder, uplight: true, outcomeLabels: { complete: t('shell.complete'), stopped: t('shell.stopped') } }}>{children}</NavContext.Provider>
               <div className={u.utilityFoot}>
                 {locked && lock && <p className={`rail-note ${u.lockLine}`}><LockGlyph />{t('shell.rail.locked', { lock: tx(lock) })}</p>}
                 {!!actions?.length && actions.map((a) => <FlowAction key={a.label} icon={a.icon} onClick={() => { a.run(); }}>{tx(a.label)}</FlowAction>)}
                 {report}
                 <AdbKeyControl />
-                <StatsChoice />
+                {!beforeInstall && <StatsChoice />}
               </div>
             </main>
             <aside className={u.stageCol}>
@@ -356,6 +358,7 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
           </Dialog.Root>
         </div>
         <main className="main" ref={main}>
+          {beforeInstall && <StatsChoice upfront />}
           <NavContext.Provider value={{ ...nav, report: reportUnder }}>{children}</NavContext.Provider>
           {/* a phone: the flow's ways out stay one tap away, under the card, not only in the Steps sheet */}
           {phone && !!actions?.length && (
@@ -364,6 +367,7 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
             </div>
           )}
           <div className="report-under phone-only">{reportUnder}<AdbKeyControl /></div>
+          {!beforeInstall && <StatsChoice />}
         </main>
       </div>
     </div>

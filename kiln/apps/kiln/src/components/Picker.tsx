@@ -15,6 +15,7 @@ import { CLARITY, FRAMES, RENDERS, VITRO_CLARITY, installsAs, kilnRoute, offered
 import { useInstaller } from '../i18n/frameNames';
 import { useKilnT } from '../i18n/kiln';
 import { ReportProblem } from '../report/ProblemDialog';
+import { StatsChoice } from '../report/StatsChoice';
 import { browserLine } from '../report/problem';
 import { useBench } from '../report/progress';
 import { ROUTES, fromHash } from '../wizard/routes';
@@ -733,6 +734,7 @@ export function Picker({ frames = FRAMES }: { frames?: readonly FrameDesign[] })
             <div className={p.utilityFoot}>
               <ReportProblem where={() => t('picker.choose')} browser={() => browserLine()} />
               <AdbKeyControl />
+              <StatsChoice />
             </div>
           </div>
         </section>

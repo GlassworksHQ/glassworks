@@ -275,9 +275,9 @@ export class Session extends StandardSession {
     if (!this.d.backups.setFirmware) return;
     try {
       if (await this.knownAdbCount(1) > 1) return;
-      await this.measurement.readAndroid(panel);
       const fw = await readFirmwareVersion(panel, this.d.frame.firmwareProps, { perPropMs: 2_000 });
       if (!fw || this.closed) return;
+      this.measurement.firmware(fw);
       void this.saveFirmwareMeta(meta, fw);
     } catch {
       /* never fail the install if firmware version cannot be read */

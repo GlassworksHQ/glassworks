@@ -2022,7 +2022,7 @@ export class ImageSession {
       // the first start found stays for Done (the home screen, the key, the way back)
       this.d.progress?.set(undefined); // installed: the standard flow's routes resume from here
       this.set({ screen: this.state.link ? 'download' : 'choose', firstBoot: fb, key, changed: undefined, work: { step: this.state.work?.step ?? 'first-boot', x: 1 } });
-      if (this.stats.active) await this.stats.readAndroid(p);
+      if (this.stats.active) await this.stats.readBuild(p);
       this.stats.success();
       this.d.handOver?.(p);
     } catch (e) {

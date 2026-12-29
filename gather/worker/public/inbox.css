@@ -378,6 +378,7 @@ summary {
 .entry span {
   color: var(--muted);
   font-size: 14px;
+  overflow-wrap: anywhere;
 }
 @media (max-width: 700px) {
   .results {

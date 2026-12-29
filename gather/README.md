@@ -38,7 +38,7 @@ NEXT_PUBLIC_KILN_BENCH=1 npm run dev -w @glassworks/kiln-app -- --hostname 127.0
 | GitHub sign-in and the team's session list | [worker/src/auth.mjs](worker/src/auth.mjs) |
 | Install progress from Kiln | [worker/src/kiln.mjs](worker/src/kiln.mjs), [Gather.tsx](../kiln/apps/kiln/src/report/Gather.tsx) |
 | Private Kiln receipts and requested files | [worker/src/inbox.mjs](worker/src/inbox.mjs), [worker/src/handoff.mjs](worker/src/handoff.mjs) |
-| Opt-in install counts | [worker/src/install-stats.mjs](worker/src/install-stats.mjs) |
+| Anonymous install counts | [worker/src/install-stats.mjs](worker/src/install-stats.mjs) |
 | The page, in plain modules | [worker/public](worker/public) |
 | The owner's device panel, which is [Remote Bench](../tools/remote-bench/README.md)'s own client | [device-build.mjs](device-build.mjs) |
 | The AI's connector, an MCP server over stdio | [agent.mjs](agent.mjs), [wake.mjs](wake.mjs), [pairing.mjs](pairing.mjs) |
@@ -106,15 +106,18 @@ bytes. Never use real data on the unauthenticated loopback demo.
 
 ### Shared installs
 
-This view shows four calendar weeks of voluntary, anonymous counts. Kiln defaults to off and remembers
-only the browser's choice. Failures contribute a published frame, a step, a fixed reason and the last
-confirmed milestone. A success contributes a frame, Android major version when known and elapsed time
-range. No log text, device identifier, account, receipt, URL, exact timestamp or duration is accepted.
+This view shows four calendar weeks of anonymous counts. Sharing is on by default in hosted Kiln.
+Uncheck **Share anonymous install stats** to opt out in this browser. Clearing Kiln
+site data restores the default. Each result includes a published frame and, when recognized, its firmware
+version or OS build. Generic Android uses the Android major version. A missing or unrecognized build
+stays unknown. The service validates these formats again. Select a frame to filter by version.
+Failures include a step, fixed reason and last confirmed milestone. Successes include an elapsed time
+range. No log text, device identifier, build fingerprint, account, receipt, URL, exact timestamp or duration is accepted.
 
 The endpoint rejects credentials and referrers. Network infrastructure necessarily sees connections.
 The application uses a shared rate limit for submissions and stores only counters in a separate database.
 Only groups with at least three matching contributions in a UTC week appear in the chart and table.
-The current week and preceding three are retained. Results can be sparse or biased by opt-in and
+The current week and preceding three are retained. Results can be sparse or biased by missing reports and
 retries. Do not treat them as a population failure rate.
 
 ## Scripts without a room
