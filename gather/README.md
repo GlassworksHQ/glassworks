@@ -114,7 +114,9 @@ This view shows four calendar weeks of anonymous counts. Sharing is on by defaul
 Uncheck **Share anonymous install stats** to opt out in this browser. Clearing Kiln
 site data restores the default. Each result includes a published frame and, when recognized, its firmware
 version or OS build. Generic Android uses the Android major version. A missing or unrecognized build
-stays unknown. The service validates these formats again. Select a frame to filter by version.
+stays unknown. The service validates these formats again. Select a frame to filter by version. The totals, weekly trend
+and completion times follow the frame and version filters. The breakdown lists the frames with the most
+stopped installs first.
 Failures include a step, fixed reason and last confirmed milestone. Successes include an elapsed time
 range. No log text, device identifier, build fingerprint, account, receipt, URL, exact timestamp or duration is accepted.
 

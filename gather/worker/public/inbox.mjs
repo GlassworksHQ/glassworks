@@ -45,6 +45,7 @@ const outcomes = {
 };
 
 let current = '';
+const chosen = { frame: '', version: '' };
 let generation = 0;
 let expireTimer;
 function button(label, fn, cls) {
@@ -330,6 +331,7 @@ async function openReport(id) {
 }
 async function route() {
   const trends = location.hash === '#installs';
+  let before = generation;
   for (const a of document.querySelectorAll('nav a')) {
     if (a.hash === (trends ? '#installs' : '#inbox')) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
@@ -337,11 +339,11 @@ async function route() {
   try {
     if (!trends) return await list();
     clearTimeout(expireTimer);
-    generation++;
+    before = ++generation;
     current = '';
-    view.replaceChildren();
+    // A refresh keeps the last counts on screen until the new ones arrive.
+    if (!view.querySelector('.results')) view.replaceChildren();
     status.textContent = 'Loading shared installs…';
-    const before = generation;
     const response = await fetch('/kiln-stats', {
       headers: { 'X-Gather': 'inbox' },
       cache: 'no-store',
@@ -351,9 +353,11 @@ async function route() {
     const totals = await response.json();
     if (before === generation) {
       status.textContent = '';
-      installs(view, totals);
+      installs(view, totals, chosen);
     }
   } catch (e) {
+    if (trends && before !== generation) return;
+    if (trends) view.replaceChildren();
     failure(e);
   }
 }

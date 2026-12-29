@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { principal } from './auth.mjs';
 import { kilnOrigin } from './kiln.mjs';
-import { reportFiles } from './local-catalog.mjs';
+import { frames, reportFiles } from './local-catalog.mjs';
 import { validOutcome } from '../public/install-stats.mjs';
 import { readJson } from './handoff.mjs';
 
@@ -44,13 +44,16 @@ export class InstallCounts extends DurableObject {
       )
       .toArray()
       .map((row) => ({ ...JSON.parse(row.bucket), count: row.count }));
+    // The version stays with each weekly count, so the trend can follow the page's filters.
     const weeks = this.sql
       .exec(
-        "SELECT week, json_extract(bucket,'$.result') AS result, SUM(n) AS count FROM totals WHERE week >= ? GROUP BY week, result ORDER BY week",
+        "SELECT week, json_extract(bucket,'$.result') AS result, json_extract(bucket,'$.frame') AS frame, json_extract(bucket,'$.firmware') AS firmware, json_extract(bucket,'$.android') AS android, SUM(n) AS count FROM totals WHERE week >= ? GROUP BY week, result, frame, firmware, android ORDER BY week",
         from,
       )
       .toArray();
-    return { from, rows, weeks };
+    const seen = new Set(rows.map((row) => row.frame));
+    const names = Object.fromEntries(frames.filter((f) => seen.has(f.id)).map((f) => [f.id, f.name]));
+    return { from, rows, weeks, names };
   }
 
   async alarm() {
