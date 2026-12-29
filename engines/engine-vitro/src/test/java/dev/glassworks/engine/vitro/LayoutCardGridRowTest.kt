@@ -152,6 +152,11 @@ class LayoutCardGridRowTest {
         assertEquals(listOf("ABC", "DEE", "F.."), rows(view, cards, 3))
     }
 
+    @Test fun columnEndsAndSpansLargerThanAnIntStillCoverTheAvailableColumns() {
+        val (view, cards) = gridOf("1fr 1fr 1fr", "1 / 2147483648", "span 99999999999999999999")
+        assertEquals(listOf("AAA", "BBB"), rows(view, cards, 3))
+    }
+
     /** A hidden card's own width doesn't count for its column either. */
     @Test fun aHiddenCardAsksForNoWidth() {
         val wide = object : android.widget.FrameLayout(ctx.context), dev.glassworks.engine.vitro.cards.CssMinContent {

@@ -171,6 +171,18 @@ class MoreInfoRtlMirrorTest {
         }
     }
 
+    @Test fun historyIsALocalizedNavigationButton() {
+        val context = ctx("fr")
+        HaText.install("fr", mapOf("ui.dialogs.more_info_control.history" to "Historique"))
+        val header = MoreInfoSheetHeader(context, true, { false }, {}, {})
+        activity.setContentView(header.bar)
+        showWindow(activity.window.decorView)
+        val node = header.historyButton.createAccessibilityNodeInfo()
+        assertEquals("Historique", node.contentDescription)
+        assertEquals("android.widget.Button", node.className.toString())
+        assertTrue(!node.isCheckable)
+    }
+
     @Test fun headerMirrorsCloseAndHistoryInRtlWithoutSupportsRtl() {
         val rtl = MoreInfoSheetHeader(ctx("he"), wideHeader = true, isShowingHistory = { false }, onClose = {}, onHistory = {})
         assertEquals(View.LAYOUT_DIRECTION_LTR, rtl.bar.layoutDirection)

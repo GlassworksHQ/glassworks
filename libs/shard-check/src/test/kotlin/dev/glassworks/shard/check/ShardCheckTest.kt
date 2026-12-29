@@ -89,6 +89,12 @@ class ShardCheckTest {
         for (version in 1..ShardManifest.API_VERSION) assertTrue("SDK $version is known", SdkApi.of(version) != null)
     }
 
+    @Test fun `apiVersion 1 lacks the room light snapshot and 2 has it`() {
+        val light = MethodRef("Ldev/glassworks/shard/PanelControls;", "getRoomLight", "()Ldev/glassworks/shard/PanelLight;")
+        assertFalse(checkNotNull(SdkApi.of(1)).has(light))
+        assertTrue(checkNotNull(SdkApi.of(2)).has(light))
+    }
+
     @Test fun `storage, secrets and addresses from the author's home are caught, and secrets never quoted`() {
         assertFinds(Level.WARNING, "panel-storage", Packages.report(PanelStorage::class, Quiet::class))
         assertFinds(Level.WARNING, "home-address", Packages.report(HomeAddress::class, Quiet::class))

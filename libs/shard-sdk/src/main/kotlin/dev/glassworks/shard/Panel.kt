@@ -15,6 +15,12 @@ package dev.glassworks.shard
  */
 public interface PanelControls {
     /**
+     * The panel's latest room light, or null without a light sensor. Reading it starts no listener.
+     * Use `context.panel.roomLight?.lux` for a screensaver's first frame. Since `apiVersion` 2.
+     */
+    public val roomLight: PanelLight? get() = null
+
+    /**
      * Asks for the panel's events of these [kinds]: from now on [Shard.onEvent] hears them, and the current value of
      * each that has one right away (all but [PanelEventKind.KEYS] and [PanelEventKind.GESTURES]). Replaces the kinds asked for before; an empty set
      * stops them. The panel does no work for a kind no shard listens to, so ask only for what you use.
@@ -47,6 +53,14 @@ public interface PanelControls {
      */
     public fun startVoiceTurn(): Boolean
 }
+
+/**
+ * One snapshot from the current run of the panel's light sensor. Both values are null before its first reading.
+ * @property lux Ambient light in lux. Zero means darkness.
+ * @property ageMillis Milliseconds since the panel received the reading, including time asleep. A sensor that
+ * reports only changes can keep the same reading for hours in steady light.
+ */
+public class PanelLight(public val lux: Float?, public val ageMillis: Long?)
 
 /** A kind of the panel's own events a shard can [PanelControls.listen] for. Later SDKs may add kinds. */
 public enum class PanelEventKind {

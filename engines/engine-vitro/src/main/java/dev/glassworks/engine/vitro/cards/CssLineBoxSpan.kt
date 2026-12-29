@@ -39,6 +39,10 @@ class CssLineBoxSpan(
     /** An inline box. An image can learn its natural size and text can get a new face. */
     open class Run(var start: Int, var end: Int, var above: Float, var below: Float, var topAligned: Float = 0f)
 
+    /** A replacement span follows the text through a direction mark, inserted line break or cut. */
+    internal class ImageRun(start: Int, val image: MdImageSpan, height: Float, top: Boolean) :
+        Run(start, start + 1, if (top) 0f else height, 0f, if (top) height else 0f)
+
     /** A Markdown text run. Images, icons and list markers keep their own geometry. */
     internal class TextRun(start: Int, end: Int, above: Float, below: Float, val normal: Boolean) :
         Run(start, end, above, below)
@@ -122,7 +126,10 @@ class CssLineBoxSpan(
         }
         var topAligned = 0f
         for (r in runs) {
-            if (r.end <= start || r.start >= end) continue
+            if (r is ImageRun && text is Spanned) {
+                val at = text.getSpanStart(r.image)
+                if (at < start || at >= end) continue
+            } else if (r.end <= start || r.start >= end) continue
             if (r.topAligned > 0f) { topAligned = max(topAligned, r.topAligned); continue }
             above = max(above, r.above)
             below = max(below, r.below)

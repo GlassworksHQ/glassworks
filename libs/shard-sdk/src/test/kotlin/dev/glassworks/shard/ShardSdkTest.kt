@@ -26,6 +26,7 @@ class ShardSdkTest {
         assertTrue("start has no body", !start.isDefault)
         // ShardContext's objectId has one too.
         assertTrue(ShardContext::class.java.methods.single { it.name == "objectId" }.isDefault)
+        assertTrue(PanelControls::class.java.getMethod("getRoomLight").isDefault)
     }
 
     @Test fun `test hosts can inherit a dark theme without an Android context`() {

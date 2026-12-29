@@ -67,6 +67,7 @@ public final class dev/glassworks/hawebrtc/HaWebRtcPlayer {
 
 public final class dev/glassworks/hawebrtc/HaWebRtcPlayer$Companion {
 	public final fun prewarm (Landroid/content/Context;)V
+	public final fun whenPreparing (Ljava/lang/Runnable;)Ldev/glassworks/hawebrtc/StreamScheduler$Cancellable;
 }
 
 public abstract interface class dev/glassworks/hawebrtc/HaWebRtcPlayer$FrameDemand {

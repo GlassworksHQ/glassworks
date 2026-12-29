@@ -30,9 +30,10 @@ internal class LibWebRtcPeer(
     audio: Boolean,
     private val view: VideoOutput,
     private val events: WebRtcPeer.Events,
+    private val scheduler: StreamScheduler,
     sendAudio: Boolean = false,
     muted: Boolean = false,
-    /** Whether the camera sends sound, once it has answered; only for a peer that may play it. On libwebrtc's thread. */
+    /** Whether the camera sends sound, once it has answered; only for a peer that may play it. On the player's thread. */
     private val onSound: (Boolean) -> Unit = {},
 ) : MicrophonePeer {
     private val closed = AtomicBoolean(false)
@@ -46,8 +47,12 @@ internal class LibWebRtcPeer(
     /** This player's sound may be heard: asked for, or the other side of a talk. */
     private val audible = audio || sendAudio
 
-    /** And it is, unless it's muted. The player's thread. */
-    private var heard = audible && !muted
+    // A receive transceiver can negotiate while the speaker is off. Wait for an answer
+    // with sound and an explicit request to hear it before touching Android playout.
+    private var silent = muted
+    private var sendsSound = false
+    private val speaker = Speaker(scheduler, ::play)
+    private var heard = false
     private var soundChannel: RtpTransceiver? = null
     private var joined = false
     private var recorder: WebRtcRuntime.Recorder? = null
@@ -130,7 +135,16 @@ internal class LibWebRtcPeer(
             override fun onSetSuccess() {
                 if (closed.get()) return
                 val sends = soundChannel?.currentDirection
-                if (audible) onSound(sends == RtpTransceiver.RtpTransceiverDirection.RECV_ONLY || sends == RtpTransceiver.RtpTransceiverDirection.SEND_RECV)
+                if (audible) {
+                    val sound = sends == RtpTransceiver.RtpTransceiverDirection.RECV_ONLY || sends == RtpTransceiver.RtpTransceiverDirection.SEND_RECV
+                    scheduler.post {
+                        if (!closed.get()) {
+                            sendsSound = sound
+                            onSound(sound)
+                            updateSpeaker()
+                        }
+                    }
+                }
                 val audio = audioChannel
                 if (audio != null && audio.currentDirection != RtpTransceiver.RtpTransceiverDirection.SEND_RECV &&
                     audio.currentDirection != RtpTransceiver.RtpTransceiverDirection.SEND_ONLY
@@ -152,12 +166,21 @@ internal class LibWebRtcPeer(
         if (closed.get()) return
         this.receiving = receiving
         video?.setEnabled(receiving)
+        updateSpeaker()
     }
 
     /** Silences the sound, or plays it again, on the connection there is. Nothing for a peer that never plays it. */
     fun setMuted(muted: Boolean) {
-        if (closed.get() || !audible || heard == !muted) return
-        heard = !muted
+        if (closed.get() || !audible || silent == muted) return
+        silent = muted
+        updateSpeaker()
+    }
+
+    private fun updateSpeaker() = speaker.request(sendsSound && receiving && !silent)
+
+    private fun play(enabled: Boolean) {
+        if (heard == enabled) return
+        heard = enabled
         soundChannel?.receiver?.track()?.setEnabled(heard)
         WebRtcRuntime.playout.change(heard, pc::setAudioPlayout)
     }
@@ -207,6 +230,7 @@ internal class LibWebRtcPeer(
 
     private fun disposeConnection() {
         try {
+            speaker.cancel()
             if (joined) WebRtcRuntime.playout.leave(heard, pc::setAudioPlayout)
             joined = false
             recording.dispose(recorder != null, pc::dispose)
