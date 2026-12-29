@@ -144,6 +144,14 @@ public class VoiceAssistantController(
     private val playbackStart = Any()
     private val timers = LinkedHashMap<String, Timer>()
 
+    /**
+     * Asked first when a wake word fires between runs. True: the app used it for something of its own (a ringing timer it
+     * stopped), so nothing else happens with it, no run, no event and nothing sent to Home Assistant. Called on the thread
+     * that heard the word, off this controller's lock. [startListening], follow-up questions and Home Assistant's
+     * announcements never ask.
+     */
+    @Volatile public var wakeWordTaken: (() -> Boolean)? = null
+
     /** Where the run stands now. Stream the microphone ([onMicAudio]) while [State.STARTING] or [State.STREAMING]. */
     public val currentState: State get() = synchronized(lock) { state }
 
@@ -179,14 +187,21 @@ public class VoiceAssistantController(
 
     // ------------------------------------------------------------------ device side
 
-    /** A local wake word, [phrase], fired: starts a run unless one runs. Returns true if a run was requested. */
-    public fun onWakeWord(phrase: String): Boolean = requestRun(phrase)
+    /** A local wake word, [phrase], fired: starts a run unless one runs or [wakeWordTaken]. Returns true if a run was requested. */
+    public fun onWakeWord(phrase: String): Boolean = !takenByApp() && requestRun(phrase)
+
+    private fun takenByApp(): Boolean {
+        val taken = wakeWordTaken ?: return false
+        if (synchronized(lock) { state != State.IDLE || closed || microphoneLent }) return false
+        return try { taken() } catch (t: Throwable) { VoiceLog.w("wakeWordTaken failed", t); false }
+    }
 
     /**
      * As [onWakeWord], for a word Home Assistant asked to check: [match] goes with the request. If that client left
-     * in the meantime, its audio goes nowhere and the run starts as it does without a check.
+     * in the meantime, its audio goes nowhere and the run starts as it does without a check. A word [wakeWordTaken]
+     * uses up sends nothing at all.
      */
-    internal fun onWakeWord(phrase: String, match: WakeWordMatch): Boolean = requestRun(phrase, match)
+    internal fun onWakeWord(phrase: String, match: WakeWordMatch): Boolean = !takenByApp() && requestRun(phrase, match)
 
     /** A person tapped the microphone. The run has no wake word and goes straight to listening. */
     public fun startListening(): Boolean = requestRun(null)

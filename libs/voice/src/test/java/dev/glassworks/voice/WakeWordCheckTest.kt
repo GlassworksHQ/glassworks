@@ -345,6 +345,19 @@ class WakeWordCheckTest {
         assertEquals("120:0801", ha.received().single().toString())
     }
 
+    /** #5333: a wake word that dismisses a finished timer is nobody else's business, and the next one is checked. */
+    @Test fun aWordTheAppUsedSendsNothing() {
+        start()
+        var ringing = true
+        controller.wakeWordTaken = { ringing.also { ringing = false } }
+        assertEquals("not a byte", emptyList<HaClient.Frame>(), wake())
+        assertQuietAndIdle()
+        frame()
+        assertEquals(emptyList<HaClient.Frame>(), ha.received())
+        assertEquals("okay_nabu", wake().requests().single().string(6))
+        assertTrue(controller.checking)
+    }
+
     /** The command's time limit starts when it is accepted, not with the check. */
     @Test fun anAcceptedCommandHasItsWholeTime() {
         start()

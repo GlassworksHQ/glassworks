@@ -227,4 +227,35 @@ class NsPanelAppTest {
         b[0] = 64; b[1] = 0; b[2] = 0; b[3] = 0
         return AdbKey.parse("${Base64.getEncoder().encodeToString(b)} $name")!!
     }
+
+    /** #5333, as the shared panel wiring ([dev.glassworks.panel.PanelParts], the Shelly displays' too) has it. */
+    @Test fun theWakeWordDismissesAFinishedTimerOnce() {
+        val build = AppBuild("1.0.0", 10000, debug = false)
+        val runtime = GlassworksRuntime(NsPanelApp.frame(app, "px30_evb", "NSPanel120P_3.7.0"), build, panelEngine(build), NsPanelParts(), releases = NsPanelApp.RELEASES)
+        val exec = java.util.concurrent.Executors.newSingleThreadScheduledExecutor()
+        val mdns = object : dev.glassworks.device.MdnsAdvertiser {
+            override fun start(identity: dev.glassworks.esphome.DeviceIdentity, port: Int, encrypted: Boolean, provisionable: Boolean) {}
+            override fun stop() {}
+        }
+        dev.glassworks.KioskPrefs(app).deviceMac = "02:00:00:A1:B2:C3"
+        val device = dev.glassworks.device.PanelDevice(app, runtime, runtime::devicePanes, onApiHello = { _, _ -> }, exec = exec, mdns = mdns,
+            apiPort = 0, apiBindAddress = java.net.InetAddress.getLoopbackAddress())
+        try {
+            device.startInternal()
+            val timers = runtime.panes.single { it.id == "timers" }
+            val assist = runtime.panes.filterIsInstance<dev.glassworks.assist.AssistPane>().single()
+            dev.glassworks.TimerBoard.reset()
+            try {
+                timers.onEvent(dev.glassworks.pane.PanelEvent.TimerFinished("Pasta"))
+                assertTrue(assist.wakeWordTaken())
+                assertTrue(dev.glassworks.TimerBoard.done.isEmpty())
+                assertFalse("the next one is Assist's", assist.wakeWordTaken())
+            } finally {
+                dev.glassworks.TimerBoard.reset()
+            }
+        } finally {
+            device.stop()
+            exec.shutdownNow()
+        }
+    }
 }

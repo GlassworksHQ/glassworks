@@ -70,7 +70,8 @@ it plays the response and announcements from their URLs, one after another. Ask 
 at runtime before `start`. `stop` the engine and `close` the controller when voice is turned off.
 
 `VoiceInput.onMicLevel` gives each streamed frame's level (0 to 1), for an orb or a meter.
-`controller.cancel()` ends a run (a tap on the overlay). The wake word models are fetched on first use
+`controller.cancel()` ends a run (a tap on the overlay). `controller.wakeWordTaken` is asked before a wake word
+starts a run: return true if your app used it for something else, like stopping a ringing timer. The wake word models are fetched on first use
 from esphome/micro-wake-word-models at a pinned commit, each checked against its SHA-256
 (`WakeWords.MICRO`), into `VoiceConfig.modelsDir`.
 

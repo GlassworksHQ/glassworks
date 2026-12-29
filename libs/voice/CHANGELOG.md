@@ -8,6 +8,9 @@ publish the matching section below as the release notes.
 ## [Unreleased]
 
 ### Added
+- **An app can use a wake word for something of its own.** `VoiceAssistantController.wakeWordTaken` is asked before a
+  wake word starts a run. Return true, for example after stopping a ringing timer, and no run starts and nothing is
+  sent to Home Assistant.
 - **Home Assistant can check a wake word a second time** (Next-generation voice in its Labs, from 2026.12). With
   `VoiceFeature.WAKE_WORD_AUDIO` in the device's flags and `server.voice = controller`, `VoiceEngine` keeps the last 1.5
   seconds of sound in memory while Home Assistant asks for it, and sends them ahead of the command after an official wake

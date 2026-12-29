@@ -164,6 +164,74 @@ class VoiceAssistantControllerTest {
         assertTrue(controller.onWakeWord("Hey Jarvis"))
     }
 
+    /** #5333: a wake word the app used (a ringing timer it stopped) leaves no trace, and the next one runs. */
+    @Test
+    fun aWakeWordTheAppTookStartsNothingAndTheNextOneRuns() {
+        controller.onSubscribe(true)
+        var asked = 0
+        controller.wakeWordTaken = { ++asked == 1 }
+        assertFalse(controller.onWakeWord("Hey Jarvis"))
+        assertEquals("nothing sent: $sent", 0, sent.size)
+        assertEquals("nothing shown or played: $events", 0, events.size)
+        assertEquals(State.IDLE, controller.currentState)
+        assertTrue(controller.onWakeWord("Hey Jarvis"))
+        assertEquals("Hey Jarvis", requests().single().string(5))
+        assertEquals(listOf(VoiceEvent.WakeDetected), events)
+        assertEquals(2, asked)
+    }
+
+    /** With Home Assistant away a timer can still be stopped: no "not connected" error for a word that wasn't for it. */
+    @Test
+    fun theAppIsAskedWithoutHomeAssistantToo() {
+        controller.wakeWordTaken = { true }
+        assertFalse(controller.onWakeWord("Hey Jarvis"))
+        assertEquals(0, events.size)
+    }
+
+    /** The talk button, Home Assistant's start_conversation and a follow-up question are for Assist, whatever else shows. */
+    @Test
+    fun onlyAWakeWordCanBeTaken() {
+        controller.onSubscribe(true)
+        controller.wakeWordTaken = { throw AssertionError("asked") }
+        assertTrue(controller.startListening())
+        controller.cancel()
+        controller.onAnnounce("http://ha/a.mp3", "Close the garage?", "", startConversation = true)
+        pendingDone!!(true)
+        assertEquals("start_conversation listens", State.STARTING, controller.currentState)
+        controller.onStartResponse(0, false)
+        controller.onEvent(VoiceEventType.INTENT_END, mapOf("continue_conversation" to "1"))
+        controller.onEvent(VoiceEventType.TTS_END, mapOf("url" to "http://ha/t.mp3"))
+        pendingDone!!(true)
+        assertEquals("a follow-up question listens", State.STARTING, controller.currentState)
+    }
+
+    /** During a run the word isn't asked about: the run goes on. Nor once the pane closed, or while a camera has the microphone. */
+    @Test
+    fun aRunGoesOnAndAWakeWordThatCouldNotRunIsNotTaken() {
+        var asked = 0
+        startRun()
+        controller.wakeWordTaken = { asked++; true }
+        assertFalse(controller.onWakeWord("Hey Jarvis"))
+        assertEquals(State.STREAMING, controller.currentState)
+        controller.cancel()
+        assertTrue(controller.lendMicrophone())
+        assertFalse(controller.onWakeWord("Hey Jarvis"))
+        controller.returnMicrophone()
+        controller.close()
+        assertFalse(controller.onWakeWord("Hey Jarvis"))
+        assertEquals(0, asked)
+    }
+
+    @Test
+    fun aFailingAppLeavesTheWakeWordToAssist() {
+        controller.onSubscribe(true)
+        controller.wakeWordTaken = { throw IllegalStateException("broken") }
+        assertTrue(controller.onWakeWord("Hey Jarvis"))
+        controller.cancel()
+        controller.wakeWordTaken = { throw NoClassDefFoundError("broken") } // an Error must not end the microphone's thread
+        assertTrue(controller.onWakeWord("Hey Jarvis"))
+    }
+
     @Test
     fun wakeWithoutHomeAssistantIsAnError() {
         assertFalse(controller.onWakeWord("Hey Jarvis"))

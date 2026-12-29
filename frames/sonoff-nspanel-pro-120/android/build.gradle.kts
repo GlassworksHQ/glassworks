@@ -75,6 +75,9 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")
     testImplementation("org.robolectric:robolectric:4.17")
+    // The wake word and the timers as PanelParts wires them (NsPanelAppTest).
+    testImplementation(project(":pane-assist"))
+    testImplementation(project(":pane-timers"))
 }
 
 // The licences screen and the notices check, as the generic app's (frames/generic-android/android/build.gradle.kts).
