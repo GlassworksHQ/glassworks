@@ -4,8 +4,9 @@
     tolgee.py export DIR               download every text Tolgee has
     tolgee.py compare DIR              list what differs from Git, and change nothing
     tolgee.py compare DIR --apply      write the community's valid edits to the catalogs
-    tolgee.py compare DIR --stage OUT  stage Git's text for each one Tolgee still has an older Git text for
-    tolgee.py publish                  push English, and the translations Tolgee has none of
+    tolgee.py compare DIR --stage OUT  stage Git's text for each one Tolgee has empty, or still has an older Git text for
+    tolgee.py publish                  push English
+    tolgee.py fill OUT DIR             push the staged texts that are empty in Tolgee, if they still are
     tolgee.py overwrite OUT DIR        push the staged texts over Tolgee's, where those are still the ones in DIR
 
 After --apply, run check.py --update-loaders and check.py.
@@ -31,7 +32,7 @@ PAUSES = (15, 30, 60)
 
 # What the CLI prints when Tolgee kept a protected text (printFailedKeys.js). It names the texts and still succeeds.
 REFUSED = 'Some translations cannot be updated'
-# publish's exit status when everything went through but such texts. Any other failure is 1.
+# publish's exit status when all English went through but such texts. Any other failure is 1.
 ONLY_REFUSED = 3
 
 # How a text in Tolgee can differ from Git's.
@@ -39,9 +40,9 @@ STATUSES = {
     'edit': 'Community edits for Git',
     'invalid': 'Community edits left out',
     'replaced': 'Older Git texts to replace in Tolgee',
-    'held': 'Older Git texts to replace by hand',
+    'held': 'Git texts to put in by hand',
     'removed': 'Texts Git has removed',
-    'missing': 'Texts Tolgee has none of',
+    'missing': 'Empty in Tolgee, to fill in',
     'english': 'English to publish',
 }
 SUMMARY_ROWS = 300
@@ -214,7 +215,7 @@ def read_export(source: Path) -> dict[str, str]:
     incoming = json.loads(source.read_text(encoding='utf-8')) if source.is_file() else {}
     if not isinstance(incoming, dict) or not all(isinstance(s, str) for s in incoming.values()):
         raise ValueError(f'{source}: expected a flat JSON catalog of strings')
-    return incoming
+    return {key: text for key, text in incoming.items() if text}
 
 
 def problems_with(where: str, key: str, text: str, *rules) -> list[str]:
@@ -250,20 +251,25 @@ def compare(root: Path, export: Path, refs: list[str]) -> list[Difference]:
                     continue
                 difference = Difference('missing', where, namespace, tag, key, ours, theirs)
                 out.append(difference)
+                # Tolgee keeps one plural argument for a key. It rewrites a new plural to use that one, and if the key
+                # had none it rewrites the key in every language.
+                argument = plural_argument(ours)
+                kept = {tolgee_argument(texts[key]) for texts in exported.values() if texts.get(key)}
+                fits = not argument or kept == {argument}
+                unfit = f'its plural counts {argument}, which this key does not in Tolgee'
                 if not theirs:
+                    if key not in exported['en']:
+                        difference.reasons = ['the key has no English in Tolgee']
+                    elif not fits:
+                        difference.status, difference.reasons = 'held', [unfit]
                     continue
                 if history is None:
                     history = published(root, refs)
                 earlier = history.get((namespace, tag), {}).get(key, ())
                 if any(meaning(text) == meaning(theirs) for text in earlier):
                     difference.status = 'replaced' if ours else 'removed'
-                    # Tolgee keeps one plural argument for a key. It rewrites a new plural to use that one, and if the
-                    # key had none it rewrites the key in every language.
-                    argument = plural_argument(ours)
-                    kept = {tolgee_argument(texts[key]) for texts in exported.values() if texts.get(key)}
-                    if ours and argument and kept != {argument}:
-                        difference.status = 'held'
-                        difference.reasons = [f'its plural counts {argument}, which this key does not in Tolgee']
+                    if not fits:
+                        difference.status, difference.reasons = 'held', [unfit]
                     continue
                 difference.reasons = problems_with(where, key, theirs, english, parsed, tag, languages,
                                                    folder.parent in web)
@@ -286,14 +292,16 @@ def apply(root: Path, differences: list[Difference]) -> None:
 
 
 def stage(root: Path, differences: list[Difference], folder: Path) -> None:
-    """Files with only the texts to replace, and a CLI config that names only those files.
+    """Files with only the texts to push, and a CLI config that names only those files.
 
-    `replace` has Git's texts. `restore` has what Tolgee holds for the same keys now, to go back with.
+    `fill` has Git's texts for what is empty in Tolgee, `replace` those for its older Git texts. `restore` has what
+    Tolgee holds for the same keys as `replace` now, to go back with.
     """
-    for name, side in (('replace', 'git'), ('restore', 'tolgee')):
+    for name, status, side in (('fill', 'missing', 'git'), ('replace', 'replaced', 'git'),
+                               ('restore', 'replaced', 'tolgee')):
         texts = {}
         for d in differences:
-            if d.status == 'replaced':
+            if d.status == status and not d.reasons:
                 texts.setdefault((d.language, d.namespace), {})[d.key] = getattr(d, side)
         write_import(configuration(root), texts, folder / name)
 
@@ -350,10 +358,13 @@ def summary(differences: list[Difference]) -> str:
         lines.append(f'| {cell(tag)} | ' + ' | '.join(str(counts[tag, status]) for status in STATUSES) + ' |')
     for status, title, advice in (
             ('invalid', STATUSES['invalid'], 'Git keeps its own text for these. Correct them in Tolgee.'),
-            ('held', STATUSES['held'], 'Their plural differs from the one Tolgee keeps for the key, so replacing them '
-                                       'could change other texts. Correct them in Tolgee.')):
+            ('held', STATUSES['held'], 'Their plural differs from the one Tolgee keeps for the key, so pushing them '
+                                       'could change other texts. Type them in Tolgee.')):
         lines += table(title, advice, [(d.file, d.key, d.language, '; '.join(d.reasons))
                                        for d in differences if d.status == status])
+    lines += table('Empty in Tolgee, and not to fill in', 'Pushing these would add a key without its English.',
+                   [(d.file, d.key, d.language, '; '.join(d.reasons))
+                    for d in differences if d.status == 'missing' and d.reasons])
     return '\n'.join(lines) + '\n\n'
 
 
@@ -401,25 +412,15 @@ def run_cli(*args: str) -> str:
     return patiently(functools.partial(attempt, *args))
 
 
-def publish(root: Path) -> tuple[list[str], bool]:
-    """Push the catalogs, one import per language, so a failure costs only that one. Returns what failed, and whether
-    Tolgee kept some English texts it protects."""
-    english = run_cli('push')
-    if english not in ('done', 'refused'):
-        return ['en'], False
-    # KEEP leaves every translation Tolgee already has alone, community edits included.
-    return [tag for tag in configuration(root)['pull']['languages']
-            if run_cli('push', '--force-mode', 'KEEP', '--languages', tag) != 'done'], english == 'refused'
+def send(staged: Path, export: Path, name: str) -> list[str]:
+    """Push the texts compare staged as [name] from [export], one import per language, so a failure costs only that one.
+    Returns what went wrong.
 
-
-def overwrite(staged: Path, export: Path) -> list[str]:
-    """Push what compare staged from [export], one import per language. Returns what went wrong.
-
-    Tolgee applies an import even if it keeps some protected texts, and the CLI then succeeds. So look at the result.
+    An import that skips a text is no error to Tolgee or its CLI. It says nothing when it keeps an empty one, and only
+    prints the protected ones. So look at the result.
     """
-    config = json.loads((staged / 'replace/tolgeerc.json').read_text(encoding='utf-8'))
-    after = {(f['language'], f['namespace']): read_export(staged / 'replace' / f['path'])
-             for f in config['push']['files']}
+    config = json.loads((staged / name / 'tolgeerc.json').read_text(encoding='utf-8'))
+    after = {(f['language'], f['namespace']): read_export(staged / name / f['path']) for f in config['push']['files']}
     before = {(tag, namespace): read_export(export / namespace / f'{tag}.json') for tag, namespace in after}
     failed, pushed, left = [], [], {}
     for tag in config['push']['languages']:
@@ -429,7 +430,7 @@ def overwrite(staged: Path, export: Path) -> list[str]:
         else:
             failed.append(tag)
         left |= found
-    kept = []
+    kept, landed = [], 0
     if pushed:
         with tempfile.TemporaryDirectory() as now:
             state = run_cli('pull', '--path', now, '--languages', *pushed)
@@ -440,23 +441,29 @@ def overwrite(staged: Path, export: Path) -> list[str]:
                 if incomplete(tag, namespace, before[tag, namespace], held):
                     state = 'failed'
                     continue
-                kept += [(tag, namespace, key) for key, text in texts.items()
-                         if (tag, namespace, key) not in left and meaning(held.get(key, '')) != meaning(text)]
+                for key, text in texts.items():
+                    if (tag, namespace, key) in left:
+                        continue
+                    if meaning(held.get(key, '')) == meaning(text):
+                        landed += 1
+                    else:
+                        kept.append((tag, namespace, key))
             if state != 'done':
                 failed.append('the check of the result')
+    print(f"Now Git's text in Tolgee: {landed}")
     for title, advice, found in (
             ('Edited in Tolgee during this run', 'These were left alone. The next push looks at them again.',
              [where for where, why in left.items() if why == 'edited']),
             ('Deleted or missing in Tolgee', 'Tolgee had these when the run started. They were left alone.',
              [where for where, why in left.items() if why == 'missing']),
-            ('Not as replaced', "Tolgee doesn't have Git's text for these. It may protect them, or someone edited or "
-                                'deleted them right after the overwrite. Look at them there.', kept)):
+            ("Still not Git's text in Tolgee", 'The push of these had no effect. Tolgee may protect them, or someone '
+                                               'edited or deleted them right after it. Look at them there.', kept)):
         rows = sorted((f'{namespace}/{tag}.json', key, tag, '') for tag, namespace, key in found)
         print(f'{title}: {len(rows)}')
         for file, key, tag, _ in rows:
             log(f'  {tag} {key} in {file}')
         summarize('\n'.join([*table(title, advice, rows), '', '']))
-    return failed + ([f"texts that don't have Git's version after the overwrite: {len(kept)}"] if kept else [])
+    return failed + ([f"texts that still aren't Git's after the push: {len(kept)}"] if kept else [])
 
 
 def incomplete(tag: str, namespace: str, before: dict[str, str], now: dict[str, str]) -> bool:
@@ -469,7 +476,8 @@ def incomplete(tag: str, namespace: str, before: dict[str, str], now: dict[str, 
 
 
 def replace(config: dict, tag: str, before: dict, after: dict, left: dict) -> str:
-    """Push one language's staged texts, but only over the ones in [before]. [left] gets the others, and why.
+    """Push one language's staged texts, but only where Tolgee still has what [before] has: the same text, or none.
+    [left] gets the others, and why.
 
     Each new try after a server error looks again, so an edit is only lost if it comes between this export and import.
     A try that can't look keeps what an earlier one found.
@@ -486,10 +494,10 @@ def replace(config: dict, tag: str, before: dict, after: dict, left: dict) -> st
         texts = {}
         for where, held in now.items():
             for key, text in after[where].items():
-                if key not in held:
-                    left[*where, key] = 'missing'
-                elif held[key] == before[where].get(key):
+                if held.get(key) == before[where].get(key):
                     texts.setdefault(where, {})[key] = text
+                elif key not in held:
+                    left[*where, key] = 'missing'
                 elif meaning(held[key]) != meaning(text):
                     left[*where, key] = 'edited'
         if not texts:
@@ -509,9 +517,10 @@ def main(argv=None) -> int:
     comparing.add_argument('--apply', action='store_true')
     comparing.add_argument('--stage', type=Path)
     commands.add_parser('publish')
-    overwriting = commands.add_parser('overwrite')
-    overwriting.add_argument('folder', type=Path, help='what compare --stage wrote')
-    overwriting.add_argument('export', type=Path, help='the export it compared')
+    for name in ('fill', 'overwrite'):
+        sending = commands.add_parser(name)
+        sending.add_argument('folder', type=Path, help='what compare --stage wrote')
+        sending.add_argument('export', type=Path, help='the export it compared')
     options = parser.parse_args(argv)
 
     if options.command == 'compare':
@@ -522,6 +531,9 @@ def main(argv=None) -> int:
             write_json(options.report, [asdict(d) for d in differences])
         if options.stage:
             stage(check.ROOT, differences, options.stage)
+            by_hand = sum(d.status in ('held', 'missing') and bool(d.reasons) for d in differences)
+            if by_hand and os.environ.get('GITHUB_ACTIONS'):
+                print(f'::warning::{by_hand} Git texts cannot be pushed to Tolgee. The log and the summary name them.')
         if options.apply:
             apply(check.ROOT, differences)
         return 0
@@ -532,9 +544,10 @@ def main(argv=None) -> int:
         state = run_cli('pull', '--path', str(options.folder), '--languages', *languages)
         failed = [] if state == 'done' else ['the export']
     elif options.command == 'publish':
-        failed, refused = publish(check.ROOT)
+        state = run_cli('push')
+        failed, refused = [] if state in ('done', 'refused') else ['en'], state == 'refused'
     else:
-        failed = overwrite(options.folder, options.export)
+        failed = send(options.folder, options.export, 'fill' if options.command == 'fill' else 'replace')
     if refused:
         print('Not published: some English texts that Tolgee protects. The CLI names them above.', file=sys.stderr)
     if failed:
