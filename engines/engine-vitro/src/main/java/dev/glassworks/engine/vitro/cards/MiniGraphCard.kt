@@ -29,10 +29,13 @@ import dev.glassworks.engine.vitro.ui.guardedRunnable
 import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.engine.vitro.ui.whileShown
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import dev.glassworks.engine.vitro.model.text
 import kotlin.math.abs
+
+private val T = Catalog("vitro")
 
 /**
  * `custom:mini-graph-card` 0.13.0 drawn natively (kalkih/mini-graph-card, `src/main.js`, `src/style.js`): its header
@@ -53,6 +56,7 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
 
     /** The entities' states, by index ([observe]). */
     private val states = arrayOfNulls<EntityState>(mg.entities.size)
+    private var missingWarning: String? = null
 
     private val texts = MiniGraphStates(mg)
 
@@ -68,7 +72,7 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
     private val layout = MiniGraphLayout(ctx, mg)
     /** Its rows before rounding, and the graph's shape in the cell's exact width (#3469); NaN with no exact width. */
     override val exactHeightPx: Float
-        get() = ExactOrigin.exactWidthOf(this)?.let { layout.exactHeightPx(it - paddingLeft - paddingRight) + paddingTop + paddingBottom } ?: Float.NaN
+        get() = if (actionsBlocked) Float.NaN else ExactOrigin.exactWidthOf(this)?.let { layout.exactHeightPx(it - paddingLeft - paddingRight) + paddingTop + paddingBottom } ?: Float.NaN
 
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.layoutCard(changed, left, top, right, bottom)
@@ -151,10 +155,11 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
             observe(e.entity) { s ->
                 val changed = states[i]?.state != s?.state
                 states[i] = s
+                if (s == null || missingWarning != null) updateWarning()
                 render()
                 // main.js:57-82,905-910 queues the changed series for one second. A burst shares
                 // the first deadline, so a sensor reporting continuously can't postpone its own read.
-                if (changed && s != null && historyRequest[i] > 0) {
+                if (changed && s != null && e.showGraph && lastReadAt != 0L) {
                     changedSeries[i] = true
                     if (stateReadAt == Long.MAX_VALUE) {
                         stateReadAt = ctx.now() + STATE_READ_DELAY_MS
@@ -184,6 +189,7 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
 
     /** handleClick.js: the card's `tap_action` for [entityId]; mini-graph-card runs no hold or double tap. */
     private fun tap(entityId: String?) {
+        if (actionsBlocked) return
         val a = mg.tapAction
         val action = when (a.optString("action", "more-info")) {
             "more-info" -> ActionConfig("more-info")
@@ -303,6 +309,7 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
     private var touchY = 0f
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (actionsBlocked) return false
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 touchX = ev.x
@@ -321,8 +328,26 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
         return super.dispatchTouchEvent(ev)
     }
 
+    /** main.js:178-212 renders a hui-warning in place of the entire card. Wait for HA's
+     * snapshot before calling a series missing; "unavailable" is still a real entity. */
+    private fun updateWarning() {
+        val missing = mg.entities.filter { ctx.store.isMissing(it.entity) }
+        val warning = if (missing.isEmpty()) null else missing.joinToString("\n", prefix = "mini-graph-card\n") {
+            T("vitro.error.entity_unavailable", "entity" to it.entity)
+        }
+        if (warning == missingWarning) return
+        if (missingWarning != null) showEntityNotFound(false)
+        missingWarning = warning
+        if (warning != null) {
+            showEntityNotFound(true, warning)
+            contentDescription = null
+            clearTouch()
+        }
+    }
+
     /** Everything that follows the states and the [tip]: the texts, the adaptive colors and the legend's dots. */
     private fun render() {
+        if (actionsBlocked) return
         val s0 = states.getOrNull(0)
         val t = tip
         val i0 = t?.entity ?: 0
@@ -395,7 +420,7 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
         stateReadAt = Long.MAX_VALUE
         scheduleHistory()
         mg.entities.forEachIndexed { i, e ->
-            if (!e.showGraph || changesOnly && !changedSeries[i]) return@forEachIndexed
+            if (!e.showGraph || changesOnly && !changedSeries[i] || ctx.store.isMissing(e.entity)) return@forEachIndexed
             changedSeries[i] = false
             val seq = ++historyRequest[i]
             val read = { map: Map<String, List<HistoryPoint>> ->

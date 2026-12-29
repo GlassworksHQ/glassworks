@@ -218,4 +218,41 @@ class CustomCardValuesTest {
         touch(MotionEvent.ACTION_UP, 50, 1f)
         assertCall("input_number.set_value", id, "value" to 11)
     }
+
+    @Test fun aMissingGraphSeriesReplacesTheGraphAndBlocksNavigationUntilItArrives() = atDensities { host ->
+        store.clear()
+        power(20)
+        val paths = mutableListOf<String>()
+        val ctx = testContext(host, session = testSession(store, navigate = { paths += it },
+            haUser = { JSONObject().put("is_admin", true) }))
+        val card = MiniGraphCardView(ctx, native("""{"type":"custom:mini-graph-card",
+            "entities":["sensor.desk_power","sensor.old","sensor.other"],
+            "tap_action":{"action":"navigate","navigation_path":"/lovelace/power"}}"""))
+        show(host, card)
+        assertNull(card.entityNotFoundView)
+        store.markSnapshot(emptySet())
+        idleMainLooper()
+        card.performClick()
+        assertTrue(paths.isEmpty())
+        assertEquals(listOf("mini-graph-card", "Entity not available: sensor.old", "Entity not available: sensor.other"), texts(card))
+        store.putLocal(EntityState("sensor.old", "unavailable", emptyMap()))
+        idleMainLooper()
+        assertEquals(listOf("mini-graph-card", "Entity not available: sensor.other"), texts(card))
+        store.putLocal(EntityState("sensor.other", "0", emptyMap()))
+        idleMainLooper()
+        assertNull(card.entityNotFoundView)
+        card.performClick()
+        assertEquals(listOf("/lovelace/power"), paths)
+    }
+
+    @Test fun aNonAdminSeesOnlyTheGraphWarningIcon() {
+        power(20)
+        store.markSnapshot(emptySet())
+        val card = MiniGraphCardView(controls(), native("""{"type":"custom:mini-graph-card",
+            "entities":["sensor.desk_power","sensor.old"],"tap_action":{"action":"navigate","navigation_path":"/lovelace/power"}}"""))
+        show(activity, card)
+        assertTrue(card.entityNotFoundView?.isShown == true)
+        assertTrue(texts(card).isEmpty())
+        assertFalse(card.performClick())
+    }
 }
