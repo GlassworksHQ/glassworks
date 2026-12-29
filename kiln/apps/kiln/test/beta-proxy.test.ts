@@ -157,6 +157,35 @@ describe('beta upstream verification and rewriting', () => {
       now: () => clock,
     });
     expect(stale.headers.get('x-middleware-rewrite')).toBe(`${UPSTREAM}/beta/42/_next/static/chunk.js`);
+
+    // Transient 503 on /actions/runs or /statuses also falls back to stale rather than returning 404 no-build
+    clock += 60_000;
+    const runFailFetch = vi.fn(async (input: RequestInfo | URL) => {
+      const u = String(input);
+      if (u.includes('/actions/runs/')) return new Response('err', { status: 503 });
+      return fn(input);
+    }) as unknown as typeof fetch;
+    const staleOnRun = await handleBetaRequest(fakeRequest('https://kiln.glassworks.dev/beta/42/example-panel'), {
+      fetch: runFailFetch,
+      now: () => clock,
+    });
+    expect(staleOnRun.headers.get('x-middleware-rewrite')).toBe(`${UPSTREAM}/beta/42/example-panel`);
+
+    // Exhausting cold lookups on unrelated PRs does not evict PR 42's stale fallback across repeated requests
+    clock += 60_000;
+    const notFoundFetch = vi.fn(async () => new Response('nope', { status: 404 })) as unknown as typeof fetch;
+    for (let other = 100; other < 135; other++) {
+      await resolveBetaUpstream(other, { fetch: notFoundFetch, now: () => clock });
+    }
+    for (let n = 0; n < 3; n++) {
+      const kept = await resolveBetaUpstream(42, { fetch: failing.fn, now: () => clock });
+      expect(kept).toEqual({ ok: true, upstream: UPSTREAM, sha: SHA });
+    }
+
+    // Past the 10-minute stale window, repeated GitHub errors stop serving stale
+    clock += 11 * 60_000;
+    const expired = await resolveBetaUpstream(42, { fetch: failing.fn, now: () => clock });
+    expect(expired).toEqual({ ok: false, reason: 'error' });
   });
 
   it('enforces Ed25519 signature when publicKey is configured', async () => {

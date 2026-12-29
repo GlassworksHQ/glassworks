@@ -132,8 +132,16 @@ it('keeps recording new lines past a 400-line capped log buffer', () => {
 
 it('redacts Wi-Fi SSIDs, serials, EUI64, .local hosts, and paths with spaces while preserving error wording', () => {
   expect(cleanBetaText('panel connected to Wi-Fi HomeNet-5G')).toBe('panel connected to Wi-Fi [redacted]');
+  expect(cleanBetaText('connected to Wi-Fi St. Mary Home')).toBe('connected to Wi-Fi [redacted]');
+  expect(cleanBetaText('Wi-Fi FakeNet to the new app')).toBe('Wi-Fi [redacted] to the new app');
+  expect(cleanBetaText('Wi-Fi FakeNet: sent to the new app, connected')).toBe('Wi-Fi [redacted]: sent to the new app, connected');
+  expect(cleanBetaText("disabled: it saved the panel's Wi-Fi (Home & Garden)")).toBe(
+    "disabled: it saved the panel's Wi-Fi ([redacted])",
+  );
   expect(cleanBetaText("still on hotspot so it didn't join HomeNet")).toBe("still on hotspot so it didn't join [redacted]");
-  expect(cleanBetaText('serial 0123456789ABCDEF eui64 0011223344556677')).toBe('serial [redacted] eui64 [redacted]');
+  expect(cleanBetaText('serial 0123456789ABCDEF serial number ABC123456 PAN ID 0x1a2b eui64 0011223344556677')).toBe(
+    'serial [redacted] serial number [redacted] PAN ID [redacted] eui64 [redacted]',
+  );
   expect(cleanBetaText('connecting to panel-office.local')).toBe('connecting to [host]');
   expect(cleanBetaText('saved at /Users/John Smith/backup.zip')).toBe('saved at [path]');
   expect(cleanBetaText('saved at /Volumes/USB Drive/boot.img')).toBe('saved at [path]');

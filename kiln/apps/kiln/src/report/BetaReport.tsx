@@ -13,14 +13,22 @@ import './beta.css';
 
 // Use hex escapes for quotes inside regexes so static string scanners do not misparse them.
 const HOME_PATH = /(?:\/Users\/|\/home\/|\/Volumes\/|[A-Za-z]:\\Users\\)[^\n\x22\x27\x60<>|,;:)\]]+/g;
-const WIFI_PHRASE = /\b(connected to Wi-Fi|join(?:ed|ing)?(?:\s+Wi-Fi)?|didn[\x27\u2019]t join)\s+[^\n.,;)\]]+/gi;
-const BARE_ID = /\b(serial(?:no|number)?|eui64|panid|bssid|mac|imei|imsi)\s+[a-z0-9:_-]{6,}/gi;
+const WIFI_PAREN = /(\bWi-Fi\s*)\([^)\n]+\)/gi;
+const WIFI_QUOTED = /(\bWi-Fi\s*)[\x22\x27][^\n\x22\x27]+[\x22\x27]/gi;
+const WIFI_TO_APP = /(\bWi-Fi\s+)[^\n:]+?(\s+to the new app\b)/gi;
+const WIFI_COLON = /(\bWi-Fi\s+)[^\n:]+:/gi;
+const WIFI_PHRASE = /\b(connected to Wi-Fi|join(?:ed|ing)?(?:\s+Wi-Fi)?|didn[\x27\u2019]t join)\s+[^\n;)\]]+/gi;
+const BARE_ID = /\b(serial(?:\s+number|no|number)?|pan(?:\s+id|id)|eui64|bssid|mac|imei|imsi)\s+[a-z0-9:_-]{4,}/gi;
 const LOCAL_HOST = /\b[a-z0-9][a-z0-9-]*\.local\b/gi;
 const SENSITIVE_LINE = /\b(?:password|passphrase|passcode|psk|wpa_passphrase|dataset|network[_ ]?key|token|cookie|secret|api[_-]?key|authorization|bearer|androidboot\.)\b/i;
 const CLOCK = /^\d\d:\d\d:\d\d /;
 
 export function cleanBetaText(text: string): string {
   return redact(text)
+    .replace(WIFI_PAREN, '$1([redacted])')
+    .replace(WIFI_QUOTED, '$1"[redacted]"')
+    .replace(WIFI_TO_APP, '$1[redacted]$2')
+    .replace(WIFI_COLON, '$1[redacted]:')
     .replace(WIFI_PHRASE, '$1 [redacted]')
     .replace(BARE_ID, '$1 [redacted]')
     .replace(LOCAL_HOST, '[host]')

@@ -101,7 +101,13 @@ function allowColdLookup(now: number): boolean {
   return true;
 }
 
-function cachePut(pr: number, value: BetaResolution, now: number, prevGood?: CacheEntry['lastGood']): void {
+function cachePut(
+  pr: number,
+  value: BetaResolution,
+  now: number,
+  prevGood?: CacheEntry['lastGood'],
+  preserveLastGood = false,
+): void {
   const ttl = value.ok
     ? HIT_TTL_MS
     : value.reason === 'error'
@@ -109,7 +115,11 @@ function cachePut(pr: number, value: BetaResolution, now: number, prevGood?: Cac
       : value.reason === 'no-build'
         ? NO_BUILD_TTL_MS
         : MISS_TTL_MS;
-  const lastGood = value.ok ? { upstream: value.upstream, sha: value.sha, at: now } : prevGood;
+  const lastGood = preserveLastGood
+    ? prevGood
+    : value.ok
+      ? { upstream: value.upstream, sha: value.sha, at: now }
+      : prevGood;
   cache.delete(pr);
   cache.set(pr, { value, until: now + ttl, lastGood });
   while (cache.size > MAX_CACHE) {
@@ -222,9 +232,15 @@ async function verifyWorkflowRun(
   get: typeof fetch,
   token: string | undefined,
   now: number,
-): Promise<boolean> {
-  const res = await githubGet(`/actions/runs/${runId}`, {}, get, token);
-  if (!res.ok) return false;
+): Promise<'ok' | 'invalid' | 'error'> {
+  let res: Response;
+  try {
+    res = await githubGet(`/actions/runs/${runId}`, {}, get, token);
+  } catch {
+    return 'error';
+  }
+  if (res.status === 404) return 'invalid';
+  if (!res.ok) return 'error';
   const run = (await res.json()) as GitHubWorkflowRun;
   if (
     run.path !== WORKFLOW_PATH ||
@@ -233,13 +249,15 @@ async function verifyWorkflowRun(
     typeof run.repository?.full_name !== 'string' ||
     run.repository.full_name.toLowerCase() !== REPO.toLowerCase()
   ) {
-    return false;
+    return 'invalid';
   }
   const depMs = typeof deploymentCreatedAt === 'string' ? Date.parse(deploymentCreatedAt) : NaN;
   const startMs = typeof run.created_at === 'string' ? Date.parse(run.created_at) : NaN;
   const endMs = typeof run.updated_at === 'string' ? Date.parse(run.updated_at) : now;
-  if (!Number.isFinite(depMs) || !Number.isFinite(startMs)) return false;
-  return depMs >= startMs - RUN_CLOCK_SKEW_MS && depMs <= Math.max(endMs, startMs) + RUN_POST_WINDOW_MS;
+  if (!Number.isFinite(depMs) || !Number.isFinite(startMs)) return 'invalid';
+  return depMs >= startMs - RUN_CLOCK_SKEW_MS && depMs <= Math.max(endMs, startMs) + RUN_POST_WINDOW_MS
+    ? 'ok'
+    : 'invalid';
 }
 
 async function fetchResolution(pr: number, deps: ResolveDeps, prevGood?: CacheEntry['lastGood']): Promise<BetaResolution> {
@@ -252,11 +270,11 @@ async function fetchResolution(pr: number, deps: ResolveDeps, prevGood?: CacheEn
     const tNow = now();
     if (prevGood && tNow - prevGood.at < STALE_ERROR_MS) {
       const stale: BetaResolution = { ok: true, upstream: prevGood.upstream, sha: prevGood.sha };
-      if (!deps.skipCache) cachePut(pr, stale, tNow, prevGood);
+      if (!deps.skipCache) cachePut(pr, stale, tNow, prevGood, true);
       return stale;
     }
     const err: BetaResolution = { ok: false, reason: 'error' };
-    if (!deps.skipCache) cachePut(pr, err, tNow, prevGood);
+    if (!deps.skipCache) cachePut(pr, err, tNow, undefined, true);
     return err;
   };
 
@@ -308,6 +326,7 @@ async function fetchResolution(pr: number, deps: ResolveDeps, prevGood?: CacheEn
         entry.payload.run_id > 0,
     );
 
+    let sawTransientError = false;
     for (const entry of candidates.slice(0, MAX_STATUS_CHECKS)) {
       const upstream = entry.payload!.upstream as string;
       const route = entry.payload!.route as string;
@@ -316,16 +335,24 @@ async function fetchResolution(pr: number, deps: ResolveDeps, prevGood?: CacheEn
         const sigOk = await verifyBetaSignature(pubKey, { pr, sha, route, upstream, sig: entry.payload!.sig });
         if (!sigOk) continue;
       }
-      const runOk = await verifyWorkflowRun(runId, entry.created_at, get, token, now());
-      if (!runOk) continue;
+      const runVerdict = await verifyWorkflowRun(runId, entry.created_at, get, token, now());
+      if (runVerdict === 'error') {
+        sawTransientError = true;
+        continue;
+      }
+      if (runVerdict !== 'ok') continue;
       const statusRes = await githubGet(`/deployments/${entry.id as number}/statuses`, { per_page: '1' }, get, token);
-      if (!statusRes.ok) continue;
+      if (!statusRes.ok) {
+        if (statusRes.status !== 404) sawTransientError = true;
+        continue;
+      }
       const statuses = (await statusRes.json()) as GitHubDeploymentStatus[];
       const latest = Array.isArray(statuses) ? statuses[0] : undefined;
       if (latest?.state === 'success' && latest.creator?.login === BOT_LOGIN) {
         return store({ ok: true, upstream, sha });
       }
     }
+    if (sawTransientError) return fallbackOnError();
     return store({ ok: false, reason: 'no-build', sha });
   } catch {
     return fallbackOnError();
@@ -336,16 +363,16 @@ export async function resolveBetaUpstream(pr: number, deps: ResolveDeps = {}): P
   const now = deps.now ?? Date.now;
   let prevGood: CacheEntry['lastGood'];
   if (!deps.skipCache) {
+    const tNow = now();
     const hit = cache.get(pr);
     if (hit) {
-      if (hit.until > now()) return hit.value;
+      if (hit.until > tNow) return hit.value;
       prevGood = hit.lastGood;
-      cache.delete(pr);
     }
     const existing = inFlight.get(pr);
     if (existing) return existing;
-    if (!allowColdLookup(now())) {
-      if (prevGood && now() - prevGood.at < STALE_ERROR_MS) {
+    if (!allowColdLookup(tNow)) {
+      if (prevGood && tNow - prevGood.at < STALE_ERROR_MS) {
         return { ok: true, upstream: prevGood.upstream, sha: prevGood.sha };
       }
       return { ok: false, reason: 'error' };

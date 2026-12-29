@@ -188,6 +188,10 @@ html:has(.kiln-beta) { scroll-padding-top: 64px; }
 body:has(.kiln-beta) .rail { top: 60px; }
 html:has(.kiln-beta):has(.gather-sharing) { scroll-padding-top: 116px; }
 body:has(.kiln-beta):has(.gather-sharing) .rail { top: 112px; }
+body:has(.kiln-beta):has(.gather-sharing) .kiln-beta-report-sheet {
+  max-height: calc(100dvh - 140px);
+  top: calc(50% + 52px);
+}
 
 @media (max-width: 640px) {
   .kiln-beta {
