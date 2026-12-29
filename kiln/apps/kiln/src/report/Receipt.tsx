@@ -292,7 +292,7 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
               </>
             )}
             {receipt.note && <p className={x.note}>{receipt.note}</p>}
-            {receipt.contact && <p>{receipt.contact}</p>}
+            {receipt.contact && <p className={x.note}>{t('handoff.contact')} · {receipt.contact}</p>}
             <CopyReport title={receipt.title} body={receipt.body} />
           </details>
           <p className="small">{t('handoff.expires', { when: clock(receipt.expires) })}</p>

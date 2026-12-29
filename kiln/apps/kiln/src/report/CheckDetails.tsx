@@ -7,6 +7,7 @@ import type { Failure } from '../wizard/state';
 import { diagnosisReport, type Diagnosis, type StartupScreen } from '../wizard/diagnosis';
 import { CopyReport, ReportPreview } from './CopyReport';
 import { LogReview } from './LogReview';
+import { ContactField } from './ReportDialog';
 import { ReceiptPanel } from './Receipt';
 import { gatherService } from './gatherService';
 import { HandoffError, newTicket, previewFacts, remember, submit, type Receipt, type Ticket } from './handoff';
@@ -93,6 +94,17 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, log }: Re
           <ReportPreview title={report.title} body={report.body} />
           {preview && (
             <>
+              <ContactField
+                audience="private"
+                value={contact}
+                disabled={busy}
+                onChange={(event) => {
+                  setContact(event.target.value);
+                }}
+              />
+              {preview.facts.contact && preview.facts.contact !== contact.trim() && (
+                <p className={x.note}>{t('handoff.contactPreview', { contact: preview.facts.contact })}</p>
+              )}
               {!!log?.length && <LogReview log={log} busy={busy} included={!!excerpt} change={setExcerpt} />}
               <details className={x.optional}>
                 <summary>{t('handoff.optional')}</summary>
@@ -109,29 +121,11 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, log }: Re
                     }}
                   />
                 </label>
-                <label>
-                  {t('handoff.contact')}
-                  <input
-                    className="input"
-                    autoComplete="off"
-                    maxLength={120}
-                    disabled={busy}
-                    value={contact}
-                    onChange={(e) => {
-                      setContact(e.target.value);
-                    }}
-                  />
-                </label>
                 <p className="small">{t('handoff.noSecrets')}</p>
               </details>
               {preview.facts.note && (
                 <p className={x.note}>
                   {t('handoff.note')} · {preview.facts.note}
-                </p>
-              )}
-              {preview.facts.contact && (
-                <p className={x.note}>
-                  {t('handoff.contact')} · {preview.facts.contact}
                 </p>
               )}
               <p className="small">{excerpt ? t('handoff.log.privacy') : t('handoff.privacy')}</p>

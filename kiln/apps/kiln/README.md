@@ -146,6 +146,9 @@ On a stopped install, **Review log excerpt** offers up to 12 filtered technical 
 personal details before checking **Include these lines with this private report**. The excerpt is off
 by default, expires with the report and never goes into the public issue form or install statistics.
 
+The private form accepts an optional GitHub username, email address or Discord name. Leave it blank
+to follow replies from the receipt. Contact details stay out of the copied summary and anonymous counts.
+
 **Share anonymous install stats** is on by default in hosted Kiln. Uncheck it on the device
 picker or installer to stop sharing in this browser, including any result still pending. Clearing Kiln site
 data restores the default. Each eligible attempt sends at most one result.
