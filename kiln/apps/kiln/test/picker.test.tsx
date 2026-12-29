@@ -170,7 +170,7 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
     ]);
     expect(radioNames('lululemon')).toEqual([
       'lululemon Studio Mirror',
-      'lululemon Studio Mirror 1.1, Alpha',
+      'lululemon Studio Mirror 1.1, Beta',
     ]);
     expect(radioNames('Dahua')).toEqual(['Dahua VTH5341G-W, Beta']);
     expect(radioNames('Apolosign')).toEqual(['Apolosign Digital Calendar, Beta']);
@@ -183,7 +183,7 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
     expect(screen.getByRole('radio', { name: 'X2i, Shelly Wall Display X2i' }).textContent).toBe('X2i');
     expect(screen.getByRole('radio', { name: 'XL, Shelly Wall Display XL' }).textContent).toBe('XL');
     expect(screen.getByRole('radio', { name: 'lululemon Studio Mirror' }).textContent).toBe('Mirror');
-    expect(screen.getByRole('radio', { name: 'lululemon Studio Mirror 1.1, Alpha' }).textContent).toBe('Mirror 1.1Alpha');
+    expect(screen.getByRole('radio', { name: 'lululemon Studio Mirror 1.1, Beta' }).textContent).toBe('Mirror 1.1Beta');
     expect(screen.getByRole('radio', { name: 'Any tablet or phone, Generic Android' }).textContent).toBe('Any tablet or phone');
 
     // Selection is announced once by the radio group; the stage and info area do not use aria-live
