@@ -36,6 +36,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -205,6 +206,38 @@ class InlineOptimisticControlsTest {
         assertEquals(130, store["light.desk"]!!.attributes["brightness"]) // round(51 * 255 / 100)
         calls.single().done(false); idle()
         assertEquals("off", store["light.desk"]!!.state)
+    }
+
+    @Test fun tileBrightnessFollowsMissingZeroAndRetainedLevels() {
+        fun report(state: String, brightness: Int?) {
+            val attributes = JSONObject("""{"supported_color_modes":["brightness"]}""").put("brightness", brightness)
+            val lamp = JSONObject().put("s", state).put("a", attributes)
+            store.applyCompressedEvent(JSONObject().put("a", JSONObject().put("light.desk", lamp)))
+            idle()
+        }
+        report("on", 204)
+        val tile = tile("light.desk", """{"type":"light-brightness"}""")
+        activity.setContentView(tile)
+        val slider = slider(tile)
+        assertEquals(79f / 99, slider.value, 0.0001f)
+        report("on", null)
+        assertEquals(0f, slider.value, 0f)
+        assertFalse(slider.showHandle)
+        report("on", 0)
+        assertEquals(0f, slider.value, 0f)
+        assertTrue(slider.showHandle)
+        report("off", 128)
+        assertEquals(49f / 99, slider.value, 0.0001f)
+        assertFalse(slider.showHandle)
+        assertTrue(calls.isEmpty())
+        report("on", 204)
+        report("off", null)
+        ctx().toggleEntity("light.desk")
+        idle()
+        assertEquals(79f / 99, slider.value, 0.0001f)
+        report("on", null)
+        assertEquals(0f, slider.value, 0f)
+        assertFalse(slider.showHandle)
     }
 
     @Test fun tileCoverPosition() {

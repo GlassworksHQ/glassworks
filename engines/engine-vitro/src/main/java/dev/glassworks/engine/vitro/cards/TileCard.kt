@@ -125,10 +125,6 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     // cancel() also delivers onAnimationEnd, which clears this and hands the layer back.
     private var badgeAnimator: ValueAnimator? = null
 
-    /** The last real `brightness` (1..255) this tile saw, so an optimistic `on` restores it instead of 100%. */
-    // Internal for TileCardFeatures.kt.
-    internal var lastBrightness: Int? = null
-
     /** The Mushroom template card's views, when this tile renders `custom:mushroom-template-card`. */
     // Set by buildMushroomTemplate (MushroomTileLayout.kt).
     internal var mushroom: MushroomTemplateViews? = null

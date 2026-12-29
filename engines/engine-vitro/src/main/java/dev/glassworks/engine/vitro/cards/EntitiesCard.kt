@@ -24,7 +24,6 @@ import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.model.RowStateColor
-import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.LocalRelayout
@@ -43,7 +42,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToInt
-import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.StateDraws
 import dev.glassworks.engine.vitro.model.EntityFilterConfig
 
@@ -207,27 +205,7 @@ class EntitiesCardView(
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(ctx.span(0f, 16f), ctx.px(20f), ctx.span(0f, 16f), ctx.px(16f))
             }
-            // `.card-header .name`: `white-space: nowrap; overflow: hidden; text-overflow: ellipsis`
-            // (hui-entities-card.ts:288-294, frontend 20261125.1), in ha-card's `::slotted(.card-header)` type with its
-            // `letter-spacing: -0.012em` (ha-card.ts:39-51; `font: inherit` keeps the spacing). Cut where GeckoView
-            // cuts it ([GeckoCutText]): "Living…" at 150 px, where the title without its spacing, 2.5 px wider, kept "Livin…".
-            if (headerIcon != null) {
-                // `.icon { padding: 0px 18px 0px 8px }` around the 24 px `ha-icon`, in the title's color
-                // (`fill: currentcolor`), centered on the line (`vertical-align: middle`).
-                header.addView(MdiIconView(ctx.context).apply { tag = CARD_TITLE; setIcon(headerIcon, ctx.titleColor()) },
-                    LinearLayout.LayoutParams(ctx.span(24f, 48f), ctx.span(24f, 48f)).apply { marginStart = ctx.span(16f, 24f); marginEnd = ctx.span(48f, 66f) })
-            }
-            val name = cutTextView(ctx.headerText(), ctx.titleSize(), ctx.titleColor(), Inter.REGULAR).apply {
-                tag = CARD_TITLE
-                text = if (headerIcon != null && title != null) " $title" else title.orEmpty() // `${headerIcon} ${title}`
-                (this as? GeckoCutText)?.afterInline = headerIcon != null // the icon shares the title's line box
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-                setCssLetterSpacing(-0.012f)
-                // The `.name` line box is 28.8 px for any script: a Hebrew title made the header 2.8 px taller (#3033).
-                ownFontLineHeight()
-            }
-            header.addView(name, LinearLayout.LayoutParams(0, if (title != null && nameLine) WRAP_CONTENT else 0, 1f))
+            val name = addEntitiesTitle(ctx, header, title, headerIcon, nameLine)
             // The `.name`'s line, px: an icon taller than the title's makes it as tall as itself.
             fun iconLine() = TitleIconLine(name.paint, 24f * ctx.dp)
             fun nameLinePx() = if (headerIcon != null) iconLine().height else 1.2f * name.textSize
@@ -242,9 +220,18 @@ class EntitiesCardView(
                     // bottom padding gives the pixel back, so the header keeps its height.
                     header.setPadding(header.paddingLeft, header.paddingTop, header.paddingRight, (header.minimumHeight - header.paddingTop - ceil(nameLinePx() - 0.01f).toInt()).coerceAtLeast(0))
                 }
-                // Beside an icon taller than its line a small title sits above the middle, where the row puts it.
-                if (headerIcon != null) (name.layoutParams as LinearLayout.LayoutParams).bottomMargin =
-                    iconLine().let { ((it.height - it.line) / 2f - it.textDown).roundToInt().coerceAtLeast(0) }
+                if (headerIcon != null) {
+                    val line = iconLine()
+                    (name.layoutParams as LinearLayout.LayoutParams).bottomMargin =
+                        ((line.height - line.line) / 2f - line.textDown).roundToInt().coerceAtLeast(0)
+                    // At 1x use the inline middle of the title's font even for an icon alone. Centering in
+                    // the rounded header instead loses the distance between the x-height and the line's middle.
+                    if (ctx.dp == 1f) {
+                        val icon = header.getChildAt(0).layoutParams as LinearLayout.LayoutParams
+                        icon.gravity = Gravity.TOP
+                        icon.topMargin = line.iconDown.roundToInt()
+                    }
+                }
             }
             fitTitle()
             if (masterSwitch != null) {
