@@ -94,10 +94,18 @@ Amazon Fire Tablets run [Glassworks for Generic Android](../generic-android/READ
 Every Fire OS tweak saves its prior value and verifies read-back before writing, and Undo restores each one cleanly (keeping any newer choice you made and reporting anything unknown or unconfirmed on the Done screen):
 
 1. **Glassworks app & permissions:** Installs the matching `arm64-v8a` or `armeabi-v7a` APK and grants Microphone, Camera, `WRITE_SECURE_SETTINGS`, Show over other apps (`SYSTEM_ALERT_WINDOW`), and Device Admin (`lockNow`).
-2. **Launcher (`com.amazon.firelauncher`):** On unprotected Fire OS builds (7.3.2.1 and earlier, or pre-8.3.1.9), Kiln disables `com.amazon.firelauncher` *only after* Glassworks is verified installed so `cmd package set-home-activity` makes Glassworks the home screen cleanly. On **Fire OS 7.3.2.2+ and Fire OS 8.3.1.9+**, Amazon protects `com.amazon.firelauncher` from ADB disable; Kiln leaves it stock without failing. On Undo, Kiln re-enables and verifies `com.amazon.firelauncher` **before** uninstalling Glassworks so the tablet is never left without a launcher.
+2. **Launcher (`com.amazon.firelauncher`):** Kiln tries `cmd package set-home-activity` first so it never disables Amazon's launcher unless needed. If Fire OS keeps the stock launcher, Kiln attempts to disable `com.amazon.firelauncher` *only after* Glassworks is verified installed and retries `set-home-activity` (succeeds on Fire OS 7.3.2.1 and earlier, or pre-8.3.1.9). On **Fire OS 7.3.2.2+ and Fire OS 8.3.1.9+**, Amazon protects `com.amazon.firelauncher` from ADB disable; Kiln skips the chooser immediately and leaves it stock without failing. On Undo, Kiln confirms `com.amazon.firelauncher` (or another enabled launcher) is active **before** uninstalling Glassworks so the tablet is never left without a launcher.
 3. **Lockscreen ads (`LOCKSCREEN_AD_ENABLED` & `com.amazon.kindle.kso`):** Sets `settings put global LOCKSCREEN_AD_ENABLED 0` (reversibly) and disables `com.amazon.kindle.kso` where Fire OS allows it (skipping gracefully on protected 7.3.2.2+ / 8.3.x builds). Note that Amazon background services or OTA updates may re-enable the global flag on ad-supported units; contacting Amazon support remains the permanent way to remove Special Offers on locked builds.
-4. **Screen & screensaver policy:** Sets `screensaver_enabled=0` and `stay_on_while_plugged_in=7` (AC, USB, and Qi wireless docks) so Fire OS screensavers and idle deep sleep do not fight Glassworks.
+4. **Screen & screensaver policy:** Sets `screensaver_enabled=0`, and sets `stay_on_while_plugged_in=7` (AC, USB, and Qi wireless docks) only when Device Admin (`lockNow`) was granted so Fire OS deep sleep does not fight Glassworks without breaking screen-off fallback.
 5. **OTA updates left alone:** Kiln deliberately does not disable Amazon OTA packages.
+
+### Manual recovery if uninstalled outside Kiln
+
+If you ever uninstall Glassworks directly from Fire OS Settings on an older build where Kiln disabled `com.amazon.firelauncher`, re-run Kiln Undo at `/amazon-fire-tablet` or re-enable the stock launcher over ADB:
+
+```bash
+adb shell pm enable com.amazon.firelauncher
+```
 
 ### Known quirks
 

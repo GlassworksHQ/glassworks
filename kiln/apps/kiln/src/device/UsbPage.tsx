@@ -561,7 +561,7 @@ function Done({ s, session }: { s: UsbState; session: UsbSession }) {
       <Outcome>{t('done.title')}</Outcome>
       <p className="lede">
         {home && f ? t('usb.done.home', { name }) : t('usb.done.installed', { name })}
-        {!home && ` ${t('usb.done.noHome', { the: dev.the })}`}
+        {!home && ` ${dev.noHome ?? t('usb.done.noHome', { the: dev.the })}`}
       </p>
       {f ? (
         <div className="fc">

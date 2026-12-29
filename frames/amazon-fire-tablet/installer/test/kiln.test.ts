@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { undoGeneric } from '@glassworks/generic-android-installer';
 import { FakeAndroid, fakeGenericApk, type FakeAndroidOptions } from '@glassworks/generic-android-installer/fakes';
 import {
   AMAZON_USB_VID,
@@ -13,6 +14,7 @@ import {
   PREV_STAY_AWAKE_KEY,
   STAY_AWAKE_TARGET,
   credits,
+  hasOtherEnabledHome,
   identifyFireTablet,
   installFireTablet,
   isProtectedPackageError,
@@ -39,6 +41,8 @@ class FakeFireTablet extends FakeAndroid {
   protectedPkgs = new Set<string>();
   /** When true, `cmd package set-home-activity` fails while `com.amazon.firelauncher` is still enabled. */
   fireLauncherBlocksHome = false;
+  /** Additional enabled HOME activities returned by `cmd package query-activities --brief`. */
+  otherHomeActivities: string[] = [];
 
   constructor(o: FakeAndroidOptions = {}) {
     super({
@@ -53,7 +57,15 @@ class FakeFireTablet extends FakeAndroid {
   }
 
   override async run(cmd: string) {
-    let m: RegExpExecArray | null;
+    if (cmd === 'cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME') {
+      this.cmds.push(cmd);
+      const lines = ['priority=0:'];
+      if (this.installed) lines.push(`${this.app.package}/dev.glassworks.generic.Launcher`);
+      lines.push('com.android.settings/.FallbackHome');
+      if (this.packages.get(FIRE_LAUNCHER_PKG) === 'enabled') lines.push(`${FIRE_LAUNCHER_PKG}/.Launcher`);
+      lines.push(...this.otherHomeActivities);
+      return { out: `${lines.join('\n')}\n`, code: 0 };
+    }
     if (this.fireLauncherBlocksHome && cmd.startsWith('cmd package set-home-activity ') && this.packages.get(FIRE_LAUNCHER_PKG) === 'enabled') {
       this.cmds.push(cmd);
       return { out: 'Error: com.amazon.firelauncher holds HOME\n', code: 1 };
@@ -62,43 +74,56 @@ class FakeFireTablet extends FakeAndroid {
       this.cmds.push(cmd);
       return { out: `priority=0\n${FIRE_LAUNCHER_PKG}/.Launcher\n`, code: 0 };
     }
-    if ((m = /^settings get (secure|global) (\S+)$/.exec(cmd))) {
+    const getMatch = /^settings get (secure|global) (\S+)$/.exec(cmd);
+    if (getMatch) {
       this.cmds.push(cmd);
-      const map = m[1] === 'secure' ? this.secure : this.global;
-      return { out: `${map.get(m[2]!) ?? 'null'}\n`, code: 0 };
+      const ns = getMatch.at(1);
+      const key = getMatch.at(2);
+      const map = ns === 'secure' ? this.secure : this.global;
+      return { out: `${key !== undefined ? (map.get(key) ?? 'null') : 'null'}\n`, code: 0 };
     }
-    if ((m = /^settings put (secure|global) (\S+) (\S+)$/.exec(cmd))) {
+    const putMatch = /^settings put (secure|global) (\S+) (\S+)$/.exec(cmd);
+    if (putMatch) {
       this.cmds.push(cmd);
-      const map = m[1] === 'secure' ? this.secure : this.global;
-      map.set(m[2]!, m[3]!);
+      const ns = putMatch.at(1);
+      const key = putMatch.at(2);
+      const val = putMatch.at(3);
+      const map = ns === 'secure' ? this.secure : this.global;
+      if (key !== undefined && val !== undefined) map.set(key, val);
       return { out: '', code: 0 };
     }
-    if ((m = /^settings delete (secure|global) (\S+)$/.exec(cmd))) {
+    const delMatch = /^settings delete (secure|global) (\S+)$/.exec(cmd);
+    if (delMatch) {
       this.cmds.push(cmd);
-      const map = m[1] === 'secure' ? this.secure : this.global;
-      map.delete(m[2]!);
+      const ns = delMatch.at(1);
+      const key = delMatch.at(2);
+      const map = ns === 'secure' ? this.secure : this.global;
+      if (key !== undefined) map.delete(key);
       return { out: 'Deleted 1 rows\n', code: 0 };
     }
-    if ((m = /^pm list packages (-e|-d) (\S+)$/.exec(cmd))) {
+    const listMatch = /^pm list packages (-e|-d) (\S+)$/.exec(cmd);
+    if (listMatch) {
       this.cmds.push(cmd);
-      const want = m[1] === '-e' ? 'enabled' : 'disabled';
-      const pkg = m[2]!;
-      return { out: this.packages.get(pkg) === want ? `package:${pkg}\n` : '', code: 0 };
+      const want = listMatch.at(1) === '-e' ? 'enabled' : 'disabled';
+      const pkg = listMatch.at(2);
+      return { out: pkg !== undefined && this.packages.get(pkg) === want ? `package:${pkg}\n` : '', code: 0 };
     }
-    if ((m = /^pm disable-user --user 0 (\S+)$/.exec(cmd))) {
+    const disableMatch = /^pm disable-user --user 0 (\S+)$/.exec(cmd);
+    if (disableMatch) {
       this.cmds.push(cmd);
-      const pkg = m[1]!;
-      if (this.protectedPkgs.has(pkg)) {
+      const pkg = disableMatch.at(1);
+      if (pkg !== undefined && this.protectedPkgs.has(pkg)) {
         return { out: `Security exception: Cannot disable a protected package: ${pkg}\n`, code: 255 };
       }
-      if (this.packages.has(pkg)) this.packages.set(pkg, 'disabled');
-      return { out: `Package ${pkg} new state: disabled-user\n`, code: 0 };
+      if (pkg !== undefined && this.packages.has(pkg)) this.packages.set(pkg, 'disabled');
+      return { out: `Package ${pkg ?? ''} new state: disabled-user\n`, code: 0 };
     }
-    if ((m = /^pm enable (\S+)$/.exec(cmd))) {
+    const enableMatch = /^pm enable (\S+)$/.exec(cmd);
+    if (enableMatch) {
       this.cmds.push(cmd);
-      const pkg = m[1]!;
-      if (this.packages.has(pkg)) this.packages.set(pkg, 'enabled');
-      return { out: `Package ${pkg} new state: enabled\n`, code: 0 };
+      const pkg = enableMatch.at(1);
+      if (pkg !== undefined && this.packages.has(pkg)) this.packages.set(pkg, 'enabled');
+      return { out: `Package ${pkg ?? ''} new state: enabled\n`, code: 0 };
     }
     return super.run(cmd);
   }
@@ -128,10 +153,19 @@ describe('parsers and helpers', () => {
     expect(parseStayAwakeSetting(raw)).toBe(expected);
   });
 
-  it('recognizes Fire OS 7.3.2.2+ and 8.3.x protected package errors', () => {
+  it('recognizes Fire OS 7.3.2.2+ and 8.3.x protected package errors without mislabeling generic SecurityExceptions', () => {
     expect(isProtectedPackageError('Security exception: Cannot disable a protected package: com.amazon.firelauncher')).toBe(true);
     expect(isProtectedPackageError('Failure [DELETE_FAILED_INTERNAL_ERROR]')).toBe(true);
+    expect(isProtectedPackageError('SecurityException: uid 2000 does not have permission')).toBe(false);
     expect(isProtectedPackageError('Package com.amazon.kindle.kso new state: disabled-user')).toBe(false);
+  });
+
+  it('hasOtherEnabledHome excludes Glassworks and Settings FallbackHome', async () => {
+    const tablet = new FakeFireTablet({ installed: 700 });
+    tablet.packages.set(FIRE_LAUNCHER_PKG, 'disabled');
+    expect(await hasOtherEnabledHome(tablet)).toBe('no');
+    tablet.otherHomeActivities = ['com.teslacoilsw.launcher/.NovaLauncher'];
+    expect(await hasOtherEnabledHome(tablet)).toBe('yes');
   });
 
   it('reads exact package states without substring collisions', async () => {
@@ -160,11 +194,29 @@ describe('amazon-fire-tablet installer', () => {
       expect(id.steps.unlock.tap).toBe('Serial Number');
     }
 
-    const fallback = identifyFireTablet({ productName: 'Fire' });
-    expect(fallback.model).toEqual({ name: 'Amazon Fire Tablet', frame: 'amazon-fire-tablet' });
+    const fallback = identifyFireTablet({ productName: 'KFQUWI' });
+    expect(fallback.model).toEqual({ name: 'KFQUWI', frame: 'amazon-fire-tablet' });
+    expect(fallback.tested).toBe(false);
   });
 
-  it('handles 32-bit userspace Fire OS 7 (KFONWI / KFTRWI): refuses arm64-only APK, installs armeabi-v7a, disables unprotected launcher before set-home, never touches OTAs, and undoes in safe order', async () => {
+  it('refuses non-Amazon devices before writing anything', async () => {
+    const samsung = new FakeFireTablet({ manufacturer: 'Samsung', model: 'SM-X200', hardware: 'qcom' });
+    await expect(planFireTablet(samsung, fakeGenericApk())).rejects.toThrow(/not an Amazon Fire tablet/);
+    await expect(installFireTablet(samsung, { apk: fakeGenericApk(), handoff: false })).rejects.toThrow(/not an Amazon Fire tablet/);
+    expect(samsung.installed).toBeUndefined();
+  });
+
+  it('tries cmd package set-home-activity first and does not disable Fire Launcher when set-home-activity already succeeds', async () => {
+    const tablet = new FakeFireTablet();
+    // fireLauncherBlocksHome is false, so set-home-activity succeeds on the first try.
+    const installed = await installFireTablet(tablet, { apk: fakeGenericApk(), handoff: false });
+    expect(installed.home.state).toBe('set');
+    expect(tablet.packages.get(FIRE_LAUNCHER_PKG)).toBe('enabled');
+    expect(tablet.cmds.includes(`pm disable-user --user 0 ${FIRE_LAUNCHER_PKG}`)).toBe(false);
+    expect(tablet.secure.has(PREV_FIRE_LAUNCHER_KEY)).toBe(false);
+  });
+
+  it('handles 32-bit userspace Fire OS 7 (KFONWI / KFTRWI): refuses arm64-only APK, installs armeabi-v7a, disables unprotected launcher only after set-home fails, retries set-home, never touches OTAs, and undoes in safe order', async () => {
     const tablet = new FakeFireTablet({
       model: 'KFONWI',
       release: '9',
@@ -188,13 +240,13 @@ describe('amazon-fire-tablet installer', () => {
     expect(installed.silentUpdates.state).toBe('old-android');
     expect(installed.grants.some((g) => g.what === 'camera')).toBe(true);
 
-    // Fire Launcher disabled ONLY after APK install and BEFORE set-home-activity.
-    const installIdx = tablet.cmds.findIndex((c) => c.startsWith('pm install '));
+    // set-home-activity is tried FIRST; only after it fails is Fire Launcher disabled, then set-home-activity retried.
+    const firstSetHomeIdx = tablet.cmds.findIndex((c) => c.startsWith('cmd package set-home-activity '));
     const disableLauncherIdx = tablet.cmds.indexOf(`pm disable-user --user 0 ${FIRE_LAUNCHER_PKG}`);
-    const setHomeIdx = tablet.cmds.findIndex((c) => c.startsWith('cmd package set-home-activity '));
-    expect(installIdx).toBeGreaterThan(-1);
-    expect(disableLauncherIdx).toBeGreaterThan(installIdx);
-    expect(setHomeIdx).toBeGreaterThan(disableLauncherIdx);
+    const lastSetHomeIdx = tablet.cmds.lastIndexOf(tablet.cmds[firstSetHomeIdx]!);
+    expect(firstSetHomeIdx).toBeGreaterThan(-1);
+    expect(disableLauncherIdx).toBeGreaterThan(firstSetHomeIdx);
+    expect(lastSetHomeIdx).toBeGreaterThan(disableLauncherIdx);
 
     // All Fire OS tweaks applied and saved for Undo.
     expect(tablet.packages.get(FIRE_LAUNCHER_PKG)).toBe('disabled');
@@ -244,8 +296,9 @@ describe('amazon-fire-tablet installer', () => {
     expect(tablet.secure.has(PREV_LOCKSCREEN_AD_KEY)).toBe(false);
   });
 
-  it('handles Fire OS 7.3.2.2+ / 8.3.x protected packages cleanly without crashing or leaving stale backup keys', async () => {
+  it('handles Fire OS 7.3.2.2+ / 8.3.x protected packages where stock launcher wins: skips 3-minute chooser immediately, runs tweaks, and undoes cleanly', async () => {
     const tablet = new FakeFireTablet({ model: 'KFTUWI', release: '11', sdk: 30 });
+    tablet.fireLauncherBlocksHome = true;
     tablet.protectedPkgs.add(FIRE_LAUNCHER_PKG);
     tablet.protectedPkgs.add(FIRE_KSO_PKG);
 
@@ -257,6 +310,9 @@ describe('amazon-fire-tablet installer', () => {
       onStep: (s, d) => { logs.push(`${s} ${d ?? ''}`); },
     });
     expect(installed.plan.identified.model?.name).toBe('Fire HD 10 (2023)');
+    expect(installed.home).toEqual({ how: 'set-home-activity', state: 'unconfirmed', note: expect.any(String) });
+    // MUST NOT launch Android chooser (`am start -a android.intent.action.MAIN -c android.intent.category.HOME`).
+    expect(tablet.cmds.some((c) => c.includes('android.intent.category.HOME') && c.startsWith('am start '))).toBe(false);
     expect(tablet.packages.get(FIRE_LAUNCHER_PKG)).toBe('enabled');
     expect(tablet.packages.get(FIRE_KSO_PKG)).toBe('enabled');
     // Tentative backup keys cleaned up because Fire OS refused the disable.
@@ -264,7 +320,7 @@ describe('amazon-fire-tablet installer', () => {
     expect(tablet.secure.has(PREV_KSO_KEY)).toBe(false);
     expect(logs.join('\n')).toMatch(/protected on this Fire OS build/);
 
-    // Non-protected settings still applied cleanly.
+    // Non-protected settings still applied cleanly immediately without waiting on chooser.
     expect(tablet.secure.get('screensaver_enabled')).toBe('0');
     expect(tablet.global.get('stay_on_while_plugged_in')).toBe(STAY_AWAKE_TARGET);
     expect(tablet.global.get('LOCKSCREEN_AD_ENABLED')).toBe('0');
@@ -279,8 +335,78 @@ describe('amazon-fire-tablet installer', () => {
     expect(tablet.global.get('LOCKSCREEN_AD_ENABLED')).toBe('1');
   });
 
+  it('skips stay_on_while_plugged_in when Device Admin is refused so Android screen timeout stays active', async () => {
+    const tablet = new FakeFireTablet({ refuseAdmin: true });
+    await installFireTablet(tablet, { apk: fakeGenericApk(), handoff: false });
+    expect(tablet.global.get('stay_on_while_plugged_in')).toBe('0');
+    expect(tablet.secure.has(PREV_STAY_AWAKE_KEY)).toBe(false);
+    expect(tablet.secure.get('screensaver_enabled')).toBe('0');
+    expect(tablet.global.get('LOCKSCREEN_AD_ENABLED')).toBe('0');
+  });
+
+  it('SAFETY GATE (all 4 blocker cases): refuses to uninstall Glassworks when Fire Launcher is disabled/absent/unreadable and no other launcher exists', async () => {
+    // Case A: Fire Launcher disabled with NO saved record (e.g. disabled earlier via Fire Toolbox).
+    const noRecord = new FakeFireTablet({ installed: 700 });
+    noRecord.packages.set(FIRE_LAUNCHER_PKG, 'disabled');
+    await expect(undoFireTablet(noRecord)).rejects.toThrow(/without a home screen/);
+    expect(noRecord.installed).toBe(700);
+    expect(noRecord.cmds.some((c) => c.startsWith('pm uninstall '))).toBe(false);
+
+    // Case A2: Same, except Nova Launcher IS enabled -> safe to uninstall Glassworks, reports unknown.
+    noRecord.otherHomeActivities = ['com.teslacoilsw.launcher/.NovaLauncher'];
+    const withNova = await undoFireTablet(noRecord);
+    expect(noRecord.installed).toBeUndefined();
+    expect(withNova.left).toContainEqual({ what: 'firelauncher', why: 'unknown' });
+
+    // Case B: Unrecognized saved record + Fire Launcher disabled -> refuses to uninstall.
+    const badRecord = new FakeFireTablet({ installed: 700 });
+    badRecord.secure.set(PREV_FIRE_LAUNCHER_KEY, 'garbage');
+    badRecord.packages.set(FIRE_LAUNCHER_PKG, 'disabled');
+    await expect(undoFireTablet(badRecord)).rejects.toThrow(/without a home screen/);
+    expect(badRecord.installed).toBe(700);
+
+    // Case C: Saved 'enabled' + Fire Launcher absent + no other launcher -> refuses to uninstall!
+    const absent = new FakeFireTablet({ installed: 700 });
+    absent.secure.set(PREV_FIRE_LAUNCHER_KEY, 'enabled');
+    absent.packages.delete(FIRE_LAUNCHER_PKG);
+    await expect(undoFireTablet(absent)).rejects.toThrow(/without a home screen/);
+    expect(absent.installed).toBe(700);
+
+    // Case D: No saved record + Fire Launcher state unreadable + no confirmed enabled HOME activity -> refuses to uninstall!
+    const unreadable = new FakeFireTablet({ installed: 700 });
+    unreadable.packages.set(FIRE_LAUNCHER_PKG, 'disabled');
+    const orig = unreadable.run.bind(unreadable);
+    unreadable.run = async (cmd) => cmd === `pm list packages -e ${FIRE_LAUNCHER_PKG}`
+      ? { out: 'SecurityException: denied\n', code: 255 }
+      : orig(cmd);
+    await expect(undoFireTablet(unreadable)).rejects.toThrow(/without a home screen/);
+    expect(unreadable.installed).toBe(700);
+
+    // Case D2: Both pm list and query-activities fail -> refuses to uninstall!
+    const bothFail = new FakeFireTablet({ installed: 700 });
+    const origBoth = bothFail.run.bind(bothFail);
+    bothFail.run = async (cmd) => (cmd === `pm list packages -e ${FIRE_LAUNCHER_PKG}` || cmd.startsWith('cmd package query-activities '))
+      ? { out: 'SecurityException: denied\n', code: 255 }
+      : origBoth(cmd);
+    await expect(undoFireTablet(bothFail)).rejects.toThrow(/without a home screen/);
+    expect(bothFail.installed).toBe(700);
+  });
+
+  it('SAFETY GATE: generic /android undoGeneric refuses to uninstall while glassworks_prev_firelauncher_state=enabled', async () => {
+    const tablet = new FakeFireTablet();
+    tablet.fireLauncherBlocksHome = true;
+    await installFireTablet(tablet, { apk: fakeGenericApk(), handoff: false });
+    expect(tablet.packages.get(FIRE_LAUNCHER_PKG)).toBe('disabled');
+    expect(tablet.secure.get(PREV_FIRE_LAUNCHER_KEY)).toBe('enabled');
+
+    await expect(undoGeneric(tablet)).rejects.toThrow(/Amazon Fire Tablet Undo/);
+    expect(tablet.installed).toBeDefined();
+    expect(tablet.packages.get(FIRE_LAUNCHER_PKG)).toBe('disabled');
+  });
+
   it('SAFETY GATE: refuses to uninstall Glassworks on Undo if com.amazon.firelauncher cannot be re-enabled', async () => {
     const tablet = new FakeFireTablet();
+    tablet.fireLauncherBlocksHome = true;
     await installFireTablet(tablet, { apk: fakeGenericApk(), handoff: false });
     expect(tablet.packages.get(FIRE_LAUNCHER_PKG)).toBe('disabled');
     expect(tablet.secure.get(PREV_FIRE_LAUNCHER_KEY)).toBe('enabled');
@@ -306,8 +432,9 @@ describe('amazon-fire-tablet installer', () => {
     expect(tablet.packages.get(FIRE_LAUNCHER_PKG)).toBe('enabled');
   });
 
-  it('SAFETY GATE: refuses to uninstall Glassworks on Undo if reading the firelauncher backup key fails', async () => {
+  it('SAFETY GATE: refuses to uninstall Glassworks on Undo if reading the firelauncher backup key fails while launcher is disabled', async () => {
     const tablet = new FakeFireTablet();
+    tablet.fireLauncherBlocksHome = true;
     await installFireTablet(tablet, { apk: fakeGenericApk(), handoff: false });
     const orig = tablet.run.bind(tablet);
     tablet.run = async (cmd) => cmd === `settings get secure ${PREV_FIRE_LAUNCHER_KEY}`

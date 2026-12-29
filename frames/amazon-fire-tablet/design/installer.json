@@ -56,6 +56,7 @@
       "line": "This Fire tablet has a lock screen passcode or PIN, so someone would need to unlock it whenever the screen turns off. Before turning on an idle timeout, open Settings → Security & Privacy → Lock Screen Passcode and turn it off.",
       "help": "https://developer.amazon.com/docs/fire-tablets/connecting-adb-to-device.html"
     },
+    "noHome": "Fire OS kept Amazon's stock launcher as the home screen (protected on Fire OS 7.3.2.2+ and 8.3.x). Glassworks is installed and running; open it from the app grid if you press Home.",
     "apk": {
       "line": "generic-android",
       "abi": "arm64-v8a",

@@ -11,8 +11,8 @@
 // - Undo re-enables and verifies com.amazon.firelauncher BEFORE uninstalling Glassworks when Kiln
 //   disabled it, refusing to uninstall Glassworks if the stock launcher cannot be confirmed enabled.
 import type { PanelShell } from '@glassworks/adb';
-import { currentHome, installGeneric, planInstall, undoGeneric } from '@glassworks/generic-android-installer';
-import type { StepCredits, UsbDebugSteps, UsbIdentified, UsbInstallOptions, UsbInstalled, UsbPlan, UsbUndoLeft, UsbUndoResult } from '@glassworks/kiln-core';
+import { installGeneric, planInstall, undoGeneric } from '@glassworks/generic-android-installer';
+import { Refused, type StepCredits, type UsbDebugSteps, type UsbIdentified, type UsbInstallOptions, type UsbInstalled, type UsbPlan, type UsbUndoLeft, type UsbUndoResult } from '@glassworks/kiln-core';
 
 const AMAZON_ADB_DOCS = {
   title: 'Amazon: Connect to Fire Tablet through ADB',
@@ -58,6 +58,8 @@ export const FIRE_MODELS: Readonly<Record<string, { name: string; codename: stri
   KFTUWI: { name: 'Fire HD 10 (2023)', codename: 'tungsten', fireOs: 8 },
 };
 
+const FIRE_MODEL_MAP = new Map(Object.entries(FIRE_MODELS));
+
 const BINARY_VALUES = ['0', '1', 'unset'] as const;
 export type BinarySettingValue = (typeof BINARY_VALUES)[number];
 
@@ -96,7 +98,7 @@ export function parseStayAwakeSetting(out: string): StayAwakeValue | undefined {
 
 /** Returns true when `pm disable-user` output indicates a Fire OS 7.3.2.2+ / 8.3.x protected package lockout. */
 export function isProtectedPackageError(out: string): boolean {
-  return /cannot disable a protected package|protected package|SecurityException|DELETE_FAILED_INTERNAL_ERROR/i.test(out);
+  return /cannot disable a protected package|protected package|DELETE_FAILED_INTERNAL_ERROR/i.test(out);
 }
 
 function hasPackageLine(out: string, pkg: string): boolean {
@@ -461,34 +463,112 @@ async function restorePackage(
   return undefined;
 }
 
+/** Glassworks packages and Android's FallbackHome, which do not count as a user's replacement launcher. */
+const GLASSWORKS_PKGS = new Set([
+  'dev.glassworks.generic_android',
+  'dev.glassworks.generic_android.legacy',
+  'dev.glassworks.play',
+]);
+
 /**
- * Safety gate run BEFORE `undoGeneric` removes Glassworks: if Kiln previously disabled
- * `com.amazon.firelauncher`, re-enable it and confirm read-back FIRST. Throws if the stock
- * launcher cannot be confirmed enabled so Undo never leaves the tablet with zero launchers.
+ * Checks whether at least one enabled, non-Glassworks, non-FallbackHome HOME activity exists on the tablet.
+ * Used as a fallback safety check before Undo uninstalls Glassworks when `com.amazon.firelauncher` is not enabled.
+ */
+export async function hasOtherEnabledHome(shell: PanelShell): Promise<'yes' | 'no' | 'error'> {
+  const res = await shell.run('cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME');
+  if (res.code !== 0) return 'error';
+  for (const raw of res.out.split(/\r?\n/)) {
+    const line = raw.trim();
+    const m = /^([\w.]+)\/([\w.$]+)$/.exec(line);
+    if (!m) continue;
+    const pkg = m.at(1);
+    const cls = m.at(2);
+    if (pkg === undefined || cls === undefined) continue;
+    if (GLASSWORKS_PKGS.has(pkg)) continue;
+    if (pkg === 'com.android.settings' && /(?:^|\.)FallbackHome$/.test(cls)) continue;
+    return 'yes';
+  }
+  return 'no';
+}
+
+/**
+ * Safety gate run BEFORE `undoGeneric` removes Glassworks:
+ * Requires EITHER `com.amazon.firelauncher` confirmed enabled (re-enabling it first when Kiln saved
+ * `enabled`) OR another enabled non-Glassworks, non-FallbackHome launcher confirmed via
+ * `cmd package query-activities`. Throws before `pm uninstall` if neither holds so Undo can never
+ * remove the tablet's last home screen.
  */
 async function ensureFireLauncherBeforeUninstall(
   shell: PanelShell,
   onStep?: (step: string, detail?: string) => void,
 ): Promise<UsbUndoLeft | undefined> {
   const saved = await readSaved(shell, FIRE_LAUNCHER_SPEC.backupKey, PACKAGE_BACKUP_VALUES);
-  if (!saved.ok) {
-    throw new Error(
-      `Could not verify whether Kiln disabled ${FIRE_LAUNCHER_PKG} (${saved.reason}). `
-      + 'Keeping Glassworks installed so the Fire tablet is not left without a home screen. Reconnect and retry Undo.',
-    );
-  }
-  if (saved.value === 'enabled') {
-    const left = await restorePackage(shell, FIRE_LAUNCHER_SPEC, onStep);
-    if (left) {
+  const state = await readPackageState(shell, FIRE_LAUNCHER_SPEC.pkg);
+
+  if (saved.ok && saved.value === 'enabled') {
+    if (state.ok && state.value === 'enabled') {
+      const cleaned = await removeSavedCopy(shell, FIRE_LAUNCHER_SPEC.backupKey, PACKAGE_BACKUP_VALUES);
+      onStep?.(
+        `Keeping current ${FIRE_LAUNCHER_SPEC.label}`,
+        cleaned ? `${FIRE_LAUNCHER_PKG} already enabled (removed saved record)` : `${FIRE_LAUNCHER_PKG} already enabled (saved key could not be removed)`,
+      );
+      return undefined;
+    }
+    if (state.ok && state.value === 'disabled') {
+      const enabled = await shell.run(`pm enable ${FIRE_LAUNCHER_PKG}`);
+      const after = await readPackageState(shell, FIRE_LAUNCHER_PKG);
+      if (enabled.code === 0 && after.ok && after.value === 'enabled') {
+        const cleaned = await removeSavedCopy(shell, FIRE_LAUNCHER_SPEC.backupKey, PACKAGE_BACKUP_VALUES);
+        onStep?.(
+          `Restoring ${FIRE_LAUNCHER_SPEC.label}`,
+          cleaned ? `${FIRE_LAUNCHER_PKG} enabled` : `${FIRE_LAUNCHER_PKG} enabled (saved key could not be removed)`,
+        );
+        return undefined;
+      }
+      const other = await hasOtherEnabledHome(shell);
+      if (other === 'yes') {
+        onStep?.(`Could not confirm restoring ${FIRE_LAUNCHER_SPEC.label}`, 'another enabled launcher is present; kept saved record');
+        return { what: FIRE_LAUNCHER_SPEC.what, why: 'unconfirmed' };
+      }
       throw new Error(
-        `Could not confirm that ${FIRE_LAUNCHER_PKG} is enabled again. `
+        `Could not confirm that ${FIRE_LAUNCHER_PKG} is enabled again, and no other home app was found. `
         + 'Keeping Glassworks installed so the Fire tablet is not left without a home screen. Reconnect and retry Undo.',
       );
     }
+    // Saved 'enabled' but Fire Launcher is absent or unreadable: only proceed if another real launcher is enabled.
+    const other = await hasOtherEnabledHome(shell);
+    if (other === 'yes') {
+      if (state.ok && state.value === 'absent') {
+        await removeSavedCopy(shell, FIRE_LAUNCHER_SPEC.backupKey, PACKAGE_BACKUP_VALUES);
+        onStep?.(`Leaving ${FIRE_LAUNCHER_SPEC.label} as it is`, `${FIRE_LAUNCHER_PKG} is not installed, but another launcher is enabled`);
+        return undefined;
+      }
+      onStep?.(`Could not confirm restoring ${FIRE_LAUNCHER_SPEC.label}`, 'another enabled launcher is present; kept saved record');
+      return { what: FIRE_LAUNCHER_SPEC.what, why: 'unconfirmed' };
+    }
+    throw new Error(
+      `Could not confirm that ${FIRE_LAUNCHER_PKG} is enabled (and no other home app was found). `
+      + 'Keeping Glassworks installed so the Fire tablet is not left without a home screen. Reconnect and retry Undo.',
+    );
+  }
+
+  // No saved 'enabled' record from Kiln (none, invalid, or backup key unreadable).
+  if (state.ok && state.value === 'enabled') return undefined;
+
+  const other = await hasOtherEnabledHome(shell);
+  if (other === 'yes') {
+    if (!saved.ok || !state.ok) return { what: FIRE_LAUNCHER_SPEC.what, why: 'unconfirmed' };
+    if (state.value === 'disabled') return { what: FIRE_LAUNCHER_SPEC.what, why: 'unknown' };
     return undefined;
   }
-  // No saved record from Kiln: check quietly without blocking an owner who used another launcher.
-  return restorePackage(shell, FIRE_LAUNCHER_SPEC, onStep);
+
+  const why = !state.ok
+    ? `could not check ${FIRE_LAUNCHER_PKG} (${state.reason})`
+    : `${FIRE_LAUNCHER_PKG} is ${state.value}`;
+  throw new Error(
+    `Cannot safely uninstall Glassworks because ${why} and no other enabled home app was found. `
+    + `Re-enable ${FIRE_LAUNCHER_PKG} first (adb shell pm enable ${FIRE_LAUNCHER_PKG}) so the Fire tablet is not left without a home screen.`,
+  );
 }
 
 /** How to turn on USB debugging on an Amazon Fire Tablet (Fire OS 7 & Fire OS 8). */
@@ -511,44 +591,55 @@ export const FIRE_DEBUG_STEPS: UsbDebugSteps = {
 /** Identifies a Fire HD 8 / Fire HD 10 model from USB product name or `ro.product.model`. */
 export function identifyFireTablet(d?: { productName?: string; model?: string }): UsbIdentified {
   const raw = (d?.model ?? d?.productName ?? '').trim();
-  const known = Object.hasOwn(FIRE_MODELS, raw) ? FIRE_MODELS[raw] : undefined;
+  const known = FIRE_MODEL_MAP.get(raw);
   return {
     brand: { id: 'amazon', name: 'Amazon Fire' },
-    model: { name: known?.name ?? 'Amazon Fire Tablet', frame: 'amazon-fire-tablet' },
+    model: { name: known?.name ?? (raw || 'Amazon Fire Tablet'), frame: 'amazon-fire-tablet' },
     steps: FIRE_DEBUG_STEPS,
-    tested: true,
+    tested: Boolean(known),
     pick: false,
   };
 }
 
-/** Read-only install plan, preserving the matched Fire HD 8 / HD 10 model identity. */
+/** Read-only install plan: refuses non-Amazon devices before writing anything, and preserves Fire HD 8 / HD 10 identity. */
 export async function planFireTablet(shell: PanelShell, apk: Uint8Array): Promise<UsbPlan> {
   const plan = await planInstall(shell, apk);
+  if (plan.device.manufacturer.trim().toLowerCase() !== 'amazon') {
+    const label = [plan.device.manufacturer.trim(), plan.device.model.trim()].filter(Boolean).join(' ') || 'this device';
+    throw new Refused(`This looks like ${label}, not an Amazon Fire tablet. Use Generic Android (/android) instead.`);
+  }
   return { ...plan, identified: identifyFireTablet({ model: plan.device.model }) };
 }
 
 /**
- * Applies reversible post-install Fire OS tweaks (screensaver, stay-awake on power/dock,
- * lockscreen ad flag, and KSO package disable where unprotected). Each item is independent
- * and never throws.
+ * Applies reversible post-install Fire OS tweaks (screensaver, stay-awake on power/dock only when
+ * Device Admin was granted, lockscreen ad flag, and KSO package disable where unprotected).
+ * Each item is independent and never throws.
  */
-async function applyFireOsTweaks(shell: PanelShell, onStep?: (step: string, detail?: string) => void): Promise<void> {
+async function applyFireOsTweaks(
+  shell: PanelShell,
+  opts: { allowStayAwake: boolean; onStep?: (step: string, detail?: string) => void },
+): Promise<void> {
   const apply = async <T extends string>(spec: SettingSpec<T>) => {
     try {
-      await saveAndApplySetting(shell, spec, onStep);
+      await saveAndApplySetting(shell, spec, opts.onStep);
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'unexpected error';
-      onStep?.(`Leaving ${spec.label} as it is`, `skipped (${msg})`);
+      opts.onStep?.(`Leaving ${spec.label} as it is`, `skipped (${msg})`);
     }
   };
   await apply(SCREENSAVER_SPEC);
-  await apply(STAY_AWAKE_SPEC);
+  if (opts.allowStayAwake) {
+    await apply(STAY_AWAKE_SPEC);
+  } else {
+    opts.onStep?.(`Leaving ${STAY_AWAKE_SPEC.label} as it is`, 'skipped (Device Admin was not granted; Android screen timeout stays active)');
+  }
   await apply(LOCKSCREEN_AD_SPEC);
   try {
-    await saveAndDisablePackage(shell, FIRE_KSO_SPEC, onStep);
+    await saveAndDisablePackage(shell, FIRE_KSO_SPEC, opts.onStep);
   } catch (e) {
     const msg = e instanceof Error ? e.message : 'unexpected error';
-    onStep?.(`Leaving ${FIRE_KSO_SPEC.label} as it is`, `skipped (${msg})`);
+    opts.onStep?.(`Leaving ${FIRE_KSO_SPEC.label} as it is`, `skipped (${msg})`);
   }
 }
 
@@ -591,20 +682,23 @@ async function restoreFireOsTweaks(shell: PanelShell, onStep?: (step: string, de
  * 3. Applies reversible Fire OS tweaks (screensaver, stay-awake on power/dock, lockscreen ad flag, KSO).
  */
 export async function installFireTablet(shell: PanelShell, o: UsbInstallOptions): Promise<UsbInstalled> {
+  // Refuse non-Amazon devices before generic install writes anything.
+  await planFireTablet(shell, o.apk);
   const installed = await installGeneric(shell, {
     ...o,
-    beforeSetHome: async (plan) => {
+    onSetHomeFailed: async () => {
       try {
-        const home = await currentHome(shell, plan.device.sdk);
-        if (home && home.startsWith(`${plan.app.package}/`)) return;
-        await saveAndDisablePackage(shell, FIRE_LAUNCHER_SPEC, o.onStep);
+        const outcome = await saveAndDisablePackage(shell, FIRE_LAUNCHER_SPEC, o.onStep);
+        return outcome === 'disabled' ? 'retry' : 'skip-chooser';
       } catch (e) {
         const msg = e instanceof Error ? e.message : 'unexpected error';
         o.onStep?.(`Leaving ${FIRE_LAUNCHER_SPEC.label} enabled`, `skipped (${msg})`);
+        return 'skip-chooser';
       }
     },
   });
-  await applyFireOsTweaks(shell, o.onStep);
+  const adminGranted = installed.grants.some((g) => g.what === 'device-admin' && g.result === 'granted');
+  await applyFireOsTweaks(shell, { allowStayAwake: adminGranted, onStep: o.onStep });
   return {
     ...installed,
     plan: { ...installed.plan, identified: identifyFireTablet({ model: installed.plan.device.model }) },
@@ -613,7 +707,7 @@ export async function installFireTablet(shell: PanelShell, o: UsbInstallOptions)
 
 /**
  * 1-click Undo back to stock Fire OS:
- * 1. Re-enables and verifies `com.amazon.firelauncher` BEFORE uninstalling Glassworks if Kiln disabled it.
+ * 1. Confirms `com.amazon.firelauncher` (or another enabled launcher) is active BEFORE uninstalling Glassworks.
  * 2. Drops Device Admin and uninstalls Glassworks (`undoGeneric`).
  * 3. Restores `com.amazon.kindle.kso`, `LOCKSCREEN_AD_ENABLED`, `stay_on_while_plugged_in`, and
  *    `screensaver_enabled`, reporting any unknown or unconfirmed items cleanly on the Done screen.
@@ -623,7 +717,7 @@ export async function undoFireTablet(
   o?: { onStep?: (step: string, detail?: string) => void; sleep?: (ms: number) => Promise<void> },
 ): Promise<UsbUndoResult> {
   const preLeft = await ensureFireLauncherBeforeUninstall(shell, o?.onStep);
-  const result = await undoGeneric(shell, o);
+  const result = await undoGeneric(shell, { ...o, allowDisabledVendorLauncher: true });
   const postLeft = await restoreFireOsTweaks(shell, o?.onStep);
   const allLeft = [...(result.left ?? []), ...(preLeft ? [preLeft] : []), ...postLeft];
   return allLeft.length > 0 ? { ...result, left: allLeft } : result;

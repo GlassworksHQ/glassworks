@@ -128,10 +128,12 @@ export interface GenericOptions {
    */
   handoff?: boolean;
   /**
-   * Optional frame-specific hook called right after the app is verified installed, granted, and started,
-   * and immediately before `setHome` runs (e.g. reversibly disabling an unprotected vendor launcher).
+   * Optional hook called when `cmd package set-home-activity` does not make Glassworks the resolved
+   * home screen (Android 7+). Return `'retry'` to try `set-home-activity` once more (skipping the
+   * chooser if it still doesn't take), `'skip-chooser'` to finish immediately with `state: 'unconfirmed'`
+   * (for OSes where no Android home chooser exists), or `'chooser'` for the default chooser wait.
    */
-  beforeSetHome?: (plan: Plan) => Promise<void>;
+  onSetHomeFailed?: (ctx: { plan: Plan; note: string }) => Promise<'retry' | 'skip-chooser' | 'chooser'>;
 }
 
 const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -361,7 +363,8 @@ export async function currentHome(p: PanelShell, sdk: number): Promise<string | 
  * resolves HOME to the Launcher alias). If that is refused or doesn't take (a vendor build), and on Android 6,
  * Android's chooser opens and the person taps Glassworks and Always.
  */
-async function setHome(p: PanelShell, r: Steps, app: GenericApp, sdk: number, o: GenericOptions): Promise<HomeResult> {
+async function setHome(p: PanelShell, r: Steps, app: GenericApp, plan: Plan, o: GenericOptions): Promise<HomeResult> {
+  const sdk = plan.device.sdk;
   const ours = (h?: string) => !!h && h.startsWith(`${app.package}/`);
   const phase = o.onPhase ?? (() => {});
   const sleep = o.sleep ?? defaultSleep;
@@ -369,11 +372,34 @@ async function setHome(p: PanelShell, r: Steps, app: GenericApp, sdk: number, o:
   let note: string | undefined;
   if (sdk >= 24) {
     phase({ step: 'home', how: 'set-home-activity' });
-    const res = await p.run(`cmd package set-home-activity ${app.home}`);
-    const home = await currentHome(p, sdk);
-    if (ours(home)) { r.detail(`home screen: ${home}`); return { how: 'set-home-activity', state: 'set', home }; }
-    note = res.code !== 0 || !/Success/i.test(res.out) ? `set-home-activity: ${firstLine(res.out) || `exit ${res.code}`}` : `set-home-activity answered, but Android opens ${home ?? 'something else'}`;
+    const trySetHome = async (): Promise<{ ok: true; home: string } | { ok: false; note: string }> => {
+      const res = await p.run(`cmd package set-home-activity ${app.home}`);
+      const home = await currentHome(p, sdk);
+      if (home && ours(home)) return { ok: true, home };
+      return {
+        ok: false,
+        note: res.code !== 0 || !/Success/i.test(res.out)
+          ? `set-home-activity: ${firstLine(res.out) || `exit ${res.code}`}`
+          : `set-home-activity answered, but Android opens ${home ?? 'something else'}`,
+      };
+    };
+    const first = await trySetHome();
+    if (first.ok) { r.detail(`home screen: ${first.home}`); return { how: 'set-home-activity', state: 'set', home: first.home }; }
+    note = first.note;
     r.detail(note);
+    if (o.onSetHomeFailed) {
+      const action = await o.onSetHomeFailed({ plan, note });
+      if (action === 'retry') {
+        const second = await trySetHome();
+        if (second.ok) { r.detail(`home screen: ${second.home}`); return { how: 'set-home-activity', state: 'set', home: second.home }; }
+        note = second.note;
+        r.detail(note);
+        return { how: 'set-home-activity', state: 'unconfirmed', ...(note ? { note } : {}) };
+      }
+      if (action === 'skip-chooser') {
+        return { how: 'set-home-activity', state: 'unconfirmed', ...(note ? { note } : {}) };
+      }
+    }
   } else {
     const home = await currentHome(p, sdk);
     if (ours(home)) { r.detail('home screen already set'); return { how: 'chooser', state: 'set', home }; }
@@ -486,9 +512,7 @@ export async function installGeneric(p: PanelShell, o: GenericOptions): Promise<
   r.step(`Start ${app.name}`);
   await startApp(r, o, app);
 
-  if (o.beforeSetHome) await o.beforeSetHome(plan);
-
-  const home = await setHome(p, r, app, device.sdk, o);
+  const home = await setHome(p, r, app, plan, o);
 
   let handoff: Handoff = {};
   if (o.handoff !== false) {
@@ -506,8 +530,14 @@ export async function installGeneric(p: PanelShell, o: GenericOptions): Promise<
  * Undo: the app's device admin taken back, the app removed. Android then opens the home app it had, or
  * asks. Throws if the app stays installed.
  */
-export async function undoGeneric(p: PanelShell, o: { onStep?: StepFn; sleep?: (ms: number) => Promise<void> } = {}): Promise<UsbUndoResult> {
+export async function undoGeneric(p: PanelShell, o: { onStep?: StepFn; sleep?: (ms: number) => Promise<void>; allowDisabledVendorLauncher?: boolean } = {}): Promise<UsbUndoResult> {
   const r = new Steps(p, o.onStep);
+  if (!o.allowDisabledVendorLauncher) {
+    const prev = await p.run('settings get secure glassworks_prev_firelauncher_state').catch(() => undefined);
+    if (prev?.code === 0 && prev.out.trim() === 'enabled') {
+      throw new Refused('Kiln disabled Amazon Fire Launcher when installing Glassworks. Use Amazon Fire Tablet Undo (/amazon-fire-tablet) so the stock launcher is re-enabled before Glassworks is removed.');
+    }
+  }
   const removed: GenericApp[] = [];
   for (const app of APPS) {
     if (!(await kioskVersion(p, undefined, app))) continue;

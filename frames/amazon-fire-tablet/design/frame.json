@@ -19,13 +19,16 @@
     "body": {
       "shape": "rect",
       "width": 246,
-      "height": 165,
-      "depth": 9,
+      "height": 164.8,
+      "depth": 8.6,
       "radius": 10
     },
-    "bezel": 11,
+    "bezel": 14.3,
     "screen": {
-      "radius": 4
+      "width": 217.5,
+      "height": 136,
+      "top": 14.4,
+      "radius": 1
     },
     "sides": {
       "dark": "#17181c",
@@ -34,7 +37,7 @@
     "finish": "glass",
     "mount": "wall",
     "parts": [
-      { "kind": "lens", "x": 123, "y": 5.5, "radius": 2 }
+      { "kind": "lens", "x": 123, "y": 7.2, "radius": 1.5, "color": "#1b1f27", "ring": "#33363b" }
     ]
   },
   "render": "render.webp",

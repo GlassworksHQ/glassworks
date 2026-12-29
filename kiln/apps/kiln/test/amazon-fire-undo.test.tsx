@@ -58,7 +58,7 @@ describe('Amazon Fire Tablet Undo Done screen', () => {
     const note = document.querySelector('.note');
     expect(note?.className).toBe('note info');
     expect(note?.textContent).toBe(
-      "Kiln left a setting on the Fire tablet as it is, because it couldn't tell what it was before. You can change it in the Fire tablet's settings.",
+      "Kiln left a setting on the Fire tablet as it is, because it couldn't tell what it was before.",
     );
   });
 
@@ -68,7 +68,7 @@ describe('Amazon Fire Tablet Undo Done screen', () => {
       { what: 'stay-awake', why: 'unknown' },
     ]);
     expect(document.querySelector('.note')?.textContent).toBe(
-      "Kiln left some settings on the Fire tablet as they are, because it couldn't tell what they were before. You can change them in the Fire tablet's settings.",
+      "Kiln left some settings on the Fire tablet as they are, because it couldn't tell what they were before.",
     );
     cleanup();
 
@@ -77,7 +77,16 @@ describe('Amazon Fire Tablet Undo Done screen', () => {
       { what: 'lockscreen-ads', why: 'unconfirmed' },
     ]);
     expect(document.querySelector('.note')?.textContent).toBe(
-      "Kiln couldn't confirm that some settings on the Fire tablet are back to what they were. Try Undo again, or change them in the Fire tablet's settings.",
+      "Kiln couldn't confirm that some settings on the Fire tablet are back to what they were. Try Undo again.",
     );
+  });
+
+  it('shows Fire OS-specific noHome guidance instead of nonexistent Default apps → Home app when stock launcher wins', async () => {
+    const s = await usbDemo(fireTablet, fireTabletSim, 'vendor', true);
+    render(<Screens session={s} />);
+    await act(async () => {});
+    const lede = document.querySelector('.lede')?.textContent ?? '';
+    expect(lede).toContain("Fire OS kept Amazon's stock launcher");
+    expect(lede).not.toContain('Default apps');
   });
 });

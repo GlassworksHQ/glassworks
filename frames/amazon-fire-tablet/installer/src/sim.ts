@@ -23,6 +23,7 @@ interface SimFireState {
   global: [string, string][];
   packages: Record<string, 'enabled' | 'disabled'>;
   protectedPkgs?: readonly string[];
+  fireLauncherBlocksHome?: boolean;
 }
 
 /** Simulated Amazon Fire Tablet: FakeAndroid with Fire OS secure/global settings and package protection. */
@@ -31,6 +32,7 @@ class SimFireTablet extends FakeAndroid {
   private readonly global: Map<string, string>;
   private readonly packages: Map<string, 'enabled' | 'disabled'>;
   private readonly protectedPkgs: Set<string>;
+  private readonly fireLauncherBlocksHome: boolean;
 
   constructor(
     o: FakeAndroidOptions,
@@ -43,49 +45,70 @@ class SimFireTablet extends FakeAndroid {
     this.global = new Map(fire.global);
     this.packages = new Map(Object.entries(fire.packages));
     this.protectedPkgs = new Set(fire.protectedPkgs ?? []);
+    this.fireLauncherBlocksHome = Boolean(fire.fireLauncherBlocksHome);
   }
 
   override async run(cmd: string) {
     if (this.hold.test(cmd)) return new Promise<never>(() => {});
     if (this.delayMs) await new Promise<void>((r) => { setTimeout(r, this.delayMs); });
-    let m: RegExpExecArray | null;
-    if ((m = /^settings get (secure|global) (\S+)$/.exec(cmd))) {
+    if (this.fireLauncherBlocksHome && cmd.startsWith('cmd package set-home-activity ') && this.packages.get(FIRE_LAUNCHER_PKG) === 'enabled') {
       this.cmds.push(cmd);
-      const map = m[1] === 'secure' ? this.secure : this.global;
-      return { out: `${map.get(m[2]!) ?? 'null'}\n`, code: 0 };
+      return { out: 'Error: com.amazon.firelauncher holds HOME\n', code: 1 };
     }
-    if ((m = /^settings put (secure|global) (\S+) (\S+)$/.exec(cmd))) {
+    if (this.fireLauncherBlocksHome && cmd.startsWith('cmd package resolve-activity ') && this.packages.get(FIRE_LAUNCHER_PKG) === 'enabled') {
       this.cmds.push(cmd);
-      const map = m[1] === 'secure' ? this.secure : this.global;
-      map.set(m[2]!, m[3]!);
+      return { out: `priority=0\n${FIRE_LAUNCHER_PKG}/.Launcher\n`, code: 0 };
+    }
+    const getMatch = /^settings get (secure|global) (\S+)$/.exec(cmd);
+    if (getMatch) {
+      this.cmds.push(cmd);
+      const ns = getMatch.at(1);
+      const key = getMatch.at(2);
+      const map = ns === 'secure' ? this.secure : this.global;
+      return { out: `${key !== undefined ? (map.get(key) ?? 'null') : 'null'}\n`, code: 0 };
+    }
+    const putMatch = /^settings put (secure|global) (\S+) (\S+)$/.exec(cmd);
+    if (putMatch) {
+      this.cmds.push(cmd);
+      const ns = putMatch.at(1);
+      const key = putMatch.at(2);
+      const val = putMatch.at(3);
+      const map = ns === 'secure' ? this.secure : this.global;
+      if (key !== undefined && val !== undefined) map.set(key, val);
       return { out: '', code: 0 };
     }
-    if ((m = /^settings delete (secure|global) (\S+)$/.exec(cmd))) {
+    const delMatch = /^settings delete (secure|global) (\S+)$/.exec(cmd);
+    if (delMatch) {
       this.cmds.push(cmd);
-      const map = m[1] === 'secure' ? this.secure : this.global;
-      map.delete(m[2]!);
+      const ns = delMatch.at(1);
+      const key = delMatch.at(2);
+      const map = ns === 'secure' ? this.secure : this.global;
+      if (key !== undefined) map.delete(key);
       return { out: 'Deleted 1 rows\n', code: 0 };
     }
-    if ((m = /^pm list packages (-e|-d) (\S+)$/.exec(cmd))) {
+    const listMatch = /^pm list packages (-e|-d) (\S+)$/.exec(cmd);
+    if (listMatch) {
       this.cmds.push(cmd);
-      const want = m[1] === '-e' ? 'enabled' : 'disabled';
-      const pkg = m[2]!;
-      return { out: this.packages.get(pkg) === want ? `package:${pkg}\n` : '', code: 0 };
+      const want = listMatch.at(1) === '-e' ? 'enabled' : 'disabled';
+      const pkg = listMatch.at(2);
+      return { out: pkg !== undefined && this.packages.get(pkg) === want ? `package:${pkg}\n` : '', code: 0 };
     }
-    if ((m = /^pm disable-user --user 0 (\S+)$/.exec(cmd))) {
+    const disableMatch = /^pm disable-user --user 0 (\S+)$/.exec(cmd);
+    if (disableMatch) {
       this.cmds.push(cmd);
-      const pkg = m[1]!;
-      if (this.protectedPkgs.has(pkg)) {
+      const pkg = disableMatch.at(1);
+      if (pkg !== undefined && this.protectedPkgs.has(pkg)) {
         return { out: `Security exception: Cannot disable a protected package: ${pkg}\n`, code: 255 };
       }
-      if (this.packages.has(pkg)) this.packages.set(pkg, 'disabled');
-      return { out: `Package ${pkg} new state: disabled-user\n`, code: 0 };
+      if (pkg !== undefined && this.packages.has(pkg)) this.packages.set(pkg, 'disabled');
+      return { out: `Package ${pkg ?? ''} new state: disabled-user\n`, code: 0 };
     }
-    if ((m = /^pm enable (\S+)$/.exec(cmd))) {
+    const enableMatch = /^pm enable (\S+)$/.exec(cmd);
+    if (enableMatch) {
       this.cmds.push(cmd);
-      const pkg = m[1]!;
-      if (this.packages.has(pkg)) this.packages.set(pkg, 'enabled');
-      return { out: `Package ${pkg} new state: enabled\n`, code: 0 };
+      const pkg = enableMatch.at(1);
+      if (pkg !== undefined && this.packages.has(pkg)) this.packages.set(pkg, 'enabled');
+      return { out: `Package ${pkg ?? ''} new state: enabled\n`, code: 0 };
     }
     return super.run(cmd);
   }
@@ -116,7 +139,10 @@ export const kilnSim: UsbSim = {
       // Simulate Fire OS 8.3.x protected packages by default; set-home-activity still succeeds in demo unless 'vendor'.
       protectedPkgs: [FIRE_LAUNCHER_PKG, FIRE_KSO_PKG],
     };
-    if (name === 'vendor') Object.assign(o, { refuseSetHome: true, refuseGrant: ['android.permission.WRITE_SECURE_SETTINGS'], picksAfter: undefined });
+    if (name === 'vendor') {
+      Object.assign(o, { refuseGrant: ['android.permission.WRITE_SECURE_SETTINGS'], picksAfter: undefined });
+      fire.fireLauncherBlocksHome = true;
+    }
     if (name === 'done-old') {
       // Simulate 32-bit Fire HD 10 (2021) / Fire OS 7 (Android 9, API 28).
       Object.assign(o, { model: 'KFTRWI', release: '9', sdk: 28, abilist: 'armeabi-v7a,armeabi', hardware: 'mt8183' });

@@ -42,6 +42,7 @@ export const kilnFrame: UsbFrame = {
   grants,
   connect: d.connect,
   screenLock: d.screenLock,
+  noHome: d.noHome,
   silent,
   androidName,
   onDevice: { route: installer.onDevice.route, identify: identifyBrowser, lines: installer.onDevice.lines, needs: installer.onDevice.needs },
