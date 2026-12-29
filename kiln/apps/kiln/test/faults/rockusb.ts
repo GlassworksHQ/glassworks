@@ -15,9 +15,12 @@ type Factory = (options: { layout: Layout; isPatched: (bytes: Uint8Array) => Pro
 export async function rockusb(frame: KilnFrame): Promise<Fixture> {
   // Frame packages expose their own scaled geometry, recipe constructor and (where needed) loader patch.
   const exports: Record<string, unknown> = await import(`../../../../../frames/${frame.id}/installer/src/index.ts`);
-  const factories = Object.keys(exports).filter(k => k.endsWith('Recipe'));
-  check(factories.length === 1, 'expected one RockUSB recipe factory');
-  const factory = exports[factories[0]!] as Factory;
+  const factories = [
+    exports.gen2Recipe, exports.nspanelRecipe, exports.vthRecipe,
+    exports.xlRecipe, exports.x1iRecipe, exports.x2iRecipe,
+  ].filter((candidate): candidate is Factory => typeof candidate === 'function');
+  const [factory] = factories;
+  check(factory && factories.length === 1, `expected one named RockUSB recipe factory for ${frame.id}`);
   const sim = exports.SIM_LAYOUT as Layout;
   const make = exports.temporaryLoader as MakeLoader | undefined;
   const parts = Object.fromEntries(Object.entries(sim.parts).map(([n, part]) =>
