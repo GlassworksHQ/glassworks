@@ -48,7 +48,7 @@ class MoreInfoActivityTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
 
     /** 2026-11-12 10:08 in Chicago, as the parity harness's fixed instant. */
-    private val now = 1_794_499_680_000L
+    private var now = 1_794_499_680_000L
     private val nowSec = now / 1000.0
 
     private class Sub(val message: () -> JSONObject, val onEvent: (JSONObject, Boolean) -> Unit, val onError: (JSONObject?) -> Unit) {
@@ -721,6 +721,18 @@ class MoreInfoActivityTest {
         check(720, 500)
         check(720, 501)
         check(450, 800)
+    }
+
+    @Test fun showMoreKeepsTheRangeFromWhenTheSectionOpened() {
+        for (history in listOf(true, false)) {
+            val sheet = open(store(door()), DOOR)
+            val section = if (history) all(sheet).filterIsInstance<MoreInfoHistoryView>().single() else sheet.activityView()
+            val link = all(section).filterIsInstance<TextView>().single { it.text.toString() == "Show more" }
+            val href = if (history) MoreInfoHistoryView.showMoreHref(DOOR, now) else MoreInfoLogbookView.showMoreHref(DOOR, now)
+            now += 86_400_000L
+            link.performClick()
+            assertEquals(href, navigated.last())
+        }
     }
 
     @Test

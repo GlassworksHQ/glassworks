@@ -121,7 +121,8 @@ internal class MoreInfoLogbookView(
         (h2 as? GeckoCutText)?.pageParagraph = true
         lineBox(ctx, h2, 20f, 1.6f, gecko = true)
         header.addView(h2, LayoutParams(0, WRAP_CONTENT, 1f))
-        val showMore = moreInfoShowMoreLink(ctx) { onShowMore(showMoreHref(entityId, ctx.now())) }
+        val href = showMoreHref(entityId, ctx.now())
+        val showMore = moreInfoShowMoreLink(ctx) { onShowMore(href) }
         header.addView(showMore, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         addView(header, ctx.cssRow(ViewGroup.LayoutParams.MATCH_PARENT, bottom = 8f))
         addView(body, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
