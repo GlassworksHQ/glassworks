@@ -291,7 +291,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
                 }
                 val icon = MdiIconView(ctx.context).apply { setIcon(b.icon, fg) }
                 start.addView(button(icon, size, iconSize).apply {
-                    contentDescription = ACTION_LABELS[b.action]
+                    contentDescription = mediaControlLabel(b.action).ifEmpty { ACTION_LABELS[b.action] }
                     setGuardedClickListener { call(b.action) }
                 }, LinearLayout.LayoutParams(ctx.px(size), ctx.px(size)))
             }
@@ -299,8 +299,8 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
             if (features and BROWSE_MEDIA != 0) {
                 end.addView(button(MdiIconView(ctx.context).apply { setIcon("mdi:play-box-multiple", fg) }, endSize, 24f).apply {
                     contentDescription = HaText.ui("ui.card.media_player.browse_media")
-                    // Vitro has no media browser: More info is the nearest place to pick media.
-                    setGuardedClickListener { eid?.let(ctx.openMoreInfo) }
+                    // HA's media panel takes the player in its path and plays the selection on that player.
+                    setGuardedClickListener { ctx.navigate("/media-browser/${s.entityId}") }
                 }, LinearLayout.LayoutParams(ctx.px(endSize), ctx.px(endSize)))
             }
             if (features and GROUPING != 0) {

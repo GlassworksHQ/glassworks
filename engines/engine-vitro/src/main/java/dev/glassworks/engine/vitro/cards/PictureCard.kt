@@ -569,8 +569,8 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                 icon.layoutParams = (icon.layoutParams as LayoutParams).apply { gravity = Gravity.CENTER }
                 target.isClickable = true
                 target.isFocusable = true
-                val name = s?.friendlyName ?: entry.entity
-                target.contentDescription = entry.nameFor(s)?.ifEmpty { null } ?: name
+                val name = entry.nameFor(s)?.ifEmpty { null } ?: s?.displayName ?: entry.entity
+                target.contentDescription = if (s == null) name else "$name : ${s.plainState()}"
                 // hui-picture-glance-card: `--ha-picture-icon-button-color` (#a9a9a9), or `-on-color` (white, `state-on`) where HA's
                 // `stateActive` holds: a sensor's value too, not only `on` (x-census-picture-glance-camera-ids-titled).
                 val tint = if (s != null && HaStateActive.of(s)) glanceOn else glanceOff
