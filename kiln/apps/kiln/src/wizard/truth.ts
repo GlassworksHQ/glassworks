@@ -636,10 +636,11 @@ export function failureAdvice(
     || titleKey === 'explain.bootMismatch.title'
     || titleKey === 'explain.bootUnreadable.title',
   );
+  const isBackupRefused = titleKey === 'explain.backupRefused.title' && !copyRefused;
   const appOutcome = s.undo?.appOutcome;
-  const appRemovedBootStop = Boolean(
+  const appRemovedPreBootStop = Boolean(
     s.flow === 'undo'
-    && isBootCheckStop
+    && (isBootCheckStop || isBackupRefused)
     && !f.bootCheckStop?.interrupted
     && (appOutcome === 'removed' || appOutcome === 'disabled')
     && !s.wrote
@@ -649,7 +650,7 @@ export function failureAdvice(
     && happenedKey !== 'explain.said.earlierWrote',
   );
   const appName = frame?.app ?? t('landing.android.brandPrefix');
-  const happened = appRemovedBootStop
+  const happened = appRemovedPreBootStop
     ? (f.loaderKept || f.bootCheckStop?.loaderKept
       ? (appOutcome === 'disabled'
         ? t('explain.said.bootStopDisabledLoaderKept', { app: appName })
@@ -664,7 +665,6 @@ export function failureAdvice(
     : s.flow === 'undo' && happenedKey === 'explain.said.written' ? t('failure.undo.written')
     : s.flow === 'undo' && happenedKey === 'explain.said.maybe' ? t('failure.undo.maybe')
     : tx(f.happened ?? '');
-  const isBackupRefused = titleKey === 'explain.backupRefused.title' && !copyRefused;
   const isWipeRefused = titleKey === 'explain.wipeRefused.title' || happenedKey === 'explain.said.wipeRefused';
   const isWipeFailed = titleKey === 'explain.wipeFailed.title';
   const pendingReset = f.pendingReset;
@@ -709,7 +709,7 @@ export function failureAdvice(
       fix = t('explain.pendingReset.other.fix');
     }
   } else if (isBootCheckStop) {
-    fix = appRemovedBootStop
+    fix = appRemovedPreBootStop
       ? (f.bootCheckStop?.kind === 'unreadable' || titleKey === 'explain.bootUnreadable.title'
         ? t('explain.bootUnreadable.fixAfterRemove')
         : t('explain.bootMismatch.fixAfterRemove'))

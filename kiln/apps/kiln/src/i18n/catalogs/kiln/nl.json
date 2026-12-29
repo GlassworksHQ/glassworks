@@ -213,7 +213,7 @@
   "connect.undo.resetRemoves": "De fabrieksreset verwijdert {app} nadat je back-up is teruggezet.",
   "connect.undo.stillRestores": "Kiln zet de originele opstartsoftware terug zonder app-gegevens aan te raken en schakelt het oorspronkelijke startscherm niet weer in. Bij een eerdere poging is {app} misschien al van {the} verwijderd — ga terug en voer eerst {app} verwijderen uit als {the} nog via USB verbindt.",
   "connect.undo.inRecovery": "{the} start vanzelf opnieuw op in herstelmodus",
-  "connect.undo.inRecoveryBody": "Deze keer hoef je de behuizing niet te openen. Klik op Verbinden en kies {pick}. Zie je hem na een minuut niet, gebruik dan de stappen hieronder.",
+  "connect.undo.inRecoveryBody": "Deze keer hoef je de behuizing niet te openen. Klik op Verbinden en kies {pick}. Zie je hem na een minuut niet, open dan hieronder “Verschijnt het paneel niet?”.",
   "connect.steps": "Stappen voor herstelmodus",
   "connect.changed.unknown": "Kiln weet niet of een eerdere poging in dit tabblad het paneel heeft gewijzigd.",
   "connect.changed.earlier": "Een eerdere poging heeft het paneel al gewijzigd.",
@@ -1515,5 +1515,7 @@
   "explain.bootUnreadable.fixAfterRemove": "Kiln kon niet controleren of deze back-up bij je paneel past. Kies de juiste back-up om ongedaan maken af te ronden, of herstel deze back-up als je zeker weet dat hij bij dit paneel hoort.",
   "connect.manualFallback.toggle": "Verschijnt het paneel niet?",
   "undo.remove.interruptedTitle": "Een eerdere herstelpoging is halverwege gestopt",
-  "undo.remove.interruptedBody": "Als dit hetzelfde paneel is, blijft het in herstelmodus en kan het nu niet normaal opstarten. Ga direct naar herstelmodus zodat Kiln het kan controleren en het herstel kan afronden — of voer {app} verwijderen uit als je een ander paneel herstelt."
+  "undo.remove.interruptedBody": "Als dit hetzelfde paneel is, blijft het in herstelmodus en kan het nu niet normaal opstarten. Ga direct naar herstelmodus zodat Kiln het kan controleren en het herstel kan afronden — of voer {app} verwijderen uit als je een ander paneel herstelt.",
+  "undo.staleInterrupted.title": "De systeemsoftware van je paneel is intact",
+  "undo.staleInterrupted.body": "Er is geen onderbroken herstel op je paneel gevonden, dus Kiln is gestopt vóór het schrijven en heeft de oude melding gewist. Voer eerst {app} verwijderen uit en ga daarna verder."
 }

@@ -213,7 +213,7 @@
   "connect.undo.resetRemoves": "Il ripristino delle impostazioni di fabbrica eliminerà {app} dopo che il backup sarà stato ripristinato.",
   "connect.undo.stillRestores": "Kiln ripristinerà il software di avvio originale senza toccare i dati delle app e non riattiverà la schermata iniziale originale. Un tentativo precedente potrebbe aver già rimosso {app} {the.da}: torna indietro ed esegui prima Rimuovi {app} se {the} si collega ancora via USB.",
   "connect.undo.inRecovery": "{the} si sta riavviando da solo in modalità di ripristino",
-  "connect.undo.inRecoveryBody": "Stavolta non serve aprire il guscio. Clicca su Connetti e scegli {pick}. Se non lo vedi dopo un minuto, segui i passaggi qui sotto.",
+  "connect.undo.inRecoveryBody": "Stavolta non serve aprire il guscio. Clicca su Connetti e scegli {pick}. Se non lo vedi dopo un minuto, apri «Il pannello non appare?» qui sotto.",
   "connect.steps": "Passaggi per la modalità di ripristino",
   "connect.changed.unknown": "Kiln non può stabilire se un tentativo precedente in questa scheda abbia modificato il pannello.",
   "connect.changed.earlier": "Un tentativo precedente ha già modificato il pannello.",
@@ -1515,5 +1515,7 @@
   "explain.bootUnreadable.fixAfterRemove": "Kiln non ha potuto verificare se questo backup corrisponde al pannello. Scegli il backup giusto per completare il ripristino, oppure ripristina questo se sei sicuro che appartenga a questo pannello.",
   "connect.manualFallback.toggle": "Il pannello non appare?",
   "undo.remove.interruptedTitle": "Un ripristino precedente si è interrotto a metà",
-  "undo.remove.interruptedBody": "Se è lo stesso pannello, resta in modalità di ripristino e al momento non può avviarsi normalmente. Vai subito alla modalità di ripristino così Kiln può controllarlo e completare il ripristino, oppure esegui Rimuovi {app} se stai ripristinando un altro pannello."
+  "undo.remove.interruptedBody": "Se è lo stesso pannello, resta in modalità di ripristino e al momento non può avviarsi normalmente. Vai subito alla modalità di ripristino così Kiln può controllarlo e completare il ripristino, oppure esegui Rimuovi {app} se stai ripristinando un altro pannello.",
+  "undo.staleInterrupted.title": "Il software di sistema del pannello è integro",
+  "undo.staleInterrupted.body": "Sul pannello non è stato trovato alcun ripristino interrotto, quindi Kiln si è fermato prima di scrivere e ha rimosso il vecchio avviso. Esegui prima Rimuovi {app}, poi continua."
 }

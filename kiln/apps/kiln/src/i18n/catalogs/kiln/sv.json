@@ -213,7 +213,7 @@
   "connect.undo.resetRemoves": "Fabriksåterställningen tar bort {app} när din säkerhetskopia har återställts.",
   "connect.undo.stillRestores": "Kiln återställer den ursprungliga startprogramvaran utan att röra appdata och slår inte på den ursprungliga hemskärmen igen. Ett tidigare försök kan redan ha tagit bort {app} från {the} — gå tillbaka och kör Ta bort {app} först om {the} fortfarande ansluter via USB.",
   "connect.undo.inRecovery": "{the} startar om själv i återställningsläge",
-  "connect.undo.inRecoveryBody": "Den här gången behöver du inte öppna kåpan. Klicka på Anslut och välj {pick}. Om den inte syns efter en minut, använd stegen nedan.",
+  "connect.undo.inRecoveryBody": "Den här gången behöver du inte öppna kåpan. Klicka på Anslut och välj {pick}. Om den inte syns efter en minut, öppna ”Visas inte panelen?” nedan.",
   "connect.steps": "Steg för återställningsläge",
   "connect.changed.unknown": "Kiln kan inte avgöra om ett tidigare försök i den här fliken ändrade panelen.",
   "connect.changed.earlier": "Ett tidigare försök har redan ändrat panelen.",
@@ -1515,5 +1515,7 @@
   "explain.bootUnreadable.fixAfterRemove": "Kiln kunde inte kontrollera om den här säkerhetskopian passar din panel. Välj rätt säkerhetskopia för att slutföra återställningen, eller återställ den här om du är säker på att den tillhör panelen.",
   "connect.manualFallback.toggle": "Visas inte panelen?",
   "undo.remove.interruptedTitle": "En tidigare återställning stannade halvvägs",
-  "undo.remove.interruptedBody": "Om det är samma panel stannar den i återställningsläge och kan inte starta normalt just nu. Gå direkt till återställningsläget så att Kiln kan kontrollera den och slutföra återställningen — eller kör Ta bort {app} om du återställer en annan panel."
+  "undo.remove.interruptedBody": "Om det är samma panel stannar den i återställningsläge och kan inte starta normalt just nu. Gå direkt till återställningsläget så att Kiln kan kontrollera den och slutföra återställningen — eller kör Ta bort {app} om du återställer en annan panel.",
+  "undo.staleInterrupted.title": "Panelens systemprogramvara är hel",
+  "undo.staleInterrupted.body": "Ingen avbruten återställning hittades på panelen, så Kiln stannade innan något skrevs och rensade det gamla meddelandet. Kör Ta bort {app} först och fortsätt sedan."
 }

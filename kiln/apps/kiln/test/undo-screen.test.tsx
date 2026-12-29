@@ -207,6 +207,7 @@ describe('the Undo screens', () => {
     act(() => s.store.dispatch({ type: 'undo', patch: { inRecovery: true } }));
     expect(screen.getByText(note).textContent).toBe('The panel is restarting into recovery mode on its own');
     expect(screen.getByText(/No need to open the case this time/)).toBeTruthy();
+    expect(screen.getByText(/open “Panel didn’t show up\?” below/)).toBeTruthy();
     expect(screen.queryByRole('list', { name: 'Recovery mode steps' })).toBeNull(); // collapsed until expanded
     const fallback = screen.getByRole('button', { name: 'Panel didn’t show up?' });
     expect(fallback.getAttribute('aria-expanded')).toBe('false');

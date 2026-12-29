@@ -163,6 +163,8 @@ export interface UndoState {
   bootWriteStarted?: boolean;
   /** True when browser storage holds an interrupted-restore fingerprint for this frame type (UI hint only; Loader's boot check still decides). */
   interruptedHint?: boolean;
+  /** True when Connect was reached via "Go to recovery" from a saved interrupted-restore hint (refuse writing if Loader finds a whole boot). */
+  resumingInterrupted?: boolean;
   /** Kept separately from transient USB messages when returning to backup selection. */
   removal?: UndoState['note'];
   /** The give-back also restarted the device into recovery mode itself (FrameCode `giveBack`'s `inRecovery`). */
@@ -352,8 +354,8 @@ export function reduce(s: WizardState, a: Action): WizardState {
           touched: false,
           putBack: true,
           changed: s.changedAtStart,
-          undo: (s.undo.appsBack || s.undo.inRecovery || s.undo.bootWriteStarted)
-            ? { ...s.undo, appsBack: false, inRecovery: false, bootWriteStarted: false }
+          undo: (s.undo.appsBack || s.undo.inRecovery || s.undo.bootWriteStarted || s.undo.resumingInterrupted)
+            ? { ...s.undo, appsBack: false, inRecovery: false, bootWriteStarted: false, resumingInterrupted: false }
             : s.undo,
         };
       }

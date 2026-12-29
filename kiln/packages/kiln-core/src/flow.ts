@@ -144,7 +144,14 @@ async function recoverLoaderOnStop(args: {
   onUnconfirmed?: () => void;
 }): Promise<LoaderRecoveryOutcome> {
   const { err, kind, fb, bootPart, restoreLoader, hadTemporaryLoader, forceKeep, log } = args;
-  if (!restoreLoader || err instanceof PendingReset) return 'none';
+  if (!restoreLoader) {
+    if (err instanceof StaleInterruptedRecordError) {
+      log('restarting panel into Android so apps can be removed first');
+      await fb.reboot().catch(() => {});
+    }
+    return 'none';
+  }
+  if (err instanceof PendingReset) return 'none';
 
   let keep = Boolean(forceKeep);
   if (!keep && hadTemporaryLoader) {
@@ -594,6 +601,14 @@ export class BootUnreadableError extends Error {
   }
 }
 
+/** Raised when Undo skipped Remove Glassworks using an old interrupted-restore record, but Loader finds a whole boot. */
+export class StaleInterruptedRecordError extends Error {
+  constructor() {
+    super('No interrupted restore was found on the panel: its boot image is whole. The boot image was not written.');
+    this.name = 'StaleInterruptedRecordError';
+  }
+}
+
 /** Explicit confirmation bound to one panel's installed boot SHA-256 and one backup id. */
 export interface BootOverride {
   kind: 'mismatch' | 'unreadable';
@@ -644,9 +659,13 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
     bootOverride?: BootOverride;
     /** True when the panel already arrived with Kiln's temporary (or partly written) loader. */
     hadTemporaryLoader?: boolean;
+    /** True when Connect was reached via a saved interrupted-restore hint (skipping Remove Glassworks): refuse if boot is actually whole. */
+    requireInterrupted?: boolean;
     onCheckProgress?: (done: number, total: number) => void;
     /** Called after every pre-write check has passed and before the first write, with the installed boot just read. */
     onBeforeWrite?: (installedBoot: Uint8Array, backupBoot: Uint8Array) => Promise<void>;
+    /** Called unconditionally right before the first byte of the restore write loop, even on frames without compareBoot. */
+    onWriteStart?: () => void;
     /** Returns true when a mismatched or unreadable installed boot proves an interrupted restore of this backup. */
     isInterrupted?: (installedBoot: Uint8Array, backupBoot: Uint8Array, installedSha256?: string) => Promise<boolean>;
     /** Called when restoring the original loader after a pre-write stop fails (Copy A may be half-written). */
@@ -679,6 +698,17 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
         const liveSha = installedBoot.length > 0 ? (await backupFile(bootPart, installedBoot)).sha256 : undefined;
         const cmp = await plan.compareBoot(installedBoot, backupBoot);
         if (cmp.status === 'match') {
+          if (opts?.requireInterrupted) {
+            let whole = true;
+            if (plan.isWholeBoot) {
+              try { whole = Boolean(await plan.isWholeBoot(installedBoot)); }
+              catch { whole = false; }
+            }
+            if (whole) {
+              log(`${bootPart} is whole (no interrupted restore); stopping before writing so apps can be removed first`);
+              throw new StaleInterruptedRecordError();
+            }
+          }
           log(cmp.stockAlready
             ? `${bootPart} already matches this backup`
             : `${bootPart} matches this backup`);
@@ -746,6 +776,7 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
       log(`could not save pre-write restore fingerprint (${e instanceof Error ? e.message : String(e)}); continuing`);
     }
   }
+  opts?.onWriteStart?.();
   for (const part of plan.restore) {
     await fb.flashVerified(part, files.get(part)!, (phase, d, t) => onProgress?.(part, phase, d, t));
     log(`${part} restored and verified`);

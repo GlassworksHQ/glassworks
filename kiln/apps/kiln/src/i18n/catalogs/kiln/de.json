@@ -213,7 +213,7 @@
   "connect.undo.resetRemoves": "Das Zurücksetzen auf Werkseinstellungen entfernt {app}, nachdem dein Backup wiederhergestellt ist.",
   "connect.undo.stillRestores": "Kiln stellt die ursprüngliche Boot-Software wieder her, ohne App-Daten anzutasten, und schaltet den ursprünglichen Startbildschirm nicht wieder ein. Bei einem früheren Versuch wurde {app} möglicherweise schon von {the.dat} entfernt – geh zurück und führe zuerst „{app} entfernen“ aus, wenn sich {the} noch per USB verbindet.",
   "connect.undo.inRecovery": "{the} startet von selbst im Wiederherstellungsmodus neu",
-  "connect.undo.inRecoveryBody": "Diesmal musst du das Gehäuse nicht öffnen. Klicke auf „Verbinden“ und wähle {pick}. Wenn es nach einer Minute nicht erscheint, nutze die Schritte unten.",
+  "connect.undo.inRecoveryBody": "Diesmal musst du das Gehäuse nicht öffnen. Klicke auf „Verbinden“ und wähle {pick}. Wenn es nach einer Minute nicht erscheint, öffne unten „Panel erscheint nicht?“.",
   "connect.steps": "Schritte für den Wiederherstellungsmodus",
   "connect.changed.unknown": "Kiln kann nicht sagen, ob ein früherer Versuch in diesem Tab das Panel verändert hat.",
   "connect.changed.earlier": "Ein früherer Versuch hat das Panel schon verändert.",
@@ -1515,5 +1515,7 @@
   "explain.bootUnreadable.fixAfterRemove": "Kiln konnte nicht prüfen, ob dieses Backup zu deinem Panel passt. Wähle das passende Backup, um das Rückgängigmachen abzuschließen, oder stelle dieses wieder her, wenn du sicher bist.",
   "connect.manualFallback.toggle": "Panel erscheint nicht?",
   "undo.remove.interruptedTitle": "Eine Wiederherstellung wurde zuvor unterbrochen",
-  "undo.remove.interruptedBody": "Wenn es dasselbe Panel ist, bleibt es im Wiederherstellungsmodus und kann gerade nicht normal starten. Geh direkt in den Wiederherstellungsmodus, damit Kiln es prüfen und die Wiederherstellung abschließen kann – oder führe „{app} entfernen“ aus, wenn es ein anderes Panel ist."
+  "undo.remove.interruptedBody": "Wenn es dasselbe Panel ist, bleibt es im Wiederherstellungsmodus und kann gerade nicht normal starten. Geh direkt in den Wiederherstellungsmodus, damit Kiln es prüfen und die Wiederherstellung abschließen kann – oder führe „{app} entfernen“ aus, wenn es ein anderes Panel ist.",
+  "undo.staleInterrupted.title": "Die Systemsoftware deines Panels ist unversehrt",
+  "undo.staleInterrupted.body": "Auf deinem Panel wurde keine unterbrochene Wiederherstellung gefunden. Kiln hat vor dem Schreiben angehalten und den alten Hinweis entfernt. Führe zuerst „{app} entfernen“ aus und fahre dann fort."
 }

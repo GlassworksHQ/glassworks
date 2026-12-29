@@ -212,7 +212,7 @@
   "connect.undo.resetRemoves": "The factory reset will remove {app} after your backup is restored.",
   "connect.undo.stillRestores": "Kiln will restore the original boot software without touching app data, and won’t turn the original home screen back on. An earlier attempt may already have removed {app} from {the} — go back and run Remove {app} first if {the} still connects over USB.",
   "connect.undo.inRecovery": "{the} is restarting into recovery mode on its own",
-  "connect.undo.inRecoveryBody": "No need to open the case this time. Click Connect and pick {pick}. If you don’t see it after a minute, use the steps below.",
+  "connect.undo.inRecoveryBody": "No need to open the case this time. Click Connect and pick {pick}. If you don’t see it after a minute, open “Panel didn’t show up?” below.",
   "connect.steps": "Recovery mode steps",
   "connect.changed.unknown": "Kiln can’t tell whether an earlier try in this tab changed your panel.",
   "connect.changed.earlier": "An earlier try already changed your panel.",
@@ -1691,5 +1691,7 @@
   "explain.bootUnreadable.fixAfterRemove": "Kiln couldn't check whether this backup fits your panel. Choose the right backup to finish Undo, or restore this backup if you're sure it belongs to this panel.",
   "connect.manualFallback.toggle": "Panel didn’t show up?",
   "undo.remove.interruptedTitle": "A restore stopped partway earlier",
-  "undo.remove.interruptedBody": "If this is the same panel, it stays in recovery mode and can’t start normally right now. Go straight to recovery mode so Kiln can check it and finish the restore — or run Remove {app} if you’re undoing a different panel."
+  "undo.remove.interruptedBody": "If this is the same panel, it stays in recovery mode and can’t start normally right now. Go straight to recovery mode so Kiln can check it and finish the restore — or run Remove {app} if you’re undoing a different panel.",
+  "undo.staleInterrupted.title": "Your panel’s system software is intact",
+  "undo.staleInterrupted.body": "No interrupted restore was found on your panel, so Kiln stopped before writing and cleared the old notice. Run Remove {app} first, then continue."
 }

@@ -213,7 +213,7 @@
   "connect.undo.resetRemoves": "Przywrócenie ustawień fabrycznych usunie {app} po przywróceniu kopii zapasowej.",
   "connect.undo.stillRestores": "Kiln przywróci oryginalne oprogramowanie rozruchowe bez naruszania danych aplikacji i nie włączy z powrotem oryginalnego ekranu głównego. Podczas wcześniejszej próby aplikacja {app} mogła już zostać usunięta z {the.gen} — wróć i uruchom najpierw Usuń {app}, jeśli {the} nadal łączy się przez USB.",
   "connect.undo.inRecovery": "{the} uruchamia się sam w trybie odzyskiwania",
-  "connect.undo.inRecoveryBody": "Tym razem nie musisz otwierać obudowy. Kliknij Połącz i wybierz {pick}. Jeśli nie pojawi się po minucie, użyj kroków poniżej.",
+  "connect.undo.inRecoveryBody": "Tym razem nie musisz otwierać obudowy. Kliknij Połącz i wybierz {pick}. Jeśli nie pojawi się po minucie, otwórz poniżej „Panel się nie pojawia?”.",
   "connect.steps": "Kroki trybu odzyskiwania",
   "connect.changed.unknown": "Kiln nie wie, czy wcześniejsza próba w tej karcie zmieniła panel.",
   "connect.changed.earlier": "Wcześniejsza próba już zmieniła panel.",
@@ -1515,5 +1515,7 @@
   "explain.bootUnreadable.fixAfterRemove": "Kiln nie mógł sprawdzić, czy ta kopia pasuje do panelu. Wybierz właściwą kopię, aby dokończyć cofanie, lub przywróć tę, jeśli masz pewność, że należy do tego panelu.",
   "connect.manualFallback.toggle": "Panel się nie pojawia?",
   "undo.remove.interruptedTitle": "Wcześniejsze przywracanie zatrzymało się w połowie",
-  "undo.remove.interruptedBody": "Jeśli to ten sam panel, pozostaje w trybie odzyskiwania i nie może teraz normalnie wystartować. Przejdź od razu do trybu odzyskiwania, aby Kiln mógł go sprawdzić i dokończyć przywracanie — albo uruchom Usuń {app}, jeśli cofasz instalację na innym panelu."
+  "undo.remove.interruptedBody": "Jeśli to ten sam panel, pozostaje w trybie odzyskiwania i nie może teraz normalnie wystartować. Przejdź od razu do trybu odzyskiwania, aby Kiln mógł go sprawdzić i dokończyć przywracanie — albo uruchom Usuń {app}, jeśli cofasz instalację na innym panelu.",
+  "undo.staleInterrupted.title": "Oprogramowanie systemowe panelu jest nienaruszone",
+  "undo.staleInterrupted.body": "Na panelu nie znaleziono przerwanego przywracania, więc Kiln zatrzymał się przed zapisem i usunął stare powiadomienie. Najpierw uruchom Usuń {app}, a potem kontynuuj."
 }

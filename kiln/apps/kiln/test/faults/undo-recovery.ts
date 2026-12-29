@@ -103,21 +103,24 @@ export async function undoLoaderRecoveryFaults(frame: KilnFrame): Promise<void> 
     const makeSession = (opts: {
       storage: Map<string, string>;
       flow?: 'install' | 'undo';
-      cutFirstBootWrite?: boolean;
+      cutFirstBootWrite?: boolean | 'before-progress';
       failInstall?: 'bootInspect' | 'backupSave' | 'appDownload';
     }) => {
       const flowKind = opts.flow ?? 'undo';
       const rec = new Recorder();
       const panel = new Panel(fixture, frame, disk, rec, flowKind === 'install' ? 'install' : 'keep');
-      let dropNextBoot = Boolean(opts.cutFirstBootWrite);
+      let dropNextBoot: boolean | 'before-progress' = opts.cutFirstBootWrite ?? false;
       let conn: ReturnType<typeof fixture.connect> | undefined;
       const openInstaller = async () => {
         const link = await (conn ?? fixture.connect(panel)).installer();
         const origFlash = link.flashVerified.bind(link);
         link.flashVerified = async (part, data, onProgress) => {
           if (dropNextBoot && part === 'boot') {
+            const mode = dropNextBoot;
             dropNextBoot = false;
-            onProgress?.('write', 4 * BLK - 1024, data.length);
+            if (mode !== 'before-progress') {
+              onProgress?.('write', 4 * BLK - 1024, data.length);
+            }
             disk.parts.get('boot')!.set(halfBoot);
             throw new DOMException('The device was disconnected', 'NetworkError');
           }
@@ -379,6 +382,44 @@ export async function undoLoaderRecoveryFaults(frame: KilnFrame): Promise<void> 
       check(equal(env.disk.parts.get(copy)!, stockCopy), 'whole boot + BackupRefused must restore stock Copy A');
       check(env.disk.mode === 'android', 'whole boot + BackupRefused must reboot into Android');
       sRefused.close();
+    } finally { env.restore(); }
+  }
+
+  // 7. Disconnect during the very first chunk of boot BEFORE flashVerified calls onProgress:
+  //    onWriteStart must already have set touched=true and bootWriteStarted=true so failure says "may have started",
+  //    appsBack stays true, temporary loader stays, and a reload recovers cleanly without cold entry.
+  {
+    const env = await setupEnv();
+    try {
+      const { session: sCut } = env.makeSession({ storage: env.storageMap, cutFirstBootWrite: 'before-progress' });
+      await env.startUndoToConnect(sCut);
+      await sCut.connectFel();
+      check(sCut.store.state.screen === 'error', 'before-progress cut must reach error');
+      check(sCut.store.state.touched === true, 'before-progress cut must mark touched=true');
+      check(sCut.store.state.undo.bootWriteStarted === true, 'before-progress cut must set bootWriteStarted=true');
+      check(sCut.store.state.undo.appsBack === true, 'before-progress cut must keep appsBack=true');
+      check(sCut.store.state.failure?.wrote === true, 'before-progress cut must set failure.wrote=true');
+      check(
+        Boolean(
+          sCut.store.state.failure?.happened
+          && /(was written|may have started)/i.test(sCut.store.state.failure.happened)
+          && !/nothing was written|wrote nothing/i.test(sCut.store.state.failure.happened),
+        ),
+        `before-progress cut must report written/may-have-started, got: ${sCut.store.state.failure?.happened}`,
+      );
+      check(!equal(env.disk.parts.get(copy)!, stockCopy), 'before-progress cut must leave temporary loader in Copy A');
+      sCut.close();
+
+      const { session: sRecover } = env.makeSession({ storage: env.storageMap });
+      await env.startUndoToConnect(sRecover);
+      await sRecover.connectFel();
+      check(sRecover.store.state.screen === 'error', 'revisit after before-progress cut must stop on interrupted boot');
+      check(sRecover.store.state.failure?.bootCheckStop?.interrupted === true, 'revisit must prove interrupted');
+      await sRecover.undoRestoreAnyway();
+      check(sRecover.store.get().screen === 'done', 'Continue after before-progress cut must finish');
+      check(equal(env.disk.parts.get('boot')!, boots.stock), 'boot restored to stock');
+      check(equal(env.disk.parts.get(copy)!, stockCopy), 'Copy A restored to stock');
+      sRecover.close();
     } finally { env.restore(); }
   }
   void BackupRefused;

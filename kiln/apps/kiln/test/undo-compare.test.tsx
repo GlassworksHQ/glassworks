@@ -502,7 +502,7 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
     s.close();
   });
 
-  it('give back -> recovery boot mismatch -> pick another backup -> re-runs Remove Glassworks -> restored', async () => {
+  it('give back -> recovery boot mismatch on RAM-only FEL (no restart into Android) -> pick another backup -> keeps appsBack and restores without re-running Remove Glassworks', async () => {
     const idb = installFakeIdb(); restoreIdb = idb.restore;
     const store = new BackupStore('recovery-point10-db');
     const right = await saveBackup(store, 's1-backup-20261110-090000', '2026-11-10T09:00:00Z', 0x22);
@@ -547,25 +547,23 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
     expect(s.store.state.undo.appsBack).toBe(true);
     expect(s.store.state.screen).toBe('connect');
 
-    // First recovery attempt with newest (0x11) -> boot mismatch, nothing written!
+    // First recovery attempt with newest (0x11) -> boot mismatch, nothing written, RAM-only FEL stayed in recovery (no Android restart)!
     await act(() => s.connectFel());
     expect(s.store.state.screen).toBe('error');
     expect(uboot.flashed).toEqual([]);
 
-    // Click "Choose another backup" -> appsBack was cleared on recovery stop (link closed), so picking right goes back through Remove Glassworks!
+    // Click "Choose another backup" -> panel did not restart into Android, so appsBack stays true and Connect can run directly.
     fireEvent.click(screen.getByRole('button', { name: 'Choose another backup' }));
     await vi.waitFor(() => expect(s.store.state.screen).toBe('undo'));
     await vi.waitFor(() => expect(s.store.state.undo.ready).toBe(true));
-    expect(s.store.state.undo.appsBack).toBe(false);
+    expect(s.store.state.undo.appsBack).toBe(true);
 
-    // Pick `right` (0x22) and click Continue -> goes to Remove Glassworks so unprovision runs again before writing boot!
+    // Pick `right` (0x22) and click Continue -> goes straight to Connect (no second ADB giveBack on a panel still in recovery)!
     await act(() => s.undoSelectBrowser(right.meta.id));
     await act(() => s.undoContinue());
-    expect(s.store.state.screen).toBe('undo-remove');
-    await act(() => s.undoRemove());
-    expect(giveBack).toHaveBeenCalledTimes(2);
-    expect(requestAdb).toHaveBeenCalledTimes(2);
     expect(s.store.state.screen).toBe('connect');
+    expect(giveBack).toHaveBeenCalledTimes(1);
+    expect(requestAdb).toHaveBeenCalledTimes(1);
 
     // Connect and restore -> succeeds!
     await act(() => s.connectFel());
@@ -2427,9 +2425,12 @@ describe('ZIP backup metadata, transient getprop retry, and skip preservation (#
       cleanup();
     }
 
-    // 4. Other stops between unprovision and boot write (refused backup, pending reset, USB lost before unlock)
-    //    all clear appsBack & inRecovery when no openLink is kept; unreadable boot with openLink kept preserves
-    //    both until openLink is dropped.
+    // 4. Root rule on stops between unprovision and boot write:
+    //    - refusedBackup WITH restoreLoader -> LOADER_PUT_BACK proves restart into Android -> clears appsBack & inRecovery
+    //      and BackupRefused copy states Glassworks was removed (never "just as it was"), and Connect never shows
+    //      "Kiln couldn’t remove Glassworks first" while appOutcome='removed'.
+    //    - pendingReset & usbLostBeforeUnlock -> panel never restarted into Android -> keeps appsBack & inRecovery so
+    //      the user stays on Connect / recovery instead of being sent to Remove Glassworks over ADB.
     {
       for (const kind of ['refusedBackup', 'pendingReset', 'usbLostBeforeUnlock'] as const) {
         const uboot = new FakeUboot([
@@ -2473,25 +2474,39 @@ describe('ZIP backup metadata, transient getprop retry, and skip preservation (#
           },
         }, initial('undo'));
 
-        await s.openUndo();
-        await s.undoSelectBrowser('s1-backup-20261201-120000');
-        await s.undoContinue();
-        await s.undoRemove();
+        render(<Wizard session={s} frame={frame} base="/aqara-s1-plus" />);
+        await act(() => s.openUndo());
+        await act(() => s.undoSelectBrowser('s1-backup-20261201-120000'));
+        await act(() => s.undoContinue());
+        await act(() => s.undoRemove());
         expect(s.store.state.undo.appsBack, kind).toBe(true);
         expect(s.store.state.undo.inRecovery, kind).toBe(true);
 
-        await s.connectFel();
+        await act(() => s.connectFel());
         expect(s.store.state.screen, kind).toBe('error');
-        expect(s.store.state.undo.appsBack, kind).toBe(false);
-        expect(s.store.state.undo.inRecovery, kind).toBe(false);
-        if (kind === 'pendingReset') {
+        if (kind === 'refusedBackup') {
+          expect(s.store.state.putBack).toBe(true);
+          expect(s.store.state.undo.appsBack).toBe(false);
+          expect(s.store.state.undo.inRecovery).toBe(false);
+          expect(screen.getAllByText(/Kiln removed Glassworks, then stopped before changing your panel's system software/).length).toBeGreaterThan(0);
+          expect(document.body.textContent).not.toContain('just as it was');
+          await act(() => { s.retryConnection(); });
+          expect(screen.queryByText(/Kiln couldn’t remove Glassworks first/)).toBeNull();
+          await act(() => s.openUndo());
+          await act(() => s.undoContinue());
+          expect(s.store.state.screen).toBe('undo-remove');
+        } else if (kind === 'pendingReset') {
           expect(s.store.state.undo.resetWaiting).toBe(true);
+          expect(s.store.state.undo.appsBack).toBe(true);
+          expect(s.store.state.undo.inRecovery).toBe(true);
         } else {
-          await s.openUndo();
-          await s.undoContinue();
-          expect(s.store.state.screen, kind).toBe('undo-remove');
+          expect(s.store.state.undo.appsBack).toBe(true);
+          expect(s.store.state.undo.inRecovery).toBe(true);
+          await act(() => { s.retryConnection(); });
+          expect(s.store.state.screen).toBe('connect');
         }
         s.close();
+        cleanup();
       }
     }
 
@@ -2551,7 +2566,7 @@ describe('ZIP backup metadata, transient getprop retry, and skip preservation (#
       s.close();
       cleanup();
     }
-  });
+  }, 15_000);
 
   describe('post-boot-write retries keep appsBack and inRecovery until boot is restored or proved whole', () => {
     async function setupCutBootSession(opts: {
@@ -2842,6 +2857,283 @@ describe('ZIP backup metadata, transient getprop retry, and skip preservation (#
         expect(reloaded.store.state.screen).toBe('done');
       } finally {
         reloaded.close();
+        cleanup();
+      }
+    });
+
+    it('(f) stale interrupted record: "Go to recovery" on a panel reinstalled elsewhere (whole boot) stops before writing, puts loader back, drops the record, and leads to Remove Glassworks', async () => {
+      const idb = installFakeIdb(); restoreIdb = idb.restore;
+      const store = new BackupStore('stale-interrupted-db');
+      const stockBoot = makeMultiBlockBoot(0x11, 0xaa);
+      const patchedBoot = makeMultiBlockBoot(0x11, 0xbb); // whole patched boot matching stock kernel/dtb
+      await saveCustomBootBackup(store, 's1-backup-20261201-120000', '2026-12-01T12:00:00Z', stockBoot);
+
+      const kv = new Map<string, string>();
+      const storage = {
+        getItem: (k: string) => kv.get(k) ?? null,
+        setItem: (k: string, v: string) => { kv.set(k, v); },
+        removeItem: (k: string) => { kv.delete(k); },
+      };
+      const stockFile = await backupFile('boot', stockBoot);
+      kv.set('kiln.interruptedRestore.aqara-s1-plus', JSON.stringify({
+        backupBootSha256: stockFile.sha256,
+        length: patchedBoot.length,
+        before: Array.from({ length: Math.ceil(patchedBoot.length / BLK) }, () => '00'.repeat(16)),
+      }));
+
+      const uboot = new FakeUboot([
+        ['boot', patchedBoot.slice()],
+        ['vbmeta', new Uint8Array(4096)],
+        ['bootloader', new Uint8Array(4096)],
+        ['misc', new Uint8Array(4096)],
+        ['super', 0x60000000],
+      ]);
+      const restoreLoader = vi.fn(async () => {});
+      const giveBack = vi.fn(async () => ({
+        app: 'removed' as const,
+        inRecovery: true,
+        note: 'Glassworks is removed and the panel is restarting into recovery mode.',
+      }));
+      const recipe: typeof s1Plus = {
+        ...s1Plus,
+        backup: {
+          ...s1Plus.backup,
+          isPatched: async () => false,
+          isWholeBoot: async () => true,
+        },
+        restoreLoader,
+      };
+      const frame = { ...s1PlusUi, recipe, giveBack };
+      const makePanel = () => ({
+        run: vi.fn(async () => ({ out: '4.6.20\n', code: 0 })),
+        push: vi.fn(async () => {}),
+        close: vi.fn(async () => {}),
+      });
+      const s = new Session({
+        recipe,
+        frame,
+        interruptedStorage: storage,
+        requestFel: async () => new FelDevice(new FakeBrom()),
+        asset: async (n) => (n === 'uboot-spl' ? makeSpl(0x9000) : new Uint8Array(4096)),
+        hasAsset: async () => true,
+        backups: store,
+        loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+        sleep: () => new Promise((r) => setTimeout(r, 0)),
+        devices: {
+          knownFastboot: async () => new Fastboot(uboot),
+          requestFastboot: async () => new Fastboot(uboot),
+          knownAdb: async () => undefined,
+          requestAdb: async () => makePanel(),
+        },
+      }, initial('undo'));
+      try {
+        render(<Wizard session={s} frame={frame} base="/aqara-s1-plus" />);
+        await act(() => s.openUndo());
+        await act(() => s.undoSelectBrowser('s1-backup-20261201-120000'));
+        await act(() => s.undoContinue());
+        expect(s.store.state.screen).toBe('undo-remove');
+        expect(screen.getByText('A restore stopped partway earlier')).toBeTruthy();
+
+        await act(() => s.undoContinueInterrupted());
+        expect(s.store.state.screen).toBe('connect');
+        expect(s.store.state.undo.resumingInterrupted).toBe(true);
+
+        await act(() => s.connectFel());
+        expect(uboot.flashed).toEqual([]);
+        expect(restoreLoader).toHaveBeenCalledTimes(1);
+        expect(kv.has('kiln.interruptedRestore.aqara-s1-plus')).toBe(false);
+        expect(s.store.state.screen).toBe('undo-remove');
+        expect(s.store.state.undo.interruptedHint).toBe(false);
+        expect(s.store.state.undo.resumingInterrupted).toBe(false);
+        expect(screen.getByText('Your panel’s system software is intact')).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Remove Glassworks' }).className).toMatch(/\bember\b/);
+
+        await act(() => s.undoRemove());
+        expect(giveBack).toHaveBeenCalledTimes(1);
+        await act(() => s.connectFel());
+        expect(s.store.state.screen).toBe('done');
+        expect(uboot.flashed).toContain('boot');
+      } finally {
+        s.close();
+        cleanup();
+      }
+    });
+  });
+
+  describe('table-driven stop-point matrix across frame families (root rule: clear flags only on proven restart into Android)', () => {
+    type Family = 'rockusb-dual-copy' | 'ram-only-fel' | 'no-compare-boot';
+    type StopPoint =
+      | 'before-unlock'
+      | 'after-unlock-connect'
+      | 'during-compare'
+      | 'first-chunk-before-progress'
+      | 'middle-of-boot-write'
+      | 'during-uboot-a'
+      | 'verify-fail'
+      | 'wipe-failed';
+
+    const cases: {
+      family: Family;
+      stop: StopPoint;
+      wantAppsBack: boolean;
+      wantInRecovery: boolean;
+      wantBootWriteStarted: boolean;
+      wantNextScreen: 'connect' | 'undo-remove';
+      wantHappened: RegExp;
+    }[] = [
+      { family: 'rockusb-dual-copy', stop: 'before-unlock', wantAppsBack: true, wantInRecovery: true, wantBootWriteStarted: false, wantNextScreen: 'connect', wantHappened: /apps were changed earlier/i },
+      { family: 'ram-only-fel', stop: 'before-unlock', wantAppsBack: true, wantInRecovery: true, wantBootWriteStarted: false, wantNextScreen: 'connect', wantHappened: /apps were changed earlier/i },
+      { family: 'rockusb-dual-copy', stop: 'after-unlock-connect', wantAppsBack: true, wantInRecovery: true, wantBootWriteStarted: false, wantNextScreen: 'connect', wantHappened: /apps were changed earlier/i },
+      { family: 'rockusb-dual-copy', stop: 'during-compare', wantAppsBack: true, wantInRecovery: true, wantBootWriteStarted: false, wantNextScreen: 'connect', wantHappened: /still in recovery mode/i },
+      { family: 'ram-only-fel', stop: 'during-compare', wantAppsBack: true, wantInRecovery: true, wantBootWriteStarted: false, wantNextScreen: 'connect', wantHappened: /apps were changed earlier/i },
+      { family: 'rockusb-dual-copy', stop: 'first-chunk-before-progress', wantAppsBack: true, wantInRecovery: true, wantBootWriteStarted: true, wantNextScreen: 'connect', wantHappened: /may have started writing/i },
+      { family: 'ram-only-fel', stop: 'first-chunk-before-progress', wantAppsBack: true, wantInRecovery: true, wantBootWriteStarted: true, wantNextScreen: 'connect', wantHappened: /may have started writing/i },
+      { family: 'no-compare-boot', stop: 'first-chunk-before-progress', wantAppsBack: true, wantInRecovery: true, wantBootWriteStarted: true, wantNextScreen: 'connect', wantHappened: /may have started writing/i },
+      { family: 'rockusb-dual-copy', stop: 'middle-of-boot-write', wantAppsBack: true, wantInRecovery: true, wantBootWriteStarted: true, wantNextScreen: 'connect', wantHappened: /may have started writing/i },
+      { family: 'rockusb-dual-copy', stop: 'during-uboot-a', wantAppsBack: true, wantInRecovery: true, wantBootWriteStarted: true, wantNextScreen: 'connect', wantHappened: /already started writing/i },
+      { family: 'rockusb-dual-copy', stop: 'verify-fail', wantAppsBack: true, wantInRecovery: true, wantBootWriteStarted: true, wantNextScreen: 'connect', wantHappened: /may have started writing/i },
+      { family: 'ram-only-fel', stop: 'wipe-failed', wantAppsBack: true, wantInRecovery: false, wantBootWriteStarted: false, wantNextScreen: 'connect', wantHappened: /original software is back|was restored/i },
+    ];
+
+    it.each(cases)('$family / $stop -> appsBack=$wantAppsBack inRecovery=$wantInRecovery bootWriteStarted=$wantBootWriteStarted next=$wantNextScreen', async (c) => {
+      const idb = installFakeIdb(); restoreIdb = idb.restore;
+      const store = new BackupStore(`matrix-${c.family}-${c.stop}-db`);
+      const stockBoot = makeMultiBlockBoot(0x11, 0xaa);
+      const patchedBoot = makeMultiBlockBoot(0x11, 0xbb);
+      const files = await Promise.all([
+        backupFile('boot', stockBoot),
+        backupFile('vbmeta', new Uint8Array(4096).fill(0x5a)),
+        backupFile('bootloader', new Uint8Array(4096).fill(0x5a)),
+        backupFile('uboot_a', new Uint8Array(4096).fill(0x42)),
+      ]);
+      await store.save({
+        id: 's1-backup-20261201-120000',
+        created: '2026-12-01T12:00:00Z',
+        bootWasPatched: false,
+        files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })),
+      }, files);
+
+      const uboot = new FakeUboot([
+        ['boot', patchedBoot.slice()],
+        ['vbmeta', new Uint8Array(4096)],
+        ['bootloader', new Uint8Array(4096)],
+        ['uboot_a', new Uint8Array(4096).fill(0x42)],
+        ['misc', new Uint8Array(4096)],
+        ['super', 0x60000000],
+      ]);
+
+      const hasLoader = c.family === 'rockusb-dual-copy';
+      const origFelBoot = s1Plus.fel.boot;
+      const recipe: typeof s1Plus = {
+        ...s1Plus,
+        fel: {
+          ...s1Plus.fel,
+          reconnectAskAfterMs: 0,
+          boot: async (...args) => {
+            if (c.stop === 'before-unlock') throw new Error('USB cable disconnected before unlock');
+            return origFelBoot(...args);
+          },
+        },
+        backup: {
+          ...s1Plus.backup,
+          parts: ['boot', 'vbmeta', 'bootloader', 'uboot_a'],
+          restore: c.stop === 'during-uboot-a' ? ['boot', 'uboot_a'] : ['boot'],
+          ours: undefined,
+          isPatched: async () => false,
+          compareBoot: c.family === 'no-compare-boot' ? undefined : s1Plus.backup.compareBoot,
+          isWholeBoot: c.family === 'no-compare-boot' ? undefined : async () => false,
+        },
+        ...(hasLoader ? { restoreLoader: async () => {} } : {}),
+      };
+      const frame = {
+        ...s1PlusUi,
+        recipe,
+        giveBack: vi.fn(async () => ({ app: 'removed' as const, inRecovery: true, note: 'Glassworks is removed.' })),
+      };
+
+      const makeLink = () => {
+        const fb = new Fastboot(uboot);
+        const origRead = fb.readPartition.bind(fb);
+        const origFlash = fb.flashVerified.bind(fb);
+        fb.readPartition = async (part, onProgress) => {
+          if (c.stop === 'during-compare' && part === 'boot') {
+            throw new Error('transfer error: the device was disconnected');
+          }
+          return origRead(part, onProgress);
+        };
+        fb.flashVerified = async (part, data, onProgress) => {
+          if (c.stop === 'first-chunk-before-progress' && part === 'boot') {
+            throw new Error('transfer error: the device was disconnected');
+          }
+          if (c.stop === 'middle-of-boot-write' && part === 'boot') {
+            onProgress?.('write', 2 * BLK, data.length);
+            throw new Error('transfer error: the device was disconnected');
+          }
+          if (c.stop === 'during-uboot-a' && part === 'uboot_a') {
+            onProgress?.('write', 1024, data.length);
+            throw new Error('transfer error: the device was disconnected');
+          }
+          if (c.stop === 'verify-fail' && part === 'boot') {
+            onProgress?.('write', data.length, data.length);
+            onProgress?.('verify', 64 * 1024, data.length);
+            throw new Error('boot: read-back does not match what was written');
+          }
+          if (c.stop === 'wipe-failed' && part === 'misc') {
+            throw new Error('misc write failed');
+          }
+          return origFlash(part, data, onProgress);
+        };
+        return fb;
+      };
+
+      const s = new Session({
+        recipe,
+        frame,
+        requestFel: async () => {
+          const fel = new FelDevice(new FakeBrom()) as FelDevice & { hadTemporaryLoader?: boolean };
+          if (hasLoader && c.stop === 'during-compare') fel.hadTemporaryLoader = true;
+          return fel;
+        },
+        asset: async (n) => (n === 'uboot-spl' ? makeSpl(0x9000) : new Uint8Array(4096)),
+        hasAsset: async () => true,
+        backups: store,
+        loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+        sleep: () => new Promise((r) => setTimeout(r, 0)),
+        devices: {
+          knownFastboot: async () => makeLink(),
+          requestFastboot: async () => makeLink(),
+          knownAdb: async () => undefined,
+          requestAdb: async () => ({ run: vi.fn(async () => ({ out: '4.6.20\n', code: 0 })), push: vi.fn(async () => {}), close: vi.fn(async () => {}) }),
+        },
+      }, initial('undo'));
+      if (c.stop === 'after-unlock-connect') {
+        const origGetFlow = (s as unknown as { getFlow: (...a: unknown[]) => unknown }).getFlow.bind(s);
+        (s as unknown as { getFlow: (...a: unknown[]) => unknown }).getFlow = (...a: unknown[]) => {
+          const f = origGetFlow(...a) as { connectFastboot: () => Promise<unknown> };
+          f.connectFastboot = async () => { throw new Error('fastboot connect cancelled'); };
+          return f;
+        };
+      }
+      try {
+        render(<Wizard session={s} frame={frame} base="/aqara-s1-plus" />);
+        await act(() => s.openUndo(c.stop === 'wipe-failed' ? 'factory' : 'keep'));
+        await act(() => s.undoSelectBrowser('s1-backup-20261201-120000'));
+        await act(() => s.undoContinue());
+        await act(() => s.undoRemove());
+        expect(s.store.state.undo).toMatchObject({ appsBack: true, inRecovery: true });
+        await act(() => s.connectFel());
+
+        expect(s.store.state.screen).toBe('error');
+        expect(s.store.state.undo.appsBack).toBe(c.wantAppsBack);
+        expect(s.store.state.undo.inRecovery).toBe(c.wantInRecovery);
+        expect(Boolean(s.store.state.undo.bootWriteStarted)).toBe(c.wantBootWriteStarted);
+        expect(document.body.textContent).toMatch(c.wantHappened);
+
+        await act(() => s.openUndo());
+        await act(() => s.undoContinue());
+        expect(s.store.state.screen).toBe(c.wantNextScreen);
+      } finally {
+        s.close();
         cleanup();
       }
     });

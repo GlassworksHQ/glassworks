@@ -277,7 +277,7 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
           {rich(t, 'connect.undo.inRecoveryBody', { pick: <code>{frame.felPick}</code> })}
         </Note>
       )}
-      {undo && !s.undo.appsBack && !s.undo.resetWaiting && s.undo.tried && (
+      {undo && !s.undo.appsBack && !s.undo.resetWaiting && s.undo.tried && (s.undo.skipped || !s.undo.appOutcome) && (
         <Note tone="info" title={s.undo.skipped ? t('connect.undo.skipped', { app: frame.app }) : t('connect.undo.notRemoved', { app: frame.app })}>
           {wipes ? t('connect.undo.resetRemoves', { app: frame.app }) : t('connect.undo.stillRestores', { app: frame.app, the })}
         </Note>

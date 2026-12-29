@@ -213,7 +213,7 @@
   "connect.undo.resetRemoves": "Le rétablissement des paramètres d’usine supprimera {app} après la restauration de ta sauvegarde.",
   "connect.undo.stillRestores": "Kiln restaurera le logiciel de démarrage d’origine sans toucher aux données des applis et ne réactivera pas l’écran d’accueil d’origine. Une tentative précédente a peut-être déjà supprimé {app} {the.de} — reviens en arrière et lance d’abord Supprimer {app} si {the} se connecte encore en USB.",
   "connect.undo.inRecovery": "{the} redémarre tout seul en mode de récupération",
-  "connect.undo.inRecoveryBody": "Pas besoin d’ouvrir le boîtier cette fois. Clique sur Se connecter et choisis {pick}. Si tu ne le vois pas après une minute, suis les étapes ci-dessous.",
+  "connect.undo.inRecoveryBody": "Pas besoin d’ouvrir le boîtier cette fois. Clique sur Se connecter et choisis {pick}. Si tu ne le vois pas après une minute, ouvre « Le panneau n’apparaît pas ? » ci-dessous.",
   "connect.steps": "Étapes du mode de récupération",
   "connect.changed.unknown": "Kiln ne peut pas savoir si une tentative précédente dans cet onglet a modifié le panneau.",
   "connect.changed.earlier": "Une tentative précédente a déjà modifié le panneau.",
@@ -1515,5 +1515,7 @@
   "explain.bootUnreadable.fixAfterRemove": "Kiln n’a pas pu vérifier si cette sauvegarde correspond à ton panneau. Choisis la bonne sauvegarde pour terminer la restauration, ou restaure celle-ci si tu es sûr qu’elle appartient à ce panneau.",
   "connect.manualFallback.toggle": "Le panneau n’apparaît pas ?",
   "undo.remove.interruptedTitle": "Une restauration s’est arrêtée en cours de route",
-  "undo.remove.interruptedBody": "S’il s’agit du même panneau, il reste en mode de récupération et ne peut pas démarrer normalement pour l’instant. Passe directement au mode de récupération pour que Kiln le vérifie et termine la restauration, ou lance Supprimer {app} si tu restaures un autre panneau."
+  "undo.remove.interruptedBody": "S’il s’agit du même panneau, il reste en mode de récupération et ne peut pas démarrer normalement pour l’instant. Passe directement au mode de récupération pour que Kiln le vérifie et termine la restauration, ou lance Supprimer {app} si tu restaures un autre panneau.",
+  "undo.staleInterrupted.title": "Le logiciel système de ton panneau est intact",
+  "undo.staleInterrupted.body": "Aucune restauration interrompue n’a été trouvée sur ton panneau : Kiln s’est arrêté avant d’écrire et a effacé l’ancien avis. Lance d’abord Supprimer {app}, puis continue."
 }

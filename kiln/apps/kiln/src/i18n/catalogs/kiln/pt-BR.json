@@ -213,7 +213,7 @@
   "connect.undo.resetRemoves": "A restauração de fábrica removerá {app} depois que o backup for restaurado.",
   "connect.undo.stillRestores": "O Kiln vai restaurar o software de inicialização original sem mexer nos dados dos apps e não vai reativar a tela inicial original. Uma tentativa anterior pode já ter removido o {app} {the.de} — volte e execute Remover {app} primeiro se {the} ainda conectar por USB.",
   "connect.undo.inRecovery": "{the} está reiniciando sozinho no modo de recuperação",
-  "connect.undo.inRecoveryBody": "Desta vez não precisa abrir a tampa. Clique em Conectar e escolha {pick}. Se não aparecer em um minuto, use os passos abaixo.",
+  "connect.undo.inRecoveryBody": "Desta vez não precisa abrir a tampa. Clique em Conectar e escolha {pick}. Se não aparecer em um minuto, abra “O painel não apareceu?” abaixo.",
   "connect.steps": "Passos do modo de recuperação",
   "connect.changed.unknown": "O Kiln não consegue determinar se uma tentativa anterior nesta aba alterou o painel.",
   "connect.changed.earlier": "Uma tentativa anterior já alterou o painel.",
@@ -1515,5 +1515,7 @@
   "explain.bootUnreadable.fixAfterRemove": "O Kiln não pôde verificar se este backup corresponde ao seu painel. Escolha o backup certo para concluir a restauração, ou restaure este se tiver certeza de que pertence a este painel.",
   "connect.manualFallback.toggle": "O painel não apareceu?",
   "undo.remove.interruptedTitle": "Uma restauração anterior parou no meio",
-  "undo.remove.interruptedBody": "Se for o mesmo painel, ele continua no modo de recuperação e não consegue ligar normalmente agora. Vá direto para o modo de recuperação para o Kiln verificar e concluir a restauração — ou execute Remover {app} se estiver desfazendo em outro painel."
+  "undo.remove.interruptedBody": "Se for o mesmo painel, ele continua no modo de recuperação e não consegue ligar normalmente agora. Vá direto para o modo de recuperação para o Kiln verificar e concluir a restauração — ou execute Remover {app} se estiver desfazendo em outro painel.",
+  "undo.staleInterrupted.title": "O software do sistema do seu painel está intacto",
+  "undo.staleInterrupted.body": "Nenhuma restauração interrompida foi encontrada no seu painel, então o Kiln parou antes de gravar e limpou o aviso antigo. Execute Remover {app} primeiro e depois continue."
 }

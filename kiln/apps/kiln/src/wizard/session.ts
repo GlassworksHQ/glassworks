@@ -4,7 +4,7 @@
 // the DOM.
 import type { AdbKey, PanelShell } from '@glassworks/adb';
 import {
-  BackupIntegrityError, BackupRefused, BootMismatchError, BootUnreadableError, INTERRUPTED_BLOCK_BYTES, InstallFlow, LauncherError, WipeRefused, backupContentKey, backupFile, backupZip, blockHashes, checkRestorable,
+  BackupIntegrityError, BackupRefused, BootMismatchError, BootUnreadableError, INTERRUPTED_BLOCK_BYTES, InstallFlow, LauncherError, StaleInterruptedRecordError, WipeFailed, WipeRefused, backupContentKey, backupFile, backupZip, blockHashes, checkRestorable,
   compareBackupsNewestFirst, isInterruptedRestore, namedBackupZip, readAllFirmwareVersions, readBackupZip, readFirmwareVersion, restoreFromBackup,
   type BackupFile, type BackupMeta, type BackupStore, type BootOverride, type Devices, type InstallerLink, type InstallStop, type InterruptedRestoreRecord, type LoaderDevice, type Recipe,
 } from '@glassworks/kiln-core';
@@ -355,9 +355,6 @@ export class Session extends StandardSession {
       await fb?.close?.().catch(() => {});
       await fel.close?.().catch(() => {});
       if (this.sessionClosed()) return;
-      if (flowKind === 'undo' && !this.s.undo.bootWriteStarted) {
-        this.dispatch({ type: 'undo', patch: { appsBack: false, inRecovery: false } });
-      }
       this.fail(flowKind === 'undo' ? 3 : 2, e, false, stop);
     }
   }
@@ -519,8 +516,43 @@ export class Session extends StandardSession {
       await this.restore(fb, hadTemporaryLoader, () => { stop = { loader: 'unconfirmed' }; });
     } catch (e) {
       this.bootOverride = undefined;
-      if (this.closed) {
+      if (this.sessionClosed()) {
         await fb.close?.().catch(() => {});
+        return;
+      }
+      if (e instanceof StaleInterruptedRecordError) {
+        this.clearInterruptedRecord();
+        await fb.close?.().catch(() => {});
+        if (this.sessionClosed()) return;
+        if (stop?.loader === 'unconfirmed') {
+          this.dispatch({ type: 'undo', patch: { resumingInterrupted: false, interruptedHint: false } });
+          this.fail(3, e, false, stop);
+          return;
+        }
+        this.dispatch({
+          type: 'undo',
+          patch: {
+            appsBack: false,
+            inRecovery: false,
+            resumingInterrupted: false,
+            interruptedHint: false,
+            note: {
+              kind: 'ok',
+              title: t('undo.staleInterrupted.title'),
+              sub: t('undo.staleInterrupted.body', { app: this.d.frame.app }),
+            },
+          },
+        });
+        this.dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
+        return;
+      }
+      if (e instanceof WipeFailed) {
+        // Restore finished and rebooted into stock Android; only the factory-reset wipe failed.
+        this.clearInterruptedRecord();
+        await fb.close?.().catch(() => {});
+        if (this.sessionClosed()) return;
+        this.dispatch({ type: 'undo', patch: { inRecovery: false, bootWriteStarted: false, resumingInterrupted: false } });
+        this.fail(3, e, false, stop);
         return;
       }
       const loaderKept = !stop && (this.s.loaderKept || ((e instanceof BootMismatchError || e instanceof BootUnreadableError) && e.loaderKept));
@@ -535,8 +567,10 @@ export class Session extends StandardSession {
         this.openLink = { fb, hadTemporaryLoader: hadTemporaryLoader || loaderKept };
       } else {
         await fb.close?.().catch(() => {});
-        if (!this.s.touched && !this.s.wrote && !this.s.undo.bootWriteStarted) {
-          this.dispatch({ type: 'undo', patch: { appsBack: false, inRecovery: false } });
+        if (this.sessionClosed()) return;
+        if (this.s.putBack && this.s.undo.resumingInterrupted) {
+          this.clearInterruptedRecord();
+          this.dispatch({ type: 'undo', patch: { resumingInterrupted: false } });
         }
       }
       this.fail(3, e, false, stop);
@@ -571,9 +605,6 @@ export class Session extends StandardSession {
     const baseOverall = this.d.recipe.backup.compareBoot ? 0.09 : 0.05;
     await restoreFromBackup(this.d.recipe.backup, fb, files, (l) => { if (!this.sessionClosed()) this.ui.note(l); }, (part, phase, done, size) => {
       if (this.sessionClosed()) return;
-      if (phase === 'write' && part === bootPart && !this.s.undo.bootWriteStarted) {
-        this.dispatch({ type: 'undo', patch: { bootWriteStarted: true } });
-      }
       if (depth !== 'factory' && this.s.undo.resetWaiting) {
         this.dispatch({ type: 'undo', patch: { resetWaiting: undefined } });
       }
@@ -589,6 +620,7 @@ export class Session extends StandardSession {
       backupId: confirmed.id,
       bootOverride,
       hadTemporaryLoader,
+      requireInterrupted: Boolean(this.s.undo.resumingInterrupted && !this.s.undo.appsBack && !this.s.undo.skipped),
       onCheckProgress: (done, totalBoot) => {
         if (this.sessionClosed()) return;
         const frac = totalBoot > 0 ? Math.min(1, done / totalBoot) : 0;
@@ -600,15 +632,26 @@ export class Session extends StandardSession {
           sub: '',
         });
       },
-      onBeforeWrite: async (installedBoot, backupBoot) => {
-        if (!this.sessionClosed() && !this.s.undo.bootWriteStarted) {
-          this.dispatch({ type: 'undo', patch: { bootWriteStarted: true } });
+      onBeforeWrite: (installedBoot, backupBoot) => this.saveInterruptedRecord(
+        installedBoot,
+        backupBoot,
+        bootOverride?.interrupted ? bootOverride.installedSha256 : undefined,
+      ),
+      onWriteStart: () => {
+        if (this.sessionClosed()) return;
+        if (!this.s.undo.bootWriteStarted || this.s.undo.resumingInterrupted) {
+          this.dispatch({ type: 'undo', patch: { bootWriteStarted: true, resumingInterrupted: false } });
         }
-        await this.saveInterruptedRecord(
-          installedBoot,
-          backupBoot,
-          bootOverride?.interrupted ? bootOverride.installedSha256 : undefined,
-        );
+        // Mark the attempt as touched before the very first byte leaves WebUSB so a disconnect before the first
+        // acknowledged chunk reports "may have started writing" rather than "nothing was written".
+        this.ui.progress({
+          overall: baseOverall,
+          phase: 'flash',
+          phasePct: 0,
+          title: t('undo.restoring.title'),
+          sub: t('undo.restoring.writing', { part: parts[0] ?? bootPart }),
+          bars: { flash: 0, verify: 0 },
+        });
       },
       isInterrupted: (installedBoot, backupBoot, installedSha256) => this.isInterruptedBoot(
         installedBoot,
@@ -1058,6 +1101,7 @@ export class Session extends StandardSession {
       appOutcome: u.appOutcome,
       bootWriteStarted: u.bootWriteStarted,
       interruptedHint: !u.appsBack && !u.resetWaiting && Boolean(this.loadInterruptedRecord()),
+      resumingInterrupted: this.openLink ? u.resumingInterrupted : false,
       inRecovery: this.openLink ? true : (u.appsBack ? u.inRecovery : undefined),
       tried: Boolean(u.appsBack || u.giveBackStarted || keepSkipped),
       giveBackStarted: u.giveBackStarted,
@@ -1700,6 +1744,7 @@ export class Session extends StandardSession {
     // Leaving/committing invalidates any pending backup read and locks in the confirmed files.
     ++this.choice;
     this.confirmedUndo ??= confirmed;
+    if (this.s.undo.resumingInterrupted) this.dispatch({ type: 'undo', patch: { resumingInterrupted: false } });
     this.givingBack = true;
     return this.giveBack(picked, confirmed.files, undoDepth(u, this.d.frame), Boolean(opts?.ignoreFirmwareMismatch))
       .finally(() => { this.givingBack = false; });
@@ -1713,7 +1758,7 @@ export class Session extends StandardSession {
     const mine = ++this.choice;
     if (!(await this.checkUndoBackup(confirmed.files)) || mine !== this.choice) return;
     this.confirmedUndo ??= confirmed;
-    this.dispatch({ type: 'undo', patch: { tried: true, skipped: true, note: undefined } });
+    this.dispatch({ type: 'undo', patch: { tried: true, skipped: true, resumingInterrupted: false, note: undefined } });
     this.dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
   }
 
@@ -1725,7 +1770,7 @@ export class Session extends StandardSession {
     const mine = ++this.choice;
     if (!(await this.checkUndoBackup(confirmed.files)) || mine !== this.choice) return;
     this.confirmedUndo ??= confirmed;
-    this.dispatch({ type: 'undo', patch: { note: undefined } });
+    this.dispatch({ type: 'undo', patch: { resumingInterrupted: true, note: undefined } });
     this.dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
   }
 
