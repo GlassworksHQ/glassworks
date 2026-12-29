@@ -150,7 +150,9 @@ function continueMoreInfo(request) {
     for (const [key, value] of Object.entries(supplied)) {
       if (Object.prototype.hasOwnProperty.call(live, key)) data[key] = value;
     }
-    // Even an empty data object tells ha-service-control to skip field defaults.
+    // Even an empty data object tells ha-service-control to skip field defaults. With no live
+    // field left there's nothing to fill in: leave the draft and its defaults alone.
+    if (!Object.keys(data).length) return true;
     // The first render can populate defaults before delivery. more-info-script prefers that
     // draft to its data property. With initial data HA adds only missing required booleans.
     if (action._scriptData.data != null) {

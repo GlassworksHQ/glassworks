@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro
 import android.os.Handler
 import android.util.JsonWriter
 import dev.glassworks.engine.vitro.cards.MoreInfoScriptPresenter
+import dev.glassworks.engine.vitro.ui.VitroSession
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
 import org.json.JSONObject
@@ -20,9 +21,14 @@ internal class ScriptForms(private val main: Handler, private val currentUser: (
     private var generation = 0
     private var owner: String? = null
 
-    fun bind(view: VitroView, active: () -> Boolean) {
+    /** [covered]: Home Assistant's page is in front. [ordinary] opens its own dialog there, without the values. */
+    fun bind(view: VitroView, signedIn: () -> Boolean, covered: () -> Boolean, ordinary: (String) -> Unit) {
         open = { id, fields ->
-            if (!active() || !view.moreInfoInFrontend(id, null, MoreInfoScriptPresenter.fieldsReason(), fields)) fields.clear()
+            when {
+                !signedIn() -> fields.clear()
+                covered() -> { fields.clear(); ordinary(id) }
+                !view.moreInfoInFrontend(id, null, MoreInfoScriptPresenter.fieldsReason(), fields) -> fields.clear()
+            }
         }
     }
 
@@ -60,6 +66,10 @@ internal class ScriptForms(private val main: Handler, private val currentUser: (
     }
 }
 
+/** Where a script tile's form opens: Home Assistant's page with the values, or its ordinary dialog when it's in front already. */
+internal fun VitroSession.bindScriptForms(view: VitroView, signedIn: () -> Boolean, covered: () -> Boolean) =
+    scriptForms.bind(view, signedIn, covered, openMoreInfo)
+
 /** The port converts JSON objects to GeckoBundles, whose arrays must be homogeneous. Keep mixed selector
  * values in one bounded JSON string, consumed synchronously by the matching page port. */
 internal class ScriptFields private constructor(val entity: String, private var encoded: String?) {
@@ -72,6 +82,8 @@ internal class ScriptFields private constructor(val entity: String, private var 
         if (fields == null) return null
         val data = JSONObject(json)
         for (key in data.keys().asSequence().toList()) if (!fields.has(key)) data.remove(key)
+        // With nothing left to fill in, the ordinary form opens with Home Assistant's defaults.
+        if (data.length() == 0) return null
         encoded = encode(data)
         return takeIf { encoded != null }
     }
