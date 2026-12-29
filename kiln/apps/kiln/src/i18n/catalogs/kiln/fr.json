@@ -1055,6 +1055,7 @@
   "release.error.body": "{why}. Rien n’a été écrit sur {device}.",
   "release.error.again": "{again}.",
   "release.what": "Glassworks pour {the}",
+  "release.beta": "C’est une bêta. Il n’y a pas encore de version finale.",
   "recovery.label": "Pour passer en mode de récupération sur {name} : {steps}. {button}",
   "recovery.step.screws": "Enlève les vis",
   "recovery.step.cover": "Retire le couvercle arrière",

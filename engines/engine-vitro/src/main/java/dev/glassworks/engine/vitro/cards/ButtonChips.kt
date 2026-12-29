@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.annotation.SuppressLint
+import android.graphics.Canvas
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -34,6 +35,19 @@ internal class ButtonChip(private val ctx: VitroCardContext, private val icon: M
         clipToPadding = false
         icon?.let(::addView)
         addView(label)
+    }
+
+    private var picture: RowBadgePicture? = null
+
+    fun setPicture(url: String?, entityId: String) {
+        if (url == null && picture == null) return
+        (picture ?: RowBadgePicture(this, sizeCss = 18f).also { picture = it }).bind(ctx, url, entityId)
+    }
+
+    // The glyph stays available until a picture arrives and whenever one fails to load.
+    override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
+        if (child === icon && picture?.draw(canvas, child.left, child.top, child.width) == true) return false
+        return super.drawChild(canvas, child, drawingTime)
     }
 
     private val textPx: Double

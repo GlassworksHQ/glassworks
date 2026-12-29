@@ -1055,6 +1055,7 @@
   "release.error.body": "{why}. Nothing was written to {device}.",
   "release.error.again": "{again}.",
   "release.what": "Glassworks for {the}",
+  "release.beta": "This is a beta. There's no finished release yet.",
   "recovery.label": "How to put the {name} in recovery mode: {steps}. {button}",
   "recovery.step.screws": "Take out the screws",
   "recovery.step.cover": "Remove the back cover",
