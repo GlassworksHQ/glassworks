@@ -175,8 +175,10 @@ class MicroWakeWordClipTest {
                 val word = ref.getJSONObject("segments").getJSONArray(model.id)
                 val sent = audio.take()
                 assertArrayEquals("${model.id}: the clip up to the detection", clip.copyOfRange(maxOf(0, end - 24_000), end).toPcm(), sent)
-                println("${model.id}: said ${word.getInt(0)}..${word.getInt(1)}, detected at $end")
-                assertTrue("${model.id} starts before the audio does", end - sent.size / 2 <= word.getInt(0))
+                // The clip has about 60 ms of silence before each word: the first sample one can hear.
+                val said = (word.getInt(0) until word.getInt(1)).first { kotlin.math.abs(clip[it].toInt()) > 200 }
+                println("${model.id}: said from $said to ${word.getInt(1)}, detected at $end, sent from ${end - sent.size / 2}")
+                assertTrue("${model.id} starts before the audio does", end - sent.size / 2 <= said)
                 assertTrue("${model.id} detected at $end", end in word.getInt(0)..word.getInt(1) + 8000)
             }
         }
