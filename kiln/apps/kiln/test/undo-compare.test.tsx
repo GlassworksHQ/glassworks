@@ -766,3 +766,325 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
     s.close();
   });
 });
+
+describe('ZIP backup metadata, transient getprop retry, and skip preservation (#5146 fix round)', () => {
+  async function makeZipFile(id: string, kernelByte: number, firmware?: string): Promise<File> {
+    const parts: Record<string, Uint8Array> = {
+      boot: makeBoot(kernelByte),
+      vbmeta: new Uint8Array(4096).fill(kernelByte),
+      bootloader: new Uint8Array(4096).fill(kernelByte),
+    };
+    const files = await Promise.all(Object.entries(parts).map(([p, d]) => backupFile(p, d)));
+    const meta: BackupMeta = {
+      id, created: '2026-12-10T10:00:00Z', bootWasPatched: false, ...(firmware ? { firmware } : {}),
+      files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })),
+    };
+    return blobToJsdomFile(backupZip(meta, files), `${id}.zip`);
+  }
+
+  it('ZIP with firmware -> "Use browser backup" without firmware does not stop on the ZIP firmware', async () => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const store = new BackupStore('zip-to-browser-no-fw-db');
+    await saveBackup(store, 's1-backup-20261220-164500', '2026-12-20T16:45:00Z', 0x22); // no firmware recorded
+
+    const zipA = await makeZipFile('s1-backup-20261110-090000', 0x11, '4.5.80');
+    let giveBackCalled = false;
+    const recipe = { ...s1Plus, backup: { ...s1Plus.backup, isPatched: async () => false } };
+    const frame = {
+      ...s1PlusUi, recipe,
+      giveBack: async () => { giveBackCalled = true; return { app: 'removed' as const, note: 'Glassworks is removed.' }; },
+    };
+    const s = new Session({
+      recipe, frame,
+      requestFel: () => new Promise(() => {}),
+      asset: async () => new Uint8Array(0),
+      hasAsset: async () => false,
+      backups: store,
+      loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+      devices: {
+        knownFastboot: async () => undefined,
+        requestFastboot: () => new Promise(() => {}),
+        knownAdb: async () => undefined,
+        requestAdb: async () => ({
+          run: async (cmd: string) => (cmd.startsWith('getprop ') ? { out: '4.6.20\n', code: 0 } : { out: '', code: 0 }),
+          push: async () => {},
+        }),
+      },
+    }, initial('undo'));
+
+    await act(() => s.openUndo());
+    await new Promise((r) => setTimeout(r));
+    await act(() => s.undoFromFile(zipA));
+    expect(s.store.state.undo.source).toBe('file');
+
+    // Switch back to the firmware-less browser backup: ZIP A's '4.5.80' must be dropped completely.
+    await act(() => s.undoFromBrowser());
+    expect(s.store.state.undo.source).toBe('browser');
+    await act(() => s.undoContinue());
+    await act(() => s.undoRemove());
+
+    expect(giveBackCalled).toBe(true);
+    expect(s.store.state.undo.firmwareMismatch).toBeUndefined();
+    expect(s.store.state.screen).toBe('connect');
+    s.close();
+  });
+
+  it('ZIP -> damaged ZIP keeps ZIP id and firmware, and ZIP id survives going back to Backup and interrupted restore', async () => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const store = new BackupStore('zip-damaged-keep-meta-db');
+    const zipA = await makeZipFile('s1-backup-20261110-090000', 0x11, '4.5.80');
+    const badZip = await blobToJsdomFile(new Blob([new Uint8Array([0, 1, 2, 3])]), 'broken.zip');
+
+    const halfWrittenBoot = makeBoot(0x11);
+    halfWrittenBoot.fill(0xff, 4096 + 128, 4096 + 256);
+    const uboot = new FakeUboot([
+      ['boot', makeBoot(0x11)],
+      ['vbmeta', new Uint8Array(4096)],
+      ['bootloader', new Uint8Array(4096)],
+      ['misc', new Uint8Array(4096)],
+      ['super', 0x60000000],
+    ]);
+    let dropFirstWrite = true;
+    const makeFb = () => {
+      const fb = new Fastboot(uboot);
+      const origFlash = fb.flashVerified.bind(fb);
+      fb.flashVerified = async (part, data, onProgress) => {
+        if (dropFirstWrite && part === 'boot') {
+          dropFirstWrite = false;
+          onProgress?.('write', Math.floor(data.length / 2), data.length);
+          await origFlash('boot', halfWrittenBoot);
+          throw new Error('transfer error: the device was disconnected');
+        }
+        return origFlash(part, data, onProgress);
+      };
+      return fb;
+    };
+
+    let adbFw = '4.5.80';
+    let giveBackCalls = 0;
+    const recipe = { ...s1Plus, backup: { ...s1Plus.backup, isPatched: async () => false } };
+    const frame = {
+      ...s1PlusUi, recipe,
+      giveBack: async () => { giveBackCalls++; return { app: 'removed' as const, note: 'Glassworks is removed.' }; },
+    };
+    const s = new Session({
+      recipe, frame,
+      requestFel: async () => new FelDevice(new FakeBrom()),
+      asset: async (n) => (n === 'uboot-spl' ? makeSpl(0x9000) : new Uint8Array(4096)),
+      hasAsset: async () => true,
+      backups: store,
+      loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+      sleep: () => new Promise((r) => setTimeout(r, 0)),
+      devices: {
+        knownFastboot: async () => makeFb(),
+        requestFastboot: async () => makeFb(),
+        knownAdb: async () => undefined,
+        requestAdb: async () => ({
+          run: async (cmd: string) => (cmd.startsWith('getprop ') ? { out: `${adbFw}\n`, code: 0 } : { out: '', code: 0 }),
+          push: async () => {},
+        }),
+      },
+    }, initial('undo'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await act(() => s.openUndo());
+    await new Promise((r) => setTimeout(r));
+    await act(() => s.undoFromFile(zipA));
+    await act(() => s.undoContinue());
+    await act(() => s.undoRemove());
+    expect(giveBackCalls).toBe(1);
+    expect(s.store.state.screen).toBe('connect');
+
+    // Start restore and drop mid-boot write so interruptedRestoreId records ZIP A's id
+    await act(() => s.connectFel());
+    expect(s.store.state.screen).toBe('error');
+
+    // Go back to Backup step: ZIP A's id & firmware must survive openUndo's prevFile path
+    await act(() => s.openUndo());
+    expect(s.store.state.undo).toMatchObject({ source: 'file', ready: true, appsBack: true });
+
+    // Pick a broken ZIP: ZIP A comes back WITH its id and firmware intact
+    await act(() => s.undoFromFile(badZip));
+    expect(s.store.state.undo).toMatchObject({ source: 'file', ready: true, note: { kind: 'err', usable: true } });
+
+    // Continue -> Connect -> interrupted restore with ZIP A is still recognized!
+    await act(() => s.undoContinue());
+    expect(s.store.state.screen).toBe('connect');
+    await act(() => s.connectFel());
+    expect(s.store.state.screen).toBe('error');
+    expect(s.store.state.failure?.bootCheckStop?.interrupted).toBe(true);
+
+    // And if the panel's firmware is now 4.6.20 and giveBack runs again with the restored ZIP A, the version check still stops!
+    adbFw = '4.6.20';
+    await act(() => s.undoRemove());
+    expect(giveBackCalls).toBe(1);
+    expect(s.store.state.undo.firmwareMismatch).toMatchObject({ panel: '4.6.20', backup: '4.5.80' });
+    s.close();
+  });
+
+  it('"Use matching backup" that fails from a ZIP keeps the ZIP id and firmware intact', async () => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const store = new BackupStore('zip-match-fail-db');
+    const badMatch = await saveBackup(store, 's1-backup-20261220-164500', '2026-12-20T16:45:00Z', 0x22, '4.6.20');
+
+    const zipA = await makeZipFile('s1-backup-20261110-090000', 0x11, '4.5.80');
+    let giveBackCalled = false;
+    const recipe = { ...s1Plus, backup: { ...s1Plus.backup, isPatched: async () => false } };
+    const frame = {
+      ...s1PlusUi, recipe,
+      giveBack: async () => { giveBackCalled = true; return { app: 'removed' as const, note: '' }; },
+    };
+    const s = new Session({
+      recipe, frame,
+      requestFel: () => new Promise(() => {}),
+      asset: async () => new Uint8Array(0),
+      hasAsset: async () => false,
+      backups: store,
+      loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+      devices: {
+        knownFastboot: async () => undefined,
+        requestFastboot: () => new Promise(() => {}),
+        knownAdb: async () => undefined,
+        requestAdb: async () => ({
+          run: async (cmd: string) => (cmd.startsWith('getprop ') ? { out: '4.6.20\n', code: 0 } : { out: '', code: 0 }),
+          push: async () => {},
+        }),
+      },
+    }, initial('undo'));
+
+    await act(() => s.openUndo());
+    await new Promise((r) => setTimeout(r));
+    await act(() => s.undoFromFile(zipA));
+    // Corrupt the matching browser backup after openUndo so undoUseMatchingBackup fails when switching to it
+    const raw = idb.fake.rawStore('zip-match-fail-db', 'files');
+    const entry = raw.get(`${badMatch.meta.id}/boot`) as BackupFile;
+    raw.set(`${badMatch.meta.id}/boot`, { ...entry, data: new Uint8Array(entry.data.length).fill(0x99) });
+    await act(() => s.undoContinue());
+    await act(() => s.undoRemove());
+    expect(s.store.state.undo.firmwareMismatch).toEqual({
+      panel: '4.6.20', backup: '4.5.80', matchingId: badMatch.meta.id,
+    });
+
+    // Matching backup is damaged: switching fails and restores ZIP A WITH its id and firmware
+    await act(() => s.undoUseMatchingBackup(badMatch.meta.id));
+    expect(s.store.state.undo.source).toBe('file');
+    expect(s.store.state.undo.firmwareMismatch).toEqual({ panel: '4.6.20', backup: '4.5.80' });
+
+    // Retrying Remove Glassworks still checks ZIP A's firmware ('4.5.80') and stops!
+    await act(() => s.undoRemove());
+    expect(giveBackCalled).toBe(false);
+    expect(s.store.state.undo.firmwareMismatch).toEqual({ panel: '4.6.20', backup: '4.5.80' });
+    s.close();
+  });
+
+  it('one transient getprop failure on the recorded property retries once and does not stop a matching backup', async () => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const store = new BackupStore('getprop-retry-db');
+    await saveBackup(store, 's1-backup-20261220-164500', '2026-12-20T16:45:00Z', 0x11, '4.6.20');
+
+    let giveBackCalled = false;
+    let firstPropFailed = false;
+    const recipe = { ...s1Plus, backup: { ...s1Plus.backup, isPatched: async () => false } };
+    const frame = {
+      ...s1PlusUi, recipe, firmwareProps: ['persist.sys.aqara_ver'],
+      giveBack: async () => { giveBackCalled = true; return { app: 'removed' as const, note: 'Glassworks is removed.' }; },
+    };
+    const s = new Session({
+      recipe, frame,
+      requestFel: () => new Promise(() => {}),
+      asset: async () => new Uint8Array(0),
+      hasAsset: async () => false,
+      backups: store,
+      loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+      devices: {
+        knownFastboot: async () => undefined,
+        requestFastboot: () => new Promise(() => {}),
+        knownAdb: async () => undefined,
+        requestAdb: async () => ({
+          run: async (cmd: string) => {
+            if (cmd === 'getprop persist.sys.aqara_ver') {
+              if (!firstPropFailed) { firstPropFailed = true; throw new Error('adb timeout'); }
+              return { out: '4.6.20\n', code: 0 };
+            }
+            if (cmd === 'getprop ro.build.display.id') return { out: 'AQARA_4.6.20_BUILD\n', code: 0 };
+            return { out: '', code: 0 };
+          },
+          push: async () => {},
+        }),
+      },
+    }, initial('undo'));
+
+    await act(() => s.openUndo());
+    await new Promise((r) => setTimeout(r));
+    await act(() => s.undoContinue());
+    await act(() => s.undoRemove());
+
+    expect(firstPropFailed).toBe(true);
+    expect(giveBackCalled).toBe(true);
+    expect(s.store.state.undo.firmwareMismatch).toBeUndefined();
+    expect(s.store.state.screen).toBe('connect');
+    s.close();
+  });
+
+  it('keeps skipped after a boot check stop so Choose another backup -> Continue goes straight to Recovery, and clears it otherwise', async () => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const store = new BackupStore('keep-skip-after-boot-stop-db');
+    const wrong = await saveBackup(store, 's1-backup-20261220-164500', '2026-12-20T16:45:00Z', 0x11);
+    const right = await saveBackup(store, 's1-backup-20261110-090000', '2026-11-10T09:00:00Z', 0x22);
+
+    const uboot = new FakeUboot([
+      ['boot', makeBoot(0x22)],
+      ['vbmeta', new Uint8Array(4096)],
+      ['bootloader', new Uint8Array(4096)],
+      ['misc', new Uint8Array(4096)],
+      ['super', 0x60000000],
+    ]);
+    const recipe = { ...s1Plus, backup: { ...s1Plus.backup, isPatched: async () => false } };
+    const frame = { ...s1PlusUi, recipe, wayBack: undefined };
+    const s = new Session({
+      recipe, frame,
+      requestFel: async () => new FelDevice(new FakeBrom()),
+      asset: async (n) => (n === 'uboot-spl' ? makeSpl(0x9000) : new Uint8Array(4096)),
+      hasAsset: async () => true,
+      backups: store,
+      loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+      sleep: () => new Promise((r) => setTimeout(r, 0)),
+      devices: {
+        knownFastboot: async () => new Fastboot(uboot),
+        requestFastboot: async () => new Fastboot(uboot),
+        knownAdb: async () => undefined,
+        requestAdb: async () => { throw new Error('must not ask for ADB after skip'); },
+      },
+    }, initial('undo'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await act(() => s.openUndo());
+    expect(s.store.state.undo.selectedId).toBe(wrong.meta.id);
+    await act(() => s.undoContinue());
+    expect(s.store.state.screen).toBe('undo-remove');
+
+    // "Skip and restore" -> Recovery -> boot mismatch
+    await act(() => s.undoSkipRemove());
+    expect(s.store.state.screen).toBe('connect');
+    expect(s.store.state.undo.skipped).toBe(true);
+    await act(() => s.connectFel());
+    expect(s.store.state.screen).toBe('error');
+    expect(s.store.state.failure?.bootCheckStop?.kind).toBe('mismatch');
+
+    // "Choose another backup" from the boot check stop keeps skipped: true
+    await act(() => s.undo());
+    expect(s.store.state.screen).toBe('undo');
+    expect(s.store.state.undo.skipped).toBe(true);
+    await act(() => s.undoSelectBrowser(right.meta.id));
+    await act(() => s.undoContinue());
+    // Goes straight to Connect (Recovery), NOT Remove Glassworks!
+    expect(s.store.state.screen).toBe('connect');
+
+    // Going back to Backup WITHOUT a bootCheckStop clears skipped as before
+    await act(() => s.openUndo());
+    expect(s.store.state.undo.skipped).toBe(false);
+    await act(() => s.undoContinue());
+    expect(s.store.state.screen).toBe('undo-remove');
+    s.close();
+  });
+});
