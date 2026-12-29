@@ -166,7 +166,13 @@ class PinSquareTest {
 
     /** The change prompt shares its row with both Back and Turn off, even after the first entry. */
     @Test @Config(qualifiers = "w480dp-h480dp-mdpi")
-    fun translatedPinPromptsFitBesideTurnOff() {
+    fun translatedPinPromptsFitBesideTurnOff() = translatedPrompts()
+
+    /** The same 480 pixels at hdpi put Turn off next to the keypad instead. */
+    @Test @Config(qualifiers = "w320dp-h320dp-hdpi")
+    fun translatedTurnOffFitsBesideTheKeys() = translatedPrompts()
+
+    private fun translatedPrompts() {
         Language.setProfile("en")
         val english = settingsText("settings.pin.change")
         for (tag in Languages.tags.filterNot { it == "en" }) {

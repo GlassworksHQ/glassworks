@@ -1,4 +1,6 @@
 {
+  "vitro.calendar.edit": "Editar no Home Assistant",
+  "vitro.calendar.opens": "Abre o Calendário. Procure este evento em “{calendar}”.",
   "vitro.cast.requires_https": "O Cast exige HTTPS",
   "vitro.cast.unavailable": "API do Cast indisponível",
   "vitro.error.main_entity": "Defina uma entidade principal.",
