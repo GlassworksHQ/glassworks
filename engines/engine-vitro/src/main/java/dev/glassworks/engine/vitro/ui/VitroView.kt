@@ -19,6 +19,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.VitroFailures
 import dev.glassworks.engine.vitro.MoreInfoTarget
+import dev.glassworks.engine.vitro.ScriptFields
 import dev.glassworks.engine.vitro.cards.LiveCameraFeed
 import dev.glassworks.engine.vitro.cards.CardSpecs
 import dev.glassworks.engine.vitro.cards.LayoutCardView
@@ -374,6 +375,7 @@ class VitroView(
      */
     var session: VitroSession? = null
         set(value) {
+            field?.scriptForms?.cancel()
             field = value.also(::followIcons)
             value?.stateDraws?.sheetOpen = { sheetOpen }
             value?.graphTurns?.frames = scheduler
@@ -769,6 +771,10 @@ class VitroView(
 
     /** A new request, close or dashboard change invalidates pending script field lookups in [openMoreInfo]. */
     private var moreInfoRequest = 0
+        set(value) {
+            session?.scriptForms?.cancel()
+            field = value
+        }
 
     /** The request whose script is still being read, and whether that is the last one: its More Info is yet to open. */
     private var moreInfoRead = -1
@@ -827,11 +833,11 @@ class VitroView(
      * view on screen ([onMoreInfoInFrontend]), for what only it has ([reason]: editing a light's favorite colors). Closes
      * an open sheet first. False when there's no page for it (no [onMoreInfoInFrontend], no view): nothing happens.
      */
-    internal fun moreInfoInFrontend(entityId: String, moreInfoView: String?, reason: String): Boolean {
+    internal fun moreInfoInFrontend(entityId: String, moreInfoView: String?, reason: String, fields: ScriptFields? = null): Boolean {
         val inFrontend = onMoreInfoInFrontend ?: return false
         val shown = dashboard?.views?.getOrNull(currentViewIndex) ?: return false
         closeMoreInfo()
-        inFrontend(shown, entityId, reason, MoreInfoTarget(moreInfoView))
+        inFrontend(shown, entityId, reason, MoreInfoTarget(moreInfoView, fields = fields))
         return true
     }
 
@@ -944,7 +950,7 @@ class VitroView(
     var currentUserId: () -> String? = { null }
 
     /** The signed-in user changed (it arrived, or another one signed in): the tabs follow their views' `visible`. */
-    fun userChanged() = refreshHeader()
+    fun userChanged() { session?.scriptForms?.userChanged(); refreshHeader() }
 
     /** Clears generated Home views when the authenticated user, role, or sign-in changes. */
     internal fun clearHomeViews() {

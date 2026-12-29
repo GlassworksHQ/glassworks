@@ -24,14 +24,20 @@ internal enum class MoreInfoKind(val key: String) {
     }
 }
 
-internal class MoreInfoTarget(view: String?, val parents: List<String> = emptyList()) {
+internal class MoreInfoTarget(view: String?, val parents: List<String> = emptyList(), val fields: ScriptFields? = null) {
     val kind = MoreInfoKind.entries.firstOrNull { it.key == view }
     val tab = view?.takeIf { kind == null && it != "info" }
 
     fun urlTab(legacy: Boolean) = if (legacy && kind == MoreInfoKind.SEGMENT_MAPPING) "settings" else tab
 
-    fun continuation(owner: String?): MoreInfoContinuation? =
-        if (owner.isNullOrBlank() || (kind == null && parents.isEmpty())) null else MoreInfoContinuation(this, owner)
+    fun continuation(owner: String?): MoreInfoContinuation? {
+        if (owner.isNullOrBlank()) {
+            fields?.clear()
+            return null
+        }
+        if (kind == null && parents.isEmpty() && fields == null) return null
+        return MoreInfoContinuation(this, owner)
+    }
 }
 
 /** Only the first matching document may take the request. Stop its delayed dialog imports on navigation or sign-out. */
@@ -40,16 +46,20 @@ internal class MoreInfoContinuation(private val target: MoreInfoTarget, val owne
     private var page: PagePort? = null
 
     fun attach(port: PagePort, user: String?, entity: String?, message: JSONObject) {
-        if (sent || entity.isNullOrBlank()) return
+        if (sent) return
         sent = true
-        if (owner != user) return
+        val initial = target.fields?.take()
+        if (owner != user || entity.isNullOrBlank()) return
         val origin = PanelOrigin.of(port.url) ?: return
         page = port
-        message.put("continuation", JSONObject().put("origin", origin).put("userId", owner)
-            .put("entityId", entity).put("kind", target.kind?.key).put("parents", JSONArray(target.parents)))
+        val continuation = MoreInfoMessage().put("origin", origin).put("userId", owner)
+            .put("entityId", entity).put("kind", target.kind?.key).put("parents", JSONArray(target.parents))
+        if (entity == target.fields?.entity && entity.startsWith("script.") && target.kind == null) continuation.put("scriptFields", initial)
+        message.put("continuation", continuation)
     }
 
     fun cancel(visit: Int) {
+        target.fields?.clear()
         sent = true
         val old = page ?: return
         page = null

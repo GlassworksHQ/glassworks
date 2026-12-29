@@ -6,6 +6,9 @@ function continueMoreInfo(request) {
   const { origin, userId, entityId, parents, kind } = request;
   const valid = id => typeof id === "string" && /^[a-z0-9_]+\.[a-z0-9_]+$/.test(id);
   const domain = valid(entityId) && entityId.split(".")[0];
+  let fields = request.scriptFields;
+  delete request.scriptFields;
+  if (fields !== undefined && (kind != null || domain !== "script")) return;
   const edit = (kind === "edit_colors" && domain === "light") ||
     (kind === "edit_positions" && (domain === "cover" || domain === "valve")) ||
     (kind === "edit_presets" && domain === "timer");
@@ -20,7 +23,9 @@ function continueMoreInfo(request) {
   let restored = false;
   let mapping = false;
   const interrupts = ["pagehide", "popstate", "pointerdown", "keydown"];
+  if (fields !== undefined) interrupts.push("input");
   function stop() {
+    fields = undefined;
     clearTimeout(timer);
     for (const name of interrupts) window.removeEventListener(name, stop, true);
   }
@@ -57,7 +62,7 @@ function continueMoreInfo(request) {
         if (visible.length) dialog._parentEntityIds = cloneInto(visible, window);
       }
     }
-    if (!kind || dialog._currView !== "info") return true;
+    if ((!kind && fields === undefined) || dialog._currView !== "info") return true;
     if ((edit || kind === "segment_mapping") && !hass.user.is_admin) return true;
     if (mapping ? dialog._childView?.viewTag !== "ha-more-info-view-vacuum-clean-areas" : dialog._childView) return true;
     if (expired) return fallback(dialog);
@@ -78,6 +83,7 @@ function continueMoreInfo(request) {
     const action = control?.wrappedJSObject;
     if (!action?.stateObj || !control.shadowRoot) return false;
     if (action.stateObj.entity_id !== entityId) return true;
+    if (fields !== undefined) return seedScriptForm(info, action, fields);
     if (kind === "browse_media") {
       if (!control.shadowRoot.querySelector("#media-control-row-button-browse_media")) return false;
       action._showBrowseMedia?.();
@@ -115,6 +121,47 @@ function continueMoreInfo(request) {
       if (typeof gear.wrappedJSObject._handleClick !== "function") return fallback(dialog);
       gear.wrappedJSObject._handleClick();
     } else return false;
+    return true;
+  }
+
+  // more-info-script resolves a renamed script through its registry entry. Wait for the same answer.
+  function seedScriptForm(info, action, json) {
+    // January consumes services through context. step already checked the page's user.
+    if (action.hass && action.hass.user?.id !== userId) return true;
+    if (action.entry === undefined) return false;
+    if (action.entry && action.entry.entity_id !== entityId) return true;
+    if (info.wrappedJSObject.data != null || action.data != null) return true;
+    const name = action.entry?.unique_id || entityId.split(".")[1];
+    const live = (action._services ?? action.hass?.services)?.script?.[name]?.fields;
+    if (!live || action._scriptData?.action !== "script." + name) return false;
+    if (typeof json !== "string" || json.length > 16384 || new TextEncoder().encode(json).length > 16384) return true;
+    const data = JSON.parse(json);
+    const validKey = key => key.isWellFormed() && !["__proto__", "constructor", "prototype"].includes(key);
+    let count = 0;
+    function validValue(value, depth) {
+      if (++count > 512 || depth > 8) return false;
+      if (typeof value === "string") return value.isWellFormed();
+      if (value === null || typeof value !== "object") return typeof value !== "number" || Number.isFinite(value);
+      return Object.keys(value).every(key => validKey(key) && validValue(value[key], depth + 1));
+    }
+    if (!data || typeof data !== "object" || Array.isArray(data) || Object.keys(data).length > 64 || !validValue(data, 0)) return true;
+    for (const key of Object.keys(data)) {
+      if (!Object.prototype.hasOwnProperty.call(live, key)) delete data[key];
+    }
+    // Even an empty data object tells ha-service-control to skip field defaults.
+    // The first render can populate defaults before delivery. more-info-script prefers that
+    // draft to its data property. With initial data HA adds only missing required booleans.
+    if (action._scriptData.data != null) {
+      if (typeof action._scriptDataChanged !== "function") return true;
+      for (const [key, field] of Object.entries(live)) {
+        if (!(key in data) && field.required && field.default === undefined && field.selector && "boolean" in field.selector) {
+          if (!validKey(key)) return true;
+          data[key] = false;
+        }
+      }
+      action._scriptDataChanged(cloneInto({ detail: { value: { data } } }, window));
+    }
+    info.wrappedJSObject.data = cloneInto(data, window);
     return true;
   }
 

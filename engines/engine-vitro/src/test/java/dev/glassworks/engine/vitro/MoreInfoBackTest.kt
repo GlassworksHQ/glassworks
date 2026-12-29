@@ -85,6 +85,29 @@ class MoreInfoBackTest {
         assertEquals(emptyList<String>(), visits.last().moreInfo?.parents)
     }
 
+    @Test fun onlyTheActiveModernVisitGetsTheScriptFieldsAndTheyNeverEnterTheLink() {
+        view.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"title":"Home","cards":[]}]}""")), null)
+        val forms = view.session!!.scriptForms
+        val id = "script.ask"
+        fun fields() = ScriptFields.capture(id, JSONObject().put("message", "Welcome"))!!
+        for (legacy in listOf(false, true)) {
+            val visits = mutableListOf<FrontendVisit>()
+            view.bindFrontend({}, { null }, { null }, {}, legacy) { visits += it }
+            var active = false
+            forms.bind(view) { active }
+            val stale = fields()
+            forms.open!!.invoke(id, stale)
+            assertTrue(visits.isEmpty() && stale.take() == null)
+            active = true
+            val current = fields()
+            forms.open!!.invoke(id, current)
+            val visit = visits.single()
+            assertTrue(visit.dialog == "more-info-entity-id=$id" && !visit.toString().contains("Welcome"))
+            if (legacy) assertTrue(visit.moreInfo == null && current.take() == null)
+            else assertTrue(visit.moreInfo?.fields === current && current.take() != null)
+        }
+    }
+
     @Test fun onlyModernGeckoContinuesToMappingAndOrdinaryTabsKeepTheirUrls() {
         view.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"title":"Home","cards":[]}]}""")), null)
         for (legacy in listOf(false, true)) {

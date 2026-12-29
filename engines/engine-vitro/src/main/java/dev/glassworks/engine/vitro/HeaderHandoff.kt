@@ -100,6 +100,7 @@ internal fun VitroView.bindFrontend(
     onMoreInfoInFrontend = { view, entityId, reason, target ->
         val query = "more-info-entity-id=${java.net.URLEncoder.encode(entityId, "UTF-8")}" +
             (target.urlTab(legacy)?.let { "&more-info-view=${java.net.URLEncoder.encode(it, "UTF-8")}" } ?: "")
+        if (legacy) target.fields?.clear()
         open(FrontendVisit(view, WebFallback.Decision(reason), dialog = query, moreInfo = target.takeUnless { legacy }))
     }
     header.invokeAction = action@{ item ->

@@ -18,6 +18,13 @@ const vacuum = 'vacuum.hall';
 const siren = 'siren.door';
 const scene = 'scene.evening';
 const member = 'input_text.greeting';
+const script = 'script.renamed';
+const unregistered = 'script.local';
+const fields = {
+  message: { name: 'Message', required: true, default: 'Default', selector: { text: {} } },
+  room: { name: 'Room', required: true, selector: { text: {} } },
+  urgent: { name: 'Urgent', required: true, selector: { boolean: {} } },
+};
 const editors = [
   ['light.desk', 'edit_colors', 'on', { supported_color_modes: ['hs'], color_mode: 'hs', hs_color: [60, 50], brightness: 200 }],
   ['cover.shade', 'edit_positions', 'open', { supported_features: 15, current_position: 50 }],
@@ -34,6 +41,8 @@ async function visit(browser, fake, entityId, { admin = true, mapped = false, ea
     [siren]: { state: 'off', attributes: { supported_features: 19 } },
     [vacuum]: { state: 'idle', attributes: { supported_features: 16384 } },
   };
+  const scriptForm = entityId === script || entityId === unregistered;
+  if (scriptForm) states[entityId] = { state: 'off', attributes: { current: 0, mode: 'single' } };
   const editor = editors.find(([id]) => id === entityId);
   if (editor) states[entityId] = { state: editor[2], attributes: editor[3] };
   const entities = editor ? [{ ei: entityId, pl: 'example', op: {} }] : [];
@@ -51,7 +60,15 @@ async function visit(browser, fake, entityId, { admin = true, mapped = false, ea
     socket.onMessage(raw => {
       const msg = JSON.parse(raw);
       const reply = result => socket.send(JSON.stringify({ id: msg.id, type: 'result', success: true, result }));
-      if (msg.type === 'media_player/browse_media') {
+      if (scriptForm && msg.type === 'subscribe_system_state') {
+        reply(null);
+      } else if (scriptForm && msg.type === 'manifest/get') {
+        reply({ domain: msg.integration, name: 'Script' });
+      } else if (scriptForm && msg.type === 'get_services') {
+        reply({ script: { [entityId === script ? 'announce' : 'local']: { name: 'Announcement', description: '', fields } } });
+      } else if (entityId === script && msg.type === 'config/entity_registry/get' && msg.entity_id === script) {
+        reply({ entity_id: script, unique_id: 'announce', platform: 'script', options: {} });
+      } else if (msg.type === 'media_player/browse_media') {
         assert.equal(msg.entity_id, player);
         reply({ title: 'Library', media_content_id: '', media_content_type: 'library', media_class: 'directory',
           can_play: false, can_expand: true, children: [track] });
@@ -75,7 +92,8 @@ async function visit(browser, fake, entityId, { admin = true, mapped = false, ea
   }, { origin: fake.origin });
   if (early) {
     const message = { type: 'watchMoreInfo', visit: 1, continuation: {
-      kind: 'segment_mapping', entityId, origin: fake.origin, userId: 'owner', parents: [],
+      ...(entityId === script ? { scriptFields: JSON.stringify({ message: 'Welcome', removed: 'Unused' }) } : { kind: 'segment_mapping' }),
+      entityId, origin: fake.origin, userId: 'owner', parents: [],
     } };
     await page.addInitScript({ content: helper + '\nwindow.deliver(' + JSON.stringify(message) + ');' });
   } else await page.addInitScript({ content: helper });
@@ -102,16 +120,22 @@ async function withFrontend(run) {
   }
 }
 
-for (const release of ['2026.10', '2026.11', '2026.12']) {
+// Use the nearest available parity fake for releases outside the corpus.
+for (const [release, fakeRelease, version, sha] of [
+  ['2026.10', '2026.11', '20260930.5', '9cc03b3d2a43e93c6e57cc20b322c98cce61be7a35d7c1df1021e279d22d1f9b'],
+  ['2026.11', '2026.11'],
+  ['2026.12', '2026.12'],
+  ['2027.1', '2026.12', '20261223.0', '0f0d068f01d62fc2ceb6266365776f7e1e6ff3d82d675e7e55fff4a6be233e44'],
+]) {
   test('HA More Info continuation ' + release, { skip: process.env.GW_VITRO_MORE_INFO_E2E !== '1' }, async t => {
-    // October predates the parity corpus. Use its verified wheel with the November fake as in ha-element-vars.mjs.
-    process.env.GW_VITRO_PARITY_HA = release === '2026.10' ? '2026.11' : release;
-    if (release === '2026.10') {
+    process.env.GW_VITRO_PARITY_HA = fakeRelease;
+    delete process.env.GW_PERF_FRONTEND;
+    if (version) {
       process.env.GW_PERF_FRONTEND = execFileSync(process.env.PYTHON || 'python3', ['-c',
         'import sys; sys.path.insert(0,"tools/perf"); import hafrontend; ' +
-        'print(hafrontend.root("20260930.5","9cc03b3d2a43e93c6e57cc20b322c98cce61be7a35d7c1df1021e279d22d1f9b"))',
+        'print(hafrontend.root(sys.argv[1],sys.argv[2]))', version, sha,
       ], { cwd: root, encoding: 'utf8' }).trim();
-    } else delete process.env.GW_PERF_FRONTEND;
+    }
     await withFrontend((browser, fake) => scenarios(t, browser, fake));
   });
 
@@ -121,6 +145,110 @@ for (const release of ['2026.10', '2026.11', '2026.12']) {
       sub.after(() => v.page.close());
       await run(v);
     });
+    for (const [name, payload] of [['absent', undefined], ['empty', {}], ['removed fields only', { removed: true }]]) {
+      await open('Script field defaults when initial data is ' + name, script, async ({ dialog, send, calls }) => {
+        const input = dialog.locator('more-info-script ha-selector-text input').first();
+        await input.waitFor();
+        assert.ok(await input.inputValue() === 'Default');
+        await send(null, payload === undefined ? {} : { scriptFields: JSON.stringify(payload) });
+        assert.ok(await input.inputValue() === (payload === undefined ? 'Default' : ''));
+        assert.ok(await dialog.locator('ha-more-info-info').evaluate((el, absent) =>
+          absent ? el.data == null : el.data != null && !('message' in el.data) && !('removed' in el.data),
+          payload === undefined));
+        assert.equal(calls.length, 0);
+      });
+    }
+    for (const run of [false, true]) {
+      await open(run ? 'Only Run sends the edited fields' : 'Opening, editing and closing a script sends nothing',
+        script, async ({ page, dialog, send, calls, back, firstCall }) => {
+          const control = dialog.locator('more-info-script');
+          const inputs = control.locator('ha-selector-text input');
+          await inputs.first().waitFor();
+          if (run) await send(null, { scriptFields: JSON.stringify({ message: 'Welcome', removed: 'Unused' }) });
+          await page.waitForFunction(() => document.querySelector('home-assistant').shadowRoot
+            .querySelector('ha-more-info-dialog').shadowRoot.querySelector('ha-more-info-info').data?.message === 'Welcome');
+          assert.ok(await inputs.first().inputValue() === 'Welcome');
+          assert.ok(await dialog.locator('ha-more-info-info').evaluate(el => !('removed' in el.data)));
+          assert.ok(await page.evaluate(() => ![location.href, JSON.stringify(history.state)].some(s => s?.includes('Welcome'))));
+          await inputs.first().fill('Hello');
+          await inputs.nth(1).fill('Den');
+          assert.equal(calls.length, 0);
+          if (run) {
+            await control.locator('.run-button').click();
+            await firstCall;
+            assert.equal(calls.length, 1);
+            const [domain, service, data] = calls[0];
+            assert.ok(domain === 'script' && service === 'announce');
+            assert.ok(data.message === 'Hello' && data.room === 'Den' && data.urgent === false && Object.keys(data).length === 3);
+          } else {
+            await back();
+            await dialog.waitFor({ state: 'hidden' });
+            assert.equal(calls.length, 0);
+          }
+        }, { early: !run });
+    }
+    await open('A script with no registry entry uses the object ID', unregistered, async ({ dialog, send, calls }) => {
+      const input = dialog.locator('more-info-script ha-selector-text input').first();
+      await input.waitFor();
+      await send(null, { scriptFields: JSON.stringify({ message: 'Welcome' }) });
+      assert.ok(await input.inputValue() === 'Welcome');
+      assert.equal(calls.length, 0);
+    });
+    await open('Back while a script registry lookup is pending discards the fields', script, async ({ page, dialog, send, calls }) => {
+      const control = dialog.locator('more-info-script');
+      await control.locator('ha-service-control').waitFor();
+      await control.evaluate(el => {
+        el.previous = el.entry;
+        el.entry = undefined;
+      });
+      await send(null, { scriptFields: JSON.stringify({ message: 'Welcome' }) });
+      await page.evaluate(() => window.deliver({ type: 'cancelMoreInfo', visit: 1 }));
+      await control.evaluate(el => { el.entry = el.previous; });
+      await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 250)));
+      assert.ok(await dialog.locator('ha-more-info-info').evaluate(el => el.data == null));
+      assert.equal(calls.length, 0);
+    });
+    await open('A script selector receives a declared value unchanged', script, async ({ dialog, send, calls }) => {
+      await dialog.locator('more-info-script ha-service-control').waitFor();
+      await send(null, { scriptFields: JSON.stringify({ message: [false, null, 0, { nested: 'text' }] }) });
+      assert.ok(await dialog.locator('ha-more-info-info').evaluate(el => {
+        const data = el.data?.message;
+        return data?.[0] === false && data[1] === null && data[2] === 0 && data[3]?.nested === 'text';
+      }));
+      assert.equal(calls.length, 0);
+    });
+    for (const [name, changes] of [['different user', { userId: 'other' }], ['different script', { entityId: unregistered }]]) {
+      await open('Discard script fields for a ' + name, script, async ({ dialog, send, calls }) => {
+        await dialog.locator('more-info-script ha-service-control').waitFor();
+        await send(null, { scriptFields: JSON.stringify({ message: 'Welcome' }), ...changes });
+        assert.ok(await dialog.locator('ha-more-info-info').evaluate(el => el.data == null));
+        assert.equal(calls.length, 0);
+      });
+    }
+    await open('A delayed request never overwrites a script edit', script, async ({ dialog, send, calls }) => {
+      const input = dialog.locator('more-info-script ha-selector-text input').first();
+      await input.fill('Edited');
+      await send(null, { scriptFields: JSON.stringify({ message: 'Welcome' }) });
+      assert.ok(await input.inputValue() === 'Edited');
+      assert.ok(await dialog.locator('ha-more-info-info').evaluate(el => el.data == null));
+      assert.equal(calls.length, 0);
+    });
+    for (const [name, invalid] of [
+      ['oversize', { room: 'é'.repeat(8192) }],
+      ['unpaired surrogate', { room: '\ud800' }],
+      ['unsafe key', { room: { constructor: {} } }],
+      ['too deep', { room: [[[[[[[[0]]]]]]]] }],
+      ['too many values', { room: Array(512).fill(false) }],
+      ['too many fields', Object.fromEntries(Array.from({ length: 64 }, (_, i) => ['field' + i, 0]))],
+    ]) {
+      await open('No partial script prefill for ' + name, script, async ({ dialog, send, calls }) => {
+        await dialog.locator('more-info-script ha-service-control').waitFor();
+        await send(null, { scriptFields: JSON.stringify({ message: 'Welcome', ...invalid }) });
+        assert.ok(await dialog.locator('ha-more-info-info').evaluate(el => el.data == null));
+        assert.equal(calls.length, 0);
+      });
+    }
+    if (release === '2027.1') return; // January coverage here is for script fields.
     const editItem = 'ha-dropdown-item[value="toggle_edit"]';
     const done = 'ha-more-info-favorites ha-outlined-icon-button.button';
     for (const [id, kind] of editors) {
