@@ -6,7 +6,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 from test_check import REPO, Repo, check, write
 import tolgee
@@ -56,8 +58,37 @@ class Configuration(unittest.TestCase):
                               [path for path in staged if path.startswith('shards/')])
         self.assertIn(':(exclude)**/en.json', staged)
 
+    def test_workflow_overwrites_only_behind_the_variable_and_a_dry_run_never_writes(self):
+        workflow = (REPO / '.github/workflows/tolgee.yml').read_text(encoding='utf-8')
+        push, rest = workflow.split('\n  push:\n', 2)[-1].split('\n  dry-run:\n')
+        dry_run, pull = rest.split('\n  pull:\n')
+        steps = push.split('\n      - ')
+        gate = "if: vars.TOLGEE_OVERWRITE_ENABLED == 'true'"
+        saved = next(i for i, step in enumerate(steps) if 'actions/upload-artifact@' in step)
+        written = next(i for i, step in enumerate(steps) if 'tolgee.py overwrite' in step)
+        self.assertLess(saved, written)
+        self.assertIn(gate, steps[saved])
+        self.assertIn(gate, steps[written])
+        for command in ('tolgee.py publish', 'tolgee.py overwrite', '--apply', 'create-pull-request', 'tolgee push'):
+            self.assertNotIn(command, dry_run)
+        self.assertNotIn('tolgee.py overwrite', pull)
 
-class Pull(unittest.TestCase):
+    def test_workflow_puts_no_expression_into_a_shell_command(self):
+        workflow = (REPO / '.github/workflows/tolgee.yml').read_text(encoding='utf-8')
+        indent = None
+        for line in workflow.splitlines():
+            here = len(line) - len(line.lstrip())
+            if indent is not None and line.strip() and here <= indent:
+                indent = None
+            if line.lstrip(' -').startswith('run:'):
+                indent = line.index('run:')
+            if indent is not None:
+                self.assertNotIn('${{', line)
+
+
+class Sync(unittest.TestCase):
+    """A repo with one catalog, `demo`, and an export from Tolgee beside it."""
+
     def setUp(self):
         repo = Repo({'demo.title': 'Title', 'demo.other': 'Other'}, {'de': {'demo.other': 'Anderes'}})
         self.addCleanup(repo.close)
@@ -65,7 +96,41 @@ class Pull(unittest.TestCase):
         write(self.root, '.tolgeerc.json', (REPO / '.tolgeerc.json').read_text(encoding='utf-8'))
         self.folder = self.root / 'panes/demo/src/main/resources/dev/glassworks/i18n/demo'
         self.export = self.root / 'download'
+        self.git('init', '-q')
 
+    def git(self, *args):
+        subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false',
+                        '-c', 'core.autocrlf=false', *args], cwd=self.root, check=True, capture_output=True)
+
+    def commit(self, language='de', **words):
+        """Commit [words] as the demo catalog's [language]: `title='Neu'` is `demo.title`."""
+        write(self.folder, f'{language}.json', {f'demo.{key}': text for key, text in words.items()})
+        self.git('add', '-A', '--', 'panes')
+        self.git('commit', '-qm', 'words')
+
+    def exported(self, language='de', **words):
+        write(self.export, f'demo/{language}.json', {f'demo.{key}': text for key, text in words.items()})
+
+    def compare(self):
+        if not (self.root / '.git/logs/HEAD').exists():
+            self.git('add', '-A', '--', 'panes')
+            self.git('commit', '-qm', 'start')
+        return tolgee.compare(self.root, self.export, ['HEAD'])
+
+    def pull(self):
+        differences = self.compare()
+        with redirect_stdout(io.StringIO()):
+            tolgee.apply(self.root, differences)
+        return differences
+
+    def statuses(self):
+        return {(d.language, d.key): d.status for d in self.compare() if d.status not in ('missing', 'english')}
+
+    def words(self, language='de'):
+        return json.loads((self.folder / f'{language}.json').read_text(encoding='utf-8'))
+
+
+class Pull(Sync):
     def test_only_translations_of_local_english_keys_can_land(self):
         original = (self.folder / 'en.json').read_bytes()
         write(self.export, 'demo/en.json', {'demo.title': 'Changed'})
@@ -73,31 +138,110 @@ class Pull(unittest.TestCase):
         write(self.export, 'demo/xx.json', {'demo.title': 'Unknown language'})
         write(self.export, 'other/de.json', {'demo.title': 'Unknown namespace'})
         write(self.export, 'demo/pt-BR.json', {'demo.title': 'Título'})
-        tolgee.apply_export(self.root, self.export)
+        self.pull()
         self.assertEqual(original, (self.folder / 'en.json').read_bytes())
         self.assertEqual({'demo.title': 'Titel', 'demo.other': 'Anderes'},
                          json.loads((self.folder / 'de.json').read_text(encoding='utf-8')))
         self.assertEqual({'demo.title': 'Título'}, json.loads((self.folder / 'pt-BR.json').read_text(encoding='utf-8')))
         self.assertEqual({'en.json', 'de.json', 'pt-BR.json'}, {p.name for p in self.folder.iterdir()})
 
-    def commit(self, words):
-        write(self.root, str((self.folder / 'de.json').relative_to(self.root)), words)
-        for args in (['init', '-q'], ['add', '-A'], ['-c', 'user.name=t', '-c', 'user.email=t@example.com',
-                                                    '-c', 'commit.gpgsign=false', 'commit', '-qm', 'words']):
-            subprocess.run(['git', *args], cwd=self.root, check=True, capture_output=True)
-
     def test_text_git_already_replaced_does_not_come_back(self):
-        self.commit({'demo.title': 'Alt', 'demo.other': 'Anderes'})
-        self.commit({'demo.title': 'Neu', 'demo.other': 'Anderes'})
-        write(self.export, 'demo/de.json', {'demo.title': 'Alt', 'demo.other': 'Community'})
-        tolgee.apply_export(self.root, self.export)
-        self.assertEqual({'demo.title': 'Neu', 'demo.other': 'Community'},
-                         json.loads((self.folder / 'de.json').read_text(encoding='utf-8')))
+        self.commit(title='Alt', other='Anderes')
+        self.commit(title='Neu', other='Anderes')
+        self.exported(title='Alt', other='Community')
+        self.pull()
+        self.assertEqual({'demo.title': 'Neu', 'demo.other': 'Community'}, self.words())
+
+    def test_a_bad_translation_does_not_stop_the_good_ones(self):
+        self.commit('en', title='{n, plural, one {# timer} other {# timers}}', other='Hello {name}', third='Third')
+        self.commit(title='{n, plural, one {# Timer} other {# Timer}}', other='Hallo {name}')
+        self.exported(title='{n, plural, other {# Wecker}}', other='Servus {nome}', third='Drittes')
+        differences = self.pull()
+        self.assertEqual({'demo.title': '{n, plural, one {# Timer} other {# Timer}}', 'demo.other': 'Hallo {name}',
+                          'demo.third': 'Drittes'}, self.words())
+        left_out = {d.key: (d.file, d.language, d.reasons) for d in differences if d.status == 'invalid'}
+        file = (self.folder / 'de.json').relative_to(self.root).as_posix()
+        self.assertEqual({'demo.title': (file, 'de', ['de needs plural form one too']),
+                          'demo.other': (file, 'de', ["uses ['nome'], English ['name']"])}, left_out)
+        catalogs = check.kotlin_catalogs(self.root)
+        catalogs[0].used = set(json.loads((self.folder / 'en.json').read_text(encoding='utf-8')))
+        self.assertEqual([], check.check_catalogs(catalogs, check.load_languages(), self.root))
+
+    def test_every_kind_of_text_the_checks_refuse_is_left_out(self):
+        self.commit('en', title='Title', other='{n, plural, one {# timer} other {# timers}}')
+        for key, text in [('title', 'undefined'), ('title', 'Titel {'), ('title', '{n, date}'), ('title', 'Titel {x}'),
+                          ('title', '{x, select, other {' * 2000), ('other', '{n, plural, one {#} few {#} other {# T}}')]:
+            with self.subTest(text[:40]):
+                self.exported(**{key: text})
+                self.assertEqual({('de', f'demo.{key}'): 'invalid'}, self.statuses())
+
+    def test_a_text_tolgee_only_wrote_differently_is_no_edit(self):
+        # What Tolgee makes of a plural: the words around it go into each form, and a form like `other` is dropped.
+        self.commit('en', title='Up to {n, plural, one {# try} other {# tries}} left', other='From {n} devices')
+        self.commit(title='Noch {n, plural, one {# Versuch} other {# Versuch}} übrig', other='Von {n} Geräten')
+        self.exported('en', title='{n, plural, one {Up to # try left} other {Up to # tries left}}',
+                      other='{n, plural, other {From {n} devices}}')
+        self.exported(title='{n, plural, other {Noch # Versuch übrig}}', other='{n, plural, other {Von {n} Geräten}}')
+        self.assertEqual({}, self.statuses())
+        self.assertNotIn('english', [d.status for d in self.compare()])
+
+    def test_an_older_text_is_known_when_tolgee_wrote_it_differently(self):
+        self.commit('en', title='{n, plural, one {# try} other {# tries}} left')
+        self.commit(title='{n, plural, one {# Versuch} other {# Versuch}} über')
+        self.commit(title='{n, plural, one {Noch # Versuch} other {Noch # Versuche}}')
+        self.exported('en', title='{n, plural, one {# try left} other {# tries left}}')
+        self.exported(title='{n, plural, other {# Versuch über}}')
+        self.assertEqual({('de', 'demo.title'): 'replaced'}, self.statuses())
+
+    def test_an_older_text_stays_out_after_english_changed(self):
+        self.commit('en', title='Settings → Labs has the details.')
+        self.commit(title='Details unter Einstellungen → Labor.')
+        self.commit('en', title='Settings → {page} has the details.')
+        self.exported('en', title='Settings → Labs has the details.')
+        self.exported(title='Details unter Einstellungen → Labor.')
+        # Git took the outdated translation out, and nobody has translated the new English yet.
+        self.commit()
+        self.assertEqual({('de', 'demo.title'): 'removed'}, self.statuses())
+        self.pull()
+        self.assertEqual({}, self.words())
+        self.commit(title='Details unter Einstellungen → {page}.')
+        self.assertEqual({('de', 'demo.title'): 'replaced'}, self.statuses())
+        # A community edit of the old English has the old arguments: left out and listed, never overwritten.
+        self.exported(title='Mehr dazu unter Einstellungen → Labor.')
+        self.assertEqual({('de', 'demo.title'): 'invalid'}, self.statuses())
+
+    def test_a_partial_export_changes_nothing_it_does_not_have(self):
+        self.commit(title='Titel', other='Anderes')
+        self.exported(other='Community')
+        differences = self.pull()
+        self.assertEqual({'demo.title': 'Titel', 'demo.other': 'Community'}, self.words())
+        self.assertEqual({('de', 'demo.other'): 'edit', ('de', 'demo.title'): 'missing'},
+                         {(d.language, d.key): d.status for d in differences if d.language != 'en'})
+        self.export = self.root / 'nothing'
+        self.assertEqual({'missing', 'english'}, {d.status for d in self.pull()})
+
+    def test_texts_of_another_branch_and_an_earlier_folder_count_as_gits(self):
+        self.commit(title='Titel')
+        self.git('checkout', '-q', '-b', 'release')
+        self.commit(title='Nur dort')
+        self.git('checkout', '-q', '-')
+        old = self.root / 'core/src/main/resources/dev/glassworks/i18n/demo/de.json'
+        old.parent.mkdir(parents=True)
+        write(old.parent, 'de.json', {'demo.other': 'Früher'})
+        self.git('add', '-A', '--', 'core')
+        self.git('commit', '-qm', 'elsewhere')
+        old.unlink()
+        self.git('add', '-A', '--', 'core')
+        self.commit(title='Titel', other='Jetzt')
+        self.exported(title='Nur dort', other='Früher')
+        self.assertEqual({('de', 'demo.title'): 'edit', ('de', 'demo.other'): 'replaced'}, self.statuses())
+        found = tolgee.compare(self.root, self.export, ['HEAD', 'release'])
+        self.assertEqual({'replaced'}, {d.status for d in found if d.language == 'de'})
 
     def test_rejects_accidentally_nested_exports(self):
         write(self.export, 'demo/de.json', {'demo': {'title': 'Titel'}})
         with self.assertRaisesRegex(ValueError, 'flat JSON'):
-            tolgee.apply_export(self.root, self.export)
+            self.pull()
 
     def test_shard_pull_keeps_the_words_folders_separate_and_skips_hello(self):
         hello = 'shards/hello/src/main/shard/words'
@@ -108,7 +252,7 @@ class Pull(unittest.TestCase):
                                  ('shard-hello', 'Hallo'), ('words', 'Falsch')]:
             write(self.export, f'{namespace}/de.json', {'title': title, 'old': 'Alt'})
         write(self.export, 'shard-photos/en.json', {'title': 'Changed'})
-        tolgee.apply_export(self.root, self.export)
+        self.pull()
         for namespace, title in [('shard-photos', 'Fotos'), ('shard-intercom', 'Sprechanlage')]:
             folder = self.root / SHARDS[namespace]
             self.assertEqual({'title': title, 'other': 'Anderes'},
@@ -126,6 +270,153 @@ class Pull(unittest.TestCase):
         write(self.root, 'kiln/apps/kiln/src/i18n/catalogs/demo/en.json', {'title': 'Page'})
         with self.assertRaisesRegex(ValueError, 'Duplicate Tolgee namespace'):
             tolgee.catalogs(self.root)
+
+
+class Push(Sync):
+    """What goes over Tolgee's text, and what never does."""
+
+    def staged(self):
+        folder = self.root / 'staged'
+        tolgee.stage(self.root, self.compare(), folder)
+        return {name: {path.relative_to(folder / name).as_posix(): json.loads(path.read_text(encoding='utf-8'))
+                       for path in (folder / name).rglob('*.json')} for name in ('replace', 'restore')}
+
+    def test_stages_only_the_older_git_texts_and_a_way_back(self):
+        self.commit('en', title='Title', other='Other {n}', third='Third', fourth='Fourth')
+        self.commit(title='Alt', other='Anderes {n}', third='Drittes')
+        self.commit(title='Neu', other='Anders {n}', third='Drittes', fourth='Viertes')
+        self.exported(title='Alt', other='Von der Community {m}', third='Auch von der Community', retired='Weg')
+        self.exported('xx', title='Alt')
+        self.assertEqual({('de', 'demo.title'): 'replaced', ('de', 'demo.other'): 'invalid',
+                          ('de', 'demo.third'): 'edit'}, self.statuses())
+        staged = self.staged()
+        config = staged['replace'].pop('tolgeerc.json')
+        self.assertEqual({'demo/de.json': {'demo.title': 'Neu'}}, staged['replace'])
+        self.assertEqual({'projectId': 37243, 'format': 'JSON_ICU', 'push': {
+            'files': [{'path': 'demo/de.json', 'language': 'de', 'namespace': 'demo'}], 'languages': ['de'],
+            'forceMode': 'OVERRIDE', 'overrideMode': 'ALL', 'overrideKeyDescriptions': False,
+            'removeOtherKeys': False}}, config)
+        self.assertEqual(config, staged['restore'].pop('tolgeerc.json'))
+        self.assertEqual({'demo/de.json': {'demo.title': 'Alt'}}, staged['restore'])
+
+    def test_nothing_to_replace_pushes_nothing(self):
+        self.commit(title='Titel')
+        self.exported(title='Community')
+        self.assertEqual({'tolgeerc.json'}, set(self.staged()['replace']))
+        with mock.patch.object(tolgee, 'run_cli', side_effect=AssertionError):
+            self.assertEqual([], tolgee.overwrite(self.root / 'staged'))
+
+    def test_a_plural_that_would_make_tolgee_rewrite_other_texts_is_held(self):
+        self.commit('en', title='{n} timers')
+        self.commit(title='{n} Uhren')
+        self.commit(title='{n, plural, one {# Timer} other {# Wecker}}')
+        self.exported('en', title='{n} timers')
+        self.exported(title='{n} Uhren')
+        self.assertEqual({('de', 'demo.title'): 'held'}, self.statuses())
+        self.exported('en', title='{count, plural, other {{n} timers}}')
+        self.exported(title='{count, plural, other {{n} Uhren}}')
+        self.assertEqual({('de', 'demo.title'): 'held'}, self.statuses())
+        self.exported('en', title='{n, plural, other {{n} timers}}')
+        self.exported(title='{n, plural, other {{n} Uhren}}')
+        self.assertEqual({('de', 'demo.title'): 'replaced'}, self.statuses())
+
+
+class Meaning(unittest.TestCase):
+    def same(self, a, b):
+        return tolgee.meaning(a) == tolgee.meaning(b)
+
+    def test_the_same_message_written_another_way(self):
+        for a, b in [('{n, plural, one {#} other {#}}', '{n, plural, other {#}}'),
+                     ('a {n, plural, one {x} other {y}} b', '{n, plural,\n one {a x b}\n other {a y b}\n}'),
+                     ('{n, plural, one {x} other {y}}', '{n, plural, other {y} one {x}}'),
+                     ('{ n }', '{n}'), ("don't", "don''t"), ("'{'x'}'", "'{x}'"), ('Plain', '{n, plural, other {Plain}}'),
+                     ('{n, plural, =01 {x} other {y}}', '{n, plural, =1 {x} other {y}}')]:
+            with self.subTest(a):
+                self.assertTrue(self.same(a, b))
+
+    def test_another_message(self):
+        for a, b in [('{n, plural, one {x} other {y}}', '{n, plural, other {y}}'), ('{n}', '{m}'), ('Alt', 'alt'),
+                     ('Alt', 'Alt '), ('{n, plural, one {x} other {y}}', '{m, plural, one {x} other {y}}'),
+                     # `#` groups the digits and `{n}` does not.
+                     ('{n, plural, other {#}}', '{n, plural, other {{n}}}'), ("'{n}'", '{n}'),
+                     ('{n, plural, one {x} other {y}}', '{n, select, one {x} other {y}}'), ('{', '{ ')]:
+            with self.subTest(a):
+                self.assertFalse(self.same(a, b))
+
+    def test_every_catalog_text_survives_tolgees_way_of_writing_plurals(self):
+        for folder in tolgee.catalogs(REPO).values():
+            for path in folder.glob('*.json'):
+                for key, text in json.loads(path.read_text(encoding='utf-8')).items():
+                    if not tolgee.plural_argument(text):
+                        self.assertTrue(self.same(text, f'{{n, plural, other {{{text}}}}}') or '#' in text, key)
+
+    def test_a_long_row_of_plurals_does_not_grow_without_end(self):
+        tolgee.meaning('{n, plural, one {a} other {b}}' * 200)
+
+
+class Telling(unittest.TestCase):
+    NASTY = '|<img src=x>`[a](http://b)\n::error::x\n##[command]x\u202e'
+
+    def differences(self):
+        return [tolgee.Difference('invalid', 'a/de.json', 'demo', 'de', 'demo.title', 'Titel', 'x', [self.NASTY])]
+
+    def test_the_summary_shows_outside_text_as_text(self):
+        text = tolgee.summary(self.differences())
+        row = next(line for line in text.splitlines() if 'title' in line)
+        self.assertEqual(5, row.count('|'))
+        self.assertIn('| de | 0 | 1 |', text)
+        for part in ('<img', '`', '](', '\u202e', '::error'):
+            self.assertNotIn(part, text)
+
+    def test_the_log_gives_the_runner_no_commands(self):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            tolgee.print_differences(self.differences())
+        lines = out.getvalue().splitlines()
+        self.assertFalse([line for line in lines if line.lstrip().startswith('::') or '##[' in line])
+        self.assertEqual(len(tolgee.STATUSES) + 1, len(lines))
+
+
+class Retries(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.calls = self.root / 'calls'
+
+    def run_with(self, action, *answers, pauses=(0, 0, 0)):
+        """Run [action] with a CLI that gives [answers] in turn, then succeeds. An empty answer is a success."""
+        self.calls.write_text('', encoding='utf-8')
+        code = ('import pathlib, sys\n'
+                'calls = pathlib.Path(sys.argv[1]); answers = sys.argv[2].split(";"); at = len(calls.read_text().splitlines())\n'
+                'calls.write_text(calls.read_text() + " ".join(sys.argv[3:]) + "\\n")\n'
+                'answer = answers[at] if at < len(answers) else ""\n'
+                'print(answer); sys.exit(1 if answer else 0)')
+        with redirect_stdout(io.StringIO()):
+            result = action(command=(sys.executable, '-c', code, str(self.calls), ';'.join(answers)), pauses=pauses)
+        return result, self.calls.read_text(encoding='utf-8').splitlines()
+
+    def test_a_server_error_is_tried_again_and_nothing_else_is(self):
+        def push(**how):
+            return tolgee.run_cli('push', **how)
+        error = 'API reported a server error. [status: %d, code: x]'
+        self.assertEqual((True, ['push'] * 3), self.run_with(push, error % 500, error % 503))
+        self.assertEqual((False, ['push'] * 4), self.run_with(push, *[error % 500] * 9))
+        self.assertEqual((False, ['push']), self.run_with(push, error % 403))
+        self.assertEqual((False, ['push']), self.run_with(push, 'Not authenticated'))
+
+    def test_it_waits_between_tries(self):
+        with mock.patch.object(tolgee.time, 'sleep') as sleep:
+            self.run_with(lambda **how: tolgee.run_cli('push', **how), '[status: 500]', '[status: 502]', pauses=(15, 30))
+        self.assertEqual([mock.call(15), mock.call(30)], sleep.call_args_list)
+        self.assertTrue(all(pause > 0 for pause in tolgee.PAUSES))
+
+    def test_each_language_is_its_own_import_and_a_failure_costs_only_that_one(self):
+        languages = ['de', 'fr', 'es', 'nl', 'it', 'pt-BR', 'pl', 'sv']
+        failed, calls = self.run_with(lambda **how: tolgee.publish(REPO, **how), '', '[status: 400]', '[status: 500]')
+        self.assertEqual(['de'], failed)
+        expected = [f'push --force-mode KEEP --languages {tag}' for tag in languages]
+        self.assertEqual(['push', expected[0], expected[1], *expected[1:]], calls)
 
 
 class Glossary(unittest.TestCase):

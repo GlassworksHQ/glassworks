@@ -1,11 +1,62 @@
 #!/usr/bin/env python3
-"""Apply a staged Tolgee export to the flat catalogs. Run check.py --update-loaders afterwards."""
+"""Keep the flat catalogs and Tolgee in step (docs/i18n.md, "Syncing translations"). The Tolgee workflow runs it.
+
+    tolgee.py export DIR               download every text Tolgee has
+    tolgee.py compare DIR              list what differs from Git, and change nothing
+    tolgee.py compare DIR --apply      write the community's valid edits to the catalogs
+    tolgee.py compare DIR --stage OUT  stage Git's text for each one Tolgee still has an older Git text for
+    tolgee.py publish                  push English, and the translations Tolgee has none of
+    tolgee.py overwrite OUT            push the staged texts over Tolgee's
+
+After --apply, run check.py --update-loaders and check.py.
+"""
 import argparse
+import functools
+import html
 import json
+import os
+import re
 import subprocess
+import sys
+import time
+from collections import Counter
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 import check
+
+# How long to wait before each new try when Tolgee answers with a server error, in seconds.
+PAUSES = (15, 30, 60)
+
+# How a text in Tolgee can differ from Git's.
+STATUSES = {
+    'edit': 'Community edits for Git',
+    'invalid': 'Community edits left out',
+    'replaced': 'Older Git texts to replace in Tolgee',
+    'held': 'Older Git texts to replace by hand',
+    'removed': 'Texts Git has removed',
+    'missing': 'Texts Tolgee has none of',
+    'english': 'English to publish',
+}
+SUMMARY_ROWS = 300
+
+
+@dataclass
+class Difference:
+    status: str
+    file: str
+    namespace: str
+    language: str
+    key: str
+    git: str
+    tolgee: str
+    reasons: list = field(default_factory=list)
+
+
+# ------------------------------------------------------------------------------------------------ the catalogs
+
+def configuration(root: Path) -> dict:
+    return json.loads((root / '.tolgeerc.json').read_text(encoding='utf-8'))
 
 
 def catalogs(root: Path) -> dict[str, Path]:
@@ -17,7 +68,7 @@ def catalogs(root: Path) -> dict[str, Path]:
             raise ValueError(f'Duplicate Tolgee namespace {namespace}: {folder} and {found[namespace]}')
         found[namespace] = folder
 
-    push = json.loads((root / '.tolgeerc.json').read_text(encoding='utf-8'))['push']
+    push = configuration(root)['push']
     for template in push['filesTemplate']:
         for source in root.glob(template.format(namespace='*', languageTag='en')):
             register(source.parent.name, source.parent)
@@ -29,48 +80,344 @@ def catalogs(root: Path) -> dict[str, Path]:
     return found
 
 
-def earlier_versions(root: Path, catalog: Path) -> list[dict[str, str]]:
-    """Every committed version of a catalog."""
-    path = catalog.relative_to(root).as_posix()
-
-    def git(*args: str) -> str:
-        return subprocess.run(['git', *args], cwd=root, check=True, capture_output=True, encoding='utf-8').stdout
-
-    commits = git('log', '--diff-filter=AM', '--format=%H', '--', path).split()
-    return [json.loads(git('show', f'{commit}:./{path}')) for commit in commits]
+def git(root: Path, *args: str, given: str | None = None, env: dict | None = None) -> bytes:
+    return subprocess.run(['git', *args], cwd=root, check=True, stdout=subprocess.PIPE, env=env and os.environ | env,
+                          input=None if given is None else given.encode('utf-8')).stdout
 
 
-def apply_export(root: Path, export: Path) -> None:
+def published(root: Path, refs: list[str]) -> dict[tuple[str, str], dict[str, set[str]]]:
+    """Every text a catalog had in the history of [refs], by namespace and language, then key.
+
+    By namespace and not by path: a catalog that moved to another module is still the same one in Tolgee.
+    """
+    push = configuration(root)['push']
+    named = {entry['path']: (entry['namespace'], entry['language']) for entry in push.get('files', [])}
+    patterns = [re.compile(re.escape(template).replace(re.escape('**/'), '(?:.*/)?')
+                           .replace(re.escape('{namespace}'), '([^/]+)')
+                           .replace(re.escape('{languageTag}'), '([^/]+)')) for template in push['filesTemplate']]
+    specs = [f':(glob){t.format(namespace="*", languageTag="*")}' for t in push['filesTemplate']] + list(named)
+    log = git(root, 'log', '--raw', '--no-abbrev', '--no-renames', '--full-history', '--format=', '--diff-filter=AM',
+              *refs, '--', *specs).decode('utf-8')
+    blobs = {}
+    for line in log.splitlines():
+        change, _, path = line.partition('\t')
+        match = next((m for m in (p.fullmatch(path) for p in patterns) if m), None)
+        where = named.get(path) or (match and match.groups())
+        if where:
+            blobs.setdefault(change.split()[3], set()).add(where)
+    texts = {}
+    for blob, content in read_blobs(root, list(blobs)).items():
+        try:
+            catalog = json.loads(content)
+        except ValueError:
+            continue  # a catalog broken in some old commit says nothing about Tolgee
+        for where in blobs[blob]:
+            for key, text in catalog.items():
+                if isinstance(text, str):
+                    texts.setdefault(where, {}).setdefault(key, set()).add(text)
+    return texts
+
+
+def read_blobs(root: Path, ids: list[str]) -> dict[str, bytes]:
+    if not ids:
+        return {}
+    given = '\n'.join(ids) + '\n'
+    # The workflow's clone has no old file contents. Fetch the ones needed at once: Git would ask for them one by one.
+    known = git(root, 'cat-file', '--batch-check', given=given, env={'GIT_NO_LAZY_FETCH': '1'}).decode('utf-8')
+    missing = [line.split()[0] for line in known.splitlines() if line.endswith(' missing')]
+    if missing:
+        git(root, 'fetch', '--quiet', '--no-tags', '--no-write-fetch-head', '--filter=blob:none', '--stdin', 'origin',
+            given='\n'.join(missing) + '\n')
+    out, at, found = git(root, 'cat-file', '--batch', given=given), 0, {}
+    for blob in ids:
+        end = out.index(b'\n', at)
+        size = int(out[at:end].split()[2])
+        found[blob] = out[end + 1:end + 1 + size]
+        at = end + size + 2
+    return found
+
+
+# ------------------------------------------------------------------------------------------------ what a text says
+
+@functools.lru_cache(maxsize=None)
+def tree(text: str):
+    """[text] parsed as check.py does, or None if it can't be."""
+    try:
+        return check.parse(text).tree
+    except (check.MessageError, RecursionError):
+        return None
+
+
+@functools.lru_cache(maxsize=None)
+def meaning(text: str):
+    """The same value for two texts that always read the same.
+
+    Tolgee doesn't return a text the way Git wrote it. If any language of a key has a plural, the whole text becomes
+    one plural in every language: the words around it move into each form, and a text without one becomes a plural with
+    only `other`. And it drops each form that says the same as `other`.
+    """
+    nodes = tree(text)
+    return text if nodes is None else said(nodes, whole=True)
+
+
+def said(nodes: list, whole: bool = False) -> tuple:
+    out = []
+    at = next((i for i, node in enumerate(nodes) if node[0] == 'plural'), None) if whole else None
+    if at is not None:
+        # Only the first plural takes in the words around it, as in Tolgee. Doing it for each would double the text
+        # every time, and this text comes from outside.
+        kind, name, options = nodes[at]
+        nodes = [(kind, name, {option: [*nodes[:at], *inner, *nodes[at + 1:]] for option, inner in options.items()})]
+    for node in nodes:
+        if len(node) == 3:
+            kind, name, options = node
+            options = {option: said(inner) for option, inner in options.items()}
+            if kind == 'plural':
+                options = {o: inner for o, inner in options.items() if o == 'other' or inner != options['other']}
+            parts = options['other'] if set(options) == {'other'} else [(kind, name, frozenset(options.items()))]
+        else:
+            parts = [node]
+        for part in parts:
+            if part[0] == 'text' and out and out[-1][0] == 'text':
+                out[-1] = ('text', out[-1][1] + part[1])
+            else:
+                out.append(part)
+    return tuple(out)
+
+
+def plural_argument(text: str) -> str | None:
+    """The argument of the plural Tolgee makes a text into: its first one outside any other choice."""
+    return next((node[1] for node in tree(text) or () if node[0] == 'plural'), None)
+
+
+def tolgee_argument(text: str) -> str | None:
+    """The argument of an exported text whose key is a plural in Tolgee: one plural, with no words around it."""
+    nodes = tree(text) or ()
+    return nodes[0][1] if len(nodes) == 1 and nodes[0][0] == 'plural' else None
+
+
+# ------------------------------------------------------------------------------------------------ Git against Tolgee
+
+def read_export(source: Path) -> dict[str, str]:
+    incoming = json.loads(source.read_text(encoding='utf-8')) if source.is_file() else {}
+    if not isinstance(incoming, dict) or not all(isinstance(s, str) for s in incoming.values()):
+        raise ValueError(f'{source}: expected a flat JSON catalog of strings')
+    return incoming
+
+
+def problems_with(where: str, key: str, text: str, *rules) -> list[str]:
+    """check.py's complaints about one text, without the file and key each starts with."""
+    try:
+        found = check.translation_problems(where, key, text, *rules)
+    except RecursionError:
+        return ['nested too deeply to read']
+    return [problem.removeprefix(f'{where}: {key}').lstrip(': ') for problem in found]
+
+
+def compare(root: Path, export: Path, refs: list[str]) -> list[Difference]:
+    """Each text Tolgee and Git disagree about, for the keys English has now and the languages we translate to."""
     languages = check.load_languages(root / check.LANGUAGES.relative_to(check.ROOT))
-    for namespace, folder in catalogs(root).items():
+    targets = [tag for tag in configuration(root)['pull']['languages'] if tag != 'en' and tag in languages]
+    web = {root / where for where, _ in (check.WEB_DEFAULT, check.WEB_SITE)}
+    history = None
+    out = []
+    for namespace, folder in sorted(catalogs(root).items()):
         english = json.loads((folder / 'en.json').read_text(encoding='utf-8'))
-        for tag in sorted(languages.keys() - {'en'}):
-            source = export / namespace / f'{tag}.json'
-            if not source.is_file():
-                continue
-            incoming = json.loads(source.read_text(encoding='utf-8'))
-            if not isinstance(incoming, dict) or not all(isinstance(s, str) for s in incoming.values()):
-                raise ValueError(f'{source}: expected a flat JSON catalog of strings')
-            target = folder / source.name
+        parsed = {key: check.parse(text) for key, text in english.items()}
+        exported = {tag: read_export(export / namespace / f'{tag}.json') for tag in ['en', *targets]}
+        out += [Difference('english', check.rel(folder / 'en.json', root), namespace, 'en', key, text,
+                           exported['en'].get(key, ''))
+                for key, text in english.items() if meaning(text) != meaning(exported['en'].get(key, ''))]
+        for tag in targets:
+            target = folder / f'{tag}.json'
+            where = check.rel(target, root)
             current = json.loads(target.read_text(encoding='utf-8')) if target.exists() else {}
-            # A pull can be partial. Keep local drafts and skip keys retired from this branch.
-            updates = {key: incoming[key] for key in english if incoming.get(key)}
-            # Publishing never replaces a translation Tolgee has, so after a fix in Git it still holds the old
-            # text. Text Git has already replaced isn't a community edit: don't bring it back.
-            changed = [key for key in updates if current.get(key) and updates[key] != current[key]]
-            versions = earlier_versions(root, target) if changed else []
-            for key in changed:
-                if any(version.get(key) == updates[key] for version in versions):
-                    del updates[key]
-                    print(f'Kept {key} in {target.relative_to(root)}: Tolgee has text Git already replaced')
-            merged = current | updates
-            if merged != current:
-                target.write_text(json.dumps(merged, ensure_ascii=False, indent=2) + '\n',
-                                  encoding='utf-8', newline='\n')
-                print(f'Updated {target.relative_to(root)}')
+            for key in english:
+                ours, theirs = current.get(key, ''), exported[tag].get(key, '')
+                if ours == theirs or (ours and theirs and meaning(ours) == meaning(theirs)):
+                    continue
+                difference = Difference('missing', where, namespace, tag, key, ours, theirs)
+                out.append(difference)
+                if not theirs:
+                    continue
+                if history is None:
+                    history = published(root, refs)
+                earlier = history.get((namespace, tag), {}).get(key, ())
+                if any(meaning(text) == meaning(theirs) for text in earlier):
+                    difference.status = 'replaced' if ours else 'removed'
+                    # Tolgee keeps one plural argument for a key. It rewrites a new plural to use that one, and if the
+                    # key had none it rewrites the key in every language.
+                    argument = plural_argument(ours)
+                    kept = {tolgee_argument(texts[key]) for texts in exported.values() if texts.get(key)}
+                    if ours and argument and kept != {argument}:
+                        difference.status = 'held'
+                        difference.reasons = [f'its plural counts {argument}, which this key does not in Tolgee']
+                    continue
+                difference.reasons = problems_with(where, key, theirs, english, parsed, tag, languages,
+                                                   folder.parent in web)
+                difference.status = 'invalid' if difference.reasons else 'edit'
+    return out
+
+
+def apply(root: Path, differences: list[Difference]) -> None:
+    """Write the community's valid edits. Every other text stays as Git has it."""
+    updates = {}
+    for d in differences:
+        if d.status == 'edit':
+            updates.setdefault(d.file, {})[d.key] = d.tolgee
+    for file, texts in updates.items():
+        target = root / file
+        current = json.loads(target.read_text(encoding='utf-8')) if target.exists() else {}
+        target.write_text(json.dumps(current | texts, ensure_ascii=False, indent=2) + '\n',
+                          encoding='utf-8', newline='\n')
+        print(f'Updated {file}')
+
+
+def stage(root: Path, differences: list[Difference], folder: Path) -> None:
+    """Files with only the texts to replace, and a CLI config that names only those files.
+
+    `replace` has Git's texts. `restore` has what Tolgee holds for the same keys now, to go back with.
+    """
+    config = configuration(root)
+    for name, side in (('replace', 'git'), ('restore', 'tolgee')):
+        texts = {}
+        for d in differences:
+            if d.status == 'replaced':
+                texts.setdefault((d.language, d.namespace), {})[d.key] = getattr(d, side)
+        files = []
+        for (tag, namespace), catalog in sorted(texts.items()):
+            path = f'{namespace}/{tag}.json'
+            write_json(folder / name / path, catalog)
+            files.append({'path': path, 'language': tag, 'namespace': namespace})
+        # Its own config: the CLI adds the repository's push.files to any --files-template, so pushing with that one
+        # would send every shard's whole catalog along.
+        write_json(folder / name / 'tolgeerc.json', {
+            'projectId': config['projectId'], 'format': config['format'],
+            'push': {'files': files, 'languages': sorted({tag for tag, _ in texts}), 'forceMode': 'OVERRIDE',
+                     'overrideMode': config['push']['overrideMode'], 'overrideKeyDescriptions': False,
+                     'removeOtherKeys': False}})
+
+
+def write_json(path: Path, content) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(content, ensure_ascii=False, indent=2) + '\n', encoding='utf-8', newline='\n')
+
+
+# ------------------------------------------------------------------------------------------------ telling people
+
+def log(text: str) -> None:
+    """Print [text] on one line that is never a command to the Actions runner, which reads them from the log: `##[`
+    anywhere, or `::` at the start, so each line has to begin with a word of ours."""
+    print(''.join(c if c.isprintable() else ' ' for c in text).replace('##[', '# #['), flush=True)
+
+
+def cell(text: str) -> str:
+    """[text] in a Markdown table, with nothing in it read as Markdown or HTML."""
+    short = text if len(text) <= 300 else text[:299] + '…'
+    return ''.join(c if c.isalnum() or c == ' ' else f'&#{ord(c)};' if c.isprintable() else ' ' for c in short)
+
+
+def print_differences(differences: list[Difference]) -> None:
+    for status, title in STATUSES.items():
+        found = [d for d in differences if d.status == status]
+        print(f'{title}: {len(found)}')
+        for d in found:
+            log(f'  {d.language} {d.key} in {d.file}' + (f': {"; ".join(d.reasons)}' if d.reasons else ''))
+
+
+def summary(differences: list[Difference]) -> str:
+    counts = Counter((d.language, d.status) for d in differences)
+    lines = ['### Git and Tolgee', '', '| Language | ' + ' | '.join(STATUSES.values()) + ' |',
+             '|---|' + '---:|' * len(STATUSES)]
+    for tag in sorted({d.language for d in differences}):
+        lines.append(f'| {cell(tag)} | ' + ' | '.join(str(counts[tag, status]) for status in STATUSES) + ' |')
+    for status, title, advice in (
+            ('invalid', STATUSES['invalid'], 'Git keeps its own text for these. Correct them in Tolgee.'),
+            ('held', STATUSES['held'], 'Their plural differs from the one Tolgee keeps for the key, so replacing them '
+                                       'could change other texts. Correct them in Tolgee.')):
+        found = [d for d in differences if d.status == status]
+        if found:
+            lines += ['', f'#### {title}', '', advice, '', '| File | Key | Language | Reason |', '|---|---|---|---|']
+            lines += [f'| {cell(d.file)} | {cell(d.key)} | {cell(d.language)} | {cell("; ".join(d.reasons))} |'
+                      for d in found[:SUMMARY_ROWS]]
+        if len(found) > SUMMARY_ROWS:
+            lines += ['', f'And {len(found) - SUMMARY_ROWS} more, in the log.']
+    return '\n'.join(lines) + '\n\n'
+
+
+# ------------------------------------------------------------------------------------------------ the Tolgee CLI
+
+def run_cli(*args: str, command: tuple = ('tolgee',), pauses: tuple = PAUSES) -> bool:
+    """Run the CLI, and again after a pause while Tolgee answers with a server error. Each push is one transaction."""
+    for pause in (*pauses, None):
+        done = subprocess.run([*command, *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding='utf-8',
+                              errors='replace')
+        for line in done.stdout.splitlines():
+            log(f'tolgee: {line}')
+        if done.returncode == 0:
+            return True
+        if pause is None or not re.search(r'\bstatus: 5\d\d\b', done.stdout):
+            return False
+        print(f'Tolgee had a server error. Trying again in {pause} seconds.', flush=True)
+        time.sleep(pause)
+
+
+def push_each(languages: list[str], *args: str, **how) -> list[str]:
+    """One import per language, so a failure costs only that one. Returns the languages that failed."""
+    return [tag for tag in languages if not run_cli(*args, '--languages', tag, **how)]
+
+
+def publish(root: Path, **how) -> list[str]:
+    if not run_cli('push', **how):
+        return ['en']
+    # KEEP leaves every translation Tolgee already has alone, community edits included.
+    return push_each(configuration(root)['pull']['languages'], 'push', '--force-mode', 'KEEP', **how)
+
+
+def overwrite(staged: Path, **how) -> list[str]:
+    config = staged / 'replace/tolgeerc.json'
+    languages = json.loads(config.read_text(encoding='utf-8'))['push']['languages']
+    return push_each(languages, '--config', str(config), 'push', **how)
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest='command', required=True)
+    commands.add_parser('export').add_argument('folder', type=Path)
+    comparing = commands.add_parser('compare')
+    comparing.add_argument('folder', type=Path, help='what tolgee.py export downloaded')
+    comparing.add_argument('--history', action='append', default=[], metavar='REF',
+                           help="another history that was published to Tolgee, beside this branch's")
+    comparing.add_argument('--report', type=Path, help='write every difference, with both texts, to this JSON file')
+    comparing.add_argument('--apply', action='store_true')
+    comparing.add_argument('--stage', type=Path)
+    commands.add_parser('publish')
+    commands.add_parser('overwrite').add_argument('folder', type=Path, help='what compare --stage wrote')
+    options = parser.parse_args(argv)
+
+    if options.command == 'compare':
+        differences = compare(check.ROOT, options.folder, ['HEAD', *options.history])
+        print_differences(differences)
+        if os.environ.get('GITHUB_STEP_SUMMARY'):
+            with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as out:
+                out.write(summary(differences))
+        if options.report:
+            write_json(options.report, [asdict(d) for d in differences])
+        if options.stage:
+            stage(check.ROOT, differences, options.stage)
+        if options.apply:
+            apply(check.ROOT, differences)
+        return 0
+    if options.command == 'export':
+        # English too: it shows which keys Tolgee keeps as plurals, and makes the download a full way back.
+        languages = ['en', *configuration(check.ROOT)['pull']['languages']]
+        failed = [] if run_cli('pull', '--path', str(options.folder), '--languages', *languages) else ['the export']
+    else:
+        failed = publish(check.ROOT) if options.command == 'publish' else overwrite(options.folder)
+    if failed:
+        print(f'Failed: {", ".join(failed)}', file=sys.stderr)
+    return 1 if failed else 0
 
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('export', type=Path, help='directory passed to tolgee pull --path')
-    apply_export(check.ROOT, parser.parse_args().export)
+    sys.exit(main())
