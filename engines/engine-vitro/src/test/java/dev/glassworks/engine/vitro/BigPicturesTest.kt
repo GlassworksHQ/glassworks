@@ -176,7 +176,9 @@ class BigPicturesTest {
     }
 
     /** On screen and within a screen of it a photo is sharp at once; farther down it's small until the page comes near. */
-    @Test fun aPhotoFarDownIsSharpOnceThePageIsNear() = page { scroll, rows ->
+    @Test fun aPhotoFarDownIsSharpOnceThePageIsNear() = page(limit = 48 * mb) { scroll, rows ->
+        // Three data URLs each reserve a 1440 × 1440 bitmap before the aspect is known, plus their GPU copies.
+        // At 32 MiB the third can deliver twice at 1440 px as it gains color. Test distance alone here.
         val seen = List(rows.size) { ArrayList<Int>() }
         rows.forEachIndexed { i, row -> row.load(large) { b -> seen[i] += b!!.width } }
         until { seen.all { it.isNotEmpty() } }
@@ -186,7 +188,7 @@ class BigPicturesTest {
         org.robolectric.util.ReflectionHelpers.callInstanceMethod<Unit>(scroll.viewTreeObserver, "dispatchOnScrollChanged")
         until { seen[3].size == 2 && seen[4].size == 2 }
         assertEquals("the next two are sharp now, with the small one shown meanwhile", listOf(listOf(480, 1440), listOf(480, 1440), listOf(480)), seen.drop(3).map { it.toList() })
-        assertEquals("the ones above stayed sharp without dropping to small", listOf(listOf(1440), listOf(1440), listOf(1440)), seen.take(3).map { it.distinct() })
+        assertEquals("the ones above stayed sharp without dropping to small", listOf(listOf(1440), listOf(1440), listOf(1440)), seen.take(3))
     }
 
     /** Same data: URI across multiple cards is never shared in cache; scrolling near must not over-reserve full color and dim the newly sharpened cards. */
