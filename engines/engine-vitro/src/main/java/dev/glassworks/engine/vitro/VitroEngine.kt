@@ -41,7 +41,6 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.CardModPanel
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaToken
-import dev.glassworks.engine.vitro.data.ServiceCallFailure
 import dev.glassworks.engine.vitro.data.ServiceCallOutcome
 import dev.glassworks.engine.vitro.data.WarmDashboardCache
 import dev.glassworks.engine.vitro.data.HaLocale
@@ -67,6 +66,7 @@ import dev.glassworks.engine.vitro.ui.HeaderAction
 import dev.glassworks.engine.vitro.ui.HeaderActions
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.HaToast
 import dev.glassworks.engine.vitro.ui.VitroPageCallbacks
 import dev.glassworks.engine.vitro.ui.VitroMetrics
 import dev.glassworks.engine.vitro.ui.VitroSession
@@ -671,6 +671,7 @@ class VitroEngine(
             cameraTalk.setActive(false)
             if (disposed) return
             disposed = true
+            islandServer.closeStreams()
             handBack.clear(); linkState.clear()
             recorder.close()
             assist.close()
@@ -735,7 +736,13 @@ class VitroEngine(
          * can never act on or show over a replacement sign-in (#4789).
          */
         private fun sessionFor(haBase: String, sessionSignIn: Long? = signInNumber?.invoke()): VitroSession {
-            val reqs = ClientRequests({ vitroView.session?.stateDraws?.acted() }) { clientFor(sessionSignIn) }
+            val reqs = ClientRequests(
+                client = { clientFor(sessionSignIn) },
+                onServiceCall = { vitroView.session?.stateDraws?.acted() },
+                onServiceUnavailable = { domain, service ->
+                    if (!disposed && sameSignIn(sessionSignIn)) vitroView.showToast(HaToast.serviceUnavailable(domain, service))
+                },
+            )
             return VitroSession(
                 haBase = haBase,
                 store = store,
@@ -745,15 +752,17 @@ class VitroEngine(
                 watchPage = { onChange -> pageWatchers += onChange; ({ pageWatchers -= onChange }) },
                 cardModPanel = { view -> cardModPanel(view.viewIndex) },
                 haUser = { clientFor(sessionSignIn)?.currentUser ?: JSONObject() }, knownUserId = { clientFor(sessionSignIn)?.knownUserId },
-                callService = { d, s, data, target -> callServiceWithError(d, s, data, target, sessionSignIn) { _, _ -> } },
+                callService = { d, s, data, target -> reqs.callService(d, s, data, target) { _, _ -> } },
                 watchEntity = { id -> main.post { if (sameSignIn(sessionSignIn)) watchRuntimeEntity(id) } },
                 loadDisplay = { ids -> clientFor(sessionSignIn)?.loadDisplayFor(ids) ?: false },
                 watchAllEntities = { view -> main.post { if (sameSignIn(sessionSignIn)) followAllForIsland(view.viewIndex, view.walkGen) } },
                 watchRegistries = { onChange -> registryFeed.watch(onChange) },
                 watchToken = { onChange -> tokenWatchers += onChange; ({ tokenWatchers -= onChange }) },
-                callServiceThen = { d, s, data, target, done -> callServiceWithError(d, s, data, target, sessionSignIn) { o, _ -> done(o == ServiceCallOutcome.ACCEPTED) } },
-                callServiceWithOutcome = { d, s, data, target, done -> callServiceWithError(d, s, data, target, sessionSignIn) { o, _ -> done(o) } },
-                callServiceWithError = { d, s, data, target, done -> callServiceWithError(d, s, data, target, sessionSignIn, done) },
+                callServiceThen = { d, s, data, target, done -> reqs.callService(d, s, data, target) { o, _ -> done(o == ServiceCallOutcome.ACCEPTED) } },
+                callServiceWithOutcome = { d, s, data, target, connection, done ->
+                    reqs.callService(d, s, data, target, connection) { o, _ -> done(o) }
+                },
+                callServiceWithError = { d, s, data, target, done -> reqs.callService(d, s, data, target, done = done) },
                 followWhile = follows::follow,
                 callWs = reqs::call, connection = reqs::connection,
                 navigate = { path -> if (sameSignIn(sessionSignIn)) navigateInPlace(path) },
@@ -1324,6 +1333,7 @@ class VitroEngine(
 
         /** Nothing of the last Home Assistant or sign-in carries over; its client closes first, so the clears stick. */
         private fun forgetServer() {
+            islandServer.closeStreams()
             if (currentOrigin != null) { vitroView.resetForServer(); dev.glassworks.engine.vitro.data.HaDisplay.reset() }
             currentOrigin?.let { dev.glassworks.engine.vitro.cards.HaConfirmDialog.forgetServer(activity, it) }
             client?.close()
@@ -1370,13 +1380,6 @@ class VitroEngine(
                 return
             }
             clearForSignOut(base); host.onLocationChange("$base/auth/authorize")
-        }
-
-        private fun callServiceWithError(domain: String, service: String, data: JSONObject?, target: JSONObject?, signIn: Long?, done: (ServiceCallOutcome, JSONObject?) -> Unit) {
-            vitroView.session?.stateDraws?.acted()
-            clientFor(signIn)?.let { return it.callServiceWithError(domain, service, data, target, done) }
-            done(ServiceCallOutcome.REFUSED, null)
-            if (!disposed && sameSignIn(signIn)) vitroView.showToast(dev.glassworks.engine.vitro.ui.HaToast(ServiceCallFailure.message(domain, service, null, null), durationMs = ServiceCallFailure.TOAST_MS))
         }
 
         /**
@@ -1850,12 +1853,8 @@ class VitroEngine(
             }
 
             /** HA's toast for a failed service call, over the dashboard and any sheet, as HA's page shows it. */
-            override fun onServiceCallFailed(message: String) {
-                post {
-                    if (!disposed) {
-                        vitroView.showToast(dev.glassworks.engine.vitro.ui.HaToast(message, durationMs = ServiceCallFailure.TOAST_MS))
-                    }
-                }
+            override fun onServiceCallFailed(message: String) = post {
+                if (!disposed) vitroView.showToast(HaToast.serviceFailure(message))
             }
         }
     }

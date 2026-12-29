@@ -73,6 +73,14 @@ class InkCornerTest {
     }
 
     @Test
+    fun aSmallChangeAtBothEdgesKeepsTheSameTip() {
+        // Each edge changes by 30, but the means including the shared core differ by only 20.
+        fun tip(edge: Int) = web.clone().apply { this[18] = gray(100); this[10] = gray(edge); this[17] = gray(edge) }
+        assertEquals(0, compare(tip(180), tip(150)).differ)
+        assertEquals(0, compare(tip(150), tip(180)).differ)
+    }
+
+    @Test
     fun aHeavierTipOrADifferentColorStillCounts() {
         // These two pixels are still intermediate shades, but the corner as a whole got darker.
         val heavier = vitro.clone().apply { this[10] = gray(130); this[17] = gray(130) }

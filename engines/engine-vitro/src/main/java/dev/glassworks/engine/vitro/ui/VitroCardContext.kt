@@ -200,8 +200,14 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         if (scope.lookOnly && !scope.sends(domain, data, target, store)) { main.post { done(false) }; Unit } else session.callServiceThen(domain, service, data, target) { ok -> main.post { done(ok) } }
 
     /** [VitroSession.callServiceWithOutcome] the same way. */
-    internal fun callServiceWithOutcome(domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (ServiceCallOutcome) -> Unit) =
-        if (scope.lookOnly && !scope.sends(domain, data, target, store)) { main.post { done(ServiceCallOutcome.REFUSED) }; Unit } else session.callServiceWithOutcome(domain, service, data, target) { outcome -> main.post { done(outcome) } }
+    internal fun callServiceWithOutcome(
+        domain: String, service: String, data: JSONObject?, target: JSONObject?,
+        expectedConnection: Any? = null, done: (ServiceCallOutcome) -> Unit,
+    ) {
+        val reply: (ServiceCallOutcome) -> Unit = { outcome -> main.post { done(outcome) } }
+        if (scope.lookOnly && !scope.sends(domain, data, target, store)) reply(ServiceCallOutcome.REFUSED)
+        else session.callServiceWithOutcome(domain, service, data, target, expectedConnection, reply)
+    }
 
     /** Answers on the socket's thread, where a large answer is read: a card posts to [main] before it touches a view. */
     val callWs: (msg: JSONObject, done: (success: Boolean, result: Any?, error: JSONObject?) -> Unit) -> Unit get() = session.callWs

@@ -522,9 +522,14 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.bubbleSubAttribute.why` | Bubble formats a forecast or a nested attribute its own way |
 | `defs.bubbleSubContent.why` | Bubble writes a template, a nested attribute, a forecast or a device's, area's or floor's name its own way |
 | `defs.bubbleSubCondition.why` | a visibility condition Vitro doesn't check on a Bubble Card sub-button |
-| `defs.bubbleSubButton.why` | Vitro draws Bubble's plain sub-buttons and its menus, not its sliders |
+| `defs.bubbleInlineSlider.why` | Vitro draws always-visible sub-button sliders. Tap-to-open sliders need Bubble Card. |
+| `defs.bubbleInlineSlider.keys.always_visible.why` | Vitro draws always-visible sub-button sliders. Tap-to-open sliders need Bubble Card. |
+| `defs.bubbleInlineSlider.keys.width.why` | Vitro reads a sub-button's width as a number |
+| `defs.bubbleInlineSlider.keys.min_value.why` | Vitro reads a slider's numbers as numbers |
+| `defs.bubbleInlineSlider.keys.max_value.why` | Vitro reads a slider's numbers as numbers |
+| `defs.bubbleInlineSlider.keys.hue_force_saturation_value.why` | Vitro reads a slider's numbers as numbers |
+| `defs.bubbleSubButton.why` | Vitro draws plain sub-buttons, supported menus and always-visible sliders |
 | `defs.bubbleSubMenu.gap` | a sub-button's menu of a list Vitro doesn't draw: an alarm's modes, which can need a code, or a list this kind of entity doesn't have |
-| `defs.bubbleMenuStack.gap` | a sub-button's menu with its icon over or under its text, where Bubble squeezes the arrow |
 | `defs.bubbleShortStack.gap` | a sub-button with its icon over or under its text in the layout `large-2-rows`, where it's too short for both |
 | `defs.bubblePaint.why` | a color Vitro doesn't read in a Bubble Card's styles |
 | `defs.bubblePx.why` | Vitro reads these lengths in px, under 100 |

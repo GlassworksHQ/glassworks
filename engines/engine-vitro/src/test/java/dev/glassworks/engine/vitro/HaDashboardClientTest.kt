@@ -2508,6 +2508,22 @@ class HaDashboardClientTest {
     }
 
     @Test
+    fun aServiceValidatedBeforeAReconnectCannotBeQueuedOnTheNextConnection() {
+        val c = connected()
+        val checked = requireNotNull(c.connection)
+        server.dropConnection()
+        awaitConnection(2)
+        val done = CompletableFuture<ServiceCallOutcome>()
+        c.callServiceWithError("alarm_control_panel", "alarm_disarm", null, null, expectedGen = checked) { outcome, _ ->
+            done.complete(outcome)
+        }
+        assertEquals(ServiceCallOutcome.UNKNOWN, done.get(10, TimeUnit.SECONDS))
+        assertTrue(server.commands("call_service").isEmpty())
+        awaitCondition("the lost disarm is reported") { listener.serviceFailures.isNotEmpty() }
+        assertTrue(listener.serviceFailures.single().contains("alarm_control_panel/alarm_disarm"))
+    }
+
+    @Test
     fun aFailureWithATranslationKeyIsToldInTheIntegrationsOwnWords() {
         server.callServiceError = JSONObject().put("code", "home_assistant_error").put("message", "Device offline")
             .put("translation_domain", "acme").put("translation_key", "offline")

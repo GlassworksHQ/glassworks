@@ -14,6 +14,7 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.cards.DrawnText
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.EntityRowLayout
 import dev.glassworks.engine.vitro.cards.EntityRowView
@@ -254,7 +255,7 @@ class EntityRowViewTest {
     }
 
     /** The letters the device run's dump reads of a row's [t], as VitroDump reads them ([ShownChars]), in row px. */
-    private fun shownLetters(t: EntityRowView.DrawnText): String {
+    private fun shownLetters(t: DrawnText): String {
         val clipRight = t.left + t.clipWidth
         val edge = ShownChars.rightEdge(clipRight, t.exact?.clipRightPx)
         val l = t.layout
@@ -1017,7 +1018,7 @@ class EntityRowViewTest {
     }
 
     /** What a row's name layout shows, without direction marks or Android's U+FEFF padding. */
-    private fun letters(t: EntityRowView.DrawnText) = t.layout.text.toString().filter { it != '\u200E' && it != '\u200F' && it != '\uFEFF' }
+    private fun letters(t: DrawnText) = t.layout.text.toString().filter { it != '\u200E' && it != '\u200F' && it != '\uFEFF' }
 
     /**
      * #3035 review: a right-to-left name whose logical first letter doesn't fit before the "…" but whose visual first one

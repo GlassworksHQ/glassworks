@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import android.animation.ValueAnimator
 import android.graphics.Color
+import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
@@ -119,7 +120,7 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
         // HA's `@media (prefers-reduced-motion: reduce)`: no pulse, the wash held at `--ha-alert-pulse-opacity`. Android's
         // "Remove animations" is the panel's reduced motion. A card that waits ([paused]: culled, its view hidden, the
         // screen off) holds it too, and pulses again as it resumes.
-        if (!isAttachedToWindow || paused || !AnimatorScale.animating(context)) {
+        if (!isAttachedToWindow || !isShown || paused || !AnimatorScale.animating(context)) {
             washView.alpha = 0.3f
             return
         }
@@ -231,6 +232,11 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
         updatePulse()
         tick.setPaused(paused)
         scheduleTick()
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (isAttachedToWindow && pulsing && isShown != (pulse != null)) updatePulse()
     }
 
     override fun onPausedChanged(paused: Boolean) {

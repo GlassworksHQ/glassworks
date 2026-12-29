@@ -550,6 +550,14 @@ private fun TileCardView.buildFeatureView(
                 addView(explicitGroup, LayoutParams(MATCH_PARENT, MATCH_PARENT))
             }
             var cancelSwitchGesture: () -> Unit = {}
+            var toggleGen = 0
+            var detached = false
+            var settle: Runnable? = null
+            var lastBound: EntityState? = null
+            fun cancelSettle() {
+                settle?.let { ctx.main.removeCallbacks(it) }
+                settle = null
+            }
             fun paint(on: Boolean) {
                 switchChecked = on
                 val st = ctx.store[entityId]
@@ -573,13 +581,46 @@ private fun TileCardView.buildFeatureView(
             fun send(on: Boolean) {
                 val cur = ctx.store[entityId]
                 if (cur == null || cur.state == "unavailable") return
+                val gen = ++toggleGen
+                cancelSettle()
                 if (!isExplicitToggle(cur)) paint(on)
-                ctx.callService(domain, if (on) "turn_on" else "turn_off", data(), null)
+                ctx.callServiceThen(domain, if (on) "turn_on" else "turn_off", data(), null) { ok ->
+                    ctx.main.post {
+                        if (detached || gen != toggleGen) return@post
+                        val latest = ctx.store[entityId] ?: return@post
+                        if (isExplicitToggle(latest)) return@post
+                        if (!ok) {
+                            paint(latest.isActive)
+                        } else if (latest === cur) {
+                            val revert = Runnable {
+                                settle = null
+                                if (detached || gen != toggleGen) return@Runnable
+                                ctx.store[entityId]?.let { live -> if (!isExplicitToggle(live)) paint(live.isActive) }
+                            }
+                            settle = revert
+                            ctx.main.postDelayed(revert, VitroCardContext.OPTIMISTIC_SETTLE_MS)
+                        }
+                    }
+                }
             }
             bar.setGuardedClickListener { send(!switchChecked) }
             cancelSwitchGesture = installControlSwitchGestures(bar, ctx.dp, vertical = false, reversed = false, tapToken = { switchChecked }, onSwipe = ::send)
             installControlSwitchKeys(bar, vertical = false, reversed = false, arrows = false, isChecked = { switchChecked }, onDirectional = ::send)
+            renewingSubscription {
+                detached = false
+                ({
+                    detached = true
+                    toggleGen++
+                    cancelSettle()
+                    cancelSwitchGesture()
+                })
+            }
             featureBinders += { s ->
+                if (s !== lastBound) {
+                    lastBound = s
+                    toggleGen++
+                    cancelSettle()
+                }
                 holder.visibility = if (s != null) VISIBLE else GONE
                 val explicit = s != null && isExplicitToggle(s)
                 if (explicit) cancelSwitchGesture()

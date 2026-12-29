@@ -43,6 +43,7 @@ internal class AlarmCodeField(private val ctx: VitroCardContext) : MirrorFrameLa
     // Android draws the insertion path in the text color when the style supplies no cursor drawable.
     val input = TypingField(ContextThemeWrapper(ctx.context, R.style.VitroAlarmInputTheme)).apply {
         look.value(this) // setSingleLine after the password type would remove its dots.
+        isSaveEnabled = false
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f)
         takesOneLine()
