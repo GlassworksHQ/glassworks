@@ -81,6 +81,7 @@ internal fun FeatureHost.buildTargetHumidityFeature(cfg: JSONObject?, entityId: 
     fun send(s: EntityState, humidity: Double) {
         val value: Number = if (humidity % 1.0 == 0.0) humidity.toInt() else humidity
         target = humidity
+        show(s)
         sync.run({ answered ->
             ctx.callOptimistic(s.copy(attributes = s.attributes + ("humidity" to value)), s.domain, "set_humidity",
                 JSONObject().put("entity_id", entityId).put("humidity", value), answered = answered)
@@ -88,18 +89,16 @@ internal fun FeatureHost.buildTargetHumidityFeature(cfg: JSONObject?, entityId: 
     }
 
     if (cfg?.text("style") == "buttons") {
-        val buttons = ControlNumberButtons(ctx) { sign ->
+        val buttons = ControlNumberButtons(ctx) { next ->
             val s = ctx.store[entityId]?.takeIf { it.state != "unavailable" && shown(it) } ?: return@ControlNumberButtons
-            // `_boundedValue`: snapped to a multiple of the step, then held in the range; no target counts from 0.
-            val next = Math.round(((target ?: 0.0) + sign * step(s)) / step(s)) * step(s)
-            send(s, maxOf(min(s), minOf(max(s), ClimateTargets.roundToStep(next, step(s)))))
+            send(s, next)
         }
         show = { s ->
             buttons.visibility = if (shown(s)) VISIBLE else GONE
             if (s != null && shown(s)) {
                 val v = target
                 buttons.bind(HaDisplay.attributeName(s, "humidity"), v, v?.let { HaFormat.formatNumber(EntityRowControls.jsNumberText(it)) }, "%",
-                    min(s), max(s), s.state == "unavailable")
+                    min(s), max(s), s.state == "unavailable", step(s))
             }
         }
         return buttons

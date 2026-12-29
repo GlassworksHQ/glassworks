@@ -21,7 +21,6 @@ import dev.glassworks.engine.vitro.data.locked
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.DashboardSummary
 import dev.glassworks.engine.vitro.model.LovelaceResource
-import dev.glassworks.engine.vitro.model.SecurityPanel
 import dev.glassworks.engine.vitro.theme.ProfileTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import org.json.JSONArray
@@ -3446,7 +3445,7 @@ class HaDashboardClientTest {
 
     @Test
     fun haSecurityPanelIsGeneratedWithItsSystemDataNeverAskedOfLovelace() {
-        // `/security`: HA's Security panel, drawn natively (#1893) for a user who isn't an admin: its view from HA's
+        // `/security`: HA's Security panel, drawn natively (#1893): its view from HA's
         // `security` strategy with the panel's `security` system data (its favorites and alerts).
         securityHome()
         server.currentUser = JSONObject("""{"id": "wall-user", "name": "Wall Panel", "is_owner": false, "is_admin": false}""")
@@ -3464,28 +3463,273 @@ class HaDashboardClientTest {
         assertTrue(listener.failedConfigs.none { it.first == "security" })
     }
 
-    @Test
-    fun haSecurityPanelOfAnAdminIsHaFrontendsToAnswer() {
-        // HA's header gives an admin a pencil that opens its editor of the alerts and favorites, which Vitro doesn't draw.
+    private fun security(admin: Boolean, before: () -> Unit = {}): HaDashboardClient {
         securityHome()
-        val c = connected()
-        c.fetchDashboard("security")
-        awaitCondition("handed to HA's frontend") { listener.failedConfigs.any { it.first == "security" } }
-        assertEquals(listOf("security" to SecurityPanel.ADMIN_EDITS), listener.failedConfigs.toList())
+        if (!admin) server.currentUser = wallUser
+        before()
+        return connected().also { it.fetchDashboard("security") }
+    }
+
+    private fun securityFavorites() = securityView().sections.first().cards.mapNotNull { it.raw.opt("entity") }
+    private fun securityAlerts() = securityView().sidebar?.sections.orEmpty().flatMap { it.cards }.filter { it.type == "alert" }.map { it.raw.opt("entity") }
+    private fun securityReads() = server.commands("frontend/get_system_data").count { it.optString("key") == "security" }
+    private fun securityFollows() = server.commands("frontend/subscribe_system_data").count { it.optString("key") == "security" }
+
+    /** The panel is told its settings are [value] now, as HA's `subscribe_system_data` does. */
+    private fun sendSecurity(value: JSONObject) {
+        server.systemData["security"] = value
+        server.pushEvent(server.lastId("frontend/subscribe_system_data")!!, JSONObject().put("value", value))
     }
 
     @Test
-    fun haSecurityPanelWhoseSystemDataHaRefusesHasNoAlertsOrFavoritesAndNoPencil() {
-        // `_loadConfig` failing leaves `this._config` undefined: no alerts, no favorites, and no pencil even for an
-        // admin, so Vitro draws it.
+    fun anAdminsSecurityPanelIsTheMembersAndAsksForNothingMore() {
+        securityHome()
+        fun open(admin: Boolean): Pair<String, Map<String, Int>> {
+            server.currentUser = JSONObject(wallUser.toString()).put("is_admin", admin)
+            val delivered = listener.configs.count { it.first == "security" }
+            val follows = securityFollows()
+            val c = newClient()
+            c.start("security")
+            awaitCondition("the Security panel") { listener.configs.count { it.first == "security" } > delivered && securityFollows() > follows }
+            c.roundTrip()
+            c.close()
+            val asked = server.sockets.last().received.map { listOf(it.optString("type"), it.optString("key"), it.optString("event_type")).joinToString(" ") }
+            return listener.configs.last { it.first == "security" }.second.source.orEmpty() to asked.groupingBy { it }.eachCount()
+        }
+        val member = open(admin = false)
+        val admin = open(admin = true)
+        assertTrue(listener.failedConfigs.isEmpty())
+        assertTrue("lock.front" in admin.first)
+        assertEquals(member.first, admin.first)
+        assertEquals("nothing only an administrator's page asks", emptySet<String>(), admin.second.keys - member.second.keys)
+        for (once in listOf("get_states  ", "auth/current_user  ", "frontend/get_system_data security ")) assertEquals(once, 1, admin.second[once])
+    }
+
+    @Test
+    fun anAdminsSecurityPanelWhoseSettingsHaRefusesIsHaFrontendsToAnswer() {
+        // HA's page says it couldn't load them. Vitro's would only miss the alerts and say nothing.
+        security(admin = true) { server.failSystemDataKeys = setOf("security") }
+        awaitCondition("handed to HA's frontend") { listener.failedConfigs.any { it.first == "security" } }
+        assertEquals(listOf("security" to "home_assistant_error"), listener.failedConfigs.toList())
+        assertTrue(listener.configs.none { it.first == "security" })
+    }
+
+    @Test
+    fun anAdminsRefusedSecuritySettingsWaitForTheRoleBeforeAnythingIsDrawn() {
         securityHome()
         server.failSystemDataKeys = setOf("security")
-        val c = connected()
-        c.fetchDashboard("security")
+        server.holdTypes += "auth/current_user"
+        val c = newClient()
+        c.start("security")
+        awaitCondition("the panels, and still no user") { c.panels() != null && server.commands("auth/current_user").isNotEmpty() }
+        Thread.sleep(200)
+        assertTrue("nothing is decided without the role", listener.configs.isEmpty() && listener.failedConfigs.isEmpty())
+        server.release("auth/current_user")
+        awaitCondition("handed to HA's frontend") { listener.failedConfigs.isNotEmpty() }
+        assertEquals(listOf("security" to "home_assistant_error"), listener.failedConfigs.toList())
+        assertTrue(listener.configs.isEmpty())
+    }
+
+    @Test
+    fun anOpenSecurityPageWaitsForTheRoleAfterAReconnectBeforeItReadsAgain() {
+        // The registries answer first on a new connection, and generate the open page again before HA has said who this is.
+        val c = security(admin = true)
+        awaitCondition("the page") { securityFollows() == 1 && listener.configs.any { it.first == "security" } }
+        c.roundTrip()
+        val drawn = listener.configs.count { it.first == "security" }
+        server.holdTypes += "auth/current_user"
+        server.failSystemDataKeys = setOf("security")
+        val panels = server.answered.count { it == "get_panels" }
+        val registries = server.answered.count { it == "config/entity_registry/list_for_display" }
+        server.dropConnection()
+        awaitCondition("everything but the user") {
+            server.answered.count { it == "get_panels" } > panels && server.answered.count { it == "config/entity_registry/list_for_display" } > registries
+        }
+        Thread.sleep(300)
+        assertEquals("not drawn as a member's, without its alerts", drawn, listener.configs.count { it.first == "security" })
+        assertTrue(listener.failedConfigs.isEmpty())
+        server.release("auth/current_user")
+        awaitCondition("handed to HA's frontend") { listener.failedConfigs.any { it.first == "security" } }
+        assertEquals(drawn, listener.configs.count { it.first == "security" })
+    }
+
+    @Test
+    fun aMembersSecurityPanelWhoseSystemDataHaRefusesHasNoAlertsOrFavoritesUntilHaSendsThem() {
+        // `_loadConfig` failing leaves `this._config` undefined: no alerts and no favorites.
+        server.holdTypes += "frontend/subscribe_system_data"
+        security(admin = false) { server.failSystemDataKeys = setOf("security") }
         awaitCondition("the Security panel") { listener.configs.any { it.first == "security" } }
-        val view = securityView()
-        assertTrue("no favorites", view.sections.flatMap { it.cards }.none { it.raw.optJSONArray("state_content") != null })
-        assertTrue("no alerts", view.sidebar?.sections.orEmpty().flatMap { it.cards }.none { it.type == "alert" })
+        assertTrue("no favorites", securityView().sections.flatMap { it.cards }.none { it.raw.optJSONArray("state_content") != null })
+        assertEquals(emptyList<Any>(), securityAlerts())
+        awaitCondition("followed all the same") { securityFollows() == 1 }
+        server.release("frontend/subscribe_system_data")
+        awaitCondition("the alerts Home Assistant sent") { securityAlerts() == listOf("lock.front") }
+        assertTrue(listener.failedConfigs.isEmpty())
+    }
+
+    @Test
+    fun securitySettingsThatComeLateDrawThePageOnceWithThem() {
+        security(admin = true) { server.holdTypes += "frontend/get_system_data" }
+        awaitCondition("asked for") { securityReads() == 1 }
+        Thread.sleep(200)
+        assertTrue("no page without its alerts", listener.configs.none { it.first == "security" })
+        assertEquals("nothing followed before the page is there", 0, securityFollows())
+        server.release("frontend/get_system_data")
+        awaitCondition("the Security panel") { listener.configs.any { it.first == "security" } }
+        assertEquals(listOf("lock.front"), securityAlerts())
+        awaitCondition("followed") { securityFollows() == 1 }
+        Thread.sleep(200)
+        assertEquals("the first event is what the page has", 1, listener.configs.count { it.first == "security" })
+        assertEquals(1, securityReads())
+    }
+
+    @Test
+    fun securitySettingsChangedElsewhereReachTheOpenPage() {
+        val c = security(admin = true)
+        awaitCondition("followed") { securityFollows() == 1 && listener.configs.any { it.first == "security" } }
+        c.roundTrip()
+        val drawn = listener.configs.size
+        sendSecurity(JSONObject(server.systemData.getValue("security").toString()))
+        c.roundTrip()
+        Thread.sleep(200)
+        assertEquals("the same settings generate nothing", 1, securityReads())
+        assertEquals(drawn, listener.configs.size)
+
+        sendSecurity(JSONObject("""{"alert_entities": [{"entity": "binary_sensor.door"}], "favorite_entities": ["binary_sensor.door"]}"""))
+        awaitCondition("the new alert and favorite") { securityAlerts() == listOf("binary_sensor.door") && securityFavorites() == listOf("binary_sensor.door") }
+        assertEquals("one subscription for the connection", 1, securityFollows())
+
+        server.dropConnection()
+        awaitCondition("followed on the next connection") { securityFollows() == 2 }
+        sendSecurity(JSONObject("""{"favorite_entities": ["lock.front"]}"""))
+        awaitCondition("a change after the reconnect") { securityAlerts().isEmpty() && securityFavorites() == listOf("lock.front") }
+
+        val sub = server.lastId("frontend/subscribe_system_data")!!
+        c.releaseDashboard()
+        awaitCondition("ended with the page") { server.commands("unsubscribe_events").any { it.optInt("subscription") == sub } }
+        assertTrue(listener.failedConfigs.isEmpty())
+    }
+
+    /** The newest page of [panel]: every entity on it, and what its activity follows. */
+    private fun shownOn(panel: String): Pair<List<String>, String> {
+        val view = listener.configs.last { it.first == panel }.second.views.single()
+        val tiles = view.sections.flatMap { it.cards }.mapNotNull { it.raw.opt("entity") as? String }
+        return tiles to view.sidebar?.sections.orEmpty().flatMap { it.cards }.firstOrNull { it.type == "logbook" }?.raw?.getJSONObject("target")?.toString().orEmpty()
+    }
+
+    private fun follows(panel: String) = server.commands("frontend/subscribe_system_data").filter { it.optString("key") == panel }
+
+    private fun hiddenHome(version: String) {
+        server.haVersion = version
+        server.haConfig.put("components", JSONArray().put("logbook").put("energy"))
+        server.otherPanels = mapOf("security" to "security", "climate" to "climate", "maintenance" to "maintenance")
+        server.areaRegistry = JSONArray("""[{"area_id":"lounge","name":"Lounge","temperature_entity_id":"sensor.lounge_t"},{"area_id":"shed","name":"Shed"}]""")
+        server.initialEntities = JSONObject("""{"lock.front":{"s":"locked","a":{}},"lock.shed":{"s":"locked","a":{}},"sensor.lounge_t":{"s":"21","a":{"device_class":"temperature"}},
+            "climate.lounge":{"s":"heat","a":{}},"fan.shed":{"s":"off","a":{}},"sensor.remote":{"s":"80","a":{"device_class":"battery"}},"sensor.keypad":{"s":"70","a":{"device_class":"battery"}}}""")
+        server.entityRegistryDisplay = JSONObject("""{"entities":[{"ei":"lock.front","ai":"lounge"},{"ei":"lock.shed","ai":"shed"},{"ei":"sensor.lounge_t","ai":"lounge"},
+            {"ei":"climate.lounge","ai":"lounge"},{"ei":"fan.shed","ai":"shed"},{"ei":"sensor.remote","ai":"shed"},{"ei":"sensor.keypad","ai":"lounge"}],"entity_categories":{}}""")
+        server.systemData["security"] = JSONObject("""{"favorite_entities":["lock.shed"],"alert_entities":[{"entity":"lock.shed"}],"hidden":["lock.shed"]}""")
+        server.systemData["climate"] = JSONObject("""{"hidden":["sensor.lounge_t","fan.shed"]}""")
+        server.systemData["maintenance"] = JSONObject("""{"hidden":["sensor.remote"]}""")
+    }
+
+    @Test
+    fun januarysHiddenDevicesAreGoneFromTheirPagesAndAChangeReachesTheOpenOne() {
+        hiddenHome("2027.1.0")
+        val c = connected()
+        fun edit(panel: String, hidden: String) {
+            val value = JSONObject(server.systemData.getValue(panel).toString()).put("hidden", JSONArray(hidden))
+            server.systemData[panel] = value
+            server.pushEvent(follows(panel).last().getInt("id"), JSONObject().put("value", value))
+        }
+        fun headings(panel: String) = listener.configs.last { it.first == panel }.second.views.single().sections.flatMap { it.cards }.mapNotNull { it.raw.opt("heading") }
+
+        c.fetchDashboard("security")
+        awaitCondition("Security") { listener.configs.any { it.first == "security" } && follows("security").isNotEmpty() }
+        assertEquals("the favorite stays, its area doesn't", listOf("lock.shed", "lock.front"), shownOn("security").first)
+        assertFalse("Shed" in headings("security"))
+        assertEquals("""{"entity_id":["lock.front"]}""", shownOn("security").second)
+        assertEquals(listOf("lock.shed"), securityAlerts())
+        c.roundTrip()
+        edit("security", """["lock.front"]""")
+        awaitCondition("the other lock hidden") { shownOn("security") == listOf("lock.shed", "lock.shed") to """{"entity_id":["lock.shed"]}""" }
+
+        c.fetchDashboard("climate")
+        awaitCondition("Climate") { listener.configs.any { it.first == "climate" } }
+        assertEquals(listOf("climate.lounge"), shownOn("climate").first)
+        assertFalse("an area with nothing left has no heading", "Shed" in headings("climate"))
+        edit("climate", "[]")
+        awaitCondition("all of it back") { shownOn("climate").first == listOf("sensor.lounge_t", "climate.lounge", "fan.shed") }
+
+        c.fetchDashboard("maintenance")
+        awaitCondition("Maintenance") { listener.configs.any { it.first == "maintenance" } }
+        assertEquals(listOf("sensor.keypad"), shownOn("maintenance").first)
+        edit("maintenance", """["sensor.keypad"]""")
+        awaitCondition("the other battery") { shownOn("maintenance").first == listOf("sensor.remote") }
+        assertEquals("Climate's ended with its page", 1, follows("climate").count { sub -> server.commands("unsubscribe_events").any { it.optInt("subscription") == sub.getInt("id") } })
+        assertTrue(listener.failedConfigs.isEmpty())
+    }
+
+    @Test
+    fun beforeJanuaryAHiddenListChangesNothingAndAsksForNothing() {
+        hiddenHome("2026.12.2")
+        val c = connected()
+        val pages = mapOf("security" to listOf("lock.shed", "lock.front", "lock.shed"), "climate" to listOf("sensor.lounge_t", "climate.lounge", "fan.shed"),
+            "maintenance" to listOf("sensor.keypad", "sensor.remote"))
+        for ((panel, entities) in pages) {
+            val reads = server.commands("energy/get_prefs").size
+            c.fetchDashboard(panel)
+            awaitCondition(panel) { listener.configs.any { it.first == panel } }
+            assertEquals(panel, entities, shownOn(panel).first)
+            assertEquals(reads, server.commands("energy/get_prefs").size)
+        }
+        assertTrue(follows("climate").isEmpty() && follows("maintenance").isEmpty())
+    }
+
+    /** Home Assistant's config answers while the page's first reads are out: the page needs its energy settings all the same. */
+    @Test
+    fun aConfigThatComesDuringMaintenancesFirstReadStillLeavesOutHomeBatteries() {
+        hiddenHome("2027.1.0")
+        server.energyPrefs = JSONObject("""{"sources":[{"type":"storage","resource":"electricity","stat_soc":"sensor.keypad"}],"devices":[],"fixed_costs":[]}""")
+        server.systemData["maintenance"] = JSONObject()
+        server.holdTypes += setOf("get_config", "get_states")
+        val c = newClient()
+        c.subscribeViewEntities(null)
+        c.start("maintenance")
+        awaitCondition("Maintenance reading") { server.commands("get_states").isNotEmpty() && server.commands("get_config").isNotEmpty() }
+        assertTrue("not known to have energy yet", server.commands("energy/get_prefs").isEmpty())
+        server.release("get_config")
+        c.roundTrip()
+        val before = server.commands("config/floor_registry/list").size
+        server.release("get_states")
+        awaitCondition("Maintenance") { listener.configs.any { it.first == "maintenance" } }
+        assertEquals(listOf("sensor.remote"), shownOn("maintenance").first)
+        c.roundTrip()
+        assertEquals("one page, and only the missing read went out", listOf(1, 1, 1, before),
+            listOf(listener.configs.size, server.commands("energy/get_prefs").size, server.commands("get_states").size, server.commands("config/floor_registry/list").size))
+    }
+
+    /** After the first read, a config that changes during another one starts the next. */
+    @Test
+    fun aConfigThatChangesDuringMaintenancesLaterReadIsReadAgain() {
+        hiddenHome("2027.1.0")
+        server.haConfig.put("components", JSONArray())
+        server.energyPrefs = JSONObject("""{"sources":[{"type":"storage","resource":"electricity","stat_soc":"sensor.keypad"}],"devices":[],"fixed_costs":[]}""")
+        server.systemData["maintenance"] = JSONObject()
+        val c = connected(dashboardPath = "maintenance")
+        assertEquals(listOf("sensor.keypad", "sensor.remote"), shownOn("maintenance").first)
+        fun configUpdated() = server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        server.holdTypes += "get_states"
+        server.haConfig = JSONObject(server.haConfig.toString()).put("location_name", "Elsewhere")
+        configUpdated()
+        awaitCondition("reading again") { server.commands("get_states").size == 2 }
+        server.haConfig = JSONObject(server.haConfig.toString()).put("components", JSONArray().put("energy"))
+        val asked = server.commands("get_config").size
+        configUpdated()
+        awaitCondition("the config with energy") { server.commands("get_config").size > asked }
+        c.roundTrip()
+        server.release("get_states")
+        awaitCondition("without the home battery") { shownOn("maintenance").first == listOf("sensor.remote") }
     }
 
     private fun gridEnergy() {
@@ -3795,11 +4039,10 @@ class HaDashboardClientTest {
         server.haConfig = JSONObject(server.haConfig.toString()).put("state", "RUNNING")
         server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
         awaitCondition("generated again once started") { paths() == listOf("overview", "areas-lounge", "media-players", "other-devices") }
-        // Only Other devices needs HA's in-place assignment dialog.
         val views = listener.configs.last().second.views
         assertFalse("the overview generated: ${views.first().raw}", views.first().strategy)
         assertEquals("overview", views.first().path)
-        assertEquals(listOf("other-devices"), views.filter { it.strategy }.map { it.path })
+        assertEquals("every view generated", emptyList<String?>(), views.filter { it.strategy }.map { it.path })
         assertTrue("the home system data's favorite, pinned: ${overview()}", "\"entity\":\"light.lounge_lamp\"" in overview())
 
         // A registry change that leaves the views as they are: generated, and nothing delivered.
@@ -4064,6 +4307,46 @@ class HaDashboardClientTest {
         server.haConfig = JSONObject(server.haConfig.toString()).put("location_name", "Elsewhere")
         server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
         awaitCondition("generated for the new config") { server.commands("frontend/get_system_data").size > asked }
+    }
+
+    /** Home asks for what depends on the config only once its first reads are in, by the config it then has. */
+    @Test
+    fun aConfigThatComesDuringHomesFirstReadIsInThatHome() {
+        homeWithEnergy()
+        server.haConfig.put("version", "2026.12.2")
+        server.holdTypes += setOf("get_config", "frontend/get_system_data")
+        val c = newClient()
+        c.subscribeViewEntities(null)
+        c.start("home")
+        awaitCondition("Home reading") { server.commands("frontend/get_system_data").size >= 2 && server.commands("get_config").isNotEmpty() }
+        assertTrue(server.commands("energy/get_prefs").isEmpty() && server.commands("usage_prediction/common_control").isEmpty())
+        server.release("get_config")
+        c.roundTrip()
+        server.release("frontend/get_system_data")
+        awaitCondition("Home with the grid") { listener.configs.lastOrNull()?.second?.source?.contains("/energy?") == true }
+        c.roundTrip()
+        assertEquals(listOf(1, 1, 1, 2), listOf("energy/get_prefs", "usage_prediction/common_control", "get_states", "frontend/get_system_data").map { server.commands(it).size })
+    }
+
+    /** Later than that, while the overview is being made: Home is made again with the new config. */
+    @Test
+    fun aConfigThatComesWhileHomesOverviewIsMadeStartsAnother() {
+        homeWithEnergy()
+        val whole = server.haConfig
+        server.haConfig = JSONObject(whole.toString()).put("components", JSONArray().put("usage_prediction"))
+        server.holdTypes += "usage_prediction/common_control"
+        val c = newClient()
+        c.subscribeViewEntities(null)
+        c.start("home")
+        awaitCondition("the overview being made") { server.commands("usage_prediction/common_control").isNotEmpty() }
+        server.haConfig = whole
+        val asked = server.commands("get_config").size
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        awaitCondition("the config with energy") { server.commands("get_config").size > asked }
+        c.roundTrip()
+        assertTrue(server.commands("energy/get_prefs").isEmpty())
+        server.release("usage_prediction/common_control")
+        awaitCondition("Home with the grid") { listener.configs.lastOrNull()?.second?.source?.contains("/energy?") == true }
     }
 
     private fun homeWithEnergy() {
@@ -4338,6 +4621,24 @@ class HaDashboardClientTest {
         server.pushEvent(server.eventSubscriptionId("device_registry_updated")!!, JSONObject().put("event_type", "device_registry_updated"))
         awaitCondition("all devices assigned") { devices().type == "panel" }
         assertEquals("empty-state", devices().cards.single().type)
+    }
+
+    @Test
+    fun homeOtherDevicesGivesAnAdminTheDevicesPageAndAssignArea() {
+        server.otherPanels = mapOf("home" to "home")
+        server.initialEntities = JSONObject("""{"sensor.temperature":{"s":"23","a":{}}}""")
+        server.entityRegistryDisplay = JSONObject("""{"entities":[{"ei":"sensor.temperature","di":"desk"}],"entity_categories":{}}""")
+        server.deviceRegistry = org.json.JSONArray("""[{"id":"desk","name":"Desk"}]""")
+        connected(dashboardPath = "home")
+        fun view() = listener.configs.last().second.views.single { it.path == "other-devices" }
+        assertFalse(view().strategy)
+        assertNull("drawn natively", dev.glassworks.engine.vitro.compat.WebFallback.viewReason(view()))
+        val heading = view().sections.single().cards.first().raw
+        assertEquals("/config/devices/device/desk", heading.getJSONObject("tap_action").getString("navigation_path"))
+        val badge = heading.getJSONArray("badges").getJSONObject(0)
+        assertEquals("Assign area", badge.getString("text"))
+        assertEquals("desk", dev.glassworks.engine.vitro.model.ActionConfig.parse(badge.getJSONObject("tap_action")).homePanelDevice)
+        assertEquals(1, server.commands("get_states").size)
     }
 
     @Test

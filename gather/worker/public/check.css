@@ -557,8 +557,23 @@ summary {
   cursor: pointer;
   color: var(--ink);
 }
-#manual {
+#manual,
+#scriptFile {
   margin-top: 20px;
+}
+#scriptFile, .file-pair {
+  font-size: 14px;
+  color: var(--muted);
+}
+#scriptFile > :not(summary) {
+  margin-top: 12px;
+}
+.file-pair {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  width: 100%;
+  margin-top: 12px;
 }
 a {
   color: var(--ink);
@@ -631,6 +646,7 @@ button.quiet {
     order: -1;
     max-width: 400px;
     margin: auto;
+    overflow-x: clip;
   }
   h2 {
     font-size: 32px;

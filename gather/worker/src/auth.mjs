@@ -36,6 +36,17 @@ function redirect(location, ...cookies) {
   return new Response(null, { status: 303, headers });
 }
 const authObject = (env, key) => env.LOGINS.get(env.LOGINS.idFromName(key));
+// A delegated request is constructed by the Worker after validating its private credential.
+// No request header on its own can select an account or provide a GitHub access token.
+const delegated = new WeakMap();
+export function withAgent(req, user) {
+  delegated.set(req, user);
+  return req;
+}
+export function browserLogin(req, env) {
+  const key = local(new URL(req.url), env) ? 'local-approval' : value(req, session);
+  if (key) return env.LOGINS.idFromName(key).toString();
+}
 export const hosted = (url, env) =>
   url.origin === appOrigin && env.LOCAL_DEMO !== '1' && !!env.GITHUB_CLIENT_ID && !!env.GITHUB_CLIENT_SECRET;
 export const local = (url, env) =>
@@ -123,12 +134,49 @@ export class Login extends DurableObject {
   async clear() {
     await this.ctx.storage.deleteAll();
   }
+  // Pending challenges live in their own objects, under a hash of the agent's secret.
+  // A grant refers to the browser Login object, never to its cookie or GitHub token.
+  async challenge() {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      if (await this.ctx.storage.get('delegation')) return false;
+      const expires = Date.now() + 5 * 60_000;
+      await this.ctx.storage.setAlarm(expires);
+      await this.ctx.storage.put('delegation', { expires });
+      return true;
+    });
+  }
+  async approve(parent) {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const pending = await this.ctx.storage.get('delegation');
+      if (!pending || pending.parent || pending.expires <= Date.now()) return false;
+      const expires = Date.now() + lifetime * 1000;
+      await this.ctx.storage.setAlarm(expires);
+      await this.ctx.storage.put('delegation', { parent, expires });
+      return true;
+    });
+  }
+  async grant() {
+    const grant = await this.ctx.storage.get('delegation');
+    return grant?.expires > Date.now() ? grant : null;
+  }
+  async selectAgent(id) {
+    if (id) await this.ctx.storage.put('agent', id);
+    else await this.ctx.storage.delete('agent');
+  }
+  async selectedAgent() {
+    return await this.ctx.storage.get('agent') ?? null;
+  }
   alarm() {
     return this.clear();
   }
 }
 
 export async function principal(req, env, includeToken = false) {
+  const agent = delegated.get(req);
+  if (agent) {
+    const { token, ...user } = agent;
+    return includeToken ? agent : user;
+  }
   if (local(new URL(req.url), env)) return { id: 'demo', login: 'Local maintainer', until: Date.now() + 3600000 };
   const key = value(req, session);
   if (!key) return null;

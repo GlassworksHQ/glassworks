@@ -536,9 +536,9 @@ internal class HaColorTempBarView(
 
     /**
      * [kelvin] (null: no cursor) between the light's [minKelvin] and [maxKelvin]; [active] is HA's `stateActive`,
-     * [disabled] the light being unavailable.
+     * [disabled] the light being unavailable, [dimInactive] whether HA 2026.11+'s `.inactive` track dimming applies.
      */
-    fun bind(minKelvin: Int, maxKelvin: Int, kelvin: Int?, active: Boolean, disabled: Boolean) {
+    fun bind(minKelvin: Int, maxKelvin: Int, kelvin: Int?, active: Boolean, disabled: Boolean, dimInactive: Boolean = true) {
         isEnabled = !disabled
         val apply = {
             val before = if (hasValue) kelvinAt(fraction) else null
@@ -546,7 +546,7 @@ internal class HaColorTempBarView(
             maxK = maxKelvin.coerceAtLeast(minKelvin + 1)
             hasValue = kelvin != null
             if (kelvin != null) fraction = ((kelvin - minK).toFloat() / (maxK - minK)).coerceIn(0f, 1f)
-            inactive = !active && !disabled
+            inactive = dimInactive && !active && !disabled
             invalidate()
             // A new value from HA: TalkBack reads it, as it would a SeekBar's.
             if (hasValue && kelvinAt(fraction) != before) dev.glassworks.engine.vitro.ui.VitroAccess.valueChanged(this)

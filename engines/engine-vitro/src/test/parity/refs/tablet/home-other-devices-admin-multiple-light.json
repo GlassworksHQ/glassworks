@@ -1,0 +1,321 @@
+{
+ "case": "home-other-devices-admin-multiple-light",
+ "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "98d94ae5c5d5131557a30bf09f2d5df615af4bb0bc7d873a8f5477afc8896bed",
+ "captureEnv": 4,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 1280,
+  "height": 800,
+  "density": 2,
+  "touch": true
+ },
+ "clip": {
+  "x": 0,
+  "y": 0,
+  "width": 1280,
+  "height": 800
+ },
+ "docSize": {
+  "width": 1280,
+  "height": 800
+ },
+ "slots": [
+  {
+   "x": 124,
+   "y": 24,
+   "w": 500,
+   "h": 26,
+   "type": "hui-heading-card"
+  },
+  {
+   "x": 124,
+   "y": 58,
+   "w": 500,
+   "h": 122,
+   "type": "hui-entities-card"
+  },
+  {
+   "x": 656,
+   "y": 24,
+   "w": 500,
+   "h": 26,
+   "type": "hui-heading-card"
+  },
+  {
+   "x": 656,
+   "y": 58,
+   "w": 500,
+   "h": 74,
+   "type": "hui-entities-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Desk",
+   "x": 4,
+   "y": 3.2,
+   "w": 35.73,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Assign area",
+   "x": 420.56,
+   "y": 6,
+   "w": 63.44,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "Temperature",
+   "x": 73,
+   "y": 28.8,
+   "w": 79.03,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "23 °C",
+   "x": 449.47,
+   "y": 28.8,
+   "w": 33.53,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "Humidity",
+   "x": 73,
+   "y": 76.8,
+   "w": 55.86,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "41%",
+   "x": 457.02,
+   "y": 76.8,
+   "w": 25.98,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 2,
+   "clipped": true,
+   "text": "Weather station in the greenhouse behind the garage",
+   "x": 4,
+   "y": 3.2,
+   "w": 379.33,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none",
+   "cut": 46
+  },
+  {
+   "slot": 2,
+   "clipped": false,
+   "text": "Assign area",
+   "x": 420.56,
+   "y": 6,
+   "w": 63.44,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 3,
+   "clipped": false,
+   "text": "Door",
+   "x": 73,
+   "y": 28.8,
+   "w": 29.89,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 3,
+   "clipped": false,
+   "text": "Off",
+   "x": 463.64,
+   "y": 28.8,
+   "w": 19.36,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "binary_sensor.door": {
+   "s": "off",
+   "a": {
+    "friendly_name": "Door"
+   },
+   "lc": 1794498960,
+   "lu": 1794498960
+  },
+  "sensor.humidity": {
+   "s": "41",
+   "a": {
+    "friendly_name": "Humidity",
+    "unit_of_measurement": "%",
+    "device_class": "humidity"
+   },
+   "lc": 1794498960,
+   "lu": 1794498960
+  },
+  "sensor.temp": {
+   "s": "23",
+   "a": {
+    "friendly_name": "Temperature",
+    "unit_of_measurement": "°C",
+    "device_class": "temperature"
+   },
+   "lc": 1794498960,
+   "lu": 1794498960
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "binary_sensor.door",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Door"
+   },
+   {
+    "ei": "sensor.humidity",
+    "pl": "demo",
+    "di": "device-2",
+    "en": "Humidity"
+   },
+   {
+    "ei": "sensor.temp",
+    "pl": "demo",
+    "di": "device-2",
+    "en": "Temperature"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Weather station in the greenhouse behind the garage"
+   },
+   {
+    "id": "device-2",
+    "name": "  Desk  "
+   }
+  ],
+  "requested": {
+   "domains": [
+    "binary_sensor",
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "binary_sensor": {
+     "_": {
+      "default": "mdi:radiobox-blank",
+      "state": {
+       "on": "mdi:checkbox-marked-circle"
+      }
+     }
+    },
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "humidity": {
+      "default": "mdi:water-percent"
+     },
+     "temperature": {
+      "default": "mdi:thermometer"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.binary_sensor.entity_component._.state.off": "Off",
+    "component.binary_sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.humidity.name": "Humidity",
+    "component.sensor.entity_component.temperature.name": "Temperature"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

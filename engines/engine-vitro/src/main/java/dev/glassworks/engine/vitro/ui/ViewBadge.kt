@@ -201,8 +201,10 @@ internal fun VitroView.buildBadge(badge: CardConfig, ctx: VitroCardContext): Vie
         // The name is over the state, or in its place without one.
         pill.nameLine(label.takeIf { value != null })
         ctx.showRelativeOr(state, s.takeIf { value != null }, value ?: label.orEmpty(), ticking)
-        // An icon-only badge is still a button: named after its entity for TalkBack.
-        pill.contentDescription = if (label == null && value == null) s?.displayName ?: eid else null
+        // An icon-only button badge is named by its formatted configured name (or entity) for TalkBack.
+        pill.contentDescription = if (label == null && value == null && actionable) {
+            badge.name(s)?.ifEmpty { null } ?: s?.displayName ?: eid
+        } else null
         if (showIcon) icon.setIcon(MdiIcons.resolveIconName(badge.icon, s), s?.let { ViewBadge.iconColor(ctx, it, color) } ?: theme.stateInactiveColor)
     }
     // What it last drew: the state, and HA's display data then (a renotify re-sends the same state object).

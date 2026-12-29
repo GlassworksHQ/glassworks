@@ -38,6 +38,8 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
     private fun px(value: Int) = (value * dp).roundToInt()
     val menu = HeaderMenu(owner)
     var invokeAction: (HeaderAction) -> Unit = {}
+    /** "Assign area" on Home's Other devices ([HeaderAction.ASSIGN_AREA]). */
+    var assignArea: (deviceId: String) -> Unit = {}
     var yamlDashboard: () -> Boolean = { false }
     var yamlResources = false
         private set

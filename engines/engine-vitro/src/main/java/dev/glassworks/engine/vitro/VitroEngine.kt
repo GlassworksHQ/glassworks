@@ -883,7 +883,6 @@ class VitroEngine(
                     host.onLocationChange(path)
                 }
             }
-            vitroView.panelFrontendReason = { v -> NativePanels.frontendReason(v, client?.currentUser?.optBoolean("is_admin") == true) }
             vitroView.onAssist = { listen, pipeline ->
                 if (!disposed && nativeActive && (ownsRoute() || rereads())) {
                     currentUrl?.let { assist.open(it, listen, pipeline, client) }
@@ -893,14 +892,13 @@ class VitroEngine(
                 val again = visit.action != null && rereads()
                 if (disposed || !nativeActive || !(ownsRoute() || again)) return@bindFrontend
                 val v = visit.view.takeUnless { again }
-                if ((visit.action == HeaderAction.EDIT_AREA || visit.action in HeaderActions.addItems) &&
+                if ((visit.action in HeaderActions.adminOnly || visit.action in HeaderActions.addItems) &&
                     client?.currentUser?.optBoolean("is_admin") != true) return@bindFrontend
-                if (visit.action == HeaderAction.EDIT_AREA && (v?.path?.startsWith("areas-") != true ||
-                    currentDashboardPath != HomeDashboardStrategy.PANEL)) return@bindFrontend
+                if (!visit.actsOn(currentDashboardPath, v?.path)) return@bindFrontend
                 val path = v?.let { it.path ?: it.index.toString() }.orEmpty()
                 val url = (if (again) currentUrl?.let(FrontendLinks::withoutFragment) else buildViewUrl(currentOrigin, currentDashboardPath, path, currentUrl)) ?: return@bindFrontend
                 leaveNativeDashboard()
-                toolbarVisit = visit.action?.let { HeaderHandoff(url, it) }
+                toolbarVisit = visit.action?.let { HeaderHandoff(url, it, visit.device) }
                 linkState.popUpView = if (visit.popUpOnly) visit.linkUrl?.let(FrontendLinks::withoutFragment) else null
                 val target = visit.target(url)
                 if (visit.dialog != null) {
@@ -1808,9 +1806,8 @@ class VitroEngine(
                     // No panel stays HA's for the session; one that failed is Vitro's again on the next connection or Reload.
                     val url = fallbackUrl(urlPath)
                     val why = if (code == HaDashboardClient.CONFIG_NOT_FOUND) VitroDrawing.NO_CONFIG else VitroDrawing.configFailed(code)
-                    if (code == HaDashboardClient.CONFIG_NOT_FOUND || code == dev.glassworks.engine.vitro.model.SecurityPanel.ADMIN_EDITS) {
-                        frontendDashboards.keep(currentOrigin to urlPath, why)
-                    } else frontendDashboards.fail(currentOrigin to urlPath, why)
+                    if (code == HaDashboardClient.CONFIG_NOT_FOUND) frontendDashboards.keep(currentOrigin to urlPath, why)
+                    else frontendDashboards.fail(currentOrigin to urlPath, why)
                     if (pageStays) return@post
                     leaveNativeDashboard(releaseRest = false)
                     forgetDisplayed(urlPath)

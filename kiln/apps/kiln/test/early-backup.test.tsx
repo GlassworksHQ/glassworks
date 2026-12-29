@@ -8,7 +8,12 @@ import { demoFrame as s1Demo } from './s1-frame';
 
 afterEach(cleanup);
 
-function makeSession(o: { isPatchedThrows?: boolean; cancelRetry?: boolean; onDownload?: (name: string, blob: Blob) => void } = {}) {
+function makeSession(o: {
+  isPatchedThrows?: boolean;
+  cancelRetry?: boolean;
+  flash?: InstallerLink['flashVerified'];
+  onDownload?: (name: string, blob: Blob) => void;
+} = {}) {
   const saved: { meta: BackupMeta; files: BackupFile[] }[] = [];
   const base = s1Demo.frame;
   const boot = new Uint8Array(64).fill(0x42);
@@ -18,7 +23,7 @@ function makeSession(o: { isPatchedThrows?: boolean; cancelRetry?: boolean; onDo
     getvar: async () => '',
     partitionSize: async (p) => parts[p]!.length,
     readPartition: async (p) => parts[p]!,
-    flashVerified: async () => {},
+    flashVerified: o.flash ?? (async () => {}),
     reboot: async () => {},
   };
   const loader: LoaderDevice = { log: () => {}, close: async () => {} };
@@ -95,6 +100,7 @@ describe('early backup download and raw diagnostic dump (#2442)', () => {
     expect(session.store.state.screen).toBe('error');
     const fb = session.store.state.failure?.backup;
     expect(fb?.diagnostic).toBe(true);
+    expect(session.store.state.failure?.diagnosis?.check).toBe('bootInspect');
     expect(fb?.name).toMatch(/-diagnostic-\d{8}-\d{6}\.zip$/);
 
     render(<Failure s={session.store.state} session={session} help={base.help} />);
@@ -138,7 +144,31 @@ describe('early backup download and raw diagnostic dump (#2442)', () => {
     await pending;
     expect(session.store.state.screen).toBe('error');
     expect(session.store.state.failure?.backup).toBeUndefined();
+    expect(session.store.state.failure?.diagnosis).toBeUndefined();
     expect(onDownload).not.toHaveBeenCalled();
+    session.close();
+  });
+
+  it('keeps recovery first on a write failure before any progress, without carrying its report to a cancelled retry', async () => {
+    const { session, base, saved } = makeSession({
+      flash: async () => { throw new Error('transfer failed'); }, cancelRetry: true,
+    });
+    await session.connectFel();
+    const state = session.store.state;
+    expect(state.changed).toBe('written');
+    expect(state.failure?.diagnosis?.check).toBe('flash');
+    expect(state.failure?.wrote).toBe(true);
+    expect(state.failure?.backup).toBeDefined();
+    expect(saved).toHaveLength(1);
+    render(<Failure s={state} session={session} frame={base} />);
+    expect(screen.getByRole('button', { name: 'Undo install' }).className).toContain('ember');
+    expect(screen.queryByRole('button', { name: 'Review check details' })).toBeNull();
+    session.retryConnection();
+    await session.connectFel();
+    expect(session.store.state.failure?.backup).toBeUndefined();
+    expect(session.store.state.failure?.diagnosis).toBeUndefined();
+    expect(session.store.state.failure?.wrote).toBe(true);
+    expect(saved).toHaveLength(1);
     session.close();
   });
 });

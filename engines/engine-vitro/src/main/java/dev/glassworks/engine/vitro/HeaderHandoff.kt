@@ -8,6 +8,8 @@ import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
+import dev.glassworks.engine.vitro.model.SecurityPanel
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.ui.HeaderAction
 import dev.glassworks.engine.vitro.ui.PageControls
@@ -19,7 +21,7 @@ import org.json.JSONObject
  * An iframe, a redirect or the previous page's port cannot run it or end its visit.
  * No action is taken from a URL, and reloading the page never repeats the tap.
  */
-internal class HeaderHandoff(val url: String, private val action: HeaderAction) {
+internal class HeaderHandoff(val url: String, private val action: HeaderAction, private val device: String? = null) {
     private var document: PagePort? = null
     private var sentTo: PagePort? = null
     val reloadResources get() = sentTo != null && action == HeaderAction.RELOAD
@@ -32,7 +34,7 @@ internal class HeaderHandoff(val url: String, private val action: HeaderAction) 
         if (port !== document) return
         if (type == "ready" && sentTo == null) {
             sentTo = port
-            port.post(JSONObject().put("type", "headerAction").put("key", action.key))
+            port.post(JSONObject().put("type", "headerAction").put("key", action.key).putOpt("device", device))
             return
         }
         // hui-root's confirmation calls location.reload(). The replacement page can arrive
@@ -54,7 +56,16 @@ internal data class FrontendVisit(
     val linkUrl: String? = null,
     val popUpOnly: Boolean = false,
     val moreInfo: MoreInfoTarget? = null,
+    val device: String? = null,
 ) {
+    /** A tap can wait while the page changes under it. One page's action opens nothing on another ([panel], [view]: their paths). */
+    fun actsOn(panel: String?, view: String?): Boolean = when (action) {
+        HeaderAction.EDIT_SECURITY -> panel == SecurityPanel.PANEL
+        HeaderAction.EDIT_AREA -> panel == HomeDashboardStrategy.PANEL && view?.startsWith("areas-") == true
+        HeaderAction.ASSIGN_AREA -> panel == HomeDashboardStrategy.PANEL && view == HomeDashboardStrategy.OTHER_DEVICES && device != null
+        else -> true
+    }
+
     fun target(url: String) = linkUrl ?: if (dialog == null) url else "$url${if ('?' in url) '&' else '?'}$dialog"
 }
 
@@ -71,7 +82,8 @@ internal fun VitroView.bindSidebar(
 }
 
 /** What a card on this view can ask of its page: its own history, and the header's menu button. */
-internal fun VitroView.pageControls() = PageControls(back = { pageBack?.invoke() }, toggleMenu = { sidebar.toggle(byCard = true) })
+internal fun VitroView.pageControls() = PageControls(back = { pageBack?.invoke() }, toggleMenu = { sidebar.toggle(byCard = true) },
+    assignArea = { header.assignArea(it) })
 
 internal fun VitroView.bindFrontend(
     refresh: () -> Unit,
@@ -102,6 +114,11 @@ internal fun VitroView.bindFrontend(
             (target.urlTab(legacy)?.let { "&more-info-view=${java.net.URLEncoder.encode(it, "UTF-8")}" } ?: "")
         if (legacy) target.fields?.clear()
         open(FrontendVisit(view, WebFallback.Decision(reason), dialog = query, moreInfo = target.takeUnless { legacy }))
+    }
+    header.assignArea = { device ->
+        dashboard?.views?.getOrNull(currentViewIndex)?.let {
+            open(FrontendVisit(it, WebFallback.Decision(HeaderAction.ASSIGN_AREA.label), action = HeaderAction.ASSIGN_AREA, device = device))
+        }
     }
     header.invokeAction = action@{ item ->
         val config = dashboard ?: return@action

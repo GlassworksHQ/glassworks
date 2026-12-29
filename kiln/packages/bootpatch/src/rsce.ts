@@ -18,6 +18,7 @@
 // theirs, at new blocks when a replacement before them changed size.
 
 import { bootId, onlyZerosOrBlockCopies, type IdKind } from './bootimage';
+import { BootImageRefused } from './diagnostics';
 
 const BLOCK = 512;
 const NAME_MAX = 220;
@@ -127,7 +128,12 @@ export async function replaceRsceEntries(buf: Uint8Array, replacements: Record<s
   const r = parseRsce(buf);
   const names = new Set(r.entries.map((e) => e.path));
   for (const [name, data] of Object.entries(replacements)) {
-    if (!names.has(name)) throw new Error(`The resource image has no ${name} to replace (it has ${[...names].join(', ')}).`);
+    if (!names.has(name)) {
+      const message = `The resource image has no ${name} to replace (it has ${[...names].join(', ')}).`;
+      if (name === 'logo.bmp' || name === 'logo_kernel.bmp')
+        throw new BootImageRefused(message, { kind: name === 'logo.bmp' ? 'missingLogo' : 'missingKernelLogo' });
+      throw new Error(message);
+    }
     if (data.length === 0) throw new Error(`The new ${name} is empty.`);
   }
   const broken = await rsceHashMismatches(r);
@@ -225,8 +231,11 @@ function readLayout(img: Uint8Array): Layout {
     }
   }
   const zero = (d: Uint8Array) => d.every((x) => x === 0);
-  if (end > img.length || !onlyZerosOrBlockCopies(img, Math.min(end, gapEnd), gapEnd, blocks, page) || !zero(tail)) {
-    throw new Error('This boot image is unsupported: it has data after its last block that a rebuild would drop.');
+  const message = 'This boot image is unsupported: it has data after its last block that a rebuild would drop.';
+  if (end > img.length) throw new Error(message);
+  const extraAfterBlocks = !onlyZerosOrBlockCopies(img, Math.min(end, gapEnd), gapEnd, blocks, page);
+  if (extraAfterBlocks || !zero(tail)) {
+    throw new BootImageRefused(message, { kind: 'resourceTail', version, pageSize: page, region: extraAfterBlocks ? 'afterBlocks' : 'beforeFooter' });
   }
   return { version, page, blocks, end, avb };
 }

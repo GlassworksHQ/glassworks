@@ -11,6 +11,7 @@ import { AdbAuthTimeout, AdbBusy, pemToPkcs8, type PanelShell } from '@glasswork
 import { apiKeyFingerprint, apiKeySocketUp, kioskVersion, q, readApiKey } from '@glassworks/app-adb';
 import { askAdb, nothingPicked } from './adbAsk';
 import { kilnText as t } from '../i18n/kiln';
+import { InstallMeasurement } from '../report/installs';
 import { cap as capText } from '../i18n/made';
 import { pickedNothing } from './say';
 import { hostOs, usbRefusal, usbRefusalText } from '../wizard/explain';
@@ -473,11 +474,19 @@ export class ImageSession {
   subscribe = (l: () => void) => { this.listeners.add(l); return () => { this.listeners.delete(l); }; };
   get = () => this.state;
   private held = false;
+  private readonly stats = new InstallMeasurement();
   /** Screen changes so far: a restart asked for on one visit to the fastboot screen doesn't run on a later one. */
   private visits = 0;
   /** Connections asked for so far (a restart, a key read, fastboot, adb): a restart changes the state only while it is the latest. */
   private connects = 0;
   private set(patch: Partial<ImageState>) {
+    if (patch.screen === 'error' && !this.state.undo) {
+      const step = patch.work?.step ?? this.state.work?.step;
+      if (step === 'first-boot') this.stats.fail('startup', 'startup', 'written');
+      else if (step === 'app-install') this.stats.fail('app', 'apkInstall', 'android');
+      else if (step?.startsWith('flash-')) this.stats.fail('flash', 'flash', 'connected');
+      else this.stats.fail('patch', 'other', 'connected');
+    }
     if (patch.screen !== undefined && patch.screen !== this.state.screen) {
       this.visits++;
       // another screen: the resume screen has done its job
@@ -1784,6 +1793,7 @@ export class ImageSession {
     const s = this.state;
     const fb = this.fb;
     if (!fb || !s.fastboot?.ok || !s.understood || s.screen === 'working') return;
+    if (!this.recipe.community) this.stats.begin(this.frame.id, this.d.simulated);
     if (this.inPlace) return this.runFrom(0);
     const r = this.recipe;
     const steps = this.writes();
@@ -2012,6 +2022,8 @@ export class ImageSession {
       // the first start found stays for Done (the home screen, the key, the way back)
       this.d.progress?.set(undefined); // installed: the standard flow's routes resume from here
       this.set({ screen: this.state.link ? 'download' : 'choose', firstBoot: fb, key, changed: undefined, work: { step: this.state.work?.step ?? 'first-boot', x: 1 } });
+      if (this.stats.active) await this.stats.readBuild(p);
+      this.stats.success();
       this.d.handOver?.(p);
     } catch (e) {
       this.log('Stopped', (e as Error).message);

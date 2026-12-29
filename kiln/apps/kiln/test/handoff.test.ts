@@ -1,0 +1,166 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { backupFile, type BackupMeta } from '@glassworks/kiln-core';
+import { reportDemoBoot } from '../src/wizard/demo';
+import { evidence, inspectEvidence, originalRef, sha256, type BootEvidence } from '../src/report/bootEvidence';
+import {
+  newTicket,
+  previewFacts,
+  remember,
+  sendOriginal,
+  submit,
+  tickets,
+  type FollowUp,
+  type ReportFacts,
+} from '../src/report/handoff';
+import { installFakeIdb } from '../../../packages/kiln-core/test/fakeIdb';
+import { BackupStore } from '@glassworks/kiln-core';
+import { reopenOriginal } from '../src/report/bootEvidence';
+import { frame } from './s1-frame';
+
+afterEach(() => {
+  localStorage.clear();
+  vi.unstubAllGlobals();
+});
+
+const ask = (kind: FollowUp['kind']): FollowUp => ({ id: crypto.randomUUID(), kind, at: 0 });
+const source = (kind: BootEvidence['kind'], boot: Uint8Array = reportDemoBoot()): BootEvidence => ({
+  kind,
+  read: async () => boot,
+});
+const facts: ReportFacts = { frame: frame.id, check: 'bootTail', during: 'bootInspect', copy: 'temporary' };
+function fakeOrigin() {
+  vi.stubGlobal('location', { origin: 'https://kiln.glassworks.dev' });
+}
+async function fixture() {
+  const file = await backupFile('boot', reportDemoBoot());
+  const meta: BackupMeta = {
+    id: 'test-original',
+    created: new Date(0).toISOString(),
+    bootWasPatched: false,
+    files: [{ part: 'boot', size: file.data.length, sha256: file.sha256 }],
+  };
+  return { file, meta };
+}
+
+describe('private transfer evidence', () => {
+  it('only allows questions on a temporary copy, never the digest, a match oracle or an upload', async () => {
+    const s = source('temporary');
+    expect((await inspectEvidence(s, ask('blocks')))?.value).toBe('present');
+    expect((await inspectEvidence(s, ask('logo')))?.value).toBe('absent');
+    for (const kind of ['boot', 'checksum', 'compare'] as const)
+      expect(await inspectEvidence(s, ask(kind))).toBeUndefined();
+    const bad = source('temporary', new Uint8Array(20));
+    expect((await inspectEvidence(bad, ask('blocks')))?.value).toBe('unknown');
+    expect((await inspectEvidence(bad, ask('logo')))?.value).toBe('unknown');
+  });
+
+  it('does not guess at a malformed or missing block', async () => {
+    const boot = reportDemoBoot();
+    boot[6144] = 0;
+    expect((await inspectEvidence(source('temporary', boot), ask('blocks')))?.value).toBe('absent');
+    new DataView(boot.buffer).setUint32(24, boot.length, true);
+    expect((await inspectEvidence(source('temporary', boot), ask('blocks')))?.value).toBe('unknown');
+    const original = source('verified');
+    const reference = await sha256(reportDemoBoot());
+    expect(await inspectEvidence(original, { ...ask('compare'), reference })).toEqual({ value: 'same' });
+    expect(await inspectEvidence(original, ask('checksum'))).toEqual({ value: reference });
+  });
+
+  it('disallows checkpoints, already patched images and duplicate boot entries', async () => {
+    const { meta } = await fixture();
+    expect(originalRef(frame.id, { ...meta, checkpoint: true })).toBeUndefined();
+    expect(originalRef(frame.id, { ...meta, bootWasPatched: true })).toBeUndefined();
+    expect(originalRef(frame.id, { ...meta, files: [...meta.files, ...meta.files] })).toBeUndefined();
+    expect(originalRef(frame.id, { ...meta, files: [] })).toBeUndefined();
+  });
+
+  it('a bookmark only reopens the exact original for that failure, even after a later install', async () => {
+    const { restore } = installFakeIdb();
+    try {
+      const { file, meta } = await fixture();
+      const store = new BackupStore(frame.recipe.backup.db);
+      const ref = originalRef(frame.id, meta)!;
+      const link = reopenOriginal(ref);
+      expect(await link.read().catch(() => undefined)).toBeUndefined();
+      await store.save(meta, [file]);
+      const later = reportDemoBoot();
+      later[123] = 9;
+      const other = await backupFile('boot', later);
+      await store.save(
+        {
+          ...meta,
+          id: 'test-later',
+          created: new Date(1000).toISOString(),
+          files: [{ part: 'boot', size: later.length, sha256: other.sha256 }],
+        },
+        [other],
+      );
+      expect((await inspectEvidence(link, ask('checksum')))?.value).toBe(file.sha256);
+      const changed = reopenOriginal({ ...ref, sha256: other.sha256 });
+      expect(await changed.read().catch(() => undefined)).toBeUndefined();
+    } finally {
+      restore();
+    }
+  });
+
+  it('stops if the attempt changes during a read or a file changes after preview', async () => {
+    const { file, meta } = await fixture();
+    let current = true;
+    const stale = evidence(
+      'verified',
+      originalRef(frame.id, meta)!,
+      async () => {
+        current = false;
+        return file;
+      },
+      () => current,
+    );
+    expect(await inspectEvidence(stale, ask('boot'))).toBeUndefined();
+    const send = vi.fn();
+    vi.stubGlobal('fetch', send);
+    const ticket = await newTicket(facts);
+    const original = source('verified', file.data);
+    const preview = await inspectEvidence(original, ask('boot'));
+    file.data[310] = file.data[310]! ^ 1;
+    await expect(
+      sendOriginal(ticket, original, crypto.randomUUID(), preview!.value, new AbortController().signal, () => {}),
+    ).rejects.toMatchObject({ status: 422 });
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('only submits screened fields and confirms an ambiguous delivery using the same browser credential', async () => {
+    fakeOrigin();
+    const preview = previewFacts(
+      frame.id,
+      { ...facts, asset: 'private path' },
+      undefined,
+      source('temporary'),
+      'token=example',
+    );
+    expect(preview?.facts).toEqual({ ...facts, note: 'token=[redacted]' });
+    const ticket = await newTicket(facts);
+    const receipt = {
+      ...preview,
+      id: ticket.id,
+      frame: frame.id,
+      items: [],
+      expires: ticket.expires,
+      created: ticket.expires - 86400000,
+    };
+    const send = vi.fn().mockRejectedValueOnce(Error('lost response')).mockResolvedValueOnce(Response.json(receipt));
+    vi.stubGlobal('fetch', send);
+    expect(await submit(ticket, new AbortController().signal, preview!.facts)).toMatchObject({ id: ticket.id });
+    expect(send.mock.calls.map((call) => call[1].method)).toEqual(['POST', 'GET']);
+    for (const [url, options] of send.mock.calls) {
+      expect(url).toBe('https://gather.glassworks.dev/kiln-reports/mine');
+      expect(options).toMatchObject({ credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error' });
+      expect(options.headers.get('authorization')).toBe('bearer ' + ticket.key);
+      expect(options.body ?? '').not.toMatch(/private path|token=example|boot\.img|sha256/);
+    }
+    remember(ticket);
+    expect(tickets()).toHaveLength(1);
+    remember({ ...ticket, expires: 0 });
+    expect(tickets()).toHaveLength(0);
+  });
+});
