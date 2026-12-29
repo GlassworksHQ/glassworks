@@ -28,6 +28,7 @@ method HaDashboardClient$Listener.onDashboardEdited(java.lang.String): void
 method HaDashboardClient$Listener.onDashboardRefused(java.lang.String): void
 method HaDashboardClient$Listener.onDashboards(java.util.List<dev.glassworks.engine.vitro.model.DashboardSummary>): void
 method HaDashboardClient$Listener.onDisconnected(java.lang.String): void
+method HaDashboardClient$Listener.onEnergyPrefs(dev.glassworks.engine.vitro.energy.EnergyPrefs): void
 method HaDashboardClient$Listener.onEveryEntityTooLarge(): void
 method HaDashboardClient$Listener.onLocaleChanged(): void
 method HaDashboardClient$Listener.onResources(java.util.List<dev.glassworks.engine.vitro.model.LovelaceResource>): void

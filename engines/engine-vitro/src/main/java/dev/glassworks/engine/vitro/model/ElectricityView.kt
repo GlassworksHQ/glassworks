@@ -32,7 +32,7 @@ internal object ElectricityView {
     private fun width(count: Int) = JSONObject().put("columns", count)
 
     /** Home's grid import link. A missing statistic mustn't turn a malformed answer into a smaller setup. */
-    private fun supported(prefs: EnergyPrefs): Boolean {
+    fun supported(prefs: EnergyPrefs): Boolean {
         if (prefs.sources.none { it.type == "grid" && !it.stat("stat_energy_from").isNullOrEmpty() }) return false
         if (prefs.deviceConsumption.any { it.statConsumption.isNullOrEmpty() }) return false
         return prefs.sources.all {
@@ -48,7 +48,6 @@ internal object ElectricityView {
     }
 
     fun generate(prefs: EnergyPrefs, cards: List<String>, areaOf: (String) -> String?, text: (String) -> String): JSONObject? {
-        if (!supported(prefs)) return null
         val title = text("ui.panel.energy.title.electricity").ifEmpty { return null }
         val sections = JSONArray()
         val side = JSONArray()
@@ -66,7 +65,7 @@ internal object ElectricityView {
             }
             if (type == "energy-sources-table") item.put("types", JSONArray(sourceTypes))
             if (type == "energy-sankey") {
-                val group = groupDevices(prefs.deviceConsumption, areaOf)
+                val group = EnergyPanel.groupDevices(prefs.deviceConsumption, areaOf) { it.statConsumption }
                 item.put("group_by_floor", group).put("group_by_area", group)
             }
             if (type == "energy-distribution" || type == "energy-grid-balance") {
@@ -85,23 +84,10 @@ internal object ElectricityView {
             .put("sidebar", sidebar).put("footer", JSONObject().put("card", datePicker(prefs)))
     }
 
-    private fun datePicker(prefs: EnergyPrefs): JSONObject {
+    fun datePicker(prefs: EnergyPrefs? = null): JSONObject {
         val picker = card("energy-date-selection").put("opening_direction", "right").put("vertical_opening_direction", "up")
-        val sources = prefs.sources.filter { it.type == "grid" || it.type == "solar" || it.type == "battery" }
+        val sources = prefs?.sources?.filter { it.type == "grid" || it.type == "solar" || it.type == "battery" } ?: return picker
         if (sources.distinctBy { it.type }.size < sources.size) picker.put("show_combine_sources", true)
         return picker
-    }
-
-    /** HA's shouldShowFloorsAndAreas keeps nested devices together unless both rooms are known and differ. */
-    private fun groupDevices(devices: List<EnergyPrefs.DeviceConsumption>, areaOf: (String) -> String?): Boolean {
-        val meters = devices.mapNotNull { it.statConsumption }.toSet()
-        for (device in devices) {
-            val parent = device.raw.opt("included_in_stat") as? String ?: continue
-            if (parent !in meters) continue
-            val childArea = areaOf(device.statConsumption ?: continue) ?: continue
-            val parentArea = areaOf(parent) ?: continue
-            if (childArea != parentArea) return false
-        }
-        return true
     }
 }
