@@ -270,8 +270,8 @@ internal class MoreInfoUpdateView(
     private fun bindFooter(s: EntityState) {
         val attrs = s.attributes
         val installing = attrs["in_progress"] == true
-        val latest = attrs["latest_version"]?.toString()
-        val skipped = attrs["skipped_version"]?.toString()
+        val latest = attrs["latest_version"]?.toString()?.ifEmpty { null }
+        val skipped = attrs["skipped_version"]?.toString()?.ifEmpty { null }
         val latestSkipped = latest != null && skipped == latest
         if (s.state == "off" && skipped != null) {
             skip.setLabel(HaText.ui("ui.dialogs.more_info_control.update.clear_skipped"))
@@ -290,7 +290,7 @@ internal class MoreInfoUpdateView(
 
     private fun skipOrClear() {
         val s = ctx.store[entityId] ?: return
-        val service = if (s.state == "off" && s.attributes["skipped_version"] != null) "clear_skipped" else "skip"
+        val service = if (s.state == "off" && !s.attributes["skipped_version"]?.toString().isNullOrEmpty()) "clear_skipped" else "skip"
         ctx.callService("update", service, JSONObject().put("entity_id", entityId), null)
     }
 
@@ -298,7 +298,7 @@ internal class MoreInfoUpdateView(
     private fun startInstall() {
         val s = ctx.store[entityId] ?: return
         val data = JSONObject().put("entity_id", entityId)
-        val latest = s.attributes["latest_version"]?.toString()
+        val latest = s.attributes["latest_version"]?.toString()?.ifEmpty { null }
         if (s.supports(UpdateFeatures.SPECIFIC_VERSION) && latest != null) data.put("version", latest)
         installErrorText = null
         bindFooter(s)
@@ -419,7 +419,7 @@ internal class MoreInfoUpdateView(
                 }
                 return HaText.ui("ui.card.update.installing")
             }
-            val latest = attrs["latest_version"]?.toString()
+            val latest = attrs["latest_version"]?.toString()?.ifEmpty { null }
             if (s.state == "off" && latest != null && attrs["skipped_version"]?.toString() == latest) return latest
             return s.formattedState()
         }

@@ -308,6 +308,22 @@ class MoreInfoUpdateTest {
         assertTrue(s.button("Update").isEnabled)
     }
 
+    @Test fun emptyVersionsDoNotCountAsSkipped() {
+        val s = sheet("off", INSTALL or SPECIFIC_VERSION, "latest_version" to "", "skipped_version" to "")
+        assertFalse(s.button("Update").isEnabled)
+        assertFalse(s.button("Skip").isEnabled)
+    }
+
+    @Test fun anEmptyVersionIsOmittedFromTheInstallCall() {
+        sheet("on", INSTALL or SPECIFIC_VERSION, "latest_version" to "").button("Update").performClick()
+        val call = ws.single { it.first.optString("type") == "call_service" }.first
+        assertEquals("update", call.getString("domain"))
+        assertEquals("install", call.getString("service"))
+        val data = call.getJSONObject("service_data")
+        assertEquals(setOf("entity_id"), data.keys().asSequence().toSet())
+        assertEquals(ID, data.getString("entity_id"))
+    }
+
     @Test
     fun upToDateNothingToSkipOrInstall() {
         val s = sheet("off", INSTALL)
