@@ -44,5 +44,8 @@
   "vitro.styles.theme_no_script": "un degradado u otro valor del tema que una tarjeta Bubble usa como color y que Vitro no reconoce como tal. Ningún recurso de Lovelace carga el script de Bubble Card para mostrar la tarjeta en su propia vista web",
   "vitro.styles.too_long": "texto demasiado largo",
   "vitro.styles.too_many": "demasiadas declaraciones",
-  "vitro.styles.value": "un valor de la propiedad `{name}`"
+  "vitro.styles.value": "un valor de la propiedad `{name}`",
+  "vitro.time.hour": "Hora",
+  "vitro.time.minute": "Minuto",
+  "vitro.time.period": "a. m. o p. m."
 }

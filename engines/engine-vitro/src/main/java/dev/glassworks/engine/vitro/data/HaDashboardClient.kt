@@ -284,6 +284,7 @@ class HaDashboardClient(
         onSnapshot = { ids -> metadata.loadDisplayFor(ids) },
         onEveryEntityTooLarge = { listener.onEveryEntityTooLarge() },
         onSnapshotsSettled = { onEntitySnapshotsSettled?.invoke() },
+        viewSnapshots = listener as? ViewSnapshotListener,
     )
 
     /**
@@ -406,6 +407,7 @@ class HaDashboardClient(
     fun followEntitiesIfUnscoped(entityIds: Set<String>?, first: Set<String>): Boolean =
         entities.followEntitiesIfUnscoped(entityIds, first)
 
+    internal fun allowsRoomLights(generation: Int, ids: JSONArray?) = metadata.allowsRoomLights(generation, ids)
     /** Current entity-scope checks and pending-snapshot status ([HaEntitySync]). */
     internal fun coversEntity(id: String): Boolean = entities.coversEntity(id)
     internal fun coversAny(ids: Set<String>): Boolean = entities.coversAny(ids)

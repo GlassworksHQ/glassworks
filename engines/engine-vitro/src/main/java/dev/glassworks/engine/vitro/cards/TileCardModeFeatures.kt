@@ -208,7 +208,13 @@ internal fun TileCardView.buildAlarmModesFeature(cfg: JSONObject?, entityId: Str
             }
         }
     }
-    featureBinders += { s -> bind(s) }
+    featureBinders += PendingFeature { s, colorsOnly ->
+        if (colorsOnly && s != null && select.visibility == VISIBLE) {
+            select.repaint(HaStateColor.of(ctx, s) ?: featureColor(s), ctx.featureDisabled)
+        } else {
+            bind(s)
+        }
+    }
     return holder
 }
 

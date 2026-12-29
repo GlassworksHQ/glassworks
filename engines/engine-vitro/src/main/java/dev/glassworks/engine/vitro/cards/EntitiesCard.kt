@@ -36,6 +36,7 @@ import dev.glassworks.engine.vitro.ui.showTimestampOr
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.januaryConditions
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import dev.glassworks.ui.Inter
@@ -290,10 +291,11 @@ class EntitiesCardView(
         // evaluateStateFilter ([EntityFilterConfig.meets]) or `conditions` aimed at each row's entity.
         val filterArr = filter?.optJSONArray("state_filter")
         val filterConditions = filter?.optJSONArray("conditions")?.takeIf { filterArr == null }
+        val january = filterConditions != null && ctx.januaryConditions()
         val rowFilter: ((String, EntityState?) -> Boolean)? = when {
             filterArr != null -> { _, st -> st != null && (0 until filterArr.length()).any { EntityFilterConfig.meets(st, filterArr.opt(it)) } }
             filterConditions != null -> HashMap<String, List<dev.glassworks.engine.vitro.model.VisibilityCondition>>().let { aimed -> { id, st -> // each row's aimed once
-                st != null && aimed.getOrPut(id) { EntityFilterConfig.conditionsFor(filterConditions, id) }.all { it.evaluate({ ctx.store[it] }) } } }
+                st != null && aimed.getOrPut(id) { EntityFilterConfig.conditionsFor(filterConditions, id) }.all { it.evaluate(ctx.store::get, january = january) } } }
             else -> null
         }
         // Rows that a number may hide, this card's own filter's or an entity filter's around it, draw each one at once ([StateDraws]).

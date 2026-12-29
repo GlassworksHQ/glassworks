@@ -25,12 +25,14 @@ import kotlin.math.roundToInt
 /** hui-image shows the same unavailable camera in area and picture cards. */
 internal fun cameraPlaceholder(ctx: VitroCardContext): FrameLayout? {
     if (!HaRelease.has(HaChange.CAMERA_PLACEHOLDER, ctx.haConfig())) return null
-    return FrameLayout(ctx.context).apply {
-        visibility = View.GONE
-        setBackgroundColor(ctx.theme.color("ha-color-fill-neutral-normal-resting"))
-        addView(MdiIconView(ctx.context).apply { setIcon("mdi:video-off-outline", ctx.theme.secondaryTextColor) },
-            FrameLayout.LayoutParams(ctx.px(40f), ctx.px(40f), Gravity.CENTER))
-    }
+    return picturePlaceholder(ctx, "mdi:video-off-outline")
+}
+
+internal fun picturePlaceholder(ctx: VitroCardContext, iconName: String) = FrameLayout(ctx.context).apply {
+    visibility = View.GONE
+    setBackgroundColor(ctx.theme.color("ha-color-fill-neutral-normal-resting"))
+    addView(MdiIconView(ctx.context).apply { setIcon(iconName, ctx.theme.secondaryTextColor) },
+        FrameLayout.LayoutParams(ctx.px(40f), ctx.px(40f), Gravity.CENTER))
 }
 
 /** The area's hui-image. Only the picture needs to intersect the viewport, independently of the tile below. */

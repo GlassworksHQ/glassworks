@@ -292,7 +292,7 @@ internal object HaStateDisplay {
     }
 
     /** HA's `durationToSeconds` ("0:04:30" -> 270): hours, minutes and seconds, a fraction kept. */
-    private fun durationToSeconds(duration: String): Double {
+    internal fun durationToSeconds(duration: String): Double {
         val parts = duration.split(":").map { it.trim().toDoubleOrNull() ?: Double.NaN }
         if (parts.size < 3) return Double.NaN
         return parts[0] * 3600 + parts[1] * 60 + parts[2]
