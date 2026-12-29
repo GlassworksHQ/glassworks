@@ -167,13 +167,13 @@ describe("its menus", () => {
   });
 
   it("leave aria-expanded to the browser until React runs, then follow a menu opened before that", () => {
-    const html = renderToString(page());
-    expect(html).toMatch(/popovertarget=/i);
-    expect(html).not.toContain("aria-expanded");
+    const served = renderToString(page());
+    expect(served).toMatch(/popovertarget=/i);
+    expect(served).not.toContain("aria-expanded");
 
     const error = vi.spyOn(console, "error");
     act(() => { root.unmount(); });
-    host.replaceChildren(...new DOMParser().parseFromString(html, "text/html").body.childNodes);
+    host.replaceChildren(...new DOMParser().parseFromString(served, "text/html").body.childNodes);
     const [first, ...others] = buttons();
     toggle(menuOf(first));
     act(() => { root = hydrateRoot(host, page()); });
