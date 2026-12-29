@@ -401,13 +401,19 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
 
         // HA's `hui-heading-card`: [icon] heading ........ [entity badges]
         val row = HeadingRow(ctx)
-        // A badge is 20 px tall, a button badge `--ha-heading-badge-size` (26 px, hui-button-heading-badge); a hidden one none.
+        // ha-heading-badge inherits its own line height. Only hui-button-heading-badge uses the button size.
+        val badgeFont = if (badgeConfigs.length() > 0) ctx.cssVarFontSize("ha-heading-badge-font-size") else null
+        val entityFont = badgeFont ?: ctx.pageSize(PageSize.M)
+        val entityLine = ctx.cssVarLine("ha-heading-badge-line-height", entityFont)?.let(ctx::scaledSp) ?: 20f
+        val buttonSize = if (true in badgeIsButton) ctx.cssVarSize("ha-heading-badge-size") ?: 26f else 0f
         fun rowHeightFor(shown: List<Int>): Float {
-            val badgeHeight = when {
-                shown.isEmpty() -> 0f
-                shown.any { badgeIsButton[it] } -> 26f
-                else -> 20f
-            }
+            val badgeHeight = shown.maxOfOrNull { i ->
+                if (badgeIsButton[i]) buttonSize else {
+                    val badge = badgeConfigs.optJSONObject(i)
+                    maxOf(if (badge?.defaultOn("show_icon") != false) 16f else 0f,
+                        if (badge?.defaultOn("show_state") != false) entityLine else 0f)
+                }
+            } ?: 0f
             // The heading's icon and a tap_action's chevron (`ha-icon-next`) are 18 px flex items of the row (`--mdc-icon-size`).
             val icons = !config.icon.isNullOrBlank() || ActionConfig.parse(config.raw.actionOf("tap_action"), "none").action != "none"
             return maxOf(ctx.scaledSp(lineCss ?: (lineRatio * sizeCss)), if (icons) 18f else 0f, badgeHeight)
@@ -480,8 +486,8 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             val badge = badgeConfigs.optJSONObject(i)
                 ?: badgeConfigs.opt(i)?.let { it as? String }?.let { JSONObject().put("type", "entity").put("entity", it) }
             val view = when {
-                badge?.optString("type") == "button" -> buildButtonBadge(badge)
-                else -> badge?.takeIf { it.optString("entity", "").contains('.') }?.let { buildBadge(it) }
+                badge?.optString("type") == "button" -> buildButtonBadge(badge, buttonSize, badgeFont ?: ctx.pageSize(PageSize.S))
+                else -> badge?.takeIf { it.optString("entity", "").contains('.') }?.let { buildBadge(it, entityFont, entityLine) }
             } ?: continue
             row.addBadge(view)
             if (badgeConditions[i].isNotEmpty()) conditional += i to view
@@ -512,7 +518,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
      * (`state`: the state color, a light's own; a theme or CSS color while active; none by default). It acts only on
      * its own `tap_action` and `hold_action` (none by default). An entity HA doesn't have is a red alert icon and "-".
      */
-    private fun buildBadge(cfg: JSONObject): View {
+    private fun buildBadge(cfg: JSONObject, fontSize: Float, line: Float): View {
         val eid = cfg.optString("entity")
         val explicitIcon = cfg.text("icon")
         // `{...DEFAULT_CONFIG, ...config}`, then `config.show_icon ?`: missing is the default (shown), a null hides it.
@@ -527,18 +533,18 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         val doubleTap = ActionConfig.doubleTap(cfg)
         val icon = MdiIconView(ctx.context)
         // HA's badge sets no `direction`: its state takes the page's, "C° 21.4" on a Hebrew page (#3027).
-        val state = textView(ctx, 14f, badgeColor).apply {
+        val state = textView(ctx, fontSize, badgeColor).apply {
+            gravity = Gravity.CENTER_VERTICAL
             maxLines = 1
-            setCssLetterSpacing(ctx.spacingEm(0.1f, 14f))
+            if (fontSize > 0f) setCssLetterSpacing(ctx.spacingEm(0.1f, fontSize))
             transformationMethod = dev.glassworks.engine.vitro.ui.PageParagraph
         }
         // A flex row: from the right in a right-to-left page (#3027).
         val item = dev.glassworks.engine.vitro.ui.MirrorLinearLayout(ctx.context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = ctx.px(20f)
             addView(icon, LayoutParams(ctx.px(16f), ctx.px(16f)))
-            addView(state, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            addView(state, LayoutParams(WRAP_CONTENT, (line * ctx.dp).roundToInt()))
         }
         // ha-heading-badge's type: a button only with an action.
         if (tap.action != "none" || hold.action != "none" || doubleTap != null) {
@@ -604,7 +610,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
      * `color`), else `--disabled-color` under `--primary-text-color` content. The text is on a `line-height: 1` line. It
      * acts only on its own actions (none by default), and is named by `label`, else its text.
      */
-    private fun buildButtonBadge(cfg: JSONObject): View {
+    private fun buildButtonBadge(cfg: JSONObject, buttonSize: Float, fontSize: Float): View {
         // `config.color ? computeCssColor(…)`, `config.text ?`, `config.icon ?`: truthy, a JSON null none.
         val colorSpec = cfg.truthyText("color")
         val color = HaStateColor.cssColor(ctx, colorSpec)
@@ -616,7 +622,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             val base = tint ?: ctx.colorOverride("disabled-color") ?: disabledColor(ctx)
             return inkOpacity(base, 0.2f)
         }
-        val size = ctx.px(26f)
+        val size = ctx.px(buttonSize)
         val radius = (ctx.theme.vars["ha-heading-badge-border-radius"] ?: ctx.theme.vars["ha-border-radius-pill"])
             .let { dev.glassworks.engine.vitro.theme.ThemeResolver.parseDimensionDp(it, 9999f) * ctx.dp }
         val surface = GradientDrawable().apply {
@@ -634,15 +640,18 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             background = surface
         }
         val glyph = iconName?.let { MdiIconView(ctx.context).apply { setIcon(it, ink) } }
-        if (glyph != null) item.addView(glyph, LayoutParams(ctx.px(16f), ctx.px(16f)))
+        if (glyph != null) {
+            val iconPx = ctx.px(ctx.cssVarSize("ha-heading-badge-icon-size") ?: 16f)
+            item.addView(glyph, LayoutParams(iconPx, iconPx))
+        }
         val label = text?.let {
-            cssText(ctx, 12f, ink, ctx.pageWeight(PageWeight.MEDIUM)).apply {
+            cssText(ctx, fontSize, ink, ctx.pageWeight(PageWeight.MEDIUM)).apply {
                 // The button badge's text takes the page's direction too (#3027).
                 (this as? dev.glassworks.engine.vitro.ui.GeckoCutText)?.pageParagraph = true
                 this.text = it
                 maxLines = 1
                 setPadding(ctx.px(4f), 0, ctx.px(4f), 0)
-                openLineBox(ctx, this, 12f, 1f)
+                openLineBox(ctx, this, fontSize, 1f)
             }
         }
         if (label != null) item.addView(label, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))

@@ -38,6 +38,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -133,6 +134,54 @@ class BadgesTest {
         }
         assertTrue("each within half a px: $off", off.all { kotlin.math.abs(it) <= 0.51f })
         assertTrue("some down: $off", off.any { it < -0.01f })
+    }
+
+    @Test fun aViewThemeSizesThePillAndTheHeadingButtonIncludingItsRow() {
+        put("light.hall", "on")
+        val theme = ctx.theme.copy(vars = ctx.theme.vars + mapOf(
+            "ha-badge-size" to "52px", "ha-badge-icon-size" to "28px",
+            "ha-heading-badge-size" to "42px", "ha-heading-badge-icon-size" to "24px",
+            "ha-badge-font-size" to "17px", "ha-heading-badge-font-size" to "18px",
+            "ha-font-size-xs" to "11px", "ha-line-height-condensed" to "1.5",
+            "ha-heading-badge-line-height" to "34px",
+        ))
+        for (dpi in listOf(160, 213, 240, 320, 420)) {
+            RuntimeEnvironment.setQualifiers("w960dp-h480dp-land-${dpi}dpi")
+            Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+                val c = VitroCardContext(ctx.session, ctx.scope.copy(context = controller.get(), theme = theme))
+                assertEquals(dpi / 160f, c.dp, 0.001f)
+                val badge = CardConfig("entity", JSONObject("""{"entity":"light.hall","show_state":false}"""))
+                val pill = VitroView(c.context, store, 0).buildBadge(badge, c) as BadgePill
+                pill.measure(0, 0)
+                assertEquals(c.px(52f), pill.measuredHeight)
+                assertEquals(c.px(52f), pill.measuredWidth)
+                assertEquals(26f * c.dp, pill.corners, 0.001f)
+                assertEquals(c.px(28f), pill.icon.measuredWidth)
+                assertEquals(17f * c.dp, pill.state.textSize, 0.01f)
+                assertEquals(11f * c.dp, pill.name.textSize, 0.01f)
+                assertEquals(Math.round(25.5f * c.dp), pill.state.layoutParams.height)
+                val heading = HeadingCardView(c, CardConfig("heading", JSONObject("""
+                    {"heading":"Hall","badges":[{"type":"button","icon":"mdi:lightbulb","text":"All"},
+                        {"type":"entity","entity":"light.hall"}]}
+                """)))
+                heading.measure(View.MeasureSpec.makeMeasureSpec(c.px(400f), View.MeasureSpec.EXACTLY), 0)
+                val button = all(heading).single { it.contentDescription == "All" }
+                assertEquals(c.px(42f), button.measuredHeight)
+                assertTrue(heading.measuredHeight >= button.measuredHeight)
+                assertEquals(c.px(24f), all(button).filterIsInstance<MdiIconView>().single().measuredWidth)
+                assertEquals(18f * c.dp, all(button).filterIsInstance<TextView>().single().textSize, 0.01f)
+                val entity = all(heading).single { it.contentDescription == "Thing" }
+                assertEquals(c.px(16f), all(entity).filterIsInstance<MdiIconView>().single().measuredWidth)
+                assertEquals(18f * c.dp, all(entity).filterIsInstance<TextView>().single().textSize, 0.01f)
+                assertEquals(Math.round(34f * c.dp), entity.measuredHeight)
+                assertEquals(42f * c.dp, heading.exactHeightPx, 0.01f)
+                val hidden = HeadingCardView(c, CardConfig("heading", JSONObject("""
+                    {"heading":"Hall","badges":[{"type":"button","text":"Off",
+                        "visibility":[{"condition":"state","entity":"light.hall","state":"off"}]},"light.hall"]}
+                """)))
+                assertEquals(34f * c.dp, hidden.exactHeightPx, 0.01f)
+            }
+        }
     }
 
     @Test fun aViewBadgeSaysWhatATileDoes() {
