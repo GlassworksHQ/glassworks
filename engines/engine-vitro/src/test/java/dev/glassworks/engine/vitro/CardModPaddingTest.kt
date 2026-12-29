@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.cards.CalendarCardView
 import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.DateCardView
 import dev.glassworks.engine.vitro.cards.EnergyGraphCardView
+import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.cards.HistoryGraphCardView
 import dev.glassworks.engine.vitro.cards.MiniMediaPlayerCardView
 import dev.glassworks.engine.vitro.cards.MmpArtView
@@ -27,6 +28,7 @@ import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.cards.StatisticsGraphCardView
 import dev.glassworks.engine.vitro.cards.ToggleGroupCardView
 import dev.glassworks.engine.vitro.cards.WeatherCardView
+import dev.glassworks.engine.vitro.cards.drawnBaseline
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -34,6 +36,8 @@ import dev.glassworks.engine.vitro.parity.ParityViews
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CarrierParams
 import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactStackColumn
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.buildCard
@@ -217,6 +221,38 @@ class CardModPaddingTest {
             card.applyStyleCss("ha-card {}")
             card.place(px(width))
             assertEquals((card.contentInsetPx + px(16f)).toFloat(), ParityViews.offsetIn(card, content).second, 0f)
+        }
+    }
+
+    @Test fun unstyledWeatherKeepsItsColumnAndLinesInAStackAndAShortSectionSlot() = densities {
+        val config = config("""{"type":"weather-forecast","entity":"weather.home","show_forecast":false}""")
+        val width = px(150f)
+        // At this width the icon, 4 px gap and two 24 px lines stack inside the column's 16 px ends.
+        val columnHeight = 2 * px(16f) + px(48f) + px(4f) + 2 * Math.round(24f * 1.2f * dp)
+        val stackCard = WeatherCardView(this, config)
+        val stack = ExactStackColumn(activity).apply {
+            addView(stackCard, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        stack.place(width)
+        val natural = columnHeight + 2 * stackCard.contentInsetPx
+        assertEquals(natural, stack.height)
+        val slot = WeatherCardView(withCardLayout("grid"), config)
+        HaGridLayout(activity, 12, px(8f), px(8f), stretch = true).apply {
+            addView(slot, HaGridLayout.LayoutParams(12, fixedHeight = px(120f), full = true))
+        }.place(width)
+        for ((card, height) in listOf(stackCard to natural, slot to px(120f))) {
+            assertEquals(height, card.height)
+            val border = card.contentInsetPx
+            val top = border + (height - 2 * border - columnHeight) / 2
+            assertEquals(top, card.getChildAt(0).top)
+            val first = GeckoSnap.au((top + px(16f) + px(48f)).toFloat() + 4f * dp, dp)
+            val line = GeckoSnap.au(24f * 1.2f * dp, dp)
+            val texts = ParityViews.all(card).filterIsInstance<TextView>()
+            for ((label, offset) in listOf("Sunny" to 0, "21" to line, "°C" to line + GeckoSnap.au(dp, dp))) {
+                val text = texts.first { it.text.toString().trim() == label }
+                val baseline = GeckoSnap.baselineInLine(text.paint, GeckoSnap.au(1.2f * text.textSize, dp), dp)
+                assertEquals("$label at $dp", GeckoSnap.snap(first + offset + baseline, dp), GeckoSnap.topIn(text, card) + text.drawnBaseline)
+            }
         }
     }
 
