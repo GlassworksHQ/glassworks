@@ -1574,13 +1574,26 @@ class IdleViewPreparerTest {
         assertNotNull(vv.viewCache[1])
         assertTrue(1 in vv.viewCache.preparedViews)
 
-        // Re-open the prepared subview: scrollOnLayout calls requestLayout on the inner scroller and restores scrollY.
-        vv.navigateToView("sub")
+        // Back consumes the saved position only when the prepared subview becomes visible.
+        assertTrue(vv.goBack())
         val restoredScroll = vv.currentScroll()!!
         assertTrue("Inner scroller must request layout so saved scrollY restores", restoredScroll.isLayoutRequested)
         vv.measure(View.MeasureSpec.makeMeasureSpec(1024, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
         vv.layout(0, 0, 1024, 600)
         assertEquals("Prepared subview must restore its saved scrollY", 200, restoredScroll.scrollY)
+
+        // A new tap on the same link starts at the top, even with a saved position and a warm tree.
+        vv.navigateToView("home")
+        vv.keptViews.drop(1)
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 500)
+        assertTrue(1 in vv.viewCache.preparedViews)
+        assertEquals(200, vv.viewCache.droppedScrolls["sub"])
+        val prepared = vv.viewCache.getValue(1)
+        vv.navigateToView("sub", freshVisit = true)
+        idleMs(100)
+        assertTrue(vv.viewCache[1] === prepared)
+        assertEquals(0, vv.currentScroll()!!.scrollY)
+        assertNull(vv.viewCache.droppedScrolls["sub"])
     }
 
     @Test fun webFontAskedOnlyByPreparedViewDropsPreparedWithoutRebuildingShown() = preparedFont(false)
