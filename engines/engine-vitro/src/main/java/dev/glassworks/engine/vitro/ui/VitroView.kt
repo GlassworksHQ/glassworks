@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.cards.MoreInfoRoute
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
@@ -151,6 +152,7 @@ class VitroView(
     var userThemeName: String? = null
         private set
     private var selectedTheme: ProfileTheme? = null
+    private var drawnConfig: org.json.JSONObject? = null
     private var warningTheme: ProfileTheme? = null
     private var preferredDark: Boolean? = null
     private var effectiveDark = androidTheme.dark
@@ -365,15 +367,13 @@ class VitroView(
     /** What [dev.glassworks.engine.vitro.icons.IconSets] reads this view's icons with ([followIcons]). */
     internal var iconSets: dev.glassworks.engine.vitro.icons.IconSets.Host? = null
 
-    /**
-     * The page's [VitroSession] for the Home Assistant it shows: every view build, More Info sheet and backdrop makes
-     * its cards' contexts on it ([cardContext]). The engine sets it when the page's origin changes, and clears it when
-     * the page goes. Main thread.
-     */
+    /** Every [cardContext] uses this session. The engine replaces it on origin changes and clears it on close. */
     var session: VitroSession? = null
         set(value) {
+            field?.energyChecks?.remove(this)
             field?.scriptForms?.cancel()
             field = value.also(::followIcons)
+            value?.energyChecks?.put(this) { leaveForFrontend() }
             value?.stateDraws?.sheetOpen = { sheetOpen }
             value?.graphTurns?.frames = scheduler
             value?.viewport = viewport
@@ -615,19 +615,18 @@ class VitroView(
         updateTheme(themeCatalog)
     }
 
-    // themes-mixin.ts:101-113. These colors belong to the current server state, never the saved profile.
     internal fun applyThemeConfig(config: org.json.JSONObject) {
-        val warning = when {
-            config.optBoolean("recovery_mode") -> ProfileTheme("default", null, "#db4437", "#ffca28")
-            config.optBoolean("safe_mode") -> ProfileTheme("default", null, "#e48629", "#db4437")
-            else -> null
-        }
-        if (warning == warningTheme) return
+        val warning = ProfileTheme.warning(config)
+        val before = drawnConfig.also { drawnConfig = config }
+        val changed = HaRelease.drawnBy(before) != HaRelease.drawnBy(config)
+        // Nothing to draw again, but only a known release can say that a view needs Home Assistant's page.
+        if (!changed && HaRelease.knownVersion(before) == null) leaveForFrontend()
+        if (warning == warningTheme && !changed) return
         warningTheme = warning
-        updateTheme(themeCatalog)
+        updateTheme(themeCatalog, changed)
     }
 
-    private fun updateTheme(themes: ThemeCatalog) {
+    private fun updateTheme(themes: ThemeCatalog, releaseChanged: Boolean = false) {
         val profile = warningTheme?.copy(dark = selectedTheme?.dark) ?: selectedTheme
         val catalog = themes.copy(profile = profile)
         // themes-mixin.ts picks the theme before restricting its mode. A theme may arrive after the
@@ -644,14 +643,14 @@ class VitroView(
         }
         // A one-mode backend theme stays selected even when its mode differs from the preference.
         val nextName = if (preferred != nextDark) picked else name
-        if (catalog == themeCatalog && nextDark == darkMode && nextName == userThemeName) return
+        if (!releaseChanged && catalog == themeCatalog && nextDark == darkMode && nextName == userThemeName) return
         val before = themeInputs(themeCatalog, darkMode, userThemeName)
         themeCatalog = catalog
         userThemeName = nextName
         effectiveDark = nextDark
         if (dashboard == null && themeBackdropOnly) showThemeBackdrop()
         // A view beside this one may use a theme that this dashboard doesn't.
-        if (before == null || before != themeInputs(themeCatalog, darkMode, userThemeName)) rebuildForTheme()
+        if (releaseChanged || before == null || before != themeInputs(themeCatalog, darkMode, userThemeName)) rebuildForTheme()
         onRestyled?.invoke()
     }
 
@@ -679,6 +678,7 @@ class VitroView(
         onRestyled?.invoke()
         if (dashboard == null) return
         localeRebuilds++
+        drawnConfig = session?.haConfig?.invoke()
         // An open More Info sheet built its words once: it opens again in the new language.
         val reopen = moreInfoEntityId?.takeIf { moreInfo != null }
         val parents = moreInfo?.parents
@@ -696,6 +696,7 @@ class VitroView(
 
     fun setDashboard(config: DashboardConfig, initialViewPath: String?) {
         moreInfoRequest++
+        drawnConfig = session?.haConfig?.invoke()
         drawnLocale = Triple(HaLocale.current, HaLocale.timeZone().id, HaText.version)
         scheduler.forgetWaits()
         islands.forgetVerdicts()

@@ -1,6 +1,14 @@
 {
   "about": "The strict compat rule's cases, read by NativeOptionsTest (the engine) and vitroCompat.test.ts (the site's checker), so both route each config the same way and word its first reason the same. route: native (drawn by Vitro), island (a custom card the island draws, every script a Lovelace resource) or frontend (its view opens in HA's frontend). reason: the first reason, when the route isn't native. templates: the dashboard's button_card_templates.",
   "cards": [
+    { "what": "#5257: hidden tile name and composed secondary line", "route": "native",
+      "card": { "type": "tile", "entity": "sensor.a", "primary": false, "secondary": [{"type":"text","text":"Reading:"},{"type":"state"}] } },
+    { "what": "#5257: a row with an entity ID and a device", "route": "native",
+      "card": { "type": "entities", "entities": [{"entity": "sensor.a", "secondary": [{"type":"entity_id"},{"type":"name","name":"device"}]}] } },
+    { "what": "#5257: misspelled state variant", "route": "frontend",
+      "card": { "type": "tile", "entity": "sensor.a", "secondary": [{"type":"state","state":"last_change"}] } },
+    { "what": "#5257: misspelled row name part", "route": "frontend",
+      "card": { "type": "entities", "entities": [{"entity": "sensor.a", "secondary": [{"type":"name","name":"device_name"}]}] } },
     { "what": "#4569: a card radius with a separate height for each corner", "route": "native",
       "card": { "type": "tile", "entity": "light.a", "card_mod": { "style": "ha-card { --ha-card-border-radius: 25% 0 / 40% 0; }" } } },
     { "what": "#4569: a stack passes the radius to its children", "route": "native",

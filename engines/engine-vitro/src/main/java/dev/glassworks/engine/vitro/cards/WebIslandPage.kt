@@ -6,8 +6,10 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.compat.IslandScripts
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaFrontend
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.island.IslandStrings
 import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -23,6 +25,10 @@ import dev.glassworks.engine.vitro.ui.viewport
  * theme, language, resources and user); and what it paints under its card.
  */
 internal object WebIslandPage {
+    /** The bridge message with Home Assistant's config (`hass.config`). */
+    internal fun configMessage(config: JSONObject): JSONObject = JSONObject().put("type", "config").put("config", config)
+        .put("splitDuration", HaRelease.has(HaChange.DURATION_SPLIT, config))
+
     /**
      * The island page's watch for HA frontend elements a card draws with but the page lacks (`frontend-watch.js`,
      * a resource next to this class's package), read once.
@@ -160,7 +166,7 @@ internal object WebIslandPage {
         // `/` as it is (JSONObject.quote writes `\/`): the page's own addresses read plainly.
         val baseJson = JSONObject.quote(base).replace("\\/", "/").replace("<", "\\u003c")
         val cfgJson = islandConfig(config.raw, ctx.viewType).toString()
-        val haCfgJson = ctx.haConfig().toString()
+        val haCfg = ctx.haConfig()
         val haUserJson = islandUser(ctx.haUser())?.toString() ?: "null"
         // The user's language and formats, as HA's page holds them in `hass.locale` (HaLocale).
         // One read of the locale: its formats and its language (lang, dir) agree.
@@ -177,7 +183,8 @@ internal object WebIslandPage {
             val bridgeJs = islandBridgeJs(
                 mapOf(
                     "baseJson" to baseJson,
-                    "haCfgJson" to haCfgJson,
+                    "haCfgJson" to haCfg.toString(),
+                    "splitDuration" to HaRelease.has(HaChange.DURATION_SPLIT, haCfg).toString(),
                     "haUserJson" to haUserJson,
                     "haLocaleJson" to haLocaleJson,
                     "tokenJson" to tokenJson,

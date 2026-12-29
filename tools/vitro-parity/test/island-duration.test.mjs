@@ -67,3 +67,26 @@ test('a state that is no number throws, so the page falls back to the number and
   assert.throws(() => ctx.vitroFormatDuration(EN, 'soon', 'h', undefined, NO_DURATION_FORMAT), { name: 'RangeError' });
   assert.throws(() => ctx.vitroFormatDuration(EN, '1', 's', undefined, NO_DURATION_FORMAT));
 });
+
+// Whole fields from HA 20261223.0. Let this Node’s ICU supply its own narrow unit spellings.
+test('January splits the magnitude before applying the sign, rounding only whole-unit precision', () => {
+  const ctx = load();
+  for (const language of ['de', 'en', 'fr', 'he', 'ru']) {
+    for (const [state, unit, precision, big, small] of [
+      ['1.15', 'h', undefined, 1, 9], ['-1.5', 'h', undefined, -1, -30], ['-0.25', 'h', undefined, 0, -15],
+      ['-0.001', 'h', undefined, 0, 0], ['0.03333333333333333', 'h', 2, 0, 2], ['1.999', 'h', 1, 1, 59],
+      ['1.5', 'h', 0, 2, 0], ['-1.5', 'h', 0, -1, 0], ['0.999999999', 'd', undefined, 1, 0],
+      ['1.124999999', 'd', undefined, 1, 3], ['-0.125', 'd', undefined, 0, -3], ['-1.15', 'min', undefined, -1, -9],
+      ['59.999999999', 'min', undefined, 60, 0], ['0.99999998', 'min', undefined, 0, 59],
+    ]) {
+      const [major, minor] = { d: ['days', 'hours'], h: ['hours', 'minutes'], min: ['minutes', 'seconds'] }[unit];
+      const format = ctx.vitroCreateDurationFormat(language, { style: 'narrow', [major + 'Display']: 'always' });
+      const expected = format({ [major]: big, [minor]: small });
+      for (const intl of [undefined, NO_DURATION_FORMAT]) {
+        assert.equal(ctx.vitroFormatDuration({ language }, state, unit, precision, intl, true), expected, language + ' ' + state);
+      }
+    }
+  }
+  assert.equal(ctx.vitroFormatDuration(EN, '1.15', 'h'), '1h 8m');
+  assert.throws(() => ctx.vitroFormatDuration(EN, '-1.5', 'h'), { name: 'RangeError' });
+});

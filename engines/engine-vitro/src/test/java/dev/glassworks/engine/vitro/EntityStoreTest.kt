@@ -163,6 +163,51 @@ class EntityStoreTest {
     }
 
     @Test
+    fun aFailedPartNeverAnswersForSiblingsOrTurnsAnUnavailableReadingIntoAbsence() {
+        val store = EntityStore()
+        val owner = Any()
+        store.resetSnapshot(owner)
+        store.putLocal(entity("sensor.here", "unavailable"))
+        val failed = setOf("sensor.refused")
+        requireNotNull(store.recordFailure(failed, owner)).invoke()
+        assertTrue(store.isFailed("sensor.refused"))
+        assertTrue(store.isSettled("sensor.refused"))
+        assertFalse(store.isAnswered("sensor.refused"))
+        assertFalse(store.anyAnswered)
+        assertFalse(store.isSettled("sensor.waiting"))
+        store.markSnapshot(setOf("sensor.here", "sensor.absent"), owner)
+        assertTrue(store.isMissing("sensor.absent"))
+        assertFalse(store.isMissing("sensor.here"))
+        assertTrue(store["sensor.here"]!!.isUnavailable)
+        assertTrue(store.isFailed("sensor.refused"))
+        store.retry(failed, owner)
+        assertFalse(store.isSettled("sensor.refused"))
+        store.markSnapshot(failed, owner)
+        assertTrue(store.isMissing("sensor.refused"))
+        assertFalse(store.isFailed("sensor.refused"))
+    }
+
+    @Test
+    fun aSupersededFailureCannotEndTheNextWaitOrEraseTheLastReading() {
+        val store = storeWithLamp()
+        val old = Any()
+        val next = Any()
+        store.resetSnapshot(old)
+        store.resetSnapshot(next)
+        assertNull(store.recordFailure(emptySet(), old))
+        assertFalse(store.settledAll)
+        assertFalse(store.isFailed("sensor.waiting"))
+        requireNotNull(store.recordFailure(emptySet(), next)).invoke()
+        assertTrue(store.settledAll)
+        assertFalse(store.answeredAll)
+        assertFalse(store.isMissing("sensor.waiting"))
+        assertEquals("on", store["light.lounge_lamp"]?.state)
+        store.clear()
+        assertFalse(store.settledAll)
+        assertFalse(store.isFailed("sensor.waiting"))
+    }
+
+    @Test
     fun aRetiredSubscriptionsSnapshotMarkNeverLands() {
         val store = storeWithLamp()
         val old = Any()

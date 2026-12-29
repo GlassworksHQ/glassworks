@@ -254,11 +254,12 @@ abstract class WebIslandBridge internal constructor(
     /**
      * True when HA has answered for every entity the card names (a state, or HA's word that it has none); for a card
      * that names none (a filter, a clock), once HA's answer is in at all. The snapshot the card may be made with, as HA's
-     * frontend makes cards once `hass.states` is in.
+     * frontend makes cards once `hass.states` is in. A read that failed (2027.1) ends the wait too: the card is made without
+     * that state, as HA's page would, instead of a notice that never goes.
      */
     internal fun statesComplete(): Boolean {
         val refs = referencedEntities()
-        return if (refs.isEmpty()) ctx.store.anyAnswered else refs.all(ctx.store::isAnswered)
+        return if (refs.isEmpty()) ctx.store.anySettled else refs.all(ctx.store::isSettled)
     }
 
     /** Under [seedLock]: the sockets still waiting for HA's answer get it once it's in. */
@@ -639,9 +640,6 @@ abstract class WebIslandBridge internal constructor(
                     if (CardRouter.isEntityId(id) && watched.size < MAX_PARKED_WATCHES) watched += id
                 }
             }
-
-        /** The bridge message with Home Assistant's config (`hass.config`). */
-        internal fun configMessage(config: JSONObject): JSONObject = JSONObject().put("type", "config").put("config", config)
 
         /**
          * The card's slot in a sections grid ([IslandGrid]): its height in CSS px (null: as tall as the card), and

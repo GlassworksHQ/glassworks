@@ -14,6 +14,7 @@ import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
@@ -773,8 +774,15 @@ internal class LineChartHost(private val ctx: VitroCardContext, spec: LineChartS
 internal object HistoryGraphCardSpec : CardSpec(
     type = "history-graph",
     build = { HistoryGraphCardView(ctx, card) },
-    // `title ? 2 : 0 + 2 * n`: HA's precedence, a titled history graph weighs 2 whatever it shows.
-    masonry = MasonrySize.Static { if (titled()) 2 else 2 * (raw.optJSONArray("entities")?.length() ?: 0).coerceAtLeast(1) },
+    masonry = MasonrySize.Live {
+        // Before January the title branch returned 2 without adding the series.
+        val series = 2.0 * (raw.optJSONArray("entities")?.length() ?: 0).coerceAtLeast(1)
+        when {
+            revisedEstimates -> series + if (raw.truthyText("title") != null) 2.0 else 0.0
+            titled() -> 2.0
+            else -> series
+        }
+    },
     gridMinimums = { HaGridSize(6, 2) },
     fullHeight = true,
     heavy = { true },

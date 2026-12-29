@@ -439,7 +439,11 @@ internal object IframeCardSpec : CardSpec(
     build = {
         IframeCardView(ctx, card, fillViewport, adopted = adoptIsland(IframeCardView.keyFor(ctx, card, fillViewport)))
     },
-    masonry = MasonrySize.Live { 1 + (raw.truthyText("aspect_ratio")?.replace("%", "")?.toDoubleOrNull() ?: 50.0) / 25 },
+    masonry = MasonrySize.Live {
+        val percent = if (revisedEstimates) PictureAspect.percentage(raw.opt("aspect_ratio"))
+            else raw.truthyText("aspect_ratio")?.replace("%", "")?.toDoubleOrNull()
+        1 + (percent ?: 50.0) / 25
+    },
     // hui-iframe-card: the section's full width, 4 rows.
     gridDefaults = { HaGridSize(null, 4) },
     gridMinimums = { HaGridSize(3, 2) },

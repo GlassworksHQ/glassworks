@@ -221,7 +221,7 @@ internal class IdleBlock(
         var waited = 0L
         fun check() {
             if (closed || mine != reading) return
-            if (waited < STATES_WAIT_MS && ids.any { page.store[it] == null && !page.store.isMissing(it) }) {
+            if (waited < STATES_WAIT_MS && !ids.all(page.store::isSettled)) {
                 waited += STATES_CHECK_MS
                 page.mainHandler.postDelayed(::check, STATES_CHECK_MS)
                 return
@@ -253,6 +253,8 @@ internal class IdleBlock(
         h.viewport = page.viewport // its cards stand over the page: its conditions are the page's, not this block's size
         page.viewport.roots += h
         h.session = session
+        // The page's own check sends the page's views to Home Assistant. This block leaves by what it is told then.
+        session.energyChecks[h] = { if (!closed && needsFrontend(view)) soon() }
         // Setting it said that sheets open over the block, and that its builds share their frames with the graphs: the page's do.
         session.stateDraws.sheetOpen = { page.sheetOpen }
         session.graphTurns.frames = page.scheduler

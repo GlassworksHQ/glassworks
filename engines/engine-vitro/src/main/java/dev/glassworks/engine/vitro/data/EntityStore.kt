@@ -12,7 +12,6 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
-import java.util.concurrent.atomic.AtomicReference
 
 private typealias EntityListeners = ConcurrentHashMap<String, CopyOnWriteArrayList<(EntityState?) -> Unit>>
 
@@ -306,7 +305,7 @@ class EntityStore {
     private var deliveredSeq = 0L
     private val equalSnapshotListeners = EntityListeners()
 
-    /** Told after every [markSnapshot] that lands: HA has answered for more entities ([isAnswered]). */
+    /** Told when a snapshot arrives or fails. Only a successful snapshot can confirm absence. */
     private val snapshotListeners = CopyOnWriteArrayList<() -> Unit>()
 
     /**
@@ -427,26 +426,25 @@ class EntityStore {
         }
     }
 
-    /**
-     * The entity ids the current entity subscriptions asked for (empty means every entity), once their first events
-     * have arrived; null before the first, [NOTHING] when the page follows none. An id it covers that
-     * has no state then doesn't exist in HA.
-     */
-    private val snapshot = AtomicReference(Snapshot(null, null))
+    private val answers = EntityAnswers()
 
-    /** The subscription expected to answer next ([owner], any token) and, once it has, its [filter]. */
-    private class Snapshot(val owner: Any?, val filter: Set<String>?)
+    /** A refusal ends the loading wait but never means "Entity not found". */
+    internal fun isFailed(id: String) = answers.failed(id)
+    internal fun isSettled(id: String) = isAnswered(id) || isFailed(id)
+    internal val settledAll get() = answers.settledAll
+    internal val anySettled get() = answers.anySettled
+    internal fun retry(ids: Set<String>, owner: Any?) = answers.retry(ids, owner)
 
     /** True when HA's answer has covered [entityId]: it has a state, or HA said it has no such entity ([isMissing]). */
     fun isAnswered(entityId: String): Boolean = states[entityId] != null || isMissing(entityId)
 
     /** True once the current subscription's answer has landed, for some entities or every one. */
-    val anyAnswered: Boolean get() = snapshot.get().filter != null
+    val anyAnswered: Boolean get() = answers.anyAnswered
 
     /** True once the current subscription's answer covers every entity (it followed them all, an empty filter). */
-    val answeredAll: Boolean get() = snapshot.get().filter?.isEmpty() == true
+    val answeredAll: Boolean get() = answers.answeredAll
 
-    /** Calls [listener] after each part of HA's answer lands ([markSnapshot]); returns its unsubscribe. */
+    /** Calls [listener] after each part settles, including a refusal. Returns its unsubscribe. */
     fun subscribeSnapshot(listener: () -> Unit): () -> Unit {
         snapshotListeners += listener
         return { snapshotListeners -= listener }
@@ -456,10 +454,7 @@ class EntityStore {
     internal fun snapshotListenerCount(): Int = snapshotListeners.size
 
     /** True when HA has answered for [entityId] and has no such entity: HA's cards show "Entity not found". */
-    fun isMissing(entityId: String): Boolean {
-        val f = snapshot.get().filter ?: return false
-        return (f.isEmpty() || entityId in f) && states[entityId] == null
-    }
+    fun isMissing(entityId: String): Boolean = answers.answered(entityId) && states[entityId] == null
 
     /**
      * A new subscription, [owner], is on its way: nothing counts as missing until its first event. Lock-free, so the
@@ -467,7 +462,7 @@ class EntityStore {
      * lands.
      */
     fun resetSnapshot(owner: Any? = null) {
-        snapshot.set(Snapshot(owner, null))
+        answers.reset(owner)
     }
 
     /**
@@ -478,25 +473,24 @@ class EntityStore {
      * on screen first, the rest after it, and ids a config change adds): what HA has answered for is their union.
      */
     fun markSnapshot(filter: Set<String>, owner: Any? = null): Boolean {
-        var current: Snapshot
-        do {
-            current = snapshot.get()
-            if (current.owner !== owner) return false
-            val known = current.filter
-            val answered = when {
-                known == null -> filter
-                // Empty is every entity: nothing widens it, and it covers any part.
-                known.isEmpty() || filter.isEmpty() -> emptySet()
-                else -> known + filter
-            }
-        } while (!snapshot.compareAndSet(current, Snapshot(owner, answered)))
+        if (!answers.record(filter, owner, failed = false)) return false
+        notifySnapshot(filter)
+        return true
+    }
+
+    /** Record before a retry can start. Tell listeners after leaving the subscription lock or clearing a stale reading. */
+    internal fun recordFailure(filter: Set<String>, owner: Any?): (() -> Unit)? {
+        if (!answers.record(filter, owner, failed = true)) return null
+        return { notifySnapshot(filter) }
+    }
+
+    private fun notifySnapshot(filter: Set<String>) {
         for ((id, list) in listeners) {
             if (states[id] == null && (filter.isEmpty() || id in filter)) list.forEach { notify(it, null) }
         }
         for (fn in snapshotListeners) {
             try { fn() } catch (e: Exception) { /* one listener's throw doesn't stop the others */ }
         }
-        return true
     }
 
     /**
@@ -505,11 +499,7 @@ class EntityStore {
      */
     fun forget(ids: Set<String>) {
         if (ids.isEmpty()) return
-        while (true) {
-            val current = snapshot.get()
-            val known = current.filter
-            if (known.isNullOrEmpty() || snapshot.compareAndSet(current, Snapshot(current.owner, (known - ids).ifEmpty { null }))) break
-        }
+        answers.forget(ids)
         val gone = ids.filterTo(LinkedHashSet()) { removeDelivered(it) != null }
         if (gone.isNotEmpty()) dispatch(gone)
     }
@@ -674,10 +664,7 @@ class EntityStore {
     fun clear() {
         // The old server's snapshot says nothing about which entities the next one lacks (the subscription on its
         // way, if any, still marks its own).
-        while (true) {
-            val current = snapshot.get()
-            if (snapshot.compareAndSet(current, Snapshot(current.owner, null))) break
-        }
+        answers.clear()
         // Delivered first: a revertLocal in between finds nothing to go back to, so nothing comes back.
         orderLock.locked { delivered.clear(); deliveredVersions.clear() }
         val gone = LinkedHashSet(states.keys)

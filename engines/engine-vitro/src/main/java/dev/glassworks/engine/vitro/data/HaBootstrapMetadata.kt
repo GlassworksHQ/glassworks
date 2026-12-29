@@ -97,7 +97,9 @@ internal class HaBootstrapMetadata(
     @Volatile private var release: Release? = null
 
     fun authenticated(authOk: JSONObject) {
-        release = Release(transport.generation, authOk.optString("ha_version", ""))
+        val version = authOk.optString("ha_version", "")
+        release = Release(transport.generation, version)
+        core.signedIn(version)
     }
 
     // This connection's confirmed auth/current_user answer (null while disconnected or pending).
@@ -768,7 +770,7 @@ internal class HaBootstrapMetadata(
         if (closed.get()) return@locked
         // A new client may be another Home Assistant, or another user: back to the browser's language and formats
         // until this one's profile answers. A reconnect of this client keeps them, as HA's page does.
-        HaLocale.reset()
+        HaLocale.newProfile()
         // HA's frontend strings as this HA served them last time, until it answers (or when it can't be reached).
         // This client's requests are the ones that install strings from now on (a retired one's late download doesn't).
         origin?.let { HaFrontend.claim(requester, it, resources::onStartPage) }
@@ -788,6 +790,8 @@ internal class HaBootstrapMetadata(
         // Assistant stay until this connection's answers replace them, so the snapshot below doesn't draw every card
         // with plain names and English states first (another Home Assistant's go at once).
         HaDisplay.connectionTo(origin)
+        // How this release writes a duration, before anything is drawn.
+        applyLocale { HaLocale.applyConfig(haConfig) }
         // 0. The user's language and formats (HA's translations-mixin subscribes to them on connect), first: the
         // translations asked for below are in that language. Its first event is the current value.
         val languageGen = transport.generation // the startup's words wait for the language on this connection (#1793)

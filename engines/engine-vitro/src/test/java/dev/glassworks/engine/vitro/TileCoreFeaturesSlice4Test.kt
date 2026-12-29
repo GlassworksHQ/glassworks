@@ -70,6 +70,7 @@ class TileCoreFeaturesSlice4Test {
     }
 
     private val calls = ArrayList<Call>()
+    private var release = "2026.12.0"
     private var registryDefaultCode: Map<String, JSONObject> = emptyMap()
     private val notices = mutableListOf<String>()
     private var connected = true
@@ -115,7 +116,7 @@ class TileCoreFeaturesSlice4Test {
             }
             if (holdWsCallbacks) pendingWs += run else run()
         },
-        haConfig = { JSONObject("""{"unit_system": {"temperature": "°C", "length": "km"}}""") },
+        haConfig = { JSONObject("""{"version":"$release","unit_system": {"temperature": "°C", "length": "km"}}""") },
     ).apply { this.cardLayout = cardLayout }
 
     private fun buildTile(
@@ -717,6 +718,72 @@ class TileCoreFeaturesSlice4Test {
         assertEquals(low, call.data.getDouble("target_temp_low"), 0.001)
         assertEquals(high, call.data.getDouble("target_temp_high"), 0.001)
         assertEquals(3, call.data.length())
+    }
+
+    @Test fun onlyJanuaryAndLaterPushTheOtherSliderAndSendTheDisplayedPair() {
+        for (version in listOf("2026.11.0", "2026.12.0", "2027.1.0b1")) {
+            release = version
+            calls.clear()
+            val (tile, store) = rangeTile("slider")
+            val sliders = tile.all().filterIsInstance<HaHorizontalSliderView>().filter { it.isShown }
+            sliderProgress(sliders[0], 95f) // 79
+            val expected = if (version == "2027.1.0b1") 79.0 else 76.0
+            for (slider in sliders) assertEquals(expected, 60.0 + slider.value * 20.0, 0.001)
+            store.putLocal(hallRange(high = 77.0))
+            assertRangeCall(expected, if (expected == 79.0) expected else 77.0)
+        }
+    }
+
+    /** The tile can be built before Home Assistant says its version: each edit follows the version known then. */
+    @Test fun aTileBuiltBeforeTheVersionStopsAtTheOtherEndOnceItsHaIsOlder() {
+        for ((version, expected) in listOf("2026.12.0" to 76.0, "2027.1.0" to 79.0)) {
+            release = ""
+            calls.clear()
+            val (tile, _) = rangeTile("slider")
+            release = version
+            sliderProgress(tile.all().filterIsInstance<HaHorizontalSliderView>().first { it.isShown }, 95f)
+            assertRangeCall(expected, 76.0.coerceAtLeast(expected))
+        }
+        release = ""
+        calls.clear()
+        val (tile, store) = rangeTile("buttons")
+        release = "2026.12.0"
+        store.putLocal(hallRange(70.0, 70.0))
+        ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
+        assertFalse(tile.shownWith(dev.glassworks.engine.vitro.data.HaText.ui("ui.components.number-buttons.increment"))!!.isEnabled)
+    }
+
+    @Test fun januaryTileButtonsCanPushFromEqualTargetsAtTheMinimum() {
+        release = "2027.1.0"
+        val (tile, store) = rangeTile("buttons")
+        store.putLocal(hallRange(60.0, 60.0))
+        ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
+        val plus = dev.glassworks.engine.vitro.data.HaText.ui("ui.components.number-buttons.increment")
+        val low = tile.shownWith(plus)!!
+        assertTrue(low.isEnabled)
+        low.performClick()
+        assertRangeCall(61.0, 61.0)
+    }
+
+    @Test fun januaryLoweringTheHighSliderPushesTheLowOneButASingleTargetStaysSingle() {
+        release = "2027.1.0"
+        val (tile, _) = rangeTile("slider")
+        val sliders = tile.all().filterIsInstance<HaHorizontalSliderView>().filter { it.isShown }
+        sliderProgress(sliders[1], 0f)
+        assertTrue(sliders.all { it.value == 0f })
+        assertRangeCall(60.0, 60.0)
+        calls.clear()
+        val single = EntityState("climate.hall", "heat", mapOf("supported_features" to 1,
+            "temperature" to 68.0, "min_temp" to 60.0, "max_temp" to 80.0, "target_temp_step" to 1.0))
+        val (view, _) = buildTile(
+            """{"type":"tile","entity":"climate.hall","features":[{"type":"target-temperature","style":"slider"}]}""",
+            single,
+        )
+        sliderProgress(view.all().filterIsInstance<HaHorizontalSliderView>().single { it.isShown }, 100f)
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+        val data = calls.single().data
+        assertEquals(80.0, data.getDouble("temperature"), 0.0)
+        assertFalse(data.has("target_temp_low") || data.has("target_temp_high"))
     }
 
     @Test fun raisingOnlyTheLowerTargetKeepsTheOtherPanelsNewUpperTarget() {

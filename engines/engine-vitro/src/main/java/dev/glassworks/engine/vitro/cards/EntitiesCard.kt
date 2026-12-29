@@ -519,7 +519,8 @@ class EntitiesCardView(
         fun entityRow(rowCfg: EntityRowConfig): View {
             if (rowCfg.rowType == "entity" && rowCfg.entity.startsWith("weather.")) return weatherRow(rowCfg)
             val mode = EntityRowSupport.rowMode(rowCfg)
-            val hasSecondary = EntityRowSupport.hasSecondaryLine(rowCfg)
+            val content = ContentLine.row(ctx, rowCfg)
+            val hasSecondary = content?.visible ?: EntityRowSupport.hasSecondaryLine(rowCfg)
             val hasDomainControl = EntityRowControls.hasControl(rowCfg)
             val isCover = rowCfg.rowType == "entity" && rowCfg.entity.startsWith("cover.")
             val hasAttrAffix = EntityRowSupport.hasAttributeAffix(rowCfg)
@@ -645,6 +646,7 @@ class EntitiesCardView(
                 if (secondaryView != null && control?.secondary != null) {
                     (control.view as? ReadsMore)?.let { more -> ctx.showRelativeOr(secondaryView, s, control.secondary.invoke(s), more.secondLineTicker) } ?: run { secondaryView.text = control.secondary.invoke(s) }
                 }
+                else if (secondaryView != null && content != null) content.bind(secondaryView, s)
                 else if (secondaryView != null) {
                     val disp = EntityRowSupport.secondaryDisplay(s, secSpec, ctx.now(), ctx.haConfig(), nameView.text.toString(), rowCfg.timeFormat)
                     ctx.showRelativeOr(secondaryView, s, disp?.text.orEmpty(), secondaryTicker)

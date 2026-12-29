@@ -54,6 +54,15 @@ internal class PopUpHost(private val owner: VitroView) {
     /** The cards of the open pop-up, which follow the screen as the view's do. */
     val content: View? get() = open?.cards?.view
 
+    /** The settings can arrive after the pop-up that requested them has opened. */
+    fun openCardReason(view: ViewConfig): String? {
+        val current = open?.takeIf { it.view == view.index && showing } ?: return null
+        return newerCardReason(current.config)
+    }
+
+    private fun newerCardReason(popUp: BubblePopUp) =
+        NewerCards.popUpReason(popUp.content, owner.session?.haConfig?.invoke(), owner.session?.energyResources)
+
     /** The view the open pop-up is over, by its index. */
     val over: Int? get() = open?.view
 
@@ -89,7 +98,7 @@ internal class PopUpHost(private val owner: VitroView) {
     fun reason(view: ViewConfig, popUp: BubblePopUp): String? {
         val scripts = IslandScripts.of(owner.resourcesList)
         BubbleFallback.popUpReason(popUp, scripts, BubblePopUps.hashes(view))?.let { return it }
-        NewerCards.popUpReason(popUp.content, owner.session?.haConfig?.invoke())?.let { return it }
+        newerCardReason(popUp)?.let { return it }
         // Keep an open pop-up's route until its config or resources change.
         val iconRoute = route(popUp, scripts)
         iconRoute.fallback?.let { return it.reason }

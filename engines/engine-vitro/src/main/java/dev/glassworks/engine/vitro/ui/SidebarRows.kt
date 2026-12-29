@@ -59,6 +59,7 @@ internal class SidebarRows(
     private val owner: VitroView, private val theme: ResolvedTheme, private val drawer: Boolean,
     expanded: Boolean, selected: String, private val safe: SafeArea = SafeArea.NONE,
     private val avatarPicture: String? = null,
+    private val alignedProfile: Boolean = false,
 ) {
     private val context = owner.context
     private val compactAvatar = owner.themeCatalog.has(HaChange.SIDEBAR_COMPACT_AVATAR)
@@ -67,7 +68,9 @@ internal class SidebarRows(
         theme.vars[name]?.let { CssRadiusReader.length(it, em) }?.takeIf { it.isFinite() && it >= 0f } ?: fallback
     private val avatarSize = if (compactAvatar) length("ha-space-8", 32f) else 40f
     private val avatarInset = if (compactAvatar) length("ha-space-2", 8f) else length("ha-space-1", 4f)
-    private fun labelStart(hasUser: Boolean) = ROW_INSET + if (hasUser) avatarInset + avatarSize + 16f else 52f
+    // 2027.1: the avatar's 8 + 32 + 12 matches an icon's 12 + 24 + 16.
+    private val profileGap = if (alignedProfile) length("ha-space-3", 12f) else 16f
+    private fun labelStart(hasUser: Boolean) = ROW_INSET + if (hasUser) avatarInset + avatarSize + profileGap else 52f
     private var currentExpanded = expanded
     private var currentSelected = selected
 

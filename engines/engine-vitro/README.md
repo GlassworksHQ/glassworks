@@ -436,18 +436,25 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `LINK_USER_ICON` | 2026.12 | The logbook shows a link icon for what the "Home Assistant Link" user (the cloud's, once "Home Assistant Cloud") did; before, a cloud icon, and only by the old name | `cards/HaLogbook.kt` |
 | `ENERGY_PANEL_COMBINE` | 2026.12 | Energy keeps the query on first selection and offers combining repeated sources. Earlier panels open in Home Assistant | `model/StrategyPanels.kt` |
 | `BAR_GAUGE_THRESHOLDS` | 2026.12 | `bar-gauge` colors its bar from `segments` or `severity`; before, it uses the feature color | `cards/TileBarGaugeFeature.kt` |
-| `TILE_CONTENT` | 2027.1 | Home Assistant draws views with tile `primary` or `secondary` content until Vitro supports those options | `compat/NewerCards.kt` |
-| `EMPTY_STATE_PLACEHOLDER` | 2027.1 | Home Assistant draws views with an active empty-state `placeholder` until Vitro supports it | `compat/NewerCards.kt` |
+| `TILE_CONTENT` | 2027.1 | Tiles and entity rows read composed text, names, states and attributes. A tile’s `primary` and `secondary` and a row’s `secondary` override the old options | `cards/EntityContent.kt`, `cards/ContentLine.kt` |
+| `MASONRY_SIZE_ESTIMATES` | 2027.1 | Square grids count the final partial row, titled history graphs add the series and iframes use the parsed aspect ratio | `cards/CardStates.kt`, `StackCards.kt`, `HistoryGraphCard.kt`, `IframeCard.kt` |
+| `EMPTY_STATE_PLACEHOLDER` | 2027.1 | An empty state can show a dashed outline and less vertical padding | `cards/HomePlaceholderCards.kt` |
+| `ALERT_GRID_AND_WARNING` | 2027.1 | Alerts warn for a missing entity and fill fixed grid rows with a consistent vertical layout | `cards/AlertCard.kt` |
 | `ROOM_LIGHT_TARGETS` | 2027.1 | Home and Lights switch only the listed lights in a room. Older versions target the area. | `model/RoomLights.kt` |
 | `HOME_SUMMARY_FILTERS` | 2027.1 | Home honors hidden lists and empty summaries, includes zero in temperature ranges, separates warnings and filters batteries. | `model/HomeSummaries.kt`, `model/HomeOverviewStrategy.kt`, `cards/HomeSummaryCard.kt` |
 | `TILE_TIMER_PROGRESS` | 2027.1 | A timer tile can show the fraction of its duration remaining. | `cards/TileTimerProgress.kt` |
 | `TILE_TIME_SET` | 2027.1 | A tile can set the hour and minute of a time or date and time entity. | `cards/TileTimeSet.kt` |
+| `SIDEBAR_NESTED_PATHS` | 2027.1 | The sidebar selects the longest visible panel path and aligns the profile name with the other labels | `ui/DashboardSidebar.kt`, `ui/SidebarRows.kt` |
 | `CONDITION_NONE_AND_BLANKS` | 2027.1 | A `not` group passes only when every child is false. Blank numeric readings no longer count as zero | `ui/ConditionsNow.kt`, `model/VisibilityCondition.kt` |
 | `CORE_TOGGLE` | 2027.1 | A toggle uses the built-in domain's toggle service where Core registers one. Before the version is known the tap keeps its earlier command | `cards/ToggleCommands.kt`, `ui/VitroCardContext.kt` |
 | `LIGHT_RGB_WHEEL` | 2027.1 | On dim RGB lights the color wheel sends the full color with a brightness percentage. Earlier versions also scale the individual channels. | `cards/MoreInfoLight.kt` |
 | `WEATHER_FORECAST_HEADER` | 2027.1 | Weather measures the unit inline and skips the default line when the first daily slot shows today’s temperature. Unavailable cards fill the slot. | `cards/WeatherCard.kt` |
 | `AREA_IMAGE_ACTION` | 2027.1 | An area image without a usable action falls back to the card action. | `cards/AreaCard.kt` |
 | `PICTURE_IMAGE_FALLBACK` | 2027.1 | An unavailable image gets a placeholder. Picture glance uses the configured fallback and retains disabled icon colors. | `cards/PictureCard.kt` |
+| `CLIMATE_RANGE_PUSH` | 2027.1 | Moving one temperature past the other moves both to the new value on a thermostat, in More Info and on a tile. Earlier controls stop at the other end | `ThermostatDial.kt`, `TileCardNumericFeatures.kt`, `ClimateTargets.kt` |
+| `ENERGY_RESOURCES` | 2027.1 | Home Assistant draws the Energy panel when its settings include resources, device charts or costs Vitro cannot show. On other dashboards only views with affected cards open in Home Assistant. | `energy/EnergyResources.kt` |
+| `DURATION_SPLIT` | 2027.1 | Duration sensors count whole sub-units before splitting the value. Negative fractions keep one sign. | `data/HaDuration.kt`, `island/format-duration.js` |
+| `ENTITY_LOADING` | 2027.1 | A refused dashboard state read or a state too large to read ends the loading wait without reporting a missing entity | `data/HaEntitySync.kt`, `data/EntityAnswers.kt`, `ui/BuildScheduler.kt` |
 
 Some changes need no gate, because an older Home Assistant never sends what they read: the new release-notes answer, and the `timer_list` domain's colors and dialog.
 

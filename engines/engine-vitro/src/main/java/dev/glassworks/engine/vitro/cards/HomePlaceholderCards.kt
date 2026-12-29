@@ -9,10 +9,13 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.actionOf
+import dev.glassworks.engine.vitro.model.truthy
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
@@ -41,9 +44,26 @@ class EmptyStateCardView(ctx: VitroCardContext, private val config: CardConfig) 
         get() = paddingTop + paddingBottom + column.exactColumnPx { (it as? TextView)?.let { tv -> tv.exactTextPx(1.6f * tv.textSize) } }
 
     init {
-        if (raw.optBoolean("content_only", false)) {
+        // The pinned December ha-reads.json strips January's new key from raw. Read the original until the pin moves.
+        val placeholder = truthy(config.source.opt("placeholder")) && HaRelease.has(HaChange.EMPTY_STATE_PLACEHOLDER, ctx.haConfig())
+        if (placeholder || raw.optBoolean("content_only", false)) {
             dropSurface()
             elevation = 0f
+        }
+        // .placeholder comes after .content-only in hui-empty-state-card.ts, so its dashed border wins.
+        if (placeholder) {
+            val width = borderPx(2f, ctx.dp)
+            setPadding(width, width, width, width)
+            val outline = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = ctx.theme.cardBorderRadiusDp * ctx.dp
+            }
+            fun stroke() {
+                val color = ctx.colorOverride("divider-color") ?: ctx.theme.dividerColor
+                outline.setStroke(width, color, 3f * width, 3f * width)
+            }
+            stroke()
+            ctx.onColors(this) { stroke() }
+            background = outline
         }
         // `.container { max-width: 640px; margin: 0 auto }`: as wide as the card up to 640 px, centered in it.
         val maxWidth = ctx.px(640f)
@@ -60,7 +80,8 @@ class EmptyStateCardView(ctx: VitroCardContext, private val config: CardConfig) 
         }.apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(ctx.px(16f), ctx.px(32f), ctx.px(16f), ctx.px(32f))
+            val vertical = ctx.px(if (placeholder) 24f else 32f)
+            setPadding(ctx.px(16f), vertical, ctx.px(16f), vertical)
             clipChildren = false
             clipToPadding = false
         }

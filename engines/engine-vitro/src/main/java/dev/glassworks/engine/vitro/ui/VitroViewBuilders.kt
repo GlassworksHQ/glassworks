@@ -577,7 +577,7 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
     // A pinned card (card-mod `position: fixed`) goes to the overlay first: it takes no column and no weight.
     val placed = cards.withIndex().filter { (_, card) -> !pinIfFixed(card, ctx) }
     val docked = sidebar.docked
-    val states = CardStates(store, ::stateForBuild)
+    val states = CardStates(store, ::stateForBuild, ctx.haConfig())
     val (placement, count) = HaMasonry.place(placed.map { it.value }, widthDp, states, docked) { shownNow(it, ctx) }
     // A view over the screensaver has a width of its own ([widthDp]).
     val ofPage = scheduler.buildingIndex >= 0
@@ -641,7 +641,7 @@ internal fun VitroView.buildSidebarLayout(cards: List<CardConfig>, ctx: VitroCar
     val main = cardColumn(ctx)
     val split = widthDp >= 760
     val side = if (split) cardColumn(ctx) else main
-    val states = CardStates(store, ::stateForBuild)
+    val states = CardStates(store, ::stateForBuild, ctx.haConfig())
     val margin = cardMargin(ctx)
     val viewportDp = (viewport.heightPx / dp).toDouble()
     var mainTop = 4.0
