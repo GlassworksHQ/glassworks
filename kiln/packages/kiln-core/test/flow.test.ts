@@ -42,7 +42,7 @@ function run(r: Recipe<'blob', undefined, undefined>, uboot = new FakeUboot(), f
     devices: { knownFastboot: async () => undefined, requestFastboot: async () => { throw new Error('x'); }, knownAdb: async () => undefined, requestAdb: async () => { throw new Error('x'); } },
   }, ui);
   const stops: InstallStop[] = [];
-  return { uboot, saved, stops, install: () => flow.install(new Fastboot(uboot), (s) => stops.push(s)) };
+  return { uboot, saved, stops, install: () => flow.install(new Fastboot(uboot), { onStop: (s) => { stops.push(s); } }) };
 }
 
 describe('InstallFlow keeps its rules whatever the recipe does', () => {
@@ -309,7 +309,7 @@ describe('InstallFlow backup collision retry and post-save read-back verificatio
     }, { log: (l) => logs.push(l), progress: () => {}, partition: () => {}, ask: (_, action) => action() });
 
     const stopped = vi.fn();
-    await expect(flow.install(new Fastboot(uboot), stopped)).rejects.toBeInstanceOf(BackupIntegrityError);
+    await expect(flow.install(new Fastboot(uboot), { onStop: stopped })).rejects.toBeInstanceOf(BackupIntegrityError);
     expect(stopped).toHaveBeenCalledWith({ check: 'backupVerify', loader: 'restored' });
     expect(uboot.flashed).toEqual([]);
     expect(loaderRestored).toBe(true);

@@ -1,6 +1,6 @@
 // What a failure means for the person at the panel: what happened, whether anything was written, and
 // the one most likely fix. Prefer the failed check to a guess based on an error's wording.
-import { BackupRefused, WipeFailed, WipeRefused, type InstallStop } from '@glassworks/kiln-core';
+import { BackupRefused, PendingReset, WipeFailed, WipeRefused, type InstallStop } from '@glassworks/kiln-core';
 import { kilnText as t } from '../i18n/kiln';
 import { diagnose, diagnosisAdvice } from './diagnosis';
 import type { Changed, Failure } from './state';
@@ -98,19 +98,39 @@ export type Written = 'none' | 'maybe' | 'verified' | 'putBack';
 /** `pickAt`: the rail step that opens the recovery-mode device list (Connect on install, Recovery on undo). */
 export function explain(e: unknown, at: number, written: Written, installed = false, earlier?: Changed, pickAt = 1, stop?: InstallStop): Failure {
   const raw = e instanceof Error ? e.message : String(e);
-  const diagnosis = diagnose(e, stop);
-  const precise = diagnosis && !(e instanceof BackupRefused) && !(e instanceof WipeRefused) && !(e instanceof WipeFailed)
-    ? diagnosisAdvice(diagnosis) : undefined;
   if (stop?.loader === 'unconfirmed') written = 'maybe';
-  // On an installed panel a cancelled picker is the adb one: the recovery-mode advice doesn't apply.
-  const rule = installed && named('NotFoundError')(e)
-    ? { title: t('explain.nothingPicked.title'), fix: t('explain.nothingPicked.fix') }
-    : precise ?? rules().find((r) => r.test(e, raw));
   const known = earlier === 'written' || earlier === 'apps';
   const none = written === 'none' || written === 'putBack';
   const before = none && !installed && known;
   const unsure = none && !installed && earlier === 'unknown';
   const changed = !installed && (!none || known);
+  if (e instanceof PendingReset) {
+    const own = e.kind === 'own-wipe';
+    const title = own ? t('explain.pendingReset.own.title') : t('explain.pendingReset.other.title');
+    const said = own ? t('explain.pendingReset.own.said') : t('explain.pendingReset.other.said');
+    const fix = own ? t('explain.pendingReset.own.fix') : t('explain.pendingReset.other.fix');
+    const tips: [string, string][] = own
+      ? [[t('explain.tips.pendingReset.own.title'), t('explain.tips.pendingReset.own.body')]]
+      : [[t('explain.tips.pendingReset.other.title'), t('explain.tips.pendingReset.other.body')]];
+    return {
+      title,
+      body: t('explain.body', { said, fix }, ['said', 'fix']),
+      happened: said,
+      fix,
+      wrote: changed,
+      tips,
+      raw,
+      at,
+      pendingReset: { kind: e.kind, command: e.command },
+    };
+  }
+  const diagnosis = diagnose(e, stop);
+  const precise = diagnosis && !(e instanceof BackupRefused) && !(e instanceof WipeRefused) && !(e instanceof WipeFailed)
+    ? diagnosisAdvice(diagnosis) : undefined;
+  // On an installed panel a cancelled picker is the adb one: the recovery-mode advice doesn't apply.
+  const rule = installed && named('NotFoundError')(e)
+    ? { title: t('explain.nothingPicked.title'), fix: t('explain.nothingPicked.fix') }
+    : precise ?? rules().find((r) => r.test(e, raw));
   const fallbackTitle = diagnosis?.check === 'layout' ? t('diagnosis.layout.title')
     : diagnosis?.check === 'backupRead' ? t('diagnosis.backupRead.title')
     : changed ? t('explain.title.writing') : t('explain.title.other');

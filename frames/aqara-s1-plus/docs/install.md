@@ -362,5 +362,14 @@ With the S1 Plus root helper (v4 or newer), Glassworks restores your configured 
 | *Kiln couldn't finish writing* or read-back mismatch | Wait for Kiln to stop, then unplug, re-enter FEL mode (hold board button + plug in), and choose **Undo install** or retry. FEL is always available in ROM. |
 | *The panel didn't finish starting* | Unplug and replug the panel to power-cycle it, then open **Finish setting up** in Kiln. |
 | *This backup can't undo the install* | See [Which backup](#which-backup). Nothing on your panel was changed. |
+| *A factory reset is still waiting on your panel* or *Something is already waiting on your panel* | Leave the panel plugged in and see [A factory reset is still waiting](#a-factory-reset-is-still-waiting). |
 | Sign-in fails with *Home Assistant didn't say who signed in* while the dashboard loads | Your Home Assistant `.local` hostname likely resolves to an unreachable IPv6 address. Update Glassworks (newer releases fall back across addresses like a browser) or enter Home Assistant's IPv4 address directly. |
 | Screen turns off unexpectedly at night | Check whether you imported the [Panel night mode](../../../docs/blueprints.md) blueprint in Home Assistant (which adjusts *Idle timeout*). If you installed with `install.sh --keep-dnd`, Aqara's stock 22:00–07:00 Do Not Disturb schedule may still be active ([screen-policy.md](../research/screen-policy.md)). |
+
+### A factory reset is still waiting
+
+Leave the panel plugged in until Kiln asks you to unplug it. Unplugging or restarting it normally will run whatever is waiting in the panel's `misc` partition and can erase your data.
+
+- **A factory reset is still waiting on your panel:** an earlier Undo factory reset saved its wipe request on the panel and stopped before the panel restarted to finish it. To finish, click **Finish the factory reset** in Kiln, select your backup, and follow Kiln back into recovery mode.
+- **Something is already waiting on your panel:** the panel has another waiting bootloader request that Kiln does not recognize, so Kiln stopped without changing anything.
+- **If you do not want to erase the panel, or if something else is waiting:** leave the panel plugged in, open **More help** in Kiln, copy the technical log, and [open an issue](https://github.com/GlassworksHQ/glassworks/issues) before restarting it.

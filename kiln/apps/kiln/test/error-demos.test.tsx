@@ -30,6 +30,8 @@ const TITLES: [Demo, string][] = [
   ['error-undo-backup-refused', 'This backup can\'t undo the install'],
   ['error-undo-wipe-refused', 'Kiln can\'t factory-reset your panel right now'],
   ['error-undo-denied', 'Your computer blocked USB access'],
+  ['error-pending-reset', 'A factory reset is still waiting on your panel'],
+  ['error-pending-recovery', 'Something is already waiting on your panel'],
   ['error-loader', 'Your panel disconnected'],
   ['error-loader-put-back', 'Kiln found extra data in the boot image'],
   ['error-secure-boot', 'This panel only runs signed software'],

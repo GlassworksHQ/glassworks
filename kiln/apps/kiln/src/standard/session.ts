@@ -545,4 +545,6 @@ export class StandardSession implements SetupSteps, WifiSteps {
   get canUndo(): boolean { return !!this.sd.wayBack; }
   /** The way back, from Done or an error. */
   undo(): Promise<void> { this.sd.wayBack?.(); return Promise.resolve(); }
+  /** Open Undo directly on the factory-reset depth (e.g. finishing a waiting factory reset). */
+  undoFactory(): Promise<void> { return this.undo(); }
 }

@@ -31,15 +31,56 @@ class DashboardHandBackTest {
     private val back = ArrayList<Pair<String, String?>>()
     private val handBack = DashboardHandBack(Handler(Looper.getMainLooper()), { sidebar }, { it == "/office-tools" }, { url, closed -> back += url to closed }) { true }
 
-    private inner class Doc : PagePort {
-        override val url = dialog
-        override val topLevel = true
+    private inner class Doc(override val url: String = dialog, override val topLevel: Boolean = true) : PagePort {
+        val messages = ArrayList<JSONObject>()
         val visits = ArrayList<Int>()
-        override fun post(message: JSONObject) { visits += message.getInt("visit") }
+        override fun post(message: JSONObject) {
+            messages += message
+            visits += message.getInt("visit")
+        }
         fun says(to: String?, visit: Int = visits.last()) = handBack.closed(this, JSONObject().put("visit", visit).put("to", to ?: JSONObject.NULL))
     }
 
     private fun after(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+
+    @Test fun onlyTheFirstMatchingTopDocumentCanContinueTheSignedInUsersRequest() {
+        val target = "$view?more-info-entity-id=media_player.den"
+        val request = MoreInfoTarget("browse_media", listOf("scene.evening"))
+        handBack.openDialog(view, target, request, "owner")
+        for (wrong in listOf(Doc(target, false), Doc(target.replace("homeassistant", "other")), Doc(dialog))) {
+            handBack.connect(wrong, "owner")
+            assertTrue(wrong.messages.isEmpty())
+        }
+        val page = Doc(target)
+        handBack.connect(page, "owner")
+        val command = page.messages.single().getJSONObject("continuation")
+        assertEquals("https://homeassistant.local", command.getString("origin"))
+        assertEquals("owner", command.getString("userId"))
+        assertEquals("media_player.den", command.getString("entityId"))
+        assertEquals("browse_media", command.getString("kind"))
+        assertEquals("scene.evening", command.getJSONArray("parents").getString(0))
+        val reload = Doc(target)
+        handBack.connect(reload, "owner")
+        assertFalse(reload.messages.single().has("continuation"))
+        assertEquals("cancelMoreInfo", page.messages.last().getString("type"))
+        assertEquals(page.visits.first(), page.visits.last())
+    }
+
+    @Test fun backAndAUserChangeCancelEvenBeforeTheDialogIsReady() {
+        val target = "$view?more-info-entity-id=siren.door"
+        val request = MoreInfoTarget("siren_controls")
+        handBack.openDialog(view, target, request, "owner")
+        val other = Doc(target)
+        handBack.connect(other, "member")
+        assertFalse(other.messages.single().has("continuation"))
+        for (cancel in listOf({ handBack.clear() }, { handBack.userChanged("member") }, { handBack.openDialog(view, dialog) })) {
+            handBack.openDialog(view, target, request, "owner")
+            val page = Doc(target)
+            handBack.connect(page, "owner")
+            cancel()
+            assertEquals(listOf("watchMoreInfo", "cancelMoreInfo"), page.messages.map { it.getString("type") })
+        }
+    }
 
     /** The page reports an address as [VitroEngine] hands it on. True: it stays with Home Assistant's page. */
     private fun at(url: String): Boolean {

@@ -201,9 +201,9 @@ export const ENGINE_MATURITIES = ['stable', 'beta', 'labs'] as const;
 export type EngineMaturity = (typeof ENGINE_MATURITIES)[number];
 
 /**
- * One engine a frame's app carries. `default`: the one it runs out of the box, whose Clarity grade is the frame's.
+ * One engine a frame's app carries. `default`: the engine the app starts on first use.
  * `maturity`: `labs` for an experiment, `beta` during beta, omitted for stable. `published: false` keeps its Clarity grade off
- * glassworks.dev until a release ships the engine to the frame's panels (Vitro: issue 799, release 1.1); left out, it is shown.
+ * glassworks.dev and Kiln even when the app ships the engine. Omit the flag to show the grade.
  */
 export interface FrameEngine {
   id: EngineId;
@@ -220,7 +220,7 @@ export const enginePublished = (f: Pick<FrameDesign, 'engines'>, id: EngineId) =
 
 /**
  * What's wrong with a frame's `engines`, one line per problem; empty when it's fine. Every frame lists the engines its
- * app carries, each once, exactly one of them its `default`, which is stable and published (it is the frame's grade).
+ * app carries, each once, with exactly one startup default. Web supplies the frame's Clarity grade.
  */
 export function engineProblems(f: Pick<FrameDesign, 'engines'>): string[] {
   const list = f.engines as unknown;
@@ -238,8 +238,10 @@ export function engineProblems(f: Pick<FrameDesign, 'engines'>): string[] {
     if (o.default !== undefined && o.default !== true) out.push(`${at}.default: true, or left out`);
     if (o.maturity !== undefined && !(ENGINE_MATURITIES as readonly unknown[]).includes(o.maturity)) out.push(`${at}.maturity: should be beta or labs, or left out for stable`);
     if (o.published !== undefined && typeof o.published !== 'boolean') out.push(`${at}.published: should be false, or left out`);
-    if (o.default === true && ((o.maturity !== undefined && o.maturity !== 'stable') || o.published === false)) out.push(`${at}: the default engine is the frame's grade, so it is stable and published`);
+    if (o.default === true && o.maturity === 'labs') out.push(`${at}: a Labs experiment cannot be the default`);
+    if (o.id === 'web' && ((o.maturity !== undefined && o.maturity !== 'stable') || o.published === false)) out.push(`${at}: web supplies the frame's Clarity grade, so it is stable and published`);
   });
+  if (!seen.has('web')) out.push("engines: list web for the frame's Clarity grade");
   const defaults = list.filter((e) => (e as { default?: unknown } | null)?.default === true).length;
   if (defaults !== 1) out.push(`engines: exactly one is the default, not ${defaults}`);
   return out;
