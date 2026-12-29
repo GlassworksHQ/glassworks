@@ -776,6 +776,9 @@ class FakeHaServer {
             "config/area_registry/list" -> if (failAreaRegistry) fail(sock, id, "unknown_error") else ok(sock, id, areaRegistry)
             "usage_prediction/common_control" -> ok(sock, id, JSONObject().put("entities", org.json.JSONArray(commonControls)))
             "energy/get_prefs" -> energyPrefs?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
+            "energy/info" -> ok(sock, id, JSONObject().put("cost_sensors", JSONObject()).put("solar_forecast_domains", org.json.JSONArray()))
+            "recorder/get_statistics_metadata" -> ok(sock, id, org.json.JSONArray())
+            "recorder/statistics_during_period" -> ok(sock, id, JSONObject())
             "frontend/get_system_data" -> {
                 val key = m.optString("key")
                 if (key in failSystemDataKeys) fail(sock, id, "home_assistant_error")
@@ -959,6 +962,18 @@ fun PageHost.readyPage(url: String) {
     onPageStart(url)
     onPageStop(true)
     onPortMessage(QuietDocument(url), JSONObject().put("type", "ready"))
+}
+
+/**
+ * The services [view]'s page has called up to now. The client sends on a thread of its own, after the tap has returned, so a
+ * marker goes out behind them on the same socket first. That also makes "none" mean none, not none yet.
+ */
+fun FakeHaServer.callsSent(view: dev.glassworks.engine.vitro.ui.VitroView, tick: () -> Unit): List<JSONObject> {
+    val marker = "test/marker"
+    val before = commands(marker).size
+    view.session!!.callWs(JSONObject().put("type", marker)) { _, _, _ -> }
+    awaitCondition("what was sent", tick = tick) { commands(marker).size > before }
+    return commands("call_service")
 }
 
 /**

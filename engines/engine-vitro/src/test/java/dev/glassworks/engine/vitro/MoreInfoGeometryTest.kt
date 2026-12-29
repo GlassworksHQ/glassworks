@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.cards.withWarnings
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.ui.ExactHeight
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -146,6 +147,75 @@ class MoreInfoGeometryTest {
             val content = section.getChildAt(1)
             assertEquals(px(32f + 8f), content.top)
             assertEquals(40.0 * ctx.dp + content.measuredHeight, ExactHeight.of(section, section.measuredHeight), 0.01)
+        }
+    }
+
+    @Test fun haScaleMovesTheRecorderBelowTheEntireStateRow() {
+        val scaled = testContext(activity, theme = ctx.theme.copy(vars = mapOf("ha-font-size-scale" to "1.25")))
+        val id = "binary_sensor.hall"
+        val card = MoreInfoStateCard(scaled, id)
+        card.bind(EntityState(id, "on", mapOf("friendly_name" to "Hall"), 1234.0))
+        place(card, px(500f))
+        val row = card.getChildAt(0) as ViewGroup
+        val labels = row.getChildAt(1) as ViewGroup
+        for (text in listOf(labels.getChildAt(0), labels.getChildAt(1), row.getChildAt(2))) {
+            assertEquals(17.5f * ctx.dp, (text as TextView).textSize, 0.01f)
+        }
+        assertEquals(49f * ctx.dp, card.exactHeightPx, 0.01f)
+        assertEquals(px(49f), labels.height)
+        assertEquals(px(49f), row.height)
+    }
+
+    @Test fun headerCentersEachTitleLineAtItsOwnSize() {
+        for ((vars, body, title) in listOf(
+            Triple(mapOf("ha-font-size-m" to "20px"), 20f, 20f),
+            Triple(mapOf("ha-font-size-scale" to "1.25"), 17.5f, 25f),
+        )) {
+            val themed = testContext(activity, theme = ctx.theme.copy(vars = vars, fontScale = if (body == 20f) 20f / 14f else 1f))
+            val header = MoreInfoSheetHeader(themed, true, { false }, {}, {})
+            val titles = header.bar.getChildAt(1) as ViewGroup
+            val crumb = titles.getChildAt(0) as TextView
+            val main = titles.getChildAt(1) as TextView
+            for (child in listOf("Details", null, "Details")) {
+                header.setTitle("sensor.hall", null, child)
+                place(header.bar, px(580f), exact(px(68f)))
+                assertEquals(title * ctx.dp, main.textSize, 0.01f)
+                val center = if (child == null) 34f else 46f
+                assertEquals(px(center - title * 0.6f), main.top)
+                assertEquals(px(center + title * 0.6f), main.bottom)
+                if (child != null) {
+                    assertEquals(body * ctx.dp, crumb.textSize, 0.01f)
+                    assertEquals(main.top, crumb.bottom)
+                }
+            }
+        }
+    }
+
+    @Test fun aParagraphInheritsTheThemedTitleWeightUntilItBecomesAnAdminButton() {
+        var admin = false
+        val themed = testContext(activity, theme = ctx.theme.copy(vars = mapOf("ha-font-weight-medium" to "700")),
+            session = testSession(haUser = { JSONObject().put("is_admin", admin) }))
+        val header = MoreInfoSheetHeader(themed, true, { false }, {}, {})
+        header.setTitle("sensor.hall", null, "Details")
+        assertEquals(700, header.breadcrumbWeight)
+        admin = true
+        header.applyBreadcrumbStyle()
+        assertEquals(400, header.breadcrumbWeight)
+    }
+
+    @Test fun anIdleAlertAndADisplayFitTheBodyLineAtDoubleSize() {
+        val themed = testContext(activity, theme = ctx.theme.copy(vars = mapOf("ha-font-size-m" to "28px")))
+        for (id in listOf("alert.garage", "sensor.hall")) {
+            val card = MoreInfoStateCard(themed, id)
+            card.bind(EntityState(id, "idle", mapOf("friendly_name" to "Hall"), 1234.0))
+            place(card, px(500f))
+            val row = card.getChildAt(0) as ViewGroup
+            val end = row.getChildAt(2)
+            val value = if (end is ViewGroup) end.getChildAt(1) as TextView else end as TextView
+            assertEquals(View.VISIBLE, value.visibility)
+            assertEquals(28f * ctx.dp, value.textSize, 0.01f)
+            assertTrue("$id needs its full 1.6em line", value.height >= Math.round(1.6f * value.textSize))
+            assertTrue(value.height <= end.height && end.height <= row.height)
         }
     }
 

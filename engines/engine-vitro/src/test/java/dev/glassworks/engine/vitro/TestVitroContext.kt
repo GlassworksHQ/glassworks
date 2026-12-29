@@ -112,6 +112,10 @@ fun testSession(
     showToast: (HaToast) -> Unit = {},
     navigateReplace: (path: String) -> Unit = navigate,
     callServiceWithError: ((String, String, JSONObject?, JSONObject?, (ServiceCallOutcome, JSONObject?) -> Unit) -> Unit)? = null,
+    callServiceWithOutcome: (String, String, JSONObject?, JSONObject?, Any?, (ServiceCallOutcome) -> Unit) -> Unit =
+        { domain, service, data, target, _, done ->
+            callServiceThen(domain, service, data, target) { ok -> done(if (ok) ServiceCallOutcome.ACCEPTED else ServiceCallOutcome.REFUSED) }
+        },
 ): VitroSession = VitroSession(
     haBase = haBase,
     store = store,
@@ -119,6 +123,7 @@ fun testSession(
     haConfig = haConfig,
     callService = callService,
     callServiceThen = callServiceThen,
+    callServiceWithOutcome = callServiceWithOutcome,
     callWs = callWs,
     connection = connection,
     navigate = navigate,

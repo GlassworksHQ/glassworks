@@ -79,10 +79,10 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     private val midnight = PausableTimer(ctx.main) { followToday() }
     private val feed = CalendarFeed(ctx, calendarIds(config, distinct = false)) { onFeed() }
 
-    /** HA's `.loading`: a spinner in place of the calendar until every calendar has answered. */
+    /** HA's absolute .loading covers the padding until every calendar has answered. */
     private val spinner = FrameLayout(ctx.context).apply { addView(HaSpinner(ctx, 48f), LayoutParams(ctx.px(48f), ctx.px(48f), Gravity.CENTER)) }
     private var warning: View? = null
-    private lateinit var column: LinearLayout
+    private val column = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
     private var details: CalendarEventDialog? = null
     private var popover: CalendarMorePopover? = null
 
@@ -134,18 +134,11 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     private val toggleFill = ctx.theme.color("ha-color-fill-primary-normal-resting")
     private val dimText = ctx.theme.color("disabled-text-color")
 
-    /**
-     * The weekday row's fill: HA's `.ha-fc-table-header` paints `--table-header-background-color` (`--input-fill-color`,
-     * 5% white in dark, #f5f5f5 in light) over the card's color (`fullcalendar-theme.ts`, frontend 20261125.1).
-     */
+    /** FullCalendar's .ha-fc-table-header paints the table header fill over the card. */
     private val tableHeader = ctx.theme.color("table-header-background-color")
 
     init {
-        // ha-card: `padding: 0 8px 8px`; ha-full-calendar's header `padding: 0 8px 8px` inside it.
-        val col = LinearLayout(ctx.context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(ctx.px(8f), 0, ctx.px(8f), ctx.px(8f))
-        }
+        onCardModApplied(activeCardMod)
         config.title?.let { t ->
             // `.header` (hui-calendar-card.ts:322-332): 24 px on `--ha-line-height-condensed` (1.2), 16 px over it and
             // 8 px before it, `white-space: nowrap` with no `overflow`, so a title wider than the card stays on one line
@@ -159,7 +152,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             }
             val line = NoWrapLine(title).apply { setPaddingRelative(ctx.px(8f), ctx.px(16f), 0, 0) }
             titleLine = line
-            col.addView(line, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            column.addView(line, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
         val header = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.VERTICAL
@@ -200,16 +193,22 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             iconButton(nextChevron(this), HaText.ui("ui.common.next")) { step(1) }, today, group, ::headerShift)
         toolbar = bar
         header.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        col.clipChildren = false
-        col.clipToPadding = false
+        column.clipChildren = false
+        column.clipToPadding = false
         this.header = header
-        col.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        col.addView(body, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        addView(col, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        column.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        column.addView(body, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        addView(column, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addView(spinner, LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        column = col
         refreshChrome()
         onFeed()
+    }
+
+    // Only the column takes ha-card's padding. Its title may overflow into that padding up to the border.
+    override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) {
+        val p = mod.paddingInsets
+        column.setPadding(ctx.px(p?.left ?: 8f), ctx.px(p?.top ?: 0f), ctx.px(p?.right ?: 8f), ctx.px(p?.bottom ?: 8f))
+        if (p != null) setPadding(0, 0, 0, 0)
     }
 
     /** What the calendars' answers change: the spinner, the warning of the ones that failed, and the events. */

@@ -125,6 +125,20 @@ class VitroEngineTest {
         testDashboard = testDashboard,
     ).also { engines += it }
 
+    private fun checkStreamClosed(end: (Page) -> Unit) {
+        SilentMedia().use { media ->
+            settings = settings.copy(dashboard = media.origin + "/wall-test/living")
+            val engine = vitro()
+            val page = openPage(engine)
+            media.start(engine.islandServer)
+            end(page)
+            media.assertClosed()
+        }
+    }
+
+    @Test fun signingOutClosesThePagesSilentStream() = checkStreamClosed { it.onSignedOut() }
+    @Test fun closingPageClosesItsSilentStream() = checkStreamClosed { it.close() }
+
     private fun openPage(engine: VitroEngine): Page =
         engine.open(activity, host, Color.BLACK).also { opened += it; idle() }
 
@@ -1496,6 +1510,32 @@ class VitroEngineTest {
         assertEquals(1, host.pageStarts.size)
     }
 
+    /** Waits until Home Assistant has refused [n] more tries, and the page has heard of the last. */
+    private fun refusedTries(n: Int) {
+        fun refused() = server.timeline.count { "connect refused" in it }
+        val before = refused()
+        server.awaitReconnect("$n more refused tries", timeoutMs = 20_000, tick = ::idle) { refused() >= before + n }
+        repeat(5) { Thread.sleep(20); idle() }
+    }
+
+    @Test
+    fun aLossIsReportedOnceHoweverManyTriesFail() {
+        val changes = mutableListOf<Boolean>()
+        listenToDashboard(changes)
+        server.refuseConnections = true
+        server.dropConnection()
+        refusedTries(2)
+        assertEquals(listOf(false), changes)
+        server.refuseConnections = false
+        server.awaitReconnect("the live page reconnected", timeoutMs = 20_000, tick = ::idle) { changes.lastOrNull() == true }
+        assertEquals(listOf(false, true), changes)
+        // The next loss is a new one.
+        server.refuseConnections = true
+        server.dropConnection()
+        awaitMain("lost again") { changes.size > 2 }
+        assertEquals(listOf(false, true, false), changes)
+    }
+
     @Test
     fun returningToACachedDashboardReportsAReconnectBehindTheBrowser() {
         val changes = mutableListOf<Boolean>()
@@ -1540,6 +1580,24 @@ class VitroEngineTest {
         assertEquals(View.VISIBLE, vitroView(page).visibility)
         assertEquals(View.GONE, fallback.pages.single().view.visibility)
         assertEquals(listOf(false), changes)
+        refusedTries(1)
+        assertEquals("the next try that fails is the same loss", listOf(false), changes)
+    }
+
+    @Test
+    fun aLossKnownBeforeTheBrowserIsReportedAgainOnTheWayBack() {
+        // The browser speaks for the connection while it's in front, so the panel may have heard otherwise since.
+        val changes = mutableListOf<Boolean>()
+        val page = listenToDashboard(changes)
+        server.refuseConnections = true
+        server.dropConnection()
+        awaitMain("lost") { changes.isNotEmpty() }
+        page.load("$base/config/blueprint/import")
+        idle()
+        assertEquals(listOf(false), changes)
+        page.goBack()
+        settleHandoff()
+        assertEquals(listOf(false, false), changes)
     }
 
     @Test
@@ -2785,6 +2843,8 @@ class VitroEngineTest {
             assertEquals("mdi:toggle-switch-variant-off", p3.first { it.getString("type") == "snapshot" }.getJSONObject("icons").getString("switch.heater"))
             p3.clear()
             host.removeView(view3) // detaches, sets resyncPending, and unsubscribes both subscribeAny and DISPLAY_KEY
+            assertEquals(listOf("discardActions"), p3.map { it.getString("type") })
+            p3.clear()
             store3.putLocal(EntityState("switch.heater", "on", emptyMap()))
             dev.glassworks.engine.vitro.data.HaDisplay.applyRegistry(JSONObject().put("entities", org.json.JSONArray().put(JSONObject().put("ei", "switch.heater").put("ic", "mdi:fire"))))
             store3.renotifyAll()

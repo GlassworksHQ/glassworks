@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.span
 import dev.glassworks.engine.vitro.ui.nextChevron
 import dev.glassworks.engine.vitro.ui.rtlByHand
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
@@ -63,8 +64,12 @@ internal class LogbookRows(
     private fun label(css: Float, color: Int, cut: Boolean = false) =
         cssLabel(ctx, css, color, cut = cut)
 
+    private val timelineDp = if (layout == Layout.TIMELINE) 60f / GeckoSnap.perPx(ctx.dp) else null
+
     /** `.date`: a day's header, `--ha-font-size-m` / 500 on 1.6 lines, 16 px in and above. */
-    fun dateView(text: String): TextView = LogbookDate(ctx.context, 1.6f * primaryCss * ctx.dp).apply {
+    fun dateView(text: String): TextView = LogbookDate(
+        ctx.context, 1.6f * primaryCss * (timelineDp ?: ctx.dp), timelineDp?.times(16f),
+    ).apply {
         setTextColor(ctx.theme.primaryTextColor)
         includeFontPadding = false
         setDate(this, text)
@@ -314,23 +319,27 @@ internal class LogbookRows(
         val row = LogbookRow(ctx.context, primaryCss, secondaryCss).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
-            minimumHeight = ctx.px(72f)
+            minimumHeight = kotlin.math.ceil(72f * AU_PER_CSS / GeckoSnap.perPx(ctx.dp)).toInt()
             isClickable = true
             VitroAccess.role(this, A11yRole.BUTTON)
             setGuardedClickListener { details.show(e, users()) }
         }
+        val timeWidth = ctx.span(0f, 72f)
         val time = label(secondarySize, ctx.theme.secondaryTextColor).apply {
             text = LogbookCardView.timeText((e.whenSec * 1000).toLong())
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            // Gecko aligns the whole run before it clips the overflowing end. Android aligns the shortened run.
+            val clipped = android.text.Layout.getDesiredWidth(text, paint) > timeWidth
+            val start = clipped != rtlByHand(this)
+            gravity = Gravity.CENTER_VERTICAL or if (start) Gravity.START else Gravity.END
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
         lineBox(ctx, time, secondarySize, 1.6f, cumulative = true)
-        row.addView(time, LinearLayout.LayoutParams(ctx.px(72f), MATCH_PARENT))
+        row.addView(time, LinearLayout.LayoutParams(timeWidth, MATCH_PARENT))
         row.centered = time
-        row.addView(timelineNode(e, s, missing, firstOfDay, lastOfDay), LinearLayout.LayoutParams(ctx.px(36f), MATCH_PARENT).apply {
-            marginStart = ctx.px(12f)
-            marginEnd = ctx.px(12f)
+        row.addView(timelineNode(e, s, missing, firstOfDay, lastOfDay), LinearLayout.LayoutParams(ctx.span(0f, 36f), MATCH_PARENT).apply {
+            marginStart = ctx.span(0f, 12f)
+            marginEnd = ctx.span(0f, 12f)
         })
         val said = valueOf(e)
         val value = said?.text.orEmpty()
@@ -411,7 +420,7 @@ internal class LogbookRows(
         val node = LogbookGlyphNode(ctx.context, color, ctx.theme.plainCardColor, ctx.theme.dividerColor,
             ctx.theme.color("orange-color"),
             squircle = cat != "entity", unavailable = historic?.state == "unavailable", trimTop = firstOfDay, trimBottom = lastOfDay)
-        node.addView(MdiIconView(ctx.context).apply { setIcon(icon, color) }, FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
+        node.addView(MdiIconView(ctx.context).apply { setIcon(icon, color) }, FrameLayout.LayoutParams(ctx.span(0f, 24f), ctx.span(0f, 24f), Gravity.CENTER))
         return node
     }
 

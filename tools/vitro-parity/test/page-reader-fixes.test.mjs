@@ -2,7 +2,7 @@
 // #4025 (mid-scroll bubble-scroll animation hold), and #4767 (Energy viewport clipping + sticky footer covering).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pageProbe } from '../lib/devicepage.mjs';
+import { pageProbe, panelLayoutSettle } from '../lib/devicepage.mjs';
 
 class FakeNode {
   constructor(children = []) {
@@ -156,6 +156,68 @@ function withFakeDom(bodyChildren, { width = 810, height = 1200, animations = []
     }
   });
 }
+
+test('a panel stack needs layout in the changed properties even when it already says panel (#4541)', async () => {
+  const stack = (name) => new FakeEl(name, { props: {
+    constructor: { elementProperties: new Map([['layout', {}]]) },
+    layout: 'panel',
+    hasAttribute(attr) { return attr === 'ispanel' && this.panel; },
+    requestUpdate(prop) {
+      this.isUpdatePending = true;
+      this.finish = () => {
+        // HuiStackCard.update runs its toggleAttribute only for changedProperties.has("layout").
+        if (prop === 'layout') this.panel = this.layout === 'panel';
+        this.isUpdatePending = false;
+      };
+    },
+  } });
+  const card = new FakeEl('hui-card', { props: { layout: 'panel' } });
+  const panel = new FakeEl('hui-panel-view', { shadow: [card] });
+  await withFakeDom([panel], {}, () => {
+    for (const name of ['hui-horizontal-stack-card', 'hui-vertical-stack-card', 'hui-grid-card']) {
+      const el = stack(name);
+      card.firstElementChild = el;
+      assert.equal(panelLayoutSettle(), 1, 'including a replacement under the same hui-card');
+      assert.equal(panelLayoutSettle(), 1, 'still drawing');
+      el.finish();
+      assert.equal(el.hasAttribute('ispanel'), true, name);
+      assert.equal(panelLayoutSettle(), 0, 'no further redraw');
+      el.panel = false;
+      assert.equal(panelLayoutSettle(), 1, 'losing the attribute invalidates the previous draw');
+      el.finish();
+      assert.equal(el.hasAttribute('ispanel'), true);
+    }
+    const sankey = stack('hui-energy-sankey-card');
+    card.firstElementChild = sankey;
+    assert.equal(panelLayoutSettle(), 1);
+    sankey.finish();
+    assert.equal(panelLayoutSettle(), 0, 'other panel cards need no ispanel attribute');
+  });
+});
+
+test('the horizontal panel stack stays one slot with the actual corners of both surfaces (#4541)', async () => {
+  const child = (radius) => {
+    const style = Object.fromEntries(['TopLeft', 'TopRight', 'BottomRight', 'BottomLeft'].map((c) => [`border${c}Radius`, radius]));
+    const inner = new FakeEl('hui-entities-card', { shadow: [new FakeEl('ha-card', { style })] });
+    return new FakeEl('hui-card', { children: [inner], props: { firstElementChild: inner } });
+  };
+  const stack = new FakeEl('hui-horizontal-stack-card', {
+    shadow: [new FakeEl('div', { children: [child('12px'), child('0px')] })],
+    props: { hasAttribute: (attr) => attr === 'ispanel' },
+  });
+  const card = new FakeEl('hui-card', { children: [stack], props: { layout: 'panel' } });
+  const view = new FakeEl('hui-panel-view', { shadow: [card] });
+  await withFakeDom([view], {}, async () => {
+    const read = async () => (await pageProbe({}, () => [card])).slots;
+    const slots = await read();
+    assert.equal(slots.length, 1);
+    assert.deepEqual(slots[0].corners, [12, 12, 12, 12, 0, 0, 0, 0], 'no radius substituted for a square card');
+    stack.hasAttribute = () => false;
+    assert.equal((await read())[0].corners, undefined, 'an unreflected layout cannot supply a reference');
+    card.layout = undefined;
+    assert.equal((await read())[0].corners, undefined, 'other views keep their stack as before');
+  });
+});
 
 test('0 px wide RTL clamped box reports no invisible ellipsis, while a visible narrow box still reports its ellipsis (#4206)', async () => {
   const mkSection = (boxW, charX) => {

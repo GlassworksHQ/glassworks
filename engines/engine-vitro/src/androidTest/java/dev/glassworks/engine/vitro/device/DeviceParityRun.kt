@@ -31,6 +31,7 @@ import dev.glassworks.engine.vitro.panels.NativePanels
 import dev.glassworks.engine.vitro.panels.RecorderPanelView
 import dev.glassworks.engine.vitro.panels.RecorderPreferences
 import dev.glassworks.engine.vitro.panels.showRecorderPanel
+import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -561,11 +562,9 @@ class DeviceParityRun {
                     // And it gets [WEB_SETTLE_MS] in any case: what a page loads after its cards are in (a forecast, a
                     // history) has no flag to wait on.
                     if (webSurface() && waited < WEB_SETTLE_MS) continue
-                    // Vitro still loading a picture (VitroCardContext.pendingImageLoads, as the host harness waits for it,
-                    // #793): a screen can hold still while one is on its way, and is captured blank. A 13 MiB picture on a
-                    // screen with two large SVG floor plans (#1804: about a second each on the loader's three threads)
-                    // arrived after two still screenshots. Up to half the budget, as HA's pending flags above.
-                    if (engine == "vitro" && dev.glassworks.engine.vitro.ui.VitroCardContext.pendingImageLoads.get() > 0 && waited < timeoutMs / 2) continue
+                    // Hold the slot count while known pictures are loading. A first request still waiting on
+                    // layout can escape this check, so picturesReady checks the next frame before capture.
+                    if (engine == "vitro" && VitroCardContext.pendingImageLoads.get() > 0 && waited < timeoutMs / 2) continue
                     // Nor while it reads an icon the view names out of the set's own files, which starts once the view is built.
                     if (engine == "vitro" && waited < timeoutMs / 2 && onMain { dev.glassworks.engine.vitro.icons.IconSets.reading }) continue
                     // A More Info dialog still loading what it shows (a spinner in it: an update's release notes, fetched
@@ -609,14 +608,17 @@ class DeviceParityRun {
                     }
                     val at = SystemClock.elapsedRealtime()
                     if (known <= 0 || n != known) knownSince = 0L else if (knownSince == 0L) knownSince = at
-                    if (d.optBoolean("native", true) && !d.optBoolean("covered") &&
+                    val atCount = d.optBoolean("native", true) && !d.optBoolean("covered") &&
                         ScreenReadiness.allThere(n, known, if (knownSince == 0L) 0L else at - knownSince, loaded)
-                    ) { byCount = waited <= ScreenReadiness.LATE_MS; return true }
-                    when (ScreenReadiness.poll(d, expect, waited, loaded, otherSlots)) {
-                        ScreenReadiness.Poll.CAPTURE -> return true
+                    if (!atCount) when (ScreenReadiness.poll(d, expect, waited, loaded, otherSlots)) {
+                        ScreenReadiness.Poll.CAPTURE -> Unit
                         ScreenReadiness.Poll.FRONTEND -> return false
-                        ScreenReadiness.Poll.WAIT -> {}
+                        ScreenReadiness.Poll.WAIT -> continue
                     }
+                    // Only a screen otherwise ready to capture needs a frame for its pictures.
+                    if (!webSurface() && !ScreenReadiness.picturesReady(loaded, waited, timeoutMs, VitroCardContext.pendingImageLoads::get, ::fresh)) continue
+                    if (atCount) byCount = waited <= ScreenReadiness.LATE_MS
+                    return true
                 }
                 if (wait != null) {
                     dialogError = wait.failure(SystemClock.elapsedRealtime(), last?.optJSONArray("slots")?.length()) {

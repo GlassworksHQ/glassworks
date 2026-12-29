@@ -407,7 +407,8 @@ skip straight to the write step.
      backup, then restore stock Copy A.
 
 Nothing in these steps writes `recovery`, `vbmeta`, `trust`, `security`, `misc`, `dtbo`, `super`, or
-`userdata`. (Kiln's Undo now writes one message to `misc` for its factory reset: see
+`userdata`. (Kiln's Undo briefly wrote a factory-reset message to `misc`, but that was removed after
+testing showed it breaks Shelly Cloud provisioning: see
 [Factory reset through misc](#factory-reset-through-misc-2026-12-02-read-2026-12-06-verified-dead-end--removed-from-kiln-undo).)
 
 ## Open questions

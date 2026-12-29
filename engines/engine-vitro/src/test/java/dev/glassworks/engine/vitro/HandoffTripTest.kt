@@ -631,12 +631,22 @@ class HandoffTripTest {
         server.energyPrefs = JSONObject("""{"energy_sources":[$source],"device_consumption":[]}""")
         server.haConfig.put("state", "RUNNING")
         server.otherPanels = mapOf(panel to panel)
+        // Home Assistant is slow right after its start: its page stays up until Vitro has the panel to show (#5149).
+        val slow = if (panel == "energy") "energy/get_prefs" else "config/floor_registry/list"
+        server.holdTypes += slow
+        val before = server.commands(slow).size
         if (reconnect) {
-            val before = server.connectUrls.size
+            val connections = server.connectUrls.size
             server.dropConnection()
-            server.awaitReconnect("reconnected", tick = { after(50) }) { server.connectUrls.size > before }
+            server.awaitReconnect("reconnected", tick = { after(50) }) { server.connectUrls.size > connections }
         } else notifyConfig()
-        awaitCondition("asked once $panel is listed", tick = { after(50) }) { "whenIdle" in doc.asked }
+        awaitCondition("$panel read", tick = { after(50) }) { server.commands(slow).size > before }
+        doc.says("frontendIdle")
+        repeat(10) { Thread.sleep(20); after(500) }
+        uncovered("$panel isn't read yet")
+        assertFalse("whenIdle" in doc.asked)
+        server.release(slow)
+        awaitCondition("asked once $panel is read", tick = { after(50) }) { "whenIdle" in doc.asked }
         if (panel == "energy" && !reconnect) {
             frontend.onLocationChange("$base/energy/setup")
             repeat(10) { Thread.sleep(20); after(500) }
@@ -644,30 +654,26 @@ class HandoffTripTest {
             frontend.onLocationChange(url)
         }
         doc.says("frontendIdle")
-        if (reconnect) {
-            // Gas is still HA's to draw. The retry must return to exactly the same page.
-            awaitCondition("gas handed back", tick = { after(50) }) { fp.loads.size == 2 }
-            assertEquals(listOf(url, url), fp.loads.toList())
-            assertTrue(server.commands("energy/get_prefs").isNotEmpty())
-        } else {
-            vitroHasIt(panel)
-            if (panel == "energy") assertEquals("electricity", native.dashboard?.views?.singleOrNull()?.path)
-            assertEquals(url, host.locations.last())
-        }
+        // Never the dashboard before it.
+        val shown = when { panel != "energy" -> null; reconnect -> "gas"; else -> "electricity" }
+        assertEquals("on screen with its own view", listOf(shown), native.dashboard?.views?.map { it.path })
+        vitroHasIt(panel)
+        assertEquals("HA's page was never loaded again", listOf(url), fp.loads.toList())
+        assertEquals(url, host.locations.last())
     }
 
     @Test fun aSecondFailureDoesntSendThePageBackAndForth() {
-        val doc = failedThenReconnected("$base/home") { server.failAreaRegistry = it }
-        server.failAreaRegistry = true
-        doc.says("frontendIdle")
-        awaitCondition("asked again, and HA's once more", tick = { after(500) }) { fp.loads.count { it == "$base/home" } == 2 }
-        val again = document("$base/home").also { it.says("ready") }
-        uncovered("it failed again")
+        // Fails on the next connection too, then no more.
+        val doc = failedThenReconnected("$base/home") { server.failAreaRegistry = true }
         repeat(20) { Thread.sleep(20); after(500) }
-        again.says("frontendIdle")
+        doc.says("frontendIdle")
         repeat(20) { Thread.sleep(20); after(500) }
         uncovered("it stays until the next connection")
-        assertEquals(2, fp.loads.count { it == "$base/home" })
+        assertFalse("whenIdle" in doc.asked)
+        assertEquals("never loaded again", 1, fp.loads.count { it == "$base/home" })
+        server.failAreaRegistry = false
+        server.dropConnection()
+        cameBack(doc)
     }
 
     @Test fun anotherWebsiteIsNoDashboardOfThisHomeAssistant() {

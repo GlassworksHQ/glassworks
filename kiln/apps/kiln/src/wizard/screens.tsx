@@ -6,7 +6,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import * as RadioGroup from '@radix-ui/react-radio-group';
 import { paneById } from '@glassworks/frame-card';
 import type { DetectedFrame } from '@glassworks/frames/catalog';
-import { fmtSize } from '@glassworks/kiln-core';
+import { fmtSize, parseBackupDate } from '@glassworks/kiln-core';
 import Link from 'next/link';
 import { BuiltOn, stepCredits } from '../components/Credit';
 import { SilentUpdates } from '../components/SilentUpdates';
@@ -24,7 +24,7 @@ import x from './screens.module.css';
 import { BackButton, Foot, TroubleReport } from '../components/Nav';
 import { BrowserAsk, DriverNote, Hands, Instructions, Note, Progress, Usually, Wait, clock, type ProgressRow } from '../components/Kit';
 import { rich as frameRich } from '../device/rich';
-import { useText } from '../i18n/I18n';
+import { useLanguage, useText } from '../i18n/I18n';
 import { useKilnT } from '../i18n/kiln';
 import { useSetupT } from '../i18n/setup';
 import { rich } from '../i18n/rich';
@@ -840,6 +840,17 @@ export function Done({ s, session, frame, children, proveOriginal = true }: SP &
   );
 }
 
+/** Formats a saved backup's date and time in the page's language, or undefined if none can be parsed. */
+function formatBackupDate(meta: { id: string; created: string }, lang: string): string | undefined {
+  const d = parseBackupDate(meta);
+  if (!d) return undefined;
+  try {
+    return new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short' }).format(d);
+  } catch {
+    return d.toISOString().slice(0, 16).replace('T', ' ');
+  }
+}
+
 /**
  * 8a · Undo step 1 (Backup): choose how to restore and confirm which backup to use. Nothing touches the panel yet;
  * Continue checks the backup and moves to Remove Glassworks (or straight to Recovery if that step is already done).
@@ -847,6 +858,7 @@ export function Done({ s, session, frame, children, proveOriginal = true }: SP &
 export function Undo({ s, session, frame }: P) {
   const t = useKilnT();
   const tx = useText();
+  const { lang } = useLanguage();
   const u = s.undo;
   const file = useRef<HTMLInputElement>(null);
   const [cliOpen, setCliOpen] = useState(false);
@@ -855,13 +867,22 @@ export function Undo({ s, session, frame }: P) {
   const the = frame.the ?? `the ${frame.short}`;
   const uTruth = undoTruth(s, frame);
   const busy = !!s.busy;
-  const fileDisabled = u.checking || busy;
+  const checkingBrowser = Boolean((u.checking && u.source !== 'file') || u.checkingId);
+  const fileDisabled = Boolean((u.source === 'file' && u.checking) || busy);
+  const browserBackups = u.browserBackups ?? [];
+  const showPicker = (u.source === 'browser' && browserBackups.length > 1)
+    || (!u.source && browserBackups.length > 0 && (browserBackups.length > 1 || browserBackups.some((o) => o.problem)));
+  const pickedNewest = Boolean(
+    u.autoPicked && !checkingBrowser && u.source === 'browser' && u.selectedId === browserBackups[0]?.id && !u.fallbackNote,
+  );
+  const hasBrowser = Boolean(u.hasBrowserBackups || u.inBrowser);
+  const selectedDate = u.selectedId ? formatBackupDate({ id: u.selectedId, created: u.selectedDate ?? '' }, lang) : undefined;
   const fileBtnLabel = u.source === 'file'
     ? t('undo.backup.another')
     : u.source === 'browser' && uTruth.usable
       ? t('undo.backup.useFile')
       : t('undo.backup.choose');
-  const chooseFileBtn = !u.locked ? (
+  const chooseFileBtn = (
     <button
       type="button"
       className={uTruth.primaryAction === 'choose-file' ? 'btn ember' : 'btn ghost'}
@@ -870,16 +891,16 @@ export function Undo({ s, session, frame }: P) {
     >
       {fileBtnLabel}
     </button>
-  ) : null;
+  );
   const eyebrowText = uTruth.eyebrow === 'apps-done'
     ? t('undo.eyebrow.locked')
     : uTruth.eyebrow === 'changed'
       ? t('undo.eyebrow.changed')
       : t('undo.eyebrow.clean');
-  const ledeText = uTruth.locked
-    ? t('undo.lede.locked', { the })
+  const ledeText = uTruth.panelAlreadyChanged
+    ? (depths.length > 1 ? t('undo.lede.changed') : frame.undo[depth].detail)
     : depths.length > 1
-      ? (uTruth.usable ? t('undo.lede', { the }) : t('undo.lede.noBackup', { the }))
+      ? (uTruth.usable || checkingBrowser ? t('undo.lede', { the }) : t('undo.lede.noBackup', { the }))
       : t('undo.ledeOne', { detail: frame.undo[depth].detail, the });
 
   return (
@@ -887,7 +908,7 @@ export function Undo({ s, session, frame }: P) {
       <p className={x.eyebrow}>{eyebrowText}</p>
       <h2 id="h">{uTruth.canProveOriginal ? t('undo.title') : t('undo.title.neutral')}</h2>
       <p className="lede">{ledeText}</p>
-      {s.changed && !uTruth.locked && (
+      {s.changed && (
         <Note tone="info">{s.changed === 'unknown' ? t('connect.changed.unknown') : t('connect.changed.earlier')}</Note>
       )}
       {depths.length > 1 && (
@@ -901,13 +922,88 @@ export function Undo({ s, session, frame }: P) {
         </RadioGroup.Root>
       )}
 
-      {u.source === 'browser' && u.inBrowser ? (
+      {showPicker ? (
+        <div className={x.undoBackupSection}>
+          <div className={x.undoBackupHeader}>
+            <div className={x.undoBackupInfo}>
+              <span className={x.undoBackupHead}>
+                <i className={`${x.dot} ${checkingBrowser ? `${x.dotWarn} ${x.dotPulse}` : (uTruth.refused || !u.source ? x.dotBad : '')}`} aria-hidden="true" />
+                <b>{browserBackups.length > 1 ? t('undo.backup.browserMany') : t('undo.backup.browser')}</b>
+              </span>
+              {(u.source === 'browser' || checkingBrowser) && (
+                <span className="small">
+                  {pickedNewest ? t('undo.backup.pickHint') : t('undo.backup.pickHintOther')}
+                  {frame.recipe.backup.preferEarlier && ` ${t('undo.backup.pickHintRetry')}`}
+                </span>
+              )}
+            </div>
+            {chooseFileBtn}
+          </div>
+          {u.fallbackNote && (
+            <Note tone="info">{tx(u.fallbackNote)}</Note>
+          )}
+          <RadioGroup.Root
+            className="list"
+            value={u.checkingId ?? u.selectedId ?? ''}
+            onValueChange={(id) => { void session.undoSelectBrowser(id); }}
+            aria-label={t('undo.backup.pickLabel')}
+          >
+            {browserBackups.map((opt) => {
+              const dateLabel = formatBackupDate(opt, lang);
+              const metaLine = tx(t('undo.file.inBrowser', { id: opt.id, count: opt.fileCount }));
+              const isCheckingRow = u.checkingId === opt.id;
+              const permanentlyDisabled = opt.problem === 'damaged' || opt.problem === 'refused';
+              const disabled = permanentlyDisabled || busy;
+              return (
+                <RadioGroup.Item
+                  key={opt.id}
+                  value={opt.id}
+                  disabled={disabled}
+                  aria-busy={isCheckingRow || undefined}
+                  className={`opt ${permanentlyDisabled ? x.undoBackupDisabled : ''}`}
+                >
+                  <span className="rd" />
+                  <span className="t">
+                    <span className={x.undoBackupOptHead}>
+                      <span>{dateLabel ?? opt.id}</span>
+                      {isCheckingRow ? (
+                        <span className={x.undoBackupBadgeWarn}>{t('undo.backup.checkingRow')}</span>
+                      ) : opt.problem === 'unreadable' ? (
+                        <span className={x.undoBackupBadgeWarn}>{t('undo.backup.unreadable')}</span>
+                      ) : opt.problem ? (
+                        <span className={x.undoBackupBadge}>
+                          {opt.problem === 'damaged' ? t('undo.backup.damaged') : t('undo.backup.unusable')}
+                        </span>
+                      ) : null}
+                    </span>
+                    {opt.problem === 'damaged' ? (
+                      <small>{t('undo.backup.damagedDetail')}</small>
+                    ) : opt.problem === 'unreadable' ? (
+                      <small>{t('undo.backup.unreadableDetail')}</small>
+                    ) : opt.firmware ? (
+                      <small>{t('undo.backup.firmware', { version: opt.firmware })}</small>
+                    ) : null}
+                    <small className={x.undoBackupId}>{metaLine}</small>
+                  </span>
+                </RadioGroup.Item>
+              );
+            })}
+          </RadioGroup.Root>
+        </div>
+      ) : u.source === 'browser' && u.inBrowser ? (
         <div className={x.undoBackupCard}>
           <div className={x.undoBackupInfo}>
             <span className={x.undoBackupHead}>
               <i className={`${x.dot} ${uTruth.refused ? x.dotBad : ''}`} aria-hidden="true" />
-              <b>{u.locked ? t('undo.backup.locked') : t('undo.backup.browser')}</b>
+              <b>{t('undo.backup.browser')}</b>
             </span>
+            {(selectedDate || u.selectedFirmware) && (
+              <span className={x.undoBackupMeta}>
+                {selectedDate}
+                {selectedDate && u.selectedFirmware ? ' · ' : ''}
+                {u.selectedFirmware ? t('undo.backup.firmware', { version: u.selectedFirmware }) : ''}
+              </span>
+            )}
             <span className="small">{tx(u.inBrowser)}</span>
           </div>
           {chooseFileBtn}
@@ -917,12 +1013,12 @@ export function Undo({ s, session, frame }: P) {
           <div className={x.undoBackupInfo}>
             <span className={x.undoBackupHead}>
               <i className={`${x.dot} ${uTruth.refused ? x.dotBad : ''}`} aria-hidden="true" />
-              <b>{u.locked ? t('undo.backup.locked') : t('undo.backup.file')}</b>
+              <b>{t('undo.backup.file')}</b>
             </span>
             <span className="small">{tx(u.file)}</span>
           </div>
           <span className={x.undoBackupBtns}>
-            {!u.locked && u.inBrowser && (
+            {hasBrowser && (
               <button type="button" className="btn ghost" disabled={fileDisabled} onClick={() => { void session.undoFromBrowser(); }}>
                 {t('undo.backup.useBrowser')}
               </button>
@@ -935,12 +1031,12 @@ export function Undo({ s, session, frame }: P) {
           <div className={x.undoBackupInfo}>
             <span className={x.undoBackupHead}>
               <i className={`${x.dot} ${x.dotWarn} ${x.dotPulse}`} aria-hidden="true" />
-              <b>{t('undo.backup.checking')}</b>
+              <b>{u.source === 'file' ? t('undo.backup.checking') : t('undo.backup.checkingBrowser')}</b>
             </span>
-            <span className="small">{tx(u.file)}</span>
+            <span className="small">{u.source === 'file' ? tx(u.file) : t('undo.backup.checkingBrowserSub')}</span>
           </div>
           <span className={x.undoBackupBtns}>
-            {!u.locked && u.inBrowser && (
+            {u.source === 'file' && hasBrowser && (
               <button type="button" className="btn ghost" disabled onClick={() => { void session.undoFromBrowser(); }}>
                 {t('undo.backup.useBrowser')}
               </button>
@@ -958,7 +1054,7 @@ export function Undo({ s, session, frame }: P) {
             <span className="small">{tx(u.file)}</span>
           </div>
           <span className={x.undoBackupBtns}>
-            {!u.locked && u.inBrowser && (
+            {hasBrowser && (
               <button type="button" className="btn ghost" disabled={fileDisabled} onClick={() => { void session.undoFromBrowser(); }}>
                 {t('undo.backup.useBrowser')}
               </button>
@@ -983,34 +1079,37 @@ export function Undo({ s, session, frame }: P) {
         <Note tone={uTruth.refused ? 'bad' : u.note.kind === 'ok' ? 'ok' : 'info'} title={tx(u.note.title)}>
           {tx(u.note.sub)}
           {u.note.link && <>{' '}<a className="link" href={u.note.link.href} target="_blank" rel="noopener">{tx(u.note.link.text)}</a></>}
-          {uTruth.fileButtonInNote && chooseFileBtn && <div className={x.undoNoteAct}>{chooseFileBtn}</div>}
+          {uTruth.fileButtonInNote && (
+            <div className={x.undoNoteAct}>
+              {chooseFileBtn}
+              {uTruth.unreadable && hasBrowser && (
+                <button type="button" className="btn ghost" disabled={busy} onClick={() => { void session.undoFromBrowser(); }}>
+                  {t('common.tryAgain')}
+                </button>
+              )}
+            </div>
+          )}
         </Note>
       )}
 
       <input ref={file} type="file" accept=".zip" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void session.undoFromFile(f); }} />
 
       <div className={x.undoActs}>
-        {uTruth.primaryAction === 'by-hand' ? (
-          <button type="button" className="btn ember" onClick={() => { setCliOpen(true); }}>
-            {t('failure.byHand')}
-          </button>
-        ) : (
-          <button
-            type="button"
-            className={uTruth.primaryAction === 'continue' ? 'btn ember' : 'btn ghost'}
-            disabled={!uTruth.usable || busy}
-            aria-describedby={!uTruth.usable ? 'undo-continue-hint' : undefined}
-            onClick={() => { void session.click('undo-continue', () => session.undoContinue()); }}
-          >
-            {t('common.continue')}
-          </button>
-        )}
+        <button
+          type="button"
+          className={uTruth.primaryAction === 'continue' ? 'btn ember' : 'btn ghost'}
+          disabled={!uTruth.usable || busy}
+          aria-describedby={!uTruth.usable ? 'undo-continue-hint' : undefined}
+          onClick={() => { void session.click('undo-continue', () => session.undoContinue()); }}
+        >
+          {t('common.continue')}
+        </button>
         {u.source === 'browser' && uTruth.usable && (
           <button type="button" className={x.quietLink} onClick={() => { session.downloadUndoBackup(); }}>
             {t('undo.backup.download')}
           </button>
         )}
-        {!uTruth.usable && uTruth.primaryAction !== 'by-hand' && (
+        {!uTruth.usable && !checkingBrowser && (
           <span id="undo-continue-hint" className={x.undoContinueHint}>{t('undo.continueHint')}</span>
         )}
       </div>

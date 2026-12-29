@@ -23,7 +23,6 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.model.text
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
@@ -128,36 +127,14 @@ internal object EntityRowControls {
 
     // ---- colors (HA's `--ha-color-*`, light and dark) ----
 
-    private fun themeColor(ctx: VitroCardContext, key: String): Int? =
-        ThemeResolver.parseColor(ctx.theme.vars[key]?.let { ThemeResolver.resolveValue(it, ctx.theme.vars, 0) })
-
     private fun buttonInk(ctx: VitroCardContext, enabled: Boolean, cancel: Boolean = false): Int = when {
         !enabled -> ctx.colorOverride("ha-color-on-disabled-quiet") ?: ctx.theme.color("ha-color-on-disabled-quiet")
         cancel -> ctx.colorOverride("ha-color-on-danger-normal") ?: ctx.theme.color("ha-color-on-danger-normal")
         else -> ctx.colorOverride("ha-color-on-primary-normal") ?: ctx.theme.color("ha-color-on-primary-normal")
     }
 
-    /** `--ha-color-form-background` (neutral 20 dark, 95 light): a field's fill. */
-    private fun formBackground(ctx: VitroCardContext) =
-        ctx.theme.color("ha-color-form-background")
-
-    /** `--ha-color-form-background-disabled` (neutral 20 dark, 80 light), drawn at half opacity. */
-    private fun formBackgroundDisabled(ctx: VitroCardContext) =
-        ctx.theme.color("ha-color-form-background-disabled")
-
-    /** `--ha-color-border-neutral-loud` (neutral 70 dark, 40 light): a field's bottom line. */
-    private fun fieldLine(ctx: VitroCardContext) =
-        ctx.theme.color("ha-color-border-neutral-loud")
-
-    /** An `ha-input`'s end slot (the unit): neutral 80 dark, 40 light. */
-    private fun unitText(ctx: VitroCardContext) = if (ctx.theme.dark) 0xFFCCCCCC.toInt() else 0xFF5E5E5E.toInt()
-
-    /** A dropdown's label over its value (`ha-combo-box-item`'s overline): by default 60 % white on dark, 60 % black on light. */
-    private fun labelText(ctx: VitroCardContext) = ctx.theme.color("mdc-select-label-ink-color")
-
-    /** `--disabled-color`: an `ha-slider`'s track. */
-    internal fun sliderTrack(ctx: VitroCardContext) =
-        themeColor(ctx, "ha-slider-track-color") ?: ctx.theme.color("disabled-color")
+    private fun labelText(ctx: VitroCardContext) =
+        ctx.colorOverride("mdc-select-label-ink-color") ?: ctx.theme.color("mdc-select-label-ink-color")
 
     /** A one-line text: a [GeckoCutText] when [cut], for an HA element that's `nowrap` and cut with an ellipsis. */
     internal fun text(
@@ -512,7 +489,7 @@ internal object EntityRowControls {
             setLineSpacing(max(0f, labelLineCss * ctx.dp - natural), 1f)
         }
         // Headline: `white-space: nowrap` (ha-combo-box-item.ts:178-190), `overflow: hidden; text-overflow: ellipsis` (:167-170).
-        val value = text(ctx, ctx.pageSize(PageSize.M), ctx.primaryInk, cut = true)
+        val value = text(ctx, ctx.pageSize(PageSize.M), ctx.selectInk(), cut = true)
         private val arrow = MdiIconView(ctx.context).apply { setIcon("mdi:menu-down", ctx.secondaryInk) }
         private val fill = GradientDrawable()
         private val linePaint = Paint().apply { style = Paint.Style.FILL }
@@ -524,7 +501,14 @@ internal object EntityRowControls {
             addView(label)
             addView(value)
             addView(arrow)
-            ctx.followRowField(value, arrow)
+            ctx.onColors(this) {
+                label.setTextColor(labelText(ctx))
+                value.setTextColor(ctx.selectInk())
+                arrow.tintColor = ctx.secondaryInk
+                fill.setColor(ctx.formFill(disabled))
+                linePaint.color = ctx.formLine()
+                invalidate()
+            }
             val r = 4f * ctx.dp
             fill.cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
             background = fill
@@ -536,8 +520,8 @@ internal object EntityRowControls {
         fun setDisabled(d: Boolean) {
             disabled = d
             isEnabled = !d
-            fill.setColor(if (d) formBackgroundDisabled(ctx) else formBackground(ctx))
-            linePaint.color = fieldLine(ctx)
+            fill.setColor(ctx.formFill(d))
+            linePaint.color = ctx.formLine()
             alpha = if (d) 0.5f else 1f
             // ha-combo-box-item's own `--ha-combo-box-item-disabled-opacity: 0.5`, inside the field's half opacity.
             label.alpha = if (d) 0.5f else 1f
@@ -751,8 +735,7 @@ internal object EntityRowControls {
             setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.pageCssPx(PageSize.M))
             pageFont(ctx, Inter.REGULAR)
             includeFontPadding = false
-            setTextColor(ctx.primaryInk)
-            ctx.onColors(this) { setTextColor(ctx.primaryInk) }
+            setTextColor(ctx.inputInk())
             // More Info mirrors the unit slot. The entities row keeps its field and unit in LTR order.
             val edge = if (rowContentWidth == null && pageRtl(this)) Gravity.LEFT else Gravity.END
             gravity = edge or Gravity.CENTER_VERTICAL
@@ -760,12 +743,12 @@ internal object EntityRowControls {
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED
             imeOptions = EditorInfo.IME_ACTION_DONE
         }
-        val unit = text(ctx, ctx.pageSize(PageSize.M), unitText(ctx)).apply {
+        val unit = text(ctx, ctx.pageSize(PageSize.M), ctx.formSecondary()).apply {
             // More Info's separate end slot inherits the page direction. The numeric editor keeps its digits LTR.
             if (rowContentWidth == null) transformationMethod = PageParagraph
         }
         private val fill = GradientDrawable()
-        private val linePaint = Paint().apply { style = Paint.Style.FILL; color = fieldLine(ctx) }
+        private val linePaint = Paint().apply { style = Paint.Style.FILL; color = ctx.formLine() }
         private var chars = 20
         private var shown = ""
 
@@ -803,7 +786,14 @@ internal object EntityRowControls {
             addView(unit)
             val r = 4f * ctx.dp
             fill.cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
-            fill.setColor(formBackground(ctx))
+            fill.setColor(ctx.formFill(false))
+            ctx.onColors(this) {
+                input.setTextColor(ctx.inputInk())
+                unit.setTextColor(ctx.formSecondary())
+                fill.setColor(ctx.formFill(!isEnabled))
+                linePaint.color = ctx.formLine()
+                invalidate()
+            }
             input.setOnEditorActionListener { _, action, _ ->
                 if (action == EditorInfo.IME_ACTION_DONE) runGuarded("change") { commit(); input.clearFocus() }
                 false
@@ -861,7 +851,7 @@ internal object EntityRowControls {
             input.isEnabled = !disabled
             input.contentDescription = name()
             alpha = if (disabled) 0.5f else 1f
-            fill.setColor(if (disabled) formBackgroundDisabled(ctx) else formBackground(ctx))
+            fill.setColor(ctx.formFill(disabled))
             requestLayout()
             invalidate()
         }

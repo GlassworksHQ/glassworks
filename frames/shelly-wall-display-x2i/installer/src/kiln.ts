@@ -18,6 +18,7 @@ export const code = {
   recipe: shellyX2i,
   appId: X2I_APP,
   offersKeyboard: false,
+  firmwareProps: ['ro.build.version.incremental', 'ro.product.version'] as const,
   appOptions: (s: AppSettings, _confirm: (q: string) => boolean, onPhase: (p: AppPhase) => void): SetUpOptions => ({
     locale: s.locale, timezone: s.timezone, clock24: s.clock24, now: Date.now(), onPhase,
   }),

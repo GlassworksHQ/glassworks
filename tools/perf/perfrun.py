@@ -307,14 +307,22 @@ def dexopt(dev, pkg=None):
             (re.findall(r"primaryCpuAbi=(\S+)", pkg) or [None])[0])
 
 
+ODEX_ISAS = ("arm64", "arm", "x86_64", "x86")
+
+
 def odex_bytes(dev):
     """The app's compiled code's size: `base.odex` beside its APK (`oat/<isa>/`), as adb's shell reads it; None when it
-    can't. "Compiled" can say more than the code does: speed-profile compiles only what the profile names."""
+    can't. On Android 8.1 `oat/` is traverse-only (0711) for shell, so when the glob finds nothing, probe the explicit
+    ISA folders in one adb call. "Compiled" can say more than the code does: speed-profile compiles only what the
+    profile names."""
     apk = dev.sh(f"pm path {dev.package}").strip().replace("package:", "").splitlines()
     if not apk:
         return None
-    sizes = [int(x) for x in dev.sh(f"stat -c %s {apk[0].rsplit('/', 1)[0]}/oat/*/base.odex 2>/dev/null").split()
-             if x.isdigit()]
+    base = apk[0].rsplit("/", 1)[0]
+    sizes = [int(x) for x in dev.sh(f"stat -c %s {base}/oat/*/base.odex 2>/dev/null").split() if x.isdigit()]
+    if not sizes:
+        paths = " ".join(f"{base}/oat/{isa}/base.odex" for isa in ODEX_ISAS)
+        sizes = [int(x) for x in dev.sh(f"stat -c %s {paths} 2>/dev/null").split() if x.isdigit()]
     return max(sizes) if sizes else None
 
 
@@ -397,7 +405,9 @@ def cmd_compile(dev, a):
     before, _ = dexopt(dev)
     if a.if_needed and d["compile"].get("compiled"):
         # profile.sh: an app compiled already (an update's, or this tool's last time) isn't compiled again.
-        print(f"the app is compiled already ({before[0]['status']}, {before[0]['reason']})", file=sys.stderr)
+        entry = (before or d["compile"].get("dexopt") or [{}])[0]
+        why = f", {entry['reason']}" if entry.get("reason") else ""
+        print(f"the app is compiled already ({entry.get('status') or 'unknown'}{why})", file=sys.stderr)
         return
     # With root, profman writes the baseline profile where the compile reads it; without, ProfileInstaller's
     # broadcast, as the frame agent's update does.
