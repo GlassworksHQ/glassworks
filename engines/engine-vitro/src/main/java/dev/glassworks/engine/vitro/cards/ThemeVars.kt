@@ -253,7 +253,10 @@ internal fun CardSurface.retitle(ctx: VitroCardContext, own: Map<String, String>
             v.setTextColor(ctx.titleColor(ctx.scope.title.colorBefore ?: v.currentTextColor.also { ctx.scope.title.colorBefore = it }))
             val newFace = v.tag === CARD_TITLE && v.typeface !== face
             if (newFace) v.cssTypeface = face
-            if (size != old) if (old > 0f) v.setTextSize(TypedValue.COMPLEX_UNIT_PX, v.textSize * size / old) else v.textSize = ctx.scaledSp(size)
+            if (size != old) {
+                val px = if (old > 0f) v.textSize * size / old else ctx.scaledSp(size) * ctx.dp
+                v.setTextSize(TypedValue.COMPLEX_UNIT_PX, px)
+            }
             if (newFace || size != old) {
                 changed = true
                 // The line box is made from the font's own measures.

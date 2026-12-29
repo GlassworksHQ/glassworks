@@ -15,12 +15,15 @@ import type { DoneState, WizardState } from './state';
 
 export type ClientOs = 'win' | 'linux' | 'cros' | 'mac' | 'other';
 export type BackupStatus = 'none' | 'loader-only' | 'in-progress' | 'saved';
-export type FailurePrimaryAction = 'undo' | 'retry' | 'choose-backup' | 'choose-undo' | 'by-hand';
-export type UndoPrimaryAction = 'continue' | 'choose-file' | 'by-hand';
+export type FailurePrimaryAction = 'undo' | 'retry' | 'choose-backup' | 'choose-undo' | 'by-hand' | 'finish-factory' | 'help';
+export type UndoPrimaryAction = 'continue' | 'choose-file' | 'wait';
 
 type KilnT = ReturnType<typeof useKilnT>;
 type TextFn = ReturnType<typeof useText>;
-export type TruthFrame = Pick<KilnFrame, 'drivers' | 'help' | 'recovery' | 'recoveryHelp' | 'recoveryMethods' | 'recipe' | 'short'>;
+export type TruthFrame = Pick<KilnFrame, 'drivers' | 'help' | 'recovery' | 'recoveryHelp' | 'recoveryMethods' | 'recipe' | 'short'> & {
+  wayBack?: KilnFrame['wayBack'];
+  undo?: KilnFrame['undo'];
+};
 
 const EN_KEY_BY_TEXT = new Map<string, string>(
   Object.entries(en as Record<string, string>).map(([k, v]) => [v, k]),
@@ -222,19 +225,18 @@ export interface UndoTruth {
   usable: boolean;
   unreadable: boolean;
   badFile: boolean;
-  locked: boolean;
   appsBack: boolean;
-  /** Eyebrow state: "App step done" only when appsBack is true; locked without appsBack stays "Restore from backup". */
+  /** Eyebrow state: "App step done" only when appsBack is true; earlier panel changes show "Restore from backup". */
   eyebrow: 'clean' | 'changed' | 'apps-done';
   /** True when an earlier attempt or Remove Glassworks already changed the panel (never say "Nothing written yet"). */
   panelAlreadyChanged: boolean;
   /** True only when the backup note itself should render the file picker button (never alongside a card that already shows it). */
   fileButtonInNote: boolean;
-  /** Stage aside indicator on Undo / UndoRemove: never 'missing' ("No copy yet") beside a refused backup. */
+  /** Stage aside indicator on Undo / UndoRemove: never 'missing' ("No copy yet") beside a refused or loading backup. */
   stageAside: 'kept' | 'missing' | 'none';
   /** True only when a restorable backup passed verification AND the frame restores `boot`. */
   labelAsOriginal: boolean;
-  /** Single ember action on Undo step 1 (Backup). */
+  /** Single ember action on Undo step 1 (Backup), or 'wait' while checking saved backups / files. */
   primaryAction: UndoPrimaryAction;
 }
 
@@ -247,22 +249,26 @@ export function undoTruth(
 ): UndoTruth {
   const proveOrig = canProveOriginal(frame);
   const u = s.undo;
+  const checking = Boolean(u.checking || u.checkingId);
   const refused = Boolean(u.note?.kind === 'err' && !u.note.usable);
-  const usable = Boolean(u.ready && !refused && !u.checking);
-  const unreadable = Boolean(!u.ready && !u.checking && u.note?.kind === 'err' && madeKey(u.note.title) === 'undo.browserBackup.title');
-  const badFile = Boolean(u.source === 'file' && !u.ready && !u.checking && u.file);
-  const locked = Boolean(u.locked);
+  const usable = Boolean(u.ready && !refused && !checking);
+  const unreadable = Boolean(!u.ready && !checking && u.note?.kind === 'err' && madeKey(u.note.title) === 'undo.browserBackup.title');
+  const badFile = Boolean(u.source === 'file' && !u.ready && !checking && u.file);
   const appsBack = Boolean(u.appsBack);
-  const panelAlreadyChanged = Boolean(s.changed || s.wrote || s.touched || locked || appsBack);
+  const panelAlreadyChanged = Boolean(s.changed || s.wrote || s.touched || appsBack);
   const eyebrow: 'clean' | 'changed' | 'apps-done' = appsBack ? 'apps-done' : panelAlreadyChanged ? 'changed' : 'clean';
+  const saved = u.browserBackups ?? [];
+  const hasPickerList = (u.source === 'browser' && saved.length > 1)
+    || (!u.source && (saved.length > 1 || saved.some((o) => o.problem)));
   const hasBackupCard = Boolean(
     (u.source === 'browser' && u.inBrowser)
     || (u.source === 'file' && u.ready && u.file)
-    || u.checking
+    || hasPickerList
+    || checking
     || badFile
     || !u.note,
   );
-  const fileButtonInNote = Boolean(!locked && !hasBackupCard && (unreadable || (!u.source && refused)));
+  const fileButtonInNote = Boolean(!hasBackupCard && (unreadable || (!u.source && refused)));
   const passedCheck = Boolean(
     usable && (
       s.screen === 'undo-remove'
@@ -270,13 +276,12 @@ export function undoTruth(
       || s.screen === 'firing'
       || s.screen === 'done'
       || appsBack
-      || locked
       || u.note?.kind === 'ok'
     ),
   );
-  const stageAside: 'kept' | 'missing' | 'none' = refused ? 'none' : u.ready ? 'kept' : 'missing';
+  const stageAside: 'kept' | 'missing' | 'none' = refused ? 'none' : u.ready ? 'kept' : checking ? 'none' : 'missing';
   const labelAsOriginal = Boolean(proveOrig && (s.screen === 'firing' || s.screen === 'done' || passedCheck));
-  const primaryAction: UndoPrimaryAction = usable ? 'continue' : locked ? 'by-hand' : 'choose-file';
+  const primaryAction: UndoPrimaryAction = usable ? 'continue' : checking ? 'wait' : 'choose-file';
 
   return {
     canProveOriginal: proveOrig,
@@ -284,7 +289,6 @@ export function undoTruth(
     usable,
     unreadable,
     badFile,
-    locked,
     appsBack,
     eyebrow,
     panelAlreadyChanged,
@@ -434,6 +438,7 @@ export function imageStageTruth(
     case 'undo': {
       const u = s.undo ?? { at: 'start' as const };
       if (u.at === 'done') return { kind: 'stack', ember: [0, 0, 0], off: false, aside: 'none', undoReturn: 'done' };
+      if (u.at === 'startup' || u.at === 'restart-error') return { kind: 'panel', screen: 'dark', lamp: u.at === 'startup' ? 'warm' : 'off', aside: 'none' };
       if (u.at === 'working') return { kind: 'stack', ember: [1, 0, 0], off: false, aside: 'none', undoReturn: 'mid' };
       if (u.refused) return { kind: 'stack', ember: [0, 0, 0], off: true, aside: 'none' };
       if (u.at === 'error') return { kind: 'stack', ember: [0, 0, 0], off: true, aside: u.source ? 'kept' : 'none', asideLabel: 'original' };
@@ -580,7 +585,7 @@ export interface FailureAdvice {
  */
 export function failureAdvice(
   s: Pick<WizardState, 'flow' | 'progress' | 'backup' | 'backupSavedThisRun' | 'touched' | 'wrote' | 'ask' | 'failure'> & {
-    undo?: Partial<Pick<WizardState['undo'], 'ready' | 'locked'>>;
+    undo?: Partial<Pick<WizardState['undo'], 'ready'>>;
   },
   os: ClientOs,
   frame: Partial<TruthFrame> | undefined,
@@ -627,6 +632,13 @@ export function failureAdvice(
   const isBackupRefused = titleKey === 'explain.backupRefused.title' && !copyRefused;
   const isWipeRefused = titleKey === 'explain.wipeRefused.title' || happenedKey === 'explain.said.wipeRefused';
   const isWipeFailed = titleKey === 'explain.wipeFailed.title';
+  const pendingReset = f.pendingReset;
+  const canFinishFactory = Boolean(
+    pendingReset?.kind === 'own-wipe'
+    && canUndo
+    && frame?.wayBack?.wipe
+    && frame.wayBack.depths.includes('factory'),
+  );
   const isSerialConnect = Boolean(frame?.recovery?.uart && f.at === pickAt);
   const serialRefused = isSerialConnect && (isDenied || isClaimed);
 
@@ -653,8 +665,16 @@ export function failureAdvice(
   // 2) Serial-port refusals use serial advice (never WinUSB); missing-driver refusals replace only the driver sentence.
   // 3) When something was written and no full backup is known, lead with Try again instead of naming a saved backup.
   let fix = tx(f.fix ?? '');
-  if (isBackupRefused) {
-    fix = s.undo?.locked ? t('explain.backupRefused.fixLocked') : t('explain.backupRefused.fixUndo');
+  if (pendingReset) {
+    if (pendingReset.kind === 'own-wipe') {
+      fix = canFinishFactory
+        ? t('explain.pendingReset.own.fix')
+        : t('explain.pendingReset.own.fixNoUndo');
+    } else {
+      fix = t('explain.pendingReset.other.fix');
+    }
+  } else if (isBackupRefused) {
+    fix = t('explain.backupRefused.fixUndo');
   } else if (copyRefused) {
     fix = f.wrote && s.flow === 'install' ? t('explain.fix.retryNoBackup') : t('explain.backupRefused.fixInstallClean');
   } else if (isWipeRefused) {
@@ -716,13 +736,11 @@ export function failureAdvice(
   let secondaryRetry = false;
   let secondaryByHand = false;
 
-  if (isBackupRefused) {
-    if (s.undo?.locked) {
-      primaryAction = 'by-hand';
-    } else {
-      primaryAction = 'choose-backup';
-      secondaryByHand = true;
-    }
+  if (pendingReset) {
+    primaryAction = canFinishFactory ? 'finish-factory' : 'help';
+  } else if (isBackupRefused) {
+    primaryAction = 'choose-backup';
+    secondaryByHand = true;
   } else if (isWipeRefused) {
     primaryAction = 'choose-undo';
   } else if (copyRefused) {

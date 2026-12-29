@@ -149,6 +149,8 @@ class NotReadyStaysOnTest {
                 h.progress.onPageStart(h.session, dash)
                 h.progress.onPageStop(h.session, true)
                 h.send(h.connect(dash), org.json.JSONObject("""{"type":"ready","why":"frontend"}"""), replies = 0)
+                h.app.glassworksRuntime.screen.setManualBrightness(0.05f)
+                assertEquals(0.05f, h.activity.window.attributes.screenBrightness, 0f)
                 h.advance(25_000)
                 assertFalse("asleep in blackout before Wi-Fi drops", h.app.glassworksRuntime.screen.screenOn)
                 assertTrue("Mirror sleeps via blackout", h.app.glassworksRuntime.screen.blackout)
@@ -161,6 +163,8 @@ class NotReadyStaysOnTest {
 
                 h.advance(60_000)
                 assertTrue("stays awake while setup is showing", h.app.glassworksRuntime.screen.screenOn)
+                assertEquals("setup stays readable", 0.1f, h.activity.window.attributes.screenBrightness, 0f)
+                assertEquals(0.05f, KioskPrefs(h.app).manualBrightness, 0f)
             }
         } finally {
             ShadowSystemProperties.reset()
@@ -172,7 +176,7 @@ class NotReadyStaysOnTest {
         idle20s { it.urlSetting = dash; it.haSeen = true }.use { h ->
             h.progress.onPageStart(h.session, dash)
             h.advance(120_000)
-            assertFalse("set up: no setup screen", h.setup().isShowing)
+            assertFalse("set up: no setup screen", h.rootChildren().filterIsInstance<SetupOverlay>().any { it.isShowing })
             assertTrue("still connecting", h.loading.isShowing)
             assertEquals(emptyList<String>(), h.sleeps())
 

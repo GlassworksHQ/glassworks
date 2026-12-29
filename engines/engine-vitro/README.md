@@ -389,6 +389,7 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `LIGHT_GROUP_MEMBER_COLOR` | 2026.11 | A light group's members have a color slider while the group's More Info is in color mode; before, no control | `cards/MoreInfoMembers.kt` |
 | `ELEMENT_PICTURE_RADII` | 2026.11 | A local theme sets picture radii and inherits list item font declarations | `theme/ElementThemes.kt` |
 | `ELEMENT_CONTENT_GUTTER` | 2026.12 | A local theme sets the content gutter and uses the new active cover color | `theme/ElementThemes.kt` |
+| `HIDE_FIRST_SECTION_DIVIDER` | 2026.11 | An Entities card without a header hides its first section divider and the space above its label | `cards/EntityRowSupport.kt` |
 | `ASSIST_CHIP_LABEL_COLOR` | 2026.11 | An Entities button chip reads `--ha-assist-chip-label-text-color`. Earlier releases use `--md-assist-chip-label-text-color` | `cards/SpecialRows.kt` |
 | `STATE_BADGE_PICTURE_CORNERS` | 2026.11 | An entity's picture in a More Info row has the theme's picture corners (12 px); before, it's a circle | `cards/MoreInfoBadge.kt` |
 | `SIDEBAR_COMPACT_AVATAR` | 2026.11 | The sidebar profile changes from a 40 px circle to a 32 px avatar with the theme's picture corners | `ui/SidebarRows.kt` |
@@ -398,7 +399,9 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `DEFAULT_NAME_FROM_REGISTRY` | 2026.11 | A button-card without a `name` is named from the device and entity registries, so an entity with an area of its own drops its device's name; before, its friendly name | `cards/ButtonCardText.kt` |
 | `HOME_AREA_NAMES` | 2026.11 | Home's area strategy lets the tile choose its name and labels the area power buttons. October strips the room name from tile names and omits the labels. | `model/HomeAreaStrategy.kt` |
 | `CONDITION_LIST_LEFTOVERS` | 2026.11 | An empty entry in a list of visibility conditions (a `-` with nothing after it) is left out; before, the card never showed | `ui/ConditionsNow.kt`, `model/VisibilityCondition.kt` |
+| `MORE_INFO_CAMERA_SNAPSHOT` | 2026.11 | The camera menu offers Download snapshot. Native panels show an unsupported notice and do not save an image. | `cards/MoreInfoActions.kt` |
 | `SECTION_SIDEBAR_BACKGROUND` | 2026.11 | A section in a sections view's sidebar draws its `background` | `ui/SectionsViewChrome.kt` |
+| `KEEP_SELECTED_TAB_SCROLL` | 2026.11 | Tapping the selected tab leaves the scroll position alone. October scrolls to the top. | `ui/VitroView.kt` |
 | `GRAPH_DOWN_SAMPLING` | 2026.12 | A line chart keeps a frame's last value when the next point is more than a frame away, and the sensor card's graph holds a quiet stretch flat | `cards/HistoryGraphCard.kt`, `cards/StatisticsGraphCard.kt`, `cards/MoreInfoHistory.kt`, `cards/GraphFooterView.kt` (through `HaGraph`) |
 | `TIMELINE_DOWN_SAMPLING` | 2026.12 | A run of short states on a timeline never disappears into the state next to it | `cards/TimelineBars.kt` |
 | `TIMELINE_THEME_COLORS` | 2026.12 | A timeline state without a state color takes the theme's `--state-<domain>[-<device class>]-<state>-color` (before, only a zone did) | `cards/HistoryCharts.kt` |

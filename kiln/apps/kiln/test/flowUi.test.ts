@@ -144,13 +144,18 @@ describe('flowUi', () => {
 /** A Session on the real S1 recipe and InstallFlow, with simulated USB devices. `backup`: the one this browser holds. */
 function session(uboot: FakeUboot, backup?: { meta: BackupMeta; files: BackupFile[] }) {
   const saved: BackupMeta[] = [];
+  const stored = new Map<string, BackupFile[]>(backup ? [[backup.meta.id, backup.files]] : []);
   const s = new Session({
     recipe: s1Plus,
     frame: s1PlusUi,
     requestFel: async () => new FelDevice(new FakeBrom()),
     asset: async (n) => (n === 'uboot-spl' ? makeSpl(0x9000) : new Uint8Array(200_000).fill(7)),
     hasAsset: async () => true,
-    backups: { save: async (m) => { saved.push(m); }, original: async () => backup?.meta, files: async () => backup?.files ?? [] },
+    backups: {
+      save: async (m, f) => { saved.push(m); stored.set(m.id, f); },
+      original: async () => backup?.meta,
+      files: async (m) => stored.get(m.id) ?? backup?.files ?? [],
+    },
     loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
     // a macrotask, so the engine's device polling can't starve the test's own timers
     sleep: () => new Promise((r) => setTimeout(r, 0)),
@@ -187,7 +192,7 @@ describe('the real InstallFlow through the wizard', () => {
 
   it('backs up every partition into the store before a later step fails, and says nothing was written', async () => {
     const layout: [string, number | Uint8Array][] = [
-      ...s1Plus.backup.parts.map((p): [string, number | Uint8Array] => [p, p === 'boot' ? demoBootImage(0x2000000) : 0x4000]),
+      ...s1Plus.backup.parts.map((p): [string, number | Uint8Array] => [p, p === 'boot' ? demoBootImage(0x2000000) : p === 'misc' ? new Uint8Array(0x4000) : 0x4000]),
       ['super', 0x60000000],
     ];
     const uboot = new FakeUboot(layout);

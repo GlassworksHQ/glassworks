@@ -99,6 +99,27 @@ class EdgeCharsTest {
         assertEquals(listOf("not in Vitro: “t”"), problems(null))
     }
 
+    /** Two "Living Room Temperature" rows at w150 (#5032). The second web fragment matches the first Vitro one. */
+    @Test
+    fun repeatedNamesKeepTheirOwnRowsWhenBothEndOnAnEdge() {
+        fun run(y: Int, visible: String, width: Int, outer: String? = null) =
+            ParityGates.Run(visible, "Living Room Temperature", 1, intArrayOf(73, y, width, 17), 14.0, 400,
+                inner = outer?.let { visible }, outer = outer)
+        val web = listOf(run(16, "Liv", 18), run(64, "Li", 11))
+        val first = run(16, "Li", 11, "Liv")
+        val second = run(64, "L", 8, "Li")
+        val at = intArrayOf(0, 0)
+        fun match(vararg rows: ParityGates.Run) = ParityGates.matchTexts(web, rows.toList(), webAt = at, vitroAt = at)
+        for (pairs in listOf(match(first, second), match(second, first))) {
+            assertEquals(emptyList<String>(), pairs.flatMap { it.problems })
+            assertEquals(listOf(16, 64), pairs.map { it.vitro?.box?.get(1) })
+        }
+        // No edge at the missing letter, a whole letter missing, or no second row.
+        assertTrue(match(run(16, "Li", 11), second).any { it.problems.isNotEmpty() })
+        assertTrue(match(run(16, "L", 8, "Li"), second).any { it.problems.isNotEmpty() })
+        assertTrue(match(first).any { it.problems.isNotEmpty() })
+    }
+
     /** `w324/rtl-he-glance-narrow-columns` (#4409): the edge is at the "פ"'s middle in Vitro only, the line 1.2 px apart. */
     @Test
     fun aLineAPxApartMayShowTheCharOnItsEdge() {

@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.cards
 import android.annotation.SuppressLint
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.util.TypedValue
 import android.view.Gravity
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -66,7 +67,7 @@ internal object AlarmModes {
      */
     fun needsCode(s: EntityState, mode: String): Boolean {
         val format = s.attributes["code_format"]
-        if (format == null || format == JSONObject.NULL) return false
+        if (format == null || format == JSONObject.NULL || format == "") return false
         return mode == "disarmed" || s.attributes["code_arm_required"] == true
     }
 }
@@ -278,7 +279,7 @@ private class AlarmModeLabel(private val ctx: VitroCardContext, private val valu
 
     private fun line() = TextView(context).apply {
         textLocale = locale
-        textSize = ctx.scaledSp(14f)
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(14f))
         cssTypeface = VitroFonts.typeface(context, ctx.pageWeight(PageWeight.MEDIUM), ctx.scaledSp(14f))
         includeFontPadding = false
         gravity = Gravity.CENTER

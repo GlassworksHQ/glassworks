@@ -109,6 +109,7 @@ function Device({ on, go, release }: P & { release?: Release }) {
         </div>
       ) : facts}
       {on.app === 'either' && <p className="small">{dev.onDevice.needs.either}</p>}
+      {release?.state === 'out' && release.beta && <p className="small">{t('release.beta')}</p>}
       <Foot back={null}>
         {file ? (
           <a className="btn ember" href={file.href} download={file.name} onClick={() => { go('get'); }}>{t('apk.download')}</a>
@@ -204,6 +205,7 @@ function Get({ on, go, releases, load }: P & { releases: Partial<Record<Line, Re
           <a className="btn ember" href={dl.href} download={dl.name}>{t('done.backup.download')}</a>
         </div>
       )}
+      {on.app === 'either' && r.state === 'out' && r.beta && <p className="small">{t('release.beta')}</p>}
       {dl && retry && (
         <div className="well">
           <span className="grow">

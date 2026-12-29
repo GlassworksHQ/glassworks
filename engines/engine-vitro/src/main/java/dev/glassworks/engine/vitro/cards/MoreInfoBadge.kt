@@ -20,7 +20,7 @@ import dev.glassworks.engine.vitro.ui.pageRtl
  */
 internal class MoreInfoBadge(private val ctx: VitroCardContext, private val entityId: String) : FrameLayout(ctx.context) {
     private val icon = MdiIconView(ctx.context)
-    private val picture = RowBadgePicture(this, ::showIcon)
+    private val picture = RowBadgePicture(this, onChanged = ::showIcon)
 
     init {
         setWillNotDraw(false)
@@ -36,7 +36,7 @@ internal class MoreInfoBadge(private val ctx: VitroCardContext, private val enti
         // `--state-inactive-color: initial` keeps an inactive state (a skipped update is off) in that.
         val tint = s?.let { HaStateColor.of(ctx, it, inactiveDefault = false) } ?: ctx.theme.stateIconColor
         icon.setIcon(MdiIcons.resolveIconName(null, s), tint)
-        picture.bind(ctx, EntityRowSupport.badgePictureUrl(s), entityId)
+        picture.bind(ctx, StateBadgeImage.badgePictureUrl(s), entityId)
     }
 
     override fun onDraw(canvas: Canvas) {

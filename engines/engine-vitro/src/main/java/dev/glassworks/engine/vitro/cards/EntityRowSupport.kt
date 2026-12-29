@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import android.text.Layout
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -20,7 +21,6 @@ import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
-import dev.glassworks.engine.vitro.theme.CssLength
 import dev.glassworks.engine.vitro.ui.GeckoUnderlineText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.rtlByHand
@@ -406,7 +406,7 @@ internal object EntityRowSupport {
                 }
             }.apply {
                 val scaled = ctx.scaledSp(body)
-                textSize = scaled
+                setTextSize(TypedValue.COMPLEX_UNIT_DIP, scaled)
                 setTextColor(ctx.cardInk)
                 cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, scaled)
                 includeFontPadding = false
@@ -542,57 +542,33 @@ internal object EntityRowSupport {
     // ---- state-badge entity_picture ----
 
     /** `state-badge.ts:141-155`: entity picture when set and no `icon` override is configured on the row. */
-    fun rowPictureUrl(rowCfg: EntityRowConfig, s: EntityState?): String? = if (rowCfg.icon == null) badgePictureUrl(s) else null
-
-    fun badgePictureUrl(s: EntityState?): String? {
-        if (s == null) return null
-        val url = (s.attributes["entity_picture_local"] as? String)?.takeIf { it.isNotEmpty() } ?: s.entityPicture ?: return null
-        // `cameraUrlWithWidthHeight(imageUrl, 80, 80)`.
-        return if (s.domain == "camera") "$url&width=80&height=80" else url
-    }
-
-    private val BRAND_URL = Regex("(https?://[^/]+)?/api/brands/.*|https://brands\\.home-assistant\\.io/.*")
-    private val BRAND_IMAGE = Regex("/(?=(icon|logo)(@2x)?\\.png($|[?#]))")
-
-    /** HA's `darkBrandUrl`: a brand's image (an `update`'s picture) in the variant for a dark theme; any other URL as it is. */
-    fun darkBrandUrl(url: String): String = if (BRAND_URL.matches(url)) BRAND_IMAGE.replaceFirst(url, "/dark_") else url
-
-    /** state-badge.ts getClass: cameras moved from media to ordinary pictures when those stopped being circles. */
-    fun badgeCorners(ctx: VitroCardContext, entityId: String): Float {
-        fun radius(name: String) = CssLength.parse(ctx.cssVar(name))?.toDp(40f)?.coerceIn(0f, 20f)
-        val domain = entityId.substringBefore('.')
-        val modern = HaRelease.has(HaChange.STATE_BADGE_PICTURE_CORNERS, ctx.haConfig())
-        return when {
-            domain == "update" -> radius("ha-border-radius-square") ?: 0f
-            domain == "media_player" || domain == "camera" && !modern -> radius("state-badge-with-media-image-border-radius") ?: 3.2f
-            else -> radius("state-badge-with-image-border-radius") ?: if (modern) radius("ha-picture-border-radius") ?: 12f else 20f
-        }
-    }
+    fun rowPictureUrl(rowCfg: EntityRowConfig, s: EntityState?): String? = if (rowCfg.icon == null) StateBadgeImage.badgePictureUrl(s) else null
 
     // ---- hui-section-row ----
 
     /**
      * `hui-section-row.ts` + `hui-entities-card.ts`:
      * - `.divider`: 1 px full-width bar (`margin-inline: -16px` cancels `#states`'s 16 px padding), `margin-top: 8px`,
-     *   color `--entities-divider-color` else `--divider-color`. Hidden when `#states:first-child > div:first-child`.
+     *   color `--entities-divider-color` else `--divider-color`. Hidden on the first row without a header since HA 2026.11.
      * - `.label`: 14 px medium text (`--section-header-text-color` else `--primary-text-color`), wraps naturally,
      *   `margin-inline-start: 8px` inside `#states`'s 16 px (= 24 px from column start), `margin-top: 16px` (0 when
-     *   first without header), `margin-bottom: 8px`.
+     *   the divider is hidden), `margin-bottom: 8px`.
      */
     fun buildSectionRow(ctx: VitroCardContext, label: String?, isFirstWithoutHeader: Boolean): View {
         val labelColor = ctx.componentInk("section-header-text-color") ?: ctx.primaryInk
 
-        return SectionRowView(ctx, label, isFirstWithoutHeader, labelColor)
+        val hideDivider = isFirstWithoutHeader && HaRelease.has(HaChange.HIDE_FIRST_SECTION_DIVIDER, ctx.haConfig())
+        return SectionRowView(ctx, label, hideDivider, labelColor)
     }
 
     private class SectionRowView(
         private val ctx: VitroCardContext,
         label: String?,
-        private val firstWithoutHeader: Boolean,
+        private val hideDivider: Boolean,
         labelColor: Int,
     ) : LinearLayout(ctx.context), FractionalHeight {
         private val divider = ctx.rowDivider().apply {
-            visibility = if (firstWithoutHeader) GONE else VISIBLE
+            visibility = if (hideDivider) GONE else VISIBLE
         }
         private val linePx = 1.6f * ctx.pageCssPx(PageSize.M) * ctx.dp
         private val labelView: TextView? = label?.takeIf { it.isNotEmpty() }?.let { text ->
@@ -615,7 +591,7 @@ internal object EntityRowSupport {
                     // hui-section-row.ts:43: margin-inline-start: 8px inside #states's 16px (= 24dp start, 16dp end).
                     marginStart = ctx.px(24f)
                     marginEnd = ctx.px(16f)
-                    topMargin = if (firstWithoutHeader) 0 else ctx.px(16f)
+                    topMargin = if (hideDivider) 0 else ctx.px(16f)
                     bottomMargin = ctx.px(8f)
                 })
             }
@@ -640,7 +616,7 @@ internal object EntityRowSupport {
             var h = 0f
             if (divider.visibility != GONE) h += 8f * ctx.dp + ctx.dp
             labelView?.let { tv ->
-                val top = if (firstWithoutHeader) 0f else 16f * ctx.dp
+                val top = if (hideDivider) 0f else 16f * ctx.dp
                 val lines = tv.lineCount.coerceAtLeast(1)
                 h += top + lines * linePx + 8f * ctx.dp
             }
@@ -652,7 +628,7 @@ internal object EntityRowSupport {
             if (tv.layout == null) return
             val dp = ctx.dp
             val rowAu = GeckoSnap.au(exactTop, dp)
-            val before = (if (divider.visibility != GONE) 9f else 0f) + (if (firstWithoutHeader) 0f else 16f)
+            val before = (if (divider.visibility != GONE) 9f else 0f) + (if (hideDivider) 0f else 16f)
             val lineAu = GeckoSnap.lineAu(tv.paint, dp)
             val baseline = GeckoSnap.snap(rowAu + GeckoSnap.au(before * dp, dp) + GeckoSnap.baselineInLine(tv.paint, lineAu, dp), dp) - top
             tv.baselineAt(baseline)

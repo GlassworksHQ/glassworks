@@ -254,11 +254,9 @@ internal class MoreInfoClimateView(ctx: VitroCardContext, entityId: String) : Mo
 
     private fun bindHumidity(s: EntityState) {
         val target = bindHumidityDial(s)
-        humidity.label = when {
-            s.state == "unavailable" -> HaStateDisplay.formatEntityState(s)
-            target == null -> HaStateDisplay.formatEntityState(s)
-            else -> HaText.ui("ui.card.climate.humidity_target")
-        }
+        // HA tests the caption for truthiness but keeps the slider and steps for a zero target.
+        humidity.label = if (target == null || target == 0.0) HaStateDisplay.formatEntityState(s)
+        else HaText.ui("ui.card.climate.humidity_target")
         humiditySteps.visibility = if (target != null) VISIBLE else GONE
     }
 

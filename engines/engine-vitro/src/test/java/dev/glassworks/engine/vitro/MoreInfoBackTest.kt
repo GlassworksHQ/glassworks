@@ -13,7 +13,9 @@ import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.VitroView
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -68,6 +70,38 @@ class MoreInfoBackTest {
         idle()
         assertNull(view.openSheet)
         assertEquals("one at a time", 0, all(view).filterIsInstance<MoreInfoSheet>().size)
+    }
+
+    @Test fun aWebMemberKeepsItsSceneButAnOutsideRequestHasNoParent() {
+        view.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"title":"Home","cards":[]}]}""")), null)
+        val visits = mutableListOf<FrontendVisit>()
+        view.bindFrontend({}, { null }, { null }, {}) { visits += it }
+        open("scene.evening")
+        open("input_text.greeting")
+        assertNull(view.openSheet)
+        assertEquals(listOf("scene.evening"), visits.single().moreInfo?.parents)
+        assertEquals("more-info-entity-id=input_text.greeting", visits.single().dialog)
+        open("input_text.greeting")
+        assertEquals(emptyList<String>(), visits.last().moreInfo?.parents)
+    }
+
+    @Test fun onlyModernGeckoContinuesToMappingAndOrdinaryTabsKeepTheirUrls() {
+        view.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"title":"Home","cards":[]}]}""")), null)
+        for (legacy in listOf(false, true)) {
+            val visits = mutableListOf<FrontendVisit>()
+            view.bindFrontend({}, { null }, { null }, {}, legacy) { visits += it }
+            val id = "vacuum.hall"
+            val query = "more-info-entity-id=$id"
+            open(id)
+            sheet.inFrontend!!.invoke(id, "segment_mapping", "Configure")
+            assertEquals(if (legacy) "$query&more-info-view=settings" else query, visits.single().dialog)
+            if (legacy) assertNull(visits.single().moreInfo)
+            else assertEquals(MoreInfoKind.SEGMENT_MAPPING, visits.single().moreInfo?.kind)
+            open(id)
+            sheet.inFrontend!!.invoke(id, "history", "History")
+            assertEquals("$query&more-info-view=history", visits.last().dialog)
+            assertNull(visits.last().moreInfo?.continuation("owner"))
+        }
     }
 
     @Test fun theSameEntityAgainIsNoStep() {

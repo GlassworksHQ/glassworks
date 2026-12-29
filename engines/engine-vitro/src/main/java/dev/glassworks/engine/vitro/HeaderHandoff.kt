@@ -53,6 +53,7 @@ internal data class FrontendVisit(
     val dialog: String? = null,
     val linkUrl: String? = null,
     val popUpOnly: Boolean = false,
+    val moreInfo: MoreInfoTarget? = null,
 ) {
     fun target(url: String) = linkUrl ?: if (dialog == null) url else "$url${if ('?' in url) '&' else '?'}$dialog"
 }
@@ -77,6 +78,7 @@ internal fun VitroView.bindFrontend(
     pageUrl: () -> String?,
     displayedDash: () -> String?,
     moveTo: (String) -> Unit,
+    legacy: Boolean = false,
     open: (FrontendVisit) -> Unit,
 ) {
     popUps.onAddress = moveTo
@@ -95,10 +97,10 @@ internal fun VitroView.bindFrontend(
             true
         } else false
     }
-    onMoreInfoInFrontend = { view, entityId, reason, moreInfoView ->
+    onMoreInfoInFrontend = { view, entityId, reason, target ->
         val query = "more-info-entity-id=${java.net.URLEncoder.encode(entityId, "UTF-8")}" +
-            (moreInfoView?.let { "&more-info-view=${java.net.URLEncoder.encode(it, "UTF-8")}" } ?: "")
-        open(FrontendVisit(view, WebFallback.Decision(reason), dialog = query))
+            (target.urlTab(legacy)?.let { "&more-info-view=${java.net.URLEncoder.encode(it, "UTF-8")}" } ?: "")
+        open(FrontendVisit(view, WebFallback.Decision(reason), dialog = query, moreInfo = target.takeUnless { legacy }))
     }
     header.invokeAction = action@{ item ->
         val config = dashboard ?: return@action

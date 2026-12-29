@@ -8,7 +8,6 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Color
 import android.os.Looper
-import android.util.TypedValue
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -226,9 +225,17 @@ class SubviewBackTest {
     }
 
     @Test
+    fun aRelativeBackPathNamesASiblingAndABlankPathLeavesHistoryAlone() = bothHeaders { hidden ->
+        assertEquals(listOf(at("other")), Panel(at("sibling"), hidden).back())
+        val p = Panel(at("other"), hidden)
+        p.open(at("blank"))
+        assertEquals(listOf(at("other")), p.back())
+    }
+
+    @Test
     fun aBackPathOffHomeAssistantsOriginIsIgnoredAsHaDoes() = bothHeaders { hidden ->
         // HA's sanitizeNavigationPath: a `javascript:` path or another site is no back_path at all.
-        for (view in listOf("script", "away")) {
+        for (view in listOf("script", "away", "scheme-relative", "wrong-port")) {
             val p = Panel(at(view), hidden)
             assertEquals(view, listOf(root), p.back())
             assertEquals(view, "Home", p.title)
@@ -261,6 +268,11 @@ class SubviewBackTest {
             assertEquals(off, null, sameOriginPath(off, ha))
         }
         assertEquals(null, sameOriginPath(null, ha))
+        val page = "$ha/dashboard-wall/floor/room?old=1#previous"
+        assertEquals("/dashboard-wall/hall", sameOriginPath("../hall", ha, page))
+        assertEquals("/dashboard-wall/floor/room?new=2", sameOriginPath("?new=2", ha, page))
+        assertEquals("/dashboard-wall/floor/room?old=1#detail", sameOriginPath("#detail", ha, page))
+        assertEquals(null, sameOriginPath("../..//example.com", ha, page))
     }
 
     @Test
@@ -448,7 +460,7 @@ class SubviewBackTest {
         assertEquals((48 * dp).toInt(), arrow.measuredWidth)
         assertEquals("Back", arrow.contentDescription)
         assertEquals("List", p.toolbarTitle().text.toString())
-        assertEquals(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 20f, metrics), p.toolbarTitle().textSize, 0.01f)
+        assertEquals(20f * dp, p.toolbarTitle().textSize, 0.01f)
         // HA's theme draws `--app-header-border-bottom: 1px solid var(--divider-color)` inside the toolbar's height.
         assertEquals(1f to dev.glassworks.engine.vitro.theme.ThemeResolver.parseColor("rgba(0, 0, 0, 0.12)"), headerBorder(null, "rgba(0, 0, 0, 0.12)"))
         assertEquals(2f to android.graphics.Color.RED, headerBorder("2px solid #ff0000", "rgba(0, 0, 0, 0.12)"))
@@ -463,8 +475,12 @@ class SubviewBackTest {
           {"title": "Other", "path": "other", "cards": [{"type": "markdown", "content": "other"}]},
           {"title": "List", "path": "list", "subview": true, "back_path": "/wall-test/home", "cards": [{"type": "markdown", "content": "list"}]},
           {"title": "Room", "path": "room", "subview": true, "cards": [{"type": "markdown", "content": "room"}]},
+          {"title": "Sibling", "path": "sibling", "subview": true, "back_path": "other", "cards": []},
+          {"title": "Blank", "path": "blank", "subview": true, "back_path": null, "cards": []},
           {"title": "Detail", "path": "detail", "subview": true, "back_path": "/wall-test/room", "cards": [{"type": "markdown", "content": "detail"}]},
           {"title": "Script", "path": "script", "subview": true, "back_path": "javascript:alert(1)", "cards": [{"type": "markdown", "content": "s"}]},
+          {"title": "Remote", "path": "scheme-relative", "subview": true, "back_path": "//example.com/other", "cards": []},
+          {"title": "Port", "path": "wrong-port", "subview": true, "back_path": "http://192.0.2.10:8124/other", "cards": []},
           {"title": "Away", "path": "away", "subview": true, "back_path": "https://example.com/elsewhere", "cards": [{"type": "markdown", "content": "a"}]},
           {"title": "Full", "path": "full", "subview": true, "back_path": "http://192.0.2.10:8123/wall-test/other", "cards": [{"type": "markdown", "content": "f"}]},
           {"title": "Upper", "path": "upper", "subview": true, "back_path": "HTTP://192.0.2.10:8123/wall-test/other", "cards": [{"type": "markdown", "content": "u"}]},

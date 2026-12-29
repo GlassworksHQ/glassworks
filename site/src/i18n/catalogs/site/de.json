@@ -395,7 +395,7 @@
   "device.perf.both": "Clarity-Noten · Browser {web} → Vitro {vitro}",
   "device.perf.vitro": "Vitro Beta entdecken →",
   "device.perf.check": "Dashboard-YAML lokal prüfen →",
-  "device.mirror.install": "Die Installation auf der Originalsoftware setzt die App-Daten zurück und erstellt einen Wiederherstellungspunkt für das System von lululemon. Die Bewertungen unten gelten für das vollständige Abbild, das das Originalsystem endgültig ersetzt. Als Rückweg bleibt dort nur das reine Lemon Glass Panes.",
+  "device.mirror.install": "Die Installation auf der Originalsoftware setzt die App-Daten zurück und erstellt einen Wiederherstellungspunkt für das System von lululemon. Das vollständige Abbild ersetzt das Originalsystem endgültig. Als Rückweg bleibt dort nur das reine Lemon Glass Panes.",
   "device.android.install": "Lade die APK direkt auf dein Tablet oder schließ es an einen Computer an und lass dich von Kiln durch die Einrichtung führen.",
   "device.notInKiln": "Noch nicht in Kiln.",
   "device.base": "Dieses Modell nutzt die App {app}.",

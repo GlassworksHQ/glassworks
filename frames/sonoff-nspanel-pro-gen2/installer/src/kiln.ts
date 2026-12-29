@@ -17,6 +17,7 @@ const UPDATE_STATES: Record<RootUpdates['state'], true> = { on: true, missing: t
 export const code = {
   recipe: sonoffGen2,
   appId: GEN2_APP,
+  firmwareProps: ['ro.build.display.id', 'ro.product.version'] as const,
   appOptions: (s: AppSettings, _confirm: (q: string) => boolean, onPhase: (p: AppPhase) => void): SetUpOptions => ({
     locale: s.locale, timezone: s.timezone, clock24: s.clock24, now: Date.now(), onPhase,
   }),
@@ -26,6 +27,8 @@ export const code = {
     return { state: u.state, log: u.state === 'unknown' ? `silent updates: not read back (${u.detail})` : `silent updates: update service ${u.state === 'on' ? 'in place' : 'missing'}` };
   },
   updateStates: Object.keys(UPDATE_STATES),
+  restoresControllerFirmwareOnRemoval: true,
+  undoLauncher: 'eWeLink',
   giveBack: (p: PanelShell, on: (step: string, detail?: string) => void) => unprovision(p, on),
 };
 

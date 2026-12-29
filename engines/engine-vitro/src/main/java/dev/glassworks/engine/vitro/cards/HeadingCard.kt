@@ -302,11 +302,11 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             addView(state, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
         // ha-heading-badge's type: a button only with an action.
-        if (tap.action != "none" || hold.action != "none" || doubleTap != null) {
-            item.isClickable = true
-            if (tap.action != "none") item.setGuardedClickListener { ctx.performAction(tap, eid) }
-            if (hold.action != "none") item.bindHoldAction(ctx, hold, eid)
-            item.bindDoubleTapAction(ctx, doubleTap, eid)
+        val actionable = tap.action != "none" || hold.action != "none" || doubleTap != null
+        if (actionable) {
+            if (tap.action != "none") item.setGuardedClickListener { if (item.isEnabled) ctx.performAction(tap, eid) }
+            if (hold.action != "none") item.bindHoldAction(ctx, hold, eid) { item.isEnabled }
+            item.bindDoubleTapAction(ctx, doubleTap, eid) { item.isEnabled }
         }
         fun iconColor(s: EntityState): Int? = when {
             colorSpec == null || colorSpec == "none" -> null
@@ -327,7 +327,12 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         }
         fun missingTint() = HaStateColor.property(ctx, "red-color") ?: ctx.theme.color("red-color")
         fun render(s: EntityState?) {
-            if (s == null && ctx.store.isMissing(eid)) {
+            val missing = s == null && ctx.store.isMissing(eid)
+            item.isEnabled = !missing
+            item.isClickable = !missing && actionable
+            item.isLongClickable = !missing && hold.action != "none"
+            if (missing) {
+                item.contentDescription = eid
                 icon.visibility = VISIBLE
                 state.visibility = VISIBLE
                 state.layoutParams = (state.layoutParams as LayoutParams).apply { marginStart = ctx.px(3f) }

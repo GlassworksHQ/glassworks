@@ -14,10 +14,8 @@ import dev.glassworks.engine.Page
 import dev.glassworks.engine.vitro.GuardedHandler
 import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.VitroFailures
-import dev.glassworks.engine.vitro.navigationPath
 import dev.glassworks.engine.vitro.camera.CameraPlayers
 import dev.glassworks.engine.vitro.cards.ToggleCommands
-import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.ForecastDay
@@ -27,7 +25,6 @@ import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.ActionConfirmation
 import dev.glassworks.engine.vitro.model.CardConfig
-import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import org.json.JSONObject
@@ -200,8 +197,14 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         if (scope.lookOnly && !scope.sends(domain, data, target, store)) { main.post { done(false) }; Unit } else session.callServiceThen(domain, service, data, target) { ok -> main.post { done(ok) } }
 
     /** [VitroSession.callServiceWithOutcome] the same way. */
-    internal fun callServiceWithOutcome(domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (ServiceCallOutcome) -> Unit) =
-        if (scope.lookOnly && !scope.sends(domain, data, target, store)) { main.post { done(ServiceCallOutcome.REFUSED) }; Unit } else session.callServiceWithOutcome(domain, service, data, target) { outcome -> main.post { done(outcome) } }
+    internal fun callServiceWithOutcome(
+        domain: String, service: String, data: JSONObject?, target: JSONObject?,
+        expectedConnection: Any? = null, done: (ServiceCallOutcome) -> Unit,
+    ) {
+        val reply: (ServiceCallOutcome) -> Unit = { outcome -> main.post { done(outcome) } }
+        if (scope.lookOnly && !scope.sends(domain, data, target, store)) reply(ServiceCallOutcome.REFUSED)
+        else session.callServiceWithOutcome(domain, service, data, target, expectedConnection, reply)
+    }
 
     /** Answers on the socket's thread, where a large answer is read: a card posts to [main] before it touches a view. */
     val callWs: (msg: JSONObject, done: (success: Boolean, result: Any?, error: JSONObject?) -> Unit) -> Unit get() = session.callWs
@@ -274,8 +277,8 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         return if (dialog === scope) this else VitroCardContext(session, dialog)
     }
 
-    /** [sp] scaled by the theme's text size ([ResolvedTheme.fontScale]); pass the result to `setTextSize(SP, …)`. */
-    fun scaledSp(sp: Float): Float = sp * theme.fontScale
+    /** The theme-scaled size in CSS px. Pass it to TextView as DIP or multiply by [dp] for Paint. */
+    fun scaledSp(cssPx: Float): Float = cssPx * theme.fontScale
 
     /**
      * Dispatches a standard HA Lovelace `tap_action` / `hold_action` / `double_tap_action`. When the action carries
@@ -309,33 +312,6 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         if (prompt != null && action.action != "none" && asks(prompt)) {
             dev.glassworks.engine.vitro.cards.HaConfirmDialog.ask(this, action, prompt) { guarded { runAction(action, defaultEntityId) } }
         } else runAction(action, defaultEntityId)
-    }
-
-    private fun runAction(action: ActionConfig, defaultEntityId: String?) {
-        if (HomeDashboardStrategy.requiresAreaAdmin(action, pageUrl()) && !session.haUser().optBoolean("is_admin")) return
-        // HA's handleAction tells in a toast when an action has nothing to act on.
-        fun missing(key: String) = showToast(HaToast(HaText.ui(key)))
-        when (action.action) {
-            "none" -> Unit
-            "toggle" -> defaultEntityId?.let(::toggleEntity) ?: missing("ui.panel.lovelace.cards.actions.no_entity_toggle")
-            "assist" -> { scope.beside?.opens?.invoke(CardScope.Opens.ASSIST); session.openAssist(action.startListening, action.pipelineId) }
-            // HA's handleAction: the action's own `entity`, else the card's.
-            "more-info" -> (action.entity ?: defaultEntityId)?.let(openMoreInfo) ?: missing("ui.panel.lovelace.cards.actions.no_entity_more_info")
-            "navigate" -> action.navigationPath?.let { navigationPath(it, pageUrl()) }
-                ?.let(if (action.replace) navigateReplace else navigate)
-                ?: missing("ui.panel.lovelace.cards.actions.no_navigation_path")
-            "call-service", "perform-action" -> {
-                val svc = action.service?.takeIf { it.isNotEmpty() } ?: return missing("ui.panel.lovelace.cards.actions.no_action")
-                val domain = svc.substringBefore('.', "")
-                val name = svc.substringAfter('.', "")
-                if (domain.isNotEmpty() && name.isNotEmpty()) {
-                    callService(domain, name, action.serviceData, action.target)
-                }
-            }
-            "url" -> action.urlPath?.takeIf { it.isNotEmpty() }?.let(navigate) ?: missing("ui.panel.lovelace.cards.actions.no_url")
-            // The Home panel's own events go to HA's frontend (#1728); any other `fire-dom-event` has no listener here.
-            "fire-dom-event" -> HomeDashboardStrategy.eventPath(action.homePanelEvent, pageUrl())?.let(navigate)
-        }
     }
 
     /**

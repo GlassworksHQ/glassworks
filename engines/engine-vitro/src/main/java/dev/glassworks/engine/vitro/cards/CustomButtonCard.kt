@@ -389,7 +389,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         val st = card.with(decls, vars)
         tv.setTextColor(st.color)
         val sp = st.sizePx
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, ctx.scaledSp(sp))
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(sp))
         tv.cssTypeface = VitroFonts.typeface(ctx.context, st.weight, ctx.scaledSp(sp), st.italic, st.family)
         tv.setCssLetterSpacing(st.letterSpacing?.let { ls ->
             if (ls.trim() == "normal") 0f else css.length(ls)?.let { it.px(sp, sp) / sp } ?: 0f
@@ -764,7 +764,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
      * the screen off), where an endless `rotating` would draw at 60 fps for no one, nor once it has failed.
      */
     private fun runAnimation(anim: ValueAnimator) {
-        if (surface.paused || surface.failure != null) return
+        if (!surface.isShown || surface.paused || surface.failure != null) return
         // One that has run its times is over, until the card leaves the page.
         if (animEnded(anim)) return
         if (!anim.isStarted) anim.start() else if (anim.isPaused) anim.resume()
@@ -805,6 +805,11 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
 
     private inner class Surface : CardSurface(ctx) {
         private var ownCss = ""
+
+        override fun onVisibilityChanged(changedView: View, visibility: Int) {
+            super.onVisibilityChanged(changedView, visibility)
+            if (isAttachedToWindow) pauseAnimations(!isShown)
+        }
 
         override fun onPausedChanged(paused: Boolean) {
             pauseAnimations(paused)

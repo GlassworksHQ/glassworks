@@ -170,7 +170,7 @@ Kiln is the browser-based WebUSB installer that provisions supported panels with
 
 - **RAM first:** Boot temporary recovery tools in memory (FEL, `fastboot boot`) before touching persistent storage.
 - **Back up, hash, and verify:** Every modified partition is backed up beforehand and read back afterward to confirm integrity, wherever the device can read its partitions back. Where it can't, as on the lululemon Studio Mirror, Kiln checks what it writes before flashing and says before anything is written when there's no backup.
-- **Reversible by design:** Every install recipe includes a tested way back. That's the original software wherever the device lets Kiln back it up. On the lululemon Studio Mirror, whose bootloader can't read lululemon's software back, the image install's way back is the community Lemon Glass Panes image, and the install on the stock software saves the parts it changes as a restore point first.
+- **Reversible by design:** Each install recipe describes how to undo it, what can be restored and whether we've verified the return path on real hardware. That's the original software wherever the device lets Kiln back it up. On the lululemon Studio Mirror, whose bootloader can't read lululemon's software back, the image install's way back is the community Lemon Glass Panes image, and the install on the stock software saves the parts it changes as a restore point first.
 - **Data-driven recipes:** Kiln's engine stays device-agnostic; each frame declares its own steps and hardware checks.
 
 ## Who does what

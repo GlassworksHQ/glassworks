@@ -8,7 +8,6 @@ import dev.glassworks.engine.vitro.cards.WebIslandPage.islandUser
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.islandNavigateTarget
-import dev.glassworks.engine.vitro.sanitizeIslandAction
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.ConfigEntities
@@ -110,7 +109,12 @@ abstract class WebIslandBridge internal constructor(
     /** The card read `hass.entities`, `devices`, `areas` or `floors`: the shared registry feed, until detached. */
     protected val registriesAsked = java.util.concurrent.atomic.AtomicBoolean(false)
     private val registriesRelease = java.util.concurrent.atomic.AtomicReference<(() -> Unit)?>(null)
+    internal val islandActions = IslandActions(ctx, senders)
     @Volatile protected var detached = false
+        set(value) {
+            field = value
+            if (value) islandActions.attached = false
+        }
 
     /** The last registries the feed gave (under [seedLock]): a socket that connects later gets them after its snapshot. */
     protected var registries: JSONObject? = null
@@ -432,11 +436,7 @@ abstract class WebIslandBridge internal constructor(
                 val id = msg.optString("entity_id", "")
                 if (id.isNotBlank()) ctx.main.post { ctx.openMoreInfo(id) }
             }
-            "action" -> {
-                val raw = msg.optJSONObject("action") ?: return
-                val action = sanitizeIslandAction(raw, ctx.islandServer) ?: return
-                ctx.main.post { ctx.guarded { handleIslandAction(ctx, action, msg, send) } }
-            }
+            "action", "pageControl", "toast", "code", "cancelCode" -> islandActions.receive(msg, send)
             "navigate" -> {
                 // A card's `navigate` action / `history.pushState` + `location-changed` / pop-up anchor inside the island:
                 // resolved on the main thread against the current view URL, dropping accidental island leaks.

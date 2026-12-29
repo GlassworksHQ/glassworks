@@ -18,12 +18,14 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.VitroFailures
+import dev.glassworks.engine.vitro.MoreInfoTarget
 import dev.glassworks.engine.vitro.cards.LiveCameraFeed
 import dev.glassworks.engine.vitro.cards.CardSpecs
 import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.MoreInfoRoute
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
@@ -100,7 +102,7 @@ class VitroView(
         clipToPadding = false
     }
     private val statusLabel = TextView(context).apply {
-        textSize = 14f
+        setPanelTextSize(14f)
         setTextColor(0xFFA1A1AA.toInt())
         gravity = Gravity.CENTER
         cssTypeface = VitroFonts.typeface(context, Inter.REGULAR, 14f)
@@ -708,10 +710,10 @@ class VitroView(
         rebuildDashboard(resolveViewIndex(config, initialViewPath))
     }
 
-    fun navigateToView(viewPath: String?): Boolean {
+    fun navigateToView(viewPath: String?, freshVisit: Boolean = false): Boolean {
         val cfg = dashboard ?: return false
         val idx = resolveViewIndex(cfg, viewPath)
-        renderView(idx, forceRebuild = false)
+        renderView(idx, forceRebuild = false, freshVisit = freshVisit)
         return true
     }
 
@@ -731,10 +733,17 @@ class VitroView(
     /** Opens the view at [path] as its tab does (the page's history and location follow). False with no dashboard. */
     internal fun openViewAsTab(path: String): Boolean {
         val cfg = dashboard ?: return false
-        val idx = resolveViewIndex(cfg, path)
-        if (idx != currentViewIndex) onTabNavigation?.invoke()
-        renderView(idx, forceRebuild = false)
+        openViewAsTab(resolveViewIndex(cfg, path))
         return true
+    }
+
+    internal fun openViewAsTab(index: Int) {
+        if (index == currentViewIndex && webViewIndex == null) {
+            if (!themeCatalog.has(HaChange.KEEP_SELECTED_TAB_SCROLL)) keptViews.scrollToTop(index)
+            return
+        }
+        onTabNavigation?.invoke()
+        renderView(index, forceRebuild = false, freshVisit = true)
     }
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
@@ -816,11 +825,10 @@ class VitroView(
     /**
      * Opens More Info for an entity in Home Assistant's own frontend, over the view on screen (its URL's
      * `more-info-entity-id`), with the reason Vitro's sheet can't show it as HA does ([MoreInfoRoute]), or a script
-     * with fields, whose form only HA's dialog has. Its last argument is the dialog's view (`more-info-view`:
-     * `history` for an Activity entry on the History tab), or null for its default. Null (a view with no page): Vitro's
-     * sheet, for every entity, whose Run then never starts such a script, and whose Activity entries open nothing.
+     * with fields, whose form only HA's dialog has. The target carries the requested tab or child and the
+     * parent entities for Back. Without a page Vitro shows its sheet and leaves frontend actions unavailable.
      */
-    var onMoreInfoInFrontend: ((ViewConfig, String, String, String?) -> Unit)? = null
+    internal var onMoreInfoInFrontend: ((ViewConfig, String, String, MoreInfoTarget) -> Unit)? = null
 
     /**
      * HA's own More Info dialog for [entityId], on its view [moreInfoView] (null: its default), in HA's frontend over the
@@ -831,7 +839,7 @@ class VitroView(
         val inFrontend = onMoreInfoInFrontend ?: return false
         val shown = dashboard?.views?.getOrNull(currentViewIndex) ?: return false
         closeMoreInfo()
-        inFrontend(shown, entityId, reason, moreInfoView)
+        inFrontend(shown, entityId, reason, MoreInfoTarget(moreInfoView))
         return true
     }
 
@@ -840,9 +848,10 @@ class VitroView(
         val inFrontend = onMoreInfoInFrontend
         val view = dashboard?.views?.getOrNull(currentViewIndex)
         fun route(toFrontend: Boolean, open: () -> Unit) = onRoute?.invoke(toFrontend, open) ?: open()
-        fun handOff(v: ViewConfig, reason: String, target: (ViewConfig, String, String, String?) -> Unit) = route(true) {
+        fun handOff(v: ViewConfig, reason: String, target: (ViewConfig, String, String, MoreInfoTarget) -> Unit) = route(true) {
+            val destination = MoreInfoTarget(null, parentsFor(entityId))
             closeMoreInfo()
-            target(v, entityId, reason, null)
+            target(v, entityId, reason, destination)
         }
         fun openNative() = route(false) { showMoreInfo(entityId, trace) }
         // One card context for the decisions below, resolved (theme included) only when one of them needs it.
@@ -873,10 +882,14 @@ class VitroView(
     /** [entityId]'s details (a link's `more-info-view=details`), which are Vitro's own for every entity. */
     internal fun openMoreInfoDetails(entityId: String) = showMoreInfo(entityId, null, details = true)
 
+    // HA's _handleMoreInfoEvent applies to both native and web members.
+    private fun parentsFor(entityId: String) = backToParents ?: moreInfo?.let {
+        it.parents + listOfNotNull(moreInfoEntityId?.takeIf { id -> id != entityId })
+    }.orEmpty()
+
     private fun showMoreInfo(entityId: String, trace: MoreInfoSheet.Trace?, details: Boolean = false) {
-        // `_handleMoreInfoEvent`: opened from a dialog (a group's member), that one is a step back from this.
         val before = moreInfo
-        val parents = backToParents ?: before?.let { it.parents + listOfNotNull(moreInfoEntityId?.takeIf { id -> id != entityId }) }.orEmpty()
+        val parents = parentsFor(entityId)
         moreInfo = null
         closeMoreInfo()
         moreInfoEntityId = entityId
@@ -910,7 +923,7 @@ class VitroView(
                 val inFrontend = onMoreInfoInFrontend
                 if (shown != null && inFrontend != null && moreInfo === sheet) {
                     closeMoreInfo()
-                    inFrontend(shown, id, reason, moreInfoView.takeIf { it != "info" })
+                    inFrontend(shown, id, reason, MoreInfoTarget(moreInfoView, parents))
                 }
             }
             // Keys stay in the sheet, as in HA's modal dialog: nothing behind it takes focus while it's open.

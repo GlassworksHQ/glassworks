@@ -66,6 +66,33 @@ class ButtonCardAnimationTest {
 
     private fun CustomButtonCardView.animator() = javaClass.getDeclaredField("cardAnimator").apply { isAccessible = true }.get(this) as ValueAnimator?
 
+    @Test fun aHiddenButtonAndItsIconTakeNoAnimationFrames() {
+        stopTheClock()
+        val button = CustomButtonCardView(testContext(activity), LovelaceParser.parseCard(JSONObject(
+            """{"type":"custom:button-card","icon":"mdi:fan","rotate":true,"styles":{"card":[{"animation":"blink 8s linear infinite"}]}}""",
+        )))
+        val parent = android.widget.FrameLayout(activity).apply { visibility = View.GONE; addView(button) }
+        activity.setContentView(parent)
+        val icon = button.javaClass.getDeclaredField("iconAnimator").apply { isAccessible = true }.get(button) as ValueAnimator
+        val animations = listOf(icon, button.animator()!!)
+        var updates = 0
+        animations.forEach { it.addUpdateListener { updates++ } }
+        repeat(3) { frames() }
+        assertEquals("attached behind a condition", 0, updates)
+        for (hidden in listOf(parent, button)) {
+            hidden.visibility = View.VISIBLE
+            repeat(3) { frames() }
+            assertEquals(2, animations.count { it.isStarted && !it.isPaused })
+            assertTrue(updates > 0)
+            hidden.visibility = View.GONE
+            frames()
+            updates = 0
+            repeat(3) { frames() }
+            assertEquals(0, updates)
+            hidden.visibility = View.VISIBLE
+        }
+    }
+
     @Test fun itRunsAsOftenAsItSays() {
         assertEquals(0, card("blink 2s ease").animator()!!.repeatCount)
         assertEquals(2, card("blink 1s linear 3").animator()!!.repeatCount)

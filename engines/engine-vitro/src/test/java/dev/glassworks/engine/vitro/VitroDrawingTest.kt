@@ -370,7 +370,9 @@ class VitroDrawingTest {
             ),
             plan(),
         )
-        assertEquals(listOf("Living", "Wall", "Map"), engine.drawing()!!.views.map { it.name })
+        val listed = engine.drawing()!!.views
+        assertEquals(listOf("Living", "Wall", "Detail", "Map"), listed.map { it.name })
+        assertTrue("the unopened subview explains its fallback", !listed[2].frontend.isNullOrBlank())
     }
 
     @Test fun debugPlanRunsOnlyWhenEnabledAndOnlyOncePerConfigAndResourceChange() {
@@ -469,16 +471,23 @@ class VitroDrawingTest {
         assertEquals("native islands=0", route("""{"cards":[{"type":"light.private"}]}"""))
     }
 
-    @Test fun subviewsAndViewsHiddenFromThisUserAreNotListedUnlessOnScreen() {
+    @Test fun labsPlansSubviewsButKeepsViewsHiddenFromThisUserOffTheListUntilShown() {
         val secret = """{"title": "Secret", "path": "secret", "visible": false, "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]}"""
         val sub = """{"title": "Detail", "path": "detail", "subview": true, "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]}"""
-        server.dashboardConfig = views(living, secret, sub)
+        val restricted = """{"title":"Restricted","subview":true,"visible":[{"user":"another-user"}],"cards":[]}"""
+        server.dashboardConfig = views(living, secret, sub, restricted)
         val engine = engine()
         val page = open(engine)
         ready(page, "$base/wall-test/living")
-        assertEquals(listOf("Living"), engine.drawing()!!.views.map { it.name })
+        assertEquals(listOf("Living", "Detail"), engine.drawing()!!.views.map { it.name })
         ready(page, "$base/wall-test/detail")
-        assertEquals("the view on screen is listed, tab or not", listOf("Living", "Detail"), engine.drawing()!!.views.map { it.name })
+        val detail = engine.drawing()!!
+        assertEquals(listOf("Living", "Detail"), detail.views.map { it.name })
+        assertSame(detail.shown, detail.views[1])
+        ready(page, "$base/wall-test/secret")
+        val shown = engine.drawing()!!
+        assertEquals(listOf("Living", "Secret", "Detail"), shown.views.map { it.name })
+        assertSame(shown.shown, shown.views[1])
     }
 
     /** [value], failing the test when it's null. */

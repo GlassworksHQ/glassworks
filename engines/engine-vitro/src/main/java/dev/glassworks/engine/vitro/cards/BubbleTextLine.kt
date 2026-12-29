@@ -10,6 +10,7 @@ import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Shader
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
@@ -85,7 +86,7 @@ internal class BubbleTextLine(
         includeFontPadding = false
         gravity = Gravity.CENTER_VERTICAL
         val scaled = ctx.scaledSp(cssSize)
-        textSize = scaled
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, scaled)
         cssTypeface = VitroFonts.typeface(ctx.context, look.weight, scaled)
         if (look.spacingEm != 0f) setCssLetterSpacing(look.spacingEm)
         // Its `opacity` is in the color, not on the view: a view's also goes over the marquee's mask, which draws the
@@ -324,19 +325,19 @@ internal class BubbleTextLine(
         val left = -ctx.dp
         val right = w - port + (ctx.dp - port)
         val span = right - left
-        if (span > 2 * nine) {
-            // Made again only when the box's edges move.
-            if (left != fadeLeft || right != fadeRight) {
-                fadePaint.shader = LinearGradient(
-                    left, 0f, right, 0f,
-                    intArrayOf(0, -0x1000000, -0x1000000, 0),
-                    floatArrayOf(one / span, nine / span, (span - nine) / span, (span - one) / span),
-                    Shader.TileMode.CLAMP,
-                )
-                fadeLeft = left; fadeRight = right
-            }
-            canvas.drawRect(0f, 0f, w, h, fadePaint)
+        if (left != fadeLeft || right != fadeRight) {
+            // A slider can leave the name less than 18 px. CSS moves a stop that would go backwards
+            // up to the previous stop, even when that stop is beyond the box.
+            val end = max(nine, span)
+            fadePaint.shader = LinearGradient(
+                left, 0f, left + end, 0f,
+                intArrayOf(0, -0x1000000, -0x1000000, 0),
+                floatArrayOf(one / end, nine / end, max(nine, span - nine) / end, max(nine, span - one) / end),
+                Shader.TileMode.CLAMP,
+            )
+            fadeLeft = left; fadeRight = right
         }
+        canvas.drawRect(0f, 0f, w, h, fadePaint)
         canvas.restoreToCount(save)
         canvas.restoreToCount(clipped)
         // Out of sight ([onScreen]), it asks for no next frame.

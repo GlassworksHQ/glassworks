@@ -1,5 +1,6 @@
 package dev.glassworks.setup
 
+import dev.glassworks.dashboard.DashboardOutline
 import dev.glassworks.pane.SetupOp
 import dev.glassworks.pane.SetupStep
 import org.json.JSONObject
@@ -38,6 +39,11 @@ class SetupChannelTest {
         var haError: String? = null
         val after = mutableListOf<String>()
         override fun state() = state
+        var visible: Int? = null
+        override fun state(firstDashboard: Int): ChannelState {
+            visible = firstDashboard
+            return state
+        }
         override fun setHa(url: String): SetupChannel.Change {
             calls += "set_ha $url"
             if (haError != null) return SetupChannel.Change(error = haError)
@@ -535,6 +541,44 @@ class SetupChannelTest {
         }
         val r = JSONObject(SetupChannel(old).handle("""{"id":9,"op":"pairing.arm"}""").first)
         assertFalse(r.getBoolean("ok"))
+    }
+
+    @Test fun onlyAPairedPickerCanMoveThePreviewWindow() {
+        val fake = Fake(base)
+        val request = """{"id":1,"op":"state","firstDashboard":23}"""
+        reply(fake.channel { false }, request)
+        reply(fake.channel(wifiOnly = { true }), request)
+        assertNull(fake.visible)
+        reply(fake.channel(), request)
+        assertEquals(23, fake.visible)
+    }
+
+    @Test fun onlyBoundedCardKindsByPositionCrossThePairedChannel() {
+        val config = JSONObject("""{"views":[{"title":"Private view","cards":[
+            {"type":"picture-entity","entity":"camera.private","image":"https://homeassistant.local/private.jpg"},
+            {"type":"custom:private-graph","name":"Secret name","value":84729,"access_token":"not-for-kiln"},
+            {"type":"thermostat","entity":"climate.private"}]}]}""")
+        val ha = ChannelState.Ha(null, "", true, null, dashboards = listOf("Default", "Room", "Empty", "Strategy", "Denied"))
+        val fake = Fake(ChannelState(null, ha))
+        val channel = fake.channel()
+        val request = """{"id":1,"op":"state"}"""
+        val initial = reply(channel, request).getJSONObject("state")
+        assertFalse(initial.getJSONObject("ha").has("outlines"))
+        fake.state = fake.state.copy(ha = ha.copy(outlines = mapOf("Room" to DashboardOutline.of(config)!!)))
+        val event = JSONObject(channel.pushIfChanged()!!)
+        assertEquals("state", event.getString("event"))
+        initial.getJSONObject("ha").put("outlines", JSONObject("""{"1":["p","g","d"]}"""))
+        assertEquals(initial.toString(), event.getJSONObject("state").toString())
+        assertFalse(reply(fake.channel { false }, request).getJSONObject("state").getJSONObject("ha").has("outlines"))
+        val names = (1..30).map { "Room $it" }
+        val full = List(3) { "o2gdwm" }
+        val outlines = names.associateWith { full } + mapOf(
+            "Room 1" to listOf("private"), "Room 2" to listOf("ooooooo"), "Room 3" to List(4) { "e" })
+        fake.state = fake.state.copy(ha = ha.copy(dashboards = names, outlines = outlines))
+        val sent = reply(channel, request).getJSONObject("state").getJSONObject("ha").getJSONObject("outlines")
+        assertEquals(16, sent.length())
+        assertFalse(sent.has("0") || sent.has("1") || sent.has("2"))
+        assertTrue(sent.toString().length < 600)
     }
 
     @Test fun setupCarriesModeAndOnlyKnownOpeningViewResults() {

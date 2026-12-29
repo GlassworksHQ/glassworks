@@ -8,6 +8,10 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string; children: ReactNode }) => <a href={href} {...p}>{children}</a> }));
 
+import { kilnFrame as pro120 } from '@glassworks/sonoff-nspanel-pro-120-installer/kiln';
+import { kilnSim as sim120 } from '@glassworks/sonoff-nspanel-pro-120-installer/sim';
+import { kilnFrame as gen2 } from '@glassworks/sonoff-nspanel-pro-gen2-installer/kiln';
+import { kilnSim as simGen2 } from '@glassworks/sonoff-nspanel-pro-gen2-installer/sim';
 import { kilnFrame as xlFrame } from '@glassworks/shelly-wall-display-xl-installer/kiln';
 import { kilnSim as xlSim } from '@glassworks/shelly-wall-display-xl-installer/sim';
 import { frame as s1PlusUi, demoFrame as s1Demo } from './s1-frame';
@@ -30,6 +34,61 @@ async function undo(which: Demo) {
 }
 const link = (name: RegExp) => screen.getByRole('button', { name }) as HTMLButtonElement;
 const pick = (name: string) => fireEvent.change(document.querySelector('input[type=file]')!, { target: { files: [new File(['not a zip'], name)] } });
+
+describe.each([{ frame: pro120, sim: sim120 }, { frame: gen2, sim: simGen2 }])('$frame.id radio recovery', (demo) => {
+  it.each(['undo-done', 'undo-done-skipped'] as const)('%s reports only the work Android skipped', async (which) => {
+    const s = demoSession(demo, which);
+    render(<Wizard session={s} frame={demo.frame} base={`/${demo.frame.id}`} />);
+    await act(() => enterDemo(s, demo, which));
+    if (which === 'undo-done-skipped') {
+      expect(s.store.state.done?.radioSkipped).toBe(true);
+      expect(document.body.textContent).toContain('U-Boot Copy A');
+      expect(document.body.textContent).toContain('Thread or Zigbee router firmware');
+      expect(document.body.textContent).toContain('reinstall Glassworks');
+      expect(document.body.textContent).toContain('without skipping');
+      expect(document.body.textContent).not.toContain('Every part checked');
+      expect(document.body.textContent).not.toContain('eWeLink as the home screen');
+    } else {
+      expect(s.store.state.done?.radioSkipped).toBeFalsy();
+      expect(document.body.textContent).toContain(demo.frame.undoLauncher ? 'Android enabled eWeLink.' : demo.frame.undo.keep.restored);
+      expect(document.body.textContent).not.toContain('radio recovery');
+    }
+    s.close();
+  });
+});
+
+describe('Gen 2 removal results', () => {
+  it.each([
+    ['undo-apps-back', 'Glassworks was removed', 'Android enabled eWeLink.'],
+    ['undo-disabled', 'Glassworks is disabled but still installed', 'Android enabled eWeLink.'],
+    ['undo-launcher-unknown', 'Glassworks was removed', 'couldn’t confirm whether Android enabled eWeLink'],
+    ['undo-still-on', 'Glassworks is still active', 'didn’t try to enable eWeLink'],
+    ['undo-admin', 'Glassworks is still active', 'still a device administrator'],
+    ['undo-done', 'Glassworks was removed', 'Android enabled eWeLink.'],
+    ['undo-done-disabled', 'Glassworks is disabled but still installed', 'couldn’t confirm whether Android enabled eWeLink'],
+  ] as const)('%s separates removal from launcher status', async (which, heading, status) => {
+    const demo = { frame: gen2, sim: simGen2 };
+    const s = demoSession(demo, which);
+    render(<Wizard session={s} frame={gen2} base={`/${gen2.id}`} />);
+    await act(() => enterDemo(s, demo, which));
+    if (which.startsWith('undo-done')) {
+      expect(s.store.state.undo.removal).toBeUndefined();
+      expect(s.store.state.done?.removal?.title).toBe(heading);
+    }
+    expect(screen.getByText(heading)).toBeTruthy();
+    expect(document.body.textContent).toContain(status);
+    expect(document.body.textContent).not.toContain('removed or turned off');
+    if (which === 'undo-admin') expect(document.body.textContent).toContain('didn’t try to enable eWeLink');
+    if (which === 'undo-done-disabled') expect(document.body.textContent).not.toContain('eWeLink as the home screen');
+    s.close();
+  });
+});
+
+it('skipping removal on other frames leaves out radio recovery', async () => {
+  const s = await undo('undo-done-skipped');
+  expect(document.body.textContent).not.toContain('radio recovery');
+  s.close();
+});
 
 describe('the Undo screens', () => {
   it('turns "Use browser backup" off while a file is checked', async () => {
@@ -126,15 +185,16 @@ describe('the Undo screens', () => {
     s.close();
   });
 
-  it('Step 3 (Recovery): confirms Glassworks is removed, and hides backup file pickers if returning to Backup', async () => {
+  it('Step 3 (Recovery): confirms Glassworks is removed, and still allows picking another backup if returning to Backup', async () => {
     const s = await undo('undo-apps-back');
     expect(screen.getByRole('heading', { name: 'Let\'s put your panel in recovery mode' })).toBeTruthy();
     expect(screen.getByText(s1PlusUi.undo.giveBack.back)).toBeTruthy();
     expect(link(/^Connect$/).disabled).toBe(false);
     fireEvent.click(link(/^Back$/));
     await vi.waitFor(() => expect(s.store.state.screen).toBe('undo'));
-    expect(screen.getByText('Backup for this restore')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Use a file|Choose file/ })).toBeNull();
+    expect(screen.getByText('App step done')).toBeTruthy();
+    expect(await screen.findByText('Backup saved in this browser')).toBeTruthy();
+    expect(link(/Choose file/).disabled).toBe(false);
     s.close();
   });
 

@@ -48,6 +48,7 @@ export function ApkDownload({ lines, load = loadRelease, primary = true, detectH
         <strong>{t('apk.android')}</strong>
         <span aria-live="polite">{file ? t('apk.version', { version: file.version }) : !release ? t('apk.checking') :
           release.state === 'error' ? t('apk.failed') : t('apk.unavailable')}</span>
+        {release?.state === 'out' && release.beta && file && <span className="small">{t('release.beta')}</span>}
         {detectHref && <Link href={detectHref} className="link">{t('apk.detect')}</Link>}
       </div>
       <select aria-label={t('apk.select')} value={index} onChange={(e) => { setIndex(Number(e.target.value)); }}>

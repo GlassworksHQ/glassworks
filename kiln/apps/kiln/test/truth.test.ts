@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { translator, type Catalog } from '@glassworks/i18n';
-import { BackupRefused, WipeFailed, WipeRefused } from '@glassworks/kiln-core';
+import { BackupRefused, PendingReset, WipeFailed, WipeRefused } from '@glassworks/kiln-core';
 import { kilnFrame as dahuaFrame } from '@glassworks/dahua-vth5341g-installer/kiln';
 import { kilnFrame as mirror11Frame } from '@glassworks/lululemon-mirror-1.1-installer/kiln';
 import { GLASS_PANES_IMAGE, GLASSWORKS_IMAGE, GLASSWORKS_IN_PLACE } from '@glassworks/lululemon-mirror-installer';
@@ -228,7 +228,7 @@ describe('truth.ts: failureAdvice across loader writes, serial refusals, and mac
     expect(adv.tips.some(([title]) => title.includes('Serial port busy'))).toBe(true);
   });
 
-  it('BackupRefused after loader write on Undo never sends back to the refused backup or a locked choice; on install advises Try again', () => {
+  it('BackupRefused after loader write on Undo always offers Choose another backup first and Restore by hand second; on install advises Try again', () => {
     const undoUnlocked = run(
       initial('undo'),
       { type: 'start', flow: 'undo', now: 0 },
@@ -238,20 +238,21 @@ describe('truth.ts: failureAdvice across loader writes, serial refusals, and mac
     expect(advUnlocked.primaryAction).toBe('choose-backup');
     expect(advUnlocked.secondaryByHand).toBe(true);
     expect(advUnlocked.secondaryRetry).toBe(false);
-    expect(advUnlocked.fix).toContain('first install');
+    expect(advUnlocked.fix).toContain('current firmware');
     expect(advUnlocked.fix).not.toContain('use Undo with your saved backup');
 
-    const undoLocked = run(
+    const undoAppsBack = run(
       initial('undo'),
-      { type: 'undo', patch: { locked: true, ready: true } },
+      { type: 'undo', patch: { appsBack: true, ready: true } },
       { type: 'start', flow: 'undo', now: 0 },
       { type: 'fail', failure: explain(new BackupRefused('missing boot'), 3, 'maybe', false, undefined, 2) },
     );
-    const advLocked = failureAdvice(undoLocked, 'win', xlFrame, t, tx, true);
-    expect(advLocked.primaryAction).toBe('by-hand');
-    expect(advLocked.secondaryRetry).toBe(false);
-    expect(advLocked.secondaryUndo).toBe(false);
-    expect(advLocked.fix).toContain('restore your panel by hand');
+    const advAppsBack = failureAdvice(undoAppsBack, 'win', xlFrame, t, tx, true);
+    expect(advAppsBack.primaryAction).toBe('choose-backup');
+    expect(advAppsBack.secondaryByHand).toBe(true);
+    expect(advAppsBack.secondaryRetry).toBe(false);
+    expect(advAppsBack.secondaryUndo).toBe(false);
+    expect(advAppsBack.fix).toContain('restore your panel by hand');
 
     const installCheckpoint = run(
       initial('install'),
@@ -261,15 +262,15 @@ describe('truth.ts: failureAdvice across loader writes, serial refusals, and mac
     const advInstall = failureAdvice(installCheckpoint, 'win', x1iFrame, t, tx, true);
     expect(advInstall.primaryAction).toBe('retry');
     expect(advInstall.fix).toContain('try again');
-    expect(advInstall.fix).not.toContain('first install');
+    expect(advInstall.fix).not.toContain('current firmware');
   });
 
   it('a loader copy that fails its check is never blamed on the backup to restore, on Undo either, even with the apps given back', () => {
     for (const reason of LOADER_COPY_REASONS) {
-      for (const locked of [false, true]) {
+      for (const appsBack of [false, true]) {
         const s = run(
           initial('undo'),
-          { type: 'undo', patch: { locked, ready: true } },
+          { type: 'undo', patch: { appsBack, ready: true } },
           { type: 'start', flow: 'undo', now: 0 },
           { type: 'fail', failure: explain(new BackupRefused(reason), 3, 'none', false, undefined, 2) },
         );
@@ -296,17 +297,18 @@ describe('truth.ts: failureAdvice across loader writes, serial refusals, and mac
     expect([...new Set(sentences)].sort()).toEqual([LOADER_COPY_REASONS[3], CHOSEN_LOADER_REFUSED].sort());
   });
 
-  it('a chosen backup whose loader the panel does not hold is refused as that backup, never retried', () => {
-    for (const locked of [false, true]) {
+  it('a chosen backup whose loader the panel does not hold is refused as that backup, never retried, and offers Choose another backup first', () => {
+    for (const appsBack of [false, true]) {
       const s = run(
         initial('undo'),
-        { type: 'undo', patch: { locked, ready: true } },
+        { type: 'undo', patch: { appsBack, ready: true } },
         { type: 'start', flow: 'undo', now: 0 },
         { type: 'fail', failure: explain(new BackupRefused(CHOSEN_LOADER_REFUSED), 3, 'none', false, undefined, 2) },
       );
       const adv = failureAdvice(s, 'win', xlFrame, t, tx, true);
       expect(adv.title).toBe("This backup can't undo the install");
-      expect(adv.primaryAction).toBe(locked ? 'by-hand' : 'choose-backup');
+      expect(adv.primaryAction).toBe('choose-backup');
+      expect(adv.secondaryByHand).toBe(true);
       expect(adv.secondaryRetry).toBe(false);
     }
   });
@@ -395,6 +397,8 @@ const CHOSEN_LOADER_REFUSED = 'that loader copy is not the stock loader this dev
 
 describe('truth.ts: exhaustive rule table across every failure × flow × written × earlier × backup × frame × OS × 9 languages (twice)', () => {
   const FAILURE_CASES: { id: string; error: () => unknown; atPick?: boolean; installed?: boolean }[] = [
+    { id: 'pendingResetOwn', error: () => new PendingReset('own-wipe', 'boot-recovery', 'The panel still has a waiting factory reset in misc ("boot-recovery"), so Kiln stopped before writing anything.') },
+    { id: 'pendingResetOther', error: () => new PendingReset('other', 'bootonce-bootloader', 'The panel has a waiting request in misc ("bootonce-bootloader"), so Kiln stopped before writing anything.') },
     { id: 'wipeRefused', error: () => new WipeRefused('boot-recovery') },
     { id: 'wipeFailed', error: () => new WipeFailed('transfer error') },
     { id: 'backupRefused', error: () => new BackupRefused('missing boot') },
@@ -421,6 +425,7 @@ describe('truth.ts: exhaustive rule table across every failure × flow × writte
   const BACKUPS = ['none', 'checkpoint', 'full-this-run', 'full-earlier', 'patched-this-run', 'patched-earlier'] as const;
   const OSS: ClientOs[] = ['win', 'linux', 'mac', 'cros', 'other'];
   const LANGS = Object.keys(CATALOGS);
+  const EN_I18N = makeI18n('en');
   const I18N = Object.fromEntries(LANGS.map((l) => [l, makeI18n(l)]));
 
   const CHECKPOINT_BACKUP = { id: 'cp-1', created: '', checkpoint: true, bootWasPatched: false, files: [{ part: 'uboot', size: 1024, sha256: 'a' }] };
@@ -443,7 +448,7 @@ describe('truth.ts: exhaustive rule table across every failure × flow × writte
 
           for (const backupKind of BACKUPS) {
             const undoVariants = (fc.id === 'backupRefused' || fc.id === 'chosenLoader' || fc.id === 'loaderCopy') && flow === 'undo' ? [false, true] : [false];
-            for (const locked of undoVariants) {
+            for (const appsBack of undoVariants) {
               const state: WizardState = {
                 ...initial(flow),
                 screen: 'error',
@@ -457,7 +462,7 @@ describe('truth.ts: exhaustive rule table across every failure × flow × writte
                 undo: {
                   ...initial(flow).undo,
                   ready: flow === 'undo' && (backupKind === 'full-this-run' || backupKind === 'full-earlier'),
-                  locked,
+                  appsBack,
                 },
                 failure,
               };
@@ -472,18 +477,17 @@ describe('truth.ts: exhaustive rule table across every failure × flow × writte
                 for (const os of OSS) {
                   const enFirst = failureAdvice(state, os, frame, I18N.en!.t, I18N.en!.tx, true);
                   const enSecond = failureAdvice(state, os, frame, I18N.en!.t, I18N.en!.tx, true);
-                  const ctx = `${fc.id}|${flow}|w=${written}|e=${earlier ?? 'none'}|b=${backupKind}|lock=${locked}|${fr.label}|${os}`;
+                  const ctx = `${fc.id}|${flow}|w=${written}|e=${earlier ?? 'none'}|b=${backupKind}|appsBack=${appsBack}|${fr.label}|${os}`;
 
                   // Idempotency in English
                   if (enFirst.fix !== enSecond.fix || enFirst.announceBody !== enSecond.announceBody || enFirst.primaryAction !== enSecond.primaryAction) {
                     violations.push(`[en-idempotency] ${ctx}`);
                   }
 
-                  // Rule: refused backup or reset never leads back to the same choice
+                  // Rule: refused backup or reset never leads back to the same choice; on Undo always offers choose-backup first + by-hand second
                   if (fc.id === 'backupRefused' || fc.id === 'chosenLoader') {
                     if (flow === 'undo') {
-                      const want = locked ? 'by-hand' : 'choose-backup';
-                      if (enFirst.primaryAction !== want || enFirst.secondaryRetry || enFirst.secondaryUndo) {
+                      if (enFirst.primaryAction !== 'choose-backup' || !enFirst.secondaryByHand || enFirst.secondaryRetry || enFirst.secondaryUndo) {
                         violations.push(`[backupRefused-undo-loop] ${ctx}: action=${enFirst.primaryAction}`);
                       }
                     } else if (enFirst.primaryAction !== 'retry') {
@@ -493,6 +497,23 @@ describe('truth.ts: exhaustive rule table across every failure × flow × writte
                   if (fc.id === 'wipeRefused') {
                     if (enFirst.primaryAction !== 'choose-undo' || enFirst.secondaryRetry) {
                       violations.push(`[wipeRefused-loop] ${ctx}: action=${enFirst.primaryAction}`);
+                    }
+                  }
+                  if (fc.id === 'pendingResetOwn' || fc.id === 'pendingResetOther') {
+                    const wantAction = fc.id === 'pendingResetOwn' && frame?.wayBack?.wipe && frame.wayBack.depths.includes('factory') ? 'finish-factory' : 'help';
+                    if (enFirst.primaryAction !== wantAction || enFirst.secondaryRetry || enFirst.secondaryUndo || enFirst.secondaryByHand) {
+                      violations.push(`[pendingReset-action] ${ctx}: action=${enFirst.primaryAction} want=${wantAction}`);
+                    }
+                    const allCopy = [enFirst.title, enFirst.happened, enFirst.fix, ...enFirst.tips.flat()].join(' ');
+                    if (/put (?:your panel|it) back in recovery|try another cable|plug the cable straight|try again/i.test(allCopy)) {
+                      violations.push(`[pendingReset-forbidden] ${ctx}: ${allCopy}`);
+                    }
+                    const enNoUndo = failureAdvice(state, os, frame, EN_I18N.t, EN_I18N.tx, false);
+                    const wantNoUndoFix = fc.id === 'pendingResetOwn'
+                      ? enCat['explain.pendingReset.own.fixNoUndo']
+                      : enCat['explain.pendingReset.other.fix'];
+                    if (enNoUndo.primaryAction !== 'help' || enNoUndo.secondaryRetry || enNoUndo.secondaryUndo || enNoUndo.secondaryByHand || enNoUndo.fix !== wantNoUndoFix) {
+                      violations.push(`[pendingReset-noUndo] ${ctx}: action=${enNoUndo.primaryAction} fix=${enNoUndo.fix}`);
                     }
                   }
 
@@ -529,13 +550,13 @@ describe('truth.ts: exhaustive rule table across every failure × flow × writte
                   }
 
                   // Rule: a refused loader copy isn't about the backup to restore: try again, in every state
-                  if (fc.id === 'loaderCopy' && (enFirst.primaryAction !== 'retry' || enFirst.secondaryByHand || /backup/i.test(enFirst.title) || (flow === 'undo' && /first install/i.test(enFirst.fix)))) {
+                  if (fc.id === 'loaderCopy' && (enFirst.primaryAction !== 'retry' || enFirst.secondaryByHand || /backup/i.test(enFirst.title) || (flow === 'undo' && /current firmware/i.test(enFirst.fix)))) {
                     violations.push(`[loader-copy] ${ctx}: ${enFirst.title} ${enFirst.primaryAction} ${enFirst.fix}`);
                   }
 
                   // Rule: an undo that wrote says only that writing began: what is verified may be the temporary loader, already
                   // put back. Everything else keeps explain's own words.
-                  const wroteInUndo = flow === 'undo' && !fc.installed && written !== 'none' && fc.id !== 'wipeRefused' && fc.id !== 'wipeFailed';
+                  const wroteInUndo = flow === 'undo' && !fc.installed && written !== 'none' && fc.id !== 'wipeRefused' && fc.id !== 'wipeFailed' && fc.id !== 'pendingResetOwn' && fc.id !== 'pendingResetOther';
                   const wantHappened = !wroteInUndo ? failure.happened
                     : written === 'verified' ? 'Kiln had already started writing to your panel.' : 'Kiln may have started writing to your panel.';
                   if (enFirst.happened !== wantHappened) {
@@ -624,6 +645,13 @@ describe('truth.ts: exhaustive rule table across every failure × flow × writte
                         violations.push(`[${lang}-english-tip] ${ctx}: ${first.tips[i]![0]}`);
                       }
                     }
+                    if (fc.id === 'pendingResetOwn' || fc.id === 'pendingResetOther') {
+                      const noUndo = failureAdvice(state, os, frame, lt, ltx, false);
+                      const wantNoUndo = lt(fc.id === 'pendingResetOwn' ? 'explain.pendingReset.own.fixNoUndo' : 'explain.pendingReset.other.fix');
+                      if (noUndo.primaryAction !== 'help' || noUndo.fix !== wantNoUndo || noUndo.fix === enCat['explain.pendingReset.own.fixNoUndo'] || noUndo.fix === enCat['explain.pendingReset.other.fix']) {
+                        violations.push(`[${lang}-pendingReset-noUndo] ${ctx}: action=${noUndo.primaryAction} fix=${noUndo.fix}`);
+                      }
+                    }
                   }
 
                   if (violations.length > 20) break;
@@ -683,20 +711,27 @@ describe('truth.ts: undoTruth, doneTitle, Mirror 1.1 neutral undo steps, and cho
     expect(tRefused.stageAside).toBe('none');
     expect(tRefused.primaryAction).toBe('choose-file');
 
-    // 5. Refused backup locked -> primaryAction is by-hand, panelAlreadyChanged is true, eyebrow is 'changed' when appsBack is false
-    const lockedRefused = run(refused, { type: 'undo', patch: { locked: true, appsBack: false } });
-    const tLockedRef = undoTruth(lockedRefused, frame);
-    expect(tLockedRef.panelAlreadyChanged).toBe(true);
-    expect(tLockedRef.primaryAction).toBe('by-hand');
-    expect(tLockedRef.appsBack).toBe(false);
-    expect(tLockedRef.eyebrow).toBe('changed');
+    // 5. Refused backup after apps changed -> primaryAction is still choose-file (backup selectable), panelAlreadyChanged is true, eyebrow is 'changed' when appsBack is false
+    const appsChangedRefused = run(refused, { type: 'changed', by: 'apps' }, { type: 'undo', patch: { appsBack: false } });
+    const tChangedRef = undoTruth(appsChangedRefused, frame);
+    expect(tChangedRef.panelAlreadyChanged).toBe(true);
+    expect(tChangedRef.primaryAction).toBe('choose-file');
+    expect(tChangedRef.appsBack).toBe(false);
+    expect(tChangedRef.eyebrow).toBe('changed');
 
-    // 5b. Locked with appsBack true -> eyebrow is 'apps-done'
-    const lockedAppsDone = run(ready, { type: 'undo', patch: { locked: true, appsBack: true } });
-    const tLockedDone = undoTruth(lockedAppsDone, frame);
-    expect(tLockedDone.panelAlreadyChanged).toBe(true);
-    expect(tLockedDone.appsBack).toBe(true);
-    expect(tLockedDone.eyebrow).toBe('apps-done');
+    // 5b. With appsBack true -> eyebrow is 'apps-done'
+    const appsDone = run(ready, { type: 'changed', by: 'apps' }, { type: 'undo', patch: { appsBack: true } });
+    const tAppsDone = undoTruth(appsDone, frame);
+    expect(tAppsDone.panelAlreadyChanged).toBe(true);
+    expect(tAppsDone.appsBack).toBe(true);
+    expect(tAppsDone.eyebrow).toBe('apps-done');
+
+    // 5e. Checking saved backups -> stageAside is 'none' (never "No copy yet"), primaryAction is 'wait'
+    const checkingState = run(noBackup, { type: 'undo', patch: { checking: true, ready: false } });
+    const tChecking = undoTruth(checkingState, frame);
+    expect(tChecking.stageAside).toBe('none');
+    expect(tChecking.primaryAction).toBe('wait');
+    expect(tChecking.usable).toBe(false);
 
     // 5c. Bad file + unreadable browser backup -> fileButtonInNote stays false (card already renders the one file button)
     const badFileAndUnreadable = run(noBackup, {
@@ -802,6 +837,8 @@ describe('truth.ts: undoTruth, doneTitle, Mirror 1.1 neutral undo steps, and cho
     // Point 5: in-place undo refused or start with undo.error never shows "No copy yet"
     expect(imageStageTruth({ ...baseImg, screen: 'undo', undo: { at: 'start', refused: 'bad' } }, GLASSWORKS_IN_PLACE)).toEqual({ kind: 'stack', ember: [0, 0, 0], off: true, aside: 'none' });
     expect(imageStageTruth({ ...baseImg, screen: 'undo', undo: { at: 'start', error: 'read failed' } }, GLASSWORKS_IN_PLACE)).toMatchObject({ kind: 'stack', aside: 'none', off: false });
+    expect(imageStageTruth({ ...baseImg, screen: 'undo', undo: { at: 'startup' } }, GLASSWORKS_IN_PLACE)).toMatchObject({ kind: 'panel', screen: 'dark', lamp: 'warm' });
+    expect(imageStageTruth({ ...baseImg, screen: 'undo', undo: { at: 'restart-error' } }, GLASSWORKS_IN_PLACE)).toMatchObject({ kind: 'panel', screen: 'dark', lamp: 'off' });
     expect(imageStageTruth({ ...baseImg, screen: 'undo', undo: { at: 'done' } }, GLASSWORKS_IN_PLACE)).toMatchObject({ kind: 'stack', undoReturn: 'done', off: false });
 
     // Point 6: Mirror keeps panel drawing on image/download/keep/restarted fastboot/adb; by-hand fastboot uses RecoveryStage

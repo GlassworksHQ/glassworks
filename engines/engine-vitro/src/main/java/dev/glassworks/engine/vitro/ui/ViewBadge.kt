@@ -175,12 +175,20 @@ internal fun VitroView.buildBadge(badge: CardConfig, ctx: VitroCardContext): Vie
     val theme = ctx.theme
     val showIcon = badge.raw.defaultOn("show_icon")
     val color = badge.raw.text("color")?.ifEmpty { null }
-    val pill = BadgePill(ctx).apply { isClickable = true }
+    val pill = BadgePill(ctx)
     val icon = pill.icon
     val state = pill.state
     val ticking: (EntityState, Long) -> String? = { s, now -> ViewBadge.state(badge, s, now, ctx.haConfig())?.takeIf { it.tickMs != null }?.text }
+    val tap = ActionConfig.parse(badge.raw.actionOf("tap_action"), "more-info")
+    val hold = ActionConfig.parse(badge.raw.actionOf("hold_action"), "none")
+    val doubleTap = ActionConfig.doubleTap(badge.raw)
+    val actionable = tap.action != "none" || hold.action != "none" || doubleTap != null
     fun render(s: EntityState?) {
-        if (s == null && ctx.store.isMissing(eid)) {
+        val missing = s == null && ctx.store.isMissing(eid)
+        pill.isEnabled = !missing
+        pill.isClickable = !missing && actionable
+        pill.isLongClickable = !missing && hold.action != "none"
+        if (missing) {
             pill.place(iconShown = true, textShown = true)
             icon.setIcon("mdi:alert-circle", HaStateColor.property(ctx, "red-color") ?: theme.color("red-color"))
             pill.nameLine(eid)
@@ -201,15 +209,12 @@ internal fun VitroView.buildBadge(badge: CardConfig, ctx: VitroCardContext): Vie
     var rendered = store[eid]
     var renderedDisplay = store.displayGeneration
     var renderedMissing = store.isMissing(eid)
+    pill.setGuardedClickListener { if (pill.isEnabled) ctx.performAction(tap, eid) }
+    pill.bindHoldAction(ctx, hold, eid) { pill.isEnabled }
+    pill.bindDoubleTapAction(ctx, doubleTap, eid) { pill.isEnabled }
     render(rendered)
-    val tap = ActionConfig.parse(badge.raw.actionOf("tap_action"), "more-info")
-    val hold = ActionConfig.parse(badge.raw.actionOf("hold_action"), "none")
-    val doubleTap = ActionConfig.doubleTap(badge.raw)
-    pill.setGuardedClickListener { ctx.performAction(tap, eid) }
-    pill.bindHoldAction(ctx, hold, eid)
-    pill.bindDoubleTapAction(ctx, doubleTap, eid)
     // `<ha-ripple .disabled=${this.type !== "button"}>`: a badge that does nothing shows no press.
-    if (tap.action != "none" || hold.action != "none" || doubleTap != null) {
+    if (actionable) {
         applyCardRipple(pill, pill.corners, theme.dark) { cardRipple(store[eid]?.let { ViewBadge.iconColor(ctx, it, color) } ?: theme.stateInactiveColor) }
     }
     fun redraw() {

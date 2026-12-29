@@ -144,7 +144,7 @@ class PreviewChangesNothingTest {
     @Test fun onAPanelInUse() = GeckoPinHarness(prefs = { onTheS1(); shards = TestShards(RuntimeEnvironment.getApplication()).put(); online(); it.urlSetting = "$base/lovelace/0"; it.haSeen = true }).use { h ->
         h.signIn(base)
         h.advance(2_500)
-        assertTrue("set up: no setup of its own", !h.setup().isShowing)
+        assertTrue("set up: no setup of its own", h.rootChildren().none { it is SetupOverlay })
         val tapped = walk(h)
         for (step in listOf("wifi", "signin", "ha", "panes", "radio", "extras", "silent_updates", "dashboard", "done")) assertTrue("$step was walked: ${tapped.keys}", step in tapped)
         assertTrue("the panes were tapped: $tapped", "Voice" in tapped.getValue("panes") && "Continue" in tapped.getValue("panes"))

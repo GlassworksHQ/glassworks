@@ -72,11 +72,10 @@ export function idbInPlaceStore(db: string): InPlaceStore {
   const find = async (serial: string, digest: string) => (await store.list()).find((m) => m.id === idOf(serial, digest));
   const filesOf = async (m: BackupMeta | undefined) => (m ? store.files(m) : []);
   const save = async (serial: string, digest: string, parts: { part: string; data: Uint8Array }[]) => {
-    const old = await filesOf(await find(serial, digest));
-    const byPart = new Map<string, { part: string; data: Uint8Array }>([...old, ...parts].map((f) => [f.part, f]));
+    const byPart = new Map(parts.map((f) => [f.part, f]));
     const files: BackupFile[] = await Promise.all([...byPart.values()].map(async (f) => ({ part: f.part, data: f.data, sha256: await sha256Hex(f.data), crc: 0 })));
     await store.save({ id: idOf(serial, digest), created: new Date().toISOString(), serial, bootWasPatched: false,
-      files: files.map((f) => ({ part: f.part, size: f.data.byteLength, sha256: f.sha256 })) }, files);
+      files: files.map((f) => ({ part: f.part, size: f.data.byteLength, sha256: f.sha256 })) }, files, { replace: 'parts' });
   };
   return {
     putBundle: (s, d, bytes) => save(s, d, [{ part: BUNDLE, data: bytes }]),

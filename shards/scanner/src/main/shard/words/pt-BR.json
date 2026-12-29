@@ -1,0 +1,8 @@
+{
+  "scanner.opening": "Abrindo a câmera…",
+  "scanner.hold": "Mostre um código de barras ou QR ao painel",
+  "scanner.nocamera": "Câmera indisponível. O interruptor de privacidade está ligado?",
+  "scanner.mirror": "Espelhar imagem",
+  "scanner.mirror.detail": "Você vê sua mão como num espelho. A leitura dos códigos funciona nos dois modos.",
+  "scanner.note": "A câmera só fica ligada enquanto o cartão de leitura está visível. Nenhuma imagem é salva ou enviada."
+}
