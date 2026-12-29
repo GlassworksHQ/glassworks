@@ -63,11 +63,12 @@ describe("BuyingGuidePage", () => {
     expect(host.textContent).toContain("Where do you want it?");
 
     clickRadio("surface");
+    expect(host.textContent).toContain("An everyday dashboard");
     expect(host.textContent).toContain("A mirror with your home in it");
 
     clickRadio("mirror");
     expect(host.textContent).toContain("lululemon Studio Mirror");
-    expect(host.textContent).toContain("These hang on your wall");
+    expect(host.textContent).toContain("This one hangs on your wall");
     expect(host.querySelectorAll("article[data-card-id]").length).toBe(1);
 
     // Chip goes back cleanly

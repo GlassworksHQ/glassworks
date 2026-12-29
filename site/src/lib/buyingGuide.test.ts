@@ -339,15 +339,36 @@ describe("key regional and hardware regressions", () => {
     expect(t("guide.device.shelly-x2i.card")).toContain("free to the right");
   });
 
-  it("US on the wall offers calendar, mirror, intercom and everything; Mirror appears in US & Canada only", () => {
+  it("US and Canada on the wall start with An everyday dashboard, and one wall result uses singular title", () => {
     const usSurface: GuideAnswers = { region: "us", place: "surface" };
     expect(nextStep(usSurface)).toBe("job");
     const opts = getJobOptions(usSurface, evaluateAll(usSurface).active);
-    expect(opts.map((o) => o.id)).toEqual(["calendar", "mirror", "intercom", "any"]);
+    expect(opts.map((o) => o.id)).toEqual(["everyday", "calendar", "mirror", "intercom", "any"]);
+    expect(t("guide.job.everyday.label")).toBe("An everyday dashboard");
+    expect(t("guide.job.everyday.sub")).toBe("Any tablet, 8 to 11 inches");
+    expect(t("guide.job.chip.everyday")).toBe("Everyday dashboard");
+
+    const caSurface: GuideAnswers = { region: "ca", place: "surface" };
+    expect(getJobOptions(caSurface, evaluateAll(caSurface).active).map((o) => o.id)).toEqual([
+      "everyday",
+      "mirror",
+      "intercom",
+      "any",
+    ]);
+
+    const everydayDone = resolveDone({ region: "us", place: "surface", job: "everyday" });
+    expect(everydayDone.cards.map((c) => c.dev.id)).toEqual(["any-android-tablet"]);
+    expect(everydayDone.headingKey).toBe("surfaceOne");
+    expect(t(`guide.done.${everydayDone.headingKey}.title`)).toBe("This one hangs on your wall");
 
     const mirrorDone = resolveDone({ region: "us", place: "surface", job: "mirror" });
     expect(mirrorDone.cards.map((c) => c.dev.id)).toEqual(["lululemon-mirror"]);
+    expect(mirrorDone.headingKey).toBe("surfaceOne");
     expect(t("guide.device.lululemon-mirror.note")).toContain("The later Mirror 1.1 isn't ready yet.");
+
+    const allDone = resolveDone({ region: "us", place: "surface", job: "any" });
+    expect(allDone.headingKey).toBe("surface");
+    expect(t(`guide.done.${allDone.headingKey}.title`)).toBe("These hang on your wall");
 
     const caMirror = resolveDone({ region: "ca", place: "surface", job: "mirror" });
     expect(caMirror.cards.map((c) => c.dev.id)).toEqual(["lululemon-mirror"]);

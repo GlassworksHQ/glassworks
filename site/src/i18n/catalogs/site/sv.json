@@ -340,6 +340,7 @@
   "devices.lede": "Gör en Android-surfplatta till en skärm för Home Assistant, eller installera Glassworks på en väggpanel eller smart spegel.",
   "devices.get": "Hämta Android-appen →",
   "devices.jump": "Jämför enheter ↓",
+  "devices.guide": "Osäker på vilken? Hitta din panel",
   "devices.previous": "Föregående enhet",
   "devices.next": "Nästa enhet",
   "devices.tier.full": "Glassworks har ett eget bygge för den här hårdvaran, med djup integration för sådant som inbyggda radioenheter och reläer.",

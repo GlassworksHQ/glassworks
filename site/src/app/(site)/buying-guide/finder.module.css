@@ -549,6 +549,7 @@
 .cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
+  align-items: start;
   gap: 18px;
   margin: 22px auto 14px;
   max-width: 1140px;
@@ -558,8 +559,48 @@
   max-width: 720px;
 }
 
+.cardsOne:has(.cardTablet) {
+  max-width: 960px;
+}
+
 .cardsTwo {
   max-width: 920px;
+}
+
+.tabletLayout {
+  display: grid;
+  gap: 8px;
+}
+
+.tabletLead p {
+  margin-bottom: 6px;
+}
+
+.tabletList h3 {
+  margin-top: 2px;
+}
+
+@media (min-width: 760px) {
+  .cardTablet {
+    grid-column: 1 / -1;
+  }
+  .tabletLayout {
+    grid-template-columns: minmax(230px, 1.25fr) minmax(175px, 1fr) minmax(195px, 1.05fr);
+    gap: 16px 24px;
+    align-items: start;
+  }
+  .tabletLead p {
+    margin-bottom: 0;
+  }
+  .tabletList {
+    padding-top: 4px;
+  }
+  .tabletList .checklist {
+    margin-bottom: 0;
+  }
+  .cardTablet .factline {
+    margin-top: 16px;
+  }
 }
 
 .card {
@@ -989,7 +1030,7 @@
     border-radius: 20px;
   }
   .cards {
-    margin: 14px 0;
+    margin: 14px auto;
     gap: 14px;
   }
   .target {

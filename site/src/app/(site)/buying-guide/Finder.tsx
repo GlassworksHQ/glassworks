@@ -526,29 +526,41 @@ export function Finder({ frames, catalogContent, otherDevices }: Props) {
 
                     if (dev.id === "any-android-tablet") {
                       return (
-                        <article key={dev.id} className={`${s.card} ${idx === 0 ? s.cardBest : ""}`} data-card-id={dev.id}>
+                        <article
+                          key={dev.id}
+                          className={`${s.card} ${s.cardTablet} ${idx === 0 ? s.cardBest : ""}`}
+                          data-card-id={dev.id}
+                        >
                           {idx === 0 && <div className={s.toptag}>{t("guide.card.pick")}</div>}
-                          <div className={s.headcard}>
-                            <div className={s.target} data-target-id={dev.id} aria-hidden="true" />
-                            <div>
-                              <h2>{devName}</h2>
-                              <small>{devSize}</small>
+                          <div className={s.tabletLayout}>
+                            <div className={s.tabletLead}>
+                              <div className={s.headcard}>
+                                <div className={s.target} data-target-id={dev.id} aria-hidden="true" />
+                                <div>
+                                  <h2>{devName}</h2>
+                                  <small>{devSize}</small>
+                                </div>
+                              </div>
+                              <div className={`${s.verdictPill} ${s.verdictOk}`}>{t(`guide.verdict.${ev.labelKey}`)}</div>
+                              <p>{cardBodyText(dev, ev)}</p>
+                            </div>
+                            <div className={s.tabletList}>
+                              <h3>{t("guide.card.tablet.needs")}</h3>
+                              <ul className={s.checklist}>
+                                <li>{t("guide.card.tablet.needAndroid")}</li>
+                                <li>{t("guide.card.tablet.needRam")}</li>
+                              </ul>
+                            </div>
+                            <div className={s.tabletList}>
+                              <h3>{t("guide.card.tablet.buying")}</h3>
+                              <ul className={s.checklist}>
+                                <li>{t("guide.card.tablet.buyRam")}</li>
+                                <li>{t("guide.card.tablet.buyAndroid")}</li>
+                                <li>{t("guide.card.tablet.buySize")}</li>
+                                <li>{isSurface ? t("guide.card.tablet.buyStandSurface") : t("guide.card.tablet.buyStandTable")}</li>
+                              </ul>
                             </div>
                           </div>
-                          <div className={`${s.verdictPill} ${s.verdictOk}`}>{t(`guide.verdict.${ev.labelKey}`)}</div>
-                          <p>{cardBodyText(dev, ev)}</p>
-                          <h3>{t("guide.card.tablet.needs")}</h3>
-                          <ul className={s.checklist}>
-                            <li>{t("guide.card.tablet.needAndroid")}</li>
-                            <li>{t("guide.card.tablet.needRam")}</li>
-                          </ul>
-                          <h3>{t("guide.card.tablet.buying")}</h3>
-                          <ul className={s.checklist}>
-                            <li>{t("guide.card.tablet.buyRam")}</li>
-                            <li>{t("guide.card.tablet.buyAndroid")}</li>
-                            <li>{t("guide.card.tablet.buySize")}</li>
-                            <li>{isSurface ? t("guide.card.tablet.buyStandSurface") : t("guide.card.tablet.buyStandTable")}</li>
-                          </ul>
                           <div className={s.factline}>
                             <span>{t("guide.price.anyRange")}</span>
                             <Link className={s.more} href={at("/frames/generic-android")}>

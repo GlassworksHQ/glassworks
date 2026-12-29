@@ -2,7 +2,17 @@ export type RegionId = "us" | "ca" | "eu" | "uk" | "au" | "other";
 export type PlaceId = "inwall" | "surface" | "table";
 export type BoxId = "us1" | "us2" | "eu60" | "86" | "intercom" | "unsure";
 export type NeutralId = "yes" | "no" | "unsure";
-export type JobId = "switch" | "dashboard" | "big" | "compact" | "calendar" | "mirror" | "intercom" | "tablet" | "any";
+export type JobId =
+  | "switch"
+  | "dashboard"
+  | "big"
+  | "compact"
+  | "everyday"
+  | "calendar"
+  | "mirror"
+  | "intercom"
+  | "tablet"
+  | "any";
 export type StepId = "region" | "place" | "box" | "neutral" | "job" | "done";
 
 export type GuideAnswers = {
@@ -371,7 +381,18 @@ const REGION_IDS = new Set<string>(REGIONS.map((r) => r.id));
 const PLACE_IDS = new Set<string>(PLACES.map((p) => p.id));
 const BOX_IDS = new Set<string>(BOXES.map((b) => b.id));
 const NEUTRAL_IDS = new Set<string>(NEUTRALS.map((n) => n.id));
-const JOB_IDS = new Set<string>(["switch", "dashboard", "big", "compact", "calendar", "mirror", "intercom", "tablet", "any"]);
+const JOB_IDS = new Set<string>([
+  "switch",
+  "dashboard",
+  "big",
+  "compact",
+  "everyday",
+  "calendar",
+  "mirror",
+  "intercom",
+  "tablet",
+  "any",
+]);
 
 export function marketInfo(dev: GuideDevice, region?: RegionId): MarketEntry {
   if (dev.id === "any-android-tablet") {
@@ -653,6 +674,15 @@ export function evaluateDevice(dev: GuideDevice, ans: GuideAnswers): DeviceEvalu
         return { status: "out", reasonKey: "biggerThanSwitch", shortWhyKey: "widerThanSwitch" };
       }
     } else if (p === "surface") {
+      if (j === "everyday" && dev.id !== "any-android-tablet") {
+        if (dev.id === "lululemon-mirror") {
+          return { status: "out", reasonKey: "mirrorNotTablet", shortWhyKey: "onlyTabletEveryday" };
+        }
+        if (dev.id === "dahua-vth") {
+          return { status: "out", reasonKey: "intercomNotTablet", shortWhyKey: "onlyTabletEveryday" };
+        }
+        return { status: "out", reasonKey: "calNotTablet", shortWhyKey: "onlyTabletEveryday" };
+      }
       if (j === "intercom" && dev.id !== "dahua-vth") {
         return { status: "out", reasonKey: "notDoorIntercom", shortWhyKey: "onlyDahuaIntercom" };
       }
@@ -713,7 +743,7 @@ export function getJobOptions(ans: GuideAnswers, active: readonly GuideDevice[])
     const hasMirror = active.some((d) => d.id === "lululemon-mirror");
     const hasIntercom = active.some((d) => d.id === "dahua-vth");
     if ((hasCal || hasMirror) && hasIntercom) {
-      const opts: ChoiceOption<JobId>[] = [];
+      const opts: ChoiceOption<JobId>[] = [{ id: "everyday", icon: "job-dash", hasSub: true }];
       if (hasCal) opts.push({ id: "calendar", icon: "job-cal", hasSub: true });
       if (hasMirror) opts.push({ id: "mirror", icon: "job-mirror", hasSub: true });
       opts.push({ id: "intercom", icon: "job-intercom", hasSub: true });
@@ -777,6 +807,7 @@ export type DoneSummary = {
     | "inwallMany"
     | "inwallUnsure"
     | "intercom"
+    | "surfaceOne"
     | "surface"
     | "table"
     | "noNeutral"
@@ -803,7 +834,9 @@ export function resolveDone(ans: GuideAnswers): DoneSummary {
     if (ans.box === "unsure") return { isInwallFallback: false, headingKey: "inwallUnsure", cards };
     return { isInwallFallback: false, headingKey: cards.length === 1 ? "inwallOne" : "inwallMany", cards };
   }
-  if (ans.place === "surface") return { isInwallFallback: false, headingKey: "surface", cards };
+  if (ans.place === "surface") {
+    return { isInwallFallback: false, headingKey: cards.length === 1 ? "surfaceOne" : "surface", cards };
+  }
   return { isInwallFallback: false, headingKey: "table", cards };
 }
 
