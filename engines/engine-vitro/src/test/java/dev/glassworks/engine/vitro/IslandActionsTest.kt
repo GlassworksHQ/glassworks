@@ -173,7 +173,7 @@ class IslandActionsTest {
         control("menu")
         control("back")
         control("other")
-        island.handleIslandMessage(JSONObject("""{"type":"toast","message":"Light on","duration":5000,"dismissable":true,"id":12,"button":"Undo"}""")) {}
+        island.handleIslandMessage(JSONObject("""{"type":"toast","message":"Light on","duration":5000,"dismissable":true,"id":12,"button":"Undo"}""")) { replies += it }
         idle()
         assertEquals(listOf("menu", "back"), calls)
         assertEquals("Light on", toasts.single().message)
