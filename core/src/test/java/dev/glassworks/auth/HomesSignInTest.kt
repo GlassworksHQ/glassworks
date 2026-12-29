@@ -175,6 +175,7 @@ class HomesSignInTest {
         HaAuth.http = http
         HomeNetwork.read = network
         for (h in homes.all) HaAuth.removeHome(h.id)
+        finishPageWrites()
         app.getSharedPreferences("kiosk", 0).edit().clear().commit()
         HaAuth.init(app)
         Dashboards.clear()
