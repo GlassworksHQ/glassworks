@@ -135,7 +135,14 @@ class GeckoCleanupDeviceTest : EngineHarness() {
         signIn()
         val server = VitroIslandServer(haBase = { origin }, accessToken = { null })
         subject = Subjects.storage(ha, origin, server.ensureStarted())
-        val config = CardConfig("iframe", JSONObject().put("type", "iframe").put("url", "$origin/test-card"))
+        // The legacy engine allows an island's subframes only at the island server's own origin.
+        val (_, frame) = server.registerSlot(object : VitroIslandServer.SlotHandler {
+            override val html = """<!doctype html><body style="margin:0;background:blue"><div style="height:50vh;background:red"></div>"""
+            override fun onConnected(send: (JSONObject) -> Unit) = Unit
+            override fun onMessage(msg: JSONObject, send: (JSONObject) -> Unit) = Unit
+            override fun onDisconnected(send: (JSONObject) -> Unit) = Unit
+        })
+        val config = CardConfig("iframe", JSONObject().put("type", "iframe").put("url", frame))
         val pages = mutableListOf<Page>()
         lateinit var card: IframeCardView
         fun build(parked: WebIslandCardView.Island? = null) {
@@ -151,9 +158,21 @@ class GeckoCleanupDeviceTest : EngineHarness() {
                 activity.show(card)
             }
         }
+        fun awaitPattern(before: Int) {
+            await("island painted", FIRST_LOAD_MS) { host.count(RecordingHost.PAINT) > before }
+            await("the frame draws both bands") {
+                val bitmap = checkNotNull(capture(pages.last()))
+                try {
+                    bitmap.getPixel(bitmap.width / 2, bitmap.height / 4) == android.graphics.Color.RED &&
+                        bitmap.getPixel(bitmap.width / 2, 3 * bitmap.height / 4) == android.graphics.Color.BLUE
+                } finally {
+                    bitmap.recycle()
+                }
+            }
+        }
         try {
             build()
-            await("first frame loaded", FIRST_LOAD_MS) { "/test-card" in ha.pages && host.count(RecordingHost.PAINT) > 0 }
+            awaitPattern(0)
             lateinit var parked: WebIslandCardView.Island
             onMain { parked = checkNotNull(card.handOff()) }
             signOut()
@@ -166,13 +185,7 @@ class GeckoCleanupDeviceTest : EngineHarness() {
                 val session = checkNotNull((pages.last().view as GeckoView).session)
                 assertEquals(WebContexts.current(context, ""), session.settings.contextId)
             }
-            await("fresh island painted", FIRST_LOAD_MS) {
-                ha.pages.count { it == "/test-card" } >= 2 && host.count(RecordingHost.PAINT) > before
-            }
-            await("the frame draws the test page") {
-                val bitmap = checkNotNull(capture(pages.last()))
-                try { colors(bitmap) > 1 } finally { bitmap.recycle() }
-            }
+            awaitPattern(before)
         } finally {
             onMain { pages.forEach { it.close() } }
             server.stop()
