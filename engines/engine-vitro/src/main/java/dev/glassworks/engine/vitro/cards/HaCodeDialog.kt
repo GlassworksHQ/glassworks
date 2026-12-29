@@ -109,7 +109,8 @@ internal object HaCodeDialog {
     /**
      * Opens the dialog over everything (the More Info sheet included, as HA's sits above other dialogs). [title] heads
      * it; [submitText] names Submit (HA's `ui.common.submit` when null). [over]: where it was asked for
-     * ([OpenWindows.spot]), when something was looked up first.
+     * ([OpenWindows.spot]), when something was looked up first. By default a disconnect cancels entry.
+     * [manageDismissal] lets the alarm sheet keep the prompt through a reconnect and cancel it with the choice.
      */
     fun ask(
         ctx: VitroCardContext,
@@ -118,6 +119,7 @@ internal object HaCodeDialog {
         submitText: String? = title,
         onCancel: () -> Unit = {},
         over: Any? = OpenWindows.spot(ctx.context),
+        manageDismissal: ((close: () -> Unit) -> Unit)? = null,
         onCode: (String) -> Unit,
     ) {
         if (over != OpenWindows.spot(ctx.context) || !OpenWindows.canOpen(ctx.context)) return onCancel()
@@ -160,7 +162,8 @@ internal object HaCodeDialog {
             shown = WeakReference(dialog)
             shownView = WeakReference(content)
             OpenWindows.add(OpenWindows.Window(ctx.context, dialog = dialog) { settle(null) })
-            unwatch = ctx.watchConnection { up -> if (!up) ctx.main.post { settle(null) } }
+            if (manageDismissal != null) manageDismissal { settle(null) }
+            else unwatch = ctx.watchConnection { up -> if (!up) ctx.main.post { settle(null) } }
         }
         if (shown.isFailure) settle(null)
     }

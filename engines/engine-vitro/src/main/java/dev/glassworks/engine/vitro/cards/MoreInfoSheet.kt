@@ -137,6 +137,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     private var entityId: String? = null
     private var unsub: (() -> Unit)? = null
+    private var alarmRequests: AlarmModeRequests? = null
     private var stateGeneration = 0L
     /** Stops following the signed-in user ([VitroCardContext.watchToken]), which the breadcrumb's weight reads. */
     private var unwatchUser: (() -> Unit)? = null
@@ -272,6 +273,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     /** [details]: on Home Assistant's details view of [entityId], from which Back leads to its dialog. */
     fun show(entityId: String, details: Boolean = false) {
+        alarmRequests?.cancel()
+        alarmRequests = null
         unsub?.invoke()
         this.entityId = entityId
         showingHistory = false
@@ -343,6 +346,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
      * Keep mounted controls during an outage, then rebuild if the available shape changed (#1711).
      */
     private fun onState(id: String, s: EntityState?) {
+        alarmRequests?.onState(s)
         actions.refresh()
         // A child view stays as it is (its own view of the entity); only the header's name follows.
         if (child != null) return run { updater?.invoke(s) }
@@ -573,6 +577,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     private fun release() {
+        alarmRequests?.cancel()
+        alarmRequests = null
         fontRefresher.release()
         actions.close()
         HaSelectMenuBox.closeOptionsUnder(this)
@@ -1109,10 +1115,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // `.controls` (flex: 1): the select or the status, centred in what the header and the Disarm row leave.
         MoreInfoFlex.addGap(body)
 
-        val generation = stateGeneration
-        val requests = AlarmModeRequests(ctx, id) {
-            !dismissed && generation == stateGeneration && header.parent === body && isAttachedToWindow
-        }
+        // A capability change can rebuild the body while a code is being entered for this opening.
+        val requests = alarmRequests ?: AlarmModeRequests(ctx, id).also { alarmRequests = it }
         val select = AlarmModesSelect(ctx, requests::pick)
         val n = AlarmModes.supported(initial).size
         // `height: 45vh` between `max(200px, n * 80px)` and `max(320px, n * 80px)`, 130 px thick.
@@ -1317,6 +1321,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     /** The connection to HA came back: a state history's subscription starts again (MoreInfoHistoryView). */
     fun reconnected() {
+        alarmRequests?.reconnected()
         historyView?.reconnected()
         binding?.onReconnected()
     }

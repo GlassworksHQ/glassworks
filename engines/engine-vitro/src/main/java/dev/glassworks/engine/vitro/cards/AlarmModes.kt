@@ -14,6 +14,8 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.ServiceCallFailure
+import dev.glassworks.engine.vitro.ui.HaToast
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.OpenWindows
@@ -70,50 +72,90 @@ internal object AlarmModes {
 }
 
 /** One More Info opening's `setProtectedAlarmControlPanelMode`. A later choice supersedes a lookup or a prompt. */
-internal class AlarmModeRequests(
-    private val ctx: VitroCardContext,
-    private val id: String,
-    private val open: () -> Boolean,
-) {
-    private var choice = 0L
-    private var sent: Pair<Long, String>? = null
+internal class AlarmModeRequests(private val ctx: VitroCardContext, private val id: String) {
+    private var choice: Choice? = null
+
+    fun cancel() {
+        val old = choice
+        choice = null
+        old?.closePrompt?.invoke()
+    }
+
+    fun onState(state: EntityState?) {
+        if (choice?.valid(state) == false) cancel()
+    }
+
+    fun reconnected() {
+        choice?.resumeLookup()
+    }
 
     fun pick(mode: String) {
-        val epoch = ctx.haConnectionEpoch()
-        if (sent == (epoch to mode)) return
-        val request = ++choice
-        sent = null
+        if (mode != "disarmed" && choice?.mode == mode && choice?.sent == true) return
+        cancel()
         val state = ctx.store[id] ?: return
-        // Picking the checked radio again also cancels any outstanding choice.
-        if (mode == state.state || state.state == "unavailable" || mode !in AlarmModes.supported(state)) return
-        val service = AlarmModes.service(mode) ?: return
-        fun current(): Boolean {
-            if (request != choice || !open() || epoch != ctx.haConnectionEpoch()) return false
-            val live = ctx.store[id] ?: return false
-            return live.state == state.state && mode in AlarmModes.supported(live) &&
-                live.attributes["code_format"] == state.attributes["code_format"] &&
-                AlarmModes.needsCode(live, mode) == AlarmModes.needsCode(state, mode)
+        val next = Choice(mode, AlarmModes.service(mode) ?: return)
+        if (mode == state.state || !next.valid(state)) return
+        choice = next
+        if (AlarmModes.needsCode(state, mode)) next.lookup() else next.send(null)
+    }
+
+    private inner class Choice(val mode: String, val service: String) {
+        private val over = OpenWindows.spot(ctx.context)
+        private var lookupEpoch: Long? = null
+        private var lookedUpAgain = false
+        var closePrompt: (() -> Unit)? = null
+        var sent = false
+
+        fun valid(state: EntityState?): Boolean =
+            state != null && state.state != "unavailable" && mode in AlarmModes.supported(state) &&
+                !(mode == "disarmed" && state.state == "disarmed")
+
+        private fun failed() {
+            choice = null
+            val message = ServiceCallFailure.message("alarm_control_panel", service, null, null)
+            ctx.showToast(HaToast(message, durationMs = ServiceCallFailure.TOAST_MS))
         }
+
         fun send(code: String?) {
-            if (!current() || sent != null) return
-            sent = epoch to mode
+            closePrompt = null
+            if (choice !== this || sent) return
+            // Submit is a new user action. Never queue the code or carry it over to a later connection.
+            if (!valid(ctx.store[id]) || !ctx.haConnected()) return failed()
+            sent = true
             val data = JSONObject().put("entity_id", id)
             if (code != null) data.put("code", code)
-            // Even a successful call may leave the alarm unchanged. Only a state update moves the radio.
             ctx.callServiceThen("alarm_control_panel", service, data, null) {
-                if (request == choice) sent = null
+                if (choice === this) choice = null
             }
         }
-        if (!AlarmModes.needsCode(state, mode)) return send(null)
-        val over = OpenWindows.spot(ctx.context)
-        ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", id)) { ok, result, _ ->
-            val hasDefault = ok && (result as? JSONObject)?.optJSONObject("options")?.optJSONObject("alarm_control_panel")
-                ?.opt("default_code")?.let { it != JSONObject.NULL && it.toString().isNotEmpty() } == true
-            ctx.main.post {
-                if (!current()) return@post
-                if (hasDefault) return@post send(null)
-                val title = if (mode == "disarmed") HaText.ui("ui.card.alarm_control_panel.disarm") else HaText.ui("ui.card.alarm_control_panel.arm")
-                HaCodeDialog.ask(ctx, state.attributes["code_format"]?.toString(), title, over = over, onCode = ::send)
+
+        /** Only an unanswered registry read can start again. A prompt or a service call has no lookup epoch. */
+        fun resumeLookup() {
+            val epoch = lookupEpoch ?: return
+            if (!ctx.haConnected() || epoch == ctx.haConnectionEpoch()) return
+            if (lookedUpAgain) return failed()
+            lookedUpAgain = true
+            lookup()
+        }
+
+        fun lookup() {
+            val epoch = ctx.haConnectionEpoch()
+            lookupEpoch = epoch
+            ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", id)) { ok, result, _ ->
+                val hasDefault = ok && (result as? JSONObject)?.optJSONObject("options")?.optJSONObject("alarm_control_panel")
+                    ?.opt("default_code")?.let { it != JSONObject.NULL && it.toString().isNotEmpty() } == true
+                ctx.main.post {
+                    if (choice !== this || lookupEpoch != epoch) return@post
+                    val live = ctx.store[id]
+                    if (live == null || !valid(live)) return@post cancel()
+                    if (!ctx.haConnected() || epoch != ctx.haConnectionEpoch()) return@post resumeLookup()
+                    lookupEpoch = null
+                    if (hasDefault || !AlarmModes.needsCode(live, mode)) return@post send(null)
+                    val title = if (mode == "disarmed") HaText.ui("ui.card.alarm_control_panel.disarm") else HaText.ui("ui.card.alarm_control_panel.arm")
+                    HaCodeDialog.ask(ctx, live.attributes["code_format"]?.toString(), title, over = over,
+                        onCancel = { if (choice === this) choice = null },
+                        manageDismissal = { closePrompt = it }, onCode = ::send)
+                }
             }
         }
     }
