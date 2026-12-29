@@ -74,7 +74,7 @@
         "restored": "Dein Panel startet mit der Originalsoftware von SONOFF und eWeLink als Startbildschirm neu. Deine Daten und Einstellungen sind erhalten geblieben."
       },
       "giveBack": {
-        "lede": "Lass dein Panel eingeschaltet und angeschlossen. Kiln entfernt Glassworks und gibt eWeLink den Startbildschirm zurück, bevor dein Backup wiederhergestellt wird.",
+        "lede": "Lass dein Panel eingeschaltet und angeschlossen, damit Kiln den Zigbee-Funk wiederherstellen und eWeLink den Startbildschirm zurückgeben kann. Überspringst du diesen Schritt, stellt Kiln nur die Startsoftware wieder her. Kiln ändert nichts mehr an Glassworks oder am Funkmodul. Ein früherer Versuch hat die App möglicherweise schon entfernt oder das Funkmodul wiederhergestellt.",
         "giving": "Glassworks wird entfernt",
         "back": "Glassworks ist entfernt und eWeLink ist wieder aktiv",
         "stillOn": "eWeLink ist wieder aktiv, aber Glassworks läuft noch"

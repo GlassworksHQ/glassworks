@@ -275,7 +275,7 @@ internal object EntityRowSupport {
             RowMode.DYNAMIC_TOGGLE, RowMode.GROUP, RowMode.FAN, RowMode.VALVE, RowMode.CLIMATE, RowMode.HUMIDIFIER -> HaStateDisplay.Display(s.plainState(), null)
             RowMode.ATTRIBUTE -> attributeRowDisplay(rowCfg, s, nowMs, haConfig)
             RowMode.PLAIN_STATE, RowMode.STATIC_TOGGLE, RowMode.EVENT -> {
-                val isSensorTs = s.domain == "sensor" && s.deviceClass in setOf("timestamp", "uptime")
+                val isSensorTs = s.domain == "sensor" && (s.deviceClass == "timestamp" || s.deviceClass == "uptime")
                 val isDomainTs = s.domain in HaStateActive.TIMESTAMP_STATE_DOMAINS
                 if ((isSensorTs || isDomainTs) && !s.isUnavailable) {
                     val fmt = rowCfg.timeFormat ?: if (s.deviceClass == "uptime") "total" else "relative"
@@ -305,17 +305,19 @@ internal object EntityRowSupport {
      * `hui-generic-entity-row`'s CSS flex-shrink width for a wrapping end box: 40 px badge + 24 px `.info` padding +
      * `30%` flex-basis + [full] end width; shrinks proportionally down to [widest] even when [full] > [content].
      */
-    fun shrinkEndWidth(content: Int, dp: Float, full: Int, widest: Int): Int {
-        var width = minOf(full, content)
-        if (widest < full) {
-            val basis = 0.3f * content
-            val over = 40f * dp + 24f * dp + basis + full - content
-            if (over > 0f) {
-                val shrunk = full - over * full / (basis + full)
-                width = ceil(max(shrunk, widest.toFloat()).toDouble()).toInt().coerceIn(0, minOf(full, content))
-            }
-        }
-        return width
+    fun shrinkEndWidth(content: Int, dp: Float, full: Int, widest: Int): Int =
+        shrinkEndWidth(content, dp, full) { widest }
+
+    /** The minimum only constrains shrinkage. Use the measured full width before shaping individual words. */
+    inline fun shrinkEndWidth(content: Int, dp: Float, full: Int, widest: () -> Int): Int {
+        val width = minOf(full, content)
+        val basis = 0.3f * content
+        val over = 40f * dp + 24f * dp + basis + full - content
+        if (over <= 0f) return width
+        val minimum = widest()
+        if (minimum >= full) return width
+        val shrunk = full - over * full / (basis + full)
+        return ceil(max(shrunk, minimum.toFloat()).toDouble()).toInt().coerceIn(0, width)
     }
 
     /** Whether an end [full] px wide has to shrink in a row of [content] px, or would but for the px it's rounded up ([shrinkEndWidth]). */

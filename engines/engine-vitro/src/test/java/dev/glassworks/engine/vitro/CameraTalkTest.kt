@@ -8,10 +8,13 @@ import dev.glassworks.engine.vitro.camera.CameraMicrophone
 import dev.glassworks.engine.vitro.camera.CameraMicrophone.State
 import dev.glassworks.engine.vitro.camera.CameraTalk
 import dev.glassworks.engine.vitro.camera.CameraTalkPage
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.ui.VitroView
 import org.junit.Assert.*
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -144,6 +147,59 @@ class CameraTalkTest {
             ready(true)
             return { log += "resume" }
         }
+    }
+
+    private val cover by lazy { VitroView(Robolectric.buildActivity(android.app.Activity::class.java).setup().get(), EntityStore(), 0).cover }
+
+    @Test fun assistStopsTalkAndOnlyAnotherTapStartsItAgain() {
+        val page = CameraTalkPage(host, cover)
+        val call = page.open(FakeHaServer.BASE) { s, _ -> state = s }.apply { attach(mic) }
+        call.toggle()
+        permission(true)
+        reply(State.ON)
+        cover.assistCovering = true
+        assertEquals(State.OFF, state)
+        assertTrue(page.quiet)
+        assertEquals(listOf("pause", "record", "stop"), log)
+        stopped()
+        cover.assistCovering = false
+        assertFalse(page.quiet)
+        assertEquals(State.OFF, state)
+        assertEquals(listOf("pause", "record", "stop", "resume"), log)
+        call.toggle()
+        permission(true)
+        assertEquals(listOf("pause", "record"), log.takeLast(2))
+        page.dismiss(call)
+        stopped()
+    }
+
+    @Test fun evenABriefScreensaverCancelsAPendingPermission() {
+        val page = CameraTalkPage(host, cover)
+        val call = page.open(FakeHaServer.BASE) { s, _ -> state = s }.apply { attach(mic) }
+        call.toggle()
+        cover.set(true)
+        cover.set(false)
+        permission(true)
+        assertEquals(State.OFF, state)
+        assertTrue(log.isEmpty())
+        page.dismiss(call)
+    }
+
+    @Test fun aStartIsRefusedUntilTheLastCoverGoes() {
+        val page = CameraTalkPage(host, cover)
+        val call = page.open(FakeHaServer.BASE) { s, _ -> state = s }.apply { attach(mic) }
+        cover.setDark(true)
+        call.toggle()
+        assertEquals(State.FAILED, state)
+        cover.assistCovering = true
+        cover.setDark(false)
+        call.toggle()
+        assertEquals(State.FAILED, state)
+        assertFalse(::permission.isInitialized)
+        cover.assistCovering = false
+        call.toggle()
+        assertEquals(State.CONNECTING, state)
+        page.dismiss(call)
     }
 
     @Test fun aLostStopReplyCannotPermanentlyHoldAssistOrReleaseANewerGrant() {

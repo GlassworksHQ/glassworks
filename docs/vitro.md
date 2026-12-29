@@ -3,7 +3,7 @@
 Vitro draws supported cards in your Home Assistant dashboard with native Android views. It's meant for low-power panels, where the browser is the heaviest thing running. Your dashboard stays in Home Assistant, written the same way as before, and nothing gets installed there.
 
 > [!NOTE]
-> **Feature status:** Vitro is in beta. Browser is the default. Some cards still look slightly different from Home Assistant, and some aren't drawn natively yet. While it's off, the app shows your dashboard in its browser the way it always has, and turning it off again puts the dashboard back the same way.
+> **Feature status:** Vitro is in beta. Wall panels start with Browser. Glassworks Pocket starts with Vitro. Some cards look different in Vitro or still need the browser. You can switch between the two without changing your dashboard.
 
 ## Where it runs
 
