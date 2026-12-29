@@ -1274,7 +1274,7 @@ function StartupQuestion({ answer, choose }: { answer?: StartupScreen; choose: (
       <div className={x.startupAnswers}>
         {(['home', 'logo', 'blank'] as const).map((a) => (
           <button type="button" className="btn ghost" key={a} aria-pressed={a === answer}
-            onClick={() => choose(answer === a ? undefined : a)}>
+            onClick={() => { choose(answer === a ? undefined : a); }}>
             {t(`diagnosis.startup.${a}`)}
           </button>
         ))}

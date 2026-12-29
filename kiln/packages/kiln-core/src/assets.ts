@@ -97,7 +97,7 @@ export class Assets<A extends string> {
         const r = await w.race(this.f(`${this.base}manifest.json`, { cache: 'no-cache', signal: w.signal }));
         if (!r.ok) throw new AssetError(`installer files are missing (manifest.json: HTTP ${r.status})`, 'assetDownload', 'manifest.json', r.status);
         return JSON.parse(new TextDecoder().decode(await readAll(r, w))) as Manifest<A>;
-      })().catch((e) => downloadFailure(e, 'manifest.json')).finally(() => w.stop());
+      })().catch((e) => downloadFailure(e, 'manifest.json')).finally(() => { w.stop(); });
       p.catch(() => { if (this.manifest === p) this.manifest = undefined; });
       this.manifest = p;
     }
