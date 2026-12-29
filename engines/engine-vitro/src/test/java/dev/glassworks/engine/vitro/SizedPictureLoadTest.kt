@@ -586,6 +586,34 @@ class SizedPictureLoadTest {
         }
     }
 
+    /** #5032: the browser scales this JPEG once. A second filter blurs the window grids and sun. */
+    @Test fun thePhotographIsDrawnOneToOneAfterTheSidebarSettles() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
+        val gate = Gate(a.get(), 498)
+        files["/open.jpg"] = File("src/test/parity/fixtures/images/photo-large.jpg").readBytes()
+        val image = ParityViews.all(gate.card).filterIsInstance<ImageView>().first()
+        fun settle() {
+            gate.until { gate.size != null && gate.size == (image.width to image.height) }
+            assertEquals("one bitmap pixel per view pixel", image.width to image.height, gate.size)
+            assertEquals(ImageView.ScaleType.FIT_XY, image.scaleType)
+            assertTrue(image.imageMatrix.isIdentity)
+        }
+        settle()
+        fun slide(width: Int) {
+            val start = gate.card.width
+            val before = asked.size
+            val shown = gate.size
+            for (i in 1..12) {
+                gate.card.layoutParams = gate.card.layoutParams.apply { this.width = start + (width - start) * i / 12 }
+                ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS)
+                assertEquals("keep the last picture during the slide", shown, gate.size)
+            }
+            settle()
+            assertEquals("one read at the settled width", before + 1, asked.size)
+        }
+        slide(754)
+        slide(498)
+    }
+
     /** The pictures of a `state_image` are as sharp as a card's own (#4500), and each is read by its own shape: a square one before it made the card higher. */
     @Test fun aStatesPictureIsReadByItsOwnShape() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
         val gate = Gate(a.get(), 600)
