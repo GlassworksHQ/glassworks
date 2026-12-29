@@ -281,7 +281,7 @@ export class Session extends StandardSession {
         this.measurement.firmware(fw);
         void this.saveFirmwareMeta(meta, fw);
       }
-      if (this.measurement.active && !this.closed) await this.measurement.readBuild(panel);
+      if (this.measurement.active) await this.measurement.readBuild(panel);
     } catch {
       /* never fail the install if firmware version cannot be read */
     }
