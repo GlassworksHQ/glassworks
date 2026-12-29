@@ -116,6 +116,32 @@ class CardDensityGeometryTest {
         }
     }
 
+    @Test
+    @Config(sdk = [29, 34])
+    fun aWarningCanGrowAndShrinkAtEachDensity() = densities { ctx ->
+        ctx.store.putLocal(EntityState("todo.chores", "1", mapOf("supported_features" to 4)))
+        val list = TodoListCardView(ctx, card("""{"type":"todo-list","entity":"todo.chores"}"""))
+        (ctx.context as Activity).setContentView(list)
+        // 1× draw 52396354697, b1575. The 150 px card leaves just the width of the "w".
+        val warning = "First line of a long warning about the upper hatch that wraps past three lines " +
+            "in the card so we see how the card keeps a note shown."
+        list.setItemsForTest(listOf(TodoItem("a", "Read", false, description = "> [!WARNING]\n> $warning")))
+        fun body(css: Int): TextView {
+            lay(list, ctx.px(css.toFloat()))
+            return views(list).filterIsInstance<TextView>().single { it.text.toString() == warning }
+        }
+        val narrow = body(150)
+        assertEquals("lines at ${ctx.dp}", 103, narrow.lineCount)
+        assertEquals("F", narrow.layout.text.subSequence(0, narrow.layout.getLineEnd(0)).toString().trim())
+        if (ctx.dp == 1f) {
+            // The text view still measures 10 px but now all of it belongs to the text. "Fi" fits.
+            assertEquals(99, body(152).lineCount)
+            assertEquals(103, body(150).lineCount)
+        }
+        assertEquals(4, body(324).lineCount)
+        assertEquals(103, body(150).lineCount)
+    }
+
     @Test fun theMenuLeavesEachWordOfTheSectionTitleIntact() = densities { ctx ->
         ctx.store.putLocal(EntityState("todo.chores", "1", mapOf("supported_features" to 2)))
         val list = TodoListCardView(ctx, card("""{"type":"todo-list","entity":"todo.chores"}"""))
