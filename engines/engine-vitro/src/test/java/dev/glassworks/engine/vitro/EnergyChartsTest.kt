@@ -1217,11 +1217,13 @@ class EnergyChartsTest {
     @Test
     fun powerGraphDrawsLivePointRightAfterServerMidnightInAnotherLocalZone() {
         val prevTz = java.util.TimeZone.getDefault()
-        val prevTimeZone = dev.glassworks.engine.vitro.data.HaLocale.current.timeZone
+        val previousLocale = HaLocale.current
+        val previousServerZone = HaLocale.serverTimeZone
         try {
             java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("UTC"))
-            dev.glassworks.engine.vitro.data.HaLocale.deviceZoneChanged(null)
-            dev.glassworks.engine.vitro.data.HaLocale.applyUserData(JSONObject().put("time_zone", "server"))
+            HaLocale.deviceZoneChanged(null)
+            HaLocale.applyConfig(JSONObject().put("time_zone", "Europe/Berlin"))
+            HaLocale.set(FrontendLocale(timeZone = "server"), notify = false)
             // 00:01 in Berlin (23:01 UTC the prior evening): server day spans two UTC calendar dates.
             val afterServerMidnight = Instant.parse("2026-11-11T23:01:00Z").toEpochMilli()
             sources = JSONArray().put(JSONObject().put("type", "grid").put("stat_energy_from", "sensor.in").put("stat_rate", "sensor.grid_w"))
@@ -1252,9 +1254,10 @@ class EnergyChartsTest {
             val point = tip().orEmpty()
             assertTrue("the live point at server midnight: $point", "12:01 AM" in point && "0.5 kW" in point)
         } finally {
-            dev.glassworks.engine.vitro.data.HaLocale.applyUserData(JSONObject().put("time_zone", prevTimeZone))
             java.util.TimeZone.setDefault(prevTz)
-            dev.glassworks.engine.vitro.data.HaLocale.deviceZoneChanged(null)
+            HaLocale.reset()
+            previousServerZone?.let { HaLocale.applyConfig(JSONObject().put("time_zone", it)) }
+            HaLocale.set(previousLocale, notify = false)
         }
     }
 }
