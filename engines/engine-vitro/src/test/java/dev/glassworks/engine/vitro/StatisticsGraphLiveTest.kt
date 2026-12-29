@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
@@ -16,6 +17,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ChartLegendView
 import dev.glassworks.engine.vitro.cards.ChartTips
 import dev.glassworks.engine.vitro.cards.ChartView
+import dev.glassworks.engine.vitro.cards.GraphWork
 import dev.glassworks.engine.vitro.cards.StatisticsGraphCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -33,6 +35,8 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -48,6 +52,7 @@ class StatisticsGraphLiveTest {
     private val main = shadowOf(Looper.getMainLooper())
     private lateinit var legend: ChartLegendView
     private lateinit var chart: ChartView
+    private lateinit var card: StatisticsGraphCardView
 
     @After fun close() = ChartTips.close()
 
@@ -86,7 +91,7 @@ class StatisticsGraphLiveTest {
             }), viewIndex = -1)
         val config = JSONObject().put("type", "statistics-graph").put("period", "5minute")
             .put("stat_types", JSONArray(types)).put("entities", JSONArray(ids))
-        val card = StatisticsGraphCardView(ctx, LovelaceParser.parseCard(config))
+        card = StatisticsGraphCardView(ctx, LovelaceParser.parseCard(config))
         activity.setContentView(FrameLayout(activity).apply {
             addView(card, FrameLayout.LayoutParams(650, ViewGroup.LayoutParams.WRAP_CONTENT))
         })
@@ -130,6 +135,57 @@ class StatisticsGraphLiveTest {
     }
 
     private fun labels() = views(legend).filterIsInstance<TextView>().filter { it.text.isNotEmpty() }
+
+    private fun holdWorker(changes: () -> Unit) {
+        waitFor("idle graph worker") { GraphWork.pending.get() == 0 }
+        val release = CountDownLatch(1)
+        GraphWork.run(Handler(Looper.getMainLooper()), { release.await(10, TimeUnit.SECONDS) }) {}
+        try {
+            changes()
+        } finally {
+            release.countDown()
+        }
+    }
+
+    @Test fun fastReadingsLetTheFirstBuildFinishThenDrawTheLatestValue() {
+        sensor("20")
+        readings("sensor.in")
+        show(listOf("sensor.in"))
+        val original = chart.builtScene
+        holdWorker {
+            for (n in 21..70) {
+                sensor(n.toString())
+                main.idleFor(Duration.ofMillis(10))
+            }
+            assertEquals("the barrier and one build", 2, GraphWork.pending.get())
+        }
+        waitFor("the first reading") { chart.builtScene !== original }
+        lastValue(21)
+        val first = chart.builtScene
+        main.idleFor(Duration.ofMillis(250))
+        assertTrue("no second redraw within the second", chart.builtScene === first)
+        waitFor("the latest reading") { chart.builtScene !== first }
+        lastValue(70)
+        assertEquals(1, reads)
+    }
+
+    @Test fun hiddenGraphWaitsForVisibilityBeforeSamplingAgain() {
+        sensor("20")
+        readings("sensor.in")
+        show(listOf("sensor.in"))
+        val original = chart.builtScene
+        holdWorker {
+            card.visibility = View.INVISIBLE
+            sensor("32")
+            main.idleFor(Duration.ofMillis(1200))
+            assertEquals("only the barrier", 1, GraphWork.pending.get())
+            card.visibility = View.VISIBLE
+            main.idleFor(Duration.ofMillis(50))
+            assertEquals("one catch-up", 2, GraphWork.pending.get())
+        }
+        waitFor("the visible graph") { chart.builtScene !== original }
+        lastValue(32)
+    }
 
     private fun tapName(prefix: String) {
         val name = labels().single { it.text.startsWith(prefix) }
