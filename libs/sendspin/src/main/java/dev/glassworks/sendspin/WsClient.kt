@@ -315,28 +315,43 @@ public class WsClient private constructor(
             connectTimeoutMs: Int,
             readTimeoutMs: Int,
             openSocket: (host: String, port: Int, timeoutMs: Int) -> Socket,
+        ): WsClient = connect(url, connectTimeoutMs, readTimeoutMs, null, openSocket)
+
+        /**
+         * As [connect] with [openSocket], and `wss://` with sockets from [tls]: for an app that trusts more than an old
+         * Android's own CA store does. Null, as without it: the system's (`SSLSocketFactory.getDefault()`). The
+         * certificate has to be for the URL's host either way.
+         */
+        @Throws(IOException::class)
+        public fun connect(
+            url: String,
+            connectTimeoutMs: Int,
+            readTimeoutMs: Int,
+            tls: SSLSocketFactory?,
+            openSocket: (host: String, port: Int, timeoutMs: Int) -> Socket,
         ): WsClient {
             val uri = URI(url)
-            val tls = when (uri.scheme) {
+            val secure = when (uri.scheme) {
                 "ws" -> false
                 "wss" -> true
                 else -> throw IOException("only ws:// and wss:// are supported: $url")
             }
             val host = uri.host?.removeSurrounding("[", "]") ?: throw IOException("no host in $url")
-            val port = if (uri.port > 0) uri.port else if (tls) 443 else 80
+            val port = if (uri.port > 0) uri.port else if (secure) 443 else 80
             val path = (uri.rawPath?.ifEmpty { "/" } ?: "/") + (uri.rawQuery?.let { "?$it" } ?: "")
             val plain = try { openSocket(host, port, connectTimeoutMs) } catch (e: RuntimeException) { throw IOException(e.message, e) }
             var s: Socket = plain
             try {
                 plain.tcpNoDelay = true
-                if (tls) {
-                    val ssl = (SSLSocketFactory.getDefault() as SSLSocketFactory)
+                if (secure) {
+                    val ssl = (tls ?: SSLSocketFactory.getDefault() as SSLSocketFactory)
                         .createSocket(plain, host, port, true) as SSLSocket
                     s = ssl
                     if (Compat.hasEndpointIdentification) ssl.sslParameters = ssl.sslParameters.apply { endpointIdentificationAlgorithm = "HTTPS" }
                     ssl.soTimeout = connectTimeoutMs
                     ssl.startHandshake()
-                    if (!Compat.hasEndpointIdentification && !HttpsURLConnection.getDefaultHostnameVerifier().verify(host, ssl.session)) {
+                    // Android 7.0's handshake gives a factory's own trust manager no host name to check, unless it's an extended one.
+                    if ((tls != null || !Compat.hasEndpointIdentification) && !HttpsURLConnection.getDefaultHostnameVerifier().verify(host, ssl.session)) {
                         throw IOException("certificate doesn't match $host")
                     }
                 }
