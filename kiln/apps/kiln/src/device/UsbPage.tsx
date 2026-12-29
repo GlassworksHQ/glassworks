@@ -9,7 +9,7 @@ import { useDisplayFrame } from '../i18n/frameNames';
 import { UsbGuide } from './UsbGuide';
 import { Outcome } from '../components/Outcome';
 import { loadOrCreateAdbKey } from '@glassworks/adb';
-import { fmtSize, webUsbDevices, type SilentWords, type UsbApp, type UsbFrame, type UsbGrant, type UsbIdentified, type UsbInstalled, type UsbPhase, type UsbPlace, type UsbSilentUpdates, type UsbSim } from '@glassworks/kiln-core';
+import { fmtSize, webUsbDevices, type SilentWords, type UsbApp, type UsbFrame, type UsbGrant, type UsbIdentified, type UsbInstalled, type UsbPhase, type UsbPlace, type UsbSilentUpdates, type UsbSim, type UsbUndoLeft } from '@glassworks/kiln-core';
 import { KIND_TEXT, STAGE_TEXT, type FrameDesign } from '@glassworks/frame-card';
 import * as Collapsible from '@radix-ui/react-collapsible';
 import * as RadioGroup from '@radix-ui/react-radio-group';
@@ -489,6 +489,24 @@ function Working({ s }: { s: UsbState }) {
   );
 }
 
+function UndoLeftNote({ left }: { left: readonly UsbUndoLeft[] }) {
+  const t = useKilnT();
+  const dev = useDevice();
+  const unknown = left.filter((x) => x.why === 'unknown');
+  const unconfirmed = left.filter((x) => x.why === 'unconfirmed');
+  const lines: string[] = [];
+  if (unknown.length === 1) lines.push(t('usb.undo.leftUnknown', { the: dev.the }));
+  else if (unknown.length > 1) lines.push(t('usb.undo.leftUnknownPlural', { the: dev.the }));
+  if (unconfirmed.length === 1) lines.push(t('usb.undo.leftUnconfirmed', { the: dev.the }));
+  else if (unconfirmed.length > 1) lines.push(t('usb.undo.leftUnconfirmedPlural', { the: dev.the }));
+  if (lines.length === 0) return null;
+  return (
+    <Note tone="info">
+      {lines.map((line, i) => <span key={i}>{i > 0 && ' '}{line}</span>)}
+    </Note>
+  );
+}
+
 function Done({ s, session }: { s: UsbState; session: UsbSession }) {
   const t = useKilnT();
   const tx = useText();
@@ -499,6 +517,7 @@ function Done({ s, session }: { s: UsbState; session: UsbSession }) {
       <section className="card" aria-labelledby="h">
         <Outcome>{r.removed.length ? t('app.undo.off', { the: dev.the }) : t('app.undo.wasntOn', { the: dev.the })}</Outcome>
         <p className="lede">{r.removed.length ? t('usb.undo.home') : t('usb.undo.nothing')} {t('usb.undo.unplug')}</p>
+        {r.left && r.left.length > 0 && <UndoLeftNote left={r.left} />}
         <Foot back={null}><Link className="btn ghost" href="/">{t('done.backToKiln')}</Link></Foot>
         <Log s={s} />
       </section>
