@@ -42,6 +42,7 @@ internal class DashboardEntities(
     private val setAwaitingOtherViews: (awaiting: Boolean, notify: Boolean) -> Unit,
     private val usableSettleMs: Long = USABLE_SETTLE_MS,
     private val hardLimitMs: Long = HARD_LIMIT_MS,
+    private val connectionBanner: (String?) -> Unit = {},
 ) {
     /** The selected view's own entities, and whether it follows every entity. */
     private var selectedRefs: Set<String> = emptySet()
@@ -122,9 +123,36 @@ internal class DashboardEntities(
         }
     }
 
+    // Only a new snapshot counts. States from the previous connection remain visible and tappable.
+    private enum class Reconnect { OFFLINE, WAITING }
+    private var reconnect: Reconnect? = null
+    private fun dismiss() {
+        main.removeCallbacks(dismissTimeout)
+        if (reconnect != null) connectionBanner(null)
+        reconnect = null
+    }
+    private val dismissTimeout: Runnable = Runnable { dismiss() }
+
+    fun onDisconnected() {
+        main.removeCallbacks(dismissTimeout)
+        reconnect = Reconnect.OFFLINE
+        connectionBanner("Connection lost. Reconnecting…")
+    }
+
+    private fun followsNoEntities() = !selectedFollowsAll && selectedRefs.isEmpty() && runtimeEntities.isEmpty()
+
+    fun onSnapshot(ids: Set<String>) {
+        if (reconnect != Reconnect.WAITING) return
+        if (ids.isEmpty() || selectedFollowsAll || ids.any { it in selectedRefs || it in runtimeEntities }) dismiss()
+    }
+
     /** Called on `main` when the current client authenticates (`WsListener.onConnected`). */
     fun onConnected(currentViewIndex: Int, currentViewBuilt: Boolean) {
         if (disposed()) return
+        if (reconnect == Reconnect.OFFLINE) {
+            reconnect = Reconnect.WAITING
+            if (followsNoEntities()) dismiss() else main.postDelayed(dismissTimeout, 3_000L)
+        }
         val deferred = deferredFor ?: return syncAwaitingFromClient()
         armHardLimitIfAuthenticated()
         if (builtBeforeAuth || (dashboardEntitiesFor === deferred && currentViewIndex == deferredViewIndex && currentViewBuilt)) {
@@ -166,6 +194,7 @@ internal class DashboardEntities(
     fun onViewSelected(view: ViewConfig, dashboard: DashboardConfig?, walkedViews: Set<Int>) {
         selectedFollowsAll = CardRouter.followsAllEntities(view) || view.index in walkedViews
         selectedRefs = if (selectedFollowsAll) emptySet() else CardRouter.referencedEntities(view)
+        if (reconnect == Reconnect.WAITING && followsNoEntities()) dismiss()
         if (dashboard !== dashboardEntitiesFor) {
             val prevDeferred = deferredFor
             dashboardEntitiesFor = dashboard
@@ -361,6 +390,7 @@ internal class DashboardEntities(
 
     /** Page closed or abandoned without a native dashboard: cancel all timers silently without notifying. */
     fun cancel() {
+        dismiss()
         cancelTimers()
         main.removeCallbacks(runtimeResubscribeTask)
         runtimeResubscribe = false

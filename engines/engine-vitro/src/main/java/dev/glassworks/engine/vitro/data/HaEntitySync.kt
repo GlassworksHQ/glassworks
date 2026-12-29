@@ -45,6 +45,9 @@ internal class HaEntitySync(
     /** Every live `subscribe_entities` part of the current owner has received its first snapshot or been refused. Under no lock. */
     private val onSnapshotsSettled: () -> Unit = {},
 ) {
+    /** Only the dashboard's own subscriptions, never a guest's. Posts to the UI under the store lock. */
+    @Volatile var onViewSnapshot: ((Set<String>) -> Unit)? = null
+
     /**
      * The entity subscriptions allowed to write to the store: every part of one [EntitySubs] shares it, and a
      * replacement ([replaceEntitySubs]) makes a new one. Tracks how many parts are still awaiting their first snapshot
@@ -449,6 +452,7 @@ internal class HaEntitySync(
                         store.markSnapshot(if (filter.isEmpty()) filter else filter + theirs, owner)
                         // One released since it was read: nobody follows it, so nothing is known of it.
                         store.forget(notFollowed(theirs))
+                        onViewSnapshot?.invoke(filter)
                         onSnapshot(filter.ifEmpty { store.all().keys })
                     }
                 }

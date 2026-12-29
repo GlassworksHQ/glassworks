@@ -275,6 +275,9 @@ class HaDashboardClient(
     /** Invoked on the reader thread (under no lock) once every live `subscribe_entities` part has settled. */
     @Volatile internal var onEntitySnapshotsSettled: (() -> Unit)? = null
 
+    /** Filters answered for the dashboard after a disconnect. Empty means every entity. */
+    internal fun watchViewSnapshots(onSnapshot: (Set<String>) -> Unit) { entities.onViewSnapshot = onSnapshot }
+
     /** The entity states ([HaEntitySync]): followed ids, `subscribe_entities`, and snapshots written to [store]. */
     private val entities: HaEntitySync = HaEntitySync(
         store = store,

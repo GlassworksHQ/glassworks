@@ -105,6 +105,79 @@ class DashboardSubscriptionTest {
         awaitMain("other views deferred after first snapshot") { vitroView(page).scheduler.awaitingOtherViewsStates }
     }
 
+    private val lost = "Connection lost. Reconnecting…"
+
+    private fun reconnectWithOldStates(): VitroView {
+        val page = readyPage()
+        activity.setContentView(page.view)
+        val view = vitroView(page)
+        settleOtherViews()
+        awaitMain("initial snapshot") { !view.scheduler.awaitingOtherViewsStates }
+        val count = server.sockets.size
+        server.holdEntitySnapshot = true
+        server.dropConnection()
+        awaitMain("new connection subscribed") {
+            server.sockets.size > count &&
+                server.sockets.last().received.any { it.optString("type") == "subscribe_entities" }
+        }
+        advance(1_100)
+        return view
+    }
+
+    @Test
+    fun reconnectWaitsForTheVisibleSnapshotAndStillSendsTheDisplayedDirection() {
+        val view = reconnectWithOldStates()
+        assertTrue(lost in view.toastMessages)
+        val ctx = requireNotNull(view.cardContext(view.headerTheme(), 0))
+        val id = "light.lounge_lamp"
+        val shown = requireNotNull(ctx.store[id]).state
+        ctx.toggleEntity(id)
+        awaitMain("the tap goes out while the snapshot is held") { server.commands("call_service").isNotEmpty() }
+        assertEquals(if (shown == "on") "turn_off" else "turn_on", server.commands("call_service").single().getString("service"))
+        val parts = server.sockets.last().received.filter { it.optString("type") == "subscribe_entities" }
+        val visible = parts.single { id in ids(it) }
+        val states = JSONObject(FakeHaServer.ENTITIES_JSON)
+        server.pushEvent(visible.getInt("id"), JSONObject().put("a", JSONObject().put(id, states.get(id))))
+        awaitMain("the visible view is enough") { lost !in view.toastMessages }
+        assertTrue("the other view still waits", view.scheduler.awaitingOtherViewsStates)
+    }
+
+    @Test
+    fun reconnectHasAThreeSecondLimitWhenNoEntitySnapshotArrives() {
+        // Measure from authentication itself, independent of the time the socket and the view take to settle.
+        var banner: String? = null
+        val entities = DashboardEntities(
+            main = android.os.Handler(Looper.getMainLooper()), client = { null }, disposed = { false },
+            sidebarEntities = { emptySet() }, isAttached = { false }, postOnAnimation = {},
+            setAwaitingOtherViews = { _, _ -> }, connectionBanner = { banner = it },
+        )
+        val parsed = dev.glassworks.engine.vitro.model.LovelaceParser.parseDashboard(JSONObject(dashboard))
+        entities.onViewSelected(parsed.views.first(), null, emptySet())
+        entities.onDisconnected()
+        entities.onConnected(0, true)
+        entities.onSnapshot(setOf("sensor.kitchen_temp"))
+        advance(2_999)
+        assertEquals(lost, banner)
+        advance(1)
+        assertEquals(null, banner)
+        entities.onDisconnected()
+        entities.onConnected(0, true)
+        advance(1_000)
+        entities.onDisconnected()
+        advance(2_100)
+        assertEquals("old timer cannot hide another disconnect", lost, banner)
+        entities.cancel()
+    }
+
+    @Test
+    fun aViewWithoutEntitiesDoesNotWaitForOtherViewsOnReconnect() {
+        server.dashboardConfig = JSONObject(dashboard).apply {
+            getJSONArray("views").getJSONObject(0).put("cards", JSONArray())
+        }
+        val view = reconnectWithOldStates()
+        assertFalse(lost in view.toastMessages)
+    }
+
     private fun subs() = server.commands("subscribe_entities")
     private fun ids(m: JSONObject): Set<String> = m.optJSONArray("entity_ids")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }.orEmpty()
     private val union = setOf("light.lounge_lamp", "sensor.kitchen_temp", "binary_sensor.front_door")
