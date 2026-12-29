@@ -295,7 +295,7 @@ class S1Panes : AppParts {
                 schedule = { ms, action -> exec.schedule({ action() }, ms, TimeUnit.MILLISECONDS) },
                 play = { assistPane.timerChime(chimes.timer) },
                 silence = chimes.timer::cancel,
-            ),
+            ).also { assistPane.wakeWordTaken = it::dismissByWakeWord },
             NotificationsPane(
                 paneContext, panePrefs.notifications, notifications,
                 screen = object : NotificationScreen {
