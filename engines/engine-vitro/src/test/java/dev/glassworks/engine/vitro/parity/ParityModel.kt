@@ -306,6 +306,8 @@ data class ParityCase(
     val energyCompare: String? = null,
     /** Frontend cases have no image to compare, but their entities still have native More Info sheets to walk. */
     val frontendFixture: JSONObject? = null,
+    /** Steps and inputs for a device-only screen. No host recording exists for these cases. */
+    val device: DeviceFixture? = null,
     /** The release the device harness serves for this case, or the default pin. */
     val haRelease: String? = null,
     /**
@@ -431,7 +433,8 @@ data class ParityCase(
                     require(it in ParityRoute.ALL) { "$id: `route` is one of ${ParityRoute.ALL}, not $it" }
                 },
                 haRelease = o.opt("ha") as? String,
-                frontendFixture = o.optJSONObject("fixture")?.takeIf { o.optString("route") == ParityRoute.FRONTEND },
+                frontendFixture = o.optJSONObject("fixture")?.takeIf { frames?.isEmpty() == true || o.optString("route") == ParityRoute.FRONTEND },
+                device = if (frames?.isEmpty() == true) DeviceFixture(o) else null,
                 themeVars = if (!o.has("theme_vars") || o.isNull("theme_vars")) {
                     null
                 } else {

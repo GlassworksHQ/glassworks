@@ -6,14 +6,18 @@ import android.graphics.drawable.BitmapDrawable
 import android.os.Looper
 import android.os.SystemClock
 import android.view.ViewGroup
+import dev.glassworks.testing.FreshFrames
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowChoreographer
 import dev.glassworks.s1.frame.AqaraS1Plus
 import dev.glassworks.ui.Mockup
 import java.time.Duration
@@ -85,6 +89,85 @@ class LoadingOverlayTest {
         o.show(loading)
         assertFalse(o.showsBootFrame)
         assertEquals("Connecting to Home Assistant · homeassistant.local", o.lineText)
+    }
+
+    /** Frames 16 ms apart, as on a panel: Robolectric otherwise runs an animation to its end in one step. */
+    private fun frames() { ShadowChoreographer.setPaused(true); ShadowChoreographer.setFrameDelay(Duration.ofMillis(16)) }
+
+    /** [ms] on, a frame at a time: in one jump an animation falls a whole jump behind. */
+    private fun play(ms: Long) = repeat((ms / 16).toInt() + 1) { after(16) }
+
+    @get:Rule val fresh = FreshFrames()
+    @After fun frameDelay() = ShadowChoreographer.setFrameDelay(Duration.ofMillis(1))
+
+    /** Where the handoff from the boot stands: the stack's float, the boot's frame over it, the line, and the wordmark's place. */
+    private fun pose(o: LoadingOverlay): String {
+        val children = (0 until o.childCount).map { o.getChildAt(it) }
+        val stack = children.single { it is dev.glassworks.ui.StackView } as dev.glassworks.ui.StackView
+        val word = Mockup.label(o, LoadingOverlay.WORDMARK)
+        val line = children.filterIsInstance<android.widget.TextView>()[1]
+        return "lifts ${stack.lifts.toList()} glow ${stack.glow} rising ${stack.risingMix} boot ${children.last().alpha} ${children.last().visibility} " +
+            "word ${word.left},${word.top} ${word.width}x${word.height} line ${line.text} ${line.alpha}"
+    }
+
+    @Test
+    fun theBootsHandoffEndsWithTheScreenNotBehindTheDashboard() {
+        frames()
+        val o = overlay()
+        o.show(loading)
+        play(500)
+        val before = pose(o)
+        play(50)
+        assertFalse("it moves", before == pose(o))
+        o.hide()
+        play(350)
+        assertEquals(android.view.View.GONE, o.visibility)
+        val gone = pose(o)
+        repeat(60) { after(16); assertEquals("nothing moves behind the dashboard", gone, pose(o)) }
+    }
+
+    @Test
+    fun hidingDuringTheHandoffNeitherStopsNorMovesItWhileItFades() {
+        frames()
+        for (at in listOf(100L, 400L, 600L, 900L)) {
+            val a = Mockup.activity()
+            val both = List(2) { LoadingOverlay(a, AqaraS1Plus.BOOT_REST).apply { loadRest = { BitmapDrawable(a.resources, Bitmap.createBitmap(335, 485, Bitmap.Config.ARGB_8888)) } } }
+            a.setContentView(android.widget.FrameLayout(a).apply { both.forEach { addView(it, ViewGroup.LayoutParams(-1, -1)) } })
+            both.forEach { it.show(loading) }
+            play(at)
+            val (stays, goes) = both
+            goes.hide()
+            var frames = 0
+            while (true) {
+                after(16)
+                if (goes.visibility != android.view.View.VISIBLE) break
+                assertEquals("hidden at $at ms, frame $frames", pose(stays), pose(goes))
+                frames++
+            }
+            assertTrue("$frames frames of the fade", frames > 10)
+        }
+    }
+
+    @Test
+    fun aScreenHiddenDuringTheHandoffIsWholeWhenItComesBack() {
+        frames()
+        for (away in listOf(100L, 1_000L)) { // still fading, and long gone
+            val o = overlay()
+            o.show(loading)
+            play(500)
+            o.hide()
+            play(away)
+            o.show(loading)
+            if (away > 300) assertFalse("no boot frame the second time", o.showsBootFrame)
+            play(1_100)
+            assertFalse(o.showsBootFrame)
+            assertEquals(1f, o.alpha)
+            val line = Mockup.label(o, LoadingOverlay.lineOf(loading))
+            assertEquals("the line is all there", 1f, line.alpha)
+            val stack = (0 until o.childCount).map { o.getChildAt(it) }.single { it is dev.glassworks.ui.StackView } as dev.glassworks.ui.StackView
+            assertEquals("and the stack in place", listOf(0f, 0f, 0f), stack.lifts.map { Math.abs(it) })
+            assertEquals(1f, stack.risingMix)
+        }
     }
 
     @Test
@@ -561,11 +644,16 @@ class LoadingOverlayTest {
                     assertEquals("120 fs=$fs $name line textSize", 21f, line.textSize, 0f)
                     assertEquals("120 fs=$fs $name stack rect", listOf(262, 486, 487, 711), listOf(stack.left, stack.top, stack.right, stack.bottom))
                     assertEquals("120 fs=$fs $name word rect", listOf(0, 744, 750, 847), listOf(word.left, word.top, word.right, word.bottom))
-                    if (name == "connecting" || name == "unreachable") {
+                    if (name == "connecting") {
                         assertEquals("120 fs=$fs $name lineCount", 1, line.layout.lineCount)
                         assertEquals("120 fs=$fs $name line width", 750, line.width)
                         assertEquals("120 fs=$fs $name line top", 1264, line.top)
                         assertEquals("120 fs=$fs $name line bottom", 1297, line.bottom)
+                    } else if (name == "unreachable") {
+                        // #2664: breaks cleanly at " · " when wider than 86% of the 750 px screen.
+                        assertEquals("120 fs=$fs $name wrap width", 645, line.width)
+                        assertEquals("120 fs=$fs $name lineCount", 2, line.layout.lineCount)
+                        assertEquals("120 fs=$fs $name first half", LoadingOverlay.UNREACHABLE, o.lineText.lines().first())
                     } else {
                         assertEquals("120 fs=$fs $name wrap width", 645, line.width)
                         assertEquals("120 fs=$fs $name lineCount", 2, line.layout.lineCount)
@@ -604,11 +692,18 @@ class LoadingOverlayTest {
                     val line = Mockup.label(o, o.lineText)
                     assertEquals("gen2 fs=$fs $name line textSize", 15.4f, line.textSize, 0.01f)
                     assertEquals("gen2 fs=$fs $name word textSize", 50.6f, word.textSize, 0.01f)
-                    if (name == "connecting" || name == "unreachable") {
+                    if (name == "connecting") {
                         assertEquals("gen2 fs=$fs $name lineCount", 1, line.layout.lineCount)
                         assertEquals("gen2 fs=$fs $name line width", 480, line.width)
                         assertEquals("gen2 fs=$fs $name line top", 428, line.top)
                         assertEquals("gen2 fs=$fs $name line bottom", 452, line.bottom)
+                        assertEquals("gen2 fs=$fs $name stack rect", listOf(157, 107, 322, 272), listOf(stack.left, stack.top, stack.right, stack.bottom))
+                        assertEquals("gen2 fs=$fs $name word rect", listOf(0, 296, 480, 371), listOf(word.left, word.top, word.right, word.bottom))
+                    } else if (name == "unreachable") {
+                        // #2664: breaks cleanly at " · " instead of cutting off the host on 480x480.
+                        assertEquals("gen2 fs=$fs $name wrap width", 412, line.width)
+                        assertEquals("gen2 fs=$fs $name lineCount", 2, line.layout.lineCount)
+                        assertEquals("gen2 fs=$fs $name first half", LoadingOverlay.UNREACHABLE, o.lineText.lines().first())
                         assertEquals("gen2 fs=$fs $name stack rect", listOf(157, 107, 322, 272), listOf(stack.left, stack.top, stack.right, stack.bottom))
                         assertEquals("gen2 fs=$fs $name word rect", listOf(0, 296, 480, 371), listOf(word.left, word.top, word.right, word.bottom))
                     } else {
@@ -764,6 +859,62 @@ class LoadingOverlayTest {
         } finally {
             dev.glassworks.i18n.Language.reset()
             org.robolectric.RuntimeEnvironment.setFontScale(1f)
+        }
+    }
+
+    /** #2664: floor frames break "Can't reach…" at " · " with steady line count when too wide, and stay one line when it fits. */
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w480dp-h480dp-notlong-mdpi")
+    @Test
+    fun floorFrameCountdownBreaksAtDotAndStaysSteady() {
+        Mockup.interFromSources()
+        try {
+            // NSPanel Pro gen 2 (480x480, floor 1.1): breaks cleanly at " · ", never cuts the host, steady across 12..0.
+            for (lang in listOf("en", "de", "pt-BR")) {
+                dev.glassworks.i18n.Language.setProfile(lang)
+                val o = LoadingOverlay(Mockup.activity(), scaleFloor = 1.1f)
+                val retryAt = SystemClock.elapsedRealtime() + 12_000L
+                o.show(LoadingOverlay.State.Unreachable("homeassistant.local", retryAt))
+                o.previewBoot(LoadingOverlay.BOOT_END_MS)
+                Mockup.layout(o, 480, 480)
+                val stack = (0 until o.childCount).map { o.getChildAt(it) }.single { it is dev.glassworks.ui.StackView }
+                val word = Mockup.label(o, LoadingOverlay.WORDMARK)
+                val line = Mockup.label(o, o.lineText)
+                val initialLines = line.layout.lineCount
+                val initialStack = listOf(stack.left, stack.top, stack.right, stack.bottom)
+                val initialWord = listOf(word.left, word.top, word.right, word.bottom)
+                val initialLineTop = line.top
+                assertEquals("gen2 $lang textSize unchanged", 15.4f, line.textSize, 0.01f)
+                for (sec in 12 downTo 0) {
+                    val tag = "gen2 countdown lang=$lang sec=$sec"
+                    val parts = o.lineText.split('\n')
+                    assertEquals("$tag: first half is UNREACHABLE", LoadingOverlay.UNREACHABLE, parts.first())
+                    assertFalse("$tag: dot dropped at break", parts.first().endsWith("·") || parts[1].startsWith("·"))
+                    assertEquals("$tag: full host visible", o.lineText.length, line.layout.getLineEnd(line.layout.lineCount - 1))
+                    for (i in 0 until line.layout.lineCount) assertEquals("$tag: line $i not ellipsized", 0, line.layout.getEllipsisCount(i))
+                    assertEquals("$tag: steady line count", initialLines, line.layout.lineCount)
+                    assertEquals("$tag: steady stack", initialStack, listOf(stack.left, stack.top, stack.right, stack.bottom))
+                    assertEquals("$tag: steady word", initialWord, listOf(word.left, word.top, word.right, word.bottom))
+                    assertEquals("$tag: steady lineTop", initialLineTop, line.top)
+                    if (sec > 0) {
+                        after(1_000)
+                        Mockup.layout(o, 480, 480)
+                    }
+                }
+            }
+            // Shelly X1i (720x720, floor 1.1): English countdown fits on one line and stays untouched.
+            dev.glassworks.i18n.Language.setProfile("en")
+            val x1i = LoadingOverlay(Mockup.activity(), scaleFloor = 1.1f)
+            x1i.show(LoadingOverlay.State.Unreachable("homeassistant.local", SystemClock.elapsedRealtime() + 12_000L))
+            x1i.previewBoot(LoadingOverlay.BOOT_END_MS)
+            Mockup.layout(x1i, 720, 720)
+            val x1iLine = Mockup.label(x1i, x1i.lineText)
+            assertEquals("X1i stays 1 line", 1, x1iLine.layout.lineCount)
+            assertEquals("X1i stays full width", 720, x1iLine.width)
+            assertEquals("X1i textSize unchanged", 15.4f, x1iLine.textSize, 0.01f)
+            assertFalse("X1i keeps dot on single line", '\n' in x1i.lineText)
+        } finally {
+            dev.glassworks.i18n.Language.reset()
         }
     }
 }

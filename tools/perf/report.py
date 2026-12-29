@@ -1827,8 +1827,9 @@ def grade_part(device, refs, attempted, fake_log, transport_of, net_of):
         # compile failed, the app ran from its APK, or --no-compile on a test install) is measured slower than it is.
         # Android that doesn't say (Android 6), and a run from before the state was recorded, change nothing.
         d = comp["dexopt"][0] if comp.get("dexopt") else {}
-        reasons.append(f"the app wasn't compiled when graded ({d.get('isa')}: status {d.get('status')}, reason "
-                       f"{d.get('reason')})" + (": Clarity's compile didn't take" if comp.get("clarity_compiled") else ""))
+        why = f", reason {d['reason']}" if d.get("reason") else ""
+        reasons.append(f"the app wasn't compiled when graded ({d.get('isa')}: status {d.get('status')}{why})"
+                       + (": Clarity's compile didn't take" if comp.get("clarity_compiled") else ""))
     vp_state, vp_reason = viewport_check(ref, device) if ref else ("unknown", None)
     grade["viewport"] = {"state": vp_state, "reason": vp_reason}
     if vp_state == "refused":
