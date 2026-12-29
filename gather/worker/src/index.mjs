@@ -9,7 +9,9 @@ import { DurableObject } from 'cloudflare:workers';
 import { kilnDiagnostic, redact } from '../../../tools/remote-bench/policy.mjs';
 
 import { auth, hosted, local, principal } from './auth.mjs';
-import { catalog } from './catalog.mjs';
+import { kilnBeta } from '../../beta.mjs';
+import { teamCatalog, saveFrame } from './team-frames.mjs';
+import { catalog, frameScreen } from './catalog.mjs';
 import {
   admitKiln,
   closeKiln,
@@ -71,7 +73,20 @@ export default {
       const key = req.headers.get('CF-Connecting-IP') || 'unknown';
       if (!(await env.ENTRY_LIMIT.limit({ key })).success) return json({ error: 'Please retry later' }, 429);
     }
+    const screen = /^\/frame-screen\/([a-f0-9]{40})\/([a-z0-9][a-z0-9.-]{0,80})$/.exec(url.pathname);
+    if (screen && req.method === 'GET' && !isLocal) return frameScreen(screen[1], screen[2], ctx);
     if (url.pathname.startsWith('/auth/')) return auth(req, env);
+    if (url.pathname === '/kiln-beta' && req.method === 'GET') {
+      const user = await principal(req, env, true);
+      if (!user?.token) return deny();
+      try {
+        return json(
+          await kilnBeta({ pr: Number(url.searchParams.get('pr')), frame: url.searchParams.get('frame') }, user.token),
+        );
+      } catch {
+        return json({ error: 'Could not check the beta installer.' }, 503);
+      }
+    }
     if (url.pathname === '/integrations' && req.method === 'GET') {
       const user = await principal(req, env, true);
       return user?.token ? integrationCheck(user.token) : deny();
@@ -120,13 +135,14 @@ export default {
       const data = await catalog(isLocal, ctx);
       return json({ frames: data.frames.length, source: data.sha ? 'github' : 'bundled', fallback: !!data.fallback });
     }
+    if (url.pathname === '/workspace/frame' && req.method === 'POST') return saveFrame(req, env, isLocal);
     const create = url.pathname === '/rooms' && req.method === 'POST';
     const workspace = url.pathname === '/workspace' && req.method === 'GET';
     if (create || workspace) {
       if (create && (origin !== url.origin || req.headers.get('Content-Type') !== 'application/json')) return deny();
       const user = await principal(req, env, true);
       if (!user) return json({ error: 'Sign in required' }, 401);
-      const data = await catalog(isLocal, ctx, user.token);
+      const data = await teamCatalog(await catalog(isLocal, ctx, user.token), env);
       if (workspace) {
         try {
           const rooms = await directory(env).list();
@@ -140,10 +156,15 @@ export default {
       const input = await req.json().catch(() => null);
       // Most bring-ups start before a frame exists. Those rooms carry a plain device name.
       const device = clean(input?.device, 80);
-      const frame = device
+      const selectedFrame = device
         ? { id: 'other', name: device, status: 'bring-up', summary: '', display: null, api: null, image: false }
         : data.frames.find((f) => f.id === (input?.frame ?? (isLocal ? 'aqara-s1-plus' : null)));
-      if (!input || !frame) return json({ error: 'Unknown frame' }, 400);
+      if (!input || !selectedFrame) return json({ error: 'Unknown frame' }, 400);
+      // The design and team scripts belong to the directory, not every room snapshot.
+      const frame = { ...selectedFrame };
+      delete frame.model;
+      delete frame.scripts;
+      delete frame.pr;
       const id = random(12);
       return env.ROOMS.get(env.ROOMS.idFromName(id)).fetch(req.url, {
         method: 'POST',

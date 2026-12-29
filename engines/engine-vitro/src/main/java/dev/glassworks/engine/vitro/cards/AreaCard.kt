@@ -440,7 +440,7 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         for (id in members) {
             if (!id.startsWith("sensor.")) continue
             val s = ctx.store[id] ?: continue
-            if (s.deviceClass != cls || s.isUnavailable) continue
+            if (s.deviceClass != cls || s.isUnavailable || !s.numericFromAttributes) continue
             val v = s.state.toDoubleOrNull()?.takeIf { it.isFinite() } ?: continue
             if (unit == null) unit = s.unit
             if (s.unit == unit) {
