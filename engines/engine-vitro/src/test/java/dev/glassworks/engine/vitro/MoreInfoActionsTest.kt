@@ -161,6 +161,23 @@ class MoreInfoActionsTest {
         assertEquals(listOf("/config/script/edit/goodnight"), tap("script.night", edit) { registryAnswers.removeAt(0)(true, JSONObject().put("unique_id", "goodnight"), null); idleMainLooper() })
     }
 
+    @Test fun aLateAdministratorCanEditAScriptWithoutReopeningIt() {
+        admin = false
+        val sheet = open("script.night")
+        assertTrue(registryAnswers.isEmpty())
+        admin = true
+        repeat(2) {
+            userWatches.toList().forEach { it() }
+            idleMainLooper()
+        }
+        assertEquals(1, registryAnswers.size)
+        registryAnswers.single()(true, JSONObject().put("unique_id", "goodnight"), null)
+        idleMainLooper()
+        all(menu(sheet).contentView).single { it.contentDescription == word("edit_domain.script") }.performClick()
+        idleMainLooper()
+        assertTrue("/config/script/edit/goodnight" in went)
+    }
+
     @Test fun anAnswerForTheEntityBeforeIsNobodys() {
         val sheet = open("script.night")
         sheet.show("sensor.power")

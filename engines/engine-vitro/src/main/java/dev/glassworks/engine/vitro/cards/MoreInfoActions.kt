@@ -30,6 +30,7 @@ internal class MoreInfoActions(
     private val menu = MoreInfoMenu(ctx)
     private var id: String? = null
     private var uniqueId: String? = null
+    private var askedForId = false
 
     /** How often an entity was opened: an answer for the one before is nobody's. */
     private var opened = 0
@@ -46,8 +47,12 @@ internal class MoreInfoActions(
         close()
         id = entityId
         refresh()
-        // A script's page is by its registry's unique id, which the dashboard's own registry list leaves out.
-        if (entityId.startsWith("script.") && now()?.second?.settings == true) {
+    }
+
+    // The user can arrive after open. Ask once, only if the script editor is within reach.
+    private fun requestScriptId(entityId: String) {
+        if (!askedForId && entityId.startsWith("script.")) {
+            askedForId = true
             val asked = opened
             ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", entityId)) { ok, result, _ ->
                 ctx.main.post {
@@ -62,6 +67,7 @@ internal class MoreInfoActions(
         opened++
         id = null
         uniqueId = null
+        askedForId = false
         menu.close()
         header.offer(settings = false, menu = false)
     }
@@ -70,6 +76,7 @@ internal class MoreInfoActions(
     fun refresh() {
         header.applyBreadcrumbStyle()
         val rows = now()?.second
+        if (rows?.settings == true) id?.let(::requestScriptId)
         header.offer(settings = rows?.settings == true, menu = rows != null && rows.groups.isNotEmpty())
         menu.disable(if (id?.let { ctx.store[it] }?.state == "unavailable") setOf(Row.SNAPSHOT) else emptySet())
     }
