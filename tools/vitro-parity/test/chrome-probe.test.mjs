@@ -47,6 +47,7 @@ class El extends Node {
     return sel.split(',').map((s) => s.trim()).some((s) => {
       if (s.startsWith('#')) return this.id === s.slice(1);
       if (s.startsWith('.')) return this.classes.includes(s.slice(1));
+      if (s === ':active') return this.active;
       return s === this.localName;
     });
   }
@@ -72,7 +73,10 @@ function setupChrome({
     style: toggleVisible ? {} : { display: 'none' },
   });
   const menuButton = new El('ha-menu-button', { shadow: [toggleBtn], rect: toggleBtn._rect, style: toggleBtn._style });
-  const dashTrigger = new El('ha-icon-button', { id: 'dashboardmenu', rect: { x: width - 52, y: 4, width: 48, height: 48 } });
+  const base = new El('button', { classes: ['button'], style: { backgroundColor: 'rgba(0, 0, 0, 0)' } });
+  const button = new El('ha-button', { shadow: [base] });
+  button.after = { opacity: '0.1' };
+  const dashTrigger = new El('ha-icon-button', { id: 'dashboardmenu', shadow: [button], rect: { x: width - 52, y: 4, width: 48, height: 48 } });
   const menuEl = new El('div', { id: 'menu', rect: dropdownOpen ? menuRect : { x: 0, y: 0, width: 0, height: 0 }, style: dropdownOpen ? {} : { display: 'none' } });
   const dropdown = new El('ha-dropdown', {
     children: [dashTrigger],
@@ -130,8 +134,8 @@ function setupChrome({
   globalThis.scrollX = 0;
   globalThis.scrollY = 0;
   globalThis.CustomEvent = class CustomEvent { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
-  globalThis.getComputedStyle = (el) => el._style || { visibility: 'visible', display: 'block', opacity: '1' };
-  return { ha, main, drawer, sidebar, huiRoot, dropdown, dashTrigger, menuEl };
+  globalThis.getComputedStyle = (el, pseudo) => (pseudo === '::after' && el.after) || el._style || { visibility: 'visible', display: 'block', opacity: '1' };
+  return { ha, main, drawer, sidebar, huiRoot, dropdown, dashTrigger, menuEl, button, base };
 }
 
 test('chromeState and pageProbe emit header, toggle, and actions regions at rest (#2211)', async () => {
@@ -183,6 +187,36 @@ test('overflow requests a tap on the visible trigger and waits for the menu (#32
   const byName = Object.fromEntries(res.regions.map((r) => [r.name, r]));
   assert.ok(byName['overflow-menu'], 'overflow-menu region emitted');
   assert.equal(byName['overflow-menu'].color, true, 'overflow-menu checks interior colour');
+});
+
+test('the selected overflow trigger waits for its pressed background to clear', async () => {
+  const opts = { chrome: { action: 'overflow' } };
+  const { dashTrigger, button, base } = setupChrome({ width: 480, height: 2400, dropdownOpen: true });
+  dashTrigger.hasAttribute = (name) => name === 'selected';
+  const pending = (why) => {
+    const state = chromeState(opts);
+    assert.ok(state.pending > 0, why);
+    assert.equal(state.overflowTap, undefined);
+  };
+  const root = button.shadowRoot;
+  button.shadowRoot = null;
+  pending('the inner button has not rendered');
+  button.shadowRoot = root;
+  base.active = true;
+  pending('the press has begun but the background is still transparent');
+  base._style.backgroundColor = 'rgb(32, 32, 32)';
+  pending('the dark theme pressed fill covers the selection');
+  base.active = false;
+  base._style.backgroundColor = 'rgba(32, 32, 32, 0.3)';
+  pending('the release transition is still visible');
+  base._style.backgroundColor = 'rgba(0, 0, 0, 0)';
+  button.after.opacity = '0';
+  pending('the selected circle is missing');
+  button.after.opacity = '0.1';
+  const result = await pageProbe({ ...opts, chromeInfo: chromeState(opts) });
+  assert.equal(result.chromePending, 0);
+  assert.equal(result.overflowTap, undefined);
+  assert.equal(dashTrigger.clicks, 0);
 });
 
 test('chromeState emits docked sidebar (expanded and collapsed) with colour check and omits hidden toggle (#2211)', async () => {
