@@ -12,6 +12,13 @@ import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.model.BubbleMenu
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 
+internal interface BubbleSubMenu {
+    fun open()
+    fun close()
+    fun refresh()
+    fun selectedIcon(s: EntityState): String?
+}
+
 /**
  * A Bubble sub-button's menu while it's open (3.4.3, components/dropdown: create.js and changes.js), under [anchor]. The
  * selected option follows the entity. The menu closes when its options change or the entity goes: what a finger is on
@@ -20,11 +27,11 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 internal class BubbleMenuPopup(
     private val ctx: VitroCardContext, private val menu: BubbleMenu, private val anchor: View, private val colors: BubbleColors,
     private val opened: (Boolean) -> Unit,
-) {
+) : BubbleSubMenu {
     private val popup = HaDropdownPopup()
     private var options = emptyList<Any>()
 
-    fun open() {
+    override fun open() {
         val s = ctx.store[menu.entity] ?: return
         options = menu.options(s).ifEmpty { return }
         popup.options(
@@ -34,10 +41,10 @@ internal class BubbleMenuPopup(
         if (popup.isOpen) opened(true)
     }
 
-    fun close() = popup.dismiss()
+    override fun close() = popup.dismiss()
 
     /** The entity changed. */
-    fun refresh() {
+    override fun refresh() {
         if (!popup.isOpen) return
         val s = ctx.store[menu.entity]
         if (s == null || menu.options(s) != options) return close()
@@ -59,7 +66,7 @@ internal class BubbleMenuPopup(
     }
 
     /** The icon of the option [s] has, which the sub-button shows without an icon of its own (`syncDynamicOptionIcon`). */
-    fun selectedIcon(s: EntityState): String? = menu.selected(s)?.let { icon(s, it) }
+    override fun selectedIcon(s: EntityState): String? = menu.selected(s)?.let { icon(s, it) }
 
     /** `getOptionIcon`. */
     private fun icon(s: EntityState, option: Any): String? =
