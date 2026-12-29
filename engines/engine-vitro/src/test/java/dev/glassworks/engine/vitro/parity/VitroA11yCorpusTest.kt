@@ -28,12 +28,11 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.lang.ref.WeakReference
-import java.time.Duration
 import java.util.Locale
 
 /**
  * Every control Vitro draws can be found and used without sight or touch, as HA's page can: the parity corpus
- * rendered on the S1 with TalkBack on, and the More Info sheet of every entity it shows, walked view by view. A
+ * rendered with TalkBack on, including device-only surfaces and native panels. A
  * control (a clickable or long-clickable view on screen that TalkBack sees) fails without a name (its own description
  * or text, the text inside it, or virtual nodes of its own), without a role (a button, a switch…, as HA's `role`), or
  * without keyboard focus of its own (Android 6 and 7 have no automatic focus, so DPAD and Enter wouldn't reach it).
@@ -52,12 +51,12 @@ open class VitroA11yCorpusTest {
         val problems = LinkedHashSet<String>()
         val missing = ArrayList<String>()
         val frames = ParityFrame.load()
-        val extra = cases.filter { it.panel != null || !it.runsOn(frame) }
+        val (extra, regular) = cases.partition { it.panel != null || !it.runsOn(frame) }
         val locale = Locale.getDefault()
         try {
             Locale.setDefault(Locale.US)
             RuntimeEnvironment.setQualifiers(frame.qualifiers)
-            for (case in cases.filter { it.panel == null && it.runsOn(frame) }) {
+            for (case in regular) {
                 val walked = A11yWalk.case(root, frame, shared, case)
                 problems += walked.problems
                 missing += walked.missingLines(case)
@@ -80,15 +79,13 @@ open class VitroA11yCorpusTest {
                     for ((surface, n) in walked.counts) counts[surface] = (counts[surface] ?: 0) + n
                 }
             }
-            println("A11y: ${extra.size} extra cases in ${(System.nanoTime() - start) / 1_000_000} ms, controls $counts")
+            println("A11y: ${extra.size} extra cases in ${(System.nanoTime() - start) / 1_000_000} ms, ${counts.values.sum()} controls $counts")
         } finally {
             Locale.setDefault(locale)
         }
         // As in VitroParityHarnessTest: a picture Vitro asks for and the corpus doesn't have is a gap in the inputs. The
         // walk also opens every More Info sheet, whose pictures nothing else asks for.
-        if (missing.isNotEmpty()) {
-            fail("${missing.size} picture(s) Vitro asked for, on a card or in a More Info sheet, that the corpus doesn't have:\n" + missing.joinToString("\n"))
-        }
+        val gaps = if (missing.isEmpty()) "" else "\n${missing.size} picture(s) missing from the corpus:\n" + missing.joinToString("\n")
         // Known problems, each with its issue (a11y-open.json): reported, never a failure until they're fixed, when
         // the line must go.
         val known = File(root, "a11y-open.json").takeIf { it.isFile }?.let { org.json.JSONObject(it.readText()) } ?: org.json.JSONObject()
@@ -99,9 +96,9 @@ open class VitroA11yCorpusTest {
         // can't tell for the cases it left out).
         val ran = cases.map { it.id }.toSet()
         val fixed = listed.filter { it.substringBefore(':').substringBefore(" more-info") in ran && it !in problems }
-        if (fresh.isNotEmpty() || fixed.isNotEmpty()) {
+        if (fresh.isNotEmpty() || fixed.isNotEmpty() || missing.isNotEmpty()) {
             fail("${fresh.size} control(s) TalkBack or a keyboard can't use:\n" + fresh.joinToString("\n") +
-                (if (fixed.isEmpty()) "" else "\nfixed now, drop from a11y-open.json:\n" + fixed.joinToString("\n")))
+                (if (fixed.isEmpty()) "" else "\nfixed now, drop from a11y-open.json:\n" + fixed.joinToString("\n")) + gaps)
         }
     }
 }
@@ -176,11 +173,7 @@ internal object A11yWalk {
             for (id in ids) {
                 v.openMoreInfo(id)
                 onSheetOpened(v)
-                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(800))
-                // Drain image/font/graph jobs started by the sheet before walking or destroying the activity (#2199).
-                renderer.drainPending(v, drainTimeoutMs)
-                v.measure(View.MeasureSpec.makeMeasureSpec(v.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(v.height, View.MeasureSpec.EXACTLY))
-                v.layout(0, 0, v.width, v.height)
+                surfaces.settle(v, drainTimeoutMs)
                 found += problems(v).map { "${case.id} more-info ${id.substringBefore('.')}: $it" }
             }
             Walked(found, WeakReference(v), picturesMissing, surfaces.counts)
@@ -201,9 +194,11 @@ internal object A11yWalk {
             // Only now: the sheets above ask it for their pictures too.
             val asked = renderer.stopServing()
             picturesMissing += ref?.let { ParityInputs.missingImages(asked, it).first } ?: asked.distinct().sorted()
-            // This fixture exercises the missing-image path. Require that exact request, and still fail any other miss.
-            if (case.id == "picture-broken" && !picturesMissing.remove("/local/missing.jpg")) {
-                picturesMissing += "expected a failed /local/missing.jpg request"
+            // Broken base pictures and the broken picture element must both fail. Any other miss is a gap.
+            if (case.id == "picture-broken") {
+                for (path in listOf("/local/missing.jpg", "/local/missing-too.jpg")) {
+                    if (!picturesMissing.remove(path)) picturesMissing += "expected a failed $path request"
+                }
             }
             // Whatever the case did, even a throw: Robolectric's AccessibilityManager keeps every event sent while
             // TalkBack is on (sentAccessibilityEvents, static), and each event its view's whole tree, every case's for

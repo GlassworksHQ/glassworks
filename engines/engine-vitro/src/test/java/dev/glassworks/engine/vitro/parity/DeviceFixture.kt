@@ -48,7 +48,11 @@ class DeviceFixture(internal val spec: JSONObject) {
     internal fun dashboard(view: VitroView): JSONObject? {
         if (chrome != null || generated) {
             view.drawnDashboard = { if (generated) path else "lovelace" }
-            view.sidebar.panels = { sidebar }
+            val panels = if (fixture.optBoolean("show_in_sidebar")) {
+                val dashboard = JSONObject().put("title", "Vitro harness").put("component_name", "lovelace")
+                sidebar + checkNotNull(dev.glassworks.engine.vitro.data.SidebarPanel.of("lovelace", dashboard))
+            } else sidebar
+            view.sidebar.panels = { panels }
             view.applyKiosk(JSONObject().put("hideHeader", false).put("hideSidebar", chrome == null))
         }
         chrome?.optJSONArray("views")?.let { return JSONObject().put("views", it) }
@@ -106,6 +110,12 @@ class DeviceFixture(internal val spec: JSONObject) {
     }
 
     internal fun answer(msg: JSONObject): Any? = when (msg.optString("type")) {
+        // As in fakehome.services(), a script without fields runs from its row, including its confirmation.
+        "get_services" -> JSONObject().put("script", JSONObject().apply {
+            for (id in (fixture.optJSONObject("states") ?: JSONObject()).keys()) {
+                if (id.startsWith("script.")) put(id.substringAfter('.'), JSONObject().put("fields", JSONObject()))
+            }
+        })
         "logbook/get_events" -> logbook(msg)
         "history/history_during_period" -> history(msg)
         "trace/contexts" -> fixture.optJSONObject("traces") ?: JSONObject()

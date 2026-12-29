@@ -800,6 +800,7 @@ class FixtureHttp(
     private val restHistory: ((String, String?) -> Pair<Int, String>)? = null,
     /** The fixture an image entity's own address is the picture of ([ParityImageEntities.pictureAt]). */
     private val imageAt: (String) -> String? = { null },
+    private val serveStartPage: Boolean = false,
 ) : Closeable {
     val missing = CopyOnWriteArrayList<String>()
     /** True once this server has served a 13 MiB `*.oversized.png` fixture for the active case (#3576). */
@@ -812,6 +813,14 @@ class FixtureHttp(
                 "/api/brands/integration/daylight/dark_icon.png?token=fixture" -> ParityCase.FIXTURE_PREFIX + "images/brand-dark.png"
                 // The capture saved the address HA's page asked for: one it got nothing from isn't its fixture's here either.
                 else -> ex.requestURI.rawPath.let { asked -> if (asked in haMissing) asked else imageAt(asked) ?: asked }
+            }
+            // IconSetFiles first checks HA's start page for extra imports. Here all scripts are dashboard resources.
+            if (serveStartPage && path == "/") {
+                val bytes = "<!doctype html><title>Home Assistant</title>".toByteArray()
+                ex.responseHeaders.add("Content-Type", "text/html")
+                ex.sendResponseHeaders(200, bytes.size.toLong())
+                ex.responseBody.use { it.write(bytes) }
+                return@createContext
             }
             if (restHistory != null && path.startsWith("/api/history/period")) {
                 val (code, body) = restHistory.invoke(path, ex.requestURI.rawQuery)
@@ -1090,7 +1099,8 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         val needsFrontend = CopyOnWriteArrayList<String>()
         // An island's card that reads HA's REST history itself (apexcharts-card, mini-graph-card) gets HA's answer to
         // the same URL from the fixture server; one HA's page never fetched fails the case (ws.unmatched).
-        FixtureHttp(File(root, "assets"), ref?.imagesHaMissing.orEmpty(), File(root, "fixtures"), restHistory = ws::restHistoryHttp, imageAt = images::pictureAt).let { http ->
+        FixtureHttp(File(root, "assets"), ref?.imagesHaMissing.orEmpty(), File(root, "fixtures"), restHistory = ws::restHistoryHttp,
+            imageAt = images::pictureAt, serveStartPage = case.device != null && case.resources.any { it.type == "module" }).let { http ->
             currentHttp = http
             try {
             // A case whose islands are drawn (`islands: true`): every pinned card is a Lovelace resource, as on a panel,
@@ -1119,7 +1129,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     openIslandPage = if (islands) ({ _ -> ParityIslands.page(activity) }) else null,
                     haConfig = { haConfig },
                     pageStorage = { case.device?.storage ?: case.storage },
-                    pageUrl = { case.panel },
+                    pageUrl = { case.panel.takeIf { case.device != null } },
                     // HA's registries, which an island's card reads as `hass.entities` and `hass.devices` (Bubble Card's
                     // state at the entity's display precision, Mushroom's names): what HA's page had for the case's
                     // entities (the reference's display block), as VitroEngine feeds them to an island on a panel.
@@ -1452,6 +1462,11 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             dev.glassworks.engine.vitro.cards.ChartTips.run { owner?.let { islandTexts[it] = showing!!.words } }
             val bmp: Bitmap = when {
                 islands -> try {
+                    // A web card inside a Bubble pop-up needs its page open before we draw the islands.
+                    case.device?.spec?.opt("popup")?.let { hash ->
+                        dev.glassworks.engine.vitro.device.PopUpStep.open(view, hash.toString())
+                        settle(view, ref, w, h)
+                    }
                     val (shot, why) = ParityIslands.shoot(
                         view, frame.density, case.dark, ref,
                         relayout = { settle(view, ref, w, h) }, bitmapAfter = ::draw, texts = islandTexts,

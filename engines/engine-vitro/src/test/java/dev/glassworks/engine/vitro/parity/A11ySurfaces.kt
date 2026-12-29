@@ -44,9 +44,10 @@ internal class A11ySurfaces(
         return controls
     }
 
-    private fun settle(view: VitroView) {
+    /** Drain image/font/graph jobs started by a sheet or overlay before walking or destroying the activity (#2199). */
+    fun settle(view: VitroView, drainTimeoutMs: Long = ParityRenderer.IMAGE_TIMEOUT_MS) {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(800))
-        renderer.drainPending(view)
+        renderer.drainPending(view, drainTimeoutMs)
         view.measure(View.MeasureSpec.makeMeasureSpec(view.width, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(view.height, View.MeasureSpec.EXACTLY))
         view.layout(0, 0, view.width, view.height)
@@ -80,8 +81,9 @@ internal class A11ySurfaces(
             moreInfo(v, checkNotNull(spec))
             return
         }
+        if (case.islands) check(render.islandTexts.isNotEmpty()) { "No island drawn" }
         // Static cards can have no controls. Still require a real card, even for a broken picture.
-        if (device?.generated != true) {
+        if (device?.generated != true && spec?.has("popup") != true) {
             check(render.slotViews.any { it.isShown && it.width > 0 && it.height > 0 }) { "No card drawn" }
         }
         if (spec?.has("chrome") == true) {
@@ -91,7 +93,7 @@ internal class A11ySurfaces(
         spec.optJSONObject("chrome")?.let { chrome(v, it) }
         if (spec.has("dialog")) dialog(v, spec.getString("dialog"))
         if (spec.has("popup")) {
-            PopUpStep.open(v, spec.getString("popup"))
+            if (!case.islands) PopUpStep.open(v, spec.getString("popup"))
             settle(v)
             walk("popup", checkNotNull(PopUpStep.surface(v)) { "No pop-up" })
             v.popUps.reset()
@@ -114,6 +116,13 @@ internal class A11ySurfaces(
                 val code = checkNotNull(HaCodeDialog.lastView)
                 check(code.numeric == (kind == "code-number"))
                 if (controls.take(2) != listOf(code.closeButton, code.codeInput)) problems += "${case.id}: expected Close then Code"
+            }
+            if (kind == "speakers") {
+                val speakers = checkNotNull(GroupSpeakersDialog.lastView)
+                if (controls.take(2) != listOf(speakers.closeButton, speakers.selectAll) ||
+                    controls.takeLast(2) != listOf(speakers.cancel, speakers.apply)) {
+                    problems += "${case.id}: expected Close and Select all before the speakers, Cancel and Apply after"
+                }
             }
         } finally {
             when (kind) {
