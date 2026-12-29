@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.cards.CompiledAutoEntities
 import dev.glassworks.engine.vitro.cards.HaHorizontalSliderView
 import dev.glassworks.engine.vitro.cards.MiniGraphCardView
 import dev.glassworks.engine.vitro.cards.MiniMediaPlayerCardView
+import dev.glassworks.engine.vitro.cards.ModernCircularGaugeCardView
 import dev.glassworks.engine.vitro.cards.MushroomNumberCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.compat.IslandScripts
@@ -296,5 +297,34 @@ class CustomCardValuesTest {
         idleMainLooper()
         click("Volume up")
         assertCall("media_player.volume_up", id)
+    }
+
+    private fun refusing(host: Activity) = testContext(host, session = testSession(store,
+        subscribeTemplateWithError = { _, _, failed ->
+            failed(JSONObject().put("code", "invalid_format")); {}
+        }))
+
+    @Test fun rejectedMushroomTextShowsTheSourceWithoutInjectedVariables() = atDensities { host ->
+        val card = TileCardView(refusing(host), native("""{"type":"custom:mushroom-template-card",
+            "primary":"{{ 1 + }}","secondary":"{{ user + }}"}"""))
+        show(host, card)
+        assertTrue(texts(card).toString(), texts(card).containsAll(listOf("{{ 1 + }}", "{{ user + }}")))
+    }
+
+    @Test fun aRejectedGaugeNameShowsTheOriginalExpression() = atDensities { host ->
+        power(20)
+        val card = ModernCircularGaugeCardView(refusing(host), native("""{"type":"custom:modern-circular-gauge",
+            "entity":"sensor.desk_power","show_header":true,"name":"{{ 1 + }}"}"""))
+        show(host, card)
+        assertTrue(texts(card).toString(), "{{ 1 + }}" in texts(card))
+    }
+
+    @Test fun noConnectionIsNotATemplateRefusal() {
+        val ctx = testContext(activity, session = testSession(store, subscribeTemplateWithError = { _, _, failed ->
+            failed(null); {}
+        }))
+        val card = TileCardView(ctx, native("""{"type":"custom:mushroom-template-card","primary":"{{ 1 + }}"}"""))
+        show(activity, card)
+        assertFalse("{{ 1 + }}" in texts(card))
     }
 }
