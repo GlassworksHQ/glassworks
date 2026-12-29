@@ -159,6 +159,10 @@ export interface UndoState {
   appsBack: boolean;
   /** Verified outcome of the app step when `appsBack` is true (`'removed'` or `'disabled'`); undefined if skipped or failed. */
   appOutcome?: 'removed' | 'disabled';
+  /** True once an Undo restore started writing boot after removal; survives retries until restored, install starts, or LOADER_PUT_BACK proves boot is whole. */
+  bootWriteStarted?: boolean;
+  /** True when browser storage holds an interrupted-restore fingerprint for this frame type (UI hint only; Loader's boot check still decides). */
+  interruptedHint?: boolean;
   /** Kept separately from transient USB messages when returning to backup selection. */
   removal?: UndoState['note'];
   /** The give-back also restarted the device into recovery mode itself (FrameCode `giveBack`'s `inRecovery`). */
@@ -348,7 +352,9 @@ export function reduce(s: WizardState, a: Action): WizardState {
           touched: false,
           putBack: true,
           changed: s.changedAtStart,
-          undo: (s.undo.appsBack || s.undo.inRecovery) ? { ...s.undo, appsBack: false, inRecovery: false } : s.undo,
+          undo: (s.undo.appsBack || s.undo.inRecovery || s.undo.bootWriteStarted)
+            ? { ...s.undo, appsBack: false, inRecovery: false, bootWriteStarted: false }
+            : s.undo,
         };
       }
       if (a.line.endsWith(LOADER_KEPT)) {

@@ -2539,17 +2539,311 @@ describe('ZIP backup metadata, transient getprop retry, and skip preservation (#
       await act(() => s.connectFel());
       expect(s.store.state.screen).toBe('error');
       expect(s.store.state.loaderKept).toBe(true);
-      // Loader was kept (no restart) -> inRecovery and appsBack stay true while openLink is alive!
+      // Loader was kept (no restart) -> inRecovery and appsBack stay true while openLink is alive
+      // AND stay true even if the user leaves the error screen via retryConnection (panel is still in recovery with unreadable boot).
       expect(s.store.state.undo.inRecovery).toBe(true);
       expect(s.store.state.undo.appsBack).toBe(true);
       expect(screen.getByText("Kiln removed Glassworks, then stopped before changing your panel's system software. Recovery mode is still open, so its screen stays dark until you finish Undo.")).toBeTruthy();
       expect(screen.getByText("Kiln couldn't check whether this backup fits your panel. Choose the right backup to finish Undo, or restore this backup if you're sure it belongs to this panel.")).toBeTruthy();
-      // Dropping openLink clears appsBack and inRecovery so a fresh reconnect goes through Remove Glassworks
       await act(() => { s.retryConnection(); });
-      expect(s.store.state.undo.appsBack).toBe(false);
-      expect(s.store.state.undo.inRecovery).toBe(false);
+      expect(s.store.state.undo.appsBack).toBe(true);
+      expect(s.store.state.undo.inRecovery).toBe(true);
       s.close();
       cleanup();
     }
+  });
+
+  describe('post-boot-write retries keep appsBack and inRecovery until boot is restored or proved whole', () => {
+    async function setupCutBootSession(opts: {
+      secondAttempt: 'fail-before-unlock' | 'usb-read-error-on-retry' | 'interrupted-then-retry' | 'whole-boot-put-back';
+    }) {
+      const idb = installFakeIdb(); restoreIdb = idb.restore;
+      const store = new BackupStore(`cut-boot-${opts.secondAttempt}-db`);
+      const stockBoot = makeMultiBlockBoot(0x11, 0xaa);
+      const patchedBoot = makeMultiBlockBoot(0x11, 0xbb);
+      const otherWholeBoot = makeMultiBlockBoot(0x33, 0xcc);
+      const tornBoot = spliceHalfBoot(stockBoot, patchedBoot, 2, 0xee);
+      await saveCustomBootBackup(store, 's1-backup-20261201-120000', '2026-12-01T12:00:00Z', stockBoot);
+
+      const kv = new Map<string, string>();
+      const storage = {
+        getItem: (k: string) => kv.get(k) ?? null,
+        setItem: (k: string, v: string) => { kv.set(k, v); },
+        removeItem: (k: string) => { kv.delete(k); },
+      };
+
+      const uboot = new FakeUboot([
+        ['boot', patchedBoot.slice()],
+        ['vbmeta', new Uint8Array(4096)],
+        ['bootloader', new Uint8Array(4096)],
+        ['misc', new Uint8Array(4096)],
+        ['super', 0x60000000],
+      ]);
+
+      let connectAttempt = 0;
+      let cancelOneFelPicker = opts.secondAttempt === 'usb-read-error-on-retry';
+      const giveBack = vi.fn(async () => ({
+        app: 'removed' as const,
+        inRecovery: true,
+        note: 'Glassworks is removed and the panel is restarting into recovery mode.',
+      }));
+      const restoreLoader = vi.fn(async () => {});
+
+      const origFelBoot = s1Plus.fel.boot;
+      const recipe: typeof s1Plus = {
+        ...s1Plus,
+        fel: {
+          ...s1Plus.fel,
+          reconnectAskAfterMs: 0,
+          boot: async (...args) => {
+            if (connectAttempt === 2 && opts.secondAttempt === 'fail-before-unlock') {
+              throw new Error('USB cable disconnected before unlock');
+            }
+            return origFelBoot(...args);
+          },
+        },
+        backup: {
+          ...s1Plus.backup,
+          isPatched: async () => false,
+          // Treat the healthy multi-block boot as whole and tornBoot as half-written.
+          isWholeBoot: async (b) => b.length === otherWholeBoot.length && b.every((v, i) => v === otherWholeBoot[i]),
+        },
+        restoreLoader,
+      };
+      const frame = { ...s1PlusUi, recipe, giveBack };
+
+      const makeLink = (attempt: number) => {
+        if (attempt === 2 && opts.secondAttempt === 'whole-boot-put-back') {
+          uboot.data('boot').set(otherWholeBoot);
+        }
+        const fb = new Fastboot(uboot);
+        const origFlash = fb.flashVerified.bind(fb);
+        const origRead = fb.readPartition.bind(fb);
+        fb.readPartition = async (part, onProgress) => {
+          if (attempt === 2 && opts.secondAttempt === 'usb-read-error-on-retry' && part === 'boot') {
+            throw new Error('transfer error: the device was disconnected');
+          }
+          return origRead(part, onProgress);
+        };
+        fb.flashVerified = async (part, data, onProgress) => {
+          if (attempt === 1 && part === 'boot') {
+            onProgress?.('write', 2 * BLK, data.length);
+            await origFlash('boot', tornBoot);
+            throw new Error('transfer error: the device was disconnected');
+          }
+          return origFlash(part, data, onProgress);
+        };
+        return fb;
+      };
+
+      const makePanel = () => ({
+        run: vi.fn(async () => ({ out: '4.6.20\n', code: 0 })),
+        push: vi.fn(async () => {}),
+        close: vi.fn(async () => {}),
+      });
+
+      const s = new Session({
+        recipe,
+        frame,
+        interruptedStorage: storage,
+        requestFel: async () => {
+          if (connectAttempt >= 1 && cancelOneFelPicker) {
+            cancelOneFelPicker = false;
+            throw new DOMException('No device selected', 'NotFoundError');
+          }
+          connectAttempt += 1;
+          const fel = new FelDevice(new FakeBrom()) as FelDevice & { hadTemporaryLoader?: boolean };
+          if (connectAttempt >= 2) fel.hadTemporaryLoader = true;
+          return fel;
+        },
+        asset: async (n) => (n === 'uboot-spl' ? makeSpl(0x9000) : new Uint8Array(4096)),
+        hasAsset: async () => true,
+        backups: store,
+        loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+        sleep: () => new Promise((r) => setTimeout(r, 0)),
+        devices: {
+          knownFastboot: async () => makeLink(connectAttempt),
+          requestFastboot: async () => makeLink(connectAttempt),
+          knownAdb: async () => undefined,
+          requestAdb: async () => makePanel(),
+        },
+      }, initial('undo'));
+
+      await s.openUndo();
+      await s.undoSelectBrowser('s1-backup-20261201-120000');
+      await s.undoContinue();
+      await s.undoRemove();
+      expect(giveBack).toHaveBeenCalledTimes(1);
+      expect(s.store.state.undo).toMatchObject({ appsBack: true, inRecovery: true });
+
+      // Attempt 1: cable pulled during boot write.
+      await s.connectFel();
+      expect(s.store.state.screen).toBe('error');
+      expect(s.store.state.undo).toMatchObject({ appsBack: true, inRecovery: true, bootWriteStarted: true });
+      return { s, giveBack, restoreLoader, store, storage, uboot, recipe, frame, makeLink, makePanel };
+    }
+
+    it('(a) retry fails before unlock after cable pull during boot write: keeps appsBack & inRecovery and finishes without re-running Remove Glassworks', async () => {
+      const { s, giveBack } = await setupCutBootSession({ secondAttempt: 'fail-before-unlock' });
+      try {
+        // Attempt 2: fails in bootFromFel before unlock.
+        s.retryConnection();
+        await s.connectFel();
+        expect(s.store.state.screen).toBe('error');
+        expect(s.store.state.undo.appsBack).toBe(true);
+        expect(s.store.state.undo.inRecovery).toBe(true);
+
+        // Going back to Backup -> Continue must go straight to Connect (never Remove Glassworks).
+        await s.openUndo();
+        await s.undoContinue();
+        expect(s.store.state.screen).toBe('connect');
+
+        // Attempt 3: connects to torn boot -> "Your restore stopped partway" -> Continue this restore -> Done!
+        await s.connectFel();
+        expect(s.store.state.screen).toBe('error');
+        expect(s.store.state.failure?.bootCheckStop?.interrupted).toBe(true);
+        await s.undoRestoreAnyway();
+        expect(s.store.state.screen).toBe('done');
+        expect(giveBack).toHaveBeenCalledTimes(1);
+      } finally {
+        s.close();
+      }
+    });
+
+    it('(b) retry cancels USB picker or hits a USB read error before writing (new attempt touched=false): keeps appsBack & inRecovery and finishes without Remove Glassworks', async () => {
+      const { s, giveBack } = await setupCutBootSession({ secondAttempt: 'usb-read-error-on-retry' });
+      try {
+        // Attempt 2a: user cancels the USB picker (NotFoundError) on retry.
+        s.retryConnection();
+        await s.connectFel();
+        expect(s.store.state.screen).toBe('error');
+        expect(s.store.state.undo.appsBack).toBe(true);
+        expect(s.store.state.undo.inRecovery).toBe(true);
+
+        // Attempt 2b: connects, then disconnects while reading boot (new attempt has touched=false, wrote=false, no openLink).
+        s.retryConnection();
+        await s.connectFel();
+        expect(s.store.state.screen).toBe('error');
+        expect(s.store.state.undo.appsBack).toBe(true);
+        expect(s.store.state.undo.inRecovery).toBe(true);
+
+        // Attempt 3: reconnects straight from Connect -> interrupted -> Continue this restore -> Done!
+        s.retryConnection();
+        expect(s.store.state.screen).toBe('connect');
+        await s.connectFel();
+        expect(s.store.state.failure?.bootCheckStop?.interrupted).toBe(true);
+        await s.undoRestoreAnyway();
+        expect(s.store.state.screen).toBe('done');
+        expect(giveBack).toHaveBeenCalledTimes(1);
+      } finally {
+        s.close();
+      }
+    });
+
+    it('(c) retry stops on interrupted boot and user goes back and reconnects: keeps appsBack & inRecovery and finishes without re-running Remove Glassworks', async () => {
+      const { s, giveBack } = await setupCutBootSession({ secondAttempt: 'interrupted-then-retry' });
+      try {
+        // Attempt 2: reaches torn boot -> stops with openLink and interrupted=true.
+        s.retryConnection();
+        await s.connectFel();
+        expect(s.store.state.screen).toBe('error');
+        expect(s.store.state.failure?.bootCheckStop?.interrupted).toBe(true);
+
+        // User goes back via retryConnection (drops openLink) and reconnects fresh.
+        s.retryConnection();
+        expect(s.store.state.screen).toBe('connect');
+        expect(s.store.state.undo.appsBack).toBe(true);
+        expect(s.store.state.undo.inRecovery).toBe(true);
+
+        // Going back to Backup -> Continue also stays on Connect (never UndoRemove).
+        await s.openUndo();
+        await s.undoContinue();
+        expect(s.store.state.screen).toBe('connect');
+
+        // Attempt 3: reconnects -> interrupted -> Continue this restore -> Done!
+        await s.connectFel();
+        expect(s.store.state.failure?.bootCheckStop?.interrupted).toBe(true);
+        await s.undoRestoreAnyway();
+        expect(s.store.state.screen).toBe('done');
+        expect(giveBack).toHaveBeenCalledTimes(1);
+      } finally {
+        s.close();
+      }
+    });
+
+    it('(d) LOADER_PUT_BACK after proving a connected panel has a whole boot drops bootWriteStarted, appsBack, and inRecovery', async () => {
+      const { s, restoreLoader } = await setupCutBootSession({ secondAttempt: 'whole-boot-put-back' });
+      try {
+        s.retryConnection();
+        await s.connectFel();
+        expect(s.store.state.screen).toBe('error');
+        expect(restoreLoader).toHaveBeenCalledTimes(1);
+        expect(s.store.state.putBack).toBe(true);
+        expect(s.store.state.undo.bootWriteStarted).toBe(false);
+        expect(s.store.state.undo.appsBack).toBe(false);
+        expect(s.store.state.undo.inRecovery).toBe(false);
+        await s.openUndo();
+        await s.undoContinue();
+        expect(s.store.state.screen).toBe('undo-remove');
+      } finally {
+        s.close();
+      }
+    });
+
+    it('(e) after a reload with a saved interrupted fingerprint, UndoRemove explains it and leads with Go to recovery without trusting the record in Loader', async () => {
+      const { s, store, storage, recipe, frame, makeLink, makePanel } = await setupCutBootSession({ secondAttempt: 'interrupted-then-retry' });
+      s.close();
+
+      // New Session simulates a page reload (same localStorage fingerprint record, fresh UndoState).
+      const reloaded = new Session({
+        recipe,
+        frame,
+        interruptedStorage: storage,
+        requestFel: async () => {
+          const fel = new FelDevice(new FakeBrom()) as FelDevice & { hadTemporaryLoader?: boolean };
+          fel.hadTemporaryLoader = true;
+          return fel;
+        },
+        asset: async (n) => (n === 'uboot-spl' ? makeSpl(0x9000) : new Uint8Array(4096)),
+        hasAsset: async () => true,
+        backups: store,
+        loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+        sleep: () => new Promise((r) => setTimeout(r, 0)),
+        devices: {
+          knownFastboot: async () => makeLink(2),
+          requestFastboot: async () => makeLink(2),
+          knownAdb: async () => undefined,
+          requestAdb: async () => makePanel(),
+        },
+      }, initial('undo'));
+      try {
+        render(<Wizard session={reloaded} frame={frame} base="/aqara-s1-plus" />);
+        await act(() => reloaded.openUndo());
+        await act(() => reloaded.undoSelectBrowser('s1-backup-20261201-120000'));
+        await act(() => reloaded.undoContinue());
+
+        expect(reloaded.store.state.screen).toBe('undo-remove');
+        expect(reloaded.store.state.undo.interruptedHint).toBe(true);
+        expect(reloaded.store.state.undo.appsBack).toBe(false);
+        expect(screen.getByText('A restore stopped partway earlier')).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Go to recovery' }).className).toMatch(/\bember\b/);
+        expect(screen.getByRole('button', { name: 'Remove Glassworks' }).className).toMatch(/\bghost\b/);
+
+        // Clicking Go to recovery lands on Connect without a misleading "Skipped removing Glassworks" note.
+        await act(() => reloaded.undoContinueInterrupted());
+        expect(reloaded.store.state.screen).toBe('connect');
+        expect(reloaded.store.state.undo.skipped).toBeFalsy();
+        expect(screen.queryByText('Skipped removing Glassworks')).toBeNull();
+
+        // Loader still runs its real boot check -> proves interrupted -> Continue this restore -> Done!
+        await act(() => reloaded.connectFel());
+        expect(reloaded.store.state.failure?.bootCheckStop?.interrupted).toBe(true);
+        await act(() => reloaded.undoRestoreAnyway());
+        expect(reloaded.store.state.screen).toBe('done');
+      } finally {
+        reloaded.close();
+        cleanup();
+      }
+    });
   });
 });

@@ -1513,5 +1513,7 @@
   "explain.said.bootStopDisabledRecoveryOpen": "O Kiln desativou o {app} e parou antes de alterar o software do sistema do painel. O modo de recuperação continua aberto nesta aba até você concluir a restauração.",
   "explain.bootMismatch.fixAfterRemove": "Escolha o backup da versão que seu painel está usando para concluir a restauração.",
   "explain.bootUnreadable.fixAfterRemove": "O Kiln não pôde verificar se este backup corresponde ao seu painel. Escolha o backup certo para concluir a restauração, ou restaure este se tiver certeza de que pertence a este painel.",
-  "connect.manualFallback.toggle": "O painel não apareceu?"
+  "connect.manualFallback.toggle": "O painel não apareceu?",
+  "undo.remove.interruptedTitle": "Uma restauração anterior parou no meio",
+  "undo.remove.interruptedBody": "Se for o mesmo painel, ele continua no modo de recuperação e não consegue ligar normalmente agora. Vá direto para o modo de recuperação para o Kiln verificar e concluir a restauração — ou execute Remover {app} se estiver desfazendo em outro painel."
 }

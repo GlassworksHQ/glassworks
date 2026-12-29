@@ -1689,5 +1689,7 @@
   "explain.said.bootStopDisabledRecoveryOpen": "Kiln turned off {app}, then stopped before changing your panel's system software. Recovery mode is still open in this tab until you finish Undo.",
   "explain.bootMismatch.fixAfterRemove": "Choose the backup from the version your panel is running to finish Undo.",
   "explain.bootUnreadable.fixAfterRemove": "Kiln couldn't check whether this backup fits your panel. Choose the right backup to finish Undo, or restore this backup if you're sure it belongs to this panel.",
-  "connect.manualFallback.toggle": "Panel didn’t show up?"
+  "connect.manualFallback.toggle": "Panel didn’t show up?",
+  "undo.remove.interruptedTitle": "A restore stopped partway earlier",
+  "undo.remove.interruptedBody": "If this is the same panel, it stays in recovery mode and can’t start normally right now. Go straight to recovery mode so Kiln can check it and finish the restore — or run Remove {app} if you’re undoing a different panel."
 }

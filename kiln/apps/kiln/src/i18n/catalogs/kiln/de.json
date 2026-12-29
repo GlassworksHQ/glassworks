@@ -1513,5 +1513,7 @@
   "explain.said.bootStopDisabledRecoveryOpen": "Kiln hat {app} ausgeschaltet und vor dem Ändern der Systemsoftware deines Panels angehalten. Der Wiederherstellungsmodus bleibt in diesem Tab offen, bis das Rückgängigmachen fertig ist.",
   "explain.bootMismatch.fixAfterRemove": "Wähle das Backup der Version auf deinem Panel, um das Rückgängigmachen abzuschließen.",
   "explain.bootUnreadable.fixAfterRemove": "Kiln konnte nicht prüfen, ob dieses Backup zu deinem Panel passt. Wähle das passende Backup, um das Rückgängigmachen abzuschließen, oder stelle dieses wieder her, wenn du sicher bist.",
-  "connect.manualFallback.toggle": "Panel erscheint nicht?"
+  "connect.manualFallback.toggle": "Panel erscheint nicht?",
+  "undo.remove.interruptedTitle": "Eine Wiederherstellung wurde zuvor unterbrochen",
+  "undo.remove.interruptedBody": "Wenn es dasselbe Panel ist, bleibt es im Wiederherstellungsmodus und kann gerade nicht normal starten. Geh direkt in den Wiederherstellungsmodus, damit Kiln es prüfen und die Wiederherstellung abschließen kann – oder führe „{app} entfernen“ aus, wenn es ein anderes Panel ist."
 }

@@ -1513,5 +1513,7 @@
   "explain.said.bootStopDisabledRecoveryOpen": "Kiln a désactivé {app}, puis s’est arrêté avant de modifier le logiciel système de ton panneau. Le mode récupération reste ouvert dans cet onglet jusqu’à la fin de la restauration.",
   "explain.bootMismatch.fixAfterRemove": "Choisis la sauvegarde de la version installée sur ton panneau pour terminer la restauration.",
   "explain.bootUnreadable.fixAfterRemove": "Kiln n’a pas pu vérifier si cette sauvegarde correspond à ton panneau. Choisis la bonne sauvegarde pour terminer la restauration, ou restaure celle-ci si tu es sûr qu’elle appartient à ce panneau.",
-  "connect.manualFallback.toggle": "Le panneau n’apparaît pas ?"
+  "connect.manualFallback.toggle": "Le panneau n’apparaît pas ?",
+  "undo.remove.interruptedTitle": "Une restauration s’est arrêtée en cours de route",
+  "undo.remove.interruptedBody": "S’il s’agit du même panneau, il reste en mode de récupération et ne peut pas démarrer normalement pour l’instant. Passe directement au mode de récupération pour que Kiln le vérifie et termine la restauration, ou lance Supprimer {app} si tu restaures un autre panneau."
 }

@@ -1513,5 +1513,7 @@
   "explain.said.bootStopDisabledRecoveryOpen": "Kiln wyłączył {app} i zatrzymał się przed zmianą oprogramowania systemowego panelu. Tryb odzyskiwania pozostaje otwarty w tej karcie do zakończenia cofania.",
   "explain.bootMismatch.fixAfterRemove": "Wybierz kopię zapasową z wersji działającej na panelu, aby dokończyć cofanie.",
   "explain.bootUnreadable.fixAfterRemove": "Kiln nie mógł sprawdzić, czy ta kopia pasuje do panelu. Wybierz właściwą kopię, aby dokończyć cofanie, lub przywróć tę, jeśli masz pewność, że należy do tego panelu.",
-  "connect.manualFallback.toggle": "Panel się nie pojawia?"
+  "connect.manualFallback.toggle": "Panel się nie pojawia?",
+  "undo.remove.interruptedTitle": "Wcześniejsze przywracanie zatrzymało się w połowie",
+  "undo.remove.interruptedBody": "Jeśli to ten sam panel, pozostaje w trybie odzyskiwania i nie może teraz normalnie wystartować. Przejdź od razu do trybu odzyskiwania, aby Kiln mógł go sprawdzić i dokończyć przywracanie — albo uruchom Usuń {app}, jeśli cofasz instalację na innym panelu."
 }

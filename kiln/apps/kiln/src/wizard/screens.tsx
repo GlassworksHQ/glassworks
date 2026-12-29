@@ -1198,6 +1198,7 @@ export function UndoRemove({ s, session, frame }: P) {
   const giving = u.note?.kind === 'busy';
   const canGoOn = undoGivenBack(u, frame);
   const stopped = !giving && !canGoOn && u.note?.kind === 'err';
+  const interruptedHint = Boolean(u.interruptedHint && !canGoOn && !u.firmwareMismatch && !stopped);
   const [fwAnywayOpen, setFwAnywayOpen] = useState(false);
   useEffect(() => { if (!u.firmwareMismatch) setFwAnywayOpen(false); }, [u.firmwareMismatch]);
   if (giving) {
@@ -1224,20 +1225,25 @@ export function UndoRemove({ s, session, frame }: P) {
       <p className={x.eyebrow}>{t('undo.remove.eyebrow')}</p>
       <h2 id="h">{t('undo.remove.title', { app: frame.app })}</h2>
       <p className="lede">{canGoOn ? t('undo.remove.canGoOn') : words.lede}</p>
+      {interruptedHint && (
+        <Note tone="info" title={t('undo.remove.interruptedTitle')}>
+          {t('undo.remove.interruptedBody', { app: frame.app })}
+        </Note>
+      )}
       {u.note && (
         <Note tone={canGoOn ? 'turn' : u.note.kind === 'err' ? 'bad' : 'info'} title={tx(u.note.title)}>
           {tx(u.note.sub)}
           {u.note.link && <>{' '}<a className="link" href={u.note.link.href} target="_blank" rel="noopener">{tx(u.note.link.text)}</a></>}
         </Note>
       )}
-      {!canGoOn && !(stopped && u.tried) && (!u.firmwareMismatch || fwAnywayOpen) && (
+      {!canGoOn && !interruptedHint && !(stopped && u.tried) && (!u.firmwareMismatch || fwAnywayOpen) && (
         <div className={x.waitingAsk}>
           <BrowserAsk listed={frame.asks.connect.pick} short={frame.short} the={the}>
             {rich(t, 'undo.remove.ask', { pick: <code>{frame.asks.connect.pick}</code> }, { the })}
           </BrowserAsk>
         </div>
       )}
-      {!canGoOn && canSkip && !u.firmwareMismatch && (
+      {!canGoOn && !interruptedHint && canSkip && !u.firmwareMismatch && (
         <p className="small">{wipes ? t('undo.remove.skipWipes', { the, app: frame.app }) : t('undo.remove.skip', { the, app: frame.app })}</p>
       )}
       <div className={x.undoActs}>
@@ -1265,6 +1271,15 @@ export function UndoRemove({ s, session, frame }: P) {
                 </button>
               );
             })()}
+          </>
+        ) : interruptedHint ? (
+          <>
+            <button type="button" className="btn ember" disabled={busy} onClick={() => { void session.click('undo-continue', () => session.undoContinueInterrupted()); }}>
+              {t('undo.remove.toRecovery')}
+            </button>
+            <button type="button" className="btn ghost" disabled={busy} onClick={() => { void session.click('undo-remove', () => session.undoRemove()); }}>
+              {t('undo.remove.title', { app: frame.app })}
+            </button>
           </>
         ) : canGoOn ? (
           <>

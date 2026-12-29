@@ -203,9 +203,6 @@ export class Session extends StandardSession {
   }
 
   override retryConnection(): void {
-    if (this.openLink) {
-      this.dispatch({ type: 'undo', patch: { appsBack: false, inRecovery: false } });
-    }
     void this.dropOpenLink();
     super.retryConnection();
   }
@@ -338,7 +335,7 @@ export class Session extends StandardSession {
         return;
       }
       if (flowKind === 'undo') {
-        await this.runRestoreOnLink(fb, hadTemporaryLoader);
+        await this.runRestoreOnLink(fb, hadTemporaryLoader || Boolean(this.s.undo.bootWriteStarted));
         return;
       }
       this.result = await flow.install(fb, {
@@ -358,7 +355,7 @@ export class Session extends StandardSession {
       await fb?.close?.().catch(() => {});
       await fel.close?.().catch(() => {});
       if (this.sessionClosed()) return;
-      if (flowKind === 'undo') {
+      if (flowKind === 'undo' && !this.s.undo.bootWriteStarted) {
         this.dispatch({ type: 'undo', patch: { appsBack: false, inRecovery: false } });
       }
       this.fail(flowKind === 'undo' ? 3 : 2, e, false, stop);
@@ -498,6 +495,9 @@ export class Session extends StandardSession {
     try {
       this.getInterruptedStorage()?.removeItem(this.interruptedStorageKey());
     } catch { /* ignore storage errors when clearing */ }
+    if (this.s.undo.interruptedHint && !this.closed) {
+      this.dispatch({ type: 'undo', patch: { interruptedHint: false } });
+    }
   }
 
   private async isInterruptedBoot(
@@ -535,7 +535,7 @@ export class Session extends StandardSession {
         this.openLink = { fb, hadTemporaryLoader: hadTemporaryLoader || loaderKept };
       } else {
         await fb.close?.().catch(() => {});
-        if (!this.s.touched && !this.s.wrote) {
+        if (!this.s.touched && !this.s.wrote && !this.s.undo.bootWriteStarted) {
           this.dispatch({ type: 'undo', patch: { appsBack: false, inRecovery: false } });
         }
       }
@@ -565,11 +565,15 @@ export class Session extends StandardSession {
     const wipe = depth === 'factory' ? wipePart : undefined;
     const pendingResetPart = depth === 'factory' ? undefined : wipePart;
     const parts = this.d.recipe.backup.restore.filter((p) => files.has(p));
+    const bootPart = this.d.recipe.backup.restoreBoot ?? 'boot';
     const total = parts.reduce((n, p) => n + (files.get(p)?.length ?? 0), 0);
     const before = (part: string) => parts.slice(0, parts.indexOf(part)).reduce((n, p) => n + (files.get(p)?.length ?? 0), 0);
     const baseOverall = this.d.recipe.backup.compareBoot ? 0.09 : 0.05;
     await restoreFromBackup(this.d.recipe.backup, fb, files, (l) => { if (!this.sessionClosed()) this.ui.note(l); }, (part, phase, done, size) => {
       if (this.sessionClosed()) return;
+      if (phase === 'write' && part === bootPart && !this.s.undo.bootWriteStarted) {
+        this.dispatch({ type: 'undo', patch: { bootWriteStarted: true } });
+      }
       if (depth !== 'factory' && this.s.undo.resetWaiting) {
         this.dispatch({ type: 'undo', patch: { resetWaiting: undefined } });
       }
@@ -596,11 +600,16 @@ export class Session extends StandardSession {
           sub: '',
         });
       },
-      onBeforeWrite: (installedBoot, backupBoot) => this.saveInterruptedRecord(
-        installedBoot,
-        backupBoot,
-        bootOverride?.interrupted ? bootOverride.installedSha256 : undefined,
-      ),
+      onBeforeWrite: async (installedBoot, backupBoot) => {
+        if (!this.sessionClosed() && !this.s.undo.bootWriteStarted) {
+          this.dispatch({ type: 'undo', patch: { bootWriteStarted: true } });
+        }
+        await this.saveInterruptedRecord(
+          installedBoot,
+          backupBoot,
+          bootOverride?.interrupted ? bootOverride.installedSha256 : undefined,
+        );
+      },
       isInterrupted: (installedBoot, backupBoot, installedSha256) => this.isInterruptedBoot(
         installedBoot,
         backupBoot,
@@ -1047,6 +1056,8 @@ export class Session extends StandardSession {
     const keptPanel = {
       appsBack: u.appsBack,
       appOutcome: u.appOutcome,
+      bootWriteStarted: u.bootWriteStarted,
+      interruptedHint: !u.appsBack && !u.resetWaiting && Boolean(this.loadInterruptedRecord()),
       inRecovery: this.openLink ? true : (u.appsBack ? u.inRecovery : undefined),
       tried: Boolean(u.appsBack || u.giveBackStarted || keepSkipped),
       giveBackStarted: u.giveBackStarted,
@@ -1657,7 +1668,8 @@ export class Session extends StandardSession {
     const mine = ++this.choice;
     if (!(await this.checkUndoBackup(confirmed.files)) || mine !== this.choice) return;
     this.confirmedUndo = confirmed;
-    this.dispatch({ type: 'undo', patch: { note: undefined } });
+    const interruptedHint = !this.s.undo.appsBack && !this.s.undo.resetWaiting && Boolean(this.loadInterruptedRecord());
+    this.dispatch({ type: 'undo', patch: { note: undefined, interruptedHint } });
     if (this.openLink) {
       await this.continueOnOpenLink();
       return;
@@ -1702,6 +1714,18 @@ export class Session extends StandardSession {
     if (!(await this.checkUndoBackup(confirmed.files)) || mine !== this.choice) return;
     this.confirmedUndo ??= confirmed;
     this.dispatch({ type: 'undo', patch: { tried: true, skipped: true, note: undefined } });
+    this.dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
+  }
+
+  /** After a reload, lead straight to Recovery when a saved interrupted-restore record exists (Loader's check still decides). */
+  async undoContinueInterrupted(): Promise<void> {
+    if (this.s.undo.checking || this.s.undo.checkingId) return;
+    const confirmed = this.confirmedUndo ?? this.activeUndoConfirmed();
+    if (!confirmed || !this.s.undo.interruptedHint) return;
+    const mine = ++this.choice;
+    if (!(await this.checkUndoBackup(confirmed.files)) || mine !== this.choice) return;
+    this.confirmedUndo ??= confirmed;
+    this.dispatch({ type: 'undo', patch: { note: undefined } });
     this.dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
   }
 
