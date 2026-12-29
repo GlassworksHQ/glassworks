@@ -27,7 +27,7 @@ it.each([1, 6, 30])('allows saving immediately and keeps the choice as outlines 
         ha: { ...setup.ha, dashboard, dashboards, outlines, compatibility: { [dashboard]: 0 } } } }} />
     );
     const { rerender } = render(view());
-    const last = screen.getByRole('radio', { name: new RegExp(`^Room ${count} `) });
+    const last = screen.getByRole('radio', { name: name => name.startsWith(`Room ${count} `) });
     const art = () => last.querySelector('svg')!;
     const fallback = art().innerHTML;
     fireEvent.click(last);

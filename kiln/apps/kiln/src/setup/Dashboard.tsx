@@ -104,7 +104,7 @@ export function Dashboard({ busy, steps, setup, initial, current }: StepProps<'h
       const first = items.findIndex(item => visible.has(item));
       if (first >= 0) timer = setTimeout(() => steps.dashboardVisible?.(first), 120);
     }, { root: list });
-    items.forEach(item => observer.observe(item));
+    items.forEach(item => { observer.observe(item); });
     return () => { clearTimeout(timer); observer.disconnect(); };
   }, [steps, pickerOrder]);
   const url = ha.url || ha.discovered;
