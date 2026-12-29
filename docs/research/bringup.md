@@ -71,7 +71,7 @@ read-back-verified flashes, APK installs and verified Undo all record into one `
 `research` can turn into a redacted hardware note draft:
 
 ```sh
-node gather/cli.mjs bench init --session dumps/panel-bench --device "Example Panel"
+node gather/cli.mjs bench init --session dumps/panel-bench --device "Dahua VTH5341G-W" --frame dahua-vth5341g
 node gather/cli.mjs run quick --frame dahua-vth5341g --via adb --wait 10 --session dumps/panel-bench
 node gather/cli.mjs bench step rockusb-gpt --session dumps/panel-bench
 # Use BOOT_START and BOOT_SECTORS from rockusb-gpt above (never overwrite GPT/idbloader or U-Boot Copy B):

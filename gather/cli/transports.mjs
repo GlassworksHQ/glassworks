@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { androidResults } from '../checks/recipes.mjs';
 import { connections } from '../checks/new-device.mjs';
+import { trackChild } from './bench-transports.mjs';
 
 export const tools = {
   adb: 'adb -d get-state and adb devices -l, then only the selected reads on one USB transport',
@@ -16,15 +17,17 @@ export const tools = {
 function execute(bin, args, timeout = 5000) {
   return new Promise((resolve, reject) => {
     // eslint-disable-next-line security/detect-child-process -- fixed tools and arguments below, no shell
-    execFile(
+    const child = execFile(
       bin,
       args,
       { shell: false, windowsHide: true, timeout, maxBuffer: 2 * 1024 * 1024, killSignal: 'SIGKILL' },
       (err, stdout, stderr) => {
+        untrack();
         if (err && (err.killed || typeof err.code !== 'number')) return reject(Error());
         resolve({ ok: !err, stdout, stderr });
       },
     );
+    const untrack = trackChild(child);
   });
 }
 
@@ -43,9 +46,8 @@ async function android(check, run, wait) {
       // Pin the transport, not a serial. Never reselect after a lost connection.
       const list = devices.stdout.split(/\r?\n/).filter((s) => /^\S+\s+device\s+/.test(s));
       const usb = list.filter((s) => /\susb:\S+/.test(s));
-      const targets = usb.length ? usb : list;
-      if (!devices.ok || targets.length !== 1) break;
-      id = /\stransport_id:(\d{1,10})\b/.exec(targets[0])?.[1];
+      if (!devices.ok || usb.length !== 1) break;
+      id = /\stransport_id:(\d{1,10})\b/.exec(usb[0])?.[1];
       if (id) break;
     }
     if (Date.now() >= end) break;
@@ -107,7 +109,8 @@ async function loader(run) {
 
 async function fel(run) {
   const list = await run('sunxi-fel', ['-l']);
-  if (!list.ok || lines(list.stdout).length !== 1 || !/\bAWUSBFEX\b/.test(list.stdout)) return failed('fel');
+  const rows = lines(list.stdout);
+  if (!list.ok || rows.length !== 1 || !/^USB device\b.*\bAllwinner\b/i.test(rows[0])) return failed('fel');
   const response = await run('sunxi-fel', ['ver']);
   const soc = response.ok && /\bAWUSBFEX\s+soc=0*([a-f0-9]{4})\b/i.exec(response.stdout)?.[1];
   return [['Allwinner chip type', soc ? '0x' + soc.toLowerCase() : 'Unknown']];

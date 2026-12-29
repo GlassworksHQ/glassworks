@@ -112,7 +112,7 @@ export function readEvidence(text) {
 
 export function needsReview([key, value]) {
   return (
-    ['Differ', 'Verification failed', 'Failed', 'Still present', 'Changed', 'Partly working', 'Stopped'].includes(
+    ['Differ', 'Different', 'Verification failed', 'Failed', 'Still present', 'Changed', 'Partly working', 'Stopped'].includes(
       value,
     ) ||
     (key === 'Final device state' &&

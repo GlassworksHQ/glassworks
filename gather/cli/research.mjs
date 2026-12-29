@@ -181,6 +181,29 @@ function renderBenchEntry(index, entry, { state, missing, attention, outcome }) 
     outcome.set('Stock backup (' + plain(entry.target) + ')', summary);
   } else if (entry.kind === 'write' || entry.kind === 'restore') {
     const heading = entry.kind === 'restore' ? 'Undo restore' : 'Storage write';
+    const isStarted = entry.status === 'started';
+    const isMismatch =
+      entry.failurePhase === 'verify' &&
+      /did not match|changed unexpectedly/i.test(String(entry.error ?? ''));
+    const writeLabel = isStarted ? 'unconfirmed (interrupted)' : entry.writeOk ? 'completed' : 'failed';
+    const readBackLabel = isStarted
+      ? 'unconfirmed (interrupted)'
+      : entry.readBackMatched
+        ? 'matched'
+        : !entry.writeOk
+          ? 'not run'
+          : isMismatch
+            ? 'mismatch'
+            : 'unavailable';
+    const handbackSummary = isStarted
+      ? 'Interrupted before completion (unconfirmed)'
+      : entry.readBackMatched
+        ? 'Write completed and read-back matched'
+        : !entry.writeOk
+          ? 'Write failed before verification'
+          : isMismatch
+            ? 'Write completed, read-back did not match'
+            : 'Write completed, read-back verification unavailable';
     lines.push(
       '   target: ' +
         plain(entry.target) +
@@ -192,16 +215,11 @@ function renderBenchEntry(index, entry, { state, missing, attention, outcome }) 
         String(entry.size) +
         ' bytes)',
       '   status: ' + plain(entry.status),
-      '   write: ' + (entry.writeOk ? 'completed' : 'failed'),
-      '   read-back: ' + (entry.readBackMatched ? 'matched' : 'failed'),
+      '   write: ' + writeLabel,
+      '   read-back: ' + readBackLabel,
     );
     if (entry.error) lines.push('   error (' + plain(entry.failurePhase || 'unknown') + '): ' + plain(entry.error));
-    outcome.set(
-      heading + ' (' + plain(entry.target) + ')',
-      entry.readBackMatched
-        ? 'Write completed and read-back matched'
-        : 'Write ' + (entry.writeOk ? 'completed' : 'failed') + ', read-back did not match',
-    );
+    outcome.set(heading + ' (' + plain(entry.target) + ')', handbackSummary);
   } else if (entry.kind === 'ram-boot') {
     lines.push('   ram-boot: ' + plain(entry.status) + ' (' + String(entry.size) + ' bytes)');
   } else if (entry.kind === 'pull') {

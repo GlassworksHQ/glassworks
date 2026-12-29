@@ -237,9 +237,16 @@ export function reportEditor(check, el, rows, source, reviewed) {
   }
   function update() {
     const included = rows.filter((_, i) => !omitted.has(i));
-    const cleaned = clean(note.value.trim());
-    privateDetails.textContent = cleaned !== note.value.trim() ? 'Private details were removed from the copy.' : '';
-    if (cleaned) included.push(['Note', cleaned.replaceAll('\n', ' ')]);
+    const raw = note.value.trim();
+    const cleaned = clean(raw).replaceAll('\n', ' ');
+    const bounded = cleaned.length > 800 ? cleaned.slice(0, 800).trim() : cleaned;
+    privateDetails.textContent =
+      bounded !== raw
+        ? cleaned.length > 800
+          ? 'Private details were removed and the note was shortened to 800 characters.'
+          : 'Private details were removed from the copy.'
+        : '';
+    if (bounded) included.push(['Note', bounded]);
     reply.value = report(check, included, source);
     reply.rows = Math.min(22, included.length + 6);
     reviewed(included);

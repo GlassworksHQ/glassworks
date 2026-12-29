@@ -247,7 +247,7 @@ async function run(check, opts, pair) {
   );
   if (failed) process.exitCode = 2;
   const evidence = evidenceFile(check, rows, source);
-  if (opts.session) await recordCheckInSession(opts.session, evidence);
+  if (opts.session) await recordCheckInSession(opts.session, evidence, failed);
   return opts.json ? pretty(evidence) : report(check, rows, source);
 }
 

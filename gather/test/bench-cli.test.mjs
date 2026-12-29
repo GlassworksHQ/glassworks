@@ -210,9 +210,9 @@ test('full three-panel bench workflow: recon, mode switch, read-twice backup, ve
   );
   assert.equal(instRes.ok, true);
   assert.deepEqual(instRes.entry.undoCommands, [
-    'adb shell dpm remove-active-admin dev.glassworks.kiosk/.DeviceAdmin',
-    'adb shell cmd package set-home-activity cloud.shelly.stargate/.MainActivity',
     'adb shell pm enable cloud.shelly.stargate',
+    'adb shell cmd package set-home-activity cloud.shelly.stargate/.MainActivity',
+    'adb shell dpm remove-active-admin dev.glassworks.kiosk/.DeviceAdmin',
   ]);
   const shellSeq = adbCalls.filter((a) => a[2] === 'shell').map((a) => a[3]);
   assert.ok(shellSeq[1].startsWith('dpm set-device-owner'));
@@ -704,7 +704,7 @@ test('RAM-only trials work for Fastboot, RockUSB MaskROM, and FEL with --confirm
 
   const fel = await runBenchRamBoot(sessionDir, { transport: 'fel', image: img, spl: true, confirm: true }, async (bin, args) => {
     assert.equal(bin, 'sunxi-fel');
-    if (args[0] === '-l') return ok('USB device 001:002 Allwinner A133 AWUSBFEX\n');
+    if (args[0] === '-l') return ok('USB device 001:002   Allwinner A133    12345678:12345678:12345678:12345678\n');
     if (args[0] === 'spl') return ok('');
     return failRes();
   });
@@ -886,9 +886,9 @@ test('H-A, M-A, M-B, M-C & L-A..L-F: ADB chmod on flash + executable restore, sc
   );
   assert.equal(mcRes.ok, false);
   assert.deepEqual(midSessionUndo, [
-    'adb shell dpm remove-active-admin dev.glassworks.kiosk/.Admin',
     'adb shell pm enable com.vendor.a',
     'adb shell pm enable com.vendor.b',
+    'adb shell dpm remove-active-admin dev.glassworks.kiosk/.Admin',
   ]);
   assert.ok(!midSessionUndo.some((c) => c.includes('ResolverActivity')));
 

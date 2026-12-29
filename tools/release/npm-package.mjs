@@ -176,9 +176,10 @@ export function pack(name, outRoot) {
   writeFileSync(join(stage, 'README.md'), absoluteLinks(readFileSync(join(src, 'README.md'), 'utf8'), p.dir, ref));
   writeFileSync(join(stage, 'package.json'), `${JSON.stringify(m, null, 2)}\n`);
 
-  const [packed] = JSON.parse(
+  const rawPacked = JSON.parse(
     execFileSync('npm', ['pack', '--ignore-scripts', '--json', '--pack-destination', outRoot], { cwd: stage, encoding: 'utf8' }),
   );
+  const packed = Array.isArray(rawPacked) ? rawPacked[0] : Object.values(rawPacked)[0];
   const files = packed.files.map((f) => f.path);
   const own = bundle.map(([to]) => `${to.split('/')[0]}/`);
   const stray = files.filter((f) => !/^(dist\/|src\/|package\.json$|README\.md$|LICENSE$|CHANGELOG\.md$)/.test(f) && !own.some((d) => f.startsWith(d)));

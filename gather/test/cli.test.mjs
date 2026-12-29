@@ -215,7 +215,7 @@ test('recovery readers use only reviewed operations and expose no raw USB or sto
     ],
     [
       'fel',
-      ['AWUSBFEX soc=00001855', 'AWUSBFEX soc=00001855 private-output'],
+      ['USB device 001:002   Allwinner A133    private-output', 'AWUSBFEX soc=00001855 private-output'],
       ['-l', 'ver'],
       { 'Allwinner chip type': '0x1855' },
     ],

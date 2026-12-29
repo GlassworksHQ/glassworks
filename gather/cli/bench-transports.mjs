@@ -16,6 +16,11 @@ export const ROCKUSB_READ_WALL_FILL = 0xcc;
 const lines = (text) => text.split(/\r?\n/).filter((s) => s.trim());
 const activeChildren = new Set();
 
+export function trackChild(child) {
+  activeChildren.add(child);
+  return () => activeChildren.delete(child);
+}
+
 export function killActiveTools(signal = 'SIGTERM') {
   for (const child of activeChildren) {
     try {
@@ -110,7 +115,8 @@ export async function requireRockusb(run, mode = 'loader') {
 
 export async function requireFel(run) {
   const list = await run('sunxi-fel', ['-l'], { timeout: 5000 });
-  if (!list.ok || lines(String(list.stdout)).length !== 1 || !/\bAWUSBFEX\b/.test(String(list.stdout))) {
+  const rows = lines(String(list.stdout));
+  if (!list.ok || rows.length !== 1 || !/^USB device\b.*\bAllwinner\b/i.test(rows[0])) {
     fail('Expected exactly one device in Allwinner FEL mode.');
   }
 }
@@ -422,12 +428,15 @@ export async function installApk({ apk, deviceOwner, setHome, disablePkgs = [] }
   const id = await pinAdb(run, opts);
   const onProgress = opts.onProgress;
   const steps = [];
-  const undoCommands = [];
+  const undoEnable = [];
+  const undoTail = [];
+  const currentUndo = () => [...undoEnable, ...undoTail];
   const emit = async () => {
-    if (onProgress) await onProgress(steps, undoCommands);
+    if (onProgress) await onProgress(steps, currentUndo());
   };
-  const addUndo = async (cmd) => {
-    if (!undoCommands.includes(cmd)) undoCommands.push(cmd);
+  const addUndo = async (cmd, front = false) => {
+    const target = front ? undoEnable : undoTail;
+    if (!target.includes(cmd)) target.push(cmd);
     await emit();
   };
 
@@ -454,7 +463,7 @@ export async function installApk({ apk, deviceOwner, setHome, disablePkgs = [] }
   const instOk = inst.ok && /\bSuccess\b/.test(instOut) && !/\bFailure\b/i.test(instOut);
   steps.push({ command: 'adb install -r [apk]', ok: instOk, output: instOut });
   await emit();
-  if (!instOk) return { steps, undoCommands };
+  if (!instOk) return { steps, undoCommands: currentUndo() };
 
   if (deviceOwner) {
     // Record undo BEFORE running the mutating step so timeouts or Ctrl+C never lose recovery commands.
@@ -464,20 +473,22 @@ export async function installApk({ apk, deviceOwner, setHome, disablePkgs = [] }
     const ok = res.ok && /\bSuccess\b/i.test(out) && !shellFailure.test(out);
     steps.push({ command: 'dpm set-device-owner ' + deviceOwner, ok, output: out });
     await emit();
-    if (!ok) return { steps, undoCommands };
+    if (!ok) return { steps, undoCommands: currentUndo() };
   }
 
   // Set and confirm HOME BEFORE disabling any stock launcher so the panel is never left without a launcher.
   if (setHome) {
     if (previousHome && previousHome !== setHome) {
-      await addUndo('adb shell cmd package set-home-activity ' + previousHome);
+      // Put HOME restoration ahead of dpm removal (and after pm enable, which lives in undoEnable).
+      undoTail.unshift('adb shell cmd package set-home-activity ' + previousHome);
+      await emit();
     }
     const res = await safeShell(run, id, 'cmd package set-home-activity ' + setHome);
     const out = (String(res.stdout) + '\n' + String(res.stderr)).trim();
     const setOk = res.ok && !shellFailure.test(out);
     steps.push({ command: 'cmd package set-home-activity ' + setHome, ok: setOk, output: out });
     await emit();
-    if (!setOk) return { steps, undoCommands };
+    if (!setOk) return { steps, undoCommands: currentUndo() };
 
     const check = await safeShell(
       run,
@@ -489,17 +500,18 @@ export async function installApk({ apk, deviceOwner, setHome, disablePkgs = [] }
     const homeConfirmed = check.ok && (resolved.includes(setHome) || resolved.includes(pkgPrefix));
     steps.push({ command: 'verify HOME activity', ok: homeConfirmed, output: resolved || 'HOME not resolved' });
     await emit();
-    if (!homeConfirmed) return { steps, undoCommands };
+    if (!homeConfirmed) return { steps, undoCommands: currentUndo() };
   }
 
   for (const pkg of disablePkgs) {
-    await addUndo('adb shell pm enable ' + pkg);
+    // Package-enable MUST precede set-home-activity in Undo so Android accepts re-selecting the launcher.
+    await addUndo('adb shell pm enable ' + pkg, true);
     const res = await safeShell(run, id, 'pm disable-user --user 0 ' + pkg);
     const out = (String(res.stdout) + '\n' + String(res.stderr)).trim();
     const ok = res.ok && /new state:\s*disabled/i.test(out) && !shellFailure.test(out);
     steps.push({ command: 'pm disable-user --user 0 ' + pkg, ok, output: out });
     await emit();
-    if (!ok) return { steps, undoCommands };
+    if (!ok) return { steps, undoCommands: currentUndo() };
   }
-  return { steps, undoCommands };
+  return { steps, undoCommands: currentUndo() };
 }

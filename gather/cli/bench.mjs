@@ -4,6 +4,7 @@ import { chmod, lstat, mkdir, open, rename, rm, writeFile } from 'node:fs/promis
 import { join } from 'node:path';
 import { prohibited, readsOnly } from '../../tools/remote-bench/device-policy.mjs';
 import { label } from '../checks/new-device.mjs';
+import { confidence as rowConfidence } from '../checks/evidence.mjs';
 import { frameIdPattern } from '../checks/frames.mjs';
 import { steps as catalogSteps } from '../worker/public/steps.mjs';
 import { clean } from './research.mjs';
@@ -147,6 +148,100 @@ function targetsOverlap(transport, targetA, targetB) {
   } catch {
     return false;
   }
+}
+
+function targetCovers(transport, coveringTarget, coveredTarget) {
+  if (coveringTarget === coveredTarget) return true;
+  if (transport !== 'rockusb') return false;
+  try {
+    const c = parseBenchTarget('rockusb', coveringTarget);
+    const t = parseBenchTarget('rockusb', coveredTarget);
+    return c.startLba <= t.startLba && c.startLba + c.sectors >= t.startLba + t.sectors;
+  } catch {
+    return false;
+  }
+}
+
+function processAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err?.code === 'EPERM';
+  }
+}
+
+// Cross-process lock spanning a complete bench read-modify-write operation so concurrent CLI runs never clobber `started` entries.
+async function withSessionLock(sessionDir, fn) {
+  const lockPath = join(sessionDir, '.session.lock');
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- fixed lock filename inside operator session dir
+      const fh = await open(lockPath, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY, 0o600);
+      try {
+        await fh.writeFile(JSON.stringify({ pid: process.pid, at: new Date().toISOString() }) + '\n', 'utf8');
+      } finally {
+        await fh.close();
+      }
+      activeTempFiles.add(lockPath);
+      try {
+        return await fn();
+      } finally {
+        activeTempFiles.delete(lockPath);
+        await rm(lockPath, { force: true }).catch(() => {});
+      }
+    } catch (err) {
+      if (err?.code !== 'EEXIST') throw err;
+      // Check if an existing lock belongs to a dead process (stale lock).
+      let stale = false;
+      try {
+        // eslint-disable-next-line security/detect-non-literal-fs-filename -- fixed lock filename inside operator session dir
+        const existingFh = await open(lockPath, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+        try {
+          const info = JSON.parse(await existingFh.readFile('utf8'));
+          if (!processAlive(info.pid)) stale = true;
+        } finally {
+          await existingFh.close();
+        }
+      } catch {
+        stale = false;
+      }
+      if (stale && attempt === 0) {
+        await rm(lockPath, { force: true }).catch(() => {});
+        continue;
+      }
+      fail('Another Gather bench command is currently using this session directory. Wait for it to finish before retrying.');
+    }
+  }
+}
+
+// Stage a private immutable copy of an operator-selected image before validation so concurrent edits cannot cause TOCTOU writes.
+async function stageImageCopy(sessionDir, sourcePath) {
+  const stagePath = join(sessionDir, 'backups', '.stage-' + randomBytes(6).toString('hex') + '.tmp');
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- operator-selected source file, no symlinks
+  const srcFh = await open(sourcePath, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const st = await srcFh.stat();
+    if (!st.isFile() || st.size === 0) fail('Expected a non-empty regular file.');
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- private temporary copy inside session backups dir
+    const dstFh = await open(stagePath, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY, 0o600);
+    activeTempFiles.add(stagePath);
+    try {
+      for await (const chunk of srcFh.createReadStream({ autoClose: false })) {
+        await dstFh.write(chunk);
+      }
+    } finally {
+      await dstFh.close();
+    }
+  } catch (err) {
+    activeTempFiles.delete(stagePath);
+    await rm(stagePath, { force: true }).catch(() => {});
+    throw err;
+  } finally {
+    await srcFh.close();
+  }
+  return stagePath;
 }
 
 async function inspectLocalFile(filePath, { prefixLength } = {}) {
@@ -363,24 +458,36 @@ export async function loadSession(sessionDir) {
   return readSessionFile(sessionDir);
 }
 
-export async function recordCheckInSession(sessionDir, evidence) {
-  const session = await readSessionFile(sessionDir);
-  const checkDevice = evidence.script?.device;
-  if (checkDevice && checkDevice !== session.device) {
-    fail('Check device name does not match this bench session’s device.');
-  }
-  session.entries.push({
-    id: 'entry-' + String(session.entries.length + 1).padStart(3, '0'),
-    at: new Date().toISOString(),
-    kind: 'check',
-    impact: 'read-only',
-    title: boundTitle(evidence.script?.version ?? 'gather-check'),
-    status: 'ok',
-    confidence: evidence.source === 'CLI' ? 'verified' : 'read',
-    evidence,
+export async function recordCheckInSession(sessionDir, evidence, failed = false) {
+  return withSessionLock(sessionDir, async () => {
+    const session = await readSessionFile(sessionDir);
+    const checkDevice = evidence.script?.device;
+    if (checkDevice && checkDevice !== session.device) {
+      fail('Check device name does not match this bench session’s device.');
+    }
+    const levels = (evidence.rows ?? [])
+      .filter(([key]) => key !== 'Note')
+      .map((row) => rowConfidence(evidence.source, row));
+    const derivedConfidence = failed
+      ? 'untested'
+      : levels.includes('verified')
+        ? 'verified'
+        : levels.includes('read')
+          ? 'read'
+          : 'untested';
+    session.entries.push({
+      id: 'entry-' + String(session.entries.length + 1).padStart(3, '0'),
+      at: new Date().toISOString(),
+      kind: 'check',
+      impact: 'read-only',
+      title: boundTitle(evidence.script?.version ?? 'gather-check'),
+      status: failed ? 'failed' : 'ok',
+      confidence: derivedConfidence,
+      evidence,
+    });
+    await writeSessionFile(sessionDir, session);
+    return session;
   });
-  await writeSessionFile(sessionDir, session);
-  return session;
 }
 
 function isAllowedBenchCommand(transport, command) {
@@ -400,116 +507,123 @@ export async function runBenchStep(
   run = runTool,
 ) {
   if (out) await ensureNotExists(out);
-  const session = await readSessionFile(sessionDir);
-  let resolvedTransport = transport;
-  let resolvedCommands = commands ?? [];
-  let resolvedTitle = title;
-  const stepName = stepId;
+  return withSessionLock(sessionDir, async () => {
+    const session = await readSessionFile(sessionDir);
+    let resolvedTransport = transport;
+    let resolvedCommands = commands ?? [];
+    let resolvedTitle = title;
+    const stepName = stepId;
 
-  if (stepId) {
-    const found = listSteps().find((s) => s.id === stepId);
-    if (!found) fail('Unknown or non-CLI Gather step ID. Run `steps` to list supported IDs.');
-    resolvedTransport = found.transport;
-    resolvedCommands = found.commands;
-    resolvedTitle = title ?? found.title;
-  }
-  if (!resolvedTransport || !resolvedCommands.length) {
-    fail('Specify a Gather step ID or --transport with one or more --cmd values.');
-  }
-  if (prohibited(resolvedTransport, resolvedCommands)) {
-    fail('Refused by Gather device policy: prohibited command.');
-  }
-  if (resolvedCommands.some((c) => isSensitiveCommand(c))) {
-    fail('Refused: reading device serial numbers, MACs, or hardware identifiers is blocked by Gather privacy rules.');
-  }
-  if (!stepId && resolvedCommands.some((c) => !isAllowedBenchCommand(resolvedTransport, c))) {
-    fail(
-      'Refused: bench step only runs catalog steps, supported read-only commands, screencap-blob, or explicit reboots. Use bench backup/flash/restore/install for binary reads, storage or app changes.',
-    );
-  }
-
-  const allScreencapOrRead =
-    readsOnly(resolvedTransport, resolvedCommands) ||
-    (resolvedTransport === 'adb' && resolvedCommands.every((c) => c === 'screencap-blob' || readsOnly('adb', [c])));
-  const allReboot =
-    (resolvedTransport === 'adb' && resolvedCommands.every((c) => /^reboot(?::(?:bootloader|loader|recovery))?$/.test(c))) ||
-    (resolvedTransport === 'fastboot' && resolvedCommands.every((c) => c === 'reboot')) ||
-    (resolvedTransport === 'rockusb' && resolvedCommands.every((c) => c === 'reset'));
-  const impact = allScreencapOrRead ? 'read-only' : allReboot ? 'ram-only' : 'write';
-
-  if (impact !== 'read-only' && !confirm) {
-    fail('This step is not read-only (' + impact + '). Review the commands and pass --confirm to run it.');
-  }
-
-  const results = await execStep(resolvedTransport, resolvedCommands, { wait, transportId }, run);
-  const artifacts = [];
-  const formatted = [];
-  const extraPaths = [sessionDir, process.cwd()];
-  for (const r of results) {
-    if (r.png) {
-      const filename = 'screencap-' + String(session.entries.length + 1).padStart(3, '0') + '.png';
-      const outPath = join(sessionDir, 'artifacts', filename);
-      // eslint-disable-next-line security/detect-non-literal-fs-filename -- generated filename inside session artifacts dir
-      await writeFile(outPath, r.png, { mode: 0o600, flag: 'wx' });
-      artifacts.push({ kind: 'screencap', file: 'artifacts/' + filename, size: r.png.length });
+    if (stepId) {
+      const found = listSteps().find((s) => s.id === stepId);
+      if (!found) fail('Unknown or non-CLI Gather step ID. Run `steps` to list supported IDs.');
+      resolvedTransport = found.transport;
+      resolvedCommands = found.commands;
+      resolvedTitle = title ?? found.title;
     }
-    formatted.push({ command: r.command, ok: r.ok, output: redactLines(r.output, extraPaths) });
-  }
-  const ok = formatted.length === resolvedCommands.length && formatted.every((r) => r.ok);
-  const partial = formatted.some((r) => r.ok) && !ok;
-  const entry = {
-    id: 'entry-' + String(session.entries.length + 1).padStart(3, '0'),
-    at: new Date().toISOString(),
-    kind: allReboot ? 'mode-switch' : artifacts.length ? 'screencap' : 'step',
-    ...(stepName ? { stepId: stepName } : {}),
-    transport: resolvedTransport,
-    impact,
-    title: boundTitle(resolvedTitle ?? resolvedCommands.join('; ')),
-    commands: resolvedCommands,
-    status: ok ? 'ok' : partial ? 'partial' : 'failed',
-    confidence: ok ? 'verified' : 'untested',
-    results: formatted,
-    ...(artifacts.length ? { artifacts } : {}),
-  };
-  session.entries.push(entry);
-  await writeSessionFile(sessionDir, session);
-  return { session, entry, ok };
+    if (!resolvedTransport || !resolvedCommands.length) {
+      fail('Specify a Gather step ID or --transport with one or more --cmd values.');
+    }
+    if (resolvedCommands.length > 64) {
+      fail('A bench step may contain at most 64 commands (matching the research report limit).');
+    }
+    if (prohibited(resolvedTransport, resolvedCommands)) {
+      fail('Refused by Gather device policy: prohibited command.');
+    }
+    if (resolvedCommands.some((c) => isSensitiveCommand(c))) {
+      fail('Refused: reading device serial numbers, MACs, or hardware identifiers is blocked by Gather privacy rules.');
+    }
+    if (!stepId && resolvedCommands.some((c) => !isAllowedBenchCommand(resolvedTransport, c))) {
+      fail(
+        'Refused: bench step only runs catalog steps, supported read-only commands, screencap-blob, or explicit reboots. Use bench backup/flash/restore/install for binary reads, storage or app changes.',
+      );
+    }
+
+    const allScreencapOrRead =
+      readsOnly(resolvedTransport, resolvedCommands) ||
+      (resolvedTransport === 'adb' && resolvedCommands.every((c) => c === 'screencap-blob' || readsOnly('adb', [c])));
+    const allReboot =
+      (resolvedTransport === 'adb' && resolvedCommands.every((c) => /^reboot(?::(?:bootloader|loader|recovery))?$/.test(c))) ||
+      (resolvedTransport === 'fastboot' && resolvedCommands.every((c) => c === 'reboot')) ||
+      (resolvedTransport === 'rockusb' && resolvedCommands.every((c) => c === 'reset'));
+    const impact = allScreencapOrRead ? 'read-only' : allReboot ? 'ram-only' : 'write';
+
+    if (impact !== 'read-only' && !confirm) {
+      fail('This step is not read-only (' + impact + '). Review the commands and pass --confirm to run it.');
+    }
+
+    const results = await execStep(resolvedTransport, resolvedCommands, { wait, transportId }, run);
+    const artifacts = [];
+    const formatted = [];
+    const extraPaths = [sessionDir, process.cwd()];
+    for (const r of results) {
+      if (r.png) {
+        const filename = 'screencap-' + String(session.entries.length + 1).padStart(3, '0') + '.png';
+        const outPath = join(sessionDir, 'artifacts', filename);
+        // eslint-disable-next-line security/detect-non-literal-fs-filename -- generated filename inside session artifacts dir
+        await writeFile(outPath, r.png, { mode: 0o600, flag: 'wx' });
+        artifacts.push({ kind: 'screencap', file: 'artifacts/' + filename, size: r.png.length });
+      }
+      formatted.push({ command: r.command, ok: r.ok, output: redactLines(r.output, extraPaths) });
+    }
+    const ok = formatted.length === resolvedCommands.length && formatted.every((r) => r.ok);
+    const partial = formatted.some((r) => r.ok) && !ok;
+    const entry = {
+      id: 'entry-' + String(session.entries.length + 1).padStart(3, '0'),
+      at: new Date().toISOString(),
+      kind: allReboot ? 'mode-switch' : artifacts.length ? 'screencap' : 'step',
+      ...(stepName ? { stepId: stepName } : {}),
+      transport: resolvedTransport,
+      impact,
+      title: boundTitle(resolvedTitle ?? resolvedCommands.join('; ')),
+      commands: resolvedCommands,
+      status: ok ? 'ok' : partial ? 'partial' : 'failed',
+      confidence: ok ? 'verified' : 'untested',
+      results: formatted,
+      ...(artifacts.length ? { artifacts } : {}),
+    };
+    session.entries.push(entry);
+    await writeSessionFile(sessionDir, session);
+    return { session, entry, ok };
+  });
 }
 
 export async function runBenchPull(sessionDir, { path: remotePath, out, wait = 0, transportId }, run = runTool) {
-  const session = await readSessionFile(sessionDir);
-  const parsed = parseBenchTarget('adb', remotePath);
-  if (!out) fail('Specify --out FILE for bench pull.');
-  await ensureNotExists(out);
+  return withSessionLock(sessionDir, async () => {
+    const session = await readSessionFile(sessionDir);
+    const parsed = parseBenchTarget('adb', remotePath);
+    if (!out) fail('Specify --out FILE for bench pull.');
+    await ensureNotExists(out);
 
-  let ok = false;
-  let meta;
-  let note = '';
-  try {
-    const pinnedAdbId = await pinAdb(run, { wait, transportId });
-    await readTarget(parsed, out, { pinnedAdbId }, run);
-    meta = await inspectLocalFile(out);
-    ok = true;
-  } catch (err) {
-    note = redactLines(err.message, [out, sessionDir, process.cwd()]);
-    await rm(out, { recursive: true, force: true }).catch(() => {});
-  }
+    let ok = false;
+    let meta;
+    let note = '';
+    try {
+      const pinnedAdbId = await pinAdb(run, { wait, transportId });
+      await readTarget(parsed, out, { pinnedAdbId }, run);
+      meta = await inspectLocalFile(out);
+      ok = true;
+    } catch (err) {
+      note = redactLines(err.message, [out, sessionDir, process.cwd()]);
+      await rm(out, { recursive: true, force: true }).catch(() => {});
+    }
 
-  const entry = {
-    id: 'entry-' + String(session.entries.length + 1).padStart(3, '0'),
-    at: new Date().toISOString(),
-    kind: 'pull',
-    transport: 'adb',
-    impact: 'read-only',
-    title: boundTitle('Pull ' + parsed.target),
-    target: parsed.target,
-    status: ok ? 'ok' : 'failed',
-    confidence: ok ? 'verified' : 'untested',
-    ...(meta ? { size: meta.size, sha256Prefix: meta.sha256.slice(0, 12) } : { error: note }),
-  };
-  session.entries.push(entry);
-  await writeSessionFile(sessionDir, session);
-  return { session, entry, ok };
+    const entry = {
+      id: 'entry-' + String(session.entries.length + 1).padStart(3, '0'),
+      at: new Date().toISOString(),
+      kind: 'pull',
+      transport: 'adb',
+      impact: 'read-only',
+      title: boundTitle('Pull ' + parsed.target),
+      target: parsed.target,
+      status: ok ? 'ok' : 'failed',
+      confidence: ok ? 'verified' : 'untested',
+      ...(meta ? { size: meta.size, sha256Prefix: meta.sha256.slice(0, 12) } : { error: note }),
+    };
+    session.entries.push(entry);
+    await writeSessionFile(sessionDir, session);
+    return { session, entry, ok };
+  });
 }
 
 export async function runBenchBackup(
@@ -517,144 +631,153 @@ export async function runBenchBackup(
   { transport, target, name, wait = 0, transportId },
   run = runTool,
 ) {
-  const session = await readSessionFile(sessionDir);
-  const parsed = parseBenchTarget(transport, target);
-  if (parsed.transport === 'fastboot') {
-    fail('Standard fastboot CLI cannot read partitions back. Use RockUSB, FEL, ADB, or Kiln/Gather room.');
-  }
-  if (parsed.transport === 'adb' && /^\/dev(?:\/|$)/.test(parsed.target)) {
-    fail('Refusing ADB backup from /dev/*: use RockUSB, FEL, or Kiln for raw partition reads.');
-  }
-
-  const slug = name
-    ? name.toLowerCase()
-    : parsed.transport + '-' + parsed.target.replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
-  const id = slug.slice(0, 48) + '-' + String(session.backups.length + 1).padStart(2, '0');
-  if (!safeId.test(id)) fail('Use a plain alphanumeric --name for the backup.');
-
-  const hasPriorWrite = session.entries.some(
-    (e) =>
-      (e.kind === 'write' || e.kind === 'restore') &&
-      e.transport === parsed.transport &&
-      targetsOverlap(parsed.transport, e.target, parsed.target),
-  );
-  const origin = hasPriorWrite ? 'post-write' : 'stock';
-
-  const backupsDir = join(sessionDir, 'backups');
-  const tmp1 = join(backupsDir, '.read1-' + randomBytes(6).toString('hex') + '.tmp');
-  const tmp2 = join(backupsDir, '.read2-' + randomBytes(6).toString('hex') + '.tmp');
-  let ok = false;
-  let backup;
-  let failureReason = '';
-
-  try {
-    await checkRockusbReadWall(sessionDir, parsed, run);
-    const pinnedAdbId = parsed.transport === 'adb' ? await pinAdb(run, { wait, transportId }) : undefined;
-    let remoteMode;
-    if (parsed.transport === 'adb') {
-      const info = await inspectAdbRegularFile(parsed.target, { pinnedAdbId }, run);
-      remoteMode = info.mode;
+  return withSessionLock(sessionDir, async () => {
+    const session = await readSessionFile(sessionDir);
+    const parsed = parseBenchTarget(transport, target);
+    if (parsed.transport === 'fastboot') {
+      fail('Standard fastboot CLI cannot read partitions back. Use RockUSB, FEL, ADB, or Kiln/Gather room.');
     }
-    await readTarget(parsed, tmp1, { pinnedAdbId }, run);
-    const first = await inspectLocalFile(tmp1);
-    if (parsed.size !== undefined && first.size !== parsed.size) {
-      fail('First read length did not match requested target size.');
-    }
-    if (first.filler || first.ccWallTail) {
-      fail('Read returned uniform filler or 0xCC read-wall tail; refusing to treat as a valid backup.');
+    if (parsed.transport === 'adb' && /^\/dev(?:\/|$)/.test(parsed.target)) {
+      fail('Refusing ADB backup from /dev/*: use RockUSB, FEL, or Kiln for raw partition reads.');
     }
 
-    await readTarget(parsed, tmp2, { pinnedAdbId }, run);
-    const second = await inspectLocalFile(tmp2);
-    if (second.size !== first.size || second.sha256 !== first.sha256) {
-      fail('Independent stock reads disagreed (SHA-256 mismatch); backup rejected.');
+    const slug = name
+      ? name.toLowerCase()
+      : parsed.transport + '-' + parsed.target.replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
+    const id = slug.slice(0, 48) + '-' + String(session.backups.length + 1).padStart(2, '0');
+    if (!safeId.test(id)) fail('Use a plain alphanumeric --name for the backup.');
+
+    const hasPriorWrite = session.entries.some(
+      (e) =>
+        (e.kind === 'write' || e.kind === 'restore') &&
+        e.transport === parsed.transport &&
+        targetsOverlap(parsed.transport, e.target, parsed.target),
+    );
+    const origin = hasPriorWrite ? 'post-write' : 'stock';
+
+    const backupsDir = join(sessionDir, 'backups');
+    const tmp1 = join(backupsDir, '.read1-' + randomBytes(6).toString('hex') + '.tmp');
+    const tmp2 = join(backupsDir, '.read2-' + randomBytes(6).toString('hex') + '.tmp');
+    activeTempFiles.add(tmp1);
+    activeTempFiles.add(tmp2);
+    let ok = false;
+    let backup;
+    let failureReason = '';
+
+    try {
+      await checkRockusbReadWall(sessionDir, parsed, run);
+      const pinnedAdbId = parsed.transport === 'adb' ? await pinAdb(run, { wait, transportId }) : undefined;
+      let remoteMode;
+      if (parsed.transport === 'adb') {
+        const info = await inspectAdbRegularFile(parsed.target, { pinnedAdbId }, run);
+        remoteMode = info.mode;
+      }
+      await readTarget(parsed, tmp1, { pinnedAdbId }, run);
+      const first = await inspectLocalFile(tmp1);
+      if (parsed.size !== undefined && first.size !== parsed.size) {
+        fail('First read length did not match requested target size.');
+      }
+      if (first.filler || first.ccWallTail) {
+        fail('Read returned uniform filler or 0xCC read-wall tail; refusing to treat as a valid backup.');
+      }
+
+      await readTarget(parsed, tmp2, { pinnedAdbId }, run);
+      const second = await inspectLocalFile(tmp2);
+      if (second.size !== first.size || second.sha256 !== first.sha256) {
+        fail('Independent stock reads disagreed (SHA-256 mismatch); backup rejected.');
+      }
+
+      const finalPath = join(backupsDir, id + '.bin');
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- verified backup inside session backups dir
+      await rename(tmp1, finalPath);
+      activeTempFiles.delete(tmp1);
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- lock verified backup read-only
+      await chmod(finalPath, 0o400);
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- sha256 sidecar next to backup
+      await writeFile(join(backupsDir, id + '.sha256'), first.sha256 + '  ' + id + '.bin\n', {
+        encoding: 'utf8',
+        mode: 0o400,
+        flag: 'wx',
+      });
+
+      backup = {
+        id,
+        origin,
+        transport: parsed.transport,
+        target: parsed.target,
+        file: 'backups/' + id + '.bin',
+        size: first.size,
+        sha256: first.sha256,
+        ...(remoteMode ? { remoteMode } : {}),
+        readTwice: true,
+        verifiedAt: new Date().toISOString(),
+      };
+      session.backups.push(backup);
+      ok = true;
+    } catch (err) {
+      failureReason = redactLines(err.message, [sessionDir, process.cwd()]);
+    } finally {
+      activeTempFiles.delete(tmp1);
+      activeTempFiles.delete(tmp2);
+      await rm(tmp1, { force: true }).catch(() => {});
+      await rm(tmp2, { force: true }).catch(() => {});
     }
 
-    const finalPath = join(backupsDir, id + '.bin');
-    // eslint-disable-next-line security/detect-non-literal-fs-filename -- verified backup inside session backups dir
-    await rename(tmp1, finalPath);
-    // eslint-disable-next-line security/detect-non-literal-fs-filename -- lock verified backup read-only
-    await chmod(finalPath, 0o400);
-    // eslint-disable-next-line security/detect-non-literal-fs-filename -- sha256 sidecar next to backup
-    await writeFile(join(backupsDir, id + '.sha256'), first.sha256 + '  ' + id + '.bin\n', {
-      encoding: 'utf8',
-      mode: 0o400,
-      flag: 'wx',
-    });
-
-    backup = {
-      id,
-      origin,
+    const entry = {
+      id: 'entry-' + String(session.entries.length + 1).padStart(3, '0'),
+      at: new Date().toISOString(),
+      kind: 'backup',
       transport: parsed.transport,
+      impact: 'read-only',
+      title: boundTitle('Backup (' + origin + ') ' + parsed.transport + ' ' + parsed.target),
       target: parsed.target,
-      file: 'backups/' + id + '.bin',
-      size: first.size,
-      sha256: first.sha256,
-      ...(remoteMode ? { remoteMode } : {}),
-      readTwice: true,
-      verifiedAt: new Date().toISOString(),
+      origin,
+      status: ok ? 'ok' : 'failed',
+      confidence: ok ? 'verified' : 'untested',
+      readTwice: ok,
+      ...(backup
+        ? { backupId: backup.id, size: backup.size, sha256Prefix: backup.sha256.slice(0, 12) }
+        : { error: failureReason }),
     };
-    session.backups.push(backup);
-    ok = true;
-  } catch (err) {
-    failureReason = redactLines(err.message, [sessionDir, process.cwd()]);
-  } finally {
-    await rm(tmp1, { force: true }).catch(() => {});
-    await rm(tmp2, { force: true }).catch(() => {});
-  }
-
-  const entry = {
-    id: 'entry-' + String(session.entries.length + 1).padStart(3, '0'),
-    at: new Date().toISOString(),
-    kind: 'backup',
-    transport: parsed.transport,
-    impact: 'read-only',
-    title: boundTitle('Backup (' + origin + ') ' + parsed.transport + ' ' + parsed.target),
-    target: parsed.target,
-    origin,
-    status: ok ? 'ok' : 'failed',
-    confidence: ok ? 'verified' : 'untested',
-    readTwice: ok,
-    ...(backup
-      ? { backupId: backup.id, size: backup.size, sha256Prefix: backup.sha256.slice(0, 12) }
-      : { error: failureReason }),
-  };
-  session.entries.push(entry);
-  await writeSessionFile(sessionDir, session);
-  return { session, entry, backup, ok };
+    session.entries.push(entry);
+    await writeSessionFile(sessionDir, session);
+    return { session, entry, backup, ok };
+  });
 }
 
 export async function runBenchRamBoot(sessionDir, { transport, image, spl = false, confirm = false }, run = runTool) {
   if (!confirm) fail('RAM boot changes running memory on the panel. Pass --confirm to proceed.');
   if (!image) fail('Specify --image FILE for bench ram-boot.');
-  const session = await readSessionFile(sessionDir);
-  const meta = await inspectLocalFile(image);
+  return withSessionLock(sessionDir, async () => {
+    const session = await readSessionFile(sessionDir);
+    const meta = await inspectLocalFile(image);
 
-  let ok = false;
-  let output = '';
-  try {
-    output = redactLines(await ramBoot(transport, { image, spl }, {}, run), [image, sessionDir, process.cwd()]);
-    ok = true;
-  } catch (err) {
-    output = redactLines(err.message, [image, sessionDir, process.cwd()]);
-  }
+    let ok = false;
+    let output = '';
+    try {
+      output = redactLines(await ramBoot(transport, { image, spl }, {}, run), [image, sessionDir, process.cwd()]);
+      ok = true;
+    } catch (err) {
+      output = redactLines(err.message, [image, sessionDir, process.cwd()]);
+    }
 
-  const entry = {
-    id: 'entry-' + String(session.entries.length + 1).padStart(3, '0'),
-    at: new Date().toISOString(),
-    kind: 'ram-boot',
-    transport,
-    impact: 'ram-only',
-    title: boundTitle('RAM boot via ' + transport + (spl ? ' (SPL)' : '')),
-    status: ok ? 'ok' : 'failed',
-    confidence: ok ? 'verified' : 'untested',
-    size: meta.size,
-    sha256Prefix: meta.sha256.slice(0, 12),
-    output,
-  };
-  session.entries.push(entry);
-  await writeSessionFile(sessionDir, session);
-  return { session, entry, ok };
+    const entry = {
+      id: 'entry-' + String(session.entries.length + 1).padStart(3, '0'),
+      at: new Date().toISOString(),
+      kind: 'ram-boot',
+      transport,
+      impact: 'ram-only',
+      title: boundTitle('RAM boot via ' + transport + (spl ? ' (SPL)' : '')),
+      status: ok ? 'ok' : 'failed',
+      confidence: ok ? 'verified' : 'untested',
+      size: meta.size,
+      sha256Prefix: meta.sha256.slice(0, 12),
+      output,
+    };
+    session.entries.push(entry);
+    await writeSessionFile(sessionDir, session);
+    return { session, entry, ok };
+  });
 }
 
 async function verifyBackupOnDisk(sessionDir, backup, parsed) {
@@ -688,15 +811,22 @@ function expectedHashesForTarget(session, backup, parsed) {
   return hashes;
 }
 
-// Only consider overlapping writes SINCE the most recent verified write/restore, and ignore `unchanged` failures.
+// Only clear a pending/failed write when a later verified write/restore fully covers the affected range.
 function hasPendingOrFailedWrite(session, parsed) {
+  const verifiedCovers = [];
   for (let i = session.entries.length - 1; i >= 0; i -= 1) {
     const e = session.entries[i];
     if ((e.kind !== 'write' && e.kind !== 'restore') || e.transport !== parsed.transport) continue;
     if (!targetsOverlap(parsed.transport, e.target, parsed.target)) continue;
-    if (e.status === 'ok' && e.readBackMatched === true) return false;
-    if (e.status === 'started') return true;
-    if (e.status === 'failed' && e.storageState !== 'unchanged') return true;
+    if (e.status === 'ok' && e.readBackMatched === true) {
+      if (targetCovers(parsed.transport, e.target, parsed.target)) return false;
+      verifiedCovers.push(e.target);
+      continue;
+    }
+    const isUnresolved = e.status === 'started' || (e.status === 'failed' && e.storageState !== 'unchanged');
+    if (isUnresolved && !verifiedCovers.some((cover) => targetCovers(parsed.transport, cover, e.target))) {
+      return true;
+    }
   }
   return false;
 }
@@ -707,31 +837,33 @@ async function writeAndVerify(
   { parsed, backup, backupPath, imagePath, kind, title, allowUbootA = false, forceRestore = false, wait, transportId },
   run,
 ) {
-  const imageMeta = await inspectLocalFile(imagePath);
-  if (kind === 'write' && (imageMeta.filler || imageMeta.ccWallTail)) {
-    fail('Refusing to flash a uniform filler or 0xCC-tailed image.');
-  }
-  if (imageMeta.size > backup.size) {
-    fail('Image is larger than the verified backup (' + backup.size + ' bytes). Refusing write.');
-  }
-  if (parsed.transport === 'rockusb' && imageMeta.size % 512 !== 0) {
-    fail('RockUSB write image size must be a multiple of 512 bytes.');
-  }
-
-  // Probe 32 MiB read wall and verify GPT partition boundaries BEFORE touching storage.
-  await checkRockusbReadWall(sessionDir, parsed, run);
-  await checkRockusbGptRange(parsed, allowUbootA, run);
-  const pinnedAdbId = parsed.transport === 'adb' ? await pinAdb(run, { wait, transportId }) : undefined;
-
-  // Pre-write read: tie flashes to the session's panel, and capture the live tail for partial-size writes.
-  // For `restore`, NEVER strand the panel after a torn/mismatched/interrupted write or missing ADB file.
+  // Stage a private immutable copy of the image before validating so external changes cannot alter bytes mid-flight (TOCTOU).
+  const stagedImage = await stageImageCopy(sessionDir, imagePath);
   const preTmp = join(sessionDir, 'backups', '.pre-' + randomBytes(6).toString('hex') + '.tmp');
   activeTempFiles.add(preTmp);
-  let preHash;
-  let preMeta;
-  let preReadMissing = false;
-  const recovering = kind === 'restore' && (forceRestore || hasPendingOrFailedWrite(session, parsed));
   try {
+    const imageMeta = await inspectLocalFile(stagedImage);
+    if (kind === 'write' && (imageMeta.filler || imageMeta.ccWallTail)) {
+      fail('Refusing to flash a uniform filler or 0xCC-tailed image.');
+    }
+    if (imageMeta.size > backup.size) {
+      fail('Image is larger than the verified backup (' + backup.size + ' bytes). Refusing write.');
+    }
+    if (parsed.transport === 'rockusb' && imageMeta.size % 512 !== 0) {
+      fail('RockUSB write image size must be a multiple of 512 bytes.');
+    }
+
+    // Probe 32 MiB read wall and verify GPT partition boundaries BEFORE touching storage.
+    await checkRockusbReadWall(sessionDir, parsed, run);
+    await checkRockusbGptRange(parsed, allowUbootA, run);
+    const pinnedAdbId = parsed.transport === 'adb' ? await pinAdb(run, { wait, transportId }) : undefined;
+
+    // Pre-write read: tie flashes to the session's panel, and capture the live tail for partial-size writes.
+    // For `restore`, NEVER strand the panel after a torn/mismatched/interrupted write or missing ADB file.
+    let preHash;
+    let preMeta;
+    let preReadMissing = false;
+    const recovering = kind === 'restore' && (forceRestore || hasPendingOrFailedWrite(session, parsed));
     try {
       await readTarget(parsed, preTmp, { pinnedAdbId, expectedSize: backup.size }, run);
       preMeta = await inspectLocalFile(preTmp, { prefixLength: imageMeta.size });
@@ -739,7 +871,7 @@ async function writeAndVerify(
     } catch (err) {
       if (kind === 'restore' && (forceRestore || (parsed.transport === 'adb' && recovering))) {
         preReadMissing = true;
-      } else if (kind === 'restore' && !recovering) {
+      } else if (kind === 'restore') {
         fail('Pre-restore read failed. Pass --force-restore to overwrite the target anyway.');
       } else {
         throw err;
@@ -762,7 +894,7 @@ async function writeAndVerify(
 
     const expectedFullSha256 =
       parsed.transport === 'rockusb' && imageMeta.size < backup.size && preMeta
-        ? await computeCombinedSha256(imagePath, preTmp, imageMeta.size)
+        ? await computeCombinedSha256(stagedImage, preTmp, imageMeta.size)
         : imageMeta.sha256;
     const expectedTailSha256 = parsed.transport === 'rockusb' && imageMeta.size < backup.size ? preMeta?.tailSha256 : undefined;
 
@@ -794,7 +926,7 @@ async function writeAndVerify(
     let storageState;
     const verifyTmp = join(sessionDir, 'backups', '.verify-' + randomBytes(6).toString('hex') + '.tmp');
     activeTempFiles.add(verifyTmp);
-    const ubootFlag = overlapsUbootA(parsed) ? ' --allow-uboot-a' : '';
+    const ubootFlag = allowUbootA || overlapsUbootA(parsed) ? ' --allow-uboot-a' : '';
     const restoreHint =
       'Do NOT reboot yet. Restore verified backup with: gather bench restore --session DIR --backup ' +
       backup.id +
@@ -804,7 +936,7 @@ async function writeAndVerify(
     try {
       await writeTarget(
         parsed,
-        imagePath,
+        stagedImage,
         {
           pinnedAdbId,
           expectedSize: imageMeta.size,
@@ -841,7 +973,7 @@ async function writeAndVerify(
       }
     } catch (err) {
       failurePhase = writeOk ? 'verify' : 'write';
-      const cleanErr = redactLines(err.message, [imagePath, backupPath, sessionDir, process.cwd()]);
+      const cleanErr = redactLines(err.message, [imagePath, stagedImage, backupPath, sessionDir, process.cwd()]);
       if (!writeOk) {
         try {
           await readTarget(parsed, verifyTmp, { pinnedAdbId, expectedSize: backup.size }, run);
@@ -879,7 +1011,9 @@ async function writeAndVerify(
     return { session, entry, ok };
   } finally {
     activeTempFiles.delete(preTmp);
+    activeTempFiles.delete(stagedImage);
     await rm(preTmp, { force: true }).catch(() => {});
+    await rm(stagedImage, { force: true }).catch(() => {});
   }
 }
 
@@ -890,40 +1024,42 @@ export async function runBenchFlash(
 ) {
   if (!confirm) fail('Flashing writes to panel storage. Pass --confirm to proceed.');
   if (!image) fail('Specify --image FILE for bench flash.');
-  const session = await readSessionFile(sessionDir);
-  const parsed = parseBenchTarget(transport, target);
-  if (!['rockusb', 'adb'].includes(parsed.transport)) {
-    fail('Persistent flash with read-back verification is supported on rockusb and adb. Use ram-boot for Fastboot/FEL.');
-  }
-  if (parsed.transport === 'adb' && /^\/dev(?:\/|$)/.test(parsed.target)) {
-    fail('Refusing ADB flash to /dev/*: adb push unlinks symlinks like /dev/block/by-name/* instead of writing block devices. Use RockUSB or Kiln.');
-  }
-  checkProtectedRockusbRange(parsed, allowUbootA);
+  return withSessionLock(sessionDir, async () => {
+    const session = await readSessionFile(sessionDir);
+    const parsed = parseBenchTarget(transport, target);
+    if (!['rockusb', 'adb'].includes(parsed.transport)) {
+      fail('Persistent flash with read-back verification is supported on rockusb and adb. Use ram-boot for Fastboot/FEL.');
+    }
+    if (parsed.transport === 'adb' && /^\/dev(?:\/|$)/.test(parsed.target)) {
+      fail('Refusing ADB flash to /dev/*: adb push unlinks symlinks like /dev/block/by-name/* instead of writing block devices. Use RockUSB or Kiln.');
+    }
+    checkProtectedRockusbRange(parsed, allowUbootA);
 
-  const matches = session.backups.filter((b) => b.readTwice && b.transport === parsed.transport && b.target === parsed.target);
-  const backup = backupId
-    ? matches.find((b) => b.id === backupId)
-    : matches.find((b) => (b.origin ?? 'stock') === 'stock');
-  if (!backup) {
-    fail('No verified read-twice stock backup exists in this session for that target. Run bench backup first.');
-  }
-  const backupPath = await verifyBackupOnDisk(sessionDir, backup, parsed);
-  return writeAndVerify(
-    sessionDir,
-    session,
-    {
-      parsed,
-      backup,
-      backupPath,
-      imagePath: image,
-      kind: 'write',
-      title: 'Flash ' + parsed.transport + ' ' + parsed.target + ' (stock backup ' + backup.id + ')',
-      allowUbootA,
-      wait,
-      transportId,
-    },
-    run,
-  );
+    const matches = session.backups.filter((b) => b.readTwice && b.transport === parsed.transport && b.target === parsed.target);
+    const backup = backupId
+      ? matches.find((b) => b.id === backupId)
+      : matches.find((b) => (b.origin ?? 'stock') === 'stock');
+    if (!backup) {
+      fail('No verified read-twice stock backup exists in this session for that target. Run bench backup first.');
+    }
+    const backupPath = await verifyBackupOnDisk(sessionDir, backup, parsed);
+    return writeAndVerify(
+      sessionDir,
+      session,
+      {
+        parsed,
+        backup,
+        backupPath,
+        imagePath: image,
+        kind: 'write',
+        title: 'Flash ' + parsed.transport + ' ' + parsed.target + ' (stock backup ' + backup.id + ')',
+        allowUbootA,
+        wait,
+        transportId,
+      },
+      run,
+    );
+  });
 }
 
 export async function runBenchRestore(
@@ -932,33 +1068,35 @@ export async function runBenchRestore(
   run = runTool,
 ) {
   if (!confirm) fail('Restoring writes the verified backup back to storage. Pass --confirm to proceed.');
-  const session = await readSessionFile(sessionDir);
-  const backup = session.backups.find((b) => b.id === backupId && b.readTwice);
-  if (!backup) fail('Unknown verified backup ID. Run bench status to list backups.');
-  const parsed = parseBenchTarget(backup.transport, backup.target);
-  if (parsed.transport === 'adb' && /^\/dev(?:\/|$)/.test(parsed.target)) {
-    fail('Refusing ADB restore to /dev/*: use RockUSB or Kiln for block device restores.');
-  }
-  checkProtectedRockusbRange(parsed, allowUbootA);
-  const backupPath = await verifyBackupOnDisk(sessionDir, backup, parsed);
-  const originLabel = (backup.origin ?? 'stock') === 'stock' ? 'stock' : 'post-write (NOT stock)';
-  return writeAndVerify(
-    sessionDir,
-    session,
-    {
-      parsed,
-      backup,
-      backupPath,
-      imagePath: backupPath,
-      kind: 'restore',
-      title: 'Restore ' + originLabel + ' backup ' + backup.id + ' (' + parsed.transport + ' ' + parsed.target + ')',
-      allowUbootA,
-      forceRestore,
-      wait,
-      transportId,
-    },
-    run,
-  );
+  return withSessionLock(sessionDir, async () => {
+    const session = await readSessionFile(sessionDir);
+    const backup = session.backups.find((b) => b.id === backupId && b.readTwice);
+    if (!backup) fail('Unknown verified backup ID. Run bench status to list backups.');
+    const parsed = parseBenchTarget(backup.transport, backup.target);
+    if (parsed.transport === 'adb' && /^\/dev(?:\/|$)/.test(parsed.target)) {
+      fail('Refusing ADB restore to /dev/*: use RockUSB or Kiln for block device restores.');
+    }
+    checkProtectedRockusbRange(parsed, allowUbootA);
+    const backupPath = await verifyBackupOnDisk(sessionDir, backup, parsed);
+    const originLabel = (backup.origin ?? 'stock') === 'stock' ? 'stock' : 'post-write (NOT stock)';
+    return writeAndVerify(
+      sessionDir,
+      session,
+      {
+        parsed,
+        backup,
+        backupPath,
+        imagePath: backupPath,
+        kind: 'restore',
+        title: 'Restore ' + originLabel + ' backup ' + backup.id + ' (' + parsed.transport + ' ' + parsed.target + ')',
+        allowUbootA,
+        forceRestore,
+        wait,
+        transportId,
+      },
+      run,
+    );
+  });
 }
 
 export async function runBenchInstall(
@@ -980,46 +1118,48 @@ export async function runBenchInstall(
     fail('Refusing to disable the same package being set as HOME.');
   }
 
-  const session = await readSessionFile(sessionDir);
-  const meta = await inspectLocalFile(apk);
-  // Pin ADB before recording `started` so a missing device never leaves a bogus started entry.
-  const pinnedAdbId = await pinAdb(run, { wait, transportId });
-  const extraPaths = [apk, sessionDir, process.cwd()];
-  const entry = {
-    id: 'entry-' + String(session.entries.length + 1).padStart(3, '0'),
-    at: new Date().toISOString(),
-    kind: 'install',
-    transport: 'adb',
-    impact: 'write',
-    title: boundTitle('Install debug APK' + (deviceOwner ? ' + Device Owner' : '') + (setHome ? ' + HOME' : '')),
-    size: meta.size,
-    sha256Prefix: meta.sha256.slice(0, 12),
-    status: 'started',
-    confidence: 'untested',
-    results: [],
-  };
-  session.entries.push(entry);
-  await writeSessionFile(sessionDir, session);
-
-  const onProgress = async (steps, undoCommands) => {
-    entry.results = steps.map((r) => ({ command: r.command, ok: r.ok, output: redactLines(r.output, extraPaths) }));
-    if (undoCommands.length) entry.undoCommands = [...undoCommands];
+  return withSessionLock(sessionDir, async () => {
+    const session = await readSessionFile(sessionDir);
+    const meta = await inspectLocalFile(apk);
+    // Pin ADB before recording `started` so a missing device never leaves a bogus started entry.
+    const pinnedAdbId = await pinAdb(run, { wait, transportId });
+    const extraPaths = [apk, sessionDir, process.cwd()];
+    const entry = {
+      id: 'entry-' + String(session.entries.length + 1).padStart(3, '0'),
+      at: new Date().toISOString(),
+      kind: 'install',
+      transport: 'adb',
+      impact: 'write',
+      title: boundTitle('Install debug APK' + (deviceOwner ? ' + Device Owner' : '') + (setHome ? ' + HOME' : '')),
+      size: meta.size,
+      sha256Prefix: meta.sha256.slice(0, 12),
+      status: 'started',
+      confidence: 'untested',
+      results: [],
+    };
+    session.entries.push(entry);
     await writeSessionFile(sessionDir, session);
-  };
-  const { steps: results, undoCommands } = await installApk(
-    { apk, deviceOwner, setHome, disablePkgs },
-    { pinnedAdbId, onProgress },
-    run,
-  );
-  const formatted = results.map((r) => ({ command: r.command, ok: r.ok, output: redactLines(r.output, extraPaths) }));
-  const ok = formatted.length > 0 && formatted.every((r) => r.ok);
 
-  entry.status = ok ? 'ok' : formatted.some((r) => r.ok) ? 'partial' : 'failed';
-  entry.confidence = ok ? 'verified' : 'untested';
-  entry.results = formatted;
-  if (undoCommands.length) entry.undoCommands = undoCommands;
-  await writeSessionFile(sessionDir, session);
-  return { session, entry, ok };
+    const onProgress = async (steps, undoCommands) => {
+      entry.results = steps.map((r) => ({ command: r.command, ok: r.ok, output: redactLines(r.output, extraPaths) }));
+      if (undoCommands.length) entry.undoCommands = [...undoCommands];
+      await writeSessionFile(sessionDir, session);
+    };
+    const { steps: results, undoCommands } = await installApk(
+      { apk, deviceOwner, setHome, disablePkgs },
+      { pinnedAdbId, onProgress },
+      run,
+    );
+    const formatted = results.map((r) => ({ command: r.command, ok: r.ok, output: redactLines(r.output, extraPaths) }));
+    const ok = formatted.length > 0 && formatted.every((r) => r.ok);
+
+    entry.status = ok ? 'ok' : formatted.some((r) => r.ok) ? 'partial' : 'failed';
+    entry.confidence = ok ? 'verified' : 'untested';
+    entry.results = formatted;
+    if (undoCommands.length) entry.undoCommands = undoCommands;
+    await writeSessionFile(sessionDir, session);
+    return { session, entry, ok };
+  });
 }
 
 export function formatStatus(session) {
