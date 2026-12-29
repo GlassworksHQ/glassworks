@@ -130,9 +130,14 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
         if (bodyView.parent === this && sign.visibility == VISIBLE && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
             val lp = bodyView.layoutParams as LayoutParams
             val endDefault = ctx.px(8f)
-            val avail = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight - ctx.px(24f) - lp.marginStart - endDefault
+            val width = MeasureSpec.getSize(widthMeasureSpec)
+            val avail = width - paddingLeft - paddingRight - ctx.px(24f) - lp.marginStart - endDefault
             val needed = if (avail > 0 && avail < ctx.px(24f)) ceil(maxGlyphAdvancePx()).toInt() else 0
             val end = if (needed > avail) (endDefault - (needed - avail)).coerceAtLeast(0) else endDefault
+            // In a description, break at the CSS minimum before rounding the icon, two paddings and two
+            // margins separately. At 213 dpi the five integer widths leave almost four extra pixels.
+            val room = width - (24f + 4 * 8f) * ctx.dp
+            (bodyView as? TodoText)?.wrap = if (needed > 0 && room < needed) TodoText.Wrap.ALERT_MINIMUM else TodoText.Wrap.ALERT
             if (lp.marginEnd != end) {
                 lp.marginEnd = end
                 lp.resolveLayoutDirection(layoutDirection)
@@ -182,11 +187,12 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
 
     /**
      * Styled inline Markdown body inside a to-do description (`12 px`, `--secondary-text-color`, normal line height).
-     * Uses a plain `TextView` with simple greedy wrapping instead of [GeckoWrapText] so sub-range spans (bold,
+     * Uses [TodoText] instead of [GeckoWrapText] so sub-range spans (bold,
      * strikethrough, clickable links, inline code, task checkboxes) and explicit line breaks survive layout.
      */
     fun bindDescription(body: CharSequence, sizeCss: Float, color: Int, scale: Float, rendererForRow: () -> MarkdownRenderer) {
-        val styled = TextView(ctx.context).apply {
+        val styled = TodoText(ctx.context).apply {
+            wrap = TodoText.Wrap.ALERT
             setTextSize(TypedValue.COMPLEX_UNIT_DIP, sizeCss * scale)
             setTextColor(color)
             pageFont(ctx, Inter.REGULAR)
