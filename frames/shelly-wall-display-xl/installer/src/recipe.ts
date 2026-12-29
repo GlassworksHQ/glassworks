@@ -9,7 +9,7 @@
 //    whole and read back whole, then Copy A put back to stock and read back with Copy B, and a reset into Android.
 //    vbmeta is never written: the stock vbmeta already doesn't enforce verification (research/hardware.md).
 // 4. Provisioning over adb (provision.ts).
-import { compareBootImages, isMagiskPatched, magiskBusybox, patchBoot, replaceBootRsceLogos, type PatchInput, type PatchResult } from '@glassworks/bootpatch';
+import { compareBootImages, isMagiskPatched, isWholeBootImage, magiskBusybox, patchBoot, replaceBootRsceLogos, type PatchInput, type PatchResult } from '@glassworks/bootpatch';
 import {
   BackupRefused, RockUsbLoader, copyAName,
   type AppResult, type LoaderDevice, type MakeLoader, type PatchContext, type Recipe, type RockUsbLayout,
@@ -94,6 +94,7 @@ export function xlRecipe(o: XlRecipeOptions = {}): Recipe<AssetName, SetUpOption
       db: 'shelly-xl-backups',
       isPatched,
       compareBoot: compareBootImages,
+      isWholeBoot: isWholeBootImage,
       ours: { [copyA]: { what: 'loader', is: isTemporaryLoader } },
       async checkUndo(fb, files) {
         const want = files.get(copyA);

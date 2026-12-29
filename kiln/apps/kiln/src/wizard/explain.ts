@@ -97,6 +97,8 @@ const cleanTips = (): [string, string][] => [
  */
 export type Written = 'none' | 'maybe' | 'verified' | 'putBack' | 'kept';
 
+export type FailureStop = InstallStop | { check?: undefined; loader: NonNullable<InstallStop['loader']> };
+
 /** `pickAt`: the rail step that opens the recovery-mode device list (Connect on install, Recovery on undo). */
 export function explain(
   e: unknown,
@@ -105,7 +107,7 @@ export function explain(
   installed = false,
   earlier?: Changed,
   pickAt = 1,
-  stop?: InstallStop,
+  stop?: FailureStop,
 ): Failure {
   const raw = e instanceof Error ? e.message : String(e);
   if (stop?.loader === 'unconfirmed') written = 'maybe';
@@ -142,7 +144,9 @@ export function explain(
     (e instanceof BootMismatchError && (e.interrupted || e.corrupt))
     || e instanceof BootUnreadableError
   );
-  const diagnosis = diagnose(e, stop);
+  const installStop = stop?.check ? stop : undefined;
+  const unconfirmedLoader = stop?.loader === 'unconfirmed';
+  const diagnosis = diagnose(e, installStop);
   const precise = diagnosis && !(e instanceof BackupRefused) && !(e instanceof WipeRefused) && !(e instanceof WipeFailed)
     ? diagnosisAdvice(diagnosis) : undefined;
   // On an installed panel a cancelled picker is the adb one: the recovery-mode advice doesn't apply.
@@ -151,9 +155,11 @@ export function explain(
     : e instanceof BootUnreadableError
       ? { kind: 'unreadable', ...(e.installedSha256 !== undefined ? { installedSha256: e.installedSha256 } : {}), ...(interrupted ? { interrupted: true } : {}), ...(loaderKept ? { loaderKept: true } : {}) }
       : undefined;
-  const rule = installed && named('NotFoundError')(e)
-    ? { title: t('explain.nothingPicked.title'), fix: t('explain.nothingPicked.fix') }
-    : precise ?? rules().find((r) => r.test(e, raw));
+  const rule = unconfirmedLoader
+    ? { title: t('diagnosis.loader.title'), fix: t('explain.fix.undo') }
+    : installed && named('NotFoundError')(e)
+      ? { title: t('explain.nothingPicked.title'), fix: t('explain.nothingPicked.fix') }
+      : precise ?? rules().find((r) => r.test(e, raw));
   const fallbackTitle = diagnosis?.check === 'layout' ? t('diagnosis.layout.title')
     : diagnosis?.check === 'backupRead' ? t('diagnosis.backupRead.title')
     : changed ? t('explain.title.writing') : t('explain.title.other');
@@ -188,7 +194,7 @@ export function explain(
           : changed
             ? t('explain.fix.undo')
             : rule?.fix ?? (installed ? t('explain.fix.installed') : t('explain.fix.startAgain'));
-  const connectHelp = !precise && !installed && (named('NotFoundError')(e) || usbRefusal(e) !== undefined);
+  const connectHelp = !precise && !unconfirmedLoader && !installed && (named('NotFoundError')(e) || usbRefusal(e) !== undefined);
   return {
     ...(diagnosis && { diagnosis }),
     title: bootCheckStop?.interrupted ? t('explain.bootInterrupted.title') : rule?.title ?? fallbackTitle,

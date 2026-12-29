@@ -14,6 +14,7 @@ import { standardOf } from '../standard/frame';
 import { StandardSession } from '../standard/session';
 import { evidence, originalRef, type BootEvidence } from '../report/bootEvidence';
 import { appFailure, failureFacts, InstallMeasurement } from '../report/installs';
+import type { FailureStop } from './explain';
 import { firstStart, initial, removalNote, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoDone, undoGivenBack, type Flow, type UndoBackupOption, type WizardState } from './state';
 
 export { Store } from '../standard/session';
@@ -310,6 +311,10 @@ export class Session extends StandardSession {
       });
       const hadTemporaryLoader = Boolean(fel.hadTemporaryLoader);
       if (this.loader === fel) this.loader = undefined;
+      if (this.closed) {
+        await fel.close?.().catch(() => {});
+        return;
+      }
       fb = await flow.connectFastboot();
       if (this.closed) {
         await fb.close?.().catch(() => {});
@@ -321,6 +326,10 @@ export class Session extends StandardSession {
         hadTemporaryLoader,
         onStop: (failed) => { stop = failed; },
       });
+      if (this.closed) {
+        await fb.close?.().catch(() => {});
+        return;
+      }
       if (this.s.undo.resetWaiting) this.dispatch({ type: 'undo', patch: { resetWaiting: undefined } });
       void this.waitForPanel();
     } catch (e) {
@@ -334,16 +343,25 @@ export class Session extends StandardSession {
   }
 
   private async waitForPanel() {
+    if (this.closed) return;
     this.setupPhase(firstStart(this.d.frame));
     try {
       // This panel is still restarting, so a device that already answers over adb is another one.
       const others = await this.knownAdbCount(0);
-      this.panel = await this.flow!.connectAdb();
+      if (this.closed) return;
+      const panel = await this.flow!.connectAdb();
+      if (this.closed) {
+        await (panel as { close?: () => Promise<void> }).close?.().catch(() => {});
+        return;
+      }
+      this.panel = panel;
       if (this.result && !this.result.meta.checkpoint && others === 0) {
-        await this.recordFirmware(this.panel, this.result.meta);
+        await this.recordFirmware(panel, this.result.meta);
+        if (this.closed) return;
       }
       this.setupPhase({ phase: 'settings', update: false });
     } catch (e) {
+      if (this.closed) return;
       this.fail(3, e, true);
     }
   }
@@ -470,28 +488,29 @@ export class Session extends StandardSession {
   }
 
   private async runRestoreOnLink(fb: InstallerLink, hadTemporaryLoader: boolean): Promise<void> {
+    let stop: FailureStop | undefined;
     try {
-      await this.restore(fb, hadTemporaryLoader);
+      await this.restore(fb, hadTemporaryLoader, () => { stop = { loader: 'unconfirmed' }; });
     } catch (e) {
       this.bootOverride = undefined;
       if (this.closed) {
         await fb.close?.().catch(() => {});
         return;
       }
-      const loaderKept = this.s.loaderKept || ((e instanceof BootMismatchError || e instanceof BootUnreadableError) && e.loaderKept);
+      const loaderKept = !stop && (this.s.loaderKept || ((e instanceof BootMismatchError || e instanceof BootUnreadableError) && e.loaderKept));
       const bootUnsafe = (e instanceof BootMismatchError && (e.interrupted || e.corrupt)) || e instanceof BootUnreadableError;
-      const keepOpen = bootUnsafe || (loaderKept && (
+      const keepOpen = !stop && (bootUnsafe || (loaderKept && (
         e instanceof BootMismatchError
         || e instanceof BootUnreadableError
         || e instanceof BackupRefused
         || e instanceof WipeRefused
-      ));
+      )));
       if (keepOpen) {
         this.openLink = { fb, hadTemporaryLoader: hadTemporaryLoader || loaderKept };
       } else {
         await fb.close?.().catch(() => {});
       }
-      this.fail(3, e);
+      this.fail(3, e, false, stop);
     }
   }
 
@@ -503,7 +522,7 @@ export class Session extends StandardSession {
     await this.runRestoreOnLink(link.fb, link.hadTemporaryLoader);
   }
 
-  private async restore(fb: InstallerLink, hadTemporaryLoader = false) {
+  private async restore(fb: InstallerLink, hadTemporaryLoader = false, onLoaderUnconfirmed?: () => void) {
     const confirmed = this.confirmedUndo;
     if (!confirmed) throw new BackupRefused('missing confirmed backup');
     const files = confirmed.files;
@@ -556,6 +575,7 @@ export class Session extends StandardSession {
         backupBoot,
         installedSha256,
       ),
+      onLoaderUnconfirmed,
     });
     this.ui.progress({ overall: 0.98, phase: 'verify', phasePct: 1, title: t('wizard.log.restarting'), sub: '' });
     this.result = undefined;

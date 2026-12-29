@@ -4,7 +4,7 @@ import type { AdbKey } from '@glassworks/adb';
 import { Fastboot } from '@glassworks/fastboot';
 import { FakeUboot } from '@glassworks/fel/fakes';
 import {
-  BackupIntegrityError, BackupRefused, BackupStore, BootMismatchError, BootUnreadableError, InstallFlow, LOADER_KEPT, LOADER_PUT_BACK, PendingReset, WipeRefused, checkRestorable, isWholeBootImage, restoreFromBackup, wipeMessage,
+  BackupIntegrityError, BackupRefused, BackupStore, BootMismatchError, BootUnreadableError, InstallFlow, LOADER_KEPT, LOADER_PUT_BACK, PendingReset, WipeRefused, checkRestorable, restoreFromBackup, wipeMessage,
   type BackupMeta, type BackupPlan, type FlowUi, type InstallStop, type Recipe,
 } from '../src';
 import { installFakeIdb } from './fakeIdb';
@@ -369,15 +369,18 @@ describe('restoreFromBackup recovery-mode boot comparison', () => {
     expect(logs.some((l) => l.includes(LOADER_KEPT))).toBe(false);
   });
 
-  it('preserves the restoreLoader failure message on a healthy panel mismatch', async () => {
+  it('preserves the restoreLoader failure message and signals onLoaderUnconfirmed on a healthy panel mismatch', async () => {
     const u = new FakeUboot();
+    let unconfirmed = 0;
     const p: BackupPlan = {
       ...plan,
       compareBoot: () => ({ status: 'mismatch', diffs: ['kernel'], summary: 'different kernel' }),
     };
     await expect(restoreFromBackup(
       p, new Fastboot(u), backupFiles(), () => {}, undefined, async () => { throw new Error('usb write stalled'); },
+      undefined, undefined, { onLoaderUnconfirmed: () => { unconfirmed++; } },
     )).rejects.toThrow(/Kiln couldn't automatically restore the original loader \(usb write stalled\)/);
+    expect(unconfirmed).toBe(1);
   });
 
   it('keeps the temporary loader open without calling restoreLoader on interrupted, corrupt header id, or keepLoader stops', async () => {
@@ -490,47 +493,16 @@ describe('restoreFromBackup recovery-mode boot comparison', () => {
   });
 
   it('InstallFlow.install applies the shared loader-recovery rule when arriving with temporary loader', async () => {
-    const makeBootWithFullSha1 = async (version: 0 | 2, legacy3BlockOnly = false): Promise<Uint8Array> => {
-      const page = 2048;
-      const kernel = new Uint8Array(4096).fill(0x11);
-      const ramdisk = new Uint8Array(2048).fill(0x22);
-      const second = new Uint8Array(2048).fill(0x33);
-      const dtb = version === 2 ? new Uint8Array(2048).fill(0x44) : new Uint8Array(0);
-      const img = new Uint8Array(32768);
-      img.set(new TextEncoder().encode('ANDROID!'), 0);
-      const v = new DataView(img.buffer);
-      v.setUint32(8, kernel.length, true);
-      v.setUint32(16, ramdisk.length, true);
-      v.setUint32(24, second.length, true);
-      v.setUint32(36, page, true);
-      v.setUint32(40, version, true);
-      if (version === 2) { v.setUint32(1644, 1660, true); v.setUint32(1648, dtb.length, true); }
-      img.set(kernel, page);
-      img.set(ramdisk, page + 4096);
-      img.set(second, page + 6144);
-      if (version === 2) img.set(dtb, page + 8192);
-      const blocks = version === 0 || legacy3BlockOnly ? [kernel, ramdisk, second] : [kernel, ramdisk, second, new Uint8Array(0), dtb];
-      const payload = new Uint8Array(blocks.reduce((n, b) => n + b.length + 4, 0));
-      const pv = new DataView(payload.buffer);
-      let pos = 0;
-      for (const b of blocks) { payload.set(b, pos); pos += b.length; pv.setUint32(pos, b.length, true); pos += 4; }
-      const digest = new Uint8Array(await crypto.subtle.digest('SHA-1', payload));
-      img.set(digest, 576);
-      return img;
-    };
-
-    const wholeV2 = await makeBootWithFullSha1(2);
-    const legacyV2 = await makeBootWithFullSha1(2, true);
-    const tornV2 = wholeV2.slice();
-    tornV2.fill(0xee, 4096, 5120);
-    expect(await isWholeBootImage(wholeV2)).toBe(true);
-    expect(await isWholeBootImage(legacyV2)).toBe(false);
-    expect(await isWholeBootImage(tornV2)).toBe(false);
+    const wholeBoot = new Uint8Array(0x8000);
+    wholeBoot[1] = 0xaa;
+    const tornBoot = new Uint8Array(0x8000);
+    tornBoot[1] = 0xee;
+    const isWholeBoot = (b: Uint8Array) => b[1] === 0xaa;
 
     // 1. Arrived with temporary loader + torn boot + early Install stop (storage full / isPatched / appDownload / layout):
     //    MUST keep temporary loader, log LOADER_KEPT, and report stop.loader = 'kept'!
     for (const failAt of ['layout', 'bootInspect', 'backupSave', 'appDownload'] as const) {
-      const u = new FakeUboot([['boot', tornV2.slice()], ['vbmeta', 0x4000]]);
+      const u = new FakeUboot([['boot', tornBoot.slice()], ['vbmeta', 0x4000]]);
       const logs: string[] = [];
       let loaderRestored = false;
       const stops: InstallStop[] = [];
@@ -538,6 +510,7 @@ describe('restoreFromBackup recovery-mode boot comparison', () => {
         checkLayout: async () => { if (failAt === 'layout') throw new Error('layout mismatch'); return 'layout ok'; },
         backup: {
           ...plan,
+          isWholeBoot,
           isPatched: async () => { if (failAt === 'bootInspect') throw new Error('bad ramdisk'); return false; },
         },
         restoreLoader: async () => { loaderRestored = true; },
@@ -561,11 +534,12 @@ describe('restoreFromBackup recovery-mode boot comparison', () => {
 
     // 2. Arrived with temporary loader + WHOLE boot + early Install stop -> restores original loader!
     {
-      const u = new FakeUboot([['boot', wholeV2.slice()], ['vbmeta', 0x4000]]);
+      const u = new FakeUboot([['boot', wholeBoot.slice()], ['vbmeta', 0x4000]]);
       const logs: string[] = [];
       let loaderRestored = false;
       const stops: InstallStop[] = [];
       const flow = new InstallFlow(recipe({
+        backup: { ...plan, isWholeBoot },
         restoreLoader: async () => { loaderRestored = true; },
       }), {
         asset: async () => new Uint8Array(0), hasAsset: async () => false,
@@ -581,14 +555,51 @@ describe('restoreFromBackup recovery-mode boot comparison', () => {
       expect(logs.some((l) => l.includes(LOADER_KEPT))).toBe(false);
     }
 
-    // 3. PendingReset with hadTemporaryLoader: true -> never restores loader, never logs PUT_BACK or KEPT, never restarts
+    // 3. No `isWholeBoot` verifier on the plan + arrived with temporary loader -> no proof, so BOTH Install and Undo keep the loader!
     {
-      const u = new FakeUboot([['boot', wholeV2.slice()], ['vbmeta', 0x4000], ['misc', 0x4000]]);
+      const u = new FakeUboot([['boot', wholeBoot.slice()], ['vbmeta', 0x4000]]);
+      const logs: string[] = [];
+      let loaderRestored = false;
+      const stops: InstallStop[] = [];
+      const flow = new InstallFlow(recipe({
+        restoreLoader: async () => { loaderRestored = true; },
+      }), {
+        asset: async () => new Uint8Array(0), hasAsset: async () => false,
+        backups: { save: async () => { throw new DOMException('Quota exceeded', 'QuotaExceededError'); }, original: async () => undefined },
+        key: { publicKey: 'QAAAA test' } as AdbKey, sleep: async () => {},
+        devices: { knownFastboot: async () => undefined, requestFastboot: async () => { throw new Error('x'); }, knownAdb: async () => undefined, requestAdb: async () => { throw new Error('x'); } },
+      }, { log: (l) => logs.push(l), progress: () => {}, partition: () => {}, ask: (_, action) => action() });
+
+      await expect(flow.install(new Fastboot(u), { hadTemporaryLoader: true, onStop: (s) => stops.push(s) })).rejects.toThrow();
+      expect(loaderRestored).toBe(false);
+      expect(stops.at(-1)?.loader).toBe('kept');
+      expect(logs.some((l) => l.includes(LOADER_KEPT))).toBe(true);
+      expect(logs.some((l) => l.includes(LOADER_PUT_BACK))).toBe(false);
+
+      const undoLogs: string[] = [];
+      let undoLoaderRestored = false;
+      const undoPlan: BackupPlan = { ...plan, compareBoot: () => ({ status: 'mismatch', diffs: ['cmdline'], summary: 'different startup options' }) };
+      const err = await restoreFromBackup(
+        undoPlan, new Fastboot(new FakeUboot([['boot', wholeBoot.slice()], ['vbmeta', 0x4000]])), backupFiles(),
+        (l) => undoLogs.push(l), undefined, async () => { undoLoaderRestored = true; }, undefined, undefined,
+        { hadTemporaryLoader: true },
+      ).catch((e) => e);
+      expect(err).toBeInstanceOf(BootMismatchError);
+      expect((err as BootMismatchError).loaderKept).toBe(true);
+      expect(undoLoaderRestored).toBe(false);
+      expect(undoLogs.some((l) => l.includes(LOADER_KEPT))).toBe(true);
+      expect(undoLogs.some((l) => l.includes(LOADER_PUT_BACK))).toBe(false);
+    }
+
+    // 4. PendingReset with hadTemporaryLoader: true -> never restores loader, never logs PUT_BACK or KEPT, never restarts
+    {
+      const u = new FakeUboot([['boot', wholeBoot.slice()], ['vbmeta', 0x4000], ['misc', 0x4000]]);
       u.data('misc').set(wipeMessage(), 0);
       const logs: string[] = [];
       let loaderRestored = false;
       const stops: InstallStop[] = [];
       const flow = new InstallFlow(recipe({
+        backup: { ...plan, isWholeBoot },
         restoreLoader: async () => { loaderRestored = true; },
       }), {
         asset: async () => new Uint8Array(0), hasAsset: async () => false,

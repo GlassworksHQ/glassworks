@@ -23,6 +23,7 @@ import { sonoffGen2 } from '@glassworks/sonoff-nspanel-pro-gen2-installer';
 import { Fastboot } from '@glassworks/fastboot';
 import { FelDevice } from '@glassworks/fel';
 import { FakeBrom, FakeUboot, makeSpl } from '@glassworks/fel/fakes';
+import { KILN } from '@glassworks/frames/kiln';
 import { BackupStore, backupFile, backupZip, wipeMessage, type BackupFile, type BackupMeta } from '@glassworks/kiln-core';
 import { installFakeIdb } from '../../../packages/kiln-core/test/fakeIdb';
 import { frame as s1PlusUi } from './s1-frame';
@@ -147,8 +148,23 @@ describe('every wizard frame wires recovery-mode boot comparison', () => {
     ['sonoff-nspanel-pro-120', nspanel],
     ['sonoff-nspanel-pro-gen2', sonoffGen2],
     ['dahua-vth5341g', dahuaVth5341g],
-  ])('%s recipe has backup.compareBoot', (_id, recipe) => {
+  ])('%s recipe wires both backup.compareBoot and backup.isWholeBoot', (_id, recipe) => {
     expect(typeof recipe.backup.compareBoot).toBe('function');
+    expect(typeof recipe.backup.isWholeBoot).toBe('function');
+  });
+
+  it('every registered wizard frame with restoreLoader sets both compareBoot and isWholeBoot', async () => {
+    const withRestoreLoader: string[] = [];
+    for (const [id, load] of Object.entries(KILN)) {
+      const entry = await load();
+      if (entry.kind !== 'wizard') continue;
+      if (typeof entry.frame.recipe.restoreLoader === 'function') {
+        withRestoreLoader.push(id);
+        expect(typeof entry.frame.recipe.backup.compareBoot, `${id}: backup.compareBoot`).toBe('function');
+        expect(typeof entry.frame.recipe.backup.isWholeBoot, `${id}: backup.isWholeBoot`).toBe('function');
+      }
+    }
+    expect(withRestoreLoader.length).toBeGreaterThanOrEqual(5);
   });
 });
 
@@ -1878,6 +1894,212 @@ describe('ZIP backup metadata, transient getprop retry, and skip preservation (#
       await s.undoFromBrowser();
       expect((s as unknown as { bootOverride?: unknown }).bootOverride).toBeUndefined();
       s.close();
+    }
+  });
+
+  it('Undo shows the unconfirmed-loader failure screen when restoreLoader throws', async () => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const store = new BackupStore('undo-unconfirmed-loader-db');
+    await saveBackup(store, 's1-backup-20261201-120000', '2026-12-01T12:00:00Z', 0x11, '4.5.80');
+
+    let fbClosed = 0;
+    const uboot = new FakeUboot([
+      ['boot', makeBoot(0x22)],
+      ['vbmeta', new Uint8Array(4096)],
+      ['bootloader', new Uint8Array(4096)],
+      ['misc', new Uint8Array(4096)],
+      ['super', 0x60000000],
+    ]);
+    const fb = Object.assign(new Fastboot(uboot), { close: async () => { fbClosed++; } });
+    const recipe = {
+      ...s1Plus,
+      backup: { ...s1Plus.backup, isPatched: async () => false },
+      restoreLoader: async () => { throw new Error('usb write stalled'); },
+    };
+    const frame = { ...s1PlusUi, recipe };
+    const s = new Session({
+      recipe, frame,
+      requestFel: async () => new FelDevice(new FakeBrom()),
+      asset: async (n) => (n === 'uboot-spl' ? makeSpl(0x9000) : new Uint8Array(4096)),
+      hasAsset: async () => true,
+      backups: store,
+      loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+      sleep: async () => {},
+      devices: {
+        knownFastboot: async () => fb,
+        requestFastboot: async () => fb,
+        knownAdb: async () => undefined,
+        requestAdb: async () => { throw new Error('unused'); },
+      },
+    }, initial('undo'));
+
+    render(<Wizard session={s} frame={frame} base="/aqara-s1-plus" />);
+    await act(() => s.openUndo());
+    await act(() => s.undoContinue());
+    await act(() => s.undoSkipRemove());
+    await act(() => s.connectFel());
+
+    expect(s.store.state.screen).toBe('error');
+    expect(s.store.state.changed).toBe('written');
+    expect(s.store.state.failure?.wrote).toBe(true);
+    expect(s.store.state.failure?.title).toBe('Check your panel’s recovery options');
+    expect(s.store.state.failure?.happened).toBe('Kiln couldn’t confirm that the original loader was restored.');
+    expect(s.store.state.failure?.fix).toBe('Put your panel back in recovery mode and use Undo with your saved backup (in this browser or your backup ZIP).');
+    expect(fbClosed).toBe(1);
+    expect((s as unknown as { openLink?: unknown }).openLink).toBeUndefined();
+    expect(screen.getByRole('button', { name: 'Undo install' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Choose another panel' })).toBeNull();
+    s.close();
+  });
+
+  it('closed session during Install finishes a running write without calling waitForPanel or leaking USB/ADB handles', async () => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const store = new BackupStore('closed-install-db');
+
+    // 1. Close session while boot is being written: write still finishes, fb closes, waitForPanel/connectAdb never runs.
+    {
+      const bootImg = makeBoot(0x11);
+      const uboot = new FakeUboot([
+        ['boot', bootImg.slice()],
+        ['vbmeta', new Uint8Array(4096)],
+        ['vbmeta_system', new Uint8Array(4096)],
+        ['vbmeta_vendor', new Uint8Array(4096)],
+        ['dtbo', new Uint8Array(4096)],
+        ['misc', new Uint8Array(4096)],
+        ['recovery', new Uint8Array(4096)],
+        ['env', new Uint8Array(4096)],
+        ['bootloader', new Uint8Array(4096)],
+        ['super', 0x60000000],
+      ]);
+      let fbClosed = 0;
+      const fb = Object.assign(new Fastboot(uboot), { close: async () => { fbClosed++; } });
+      const origFlash = fb.flashVerified.bind(fb);
+      let s!: Session;
+      fb.flashVerified = async (part, data, on) => {
+        if (part === 'boot') s.close();
+        return origFlash(part, data, on);
+      };
+      const knownAdb = vi.fn(async () => undefined);
+      const requestAdb = vi.fn(async () => { throw new Error('must not open ADB picker on closed session'); });
+      const patchedBoot = bootImg.slice();
+      patchedBoot[600] = 0x99;
+      const recipe = {
+        ...s1Plus,
+        checkLayout: async () => 'layout ok',
+        backup: { ...s1Plus.backup, isPatched: async () => false },
+        patchBoot: async () => patchedBoot,
+        writesBeforeBoot: async () => [],
+      };
+      const frame = { ...s1PlusUi, recipe };
+      s = new Session({
+        recipe, frame,
+        requestFel: async () => new FelDevice(new FakeBrom()),
+        asset: async (n) => (n === 'uboot-spl' ? makeSpl(0x9000) : new Uint8Array(4096)),
+        hasAsset: async () => true,
+        backups: store,
+        loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+        sleep: async () => {},
+        devices: {
+          knownFastboot: async () => fb,
+          requestFastboot: async () => fb,
+          knownAdb,
+          requestAdb,
+        },
+      }, initial('install'));
+
+      await s.connectFel();
+      expect(uboot.flashed).toContain('boot');
+      expect(uboot.rebooted).toBe(true);
+      expect(fbClosed).toBe(1);
+      expect(knownAdb).not.toHaveBeenCalled();
+      expect(requestAdb).not.toHaveBeenCalled();
+    }
+
+    // 2. Close session between bootFromFel and connectFastboot: never calls knownFastboot/requestFastboot.
+    {
+      const knownFastboot = vi.fn(async () => undefined);
+      const requestFastboot = vi.fn(async () => { throw new Error('must not open fastboot picker on closed session'); });
+      let s!: Session;
+      const recipe = {
+        ...s1Plus,
+        fel: {
+          ...s1Plus.fel,
+          boot: async () => { s.close(); },
+        },
+      };
+      const frame = { ...s1PlusUi, recipe };
+      s = new Session({
+        recipe, frame,
+        requestFel: async () => new FelDevice(new FakeBrom()),
+        asset: async (n) => (n === 'uboot-spl' ? makeSpl(0x9000) : new Uint8Array(4096)),
+        hasAsset: async () => true,
+        backups: store,
+        loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+        sleep: async () => {},
+        devices: {
+          knownFastboot,
+          requestFastboot,
+          knownAdb: async () => undefined,
+          requestAdb: async () => { throw new Error('unused'); },
+        },
+      }, initial('install'));
+
+      await s.connectFel();
+      expect(knownFastboot).not.toHaveBeenCalled();
+      expect(requestFastboot).not.toHaveBeenCalled();
+    }
+
+    // 3. Close session while waitForPanel is awaiting connectAdb: closes the newly opened panel and never advances setup.
+    {
+      const bootImg = makeBoot(0x11);
+      const uboot = new FakeUboot([
+        ['boot', bootImg.slice()],
+        ['vbmeta', new Uint8Array(4096)],
+        ['vbmeta_system', new Uint8Array(4096)],
+        ['vbmeta_vendor', new Uint8Array(4096)],
+        ['dtbo', new Uint8Array(4096)],
+        ['misc', new Uint8Array(4096)],
+        ['recovery', new Uint8Array(4096)],
+        ['env', new Uint8Array(4096)],
+        ['bootloader', new Uint8Array(4096)],
+        ['super', 0x60000000],
+      ]);
+      let resolveAdb!: (p: { run: () => Promise<{ out: string; code: number }>; push: () => Promise<void>; close: () => Promise<void> }) => void;
+      const adbPending = new Promise<{ run: () => Promise<{ out: string; code: number }>; push: () => Promise<void>; close: () => Promise<void> }>((r) => { resolveAdb = r; });
+      const panelClosed = vi.fn(async () => {});
+      let adbRequested = false;
+      const patchedBoot = bootImg.slice();
+      patchedBoot[600] = 0x99;
+      const recipe = {
+        ...s1Plus,
+        checkLayout: async () => 'layout ok',
+        backup: { ...s1Plus.backup, isPatched: async () => false },
+        patchBoot: async () => patchedBoot,
+        writesBeforeBoot: async () => [],
+      };
+      const frame = { ...s1PlusUi, recipe };
+      const s = new Session({
+        recipe, frame,
+        requestFel: async () => new FelDevice(new FakeBrom()),
+        asset: async (n) => (n === 'uboot-spl' ? makeSpl(0x9000) : new Uint8Array(4096)),
+        hasAsset: async () => true,
+        backups: store,
+        loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+        sleep: async () => {},
+        devices: {
+          knownFastboot: async () => new Fastboot(uboot),
+          requestFastboot: async () => new Fastboot(uboot),
+          knownAdb: async () => { adbRequested = true; return adbPending; },
+          requestAdb: async () => { throw new Error('unused'); },
+        },
+      }, initial('install'));
+
+      await s.connectFel();
+      await vi.waitFor(() => expect(adbRequested).toBe(true));
+      s.close();
+      resolveAdb({ run: async () => ({ out: '1\n', code: 0 }), push: async () => {}, close: panelClosed });
+      await vi.waitFor(() => expect(panelClosed).toHaveBeenCalledTimes(1));
+      expect(s.store.state.setup.phase).toBe('waiting');
     }
   });
 });

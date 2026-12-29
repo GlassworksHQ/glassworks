@@ -114,52 +114,6 @@ export const LOADER_KEPT = 'stopped before writing boot; keeping recovery mode o
 /** Fixed BackupRefused message raised by bootFromFel when browser storage fails to save or read back a loader checkpoint. */
 export const LOADER_STORAGE_ERROR = 'Could not save the loader in browser storage. Nothing was written.';
 
-const BOOT_PAGE_SIZES = [2048, 4096, 8192, 16384];
-const BOOT_MAGIC = [0x41, 0x4e, 0x44, 0x52, 0x4f, 0x49, 0x44, 0x21]; // "ANDROID!"
-const alignUp = (x: number, a: number) => Math.ceil(x / a) * a;
-
-/**
- * Positively proves that `img` is a whole AOSP v0/v1/v2 boot image: parses cleanly, carries a non-zero header `id`,
- * and matches the full standard `SHA-1` or `SHA-256` digest over every block of its header version (no 3-block fallback).
- */
-export async function isWholeBootImage(img: Uint8Array): Promise<boolean> {
-  if (img.length < 1648) return false;
-  for (let i = 0; i < BOOT_MAGIC.length; i++) if (img[i] !== BOOT_MAGIC[i]) return false;
-  const v = new DataView(img.buffer, img.byteOffset, img.byteLength);
-  const version = v.getUint32(40, true);
-  if (version !== 0 && version !== 1 && version !== 2) return false;
-  if (version === 2 && img.length < 1660) return false;
-  const pageSize = v.getUint32(36, true);
-  if (!BOOT_PAGE_SIZES.includes(pageSize) || img.length < pageSize) return false;
-
-  const sizeOffsets = version === 0 ? [8, 16, 24] : version === 1 ? [8, 16, 24, 1632] : [8, 16, 24, 1632, 1648];
-  const blocks: Uint8Array[] = [];
-  let end = pageSize;
-  for (const at of sizeOffsets) {
-    const size = v.getUint32(at, true);
-    if (end + size > img.length) return false;
-    blocks.push(img.subarray(end, end + size));
-    end = alignUp(end + size, pageSize);
-  }
-
-  const stored = img.subarray(576, 576 + 32);
-  if (stored.every((x) => x === 0)) return false;
-  const kind: 'SHA-1' | 'SHA-256' = stored.subarray(20, 32).some((x) => x !== 0) ? 'SHA-256' : 'SHA-1';
-  const len = kind === 'SHA-1' ? 20 : 32;
-  const total = blocks.reduce((n, b) => n + b.length + 4, 0);
-  const payload = new Uint8Array(total);
-  const pv = new DataView(payload.buffer);
-  let pos = 0;
-  for (const b of blocks) {
-    payload.set(b, pos);
-    pos += b.length;
-    pv.setUint32(pos, b.length, true);
-    pos += 4;
-  }
-  const digest = new Uint8Array(await crypto.subtle.digest(kind, payload));
-  return sameBytes(digest.subarray(0, len), stored.subarray(0, len));
-}
-
 type LoaderRecoveryOutcome = 'none' | 'restored' | 'kept';
 
 /**
@@ -167,8 +121,14 @@ type LoaderRecoveryOutcome = 'none' | 'restored' | 'kept';
  * - PendingReset never restores the loader or restarts.
  * - Arrived with the original loader: put the original loader back, except `forceKeep` (interrupted / unreadable / corrupt).
  * - Arrived with Kiln's temporary (or partly written) loader: put the original loader back ONLY when the installed boot
- *   is positively whole (full standard header `id` hash). If boot wasn't read yet, read it once; read error or no proof
- *   keeps the temporary loader and logs `LOADER_KEPT`.
+ *   is positively whole via `isWholeBoot` (full standard header `id` hash from `@glassworks/bootpatch`). If `isWholeBoot`
+ *   is omitted, there is no proof so the temporary loader is kept. If boot wasn't read yet, read it once; read error or
+ *   no proof keeps the temporary loader and logs `LOADER_KEPT`.
+ *
+ * Known limit: some stock boots do not carry a full standard header `id` (noted on those frames' recipes). If a first
+ * Install there stops after the temporary loader went in and a later try stops early, the screen stays dark until an
+ * install or restore finishes. That is the safe side. Never use "matches a saved backup" as extra proof, because a
+ * backup can be taken from a half-written boot.
  */
 async function recoverLoaderOnStop(args: {
   err: unknown;
@@ -188,16 +148,18 @@ async function recoverLoaderOnStop(args: {
 
   let keep = Boolean(forceKeep);
   if (!keep && hadTemporaryLoader) {
-    let bootBytes = args.installedBoot;
-    if (!bootBytes) {
-      try {
-        bootBytes = await fb.readPartition(bootPart);
-      } catch {
-        bootBytes = undefined;
+    let whole = false;
+    if (args.isWholeBoot) {
+      let bootBytes = args.installedBoot;
+      if (!bootBytes) {
+        try {
+          bootBytes = await fb.readPartition(bootPart);
+        } catch {
+          bootBytes = undefined;
+        }
       }
+      whole = bootBytes ? await Promise.resolve(args.isWholeBoot(bootBytes)).catch(() => false) : false;
     }
-    const checkWhole = args.isWholeBoot ?? isWholeBootImage;
-    const whole = bootBytes ? await Promise.resolve(checkWhole(bootBytes)).catch(() => false) : false;
     keep = !whole;
   }
 
@@ -681,6 +643,8 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
     onBeforeWrite?: (installedBoot: Uint8Array, backupBoot: Uint8Array) => Promise<void>;
     /** Returns true when a mismatched or unreadable installed boot proves an interrupted restore of this backup. */
     isInterrupted?: (installedBoot: Uint8Array, backupBoot: Uint8Array, installedSha256?: string) => Promise<boolean>;
+    /** Called when restoring the original loader after a pre-write stop fails (Copy A may be half-written). */
+    onLoaderUnconfirmed?: () => void;
   }): Promise<void> {
   let wipeRead: Uint8Array | undefined;
   let checkedInstalledBoot: Uint8Array | undefined;
@@ -757,6 +721,7 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
       isWholeBoot: plan.isWholeBoot,
       forceKeep,
       log,
+      onUnconfirmed: opts?.onLoaderUnconfirmed,
     });
     if (outcome === 'kept') {
       if (err instanceof BootMismatchError) {

@@ -139,8 +139,9 @@ export interface BackupPlan {
    */
   compareBoot?(installed: Uint8Array, backup: Uint8Array): BootCompareResult | Promise<BootCompareResult>;
   /**
-   * Optional whole-boot verifier used when a panel arrived with Kiln's temporary loader: returns true only when
-   * the installed boot parses and matches its full standard header `id` digest. Defaults to `isWholeBootImage`.
+   * Whole-boot verifier (`isWholeBootImage` from `@glassworks/bootpatch`) used when a panel arrived with Kiln's
+   * temporary loader: returns true only when the installed boot parses and matches its full standard header `id`
+   * digest. If omitted, Kiln has no proof and keeps the temporary loader.
    */
   isWholeBoot?(boot: Uint8Array): boolean | Promise<boolean>;
   /**
