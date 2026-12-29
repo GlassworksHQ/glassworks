@@ -74,6 +74,9 @@ class BubbleMenuModelTest {
         assertFalse(menu("{}", "light.a"))
         assertFalse(menu("""{"select_attribute": ""}""", "light.a"))
         assertNull("no list to show", BubbleMenu.of(JSONObject("""{"sub_button_type": "select"}"""), "light.a"))
-        assertNull("an alarm may need its code", BubbleMenu.of(raw("alarm_modes"), "alarm_control_panel.a"))
+        assertNull("never a plain select command", BubbleMenu.of(raw("alarm_modes"), "alarm_control_panel.a"))
+        assertTrue(BubbleMenu.isAlarm(raw("alarm_modes"), "alarm_control_panel.a"))
+        assertFalse(BubbleMenu.isAlarm(raw("alarm_modes"), "light.a"))
+        assertFalse(BubbleMenu.isAlarm(raw("alarm_modes").put("sub_button_type", "default"), "alarm_control_panel.a"))
     }
 }

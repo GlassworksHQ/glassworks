@@ -79,6 +79,11 @@ export function isFoundState(s: WizardState, writesLoader: boolean): boolean {
   );
 }
 
+function RemovalResult({ note }: { note: NonNullable<WizardState['undo']['removal']> }) {
+  const tx = useText();
+  return <Note tone={note.kind === 'ok' ? 'ok' : 'turn'} title={tx(note.title)}>{tx(note.sub)}</Note>;
+}
+
 /**
  * 2 · Connect: numbered tickable steps on the Uplight ground beside the recovery stage.
  * While WebUSB's device picker is open (`s.busy === 'connect'` or `loaderRestart.phase === 'busy'`),
@@ -212,7 +217,9 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
         : !canProveOriginal(frame) ? t('connect.install.neutral')
         : t('connect.install')}</p>
       {!undo && s.releaseBeta && <p className="small">{t('release.beta')}</p>}
-      {undo && s.undo.appsBack && <Note tone="ok" title={frame.undo.giveBack.back} />}
+      {undo && s.undo.appsBack && (s.undo.removal
+        ? <RemovalResult note={s.undo.removal} />
+        : <Note tone="ok" title={frame.undo.giveBack.back} />)}
       {undo && s.undo.appsBack && s.undo.inRecovery && (
         <Note tone="info" title={upperFirst(t('connect.undo.inRecovery', { the }))}>
           {rich(t, 'connect.undo.inRecoveryBody', { pick: <code>{frame.felPick}</code> })}
@@ -805,7 +812,14 @@ export function Done({ s, session, frame, children, proveOriginal = true }: SP &
           <p className="lede">{tx(d.body)}</p>
         </div>
       </> : <p className="lede">{tx(d.body)}</p>}
-      {isUndo && (
+      {isUndo && d.removal && <RemovalResult note={d.removal} />}
+      {isUndo && d.radioSkipped && (
+        <>
+          <p className="small">{t('undo.done.bootVerified')}</p>
+          <Note tone="turn" title={t('undo.done.radioSkipped')}>{t('undo.done.radioNext')}</Note>
+        </>
+      )}
+      {isUndo && !d.radioSkipped && (
         <div className={x.uCard}>
           <div className={x.uCardBody}>
             <b>{t('undo.done.verifiedTitle')}</b>
