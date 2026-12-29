@@ -83,6 +83,39 @@ class IdentifyThenWatchedTest {
         assertTrue("lit for the name", policy.screenOn)
     }
 
+    @Test fun identifyAndBothBannersLiftADimScreenUntilTheyClose() {
+        policy.setManualBrightness(0.05f)
+        var window = -1f
+        policy.onBrightness = { window = it }
+        assertEquals(0.05f, window, 0f)
+        assertNull(panel.identify("Kitchen panel"))
+        idle()
+        assertEquals(0.1f, window, 0f)
+        assertNull(panel.controlled("Alex") {})
+        idle()
+        assertEquals(0.1f, window, 0f)
+        assertNull(panel.watched("Alex") {})
+        idle()
+        assertEquals(0.1f, window, 0f)
+        assertNull(panel.controlled(null) {})
+        idle()
+        assertEquals(0.05f, window, 0f)
+    }
+
+    @Test fun urgentAlertReplacingIdentifyReleasesIdentifyFloorOnDimScreen() {
+        policy.setManualBrightness(0.05f)
+        var window = -1f
+        policy.onBrightness = { window = it }
+        assertEquals(0.05f, window, 0f)
+        assertNull(panel.identify("Kitchen panel"))
+        idle()
+        assertEquals(0.1f, window, 0f)
+        policy.hold("notification")
+        assertEquals(0.1f, window, 0f)
+        policy.release("notification")
+        assertEquals("Identify floor must not leak after an alert takes over", 0.05f, window, 0f)
+    }
+
     @Test fun identifyRestoresTheDarkScreenAtTwelveSeconds() {
         ShadowChoreographer.setPaused(true)
         nameOnADarkPanel()

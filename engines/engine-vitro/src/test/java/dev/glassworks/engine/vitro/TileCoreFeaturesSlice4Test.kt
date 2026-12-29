@@ -697,6 +697,57 @@ class TileCoreFeaturesSlice4Test {
 
     // ---- 6. target-temperature & numeric-input slider styles ----
 
+    private fun hallRange(low: Double = 68.0, high: Double = 76.0) = EntityState(
+        "climate.hall", "heat_cool",
+        mapOf("supported_features" to 2, "target_temp_low" to low, "target_temp_high" to high,
+            "min_temp" to 60.0, "max_temp" to 80.0, "target_temp_step" to 1.0),
+    )
+
+    private fun rangeTile(style: String) = buildTile(
+        """{"type":"tile","entity":"climate.hall","features":[{"type":"target-temperature","style":"$style"}]}""",
+        hallRange(),
+    )
+
+    private fun assertRangeCall(low: Double, high: Double) {
+        assertTrue(calls.isEmpty())
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+        val call = calls.single()
+        assertEquals("climate.set_temperature", "${call.domain}.${call.service}")
+        assertEquals("climate.hall", call.data.getString("entity_id"))
+        assertEquals(low, call.data.getDouble("target_temp_low"), 0.001)
+        assertEquals(high, call.data.getDouble("target_temp_high"), 0.001)
+        assertEquals(3, call.data.length())
+    }
+
+    @Test fun raisingOnlyTheLowerTargetKeepsTheOtherPanelsNewUpperTarget() {
+        val (tile, store) = rangeTile("buttons")
+        val plus = dev.glassworks.engine.vitro.data.HaText.ui("ui.components.number-buttons.increment")
+        tile.shownWith(plus)!!.performClick()
+        store.putLocal(hallRange(high = 74.0))
+        assertRangeCall(69.0, 74.0)
+    }
+
+    @Test fun loweringOnlyTheUpperTargetStopsAtTheLatestLowerTarget() {
+        val (tile, store) = rangeTile("slider")
+        val sliders = tile.all().filterIsInstance<HaHorizontalSliderView>().filter { it.isShown }
+        sliderProgress(sliders[1], 55f) // 71
+        store.putLocal(hallRange(low = 73.0))
+        assertRangeCall(73.0, 73.0)
+    }
+
+    @Test fun editingBothTargetsKeepsBothEditsForOnlyThatCall() {
+        val (tile, store) = rangeTile("slider")
+        val sliders = tile.all().filterIsInstance<HaHorizontalSliderView>().filter { it.isShown }
+        sliderProgress(sliders[0], 45f) // 69
+        sliderProgress(sliders[1], 75f) // 75
+        store.putLocal(hallRange(70.0, 74.0))
+        assertRangeCall(69.0, 75.0)
+        calls.clear()
+        sliderProgress(sliders[0], 50f) // 70
+        store.putLocal(hallRange(high = 73.0))
+        assertRangeCall(70.0, 73.0)
+    }
+
     @Test
     fun targetTemperatureSliderHandlesSingleRangeAndUnavailableWithDebounce() {
         // Single target slider.

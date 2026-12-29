@@ -2,6 +2,7 @@
   "dashboards": ["Default", "Tablet", "Energy", "Climate", "Music", "Cameras"],
   "more": ["Living room", "Garage", "Upstairs", "Garden", "Bedroom", "Kitchen"],
   "compatibility": { "Tablet": 1, "Energy": -1, "Climate": 0, "Music": 0, "Garage": 2 },
+  "outlines": { "1": ["w2g", "2oo", "do"], "2": ["gg", "d2"], "3": ["do", "wg", "oe"], "4": ["mm", "2e"], "5": ["pp", "pe"] },
   "shards": [
     {
       "id": "photos",

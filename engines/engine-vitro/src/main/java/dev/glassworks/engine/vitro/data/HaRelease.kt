@@ -74,6 +74,9 @@ enum class HaChange(val year: Int, val month: Int) {
     /** ha-assist-chip's label variable moves from the Material name to Home Assistant's own. */
     ASSIST_CHIP_LABEL_COLOR(2026, 11),
 
+    /** hui-entities-card hides the first section's divider via the shadow parts added in November. */
+    HIDE_FIRST_SECTION_DIVIDER(2026, 11),
+
     /** An entity's picture in a `state-badge` has the theme's picture corners (12 px), not a circle's. */
     STATE_BADGE_PICTURE_CORNERS(2026, 11),
 
@@ -88,6 +91,9 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** A finger that goes sideways along a chart takes the box with its values along; before, only a tap moves it. */
     CHART_DRAG_BOX(2026, 11),
+
+    /** Sankey labels fit the zoomed boxes once, and the second tap zooms on touch-down. */
+    SANKEY_ZOOM_LABELS(2026, 11),
 
     /** A tapped timeline has a line at the time that was tapped, as the line charts have; before, only its box. */
     TIMELINE_TAP_LINE(2026, 11),

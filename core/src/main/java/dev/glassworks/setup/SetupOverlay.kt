@@ -484,11 +484,14 @@ class SetupOverlay(
         // A shard can be the first step after a restart. Only now do we know how large the letters are.
         val keepTrustInView = shown() == ShardsStep.ID && letters >= StageShape.LARGE_LETTERS
         column.spare = spare ?: cardBody.takeIf { keyboard || keepTrustInView }
-        gap(slot, if (keyboard || notice) 10f else SLOT_GAP)
+        gap(slot, if (keyboard || notice) TYPING_GAP else SLOT_GAP)
         gap(status, if (keyboard) 6f else STATUS_GAP)
         // The arrow's corner is the arrow's: a heading that begins up there stands beside it.
         val aside = if ((keyboard || bare) && arrowOn && at.x < StageShape.BACK_ENDS) (StageShape.BACK_ENDS + 4f - at.x) / words.size else 0f
         for (v in listOf(cardTitle, cardBody)) if (v.paddingLeft != px(aside)) v.setPadding(px(aside), 0, 0, 0)
+        // Over the keyboard the field comes right under the heading: below the arrow, also where a long one is written smaller.
+        val beside = if (keyboard && aside > 0f) px((StageShape.BACK_ENDS - at.y) / words.size - TYPING_GAP + 1f) else 0
+        if (cardTitle.minimumHeight != beside) cardTitle.minimumHeight = beside
         write(ends, at.width / words.size - aside, letters)
         val area = words.layoutParams as LayoutParams
         area.leftMargin = (at.x * dp).toInt()
@@ -837,7 +840,7 @@ class SetupOverlay(
         homeAgain = true
         val m = model ?: return true
         // Nothing answered there, and there's no other: the address is what's wrong.
-        if (page() == PageState.STUCK && m.wifi.online && m.homes.none { it.url != m.haUrl }) search.ask(dev.glassworks.i18n.Catalog("panel")("panel.find.none")) else bind(m, true)
+        if (page() == PageState.STUCK && m.wifi.online && m.homes.none { it.url != m.haUrl }) search.ask(T("onboarding.address.none")) else bind(m, true)
         return true
     }
 
@@ -2183,6 +2186,7 @@ class SetupOverlay(
         /** A heading that doesn't fit on one line may be this much smaller, in dp. */
         private val SMALLER = floatArrayOf(30f, 28f, 27f)
         private const val SLOT_GAP = 18f
+        private const val TYPING_GAP = 10f
         private const val STATUS_GAP = 12f
         private const val KEYBOARD_EDGE = 6f
 

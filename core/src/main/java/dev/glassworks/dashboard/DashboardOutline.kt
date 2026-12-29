@@ -22,20 +22,36 @@ object DashboardOutline {
 
     private const val COLUMNS = 3
     private const val MOST = 6
+    private const val MAX_DEPTH = 12
+    private const val MAX_OBJECTS = 128
+    private const val SYMBOLS = "$TILE$PAIR$GRAPH$DIAL$WEATHER$MEDIA$PICTURE$LIST"
+
+    internal fun valid(columns: List<String>) = columns.size in 1..COLUMNS &&
+        columns.all { it.length in 1..MOST && it.all { kind -> kind in SYMBOLS } }
 
     /** Null where the configuration doesn't list its cards: one Home Assistant makes by itself. */
-    fun of(config: JSONObject): List<String>? {
+    fun of(config: JSONObject, userId: String? = null): List<String>? {
+        if (config.has("strategy")) return null
         val views = config.optJSONArray("views") ?: return null
-        val view = objects(views).firstOrNull { !it.optBoolean("subview") } ?: return null
+        val view = objects(views).firstOrNull { !it.optBoolean("subview") && visible(it, userId) } ?: return null
+        if (view.has("strategy")) return null
+        val reader = Reader()
         val sections = view.optJSONArray("sections")?.let(::objects).orEmpty().filter { !it.has("strategy") }
         val columns = if (sections.isNotEmpty()) {
-            val of = sections.map { s -> paired(objects(s.optJSONArray("cards")).flatMap(::kinds)) }.filter { it.isNotEmpty() }
+            val of = sections.map { s -> paired(objects(s.optJSONArray("cards")).flatMap { reader.kinds(it) }) }.filter { it.isNotEmpty() }
             List(minOf(COLUMNS, of.size)) { c -> of.filterIndexed { i, _ -> i % COLUMNS == c }.joinToString("") }
-        } else spread(objects(view.optJSONArray("cards")).map(::kinds).filter { it.isNotEmpty() })
+        } else spread(objects(view.optJSONArray("cards")).map { reader.kinds(it) }.filter { it.isNotEmpty() })
         return columns.map { it.take(MOST) }.filter { it.isNotEmpty() }.takeIf { it.isNotEmpty() }
     }
 
-    private fun objects(a: JSONArray?): List<JSONObject> = if (a == null) emptyList() else (0 until a.length()).mapNotNull(a::optJSONObject)
+    /** HA's hui-root._isVisible. A restricted view needs a known user on its list. */
+    private fun visible(view: JSONObject, userId: String?): Boolean = !view.has("visible") || when (val rule = view.opt("visible")) {
+        true -> true
+        is JSONArray -> userId != null && (0 until rule.length()).any { rule.optJSONObject(it)?.opt("user") == userId }
+        else -> false
+    }
+
+    private fun objects(a: JSONArray?): List<JSONObject> = if (a == null) emptyList() else (0 until minOf(a.length(), MAX_OBJECTS)).mapNotNull(a::optJSONObject)
 
     /** Each card under the shortest column, as Home Assistant's masonry has them. */
     private fun spread(cards: List<List<Char>>): List<String> {
@@ -60,12 +76,24 @@ object DashboardOutline {
         else -> 1f
     }
 
-    private fun kinds(card: JSONObject): List<Char> {
-        val type = card.optString("type").removePrefix("custom:")
+    private class Reader {
+        private var remaining = MAX_OBJECTS
+
+        fun kinds(card: JSONObject, depth: Int = 0): List<Char> {
+            if (depth >= MAX_DEPTH || remaining <= 0) return emptyList()
+            remaining--
+            val type = (card.opt("type") as? String)?.removePrefix("custom:") ?: return emptyList()
+            if (type == "conditional") return card.optJSONObject("card")?.let { kinds(it, depth + 1) }.orEmpty()
+            if (type == "vertical-stack" || type == "horizontal-stack" || type == "grid") {
+                val children = objects(card.optJSONArray("cards")).flatMap { kinds(it, depth + 1) }
+                return if (type != "vertical-stack" && children.all { it == TILE }) paired(children).toList() else children
+            }
+            return symbol(type)
+        }
+    }
+
+    private fun symbol(type: String): List<Char> {
         return when {
-            type == "vertical-stack" -> objects(card.optJSONArray("cards")).flatMap(::kinds)
-            type == "horizontal-stack" || type == "grid" -> objects(card.optJSONArray("cards")).flatMap(::kinds).let { k -> if (k.all { it == TILE }) paired(k).toList() else k }
-            type == "conditional" -> card.optJSONObject("card")?.let(::kinds).orEmpty()
             type.isEmpty() || "heading" in type || "title" in type || "chips" in type -> emptyList()
             "graph" in type || "chart" in type || type.startsWith("energy") || type == "sensor" -> listOf(GRAPH)
             type == "thermostat" || type == "gauge" || type == "humidifier" || "climate" in type -> listOf(DIAL)

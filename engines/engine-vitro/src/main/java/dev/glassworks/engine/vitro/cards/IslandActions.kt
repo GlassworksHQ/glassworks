@@ -9,10 +9,12 @@ import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.sanitizeIslandAction
 import dev.glassworks.engine.vitro.ui.HaToast
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.runAction
 import org.json.JSONObject
 
 /** A kept document can outlive its dashboard view, including a detach and reattach in one layout. */
 internal class IslandActions(private val ctx: VitroCardContext, private val senders: Set<(JSONObject) -> Unit>) {
+    val codes = IslandCodes(ctx, senders)
     @Volatile private var visit: Any? = Any()
     var attached = true
         set(value) { field = value; visibility() }
@@ -24,6 +26,7 @@ internal class IslandActions(private val ctx: VitroCardContext, private val send
             if (visit == null) visit = Any()
         } else if (visit != null) {
             visit = null
+            codes.cancel()
             senders.forEach { it(JSONObject().put("type", "discardActions")) }
         }
     }
@@ -38,14 +41,22 @@ internal class IslandActions(private val ctx: VitroCardContext, private val send
     }
 
     fun receive(msg: JSONObject, send: (JSONObject) -> Unit) {
-        val here = visit ?: return
+        val here = visit
+        if (msg.opt("type") == "code" || msg.opt("type") == "cancelCode") {
+            return codes.receive(msg, send) { here != null && visit === here }
+        }
+        if (here == null) return
         ctx.main.post {
             if (visit !== here) return@post
             ctx.guarded {
                 val url = ctx.pageUrl()
-                fun current() = visit === here && ctx.pageUrl() == url
+                val approval = if (msg.has("protectedId")) {
+                    codes.takeApproval(msg.opt("protectedId"), send) ?: return@guarded
+                } else null
+                fun current() = visit === here && ctx.pageUrl() == url && approval?.invoke() != false
                 when (msg.opt("type")) {
                     "action" -> {
+                        if (!current()) return@guarded
                         val raw = msg.optJSONObject("action") ?: return@guarded
                         val action = sanitizeIslandAction(raw, ctx.islandServer) ?: return@guarded
                         handleIslandAction(ctx, action, msg, send, ::current)
@@ -68,16 +79,26 @@ private fun handleIslandAction(
     ctx: VitroCardContext, raw: JSONObject, msg: JSONObject, send: (JSONObject) -> Unit, current: () -> Boolean,
 ) {
     val entity = (msg.opt("entity") as? String)?.takeIf { it.isNotEmpty() }
+    val success = (msg.opt("success") as? String)?.takeIf { msg.has("protectedId") && it.isNotEmpty() }
+    // A normalized child of a protected multi-action has no confirmation of its own.
+    val receipt = msg.opt("receipt") as? Int
+    fun answered(ok: Boolean) {
+        if (receipt != null) send(JSONObject().put("type", "wsReply").put("id", receipt).put("ok", ok && current()))
+        if (ok && success != null && current()) ctx.showToast(HaToast(success))
+    }
+    if (receipt != null && (ctx.scope.lookOnly || !ctx.haConnected())) return answered(false)
     when (raw.opt("action")) {
         "toggle" -> {
-            if (entity == null || !CardRouter.isEntityId(entity)) return
+            if (entity == null || !CardRouter.isEntityId(entity)) return answered(false)
             confirm(ctx, ActionConfig("toggle", confirmation = ActionConfig.parseConfirmation(raw))) { ok ->
-                if (!ok || !current()) return@confirm
+                if (!ok || !current()) return@confirm answered(false)
                 // toggle-entity.ts reads the state at execution. Leave it unchanged until HA answers, even on a second tap.
-                val state = ctx.store[entity] ?: return@confirm
+                val state = ctx.store[entity] ?: return@confirm answered(false)
                 val service = ToggleCommands.toggleAction(state.domain, state.state in ToggleCommands.STATES_OFF)
                 val domain = if (state.domain == "group") "homeassistant" else state.domain
-                ctx.callService(domain, service, JSONObject().put("entity_id", entity), null)
+                val data = JSONObject().put("entity_id", entity)
+                if (success == null && receipt == null) ctx.callService(domain, service, data, null)
+                else ctx.callServiceThen(domain, service, data, null, ::answered)
             }
         }
         "fire-dom-event" -> {
@@ -88,8 +109,20 @@ private fun handleIslandAction(
                 send(decision(id, ok && current()))
             }
         }
-        "more-info", "navigate", "url", "assist", "call-service", "perform-action" ->
-            ctx.performAction(ActionConfig.parse(raw), entity)
+        "more-info", "navigate", "url", "assist", "call-service", "perform-action" -> {
+            val action = ActionConfig.parse(raw)
+            if (receipt == null && !msg.has("protectedId")) return ctx.performAction(action, entity)
+            if (ctx.scope.lookOnly) return answered(false)
+            confirm(ctx, action) { ok ->
+                if (!ok || !current()) return@confirm answered(false)
+                if (success == null && receipt == null) return@confirm ctx.runAction(action, entity)
+                val remote = action.action == "call-service" || action.action == "perform-action"
+                ctx.runAction(action, entity) { accepted ->
+                    if (remote || receipt != null) answered(accepted)
+                    else if (accepted && success != null) ctx.showToast(HaToast(success))
+                }
+            }
+        }
     }
 }
 

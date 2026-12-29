@@ -294,6 +294,7 @@ class KotlinTest(unittest.TestCase):
     TAP_ONLY_USERS = {
         ("HaCodeDialog.kt", "HaCodeDialog"): {"EntityRowControls.kt:EntityRowControls",
                                                "AlarmModes.kt:AlarmModeRequests",
+                                               "IslandCodes.kt:IslandCodes",
                                                "TileCardModeFeatures.kt:protectedLock", "VitroEngine.kt:VitroEngine"},
         ("HaConfirmDialog.kt", "HaConfirmDialog"): {"EntityRowControls.kt:EntityRowControls",
                                                      "IslandActions.kt:confirm",

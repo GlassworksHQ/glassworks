@@ -5,6 +5,8 @@ evidence: read
 
 # SONOFF NSPanel Pro Gen2: Phase 0 pre-hardware bring-up research
 
+**Bench update.** The [hardware report](../../frames/sonoff-nspanel-pro-gen2/research/hardware.md) identifies the Gen 2 as a Rockchip **PX30-S**. Android reports the platform as `rk3326`. This corrects the earlier identification as RK3326-S.
+
 **Status (2026-12-17): untested.** Pre-hardware public reconnaissance from SONOFF product specs,
 `panel-assistant.io`, and live two-unit owner diagnostics (`panel-assistant/android` issues `#215`, `#227`,
 `#231`). No unit has been examined on the bench yet. Live owner dumps already establish that the Gen2 ships
@@ -35,8 +37,8 @@ captured from two real retail Gen2 86 units (`ns_relay_4.6.0` and `ns_relay_4.7.
 `panel-assistant/android` `#215`, `#227`, and `#231`). Those dumps settle almost every software question before
 the panel even reaches the desk:
 
-- **Same CPU core family, major system upgrade:** It runs a Rockchip **RK3326-S** (4× Cortex-A35, Mali-G31-2EE,
-  `board=rk30sdk`, `hardware=rk30board`, `product=PX30_Android11`), NOT RK3566 — but upgrades storage 4× to
+- **Same CPU core family, major system upgrade:** It runs a Rockchip **PX30-S** (4× Cortex-A35, Mali-G31,
+  `board=rk30sdk`, `hardware=rk30board`, `product=PX30_Android11`). It increases storage fourfold to
   **32 GB eMMC**, moves from Android 8.1 to **Android 11 (API 30)**, adds **dual-band Wi-Fi** (2.4 + 5 GHz),
   upgrades the Zigbee/802.15.4 radio from EFR32MG21 to **EFR32MG24**, and adds **two physical 5 A mains relays**
   designed to replace a 2-gang wall switch.
@@ -48,7 +50,7 @@ the panel even reaches the desk:
   Sensortek ambient/proximity sensor (`ls_stk3acx` / `ps_stk3acx` at `2-0048` with a world-readable raw ranged
   node at `/sys/class/st_psensor/psensor_value`), and dual relays under `/sys/class/st_relay`.
 
-Because it pairs **Rockchip RK3326-S + Android 11** with **SONOFF's 4.x firmware stack**, bring-up sits right
+Because it pairs **Rockchip PX30-S + Android 11** with **SONOFF's 4.x firmware stack**, bring-up sits right
 at the intersection of our two existing Rockchip frames: the **Shelly Wall Display XL** (Android 11, dynamic
 `super`, header v2 `boot.img`, FIT `uboot.img`, mains relay) and the **SONOFF NSPanel Pro 120** (RK3326-S,
 internal USB + `UBOOT` pad, SONOFF 4.x quirks, Silicon Labs Zigbee/Thread radio).
@@ -58,7 +60,7 @@ internal USB + `UBOOT` pad, SONOFF 4.x quirks, Silicon Labs Zigbee/Thread radio)
 | Fact | Value | Source | Confidence |
 |---|---|---|---|
 | Model codes | `NSPanel86PB-Relay` (dim gray), `NSPanel86PW-Relay` (white); grantee prefix `2APN5` | SONOFF specs; `panel-assistant.io` | read |
-| SoC | Rockchip **RK3326-S** (4× Cortex-A35 up to 1.5 GHz, Mali-G31-2EE); `board=rk30sdk`, `hardware=rk30board` | SONOFF specs; live dumps (`#227`, `#231`) | read |
+| SoC | Rockchip **PX30-S** (`rk3326`, 4× Cortex-A35, Mali-G31) | [Bench report](../../frames/sonoff-nspanel-pro-gen2/research/hardware.md) | verified |
 | Identity props | `product=PX30_Android11`, `ro.product.version=ns_relay_4.6.0` / `ns_relay_4.7.0`, fingerprint `rockchip/PX30_Android11/PX30_Android11:11/RD2A.211001.002/eng.huangs....:userdebug/release-keys` | Live dumps (`#227`, `#231`) | read |
 | RAM / storage | **2 GB RAM** (~1.9 GB usable), **32 GB eMMC** (31.3 GB total, ~21.4 GB free in `/data`) | SONOFF specs; live dump (`#231`) | read |
 | Android / ABI | **Android 11** (API 30), `arm64-v8a,armeabi-v7a,armeabi`, **`userdebug`**, `su` present, SELinux **permissive**, `verified=orange`, `flash=unlocked` | Live dumps (`#227`, `#231`) | read |
@@ -78,7 +80,7 @@ Against [bringup.md Phase 0](bringup.md#phase-0--pre-hardware-viability-and-publ
 
 | Signal | Reading |
 |---|---|
-| Rockchip, Android 8+, ≥ 2 GB RAM | Yes (RK3326-S, Android 11, 2 GB RAM, 32 GB eMMC) |
+| Rockchip, Android 8+, ≥ 2 GB RAM | Yes (PX30-S, Android 11, 2 GB RAM, 32 GB eMMC) |
 | Open `adb` | `userdebug` with `su` confirmed on `4.6.0`/`4.7.0`; check Day 1 whether internal USB exposes `adb` directly without touching eWeLink |
 | External-button USB loader | Unlikely — expect internal USB + PCB pad (case open, like Gen1 86/120), to verify on Day 1 |
 | Known secure boot | None — real units report `verifiedbootstate=orange`, `flash=unlocked`, `userdebug`, SELinux permissive |
@@ -125,7 +127,7 @@ lifted after verifying the stock loader offline, and immediately restores and re
    - screws/clips and board-to-board connector (for `recovery.json`),
    - internal USB connector type (micro-USB vs. USB-C) and location,
    - `UBOOT`, `RST`, `GND`, and `UART` pad locations,
-   - SoC (`RK3326-S`), 32 GB eMMC part number, dual-band Wi-Fi/BT module, and **EFR32MG24** radio module
+   - SoC (`PX30-S`), 32 GB eMMC part number, dual-band Wi-Fi/BT module, and **EFR32MG24** radio module
      (including any `D0`/SWD/reset pads beside it).
 4. **Power from the internal USB socket alone** (5 V / 2–3 A supply). Confirm it boots cleanly without the rear
    relay board attached. Run `tools/nspanel-pro/recon.sh usb`.

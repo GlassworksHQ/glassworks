@@ -24,24 +24,30 @@ class DashboardSketch(private val context: Context) {
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     private val words = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Glass.TX; typeface = Inter.typeface(context, Inter.MEDIUM, 14f) }
     private val wave = Path()
-    private val made = HashMap<String, Bitmap>()
+    // Only the current and previous pictures, even after visiting every dashboard in a long list.
+    private val made = android.util.LruCache<String, Bitmap>(2)
 
     /** They're drawn anew when somebody comes back. */
-    fun letGo() = made.clear()
+    fun letGo() = made.evictAll()
 
-    /** Half the screen's width and height, which [made] is drawn for. */
+    /** Sketch size, at most half the screen and 720 px on the long edge. */
     private var size = 0 to 0
 
     /**
-     * The one called [name], half as large as the screen: with the cards of its opening view, by kind and place, where they're
+     * The one called [name], in the screen’s proportions: with the cards of its opening view, by kind and place, where they're
      * known ([DashboardOutline]), else the [seed]th made-up one.
      */
     fun of(name: String, seed: Int, outline: List<String>? = null): Bitmap {
         // Asked for each time: the panel may have turned since.
-        val now = context.resources.displayMetrics.let { (it.widthPixels / 2).coerceAtLeast(1) to (it.heightPixels / 2).coerceAtLeast(1) }
-        if (now != size) { made.clear(); size = now }
-        return made.getOrPut("$seed $name $outline") {
-            Bitmap.createBitmap(now.first, now.second, Bitmap.Config.ARGB_8888).also { draw(Canvas(it), it.width.toFloat(), it.height.toFloat(), name, outline ?: LAYOUTS[Math.floorMod(seed, LAYOUTS.size)]) }
+        val now = context.resources.displayMetrics.let {
+            val scale = min(0.5f, 720f / maxOf(it.widthPixels, it.heightPixels))
+            (it.widthPixels * scale).toInt().coerceAtLeast(1) to (it.heightPixels * scale).toInt().coerceAtLeast(1)
+        }
+        if (now != size) { made.evictAll(); size = now }
+        val key = "$seed $name $outline"
+        return made.get(key) ?: Bitmap.createBitmap(now.first, now.second, Bitmap.Config.ARGB_8888).also {
+            draw(Canvas(it), it.width.toFloat(), it.height.toFloat(), name, outline ?: LAYOUTS[Math.floorMod(seed, LAYOUTS.size)])
+            made.put(key, it)
         }
     }
 

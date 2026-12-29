@@ -16,6 +16,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.MoreInfoKind
 import dev.glassworks.engine.vitro.cards.MediaControlCardView as Player
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaChange
@@ -300,7 +301,7 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
             add("mdi:stop", "media_stop")
         }
         if (s.supports(Player.BROWSE_MEDIA)) add("mdi:play-box-multiple", "browse_media") {
-            host.inFrontend(id, "info", "More Info: browse media in Home Assistant's media browser")
+            host.inFrontend(id, MoreInfoKind.BROWSE_MEDIA.key, "More Info: browse media in Home Assistant's media browser")
         }
         if (s.supports(Player.GROUPING)) {
             // The grouping button slots its own ha-svg-icon, which `.controls-row ha-svg-icon` colors

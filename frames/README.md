@@ -64,6 +64,7 @@ describes the device's look in millimetres"). Kiln's picker reads it, and glassw
 | `project` | Optional. `{ name, href }` of the frame's own project |
 | `kiln` | Optional. Kiln's route, once the frame installs from Kiln |
 | `model` | The device's look in mm, for the 3D mockup (below) |
+| `gather` | Optional [Gather scripts](../gather/README.md#publish-a-frame) for owners to run without a live session. Each entry has a unique `title`, a list of reviewed `steps` and an optional `modeSwitch`. |
 | `recovery` | Optional. The recovery drawing data's file, next to this one |
 | `render` | The screen's render, a `.webp` next to this one: Home Assistant's real frontend drawing the shared showcase dashboard at the frame's screen size ([below](#the-render)) |
 | `abis` | The ABIs the device's userspace runs, preferred first, as Android names them (`armeabi-v7a`, `arm64-v8a`, `x86`, `x86_64`). The app's release builds one APK for every ABI some frame lists (below) |
@@ -203,9 +204,9 @@ per engine). Every app carries both today, so every frame lists both. A frame wi
 | Field | What |
 |---|---|
 | `id` | `web` (Home Assistant's own frontend in GeckoView) or `vitro` (the native renderer, [docs/vitro.md](../docs/vitro.md)) |
-| `default` | `true` on the one the app runs out of the box. Its Clarity grade is the frame's grade, so it is stable and published |
+| `default` | `true` on the one the app runs out of the box. The Shelly Wall Display X1i starts on Vitro beta. Web stays stable and published because it supplies the frame's Clarity grade |
 | `maturity` | `labs` for an experiment, `beta` for a beta release, omitted for stable |
-| `published` | `false` keeps the engine's Clarity grade off glassworks.dev and Kiln's picker, for an engine no release has shipped to the frame's panels yet, or whose result isn't ready to show (Vitro on every frame without a committed Vitro result, the Mirror included). `true`, or left out, both show it beside the frame's grade, or "not graded yet" on the site when it has no result |
+| `published` | `false` keeps the engine's Clarity grade off glassworks.dev and Kiln's picker, for an engine no release has shipped to the frame's panels yet, or whose result isn't ready to show. `true`, or left out, both show it beside the frame's grade, or "not graded yet" on the site when it has no result |
 
 Clarity grades each engine on its own and publishes it in `clarity/<engine>/` ([docs/perf.md](../docs/perf.md#published-results)),
 only for an engine listed here. `engineProblems()` checks the list, and Kiln's `frame-designs.test.ts` runs it on every frame.

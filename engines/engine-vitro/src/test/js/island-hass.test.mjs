@@ -1145,6 +1145,261 @@ test('a button-card with a label template uses the domain toggle handler even wi
   assert.deepEqual(page.sent('callWs'), []);
 });
 
+async function protectedPage() {
+  const page = await openPage({ card: plainCard });
+  vm.runInContext(SHIMS.slice(SHIMS.indexOf('window.loadCardHelpers =')), page.sandbox);
+  page.helpers = await page.sandbox.loadCardHelpers();
+  return page;
+}
+
+// button-card 7.1.1 _buildActionConfig / _protectedConfirmedCallback: the card checks the answer and
+// synchronously emits a notification before it removes protect and dispatches the normalized action.
+function askButton(page, value, key = 'password', node = { localName: 'button-card', isConnected: true }) {
+  const protect = { [key]: value, success_message: 'Accepted', failure_message: 'Try again' };
+  const action = { action: 'toggle', protect };
+  const config = { tap_action: action, entity: 'light.desk' };
+  node._protectedAction = config;
+  function answer(answered) {
+    const ok = answered === protect[key];
+    const message = ok ? protect.success_message : protect.failure_message;
+    if (message) for (const fn of page.listeners['hass-notification']) fn({ detail: { message }, target: node });
+    if (ok) {
+      delete action.protect;
+      hassAction(page, config, 'tap', node);
+    }
+    node._protectedAction = undefined;
+  }
+  const cancel = () => { node._protectedAction = undefined; };
+  const result = key === 'pin' ? page.helpers.showEnterCodeDialog(node, { submit: answer, cancel, codeFormat: 'number' })
+    : page.helpers.showPromptDialog(node, { confirm: answer, cancel, inputType: 'password' });
+  return { node, result, request: page.sent('code').at(-1) };
+}
+
+test('protected button calls its own callback once and delays its notification until the service answer', async () => {
+  const page = await protectedPage();
+  for (const [key, value] of [['password', 'fictional pass'], ['pin', 321]]) {
+    const { request, result } = askButton(page, value, key);
+    assert.equal(request.kind, key);
+    assert.ok(request.expected === String(value));
+    const count = page.sent('action').length;
+    const reply = (id) => page.ws().push({ type: 'codeResult', id, result: 'approved' });
+    reply(request.id + 99);
+    assert.equal(page.sent('action').length, count);
+    reply(request.id);
+    reply(request.id);
+    await result;
+    assert.equal(page.sent('action').length, count + 1);
+    assert.deepEqual(page.sent('toast'), []);
+    assert.equal(page.sent('action').at(-1).protectedId, request.id);
+    assert.equal(page.sent('action').at(-1).success, 'Accepted');
+    assert.ok(!JSON.stringify(page.sent('action')).includes(String(value)));
+  }
+});
+
+test('protected button waits for its custom action and the calls it makes', async () => {
+  const page = await protectedPage();
+  const node = Object.assign(new EventTarget(), { localName: 'button-card', isConnected: true, _config: { protect: {} } });
+  node.addEventListener('ll-custom', ev => ev.detail.buttonCardCustomAction.callback(ev));
+  const run = async (type, callback) => {
+    const { request, result } = askButton(page, 'invented', 'password', node);
+    const action = node._protectedAction.tap_action;
+    Object.assign(action, { action: 'fire-dom-event', buttonCardCustomAction: { type, callback } });
+    page.ws().push({ type: 'codeResult', id: request.id, result: 'approved' });
+    await result;
+    await tick();
+  };
+  await run('javascript', () => { page.hass().callService('light', 'turn_off', { entity_id: 'light.desk' }); });
+  assert.equal(page.sent('toast').length, 0);
+  const [service] = page.sent('callWs');
+  page.ws().push({ type: 'wsReply', id: service.id, ok: true });
+  await tick();
+  assert.equal(page.sent('toast').length, 1);
+  for (const ok of [false, true]) {
+    await run('multi-actions', async () => {
+      await Promise.resolve();
+      // button-card deletes protect on normalized children of the approved sequence.
+      hassAction(page, { entity: 'light.desk', tap_action: { action: 'toggle' } }, 'tap', node);
+    });
+    const toggle = page.sent('action').at(-1);
+    assert.ok(toggle.receipt);
+    assert.equal(page.sent('toast').length, 1);
+    page.ws().push({ type: 'wsReply', id: toggle.receipt, ok });
+    await tick();
+    assert.equal(page.sent('toast').length, ok ? 2 : 1);
+  }
+  await run('toast', () => {});
+  assert.equal(page.sent('toast').length, 3);
+});
+
+test('protected button fails closed for missing values, a mismatch and a superseded callback', async () => {
+  const page = await protectedPage();
+  for (const value of [null, '', false, {}, [], undefined, NaN]) await askButton(page, value).result;
+  assert.equal(page.sent('code').length, 0);
+  const original = askButton(page, 'invented');
+  const next = askButton(page, 'second', 'password', original.node);
+  page.ws().push({ type: 'codeResult', id: original.request.id, result: 'approved' });
+  page.ws().push({ type: 'codeResult', id: next.request.id, result: 'mismatch' });
+  await Promise.all([original.result, next.result]);
+  assert.deepEqual(page.sent('toast'), [{ type: 'toast', message: 'Try again' }]);
+  assert.deepEqual(page.sent('action'), []);
+  const node = { localName: 'button-card', isConnected: true };
+  for (const protect of [{ pin: '1234' }, { password: 'invented' }, { password: [] }, { get pin() { throw new Error(); } }]) {
+    hassAction(page, { entity: 'light.desk', tap_action: { action: 'toggle', protect } }, 'tap', node);
+  }
+  assert.equal(page.sent('action').length, 0);
+});
+
+test('button-card exemptions follow the evaluated credentials for each press', async () => {
+  const page = await protectedPage();
+  const node = { localName: 'button-card', isConnected: true };
+  for (const protect of [{ pin: '' }, { password: undefined }, {}]) {
+    // The last case is the empty object produced when the top-level template returns nothing.
+    node._config = Object.keys(protect).length ? {} : { protect: '[[[ return undefined; ]]]' };
+    const count = page.sent('action').length;
+    hassAction(page, { entity: 'light.desk', tap_action: { action: 'toggle', protect } }, 'tap', node);
+    assert.equal(page.sent('action').length, count + 1);
+    const { request, result } = askButton(page, '1234', 'pin', node);
+    assert.equal(page.sent('action').length, count + 1);
+    page.ws().push({ type: 'codeResult', id: request.id, result: 'approved' });
+    await result;
+    assert.equal(page.sent('action').length, count + 2);
+  }
+});
+
+async function approvedEvent(page, node, callback) {
+  const { request, result } = askButton(page, 'invented', 'password', node);
+  const action = node._protectedAction.tap_action;
+  action.action = 'fire-dom-event';
+  if (callback) action.buttonCardCustomAction = { type: 'multi-actions', callback };
+  page.ws().push({ type: 'codeResult', id: request.id, result: 'approved' });
+  await result;
+  await tick();
+}
+
+for (const leave of [false, true]) {
+  test('a new approved sequence replaces an unfinished one' + (leave ? ' after a kept page returns' : ''), async () => {
+    const page = await protectedPage();
+    const node = Object.assign(new EventTarget(), { localName: 'button-card', isConnected: true });
+    node.addEventListener('ll-custom', ev => ev.detail.buttonCardCustomAction.callback(ev));
+    const toggle = () => hassAction(page, { entity: 'light.desk', tap_action: { action: 'toggle' } }, 'tap', node);
+    let release, resume;
+    await approvedEvent(page, node, async () => {
+      toggle();
+      await new Promise(resolve => { release = resolve; });
+    });
+    const first = page.sent('action')[0].receipt;
+    if (leave) page.ws().push({ type: 'discardActions' });
+    await approvedEvent(page, node, async () => {
+      toggle();
+      await new Promise(resolve => { resume = resolve; });
+      toggle();
+    });
+    assert.equal(page.sent('action').length, 2);
+    const answer = id => page.ws().push({ type: 'wsReply', id, ok: true });
+    answer(first);
+    release();
+    await tick();
+    assert.equal(page.sent('toast').length, 0);
+    answer(page.sent('action')[1].receipt);
+    resume();
+    await tick();
+    assert.equal(page.sent('toast').length, 0);
+    const last = page.sent('action')[2].receipt;
+    assert.ok(last);
+    answer(last);
+    await tick();
+    assert.deepEqual(page.sent('toast'), [{ type: 'toast', message: 'Accepted' }]);
+  });
+}
+
+test('a protected plain custom event shows success only after dispatch on the same visit', async () => {
+  const page = await protectedPage();
+  const node = Object.assign(new EventTarget(), { localName: 'button-card', isConnected: true });
+  let notices;
+  node.addEventListener('ll-custom', () => { notices = page.sent('toast').length; });
+  await approvedEvent(page, node);
+  assert.equal(notices, 0);
+  assert.deepEqual(page.sent('toast'), [{ type: 'toast', message: 'Accepted' }]);
+  node.addEventListener('ll-custom', () => page.ws().push({ type: 'discardActions' }));
+  await approvedEvent(page, node);
+  node.dispatchEvent = () => { throw new Error(); };
+  await approvedEvent(page, node);
+  assert.equal(page.sent('toast').length, 1);
+});
+
+test('protected button drops late decisions after detach, disconnect, cancellation and account change', async () => {
+  const page = await protectedPage();
+  for (const change of [
+    () => page.ws().push({ type: 'discardActions' }),
+    () => page.ws().push({ type: 'auth', token: '', user: { id: 'new' } }),
+    () => page.ws().push({ type: 'conn', connected: true, epoch: 2 }),
+    () => page.ws().push({ type: 'conn', connected: false, epoch: 2 }),
+  ]) {
+    const { request, result } = askButton(page, 'fake');
+    change();
+    page.ws().push({ type: 'codeResult', id: request.id, result: 'approved' });
+    assert.equal(await result, null);
+  }
+  const count = page.sent('code').length;
+  await askButton(page, 'fake').result;
+  assert.equal(page.sent('code').length, count);
+  assert.deepEqual(page.sent('action'), []);
+});
+
+test('a changed or unreadable button credential cannot approve a different press', async () => {
+  const page = await protectedPage();
+  for (const change of [
+    (node) => { node.isConnected = false; },
+    (node) => { node._protectedAction.tap_action.protect.password = 'different'; },
+    (node) => { Object.defineProperty(node._protectedAction.tap_action.protect, 'password', { get() { throw new Error(); } }); },
+    () => page.listeners.pagehide.forEach(fn => fn()),
+  ]) {
+    const { node, request, result } = askButton(page, 'invented');
+    change(node);
+    page.ws().push({ type: 'codeResult', id: request.id, result: 'approved' });
+    await result;
+    assert.equal(node._protectedAction, undefined);
+  }
+  assert.deepEqual(page.sent('action'), []);
+  assert.deepEqual(page.sent('toast'), []);
+});
+
+test('Mushroom protected alarm sends only the requested operation and waits for HA', async () => {
+  const page = await protectedPage();
+  const entity_id = 'alarm_control_panel.example';
+  const node = { localName: 'mushroom-alarm-control-panel-card', isConnected: true, _config: { entity: entity_id } };
+  const code = await page.helpers.showEnterCodeDialog(node, { codeFormat: 'number' });
+  let done = false;
+  const request = page.hass().callService('alarm_control_panel', 'alarm_disarm', { entity_id, code }).then(() => { done = true; });
+  const [msg] = page.sent('code');
+  assert.deepEqual(msg, { type: 'code', kind: 'alarm', epoch: 1, id: msg.id, entity: entity_id, service: 'alarm_disarm' });
+  await tick();
+  assert.equal(done, false);
+  page.ws().push({ type: 'codeResult', id: msg.id, result: 'accepted' });
+  await request;
+  assert.equal(done, true);
+  await assert.rejects(page.hass().callService('alarm_control_panel', 'alarm_disarm', { entity_id, code }));
+  assert.equal(page.sent('code').length, 1);
+  assert.deepEqual(page.sent('callWs'), []);
+});
+
+test('a cancelled or obsolete alarm request is never retried', async () => {
+  const page = await protectedPage();
+  const entity_id = 'alarm_control_panel.example';
+  const node = { localName: 'mushroom-alarm-control-panel-card', isConnected: true, _config: { entity: entity_id } };
+  const ask = () => page.helpers.showEnterCodeDialog(node, { codeFormat: 'text' });
+  const call = code => page.hass().callService('alarm_control_panel', 'alarm_disarm', { entity_id, code });
+  const stale = await ask();
+  page.ws().push({ type: 'discardActions' });
+  await assert.rejects(call(stale));
+  const request = call(await ask());
+  const [msg] = page.sent('code');
+  page.ws().push({ type: 'codeResult', id: msg.id, result: 'cancelled' });
+  await assert.rejects(request);
+  assert.equal(page.sent('code').length, 1);
+  assert.deepEqual(page.sent('callWs'), []);
+});
+
 test('Mushroom Menu and Back use panel controls and never queue a navigation on reconnect', async () => {
   const page = await openPage({ card: plainCard });
   const menu = () => page.listeners['hass-toggle-menu'].forEach((fn) => fn({}));

@@ -1,0 +1,8 @@
+{
+  "scanner.opening": "Öppnar kameran…",
+  "scanner.hold": "Håll en streckkod eller QR-kod framför panelen",
+  "scanner.nocamera": "Kameran är inte tillgänglig. Är integritetsbrytaren på?",
+  "scanner.mirror": "Spegelvänd bilden",
+  "scanner.mirror.detail": "Du ser handen röra sig som i en spegel. Koder kan läsas av i båda lägena.",
+  "scanner.note": "Kameran är bara på när skanningskortet visas. Inga bilder sparas eller skickas."
+}
