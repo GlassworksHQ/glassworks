@@ -101,7 +101,8 @@ export function isConnectNotFound(f: WizardState['failure'], flow: WizardState['
  * copy fails its check, the engine raises BackupRefused too, on Undo as well: it's about that copy, never the backup to restore.
  * The sentences are matched whole: a recipe that refuses the chosen backup's loader ends its own with "Nothing was written." too.
  */
-const LOADER_COPY_REFUSED = /^(Cannot verify browser storage|Empty loader backup|The saved loader does not match the panel|Incomplete loader read)\. Nothing was written\.$/;
+const LOADER_STORAGE_REFUSED = /^(Cannot verify browser storage|Could not save the loader in browser storage|The saved loader does not match the panel)\. Nothing was written\.$/;
+const LOADER_COPY_REFUSED = /^(Cannot verify browser storage|Could not save the loader in browser storage|Empty loader backup|The saved loader does not match the panel|Incomplete loader read)\. Nothing was written\.$/;
 export function isLoaderCopyRefused(f: WizardState['failure']): boolean {
   return Boolean(f && madeKey(f.title) === 'explain.backupRefused.title' && LOADER_COPY_REFUSED.test(f.raw));
 }
@@ -629,6 +630,7 @@ export function failureAdvice(
   const isDenied = titleKey === 'explain.denied.title';
   const isClaimed = titleKey === 'explain.claimed.title';
   const loaderCopyRefused = isLoaderCopyRefused(f);
+  const loaderStorageRefused = Boolean(loaderCopyRefused && LOADER_STORAGE_REFUSED.test(f.raw));
   // on an install nothing is restored, so a refused copy is always one Kiln just made: try again
   const copyRefused = titleKey === 'explain.backupRefused.title' && (loaderCopyRefused || s.flow === 'install');
   const isBootCheckStop = Boolean(
@@ -685,7 +687,11 @@ export function failureAdvice(
   } else if (isBackupRefused) {
     fix = t('explain.backupRefused.fixUndo');
   } else if (copyRefused) {
-    fix = f.wrote && s.flow === 'install' ? t('explain.fix.retryNoBackup') : t('explain.backupRefused.fixInstallClean');
+    fix = loaderStorageRefused
+      ? t('explain.loaderStorage.fix')
+      : f.wrote && s.flow === 'install'
+        ? t('explain.fix.retryNoBackup')
+        : t('explain.backupRefused.fixInstallClean');
   } else if (isWipeRefused) {
     fix = t('explain.wipeRefused.fix');
   } else if (isWipeFailed) {

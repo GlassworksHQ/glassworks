@@ -102,6 +102,7 @@ export function world(x: FakeXl, o: { failWriteAt?: number; assets?: Partial<Rec
         r.saved.push({ meta, files });
       },
       files: async (meta: BackupMeta) => checkpoints.get(meta.id) ?? r.saved.find((s) => s.meta.id === meta.id)?.files ?? [],
+      list: async () => [...r.checkpoints.map((c) => c.meta), ...r.saved.map((s) => s.meta)],
       original: async () => r.saved.find((s) => !s.meta.bootWasPatched)?.meta,
     },
     key: { publicKey: 'QAAAAtest kiln@test' } as AdbKey,

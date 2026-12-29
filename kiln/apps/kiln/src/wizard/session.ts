@@ -98,6 +98,8 @@ export class Session extends StandardSession {
   }
 
   private getFlow(key: AdbKey) {
+    const listBackups = this.d.backups.list;
+    const fileBackup = this.d.backups.file;
     this.flow ??= new InstallFlow<string, unknown, AppResult, LoaderDevice>(this.d.recipe, {
       asset: (n, p) => this.d.asset(n, p),
       hasAsset: (n) => this.d.hasAsset(n),
@@ -106,6 +108,8 @@ export class Session extends StandardSession {
         save: (meta, files) => this.d.backups.save(meta, files),
         files: (meta) => this.d.backups.files(meta),
         original: () => this.d.backups.original(),
+        ...(listBackups ? { list: () => listBackups() } : {}),
+        ...(fileBackup ? { file: (meta, part) => fileBackup(meta, part) } : {}),
       },
       onBackupVerified: (meta) => {
         if (this.closed || meta.checkpoint) return;
@@ -219,7 +223,10 @@ export class Session extends StandardSession {
     this.dispatch({ type: 'start', flow: flowKind, now: Date.now() });
     try {
       const flow = this.getFlow(await this.keyReady);
-      await flow.bootFromFel(fel, { forUndo: flowKind === 'undo' });
+      await flow.bootFromFel(fel, {
+        forUndo: flowKind === 'undo',
+        ...(flowKind === 'undo' && this.confirmedUndo ? { have: this.confirmedUndo.files } : {}),
+      });
       if (this.loader === fel) this.loader = undefined;
       const fb = await flow.connectFastboot();
       if (flowKind === 'undo') return await this.restore(fb);

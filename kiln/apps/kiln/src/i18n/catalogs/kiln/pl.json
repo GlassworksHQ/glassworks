@@ -1404,6 +1404,7 @@
   "connect.install.neutral": "Nic się jeszcze nie zmienia. Najpierw Kiln zapisuje kopię tego, co masz teraz na panelu, żeby można było do tego wrócić.",
   "wizard.firing.backUpNeutral": "Zapisz kopię oprogramowania panelu i sprawdź ją",
   "explain.backupRefused.fixInstallClean": "Przełącz panel ponownie w tryb przywracania i spróbuj jeszcze raz.",
+  "explain.loaderStorage.fix": "Twoja przeglądarka nie mogła jej zapisać. Upewnij się, że to nie jest okno prywatne, i zwolnij trochę miejsca na tym komputerze. Następnie przełącz panel ponownie w tryb przywracania i spróbuj jeszcze raz.",
   "explain.tips.written.recoveryRefused.body": "Nawet jeśli panel nie uruchamia się normalnie, zawsze możesz przełączyć go z powrotem w tryb przywracania i przywrócić kopię zrobioną przed zainstalowaniem Glassworks na obecnym oprogramowaniu panelu.",
   "explain.tips.written.backupRefused.title": "Tej kopii zapasowej nie można użyć do przywracania.",
   "explain.tips.written.backupRefused.body": "Wybierz plik ZIP kopii zrobionej przed zainstalowaniem Glassworks na obecnym oprogramowaniu panelu, jeśli go masz.",

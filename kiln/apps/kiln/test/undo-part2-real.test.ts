@@ -17,8 +17,9 @@ import { SIM_LAYOUT as X1I_SIM, x1iRecipe } from '@glassworks/shelly-wall-displa
 import { fakeX1i } from '@glassworks/shelly-wall-display-x1i-installer/fakes';
 import { SIM_LAYOUT as X2I_SIM, x2iRecipe } from '@glassworks/shelly-wall-display-x2i-installer';
 import { fakeX2i } from '@glassworks/shelly-wall-display-x2i-installer/fakes';
-import { SIM_LAYOUT as XL_SIM, xlRecipe } from '@glassworks/shelly-wall-display-xl-installer';
+import { SIM_LAYOUT as XL_SIM, temporaryLoader as xlTemporaryLoader, xlRecipe } from '@glassworks/shelly-wall-display-xl-installer';
 import { fakeXl } from '@glassworks/shelly-wall-display-xl-installer/fakes';
+import { kilnFrame as xlFrame } from '@glassworks/shelly-wall-display-xl-installer/kiln';
 import { SIM_LAYOUT as NSPANEL_SIM, nspanelRecipe } from '@glassworks/sonoff-nspanel-pro-120-installer';
 import { fakeNspanel } from '@glassworks/sonoff-nspanel-pro-120-installer/fakes';
 import { SIM_LAYOUT, gen2Recipe, temporaryLoader } from '@glassworks/sonoff-nspanel-pro-gen2-installer';
@@ -27,7 +28,9 @@ import { kilnFrame as gen2Frame } from '@glassworks/sonoff-nspanel-pro-gen2-inst
 import { installFakeIdb } from '../../../packages/kiln-core/test/fakeIdb';
 import { demoBootImage } from '../src/wizard/demo';
 import { frame as s1PlusUi } from './s1-frame';
+import { failureLog, registry } from '../src/wizard/registry';
 import { Session } from '../src/wizard/session';
+import { englishKilnT, failureAdvice } from '../src/wizard/truth';
 
 let restoreIdb: (() => void) | undefined;
 afterEach(() => {
@@ -302,5 +305,120 @@ describe('compareBoot preserves cmdline and extra_cmdline across real recipe fix
     const diffExtra = patched.slice();
     diffExtra[608] = (diffExtra.at(608) ?? 0) ^ 0x01;
     expect(await recipe.backup.compareBoot?.(diffExtra, stock)).toMatchObject({ status: 'mismatch', diffs: ['cmdline'] });
+  });
+});
+
+describe('Shelly XL checkpoint reuse and storage-full error page through Session (#5179)', () => {
+  const storageFix = "Your browser couldn't store it. Make sure this isn't a private window, and free up some space on this computer. Then put your panel back in recovery mode and try again.";
+
+  it('no copy + full store stops with zero USB writes and the storage fix page on Install and Undo, with matching announcement and failureLog', async () => {
+    for (const flowKind of ['install', 'undo'] as const) {
+      const panel = await fakeXl({ layout: XL_SIM });
+      const stockCopyA = new Uint8Array(panel.copyA());
+      const stockCopyB = new Uint8Array(panel.copyB());
+      const recipe = xlRecipe({ layout: XL_SIM, busybox: async () => ARM64_BUSYBOX, patch: realPatch });
+      const frame = { ...xlFrame, recipe };
+      const fullStore = {
+        save: async () => { throw new DOMException('Quota exceeded', 'QuotaExceededError'); },
+        files: async () => [],
+        list: async () => [],
+        original: async () => undefined,
+      };
+      const session = new Session({
+        recipe,
+        frame,
+        requestFel: async () => new RockUsbLoader(panel.device),
+        asset: async (n) => (n.endsWith('-rc') ? ROOT_FILES.rc : n.endsWith('-frame-sh') ? ROOT_FILES.frameSh : new Uint8Array(16)),
+        hasAsset: async () => false,
+        backups: fullStore,
+        loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+        sleep: async () => {},
+        devices: {
+          knownFastboot: async () => undefined,
+          requestFastboot: async () => RockUsbInstaller.open(panel.device, XL_SIM, xlTemporaryLoader),
+          knownAdb: async () => undefined,
+          requestAdb: async () => ({ run: async () => ({ out: '', code: 0 }), push: async () => {} }),
+        },
+      });
+      registry.set({ name: frame.name, base: '/shelly-wall-display-xl', frame, session });
+
+      if (flowKind === 'undo') {
+        // Confirm an Undo backup whose uboot_a differs from this panel so reuse misses and save must run
+        const wrongLoader = new Uint8Array(stockCopyB.length).fill(0x55);
+        const sPriv = session as unknown as {
+          confirmedUndo?: { id?: string; firmware?: string; files: Map<string, Uint8Array> };
+        };
+        sPriv.confirmedUndo = { id: 'other-backup', files: new Map([['boot', panel.boot], ['uboot_a', wrongLoader]]) };
+        session.store.dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
+      }
+
+      await session.connectFel();
+      expect(session.store.state.screen).toBe('error');
+      expect(Buffer.from(panel.copyA()).equals(stockCopyA)).toBe(true);
+      expect(Buffer.from(panel.copyB()).equals(stockCopyB)).toBe(true);
+      expect(panel.device.resetLog).toEqual([]);
+
+      const adv = failureAdvice(session.store.state, 'win', frame, englishKilnT, (x) => x, true);
+      expect(adv.title).toBe('Kiln couldn’t save a copy of your panel’s startup software');
+      expect(adv.primaryAction).toBe('retry');
+      expect(adv.fix).toBe(storageFix);
+      expect(adv.announceBody).toContain(storageFix);
+
+      // Leave the error screen so registry.lastFailure captures it, and confirm failureLog carries the same words
+      session.store.dispatch({ type: 'go', screen: 'connect', flow: flowKind });
+      const last = registry.lastFailure();
+      expect(last).toBeDefined();
+      if (last) {
+        const exported = failureLog(last);
+        expect(exported).toContain('Kiln couldn’t save a copy of your panel’s startup software');
+        expect(exported).toContain(storageFix);
+      }
+      session.close();
+    }
+  });
+
+  it('full store + Undo with a backup carrying the same loader reuses it and completes restore with zero saves', async () => {
+    const panel = await fakeXl({ layout: XL_SIM });
+    const stockBoot = new Uint8Array(panel.boot);
+    const stockUbootA = new Uint8Array(panel.copyA());
+    const recipe = xlRecipe({ layout: XL_SIM, busybox: async () => ARM64_BUSYBOX, patch: realPatch });
+    const frame = { ...xlFrame, recipe };
+    let saveCalls = 0;
+    const fullStore = {
+      save: async () => { saveCalls++; throw new DOMException('Quota exceeded', 'QuotaExceededError'); },
+      files: async () => [],
+      list: async () => { throw new Error('storage blocked'); },
+      original: async () => undefined,
+    };
+    const session = new Session({
+      recipe,
+      frame,
+      requestFel: async () => new RockUsbLoader(panel.device),
+      asset: async () => new Uint8Array(16),
+      hasAsset: async () => false,
+      backups: fullStore,
+      loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+      sleep: async () => {},
+      devices: {
+        knownFastboot: async () => (panel.device.unlocked ? RockUsbInstaller.open(panel.device, XL_SIM, xlTemporaryLoader) : undefined),
+        requestFastboot: async () => RockUsbInstaller.open(panel.device, XL_SIM, xlTemporaryLoader),
+        knownAdb: async () => undefined,
+        requestAdb: async () => ({ run: async () => ({ out: '', code: 0 }), push: async () => {} }),
+      },
+    });
+
+    const sPriv = session as unknown as {
+      confirmedUndo?: { id?: string; firmware?: string; files: Map<string, Uint8Array> };
+    };
+    sPriv.confirmedUndo = { id: 'zip-backup', files: new Map([['boot', stockBoot], ['uboot_a', stockUbootA]]) };
+    session.store.dispatch({ type: 'undo', patch: { depth: 'keep', skipped: true, tried: true, ready: true } });
+    session.store.dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
+
+    await session.connectFel();
+    expect(session.store.state.screen).toBe('done');
+    expect(saveCalls).toBe(0);
+    expect(Buffer.from(panel.copyA()).equals(stockUbootA)).toBe(true);
+    expect(Buffer.from(panel.copyB()).equals(stockUbootA)).toBe(true);
+    session.close();
   });
 });

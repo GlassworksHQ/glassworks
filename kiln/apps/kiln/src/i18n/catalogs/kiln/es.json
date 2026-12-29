@@ -1404,6 +1404,7 @@
   "connect.install.neutral": "Aún no cambia nada. Primero, Kiln guarda una copia de seguridad de lo que hay ahora en tu panel para que puedas volver atrás.",
   "wizard.firing.backUpNeutral": "Guardar una copia de seguridad del software de tu panel y comprobarla",
   "explain.backupRefused.fixInstallClean": "Vuelve a poner el panel en modo de recuperación e inténtalo de nuevo.",
+  "explain.loaderStorage.fix": "Tu navegador no pudo guardarla. Asegúrate de que no sea una ventana privada y libera algo de espacio en este ordenador. Luego vuelve a poner el panel en modo de recuperación e inténtalo de nuevo.",
   "explain.tips.written.recoveryRefused.body": "Aunque el panel no inicie con normalidad, siempre puedes volver a ponerlo en modo de recuperación y restaurar con la copia hecha antes de instalar Glassworks en el firmware actual de tu panel.",
   "explain.tips.written.backupRefused.title": "Esta copia de seguridad no se puede usar para restaurar.",
   "explain.tips.written.backupRefused.body": "Elige el archivo ZIP de la copia hecha antes de instalar Glassworks en el firmware actual de tu panel, si tienes uno.",

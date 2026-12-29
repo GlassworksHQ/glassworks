@@ -1404,6 +1404,7 @@
   "connect.install.neutral": "Rien ne change pour l’instant. D’abord, Kiln enregistre une sauvegarde de ce qui est sur ton panneau pour que tu puisses revenir en arrière.",
   "wizard.firing.backUpNeutral": "Sauvegarder le logiciel de ton panneau et le vérifier",
   "explain.backupRefused.fixInstallClean": "Remets le panneau en mode récupération et réessaie.",
+  "explain.loaderStorage.fix": "Ton navigateur n’a pas pu la sauvegarder. Vérifie qu’il ne s’agit pas d’une fenêtre privée et libère un peu d’espace sur cet ordinateur. Remets ensuite le panneau en mode récupération et réessaie.",
   "explain.tips.written.recoveryRefused.body": "Même si le panneau ne démarre pas normalement, tu peux toujours le remettre en mode récupération et restaurer avec la sauvegarde faite avant l’installation de Glassworks sur le micrologiciel actuel de ton panneau.",
   "explain.tips.written.backupRefused.title": "Cette sauvegarde ne peut pas servir à la restauration.",
   "explain.tips.written.backupRefused.body": "Choisis le fichier ZIP de sauvegarde fait avant l’installation de Glassworks sur le micrologiciel actuel de ton panneau, si tu en as un.",

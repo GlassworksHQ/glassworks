@@ -34,6 +34,7 @@ const TITLES: [Demo, string][] = [
   ['error-pending-recovery', 'Something is already waiting on your panel'],
   ['error-loader', 'Your panel disconnected'],
   ['error-loader-put-back', 'Kiln couldn\'t finish'],
+  ['error-loader-copy', 'Kiln couldn’t save a copy of your panel’s startup software'],
   ['error-secure-boot', 'This panel only runs signed software'],
   ['error-not-this-panel', 'Kiln doesn\'t recognize this panel'],
   ['error-usb-unreliable', 'The USB connection isn\'t steady'],

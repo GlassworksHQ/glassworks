@@ -189,15 +189,93 @@ describe('loader checkpoint before the first Copy A write (#5179)', () => {
       expect(equal(x2.copyA(), x2.stock)).toBe(true);
       expect(equal(x2.copyB(), x2.stock)).toBe(true);
 
-      // Browser storage save throws
+      // Browser storage save throws -> wrapped in BackupRefused with cause + log, zero USB writes
       const x3 = await fakeXl();
       const w3 = world(x3);
-      w3.deps.backups.save = async () => { throw new Error('QuotaExceededError'); };
+      const quotaErr = new Error('QuotaExceededError');
+      w3.deps.backups.save = async () => { throw quotaErr; };
       const flow3 = new InstallFlow(testRecipe(x3), w3.deps, w3.ui);
-      await expect(flow3.bootFromFel(w3.loader(), { forUndo })).rejects.toThrow(/QuotaExceededError/);
+      const err3 = await flow3.bootFromFel(w3.loader(), { forUndo }).catch((e: unknown) => e);
+      expect(err3).toBeInstanceOf(BackupRefused);
+      expect((err3 as Error).message).toBe('Could not save the loader in browser storage. Nothing was written.');
+      expect((err3 as Error).cause).toBe(quotaErr);
+      expect(w3.r.logs.some((l) => l.includes('QuotaExceededError'))).toBe(true);
       noWrites(w3.r.usb);
       expect(equal(x3.copyA(), x3.stock)).toBe(true);
       expect(equal(x3.copyB(), x3.stock)).toBe(true);
     }
+  });
+
+  it('reuses confirmed Undo loader copy on a full browser, reuses an earlier checkpoint, skips damaged copies, verifies Undo read-back before first write, and handles temporary Copy A', async () => {
+    // 1. Full store + Undo with a backup that has the same loader -> goes on, nothing saved
+    const xFull = await fakeXl();
+    const wFull = world(xFull);
+    wFull.deps.backups.save = async () => { throw new Error('QuotaExceededError'); };
+    wFull.deps.backups.list = async () => { throw new Error('storage blocked'); };
+    const flowFull = new InstallFlow(testRecipe(xFull), wFull.deps, wFull.ui);
+    await flowFull.bootFromFel(wFull.loader(), { forUndo: true, have: new Map([['uboot_a', xFull.stock.slice()]]) });
+    expect(wFull.r.checkpoints).toHaveLength(0);
+    expect(wFull.r.logs.some((l) => l.includes('already verified in the chosen backup'))).toBe(true);
+    expect(equal(xFull.copyA(), xFull.temporary)).toBe(true);
+    expect(equal(xFull.copyB(), xFull.stock)).toBe(true);
+
+    // 2. Second connect reuses the first checkpoint (one record after two connects)
+    const x2 = await fakeXl();
+    const w2 = world(x2);
+    const flow2 = new InstallFlow(testRecipe(x2), { ...w2.deps, branding: false }, w2.ui);
+    await flow2.bootFromFel(w2.loader());
+    expect(w2.r.checkpoints).toHaveLength(1);
+    // Reconnect (Copy A is now already temporary): reuses the same checkpoint, saves no second record, Copy B stays stock
+    await flow2.bootFromFel(w2.loader());
+    expect(w2.r.checkpoints).toHaveLength(1);
+    expect(w2.r.logs.some((l) => l.includes('already saved in this browser'))).toBe(true);
+    expect(equal(x2.copyA(), x2.temporary)).toBe(true);
+    expect(equal(x2.copyB(), x2.stock)).toBe(true);
+
+    // 3. Damaged stored copy is skipped and a fresh checkpoint is saved and verified
+    const x3 = await fakeXl();
+    const w3 = world(x3);
+    const flow3 = new InstallFlow(testRecipe(x3), { ...w3.deps, branding: false }, w3.ui);
+    await flow3.bootFromFel(w3.loader());
+    expect(w3.r.checkpoints).toHaveLength(1);
+    const firstCp = w3.r.checkpoints.at(0);
+    const firstFile = firstCp?.files.at(0);
+    if (!firstFile) throw new Error('missing checkpoint file');
+    // Corrupt the stored bytes of the first checkpoint in place (keeping its recorded hash in meta)
+    firstFile.data[0] = (firstFile.data.at(0) ?? 0) ^ 0xff;
+    await flow3.bootFromFel(w3.loader());
+    expect(w3.r.checkpoints).toHaveLength(2);
+    const secondFile = w3.r.checkpoints.at(1)?.files.at(0);
+    expect(secondFile ? equal(secondFile.data, x3.stock) : false).toBe(true);
+
+    // 4. Successful Undo checkpoint (when have lacks uboot_a) reads back strictly before the first USB write
+    const x4 = await fakeXl();
+    const w4 = world(x4);
+    let readBackUsbCount = -1;
+    const origFiles4 = w4.deps.backups.files;
+    w4.deps.backups.files = async (meta) => {
+      readBackUsbCount = w4.r.usb.length;
+      return origFiles4(meta);
+    };
+    const flow4 = new InstallFlow(testRecipe(x4), w4.deps, w4.ui);
+    await flow4.bootFromFel(w4.loader(), { forUndo: true });
+    expect(w4.r.checkpoints).toHaveLength(1);
+    const firstWrite4 = w4.r.usb.findIndex((e) => e.kind === 'write');
+    expect(firstWrite4).toBeGreaterThan(0);
+    expect(readBackUsbCount).toBeGreaterThanOrEqual(0);
+    expect(readBackUsbCount).toBeLessThanOrEqual(firstWrite4);
+    expect(equal(x4.copyB(), x4.stock)).toBe(true);
+
+    // 5. Copy A already temporary on fresh store -> checkpoint still saves stock Copy B cleanly with zero new writes
+    const xTemp = await fakeXl();
+    const wTemp = world(xTemp);
+    // Start with Copy A already equal to temporary loader
+    await new InstallFlow(testRecipe(xTemp), { ...world(xTemp).deps, branding: false }, world(xTemp).ui).bootFromFel(wTemp.loader());
+    wTemp.r.usb.length = 0;
+    const flowTemp = new InstallFlow(testRecipe(xTemp), wTemp.deps, wTemp.ui);
+    await flowTemp.bootFromFel(wTemp.loader(), { forUndo: true });
+    expect(wTemp.r.checkpoints).toHaveLength(1);
+    expect(equal(wTemp.r.checkpoints.at(0)?.files.at(0)?.data ?? new Uint8Array(), xTemp.stock)).toBe(true);
+    noWrites(wTemp.r.usb);
   });
 });

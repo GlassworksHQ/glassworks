@@ -1404,6 +1404,7 @@
   "connect.install.neutral": "Nothing changes yet. First, Kiln saves a backup of what's on your panel now so you can go back.",
   "wizard.firing.backUpNeutral": "Save a backup of your panel’s software and check it",
   "explain.backupRefused.fixInstallClean": "Put your panel back in recovery mode and try again.",
+  "explain.loaderStorage.fix": "Your browser couldn't store it. Make sure this isn't a private window, and free up some space on this computer. Then put your panel back in recovery mode and try again.",
   "explain.tips.written.recoveryRefused.body": "Even if your panel doesn’t start normally, you can always put it back in recovery mode and restore using the backup made before Glassworks was installed on your panel’s current firmware.",
   "explain.tips.written.backupRefused.title": "This backup can’t be used to restore.",
   "explain.tips.written.backupRefused.body": "Choose the backup ZIP made before Glassworks was installed on your panel’s current firmware, if you have one.",

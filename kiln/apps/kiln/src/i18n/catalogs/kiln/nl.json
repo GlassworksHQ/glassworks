@@ -1404,6 +1404,7 @@
   "connect.install.neutral": "Er verandert nog niets. Eerst maakt Kiln een back-up van wat er nu op je paneel staat, zodat je terug kunt.",
   "wizard.firing.backUpNeutral": "Back-up van de software van je paneel opslaan en controleren",
   "explain.backupRefused.fixInstallClean": "Zet het paneel weer in de herstelmodus en probeer het opnieuw.",
+  "explain.loaderStorage.fix": "Je browser kon het niet opslaan. Controleer of dit geen privévenster is en maak wat ruimte vrij op deze computer. Zet het paneel daarna weer in de herstelmodus en probeer het opnieuw.",
   "explain.tips.written.recoveryRefused.body": "Ook als het paneel niet normaal opstart, kun je het altijd weer in de herstelmodus zetten en terugzetten met de back-up die is gemaakt voordat Glassworks op de huidige firmware van je paneel werd geïnstalleerd.",
   "explain.tips.written.backupRefused.title": "Deze back-up kan niet worden gebruikt om terug te zetten.",
   "explain.tips.written.backupRefused.body": "Kies het back-up-ZIP-bestand dat is gemaakt voordat Glassworks op de huidige firmware van je paneel werd geïnstalleerd, als je dat hebt.",

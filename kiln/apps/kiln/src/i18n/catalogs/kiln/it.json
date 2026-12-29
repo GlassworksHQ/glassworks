@@ -1404,6 +1404,7 @@
   "connect.install.neutral": "Non cambia ancora nulla. Prima Kiln salva un backup di quello che c’è ora sul tuo pannello così potrai tornare indietro.",
   "wizard.firing.backUpNeutral": "Salva un backup del software del pannello e controllalo",
   "explain.backupRefused.fixInstallClean": "Rimetti il pannello in modalità di ripristino e riprova.",
+  "explain.loaderStorage.fix": "Il tuo browser non è riuscito a salvarla. Assicurati che non sia una finestra privata e libera un po’ di spazio su questo computer. Poi rimetti il pannello in modalità di ripristino e riprova.",
   "explain.tips.written.recoveryRefused.body": "Anche se il pannello non si avvia normalmente, puoi sempre rimetterlo in modalità di ripristino e ripristinare con il backup fatto prima di installare Glassworks sul firmware attuale del tuo pannello.",
   "explain.tips.written.backupRefused.title": "Questo backup non può essere usato per il ripristino.",
   "explain.tips.written.backupRefused.body": "Scegli il file ZIP di backup fatto prima di installare Glassworks sul firmware attuale del tuo pannello, se ne hai uno.",

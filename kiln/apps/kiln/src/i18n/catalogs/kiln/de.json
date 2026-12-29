@@ -1404,6 +1404,7 @@
   "connect.install.neutral": "Noch ändert sich nichts. Zuerst sichert Kiln, was jetzt auf deinem Panel ist, damit du zurückkannst.",
   "wizard.firing.backUpNeutral": "Backup der Panel-Software speichern und prüfen",
   "explain.backupRefused.fixInstallClean": "Versetze das Panel wieder in den Wiederherstellungsmodus und versuche es erneut.",
+  "explain.loaderStorage.fix": "Dein Browser konnte sie nicht speichern. Prüfe, dass dies kein privates Fenster ist, und schaffe etwas freien Speicherplatz auf diesem Computer. Versetze das Panel dann wieder in den Wiederherstellungsmodus und versuche es erneut.",
   "explain.tips.written.recoveryRefused.body": "Auch wenn das Panel nicht normal startet, kannst du es jederzeit wieder in den Wiederherstellungsmodus versetzen und mit dem Backup wiederherstellen, das vor der Installation von Glassworks auf der aktuellen Firmware deines Panels erstellt wurde.",
   "explain.tips.written.backupRefused.title": "Dieses Backup kann nicht wiederhergestellt werden.",
   "explain.tips.written.backupRefused.body": "Wähle die Backup-ZIP-Datei, die vor der Installation von Glassworks auf der aktuellen Firmware deines Panels erstellt wurde, falls du eine hast.",

@@ -7,7 +7,7 @@ export {
   readNamedBackupZip, sha256sums, toHex, verifyStoredFile, type BackupFile, type BackupMeta, type NamedPart,
 } from './backup';
 export {
-  BackupRefused, BootMismatchError, BootUnreadableError, InstallFlow, LOADER_PUT_BACK, checkRestorable, fmtSize, restoreFromBackup,
+  BackupRefused, BootMismatchError, BootUnreadableError, InstallFlow, LOADER_PUT_BACK, LOADER_STORAGE_ERROR, checkRestorable, fmtSize, restoreFromBackup,
   type AskKind, type Bar, type BootOverride, type Devices, type FlowDeps, type FlowUi, type PartState, type Phase, type Progress,
 } from './flow';
 export type { BackupPlan, BootCompareResult, BootWrites, FlashStep, InstallerLink, LoaderDevice, PatchContext, Recipe, SetUpContext, StepCredits } from './recipe';

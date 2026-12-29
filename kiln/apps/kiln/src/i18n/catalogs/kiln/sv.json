@@ -1404,6 +1404,7 @@
   "connect.install.neutral": "Inget ändras ännu. Först sparar Kiln en säkerhetskopia av det som finns på panelen nu så att du kan gå tillbaka.",
   "wizard.firing.backUpNeutral": "Spara en säkerhetskopia av panelens programvara och kontrollera den",
   "explain.backupRefused.fixInstallClean": "Sätt panelen i återställningsläge igen och försök på nytt.",
+  "explain.loaderStorage.fix": "Din webbläsare kunde inte spara den. Kontrollera att detta inte är ett privat fönster och frigör lite utrymme på den här datorn. Sätt sedan panelen i återställningsläge igen och försök på nytt.",
   "explain.tips.written.recoveryRefused.body": "Även om panelen inte startar som vanligt kan du alltid sätta den i återställningsläge igen och återställa med säkerhetskopian som gjordes innan Glassworks installerades på panelens nuvarande programvara.",
   "explain.tips.written.backupRefused.title": "Den här säkerhetskopian kan inte användas för återställning.",
   "explain.tips.written.backupRefused.body": "Välj ZIP-filen med säkerhetskopian som gjordes innan Glassworks installerades på panelens nuvarande programvara, om du har en.",

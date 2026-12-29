@@ -52,7 +52,7 @@ export interface Devices {
 export interface FlowDeps<A extends string> {
   asset(name: A, onProgress?: (done: number, total: number) => void): Promise<Uint8Array>;
   hasAsset(name: A): Promise<boolean>;
-  backups: Pick<BackupStore, 'save' | 'original'> & Partial<Pick<BackupStore, 'files'>>;
+  backups: Pick<BackupStore, 'save' | 'original'> & Partial<Pick<BackupStore, 'files' | 'file' | 'list'>>;
   key: AdbKey;
   devices: Devices;
   sleep?: (ms: number) => Promise<void>;
@@ -86,11 +86,19 @@ export function fmtSize(n: number): string {
 const short = (sha: string) => `${sha.slice(0, 4)}…${sha.slice(-4)}`;
 const stamp = () => new Date().toTimeString().slice(0, 8);
 
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
 /**
  * Logged once a recipe's `restoreLoader` has put back, verified, what its connect step wrote, after `install()` stopped
  * before any main partition: the panel is as it was before this install. The wizard matches it (state.ts).
  */
 export const LOADER_PUT_BACK = 'original loader back and verified: this install left the panel as it was';
+/** Fixed BackupRefused message raised by bootFromFel when browser storage fails to save or read back a loader checkpoint. */
+export const LOADER_STORAGE_ERROR = 'Could not save the loader in browser storage. Nothing was written.';
 
 export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDevice> {
   private readonly sleep: (ms: number) => Promise<void>;
@@ -107,7 +115,7 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
    * When `opts.forUndo` is true, install-only assets (`fel.installAssets`, `fel.brandingAssets`) are skipped so undo
    * never fails on downloads it does not use.
    */
-  async bootFromFel(fel: D, opts?: { forUndo?: boolean }): Promise<void> {
+  async bootFromFel(fel: D, opts?: { forUndo?: boolean; have?: ReadonlyMap<string, Uint8Array> }): Promise<void> {
     fel.log = (l) => this.log(l);
     const writes = this.recipe.fel.writes;
     const p = (overall: number, title: string, sub: string, phasePct = 0, phase: Phase = 'boot') =>
@@ -132,21 +140,66 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
     }
     if (this.recipe.fel.checkpoint) {
       const store = this.d.backups;
-      if (!store.files) throw new BackupRefused('Cannot verify browser storage. Nothing was written.');
       p(0.008, 'Backing up the loader', 'Checking the saved copy before writing');
       const { part, data } = await this.recipe.fel.checkpoint(fel);
       if (!data.length) throw new BackupRefused('Empty loader backup. Nothing was written.');
       const file = await backupFile(part, data);
-      const meta: BackupMeta = {
-        id: backupId(this.recipe.backup.idPrefix + '-loader') + '-' + crypto.randomUUID(),
-        created: new Date().toISOString(), checkpoint: true, bootWasPatched: false,
-        files: [{ part, size: data.length, sha256: file.sha256 }],
-      };
-      await store.save(meta, [file]);
-      const [saved] = await store.files(meta);
-      if (!saved || saved.part !== part || (await backupFile(part, saved.data)).sha256 !== meta.files[0]!.sha256)
-        throw new BackupRefused('The saved loader does not match the panel. Nothing was written.');
-      this.log('Loader saved in this browser and verified');
+      let reused = false;
+
+      // (a) On Undo, reuse the confirmed backup's own loader copy if its bytes match (re-hashed, never trusting recorded hash).
+      const haveBytes = opts?.have?.get(part);
+      if (haveBytes && sameBytes(haveBytes, data) && (await backupFile(part, haveBytes)).sha256 === file.sha256) {
+        this.log('Loader copy already verified in the chosen backup');
+        reused = true;
+      }
+
+      // (b) Reuse an existing saved checkpoint or full backup whose read-back bytes match byte for byte.
+      if (!reused && store.list && (store.file || store.files)) {
+        let records: BackupMeta[] = [];
+        try {
+          records = await store.list();
+        } catch {
+          /* storage listing failed; fall through to save */
+        }
+        for (const rec of records) {
+          const entry = rec.files.find((f) => f.part === part && f.size === data.length && f.sha256 === file.sha256);
+          if (!entry) continue;
+          try {
+            const cand = store.file
+              ? await store.file(rec, part)
+              : (await store.files?.(rec))?.find((f) => f.part === part);
+            if (cand && cand.part === part && sameBytes(cand.data, data) && (await backupFile(part, cand.data)).sha256 === file.sha256) {
+              this.log(`Loader copy already saved in this browser (${rec.id}) and verified`);
+              reused = true;
+              break;
+            }
+          } catch {
+            /* damaged or unreadable stored copy: try the next candidate */
+          }
+        }
+      }
+
+      if (!reused) {
+        if (!store.files) throw new BackupRefused('Cannot verify browser storage. Nothing was written.');
+        const meta: BackupMeta = {
+          id: backupId(this.recipe.backup.idPrefix + '-loader') + '-' + crypto.randomUUID(),
+          created: new Date().toISOString(), checkpoint: true, bootWasPatched: false,
+          files: [{ part, size: data.length, sha256: file.sha256 }],
+        };
+        let saved: BackupFile | undefined;
+        try {
+          await store.save(meta, [file]);
+          [saved] = await store.files(meta);
+        } catch (e) {
+          const why = e instanceof Error ? e.message : String(e);
+          this.log(`Could not save loader copy in browser storage: ${why}`);
+          throw new BackupRefused('Could not save the loader in browser storage. Nothing was written.', { cause: e });
+        }
+        if (!saved || saved.part !== part || !sameBytes(saved.data, data) || (await backupFile(part, saved.data)).sha256 !== file.sha256) {
+          throw new BackupRefused('The saved loader does not match the panel. Nothing was written.');
+        }
+        this.log('Loader saved in this browser and verified');
+      }
     }
     const title = writes?.title ?? 'Starting the installer on the panel';
     const sub = writes?.sub ?? 'Loading it into memory · nothing is written';
