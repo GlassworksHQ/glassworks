@@ -76,7 +76,7 @@
         "restored": "Twój panel uruchamia się ponownie z oryginalnym oprogramowaniem SONOFF i eWeLink jako ekranem głównym. Dane i ustawienia zostały zachowane."
       },
       "giveBack": {
-        "lede": "Zostaw panel włączony i podłączony. Kiln usunie Glassworks i odda ekran główny eWeLink przed przywróceniem Twojej kopii zapasowej.",
+        "lede": "Zostaw panel włączony i podłączony, żeby Kiln mógł przywrócić radio Zigbee i oddać ekran główny aplikacji eWeLink. Jeśli pominiesz ten krok, Kiln przywróci tylko oprogramowanie rozruchowe. Kiln nie wprowadzi dalszych zmian w aplikacji Glassworks ani w radiu. Podczas wcześniejszej próby mogło już dojść do usunięcia aplikacji lub przywrócenia radia.",
         "giving": "Usuwanie Glassworks",
         "back": "Glassworks został usunięty, a eWeLink znów działa",
         "stillOn": "eWeLink znów działa, ale Glassworks nadal jest aktywny"

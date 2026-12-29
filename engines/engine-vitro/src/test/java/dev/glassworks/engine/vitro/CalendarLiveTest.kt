@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.cards.HaSpinner
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
@@ -83,15 +84,17 @@ class CalendarLiveTest {
     private val registryEvents = ArrayList<(JSONObject) -> Unit>()
     private val connections = ArrayList<(Boolean) -> Unit>()
     private val store = EntityStore()
+    private val opened = mutableListOf<String>()
+    private val user = JSONObject().put("id", "sample").put("is_admin", true)
 
     private fun card(config: String, layout: String? = null): CalendarCardView {
         for ((id, name) in listOf("calendar.a" to "Family", "calendar.b" to "Work")) store.putLocal(EntityState(id, "on", mapOf("friendly_name" to name)))
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store,
             theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
-            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = { opened += it }, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-            haUser = { JSONObject().put("is_admin", true) },
+            haUser = { user },
             callWs = { msg, done ->
                 if (msg.getString("type") != "config/entity_registry/get_entries") done(false, null, null) else {
                     colorRequests++
@@ -676,6 +679,78 @@ class CalendarLiveTest {
         all(c).first { it.isShown && it.isClickable && it.contentDescription?.contains("Museum") == true }.performClick()
         idle()
         return ShadowDialog.getLatestDialog().window!!.decorView
+    }
+
+    private fun family(features: Int, state: String = "on") {
+        store.putLocal(EntityState("calendar.a", state, mapOf("friendly_name" to "Family", "supported_features" to features)))
+    }
+
+    @Test
+    fun editOrDeleteOpensCalendarFromNativeDetailsEvenWithoutCreate() {
+        user.put("is_admin", false)
+        for (features in listOf(0, 1, 2, 4, 7)) {
+            val c = card(oneList)
+            family(features)
+            val v = details(c, trip)
+            assertTrue("Museum trip" in texts(v))
+            val buttons = all(v).filter { it.contentDescription == "Edit in Home Assistant" }
+            assertEquals("features $features", if (features in listOf(2, 4, 7)) 1 else 0, buttons.size)
+            if (buttons.isEmpty()) {
+                c.setViewHidden(true)
+            } else {
+                assertTrue("Opens Calendar. Look for this event on Family." in texts(v))
+                buttons.single().performClick()
+                assertEquals(listOf("/calendar"), opened)
+                opened.clear()
+            }
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+            assertFalse(ShadowDialog.getLatestDialog().isShowing)
+        }
+    }
+
+    @Test
+    fun recheckTheCalendarAndUserBeforeLeavingTheDialog() {
+        val c = card(oneList)
+        family(7)
+        val button = all(details(c, trip)).single { it.contentDescription == "Edit in Home Assistant" }
+        family(1)
+        button.performClick()
+        family(7)
+        try {
+            HaDisplay.applyRegistry(JSONObject("""{"entities":[{"ei":"calendar.a","hb":true}]}"""))
+            button.performClick()
+        } finally {
+            HaDisplay.reset()
+        }
+        user.put("id", "another")
+        button.performClick()
+        user.put("id", "sample")
+        store.clear()
+        button.performClick()
+        assertTrue(opened.isEmpty())
+    }
+
+    @Test
+    fun unavailableCalendarsAndUnknownUsersHaveNoHandoff() {
+        val c = card(oneList)
+        family(7, "unavailable")
+        assertFalse(all(details(c, trip)).any { it.contentDescription == "Edit in Home Assistant" })
+        c.setViewHidden(true)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        val other = card(oneList)
+        family(7)
+        user.remove("id")
+        assertFalse(all(details(other, trip)).any { it.contentDescription == "Edit in Home Assistant" })
+    }
+
+    @Test
+    fun allDayEventsKeepTheirDaysWhenServerTimeIsBehindTheDevice() {
+        device("UTC")
+        HaLocale.set(FrontendLocale(timeZone = "server"), notify = false)
+        HaLocale.applyConfig(JSONObject().put("time_zone", "America/Los_Angeles"))
+        val days = day("Museum", "2026-03-08", "2026-03-10")
+        val event = CalendarCardView.parseEvents(JSONArray("[$days]"), "calendar.a").single()
+        assertEquals("March 8, 2026 - March 9, 2026", dev.glassworks.engine.vitro.cards.CalendarEventDialog.dates(event))
     }
 
     @Test

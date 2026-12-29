@@ -58,6 +58,19 @@ class HistoryQueryTest {
     }
 
     @Test
+    fun defaultHoursUseTheFirstRepeatedHourAndAdvancePastASpringGap() {
+        val zone = TimeZone.getTimeZone("America/Los_Angeles")
+        for (panel in listOf("history", "logbook")) {
+            fun from(now: String) = HistoryQuery.of("/$panel?entity_id=binary_sensor.door", ms(now), zone)
+            // At 02:30 the preceding hour began twice. Both panels include the first 01:00.
+            assertEquals(ms("2026-11-01T08:00:00Z"), from("2026-11-01T10:30:00Z").startMs)
+            assertEquals(ms("2026-11-01T08:00:00Z"), from("2026-11-01T06:30:00Z").endMs)
+            // 02:00 does not exist in March. setHours carries it forward to 03:00.
+            assertEquals(ms("2026-03-08T10:00:00Z"), from("2026-03-08T10:30:00Z").startMs)
+        }
+    }
+
+    @Test
     fun datesAreReadAsTheBrowsersNewDateReadsThem() {
         fun at(v: String) = HistoryQuery.parseDate(v, chicago)
         // A date alone is UTC's midnight (`new Date("2026-12-10")`), not the device's.

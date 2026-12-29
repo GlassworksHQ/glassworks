@@ -297,6 +297,7 @@ internal class ClarityCameras(private val now: () -> Double) {
                     ?.also { ClarityCameras.current?.opened(it) }
 
             override fun prewarm() = inner.prewarm()
+            override fun whenPreparing(ready: () -> Unit) = inner.whenPreparing(ready)
         }
 
         /** The kind's name in the page lines: the web harness's `path` names, and `mjpeg`. */
