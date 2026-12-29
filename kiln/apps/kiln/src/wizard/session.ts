@@ -211,7 +211,10 @@ export class Session extends StandardSession {
     const link = this.openLink;
     this.openLink = undefined;
     if (link?.fb.close) {
-      const closeThis = () => Promise.resolve(link.fb.close?.()).catch(() => {});
+      const closeThis = () => {
+        try { return Promise.resolve(link.fb.close?.()).catch(() => {}); }
+        catch { return Promise.resolve(); }
+      };
       const prev = this.closingLink;
       const chained = (prev ? prev.then(closeThis) : closeThis()).finally(() => {
         if (this.closingLink === chained) this.closingLink = undefined;
@@ -271,10 +274,15 @@ export class Session extends StandardSession {
     this.waitingPick?.();
     this.waitingPick = undefined;
     this.rawDump = undefined;
-    this.dropOpenLink();
+    void this.dropOpenLink();
     const loader = this.loader;
     this.loader = undefined;
     void loader?.close?.().catch(() => {});
+  }
+
+  /** Re-reads `this.closed` after an `await` without TypeScript carrying over an earlier `false` narrowing. */
+  private sessionClosed(): boolean {
+    return this.closed;
   }
 
   private async afterFel(picked: Promise<LoaderDevice>, closing?: Promise<void>) {
@@ -285,11 +293,12 @@ export class Session extends StandardSession {
     } catch (e) {
       // Cancelled USB picker or connect failure must clear any pending boot override so it can never apply to a later panel.
       this.bootOverride = undefined;
+      if (this.sessionClosed()) return;
       this.fail(flowKind === 'undo' ? 2 : 1, e);
       return;
     }
     await closing;
-    if (this.closed) {
+    if (this.sessionClosed()) {
       this.bootOverride = undefined;
       await fel.close?.().catch(() => {});
       return;
@@ -305,63 +314,71 @@ export class Session extends StandardSession {
     let fb: InstallerLink | undefined;
     try {
       const flow = this.getFlow(await this.keyReady);
+      if (this.sessionClosed()) {
+        if (this.loader === fel) this.loader = undefined;
+        await fel.close?.().catch(() => {});
+        return;
+      }
       await flow.bootFromFel(fel, {
         forUndo: flowKind === 'undo',
         ...(flowKind === 'undo' && this.confirmedUndo ? { have: this.confirmedUndo.files } : {}),
       });
       const hadTemporaryLoader = Boolean(fel.hadTemporaryLoader);
       if (this.loader === fel) this.loader = undefined;
-      if (this.closed) {
+      if (this.sessionClosed()) {
         await fel.close?.().catch(() => {});
         return;
       }
       fb = await flow.connectFastboot();
-      if (this.closed) {
+      if (this.sessionClosed()) {
         await fb.close?.().catch(() => {});
         return;
       }
-      if (flowKind === 'undo') return await this.runRestoreOnLink(fb, hadTemporaryLoader);
+      if (flowKind === 'undo') {
+        await this.runRestoreOnLink(fb, hadTemporaryLoader);
+        return;
+      }
       this.result = await flow.install(fb, {
         checkPendingReset: this.d.frame.wayBack?.wipe?.part,
         hadTemporaryLoader,
         onStop: (failed) => { stop = failed; },
       });
-      if (this.closed) {
+      if (this.sessionClosed()) {
         await fb.close?.().catch(() => {});
         return;
       }
       if (this.s.undo.resetWaiting) this.dispatch({ type: 'undo', patch: { resetWaiting: undefined } });
-      void this.waitForPanel();
+      void this.waitForPanel(flow);
     } catch (e) {
       this.bootOverride = undefined;
       if (this.loader === fel) this.loader = undefined;
       await fb?.close?.().catch(() => {});
       await fel.close?.().catch(() => {});
-      if (this.closed) return;
+      if (this.sessionClosed()) return;
       this.fail(flowKind === 'undo' ? 3 : 2, e, false, stop);
     }
   }
 
-  private async waitForPanel() {
-    if (this.closed) return;
+  private async waitForPanel(flow: InstallFlow<string, unknown, AppResult, LoaderDevice>) {
+    if (this.sessionClosed()) return;
     this.setupPhase(firstStart(this.d.frame));
     try {
       // This panel is still restarting, so a device that already answers over adb is another one.
       const others = await this.knownAdbCount(0);
-      if (this.closed) return;
-      const panel = await this.flow!.connectAdb();
-      if (this.closed) {
+      if (this.sessionClosed()) return;
+      const panel = await flow.connectAdb();
+      if (this.sessionClosed()) {
         await (panel as { close?: () => Promise<void> }).close?.().catch(() => {});
         return;
       }
       this.panel = panel;
       if (this.result && !this.result.meta.checkpoint && others === 0) {
         await this.recordFirmware(panel, this.result.meta);
-        if (this.closed) return;
+        if (this.sessionClosed()) return;
       }
       this.setupPhase({ phase: 'settings', update: false });
     } catch (e) {
-      if (this.closed) return;
+      if (this.sessionClosed()) return;
       this.fail(3, e, true);
     }
   }
@@ -539,7 +556,8 @@ export class Session extends StandardSession {
     const total = parts.reduce((n, p) => n + (files.get(p)?.length ?? 0), 0);
     const before = (part: string) => parts.slice(0, parts.indexOf(part)).reduce((n, p) => n + (files.get(p)?.length ?? 0), 0);
     const baseOverall = this.d.recipe.backup.compareBoot ? 0.09 : 0.05;
-    await restoreFromBackup(this.d.recipe.backup, fb, files, (l) => { this.ui.note(l); }, (part, phase, done, size) => {
+    await restoreFromBackup(this.d.recipe.backup, fb, files, (l) => { if (!this.sessionClosed()) this.ui.note(l); }, (part, phase, done, size) => {
+      if (this.sessionClosed()) return;
       if (depth !== 'factory' && this.s.undo.resetWaiting) {
         this.dispatch({ type: 'undo', patch: { resetWaiting: undefined } });
       }
@@ -556,6 +574,7 @@ export class Session extends StandardSession {
       bootOverride,
       hadTemporaryLoader,
       onCheckProgress: (done, totalBoot) => {
+        if (this.sessionClosed()) return;
         const frac = totalBoot > 0 ? Math.min(1, done / totalBoot) : 0;
         this.ui.progress({
           overall: 0.05 + 0.04 * frac,
@@ -577,7 +596,6 @@ export class Session extends StandardSession {
       ),
       onLoaderUnconfirmed,
     });
-    this.ui.progress({ overall: 0.98, phase: 'verify', phasePct: 1, title: t('wizard.log.restarting'), sub: '' });
     this.result = undefined;
     this.confirmedUndo = undefined;
     this.undoBackup = undefined;
@@ -585,6 +603,11 @@ export class Session extends StandardSession {
     this.undoFiles = undefined;
     this.lastGoodUndo = undefined;
     this.clearInterruptedRecord();
+    if (this.sessionClosed()) {
+      await fb.close?.().catch(() => {});
+      return;
+    }
+    this.ui.progress({ overall: 0.98, phase: 'verify', phasePct: 1, title: t('wizard.log.restarting'), sub: '' });
     const doneUndo = resetWaitingAtStart && !this.s.undo.resetWaiting
       ? { ...this.s.undo, resetWaiting: true as const }
       : this.s.undo;
@@ -597,7 +620,7 @@ export class Session extends StandardSession {
   override async route(r: string): Promise<void> {
     this.rawDump = undefined;
     switch (r) {
-      case 'install': this.dropOpenLink(); this.dispatch({ type: 'go', screen: 'connect', flow: 'install' }); return;
+      case 'install': void this.dropOpenLink(); this.dispatch({ type: 'go', screen: 'connect', flow: 'install' }); return;
       case 'undo': return this.openUndo();
       default: return super.route(r);
     }

@@ -158,7 +158,13 @@ async function recoverLoaderOnStop(args: {
           bootBytes = undefined;
         }
       }
-      whole = bootBytes ? await Promise.resolve(args.isWholeBoot(bootBytes)).catch(() => false) : false;
+      if (bootBytes) {
+        try {
+          whole = Boolean(await args.isWholeBoot(bootBytes));
+        } catch {
+          whole = false;
+        }
+      }
     }
     keep = !whole;
   }

@@ -2101,5 +2101,138 @@ describe('ZIP backup metadata, transient getprop retry, and skip preservation (#
       await vi.waitFor(() => expect(panelClosed).toHaveBeenCalledTimes(1));
       expect(s.store.state.setup.phase).toBe('waiting');
     }
+
+    // 4. Close session while awaiting keyReady -> bootFromFel never runs and fel is closed.
+    {
+      let resolveKey!: (k: { publicKey: string }) => void;
+      const keyPending = new Promise<{ publicKey: string }>((r) => { resolveKey = r; });
+      const bootSpy = vi.fn(async () => {});
+      const checkChipSpy = vi.fn(async () => 'ok');
+      const felClosed = vi.fn(async () => {});
+      const fel = Object.assign(new FelDevice(new FakeBrom()), { close: felClosed });
+      const recipe = {
+        ...s1Plus,
+        fel: { ...s1Plus.fel, checkChip: checkChipSpy, boot: bootSpy },
+      };
+      const frame = { ...s1PlusUi, recipe };
+      const s = new Session({
+        recipe, frame,
+        requestFel: async () => fel,
+        asset: async () => new Uint8Array(4096),
+        hasAsset: async () => false,
+        backups: store,
+        loadKey: () => keyPending as never,
+        sleep: async () => {},
+        devices: {
+          knownFastboot: async () => undefined,
+          requestFastboot: async () => { throw new Error('unused'); },
+          knownAdb: async () => undefined,
+          requestAdb: async () => { throw new Error('unused'); },
+        },
+      }, initial('install'));
+
+      const run = s.connectFel();
+      await new Promise((r) => setTimeout(r));
+      s.close();
+      resolveKey({ publicKey: 'QAAAA test@example' });
+      await run;
+      expect(checkChipSpy).not.toHaveBeenCalled();
+      expect(bootSpy).not.toHaveBeenCalled();
+      expect(felClosed).toHaveBeenCalled();
+    }
+
+    // 5. Close session before requestFel picker rejects -> never calls fail() into closed session.
+    {
+      let rejectPick!: (e: unknown) => void;
+      const pickPending = new Promise<never>((_, rej) => { rejectPick = rej; });
+      const frame = { ...s1PlusUi, recipe: s1Plus };
+      const s = new Session({
+        recipe: s1Plus, frame,
+        requestFel: () => pickPending,
+        asset: async () => new Uint8Array(0),
+        hasAsset: async () => false,
+        backups: store,
+        loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+        sleep: async () => {},
+        devices: {
+          knownFastboot: async () => undefined,
+          requestFastboot: async () => { throw new Error('unused'); },
+          knownAdb: async () => undefined,
+          requestAdb: async () => { throw new Error('unused'); },
+        },
+      }, initial('install'));
+
+      const run = s.connectFel();
+      s.close();
+      rejectPick(new DOMException('No device selected', 'NotFoundError'));
+      await run;
+      expect(s.store.state.screen).toBe('connect');
+      expect(s.store.state.failure).toBeUndefined();
+    }
+
+    // 6. Close session during restore(): write still finishes, interrupted record clears, no progress/done dispatched, fb closes.
+    {
+      const restoreStore = new BackupStore('closed-restore-success-db');
+      await saveBackup(restoreStore, 's1-backup-20261201-120000', '2026-12-01T12:00:00Z', 0x11, '4.5.80');
+      const bootImg = makeBoot(0x11);
+      const uboot = new FakeUboot([
+        ['boot', bootImg.slice()],
+        ['vbmeta', new Uint8Array(4096)],
+        ['bootloader', new Uint8Array(4096)],
+        ['misc', new Uint8Array(4096)],
+        ['super', 0x60000000],
+      ]);
+      const storageMap = new Map<string, string>();
+      const interruptedStorage = {
+        getItem: (k: string) => storageMap.get(k) ?? null,
+        setItem: (k: string, v: string) => { storageMap.set(k, v); },
+        removeItem: (k: string) => { storageMap.delete(k); },
+      };
+      let fbClosed = 0;
+      const fb = Object.assign(new Fastboot(uboot), { close: async () => { fbClosed++; } });
+      const origFlash = fb.flashVerified.bind(fb);
+      let s!: Session;
+      let dispatchesAfterClose = 0;
+      fb.flashVerified = async (part, data, on) => {
+        if (part === 'boot') {
+          s.close();
+          s.store.subscribe(() => { dispatchesAfterClose++; });
+        }
+        return origFlash(part, data, on);
+      };
+      const recipe = {
+        ...s1Plus,
+        backup: { ...s1Plus.backup, isPatched: async () => false },
+      };
+      const frame = { ...s1PlusUi, recipe };
+      s = new Session({
+        recipe, frame,
+        requestFel: async () => new FelDevice(new FakeBrom()),
+        asset: async (n) => (n === 'uboot-spl' ? makeSpl(0x9000) : new Uint8Array(4096)),
+        hasAsset: async () => true,
+        backups: restoreStore,
+        interruptedStorage,
+        loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+        sleep: async () => {},
+        devices: {
+          knownFastboot: async () => fb,
+          requestFastboot: async () => fb,
+          knownAdb: async () => undefined,
+          requestAdb: async () => { throw new Error('unused'); },
+        },
+      }, initial('undo'));
+
+      await s.openUndo();
+      await s.undoContinue();
+      await s.undoSkipRemove();
+      await s.connectFel();
+      expect(uboot.flashed).toContain('boot');
+      expect(uboot.rebooted).toBe(true);
+      expect(storageMap.size).toBe(0);
+      expect(fbClosed).toBe(1);
+      expect(s.store.state.screen).toBe('firing');
+      expect(s.store.state.done).toBeUndefined();
+      expect(dispatchesAfterClose).toBe(0);
+    }
   });
 });

@@ -13,8 +13,8 @@ const BOOT_SECTORS = 1024; // 512 KiB = 8 blocks of 64 KiB
 const BOOT_BYTES = BOOT_SECTORS * 512;
 const BLK = 65_536;
 
-/** Compute AOSP mkbootimg SHA-1 boot id over the header-version blocks and stamp it at offset 576. */
-async function stampSha1BootId(img: Uint8Array, version: 0 | 2, blocks: Uint8Array[]): Promise<Uint8Array> {
+/** Compute AOSP mkbootimg SHA-256 boot id over the header-version blocks and stamp it at offset 576. */
+async function stampSha256BootId(img: Uint8Array, version: 0 | 2, blocks: Uint8Array[]): Promise<Uint8Array> {
   const out = img.slice();
   const layout = version === 0 ? blocks.slice(0, 3) : blocks;
   const parts: Uint8Array[] = [];
@@ -26,7 +26,7 @@ async function stampSha1BootId(img: Uint8Array, version: 0 | 2, blocks: Uint8Arr
   const all = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let p = 0;
   for (const part of parts) { all.set(part, p); p += part.length; }
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-1', all));
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', all));
   out.fill(0, 576, 576 + 32);
   out.set(digest, 576);
   return out;
@@ -42,21 +42,21 @@ async function makeBootImages(version: 0 | 2) {
   const empty = new Uint8Array(0);
 
   const stockRaw = bootImage({
-    version, pageSize: 2048, size: BOOT_BYTES, id: 'sha1',
+    version, pageSize: 2048, size: BOOT_BYTES, id: 'sha256',
     kernel, ramdisk: stockRamdisk, second, ...(version === 2 ? { dtb } : {}),
   });
   const patchedRaw = bootImage({
-    version, pageSize: 2048, size: BOOT_BYTES, id: 'sha1',
+    version, pageSize: 2048, size: BOOT_BYTES, id: 'sha256',
     kernel, ramdisk: patchedRamdisk, second, ...(version === 2 ? { dtb } : {}),
   });
   const otherRaw = bootImage({
-    version, pageSize: 2048, size: BOOT_BYTES, id: 'sha1',
+    version, pageSize: 2048, size: BOOT_BYTES, id: 'sha256',
     kernel: otherKernel, ramdisk: stockRamdisk, second, ...(version === 2 ? { dtb } : {}),
   });
   return {
-    stock: await stampSha1BootId(stockRaw, version, [kernel, stockRamdisk, second, empty, dtb]),
-    patched: await stampSha1BootId(patchedRaw, version, [kernel, patchedRamdisk, second, empty, dtb]),
-    other: await stampSha1BootId(otherRaw, version, [otherKernel, stockRamdisk, second, empty, dtb]),
+    stock: await stampSha256BootId(stockRaw, version, [kernel, stockRamdisk, second, empty, dtb]),
+    patched: await stampSha256BootId(patchedRaw, version, [kernel, patchedRamdisk, second, empty, dtb]),
+    other: await stampSha256BootId(otherRaw, version, [otherKernel, stockRamdisk, second, empty, dtb]),
   };
 }
 

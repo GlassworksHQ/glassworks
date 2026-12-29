@@ -98,7 +98,7 @@ export interface Recipe<A extends string, O, R, D extends LoaderDevice = FelDevi
    * device, verified, and restarts into the device's own software. Never called once flashing has started, so
    * recovery access stays available after an incomplete write.
    */
-  restoreLoader?(fb: InstallerLink, log: (line: string) => void): Promise<void>;
+  restoreLoader?: (fb: InstallerLink, log: (line: string) => void) => Promise<void>;
   /** Installs and sets up the app over adb once the patched Android is up. */
   setUp(panel: PanelShell, opts: O, ctx: SetUpContext<A>): Promise<R>;
 }
@@ -137,13 +137,13 @@ export interface BackupPlan {
    * Compares the panel's current boot image against the backup's boot image before the first write on Undo.
    * Only checks parts that patching never modifies (kernel, DTB, os_version, non-logo RSCE entries).
    */
-  compareBoot?(installed: Uint8Array, backup: Uint8Array): BootCompareResult | Promise<BootCompareResult>;
+  compareBoot?: (installed: Uint8Array, backup: Uint8Array) => BootCompareResult | Promise<BootCompareResult>;
   /**
    * Whole-boot verifier (`isWholeBootImage` from `@glassworks/bootpatch`) used when a panel arrived with Kiln's
    * temporary loader: returns true only when the installed boot parses and matches its full standard header `id`
    * digest. If omitted, Kiln has no proof and keeps the temporary loader.
    */
-  isWholeBoot?(boot: Uint8Array): boolean | Promise<boolean>;
+  isWholeBoot?: (boot: Uint8Array) => boolean | Promise<boolean>;
   /**
    * Restore parts besides boot that an install rewrites, each with a test for this installer's own
    * copy (`what` names the part for people, e.g. "splash"). Undo refuses a backup where one is ours:

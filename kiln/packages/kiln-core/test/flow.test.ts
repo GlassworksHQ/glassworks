@@ -591,7 +591,47 @@ describe('restoreFromBackup recovery-mode boot comparison', () => {
       expect(undoLogs.some((l) => l.includes(LOADER_PUT_BACK))).toBe(false);
     }
 
-    // 4. PendingReset with hadTemporaryLoader: true -> never restores loader, never logs PUT_BACK or KEPT, never restarts
+    // 4. Synchronous throw from `isWholeBoot` + arrived with temporary loader -> treated as no proof, keeps loader and preserves original error!
+    {
+      const syncThrow = (): boolean => { throw new Error('sync boom'); };
+      const u = new FakeUboot([['boot', wholeBoot.slice()], ['vbmeta', 0x4000]]);
+      const logs: string[] = [];
+      let loaderRestored = false;
+      const stops: InstallStop[] = [];
+      const flow = new InstallFlow(recipe({
+        backup: { ...plan, isWholeBoot: syncThrow },
+        restoreLoader: async () => { loaderRestored = true; },
+      }), {
+        asset: async () => new Uint8Array(0), hasAsset: async () => false,
+        backups: { save: async () => { throw new DOMException('Quota exceeded', 'QuotaExceededError'); }, original: async () => undefined },
+        key: { publicKey: 'QAAAA test' } as AdbKey, sleep: async () => {},
+        devices: { knownFastboot: async () => undefined, requestFastboot: async () => { throw new Error('x'); }, knownAdb: async () => undefined, requestAdb: async () => { throw new Error('x'); } },
+      }, { log: (l) => logs.push(l), progress: () => {}, partition: () => {}, ask: (_, action) => action() });
+
+      await expect(flow.install(new Fastboot(u), { hadTemporaryLoader: true, onStop: (s) => stops.push(s) })).rejects.toThrow(/Quota exceeded/);
+      expect(loaderRestored).toBe(false);
+      expect(stops.at(-1)?.loader).toBe('kept');
+      expect(logs.some((l) => l.includes(LOADER_KEPT))).toBe(true);
+
+      const undoLogs: string[] = [];
+      let undoRestored = false;
+      const undoPlan: BackupPlan = {
+        ...plan,
+        compareBoot: () => ({ status: 'mismatch', diffs: ['cmdline'], summary: 'different startup options' }),
+        isWholeBoot: syncThrow,
+      };
+      const err = await restoreFromBackup(
+        undoPlan, new Fastboot(new FakeUboot([['boot', wholeBoot.slice()], ['vbmeta', 0x4000]])), backupFiles(),
+        (l) => undoLogs.push(l), undefined, async () => { undoRestored = true; }, undefined, undefined,
+        { hadTemporaryLoader: true },
+      ).catch((e) => e);
+      expect(err).toBeInstanceOf(BootMismatchError);
+      expect((err as BootMismatchError).loaderKept).toBe(true);
+      expect(undoRestored).toBe(false);
+      expect(undoLogs.some((l) => l.includes(LOADER_KEPT))).toBe(true);
+    }
+
+    // 5. PendingReset with hadTemporaryLoader: true -> never restores loader, never logs PUT_BACK or KEPT, never restarts
     {
       const u = new FakeUboot([['boot', wholeBoot.slice()], ['vbmeta', 0x4000], ['misc', 0x4000]]);
       u.data('misc').set(wipeMessage(), 0);
