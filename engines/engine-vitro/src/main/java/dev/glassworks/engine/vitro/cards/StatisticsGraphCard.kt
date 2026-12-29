@@ -377,7 +377,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
 
     private fun showLegend() {
         legend.hidden = hidden.ids
-        if (!legend.update(legendItems)) legend.setItems(legendItems)
+        legend.setItems(legendItems)
     }
 
     /** The circle changes at once, the chart as soon as it's prepared without the entry, or with it. */

@@ -151,7 +151,7 @@ class StatisticsGraphLiveTest {
         readings("sensor.other", meanOnly = true)
         show(listOf("sensor.in", "sensor.other", "sensor.retired"), listOf("min", "max"))
         assertEquals(2, labels().count { it.text.startsWith("Inside") })
-        tapName("Inside (Min")
+        tapName("Inside (min)")
         assertEquals(listOf("sensor.in"), opened)
     }
 
