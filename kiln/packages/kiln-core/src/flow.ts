@@ -698,7 +698,10 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
         const liveSha = installedBoot.length > 0 ? (await backupFile(bootPart, installedBoot)).sha256 : undefined;
         const cmp = await plan.compareBoot(installedBoot, backupBoot);
         if (cmp.status === 'match') {
-          if (opts?.requireInterrupted) {
+          if (opts?.requireInterrupted && !cmp.stockAlready) {
+            // Throw stale only when the panel still runs a whole non-stock boot (e.g. Glassworks reinstalled elsewhere).
+            // When boot is already byte-equal to the backup (`stockAlready: true`), the earlier restore may have been cut
+            // during boot read-back or a later partition (vbmeta, bootloader, Copy A), so carry on and verify every part.
             let whole = true;
             if (plan.isWholeBoot) {
               try { whole = Boolean(await plan.isWholeBoot(installedBoot)); }

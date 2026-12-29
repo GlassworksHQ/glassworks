@@ -4,7 +4,7 @@ import type { AdbKey } from '@glassworks/adb';
 import { Fastboot } from '@glassworks/fastboot';
 import { FakeUboot } from '@glassworks/fel/fakes';
 import {
-  BackupIntegrityError, BackupRefused, BackupStore, BootMismatchError, BootUnreadableError, InstallFlow, LOADER_KEPT, LOADER_PUT_BACK, PendingReset, WipeRefused, checkRestorable, restoreFromBackup, wipeMessage,
+  BackupIntegrityError, BackupRefused, BackupStore, BootMismatchError, BootUnreadableError, InstallFlow, LOADER_KEPT, LOADER_PUT_BACK, PendingReset, StaleInterruptedRecordError, WipeRefused, checkRestorable, restoreFromBackup, wipeMessage,
   type BackupMeta, type BackupPlan, type FlowUi, type InstallStop, type Recipe,
 } from '../src';
 import { installFakeIdb } from './fakeIdb';
@@ -826,5 +826,35 @@ describe('restoreFromBackup recovery-mode boot comparison', () => {
       expect(err).toBeInstanceOf(status === 'mismatch' ? BootMismatchError : BootUnreadableError);
       expect((err as BootMismatchError | BootUnreadableError).interrupted).toBe(true);
     }
+  });
+
+  it('requireInterrupted throws StaleInterruptedRecordError only on whole non-stock boot (!stockAlready), and carries on when boot already matches backup (stockAlready)', async () => {
+    const files = backupFiles();
+    const uPatched = new FakeUboot([['boot', 0x4000], ['vbmeta', 0x4000]]);
+    const pPatched: BackupPlan = {
+      ...plan,
+      compareBoot: () => ({ status: 'match', stockAlready: false }),
+      isWholeBoot: async () => true,
+    };
+    const err = await restoreFromBackup(pPatched, new Fastboot(uPatched), files, () => {}, undefined, undefined, undefined, undefined, {
+      requireInterrupted: true,
+    }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(StaleInterruptedRecordError);
+    expect(uPatched.flashed).toEqual([]);
+    expect(uPatched.rebooted).toBe(true);
+
+    // When boot already equals the backup (stockAlready: true) — e.g. cut during vbmeta/bootloader/Copy A or boot read-back —
+    // carry on and write every restore part again, verified.
+    const uStock = new FakeUboot([['boot', files.get('boot')!.slice()], ['vbmeta', 0x4000]]);
+    const pStock: BackupPlan = {
+      ...plan,
+      compareBoot: () => ({ status: 'match', stockAlready: true }),
+      isWholeBoot: async () => true,
+    };
+    await restoreFromBackup(pStock, new Fastboot(uStock), files, () => {}, undefined, undefined, undefined, undefined, {
+      requireInterrupted: true,
+    });
+    expect(uStock.flashed).toEqual(['boot', 'vbmeta']);
+    expect(uStock.rebooted).toBe(true);
   });
 });

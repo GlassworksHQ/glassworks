@@ -2958,6 +2958,192 @@ describe('ZIP backup metadata, transient getprop retry, and skip preservation (#
         cleanup();
       }
     });
+
+    it.each([
+      { name: 'S1 cut in vbmeta', dualCopy: false, cutAt: 'vbmeta' as const, wantParts: ['boot', 'vbmeta', 'bootloader'] },
+      { name: 'S1 cut in bootloader', dualCopy: false, cutAt: 'bootloader' as const, wantParts: ['boot', 'vbmeta', 'bootloader'] },
+      { name: 'dual-copy cut in Copy A (uboot_a)', dualCopy: true, cutAt: 'uboot_a' as const, wantParts: ['boot', 'uboot_a'] },
+      { name: 'cut during boot read-back after boot was fully written', dualCopy: false, cutAt: 'boot-verify' as const, wantParts: ['boot', 'vbmeta', 'bootloader'] },
+    ])('(g) $name -> reload -> "Go to recovery" carries on and writes/verifies every part to Done', async (c) => {
+      const idb = installFakeIdb(); restoreIdb = idb.restore;
+      const store = new BackupStore(`post-boot-cut-${c.cutAt}-db`);
+      const stockBoot = makeMultiBlockBoot(0x11, 0xaa);
+      const patchedBoot = makeMultiBlockBoot(0x11, 0xbb);
+      const stockVbmeta = new Uint8Array(4096).fill(0x5a);
+      const stockBootloader = new Uint8Array(4096).fill(0x5b);
+      const stockCopyA = new Uint8Array(4096).fill(0x5c);
+      const files = await Promise.all([
+        backupFile('boot', stockBoot),
+        backupFile('vbmeta', stockVbmeta),
+        backupFile('bootloader', stockBootloader),
+        ...(c.dualCopy ? [backupFile('uboot_a', stockCopyA)] : []),
+      ]);
+      await store.save({
+        id: 's1-backup-20261201-120000',
+        created: '2026-12-01T12:00:00Z',
+        bootWasPatched: false,
+        files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })),
+      }, files);
+
+      const kv = new Map<string, string>();
+      const storage = {
+        getItem: (k: string) => kv.get(k) ?? null,
+        setItem: (k: string, v: string) => { kv.set(k, v); },
+        removeItem: (k: string) => { kv.delete(k); },
+      };
+
+      const uboot = new FakeUboot([
+        ['boot', patchedBoot.slice()],
+        ['vbmeta', new Uint8Array(4096).fill(0x11)],
+        ['bootloader', new Uint8Array(4096).fill(0x22)],
+        ...(c.dualCopy ? [['uboot_a', new Uint8Array(4096).fill(0x33)] as [string, Uint8Array]] : []),
+        ['misc', new Uint8Array(4096)],
+        ['super', 0x60000000],
+      ]);
+
+      const restoreLoader = vi.fn(async () => {});
+      const giveBack = vi.fn(async () => ({
+        app: 'removed' as const,
+        inRecovery: true,
+        note: 'Glassworks is removed and the panel is restarting into recovery mode.',
+      }));
+      const recipe: typeof s1Plus = {
+        ...s1Plus,
+        backup: {
+          ...s1Plus.backup,
+          parts: c.dualCopy ? ['boot', 'uboot_a'] : ['boot', 'vbmeta', 'bootloader'],
+          restore: c.wantParts,
+          ours: undefined,
+          isPatched: async () => false,
+          isWholeBoot: async () => true,
+        },
+        ...(c.dualCopy ? { restoreLoader } : {}),
+      };
+      const frame = { ...s1PlusUi, recipe, giveBack };
+      const makePanel = () => ({
+        run: vi.fn(async () => ({ out: '4.6.20\n', code: 0 })),
+        push: vi.fn(async () => {}),
+        close: vi.fn(async () => {}),
+      });
+
+      const makeCutLink = () => {
+        const fb = new Fastboot(uboot);
+        const origFlash = fb.flashVerified.bind(fb);
+        fb.flashVerified = async (part, data, onProgress) => {
+          if (c.cutAt === 'boot-verify' && part === 'boot') {
+            // boot was completely written to storage, then cable pulled during read-back verification.
+            uboot.data('boot').set(data);
+            onProgress?.('write', data.length, data.length);
+            onProgress?.('verify', 64 * 1024, data.length);
+            throw new Error('transfer error: the device was disconnected');
+          }
+          if (part === c.cutAt) {
+            // Half-write this post-boot partition, then pull the cable.
+            uboot.data(part).fill(0xee, 0, Math.floor(data.length / 2));
+            onProgress?.('write', Math.floor(data.length / 2), data.length);
+            throw new Error('transfer error: the device was disconnected');
+          }
+          return origFlash(part, data, onProgress);
+        };
+        return fb;
+      };
+
+      // Attempt 1: normal Remove Glassworks -> boot writes fully -> cable pulled during vbmeta / bootloader / uboot_a / boot read-back.
+      const s1 = new Session({
+        recipe,
+        frame,
+        interruptedStorage: storage,
+        requestFel: async () => new FelDevice(new FakeBrom()),
+        asset: async (n) => (n === 'uboot-spl' ? makeSpl(0x9000) : new Uint8Array(4096)),
+        hasAsset: async () => true,
+        backups: store,
+        loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+        sleep: () => new Promise((r) => setTimeout(r, 0)),
+        devices: {
+          knownFastboot: async () => makeCutLink(),
+          requestFastboot: async () => makeCutLink(),
+          knownAdb: async () => undefined,
+          requestAdb: async () => makePanel(),
+        },
+      }, initial('undo'));
+      try {
+        await s1.openUndo();
+        await s1.undoSelectBrowser('s1-backup-20261201-120000');
+        await s1.undoContinue();
+        await s1.undoRemove();
+        await s1.connectFel();
+        expect(s1.store.state.screen).toBe('error');
+        expect(kv.has('kiln.interruptedRestore.aqara-s1-plus')).toBe(true);
+      } finally {
+        s1.close();
+      }
+
+      // Attempt 2: page reload (new Session) -> sees saved record -> user clicks "Go to recovery" ->
+      // boot on panel already byte-matches the backup (stockAlready: true) -> must NOT throw StaleInterruptedRecordError;
+      // must carry on and write + verify every restore partition to Done!
+      uboot.flashed.length = 0;
+      const verified: string[] = [];
+      const makeRecoverLink = () => {
+        const fb = new Fastboot(uboot);
+        const origFlash = fb.flashVerified.bind(fb);
+        fb.flashVerified = async (part, data, onProgress) => {
+          await origFlash(part, data, onProgress);
+          verified.push(part);
+        };
+        return fb;
+      };
+      const s2 = new Session({
+        recipe,
+        frame,
+        interruptedStorage: storage,
+        requestFel: async () => {
+          const fel = new FelDevice(new FakeBrom()) as FelDevice & { hadTemporaryLoader?: boolean };
+          if (c.dualCopy) fel.hadTemporaryLoader = true;
+          return fel;
+        },
+        asset: async (n) => (n === 'uboot-spl' ? makeSpl(0x9000) : new Uint8Array(4096)),
+        hasAsset: async () => true,
+        backups: store,
+        loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+        sleep: () => new Promise((r) => setTimeout(r, 0)),
+        devices: {
+          knownFastboot: async () => makeRecoverLink(),
+          requestFastboot: async () => makeRecoverLink(),
+          knownAdb: async () => undefined,
+          requestAdb: async () => makePanel(),
+        },
+      }, initial('undo'));
+      try {
+        render(<Wizard session={s2} frame={frame} base="/aqara-s1-plus" />);
+        await act(() => s2.openUndo());
+        await act(() => s2.undoSelectBrowser('s1-backup-20261201-120000'));
+        await act(() => s2.undoContinue());
+        expect(s2.store.state.screen).toBe('undo-remove');
+        expect(s2.store.state.undo.interruptedHint).toBe(true);
+
+        await act(() => s2.undoContinueInterrupted());
+        expect(s2.store.state.screen).toBe('connect');
+        expect(s2.store.state.undo.resumingInterrupted).toBe(true);
+
+        await act(() => s2.connectFel());
+        expect(s2.store.state.screen).toBe('done');
+        expect(verified).toEqual(c.wantParts);
+        expect(uboot.flashed).toEqual(c.wantParts);
+        expect(restoreLoader).not.toHaveBeenCalled();
+        expect(giveBack).toHaveBeenCalledTimes(1); // never re-ran Remove Glassworks
+        expect(kv.has('kiln.interruptedRestore.aqara-s1-plus')).toBe(false);
+        expect(Array.from(uboot.data('boot'))).toEqual(Array.from(stockBoot));
+        if (c.dualCopy) {
+          expect(Array.from(uboot.data('uboot_a'))).toEqual(Array.from(stockCopyA));
+        } else {
+          expect(Array.from(uboot.data('vbmeta'))).toEqual(Array.from(stockVbmeta));
+          expect(Array.from(uboot.data('bootloader'))).toEqual(Array.from(stockBootloader));
+        }
+      } finally {
+        s2.close();
+        cleanup();
+      }
+    });
   });
 
   describe('table-driven stop-point matrix across frame families (root rule: clear flags only on proven restart into Android)', () => {
