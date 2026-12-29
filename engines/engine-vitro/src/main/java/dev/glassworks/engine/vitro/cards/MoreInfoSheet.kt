@@ -33,7 +33,6 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
-import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.ExactOrigin
@@ -91,6 +90,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private val dockGap get() = if (compact) 10f else 20f
     private val dialGap get() = if (compact) 6f else 12f
     private val panel = DialogSurface(ctx.context, wide, ctx.dp) { child?.footer != null }
+    private val dialogWidth = MoreInfoWidth(ctx)
     private val header = MoreInfoSheetHeader(
         ctx = ctx,
         wideHeader = wideHeader,
@@ -104,6 +104,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             }
         },
         onHistory = { if (!showingHistory) openHistory() },
+        onEnlarge = if (wide) ::toggleWidth else null,
     )
     internal val actions = MoreInfoActions(ctx, header, { inFrontend.takeIf { trace == null } }, ::dismiss) { entityId?.let { MoreInfoDetails.open(host, it) } }
 
@@ -138,6 +139,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     private var entityId: String? = null
     private var unsub: (() -> Unit)? = null
+    private var alarmRequests: AlarmModeRequests? = null
     private var stateGeneration = 0L
     /** Stops following the signed-in user ([VitroCardContext.watchToken]), which the breadcrumb's weight reads. */
     private var unwatchUser: (() -> Unit)? = null
@@ -213,7 +215,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         if (panel.fullscreen) return LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.TOP)
         if (!wide) return LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM)
         if (fillWindow) return LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.TOP)
-        val width = minOf(ctx.px(DIALOG_WIDTH), (viewportDp.first * ctx.dp * 0.95f).toInt())
+        val width = dialogWidth.pixels(viewportDp.first)
         return LayoutParams(width, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
             topMargin = ctx.span(0f, DIALOG_MARGIN / 2f)
         }
@@ -273,8 +275,11 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     /** [details]: on Home Assistant's details view of [entityId], from which Back leads to its dialog. */
     fun show(entityId: String, details: Boolean = false) {
+        alarmRequests?.cancel()
+        alarmRequests = null
         unsub?.invoke()
         this.entityId = entityId
+        dialogWidth.enlarged = false
         showingHistory = false
         leaveChild()
         showCloseHeader()
@@ -344,6 +349,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
      * Keep mounted controls during an outage, then rebuild if the available shape changed (#1711).
      */
     private fun onState(id: String, s: EntityState?) {
+        alarmRequests?.onState(s)
         actions.refresh()
         // A child view stays as it is (its own view of the entity); only the header's name follows.
         if (child != null) return run { updater?.invoke(s) }
@@ -574,6 +580,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     private fun release() {
+        alarmRequests?.cancel()
+        alarmRequests = null
         fontRefresher.release()
         actions.close()
         HaSelectMenuBox.closeOptionsUnder(this)
@@ -627,7 +635,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // own sides; HA's `.content` (24 px all round) goes around the controls drawn as HA's newer dialogs are; an
         // update's sides are its own (its state row and summary), and its sticky footer takes the bottom's place; every
         // other domain keeps its control layout's.
-        if (presenter.padding != MoreInfoPadding.CAMERA || showingHistory) setDialogWidth(DIALOG_WIDTH)
+        if (presenter.padding != MoreInfoPadding.CAMERA || showingHistory) setDialogWidth(MoreInfoWidth.MEDIUM)
         if (showingHistory) body.insets(0f, 8f, 24f)
         else pad(presenter.padding)
         val bound: MoreInfoBinding = if (showingHistory) {
@@ -666,11 +674,16 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         return true
     }
 
-    private var exactWidthPx = 0f
+    private fun toggleWidth() {
+        dialogWidth.enlarged = !dialogWidth.enlarged
+        setDialogWidth(dialogWidth.preferred)
+        resizers.forEach { it() }
+    }
+
     private fun setDialogWidth(widthDp: Float) {
+        dialogWidth.preferred = widthDp
         if (!wide || fillWindow) return
-        exactWidthPx = minOf(widthDp * ctx.dp, viewportDp.first * ctx.dp * 0.95f)
-        val width = minOf(centeredWidthPx(ctx.px(viewportDp.first), widthDp * ctx.dp), (viewportDp.first * ctx.dp * 0.95f).toInt())
+        val width = dialogWidth.pixels(viewportDp.first)
         val lp = panel.layoutParams
         if (lp.width != width) {
             lp.width = width
@@ -695,10 +708,10 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             // ha-more-info-dialog.ts: --video-max-height reserves the dialog margin, header and Talk row.
             val height = (viewportDp.second - DIALOG_MARGIN - MoreInfoSheetHeader.HEIGHT_DP -
                 (if (microphone) CameraTalkRow.HEIGHT_DP else 0f)).coerceAtLeast(0f)
-            setDialogWidth((height * aspect).coerceIn(DIALOG_WIDTH, 1920f))
+            setDialogWidth((height * aspect).coerceIn(MoreInfoWidth.MEDIUM, 1920f))
             return ctx.px(height)
         }
-        override val dialogWidthPx get() = if (!wide || fillWindow || panel.fullscreen) 0f else exactWidthPx
+        override val dialogWidthPx get() = if (!wide || fillWindow || panel.fullscreen) 0f else dialogWidth.exact(viewportDp.first)
         override val dialogEndFraction get() = dialogWidthPx.let { if (it == 0f) 0f else ExactOrigin.fraction((viewportDp.first * ctx.dp + if (pageRtl()) -it else it) / 2.0) }
         override val bottomSheet get() = !wide
 
@@ -1101,7 +1114,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
      * alarm's modes in a vertical `ha-control-select` ([AlarmModesSelect]) with the current one filled in the state's
      * color. While the alarm is triggered, arming or pending, a pulsing 144 px status icon takes its place, with a
      * Disarm `ha-control-button` under it. A mode that needs a code ([AlarmModes.needsCode]) and has no default code
-     * in the entity registry asks for it in HA's code dialog ([HaCodeDialog]); cancelled, the select goes back.
+     * in the entity registry asks for it in HA's code dialog ([HaCodeDialog]). Only the reported mode is selected.
      */
     private fun buildAlarm(id: String, initial: EntityState?): (EntityState?) -> Unit {
         // Inside HA's `.content` (24 px all round, [MoreInfoPadding.CONTENT]): `ha-more-info-state-header` heads it.
@@ -1110,7 +1123,9 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // `.controls` (flex: 1): the select or the status, centred in what the header and the Disarm row leave.
         MoreInfoFlex.addGap(body)
 
-        val select = AlarmModesSelect(ctx) { mode, revert -> setAlarmMode(id, mode, revert) }
+        // A capability change can rebuild the body while a code is being entered for this opening.
+        val requests = alarmRequests ?: AlarmModeRequests(ctx, id).also { alarmRequests = it }
+        val select = AlarmModesSelect(ctx, requests::pick)
         val n = AlarmModes.supported(initial).size
         // `height: 45vh` between `max(200px, n * 80px)` and `max(320px, n * 80px)`, 130 px thick.
         fun selectHeight() = (viewportDp.second * 0.45f).coerceIn(maxOf(200f, n * 80f), maxOf(320f, n * 80f))
@@ -1151,7 +1166,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             isClickable = true
             ripple(this, 24f * ctx.dp)
             dev.glassworks.engine.vitro.ui.VitroAccess.role(this, dev.glassworks.engine.vitro.ui.A11yRole.BUTTON)
-            setOnGuardedClick { setAlarmMode(id, "disarmed") {} }
+            setOnGuardedClick { requests.pick("disarmed") }
             visibility = GONE
         }
         addCentered(disarm, heightDp = 60f)
@@ -1183,33 +1198,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     /** `--disabled-color`: the control buttons' and the select's background, at 20 %. */
     private fun disabledColor(): Int =
         theme.color("disabled-color")
-
-    /**
-     * HA's `setProtectedAlarmControlPanelMode`: [mode]'s service, after the code when it needs one and the entity
-     * registry holds no default code. [revert] runs when the dialog is cancelled (HA's select goes back to the mode it
-     * showed).
-     */
-    private fun setAlarmMode(id: String, mode: String, revert: () -> Unit) {
-        val s = ctx.store[id] ?: return revert()
-        val service = AlarmModes.service(mode) ?: return revert()
-        fun send(code: String?) {
-            val data = JSONObject().put("entity_id", id)
-            if (code != null) data.put("code", code)
-            ctx.callService("alarm_control_panel", service, data, null)
-        }
-        if (!AlarmModes.needsCode(s, mode)) return send(null)
-        val over = OpenWindows.spot(ctx.context)
-        ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", id)) { ok, result, _ ->
-            val defaultCode = (result as? JSONObject)?.takeIf { ok }?.optJSONObject("options")?.optJSONObject("alarm_control_panel")
-                ?.opt("default_code")?.takeIf { it != JSONObject.NULL && it.toString().isNotEmpty() }
-            ctx.main.post {
-                if (dismissed) return@post revert()
-                if (defaultCode != null) return@post send(null)
-                val title = if (mode == "disarmed") HaText.ui("ui.card.alarm_control_panel.disarm") else HaText.ui("ui.card.alarm_control_panel.arm")
-                HaCodeDialog.ask(ctx, s.attributes["code_format"]?.toString(), title, title, onCancel = revert, over = over) { send(it) }
-            }
-        }
-    }
 
     /**
      * HA's More Info for a sensor (and any domain without controls of its own): `state-card-content`'s row (the state
@@ -1341,6 +1329,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     /** The connection to HA came back: a state history's subscription starts again (MoreInfoHistoryView). */
     fun reconnected() {
+        alarmRequests?.reconnected()
         historyView?.reconnected()
         binding?.onReconnected()
     }
@@ -1423,16 +1412,10 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     private companion object {
-
-
         /** `ha-adaptive-dialog`'s bottom sheet: a window at most this wide or this tall (CSS px). */
         const val SHEET_MAX_WIDTH_DP = 870
         const val SHEET_MAX_HEIGHT_DP = 500
-
-        /** The dialog's width (`--ha-dialog-width-md`) and the height it leaves the window (`--ha-space-20`). */
-        const val DIALOG_WIDTH = 580f
-
-        const val DIALOG_MARGIN = 80f
+        const val DIALOG_MARGIN = 80f // --ha-space-20
 
         /** The bottom sheet's top gap: `100vh - max(var(--safe-area-inset-top), 48px)`. */
         const val SHEET_TOP = 48f

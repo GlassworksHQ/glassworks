@@ -84,11 +84,13 @@ data class HistoryQuery(
                 val v = params[k]?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
                 if (v.isNotEmpty()) targets[k] = v
             }
-            fun hour(offset: Int) = Calendar.getInstance(zone).apply {
-                timeInMillis = nowMs
-                set(Calendar.HOUR_OF_DAY, get(Calendar.HOUR_OF_DAY) + offset)
-                set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-            }.timeInMillis
+            fun hour(offset: Int): Long {
+                // Date.setHours changes the wall clock first, then chooses the earlier of two matching instants.
+                val hourMs = 3_600_000L
+                val wall = nowMs + zone.getOffset(nowMs)
+                val whole = kotlin.math.floor(wall.toDouble() / hourMs).toLong()
+                return localInstant((whole + offset) * hourMs, zone)
+            }
             val dates = listOf("start_date", "end_date").map { k -> params[k]?.let { parseDate(it, zone) } }
             return HistoryQuery(
                 targets = targets,

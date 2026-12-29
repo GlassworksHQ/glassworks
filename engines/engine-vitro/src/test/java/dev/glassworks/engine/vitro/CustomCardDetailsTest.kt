@@ -15,6 +15,7 @@ import android.graphics.drawable.ColorDrawable
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ClockWeatherCardView
 import dev.glassworks.engine.vitro.cards.CustomButtonCardView
@@ -34,6 +35,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -176,16 +178,21 @@ class CustomCardDetailsTest {
 
     @Test fun buttonCardMovesItsPicture() {
         put("light.a", "on", "entity_picture" to "/none.png")
-        fun moving(extra: String): Pair<Any?, String?> {
+        fun checkMotion(extra: String, target: Class<out View>? = null, property: String? = null) {
             val card = button("""{"type": "custom:button-card", "entity": "light.a"$extra}""")
-            val a = card.javaClass.getDeclaredField("iconAnimator").apply { isAccessible = true }.get(card) as ObjectAnimator?
-            return a?.target?.let { it::class.java.superclass.simpleName.takeIf { n -> n == "ImageView" } ?: it::class.java.simpleName } to a?.propertyName
+            val animator = card.javaClass.getDeclaredField("iconAnimator").apply { isAccessible = true }.get(card) as ObjectAnimator?
+            if (target == null) {
+                assertNull(animator)
+            } else {
+                assertSame(extra, all(card).single { it.isShown && target.isInstance(it) }, animator?.target)
+                assertEquals(extra, property, animator?.propertyName)
+            }
         }
-        assertEquals("MdiIconView" to "rotation", moving(""", "rotate": true"""))
-        assertEquals("ImageView" to "rotation", moving(""", "show_entity_picture": true, "rotate": true"""))
-        assertEquals("ImageView" to "alpha", moving(""", "show_entity_picture": true, "styles": {"icon": [{"animation": "blink 1s infinite"}]}"""))
-        assertEquals("the icon's own style over `rotate`", "MdiIconView" to "alpha", moving(""", "rotate": true, "styles": {"icon": [{"animation": "blink 1s infinite"}]}"""))
-        assertNull(moving(""", "show_entity_picture": true""").first)
+        checkMotion(""", "rotate": true""", MdiIconView::class.java, "rotation")
+        checkMotion(""", "show_entity_picture": true, "rotate": true""", ImageView::class.java, "rotation")
+        checkMotion(""", "show_entity_picture": true, "styles": {"icon": [{"animation": "blink 1s infinite"}]}""", ImageView::class.java, "alpha")
+        checkMotion(""", "rotate": true, "styles": {"icon": [{"animation": "blink 1s infinite"}]}""", MdiIconView::class.java, "alpha")
+        checkMotion(""", "show_entity_picture": true""")
     }
 
     @Test fun clockWeatherCardsBarsTakeTheThemesColors() {

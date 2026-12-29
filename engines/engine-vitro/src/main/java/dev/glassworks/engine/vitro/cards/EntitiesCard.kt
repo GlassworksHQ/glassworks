@@ -804,6 +804,6 @@ class EntitiesCardView(
         fun EntityRowConfig.countsForHeaderToggle(): Boolean =
             (isEntity || rowType == "button" || rowType in EntityRowConfig.CARD_ROWS) && entity.substringBefore('.') in ActionConfig.DOMAINS_TOGGLE
 
-        fun dividerLine(ctx: VitroCardContext): View = View(ctx.context).apply { setBackgroundColor(ctx.theme.dividerColor) }
+        fun dividerLine(ctx: VitroCardContext): View = ctx.rowDivider()
     }
 }

@@ -131,17 +131,11 @@ internal object EntityRowControls {
     private fun themeColor(ctx: VitroCardContext, key: String): Int? =
         ThemeResolver.parseColor(ctx.theme.vars[key]?.let { ThemeResolver.resolveValue(it, ctx.theme.vars, 0) })
 
-    /** A plain `ha-button`'s label: `--ha-color-on-primary-normal` (primary 60 dark, 40 light). */
-    private fun brandText(ctx: VitroCardContext) =
-        ctx.theme.color("ha-color-on-primary-normal")
-
-    /** `variant="danger"`: `--ha-color-on-danger-normal` (red 60 dark, 40 light). */
-    private fun dangerText(ctx: VitroCardContext) =
-        ctx.theme.color("ha-color-on-danger-normal")
-
-    /** A disabled plain button's label: `--ha-color-on-disabled-quiet` (neutral 40 dark, 80 light). */
-    private fun disabledText(ctx: VitroCardContext) =
-        ctx.theme.color("ha-color-on-disabled-quiet")
+    private fun buttonInk(ctx: VitroCardContext, enabled: Boolean, cancel: Boolean = false): Int = when {
+        !enabled -> ctx.colorOverride("ha-color-on-disabled-quiet") ?: ctx.theme.color("ha-color-on-disabled-quiet")
+        cancel -> ctx.colorOverride("ha-color-on-danger-normal") ?: ctx.theme.color("ha-color-on-danger-normal")
+        else -> ctx.colorOverride("ha-color-on-primary-normal") ?: ctx.theme.color("ha-color-on-primary-normal")
+    }
 
     /** `--ha-color-form-background` (neutral 20 dark, 95 light): a field's fill. */
     private fun formBackground(ctx: VitroCardContext) =
@@ -192,7 +186,10 @@ internal object EntityRowControls {
      */
     // ha-button's `.label` is `overflow: hidden; text-overflow: ellipsis` (ha-button.ts:289-292) in a `white-space:
     // nowrap` button.
-    private fun plainButton(ctx: VitroCardContext): TextView = text(ctx, ctx.pageSize(PageSize.M), brandText(ctx), ctx.pageWeight(PageWeight.MEDIUM), view = RowButtonLabel(ctx.context)).apply {
+    private fun plainButton(ctx: VitroCardContext, cancel: Boolean = false): TextView = text(
+        ctx, ctx.pageSize(PageSize.M), buttonInk(ctx, true, cancel), ctx.pageWeight(PageWeight.MEDIUM), view = RowButtonLabel(ctx.context),
+    ).apply {
+        ctx.onColors(this) { setTextColor(buttonInk(ctx, isEnabled, cancel)) }
         gravity = Gravity.CENTER
         // 12 px in (`size="s"`) inside a transparent 1 px border that GeckoView lays out in whole device px, as the
         // button row's pill does ([SpecialRows.buttonRow]): 19 device px a side at 1.5, not the 20 that 13 px round to
@@ -214,10 +211,10 @@ internal object EntityRowControls {
      * Web Awesome button's `:host([disabled]) { opacity: 0.5 }` (HA's own `.button.disabled { opacity: 1 }` resets only
      * the inner button). The device run measured it: a disabled "Press" is #5e5e5e at 50 % on the card.
      */
-    private fun setEnabled(ctx: VitroCardContext, button: TextView, enabled: Boolean, color: Int, keepClickable: Boolean = false) {
+    private fun setEnabled(ctx: VitroCardContext, button: TextView, enabled: Boolean, keepClickable: Boolean = false) {
         button.isEnabled = enabled
         button.isClickable = enabled || keepClickable
-        button.setTextColor(if (enabled) color else disabledText(ctx))
+        button.setTextColor(buttonInk(ctx, enabled))
         button.alpha = if (enabled) 1f else DISABLED_BUTTON_OPACITY
     }
 
@@ -260,7 +257,7 @@ internal object EntityRowControls {
             current = s
             button.text = label(s)
             button.contentDescription = "${button.text} ${name()}".trim()
-            setEnabled(ctx, button, s != null && s.state != "unavailable", brandText(ctx), keepClickable = guardTap)
+            setEnabled(ctx, button, s != null && s.state != "unavailable", keepClickable = guardTap)
         })
     }
 
@@ -271,7 +268,7 @@ internal object EntityRowControls {
      */
     private fun scriptControl(ctx: VitroCardContext, row: EntityRowConfig, name: () -> String, rowContentWidth: () -> Int): Control {
         val box = ButtonStrip(ctx, rowContentWidth)
-        val cancel = plainButton(ctx).apply { setTextColor(dangerText(ctx)) }
+        val cancel = plainButton(ctx, cancel = true)
         val run = plainButton(ctx)
         box.addView(cancel, buttonParams(ctx, last = false))
         box.addView(run, buttonParams(ctx, last = true))
@@ -292,7 +289,7 @@ internal object EntityRowControls {
             run.visibility = if (showRun) View.VISIBLE else View.GONE
             run.text = row.actionName ?: HaText.ui("ui.card.script.run")
             run.contentDescription = "${run.text} ${name()}".trim()
-            setEnabled(ctx, run, s != null && s.state != "unavailable" && canRun(s), brandText(ctx))
+            setEnabled(ctx, run, s != null && s.state != "unavailable" && canRun(s))
             // The last visible button reaches past the row's content. Set through setLayoutParams, which resolves an end
             // margin into the right one (changed in place, an update would keep the margin of the first bind).
             cancel.layoutParams = (cancel.layoutParams as LinearLayout.LayoutParams).apply {

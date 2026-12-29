@@ -91,6 +91,23 @@ class ClarityCamerasTest {
         override fun create(entityId: String, kind: CameraStreamKind): CameraStream = FakeStream(ctx).also { made += it }
     })
 
+    @Test fun measuringForClarityForwardsBothPreparationAndCancellation() {
+        var callback: (() -> Unit)? = null
+        val measured = ClarityCameras.measured(object : CameraStreamFactory {
+            override fun create(entityId: String, kind: CameraStreamKind): CameraStream? = null
+            override fun whenPreparing(ready: () -> Unit): () -> Unit {
+                callback = ready
+                return { callback = null }
+            }
+        })
+        var told = false
+        val cancel = checkNotNull(measured.whenPreparing { told = true })
+        checkNotNull(callback).invoke()
+        assertTrue(told)
+        cancel()
+        assertNull(callback)
+    }
+
     /** The view's cards: one per camera here, each holding its streams' pictures. */
     private val cards = LinkedHashMap<String, FrameLayout>()
 

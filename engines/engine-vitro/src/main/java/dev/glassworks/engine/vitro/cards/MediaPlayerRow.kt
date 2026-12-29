@@ -111,17 +111,17 @@ internal object MediaPlayerRow {
     }
 
     /** An `ha-icon-button`: a 24 px icon in the middle of a round 48 px one. */
-    class RoundButton(ctx: VitroCardContext) : FrameLayout(ctx.context) {
-        private val color = ctx.theme.primaryTextColor
+    class RoundButton(private val ctx: VitroCardContext) : FrameLayout(ctx.context) {
         private val glyph = MdiIconView(ctx.context)
 
         init {
+            ctx.onColors(glyph) { glyph.tintColor = ctx.cardInk }
             addView(glyph, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
             applyHaRipple(this, 24f * ctx.dp, ctx.theme.dark)
         }
 
         fun show(icon: String, label: String, onClick: () -> Unit) {
-            glyph.setIcon(icon, color)
+            glyph.setIcon(icon, ctx.cardInk)
             VitroAccess.role(this, A11yRole.BUTTON, HaText.ui("ui.card.media_player.$label"))
             setGuardedClickListener { onClick() }
         }
