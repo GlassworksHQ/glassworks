@@ -38,7 +38,7 @@ import org.robolectric.shadows.ShadowLooper
 
 /**
  * The sheet's lock dialog as HA's `more-info-lock` draws it (#1908, frontend 20261125.1): `ha-state-control-lock-toggle`
- * (its switch moves at once, the service follows), `callProtectedLockService` (a `code_format` asks for the code unless
+ * (only HA can confirm the locked position), `callProtectedLockService` (a `code_format` asks for the code unless
  * the registry has a default one), the Open button's confirm and done states, and the jammed and unknown states.
  * Codes here are made up.
  */
@@ -90,7 +90,58 @@ class MoreInfoLockTest {
     private fun HaControlSwitchView.onTop() = getChildAt(0).top == paddingTop
 
     @Test
-    fun theSwitchMovesAtOnceAndTheServiceFollows() {
+    fun acceptingLockWithoutAStateCannotOfferUnlockEvenAfterRefresh() {
+        val sheet = open("unlocked")
+        val switch = sheet.switch()
+        switch.performClick()
+        calls.single().second(true)
+        idle()
+        assertFalse(switch.onTop())
+        assertFalse(switch.createAccessibilityNodeInfo().isChecked)
+        assertEquals("mdi:progress-clock", switch.icon.icon)
+        assertEquals("Lock", switch.contentDescription)
+        ShadowLooper.idleMainLooper(31, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals("mdi:lock-open-variant", switch.icon.icon)
+        assertFalse(switch.createAccessibilityNodeInfo().isChecked)
+        switch.performClick()
+        val lock = """lock.lock {"entity_id":"$LOCK"}"""
+        assertEquals(listOf(lock, lock), sent())
+    }
+
+    @Test
+    fun aNewLockRequestOwnsItsTimeoutAndOnlyLockedChecksTheSwitch() {
+        val switch = open("unlocked").switch()
+        switch.performClick()
+        ShadowLooper.idleMainLooper(6, java.util.concurrent.TimeUnit.SECONDS)
+        switch.performClick()
+        calls.first().second(false)
+        ShadowLooper.idleMainLooper(5, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals("mdi:progress-clock", switch.icon.icon)
+        assertEquals(listOf("lock.lock", "lock.lock"), sent().map { it.substringBefore(' ') })
+        store.putLocal(EntityState(LOCK, "locking", emptyMap()))
+        idle()
+        assertFalse(switch.createAccessibilityNodeInfo().isChecked)
+        assertEquals("mdi:lock-clock", switch.icon.icon)
+        store.putLocal(EntityState(LOCK, "locked", emptyMap()))
+        ShadowLooper.idleMainLooper(11, java.util.concurrent.TimeUnit.SECONDS)
+        assertTrue(switch.onTop())
+        assertTrue(switch.createAccessibilityNodeInfo().isChecked)
+        assertEquals("Unlock", switch.contentDescription)
+    }
+
+    @Test
+    fun aRefusedLockClearsItsWaitImmediately() {
+        val switch = open("unlocked").switch()
+        switch.performClick()
+        assertEquals("mdi:progress-clock", switch.icon.icon)
+        calls.single().second(false)
+        idle()
+        assertEquals("mdi:lock-open-variant", switch.icon.icon)
+        assertFalse(switch.onTop())
+    }
+
+    @Test
+    fun unlockOffersLockAtOnceAndARefusalRestoresTheReportedState() {
         val sheet = open("locked")
         val switch = sheet.switch()
         assertEquals("Unlock", switch.contentDescription)
