@@ -63,7 +63,7 @@ test('public /check works without a room, WebUSB or an account and copies only a
   assert.equal(el('pick-usb').disabled, true);
   assert.equal(el('skip').hidden, false);
   assert.equal(el('manual').hidden, true);
-  assert.match(el('status').textContent, /without connecting/);
+  assert.equal(el('next').disabled, true);
   let copied;
   window.navigator.clipboard = {
     writeText: async (s) => {
@@ -71,9 +71,17 @@ test('public /check works without a room, WebUSB or an account and copies only a
     },
   };
   el('model').value = 'Example Display 10';
-  el('computer').value = 'macOS';
-  el('usage').value = 'Part of a working appliance';
-  el('port').value = 'USB-C';
+  el('model').dispatchEvent(new window.Event('input'));
+  el('next').click();
+  for (const [id, value] of [
+    ['port', 'USB-C'],
+    ['computer', 'macOS'],
+    ['usage', 'Part of a working appliance'],
+  ]) {
+    window.document.querySelector('input[name="' + id + '"][value="' + value + '"]').click();
+    el('next').click();
+  }
+  assert.match(el('status').textContent, /without connecting/);
   el('skip').click();
   assert.equal(copied, undefined);
   const draft = el('reply').value;
@@ -191,7 +199,8 @@ test('the real MCP generates an offline plan that opens in the built client with
   assert.ok(plan.url.startsWith('http://127.0.0.1:19999/check#'));
   assert.ok(plan.message.includes(plan.url));
   const { el } = page(t, new URL(plan.url).hash.slice(1));
-  assert.equal(el('title').textContent, 'Check LinknLink iSG Display');
+  assert.equal(el('title').textContent, 'Is this the one you have?');
+  assert.match(el('questions').textContent, /LinknLink iSG Display/);
   assert.ok(el('zigbee'));
   assert.ok(el('pick-fel'));
   assert.equal(el('pick-fastboot'), null);
@@ -348,4 +357,34 @@ test('only the hosted publisher receives authorization, never loopback or anothe
     ['http://127.0.0.1:8792/workspace/frame', false, 'error'],
     ['https://gather.glassworks.dev/workspace/frame', true, 'error'],
   ]);
+});
+
+test('owner can leave answers out, review the exact sanitized note and return without triggering USB', (t) => {
+  const { el, window } = page(t, 'new-device-v1/model,port,usb/Example%20Panel', {
+    requestDevice: () => assert.fail('automatic USB'),
+  });
+  assert.equal(el('next').disabled, true);
+  assert.equal(el('paths').hidden, true);
+  el('questions').querySelector('input[type=radio]').click();
+  el('next').click();
+  assert.equal(el('next').disabled, true);
+  el('prev').click();
+  assert.equal(el('next').disabled, false);
+  el('next').click();
+  el('skipQuestion').click();
+  assert.equal(el('paths').hidden, false);
+  el('skip').click();
+  assert.match(el('reply').value, /Model — Example Panel/);
+  el('summary').querySelector('button').click();
+  el('note').value = 'Ask owner@example.test';
+  el('note').dispatchEvent(new window.Event('input'));
+  el('textTab').click();
+  assert.equal(el('reply').hidden, false);
+  assert.doesNotMatch(el('reply').value, /Model —|owner@example.test/);
+  assert.match(el('reply').value, /Note — Ask \[email removed\]/);
+  window.confirm = () => true;
+  el('backToChecks').click();
+  el('backQuestions').click();
+  assert.equal(el('paths').hidden, true);
+  assert.equal(el('restartBox').hidden, true);
 });

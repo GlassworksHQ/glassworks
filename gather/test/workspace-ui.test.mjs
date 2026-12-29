@@ -171,5 +171,38 @@ test('a frame review link opens the workspace, never joins a room, and saves onl
   assert.equal(el('name').textContent, request.name);
   assert.match(el('source').href, /pull\/17$/);
   assert.match(el('checks').textContent, /Day 0/);
-  assert.equal(el('panelArt').querySelector('gather-model').design.frame.id, request.id);
+  assert.ok(el('panelArt').querySelector('[data-pose=layers]'));
+});
+
+test('reviewed reports and customized checks are scoped to one frame and never posted', async (t) => {
+  const { window: w } = new JSDOM(read('index.html'), { url: 'https://example.test/', runScripts: 'outside-only' });
+  t.after(() => w.close());
+  const frames = [
+    { id: 'one', name: 'Example One', status: 'bring-up', draft: true },
+    { id: 'two', name: 'Example Two', status: 'stable' },
+  ];
+  const calls = [];
+  w.fetch = async (url) => {
+    calls.push(url);
+    return Response.json(url === '/workspace' ? { frames, rooms: [], local: true } : []);
+  };
+  // nosemgrep: javascript_eval_rule-eval-with-expression -- this checkout's own built page
+  w.eval(app());
+  await delay(0);
+  const el = (id) => w.document.getElementById(id);
+  el('addReport').click();
+  el('pasteReport').value =
+    '### Gather · Example One\nCheck `new-device-v1` · Browser\n- USB list — My device didn’t appear\n- Note — <img src=bad>';
+  el('importButton').click();
+  assert.match(el('nextAction').textContent, /didn’t appear/);
+  assert.equal(el('reports').querySelector('img'), null);
+  assert.equal(el('panelArt').querySelector('[data-pose=layers]').getAttribute('aria-pressed'), 'true');
+  el('editScript').click();
+  el('editor').querySelector('[value=adb-sensors]').click();
+  el('editor').querySelector('button').click();
+  assert.match(el('quickCheck').querySelector('a').href, /adb-sensors/);
+  w.document.querySelector('[aria-label="Example Two"]').click();
+  assert.doesNotMatch(el('quickCheck').querySelector('a').href, /adb-sensors/);
+  assert.equal(el('reports').querySelector('details'), null);
+  assert.deepEqual(calls, ['/workspace', '/checks/index.json']);
 });

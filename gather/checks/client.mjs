@@ -2,17 +2,25 @@ import { checks, commands, androidResults, layoutResults, report } from './recip
 import { read } from './read.mjs';
 import { newDevice, fromFragment } from './new-device.mjs';
 import { setupScript } from './script-ui.mjs';
+import { stage, themeControl } from '../worker/public/uplight.mjs';
+import { rail, reportEditor } from './owner.mjs';
 const el = (id) => document.getElementById(id);
+themeControl(el('theme'));
 const fragment = location.hash.slice(1);
 const check = fragment ? (checks.find((item) => item.id === fragment) ?? fromFragment(fragment)) : newDevice;
 window.addEventListener('hashchange', () => location.reload());
 let clearScript;
 function show(rows, source) {
+  rail(2);
+  el('intro').hidden = !!check.paths;
   el('reply').value = report(check, rows, source);
   el('reply').rows = Math.min(20, rows.length + 6);
   el('results').hidden = false;
+  const changed = check.paths ? reportEditor(check, el, rows, source) : null;
+  el('reviewTitle').focus();
   el('results').scrollIntoView({ block: 'nearest' });
   el('status').textContent = 'Finished locally. Nothing has been sent.';
+  return changed;
 }
 function setupStandard() {
   const loader = check.usb === 'Loader';
@@ -61,13 +69,23 @@ if (check) {
     el('issue').textContent = 'Open #' + check.issue + ' ↗';
     el('issue').hidden = false;
   }
-  if (check.paths) clearScript = setupScript(check, el, show);
-  else setupStandard();
+  const paint = stage(el('illustration'), check);
+  if (check.paths) clearScript = setupScript(check, el, show, paint);
+  else {
+    paint([
+      [true, 'Device', 'Selected'],
+      [false, 'USB', 'Not checked'],
+      [false, 'Android', 'Unknown'],
+    ]);
+    rail(1);
+    setupStandard();
+  }
   el('copy').onclick = async () => {
     try {
       await navigator.clipboard.writeText(el('reply').value);
       el('status').textContent = 'Copied. Review before posting.';
     } catch {
+      if (el('reply').hidden) el('textTab').click();
       el('reply').select();
       el('status').textContent = 'Copy the selected text.';
     }
@@ -83,6 +101,11 @@ if (check) {
     el('results').hidden = true;
     el('values').value = '';
     el('reply').value = '';
+    el('summary').replaceChildren();
+    el('note').value = '';
+    el('privacy').textContent = '';
+    el('intro').hidden = false;
+    if (!check.paths) rail(1);
     clearScript?.();
     el('status').textContent = 'Cleared.';
   };

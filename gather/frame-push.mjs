@@ -21,6 +21,7 @@ export async function publishFrame(origin, args, token = process.env.GATHER_FRAM
       message:
         'A signed-in maintainer can review and save this frame in Gather. Do not send the review link to the device owner.',
     };
+  // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf -- Exact Gather or numeric loopback origin checked above. Only Gather receives authorization. Redirects fail.
   const response = await fetch(endpoint, {
     method: 'POST',
     headers,

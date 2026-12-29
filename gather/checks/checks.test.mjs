@@ -248,3 +248,47 @@ test('an unknown step cannot hide supported scripts in an older Worker', () => {
     warn.mockRestore();
   }
 });
+
+test('the extended owner check performs the disclosed Android reads and discards private output', async () => {
+  const check = script({
+    steps: ['adb-version', 'adb-platform', 'adb-boot', 'adb-policy', 'adb-apps', 'adb-sensors', 'adb-partitions'],
+  });
+  const outputs = new Map([
+    ['getprop ro.build.version.release', '11'],
+    ['getprop ro.build.version.sdk', '30'],
+    ['getprop ro.board.platform', 'mt8168'],
+    ['getprop ro.product.cpu.abilist', 'arm64-v8a'],
+    ['getprop ro.boot.verifiedbootstate', 'green'],
+    ['getprop ro.boot.flash.locked', '1'],
+    ['getprop ro.adb.secure', '1'],
+    ['getprop ro.build.fingerprint', 'example/display/tablet:11/RQ1/42:user/release-keys'],
+    ['dumpsys device_policy', 'Device Owner:\n  admin=ComponentInfo{com.ecoflow.owner/.Admin}\n  name=private-detail'],
+    ['pm list packages -3', 'package:com.example.private\npackage:com.ecoflow.app'],
+    [
+      'dumpsys sensorservice',
+      'Sensor List:\n type: android.sensor.light(5)\n android.sensor.proximity\n android.sensor.relative_humidity\nRecent Sensor events:\n android.sensor.ambient_temperature private-detail',
+    ],
+    ['ls -l /dev/block/by-name', 'lrwxrwxrwx boot_a -> /dev/private-detail\nlrwxrwxrwx vendor -> /dev/private-detail'],
+  ]);
+  const run = vi.fn(async (cmd) => ({ code: 0, out: outputs.get(cmd) }));
+  const rows = await android(check, { run });
+  expect(run.mock.calls.map(([cmd]) => cmd)).toEqual([...outputs.keys()]);
+  expect(readsOnly('adb', check.commands)).toBe(true);
+  expect(rows.slice(4).map(([, value]) => value)).toEqual([
+    'green',
+    'Yes',
+    'Yes',
+    'example/display/tablet:11/RQ1/42:user/release-keys',
+    'EcoFlow package listed',
+    '2 listed including 1 EcoFlow',
+    'Relative humidity, Proximity, Ambient light',
+    'boot_a, vendor',
+  ]);
+  expect(report(check, rows, 'Browser')).not.toContain('private');
+  expect(
+    androidResults(
+      check,
+      check.commands.map(() => 'Permission Denial: private-detail'),
+    ).every(([, v]) => v === 'Read, not recognized'),
+  ).toBe(true);
+});

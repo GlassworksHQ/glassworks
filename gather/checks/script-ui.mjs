@@ -1,6 +1,6 @@
 import { connections, questions } from './new-device.mjs';
 import { rates, runPath } from './read.mjs';
-import { redact } from '../../tools/remote-bench/policy.mjs';
+import { clean, questionFlow } from './owner.mjs';
 
 function node(tag, text, id) {
   const item = document.createElement(tag);
@@ -24,10 +24,10 @@ function field(id, label, options) {
   return wrap;
 }
 
-export function setupScript(check, el, show) {
+export function setupScript(check, el, show, paint) {
   for (const id of ['standard', 'manual', 'run', 'commands']) el(id).hidden = true;
   el('deviceSetup').hidden = el('review').hidden = false;
-  for (const id of check.questions) el('questions').append(field(id, ...questions[id]));
+
   const results = new Map();
   const buttons = new Map();
   const history = [];
@@ -69,7 +69,7 @@ export function setupScript(check, el, show) {
     for (const [path, button] of buttons)
       button.disabled =
         busy || (expected && path !== expected) || !(path === 'serial' ? navigator.serial : navigator.usb);
-    review.disabled = busy;
+    review.disabled = el('backQuestions').disabled = busy;
     for (const input of el('deviceSetup').querySelectorAll('input,select')) input.disabled = busy;
   }
 
@@ -139,7 +139,7 @@ export function setupScript(check, el, show) {
   function report() {
     const rows = [];
     for (const id of check.questions) {
-      const value = redact(el(id).value.trim());
+      const value = clean(el(id).value.trim());
       if (value) rows.push([id === 'model' ? 'Model' : questions[id][0], value]);
     }
     for (const path of check.paths) {
@@ -171,22 +171,56 @@ export function setupScript(check, el, show) {
     }
     const previous = status.textContent;
     el('deviceSetup').hidden = true;
-    show(
+    renderEvidence('layers');
+    const edited = show(
       [...rows, ...history],
       results.size || (check.paths.includes('usb') && !navigator.usb) ? 'Browser' : 'Manual input',
     );
     const draft = el('reply').value;
     back.onclick = () => {
-      if (el('reply').value !== draft && !window.confirm('Discard your report edits and return to the checks?')) return;
+      if (
+        (edited() || el('reply').value !== draft) &&
+        !window.confirm('Discard your report edits and return to the checks?')
+      )
+        return;
       el('results').hidden = true;
       el('reply').value = '';
       el('deviceSetup').hidden = false;
+      el('intro').hidden = false;
+      el('privacy').textContent = '';
+      flow.resume();
       status.textContent = previous;
       (el('approveRestart') ?? review).focus();
       back.onclick = null;
     };
   }
   review.onclick = report;
+  function renderEvidence(position) {
+    const count = check.questions.filter((id) => el(id)?.value.trim()).length;
+    const usb = results.get('usb');
+    const selected = usb?.some(([key]) => key === 'USB vendor/product') && el('appeared')?.value === 'Yes';
+    const android = selected && usb.some(([key, value]) => key === 'ADB' && value === 'Connected');
+    const other = check.paths.find((path) => path !== 'usb' && results.has(path));
+    const status = selected
+      ? 'Confirmed'
+      : el('chooser')?.selectedIndex === 1
+        ? 'Not listed'
+        : usb
+          ? 'Unconfirmed'
+          : navigator.usb
+            ? 'Not tried'
+            : 'Unavailable';
+    paint(
+      [
+        [count > 0, 'Your answers', count + ' of ' + check.questions.length],
+        [!!(selected || other), other ? connections[other][0] : 'USB', other ? 'Checked' : status],
+        [!!android, 'Android', android ? 'Connected' : 'Unknown'],
+      ],
+      position,
+      (count + Number(!!(selected || other)) + Number(!!android)) /
+        Math.max(1, check.questions.length + Number(!!check.paths.length) + Number(!!check.reads.length)),
+    );
+  }
 
   for (const path of check.paths) {
     const [name, detail] = connections[path];
@@ -213,12 +247,24 @@ export function setupScript(check, el, show) {
       opt.autocomplete = 'off';
       const label = node('label');
       label.className = 'row';
-      label.append(opt, 'Also read Android details if ADB is available');
+      const consent = node('span');
+      consent.append(
+        node('b', 'Read Android details (' + check.commands.length + ' commands)'),
+        node('small', 'Requires existing USB debugging. Leave it off to check only USB.'),
+      );
+      label.append(opt, consent);
+      opt.onchange = () => {
+        button.textContent = opt.checked ? 'Choose device and read Android details' : 'Choose USB device';
+      };
       const details = node('details');
       el('commands').hidden = false;
       details.append(
         node('summary', 'What will Gather read?'),
-        node('p', 'Leave debugging off if it’s off. Android may ask you to authorize this computer.'),
+        node(
+          'p',
+          'Android may ask you to authorize this computer. The report includes only the checks below. System dumps and app lists stay private.',
+        ),
+        node('p', check.reads.map(([title]) => title).join(' · ')),
         el('commands'),
       );
       box.append(label, details);
@@ -229,7 +275,10 @@ export function setupScript(check, el, show) {
       box.append(speed);
     }
     box.append(button, outcome);
-    if (path === 'usb') box.append(usbNotes);
+    if (path === 'usb') {
+      box.append(usbNotes);
+      usbNotes.onchange = () => renderEvidence();
+    }
     el('paths').append(box);
     button.onclick = async () => {
       if (button.disabled) return;
@@ -238,12 +287,24 @@ export function setupScript(check, el, show) {
       enable(true);
       status.textContent = 'Choose your device. Review any authorization prompt on its screen.';
       try {
-        const { rows, restart } = await runPath(check, path, el('includeAndroid')?.checked, Number(el('speed')?.value));
+        const { rows, restart } = await runPath(
+          check,
+          path,
+          el('includeAndroid')?.checked,
+          Number(el('speed')?.value),
+          (i, total) => {
+            status.textContent = 'Reading Android details · ' + i + ' of ' + total + '. Keep the device connected.';
+          },
+        );
         if (!(expected === 'usb' && results.has('usb'))) {
           results.set(path, rows);
           if (path === 'usb') usbQuestions(true);
         }
-        outcome.textContent = rows.map(([k, v]) => k + ' · ' + v).join(' / ');
+        outcome.textContent = rows
+          .slice(0, 2)
+          .map(([k, v]) => k + ' · ' + v)
+          .join(' / ');
+        if (rows.length > 2) outcome.append(' · Review the report for the individual results.');
         status.textContent = 'Checked locally. Nothing has been sent.';
         if (expected === 'usb' && !rows.some(([k, v]) => k === 'ADB' && v === 'Connected')) {
           status.textContent = 'USB is visible. Android startup could not be confirmed.';
@@ -256,6 +317,7 @@ export function setupScript(check, el, show) {
           offerRestart(path, restart);
           restartBox.scrollIntoView({ block: 'nearest' });
         }
+        renderEvidence();
         if (simple && path !== 'usb') report();
       } catch (error) {
         if (path === 'usb' && !expected) {
@@ -267,6 +329,7 @@ export function setupScript(check, el, show) {
             ? 'No device selected. An empty list is useful information too.'
             : 'Connection unavailable.';
           usbQuestions(false);
+          renderEvidence();
           status.textContent = 'Answer what you can, then review the report.';
           return;
         }
@@ -283,11 +346,15 @@ export function setupScript(check, el, show) {
   if (buttons.size && [...buttons.values()].every((b) => b.disabled))
     status.textContent =
       'Use desktop Chrome or Edge for device access. You can still make a report without connecting.';
+  const flow = questionFlow(check, el, report, renderEvidence);
   return () => {
     back.onclick = null;
     el('deviceSetup').hidden = false;
     for (const id of check.questions) el(id).value = '';
-    if (el('includeAndroid')) el('includeAndroid').checked = false;
+    if (el('includeAndroid')) {
+      el('includeAndroid').checked = false;
+      el('includeAndroid').onchange();
+    }
     if (el('usage')) el('usage').onchange = null;
     for (const small of el('paths').querySelectorAll('small')) small.textContent = '';
     results.clear();
@@ -298,5 +365,6 @@ export function setupScript(check, el, show) {
     expected = undefined;
     restartBox.replaceChildren();
     enable(false);
+    flow.reset();
   };
 }

@@ -13,6 +13,7 @@ const frames = readdirSync(root, { withFileTypes: true })
     const {
       id,
       name: title,
+      brand,
       status,
       summary,
       display,
@@ -33,6 +34,7 @@ const frames = readdirSync(root, { withFileTypes: true })
     return {
       id,
       name: title,
+      brand,
       status,
       summary,
       display,
@@ -68,3 +70,7 @@ await build({
     },
   },
 });
+
+copyFileSync(new URL('../../core/src/main/assets/manage/inter.woff2', import.meta.url), new URL('inter.woff2', assets));
+copyFileSync(new URL('../checks/new-device.mjs', import.meta.url), new URL('new-device.mjs', assets));
+copyFileSync(new URL('../checks/android-details.mjs', import.meta.url), new URL('android-details.mjs', assets));

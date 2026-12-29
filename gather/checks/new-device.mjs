@@ -1,3 +1,5 @@
+import { details } from './android-details.mjs';
+
 // Only bounded values and known feature names go into a reply. In particular,
 // USB names and Android model strings can contain an owner's name or serial.
 const features = new Map([
@@ -41,6 +43,7 @@ function androidRelease(value) {
 }
 
 const fields = {
+  ...details,
   'adb-version': [
     ['Android', 'getprop ro.build.version.release', androidRelease],
     ['Android API', 'getprop ro.build.version.sdk', (s) => /^\d{1,3}$/.test(s) && s],
@@ -119,7 +122,7 @@ export const scriptSchema = {
     items: { type: 'string', enum: ids },
     default: defaults,
     description:
-      'Pick questions, transports and Android checks. Android checks include USB identification. Only include recovery transports the owner already has available. Serial only listens.',
+      'Pick questions, transports and Android checks. Android checks include USB identification. For an extended Android report include adb-version, adb-platform, adb-boot, adb-policy, adb-apps, adb-sensors and adb-partitions. Only include recovery transports the owner already has available. Serial only listens.',
   },
 };
 const version = 'new-device-v1';
@@ -167,6 +170,7 @@ export function script(args) {
     paths,
     reads,
     commands: reads.map(([, command]) => command),
+    steps,
     fragment: [
       version,
       steps.join(',') + (modeSwitch ? '~' + modeSwitch : ''),

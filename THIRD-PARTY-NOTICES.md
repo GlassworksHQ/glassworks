@@ -1072,6 +1072,9 @@ Questions about source: open an issue at https://github.com/GlassworksHQ/glasswo
 
 ## Gather
 
+Gather uses the same bundled Inter subset as Manage (Copyright 2020 The Inter Project Authors,
+[SIL Open Font License 1.1](LICENSES/OFL-1.1.txt)).
+
 The frame catalog uses React and React DOM 19.3.0 and scheduler 0.28.0 (MIT, Copyright (c)
 Meta Platforms, Inc. and affiliates). See [React](https://github.com/facebook/react) and the
 [MIT license](LICENSES/MIT.txt).

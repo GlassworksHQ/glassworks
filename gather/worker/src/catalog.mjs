@@ -21,6 +21,7 @@ export function frame(data, id, kiln = null) {
   return {
     id,
     name: data.name,
+    brand: typeof data.brand === 'string' ? data.brand.slice(0, 60) : undefined,
     status: data.status,
     summary: typeof data.summary === 'string' ? data.summary.slice(0, 240) : '',
     display: Number.isSafeInteger(width) && Number.isSafeInteger(height) ? { width, height } : null,
@@ -39,7 +40,7 @@ const bundled = { sha: null, frames: routed(localFrames.map((data) => ({ data, i
 
 export async function catalog(isLocal, ctx, token) {
   if (isLocal) return bundled;
-  const key = new Request('https://gather.glassworks.dev/cache/catalog-v5');
+  const key = new Request('https://gather.glassworks.dev/cache/catalog-v6');
   let prior;
   try {
     const cached = await caches.default.match(key);

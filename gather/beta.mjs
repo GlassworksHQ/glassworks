@@ -4,7 +4,7 @@ export const betaSchema = {
   frame: {
     type: 'string',
     pattern: '^[a-z0-9][a-z0-9.-]{0,80}$',
-    description: 'Frame ID, as in frames/<id>/design/frame.json.',
+    description: 'Frame folder name, for example generic-android.',
   },
 };
 
@@ -24,6 +24,7 @@ export async function kilnBeta({ pr, frame }, token) {
     const url = new URL('https://api.github.com');
     url.pathname = '/repos/' + repo + path;
     url.search = new URLSearchParams(query).toString();
+    // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf -- Only pathname and search are set on the fixed GitHub API origin. Redirects are not followed.
     const r = await fetch(url, {
       headers,
       redirect: 'manual',

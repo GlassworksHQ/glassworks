@@ -12,11 +12,12 @@ export async function readLayout(device) {
   const { partitions } = parseGpt(await device.readLba(0, 64));
   return layoutResults(partitions, capacity.totalSectors);
 }
-export async function android(check, panel) {
+export async function android(check, panel, progress) {
   const out = [];
   for (const cmd of check.commands) {
     try {
-      const r = await panel.run(cmd, AbortSignal.timeout(5000));
+      progress?.(out.length + 1, check.commands.length);
+      const r = await panel.run(cmd, AbortSignal.timeout(cmd.startsWith('dumpsys ') ? 15000 : 5000));
       out.push(r.code === 0 ? r.out : undefined);
     } catch {
       break;
@@ -24,7 +25,7 @@ export async function android(check, panel) {
   }
   return androidResults(check, out);
 }
-async function connectedRead(check, device) {
+async function connectedRead(check, device, progress) {
   if (device.opened) throw Error('Busy');
   let connection;
   try {
@@ -33,7 +34,7 @@ async function connectedRead(check, device) {
       return await readLayout(connection);
     }
     connection = await Panel.connect(await loadOrCreateAdbKey(), device, { authMs: 15000 });
-    return await android(check, connection);
+    return await android(check, connection, progress);
   } finally {
     if (connection) await connection.close();
     else if (device.opened) await device.close().catch(() => {});
@@ -42,13 +43,13 @@ async function connectedRead(check, device) {
 
 const hex = (id) => id.toString(16).padStart(4, '0');
 
-export async function inspectDevice(check, device, includeAndroid) {
+export async function inspectDevice(check, device, includeAndroid, progress) {
   const usb = ['USB vendor/product', hex(device.vendorId) + ':' + hex(device.productId)];
   if (!findUsbInterface(device, AdbDefaultInterfaceFilter)) return [usb, ['ADB', 'No interface visible']];
   if (!includeAndroid || !check.commands.length) return [usb, ['ADB', 'Interface visible, skipped']];
   if (device.opened) return [usb, ['ADB', 'Busy']];
   try {
-    const rows = await connectedRead(check, device);
+    const rows = await connectedRead(check, device, progress);
     return [usb, ['ADB', 'Connected'], ...rows];
   } catch (error) {
     const status =
@@ -160,11 +161,12 @@ function restartOnce(path, device) {
   };
 }
 
-export async function runPath(check, path, includeAndroid, baudRate) {
+export async function runPath(check, path, includeAndroid, baudRate, progress) {
   if (!check.paths.includes(path)) throw Error('Not in this script');
   if (path === 'serial') return { rows: await listen(await navigator.serial.requestPort(), baudRate) };
   const device = await navigator.usb.requestDevice({ filters: filters[path] });
-  const rows = path === 'usb' ? await inspectDevice(check, device, includeAndroid) : await recovery(path, device);
+  const rows =
+    path === 'usb' ? await inspectDevice(check, device, includeAndroid, progress) : await recovery(path, device);
   const allowRestart =
     check.modeSwitch &&
     (path === check.modeSwitch ||

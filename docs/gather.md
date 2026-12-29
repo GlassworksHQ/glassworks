@@ -66,6 +66,12 @@ Some scripts offer other connections or a separate **restart**. Skip anything yo
 working appliance. Only approve a restart if you know how to get back to normal operation. You’ll need to select
 the same device again after it restarts. Stop if the mode is different from what you expected.
 
+On the Connect step, **Read Android details** is optional. Expand **What will Gather read?** to see
+the exact commands first. If you skip that option, the USB check reads only the USB IDs and looks for
+a debugging interface. The extended check can summarize Android’s boot and build settings, device
+owner, apps, sensors and partition names. A device owner doesn’t prove the screen is locked to one app.
+
+Use **Leave out** to remove individual answers and **What gets copied** to see or edit the final text.
 Results stay in your browser. Review the report, remove private details, then copy it into a reply or save it locally.
 
 ## If you're a maintainer
@@ -73,6 +79,11 @@ Results stay in your browser. Review the report, remove private details, then co
 For an initial check, ask your coding agent to “make a Gather day 0 script for the LinknLink iSG Display and ask
 about its USB port and Zigbee hardware.” [The Gather MCP tool](../gather/README.md#scripts-without-a-room) returns
 a link you can send. Use a room when you need to work together live.
+
+In the frame workspace, **Customize** builds a one-off check in this tab. Choose **See it as the owner**
+to preview it. **Add a report** accepts the Markdown an owner sends back. The three layers show what
+the owner or frame tells us, whether USB was observed and what Android reported. Pasted reports
+are unverified and stay in the current tab. Save a separate copy before reloading.
 
 Sign in with GitHub. You need the maintain or admin role on this repository. You'll see every open session, and can join
 any of them.

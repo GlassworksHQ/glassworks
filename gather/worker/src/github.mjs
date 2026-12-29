@@ -34,6 +34,7 @@ export function frameAsset(sha, id, file) {
     throw Error('Invalid frame asset');
   const url = new URL('https://raw.githubusercontent.com');
   url.pathname = '/' + source + '/' + sha + '/frames/' + id + '/design/' + file;
+  // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf -- Fixed raw.githubusercontent.com origin, validated SHA and frame slug, two file names, no redirects.
   return fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(7000) });
 }
 

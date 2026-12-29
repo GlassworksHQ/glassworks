@@ -1,3 +1,5 @@
+import { evidence } from './workspace.mjs';
+import { themeControl, stage } from './uplight.mjs';
 import { formatted } from './text.mjs';
 import { qrImage } from './qr.mjs';
 import { asks, steps } from './steps.mjs';
@@ -8,6 +10,7 @@ import { redact } from './bench/policy.mjs';
 
 const denied = location.search === '?access=denied';
 const el = (id) => document.getElementById(id);
+themeControl(el('theme'));
 // Only the current tab may resume a participant. Never include credentials in the request URL.
 const fileView = location.search === '?files';
 let pendingFrame = location.search === '?frame' ? location.hash.slice(1) : '';
@@ -32,6 +35,8 @@ let socket,
   room,
   stopped = false;
 const show = (id) => {
+  el('theme').hidden = id === 'room';
+  if (id === 'room') document.documentElement.dataset.theme = 'dark';
   for (const section of document.querySelectorAll('section')) section.hidden = section.id !== id;
 };
 let renew;
@@ -1787,17 +1792,21 @@ function drawFrames() {
   if (waiting) other.append(piece('span', waiting, 'count'));
   other.onclick = () => choose('other');
   nav.append(other);
-  const stages = ['bring-up', 'alpha', 'beta', 'stable', 'development', 'planned'];
-  for (const stage of stages) {
+  const brandOf = (f) => f.brand || f.name.split(' ')[0];
+  const brands = [...new Set(workspace.frames.map(brandOf))].sort((a, b) => a.localeCompare(b));
+  for (const brand of brands) {
     const rows = workspace.frames
-      .filter((f) => f.status === stage && f.name.toLowerCase().includes(filter))
+      .filter((f) => brandOf(f) === brand && f.name.toLowerCase().includes(filter))
       .sort((a, b) => a.name.localeCompare(b.name));
     if (!rows.length) continue;
-    nav.append(piece('h4', stage + ' · ' + rows.length, stage));
+    nav.append(piece('h4', brand));
     for (const frame of rows) {
-      const button = piece('button', frame.name, 'frame');
+      const title = frame.name.startsWith(brand + ' ') ? frame.name.slice(brand.length + 1) : frame.name;
+      const button = piece('button', title, 'frame');
       button.setAttribute('aria-pressed', String(selected === frame.id));
+      button.setAttribute('aria-label', frame.name);
       button.prepend(modelFor(frame, 'list'));
+      if (frame.status !== 'stable') button.append(piece('small', frame.status));
       const count = workspace.rooms.filter((r) => r.frame === frame.id).length;
       if (count) button.append(piece('span', count, 'count'));
       button.onclick = () => choose(frame.id);
@@ -1820,7 +1829,10 @@ function choose(id) {
   view = 'overview';
   drawFrames();
   drawDetail();
-  if (!picking) return;
+  if (!picking) {
+    document.scrollingElement?.scrollTo?.(0, 0);
+    return;
+  }
   pickFrame(false);
   el('pickFrame').focus();
   scrollTo(0, 0);
@@ -1889,6 +1901,7 @@ function betaButton(frame, pr) {
         const url = new URL('/kiln-beta', location.origin);
         url.searchParams.set('frame', frame);
         url.searchParams.set('pr', String(pr));
+        // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf -- Same-origin GET with URLSearchParams, same-origin mode and no redirects.
         const result = await fetch(url, { mode: 'same-origin', redirect: 'error' });
         if (!result.ok) throw Error();
         const beta = await result.json();
@@ -1927,6 +1940,7 @@ function betaButton(frame, pr) {
 }
 function drawDetail() {
   el('overview').hidden = true;
+  el('factsView').hidden = el('reportsView').hidden = view !== 'overview';
   for (const id of ['sessions', 'checks', 'github', 'files'])
     el(id + 'View').hidden = view !== 'overview' && view !== id && !(id === 'sessions' && view === 'pending');
   const frame = selected === 'other' ? unlisted : workspace.frames.find((f) => f.id === selected);
@@ -1937,7 +1951,9 @@ function drawDetail() {
   const sessions = workspace.rooms.filter((r) => r.frame === frame.id);
   el('picked').textContent = frame.name;
   el('panelArt').hidden = fresh;
-  el('panelArt').replaceChildren(...(fresh ? [] : [modelFor(frame, 'detail')]));
+  const screen = workspace.sha ? '/frame-screen/' + workspace.sha + '/' + frame.id : '/frames/' + frame.id + '.webp';
+  el('panelArt').replaceChildren();
+  evidence(frame, frame.image ? screen : undefined, drawDetail, copyButton);
   el('description').textContent = frame.summary || '';
   const specs = [
     frame.display ? frame.display.width + ' × ' + frame.display.height : '',
@@ -1959,7 +1975,7 @@ function drawDetail() {
     files.append(piece('small', 'Shared images and logs appear here until the session expires.'));
   el('name').textContent = frame.name;
   el('stage').textContent = frame.status;
-  el('stage').className = frame.status;
+  el('stage').className = 'caps ' + frame.status;
   const ref = workspace.sha || 'main';
   el('source').href = github + '/tree/' + ref + '/frames/' + frame.id;
   el('source').textContent =
@@ -2171,6 +2187,11 @@ async function load() {
     status = res.status;
     if (res.status === 401) {
       show('signin');
+      stage(el('signinStage'), { name: 'Glassworks Gather' })([
+        [false, 'Hardware', 'Unknown'],
+        [false, 'USB', 'Unknown'],
+        [false, 'Android', 'Unknown'],
+      ]);
       if (pendingFrame) {
         try {
           sessionStorage.setItem('gather.frame', pendingFrame);

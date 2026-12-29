@@ -94,6 +94,10 @@ versioned questions and operations from [the shared catalog](checks/new-device.m
 Keep published step meanings stable. New operations need a reviewed reader and a bounded report format.
 
 - Questions can stand alone. USB works without ADB. Android reads are grouped under a separate opt-in.
+- For an extended Android check, add `adb-boot`, `adb-policy`, `adb-apps`, `adb-sensors` and
+  `adb-partitions` to `adb-version` and `adb-platform`. The report summarizes recognized fields.
+  Package counts, EcoFlow package presence and standard sensor types replace raw dumps. Permission
+  failures and unrecognized replies are distinct. Existing links keep their original commands.
 - Fastboot reads protocol and slot count. RockUSB Loader reads chip type and storage size. FEL reads chip type.
   Serial listens briefly for known boot markers. Raw output stays out of the report.
 - Only include `modeSwitch` when explicitly requested. It takes the expected mode (`fastboot` or `rockusb`).
