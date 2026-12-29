@@ -21,6 +21,9 @@ import { Shards } from './Shards';
 import { HomeAssistant, Panes, Radio, RadioNext, Wifi } from '../setup/steps';
 import { eta, firingSteps, shownUpdates, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoDepths, undoGivenBack, type Setup, type WizardState, type DoneState } from './state';
 import x from './screens.module.css';
+import dialog from '../components/DialogSheet.module.css';
+import { CopyReport, ReportPreview } from '../report/CopyReport';
+import { diagnosisReport, type Diagnosis, type StartupScreen } from './diagnosis';
 import { BackButton, Foot, TroubleReport } from '../components/Nav';
 import { BrowserAsk, DriverNote, Hands, Instructions, Note, Progress, Usually, Wait, clock, type ProgressRow } from '../components/Kit';
 import { rich as frameRich } from '../device/rich';
@@ -1237,12 +1240,58 @@ export function UndoRemove({ s, session, frame }: P) {
   );
 }
 
+/** Independent of Report a problem. Previewing or copying never opens a reporting route or touches USB. */
+function CheckDetails({ frame, diagnosis, primary, screen }: { frame: string; diagnosis: Diagnosis; primary?: boolean; screen?: StartupScreen }) {
+  const t = useKilnT();
+  const report = diagnosisReport(frame, diagnosis, screen);
+  return (
+    <Dialog.Root>
+      <Dialog.Trigger className={primary ? 'btn ember' : 'link'}>{t('diagnosis.review')}</Dialog.Trigger>
+      <Dialog.Portal>
+        <Dialog.Overlay className="overlay" />
+        <Dialog.Content className={`sheet report ${dialog.sheet}`}>
+          <Dialog.Title asChild><h3>{t('diagnosis.preview')}</h3></Dialog.Title>
+          <Dialog.Description>{t('diagnosis.privacy')}</Dialog.Description>
+          <ReportPreview {...report} />
+          <div className="report-foot">
+            <CopyReport {...report} primary />
+            <Dialog.Close className="link">{t('common.close')}</Dialog.Close>
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+function StartupQuestion({ answer, choose }: { answer?: StartupScreen; choose: (answer?: StartupScreen) => void }) {
+  const t = useKilnT();
+  const help = answer === 'home' ? t('diagnosis.startup.homeHelp')
+    : answer === 'logo' ? t('diagnosis.startup.logoHelp')
+    : answer === 'blank' ? t('diagnosis.startup.blankHelp') : t('diagnosis.startup.skip');
+  return (
+    <div className={x.step} role="group" aria-labelledby="startup-q">
+      <b id="startup-q">{t('diagnosis.startup.question')}</b>
+      <div className={x.startupAnswers}>
+        {(['home', 'logo', 'blank'] as const).map((a) => (
+          <button type="button" className="btn ghost" key={a} aria-pressed={a === answer}
+            onClick={() => { choose(answer === a ? undefined : a); }}>
+            {t(`diagnosis.startup.${a}`)}
+          </button>
+        ))}
+      </div>
+      <p className="small" role="status">{help}</p>
+    </div>
+  );
+}
+
 /** 9 · When something fails: state first, lamp off, rose 8 px status dot, fix, safe way back, details one click away. */
 export function Failure({ s, session, help, frame }: { s: WizardState; session: StandardSession; help?: KilnFrame['help']; frame?: Partial<TruthFrame> }) {
   const t = useKilnT();
   const st = useSetupT();
   const tx = useText();
   const f = s.failure!;
+  const [answer, setAnswer] = useState<StartupScreen>();
+  const startup = f.diagnosis?.check === 'startup' && s.flow === 'install' && f.at >= 3 && !f.wrote;
   const [open, setOpen] = useState(false);
   const [os, setOs] = useState<ClientOs>('other');
   useEffect(() => { setOs(detectClientOs()); }, []);
@@ -1260,6 +1309,12 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
   useEffect(() => { if (byHand) byHandRef.current?.focus(); }, [byHand]);
   const showByHand = () => { setOpen(true); setByHand((n) => n + 1); };
   const proveOriginal = canProveOriginal(frame?.recipe ? { recipe: frame.recipe } : undefined);
+  const saved = f.backup && (
+    <div className={x.step} role="group" aria-label={f.backup.diagnostic ? t('diagnosis.privateCopy') : t('failure.savedBackup')}>
+      {f.backup.diagnostic && <h3>{t('diagnosis.privateCopy')}</h3>}
+      <BackupDownload backup={f.backup} session={session} stopped proveOriginal={proveOriginal} />
+    </div>
+  );
   return (
     <section className="card err" aria-labelledby="h" role="alert">
       <p className={x.eyebrow}>
@@ -1308,10 +1363,12 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
               <Note tone="ok" role="status">{advice.happened}</Note>
             </div>
           )}
-          <div className={`fix ${x.fixBlock}`} role="group" aria-labelledby="fix-h">
-            <b id="fix-h">{t('failure.fix')}</b>
-            <span>{advice.fix}</span>
-          </div>
+          {startup ? <StartupQuestion answer={answer} choose={setAnswer} /> : (
+            <div className={`fix ${x.fixBlock}`} role="group" aria-labelledby="fix-h">
+              <b id="fix-h">{t('failure.fix')}</b>
+              <span>{advice.fix}</span>
+            </div>
+          )}
         </>
       ) : (
         <p className="lede">{tx(f.body)}</p>
@@ -1320,11 +1377,7 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
         <Note tone="info" title={recoveryHelp.title}>{recoveryHelp.body}</Note>
       )}
       {!advice.connectNotFound && <DriverNote os={advice.driverOs} line={advice.driver} guide={driverGuide} />}
-      {f.backup && (
-        <div className={x.step} role="group" aria-label={t('failure.savedBackup')}>
-          <BackupDownload backup={f.backup} session={session} stopped proveOriginal={proveOriginal} />
-        </div>
-      )}
+      {!f.backup?.diagnostic && saved}
       <Collapsible.Root open={open} onOpenChange={setOpen} className="tech">
         {advice.connectNotFound ? (
           <div className={x.notPickedActs}>
@@ -1346,6 +1399,8 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
               pendingResetHelp ? (
                 <a className="btn ghost" href={pendingResetHelp} target="_blank" rel="noopener">{t('failure.getHelp')}</a>
               ) : null
+            ) : advice.primaryAction === 'review' && f.diagnosis ? (
+              <CheckDetails frame={session.standard.id} diagnosis={f.diagnosis} primary />
             ) : advice.primaryAction === 'undo' ? (
               <button type="button" className="btn ember" onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>
             ) : advice.primaryAction === 'choose-backup' ? (
@@ -1355,18 +1410,20 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
             ) : advice.primaryAction === 'by-hand' ? (
               <button type="button" className="btn ember" onClick={showByHand}>{t('failure.byHand')}</button>
             ) : (
-              <button type="button" className="btn ember" onClick={retry}>{t('common.tryAgain')}</button>
+              <button type="button" className="btn ember" onClick={retry}>{startup ? t('diagnosis.startup.resume') : t('common.tryAgain')}</button>
             )}
             {advice.secondaryByHand && <button type="button" className="btn ghost" onClick={showByHand}>{t('failure.byHand')}</button>}
             {advice.secondaryRetry && <button type="button" className="btn ghost" onClick={retry}>{t('common.tryAgain')}</button>}
             {advice.secondaryUndo && <button type="button" className="btn ghost" onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>}
+            {startup && answer && f.diagnosis && <CheckDetails frame={session.standard.id} diagnosis={f.diagnosis} screen={answer} />}
             <span className={x.helpActions}>
               <Collapsible.Trigger className="link">{open ? t('failure.lessHelp') : t('failure.moreHelp')}</Collapsible.Trigger>
             </span>
           </Foot>
         )}
         <Collapsible.Content className="more">
-          <ol className="tips">{advice.tips.map(([b, tip]) => <li key={b}><b>{b}</b> {tip}</li>)}</ol>
+          {f.diagnosis && advice.primaryAction !== 'review' && !(startup && answer) && <CheckDetails frame={session.standard.id} diagnosis={f.diagnosis} />}
+          {advice.tips.length > 0 && <ol className="tips">{advice.tips.map(([b, tip]) => <li key={b}><b>{b}</b> {tip}</li>)}</ol>}
           {f.raw && <pre className="raw">{f.raw}</pre>}
           {help && !f.wrote && !f.pendingReset && session.canUndo && advice.primaryAction !== 'by-hand' && advice.primaryAction !== 'choose-backup' && advice.primaryAction !== 'choose-undo' && (
             <button type="button" className={`link ${x.moreUndo}`} onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>
@@ -1375,6 +1432,7 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
           <TechLog s={s} />
         </Collapsible.Content>
       </Collapsible.Root>
+      {f.backup?.diagnostic && saved}
       <div className={`${x.footRow} ${x.failureFootRow}`}>
         {!f.wrote && <BackButton go={{ href: '/' }} label={t('wrongFrame.chooseAnother')} />}
         <TroubleReport />

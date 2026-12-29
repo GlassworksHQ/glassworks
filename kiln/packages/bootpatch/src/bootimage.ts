@@ -5,6 +5,8 @@
 // Android boot images, header v1, v2, or explicitly selected v0 (AOSP bootimg.h), with an optional AVB footer
 // (libavb avb_footer.h): read with every refusal the spec lists, and repack with a new ramdisk.
 
+import { BootImageRefused } from './diagnostics';
+
 const enc = new TextEncoder();
 
 export type IdKind = 'SHA-1' | 'SHA-256';
@@ -202,8 +204,10 @@ export function readBootImage(img: Uint8Array, expectedVersion?: 0 | 1 | 2): Boo
       tail = img.subarray(Math.min(off + len, footerAt), footerAt);
     }
   }
-  if (!onlyZerosOrBlockCopies(img, Math.min(end, gapEnd), gapEnd, blocks, page) || !allZero(tail)) {
-    throw new Error('This boot image is unsupported: it has data after its last block that a repack would drop.');
+  const extraAfterBlocks = !onlyZerosOrBlockCopies(img, Math.min(end, gapEnd), gapEnd, blocks, page);
+  if (extraAfterBlocks || !allZero(tail)) {
+    throw new BootImageRefused('This boot image is unsupported: it has data after its last block that a repack would drop.',
+      { kind: 'bootTail', version, pageSize: page, region: extraAfterBlocks ? 'afterBlocks' : 'beforeFooter' });
   }
 
   return {

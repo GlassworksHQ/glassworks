@@ -5,7 +5,7 @@
 // page hands its device to one of these once its own install is through. No React; the screens read the store.
 import type { AdbKey, PanelShell } from '@glassworks/adb';
 import { IMPROV_SOCKET, Steps, applySettings, kioskVersion } from '@glassworks/app-adb';
-import { fmtSize, type AppPhase, type AppResult, type AppSettings, type BackupFile, type Devices } from '@glassworks/kiln-core';
+import { fmtSize, type AppPhase, type AppResult, type AppSettings, type BackupFile, type Devices, type InstallStop } from '@glassworks/kiln-core';
 import { type DashboardEngine, openSignInWindow } from '@glassworks/setup-channel';
 import { kilnText as t } from '../i18n/kiln';
 import { cap } from '../i18n/made';
@@ -161,12 +161,15 @@ export class StandardSession implements SetupSteps, WifiSteps {
     this.dispatch({ type: 'go', screen: 'connect' });
   }
 
-  protected fail(at: number, e: unknown, installed = false) {
+  protected fail(at: number, e: unknown, installed = false, stop?: InstallStop) {
     console.error(e);
     // the set-up step that stopped: Try again goes back to it, never to an earlier one (Kiln's rule)
     this.stopped = this.s.screen === 'setup' ? this.s.setup.phase : undefined;
-    const written = this.s.wrote ? 'verified' : this.s.touched ? 'maybe' : this.s.putBack ? 'putBack' : 'none';
-    const failure = explain(e, at, written, installed, this.s.changed, this.pickAt());
+    // A link may fail inside flashVerified before its first progress event. Absence of progress is not proof of no write.
+    const writing = stop?.check === 'flash' || stop?.check === 'verify' || stop?.loader === 'unconfirmed';
+    if (writing && !this.s.touched) this.dispatch({ type: 'changed', by: 'written' });
+    const written = this.s.wrote ? 'verified' : this.s.touched || writing ? 'maybe' : this.s.putBack ? 'putBack' : 'none';
+    const failure = explain(e, at, written, installed, this.s.changed, this.pickAt(), stop);
     if (this.s.flow === 'install' && this.savedThisRun && this.savedThisRun === this.s.backup) {
       failure.backup = describeBackup(this.savedThisRun);
     } else if (this.s.flow === 'install' && this.rawDump) {

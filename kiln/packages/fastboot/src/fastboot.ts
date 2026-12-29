@@ -155,6 +155,8 @@ export class Fastboot {
   /** Flash, read back, compare: what fel-install.sh does for every write. Needs our U-Boot's 'upload'. */
   async flashVerified(name: string, data: Uint8Array, onProgress?: (phase: 'write' | 'verify', done: number, total: number) => void): Promise<void> {
     await this.flash(name, data, (d, t) => onProgress?.('write', d, t));
+    // The device acknowledged the write. Even the partition-size query can fail before the first byte returns.
+    onProgress?.('verify', 0, data.length);
     const back = await this.readPartition(name, (d, t) => onProgress?.('verify', d, t));
     // Partitions are larger than most images: compare the image, the rest is whatever was there.
     for (let i = 0; i < data.length; i++) {

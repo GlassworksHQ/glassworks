@@ -6,7 +6,7 @@ import type { AdbKey, PanelShell } from '@glassworks/adb';
 import {
   BackupIntegrityError, BackupRefused, InstallFlow, LauncherError, backupContentKey, backupZip, checkRestorable,
   compareBackupsNewestFirst, namedBackupZip, readBackupZip, readFirmwareVersion, restoreFromBackup,
-  type BackupFile, type BackupMeta, type BackupStore, type Devices, type InstallerLink, type LoaderDevice, type Recipe,
+  type BackupFile, type BackupMeta, type BackupStore, type Devices, type InstallerLink, type InstallStop, type LoaderDevice, type Recipe,
 } from '@glassworks/kiln-core';
 import type { AppPhase, AppResult, AppSettings, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
 import { kilnText as t } from '../i18n/kiln';
@@ -125,6 +125,7 @@ export class Session extends StandardSession {
   connectFel(): Promise<void> {
     // Even a cancelled picker belongs to a new attempt.
     this.rawDump = undefined;
+    this.savedThisRun = undefined;
     if (this.s.flow === 'undo') ++this.choice;
     const picked = this.d.requestFel();
     return this.afterFel(picked);
@@ -200,25 +201,28 @@ export class Session extends StandardSession {
     }
     this.loader = fel;
     this.began = true;
-    this.savedThisRun = undefined;
     if (flowKind === 'install') {
       this.confirmedUndo = undefined;
       this.lastGoodUndo = undefined;
     }
     this.dispatch({ type: 'start', flow: flowKind, now: Date.now() });
+    let stop: InstallStop | undefined;
     try {
       const flow = this.getFlow(await this.keyReady);
       await flow.bootFromFel(fel, { forUndo: flowKind === 'undo' });
       if (this.loader === fel) this.loader = undefined;
       const fb = await flow.connectFastboot();
       if (flowKind === 'undo') return await this.restore(fb);
-      this.result = await flow.install(fb, { checkPendingReset: this.d.frame.wayBack?.wipe?.part });
+      this.result = await flow.install(fb, {
+        checkPendingReset: this.d.frame.wayBack?.wipe?.part,
+        onStop: (failed) => { stop = failed; },
+      });
       if (this.s.undo.resetWaiting) this.dispatch({ type: 'undo', patch: { resetWaiting: undefined } });
       void this.waitForPanel();
     } catch (e) {
       if (this.loader === fel) this.loader = undefined;
       await fel.close?.().catch(() => {});
-      this.fail(flowKind === 'undo' ? 3 : 2, e);
+      this.fail(flowKind === 'undo' ? 3 : 2, e, false, stop);
     }
   }
 
