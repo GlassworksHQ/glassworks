@@ -8,7 +8,7 @@ import { PREV_OVERLAY_KEY, PREV_SCREENSAVER_KEY, VENDOR_SCREENSAVER_PKG, type Ov
 /** Rockchip VID with Apolosign Calendar product string over WebUSB. */
 const CALENDAR_USB = { vendorId: 0x2207, productName: 'Apolosign Calendar' };
 
-const OVERLAY_SET_RE = new RegExp(`^appops set ${VENDOR_SCREENSAVER_PKG.replace(/\./g, '\\.')} SYSTEM_ALERT_WINDOW (allow|ignore|deny|default|foreground)$`);
+const OVERLAY_SET_RE = /^appops set (\S+) SYSTEM_ALERT_WINDOW (allow|ignore|deny|default|foreground)$/;
 
 /** Simulated Apolosign calendar: FakeAndroid with secure settings, vendor screensaver appops, and optional step hold. */
 class SimApolosign extends FakeAndroid {
@@ -56,9 +56,9 @@ class SimApolosign extends FakeAndroid {
       this.cmds.push(cmd);
       return { out: `SYSTEM_ALERT_WINDOW: ${this.screensaverOverlay}\n`, code: 0 };
     }
-    if ((m = OVERLAY_SET_RE.exec(cmd))) {
+    if ((m = OVERLAY_SET_RE.exec(cmd)) && m.at(1) === VENDOR_SCREENSAVER_PKG) {
       this.cmds.push(cmd);
-      const mode = m.at(1);
+      const mode = m.at(2);
       if (mode !== undefined) this.screensaverOverlay = mode as OverlayMode;
       return { out: '', code: 0 };
     }

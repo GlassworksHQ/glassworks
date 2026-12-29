@@ -71,9 +71,9 @@ class FakeApolosign extends FakeAndroid {
       if (this.overlayGetOut !== undefined) return { out: this.overlayGetOut, code: 0 };
       return { out: `SYSTEM_ALERT_WINDOW: ${this.screensaverOverlay}\n`, code: 0 };
     }
-    if ((m = new RegExp(`^appops set ${VENDOR_SCREENSAVER_PKG.replace(/\./g, '\\.')} SYSTEM_ALERT_WINDOW (allow|default|deny|ignore|foreground)$`).exec(cmd))) {
+    if ((m = /^appops set (\S+) SYSTEM_ALERT_WINDOW (allow|default|deny|ignore|foreground)$/.exec(cmd)) && m.at(1) === VENDOR_SCREENSAVER_PKG) {
       this.cmds.push(cmd);
-      const mode = m.at(1);
+      const mode = m.at(2);
       if (mode !== undefined) this.screensaverOverlay = mode as OverlayMode;
       return { out: '', code: 0 };
     }
