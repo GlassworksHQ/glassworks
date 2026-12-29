@@ -209,4 +209,7 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** Home and Lights power buttons target the listed lights after applying the panel's hidden list. */
     ROOM_LIGHT_TARGETS(2027, 1),
+
+    /** Home filters each summary, hides empty cards and keeps zero in the room temperature range. */
+    HOME_SUMMARY_FILTERS(2027, 1),
 }

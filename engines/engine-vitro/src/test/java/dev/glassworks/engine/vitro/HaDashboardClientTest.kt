@@ -3043,6 +3043,34 @@ class HaDashboardClientTest {
         }
     }
 
+    @Test fun januaryHomeRebuildsTheOverviewWhenThePanelListsChange() {
+        loungeLights("2027.1.0")
+        server.otherPanels = listOf("light", "home", "security", "climate", "maintenance").associateWith { it }
+        server.areaRegistry = JSONArray("""[{"area_id":"lounge","name":"Lounge","temperature_entity_id":"sensor.kitchen_temp"}]""")
+        server.initialEntities.put("sensor.remote", JSONObject("""{"s":"10","a":{"device_class":"battery"}}"""))
+        server.initialEntities.put("lock.entry", JSONObject("""{"s":"locked","a":{}}"""))
+        server.systemData["security"] = JSONObject("""{"hidden":["lock.entry","binary_sensor.front_door"]}""")
+        server.systemData["climate"] = JSONObject("""{"hidden":["sensor.kitchen_temp"]}""")
+        server.systemData["maintenance"] = JSONObject("""{"hidden":["sensor.remote"]}""")
+        connected(dashboardPath = "home")
+        fun summaries() = listener.configs.last().second.views.first().sections.flatMap { it.cards }
+            .filter { it.type == "home-summary" }.associate { it.raw.getString("summary") to it.raw }
+        val initial = summaries()
+        assertEquals(setOf("light"), initial.keys)
+        assertEquals("""["light.hidden"]""", initial.getValue("light").getJSONArray("hidden_entities").toString())
+        fun edit(key: String, value: JSONObject) {
+            val sub = server.commands("frontend/subscribe_system_data").last { it.optString("key") == key }
+            server.systemData[key] = value
+            server.pushEvent(sub.getInt("id"), JSONObject().put("value", value))
+        }
+        edit("climate", JSONObject())
+        edit("maintenance", JSONObject())
+        edit("security", JSONObject())
+        edit("light", JSONObject("""{"hidden":["light.hidden","light.lounge_lamp"]}"""))
+        awaitCondition("updated summary lists") { summaries().keys == setOf("climate", "maintenance", "security") }
+        assertTrue(roomCards("home").none { it.raw.toString().contains("light.turn_") })
+    }
+
     @Test fun januaryLightsWaitForTheListAndTargetOnlyTheVisibleLightsInBothPanels() {
         loungeLights("2027.1.0b0")
         val c = connected()

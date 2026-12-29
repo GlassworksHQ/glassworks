@@ -31,7 +31,7 @@ internal class HomeAreaStrategy(
         fun summary(key: String, label: String, filters: List<HomeSummaries.Filter>) {
             // A window may appear in both Climate and Security. Exclude it only from the later device sections.
             val matches = HomeEntityFilters.findEntities(ids, filters.map { filter(it.entityFilter) })
-            val found = if (key == "light") lights.filter(matches) else matches
+            val found = if (key == "light") lights.filter(matches) else inputs.visible(key, matches)
             if (found.isEmpty()) return
             used.addAll(found)
             val heading = heading(label).put("icon", HomeSummaries.ICONS.getValue(key))
