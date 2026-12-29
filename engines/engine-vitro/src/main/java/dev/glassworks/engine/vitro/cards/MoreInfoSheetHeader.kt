@@ -36,6 +36,7 @@ internal class MoreInfoSheetHeader(
     isShowingHistory: () -> Boolean,
     onClose: () -> Unit,
     onHistory: () -> Unit,
+    onEnlarge: (() -> Unit)? = null,
 ) {
     private val theme = ctx.theme
     private val closeIcon = MdiIconView(ctx.context)
@@ -129,6 +130,7 @@ internal class MoreInfoSheetHeader(
     private val buttonHeight = ctx.span(10f, 58f)
 
     private val titles = FrameLayout(ctx.context).apply {
+        if (onEnlarge != null) setOnGuardedClick { onEnlarge() }
         addView(breadcrumbView, FrameLayout.LayoutParams(MATCH_PARENT, ctx.span(18f, 34f)).apply { topMargin = ctx.span(0f, 18f) })
         addView(titleView, FrameLayout.LayoutParams(MATCH_PARENT, ctx.span(34f, 58f)).apply { topMargin = ctx.span(0f, 34f) })
     }
