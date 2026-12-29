@@ -81,7 +81,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
     // the title in hui-marquee's `.marquee-inner` (`text-overflow: ellipsis; overflow: hidden`, hui-marquee.ts:70-76).
     private val titleView = label(16.8f, Inter.REGULAR, cut = true)
     private val descriptionView = label(14f, Inter.REGULAR, cut = true)
-    private val nameRow = MediaNameRow(ctx.context, ctx.dp)
+    private val nameRow = MediaNameRow(nameView, ctx.dp)
     private val mediaInfo = MediaInfoColumn(nameRow, descriptionView, ctx.dp)
     private val start = GeckoCenterRow(ctx.context)
     private val end = GeckoCenterRow(ctx.context)
@@ -97,7 +97,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
 
     /** The card's exact height ([ExactHeight], #3007): [mediaControlExactHeightPx]. */
     override val exactHeightPx: Float
-        get() = mediaControlExactHeightPx(measuredHeight, nameRow.measuredHeight, nameRow.lineHeightPx,
+        get() = mediaControlExactHeightPx(measuredHeight, nameRow.measuredHeight, nameRow.lineHeightPx, nameRow.exactLinePx,
             lower.visibility == VISIBLE && titleControls.visibility == VISIBLE && mediaInfo.visibility == VISIBLE, mediaInfo.measuredHeight, ctx.dp,
             descriptionView.visibility == VISIBLE) + nameRow.insetRemainderPx
 
@@ -128,7 +128,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
             gravity = Gravity.CENTER_VERTICAL
             addView(stateIcon, LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginEnd = ctx.px(8f) })
             addView(nameView, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-            // The row is at least 24.167 px: one 22.4 px name line in a 24 px icon's line box. The name's div has no
+            // The row holds at least one 22.4 px name line in a 24 px icon's line box. The name's div has no
             // `white-space` rule, so a name too long for the row wraps onto more 22.4 px lines (a 150 px card's
             // "Reading" over "Lamp"), the icon centered beside them (`.icon-name { align-items: center }`).
         }
