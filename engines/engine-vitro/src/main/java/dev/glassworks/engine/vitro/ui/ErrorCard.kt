@@ -206,6 +206,14 @@ internal fun errorCardContent(
 }
 
 /**
+ * Outer fill for [filledErrorCard] that carries its header's exact CSS height so `hui-card-features` can give an
+ * error feature its natural height (~56 CSS px) instead of capping it at `--feature-height` (42 px).
+ */
+internal class ErrorCardFill(ctx: VitroCardContext, private val header: ErrorCardRow) : FrameLayout(ctx.context), ExactHeight {
+    override val exactHeightPx: Float get() = header.exactHeightPx
+}
+
+/**
  * hui-error-card as tall as its slot (`:host, ha-card { height: 100% }`): its header ([errorCardContent]) at the top, as
  * ha-card is a block box, and its fill and wash (`ha-card::after`, `inset: 0`) over the whole slot. A slot in a sections
  * grid may be taller than the header: a card with `rows: 3`, a tile with features.
@@ -215,9 +223,9 @@ internal fun filledErrorCard(
     severity: HaErrorSeverity = HaErrorSeverity.ERROR,
     title: String? = null,
     over: Int? = null,
-): FrameLayout {
+): ErrorCardFill {
     val header = errorCardContent(ctx, severity, title, over)
-    return FrameLayout(ctx.context).apply {
+    return ErrorCardFill(ctx, header).apply {
         background = header.background
         header.background = null
         foreground = header.foreground
