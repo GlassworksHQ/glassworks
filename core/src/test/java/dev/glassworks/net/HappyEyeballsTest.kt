@@ -84,6 +84,15 @@ class HappyEyeballsTest {
         assertTrue("failed in $ms ms", ms < UnreachableIpv6.FAST_MS)
     }
 
+    @Test fun `how the other addresses failed is there too`() {
+        val he = HappyEyeballs({ listOf(v6(2, 1), v4(1)) }) { _, a, _ -> throw ConnectException("refused by ${a.address}") }
+        try { he.connect("ha", 80, 8_000); fail() } catch (e: ConnectException) { assertEquals(1, e.suppressed.size) }
+        val late = HappyEyeballs({ listOf(v4(1), v6(2, 1)) }) { s, a, t ->
+            if (a.address is Inet6Address) UnreachableIpv6.connectOne(s, a, t) else throw ConnectException("refused")
+        }
+        try { late.connect("ha", 80, 400); fail() } catch (e: SocketTimeoutException) { assertEquals("refused", e.suppressed.single().message) }
+    }
+
     @Test fun `addresses that never answer time out at the caller's timeout`() {
         val he = HappyEyeballs({ listOf(v6(2, 1)) }, connectOne = UnreachableIpv6.connectOne)
         val ms = elapsedMs { try { he.connect("ha", 80, 400); fail() } catch (_: SocketTimeoutException) {} }

@@ -25,7 +25,6 @@
   "panel.wifi_settings_forget": "This device's own Wi-Fi settings would make the panel forget its saved networks. To use another network, send it over Bluetooth or with Kiln.",
   "panel.find.preview": "Preview: nothing was saved.",
   "panel.find.starting": "Glassworks is still starting up. Try again in a moment.",
-  "panel.find.none": "Home Assistant didn't answer there. Check the address and try again.",
   "panel.dock.docked": "Docked",
   "panel.dock.on_its_dock": "On its dock",
   "panel.dock.not_docked": "Not docked",
