@@ -126,13 +126,13 @@ internal fun TileCardView.buildMediaPlayerDropdownFeature(
         )
     }
 
-    val labelView = cutTextView(ctx, 12f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
+    val labelView = cutTextView(ctx, 12f, ctx.primaryInk, Inter.REGULAR).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         setCssLetterSpacing(0.4f / 12f)
         gravity = (if (rtlByHand(this)) Gravity.LEFT else Gravity.START) or Gravity.CENTER_VERTICAL
     }
-    val valueView = cutTextView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
+    val valueView = cutTextView(ctx, 14f, ctx.primaryInk, Inter.REGULAR).apply {
         pageTextSize(ctx, 14f)
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
@@ -146,12 +146,13 @@ internal fun TileCardView.buildMediaPlayerDropdownFeature(
         addView(labelView, LinearLayout.LayoutParams(MATCH_PARENT, buttonLinePx(labelView)))
         addView(valueView, LinearLayout.LayoutParams(MATCH_PARENT, buttonLinePx(valueView)))
     }
-    val arrow = MdiIconView(ctx.context).apply { setIcon("mdi:menu-down", ctx.theme.primaryTextColor) }
+    val arrow = MdiIconView(ctx.context).apply { setIcon("mdi:menu-down", ctx.primaryInk) }
     val leading = slotIcon?.let { MdiIconView(ctx.context) }
     fun iconOf(mode: String): String? =
         if (slotIcon == null || own != null) null
         else ctx.store[entityId]?.let { HaDisplay.attributeIcon(it, attribute, mode, HaRelease.has(HaChange.GROUP_ATTRIBUTE_VALUES, ctx.haConfig())) }
-    val box = object : HaSelectMenuBox(ctx.context, featureFill(ctx)), ReadsTileOriginY {
+    val fill = featureFill(ctx)
+    val box = object : HaSelectMenuBox(ctx.context, fill), ReadsTileOriginY {
         private val insets = FeatureIconInsets(ctx)
         override fun readOriginY(card: View) {
             insets.place(arrow, card, this)
@@ -197,7 +198,8 @@ internal fun TileCardView.buildMediaPlayerDropdownFeature(
             currentOptions = options
             currentValue = rawCurrent
 
-            val fg = if (unavailable) disabledColor(ctx) else ctx.theme.primaryTextColor
+            fill.setColor(inkOpacity(ctx.featureDisabled, 0.2f))
+            val fg = if (unavailable) ctx.featureDisabled else ctx.primaryInk
             val hasValue = selectedLabel != null
             labelView.setTextIfChanged(labelText)
             labelView.setTextColor(fg)

@@ -11,11 +11,16 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Looper
+import android.view.Gravity
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ControlNumberButtons
+import dev.glassworks.engine.vitro.cards.HaCodeDialog
 import dev.glassworks.engine.vitro.cards.HaControlSelect
+import dev.glassworks.engine.vitro.cards.FeatureTextButton
 import dev.glassworks.engine.vitro.cards.HaHorizontalSliderView
+import dev.glassworks.engine.vitro.cards.HaSelectMenuBox
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -44,7 +49,16 @@ class TileControlInkTest {
     private val store = EntityStore()
     private val view = VitroView(activity, store, Color.BLACK)
     private var answer: ((String) -> Unit)? = null
-    private val session = view.useTestSession(subscribeTemplate = { _, send -> answer = send; { answer = null } })
+    private val calls = mutableListOf<String>()
+    private val replies = mutableListOf<(Boolean) -> Unit>()
+    private var registry: ((Boolean, Any?, JSONObject?) -> Unit)? = null
+    private val session = view.useTestSession(testSession(store,
+        callWs = { msg, done ->
+            if (msg.optString("type") == "config/entity_registry/get") registry = done else done(false, null, null)
+        },
+        subscribeTemplate = { _, send -> answer = send; { answer = null } },
+        callServiceThen = { _, service, _, _, done -> calls += service; replies += done },
+    ))
     private val ctx = testContext(activity, store, session = session)
 
     private inline fun <reified T> View.all() = ParityViews.all(this).filterIsInstance<T>().toList()
@@ -52,10 +66,14 @@ class TileControlInkTest {
     private fun View.fill() = (background as GradientDrawable).color!!.defaultColor
 
     /** The same built controls before, during and after an answer. */
-    private fun probe(state: EntityState, features: String, type: String = "tile", check: (View, () -> Unit) -> Unit) {
+    private fun probe(
+        state: EntityState, features: String, type: String = "tile", local: String = "",
+        check: (View, () -> Unit) -> Unit,
+    ) {
         store.putLocal(state)
         val stack = JSONObject("""{"type":"vertical-stack","card_mod":{"style":":host { {{ shade }} }"},
             "cards":[{"type":"$type","entity":"${state.entityId}","features":[$features]}]}""")
+        if (local.isNotEmpty()) stack.getJSONArray("cards").getJSONObject(0).put("card_mod", JSONObject().put("style", "ha-card { $local }"))
         val root = view.buildCard(LovelaceParser.parseCard(stack), ctx, false)
         try {
             var styled = false
@@ -63,6 +81,8 @@ class TileControlInkTest {
                 styled = !styled
                 val css = if (!styled) "" else """
                     --primary-text-color: red; --disabled-text-color: blue; --disabled-color: lime;
+                    --warning-color: cyan; --success-color: magenta; --state-valve-closed-color: magenta;
+                    --ha-color-on-success-quiet: cyan; --ha-color-on-danger-quiet: magenta;
                     --state-climate-heat-color: magenta; --state-unavailable-color: cyan;
                     --state-light-off-color: rgba(255,0,255,0.5); --state-switch-on-color: rgba(0,0,255,0.5);
                 """
@@ -72,6 +92,243 @@ class TileControlInkTest {
         } finally {
             releaseBuildListeners(root)
         }
+    }
+
+    @Test fun sourceMenuRepaintsBothLinesAndArrowWithoutLosingTheSelection() = probe(
+        EntityState("media_player.radio", "idle", mapOf("source" to "Line", "source_list" to listOf("Line", "FM"), "supported_features" to 2048)),
+        """{"type":"media-player-source"}""",
+    ) { root, change ->
+        val menu = root.all<HaSelectMenuBox>().single()
+        val lines = menu.all<TextView>()
+        val arrow = menu.icon("menu-down")
+        fun colors() = lines.map { it.currentTextColor } + arrow.tintColor
+        val before = colors()
+        change()
+        assertEquals(List(3) { Color.RED }, colors())
+        change()
+        assertEquals(before, colors())
+        assertEquals("Line", lines.last().text.toString())
+    }
+
+    @Test fun unavailableEffectMenuIncludesTheLeadingIcon() = probe(
+        EntityState("light.lamp", "unavailable", mapOf("supported_features" to 4, "effect_list" to listOf("Rainbow"))),
+        """{"type":"light-effect"}""",
+    ) { root, change ->
+        val menu = root.all<HaSelectMenuBox>().single()
+        fun colors() = listOf(menu.icon("creation").tintColor, menu.icon("menu-down").tintColor, menu.all<TextView>().first().currentTextColor)
+        val before = colors()
+        change()
+        assertEquals(List(3) { Color.GREEN }, colors())
+        change()
+        assertEquals(before, colors())
+    }
+
+    @Test fun disabledButtonRestoresItsLabelAndTranslucentFill() = probe(
+        EntityState("button.test", "unavailable", emptyMap()), """{"type":"button"}""",
+    ) { root, change ->
+        val button = root.all<FeatureTextButton>().single()
+        fun colors() = button.all<TextView>().single().currentTextColor to button.getChildAt(1).fill()
+        val before = colors()
+        change()
+        assertEquals(Color.BLUE to 0x3300ff00, colors())
+        change()
+        assertEquals(before, colors())
+    }
+
+    @Test fun localButtonLabelWinsAndThePendingResultFollowsItsOwnColor() = probe(
+        EntityState("button.test", "unknown", emptyMap()), """{"type":"button"}""", local = "--primary-text-color: yellow;",
+    ) { root, change ->
+        val button = root.all<FeatureTextButton>().single()
+        val label = button.all<TextView>().single()
+        for (ok in listOf(true, false)) {
+            lateinit var finish: (Boolean) -> Unit
+            button.working { finish = it }
+            change()
+            assertTrue(button.busy)
+            assertEquals(Color.YELLOW, label.currentTextColor)
+            finish(ok)
+            val result = button.icon(if (ok) "check-bold" else "alert-octagram")
+            assertEquals(if (ok) Color.CYAN else Color.MAGENTA, result.tintColor)
+            change()
+            assertEquals(ctx.theme.color(if (ok) "ha-color-on-success-quiet" else "ha-color-on-danger-quiet"), result.tintColor)
+            assertEquals(Color.YELLOW, label.currentTextColor)
+        }
+    }
+
+    @Test fun aLockKeepsItsConfirmationAndSemanticColors() = probe(
+        EntityState("lock.front", "locked", mapOf("supported_features" to 1)), """{"type":"lock-open-door"}""",
+    ) { root, change ->
+        val button = root.all<FeatureTextButton>().single()
+        val initial = button.contentDescription
+        button.performClick()
+        val question = button.contentDescription
+        assertTrue(initial != question)
+        val done = root.icon("check")
+        fun colors() = listOf(button.all<TextView>().single().currentTextColor, button.getChildAt(1).fill(), done.tintColor)
+        val before = colors()
+        change()
+        assertEquals(listOf(Color.RED, 0x3300ffff, Color.MAGENTA), colors())
+        change()
+        assertEquals(before, colors())
+        assertEquals(question, button.contentDescription)
+    }
+
+    @Test fun mushroomTemplateButtonDropsTheParentColorWithoutAStateChange() = probe(
+        EntityState("button.test", "unknown", emptyMap()), """{"type":"button"}""", type = "custom:mushroom-template-card",
+    ) { root, change ->
+        val label = root.all<FeatureTextButton>().single().all<TextView>().single()
+        val before = label.currentTextColor
+        change()
+        assertEquals(Color.RED, label.currentTextColor)
+        change()
+        assertEquals(before, label.currentTextColor)
+    }
+
+    private fun pendingSwitch(state: EntityState, feature: String, open: String, close: String) =
+        probe(state, """{"type":"$feature"}""") { root, change ->
+            val holder = root.findViewWithTag<FrameLayout>("tile-feature:$feature")
+            val bar = holder.getChildAt(0) as FrameLayout
+            val knob = bar.getChildAt(0)
+            fun side() = (knob.layoutParams as FrameLayout.LayoutParams).gravity
+            assertEquals(Gravity.START, side())
+            bar.performClick()
+            assertEquals(Gravity.END, side())
+            change()
+            assertEquals(Gravity.END, side())
+            assertEquals(state, store[state.entityId])
+            bar.performClick()
+            assertEquals(listOf(open, close), calls)
+            assertEquals(Gravity.START, side())
+            change()
+            assertEquals(Gravity.START, side())
+            // A refusal after a color answer still rolls the pending choice back to HA's state.
+            bar.performClick()
+            change()
+            replies.last()(false)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(Gravity.START, side())
+        }
+
+    @Test fun valveKeepsPendingChoiceAndFailureCallbackThroughColorAnswers() = pendingSwitch(
+        EntityState("valve.water", "closed", mapOf("supported_features" to 3)), "valve-open-close", "open_valve", "close_valve",
+    )
+
+    @Test fun toggleKeepsPendingChoiceAndFailureCallbackThroughColorAnswers() = pendingSwitch(
+        EntityState("switch.pump", "off", emptyMap()), "toggle", "turn_on", "turn_off",
+    )
+
+    @Test fun colorChangeBetweenTwoValveFavoritesDoesNotSwallowTheReturnToClosed() = probe(
+        EntityState("valve.water", "closed", mapOf("supported_features" to 4, "current_position" to 0)),
+        """{"type":"valve-position-favorite"}""",
+    ) { root, change ->
+        val select = root.all<HaControlSelect>().single()
+        select.getChildAt(3).performClick()
+        change()
+        select.getChildAt(0).performClick()
+        assertEquals(listOf("set_valve_position", "set_valve_position"), calls)
+    }
+
+    @Test fun numericStepSurvivesAColorChange() = probe(
+        EntityState("input_number.level", "2", mapOf("min" to 0, "max" to 10, "step" to 1)),
+        """{"type":"numeric-input","style":"buttons"}""",
+    ) { root, _ ->
+        val buttons = root.all<ControlNumberButtons>().single()
+        val icon = buttons.icon("plus")
+        val plus = icon.parent as View
+        val main = shadowOf(Looper.getMainLooper())
+        main.idle()
+        // The CSS answer posts to main. Run it before the normal render from the tap or the new state.
+        checkNotNull(answer).invoke(":host { --primary-text-color: red; }")
+        plus.performClick()
+        store.putLocal(EntityState("input_number.level", "5", mapOf("min" to 0, "max" to 10, "step" to 1)))
+        main.runOneTask()
+        assertEquals(Color.RED, icon.tintColor)
+        assertEquals("3", buttons.all<TextView>().single().text.toString())
+        plus.performClick()
+        assertEquals("4", buttons.all<TextView>().single().text.toString())
+    }
+
+    private fun alarm(state: String) = EntityState("alarm_control_panel.home", state, mapOf(
+        "supported_features" to 3, "code_arm_required" to true, "code_format" to "number",
+    ))
+
+    @Test fun mushroomAlarmKeepsItsPickThroughLookupAndDialogUntilCancelled() = probe(
+        alarm("disarmed"), """{"type":"alarm-modes"}""", type = "custom:mushroom-template-card",
+    ) { root, change ->
+        activity.setContentView(root)
+        val main = shadowOf(Looper.getMainLooper())
+        main.idle()
+        val select = root.all<HaControlSelect>().single()
+        val home = select.getChildAt(2)
+        val disarmed = select.getChildAt(0)
+        try {
+            home.performClick()
+            val lookup = checkNotNull(registry)
+            change()
+            assertTrue(home.background != null)
+            assertEquals(Color.RED, disarmed.icon("shield-off").tintColor)
+            lookup(true, JSONObject(), null)
+            main.idle()
+            val prompt = checkNotNull(HaCodeDialog.lastView)
+            change()
+            assertTrue(home.background != null)
+            assertEquals(ctx.theme.primaryTextColor, disarmed.icon("shield-off").tintColor)
+            prompt.closeButton.performClick()
+            main.idle()
+            assertTrue(disarmed.background != null)
+            assertTrue(calls.isEmpty())
+        } finally {
+            HaCodeDialog.closeFor(activity)
+            HaCodeDialog.lastShown = null
+            HaCodeDialog.lastView = null
+        }
+    }
+
+    @Test fun alarmStateUnavailableAndDetachRestoreTheReportedSelection() = probe(
+        alarm("disarmed"), """{"type":"alarm-modes"}""",
+    ) { root, change ->
+        activity.setContentView(root)
+        val main = shadowOf(Looper.getMainLooper())
+        main.idle()
+        val select = root.all<HaControlSelect>().single()
+        val home = select.getChildAt(2)
+        val away = select.getChildAt(1)
+        home.performClick()
+        change()
+        assertTrue(home.background != null)
+        store.putLocal(alarm("armed_away"))
+        main.idle()
+        assertTrue(away.background != null)
+        home.performClick()
+        change()
+        assertTrue(home.background != null)
+        store.putLocal(alarm("unavailable"))
+        main.idle()
+        assertTrue(!home.isEnabled && home.background == null)
+        store.putLocal(alarm("disarmed"))
+        main.idle()
+        home.performClick()
+        assertTrue(home.background != null)
+        activity.setContentView(View(activity))
+        main.idle()
+        assertTrue(select.getChildAt(0).background != null)
+        checkNotNull(registry)(true, JSONObject(), null)
+        main.idle()
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test fun assumedValveKeepsItsSelectedGlyphWhite() = probe(
+        EntityState("valve.water", "closed", mapOf("supported_features" to 11, "assumed_state" to true)),
+        """{"type":"valve-open-close"}""",
+    ) { root, change ->
+        val row = root.icon("stop").parent.parent as View
+        val closed = row.icon("valve-closed")
+        fun colors() = listOf(closed.tintColor, (closed.parent as View).fill(), row.icon("stop").tintColor, row.icon("valve-open").tintColor)
+        val before = colors()
+        change()
+        assertEquals(listOf(Color.WHITE, Color.MAGENTA, Color.RED, Color.RED), colors())
+        change()
+        assertEquals(before, colors())
     }
 
     @Test fun coverButtonsFollowBothTextColorsAndRestoreTheirFill() = probe(

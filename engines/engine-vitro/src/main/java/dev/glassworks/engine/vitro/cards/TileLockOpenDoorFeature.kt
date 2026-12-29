@@ -32,13 +32,20 @@ internal fun TileCardView.buildLockOpenDoorFeature(entityId: String): View {
     val ctx = cardContext
     val group = TextButtonGroup(ctx)
     val open = protectedLock(entityId)
-    val green = ctx.theme.color("success-color")
+    val green = ctx.liveColor("success-color")
+    val check = MdiIconView(ctx.context).apply { setIcon("mdi:check", green) }
+    val label = cssLine(ctx, 14f, green, ctx.pageWeight(PageWeight.MEDIUM)).apply { text = HaText.ui("ui.card.lock.open_door_done") }
     val done = MirrorLinearLayout(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER
         visibility = INVISIBLE
-        addView(MdiIconView(ctx.context).apply { setIcon("mdi:check", green) }, LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginEnd = ctx.px(8f) })
-        addView(cssLine(ctx, 14f, green, ctx.pageWeight(PageWeight.MEDIUM)).apply { text = HaText.ui("ui.card.lock.open_door_done") }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        addView(check, LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginEnd = ctx.px(8f) })
+        addView(label, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+    }
+    ctx.onColors(done) {
+        val ink = ctx.liveColor("success-color")
+        check.tintColor = ink
+        label.setTextColor(ink)
     }
     val holder = FrameLayout(ctx.context).apply {
         addView(group, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -77,7 +84,7 @@ internal fun TileCardView.buildLockOpenDoorFeature(entityId: String): View {
         if (s != null && shown) {
             val confirm = at == OpenDoor.CONFIRM
             val text = HaText.ui(if (confirm) "ui.card.lock.open_door_confirm" else "ui.card.lock.open_door")
-            group.bind(listOf(TextButton(text, text, !MoreInfoLockView.canOpen(s), fill = if (confirm) ctx.theme.color("warning-color") else null, onTap = ::press)))
+            group.bind(listOf(TextButton(text, text, !MoreInfoLockView.canOpen(s), fill = if (confirm) ctx.liveColor("warning-color") else null, onTap = ::press)))
         }
     }
     renewingSubscription {

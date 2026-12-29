@@ -301,6 +301,17 @@ class SetupFlowTest {
     private val address get() = views(activity.window.decorView).filterIsInstance<EditText>().last { it.isShown }
     private val untrusted get() = SSLHandshakeException("no").apply { initCause(CertificateException("Trust anchor for certification path not found.")) }
 
+    @Test fun aPastedDashboardStaysEditableWithoutStartingLogin() {
+        open()
+        until("the address field", ms = 500) { "Where's your home?" in texts() }
+        val paste = "https://homeassistant.local/lovelace/0"
+        address.setText(paste)
+        tap("Continue")
+        see(requireNotNull(TypedAddress.serverHint(paste)))
+        assertEquals(paste, address.text.toString())
+        assertTrue(engine.loads.isEmpty())
+    }
+
     @Test fun anAddressThatDoesntWorkSaysWhyAndStaysToCorrect() {
         open()
         until("the address field", ms = 500) { "Where's your home?" in texts() }

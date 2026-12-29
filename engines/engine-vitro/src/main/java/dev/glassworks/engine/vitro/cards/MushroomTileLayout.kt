@@ -551,7 +551,7 @@ internal fun TileCardView.buildMushroomTemplate() {
         // `--tile-color`, which the features take as their `--feature-color`: the color, else the inactive color.
         if (templateTileColor != iconColor) {
             templateTileColor = iconColor
-            features?.let { f -> bindFeatures(f, config.entity?.let { ctx.store[it] }) }
+            if (features != null) repaintFeatures(config.entity?.let { ctx.store[it] })
         }
     }
     fun refreshBadge() {

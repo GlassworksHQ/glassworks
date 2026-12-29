@@ -302,18 +302,37 @@ describe('the panel\'s setup page', () => {
       expect(lan.state.view).toMatchObject({ at: 'setup', setup: { phase: 'radio' } });
     });
 
-    it('moves on without saving an address that isn\'t one', async () => {
+    it.each(['not an address', 'https://homeassistant.local/lovelace/0'])('moves on without saving %s', async (url) => {
       const panel = fakePanel();
       panel.paired = true;
       const lan = new LanSession(panel);
       await lan.start();
-      await lan.skipHa('not an address');
+      await lan.skipHa(url);
       expect(panel.asked).not.toContain('set_ha');
       expect(lan.state.view).toMatchObject({ at: 'setup', setup: { phase: 'radio' } });
     });
   });
 
   describe('Home Assistant\'s sign-in in this tab (#453)', () => {
+    it('keeps a pasted dashboard editable until corrected, without sending it or opening sign-in', async () => {
+      const panel = fakePanel();
+      panel.paired = true;
+      const navigate = vi.fn();
+      const lan = new LanSession({ ...panel, navigate });
+      await lan.start();
+      const server = 'https://[2001:db8::1]:8123';
+      lan.haAddress = server + '/lovelace/0';
+      lan.signIn(lan.haAddress);
+      expect(lan.state.view).toMatchObject({ setup: { phase: 'ha', error: expect.stringContaining(server) } });
+      expect(lan.haAddress).toBe(server + '/lovelace/0');
+      expect(navigate).not.toHaveBeenCalled();
+      expect(panel.asked).not.toContain('set_ha');
+      lan.haAddress = server;
+      expect(lan.state.view).toMatchObject({ setup: { phase: 'ha', error: undefined } });
+      lan.signIn(server);
+      await vi.waitFor(() => { expect(navigate).toHaveBeenCalledWith(SIGN_IN_HERE); });
+    });
+
     it('saves the address, then goes to the panel\'s sign-in here: no tab', async () => {
       const panel = fakePanel();
       panel.paired = true;
