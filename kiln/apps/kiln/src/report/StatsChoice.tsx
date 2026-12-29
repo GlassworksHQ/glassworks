@@ -28,13 +28,29 @@ function Payload({ data }: { data: object }) {
   );
 }
 
-const Glyph = ({ d }: { d: string }) => (
-  <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d={d} />
+const iconProps = {
+  viewBox: '0 0 24 24',
+  width: 17,
+  height: 17,
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: 1.6,
+  strokeLinecap: 'round',
+  strokeLinejoin: 'round',
+  'aria-hidden': true,
+} as const;
+
+const ShieldGlyph = () => (
+  <svg {...iconProps}>
+    <path d="M12 3l7.5 2.8v5.4c0 4.4-3 8-7.5 9.8-4.5-1.8-7.5-5.4-7.5-9.8V5.8zM9 11.8l2.2 2.2 4-4.2" />
   </svg>
 );
-const SHIELD = 'M12 3l7.5 2.8v5.4c0 4.4-3 8-7.5 9.8-4.5-1.8-7.5-5.4-7.5-9.8V5.8zM9 11.8l2.2 2.2 4-4.2';
-const CHECKBOX = 'M7 4h10a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3zM8.5 12.2l2.4 2.4 4.6-5';
+
+const CheckboxGlyph = () => (
+  <svg {...iconProps}>
+    <path d="M7 4h10a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3zM8.5 12.2l2.4 2.4 4.6-5" />
+  </svg>
+);
 
 function StatsDetails() {
   const t = useKilnT();
@@ -73,8 +89,8 @@ function StatsDetails() {
             </div>
           </div>
           <ul className={x.facts}>
-            <li><Glyph d={SHIELD} /><p>{t('stats.privacy')}</p></li>
-            <li><Glyph d={CHECKBOX} /><p>{t('stats.setting')}</p></li>
+            <li><ShieldGlyph /><p>{t('stats.privacy')}</p></li>
+            <li><CheckboxGlyph /><p>{t('stats.setting')}</p></li>
           </ul>
           <div className={x.statsFoot}>
             <a className="link" href="https://www.glassworks.dev/privacy#kiln-stats" target="_blank" rel="noreferrer">
