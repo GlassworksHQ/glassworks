@@ -110,7 +110,7 @@ class LegacyWeatherCardView(ctx: VitroCardContext, private val config: CardConfi
         }
 
         private fun size(v: TextView, px: Float, weight: Int = 300) {
-            v.setTextSize(TypedValue.COMPLEX_UNIT_SP, ctx.scaledSp(px))
+            v.setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(px))
             v.cssTypeface = VitroFonts.typeface(ctx.context, weight, ctx.scaledSp(px))
         }
 

@@ -357,8 +357,8 @@ private object LetterLines : TransformationMethod {
  * the padding and the lines unrounded, as [LogbookList] needs it: its own padding, not TextView's total padding, which
  * counts the room under the text once the header is given a height ([LogbookList] keeps the one it gave).
  */
-internal class LogbookDate(context: Context, private val linePx: Float) : TextView(context), FractionalHeight {
-    override fun fractionalHeight(): Float = compoundPaddingTop + compoundPaddingBottom + lineCount * linePx
+internal class LogbookDate(context: Context, private val linePx: Float, private val exactPadding: Float?) : TextView(context), FractionalHeight {
+    override fun fractionalHeight(): Float = (exactPadding ?: (compoundPaddingTop + compoundPaddingBottom).toFloat()) + lineCount * linePx
 
     /**
      * A one-line header's baseline where GeckoView draws it: under its padding (`.date`'s 8 px margin and 8 px padding,
@@ -413,10 +413,15 @@ internal class LogbookRow(
 
     override fun fractionalHeight(): Float {
         line?.let { return it.fractionalHeight() }
-        val lines = listLines ?: return measuredHeight.toFloat()
         val dp = resources.displayMetrics.density
-        return lines.trackAu(dp) / GeckoSnap.perPx(dp).toFloat()
+        listLines?.let { return it.trackAu(dp) / GeckoSnap.perPx(dp).toFloat() }
+        return timelineHeightAu(measuredHeight, dp) / GeckoSnap.perPx(dp).toFloat()
     }
+
+    // The 72px track is 187.83 device px at 420dpi. Carry the fraction until the list
+    // rounds each edge. A taller row centers its time in the full height it was given.
+    private fun timelineHeightAu(px: Int, dp: Float): Int =
+        if (bodyContent != null && px <= minimumHeight) 72 * AU_PER_CSS else GeckoSnap.au(px.toFloat(), dp)
 
     override fun placeAt(exactTop: Float, top: Int) {
         line?.placeAt(exactTop, top)
@@ -459,7 +464,7 @@ internal class LogbookRow(
         listLines?.place(this, topAu, dp)
         centered?.let { text ->
             val paint = text.paint
-            text.baselineAt(GeckoSnap.centeredBaseline(topAu, GeckoSnap.au(height.toFloat(), dp), timelineLineAu(text, dp), paint, dp))
+            text.baselineAt(GeckoSnap.centeredBaseline(topAu, timelineHeightAu(height, dp), timelineLineAu(text, dp), paint, dp))
         }
         val content = bodyContent ?: return
         val borderAu = Math.round(bodyBorderCss * AU_PER_CSS)

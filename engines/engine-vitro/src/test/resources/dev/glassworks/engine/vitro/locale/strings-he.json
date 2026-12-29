@@ -722,6 +722,7 @@
  "ui.panel.lovelace.editor.action-editor.actions.perform-action": "ביצוע פעולה",
  "ui.panel.lovelace.editor.action-editor.actions.toggle": "החלף מצב",
  "ui.panel.lovelace.editor.action-editor.actions.url": "כתובת אתר",
+ "ui.panel.lovelace.editor.card.entities.toggle": "החלף מצב ישויות.",
  "ui.panel.lovelace.editor.features.types.cover-position-favorite.label": "מיקומי הכיסוי המועדפים",
  "ui.panel.lovelace.editor.features.types.cover-tilt-favorite.label": "מיקומי נטייה מועדפים",
  "ui.panel.lovelace.editor.features.types.precipitation-forecast.failed_to_load": "טעינת התחזית נכשלה: {error}",

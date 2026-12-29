@@ -15,7 +15,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.ActionGestures
-import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.RowSpill
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -185,16 +185,15 @@ internal class ButtonGroup(
             box.contentDescription = b.label
             box.isEnabled = !b.disabled
             box.isClickable = absorbDisabled || !b.disabled
-            if (b.activeColor != null || previous.getOrNull(i)?.activeColor != null) {
-                val color = b.activeColor ?: ctx.theme.color("disabled-color")
-                val alpha = if (solidActive && b.activeColor != null) 1f else 0.2f
-                (box.background as GradientDrawable).setColor(CardSurface.withAlpha(color, alpha))
-            }
+            // A template can change just the disabled fill without changing any button state.
+            val color = b.activeColor ?: ctx.featureDisabled
+            val alpha = if (solidActive && b.activeColor != null) 1f else 0.2f
+            (box.background as GradientDrawable).setColor(inkOpacity(color, alpha))
             val iconColor = when {
                 solidActive && b.activeColor != null -> Color.WHITE
                 b.activeColor != null -> b.activeColor
-                b.disabled -> ctx.theme.disabledTextColor
-                else -> ctx.theme.primaryTextColor
+                b.disabled -> ctx.featureDisabledText
+                else -> ctx.primaryInk
             }
             icon.setIcon(b.icon, iconColor)
             if (i == restoreFocus && box.isEnabled) box.requestFocus()
@@ -386,12 +385,16 @@ internal fun hvacModeIcon(mode: String): String = when (mode) {
     else -> "mdi:thermostat"
 }
 
+/** ha-control-button uses disabled-text-color for the glyph. The other disabled controls use disabled-color. */
+internal val VitroCardContext.featureDisabled: Int get() = colorOverride("disabled-color") ?: disabledColor(this)
+internal val VitroCardContext.featureDisabledText: Int get() = colorOverride("disabled-text-color") ?: theme.disabledTextColor
+
 /**
  * The value text of an `ha-control-number-buttons` as HA paints it: `.value::before`, the 20% `--disabled-color` fill,
  * is positioned, so it paints over the value's text (not over the − and +, which sit outside `.value`): [fg] with
  * that fill on top.
  */
-internal fun underNumberFill(ctx: VitroCardContext, fg: Int): Int = HaMotion.lerpColor(fg, disabledColor(ctx), 0.2f)
+internal fun underNumberFill(fill: Int, fg: Int): Int = ThemeResolver.over(fill, fg) ?: fg
 
 /**
  * The cover-position feature's color without a card `color`: `stateColorCss(stateObj)` under
