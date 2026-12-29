@@ -173,17 +173,30 @@ class IslandActionsTest {
         control("menu")
         control("back")
         control("other")
-        island.handleIslandMessage(JSONObject("""{"type":"toast","message":"Light on","duration":5000,"dismissable":true}""")) {}
+        island.handleIslandMessage(JSONObject("""{"type":"toast","message":"Light on","duration":5000,"dismissable":true,"id":12,"button":"Undo"}""")) {}
         idle()
         assertEquals(listOf("menu", "back"), calls)
         assertEquals("Light on", toasts.single().message)
         assertEquals(5000L, toasts.single().durationMs)
         assertTrue(toasts.single().dismissable)
+        assertTrue(replies.isEmpty())
+        val undo = toasts.single().action!!
+        assertEquals("Undo", undo.text)
+        undo.run()
+        assertEquals(12, replies.single().getInt("id"))
         control("back")
         island.setShown(false)
         island.setShown(true)
         idle()
         assertEquals(listOf("menu", "back"), calls)
+    }
+
+    @Test fun aLookOnlyIslandCannotControlThePageOrShowAToast() {
+        lookOnly = true
+        island.handleIslandMessage(JSONObject("""{"type":"pageControl","control":"menu"}""")) {}
+        island.handleIslandMessage(JSONObject("""{"type":"toast","message":"Light on"}""")) {}
+        idle()
+        assertTrue(calls.isEmpty() && toasts.isEmpty())
     }
 
     @Test fun aKeptIslandCannotAnswerAfterLeavingAndReturning() {

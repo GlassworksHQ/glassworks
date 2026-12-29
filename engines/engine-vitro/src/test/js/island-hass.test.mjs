@@ -1174,6 +1174,19 @@ test('button-card toast reaches the panel only after confirmation and keeps the 
   assert.deepEqual(page.sent('toast'), [{ type: 'toast', ...detail }]);
 });
 
+test('a toast button stays in the island and fires once when pressed on the panel', async () => {
+  const page = await openPage({ card: plainCard });
+  const target = new EventTarget();
+  let tapped = 0;
+  const detail = { message: 'Light on', action: { text: 'Undo', action: () => tapped++ } };
+  for (const fn of page.listeners['hass-notification']) fn({ target, detail });
+  const [toast] = page.sent('toast');
+  assert.deepEqual(toast, { type: 'toast', message: 'Light on', id: toast.id, button: 'Undo' });
+  assert.equal(tapped, 0);
+  for (let i = 0; i < 2; i++) page.ws().push({ type: 'domConfirmation', id: toast.id, ok: true });
+  assert.equal(tapped, 1);
+});
+
 test('custom confirmations die when a kept island leaves the panel or page', async () => {
   const page = await openPage({ card: plainCard });
   const node = new EventTarget();
