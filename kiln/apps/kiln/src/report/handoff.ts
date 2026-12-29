@@ -1,0 +1,226 @@
+import { gatherService } from './gatherService';
+// An install report has its own credential. It is never a Gather room or a public issue.
+// Only the receipt id goes in a bookmark. The credential and original backup reference stay in this browser.
+import { INSTALLERS } from '@glassworks/frames/catalog';
+import { toHex } from '@glassworks/kiln-core';
+import { redact } from '../../../../../tools/remote-bench/policy.mjs';
+import {
+  describeReport,
+  digest,
+  evidenceFor,
+  lifetime,
+  pieceSize,
+  reportId,
+  validReport,
+  type Receipt,
+  type ReportFacts,
+} from '../../../../../gather/worker/public/kiln-report.mjs';
+import en from '../i18n/catalogs/kiln/en.json';
+import { kilnText as t } from '../i18n/kiln';
+import type { Diagnosis, StartupScreen } from '../wizard/diagnosis';
+import { sha256, type BootEvidence, type BootRef } from './bootEvidence';
+
+export type { Receipt, ReportFacts, FollowUp, RequestKind } from '../../../../../gather/worker/public/kiln-report.mjs';
+
+export function previewFacts(
+  frame: string,
+  d: Diagnosis,
+  screen: StartupScreen | undefined,
+  source: BootEvidence | undefined,
+  note = '',
+  contact = '',
+) {
+  if (!Object.hasOwn(INSTALLERS, frame)) return;
+  const assets = Object.values(INSTALLERS[frame]?.flows ?? {}).flatMap((f) =>
+    f.steps.flatMap((s) => s.downloads ?? []),
+  );
+  const copy = evidenceFor(d.check, d.during, d.loader, source?.kind ?? 'none');
+  const facts: ReportFacts = { frame, check: d.check, copy };
+  if (d.loader) facts.loader = d.loader;
+  if (d.during) facts.during = d.during;
+  if (d.header) facts.header = { version: d.header.version, pageSize: d.header.pageSize, region: d.header.region };
+  if (d.status && Number.isInteger(d.status) && d.status >= 400 && d.status <= 599) facts.status = d.status;
+  if (d.asset && (d.asset === 'manifest.json' || assets.includes(d.asset))) facts.asset = d.asset;
+  if (screen && d.check === 'startup') facts.screen = screen;
+  if (note.trim()) facts.note = redact(note.trim()).slice(0, 600);
+  if (contact.trim()) facts.contact = redact(contact.trim()).slice(0, 120);
+  if (!validReport(facts, { [frame]: assets })) return;
+  const report = describeReport({ ...facts, copy: 'none' }, en);
+  if (copy !== 'none') report.body += '\n' + t(`diagnosis.copy.${copy}`);
+  return { facts, ...report };
+}
+
+export interface Ticket {
+  key: string;
+  id: string;
+  frame: string;
+  expires: number;
+  original?: BootRef;
+}
+
+const prefix = 'kiln:private-report:';
+export async function newTicket(facts: ReportFacts, source?: BootEvidence): Promise<Ticket> {
+  const key = toHex(crypto.getRandomValues(new Uint8Array(32)).buffer);
+  const id = (await sha256(new TextEncoder().encode(key))).slice(0, 32);
+  return {
+    id,
+    key,
+    frame: facts.frame,
+    expires: Date.now() + lifetime,
+    ...(facts.copy === 'verified' && source?.ref ? { original: source.ref } : {}),
+  };
+}
+export function remember(ticket: Ticket) {
+  try {
+    localStorage.setItem(prefix + ticket.id, JSON.stringify(ticket));
+    window.dispatchEvent(new Event('kiln-receipt'));
+    return true;
+  } catch {
+    return false;
+  }
+}
+export function forget(id: string) {
+  try {
+    localStorage.removeItem(prefix + id);
+    window.dispatchEvent(new Event('kiln-receipt'));
+  } catch {
+    /* browser storage blocked */
+  }
+}
+export function tickets(): Ticket[] {
+  const out: Ticket[] = [];
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const storageKey = localStorage.key(i);
+      if (!storageKey?.startsWith(prefix)) continue;
+      try {
+        const t = JSON.parse(localStorage.getItem(storageKey) ?? 'null') as Ticket;
+        if (
+          !reportId(t?.id) ||
+          storageKey !== prefix + t.id ||
+          !digest(t.key) ||
+          !Object.hasOwn(INSTALLERS, t.frame) ||
+          !Number.isSafeInteger(t.expires) ||
+          t.expires <= Date.now()
+        ) {
+          localStorage.removeItem(storageKey);
+        } else out.push(t);
+      } catch {
+        /* a damaged entry never grants file access */
+      }
+    }
+  } catch {
+    /* stay on this tab */
+  }
+  return out.sort((a, b) => b.expires - a.expires);
+}
+
+export class HandoffError extends Error {
+  constructor(readonly status: number) {
+    super(t('handoff.error'));
+  }
+}
+
+async function request(
+  ticket: Ticket,
+  signal: AbortSignal,
+  data?: object,
+  chunk?: { id: string; offset: number; bytes: Uint8Array },
+) {
+  const service = gatherService();
+  if (!service || !digest(ticket.key)) throw new HandoffError(403);
+  const headers = new Headers({ authorization: 'bearer ' + ticket.key });
+  if (chunk) {
+    headers.set('Content-Type', 'application/octet-stream');
+    headers.set('X-Upload', chunk.id);
+    headers.set('X-Offset', String(chunk.offset));
+  } else if (data) headers.set('Content-Type', 'application/json');
+  // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf -- fixed deployment origins and routes only
+  const response = await fetch(service + '/kiln-reports/mine' + (chunk ? '/boot' : ''), {
+    method: chunk ? 'PUT' : data ? 'POST' : 'GET',
+    headers,
+    credentials: 'omit',
+    cache: 'no-store',
+    redirect: 'error',
+    referrerPolicy: 'no-referrer',
+    signal: AbortSignal.any([signal, AbortSignal.timeout(chunk ? 120_000 : 15_000)]),
+    body: chunk ? new Blob([chunk.bytes as Uint8Array<ArrayBuffer>]) : data ? JSON.stringify(data) : undefined,
+  });
+  if (!response.ok) throw new HandoffError(response.status);
+  if (response.status === 204) return;
+  const r = (await response.json()) as Receipt;
+  if (
+    r.id !== ticket.id ||
+    r.frame !== ticket.frame ||
+    !Array.isArray(r.items) ||
+    !Number.isSafeInteger(r.expires) ||
+    r.expires - r.created !== lifetime
+  )
+    throw new HandoffError(502);
+  return r;
+}
+
+export async function readReceipt(ticket: Ticket, signal: AbortSignal, action?: object) {
+  const result = await request(ticket, signal, action);
+  if (!result) throw new HandoffError(502);
+  return result;
+}
+
+export async function submit(ticket: Ticket, signal: AbortSignal, facts: ReportFacts) {
+  try {
+    return await readReceipt(ticket, signal, { op: 'create', facts });
+  } catch (error) {
+    // The receipt could have been committed before the connection dropped. Never open a second report on retry.
+    if (signal.aborted || (error instanceof HandoffError && error.status < 500 && error.status !== 409)) throw error;
+    return readReceipt(ticket, signal).catch(() => {
+      throw error;
+    });
+  }
+}
+
+export async function deleteReceipt(ticket: Ticket, signal: AbortSignal) {
+  await request(ticket, signal, { op: 'delete' });
+  forget(ticket.id);
+}
+
+// Re-read from the same verified original after explicit consent, even for a resumed upload.
+// Neither the preview nor the request from the team can send the file by itself.
+export async function sendOriginal(
+  ticket: Ticket,
+  source: BootEvidence,
+  requestId: string,
+  expected: string,
+  signal: AbortSignal,
+  progress: (fraction: number) => void,
+) {
+  if (source.kind !== 'verified' || !digest(expected)) throw new HandoffError(422);
+  const data = await source.read();
+  if (!data || (await sha256(data)) !== expected) throw new HandoffError(422);
+  signal.throwIfAborted();
+  let r = await readReceipt(ticket, signal, {
+    op: 'begin',
+    request: requestId,
+    sha: expected,
+    size: data.length,
+    consent: 'share-original',
+  });
+  while (r.upload && r.request?.id === requestId) {
+    const { id, offset, size } = r.upload;
+    if (size !== data.length || !Number.isSafeInteger(offset) || offset < 0 || offset >= size || offset % pieceSize)
+      throw new HandoffError(409);
+    progress(offset / size);
+    r = (await request(ticket, signal, undefined, {
+      id,
+      offset,
+      bytes: data.subarray(offset, offset + pieceSize),
+    })) as Receipt;
+    if (r?.upload && (r.upload.offset <= offset || r.upload.id !== id)) throw new HandoffError(409);
+  }
+  if (
+    !r.items.some(
+      (item) => item.id === requestId && item.kind === 'boot' && !item.declined && item.size === data.length,
+    )
+  )
+    throw new HandoffError(409);
+  return r;
+}

@@ -35,6 +35,7 @@ let socket,
   room,
   stopped = false;
 const show = (id) => {
+  el('kilnInbox').hidden = id !== 'start';
   el('theme').hidden = id === 'room';
   if (id === 'room') document.documentElement.dataset.theme = 'dark';
   for (const section of document.querySelectorAll('section')) section.hidden = section.id !== id;

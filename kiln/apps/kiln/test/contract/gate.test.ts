@@ -126,9 +126,10 @@ describe('every Kiln page has a contract', () => {
   const folders = readdirSync(APP).filter((n) => statSync(join(APP, n)).isDirectory() && hasPage(join(APP, n)));
   const pages = folders.flatMap((n) => (n === '[frame]' ? ENGINE.map((id) => INSTALLERS[id]!.route) : [`/${n}`]));
 
-  it('each frame page is the route of an installer.json, and each route has a page', () => {
+  it('reserves the private receipt page and requires an installer contract for every other route', () => {
     const routes = [...data.values()].map((d) => d.route).sort();
-    expect(pages.sort()).toEqual(routes);
+    expect(routes).not.toContain('/reports');
+    expect(pages.sort()).toEqual([...routes, '/reports'].sort());
   });
 
   it('each flow has a driver, and each driver a flow', () => {

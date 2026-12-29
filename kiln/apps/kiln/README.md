@@ -135,6 +135,19 @@ or file a public issue. The preview uses fixed check descriptions, published fra
 and bounded facts from this attempt. Never build it from logs, exception messages or a backup listing.
 Two matching reads can precede a parser failure, so they do not prove that Kiln saved a backup for Undo.
 
+On the hosted installer, **Review for Gather** offers a private handoff in addition to the local copy.
+The owner reviews the fields before sending anything. The report and follow-ups expire 24 hours after
+the first receipt. Reopen it from **Your private Gather reports** in the same browser. Only the public
+receipt id appears in a bookmark. Clearing site storage removes local access. A temporary copy can be
+checked in the original tab only. A verified original can be reopened from its exact browser backup
+after size, hash and eligibility checks. See [Gather’s inbox](../../../gather/README.md#kiln-inbox).
+
+**Share anonymous install stats with Gather** is off by default. Consent applies to future attempts in
+this browser and can be withdrawn from any installer screen. Each attempt sends at most one result.
+On success Kiln records the elapsed range through installation of the app, before optional dashboard
+setup. If available, Kiln uses Android's major version from the existing connection. Private support
+and anonymous counting have separate controls, endpoints and storage.
+
 ## Commands
 
 From the repo root, the npm workspace root:

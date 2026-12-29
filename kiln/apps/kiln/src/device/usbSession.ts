@@ -15,6 +15,7 @@ import { OwnFrameRefused, Refused, cap, type OwnFrame, type UsbApp, type UsbFram
 import { FRAMES } from '../frames/catalog';
 import { askAdb, nothingPicked } from './adbAsk';
 import { kilnText as t } from '../i18n/kiln';
+import { appFailure, InstallMeasurement } from '../report/installs';
 import { detectWrongFrame } from '../standard/detectFrame';
 import type { DeviceProgress } from './imageSession';
 import { NoRelease, apkAbi, apkMode, installable, releaseApk, type ApkFrom, type ListedRelease, type ReleaseApk, type ReleaseLine } from '../release/apk';
@@ -357,10 +358,13 @@ export class UsbSession {
 
   private async work(run: () => Promise<UsbResult>): Promise<void> {
     if (this.state.screen === 'working') return;
+    const stats = new InstallMeasurement();
+    if (this.state.flow === 'install') stats.begin(this.frame.id);
     this.set({ screen: 'working', phases: [], granted: undefined, result: undefined, error: undefined, own: undefined });
     this.d.progress?.set({ at: 'written' });
     try {
       const result = await run();
+      if (result.flow === 'install') stats.success(this.state.plan?.device.release);
       this.d.progress?.set(undefined);
       if (result.flow === 'install' && this.d.handOver && this.device) {
         // the standard flow has the device from here; this page, opened again, starts from its first screen
@@ -373,6 +377,8 @@ export class UsbSession {
       this.release();
       this.set({ screen: 'done', changed: undefined, result });
     } catch (e) {
+      const { code, last } = appFailure(this.state.phases);
+      stats.fail('app', code, last);
       if (e instanceof OwnFrameRefused) {
         const device = this.device;
         this.device = undefined;

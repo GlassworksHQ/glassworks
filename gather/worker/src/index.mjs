@@ -4,6 +4,9 @@ import { createTerminal } from '../../../tools/remote-bench/terminal.mjs';
 import { githubAction, integrationCheck, revisions } from './github.mjs';
 import { transfer as uploadTransfer } from './transfer.mjs';
 import { artifact, types, limit } from './artifacts.mjs';
+import { handoff } from './handoff.mjs';
+import { installStats } from './install-stats.mjs';
+export { InstallCounts } from './install-stats.mjs';
 import { visible, page, append, fileName } from './history.mjs';
 import { DurableObject } from 'cloudflare:workers';
 import { kilnDiagnostic, redact } from '../../../tools/remote-bench/policy.mjs';
@@ -24,6 +27,7 @@ import {
   tooMany,
 } from './kiln.mjs';
 export { Login, Workspace } from './auth.mjs';
+export { KilnInbox } from './inbox.mjs';
 
 const idleMs = 24 * 60 * 60_000;
 const refreshMs = 60_000;
@@ -70,8 +74,14 @@ export default {
     const isLocal = local(url, env);
     if (!isLocal && !hosted(url, env)) return deny();
     if (!isLocal && url.pathname !== '/auth/logout') {
-      const key = req.headers.get('CF-Connecting-IP') || 'unknown';
+      // Anonymous contributions share an edge-wide budget. No address is forwarded to the counter.
+      const key = url.pathname === '/kiln-stats' && req.method !== 'GET'
+        ? 'install-counts' : req.headers.get('CF-Connecting-IP') || 'unknown';
       if (!(await env.ENTRY_LIMIT.limit({ key })).success) return json({ error: 'Please retry later' }, 429);
+    }
+    if (url.pathname === '/kiln-stats') return installStats(req, env, url, isLocal);
+    if (url.pathname === '/kiln-reports' || url.pathname.startsWith('/kiln-reports/')) {
+      return handoff(req, env, url, isLocal);
     }
     const screen = /^\/frame-screen\/([a-f0-9]{40})\/([a-z0-9][a-z0-9.-]{0,80})$/.exec(url.pathname);
     if (screen && req.method === 'GET' && !isLocal) return frameScreen(screen[1], screen[2], ctx);

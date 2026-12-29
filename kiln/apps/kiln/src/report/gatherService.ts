@@ -1,0 +1,9 @@
+export function gatherService() {
+  if (typeof location === 'undefined') return;
+  if (location.origin === 'https://kiln.glassworks.dev') return 'https://gather.glassworks.dev';
+  if (
+    (process.env.NODE_ENV !== 'production' || process.env.NEXT_PUBLIC_KILN_DEMO === '1') &&
+    location.origin === 'http://127.0.0.1:5174'
+  )
+    return 'http://127.0.0.1:8792';
+}

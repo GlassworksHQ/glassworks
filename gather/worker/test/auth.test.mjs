@@ -533,3 +533,41 @@ test('a publisher can add PR scripts but cannot sign in, and research-only PRs n
   assert.equal(catalog.frames.find((f) => f.id === 'example-panel').scripts[0].title, 'Day 0');
   assert.equal(catalog.frames.find((f) => f.id === 'research-panel').pr, 17);
 });
+
+test('the private Kiln inbox requires maintainer access independently of room and owner credentials', async t => {
+  const prior = mf;
+  mf = new Miniflare({
+    ...options,
+    r2Buckets: ['FILES'],
+    ratelimits: { ...options.ratelimits, REPORT_LIMIT: { namespace_id: '2002', simple: { limit: 5, period: 60 } } },
+  });
+  t.after(async () => { await mf.dispose(); mf = prior; });
+  role = 'maintain';
+  const cookie = await login();
+  const api = origin + '/kiln-reports';
+  const request = (path, method, headers, body) => mf.dispatchFetch(api + path, {
+    method, headers: body ? { ...headers, 'Content-Type': 'application/json' } : headers,
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  const auth = { 'X-Gather':'inbox', cookie, origin };
+  const kiln = { origin: 'https://kiln.glassworks.dev', Authorization: 'Bearer '+createHash('sha256').update(randomUUID()).digest('hex') };
+  const data = { op: 'create', facts: { frame: 'aqara-s1-plus', check: 'startup', screen: 'logo', copy:'none' } };
+  const receipt = await request('/mine','POST',kiln,data);
+  assert.equal(receipt.status,201);
+  const {id} = await receipt.json();
+  assert.equal((await request('', 'GET', { 'X-Gather':'inbox' })).status,401);
+  assert.equal((await request('/'+id, 'GET', { ...kiln, 'X-Gather':'inbox' })).status,403);
+  assert.equal((await request('/'+id, 'GET', { ...auth, cookie:'' })).status,401);
+  assert.equal((await request('/'+id+'/boot', 'GET', { ...auth, cookie:'' })).status,401);
+  assert.equal((await request('/'+id, 'POST', { ...auth, origin:'https://example.invalid' },{op:'reply',text:'Hi'})).status,403);
+  assert.equal((await request('/mine','GET',auth)).status,403);
+  assert.equal((await request('/mine','GET',{...kiln,origin:'http://127.0.0.1:5174'})).status,403);
+  const found = await request('/'+id,'GET',auth);
+  assert.equal(found.status,200);
+  assert.equal(found.headers.has('Access-Control-Allow-Origin'),false);
+  assert.match((await found.json()).body,/owner saw the startup logo/);
+  assert.equal((await request('/'+id,'POST',auth,{op:'reply',text:'Thank you.'})).status,200);
+  assert.equal((await (await request('/mine','GET',kiln)).json()).reply.text,'Thank you.');
+  await post('/auth/logout',cookie);
+  assert.equal((await request('', 'GET', auth)).status,401);
+});

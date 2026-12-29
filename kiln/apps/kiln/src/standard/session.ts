@@ -12,6 +12,7 @@ import { cap } from '../i18n/made';
 import { AdbSetUp } from '../setup/adbSetUp';
 import type { SetupSteps, WifiSteps } from '../setup/channelSetup';
 import { explain } from '../wizard/explain';
+import type { BootEvidence } from '../report/bootEvidence';
 import { AskBridge, flowUi } from '../wizard/flowUi';
 import { initial, reduce, type Action, type Setup, type WizardState, type SavedBackup } from '../wizard/state';
 import type { StandardFrame } from './frame';
@@ -141,6 +142,9 @@ export class StandardSession implements SetupSteps, WifiSteps {
 
   /** Only install sessions can offer a partition saved in this run. */
   get diagnosticImages(): { part: string; size: number; read: () => Promise<Uint8Array> }[] { return []; }
+
+  /** Private Kiln receipts can only use an install's own captured copy. */
+  get reportEvidence(): BootEvidence | undefined { return undefined; }
 
   get isClosed(): boolean { return this.closed; }
 

@@ -6,7 +6,8 @@ import { AssetError, StartupUnconfirmed, type InstallStop } from '@glassworks/ki
 import en from '../i18n/catalogs/kiln/en.json';
 import { kilnText as t } from '../i18n/kiln';
 
-type Check = InstallStop['check'] | BootRefusal['kind'] | AssetError['check'] | 'startup';
+type Check = InstallStop['check'] | BootRefusal['kind'] | AssetError['check'] | 'startup'
+  | 'connectStopped' | 'installStopped' | 'setupStopped';
 export type StartupScreen = 'home' | 'logo' | 'blank';
 
 export interface Diagnosis {

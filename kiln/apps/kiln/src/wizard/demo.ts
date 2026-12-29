@@ -228,6 +228,27 @@ function fakeFastboot(parts: readonly string[]): Fastboot {
   return fb as unknown as Fastboot;
 }
 
+/** Synthetic local handoff fixture. A demo never opens the real backup database or a USB device. */
+export function reportDemoBoot() {
+  const image = new Uint8Array(8192);
+  const words = new DataView(image.buffer);
+  const text = (offset: number, value: string) => { image.set(new TextEncoder().encode(value), offset); };
+  text(0, 'ANDROID!');
+  words.setUint32(36, 2048, true);
+  words.setUint32(40, 2, true);
+  words.setUint32(24, 1536, true);
+  words.setUint32(1648, 64, true);
+  text(2048, 'RSCE');
+  image.set([1, 1, 1], 2056);
+  words.setUint32(2060, 1, true);
+  text(2560, 'ENTRlogo.bmp');
+  words.setUint32(2820, 2, true);
+  words.setUint32(2824, 1, true);
+  image.set([0xd0, 0x0d, 0xfe, 0xed], 4096);
+  image.copyWithin(6144, 4096, 4160);
+  return image;
+}
+
 /** A session on the simulated panel. */
 export function demoSession(d: DemoFrame, which: Demo): Session {
   const { frame, sim } = d;
@@ -304,6 +325,9 @@ export function demoSession(d: DemoFrame, which: Demo): Session {
     recipe: sim.recipe,
     frame,
     simulated: true,
+    ...((which === 'error-loader-put-back' || which === 'error-splash-logo') ? {
+      demoEvidence: { kind: which === 'error-loader-put-back' ? 'temporary' : 'verified', read: async () => reportDemoBoot() },
+    } : {}),
     sleep: (ms) => wait(Math.min(ms, 800)),
     // error-written: "Try again", then Connect, is a picker closed with nothing picked
     requestFel: async () => {

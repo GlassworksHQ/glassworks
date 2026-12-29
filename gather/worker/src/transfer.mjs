@@ -7,7 +7,7 @@ const checksum = (sha) => Uint8Array.from(sha.match(/../g), (part) => parseInt(p
 
 // Join private parts without buffering the file in the Worker. R2 validates
 // the complete SHA-256 before the result can enter the room or back a write.
-async function assemble(bucket, parts, object, size, sha) {
+export async function assemble(bucket, parts, object, size, sha) {
   const { readable, writable } = new FixedLengthStream(size);
   const feed = async () => {
     try {

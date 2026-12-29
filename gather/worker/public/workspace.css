@@ -38,6 +38,17 @@ header.top h1 span {
 .theme {
   margin-left: 8px;
 }
+#kilnInbox:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+@media (max-width: 470px) {
+  .top:has(#kilnInbox:not([hidden])) { flex-wrap: wrap; height: auto; gap: 6px; padding-block: 10px; }
+  #kilnInbox .i { display: none; }
+}
 #start {
   max-width: 1430px;
   margin: auto;
