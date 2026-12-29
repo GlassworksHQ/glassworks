@@ -165,6 +165,11 @@ class ScreenPolicy(
     @Volatile var brightness = -1f; private set
     @Volatile var screenOn = true; private set
 
+    /** Only readings from the current run count. An on-change sensor can stay quiet for hours. Main thread. */
+    private var luxAt = -1L
+    internal val hasLight: Boolean get() = started && light?.available(ctx) == true
+    internal val luxAgeMillis: Long? get() = if (luxAt < 0L) null else SystemClock.elapsedRealtime() - luxAt
+
     /**
      * Asleep with the display still on ([SleepMode.BACKLIGHT_OFF]): the window at [BLACKOUT_BRIGHTNESS], and the
      * activity draws black over the page ([onBlackout]). [screenOn] is false meanwhile. Main thread.
@@ -393,6 +398,7 @@ class ScreenPolicy(
         // backlight-off frame following a system value of 0 that was the system's own, i.e. dark. Send it again now.
         if (windowBrightness != sentBrightness) sendBrightness()
         presence?.start(ctx, ::onPresence)
+        luxAt = -1L
         light?.start(ctx, ::onLux)
         screenButton?.start {
             if (screenOn) sleep("screen button") else wake("screen button")
@@ -970,6 +976,7 @@ class ScreenPolicy(
     private fun onLux(value: Float) {
         val prev = lux
         lux = value
+        luxAt = if (value.isFinite() && value >= 0f) SystemClock.elapsedRealtime() else -1L
         updateBrightness()
         if (prev.isNaN() || abs(prev - lux) > maxOf(5f, prev * 0.2f)) notifyChanged()
     }
