@@ -303,13 +303,19 @@ class HomesSignInTest {
         val a = homes.add(secure, "manual", signIn = secured("one"))!!.id
         val b = homes.add(x.base, "manual", signIn = x.signIn("two"))!!.id
         HaAuth.openHome(a)
+        HaPageStorage.of(app).put(secure, """{"theme":"mine"}""")
         x.ended += "x-one"
         assertTrue((ask(force = true).get() as HaAuth.Access.Failed).signedOut)
+        assertEquals("mine", HaPageStorage.of(app).items(secure)?.optString("theme"))
         assertNull("the certificate says who that was", homes.signIn(a))
         assertFalse("nothing to ask", HaAuth.homeRefused)
         assertEquals("its login page, not the other home", a, prefs.homeId)
         assertFalse(HaAuth.takeLeftHome())
         assertEquals(x.signIn("two"), homes.signIn(b))
+        val signedOut = LinkedBlockingQueue<Boolean>()
+        HaAuth.signOut("after expiry") { signedOut += it }
+        assertEquals(true, signedOut.poll(10, TimeUnit.SECONDS))
+        assertCopyRemoved(prefs.homeSpace)
     }
 
     @Test fun onAWallPanelARefusalEndsTheSignInOverHttpToo() {
@@ -413,16 +419,20 @@ class HomesSignInTest {
             prefs.auth = authA
             assertEquals("x for x-one", token())
             val savedList = """[{"url_path":"a-only","title":"A Only"}]"""
+            HaPageStorage.of(app).put(x.base, """{"theme":"first"}""")
             prefs.dashboardsJson = savedList
             // Installer restore of the exact same refresh token keeps both sign-in number and saved dashboard list.
             val genBeforeRestore = HaAuth.signInGeneration
             HaAuth.signInStored("Sign-in carried over by the installer", restored = true)
             assertEquals("restore of same sign-in keeps sign-in number", genBeforeRestore, HaAuth.signInGeneration)
             assertEquals("restore keeps saved dashboard list", savedList, prefs.dashboardsJson)
+            assertEquals("first", HaPageStorage.of(app).items(x.base)?.optString("theme"))
             // Replacing with B clears A's saved dashboard list.
             val onSignedIn = HaAuth::class.java.getDeclaredMethod("onSignedIn", StoredAuth::class.java, TokenResult.Ok::class.java).apply { isAccessible = true }
             onSignedIn.invoke(HaAuth, authB, TokenResult.Ok("tok-B", 1800, authB.refreshToken))
             assertEquals("replacement clears old user's dashboard list", "", prefs.dashboardsJson)
+            assertNull("Manage replaced the account", HaPageStorage.of(app).items(x.base))
+            assertCopyRemoved(prefs.homeSpace)
             // Signing out clears B's saved dashboard list too.
             prefs.dashboardsJson = """[{"url_path":"b-only","title":"B Only"}]"""
             val done = CountDownLatch(1)
@@ -831,6 +841,50 @@ class HomesSignInTest {
             HaAuth.signOut("test") { assertTrue(it); done.countDown() }
             assertTrue(done.await(20, TimeUnit.SECONDS))
         })
+    }
+
+    private fun assertCopyRemoved(space: String) {
+        finishPageWrites()
+        val key = if (space.isEmpty()) "copy" else "copy:$space"
+        assertFalse(app.getSharedPreferences("ha_page_storage", 0).contains(key))
+    }
+
+    @Test fun usingAnotherAccountFromThePageClearsBothOpenAndBackgroundHomesOnReplacement() {
+        val (first, second) = two()
+        HaPageStorage.of(app).put(x.base, """{"theme":"first"}""")
+        assertTrue(HaAuth.openHome(second))
+        HaPageStorage.of(app).put(x.base, """{"theme":"second"}""")
+        HaAuth.storeSignIn(x.signIn("one"), "test", first, notify = false)
+        assertEquals("first", HaPageStorage(app.getSharedPreferences("ha_page_storage", 0)).items(x.base)?.optString("theme"))
+        HaAuth.storeSignIn(x.signIn("other"), "test", first, notify = false)
+        assertCopyRemoved("")
+        assertEquals("second", HaPageStorage.of(app).items(x.base)?.optString("theme"))
+        HaAuth.storeSignIn(x.signIn("last"), "test", second, notify = false)
+        assertCopyRemoved(prefs.homeSpace)
+    }
+
+    @Test fun panelSignOutRetiresTheBorrowedSpaceAndKeepsTheOtherHomeAtThatHost() {
+        val (_, second) = two()
+        val firstStorage = HaPageStorage.of(app)
+        firstStorage.put(x.base, """{"tab":"first"}""")
+        assertTrue(HaAuth.openHome(second))
+        val secondStorage = HaPageStorage.of(app)
+        secondStorage.put(x.base, """{"tab":"second"}""")
+        assertTrue(HomesMove.toPanel(prefs))
+        HaAuth.init(app)
+        assertTrue(prefs.homeSpace.isNotEmpty())
+        assertEquals("second", HaPageStorage.of(app).items(x.base)?.optString("tab"))
+        val done = LinkedBlockingQueue<Boolean>()
+        HaAuth.signOut("test") { done += it }
+        assertEquals(true, done.poll(10, TimeUnit.SECONDS))
+        assertCopyRemoved(prefs.homeSpace)
+        assertNull(secondStorage.items(x.base))
+        assertEquals("first", firstStorage.items(x.base)?.optString("tab"))
+        val id = app.getSharedPreferences("auth", 0).getString("web_context:" + prefs.homeSpace, null)
+        assertNotNull(id)
+        assertTrue(HomesMove.toPocket(prefs))
+        assertNull(homes.signIn(second))
+        assertEquals("first", firstStorage.items(x.base)?.optString("tab"))
     }
 
     @Test fun aPanelIsSignedOutOnlyTogetherWithTheHomeItsSignInIsFrom() {
@@ -2192,6 +2246,11 @@ class HomesSignInTest {
 
     @Test fun signingOutEndsTheOpenHomesSignInAlone() {
         val (a, b) = two()
+        HaPageStorage.of(app).put(x.base, """{"theme":"first"}""")
+        assertTrue(HaAuth.openHome(b))
+        HaPageStorage.of(app).put(x.base, """{"theme":"second"}""")
+        assertTrue(HaAuth.openHome(a))
+        assertEquals("first", HaPageStorage.of(app).items(x.base)?.optString("theme"))
         val done = CountDownLatch(1)
         HaAuth.signOut("test") { assertTrue(it); done.countDown() }
         assertTrue(done.await(10, TimeUnit.SECONDS))
@@ -2203,6 +2262,39 @@ class HomesSignInTest {
         assertEquals(x.signIn("two"), homes.signIn(b))
         assertEquals(b, homes.signedInBeside(a)?.id)
         assertTrue(x.asked.none { "/auth/revoke" in it && "x-two" in it })
+        assertNull("signed out", HaPageStorage.of(app).items(x.base))
+        val file = app.getSharedPreferences("homes", 0)
+        assertNotNull("first sign-out gives the default home its own context", file.getString("web_context:", null))
+        assertCopyRemoved(prefs.homeSpace)
+        assertTrue(HaAuth.openHome(b))
+        assertEquals("second", HaPageStorage.of(app).items(x.base)?.optString("theme"))
+    }
+
+    @Test fun removingAHomeRetiresItsCopyButKeepsAnotherHomeAtTheSameHost() {
+        val (a, b) = two()
+        val old = HaPageStorage.of(app)
+        old.put(x.base, """{"tab":"old"}""")
+        assertTrue(HaAuth.openHome(b))
+        val kept = HaPageStorage.of(app)
+        kept.put(x.base, """{"tab":"mine"}""")
+        assertTrue(HaAuth.removeHome(a))
+        assertCopyRemoved("")
+        assertNull(old.items(x.base))
+        assertEquals("mine", kept.items(x.base)?.optString("tab"))
+        assertEquals(b, prefs.homeId)
+        assertNotNull(app.getSharedPreferences("homes", 0).getString("web_context:", null))
+    }
+
+    @Test fun aLateStorageReportCannotOverwriteTheNextHome() {
+        val (_, b) = two()
+        val around = Around()
+        val auth = PageAuth(prefs, around).apply { pageOpened() }
+        val messages = PageMessages(app, prefs, auth, around)
+        assertTrue(HaAuth.openHome(b))
+        HaPageStorage.of(app).put(x.base, """{"tab":"mine"}""")
+        messages.onMessage(JSONObject().put("type", "pageStorage").put("json", """{"tab":"late"}"""), Port(x.base))
+        finishPageWrites()
+        assertEquals("mine", HaPageStorage.of(app).items(x.base)?.optString("tab"))
     }
 
     @Test fun signingOutDoesNotWaitForAHomeThatIsOutOfReach() {
