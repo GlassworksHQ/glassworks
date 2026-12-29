@@ -67,7 +67,7 @@ internal object AlarmModes {
      */
     fun needsCode(s: EntityState, mode: String): Boolean {
         val format = s.attributes["code_format"]
-        if (format == null || format == JSONObject.NULL) return false
+        if (format == null || format == JSONObject.NULL || format == "") return false
         return mode == "disarmed" || s.attributes["code_arm_required"] == true
     }
 }
