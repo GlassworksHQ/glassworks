@@ -940,6 +940,114 @@ class ParityWrapTest {
         assertTrue("no ellipsis in HA" in cut(null).single())
     }
 
+    /** A text shown as [shown], as GeckoCutText shows a cut it makes itself: [getText] keeps the whole. */
+    private fun showing(value: String, width: Int, shown: String): TextView = label(value, width) {
+        maxLines = 1
+        // One line, however narrow the box. (A right-to-left line would start at the far end of the scrolled width.)
+        setHorizontallyScrolling(width < 100)
+        transformationMethod = object : android.text.method.TransformationMethod {
+            override fun getTransformation(source: CharSequence, view: View?): CharSequence = shown
+            override fun onFocusChanged(v: View?, t: CharSequence?, focused: Boolean, direction: Int, r: android.graphics.Rect?) = Unit
+        }
+    }
+
+    private fun geckoCut(value: String, width: Int, sizePx: Float = 14f) = dev.glassworks.engine.vitro.ui.GeckoCutText(slot.context).apply {
+        text = value
+        setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, sizePx)
+        includeFontPadding = false
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+        slot.addView(this, FrameLayout.LayoutParams(width, 300))
+    }
+
+    @Test
+    fun aBoxTooNarrowForAnEllipsisHasNoneOnAPanel() {
+        // #5245: Chromium keeps the "…" in a box no character fits beside, Gecko drops it and clips the text there.
+        val name = "Office Blind"
+        fun cut(cut: Int?) = measure(5, ha(name, C14, clipped = true, cut = cut)).let { m ->
+            assertTrue("the setup: the name is found", m.texts.single().sizeVitro != null)
+            wraps(m)
+        }
+        val narrow = geckoCut(name, 13)
+        layout()
+        assertFalse("the setup: Vitro draws none, as the panel", '…' in narrow.layout.text || narrow.layout.getEllipsisCount(0) > 0)
+        for (at in 0..1) assertEquals("HA's first $at character(s) and a cut …", emptyList<String>(), cut(at))
+        // Where HA has room for more, Vitro's box is what's too narrow.
+        assertTrue("no ellipsis in Vitro" in cut(2).single())
+        assertTrue("no ellipsis in Vitro" in cut(7).single())
+    }
+
+    @Test
+    fun anEllipsisThatFitsStillHasToBeDrawn() {
+        // "O" (9.6 px) and "…" (9.4 px) fit in 20 px: a panel draws both, so a bare cut in Vitro fails.
+        val bare = label("Office Blind", 20) { isSingleLine = true; ellipsize = null }
+        layout()
+        assertEquals("the setup: Vitro cuts it bare", null, vitroCut(bare, 0))
+        val reason = wraps(measure(5, ha("Office Blind", C14, clipped = true, cut = 1))).single()
+        assertTrue(reason, "no ellipsis in Vitro" in reason)
+    }
+
+    @Test
+    fun anEllipsisNoPanelDrawsFails() {
+        // Vitro's "…" where Gecko drops it, also when it's cut where Chromium's is.
+        for (shown in listOf("O…", "…")) {
+            slot.removeAllViews()
+            showing("Office Blind", 13, shown)
+            for (cut in 0..1) {
+                val reason = wraps(measure(5, ha("Office Blind", C14, clipped = true, cut = cut))).single()
+                assertTrue(reason, "no room for one on a panel" in reason)
+            }
+        }
+    }
+
+    @Test
+    fun theNarrowBoxRuleFollowsTheMeasuredWidthsAtEveryDensity() {
+        for (density in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) for (value in listOf("Office Blind", "Wide", "iPad", "21.5 °C")) {
+            var rooms = 0
+            for (width in 4..70) {
+                slot.removeAllViews()
+                val view = geckoCut(value, width, 14 * density)
+                layout()
+                val vt = VitroText(view, view.text, view.layout, 0f, 0f, view.paint, value, IntArray(value.length) { it })
+                val narrow = PanelEllipsis.tooNarrow(vt, density)
+                val kept = dev.glassworks.engine.vitro.ui.GeckoTextCut.keep(value, view.paint, width.toFloat(), density)
+                assertEquals("“$value” in $width px at $density", kept == dev.glassworks.engine.vitro.ui.GeckoTextCut.CLIP, narrow)
+                if (!narrow) rooms++
+                view.afterInline = true
+                assertFalse("beside an icon", PanelEllipsis.tooNarrow(vt, density))
+            }
+            assertTrue("both sides of the rule: $rooms", rooms in 1..66)
+        }
+    }
+
+    @Test
+    fun anEllipsisThatLeavesTheMiddleOutIsReadInMixedDirections() {
+        // #5245: a right-to-left line cuts the English run at its left, its first letters. The capture records the end of what shows.
+        val name = "עוצמה Turbo 2 גבוהה"
+        fun cut(value: String, shown: String, cut: Int?): List<String> {
+            slot.removeAllViews()
+            showing(value, 300, shown)
+            val m = measure(5, ha(value, C14, clipped = true, cut = cut))
+            assertTrue("the setup: “$value” is found", m.texts.single().sizeVitro != null)
+            return wraps(m)
+        }
+        for (off in -1..1) assertEquals(emptyList<String>(), cut(name, "עוצמה \u200erbo 2…", 13 + off))
+        assertTrue("in Vitro" in cut(name, "עוצמה \u200erbo 2…", 9).single())
+        // Its mirror: a left-to-right line cuts the Hebrew run at its right, its first letters, so its last ones show.
+        val mirror = "Room המטבח הגדול"
+        for (shown in listOf("\u200eRoom \u200fגדול…", "Room \u200fגדול…")) assertEquals(emptyList<String>(), cut(mirror, shown, mirror.length))
+        assertTrue("in Vitro" in cut(mirror, "Room \u200fגדול…", 5).single())
+        assertTrue("no ellipsis in HA" in cut(mirror, "Room \u200fגדול…", null).single())
+        // A "…" that's really missing fails, in mixed and in plain text.
+        for ((value, shown) in listOf(name to "עוצמה \u200erbo 2", mirror to "Room \u200fהגד", "Living Room Temperature" to "Living Roo")) {
+            val reason = cut(value, shown, 10).single()
+            assertTrue(reason, "no ellipsis in Vitro" in reason)
+        }
+        // A piece that isn't in the text, or is there twice, is no cut of it.
+        assertTrue("no ellipsis in Vitro" in cut(name, "עוצמה \u200exyz…", 13).single())
+        assertTrue("no ellipsis in Vitro" in cut("אב Turbo Turbo גד", "אב \u200erbo…", 8).single())
+    }
+
     @Test
     fun atTextRevisionFourAClampsEllipsisIsComparedToACharacter() {
         // #2997: HA's line clamp and Vitro's both show two of three lines and start the second at the same word; where
