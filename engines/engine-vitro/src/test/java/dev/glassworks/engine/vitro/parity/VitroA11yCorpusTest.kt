@@ -67,12 +67,7 @@ open class VitroA11yCorpusTest {
             for ((size, group) in extra.groupBy { c -> c.device?.frame(frame) ?: frames.first { c.runsOn(it) } }) {
                 RuntimeEnvironment.setQualifiers(size.qualifiers)
                 for (case in group) {
-                    val walked = try {
-                        A11yWalk.case(root, size, shared, case)
-                    } catch (e: Exception) {
-                        problems += "${case.id}: $e at ${e.stackTrace.firstOrNull { it.className.startsWith("dev.glassworks") }}"
-                        continue
-                    }
+                    val walked = A11yWalk.case(root, size, shared, case)
                     problems += walked.problems
                     missing += walked.missingLines(case)
                     println("${case.id}: controls ${walked.counts}")
@@ -152,6 +147,7 @@ internal object A11yWalk {
         var view: VitroView? = null
         val picturesMissing = ArrayList<String>()
         val ref = ParityReference.find(root, frame, case)
+        val extra = case.device != null || case.panel != null || case.frames?.contains("s1") == false
         val result = runCatching {
             // TalkBack on: VitroView gives its controls their focus and roles as it would on a panel.
             shadowOf(activity.getSystemService(AccessibilityManager::class.java)).setEnabled(true)
@@ -159,7 +155,6 @@ internal object A11yWalk {
             // Without one (a case only the device run compares), its fixture's own states: its cards would say their entity isn't there.
             val given = if (ref == null) case.withFixture(root) else case
             val surfaces = A11ySurfaces(case, renderer, found)
-            val extra = case.device != null || case.panel != null || case.frames?.contains("s1") == false
             val render = renderer.render(given, ref, drawBitmap = false, drawIslands = case.device != null && case.islands,
                 probeDisabledTaps = false, keepServing = true) {
                 view = it.root as VitroView
@@ -207,11 +202,13 @@ internal object A11yWalk {
             activity.setContentView(View(activity))
             controller.pause().stop().destroy()
         }
-        result.exceptionOrNull()?.let { primary ->
+        val failure = result.exceptionOrNull()?.also { primary ->
             drainError?.let(primary::addSuppressed)
-            throw primary
+        } ?: drainError
+        if (failure != null) {
+            if (extra) throw AssertionError("${case.id}: $failure", failure)
+            throw failure
         }
-        drainError?.let { throw it }
         return result.getOrThrow()
     }
 
