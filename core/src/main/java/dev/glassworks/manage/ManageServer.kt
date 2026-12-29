@@ -276,7 +276,7 @@ class ManageServer(
     /** Set by [stop]: a sign-in kept or left unrevoked after it goes to the last cleanup, not to a sweep that won't come. */
     @Volatile private var stopping = false
 
-    /** Guards moving a grant between [kept] and [unrevoked]. */
+    /** Guards moving a grant between [kept] and [unrevoked], and saving it. Taken before [sessions]' own lock, never after. */
     private val grants = Any()
 
     /** Home Assistant refused [k] (revoked there, or run out): [session] keeps it no longer, nor for after a restart. */
@@ -306,9 +306,11 @@ class ManageServer(
         val left = ArrayList<HaSignIn.Kept>()
         // A remembered browser's is on disk for the next start: ending it here would send its administrator to sign in again.
         // It stays in [kept] too, for a sign-out that's still being answered to end.
-        for (id in kept.keys.toCollection(ArrayList())) if (!sessions.keepsSealed(id)) kept.remove(id)?.let(left::add)
-        for (id in unrevoked.keys.toCollection(ArrayList())) unrevoked.remove(id)?.let(left::add)
-        retryOrder.clear()
+        synchronized(grants) {
+            for (id in kept.keys.toCollection(ArrayList())) if (!sessions.keepsSealed(id)) kept.remove(id)?.let(left::add)
+            for (id in unrevoked.keys.toCollection(ArrayList())) unrevoked.remove(id)?.let(left::add)
+            retryOrder.clear()
+        }
         if (left.isEmpty()) return
         background {
             for (k in left) {
@@ -563,7 +565,8 @@ class ManageServer(
                         button = """<a class="btn" href="/">${PageShell.esc(manageText("manage.auth.back"))}</a>"""))
                 }
                 val (token, s) = sessions.create(r.user.name, SignedInWith.HOME_ASSISTANT, SessionStore.browserName(req.headers["user-agent"]), r.remember, ha)
-                r.kept?.let { kept[s.id] = it; sessions.seal(token, it) }
+                // One step under the lock: a stop in between would end it in HA, and then it would be saved.
+                r.kept?.let { synchronized(grants) { kept[s.id] = it; sessions.seal(token, it) } }
                 // Signed in again to go on ([orSignIn]): the browser's cookie is the new session's now, so the old one is over.
                 r.replaces?.let { old -> if (sessions.revoke(old) != SessionStore.Revoked.NONE) endSession(old) }
                 // The page stopped while HA answered: no sweep will end this one.
@@ -656,13 +659,16 @@ class ManageServer(
                 JSONObject().put("problem", if (t.refused) manageText("manage.auth.rejected") else manageText("manage.panels.haUnavailable")))
             val user = signIn.gateway.currentUser(ha, t.accessToken)
             if (user?.isAdmin != true) return json(403, JSONObject().put("problem", manageText("manage.auth.adminRequired")))
-            if (s.id !in sessions.liveIds()) return json(401, JSONObject().put("problem", MANAGE_ENDED))
-            // Another tab of this session kept its own first: this one isn't kept, so that tab revokes it (CodeRabbit on #534).
-            kept.putIfAbsent(s.id, HaSignIn.Kept(ha, clientId, refresh))?.let { other ->
-                return json(200, JSONObject().put("ok", true).also { o -> if (!same(other)) o.put("already", true) })
+            // One step under the lock: a sign-out or a stop comes before all of it, or after and ends what's kept.
+            synchronized(grants) {
+                if (s.id !in sessions.liveIds()) return json(401, JSONObject().put("problem", MANAGE_ENDED))
+                val k = HaSignIn.Kept(ha, clientId, refresh)
+                // Another tab of this session kept its own first: this one isn't kept, so that tab revokes it (CodeRabbit on #534).
+                kept.putIfAbsent(s.id, k)?.let { other ->
+                    return json(200, JSONObject().put("ok", true).also { o -> if (!same(other)) o.put("already", true) })
+                }
+                req.cookies[SESSION]?.let { cookie -> sessions.seal(cookie, k) }
             }
-            // Under the lock: one that All panels' Sign out ended meanwhile isn't saved again.
-            req.cookies[SESSION]?.let { cookie -> synchronized(grants) { kept[s.id]?.let { sessions.seal(cookie, it) } } }
             if (stopping) drain()
             event("${user.name}'s Home Assistant sign-in from All panels is kept for this browser (${s.browser})")
             return json(200, JSONObject().put("ok", true))

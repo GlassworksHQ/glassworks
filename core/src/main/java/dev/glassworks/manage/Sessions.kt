@@ -152,10 +152,12 @@ class SessionStore(
 
     /** Whether the session [id] gets its Home Assistant sign-in back after a restart: not when it couldn't be written, now either. */
     @Synchronized
-    fun keepsSealed(id: String): Boolean = sessions.values.any { it.id == id && it.sealed != null && clock() < it.expiresMs } && (saved || save())
+    fun keepsSealed(id: String): Boolean = sessions.values.any { it.id == id && it.sealed != null && clock() < it.expiresMs && (onDisk[id] == it.sealed || save()) }
 
-    /** Whether the file has what's in memory: the last write worked. */
-    private var saved = true
+    /** What the file holds under [Session.sealed], by [Session.id]: a write that fails later leaves it there. */
+    private var onDisk: Map<String, String> = emptyMap()
+
+    private fun sealedNow() = sessions.values.filter { it.remember && it.sealed != null }.associate { it.id to it.sealed!! }
 
     private fun gave(s: Session, pin: String?) = pin == null || s.with != SignedInWith.PANEL_CODE || s.pin == pin
 
@@ -202,7 +204,7 @@ class SessionStore(
     private fun saveOrDelete(): Boolean {
         if (save()) return true
         val f = file ?: return true
-        return runCatching { !f.exists() || f.delete() }.getOrDefault(false)
+        return runCatching { !f.exists() || f.delete() }.getOrDefault(false).also { if (it) onDisk = emptyMap() }
     }
 
     private fun load() {
@@ -222,6 +224,7 @@ class SessionStore(
                 )
                 if (now < s.expiresMs) sessions[s.key] = s
             }
+            onDisk = sealedNow()
         } catch (_: Exception) {
             // A damaged file signs everyone out; that is safe.
             sessions.clear()
@@ -229,7 +232,7 @@ class SessionStore(
     }
 
     /** Writes the remembered sessions; false when the file couldn't be written. */
-    private fun save(): Boolean = write().also { saved = it }
+    private fun save(): Boolean = write().also { if (it) onDisk = sealedNow() else if (file?.exists() != true) onDisk = emptyMap() }
 
     private fun write(): Boolean {
         val f = file ?: return true

@@ -516,6 +516,19 @@ class ManageKeptSignInTest {
         assertEquals(200, b.post(reboot, mapOf("csrf" to b.csrf())).status)
     }
 
+    @Test fun oneSavedBeforeStaysWhenALaterWriteFails() {
+        val first = signedIn()
+        val blocked = java.io.File(f.dir, "sessions.json.tmp").apply { assertTrue(mkdirs()) }
+        f.now += 2 * 3600_000L
+        assertEquals("its last use can't be saved", 200, first.get("/").status)
+        signedIn()
+        f.server.stop()
+        assertEquals("only the second browser's, which no restart would find", listOf("REFRESH"), f.revoked)
+        assertTrue(blocked.delete())
+        val (_, b) = restarted(first)
+        assertEquals(200, b.post(reboot, mapOf("csrf" to b.csrf())).status)
+    }
+
     @Test fun aSignInEndedInHomeAssistantDoesntComeBackAfterARestart() {
         val b = signedIn()
         assertEquals(200, b.post(ManageServer.HA_FORGET, mapOf("csrf" to b.csrf())).status)
