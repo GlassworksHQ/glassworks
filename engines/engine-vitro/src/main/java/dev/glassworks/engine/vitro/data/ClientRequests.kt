@@ -43,11 +43,11 @@ internal class ClientRequests(
             val ids = if (power) (target ?: data)?.optJSONArray("entity_id") else null
             val area = power && target?.has("area_id") == true
             val room = (area || ids != null) &&
-                displayedPanel().let { it == HomeDashboardStrategy.PANEL || it == LightPanel.PANEL } &&
-                HaRelease.has(HaChange.ROOM_LIGHT_TARGETS, current.haVersion)
+                displayedPanel().let { it == HomeDashboardStrategy.PANEL || it == LightPanel.PANEL }
             if (!room) return current.callServiceWithError(domain, service, data, target, pinned?.generation, done)
+            // Even an older release's area command must stay on the connection that allowed it.
             val connection = pinned?.generation ?: current.connection
-            if (!area && ids != null && connection != null && current.allowsRoomLights(ids)) {
+            if (connection != null && current.allowsRoomLights(connection, if (area) null else ids)) {
                 return current.callServiceWithError(domain, service, data, target, connection, done)
             }
         }

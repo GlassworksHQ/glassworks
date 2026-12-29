@@ -160,7 +160,6 @@ class HaReleaseTableTest {
         /** Where HA's version is read, and why. Each hands it to [HaRelease.has] or keeps it for that. */
         val VERSION_READERS = mapOf(
             TABLE to "the table",
-            "dev/glassworks/engine/vitro/data/ClientRequests.kt" to "guard room power commands across a reconnect on HA 2027.1 and later",
             "dev/glassworks/engine/vitro/data/HaBootstrapMetadata.kt" to "auth_ok's ha_version, used for the theme catalog and Home and Lights targets",
             "dev/glassworks/engine/vitro/data/HaDashboardClient.kt" to "the facade's haVersion and onConnected, handed through from HaBootstrapMetadata",
             "dev/glassworks/engine/vitro/theme/ThemeResolver.kt" to "the catalog's version: COVER_ACTIVE_COLOR, THEME_PRIMARY_PALETTE",
