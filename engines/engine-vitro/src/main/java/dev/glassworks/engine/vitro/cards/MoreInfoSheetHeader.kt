@@ -282,7 +282,7 @@ internal class MoreInfoSheetHeader(
             lp.gravity = gravity
             breadcrumbView.layoutParams = lp
         }
-        val crumbWeight = moreInfoBreadcrumbWeight(user)
+        val crumbWeight = moreInfoBreadcrumbWeight(user, titleWeight)
         if (crumbWeight != breadcrumbWeight) {
             breadcrumbWeight = crumbWeight
             breadcrumbView.pageFont(ctx, crumbWeight)

@@ -647,6 +647,35 @@ class MoreInfoActivityTest {
     fun timeChipMinimumTracksASmallerTheme() = checkTimeChip("12", 0.75f, 6f)
 
     @Test
+    @Config(qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun anEnlargedTimeKeepsItsSixEmAndTheInlineValueWraps() {
+        val previous = HaLocale.current
+        try {
+            HaLocale.set(previous.copy(timeFormat = "12"), notify = false)
+            val ctx = context(store(door()), vars = mapOf("ha-font-size-s" to "20px"))
+            val sheet = MoreInfoSheet(ctx) {}
+            activity.setContentView(sheet)
+            sheet.show(DOOR)
+            idle()
+            logbook().onEvent(message(row(DOOR, "on", 60.0)), true)
+            idle()
+            val entry = sheet.activityView().rows.single().first
+            entry.measure(View.MeasureSpec.makeMeasureSpec(Math.round(264f * ctx.dp), View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+            entry.layout(0, 0, entry.measuredWidth, entry.measuredHeight)
+            val labels = all(entry).filterIsInstance<TextView>()
+            val value = labels.single { it.text.toString() == "Open" }
+            val time = labels.single { it.text.toString() == LogbookCardView.timeText(now - 60_000) }
+            assertEquals(1, time.lineCount)
+            assertTrue(time.width >= Math.round(6f * time.textSize))
+            assertTrue(value.width > 0 && value.lineCount > 1)
+            assertTrue(entry.height >= Math.round(value.lineCount * value.textSize * 1.6f))
+        } finally {
+            HaLocale.set(previous, notify = false)
+        }
+    }
+
+    @Test
     @Config(qualifiers = "384dpi")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun activityCentersTheTimeAboveTheDividerExceptOnTheLastRow() = checkActivityRows(2)

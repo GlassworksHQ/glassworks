@@ -144,12 +144,16 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
         gravity = Gravity.CENTER_VERTICAL or if (pageRtl(this)) Gravity.LEFT else Gravity.END
     }
 
+    // Both .state flex items center the inherited line. A larger body font can exceed
+    // the badge's 40px even though the row already has room in the name/time stack.
+    private fun stateHeight(value: TextView) = maxOf(ctx.px(40f), (1.6f * value.textSize).roundToInt())
+
     // ---- state-card-display ----
 
     private fun buildDisplay(): (EntityState?) -> Unit {
         val info = StateInfo()
         val value = stateText()
-        infoRow(info, value, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ctx.px(40f)), 8f)
+        infoRow(info, value, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, stateHeight(value)), 8f)
         return { s ->
             info.bind(s)
             // state-card-display.ts sets direction:ltr only on .state.has-unit_of_measurement.
@@ -185,7 +189,7 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
         val value = stateText()
         end.addView(toggle, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL or Gravity.END))
         end.addView(value, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT, Gravity.END))
-        infoRow(info, end, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ctx.px(40f)), 16f)
+        infoRow(info, end, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, stateHeight(value)), 16f)
         var shown: EntityState? = null
         toggle.setOnGuardedClick {
             val s = shown ?: return@setOnGuardedClick
