@@ -1,7 +1,6 @@
 {
   "beta.heading": "Kiln beta · PR #{pr} · {revision}",
   "beta.demo": "Demo",
-  "beta.notice": "Testversion. Tider och verifierade steg sparas lokalt. Inget skickas.",
   "beta.record": "Spela in test",
   "beta.stop": "Stoppa och granska",
   "beta.report": "Spara testrapport",

@@ -4,6 +4,7 @@ import { Fragment, useEffect, useState } from 'react';
 import { examples } from '../../../../../gather/worker/public/install-stats.mjs';
 import sheet from '../components/DialogSheet.module.css';
 import { useKilnT } from '../i18n/kiln';
+import { IS_BETA_BUILD } from '../basePath';
 import { gatherService } from './gatherService';
 import { shareInstalls, sharesInstalls } from './installs';
 import { tickets } from './handoff';
@@ -111,7 +112,7 @@ export function StatsChoice() {
   const [saved, setSaved] = useState(false);
   const [problem, setProblem] = useState(false);
   useEffect(() => {
-    if (!gatherService()) return;
+    if (IS_BETA_BUILD || !gatherService()) return;
     const load = () => {
       setYes(sharesInstalls());
       setSaved(tickets().length > 0);

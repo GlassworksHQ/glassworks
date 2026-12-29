@@ -5,6 +5,7 @@
 // whose Done carries the frame card or "untested device". Off unless the address has ?apk=release (the newest release
 // of the frame's line) or ?apk=local (a file from this computer), or a demo, until its frame.json makes it installable
 // (usbOpen). The frame's words, brands and grants come from its data and its code (kiln-core UsbFrame).
+import { withBase } from '../basePath';
 import { useDisplayFrame } from '../i18n/frameNames';
 import { StoppedInstall } from '../report/CheckDetails';
 import { UsbGuide } from './UsbGuide';
@@ -649,7 +650,7 @@ export function Screens({ session, base }: { session: UsbSession; base?: string 
   const route = base === undefined || s.screen === 'off' ? undefined : installRoute(dev.id, s);
   useEffect(() => {
     if (route === undefined || base === undefined) return;
-    const want = `${base}${route ? `/${route}` : ''}`;
+    const want = withBase(`${base}${route ? `/${route}` : ''}`);
     if (window.location.pathname.replace(/\/+$/, '') !== want) window.history.replaceState(null, '', `${want}${window.location.search}`);
   }, [base, route]);
   const chip = useBrowserChip();
@@ -673,9 +674,10 @@ export function Screens({ session, base }: { session: UsbSession; base?: string 
         </UplightStageFrame>
       )
       : <DeviceStage spec={usbSpec} frameId={stageFrameId} />;
+  const usbErr = s.error ?? s.connectError ?? s.findError;
   return (
     <UsbFrameContext.Provider value={dev}>
-      <Shell bench={{ log: s.log, phase: s.phases.at(-1)?.step ?? s.screen }} diagnostic={appDiagnostic(s)} steps={rail(s)} level={level(s)} error={s.screen === 'error'} chip={chip} stage={stage}>
+      <Shell bench={{ log: s.log, phase: s.phases.at(-1)?.step ?? s.screen, failure: usbErr ? { detail: usbErr } : undefined }} diagnostic={appDiagnostic(s)} steps={rail(s)} level={level(s)} error={s.screen === 'error'} chip={chip} stage={stage}>
         {chip?.kind === 'bad' ? <Browser>{onDeviceHref(dev, base) && <Link className="btn ghost" href={onDeviceHref(dev, base)!}>{t('usb.downloadApk')}</Link>}</Browser>
           : s.screen === 'off' ? <Off />
           : s.screen === 'find' ? <Find {...p} base={base} />

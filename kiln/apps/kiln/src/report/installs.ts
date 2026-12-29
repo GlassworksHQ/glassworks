@@ -18,6 +18,7 @@ import {
   type Outcome,
 } from '../../../../../gather/worker/public/install-stats.mjs';
 import type { WizardState } from '../wizard/state';
+import { IS_BETA_BUILD } from '../basePath';
 import { gatherService } from './gatherService';
 
 const preference = 'kiln:share-install-counts:v1';
@@ -141,6 +142,7 @@ export class InstallMeasurement {
   begin(frame: string, simulated = false) {
     this.start = undefined;
     this.version = {};
+    if (IS_BETA_BUILD) return;
     const service = gatherService();
     if (!service || !sharesInstalls() || !Object.hasOwn(INSTALLERS, frame)) return;
     if ((simulated || new URLSearchParams(location.search).has('demo')) && service.startsWith('https:')) return;
