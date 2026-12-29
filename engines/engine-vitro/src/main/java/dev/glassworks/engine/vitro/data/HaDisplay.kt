@@ -598,7 +598,11 @@ object HaDisplay {
         }
     }
 
-    /** The domain's own word for [state] (`component.<domain>.entity_component._.state.<state>`), when loaded. */
+    private val idWord = Regex("""\bid\b""")
+    private val ipWord = Regex("""\bip\b""")
+    private val macWord = Regex("""\bmac\b""")
+    private val gpsWord = Regex("""\bgps\b""")
+
     /**
      * HA's `formatEntityAttributeName` ([attribute] `fan_speed` = "Fan speed"): the integration's name for it, the
      * device class's, the domain's, else the attribute's own words, capitalized, as `computeAttributeNameDisplay`.
@@ -611,8 +615,8 @@ object HaDisplay {
         }
         s.deviceClass?.let { dc -> stateLabels["component.$domain.entity_component.$dc.state_attributes.$attribute.name"]?.let { return it } }
         stateLabels["component.$domain.entity_component._.state_attributes.$attribute.name"]?.let { return it }
-        return attribute.replace('_', ' ').replace(Regex("""\bid\b"""), "ID").replace(Regex("""\bip\b"""), "IP")
-            .replace(Regex("""\bmac\b"""), "MAC").replace(Regex("""\bgps\b"""), "GPS")
+        return attribute.replace('_', ' ').replace(idWord, "ID").replace(ipWord, "IP")
+            .replace(macWord, "MAC").replace(gpsWord, "GPS")
             .replaceFirstChar { it.titlecase(java.util.Locale.ROOT) }
     }
 
