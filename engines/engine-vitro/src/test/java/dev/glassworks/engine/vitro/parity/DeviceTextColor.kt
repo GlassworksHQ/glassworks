@@ -24,7 +24,7 @@ internal object DeviceTextColor {
             if (apart(a.paper, b.paper) > LIMIT || apart(a.paper, a.ink) <= LIMIT) continue
             checked++
             if (pair.web.faded) faded++
-            if (!a.matches(b)) {
+            if (!a.matches(b) && !sameStroke(web, pair.web, vitro, v)) {
                 problems += "text color differs: “${pair.web.visible.take(40)}” web ${hex(a.ink)}, Vitro ${hex(b.ink)}"
             }
         }
@@ -36,13 +36,33 @@ internal object DeviceTextColor {
 
         // A single pixel where two strokes cross can be brighter than either (a clock hand over a numeral).
         // Prefer a peak supported by another pixel when the strongest samples disagree.
-        private fun supported() = if (pixels.count { apart(it, ink) <= LIMIT } > 1) ink else second
+        // A single dot may have no other ink. Its paper cannot stand in for the dot.
+        private fun supported() = if (apart(second, paper) <= LIMIT || pixels.count { apart(it, ink) <= LIMIT } > 1) ink else second
 
         fun matches(other: Sample): Boolean {
             if (apart(ink, other.ink) <= LIMIT) return true
             val a = supported()
             val b = other.supported()
             return apart(a, b) <= LIMIT || contains(b) && other.contains(a)
+        }
+    }
+
+    // Subpixel placement can redistribute one stroke across two columns. Compare the sum
+    // in each channel on every row for both whole runs and fragments.
+    private fun sameStroke(web: CutInk.Side, first: ParityGates.Run, vitro: CutInk.Side, second: ParityGates.Run): Boolean {
+        fun profile(side: CutInk.Side, run: ParityGates.Run): ParityGates.Profile? {
+            val box = run.weighBox ?: run.box ?: return null
+            return ParityGates.inkProfile(side.px, side.w, side.h, box, run.color)
+        }
+        val a = profile(web, first) ?: return false
+        val b = profile(vitro, second) ?: return false
+        if (a.width != 2 || b.width != 2 || a.left < 0 || b.left < 0 || a.height != b.height) return false
+        fun sum(side: CutInk.Side, stroke: ParityGates.Profile, y: Int, channel: Int): Int {
+            val i = (stroke.top + y) * side.w + stroke.left
+            return (side.px[i] shr channel and 255) + (side.px[i + 1] shr channel and 255)
+        }
+        return (0 until a.height).all { row ->
+            listOf(16, 8, 0).all { abs(sum(web, a, row, it) - sum(vitro, b, row, it)) <= LIMIT }
         }
     }
 

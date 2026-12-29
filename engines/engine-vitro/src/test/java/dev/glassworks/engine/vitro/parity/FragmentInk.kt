@@ -25,13 +25,10 @@ internal object FragmentInk {
             val paint = DeviceTextColor.check(listOf(crop), web, vitro)
             colors += paint.checked
             faded += paint.faded
+            problems += paint.problems
             val (a, b) = ParityGates.pairedProfiles(crop, web.px, web.w, web.h, vitro.px, vitro.w, vitro.h, density, emptyList(), emptyList()) ?: (null to null)
-            if (a == null || b == null || a.mass <= 0 || a.unjudged != null || b.unjudged != null) {
-                problems += paint.problems
-                continue
-            }
+            if (a == null || b == null || a.mass <= 0 || a.unjudged != null || b.unjudged != null) continue
             checked++
-            if (paint.problems.isNotEmpty() && !sameStroke(web, a, vitro, b)) problems += paint.problems
             val label = pair.web.visible
             val dy = b.top - vitro.y - (a.top - web.y)
             val bottom = dy + b.height - a.height
@@ -104,18 +101,5 @@ internal object FragmentInk {
         val a = run.copy(box = intArrayOf(x, y, width, h), weighBox = null)
         val b = a.copy(box = found ?: return null)
         return ParityGates.TextPair(a, b, emptyList())
-    }
-
-    // A single thin stroke can straddle two columns. Subpixel placement redistributes the
-    // color between them. Compare their sum in each channel on every row, with the same limit.
-    private fun sameStroke(web: CutInk.Side, a: ParityGates.Profile, vitro: CutInk.Side, b: ParityGates.Profile): Boolean {
-        if (a.width != 2 || b.width != 2 || a.left < 0 || b.left < 0 || a.height != b.height) return false
-        fun sum(side: CutInk.Side, profile: ParityGates.Profile, y: Int, channel: Int): Int {
-            val i = (profile.top + y) * side.w + profile.left
-            return (side.px[i] shr channel and 255) + (side.px[i + 1] shr channel and 255)
-        }
-        return (0 until a.height).all { row ->
-            listOf(16, 8, 0).all { abs(sum(web, a, row, it) - sum(vitro, b, row, it)) <= DeviceTextColor.LIMIT }
-        }
     }
 }

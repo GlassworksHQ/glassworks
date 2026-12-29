@@ -13,6 +13,38 @@ class DeviceTextColorTest {
     private val grey = 0xffaaaaaa.toInt()
     private val paper = 0xff202020.toInt()
 
+    private fun stroke(first: Int, second: Int = 0): CutInk.Side {
+        val pixels = IntArray(25) { -0x1000000 }
+        pixels[12] = pixels[12] or first
+        pixels[13] = pixels[13] or second
+        return CutInk.Side(pixels, 5, 5, 0, 0)
+    }
+
+    private fun compare(web: CutInk.Side, vitro: CutInk.Side): DeviceTextColor.Result {
+        val run = ParityGates.Run(".", ".", 1, intArrayOf(0, 0, 5, 5), 10.0, 400, grey)
+        return DeviceTextColor.check(listOf(ParityGates.TextPair(run, run, emptyList())), web, vitro)
+    }
+
+    @Test
+    fun theOnlyInkPixelCannotFallBackToPaper() {
+        val web = stroke(0xaaaaaa)
+        assertTrue(compare(web, web).problems.isEmpty())
+        for (ink in listOf(0xff0000, 0)) {
+            val result = compare(web, stroke(ink))
+            assertEquals(1, result.checked)
+            assertEquals(1, result.problems.size)
+        }
+    }
+
+    @Test
+    fun anExactMatchJudgesTheSameTwoColumnStrokeAsAFragment() {
+        val web = stroke(0x5e5e5e, 0x666666)
+        val result = compare(web, stroke(0x474747, 0x797979))
+        assertEquals(1, result.checked)
+        assertTrue(result.problems.isEmpty())
+        assertEquals(1, compare(web, stroke(0x474747, 0x79ff79)).problems.size)
+    }
+
     private fun digits(scale: Float, ink: Int, reported: Int, bg: Int = paper, faded: Boolean = false): DeviceTextColor.Result {
         val w = (12 * scale).roundToInt()
         val h = (11 * scale).roundToInt()
