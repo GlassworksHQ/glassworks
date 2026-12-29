@@ -27,9 +27,11 @@ import java.util.concurrent.atomic.AtomicBoolean
  * navigation, and never starts while the screen is off, the screensaver is covering the dashboard, a sheet or dialog
  * is open, or memory is tight.
  *
- * Keep one directly linked native view, in order of past opens and then reading order. Check its size after
- * each layout. A rejected candidate leaves the slot free for the next link. Never evict a visited view to
- * make room. An unvisited view expires after 30 minutes, even if it is Home. Main thread only.
+ * Directly linked views come first, in order of past opens and then reading order. Neighboring tabs follow, then the
+ * other views. [Budget] limits how many wait and how much they take together, and each one's size is checked after
+ * every layout. A rejected candidate leaves the slot free for the next one. A linked view may take the place of one
+ * further down the list, never that of a visited view. An unvisited view expires after 30 minutes, even if it is
+ * Home. Main thread only.
  */
 internal class IdleViewPreparer(private val owner: VitroView) {
     internal data class MemorySnapshot(
@@ -52,7 +54,10 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         val hasWebFallback: Boolean,
         val openVersion: Int,
         val order: List<Int>,
+        /** Linked views 0, neighboring tabs 1, the others 2. */
+        val tiers: Map<Int, Int>,
     ) {
+        fun tier(index: Int) = tiers[index] ?: Int.MAX_VALUE
         private val inputs = HashMap<Int, ViewConfig>()
         fun idleView(index: Int) = inputs.getOrPut(index) { dashboard.views[index].idleInputs() }
 
@@ -265,13 +270,13 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         val snap = memoryInfo()
         if (snap.lowMemory) return Budget(0, 0L)
         val headroom = (snap.availMem - snap.threshold).coerceAtLeast(0L)
-        val capBytes = when {
-            snap.totalMem <= LOW_RAM_BYTES -> LOW_RAM_CAP_BYTES
-            snap.totalMem <= MID_RAM_BYTES -> MID_RAM_CAP_BYTES
-            else -> DEFAULT_CAP_BYTES
+        val (maxViews, capBytes) = when {
+            snap.totalMem <= LOW_RAM_BYTES -> LOW_RAM_MAX_VIEWS to LOW_RAM_CAP_BYTES
+            snap.totalMem <= MID_RAM_BYTES -> MID_RAM_MAX_VIEWS to MID_RAM_CAP_BYTES
+            else -> DEFAULT_MAX_VIEWS to DEFAULT_CAP_BYTES
         }
         val maxBytes = (headroom / 4L).coerceAtMost(capBytes)
-        return if (maxBytes < MIN_VIEW_BYTES) Budget(0, 0L) else Budget(1, maxBytes)
+        return if (maxBytes < MIN_VIEW_BYTES) Budget(0, 0L) else Budget(maxViews, maxBytes)
     }
 
     internal fun estimateTreeBytes(index: Int) = memory.estimateTreeBytes(index)
@@ -316,12 +321,10 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         owner.mainHandler.postDelayed(tick, delayMs)
     }
 
-    private fun isPlanSatisfied(plan: PlanCache): Boolean {
-        val prepared = owner.viewCache.preparedViews.firstOrNull()
-        if (prepared != null) {
-            return prepared !in owner.viewCache.unfinished && plan.routes[prepared] != null
-        }
-        return plan.order.all { it in owner.viewCache || (it in plan.routes && plan.routes[it] == null) }
+    /** Nothing left to try. A full [Budget] isn't asked for here: this runs with every scroll, and a tick finds out. */
+    private fun isPlanSatisfied(plan: PlanCache): Boolean = plan.order.all { index ->
+        if (index in owner.viewCache.preparedViews) index !in owner.viewCache.unfinished && plan.routes[index] != null
+        else index in owner.viewCache || (index in plan.routes && plan.routes[index] == null)
     }
 
     private fun canScheduleNow(allowActiveOffscreen: Boolean = false): Boolean {
@@ -369,17 +372,13 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         val planT0 = if (timing != null) System.nanoTime() else 0L
         val hadPlan = planCache?.let { matches(it, cfg) } == true
         val plan = cachedPlan(cfg)
-        val prepared = owner.viewCache.preparedViews.firstOrNull()
-        if (prepared != null) {
-            if (prepared !in owner.viewCache.preparedNative) return
-            if (prepared !in plan.order || !isStaticallyEligible(plan, cfg, prepared)) {
-                owner.keptViews.drop(prepared)
-                return scheduleLater(NEXT_VIEW_DELAY_MS)
-            }
-            if (!memory.measure(prepared, currentBudget())) return scheduleLater(NEXT_VIEW_DELAY_MS)
-            val pending = owner.viewCache.unfinished[prepared] ?: return
+        if (!keepPrepared(cfg, plan)) return scheduleLater(NEXT_VIEW_DELAY_MS)
+        val pending = owner.viewCache.preparedViews
+            .filter { it in owner.viewCache.unfinished && it in owner.viewCache.preparedNative }.minByOrNull(plan.order::indexOf)
+        if (pending != null) {
             if (timing != null) timing("plan", owner.currentViewIndex, System.nanoTime() - planT0)
-            owner.scheduler.startOffscreenSliced(prepared, cfg.views[prepared], pending, firstSliceFrom = null, deferFirstSlice = false)
+            val unfinished = owner.viewCache.unfinished.getValue(pending)
+            owner.scheduler.startOffscreenSliced(pending, cfg.views[pending], unfinished, firstSliceFrom = null, deferFirstSlice = false)
             return
         }
         if (!hadPlan) {
@@ -388,6 +387,34 @@ internal class IdleViewPreparer(private val owner: VitroView) {
             return
         }
         scanNextCandidate(cfg, plan, 0, planT0)
+    }
+
+    /**
+     * Checks the waiting views against [plan] and the memory there is now, the least likely one first, so that's the
+     * one to go. False once one left: the rest wait for the next tick.
+     */
+    private fun keepPrepared(cfg: DashboardConfig, plan: PlanCache): Boolean {
+        val budget = currentBudget()
+        for (index in owner.viewCache.preparedViews.sortedByDescending(plan.order::indexOf)) {
+            if (index !in owner.viewCache.preparedNative) continue
+            if (index !in plan.tiers || !isStaticallyEligible(plan, cfg, index)) {
+                owner.keptViews.drop(index)
+                return false
+            }
+            if (!memory.measure(index, budget)) return false
+        }
+        return true
+    }
+
+    /** The waiting views that make room for [next]: only ones of a lower tier. Null when that isn't enough. */
+    private fun roomFor(next: Int, plan: PlanCache, budget: Budget): List<Int>? {
+        val leave = ArrayList<Int>()
+        val lower = owner.viewCache.preparedViews.filter { plan.tier(it) > plan.tier(next) }.sortedByDescending(plan.order::indexOf)
+        for (victim in listOf(null) + lower) {
+            if (victim != null) leave += victim
+            if (memory.fits(next, budget, leave)) return leave
+        }
+        return null
     }
 
     /**
@@ -421,7 +448,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
             val c = plan.order[i]
             i++
             if (c in owner.viewCache) continue
-            if (memory.minimum(c) > budget.maxBytes) continue
+            if (roomFor(c, plan, budget) == null) continue
             val wasCached = c in plan.routes
             val ok = isStaticallyEligible(plan, cfg, c)
             if (!wasCached) evaluated = true
@@ -498,7 +525,9 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         }
         val budget = currentBudget()
         if (budget.maxViews <= 0 || budget.maxBytes < MIN_VIEW_BYTES) return
-        if (owner.viewCache.preparedViews.isNotEmpty() || memory.minimum(target) > budget.maxBytes || waitForDrops()) return
+        val leave = roomFor(target, plan, budget) ?: return
+        leave.forEach(owner.keptViews::drop)
+        if (waitForDrops()) return
 
         val viewCfg = cfg.views.getOrNull(target) ?: return
         if (owner.scheduler.wouldHoldForStates(target, plan.idleView(target))) return scheduleLater(NEXT_VIEW_DELAY_MS)
@@ -543,7 +572,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
     private fun cachedPlan(cfg: DashboardConfig): PlanCache {
         planCache?.takeIf { matches(it, cfg) }?.let { return it }
         planBuilds++
-        val order = priorityOrder(cfg)
+        val tiers = priorityOrder(cfg)
         return PlanCache(
             dashboard = cfg,
             currentIndex = owner.currentViewIndex,
@@ -554,15 +583,25 @@ internal class IdleViewPreparer(private val owner: VitroView) {
             themeCatalog = owner.themeCatalog,
             hasWebFallback = owner.onWebView != null,
             openVersion = openVersion,
-            order = order,
+            order = tiers.keys.toList(),
+            tiers = tiers,
         ).also { planCache = it }
     }
 
-    private fun priorityOrder(cfg: DashboardConfig): List<Int> {
-        val shown = cfg.views.getOrNull(owner.currentViewIndex) ?: return emptyList()
-        return owner.linkedViewIndices(cfg, shown)
-            .filter { it != owner.currentViewIndex }
-            .sortedByDescending { openCount(cfg, it) }
+    /** Every other view by how likely it opens next, with its tier ([PlanCache.tiers]). */
+    private fun priorityOrder(cfg: DashboardConfig): LinkedHashMap<Int, Int> {
+        val out = LinkedHashMap<Int, Int>()
+        val current = owner.currentViewIndex
+        val shown = cfg.views.getOrNull(current) ?: return out
+        fun add(index: Int, tier: Int) {
+            if (index != current && index in cfg.views.indices && index !in out) out[index] = tier
+        }
+        owner.linkedViewIndices(cfg, shown).sortedByDescending { openCount(cfg, it) }.forEach { add(it, 0) }
+        for (away in 1 until cfg.views.size) for (index in listOf(current + away, current - away)) {
+            if (cfg.views.getOrNull(index)?.subview == false) add(index, 1)
+        }
+        cfg.views.indices.sortedByDescending { openCount(cfg, it) }.forEach { add(it, 2) }
+        return out
     }
 
     private fun openCount(cfg: DashboardConfig, index: Int): Int {
@@ -606,10 +645,13 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         /** Pause after [onLowMemory] before idle preparation may start again. */
         const val LOW_MEMORY_COOLDOWN_MS = 30 * 60_000L
 
+        const val DEFAULT_MAX_VIEWS = 4
         const val DEFAULT_CAP_BYTES = 90L shl 20
         const val MID_RAM_BYTES = 2_200L shl 20
+        const val MID_RAM_MAX_VIEWS = 3
         const val MID_RAM_CAP_BYTES = 64L shl 20
         const val LOW_RAM_BYTES = 1_200L shl 20
+        const val LOW_RAM_MAX_VIEWS = 2
         const val LOW_RAM_CAP_BYTES = 32L shl 20
 
         const val MIN_VIEW_BYTES = 4L shl 20

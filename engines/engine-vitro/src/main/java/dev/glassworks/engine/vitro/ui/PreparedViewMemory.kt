@@ -17,6 +17,14 @@ internal class PreparedViewMemory(private val owner: VitroView) {
 
     fun minimum(index: Int): Long = rejected[index] ?: IdleViewPreparer.MIN_VIEW_BYTES
 
+    /** Whether [next] can start beside the waiting views, without the ones in [leaving]. */
+    fun fits(next: Int, budget: IdleViewPreparer.Budget, leaving: List<Int>): Boolean {
+        val cache = owner.viewCache
+        val stay = cache.preparedViews.filter { it != next && it !in leaving }
+        val used = stay.sumOf { cache.preparedBytes[it] ?: IdleViewPreparer.MIN_VIEW_BYTES }
+        return stay.size < budget.maxViews && used + minimum(next) <= budget.maxBytes
+    }
+
     fun measure(index: Int, budget: IdleViewPreparer.Budget): Boolean {
         val cache = owner.viewCache
         if (index !in cache.preparedViews || index == owner.currentViewIndex) return false

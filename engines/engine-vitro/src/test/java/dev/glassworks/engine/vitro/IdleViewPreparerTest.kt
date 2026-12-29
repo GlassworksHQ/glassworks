@@ -350,7 +350,7 @@ class IdleViewPreparerTest {
 
     // ---- 2. Candidate ordering (links by frequency -> reading order -> neighbor tabs -> others) ----
 
-    @Test fun preparesLinkedViewsByOpenFrequencyThenReadingOrderOnly() {
+    @Test fun preparesLinkedViewsThenNeighboringTabsThenTheRest() {
         val store = EntityStore()
         val vv = makeVitro(store)
         val dash = dashboard(
@@ -372,13 +372,13 @@ class IdleViewPreparerTest {
         )
         vv.setDashboard(dash, null)
 
-        // Unlinked neighbors and subviews stay cold.
-        assertEquals(listOf(4, 3), vv.idlePreparer.rankedCandidates(dash))
+        // The links in reading order, then the tabs beside this one, then the subview nothing here links to.
+        assertEquals(listOf(4, 3, 1, 2, 5), vv.idlePreparer.rankedCandidates(dash))
 
         // Open Sub A (index 3) twice -> Sub A outranks Sub B on Home.
         vv.idlePreparer.onNavigate(3, inPlace = false)
         vv.idlePreparer.onNavigate(3, inPlace = false)
-        assertEquals(listOf(3, 4), vv.idlePreparer.rankedCandidates(dash))
+        assertEquals(listOf(3, 4, 1, 2, 5), vv.idlePreparer.rankedCandidates(dash))
     }
 
     // ---- 3. Memory budget, RAM tiers, low-memory priority & cooldown ----
@@ -396,18 +396,18 @@ class IdleViewPreparerTest {
         vv.setDashboard(dashboard(views), null)
 
         val hi = vv.idlePreparer.currentBudget()
-        assertEquals(1, hi.maxViews)
+        assertEquals(4, hi.maxViews)
         assertEquals(90L shl 20, hi.maxBytes)
 
         snap = IdleViewPreparer.MemorySnapshot(512L shl 20, 64L shl 20, 1_024L shl 20, lowMemory = false)
         val lo = vv.idlePreparer.currentBudget()
-        assertEquals(1, lo.maxViews)
+        assertEquals(2, lo.maxViews)
         assertEquals(32L shl 20, lo.maxBytes)
 
         // The 2 GB class includes the S1 Plus.
         snap = IdleViewPreparer.MemorySnapshot(800L shl 20, 128L shl 20, 2_048L shl 20, lowMemory = false)
         val mid = vv.idlePreparer.currentBudget()
-        assertEquals(1, mid.maxViews)
+        assertEquals(3, mid.maxViews)
         assertEquals(64L shl 20, mid.maxBytes)
 
         // Tight headroom: quarter < MIN_VIEW_BYTES -> 0 views.
@@ -421,7 +421,24 @@ class IdleViewPreparerTest {
         snap = IdleViewPreparer.MemorySnapshot(512L shl 20, 64L shl 20, 1_024L shl 20, lowMemory = false)
         vv.idlePreparer.onViewFinished(0)
         idleMs(5_000)
-        assertEquals(setOf(1), vv.viewCache.preparedViews)
+        assertEquals(setOf(1, 2), vv.viewCache.preparedViews)
+        assertFalse("A full budget leaves nothing scheduled", vv.idlePreparer.isScheduled)
+
+        // More memory: the next idle time adds views up to the new limit and keeps the ones waiting.
+        val first = vv.viewCache.getValue(1)
+        snap = IdleViewPreparer.MemorySnapshot(2_048L shl 20, 256L shl 20, 4_096L shl 20, lowMemory = false)
+        vv.idlePreparer.onUserActivity()
+        idleMs(6_000)
+        assertEquals(setOf(1, 2, 3, 4), vv.viewCache.preparedViews)
+        assertSame(first, vv.viewCache[1])
+
+        // Less: the least likely views go first.
+        snap = IdleViewPreparer.MemorySnapshot(512L shl 20, 64L shl 20, 1_024L shl 20, lowMemory = false)
+        vv.idlePreparer.onNavigate(0, inPlace = false)
+        vv.idlePreparer.onViewFinished(0)
+        idleMs(6_000)
+        assertEquals(setOf(1, 2), vv.viewCache.preparedViews)
+        assertSame(first, vv.viewCache[1])
     }
 
     @Test fun lowMemoryDropsPreparedViewsFirstAndEnforcesCooldown() {
@@ -2180,7 +2197,7 @@ class IdleViewPreparerTest {
         assertEquals(listOf("sensor.soil"), calls)
     }
 
-    @Test fun returningHomePreparesTheNextUnvisitedLink() {
+    @Test fun bothLinksWaitAndTheOtherOneStaysReadyAfterAVisit() {
         val vv = makeVitro(EntityStore())
         val links = listOf("a", "b").map { navButton(it, "/lovelace/$it") }
         vv.setDashboard(dashboard(listOf(
@@ -2189,13 +2206,14 @@ class IdleViewPreparerTest {
             masonryView("b", "B", listOf(markdownCard("B"))) { put("subview", true) },
         )), null)
         idleMs(4_000)
-        assertEquals(setOf(1), vv.viewCache.preparedViews)
+        assertEquals(setOf(1, 2), vv.viewCache.preparedViews)
+        val b = vv.viewCache.getValue(2)
         val a = vv.viewCache.getValue(1)
         vv.navigateToView("a")
         vv.navigateToView("home")
-        assertNull(vv.viewCache[2])
         idleMs(4_000)
         assertSame(a, vv.viewCache[1])
+        assertSame(b, vv.viewCache[2])
         assertEquals(setOf(2), vv.viewCache.preparedViews)
     }
 }

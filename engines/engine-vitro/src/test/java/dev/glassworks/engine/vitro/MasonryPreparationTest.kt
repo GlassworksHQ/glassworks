@@ -11,12 +11,14 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Rect
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.camera.CameraPlayers
 import dev.glassworks.engine.vitro.camera.CameraStream
 import dev.glassworks.engine.vitro.camera.CameraStreamFactory
 import dev.glassworks.engine.vitro.camera.CameraStreamKind
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.cards.TileTimerProgress
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.DashboardConfig
@@ -85,7 +87,7 @@ class MasonryPreparationTest {
         }
     }
 
-    private inner class Run(val dash: DashboardConfig, val store: EntityStore = EntityStore()) {
+    private inner class Run(val dash: DashboardConfig, val store: EntityStore = EntityStore(), config: JSONObject = JSONObject()) {
         val owner = VitroView(activity, store, Color.BLACK)
         val calls = mutableListOf<String>()
         val work = Opening()
@@ -122,6 +124,7 @@ class MasonryPreparationTest {
                 accessToken = { FakeHaServer.TOKEN },
                 knownUserId = { user },
                 haUser = { JSONObject().put("id", user).put("is_admin", admin) },
+                haConfig = { config },
                 callService = { _, _, _, _ -> calls += "service" },
                 callWs = { _, _ -> calls += "ws" },
                 navigate = {},
@@ -349,6 +352,55 @@ class MasonryPreparationTest {
 
     @Test @Config(qualifiers = "w1024dp-h600dp-land-420dpi")
     fun firstDrawAndScrollingAtTwoAndFiveEighths() = compareLayouts()
+
+    private fun timerBar(view: View): TileTimerProgress? = when (view) {
+        is TileTimerProgress -> view
+        is ViewGroup -> (0 until view.childCount).firstNotNullOfOrNull { timerBar(view.getChildAt(it)) }
+        else -> null
+    }
+
+    /** The cards an idle build makes, with what January's Home Assistant added to them: no request, clock, focus or way back. */
+    @Test fun januaryCardsStayQuietUntilOpening() {
+        val store = EntityStore()
+        val finishes = java.time.Instant.ofEpochMilli(VitroClock.now() + 600_000L).toString()
+        fun put(id: String, state: String, vararg attributes: Pair<String, Any>) = store.putLocal(EntityState(id, state, mapOf(*attributes)))
+        put("timer.oven", "active", "duration" to "0:10:00", "remaining" to "0:10:00", "finishes_at" to finishes)
+        put("datetime.alarm", "2027-01-04T07:30:00+00:00")
+        put("person.sam", "home", "entity_picture" to "/api/image/serve/sam/512x512")
+        put("media_player.den", "playing", "entity_picture" to "/api/media_player_proxy/den", "media_title" to "Song")
+        put("sensor.temp", "21", "unit_of_measurement" to "°C")
+        put("light.shelf", "on", "supported_color_modes" to listOf("brightness"), "brightness" to 128)
+        val cards = """
+            {"type":"tile","entity":"timer.oven","features":[{"type":"timer-progress"}]},
+            {"type":"tile","entity":"datetime.alarm","features":[{"type":"time-set"}]},
+            {"type":"tile","entity":"person.sam","show_entity_picture":true},
+            {"type":"tile","entity":"sensor.temp","features":[{"type":"trend-graph"}]},
+            {"type":"custom:mini-media-player","entity":"media_player.den","artwork":"cover"},
+            {"type":"markdown","content":"{{ states('sensor.temp') }}"},
+            {"type":"entities","entities":["timer.oven","light.shelf"]},
+            {"type":"clock","show_seconds":true}
+        """
+        val run = Run(dashboard(cards), store, JSONObject("""{"version":"2027.1.0","components":["history"]}"""))
+        val owner = run.owner
+        val asks = setOf("web", "service", "ws", "history", "state history", "template", "subscribe", "forecast", "entity", "all", "island", "frontend", "player", "image")
+        val focus = activity.currentFocus
+        run.prepare()
+        idle(5_000)
+        val tree = owner.viewCache.getValue(1)
+        val bar = checkNotNull(timerBar(tree))
+        assertEquals(emptyList<String>(), run.calls.filter(asks::contains))
+        assertFalse(bar.ticking)
+        assertTrue(owner.viewBackStack.isEmpty())
+        assertSame(focus, activity.currentFocus)
+
+        run.open()
+        idle(500)
+        run.draw()
+        assertSame(tree, owner.viewCache[1])
+        assertTrue(bar.ticking)
+        assertTrue("asked ${run.calls}", run.calls.containsAll(listOf("template", "subscribe", "image")))
+        assertEquals(listOf(0), owner.viewBackStack.toList())
+    }
 
     @Test fun idleStopsUntilTheMixedTreeExpires() {
         val run = Run(dashboard("$simple,$heavy,$simple"))
