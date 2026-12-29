@@ -52,10 +52,12 @@ follow-up, check a saved copy locally, or review the precise file requested. A f
 first report. The receipt link works in the same browser and site data must be kept. The report expires
 24 hours after delivery. Use **Delete report** to remove it earlier.
 
-**Share anonymous install stats with Gather** is optional and separate. With it turned on, Kiln sends
-one result for a new attempt. On a failure this contains a model, step, check and last known milestone.
-On success it includes the model, Android major version when available and a time range. No technical log,
-report id or contact is included. See [how results are counted](../gather/README.md#shared-installs).
+**Share anonymous install stats** is on by default and separate from support. Uncheck it on the device
+picker or installer to opt out in this browser. **What’s shared?** shows examples. Each result includes
+the model and, when recognized, the firmware or OS build. Generic Android uses the Android major version.
+Failures include a step, a fixed reason and the last milestone. Successes include a time range.
+See the [privacy policy](https://www.glassworks.dev/privacy#kiln-stats) and
+[how results are counted](../gather/README.md#shared-installs).
 
 If you're testing an unmerged change, use the beta link the maintainer sent. Check the PR and commit shown
 at the top. **Record test** keeps an optional local timeline of steps and verification milestones.

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import { mkdtemp, readFile, stat, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, stat, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
@@ -67,6 +67,21 @@ async function setup(t) {
   assert.equal((await call('access', { action: 'status' })).authorized, true);
   return { s, dir, call, authorize };
 }
+
+test(
+  'a shared or redirected state directory cannot reuse the maintainer grant',
+  { skip: !process.getuid },
+  async (t) => {
+    const { s, dir, call } = await setup(t);
+    const alias = join(dir, 'redirect');
+    await symlink(dir, alias, 'dir');
+    await assert.rejects(tools(t, s, alias)('access', { action: 'status' }), /state directory/);
+    await chmod(dir, 0o770);
+    await assert.rejects(call('access', { action: 'authorize' }), /state directory/);
+    await chmod(dir, 0o700);
+    assert.equal((await call('access', { action: 'status' })).authorized, true);
+  },
+);
 
 test(
   'authorized MCP sees the workspace and private support across threads without opening a room',

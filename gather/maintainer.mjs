@@ -2,7 +2,7 @@
 // private invitation is ever part of an MCP result. Unapproved connectors keep the guest path.
 import { createHash, randomBytes } from 'node:crypto';
 import { constants } from 'node:fs';
-import { mkdir, mkdtemp, open, rename, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, open, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { digest, maxBoot, reportId } from './worker/public/kiln-report.mjs';
@@ -60,6 +60,16 @@ export const staffTools = [
 ];
 
 const root = process.env.GATHER_STATE_DIR || join(homedir(), '.glassworks', 'gather');
+async function stateDirectory() {
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- local connector configuration only, never a tool argument
+  const dir = await lstat(root).catch((err) => {
+    if (err.code !== 'ENOENT') throw Error('Cannot inspect the Gather state directory.');
+  });
+  if (!dir) return false;
+  if (!dir.isDirectory() || (process.getuid && (dir.uid !== process.getuid() || dir.mode & 0o022)))
+    throw Error('Use a Gather state directory owned by this user and writable only by this user.');
+  return true;
+}
 const hash = (value) => createHash('sha256').update(value).digest('hex');
 function target(origin) {
   const local = /^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(origin);
@@ -68,6 +78,7 @@ function target(origin) {
 }
 export async function savedGrant(origin) {
   const path = target(origin);
+  if (!(await stateDirectory())) return;
   // eslint-disable-next-line security/detect-non-literal-fs-filename -- fixed file per configured Gather origin
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK).catch(
     () => undefined,
@@ -75,7 +86,8 @@ export async function savedGrant(origin) {
   if (!file) return;
   try {
     const stat = await file.stat();
-    if (!stat.isFile() || stat.size !== 64 || (process.platform !== 'win32' && stat.mode & 0o077)) return;
+    if (!stat.isFile() || stat.size !== 64 || (process.getuid && (stat.uid !== process.getuid() || stat.mode & 0o077)))
+      return;
     const secret = await file.readFile('utf8');
     if (digest(secret)) return secret;
   } finally {
@@ -123,14 +135,17 @@ export async function access(origin, action) {
     if (status.status !== 401) return checked(status);
   }
   if (action === 'status') return { authorized: false };
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- fixed per-user state folder or explicit local GATHER_STATE_DIR
+  await mkdir(root, { mode: 0o700, recursive: true });
+  if (!(await stateDirectory())) throw Error('Cannot create a private Gather state directory.');
   const secret = randomBytes(32).toString('hex');
   const { id } = await checked(await request(origin, secret, '/maintainer-access', { method: 'POST' }));
   if (id !== hash(secret)) throw Error('Unexpected authorization response.');
-  await mkdir(root, { mode: 0o700, recursive: true });
   const tmp = path + '.' + randomBytes(8).toString('hex');
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- exclusive name under the verified user-owned directory
+  await writeFile(tmp, secret, { mode: 0o600, flag: 'wx' });
   try {
-    // eslint-disable-next-line security/detect-non-literal-fs-filename -- random exclusive temporary name in the private state directory
-    await writeFile(tmp, secret, { mode: 0o600, flag: 'wx' });
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- atomic move within that same folder to the fixed, origin-derived name
     await rename(tmp, path);
   } finally {
     await rm(tmp, { force: true });
