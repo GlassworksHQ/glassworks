@@ -478,6 +478,24 @@ class DeviceParityReportTest {
                 val failingSlots = ArrayList<Triple<Int, String?, Gates>>()
                 // Which slots are another case's card, on each side ([NeighbourSpill.packedNeighbours]): none on a whole view.
                 val webNeighbour = NeighbourSpill.packedNeighbours(ws, si); val vitroNeighbour = NeighbourSpill.packedNeighbours(vs, si)
+                val webChrome = DeviceTextRuns.chromeRegions(wd, ::webPx)
+                val vitroChrome = DeviceTextRuns.chromeRegions(vd, ::vitroPx)
+                // The sticky footer is the last slot in a whole Sections view. Only its own text checks
+                // should judge its letters, even where they cover a different card (#5147).
+                val footer = webChrome.singleOrNull { it.name == "view-footer" }?.box
+                val footerText = if (si == null && footer != null && ws.size == vs.size &&
+                    !vs.last().optBoolean("island") && ws.last().optInt("section") == -1 && vs.last().optInt("section") == -1 &&
+                    webPx(ws.last()).contentEquals(footer) && vitroPx(vs.last()).contentEquals(footer) &&
+                    vitroChrome.any { it.name == "view-footer" && it.box.contentEquals(footer) }
+                ) {
+                    val footerWeb = DeviceTextRuns.read(wd, ws.lastIndex, emptyList(), wb.height, ::webPx)
+                    val footerVitro = DeviceTextRuns.read(vd, vs.lastIndex, emptyList(), vb.height, ::vitroPx)
+                    ParityGates.matchTexts(footerWeb, footerVitro).filter {
+                        it.problems.isEmpty() && it.web.visible.isNotBlank() && ParityGates.samePairedText(it)
+                    }.flatMap { listOfNotNull(it.web.box, it.vitro?.box) }.filter { (x, y, w, h) ->
+                        x >= footer[0] && y >= footer[1] && x + w <= footer[0] + footer[2] && y + h <= footer[1] + footer[3]
+                    }
+                } else emptyList()
                 val pairCount = minOf(wIdx.size, vIdx.size)
                 for ((n, pair) in wIdx.zip(vIdx).withIndex()) {
                     val (wi, vi) = pair
@@ -522,8 +540,8 @@ class DeviceParityReportTest {
                     val outside = NeighbourSpill.leftOut(spill, entering, cw, ch)
                     covered = maxOf(covered, outside.covered)
                     val masked = maskBoxes + outside.masks
-                    val webRegs = if (n == 0) DeviceTextRuns.chromeRegions(wd, ::webPx) else emptyList()
-                    val vitroRegs = if (n == 0) DeviceTextRuns.chromeRegions(vd, ::vitroPx) else emptyList()
+                    val webRegs = if (n == 0) webChrome else emptyList()
+                    val vitroRegs = if (n == 0) vitroChrome else emptyList()
                     val webRuns = DeviceTextRuns.read(wd, wi, webRegs, screenHeight = wb.height, toPx = ::webPx)
                     val vitroRuns = DeviceTextRuns.read(vd, vi, vitroRegs, screenHeight = vb.height, toPx = ::vitroPx)
                     // Each side's text boxes, in the crop: the text gates judge text, so ink share and shape leave
@@ -555,7 +573,11 @@ class DeviceParityReportTest {
                     val inkMask = TextEdgeMask.forInk(textBoxes + masked, TextEdgeMask.matched(pairs, wr, vr, m), a, c, cw, ch, sw, sh)
                     val ink = ParityGates.inkShare(ParityDiff.downsample(ab, sw, sh), ParityDiff.downsample(cb, sw, sh), pixel.differs, inkMask)
                     val inkAll = ParityGates.inkShare(ParityDiff.downsample(ab, sw, sh), ParityDiff.downsample(cb, sw, sh), pixel.differs)
-                    val shape = ParityGates.worstSsim(a, c, cw, ch, density, textBoxes + masked)
+                    val behindFooter = if (wi == ws.lastIndex || !wr.contentEquals(vr)) emptyList() else footerText.map { r ->
+                        intArrayOf(r[0] - (wr[0] - m), r[1] - (wr[1] - m), r[2], r[3])
+                    }
+                    val shapeBoxes = textBoxes + masked + behindFooter
+                    val shape = ParityGates.worstSsim(a, c, cw, ch, density, shapeBoxes)
                     if (island && n == 0) notes += "an island: its web page draws its text inside Vitro, so the text gates don't apply"
                     // A run of this card that lies on another card's cell, or under another card's text band or incoming ink
                     // on either side, is weighed over that card's pixels too: not weighed (its text is still checked as text).
@@ -606,7 +628,7 @@ class DeviceParityReportTest {
                         chromeMissing = chrome?.missing.orEmpty(), overflow = overflow?.first, overflowSide = overflow?.second, stray = pixel.stray.delta)
                     gates = gates?.let { old -> worse(old, g) } ?: g
                     val accepted = if (!PixelShift.sameSize(ws[wi], dpr, vr) || !PixelShift.textsInPlace(pairs, wr, vr)) null else
-                        PixelShift.judge(g, PixelShift.Crop(a, c, cw, ch, density, unread, textBoxes + masked, inkMask)) {
+                        PixelShift.judge(g, PixelShift.Crop(a, c, cw, ch, density, unread, shapeBoxes, inkMask)) {
                             reweigh(g, weighed, wpx, wb.width, wb.height, wr, vpx, vb.width, vb.height, vr, density, lines.runs, vitroRuns)
                         }
                     accepted?.let { moves += it.moves }

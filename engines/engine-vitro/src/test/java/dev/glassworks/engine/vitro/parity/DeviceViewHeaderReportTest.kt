@@ -222,8 +222,14 @@ class DeviceViewHeaderReportTest {
             bmp.recycle()
         }
         // Rightmost three columns of the % in run 52396354697, b1629, starting at (316, 427).
-        draw(true, "web", intArrayOf(136,29,28, 152,29,28, 47,28,28, 28,28,28, 183,170,51, 46,137,136, 29,122,145, 177,193,79, 57,40,28, 28,28,28))
-        draw(false, "vitro", intArrayOf(28,28,28, 120,60,28, 184,33,28, 84,28,28, 28,28,28, 178,179,82, 94,87,177, 76,68,184, 189,187,117, 47,50,29))
+        draw(true, "web", intArrayOf(
+            136, 29, 28, 152, 29, 28, 47, 28, 28, 28, 28, 28, 183, 170, 51,
+            46, 137, 136, 29, 122, 145, 177, 193, 79, 57, 40, 28, 28, 28, 28,
+        ))
+        draw(false, "vitro", intArrayOf(
+            28, 28, 28, 120, 60, 28, 184, 33, 28, 84, 28, 28, 28, 28, 28,
+            178, 179, 82, 94, 87, 177, 76, 68, 184, 189, 187, 117, 47, 50, 29,
+        ))
         return readReport(tmp).getJSONArray("results").getJSONObject(0)
     }
 
