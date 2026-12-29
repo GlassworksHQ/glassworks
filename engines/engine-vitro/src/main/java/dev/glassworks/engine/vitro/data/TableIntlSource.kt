@@ -165,10 +165,10 @@ object TableIntlSource : HaIntl.Source {
             return pattern.replace("{0}", formatInteger(kotlin.math.abs(value)))
         }
 
-        override fun unitNarrow(n: Long, unit: String): String {
+        override fun unitNarrow(n: Long, unit: String, negative: Boolean): String {
             val u = narrow.optJSONObject(unit) ?: return "$n $unit"
             val pattern = u.optString(pluralOf(kotlin.math.abs(n)).toString()).ifEmpty { u.optString("o") }
-            return pattern.replace("{0}", formatInteger(n))
+            return pattern.replace("{0}", formatNumber(BigDecimal.valueOf(n), 0, 0, negative = negative))
         }
 
         override fun listUnitNarrow(first: String, second: String): String = listNarrow.replace("{0}", first).replace("{1}", second)

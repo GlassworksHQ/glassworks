@@ -282,4 +282,7 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** Energy preferences describe sources, devices and fixed charges by resource. */
     ENERGY_RESOURCES(2027, 1),
+
+    /** A duration sensor splits whole sub-units before applying the sign. */
+    DURATION_SPLIT(2027, 1),
 }

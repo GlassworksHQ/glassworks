@@ -23,6 +23,8 @@ data class FrontendLocale(
     val dateFormat: String = "language",
     val firstWeekday: String = "language",
     val timeZone: String = "local",
+    /** Part of the display cache key for duration sensors. Kept out of hass.locale. */
+    internal val splitDuration: Boolean = true,
 ) {
     /** `hass.locale` as the frontend's custom cards read it (the island shim). */
     fun toJson(): JSONObject = JSONObject()
@@ -197,16 +199,20 @@ object HaLocale {
         return true
     }
 
-    /** `get_config`'s `time_zone`. */
+    /** The server time zone and the duration format used by its frontend. */
     fun applyConfig(config: JSONObject?) {
-        val tz = config?.optString("time_zone")?.takeIf { it.isNotEmpty() } ?: return
-        val server = lock.locked {
-            if (tz == serverTimeZone) return
-            serverTimeZone = tz
-            version++
-            current.timeZone == "server"
+        if (config == null) return
+        val tz = config.optString("time_zone").takeIf { it.isNotEmpty() }
+        val split = HaRelease.has(HaChange.DURATION_SPLIT, config)
+        val changed = lock.locked {
+            val zoneChanged = tz != null && tz != serverTimeZone
+            val formatChanged = current.splitDuration != split
+            if (!zoneChanged && !formatChanged) return
+            if (zoneChanged) serverTimeZone = tz
+            if (formatChanged) write(current.copy(splitDuration = split)) else version++
+            formatChanged || current.timeZone == "server"
         }
-        if (server) notifyListeners()
+        if (changed) notifyListeners()
     }
 
     /** For tests and tools: use [locale] as it is. */

@@ -82,7 +82,7 @@ object HaIntl {
         fun unitAmount(n: Long, unit: String, style: String = "long"): String
 
         /** `Intl.NumberFormat(locale, {style: "unit", unit, unitDisplay: "narrow"}).format(n)` for an integer (day to second). */
-        fun unitNarrow(n: Long, unit: String): String = unitAmount(n, unit, "narrow")
+        fun unitNarrow(n: Long, unit: String, negative: Boolean = n < 0): String = unitAmount(n, unit, "narrow")
 
         /** `Intl.ListFormat(locale, {type: "unit", style: "narrow"}).format([first, second])`. */
         fun listUnitNarrow(first: String, second: String): String = "$first $second"

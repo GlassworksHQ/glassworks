@@ -72,6 +72,7 @@ function vitroLeaksIsland(raw) {
   return false;
 }
 const rawStates = {};
+let splitDuration = __VITRO_FILL_splitDuration__;
 let haConfig = __VITRO_FILL_haCfgJson__;
 const haUser = __VITRO_FILL_haUserJson__;
 const haLocale = __VITRO_FILL_haLocaleJson__;
@@ -501,7 +502,8 @@ function vitroStateParts(stateObj, state) {
     // through to the number with its unit (format-duration.js).
     if (attributes.device_class === 'duration' && attributes.unit_of_measurement && VITRO_DURATION_UNITS.includes(attributes.unit_of_measurement)) {
       try {
-        return [{ type: 'value', value: vitroFormatDuration(haLocale, str, attributes.unit_of_measurement, entry ? entry.display_precision : undefined) }];
+        return [{ type: 'value', value: vitroFormatDuration(haLocale, str, attributes.unit_of_measurement,
+          entry ? entry.display_precision : undefined, undefined, splitDuration) }];
       } catch (e) {}
     }
     const options = vitroNumberOptions(str, attributes, entry);
@@ -1222,6 +1224,7 @@ function connectBridge() {
       } else if (m.type === 'config' && m.config && typeof m.config === 'object') {
         // HA's config as the panel has it now (a page made before it arrived had none): hass.config follows it.
         haConfig = m.config;
+        splitDuration = m.splitDuration;
         hassBase.config = haConfig;
         if (Object.keys(haConfig).length) configArrived();
         if (cardEl) feedCard();

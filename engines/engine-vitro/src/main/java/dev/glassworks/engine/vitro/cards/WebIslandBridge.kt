@@ -640,9 +640,6 @@ abstract class WebIslandBridge internal constructor(
                 }
             }
 
-        /** The bridge message with Home Assistant's config (`hass.config`). */
-        internal fun configMessage(config: JSONObject): JSONObject = JSONObject().put("type", "config").put("config", config)
-
         /**
          * The card's slot in a sections grid ([IslandGrid]): its height in CSS px (null: as tall as the card), and
          * hui-grid-section's `--row-size` and `--column-size` on it (null: unset).

@@ -454,7 +454,7 @@ class WebIslandCardView(
                         send(connMessage(up, ctx.haConnectionEpoch()))
                         // HA's config as the panel has it now: a page made before it arrived has none.
                         val config = ctx.haConfig().takeIf { it.length() > 0 }
-                        if (config != null) send(configMessage(config)) else if (configWatch == null) seededWithoutConfig += send
+                        if (config != null) send(WebIslandPage.configMessage(config)) else if (configWatch == null) seededWithoutConfig += send
                         if (adopted != null) send(JSONObject().put("type", "popUpHashes").put("hashes", org.json.JSONArray(ctx.scope.popUpHashes.sorted())))
                         seedInitialStates(send)
                         registries?.let { send(registriesMessage(it)) }
@@ -577,7 +577,7 @@ class WebIslandCardView(
                 synchronized(seedLock) { connectionChanged(ctx.haConnected()) }
                 configWatch = ctx.watchConfig { config ->
                     synchronized(seedLock) {
-                        val msg = configMessage(config)
+                        val msg = WebIslandPage.configMessage(config)
                         senders.forEach { it(msg) }
                         configSent = true
                     }
@@ -586,7 +586,7 @@ class WebIslandCardView(
                 // it goes now. A page told it already gets nothing more.
                 synchronized(seedLock) {
                     if (!configSent) ctx.haConfig().takeIf { it.length() > 0 }?.let { config ->
-                        val msg = configMessage(config)
+                        val msg = WebIslandPage.configMessage(config)
                         senders.filter { it in seededWithoutConfig }.forEach { it(msg) }
                     }
                     seededWithoutConfig.clear()
