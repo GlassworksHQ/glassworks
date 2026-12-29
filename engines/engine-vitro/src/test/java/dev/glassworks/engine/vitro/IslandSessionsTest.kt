@@ -2042,6 +2042,26 @@ class IslandSessionsTest {
         next.release()
     }
 
+    @Test fun anIframesFirstRequestStillGetsItsFrameDuringHandoff() {
+        val islands = VitroIslandServer(haBase = { base }, accessToken = { null }).also { islandServers += it }
+        val pages = ArrayList<RecordingPage>()
+        val store = EntityStore()
+        val config = LovelaceParser.parseCard(JSONObject("""{"type":"iframe","url":"https://example.com/plan","allow":"fullscreen; camera"}"""))
+        val old = IframeCardView(context(store, islands, dark = true, pages), config)
+        val page = pages.single()
+        val request = URL(page.loads.single())
+        val wrapper = old.html
+
+        // The server worker handles the first load after the old card leaves, before the new one takes the page.
+        val handed = old.handOff()!!
+        val response = request.readText()
+        val next = IframeCardView(context(store, islands, dark = false, pages), config, adopted = handed)
+        assertEquals("the original load must contain the frame", wrapper, response)
+        assertSame(page.view, next.islandPageView)
+        assertEquals("no second navigation", 1, page.loads.size)
+        next.release()
+    }
+
     @Test fun anIframesPageHandedOffPausedResumesWhenItsNextCardShows() {
         val islands = VitroIslandServer(haBase = { base }, accessToken = { null }).also { islandServers += it }
         val pages = ArrayList<RecordingPage>()

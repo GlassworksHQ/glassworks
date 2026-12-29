@@ -4,7 +4,6 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import dev.glassworks.engine.vitro.ui.drawnBorderPx
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Matrix
@@ -179,15 +178,14 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
     private val unavailableText = graphLabel(ctx, largeCss, ctx.cardInk).apply {
         gravity = Gravity.CENTER
         visibility = GONE
-        setPadding(ctx.px(20f), ctx.px(10f), ctx.px(20f), ctx.px(10f))
     }
     private var unavailable = false
 
     init {
         contentSpills = isHaWeatherCard
+        onCardModApplied(activeCardMod)
         val col = body.apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(ctx.px(16f), ctx.px(16f), ctx.px(16f), ctx.px(16f))
             clipToPadding = false
             clipChildren = false
         }
@@ -225,7 +223,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             rightMargin = -ctx.px(16f)
         })
         addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL))
-        addView(unavailableText, LayoutParams(MATCH_PARENT, ctx.px(UNAVAILABLE_DP) - 2 * ctx.theme.drawnBorderPx(ctx.dp), Gravity.TOP))
+        addView(unavailableText, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP))
 
         ctx.onColors(this) {
             val ink = ctx.cardInk
@@ -411,6 +409,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         val lp = unavailableText.layoutParams as LayoutParams
         val inner = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) Int.MAX_VALUE
         else MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
+        lp.height = (ctx.px(UNAVAILABLE_DP) - paddingTop - paddingBottom).coerceAtLeast(0)
         val pad = unavailableText.paddingLeft + unavailableText.paddingRight
         val longest = unavailableText.text.split(' ').maxOfOrNull { kotlin.math.ceil(unavailableText.paint.measureText(it)).toInt() } ?: 0
         val width = if (longest + pad > inner) longest + pad else MATCH_PARENT
@@ -418,6 +417,13 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             lp.width = width
             lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
         }
+    }
+
+    // The column and warning carry ha-card's defaults until card-mod replaces them. .content keeps its 16 px sides.
+    override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) {
+        fun defaultPad(dp: Float) = if (mod.paddingInsets == null) ctx.px(dp) else 0
+        body.setPadding(ctx.px(16f), defaultPad(16f), ctx.px(16f), defaultPad(16f))
+        unavailableText.setPadding(defaultPad(20f), defaultPad(10f), defaultPad(20f), defaultPad(10f))
     }
 
     private fun setUnavailable(on: Boolean) {

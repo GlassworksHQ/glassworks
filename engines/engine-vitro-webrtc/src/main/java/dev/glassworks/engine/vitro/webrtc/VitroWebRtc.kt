@@ -69,6 +69,8 @@ object VitroWebRtc {
 
         /** libwebrtc's factory and EGL get made off the main thread while the view builds. */
         override fun prewarm() = HaWebRtcPlayer.prewarm(host.context)
+        override fun whenPreparing(ready: () -> Unit): (() -> Unit)? =
+            HaWebRtcPlayer.whenPreparing(Runnable(ready))?.let { it::cancel }
     }
 }
 

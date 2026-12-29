@@ -11,9 +11,11 @@ import android.view.MotionEvent
 import dev.glassworks.PanelExtensions
 import dev.glassworks.esphome.EspHomeLog
 import dev.glassworks.pane.PanelSignals
+import dev.glassworks.screen.ScreenPolicy
 import dev.glassworks.shard.KeyPress
 import dev.glassworks.shard.PanelControls
 import dev.glassworks.shard.PanelEventKind
+import dev.glassworks.shard.PanelLight
 import dev.glassworks.shard.PlaybackState
 import dev.glassworks.shard.ShardEvent
 import dev.glassworks.shard.TouchGesture
@@ -21,6 +23,14 @@ import dev.glassworks.shard.VoiceState
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+
+/** Read the value and its age together on the sensor's thread, even for changes too small to notify listeners. */
+internal val ScreenPolicy.roomLight: PanelLight?
+    get() {
+        if (!hasLight) return null
+        val age = luxAgeMillis
+        return PanelLight(if (age == null) null else lux, age)
+    }
 
 /**
  * The panel's own UI for its shards (#2489): the events each one [PanelControls.listen]s for, and the controls they ask
@@ -60,6 +70,7 @@ class ShardPanel(
     interface Screen {
         val on: Boolean
         val near: Boolean
+        val roomLight: PanelLight? get() = null
 
         /** Whether the frame has a presence sensor of its own. */
         val hasPresence: Boolean
@@ -199,6 +210,13 @@ class ShardPanel(
             snapshotOf(due).forEach(deliver)
         }
         private val reason = SHARD_REASON + id
+
+        override val roomLight: PanelLight?
+            get() {
+                var reading: PanelLight? = null
+                onMain { if (!closed) reading = screen.roomLight }
+                return reading
+            }
 
         override fun listen(kinds: Set<PanelEventKind>) {
             val copy = kinds.toSet()

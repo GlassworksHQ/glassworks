@@ -210,6 +210,17 @@ internal class TodoHeaderRow(context: Context) : TodoRow(context) {
         private set
     private val blockTop get() = middle - lines * title.textSize * 1.6f / 2
 
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        // A weighted LinearLayout child can shrink past its longest word. HA's h2 is a flex item:
+        // let it push the menu into the end padding before breaking a word, but keep breaks between words.
+        if (title.lineCount <= 1) return
+        val minimum = PlantReadingsRow.minContent(title).toInt()
+        if (minimum > title.measuredWidth) {
+            title.measure(MeasureSpec.makeMeasureSpec(minimum, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+        }
+    }
+
     fun updateLines(): Boolean {
         val count = title.lineCount.coerceAtLeast(1)
         if (count == lines) return false
@@ -243,7 +254,7 @@ internal class TodoItemRow(context: Context, completed: Boolean, private val old
     private val bounds = Rect()
     private val strike = if (completed && oldLinePx == null) Paint() else null
 
-    private fun blockHeight(v: View): Float = if (v is TextView) v.lineCount * linePx(v) else v.measuredHeight.toFloat()
+    private fun blockHeight(v: View): Float = if (v is TextView && !v.hasInlineImages) v.lineCount * linePx(v) else MdStack.exactOf(v).toFloat()
 
     // At 1.5x a 33.6 px summary and a 28.8 px due line may round in opposite directions
     // within the same 122.4 px row. Keep the column's exact top until placing each baseline.
@@ -270,7 +281,7 @@ internal class TodoItemRow(context: Context, completed: Boolean, private val old
         // wrapRows has just measured the breaks. Give the second measure the fractional
         // first baseline too, so e.g. 640.65 + 28.8 snaps to 669, not 641 + 29.
         if (summary.lineCount == 0) return
-        lines { view, top -> if (view is TextView) snapLines(view, top) }
+        lines { view, top -> if (view is TextView && !view.hasInlineImages) snapLines(view, top) }
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -281,7 +292,7 @@ internal class TodoItemRow(context: Context, completed: Boolean, private val old
             box.topRemainder = top - box.top
         }
         lines { view, lineTop ->
-            if (view is TextView) {
+            if (view is TextView && !view.hasInlineImages) {
                 // Restore Gecko's app-unit precision before snapping. After several fractional rows,
                 // a half pixel can land just below the tie in Float (834.5 at M20 and 1.5x).
                 val baseline = lineTop + above(view)

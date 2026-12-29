@@ -74,6 +74,7 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
     private val stateIcon = MdiIconView(ctx.context)
     private val stateText = text(28f, theme.primaryTextColor, ellipsize = true)
     private val timeAgo = text(14f, theme.secondaryTextColor, ellipsize = true)
+    private val times = StateTimesTip(ctx, timeAgo)
     private val temp = text(28f, theme.primaryTextColor)
     private val tempUnit = text(24f, theme.primaryTextColor)
     private val attrIcon = MdiIconView(ctx.context)
@@ -280,6 +281,7 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
             // `.time-ago`'s `line-height: normal`: a Hebrew one is taller, and centres `.info` higher (#3086).
             normalLineBox(timeAgo)
         }
+        times.bind(s)
         if (isAttachedToWindow) ctx.main.postDelayed(tick, 60_000L)
     }
 

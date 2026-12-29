@@ -91,6 +91,9 @@ class DateCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         render(Date(ctx.now()))
     }
 
+    // The padding belongs to .date-wrapper, inside the ha-card that card-mod styles.
+    override fun clearDefaultInnerPadding() = Unit
+
     /** Its lines' exact height with their gap and padding, for the card under it in a stack; NaN where card_mod sizes it. */
     override val exactHeightPx: Float
         get() = activeCardMod.let { if (it.positionFixed || it.fixedHeight != null || it.minHeight != null || it.maxHeight != null) Float.NaN else column.natural + paddingTop + paddingBottom }
