@@ -16,18 +16,30 @@ vi.mock("../lib/docs", () => ({ lastChanged: () => undefined }));
 let host: HTMLDivElement;
 let root: Root;
 
+/** [found], or an error that says [what] is missing. */
+function must<V>(found: V | null | undefined, what: string): V {
+  if (found === null || found === undefined) throw new Error(`Missing: ${what}`);
+  return found;
+}
+
 // jsdom has no popovers: [data-open] stands in for the browser's open state, and toggle() for its button
-const toggle = (el: HTMLElement) => act(() => {
-  el.toggleAttribute("data-open");
-  el.dispatchEvent(new Event("toggle"));
-});
+const toggle = (el: HTMLElement) => {
+  act(() => {
+    el.toggleAttribute("data-open");
+    el.dispatchEvent(new Event("toggle"));
+  });
+};
+const ownMatches = must(Object.getOwnPropertyDescriptor(Element.prototype, "matches"), "Element.prototype.matches");
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
-  const matches = Element.prototype.matches;
-  vi.spyOn(Element.prototype, "matches").mockImplementation(function (this: Element, selector) {
-    return selector === ":popover-open" ? this.hasAttribute("data-open") : matches.call(this, selector);
+  const matches = ownMatches.value as (this: Element, selector: string) => boolean;
+  Object.defineProperty(Element.prototype, "matches", {
+    ...ownMatches,
+    value(this: Element, selector: string) {
+      return selector === ":popover-open" ? this.hasAttribute("data-open") : matches.call(this, selector);
+    },
   });
   HTMLElement.prototype.hidePopover = function () {
     this.removeAttribute("data-open");
@@ -39,29 +51,35 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  act(() => root.unmount());
+  act(() => { root.unmount(); });
   host.remove();
+  Object.defineProperty(Element.prototype, "matches", ownMatches);
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
 function show(path: string, { lang = "en", fresh = false } = {}) {
   pathname.mockReturnValue(path);
-  act(() => root.render(
-    <>
-      <ClientText lang={lang} ns="nav"><TopNav hasFreshPost={fresh} /></ClientText>
-      <SiteFooter layout="quiet" lang={lang} />
-    </>,
-  ));
+  act(() => {
+    root.render(
+      <>
+        <ClientText lang={lang} ns="nav"><TopNav hasFreshPost={fresh} /></ClientText>
+        <SiteFooter layout="quiet" lang={lang} />
+      </>,
+    );
+  });
 }
 
 const all = (selector: string) => [...host.querySelectorAll<HTMLElement>(selector)];
 const hrefs = (selector: string) => all(`${selector} a`).map((a) => a.getAttribute("href"));
 const bar = "header > div > nav";
 const buttons = () => all("header button[popovertarget]");
-const menuOf = (button: HTMLElement) => document.getElementById(button.getAttribute("popovertarget")!)!;
+const menuOf = (button: HTMLElement) => {
+  const id = must(button.getAttribute("popovertarget"), "popovertarget on a menu button");
+  return must(document.getElementById(id), `the menu #${id}`);
+};
 /** The button of the mobile menu is the last one. */
-const mobile = () => menuOf(buttons().at(-1)!);
+const mobile = () => menuOf(must(buttons().at(-1), "a menu button in the bar"));
 
 describe("the top bar", () => {
   it("leads to every page of the site, with the footer", () => {
@@ -88,7 +106,7 @@ describe("the top bar", () => {
   it("lists the features in one order: the menu, the mobile menu and the footer", () => {
     show("/");
     const order = ["/panes", "/shards", "/dashboards", "/vitro"];
-    const inOrder = (links: (string | null)[]) => links.filter((href) => order.includes(href!));
+    const inOrder = (links: (string | null)[]) => links.filter((href) => href !== null && order.includes(href));
     expect(inOrder([...document.querySelectorAll("#nav-features a")].map((a) => a.getAttribute("href")))).toEqual(order);
     expect(inOrder([...mobile().querySelectorAll("a")].map((a) => a.getAttribute("href")))).toEqual(order);
     expect(inOrder(hrefs("footer"))).toEqual(order);
@@ -153,7 +171,7 @@ describe("its menus", () => {
       toggle(menu);
       expect(state()).toBe("true");
       act(() => {
-        const link = menu.querySelector("a")!;
+        const link = must(menu.querySelector("a"), "a link in the menu");
         link.addEventListener("click", (e) => { e.preventDefault(); }, { once: true });
         link.click();
       });
@@ -165,10 +183,10 @@ describe("its menus", () => {
       show("/shards");
 
       toggle(menu);
-      menu.querySelector("a")!.focus();
+      must(menu.querySelector("a"), "a link in the menu").focus();
       act(() => { menu.querySelectorAll("a")[1].focus(); });
       expect(state()).toBe("true");
-      act(() => { host.querySelector<HTMLElement>("footer a")!.focus(); });
+      act(() => { must(host.querySelector<HTMLElement>("footer a"), "a link in the footer").focus(); });
       expect(state()).toBe("false");
     }
   });
