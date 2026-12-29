@@ -6,6 +6,7 @@ import org.junit.Test
 import java.io.IOException
 import java.net.InetAddress
 import java.net.Socket
+import javax.net.SocketFactory
 import javax.net.ssl.SSLSocketFactory
 
 /** [WsClient.connect] fails with an [IOException] only, whatever goes wrong before the upgrade. */
@@ -33,9 +34,9 @@ class WsClientConnectTest {
 
     @Test fun tlsComesFromTheFactoryItWasGivenAndPlainAsksNone() {
         val tls = Asked()
-        try { WsClient.connect("wss://ha.example/", 1_000, 1_000, tls) { _, _, _ -> Socket() }; fail() } catch (_: IOException) {}
+        try { WsClient.connect("wss://ha.example/", 1_000, 1_000, tls) { _, _, _ -> SocketFactory.getDefault().createSocket() }; fail() } catch (_: IOException) {}
         assertEquals(listOf("ha.example:443"), tls.hosts)
-        try { WsClient.connect("ws://ha.example/", 1_000, 1_000, tls) { _, _, _ -> Socket() }; fail() } catch (_: IOException) {}
+        try { WsClient.connect("ws://ha.example/", 1_000, 1_000, tls) { _, _, _ -> SocketFactory.getDefault().createSocket() }; fail() } catch (_: IOException) {}
         assertEquals("not for ws://", 1, tls.hosts.size)
     }
 }

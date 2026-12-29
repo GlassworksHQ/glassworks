@@ -10,6 +10,7 @@ import dev.glassworks.platform.PlatformApi
 import java.io.IOException
 import java.net.InetAddress
 import java.net.Socket
+import javax.net.SocketFactory
 import javax.net.ssl.SSLSocketFactory
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -31,7 +32,7 @@ class VitroSocketRootTest {
 
     @After fun tearDown() { HttpsTrust.install(PlatformApi(34)) }
 
-    private fun connect() = assertThrows(IOException::class.java) { HaWsTransport.connectLongLived("wss://homeassistant.local:8123/api/websocket", 5_000) { _, _, _ -> Socket() } }
+    private fun connect() = assertThrows(IOException::class.java) { HaWsTransport.connectLongLived("wss://homeassistant.local:8123/api/websocket", 5_000) { _, _, _ -> SocketFactory.getDefault().createSocket() } }
 
     @Test fun itsSocketComesFromWhatTheAppAdded() {
         HttpsTrust.install(PlatformApi(23), set = {}, factory = { tls })

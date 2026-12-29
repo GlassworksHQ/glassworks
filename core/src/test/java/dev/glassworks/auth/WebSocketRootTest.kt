@@ -80,7 +80,7 @@ class WebSocketRootTest {
         val k = keys()
         val chain = KeyStore.getInstance("PKCS12").apply { load(null, null); setKeyEntry("it", k.private, PASS, arrayOf(certificate(name, k, by.name, by.keys, from, to))) }
         val mine = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(chain, PASS) }
-        val listen = SSLContext.getInstance("TLS").apply { init(mine.keyManagers, null, null) }.serverSocketFactory.createServerSocket(0, 10, LOCAL) as SSLServerSocket
+        val listen = SSLContext.getInstance("TLSv1.2").apply { init(mine.keyManagers, null, null) }.serverSocketFactory.createServerSocket(0, 10, LOCAL) as SSLServerSocket
         closing += { listen.close() }
         Thread {
             while (!listen.isClosed) runCatching {
@@ -153,7 +153,7 @@ class WebSocketRootTest {
 
     private companion object {
         const val NAME = "homeassistant.local"
-        val LOCAL: InetAddress = InetAddress.getByName("127.0.0.1")
+        val LOCAL: InetAddress = InetAddress.getLoopbackAddress()
         val PASS = "test".toCharArray()
     }
 }
