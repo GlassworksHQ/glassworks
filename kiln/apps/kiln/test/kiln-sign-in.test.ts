@@ -74,6 +74,24 @@ function kiln(p: ReturnType<typeof panel>) {
 }
 
 describe('Kiln\'s sign-in', () => {
+  it.each(['/lovelace/0', '/ha', '/ha/', '/%68a', '/./', '//', '?next=/ha', '/#panel', '?', '#'])('rejects %s before a popup or a channel write', async (suffix) => {
+    const p = panel();
+    const k = kiln(p);
+    await k.steps.homeAssistant();
+    const server = 'https://homeassistant.local:8123';
+    const asked = p.asked.length;
+    k.steps.signIn(server + suffix);
+    expect(k.openTab).not.toHaveBeenCalled();
+    expect(k.phase()).toMatchObject({ phase: 'ha', error: expect.stringContaining(server) });
+    await k.steps.saveHa(server + suffix, 'Tablet');
+    expect(p.asked).toHaveLength(asked);
+    expect(p.st.ha.url).toBe('');
+    k.steps.signIn(server + '/');
+    expect(k.openTab).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(p.st.ha.url).toBe(server + '/'));
+    k.steps.close();
+  });
+
   it('opens its window inside the click and points it at the panel\'s sign-in for Kiln', async () => {
     const p = panel();
     const k = kiln(p);

@@ -12,6 +12,20 @@ import org.junit.Test
 class TypedAddressTest {
     private fun tried(typed: String) = TypedAddress.candidates(typed)
 
+    @Test fun aServerAddressIsCheckedBeforeAnyCandidateCanBeProbed() {
+        for (server in listOf("homeassistant.local", "192.0.2.10:8123", "https://homeassistant.local", "http://[2001:db8::1]:8123")) {
+            assertTrue(TypedAddress.serverCandidates(server).isNotEmpty())
+            assertEquals(tried(server), TypedAddress.serverCandidates(" $server/ "))
+            for (tail in listOf("/lovelace/0", "/ha", "/ha/", "/%68a", "/./", "//", "?next=/ha", "/#panel", "?", "#")) {
+                assertEquals(server, TypedAddress.serverPart(" $server$tail "))
+                assertTrue(TypedAddress.serverCandidates(server + tail).isEmpty())
+            }
+        }
+        assertEquals("https://homeassistant.local", TypedAddress.serverPart("https://guest@homeassistant.local/lovelace/0"))
+        assertEquals("homeassistant.local", TypedAddress.serverPart("homeassistant.local?next=https://homeassistant.local"))
+        assertEquals(null, TypedAddress.serverPart("ftp://homeassistant.local/ha"))
+    }
+
     @Test fun aNameOrAnAddressAtHomeGetsHomeAssistantsPort() {
         assertEquals(listOf("http://homeassistant.local:8123", "https://homeassistant.local:8123", "http://homeassistant.local"), tried("homeassistant.local"))
         assertEquals("http://192.168.1.20:8123", tried(" 192.168.1.20 ").first())

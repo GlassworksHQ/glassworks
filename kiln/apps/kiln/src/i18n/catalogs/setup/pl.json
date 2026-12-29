@@ -47,6 +47,7 @@
   "lan.error.notClosed": "Twoja konfiguracja jest zapisana, ale panel nie dokończył rozłączania tej przeglądarki. Kliknij „Spróbuj ponownie”, żeby zamknąć połączenie czysto.",
   "wifi.lan.joinNote": "Panel przełącza się teraz na {ssid}. Ta strona nie może za nim podążyć do innej sieci, więc kontynuuj na ekranie panelu i połącz to urządzenie z powrotem ze swoim zwykłym Wi-Fi.",
   "wifi.lan.stillOnHotspot": "Panel nadal ma włączone Wi-Fi konfiguracyjne, więc nie dołączył do {ssid}. Sprawdź sieć i hasło, a potem spróbuj ponownie.",
+  "ha.error.serverAddress": "Wpisz tylko {address}. Po zalogowaniu wybierz dashboard. Serwery wymagające ścieżki nie są obsługiwane.",
   "ha.error.notAnAddress": "To nie wygląda na adres internetowy (http://… lub https://…).",
   "wifi.looking": "Szukanie sieci widocznych dla panelu…",
   "wifi.inRange": "{count, plural, one {# sieć w zasięgu} few {# sieci w zasięgu} many {# sieci w zasięgu} other {# sieci w zasięgu}}",

@@ -323,6 +323,26 @@ class SetupChannelTest {
     }
 
     @Test
+    fun bothServerOperationsRejectDashboardLinksBeforeSavingOrReloading() {
+        val fake = Fake(base)
+        val c = fake.channel()
+        val server = "https://homeassistant.local:8123"
+        for (op in listOf("ha.set_url", "set_ha")) {
+            for (tail in listOf("/lovelace/0", "/ha/", "/%68a", "?next=/ha", "/#panel")) {
+                val (line, after) = c.handle("""{"id":1,"op":"$op","url":"$server$tail"}""")
+                val result = JSONObject(line)
+                assertFalse(result.getBoolean("ok"))
+                assertTrue(result.getString("error").contains(server))
+                assertFalse(result.getString("error").contains(server + tail))
+                assertNull(after)
+            }
+        }
+        assertTrue(fake.calls.isEmpty())
+        assertTrue(reply(c, """{"id":2,"op":"ha.set_url","url":"$server/"}""").getBoolean("ok"))
+        assertEquals(listOf("set_ha $server/"), fake.calls)
+    }
+
+    @Test
     fun errorsAreOkFalseWithAReason() {
         val fake = Fake(base)
         val c = fake.channel()

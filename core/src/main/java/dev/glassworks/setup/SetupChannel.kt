@@ -13,6 +13,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import dev.glassworks.auth.OAuth
 import dev.glassworks.discovery.HaDiscovery
+import dev.glassworks.pocket.setup.TypedAddress
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.URI
@@ -262,8 +263,11 @@ class SetupChannel(
             }
             HA_SET_URL -> {
                 val url = req.optString("url", "").trim()
+                val hint = TypedAddress.serverHint(url)
                 if (!ChannelState.validHaUrl(url)) {
                     reply(id, error = "That doesn't look like a web address (http://… or https://…).") to null
+                } else if (hint != null) {
+                    reply(id, error = hint) to null
                 } else {
                     val change = backend.setHa(url)
                     if (change.error != null) reply(id, error = change.error) to null

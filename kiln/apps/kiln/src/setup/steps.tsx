@@ -12,6 +12,8 @@ import { copy } from '../components/copy';
 import { Foot } from '../components/Nav';
 import { Note, Progress, rowsAt } from '../components/Kit';
 import { cap, useText } from '../i18n/I18n';
+import { madeFrom } from '../i18n/made';
+import { rich } from '../i18n/rich';
 import { useSetupT } from '../i18n/setup';
 
 /** A step's props: a button's work is running (`busy`), what runs it, and the step's state. */
@@ -149,6 +151,9 @@ export function HomeAssistant({ busy, steps, setup }: StepProps<'ha'>) {
   // kept in the session as it is typed, so another set-up step and back doesn't lose it
   const [typed, setTyped] = useState<string | undefined>(() => steps.haAddress);
   const url = typed ?? suggested; // follows what the panel finds until the person types
+  const edit = (value: string) => { setTyped(value); steps.haAddress = value; };
+  const message = setup.error ? madeFrom(setup.error) : undefined;
+  const address = message?.key === 'ha.error.serverAddress' ? message.args?.address : undefined;
   const dashboards = setup.ha.dashboards;
   const showDashboard = setup.ha.signedIn && !!dashboards && dashboards.length > 1;
   const currentDashboard = setup.ha.dashboard ?? dashboards?.[0] ?? 'Default';
@@ -159,7 +164,7 @@ export function HomeAssistant({ busy, steps, setup }: StepProps<'ha'>) {
     <section className="card" aria-labelledby="h">
       <h2 id="h">{setup.ha.signedIn ? t('ha.signedIn.title') : t('ha.title')}</h2>
       <p className="lede">{setup.ha.discovered ? t('ha.found', { host: new URL(setup.ha.discovered).host }) : t('ha.notFound')}</p>
-      <label className="field"><span>{t('ha.address')}</span><input className="input" value={url} onChange={(e) => { setTyped(e.target.value); steps.haAddress = e.target.value; }} inputMode="url" autoComplete="off" /></label>
+      <label className="field"><span>{t('ha.address')}</span><input className="input" value={url} onChange={(e) => edit(e.target.value)} inputMode="url" autoComplete="off" /></label>
       {setup.ha.signedIn && <p className="status ok">{cap(t('ha.signedIn.body', { the }))}</p>}
       {showDashboard && (
         <label className="field">
@@ -171,7 +176,9 @@ export function HomeAssistant({ busy, steps, setup }: StepProps<'ha'>) {
         </label>
       )}
       {setup.note && !setup.ha.signedIn && <p className="status" role="status">{tx(setup.note)}</p>}
-      {setup.error && <p className="status err" role="alert">{tx(setup.error)}</p>}
+      {setup.error && <p className="status err" role="alert">{typeof address === 'string'
+        ? rich(t, 'ha.error.serverAddress', { address: <button type="button" className="link" onClick={() => edit(address)}>{address}</button> })
+        : tx(setup.error)}</p>}
       {/* One way on: Sign in until the panel is signed in, Continue after. */}
       {setup.ha.signedIn ? (
         <Foot>

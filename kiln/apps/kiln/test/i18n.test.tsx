@@ -325,6 +325,15 @@ describe("the panel's setup page (/setup)", () => {
     expect(screen.getByRole('button', { name: 'Code auf dem Panel anzeigen' })).toBeTruthy();
   });
 
+  it('offers the shortened server address inline without submitting the form', () => {
+    const address = 'https://homeassistant.local';
+    const error = setupText('ha.error.serverAddress', { address });
+    page({ at: 'setup', setup: { phase: 'ha', ha: { signedIn: false }, error } });
+    expect(screen.getByRole('alert').textContent).toBe(format(read('setup', 'de')['ha.error.serverAddress']!, { address }));
+    fireEvent.click(screen.getByRole('button', { name: address }));
+    expect((screen.getByRole('textbox') as HTMLInputElement).value).toBe(address);
+  });
+
   it('draws the markup inside a sentence where the language puts it', () => {
     const { container } = page({ at: 'pair', open: false, shown: false });
     expect(container.querySelector('.lede b')!.textContent).toBe('Einrichtung über das Netzwerk erlauben');

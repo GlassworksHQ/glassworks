@@ -47,6 +47,7 @@
   "lan.error.notClosed": "Sua configuração foi salva, mas o painel não terminou de desconectar este navegador. Clique em Tentar novamente para fechar direitinho.",
   "wifi.lan.joinNote": "O painel está mudando para a rede {ssid}. Esta página não consegue acompanhar a troca de rede. Continue na tela do painel e reconecte este dispositivo ao Wi-Fi de sempre.",
   "wifi.lan.stillOnHotspot": "O Wi-Fi de configuração do painel continua ativo, então o painel não se conectou à rede {ssid}. Confira a rede e a senha e tente novamente.",
+  "ha.error.serverAddress": "Digite apenas {address}. Escolha seu dashboard depois de entrar. Servidores que exigem um caminho não são compatíveis.",
   "ha.error.notAnAddress": "Isso não parece um endereço da web (http://… ou https://…).",
   "wifi.looking": "Procurando redes que o painel pode ver…",
   "wifi.inRange": "{count, plural, one {# rede por perto} other {# redes por perto}}",
