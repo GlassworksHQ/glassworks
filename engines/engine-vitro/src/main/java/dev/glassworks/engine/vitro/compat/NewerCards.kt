@@ -60,7 +60,7 @@ internal object NewerCards {
                 // False and empty content hide a line. Only a missing or null value leaves the legacy option in charge.
                 val value = card.source.opt(option.key) ?: continue
                 if (value != JSONObject.NULL && option.active(value)) {
-                    return WebFallback.Decision("`${card.type}` `${option.key}` isn't drawn natively", card.type)
+                    return WebFallback.Decision(NativeOptions.unsupportedKey(card.type, option.key), card.type)
                 }
             }
             return CardRouter.producedCards(card, perEntity = false).firstNotNullOfOrNull { find(it.value) }
