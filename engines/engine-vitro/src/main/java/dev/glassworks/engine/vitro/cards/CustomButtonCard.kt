@@ -764,7 +764,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
      * the screen off), where an endless `rotating` would draw at 60 fps for no one, nor once it has failed.
      */
     private fun runAnimation(anim: ValueAnimator) {
-        if (surface.paused || surface.failure != null) return
+        if (!surface.isShown || surface.paused || surface.failure != null) return
         // One that has run its times is over, until the card leaves the page.
         if (animEnded(anim)) return
         if (!anim.isStarted) anim.start() else if (anim.isPaused) anim.resume()
@@ -805,6 +805,11 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
 
     private inner class Surface : CardSurface(ctx) {
         private var ownCss = ""
+
+        override fun onVisibilityChanged(changedView: View, visibility: Int) {
+            super.onVisibilityChanged(changedView, visibility)
+            if (isAttachedToWindow) pauseAnimations(!isShown)
+        }
 
         override fun onPausedChanged(paused: Boolean) {
             pauseAnimations(paused)
