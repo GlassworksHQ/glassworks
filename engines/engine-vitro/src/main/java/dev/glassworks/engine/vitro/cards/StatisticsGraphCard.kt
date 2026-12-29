@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -131,6 +132,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
     }
 
     override fun onDetachedFromWindow() {
+        pauseDrawing()
         statistics.end()
         super.onDetachedFromWindow()
     }
@@ -142,8 +144,13 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
         // At once: it would float over the next view.
-        if (!isShown) taps.close()
+        if (!isShown) {
+            taps.close()
+            pauseDrawing()
+        }
         if (!isAttachedToWindow) return
+        // A short absence doesn't restart the recorder request. Catch up from its last answer.
+        if (isShown && statistics.running) prepare()
         statistics.follow(isShown)
     }
 
@@ -174,7 +181,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
     override fun onCardFailed() {
         statistics.end()
         // A chart being prepared off the main thread doesn't land on the failed card.
-        prepareGeneration++
+        pauseDrawing()
     }
 
     private fun fetch() {
@@ -232,7 +239,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
     /** The picked period's statistics didn't come: never the last period's under it. HA says it loads them; asked again soon. */
     private fun lost() {
         lastInput = null
-        prepareGeneration++
+        pauseDrawing()
         say(HaText.ui("ui.components.statistics_charts.loading_statistics"))
         if (statistics.running) ctx.main.postDelayed(refresh, RETRY_MS)
     }
@@ -264,8 +271,17 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
     /** The last statistics drawn, sampled again for a new width. */
     private var lastInput: StatisticsChartData.Input? = null
     private var lastMetadata: Map<String, JSONObject> = emptyMap()
-    private var prepareGeneration = 0
     private var preparedWidth = Float.NaN
+    private var preparing = false
+    private var readingsDue = false
+    private var nextReading = 0L
+    private val drawReadings = guardedRunnable("update") { prepare() }
+
+    private fun pauseDrawing() {
+        ctx.main.removeCallbacks(drawReadings)
+        preparedWidth = Float.NaN
+        readingsDue = true
+    }
 
     /**
      * The chart's width (CSS px) as HA lays it out in GeckoView: its own once laid out and shown, else the card's less
@@ -313,13 +329,16 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
     /** HA redraws on selected state changes between recorder answers. Keep the unit and period
      * of the answer on display even when another period is on its way. */
     private fun updateReadings() {
-        val input = lastInput ?: return
+        if (lastInput == null) return
+        readingsDue = true
+        prepare()
+    }
+
+    private fun withReadings(input: StatisticsChartData.Input): StatisticsChartData.Input {
         val names = ids.associateWith { seriesName(it, lastMetadata[it]) }
         val units = ids.associateWith { displayUnit(it, lastMetadata[it]) }
-        if (names == input.names && units == input.statUnits && statTypes.all { it == "sum" || it == "change" }) return
-        lastInput = input.copy(names = names, current = readings(), statUnits = units, nowMs = ctx.now())
-        preparedWidth = Float.NaN
-        prepare()
+        if (names == input.names && units == input.statUnits && statTypes.all { it == "sum" || it == "change" }) return input
+        return input.copy(names = names, current = readings(), statUnits = units, nowMs = ctx.now())
     }
 
     /** What the chart needs from the card and the entities now, read on the main thread for [prepare]. */
@@ -348,6 +367,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
             picked = if (bars) picked?.let { StatisticsBarChart.toLastPlace(it, period, feed?.collection?.calendar()?.first?.local) } else picked,
             bars = bars,
         )
+        readingsDue = false
         preparedWidth = Float.NaN
         prepare()
     }
@@ -358,16 +378,36 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
      * what comes back. Without a width yet, [onSizeChanged] starts it.
      */
     private fun prepare() {
-        val input = lastInput ?: return
-        if (failure != null) return
+        if (preparing || failure != null || !statistics.running || !isShown) return
+        val previous = lastInput ?: return
         val w = chartWidthCss() ?: return
-        if (w == preparedWidth) return
+        ctx.main.removeCallbacks(drawReadings)
+        if (w == preparedWidth) {
+            if (!readingsDue) return
+            val now = SystemClock.uptimeMillis()
+            if (now < nextReading) {
+                ctx.main.postAtTime(drawReadings, nextReading)
+                return
+            }
+            nextReading = now + 1000L
+        }
+        // Read the store once per build. Updates during sampling leave this result valid and
+        // request just one more pass, even if a busy graph thread takes longer than a second.
+        val input = if (readingsDue) withReadings(previous) else previous
+        readingsDue = false
+        if (input === previous && w == preparedWidth) return
+        lastInput = input
         preparedWidth = w
-        val gen = ++prepareGeneration
+        preparing = true
         val dp = ctx.dp
         val hide = hidden.ids
-        GraphWork.run(ctx.main, { StatisticsChartData.prepare(input, w, dp, hide) }) { out ->
-            if (gen == prepareGeneration && input === lastInput) apply(out)
+        GraphWork.run(ctx.main, { runCatching { StatisticsChartData.prepare(input, w, dp, hide) } }) { result ->
+            preparing = false
+            guarded("update") {
+                // A new recorder answer, legend toggle or hide invalidated the sampled chart.
+                if (preparedWidth == w && isShown) apply(result.getOrThrow())
+                prepare()
+            }
         }
     }
 
