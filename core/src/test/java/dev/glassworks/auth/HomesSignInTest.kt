@@ -5,8 +5,10 @@
 package dev.glassworks.auth
 
 import android.app.Application
+import android.content.SharedPreferences
 import android.os.Looper
 import dev.glassworks.KioskPrefs
+import dev.glassworks.SignInNotStored
 import dev.glassworks.dashboard.Dashboard
 import dev.glassworks.dashboard.DashboardOptions
 import dev.glassworks.dashboard.Dashboards
@@ -25,6 +27,7 @@ import dev.glassworks.pocket.HomeReach
 import dev.glassworks.pocket.HomesMove
 import dev.glassworks.pocket.Where
 import dev.glassworks.testing.LoopbackNetwork
+import dev.glassworks.web.WebContexts
 import dev.glassworks.web.HaPageData
 import dev.glassworks.web.HaPageStorage
 import dev.glassworks.web.HttpResponse
@@ -1287,6 +1290,99 @@ class HomesSignInTest {
         assertTrue(HaAuth.heardFrom(a))
     }
 
+    /** Android publishes a preference edit in memory before the disk write can fail. */
+    private fun failCommit(file: SharedPreferences, action: () -> Unit) {
+        val raw = file.javaClass.getDeclaredField("raw").apply { isAccessible = true }
+        val original = raw.get(file) as SharedPreferences
+        val failing = object : SharedPreferences by original {
+            override fun edit(): SharedPreferences.Editor {
+                val staged = original.edit()
+                return object : SharedPreferences.Editor by staged {
+                    override fun commit(): Boolean {
+                        staged.commit()
+                        return false
+                    }
+                }
+            }
+        }
+        raw.set(file, failing)
+        try { action() } finally { raw.set(file, original) }
+    }
+
+    @Test fun failedPanelReplacementRestoresAllThreeStoredValuesEvenWithoutRotation() {
+        app.getSharedPreferences("kiosk", 0).edit().clear().commit()
+        try {
+            prefs.auth = x.signIn("one")
+            for (retire in listOf(true, false)) {
+                failCommit(prefs.signInFile) {
+                    val error = runCatching { prefs.storeAuth(y.signIn("two"), retire) }.exceptionOrNull()
+                    assertTrue(error is SignInNotStored)
+                }
+                assertEquals(x.signIn("one"), KioskPrefs(app).auth)
+                assertEquals("", WebContexts.current(app, ""))
+            }
+        } finally {
+            app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket", true).commit()
+        }
+    }
+
+    @Test fun failedPanelSignOutLeavesTheSignInAndTheScreenAlone() {
+        app.getSharedPreferences("kiosk", 0).edit().clear().commit()
+        val events = mutableListOf<Boolean>()
+        val listener: (Boolean) -> Unit = { events += it }
+        try {
+            prefs.setHaUrl(y.base, "manual")
+            HaAuth.storeSignIn(x.signIn("one"), "initial", notify = false)
+            val generation = HaAuth.signInGeneration
+            HaAuth.addListener(listener)
+            failCommit(prefs.signInFile) {
+                val done = LinkedBlockingQueue<Boolean>()
+                HaAuth.signOut("test") { done += it }
+                assertEquals(false, done.poll(10, TimeUnit.SECONDS))
+            }
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(x.signIn("one"), KioskPrefs(app).auth)
+            assertEquals("", WebContexts.current(app, ""))
+            assertTrue(events.isEmpty())
+            assertEquals(generation, HaAuth.signInGeneration)
+        } finally {
+            HaAuth.removeListener(listener)
+            app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket", true).commit()
+        }
+    }
+
+    @Test fun failedHomeMoveKeepsTheAccountAddressAndPage() {
+        val (id, _) = two()
+        val old = homes.get(id)
+        val file = homes.javaClass.getDeclaredField("sp").apply { isAccessible = true }.get(homes) as SharedPreferences
+        failCommit(file) { assertFalse(HaAuth.moveHome(id, y.base, y.signIn("new"))) }
+        assertEquals(old, homes.get(id))
+        assertEquals(x.signIn("one"), homes.signIn(id))
+        assertEquals("", WebContexts.current(app, ""))
+        assertFalse(app.getSharedPreferences("homes", 0).contains("retired_web_context:"))
+    }
+
+    @Test fun movingWithAnotherSignInRetiresOnlyTheOldPageAndItsCopy() {
+        val (id, other) = two()
+        HaPageStorage.of(app).put(x.base, """{"tab":"first"}""")
+        assertTrue(HaAuth.moveHome(id, y.base, y.signIn("new")))
+        assertNotEquals("", WebContexts.current(app, ""))
+        assertCopyRemoved("")
+        assertEquals(other, WebContexts.current(app, other))
+    }
+
+    @Test fun movingWithoutAReplacementKeepsThePage() {
+        val (id, _) = two()
+        assertTrue(HaAuth.moveHome(id, y.base))
+        assertEquals("", WebContexts.current(app, ""))
+        homes.change(id) { it.copy(alternatives = listOf(HomeRoute(Where.AWAY, HomeAddress(secure, "manual", checked = true)))) }
+        assertTrue(HaAuth.moveHome(id, secure, where = Where.AWAY, promote = true))
+        assertEquals("", WebContexts.current(app, ""))
+        homes.keepSignIn(id, null)
+        assertTrue(HaAuth.moveHome(id, x.base, x.signIn("new")))
+        assertEquals("", WebContexts.current(app, ""))
+    }
+
     /** Only the old sign-in may use the previously verified address, even after the move unchecks it. */
     @Test fun aHomeMovesWithTheSignInMadeThere() {
         val (a, _) = two()
@@ -1336,6 +1432,7 @@ class HomesSignInTest {
         finished("ha-home")
         assertTrue(posts.isEmpty())
         assertEquals(secured("one"), homes.signIn(a))
+        assertEquals("", WebContexts.current(app, ""))
     }
 
     @Test fun aMoveThatCouldNotBeSavedNeverRevokesTheOldSignIn() {
@@ -2810,7 +2907,7 @@ class HomesSignInTest {
         }
     }
 
-    @Test fun keystoreOutageKeepsHasAuthTrueAndSignInStoredDoesNotSignOutAndClearNotifies() {
+    @Test fun keystoreOutageKeepsHasAuthTrueAndNeitherRestoreNorFailedClearSignsOut() {
         app.getSharedPreferences("kiosk", 0).edit().clear().commit()
         val realPost = HaAuth.postMain
         HaAuth.postMain = { it() }
@@ -2837,11 +2934,12 @@ class HomesSignInTest {
                 assertNotNull("Dashboards.latest kept while Keystore is down", Dashboards.latest)
                 assertTrue("no false signed-out notification from signInStored", authEvents.isEmpty())
 
-                // Explicit clearSignIn during Keystore outage still saw had = true and notifies listeners.
+                // A failed clear leaves the same sealed sign-in. The screen must stay put.
                 val (cleared, _) = HaAuth.clearSignIn("outage-clear", target = cold)
                 assertFalse("sealed token cannot be deleted while Keystore is down", cleared)
                 assertEquals("", dev.glassworks.web.WebContexts.current(app, ""))
-                assertEquals("afterAuthChange still notifies because had = true", listOf(false), authEvents.toList())
+                assertTrue(authEvents.isEmpty())
+                assertEquals(genBefore, HaAuth.signInGeneration)
             } finally {
                 dev.glassworks.testing.FakeAndroidKeyStore.down = false
                 HaAuth::class.java.getDeclaredField("prefs").apply { isAccessible = true }.set(HaAuth, prefs)

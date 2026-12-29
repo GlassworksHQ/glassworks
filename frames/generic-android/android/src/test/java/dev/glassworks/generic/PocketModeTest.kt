@@ -3232,6 +3232,38 @@ class PocketModeTest {
         assertFalse(shadowOf(a).isTaskMovedToBack)
     }
 
+    @Test fun repeatedPocketSignOutAfterExpiryLoadsAgainEachTime() {
+        val a = pocket()
+        endedAt { moveTo(it, second = null, shared = false) }
+        tap(a, "Sign in here again")
+        awaitLoginPage()
+        assertNull(KioskPrefs(app).auth)
+        repeat(2) {
+            val before = session
+            val count = loads().size
+            signOut()
+            assertTrue(session !== before)
+            assertEquals(dev.glassworks.web.WebContexts.current(app, ""), session.settings.contextId)
+            assertTrue(loads().size > count && "/auth/authorize?" in loads().last())
+        }
+    }
+
+    @Test fun movingAnOpenHomeToAnotherAccountReopensEvenWithoutNotify() {
+        pocket()
+        val prefs = KioskPrefs(app)
+        for (notify in listOf(false, true)) {
+            val before = session
+            val count = loads().size
+            val next = if (notify) base else "http://192.0.2.20:8123"
+            val signIn = StoredAuth(next, "$next/glassworks/", "made-up-$notify")
+            assertTrue(HaAuth.moveHome(prefs.homeId!!, next, signIn, notify = notify))
+            idle()
+            assertTrue(session !== before)
+            assertEquals(dev.glassworks.web.WebContexts.current(app, prefs.homeSpace), session.settings.contextId)
+            assertTrue(loads().size > count && loads().last().startsWith("$next/"))
+        }
+    }
+
     @Test fun backFromTheLoginPageOfTheOnlyHomeLeadsOn() {
         val a = pocket()
         signOut()

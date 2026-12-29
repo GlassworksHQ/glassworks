@@ -70,6 +70,21 @@ class GeckoBehaviourPinTest {
     private fun configured(p: KioskPrefs) { p.urlSetting = dash }
     private fun harness(start: Intent? = null, prefs: (KioskPrefs) -> Unit = ::configured) = GeckoPinHarness(start, prefs)
 
+    @Test fun repeatedPanelSignOutAfterExpiryLoadsAgainEachTime() = harness().use { h ->
+        // Expiry has already removed the credential. The sign-in page is still in the old context.
+        assertNull(KioskPrefs(h.app).auth)
+        repeat(2) {
+            val before = h.session
+            val done = LinkedBlockingQueue<Boolean>()
+            HaAuth.signOut("test") { done += it }
+            assertEquals(true, done.poll(10, TimeUnit.SECONDS))
+            h.idle()
+            assertTrue(h.session !== before)
+            assertEquals(WebContexts.current(h.app, ""), h.session.settings.contextId)
+            assertTrue(h.events.any { it == "s${GeckoShadows.sessions.size}.load $dash" })
+        }
+    }
+
     @Test fun loginBeforePostedReleaseKeepsItsNewSession() = loginAtSignOut(releaseFirst = false)
 
     @Test fun loginAfterPostedReleaseKeepsItsNewSession() = loginAtSignOut(releaseFirst = true)
