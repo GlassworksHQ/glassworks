@@ -26,6 +26,8 @@ internal class BubbleSubButtons(
 
     /** [fill]: `fill_width`, which a button along the bottom has unless it says otherwise. [index]: 1-based class index (`.bubble-sub-button-N`, `changes.js`). */
     class Button(val raw: JSONObject, val fill: Boolean, val index: Int = 0) {
+        val inlineSlider = raw.opt("sub_button_type") == "slider" && raw.optBoolean("always_visible")
+
         /** Its own `width`: px, or a share of its group along the bottom ([Lane.FILL]). */
         val width: Float? = if (fill) null else number("width")
         val height: Float = number("custom_height") ?: 36f
@@ -54,22 +56,14 @@ internal class BubbleSubButtons(
             )
         }
 
-        /**
-         * A sub-button's menu Vitro doesn't draw: of a list [BubbleMenu] doesn't know, or with its icon over or under its
-         * text, where the arrow's box is squeezed. One without an entity takes its card's.
-         */
+        /** A menu with a list [BubbleMenu] doesn't know. A button without an entity takes its card's. */
         fun menuReason(raw: JSONObject): String? {
             val card = raw.text("entity")
-            val menus = of(raw)?.all.orEmpty().filter { BubbleMenu.isMenu(it.raw, it.raw.text("entity") ?: card) }
-            val gap = when {
-                menus.any {
-                    val entity = it.raw.text("entity") ?: card
-                    !BubbleMenu.isAlarm(it.raw, entity) && BubbleMenu.of(it.raw, entity) == null
-                } -> "bubbleSubMenu"
-                menus.any(::isStacked) -> "bubbleMenuStack"
-                else -> return null
+            val unknown = of(raw)?.all.orEmpty().any {
+                val entity = it.raw.text("entity") ?: card
+                BubbleMenu.isMenu(it.raw, entity) && !BubbleMenu.isAlarm(it.raw, entity) && BubbleMenu.of(it.raw, entity) == null
             }
-            return NativeOptions.gapReason("custom:bubble-card", "sub_button", gap)
+            return if (unknown) NativeOptions.gapReason("custom:bubble-card", "sub_button", "bubbleSubMenu") else null
         }
 
         /** Its icon is over or under its text. */

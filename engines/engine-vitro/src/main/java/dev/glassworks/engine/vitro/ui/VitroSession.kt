@@ -309,6 +309,10 @@ class VitroSession(
     /** Shared per-entity cache and live subscription for `config/entity_registry/get` (numeric favorite tile features). */
     internal val entityRegistryEntries: EntityRegistryEntries by lazy { EntityRegistryEntries(this) }
 
+    /** Main thread. Only the most recent Bubble slider for an entity may finish a delayed command.
+     * Opaque tokens keep the session from retaining a card or its views. */
+    internal val pendingBubbleSliders = HashMap<String, Any>()
+
     /** HA's energy collections on this page's connection, by key (HA's `connection._energy_<key>`). Main thread. */
     private val energyCollections = HashMap<String, EnergyCollection>()
 

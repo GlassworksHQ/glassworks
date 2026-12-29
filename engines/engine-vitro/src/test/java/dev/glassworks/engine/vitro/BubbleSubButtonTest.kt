@@ -14,6 +14,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.BubbleCardView
+import dev.glassworks.engine.vitro.cards.BubbleSliderFrame
 import dev.glassworks.engine.vitro.cards.BubbleSubButtonView
 import dev.glassworks.engine.vitro.cards.BubbleTextLine
 import dev.glassworks.engine.vitro.compat.WebFallback
@@ -280,7 +281,7 @@ class BubbleSubButtonTest {
         assertEquals(View.VISIBLE, eye.visibility)
     }
 
-    @Test fun standaloneFooterNeedsTheWholeViewAndSlidersStillUseTheIsland() {
+    @Test fun standaloneFooterNeedsTheWholeViewAndTapToOpenSlidersStillUseTheIsland() {
         fun card(extra: String, sub: String = """{"entity":"switch.fan"}""") =
             """{"type":"custom:bubble-card","card_type":"sub-buttons",$extra"sub_button":{"bottom":[$sub]}}"""
         fun parse(raw: String) = LovelaceParser.parseCard(JSONObject(raw))
@@ -297,6 +298,52 @@ class BubbleSubButtonTest {
         assertTrue(WebFallback.cardReason(slider) == null)
     }
 
+    @Test fun aBottomSliderHasASmallerMinimumThanOneInMain() {
+        put(store, "number.gain", "5", "Gain")
+        val sub = """{"entity":"number.gain","sub_button_type":"slider","always_visible":true,"fill_width":false}"""
+        val (main, bottom) = show("""{"main":[$sub],"bottom":[$sub]}""").subs()
+        assertEquals(96f, main.naturalWidth(), 0f)
+        assertEquals(36f, bottom.naturalWidth(), 0f)
+    }
+
+    @Test fun onlyCardsThatSetUnavailableOnTheCardItselfBlockAnAvailableSlider() {
+        put(store, "light.lamp", "unavailable", "Lamp")
+        val sub = """{"entity":"switch.fan","sub_button_type":"slider","always_visible":true}"""
+        fun enabled(type: String, more: String = ""): Boolean {
+            val options = if (type == "button") more else """"entity":"light.lamp",""" + more
+            val slot = if (type == "sub-buttons") "bottom" else "main"
+            val v = show("""{"$slot":[$sub]}""", type, options)
+            return ParityViews.all(v).filterIsInstance<BubbleSliderFrame>().single().isEnabled
+        }
+        assertFalse(enabled("button"))
+        assertFalse(enabled("media-player"))
+        assertTrue(enabled("button", """"button_type":"name","""))
+        assertTrue(enabled("sub-buttons"))
+        assertTrue(enabled("pop-up"))
+    }
+
+    @Test fun inlineSliderTracksItsEntityEvenWhenItsValueIsOutsideTheConfiguredRange() {
+        val sub = """{"entity":"number.gain","sub_button_type":"slider","always_visible":true,
+            "show_button_info":true,"show_name":true,"max_value":40,"slider_value_position":"hidden"}"""
+        val v = show("""{"bottom":[{"group":[$sub]}]}""", "sub-buttons")
+        val view = v.subs().single()
+        val frame = ParityViews.all(view).filterIsInstance<BubbleSliderFrame>().single()
+        assertTrue(frame.number.shown)
+        assertEquals("Unavailable", frame.number.text)
+        assertFalse(frame.isEnabled)
+        put(store, "number.gain", "53", "Gain")
+        lay(v)
+        assertEquals("Gain", view.says())
+        assertTrue(frame.isEnabled)
+        assertEquals("53", frame.number.text)
+        assertEquals(100.0, frame.percentage, 0.001)
+        put(store, "number.gain", "20", "Gain")
+        lay(v)
+        assertEquals("20", frame.number.text)
+        assertEquals(50.0, frame.percentage, 0.001)
+        assertTrue(did.toString(), did.isEmpty())
+    }
+
     @Test @Config(qualifiers = "mdpi") fun standaloneAtMdpi() = standaloneBounds()
     @Test @Config(qualifiers = "tvdpi") fun standaloneAtTvdpi() = standaloneBounds()
     @Test @Config(qualifiers = "hdpi") fun standaloneAtHdpi() = standaloneBounds()
@@ -306,6 +353,17 @@ class BubbleSubButtonTest {
     private fun standaloneBounds() {
         val dp = activity.resources.displayMetrics.density
         fun near(css: Int, px: Int) = assertTrue("$css at $dp, got $px", kotlin.math.abs(css * dp - px) <= 1f)
+        // A column stretches auto widths, but the inline slider wrapper has an explicit CSS width.
+        fun slider(w: Int) = """{"entity":"light.lamp","sub_button_type":"slider","always_visible":true,"fill_width":false,"width":$w}"""
+        for (align in listOf("space-between", "space-around", "end")) {
+            val column = show("""{"main":[{"buttons_layout":"column","justify_content":"$align",
+                "group":[${slider(40)},${slider(80)}]}]}""")
+            val (narrow, wide) = column.subs()
+            near(40, narrow.width)
+            near(80, wide.width)
+            near(if (align == "end") 40 else 0, narrow.left - wide.left)
+            near(40, ParityViews.all(narrow).filterIsInstance<BubbleSliderFrame>().single().width)
+        }
         val one = """{"icon":"mdi:home"}"""
         val two = """{"icon":"mdi:lamp"}"""
         for (width in listOf(150, 324, 498, 672)) {
@@ -323,6 +381,20 @@ class BubbleSubButtonTest {
             near(36, left.height)
             near(width / 2 + 4, right.left)
             near(width - 8, right.right)
+            val slider = """{"entity":"light.lamp","sub_button_type":"slider","always_visible":true}"""
+            val pair = show("""{"bottom":[{"group":[$slider,$slider]}]}""", "sub-buttons")
+            layout(pair)
+            val (first, second) = pair.subs()
+            near(8, first.left)
+            near(36, first.height)
+            near(width / 2 - 4, first.right)
+            near(width / 2 + 4, second.left)
+            near(width - 8, second.right)
+            for (sub in pair.subs()) {
+                val frame = ParityViews.all(sub).filterIsInstance<BubbleSliderFrame>().single()
+                assertEquals(sub.width, frame.width)
+                assertEquals(sub.height, frame.height)
+            }
             val rows = show("""{"bottom_layout":"rows","bottom":[{"group":[$one]},{"group":[$two]}]}""",
                 "sub-buttons", """"rows":2,"hide_main_background":true,""")
             layout(rows)

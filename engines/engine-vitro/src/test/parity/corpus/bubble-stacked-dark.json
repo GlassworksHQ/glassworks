@@ -1,0 +1,83 @@
+{
+ "title": "Bubble stacked select menus, dark (#4975)",
+ "frames": [],
+ "dark": true,
+ "route": "native",
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "sub-buttons",
+    "sub_button": {
+     "bottom": [
+      {
+       "entity": "input_select.mode",
+       "content_layout": "icon-bottom",
+       "show_name": true,
+       "custom_height": 60
+      }
+     ]
+    },
+    "rows": 2
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "sub-buttons",
+    "sub_button": {
+     "bottom": [
+      {
+       "entity": "input_select.mode",
+       "content_layout": "icon-top",
+       "show_name": true,
+       "custom_height": 90
+      }
+     ]
+    },
+    "rows": 2
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "sub-buttons",
+    "sub_button": {
+     "bottom": [
+      {
+       "entity": "input_select.mode",
+       "content_layout": "icon-top",
+       "show_name": true,
+       "scrolling_effect": false
+      }
+     ]
+    }
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "sub-buttons",
+    "sub_button": {
+     "bottom": [
+      {
+       "entity": "input_select.mode",
+       "content_layout": "icon-bottom",
+       "show_arrow": false
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "input_select.mode": {
+    "state": "Day",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Mode",
+     "options": [
+      "Day",
+      "Evening"
+     ]
+    }
+   }
+  }
+ }
+}

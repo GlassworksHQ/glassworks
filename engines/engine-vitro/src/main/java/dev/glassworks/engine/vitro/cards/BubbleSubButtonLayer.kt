@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.BubbleConditions
 import dev.glassworks.engine.vitro.model.BubbleMenu
+import dev.glassworks.engine.vitro.model.BubbleSlider
 import dev.glassworks.engine.vitro.model.BubbleSubButtons
 import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.model.text
@@ -183,28 +184,43 @@ internal class BubbleSubButtonView(
     private val hidesWithCard = raw.optBoolean("hide_when_parent_unavailable", false) && cardEntity != null
     val entities: Set<String> = LinkedHashSet<String>().apply {
         entity?.let(::add)
-        if (hidesWithCard) cardEntity?.let(::add)
+        if (hidesWithCard || button.inlineSlider) cardEntity?.let(::add)
         conditions.referencedEntities(this)
     }
 
-    /** A press held on it does something of its own. */
-    val holds = wire.action(raw.optJSONObject("hold_action"), "none", entity).action != "none"
-    private val showsIcon = raw.optBoolean("show_icon", true)
-    private val content: List<String>? = BubbleStateLine.subContent(raw)
+    // An inline slider replaces its host in the DOM. It owns every press, even when it only displays a value.
+    private val inlineSub = button.inlineSlider
+    val holds = inlineSub || BubbleMenu.isMenu(raw, entity) || wire.action(raw.optJSONObject("hold_action"), "none", entity).action != "none"
     private val selectors = if (button.index > 0) arrayOf(BubbleStyles.SUB_BUTTON, BubbleStyles.subButton(button.index)) else arrayOf(BubbleStyles.SUB_BUTTON)
-    private val subBorder = look.border(selectors)
+    private val subBorder = if (inlineSub) null else look.border(selectors)
     private val borderPx = subBorder?.widthPx(ctx.dp) ?: 0
     private val borderCss = borderPx / ctx.dp
-    private val subRadius = look.radius(selectors)
+    private val subRadius = if (inlineSub) null else look.radius(selectors)
     private val radius = if (subRadius == null) colors.subButtonRadius() else if (subRadius == BubbleLook.ROUND) 999f else subRadius
-    private val textLook = look.text(selectors, 12f, 400, 1f, ctx.theme.primaryTextColor, readOpacity = false)
+    // changeStatus marks the ha-card only on buttons and media players. A pop-up marks the header instead.
+    private val blockingHost = when (card.opt("card_type")) {
+        "button" -> cardEntity.takeUnless { card.opt("button_type") == "name" }
+        "media-player" -> cardEntity
+        else -> null
+    }
+    private val slider = if (inlineSub) {
+        val id = entity.orEmpty()
+        val model = BubbleSlider(raw, id, ctx.haConfig().optJSONObject("unit_system")?.optString("temperature") == "°C")
+        BubbleSliderFrame(ctx, raw, model, colors, radius * ctx.dp, id,
+            { raw.text("name") ?: ctx.store[id]?.friendlyName ?: id }, role = BubbleSliderFrame.Role.INLINE, look = look, host = blockingHost)
+    } else null
+
+    private val withInfo = slider?.withInfo == true
+    private val content = if (inlineSub && !withInfo) null else BubbleStateLine.subContent(raw)
+    private val showsIcon = (!inlineSub || withInfo) && raw.optBoolean("show_icon", true)
+    private val textLook = (if (inlineSub) BubbleLook.NONE else look).text(selectors, 12f, 400, 1f, ctx.theme.primaryTextColor, readOpacity = false)
     private val scrolls = (raw.opt("scrolling_effect") ?: card.opt("scrolling_effect")) != false
-    /** Text line-height: 1.6 while scrolling, 1.1 where a long text wraps instead of scrolling. */
+    /** GeckoView uses a 1.6 line height while scrolling and 1.1 when the text wraps. */
     private val lineHeight = textLook.size * if (scrolls) 1.6f else 1.1f
     private val line = BubbleTextLine(ctx, textLook, scrolls, lineHeight, spills = false)
+    private val layout = raw.text("content_layout") ?: "icon-left"
     private val icon = MdiIconView(ctx.context)
     private val picture = SubButtonPictureView(ctx.context).apply { visibility = GONE }
-    private val layout = raw.text("content_layout") ?: "icon-left"
     private val corners = BubbleCorners(radius * ctx.dp, oval = subRadius == BubbleLook.ROUND)
     private val fill = corners.fill(0)
     private val framedBg = subBorder?.over(fill, ctx.dp, corners)
@@ -213,6 +229,10 @@ internal class BubbleSubButtonView(
     private val menu: BubbleSubMenu? = if (entity != null && BubbleMenu.isAlarm(raw, entity)) {
         BubbleAlarmMenu(ctx, entity, this, colors, ::opened)
     } else BubbleMenu.of(raw, entity)?.let { BubbleMenuPopup(ctx, it, this, colors, ::opened) }
+    // .bubble-sub-button-name-container clips a full line to the space left after flex-shrink.
+    private val nameBox: View = if (menu != null && vertical) FrameLayout(ctx.context).apply {
+        addView(line, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+    } else line
     private val arrow = if (menu != null && raw.opt("show_arrow") !in NO_ARROW) MdiIconView(ctx.context) else null
     private var openBorder: GradientDrawable? = null
 
@@ -225,10 +245,27 @@ internal class BubbleSubButtonView(
     private var pictureFailedAt = 0L
 
     init {
-        addView(line, LayoutParams(0, 0)); addView(icon, LayoutParams(0, 0)); addView(picture, LayoutParams(0, 0))
+        if (slider != null) {
+            addView(slider, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+            if (withInfo) slider.onInfoFocus = { focused ->
+                line.alpha = if (focused) 0f else 1f
+                icon.alpha = line.alpha
+                if (!focused) fitNumber()
+            }
+        }
+        addView(nameBox, LayoutParams(0, 0)); addView(icon, LayoutParams(0, 0)); addView(picture, LayoutParams(0, 0))
         arrow?.let { addView(it, LayoutParams(0, 0)) }
-        alpha = look.number(selectors, "opacity") ?: 1f
         clipToOutline = true
+        if (inlineSub) {
+            background = corners.fill(colors.subSliderBackground())
+            VitroAccess.notAControl(this)
+        } else {
+            alpha = look.number(selectors, "opacity") ?: 1f
+            bindActions()
+        }
+    }
+
+    private fun bindActions() {
         val tap = wire.action(raw.optJSONObject("tap_action"), "more-info", entity)
         val hold = wire.action(raw.optJSONObject("hold_action"), "none", entity)
         val double = wire.action(raw.optJSONObject("double_tap_action"), "none", entity).takeIf { it.action != "none" }
@@ -243,10 +280,25 @@ internal class BubbleSubButtonView(
 
     fun render(cardColor: Int?) {
         val s = entity?.let { ctx.store[it] }
-        val text = text(s, ctx.now())
+        val text = if (inlineSub && !withInfo) "" else text(s, ctx.now())
         show(text)
         // A line that stands still needs no clock, but for one that ticked until now.
         if (s != null && content != null && BubbleStateLine.ages(s, content) || dev.glassworks.engine.vitro.ui.TimestampText.isTicking(this)) dev.glassworks.engine.vitro.ui.TimestampText.show(this, { line.wholeText }, { show(it.toString()) }, s, text, ctx.now, { ctx.store[it] }, ctx.main, ticking)
+        if (slider != null) {
+            val host = cardEntity?.let { ctx.store[it] }
+            val behind = if (card.opt("button_type") == "slider") colors.behindInlineSlider(host, card) else cardColor
+            slider.render(s, behind, lightHost = colors.lightSliderHost(card, host))
+            fitNumber()
+            val color = ctx.theme.primaryTextColor
+            line.setTextColor(color)
+            val name = if (!showsIcon) null else raw.text("icon") ?: s?.let { MdiIcons.resolveIconName(null, it) }
+            if (name == null) icon.visibility = GONE else {
+                icon.setIcon(name, color)
+                icon.visibility = VISIBLE
+            }
+            check()
+            return
+        }
         val subLook = colors.subButton(s, raw, card, entity == cardEntity, cardColor, menu != null)
         // `.bubble-sub-button.is-select.background-on` has 3 classes (`components/sub-button/styles.css:371`), so an
         // active menu's background needs `!important`; all other sub-button background and text rules are 1 class.
@@ -284,9 +336,12 @@ internal class BubbleSubButtonView(
         val shows = when {
             hidesWithCard && cardEntity?.let { ctx.store[it] }?.state == "unavailable" -> false
             conditions.any -> conditions.hold { ctx.holds(it, VisibilityCondition.By.BUBBLE) }
-            else -> line.wholeText.isNotEmpty() || showsIcon || menu != null
+            else -> inlineSub || line.wholeText.isNotEmpty() || showsIcon || menu != null
         }
-        if (!shows) menu?.close()
+        if (!shows) {
+            menu?.close()
+            slider?.deactivate()
+        }
         val now = if (shows) VISIBLE else GONE
         if (visibility != now) visibility = now
     }
@@ -347,12 +402,22 @@ internal class BubbleSubButtonView(
     /** `.bubble-dropdown-container`, with the arrow in its middle. */
     private val arrowRoom get() = if (menu == null) 0f else if (!hasText && !showsIcon) 16f else if (arrow == null) 0f else ARROW
 
-    private val inset get() = PADDING + borderCss
+    private val inset get() = if (inlineSub) 12f else BubbleSubLayout.PADDING + borderCss
+    private var measuredNumberRoom = 0f
+    private fun fitNumber() {
+        if (slider?.dragging == false && numberRoom != measuredNumberRoom) requestLayout()
+    }
+    private val numberRoom get() = (slider?.number?.textWidth ?: 0f) + if (withInfo) 16f else 0f
 
     /** Its `max-content` width. */
     fun naturalWidth(): Float {
         val text = if (hasText) line.naturalWidth() / ctx.dp else 0f
-        return if (fullPicture) 0f else 2 * inset + if (vertical) maxOf(text, iconSize) else text + gap + iconSize + arrowRoom
+        if (inlineSub) {
+            val content = 24f + numberRoom + text + gap + iconSize
+            // .bubble-sub-button-bottom-container sets --slider-container-min-width.
+            return if (button.fill) content else maxOf(if (inBottom) 36f else 96f, content)
+        }
+        return if (fullPicture) 0f else 2 * inset + if (vertical) maxOf(text, iconSize, arrowRoom) else text + gap + iconSize + arrowRoom
     }
 
     private var box = BubbleSubLayout.Box(0f, 0f, 0f, 0f)
@@ -367,7 +432,9 @@ internal class BubbleSubButtonView(
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val room = (exactWidth - 2 * inset - if (vertical) 0f else gap + iconSize).coerceAtLeast(0f)
+        slider?.measure(widthMeasureSpec, heightMeasureSpec)
+        measuredNumberRoom = numberRoom
+        val room = (exactWidth - 2 * inset - measuredNumberRoom - if (vertical) 0f else gap + iconSize).coerceAtLeast(0f)
         val natural = if (hasText) line.naturalWidth() / ctx.dp else 0f
         // Where they don't fit, the text and the arrow's box shrink alike (`flex-shrink: 1`), the text from what it holds then.
         // It scrolls once it's half a px too wide, and the box as wide as its parts can come out a rounding error narrower.
@@ -380,7 +447,7 @@ internal class BubbleSubButtonView(
         // where its box does, each edge on its device px.
         val at = box.x + textX
         val wide = if (scrolls && textWidth < natural) snap(at + textWidth) - snap(at) else kotlin.math.ceil(textWidth * ctx.dp - 0.01f).toInt()
-        line.measure(exactly(wide), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        nameBox.measure(exactly(wide), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         icon.measure(exactly(dpx(iconSize)), exactly(dpx(iconSize)))
         if (fullPicture) {
             picture.measure(exactly(MeasureSpec.getSize(widthMeasureSpec) - 2 * borderPx), exactly(MeasureSpec.getSize(heightMeasureSpec) - 2 * borderPx))
@@ -396,18 +463,25 @@ internal class BubbleSubButtonView(
     private val iconFirst get() = if (vertical) layout == "icon-top" else layout != "icon-right"
 
     /** Where its content starts, and its text; the arrow is at the text's other end from the icon. */
-    private val startX get() = if (atStart) inset else (exactWidth - iconSize - gap - textWidth - arrowWidth) / 2f
+    private val startX get() = if (inlineSub || atStart) inset else (exactWidth - iconSize - gap - textWidth - arrowWidth) / 2f
     private val textX get() = if (vertical) (exactWidth - textWidth) / 2f else if (iconFirst) startX + iconSize + gap else startX + arrowWidth
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val rtl = pageRtl(this)
         // Snapped where it stands on the card, as GeckoView does, not within the button.
-        fun put(v: View, x: Float, y: Float, w: Float) {
+        fun put(v: View, x: Float, y: Float, w: Float, h: Int = v.measuredHeight) {
             if (v.visibility == GONE) return
-            val left = if (rtl) snap(box.x + box.w) - snap(box.x + x + w) else snap(box.x + x) - snap(box.x)
+            // The slider's reversed info row anchors the name's inline start beside the icon. Its
+            // measured line rounds outwards, so place that edge first or the gap can lose a pixel.
+            val left = when {
+                !rtl -> snap(box.x + x) - snap(box.x)
+                withInfo && v === line -> snap(box.x + box.w) - snap(box.x + x) - v.measuredWidth
+                else -> snap(box.x + box.w) - snap(box.x + x + w)
+            }
             val top = snap(box.y + y) - snap(box.y)
-            v.layout(left, top, left + v.measuredWidth, top + v.measuredHeight)
+            v.layout(left, top, left + v.measuredWidth, top + h)
         }
+        slider?.layout(0, 0, width, height)
         val mark: View = if (hasImage) picture else icon
         if (fullPicture) {
             picture.oval = subRadius == BubbleLook.ROUND
@@ -427,14 +501,29 @@ internal class BubbleSubButtonView(
         // One line's exact height; two lines', as measured.
         val height = if (!hasText) 0f else if (line.lineCount > 1) line.measuredHeight / ctx.dp else lineHeight * ctx.theme.fontScale
         // GeckoView snaps the text's baseline to the screen, not its box.
-        fun text(x: Float, y: Float) {
-            put(line, x, y, textWidth)
-            line.offsetTopAndBottom(floor((box.y + y) * ctx.dp + line.exactBaseline() + 0.5f).toInt() - snap(box.y) - line.baseline - line.top)
+        fun text(x: Float, y: Float, room: Float = height) {
+            if (!hasText) return
+            val top = snap(box.y + y)
+            val h = if (nameBox === line) line.measuredHeight else snap(box.y + y + room) - top
+            put(nameBox, x, y, textWidth, h)
+            val baseline = floor((box.y + y) * ctx.dp + line.exactBaseline() + 0.5f).toInt()
+            line.offsetTopAndBottom(baseline - (if (nameBox === line) snap(box.y) else top) - line.baseline - line.top)
         }
         if (vertical) {
-            val y = (exactHeight - size - height) / 2f
-            put(mark, (exactWidth - size) / 2f, if (iconFirst) y else y + height, size)
-            text(textX, if (iconFirst) y + size else y)
+            // components/sub-button/styles.css: even a hidden arrow leaves a 36 px dropdown.
+            // It and the name shrink in proportion. Only the icon keeps its full height.
+            val dropdown = if (menu == null) 0f else 36f
+            val scale = if (menu == null) 1f else ((exactHeight - 2 * borderCss - size) / (height + dropdown)).coerceIn(0f, 1f)
+            val label = height * scale
+            val slot = dropdown * scale
+            val y = (exactHeight - size - label - slot) / 2f
+            val labelY = y + if (iconFirst) size else slot
+            put(mark, (exactWidth - size) / 2f, if (iconFirst) y else labelY + label, size)
+            text(textX, labelY, label)
+            arrow?.let {
+                val slotY = if (iconFirst) labelY + label else y
+                put(it, (exactWidth - ARROW) / 2f, slotY + (slot - ARROW) / 2f, ARROW)
+            }
         } else {
             val x = startX
             val textAt = textX
@@ -449,7 +538,6 @@ internal class BubbleSubButtonView(
     private fun snap(css: Float): Int = floor(css * ctx.dp + 0.5f).toInt()
 
     private companion object {
-        const val PADDING = 8f
         const val ARROW = 24f
         /** `show_arrow ?? true`, false to JavaScript. */
         val NO_ARROW = setOf<Any?>(false, 0, "")

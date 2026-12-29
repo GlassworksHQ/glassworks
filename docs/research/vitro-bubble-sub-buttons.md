@@ -68,11 +68,13 @@ Bubble lays them out with nested flexboxes, and most of the rules are in `compon
 - A row picked with a keyboard shows a focus ring, which Bubble hides.
 - The menu opens and closes at once, without Home Assistant's fade.
 
+**Stacked menus.** With `content_layout: icon-top` or `icon-bottom`, the icon keeps its height. The name and the dropdown share the remaining space in proportion to their heights. In GeckoView a 36 px button with a 16 px icon leaves 20 px for a 19.2 px label and a 36 px dropdown. Only the first 7 px of the label fit. Hiding the arrow removes its width but leaves the dropdown in the stack. A taller button leaves more room for the label.
+
 **Alarm modes.** An `alarm_control_panel` sub-button with `select_attribute: alarm_modes` lists the modes its features allow, plus Disarmed. The menu follows `components/dropdown/alarm.js`, `create.js` and `keypad.js`. Arming asks for a code when the panel requires one. Disarming asks whenever the panel has a code format. Text codes open More Info. For numeric codes, Home Assistant can supply its own saved default. If it has none or the lookup takes longer than 1.5 seconds, the menu shows a keypad. A late answer cannot submit the code.
 
 The keypad keeps up to 16 digits for this opening. Only the count is announced. Losing the connection, dismissing the menu or losing the panel clears the entry. A state change cancels an arming choice. Disarm stays available through the change from pending to triggered so someone can finish typing. A refused call needs a new entry. If the outcome is unknown, the menu closes without retrying.
 
-**What still goes to a web card:** a slider (the rest of #3544), a menu with its icon over or under its text (Bubble squeezes the arrow there), a template in any option (#3388), an icon over or under its text in `large-2-rows` (20 px is too short for both), and `visibility` conditions on a time, a location or a template.
+**What still goes to a web card:** unsupported slider options (#3544), a template in any option (#3388), an icon over or under its text in `large-2-rows` (20 px is too short for both), and `visibility` conditions on a time, a location or a template.
 
 **Not the same on purpose:** Bubble fades color changes over half a second. Vitro changes them at once, as it does on the card itself.
 
