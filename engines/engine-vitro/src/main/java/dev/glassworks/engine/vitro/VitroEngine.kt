@@ -250,6 +250,7 @@ class VitroEngine(
         private val vitroView = VitroView(dev.glassworks.engine.vitro.ui.dashboardContext(activity, startedSettings), store, backgroundColor).also(dev.glassworks.engine.vitro.ui.OpenWindows::page)
         private val cameraTalk = CameraTalkPage(host, vitroView.cover) { main.post(it) }
         private var fallbackPage: Page? = null
+        private val frontPage get() = fallbackPage?.takeIf { fallbackInFront() }
         @Volatile private var client: HaDashboardClient? = null
         private fun clientFor(signIn: Long?): HaDashboardClient? =
             client?.takeIf { signIn == null || (it.signIn == signIn && (signInNumber == null || signInNumber.invoke() == signIn)) }
@@ -771,8 +772,8 @@ class VitroEngine(
                 callWs = reqs::call, connection = reqs::connection,
                 navigate = { path -> if (sameSignIn(sessionSignIn)) navigateInPlace(path) },
                 navigateReplace = { path -> if (sameSignIn(sessionSignIn)) navigateInPlace(path, replace = true) },
-                openMoreInfo = { entityId -> if (sameSignIn(sessionSignIn)) openMoreInfoInFront(moreInfo(haBase, entityId)) },
-                replaceMoreInfo = { entityId -> if (sameSignIn(sessionSignIn)) openMoreInfoInFront(moreInfo(haBase, entityId), vitroView::replaceMoreInfo) },
+                openMoreInfo = { entityId -> if (sameSignIn(sessionSignIn)) frontPage.openMoreInfoInFront(moreInfoMessage(haBase, entityId), vitroView::openMoreInfo) },
+                replaceMoreInfo = { entityId -> if (sameSignIn(sessionSignIn)) frontPage.openMoreInfoInFront(moreInfoMessage(haBase, entityId), vitroView::replaceMoreInfo) },
                 fetchHistory = { ids, hours, done -> clientFor(sessionSignIn)?.fetchHistory(ids, hours, done) },
                 fetchHistoryUntil = { ids, hours, endMs, done -> clientFor(sessionSignIn)?.fetchHistoryUntil(ids, hours, endMs, done) },
                 fetchStateHistory = { id, hours, endMs, value, done -> clientFor(sessionSignIn)?.fetchStateHistory(id, hours, endMs, value, done) },
@@ -1118,8 +1119,12 @@ class VitroEngine(
             wsClient.start(dashPath)
         }
 
-        // Reload replaces this visit with the last native dashboard or the configured one.
-        // Only a panel without a native dashboard reloads HA's page itself.
+        /**
+         * Reload dashboard (the panel menu, Manage, Home Assistant's button). On a fallback page it's the way back to
+         * the native dashboard view the page last showed (else the one the panel is set to), in place of that page in
+         * the history: Back from there doesn't return to it. Only with no native dashboard at all does the fallback
+         * page reload itself.
+         */
         override fun reload() {
             assist.close()
             // Dashboards that failed to read and islands given up after crashes are tried again (#1549), each island once (#1826).
@@ -1172,14 +1177,18 @@ class VitroEngine(
             val activeFallback = fallbackPage
             if (activeFallback != null && fallbackInFront()) {
                 handBack.cancelContinuation()
-                // Back cancels a loading page. Once open, HA gets the first step within this visit's history.
+                // Home Assistant's page first (not while it loads: Back cancels), within its own history (the fallback starts over for each page Vitro
+                // sends it, so that history is this visit's alone). Then where the page came from: Vitro's history,
+                // or the native dashboard when there is none (the panel started on that page).
                 if (activeFallback.canGoBack && curtain.step != HandoffCurtain.Step.OPENING) {
                     activeFallback.goBack()
                     // HA can have an empty history entry while importing More Info. Leave it in one press.
                     if (!handBack.opening) return
                 }
                 toolbarVisit?.let { load(it.url); return }
-                // Skip intermediate web pages and redirects that could strand the panel on the way back.
+                // Then the view Vitro drew before it: a page HA's frontend drew on the way (another page opened, a
+                // dashboard with no config, a route HA's router replaced with its default panel) is no step back, or
+                // Back would walk the panel through HA's pages, and land on one that strands it.
                 if (!backToNative()) (linkState.returnView ?: returnTarget())?.let { target ->
                     currentUrl = null // the page the panel started on isn't a step to come back to
                     load(target)
@@ -1255,7 +1264,7 @@ class VitroEngine(
 
         override fun post(message: JSONObject) {
             if (message.optString("type") == "moreInfo") {
-                main.post { openMoreInfoInFront(message) }
+                main.post { frontPage.openMoreInfoInFront(message, vitroView::openMoreInfo) }
                 return
             }
             handleFromHost(message)
@@ -1267,7 +1276,7 @@ class VitroEngine(
         override val keepsPageThroughLoad: Boolean get() = !fallbackInFront() || curtain.covering
         override val showsLoading: Boolean get() = curtain.step == HandoffCurtain.Step.OPENING
 
-        override fun capture(done: (Bitmap?) -> Unit) = handoff.capture(fallbackPage?.takeIf { fallbackInFront() }, trip, main, done)
+        override fun capture(done: (Bitmap?) -> Unit) = handoff.capture(frontPage, trip, main, done)
 
         private fun handleFromHost(m: JSONObject) {
             when (m.optString("type")) {
@@ -1282,15 +1291,6 @@ class VitroEngine(
                 }
             }
         }
-
-        /** In the page in front as it opens, which a change queued before it may have made the other one. A hidden page opens no dialog. */
-        private fun openMoreInfoInFront(m: JSONObject, native: (String) -> Unit = vitroView::openMoreInfo) {
-            if (fallbackInFront()) fallbackPage?.post(m)
-            else m.optString("entityId").takeIf { it.isNotEmpty() }?.let(native)
-        }
-
-        /** [base]: Home Assistant's page opens it only for its own address (content.js). */
-        private fun moreInfo(base: String, entityId: String) = JSONObject().put("type", "moreInfo").put("entityId", entityId).put("base", base)
 
         /**
          * Opens [path] (a card's `navigate` or `url` action) on this page. [replace]: HA's `navigate(path, {replace:

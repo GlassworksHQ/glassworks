@@ -4,13 +4,14 @@
 
 package dev.glassworks.engine.vitro
 
+import dev.glassworks.engine.Page
 import dev.glassworks.engine.PagePort
 import org.json.JSONArray
 import org.json.JSONObject
 
 /** HA's URL accepts tabs only. These requests belong to one native tap, never to a URL or its reload. */
 internal enum class MoreInfoKind(val key: String) {
-    BROWSE_MEDIA("browse_media"), SIREN_CONTROLS("siren_controls"), CLEAN_AREAS("clean_areas"), SEGMENT_MAPPING("segment_mapping"),
+    BROWSE_MEDIA("browse_media"), SIREN_CONTROLS("siren_controls"), SEGMENT_MAPPING("segment_mapping"),
 }
 
 internal class MoreInfoTarget(view: String?, val parents: List<String> = emptyList()) {
@@ -46,3 +47,13 @@ internal class MoreInfoContinuation(private val target: MoreInfoTarget, val owne
         runCatching { old.post(JSONObject().put("type", "cancelMoreInfo").put("visit", visit)) }
     }
 }
+
+/** In the page in front as it opens, which a change queued before it may have made the other one. A hidden page opens no dialog. */
+internal fun Page?.openMoreInfoInFront(message: JSONObject, native: (String) -> Unit) {
+    if (this != null) post(message)
+    else message.optString("entityId").takeIf { it.isNotEmpty() }?.let(native)
+}
+
+/** [base]: Home Assistant's page opens it only for its own address (content.js). */
+internal fun moreInfoMessage(base: String, entityId: String) =
+    JSONObject().put("type", "moreInfo").put("entityId", entityId).put("base", base)

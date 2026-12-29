@@ -66,7 +66,7 @@ async function visit(browser, fake, entityId, { admin = true, mapped = false, ea
   }, { origin: fake.origin });
   if (early) {
     const message = { type: 'watchMoreInfo', visit: 1, continuation: {
-      kind: 'clean_areas', entityId, origin: fake.origin, userId: 'owner', parents: [],
+      kind: 'segment_mapping', entityId, origin: fake.origin, userId: 'owner', parents: [],
     } };
     await page.addInitScript({ content: helper + '\nwindow.deliver(' + JSON.stringify(message) + ');' });
   } else await page.addInitScript({ content: helper });
@@ -139,22 +139,15 @@ for (const release of ['2026.10', '2026.11', '2026.12']) {
       // HA restores the address in _dialogClosed, after the surface disappears.
       await page.waitForURL(url => url.pathname === fake.path && !url.searchParams.has('more-info-entity-id'));
     });
-    await open('Clean areas waits for HA at startup and opens only once', vacuum, async ({ send, dialog, back }) => {
+    await open('Mapping waits for HA at startup and opens only once', vacuum, async ({ send, dialog, back }) => {
+      await dialog.locator('ha-more-info-view-vacuum-segment-mapping').waitFor();
+      await back();
       await dialog.locator('ha-more-info-view-vacuum-clean-areas').waitFor();
       await back();
       await dialog.locator('more-info-vacuum').waitFor();
-      await send('clean_areas');
+      await send('segment_mapping');
       assert.equal(await dialog.evaluate(el => el._childViewStack.length), 0);
     }, { early: true });
-    await open('A member can choose an area and start cleaning', vacuum, async ({ send, dialog, calls }) => {
-      await send('clean_areas');
-      const areas = dialog.locator('ha-more-info-view-vacuum-clean-areas');
-      await areas.locator('[data-area-id="hall"]').click();
-      assert.deepEqual(calls, []);
-      await areas.locator('.footer ha-button').click();
-      await areas.waitFor({ state: 'hidden' });
-      assert.deepEqual(calls, [['vacuum', 'clean_area', { entity_id: vacuum, cleaning_area_id: ['hall'] }]]);
-    }, { admin: false, mapped: true });
     for (const mapped of [false, true]) {
       await open(mapped ? 'Mapping gear' : 'Configure', vacuum, async ({ dialog, send, back, calls }) => {
         await send('segment_mapping');

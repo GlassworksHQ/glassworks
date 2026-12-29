@@ -6,7 +6,7 @@ function continueMoreInfo(request) {
   const { origin, userId, entityId, parents, kind } = request;
   const valid = id => typeof id === "string" && /^[a-z0-9_]+\.[a-z0-9_]+$/.test(id);
   const domain = kind === "browse_media" ? "media_player" : kind === "siren_controls" ? "siren" :
-    kind === "clean_areas" || kind === "segment_mapping" ? "vacuum" : null;
+    kind === "segment_mapping" ? "vacuum" : null;
   if (window !== window.top || location.origin !== origin || !userId || !valid(entityId) ||
       !Array.isArray(parents) || (kind != null && (!domain || entityId.split(".")[0] !== domain))) return;
 
@@ -74,8 +74,8 @@ function continueMoreInfo(request) {
       if (!control.shadowRoot.querySelector(".clean-areas-button:enabled")) return false;
       if (typeof action._handleCleanAreas !== "function") return fallback(dialog);
       action._handleCleanAreas();
-      mapping = kind === "segment_mapping";
-      return !mapping;
+      mapping = true;
+      return false;
     }
     return true;
   }
