@@ -255,16 +255,20 @@ describe('the Undo screens on a non-wiping single-depth frame (Shelly Wall Displ
     s.close();
   });
 
-  it('Step 2 (Remove Glassworks): Skip explains what recovery leaves alone and what a previous attempt may have removed', async () => {
+  it('Step 2 (Remove Glassworks): Skip points to Remove Glassworks first, warns the original home screen stays off, and still lets Back return to removal', async () => {
     const s = await undoXl('undo-remove');
-    expect(screen.getByText(/skip this step and restore the system software anyway/i)).toBeTruthy();
-    expect(screen.getByText(/The restore won’t touch app data or remove Glassworks/i)).toBeTruthy();
+    expect(screen.getByText(/Run Remove Glassworks first whenever the panel still connects over USB/i)).toBeTruthy();
+    expect(screen.getByText(/Glassworks is starting/i)).toBeTruthy();
+    expect(screen.getByText(/won’t touch app data, remove Glassworks, or turn the original home screen back on/i)).toBeTruthy();
     fireEvent.click(link(/Panel won't start\? Skip this/));
     await vi.waitFor(() => expect(s.store.state.screen).toBe('connect'));
     expect(s.store.state.undo).toMatchObject({ skipped: true, tried: true, appsBack: false });
     expect(screen.getByText('Skipped removing Glassworks')).toBeTruthy();
-    expect(screen.getByText(/without touching app data/i)).toBeTruthy();
+    expect(screen.getByText(/without touching app data, and won’t turn the original home screen back on/i)).toBeTruthy();
     expect(screen.getByText(/An earlier attempt may already have removed Glassworks from the panel/i)).toBeTruthy();
+    expect(screen.getByText(/go back and run Remove Glassworks first/i)).toBeTruthy();
+    fireEvent.click(link(/^Back$/));
+    await vi.waitFor(() => expect(s.store.state.screen).toBe('undo-remove'));
     s.close();
   });
 
