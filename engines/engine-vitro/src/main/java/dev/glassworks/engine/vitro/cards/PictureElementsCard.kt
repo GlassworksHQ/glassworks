@@ -126,7 +126,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
     }
     private val sized = SizedPicture(ctx, imageView) {
         val across = ExactOrigin.exactWidthOf(imageView, imageView.width) ?: imageView.width.toFloat()
-        PictureBox(imageView.width, if (fixedRatio == null) 0 else imageView.height, fills = true, most = resources.displayLongerPx, across = across, filterPng = true)
+        PictureBox(imageView.width, if (fixedRatio == null) 0 else imageView.height, fills = true, most = resources.displayLongerPx, across = across, filterPng = true, fitJpeg = fixedRatio == null)
     }
 
     /** The picture's shape in the cell's exact width, plus ha-card's header exact height when `title` is set (#3469, #3994). */

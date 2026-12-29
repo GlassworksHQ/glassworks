@@ -22,8 +22,18 @@ import kotlin.math.sqrt
  */
 data class PictureBox(
     val width: Int, val height: Int, val fills: Boolean, val most: Int, val across: Float = width.toFloat(), val small: Boolean = false,
-    val filterPng: Boolean = false, val maxPixels: Int = 0, val oversample: Boolean = false,
+    val filterPng: Boolean = false, val maxPixels: Int = 0, val oversample: Boolean = false, val fitJpeg: Boolean = false,
 ) {
+    /** A natural-height JPEG shown pixel for pixel. Keep the old sample and caps, skip the second scale from the 64 px bucket. */
+    fun jpegSize(w: Int, h: Int): Pair<Int, Int>? {
+        if (!fitJpeg || height != 0 || width !in 1 until w || h <= 0 || small || maxPixels > 0) return null
+        val high = (across / (w.toFloat() / h)).roundToInt().coerceAtLeast(1)
+        val side = max(width, high)
+        val source = max(w, h)
+        val usual = source / ImageBody.sampleOf(source, VitroCardContext.MAX_IMAGE_DIM)
+        return if (side > usual && side <= longSide(w, h)) width to high else null
+    }
+
     /** For a [small] one: the part of its size a picture [w] x [h] px is read at, 1 for whole. */
     fun part(w: Int, h: Int): Int {
         val across = width.toDouble() / w

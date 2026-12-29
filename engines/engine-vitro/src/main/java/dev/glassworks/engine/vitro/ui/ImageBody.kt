@@ -335,6 +335,10 @@ internal object ImageBody {
         val usualLong = longest / sampleOf(bounds.outWidth, bounds.outHeight, usual, box.maxPixels)
         val target = if (turned.quarter) box.longSide(bounds.outHeight, bounds.outWidth) else box.longSide(bounds.outWidth, bounds.outHeight)
         if (target <= usualLong) return null
+        val exact = if (read.still && bounds.outMimeType == "image/jpeg") {
+            if (turned.quarter) box.jpegSize(bounds.outHeight, bounds.outWidth)?.let { it.second to it.first }
+            else box.jpegSize(bounds.outWidth, bounds.outHeight)
+        } else null
         val opts = options(bounds, read.full, longest) ?: return null
         while (longest / (opts.inSampleSize * 2) >= target) opts.inSampleSize *= 2
         return synchronized(largeLock) {
@@ -345,7 +349,7 @@ internal object ImageBody {
                 if (dither && jpeg && turned === PhotoTurn.NONE && stripPx > WHOLE_PX && !read.inPasses()) {
                     val regions = runCatching { read.parts() }.getOrNull()
                     try {
-                        regions?.let { PictureColors.inStrips(it, bounds.outWidth, bounds.outHeight, opts.inSampleSize, target) }?.let { return it }
+                        regions?.let { PictureColors.inStrips(it, bounds.outWidth, bounds.outHeight, opts.inSampleSize, target, exact) }?.let { return it }
                     } finally {
                         regions?.recycle()
                     }
@@ -371,9 +375,9 @@ internal object ImageBody {
                 val large = decode(opts) ?: return null
                 val stored = if (halved) half(large) else large
                 val scale = min(1f, effectiveTarget.toFloat() / max(stored.width, stored.height))
-                if (deep && turned === PhotoTurn.NONE) PictureColors.scaled(stored, scale)?.let { return it }
+                if (deep && turned === PhotoTurn.NONE) PictureColors.scaled(stored, scale, exact)?.let { return it }
                 // Its own copy back means there was no memory for the one asked for.
-                turned.apply(stored, scale).takeUnless { it === stored && (turned !== PhotoTurn.NONE || scale < 1f) }
+                turned.apply(stored, scale, exact).takeUnless { it === stored && (turned !== PhotoTurn.NONE || scale < 1f) }
                     ?.let {
                         // An opaque PNG may still have an alpha channel. Check its final pixels on the picture thread.
                         if (read.still && it.hasAlpha() && bounds.outMimeType == "image/png") PictureColors.lookThrough(it)
@@ -426,7 +430,7 @@ internal object ImageBody {
         }
         return shown?.also {
             val plan = deferred || filtered != null || (png && target == null && it.config == Bitmap.Config.ARGB_8888)
-            VitroImageCache.recordNaturalSize(it, width, height, plan, deferred)
+            VitroImageCache.recordNaturalSize(it, width, height, plan, deferred, jpeg = read.still && bounds.outMimeType == "image/jpeg")
         }
     }
 

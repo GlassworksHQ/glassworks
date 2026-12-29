@@ -586,6 +586,25 @@ class SizedPictureLoadTest {
         }
     }
 
+    @Test fun twoNearbyPhotoWidthsShareTheSamePageLimit() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
+        files["/same.jpg"] = File("src/test/parity/fixtures/images/photo-large.jpg").readBytes()
+        val store = EntityStore()
+        val session = testSession(store, haBase = "http://localhost:${server.address.port}")
+        val limit = 1_300_000L // One full-color copy or two dithered ones, including the graphics copies.
+        val budget = BigPictures(limit)
+        session.big = budget
+        val ctx = testContext(a.get(), store, session = session)
+        val row = LinearLayout(a.get()).also { a.get().setContentView(it) }
+        val seen = arrayOfNulls<Bitmap>(2)
+        for ((i, width) in listOf(496, 499).withIndex()) {
+            val view = View(a.get()).also { row.addView(it, LinearLayout.LayoutParams(width, 100)) }
+            SizedPicture(ctx, view) { PictureBox(view.width, 0, true, 1440, fitJpeg = true) }.load("/same.jpg") { seen[i] = it }
+            awaitCondition("photo $i", tick = { ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS) }) { seen[i] != null }
+        }
+        assertTrue("page holds ${budget.used} bytes", budget.used <= limit)
+        assertTrue(seen.filterNotNull().count { it.config == Bitmap.Config.ARGB_8888 } < 2)
+    }
+
     /** #5032: the browser scales this JPEG once. A second filter blurs the window grids and sun. */
     @Test fun thePhotographIsDrawnOneToOneAfterTheSidebarSettles() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
         val gate = Gate(a.get(), 498)
@@ -617,24 +636,24 @@ class SizedPictureLoadTest {
     /** The pictures of a `state_image` are as sharp as a card's own (#4500), and each is read by its own shape: a square one before it made the card higher. */
     @Test fun aStatesPictureIsReadByItsOwnShape() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
         val gate = Gate(a.get(), 600)
-        gate.await("open", 640 to 360)
+        gate.await("open", 598 to 336)
         val door = java.util.concurrent.CountDownLatch(1)
         held["/closed.jpg"] = door
         try {
             gate.turns("closed")
             gate.until { "/closed.jpg" in asked }
             assertTrue("/closed.jpg" in asked)
-            assertEquals("the last one stays till it's there", 640 to 360, gate.size)
+            assertEquals("the last one stays till it's there", 598 to 336, gate.size)
         } finally {
             door.countDown()
         }
         gate.await("closed", 640 to 640)
         gate.turns("open")
-        gate.await("open again, no larger", 640 to 360)
+        gate.await("open again, no larger", 598 to 336)
         gate.turns("stuck")
         gate.until { "/bad.jpg" in asked }
         gate.turns("open")
-        gate.await("and after a broken one", 640 to 360)
+        gate.await("and after a broken one", 598 to 336)
     }
 
     /** In a card that's as high as its place, the picture covers that, whatever was there before. */
@@ -650,16 +669,16 @@ class SizedPictureLoadTest {
     /** A state that comes back before the other one's picture is there: the card goes on with the one it shows, which gets sharper as the card grows. */
     @Test fun aStateThatComesBackAtOnceKeepsItsPicture() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
         val gate = Gate(a.get(), 600)
-        gate.await("open", 640 to 360)
+        gate.await("open", 598 to 336)
         val door = java.util.concurrent.CountDownLatch(1)
         held["/closed.jpg"] = door
         gate.turns("closed")
         gate.until { "/closed.jpg" in asked }
         gate.turns("open")
         door.countDown()
-        gate.await("still open", 640 to 360)
+        gate.await("still open", 598 to 336)
         gate.card.layoutParams = gate.card.layoutParams.apply { width = 1200 }
-        gate.await("sharper in a wider card", 1216 to 684)
+        gate.await("sharper in a wider card", 1198 to 674)
     }
 
     private inner class Plans(activity: Activity) {

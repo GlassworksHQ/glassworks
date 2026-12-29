@@ -124,7 +124,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         // Without a ratio of its own, each picture's shape makes the height, and the one before it may have had another.
         val height = if (naturalAspect && !coversSlot) 0 else img.height
         val across = ExactOrigin.exactWidthOf(this)?.let { it - paddingLeft - paddingRight }?.takeIf { abs(it - img.width) < 1f } ?: img.width.toFloat()
-        PictureBox(img.width, height, fills = fitMode != "contain", most = resources.displayLongerPx, across = across, filterPng = !isLive)
+        PictureBox(img.width, height, fills = fitMode != "contain", most = resources.displayLongerPx, across = across, filterPng = !isLive, fitJpeg = !isLive && height == 0)
     }
     /** The live players' views, over [img] and under the caption bar. */
     private val streamHost = FrameLayout(ctx.context)
