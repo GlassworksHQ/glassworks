@@ -974,6 +974,34 @@ class SharpCardsTest {
         assertEquals(0L, ctx.session.bigPictures(activity).used)
     }
 
+    @Test fun aHiddenButtonOnlyFetchesTheLatestPictureAtItsIconSizeOnReturn() {
+        val asked = CopyOnWriteArrayList<String>()
+        val ctx = photoServer { asked += it }
+        fun picture(path: String) {
+            ctx.store.putLocal(EntityState("light.one", "on", mapOf("entity_picture" to path)))
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        picture("/wide")
+        val card = CustomButtonCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"custom:button-card",
+            "entity":"light.one","show_entity_picture":true,"show_name":false,"size":"48px"}""")))
+        attach(card, 320, 160)
+        drainMain(true) { entityOf(card) != null }
+        val previous = checkNotNull(entityOf(card))
+        asked.clear()
+        val tab = card.parent as View
+        tab.visibility = View.GONE
+        repeat(8) { picture("/old$it") }
+        picture("/square")
+        assertTrue(asked.isEmpty())
+        tab.visibility = View.VISIBLE
+        tab.viewTreeObserver.dispatchOnPreDraw()
+        assertTrue(entityOf(card) === previous)
+        drainMain(true) { entityOf(card) !== previous && VitroCardContext.pendingImageLoads.get() == 0 }
+        assertEquals(listOf("/square"), asked.toList())
+        assertEquals("512 px read for a 48 px icon", 64, entityOf(card)?.width)
+        assertEquals(0L, ctx.session.bigPictures(activity).used)
+    }
+
     @Test fun buttonEntityPicturesUseTheirOwnWidthAndSmallOnesStaySmall() {
         val ctx = photoServer()
         val large = button(ctx, icon = "100%")
