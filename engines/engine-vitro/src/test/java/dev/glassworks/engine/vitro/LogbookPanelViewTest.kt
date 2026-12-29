@@ -418,7 +418,11 @@ class LogbookPanelViewTest {
             val divider = (pane.parent as ViewGroup).getChildAt(1)
             assertEquals("bar at $dpi", snap(bars), top(v.toolbarChromeView) + v.toolbarChromeView.height)
             assertEquals("divider at $dpi", snap(340 * 60), divider.right)
-            assertEquals("day at $dpi", snap(bars), top(items[0].getChildAt(0)))
+            // The date starts the item. Its TextView moves inside that track to snap the baseline.
+            val date = items[0].getChildAt(0) as dev.glassworks.engine.vitro.cards.LogbookDate
+            assertEquals("day at $dpi", snap(bars), top(items[0]))
+            val baseline = dev.glassworks.engine.vitro.cards.GeckoSnap.baselineInLine(date.paint, 14 * 96, dpi / 160f)
+            assertEquals("date baseline at $dpi", snap(bars + 16 * 60 + baseline), top(date) + date.baseline)
             assertEquals("first at $dpi", snap(bars + day), top(items[0].getChildAt(1)))
             assertEquals("second at $dpi", snap(bars + day + 72 * 60), top(items[1].getChildAt(0)))
         }

@@ -415,12 +415,13 @@ internal class LogbookRow(
         line?.let { return it.fractionalHeight() }
         val dp = resources.displayMetrics.density
         listLines?.let { return it.trackAu(dp) / GeckoSnap.perPx(dp).toFloat() }
-        // The timeline's 72px track is 187.83 device px at 420dpi. The list rounds
-        // the accumulated edges. A taller row still gets all the space its text needs.
-        return if (bodyContent != null && measuredHeight <= minimumHeight) {
-            72f * AU_PER_CSS / GeckoSnap.perPx(dp)
-        } else measuredHeight.toFloat()
+        return timelineHeightAu(measuredHeight, dp) / GeckoSnap.perPx(dp).toFloat()
     }
+
+    // The 72px track is 187.83 device px at 420dpi. Carry the fraction until the list
+    // rounds each edge. A taller row centers its time in the full height it was given.
+    private fun timelineHeightAu(px: Int, dp: Float): Int =
+        if (bodyContent != null && px <= minimumHeight) 72 * AU_PER_CSS else GeckoSnap.au(px.toFloat(), dp)
 
     override fun placeAt(exactTop: Float, top: Int) {
         line?.placeAt(exactTop, top)
@@ -463,7 +464,7 @@ internal class LogbookRow(
         listLines?.place(this, topAu, dp)
         centered?.let { text ->
             val paint = text.paint
-            text.baselineAt(GeckoSnap.centeredBaseline(topAu, GeckoSnap.au(fractionalHeight(), dp), timelineLineAu(text, dp), paint, dp))
+            text.baselineAt(GeckoSnap.centeredBaseline(topAu, timelineHeightAu(height, dp), timelineLineAu(text, dp), paint, dp))
         }
         val content = bodyContent ?: return
         val borderAu = Math.round(bodyBorderCss * AU_PER_CSS)
