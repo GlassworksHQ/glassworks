@@ -85,14 +85,9 @@ async function fastboot(run) {
 function rockchip(text) {
   const name = /\bChip Info:\s*(?:RK)?(\d{4}|PX30)\b/i.exec(text)?.[1];
   if (name) return name.toUpperCase();
-  const bytes = /\bChip Info:\s*((?:3[0-9]\s+){3}3[0-9])\b/.exec(text)?.[1];
-  return (
-    bytes
-      ?.split(/\s+/)
-      .reverse()
-      .map((b) => b[1])
-      .join('') || 'Unknown'
-  );
+  const bytes = text.split('Chip Info:', 2)[1]?.trim().split(/\s+/, 4);
+  if (bytes?.length !== 4 || !bytes.every((byte) => /^3[0-9]$/.test(byte))) return 'Unknown';
+  return bytes.reverse().map((byte) => byte[1]).join('');
 }
 
 async function loader(run) {

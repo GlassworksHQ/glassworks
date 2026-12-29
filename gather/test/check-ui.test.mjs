@@ -94,6 +94,12 @@ test('public /check works without a room, WebUSB or an account and copies only a
   for (const id of ['model', 'computer', 'port', 'usage', 'reply']) assert.equal(el(id).value, '');
 });
 
+test('a known frame uses the bundled geometry without requesting it by name', (t) => {
+  const { el } = page(t, 'new-device-v1/port/SONOFF%20NSPanel%20Pro%20(Gen%202)');
+  assert.equal(el('illustration').querySelector('.dev').style.aspectRatio, '1');
+  assert.ok(!el('illustration').querySelector('img').src.includes('sonoff'));
+});
+
 test('the versioned link reads only selected USB descriptors by default, even with ADB present', async (t) => {
   let picks = 0;
   const alternate = { interfaceClass: 255, interfaceSubclass: 66, interfaceProtocol: 1 };

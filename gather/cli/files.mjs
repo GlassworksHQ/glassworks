@@ -4,7 +4,7 @@ import { open, writeFile } from 'node:fs/promises';
 import { script, label, fromFragment, profiles } from '../checks/new-device.mjs';
 import { readScript } from '../checks/evidence.mjs';
 import { checks } from '../checks/recipes.mjs';
-import { frameSchema, scriptLinks } from '../checks/frames.mjs';
+import { frameIdPattern, scriptLinks } from '../checks/frames.mjs';
 
 // Owner-selected files only. Reject special files, symlinks, unexpectedly large inputs and changing backups.
 async function local(path, fn) {
@@ -68,7 +68,7 @@ export async function compareCopies([first, second]) {
 export async function loadCheck(input, { device, frame, steps, 'mode-switch': modeSwitch }) {
   if (input && steps) throw Error();
   if (frame) {
-    if (device || !new RegExp(frameSchema.id.pattern).test(frame)) throw Error();
+    if (device || !frameIdPattern.test(frame)) throw Error();
     const path = new URL('../../frames/' + frame + '/design/frame.json', import.meta.url);
     const data = JSON.parse(await readText(path, 256 * 1024));
     if (data.id !== frame || typeof data.name !== 'string') throw Error();

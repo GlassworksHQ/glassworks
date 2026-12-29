@@ -1,3 +1,4 @@
+/* global __GATHER_MODELS__ */
 import { checks, commands, androidResults, layoutResults, report } from './recipes.mjs';
 import { read } from './read.mjs';
 import { newDevice, fromFragment, scriptFile } from './new-device.mjs';

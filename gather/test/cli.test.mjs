@@ -208,6 +208,12 @@ test('recovery readers use only reviewed operations and expose no raw USB or sto
       { 'Rockchip type': '3326', Storage: '8192 MiB' },
     ],
     [
+      'rockusb',
+      ['DevNo=1,Vid=0x2207,Loader', 'Chip Info: 36 32 33 private-output', 'private-output'],
+      ['ld', 'rci', 'rfi'],
+      { 'Rockchip type': 'Unknown', Storage: 'Unknown' },
+    ],
+    [
       'fel',
       ['AWUSBFEX soc=00001855', 'AWUSBFEX soc=00001855 private-output'],
       ['-l', 'ver'],

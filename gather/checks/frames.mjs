@@ -1,12 +1,12 @@
 import { label, script, scriptSchema } from './new-device.mjs';
 
-const slug = /^[a-z0-9][a-z0-9.-]{0,80}$/;
+export const frameIdPattern = /^[a-z0-9][a-z0-9.-]{0,80}$/;
 const mm = { type: 'number', minimum: 0, maximum: 3000 };
 const pixels = { type: 'integer', minimum: 1, maximum: 16384 };
 export const frameSchema = {
   id: {
     type: 'string',
-    pattern: slug.source,
+    pattern: frameIdPattern.source,
     description: 'Stable frames/ slug. Reuse it for the draft, PR and merged design.',
   },
   name: { type: 'string', pattern: label.source, description: 'Public product name only.' },
@@ -79,7 +79,7 @@ export function draft(data) {
   if (
     !exact(data, frameSchema) ||
     typeof data.id !== 'string' ||
-    !slug.test(data.id) ||
+    !frameIdPattern.test(data.id) ||
     data.id === 'other' ||
     typeof data.name !== 'string' ||
     !label.test(data.name) ||
