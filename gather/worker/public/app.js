@@ -1,3 +1,5 @@
+import { evidence } from './workspace.mjs';
+import { themeControl, stage } from './uplight.mjs';
 import { formatted } from './text.mjs';
 import { qrImage } from './qr.mjs';
 import { asks, steps } from './steps.mjs';
@@ -8,15 +10,19 @@ import { redact } from './bench/policy.mjs';
 
 const denied = location.search === '?access=denied';
 const el = (id) => document.getElementById(id);
+themeControl(el('theme'));
 // Only the current tab may resume a participant. Never include credentials in the request URL.
 const fileView = location.search === '?files';
-let key = location.hash.slice(1);
+let pendingFrame = location.search === '?frame' ? location.hash.slice(1) : '';
+let key = pendingFrame ? '' : location.hash.slice(1);
 const invited = !!key && !location.search;
 try {
+  if (!key && !location.search) pendingFrame ||= sessionStorage.getItem('gather.frame') || '';
+  sessionStorage.removeItem('gather.frame');
   // Signing in again returns a maintainer to the room they were in.
   const back = location.pathname === '/' && !location.search && sessionStorage.getItem('gather.return');
   sessionStorage.removeItem('gather.return');
-  if (!key && (back || location.search === '?session') && !window.opener)
+  if (!pendingFrame && !key && (back || location.search === '?session') && !window.opener)
     key = sessionStorage.getItem('gather.room') || '';
   if (/^[a-f0-9]{64}$/.test(key)) sessionStorage.setItem('gather.room', key);
 } catch {
@@ -29,6 +35,8 @@ let socket,
   room,
   stopped = false;
 const show = (id) => {
+  el('theme').hidden = id === 'room';
+  if (id === 'room') document.documentElement.dataset.theme = 'dark';
   for (const section of document.querySelectorAll('section')) section.hidden = section.id !== id;
 };
 let renew;
@@ -1766,6 +1774,13 @@ function piece(type, text, style) {
   if (style) element.className = style;
   return element;
 }
+function modelFor(frame, slot) {
+  const art = document.createElement('gather-model');
+  const screen = workspace.sha ? '/frame-screen/' + workspace.sha + '/' + frame.id : '/frames/' + frame.id + '.webp';
+  art.design = { frame, slot, screen: frame.image ? screen : undefined };
+  if (slot === 'list') art.setAttribute('aria-hidden', 'true');
+  return art;
+}
 function drawFrames() {
   const nav = el('frames'),
     filter = el('filter').value.trim().toLowerCase();
@@ -1777,22 +1792,21 @@ function drawFrames() {
   if (waiting) other.append(piece('span', waiting, 'count'));
   other.onclick = () => choose('other');
   nav.append(other);
-  const stages = ['alpha', 'beta', 'stable', 'development', 'planned'];
-  for (const stage of stages) {
+  const brandOf = (f) => f.brand || f.name.split(' ')[0];
+  const brands = [...new Set(workspace.frames.map(brandOf))].sort((a, b) => a.localeCompare(b));
+  for (const brand of brands) {
     const rows = workspace.frames
-      .filter((f) => f.status === stage && f.name.toLowerCase().includes(filter))
+      .filter((f) => brandOf(f) === brand && f.name.toLowerCase().includes(filter))
       .sort((a, b) => a.name.localeCompare(b.name));
     if (!rows.length) continue;
-    nav.append(piece('h4', stage + ' · ' + rows.length, stage));
+    nav.append(piece('h4', brand));
     for (const frame of rows) {
-      const button = piece('button', frame.name, 'frame');
+      const title = frame.name.startsWith(brand + ' ') ? frame.name.slice(brand.length + 1) : frame.name;
+      const button = piece('button', title, 'frame');
       button.setAttribute('aria-pressed', String(selected === frame.id));
-      if (frame.image) {
-        const art = document.createElement('img');
-        art.src = '/frames/' + frame.id + '.webp';
-        art.alt = '';
-        button.prepend(art);
-      }
+      button.setAttribute('aria-label', frame.name);
+      button.prepend(modelFor(frame, 'list'));
+      if (frame.status !== 'stable') button.append(piece('small', frame.status));
       const count = workspace.rooms.filter((r) => r.frame === frame.id).length;
       if (count) button.append(piece('span', count, 'count'));
       button.onclick = () => choose(frame.id);
@@ -1815,7 +1829,10 @@ function choose(id) {
   view = 'overview';
   drawFrames();
   drawDetail();
-  if (!picking) return;
+  if (!picking) {
+    document.scrollingElement?.scrollTo?.(0, 0);
+    return;
+  }
   pickFrame(false);
   el('pickFrame').focus();
   scrollTo(0, 0);
@@ -1824,14 +1841,20 @@ let recipes = [];
 function checkLinks(frame) {
   const list = el('checks');
   list.replaceChildren();
-  for (const check of recipes.filter((c) => !c.frame || c.frame === frame.id)) {
+  for (const check of [...(frame.scripts ?? []), ...recipes.filter((c) => !c.frame || c.frame === frame.id)]) {
     const row = piece('div', '', 'checkrow');
     const link = piece('a', check.title + ' ↗', 'quiet');
     link.href = '/check#' + check.id;
     link.target = '_blank';
     link.rel = 'noreferrer';
     const info = piece('div', '');
-    info.append(link, piece('small', (check.frame ? 'Frame' : 'General') + ' · ' + check.usb));
+    info.append(
+      link,
+      piece(
+        'small',
+        (check.frame ? 'Frame' : 'General') + ' · ' + check.usb + (check.modeSwitch ? ' · Optional restart' : ''),
+      ),
+    );
     if (check.issue) {
       const issue = piece('a', 'Issue #' + check.issue + ' ↗', 'quiet');
       issue.href = github + '/issues/' + check.issue;
@@ -1867,19 +1890,70 @@ el('overview').onclick = () => {
   view = 'overview';
   drawDetail();
 };
+function betaButton(frame, pr) {
+  const box = piece('div', '', 'row');
+  const status = piece('small', '');
+  const lookup = button(
+    'Copy Kiln beta link',
+    async () => {
+      lookup.disabled = true;
+      try {
+        const url = new URL('/kiln-beta', location.origin);
+        url.searchParams.set('frame', frame);
+        url.searchParams.set('pr', String(pr));
+        // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf -- Same-origin GET with URLSearchParams, same-origin mode and no redirects.
+        const result = await fetch(url, { mode: 'same-origin', redirect: 'error' });
+        if (!result.ok) throw Error();
+        const beta = await result.json();
+        if (!beta.ready) {
+          status.textContent = beta.reason || 'No beta for ' + beta.sha.slice(0, 10) + '. ';
+          if (beta.workflow) {
+            const build = piece('a', 'Open workflow ↗');
+            build.href = beta.workflow;
+            build.target = '_blank';
+            build.rel = 'noreferrer';
+            status.append(build);
+          }
+          return;
+        }
+        const link = piece('a', 'Kiln beta · ' + beta.sha.slice(0, 10) + ' ↗');
+        link.href = beta.url;
+        link.target = '_blank';
+        link.rel = 'noreferrer';
+        status.replaceChildren(link);
+        try {
+          await navigator.clipboard.writeText(beta.url);
+          status.append(' · Copied');
+        } catch {
+          status.append(' · Copy the link to share');
+        }
+      } catch {
+        status.textContent = 'Could not verify the beta.';
+      } finally {
+        lookup.disabled = false;
+      }
+    },
+    'secondary',
+  );
+  box.append(lookup, status);
+  return box;
+}
 function drawDetail() {
   el('overview').hidden = true;
+  el('factsView').hidden = el('reportsView').hidden = view !== 'overview';
   for (const id of ['sessions', 'checks', 'github', 'files'])
     el(id + 'View').hidden = view !== 'overview' && view !== id && !(id === 'sessions' && view === 'pending');
   const frame = selected === 'other' ? unlisted : workspace.frames.find((f) => f.id === selected);
   const fresh = frame === unlisted;
   el('githubView').hidden ||= fresh;
-  el('source').hidden = fresh;
+  el('source').hidden = fresh || (frame.draft && !frame.pr);
   checkLinks(frame);
   const sessions = workspace.rooms.filter((r) => r.frame === frame.id);
   el('picked').textContent = frame.name;
-  el('panelArt').hidden = !frame.image;
-  if (frame.image) el('panelArt').src = '/frames/' + frame.id + '.webp';
+  el('panelArt').hidden = fresh;
+  const screen = workspace.sha ? '/frame-screen/' + workspace.sha + '/' + frame.id : '/frames/' + frame.id + '.webp';
+  el('panelArt').replaceChildren();
+  evidence(frame, frame.image ? screen : undefined, drawDetail, copyButton);
   el('description').textContent = frame.summary || '';
   const specs = [
     frame.display ? frame.display.width + ' × ' + frame.display.height : '',
@@ -1901,12 +1975,16 @@ function drawDetail() {
     files.append(piece('small', 'Shared images and logs appear here until the session expires.'));
   el('name').textContent = frame.name;
   el('stage').textContent = frame.status;
-  el('stage').className = frame.status;
+  el('stage').className = 'caps ' + frame.status;
   const ref = workspace.sha || 'main';
   el('source').href = github + '/tree/' + ref + '/frames/' + frame.id;
   el('source').textContent =
     (workspace.local ? 'Checkout · ' : workspace.fallback ? 'Saved catalog · ' : 'main · ' + ref.slice(0, 7) + ' · ') +
     'View frame ↗';
+  if (frame.draft && frame.pr) {
+    el('source').href = github + '/pull/' + frame.pr;
+    el('source').textContent = 'PR #' + frame.pr + ' ↗';
+  }
   for (const kind of ['issues', 'pulls'])
     el(kind).href =
       github + '/' + kind + '?q=' + encodeURIComponent('is:' + (kind === 'issues' ? 'issue' : 'pr') + ' ' + frame.name);
@@ -1971,15 +2049,19 @@ function drawDetail() {
       .flatMap((r) => r.links || [])
       .map((r) => [r.number, r]),
   );
-  for (const ref of refs.values()) work.append(referenceLink(ref));
+  if (frame.pr && !refs.has(frame.pr)) refs.set(frame.pr, { kind: 'pull', number: frame.pr, title: frame.name });
+  for (const ref of refs.values()) {
+    work.append(referenceLink(ref));
+    if (ref.kind === 'pull' && !workspace.local) work.append(betaButton(frame.id, ref.number));
+  }
   const revisions = el('revisions');
   revisions.replaceChildren();
   const history = piece('a', 'Frame history ↗', 'quiet');
   history.href = github + '/commits/main/frames/' + frame.id;
   history.target = '_blank';
   history.rel = 'noreferrer';
-  revisions.append(history);
-  if (!workspace.local && !el('githubView').hidden) void recentCommits(frame.id, history);
+  if (!frame.draft) revisions.append(history);
+  if (!frame.draft && !workspace.local && !el('githubView').hidden) void recentCommits(frame.id, history);
   if (!refs.size) work.append(piece('small', 'Link an issue or pull request from a session to track it here.'));
   const metrics = el('metrics');
   metrics.replaceChildren();
@@ -2034,6 +2116,68 @@ async function recentCommits(id, history) {
     /* The frame history link is available even when GitHub is offline. */
   }
 }
+function reviewFrame() {
+  const value = pendingFrame;
+  pendingFrame = '';
+  try {
+    const data = JSON.parse(decodeURIComponent(value));
+    const problem = piece('small', '', 'bad');
+    sheet(
+      'Save frame to Gather?',
+      [
+        ...(data.pr
+          ? [piece('p', 'Gather will also import scripts from this PR. You’ll see the saved scripts after import.')]
+          : []),
+        piece('p', 'Team members will see this frame and its scripts. No files will be changed on GitHub.'),
+        piece('pre', JSON.stringify(data, null, 2)),
+        problem,
+      ],
+      [
+        [
+          'Save frame',
+          async () => {
+            try {
+              const result = await fetch('/workspace/frame', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data),
+              });
+              const reply = await result.json();
+              if (!result.ok) {
+                problem.textContent = reply.error;
+                return false;
+              }
+              selected = reply.id;
+              view = 'overview';
+              await load();
+              if (data.pr && reply.scripts?.length) {
+                sheet(
+                  'Saved scripts',
+                  [
+                    piece(
+                      'p',
+                      'These team scripts include any imported from the PR. A merged script with the same title takes priority.',
+                    ),
+                    piece('pre', JSON.stringify(reply.scripts, null, 2)),
+                  ],
+                  [['Done', undefined, 'primary']],
+                );
+                return false;
+              }
+            } catch {
+              problem.textContent = 'Could not confirm the save. Refresh the workspace to check.';
+              return false;
+            }
+          },
+          'primary',
+        ],
+        ['Cancel', undefined, 'quiet'],
+      ],
+    );
+  } catch {
+    el('error').textContent = 'Invalid frame link.';
+  }
+}
 async function load() {
   el('refresh').disabled = true;
   let status;
@@ -2043,6 +2187,17 @@ async function load() {
     status = res.status;
     if (res.status === 401) {
       show('signin');
+      stage(el('signinStage'), { name: 'Glassworks Gather' })([
+        [false, 'Hardware', 'Unknown'],
+        [false, 'USB', 'Unknown'],
+        [false, 'Android', 'Unknown'],
+      ]);
+      if (pendingFrame) {
+        try {
+          sessionStorage.setItem('gather.frame', pendingFrame);
+        } catch {}
+        el('error').textContent = 'Sign in to review the proposed frame.';
+      }
       drawSeats();
       if (denied) el('error').textContent = 'Could not verify maintainer access. Check your GitHub role and try again.';
       return;
@@ -2063,8 +2218,16 @@ async function load() {
     el('total').textContent = workspace.frames.length;
     el('error').textContent = '';
     show('start');
+    if (!document.getElementById('modelRenderer')) {
+      const renderer = document.createElement('script');
+      renderer.id = 'modelRenderer';
+      renderer.type = 'module';
+      renderer.src = '/frames/models.js';
+      document.head.append(renderer);
+    }
     drawFrames();
     drawDetail();
+    if (pendingFrame) reviewFrame();
   } catch {
     const reason =
       status === 429

@@ -196,6 +196,26 @@ class SweepTest(unittest.TestCase):
                     self.assertIsNone(case["card"][key])
                     self.assertEqual([{"field": key, "arm": "null"}], case["branches"])
 
+    def test_tile_features_keep_explicit_null_options(self):
+        fields = {
+            "button": ("action_name",),
+            "fan-speed": ("style",),
+            "light-color": ("controls",),
+            "numeric-input": ("style",),
+            "precipitation-forecast": ("color", "forecast_type", "precipitation_type"),
+            "target-humidity": ("style",),
+            "target-temperature": ("style",),
+            "temperature-forecast": ("color", "forecast_type"),
+            "timer-presets": ("style",),
+            "update-actions": ("backup",),
+        }
+        for feature, options in fields.items():
+            for field in options:
+                with self.subTest(feature=feature, field=field):
+                    case = self.cases[f"s-feature-{feature}-{field}-null"]
+                    self.assertEqual([{"type": feature, field: None}], case["card"]["features"])
+                    self.assertEqual([{"field": field, "arm": "null"}], case["branches"])
+
     def test_area_and_markdown_keep_explicit_null_options(self):
         # #1880: area and content replace the base fixture's required values.
         fields = {

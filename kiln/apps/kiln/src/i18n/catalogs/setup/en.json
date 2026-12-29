@@ -22,7 +22,7 @@
   "lan.top.paired": "Paired",
   "lan.top.notPaired": "Not paired",
   "lan.pair.off.title": "Pairing is off",
-  "lan.pair.off.body": "Home Assistant has already added this panel, so it only pairs with a browser when you allow it. Choose {allow} on the panel's device page in Home Assistant, or in the panel's settings under Home Assistant & dashboard. Pairing stays open for 30 minutes.",
+  "lan.pair.off.body": "On the panel, open Settings → Security and choose {allow}. You can also do this on the panel’s device page in Home Assistant. Pairing stays open for 30 minutes.",
   "lan.pair.off.allow": "Allow setup over the network",
   "lan.pair.off.check": "Check again",
   "lan.pair.title": "Pair with the panel",

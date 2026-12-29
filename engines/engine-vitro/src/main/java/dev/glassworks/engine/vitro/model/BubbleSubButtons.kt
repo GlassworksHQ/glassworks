@@ -61,7 +61,7 @@ internal class BubbleSubButtons(
             val card = raw.text("entity")
             val unknown = of(raw)?.all.orEmpty().any {
                 val entity = it.raw.text("entity") ?: card
-                BubbleMenu.isMenu(it.raw, entity) && BubbleMenu.of(it.raw, entity) == null
+                BubbleMenu.isMenu(it.raw, entity) && !BubbleMenu.isAlarm(it.raw, entity) && BubbleMenu.of(it.raw, entity) == null
             }
             return if (unknown) NativeOptions.gapReason("custom:bubble-card", "sub_button", "bubbleSubMenu") else null
         }

@@ -2,7 +2,7 @@
 // data. Every change goes through `reduce`; the rail, the stack, the plain log and the chip are
 // derived from it by the selectors below, so a screen never keeps its own copy.
 import type { DetectedFrame } from '@glassworks/frames/catalog';
-import { LOADER_PUT_BACK, type AskKind, type BackupMeta, type PartState, type Phase, type Progress } from '@glassworks/kiln-core';
+import { LOADER_PUT_BACK, type AskKind, type BackupMeta, type PartState, type PendingResetKind, type Phase, type Progress } from '@glassworks/kiln-core';
 import type { SetupState } from '@glassworks/setup-channel';
 import type { Go } from '../components/Nav';
 import { kilnText as t } from '../i18n/kiln';
@@ -92,6 +92,8 @@ export interface Failure {
   at: number;
   /** true when Connect failed to find or open the device, so Failure shows recovery and driver help */
   connectHelp?: boolean;
+  /** Set when Keep or Install stopped for a waiting bootloader command in `misc` (no write, no restart). */
+  pendingReset?: { kind: PendingResetKind; command: string };
 }
 
 export interface UndoBackupOption {
@@ -151,6 +153,8 @@ export interface UndoState {
   giveBackStarted?: boolean;
   /** Remove Glassworks was skipped on purpose (factory/no-wipe only), as opposed to tried and stopped short. */
   skipped?: boolean;
+  /** Set when a waiting bootloader command in `misc` stopped Install or Undo: never send the user to Remove Glassworks. */
+  resetWaiting?: true;
   /** `link`: a way forward when undo here can't go on, e.g. undoing by hand */
   /** `usable`: an error that leaves the backup already in use ready, so Continue stays on. */
   note?: { kind: 'busy' | 'ok' | 'err'; title: string; sub: string; link?: { href: string; text: string }; usable?: boolean };
@@ -295,7 +299,7 @@ export function reduce(s: WizardState, a: Action): WizardState {
         ...s, flow: a.flow, screen: 'firing', ask: undefined, loaderRestart: undefined, wrote: false, touched: false, putBack: false, changedAtStart: s.changed,
         log: [], parts: [], failure: undefined, backupSavedThisRun: false,
         // an install changes what undo would give back: a give-back before it no longer counts
-        ...(a.flow === 'install' ? { undo: { ready: false, appsBack: false, tried: false } } : {}),
+        ...(a.flow === 'install' ? { undo: { ready: false, appsBack: false, tried: false, ...(s.undo.resetWaiting ? { resetWaiting: true as const } : {}) } } : {}),
         progress: { overall: 0, phase: 'boot', title: t('wizard.progress.starting'), sub: '', started: a.now },
       };
     case 'progress': {
@@ -331,7 +335,13 @@ export function reduce(s: WizardState, a: Action): WizardState {
     case 'undo':
       return { ...s, undo: { ...s.undo, ...a.patch } };
     case 'fail':
-      return { ...s, screen: 'error', ask: undefined, failure: a.failure };
+      return {
+        ...s,
+        screen: 'error',
+        ask: undefined,
+        failure: a.failure,
+        ...(a.failure.pendingReset ? { undo: { ...s.undo, resetWaiting: true } } : {}),
+      };
     case 'done':
       return {
         ...s,
@@ -565,8 +575,9 @@ export function removalNote(r: GiveBackResult, frame: KilnFrame): NonNullable<Un
 
 export function undoDone(u: UndoState, frame: KilnFrame): DoneState {
   const skipped = u.skipped && !u.appsBack;
+  const radioSkipped = (u.skipped || u.resetWaiting) && !u.appsBack;
   const body = frame.undo[skipped ? 'factory' : undoDepth(u, frame)].restored;
-  if (skipped && frame.restoresControllerFirmwareOnRemoval) {
+  if (radioSkipped && frame.restoresControllerFirmwareOnRemoval) {
     return { title: t('undo.done.bootOnly'), body, radioSkipped: true };
   }
   if (u.appsBack && u.removal) {
@@ -576,5 +587,5 @@ export function undoDone(u: UndoState, frame: KilnFrame): DoneState {
 }
 
 /** Whether Undo's Continue goes on to recovery mode: the give-back is behind it, as far as this depth needs. */
-export const undoGivenBack = (u: Pick<UndoState, 'depth' | 'appsBack' | 'tried' | 'skipped'>, frame: Pick<KilnFrame, 'wayBack'>): boolean =>
-  u.appsBack || !!u.skipped || (undoDepth(u, frame) === 'factory' && !!u.tried);
+export const undoGivenBack = (u: Pick<UndoState, 'depth' | 'appsBack' | 'tried' | 'skipped' | 'resetWaiting'>, frame: Pick<KilnFrame, 'wayBack'>): boolean =>
+  Boolean(u.resetWaiting) || u.appsBack || !!u.skipped || (undoDepth(u, frame) === 'factory' && !!u.tried);

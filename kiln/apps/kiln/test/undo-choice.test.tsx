@@ -168,31 +168,60 @@ describe('Undo backup choice (#5146)', () => {
     s.close();
   });
 
-  it('a later pick wins over a pending lazy read (point 1)', async () => {
+  it('keeps one full read in flight and checks only the latest waiting pick (#5182)', async () => {
     const idb = installFakeIdb(); restoreIdb = idb.restore;
     const store = new BackupStore('s1-race-pick-db');
     const a = await saveBackup(store, 's1-backup-20261110-090000', '2026-11-10T09:00:00Z', 0x41, '4.5.80');
     const b = await saveBackup(store, 's1-backup-20261120-090000', '2026-11-20T09:00:00Z', 0x42, '4.6.00');
-    await saveBackup(store, 's1-backup-20261220-090000', '2026-12-20T09:00:00Z', 0x43, '4.6.20');
+    const c = await saveBackup(store, 's1-backup-20261220-090000', '2026-12-20T09:00:00Z', 0x43, '4.6.20');
 
     let releaseA!: () => void;
     const origFiles = store.files.bind(store);
-    vi.spyOn(store, 'files').mockImplementation(async (meta) => {
+    const reads = vi.spyOn(store, 'files').mockImplementation(async (meta) => {
       if (meta.id === a.meta.id) await new Promise<void>((r) => { releaseA = r; });
       return origFiles(meta);
     });
 
     const { s } = makeSession(store);
-    await s.openUndo();
-    const pickA = s.undoSelectBrowser(a.meta.id);
-    await vi.waitFor(() => expect(releaseA).toBeDefined());
-    // User changes mind and picks B while A is still reading
-    await s.undoSelectBrowser(b.meta.id);
-    releaseA();
-    await pickA;
+    render(<Wizard session={s} frame={s1PlusUi} base="/aqara-s1-plus" />);
+    await act(() => s.openUndo());
+    reads.mockClear();
+    let picks!: Promise<void[]>;
+    await act(async () => {
+      picks = Promise.all([a, c, b].map(({ meta }) => s.undoSelectBrowser(meta.id)));
+    });
+    expect(reads.mock.calls.map(([meta]) => meta.id)).toEqual([a.meta.id]);
+    const row = screen.getByRole('radio', { checked: true, name: /Firmware 4\.6\.00/ });
+    expect(row.textContent).toContain('Firmware 4.6.00');
+    expect(row.textContent).toContain('Checking…');
+    expect(row.getAttribute('aria-busy')).toBe('true');
+    expect(s.store.state.undo.ready).toBe(false);
+    await act(async () => { releaseA(); await picks; });
+    expect(reads.mock.calls.map(([meta]) => meta.id)).toEqual([a.meta.id, b.meta.id]);
     expect(s.store.state.undo.selectedId).toBe(b.meta.id);
     expect(activeBootTag(s)).toBe(0x42);
     s.close();
+  });
+
+  it('drops a waiting pick when the session closes during the initial read (#5182)', async () => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const store = new BackupStore('s1-closed-pick-db');
+    const older = await saveBackup(store, 'older', '2026-11-10T09:00:00Z', 0x41);
+    await saveBackup(store, 'newer', '2026-12-20T09:00:00Z', 0x42);
+    const { s } = makeSession(store);
+    let release!: () => void;
+    const reads = vi.spyOn(store, 'files').mockImplementationOnce(async () => {
+      await new Promise<void>(resolve => { release = resolve; });
+      throw new Error('storage unavailable');
+    });
+    const opening = s.openUndo();
+    await vi.waitFor(() => expect(release).toBeDefined());
+    const pick = s.undoSelectBrowser(older.meta.id);
+    expect(s.store.state.undo.checkingId).toBe(older.meta.id);
+    s.close();
+    release();
+    await Promise.all([opening, pick]);
+    expect(reads).toHaveBeenCalledTimes(1);
   });
 
   it('shows checking immediately while browser backups load (single or multiple), never flashing "No backup saved in this browser" (point 2)', async () => {
@@ -536,9 +565,11 @@ describe('Undo backup choice (#5146)', () => {
     expect((screen.getByRole('button', { name: /^Continue$/ }) as HTMLButtonElement).disabled).toBe(true);
 
     // Before B finishes, pick C (damaged): must mark C damaged and fall back to A (the last good backup), NOT to nothing!
-    await act(() => s.undoSelectBrowser(c.meta.id));
-    releaseB();
-    await act(() => pickB);
+    await act(async () => {
+      const pickC = s.undoSelectBrowser(c.meta.id);
+      releaseB();
+      await Promise.all([pickB, pickC]);
+    });
 
     expect(s.store.state.undo.selectedId).toBe(a.meta.id);
     expect(s.store.state.undo.ready).toBe(true);

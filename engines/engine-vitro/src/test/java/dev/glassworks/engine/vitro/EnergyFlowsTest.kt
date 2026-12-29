@@ -317,6 +317,21 @@ class EnergyFlowsTest {
     }
 
     @Test
+    fun aTextLimitDoesNotApplyTheDefaultSankeyCap() {
+        for (i in 1..20) {
+            val id = "sensor.light_$i"
+            devices.put(JSONObject().put("stat_consumption", id))
+            growth = growth + (id to 0.1)
+            put(id, "Light $i")
+        }
+        fun names(option: String) = plain(chart(show(card("energy-sankey", option))).contentDescription)
+        assertTrue("Other" in names(""))
+        val uncapped = names(",max_devices:'1'")
+        assertFalse(uncapped, "Other" in uncapped)
+        assertTrue(uncapped, "Light 20" in uncapped && "Car" in uncapped)
+    }
+
+    @Test
     fun aTapOnAFlowSaysWhatItCarries() {
         val said = tips(show(card("energy-sankey")))
         assertTrue(said.toString(), "Home\n5.55 kWh" in said)
