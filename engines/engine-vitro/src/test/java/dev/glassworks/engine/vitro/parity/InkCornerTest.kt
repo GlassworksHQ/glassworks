@@ -53,7 +53,7 @@ class InkCornerTest {
     private fun compare(a: IntArray, b: IntArray, mask: BooleanArray? = null): ParityGates.Ink {
         fun bitmap(p: IntArray) = Bitmap.createBitmap(p, 8, 12, Bitmap.Config.ARGB_8888)
         val pixel = ParityDiff.compare(bitmap(a), bitmap(b), 8, 12)
-        return ParityGates.inkShare(a, b, pixel.differs, mask)
+        return ParityGates.inkShare(a, b, pixel.differs, 8, mask)
     }
 
     @Test
@@ -70,6 +70,15 @@ class InkCornerTest {
         val heavy = vitro.map { if (it == gray(250)) it else gray(94) }.toIntArray()
         assertEquals(1.0, compare(web, absent).share, 0.0)
         assertTrue(compare(web, heavy).share > ParityGates.MAX_INK_SHARE)
+    }
+
+    @Test
+    fun aHeavierTipOrADifferentColorStillCounts() {
+        // These two pixels are still intermediate shades, but the corner as a whole got darker.
+        val heavier = vitro.clone().apply { this[10] = gray(130); this[17] = gray(130) }
+        val colored = vitro.clone().apply { this[10] = 0xffacacff.toInt(); this[17] = this[10] }
+        assertEquals(2, compare(web, heavier).differ)
+        assertEquals(2, compare(web, colored).differ)
     }
 
     @Test

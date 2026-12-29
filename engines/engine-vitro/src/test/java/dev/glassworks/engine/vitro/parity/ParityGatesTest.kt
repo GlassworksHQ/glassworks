@@ -26,11 +26,11 @@ class ParityGatesTest {
         val differs = BooleanArray(1000)
         // Two of the 60 ink samples differ: 1/30 of the ink, 0.2% of the crop.
         differs[2 * 100 + 10] = true; differs[3 * 100 + 10] = true
-        val ink = ParityGates.inkShare(a, b, differs)
+        val ink = ParityGates.inkShare(a, b, differs, 100)
         assertEquals(60, ink.ink)
         assertEquals(2.0 / 60, ink.share, 1e-9)
         // The union: ink on either side counts.
-        assertEquals(120, ParityGates.inkShare(a, bars(100, 10, 30, 40), BooleanArray(1000)).ink)
+        assertEquals(120, ParityGates.inkShare(a, bars(100, 10, 30, 40), BooleanArray(1000), 100).ink)
     }
 
     @Test
