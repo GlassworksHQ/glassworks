@@ -10,14 +10,34 @@ import org.json.JSONObject
  * What a page's session asks of its [client], the current one at the time. While there's none, a request fails at once,
  * as it does when the connection is gone, so a card never waits for an answer nobody will give.
  *
- * [onServiceCall] hears each service a card calls through [call]: someone acted, as with the page's own service calls,
+ * [onServiceCall] hears each service a card calls through [call] or [callService]: someone acted,
  * so what comes next may be the answer and is drawn at once (`StateDraws.acted`).
  */
-internal class ClientRequests(private val onServiceCall: () -> Unit = {}, private val client: () -> HaDashboardClient?) {
+internal class ClientRequests(
+    private val client: () -> HaDashboardClient?,
+    private val onServiceCall: () -> Unit,
+    private val onServiceUnavailable: (String, String) -> Unit,
+) {
     /** [HaDashboardClient.callWs]. */
     fun call(msg: JSONObject, done: (success: Boolean, result: Any?, error: JSONObject?) -> Unit) {
         if (msg.optString("type") == "call_service") onServiceCall()
         client()?.callWs(msg, done) ?: done(false, null, null)
+    }
+
+    /** A service call bound to a connection must not cross a reconnect or a change of user. */
+    fun callService(
+        domain: String, service: String, data: JSONObject?, target: JSONObject?,
+        expectedConnection: Any? = null, done: (ServiceCallOutcome, JSONObject?) -> Unit,
+    ) {
+        onServiceCall()
+        val current = client()
+        // Generations are local to one client. The transport checks the generation again under its queue lock.
+        val pinned = expectedConnection as? Connection
+        if (current != null && (expectedConnection == null || pinned?.client === current)) {
+            return current.callServiceWithError(domain, service, data, target, pinned?.generation, done)
+        }
+        done(if (expectedConnection == null) ServiceCallOutcome.REFUSED else ServiceCallOutcome.UNKNOWN, null)
+        onServiceUnavailable(domain, service)
     }
 
     data class Connection(val client: HaDashboardClient, val generation: Int)
