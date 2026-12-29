@@ -103,12 +103,12 @@
       "inPlace.receive.ble": "Kopiowanie przez Bluetooth. Trwa to około pięciu minut, więc trzymaj ten komputer blisko Mirrora.",
       "inPlace.receive.file": "Otwórz stronę pobierania Mirrora, zapisz plik, a potem wybierz go tutaj.",
       "inPlace.restorePoint.lede": "Zanim Kiln cokolwiek zmieni w systemie, zachowuje dokładnie te części, które zmieni, z własnej kopii twojego Mirrora. Są zapisane w tej przeglądarce, a ty też zachowujesz kopię.",
-      "inPlace.confirm.lede": "Kiln dodaje małego pomocnika konfiguracji do pamięci aplikacji Mirrora. System lululemon nie jest jeszcze ruszany i nic się w nim nie zmieni, dopóki nie zapiszesz punktu przywracania.",
+      "inPlace.confirm.lede": "Kiln usuwa dane aplikacji z Mirrora, żeby zainstalować mały program do konfiguracji. Zanim Kiln zmieni system lululemon, zapiszesz punkt przywracania.",
       "inPlace.appInstall.lede": "Potem Kiln instaluje Glassworks, ukrywa aplikacje lululemon i pozwala Glassworks samodzielnie instalować aktualizacje.",
       "inPlace.wayBack": "Kiln zapisuje punkt przywracania na zmienionych częściach, co przywraca system lululemon do poprzedniego stanu. W obu przypadkach dane aplikacji Mirrora są czyszczone.",
       "inPlace.fastboot.again": "**Wyłącz Mirror** przełącznikiem kołyskowym.\n**Naciśnij i przytrzymaj VOL− (SW3)** na małej zielonej płytce.\n**Trzymaj go, włączając Mirror**, i jeszcze przez około 5 sekund. Ekran pozostanie ciemny.",
       "inPlace.coverNote": "VOL− będzie potrzebny jeszcze raz, gdy Kiln skopiuje to, czego potrzebuje. Nie zakładaj tylnej obudowy, dopóki instalacja się nie zakończy.",
-      "inPlace.changes": "Dane aplikacji Mirrora są czyszczone, a system lululemon zostaje na miejscu. Zmieniają się tylko części zapisane przez Kiln w punkcie przywracania, więc zawsze możesz wrócić.",
+      "inPlace.changes": "Zachowaj pierwszy punkt przywracania. Zawiera pliki systemowe, które zmienia Kiln. Cofnięcie instalacji ponownie usuwa dane aplikacji z Mirrora.",
       "inPlace.startOver": "Kiln ponownie dodaje pomocnika konfiguracji, a dane aplikacji Mirrora znów są czyszczone. System lululemon pozostaje bez zmian."
     },
     "silent": {
@@ -168,6 +168,6 @@
       "Kabel micro-USB do przesyłania danych",
       "Przy pierwszej instalacji z oprogramowania lululemon: śrubokręt do tylnej obudowy"
     ],
-    "wayBack": "Dwa sposoby instalacji. Jeden zachowuje system lululemon i najpierw zapisuje punkt przywracania. Drugi zastępuje go na stałe."
+    "wayBack": "Instalacja na systemie lululemon usuwa dane aplikacji, a następnie zapisuje punkt przywracania systemu. Pełny obraz na stałe zastępuje system lululemon."
   }
 }

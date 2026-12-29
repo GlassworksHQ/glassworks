@@ -165,10 +165,10 @@
         "restored": "Your panel is restarting with SONOFF's original software and eWeLink as the home screen, and your Wi-Fi and settings were kept."
       },
       "giveBack": {
-        "lede": "Keep your panel powered on and plugged in. Kiln removes Glassworks and hands the home screen back to eWeLink before restoring your backup.",
+        "lede": "Keep your panel on and connected so Kiln can restore the Zigbee radio and return the home screen to eWeLink. If you skip this step, Kiln restores only the boot software. Kiln makes no further changes to Glassworks or the radio. An earlier attempt may already have removed the app or restored the radio.",
         "giving": "Removing Glassworks",
-        "back": "Glassworks is removed and eWeLink is back on",
-        "stillOn": "eWeLink is back on, but Glassworks is still active"
+        "back": "Glassworks is removed or turned off",
+        "stillOn": "Glassworks is still active"
       }
     },
     "silent": {
