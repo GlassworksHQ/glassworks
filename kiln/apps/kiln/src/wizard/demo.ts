@@ -22,7 +22,7 @@ import fixture from './dashboard-demo.json';
 import { Session, type SessionDeps } from './session';
 
 export const DEMOS = ['run', 'selftest', 'connect', 'connect-beta', 'connect-waiting', 'connect-found', 'wrong-device', 'ask-fastboot', 'install', 'install-loader', 'install-backup', 'install-saved', 'ask-adb', 'first-boot', 'app', 'app-update', 'app-installing', 'app-keyboard', 'wifi', 'wifi-new', 'wifi-fail', 'home-assistant', 'home-assistant-signed-in', 'dashboard', 'dashboard-many', 'shards', 'panes', 'panes-busy', 'panes-refused', 'radio', 'radio-next', 'radio-thread', 'radio-thread-old',
-  'done', 'done-old-boot', 'done-launchers', 'undo', 'undo-many', 'undo-damaged', 'undo-earlier', 'undo-checking', 'undo-none', 'undo-changed', 'undo-locked', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-fw-mismatch', 'undo-fw-mismatch-match', 'undo-apps-back', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'undo-done-skipped', 'undo-done-disabled', 'undo-disabled', 'undo-launcher-unknown', 'undo-admin', 'error', 'error-written', 'error-loader', 'error-loader-put-back', 'error-loader-copy', 'error-denied', 'error-denied-written', 'error-undo-backup-refused', 'error-undo-wipe-refused', 'error-undo-denied', 'error-pending-reset', 'error-pending-recovery', 'error-boot-mismatch', 'error-boot-interrupted',
+  'done', 'done-old-boot', 'done-launchers', 'undo', 'undo-many', 'undo-damaged', 'undo-earlier', 'undo-checking', 'undo-none', 'undo-changed', 'undo-locked', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-fw-mismatch', 'undo-fw-mismatch-match', 'undo-apps-back', 'undo-in-recovery', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'undo-done-skipped', 'undo-done-disabled', 'undo-disabled', 'undo-launcher-unknown', 'undo-admin', 'error', 'error-written', 'error-loader', 'error-loader-put-back', 'error-loader-copy', 'error-denied', 'error-denied-written', 'error-undo-backup-refused', 'error-undo-wipe-refused', 'error-undo-denied', 'error-pending-reset', 'error-pending-recovery', 'error-boot-mismatch', 'error-boot-interrupted',
   'error-no-recovery', 'error-secure-boot', 'error-not-this-panel', 'error-usb-unreliable', 'error-download', 'error-release', 'error-no-release', 'error-not-started', 'error-adb-held',
   'error-splash-logo', 'error-backup-verify', 'error-loader-unconfirmed',
   'error-backup-refused', 'error-nothing-picked', 'error-earlier', 'error-unknown', 'error-unknown-written'] as const;
@@ -599,10 +599,12 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       return;
     case 'undo-disabled':
     case 'undo-launcher-unknown':
+    case 'undo-in-recovery':
     case 'undo-apps-back': // step 3 (Recovery) right after Glassworks is removed
       await session.openUndo();
       dispatch({ type: 'changed', by: 'apps' });
       dispatch({ type: 'undo', patch: { depth: 'keep', appsBack: true, tried: true,
+        ...(which === 'undo-in-recovery' ? { inRecovery: true } : {}),
         removal: frame.undoLauncher ? removalNote({ app: which === 'undo-disabled' ? 'disabled' : 'removed', launcher: which === 'undo-launcher-unknown' ? 'unconfirmed' : 'enabled', note: '' }, frame) : undefined,
         note: { kind: 'ok', title: frame.undo.giveBack.back, sub: 'Glassworks is removed.' } } });
       dispatch({ type: 'go', screen: 'connect', flow: 'undo' });

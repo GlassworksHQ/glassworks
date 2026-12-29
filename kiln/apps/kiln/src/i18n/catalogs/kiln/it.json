@@ -1512,5 +1512,6 @@
   "explain.said.bootStopRemovedRecoveryOpen": "Kiln ha rimosso {app} e si è fermato prima di modificare il software di sistema del pannello. La modalità di ripristino resta aperta in questa scheda finché non completi il ripristino.",
   "explain.said.bootStopDisabledRecoveryOpen": "Kiln ha disattivato {app} e si è fermato prima di modificare il software di sistema del pannello. La modalità di ripristino resta aperta in questa scheda finché non completi il ripristino.",
   "explain.bootMismatch.fixAfterRemove": "Scegli il backup della versione installata sul pannello per completare il ripristino.",
-  "explain.bootUnreadable.fixAfterRemove": "Kiln non ha potuto verificare se questo backup corrisponde al pannello. Scegli il backup giusto per completare il ripristino, oppure ripristina questo se sei sicuro che appartenga a questo pannello."
+  "explain.bootUnreadable.fixAfterRemove": "Kiln non ha potuto verificare se questo backup corrisponde al pannello. Scegli il backup giusto per completare il ripristino, oppure ripristina questo se sei sicuro che appartenga a questo pannello.",
+  "connect.manualFallback.toggle": "Il pannello non appare?"
 }

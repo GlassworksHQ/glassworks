@@ -1688,5 +1688,6 @@
   "explain.said.bootStopRemovedRecoveryOpen": "Kiln removed {app}, then stopped before changing your panel's system software. Recovery mode is still open in this tab until you finish Undo.",
   "explain.said.bootStopDisabledRecoveryOpen": "Kiln turned off {app}, then stopped before changing your panel's system software. Recovery mode is still open in this tab until you finish Undo.",
   "explain.bootMismatch.fixAfterRemove": "Choose the backup from the version your panel is running to finish Undo.",
-  "explain.bootUnreadable.fixAfterRemove": "Kiln couldn't check whether this backup fits your panel. Choose the right backup to finish Undo, or restore this backup if you're sure it belongs to this panel."
+  "explain.bootUnreadable.fixAfterRemove": "Kiln couldn't check whether this backup fits your panel. Choose the right backup to finish Undo, or restore this backup if you're sure it belongs to this panel.",
+  "connect.manualFallback.toggle": "Panel didn’t show up?"
 }

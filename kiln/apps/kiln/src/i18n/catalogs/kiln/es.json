@@ -1512,5 +1512,6 @@
   "explain.said.bootStopRemovedRecoveryOpen": "Kiln eliminó {app} y se detuvo antes de cambiar el software del sistema de tu panel. El modo de recuperación sigue abierto en esta pestaña hasta terminar la restauración.",
   "explain.said.bootStopDisabledRecoveryOpen": "Kiln desactivó {app} y se detuvo antes de cambiar el software del sistema de tu panel. El modo de recuperación sigue abierto en esta pestaña hasta terminar la restauración.",
   "explain.bootMismatch.fixAfterRemove": "Elige la copia de la versión que ejecuta tu panel para terminar la restauración.",
-  "explain.bootUnreadable.fixAfterRemove": "Kiln no pudo comprobar si esta copia corresponde a tu panel. Elige la copia correcta para terminar la restauración, o restaura esta si estás seguro de que pertenece a este panel."
+  "explain.bootUnreadable.fixAfterRemove": "Kiln no pudo comprobar si esta copia corresponde a tu panel. Elige la copia correcta para terminar la restauración, o restaura esta si estás seguro de que pertenece a este panel.",
+  "connect.manualFallback.toggle": "¿No aparece el panel?"
 }

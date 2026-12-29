@@ -1512,5 +1512,6 @@
   "explain.said.bootStopRemovedRecoveryOpen": "Kiln heeft {app} verwijderd en is gestopt voordat de systeemsoftware van je paneel werd gewijzigd. De herstelmodus blijft open in dit tabblad totdat ongedaan maken klaar is.",
   "explain.said.bootStopDisabledRecoveryOpen": "Kiln heeft {app} uitgeschakeld en is gestopt voordat de systeemsoftware van je paneel werd gewijzigd. De herstelmodus blijft open in dit tabblad totdat ongedaan maken klaar is.",
   "explain.bootMismatch.fixAfterRemove": "Kies de back-up van de versie op je paneel om ongedaan maken af te ronden.",
-  "explain.bootUnreadable.fixAfterRemove": "Kiln kon niet controleren of deze back-up bij je paneel past. Kies de juiste back-up om ongedaan maken af te ronden, of herstel deze back-up als je zeker weet dat hij bij dit paneel hoort."
+  "explain.bootUnreadable.fixAfterRemove": "Kiln kon niet controleren of deze back-up bij je paneel past. Kies de juiste back-up om ongedaan maken af te ronden, of herstel deze back-up als je zeker weet dat hij bij dit paneel hoort.",
+  "connect.manualFallback.toggle": "Verschijnt het paneel niet?"
 }

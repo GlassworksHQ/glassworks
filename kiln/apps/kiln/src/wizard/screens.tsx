@@ -108,13 +108,19 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
   const the = frame.the ?? `the ${frame.short}`;
   const adbLoader = method?.action === 'adb-loader';
   const restarted = s.loaderRestart?.phase === 'ok';
+  const autoRecovery = Boolean(undo && s.undo.appsBack && s.undo.inRecovery && !s.undo.resetWaiting);
+  const [manualOpen, setManualOpen] = useState(false);
+  useEffect(() => {
+    if (!autoRecovery) setManualOpen(false);
+  }, [autoRecovery]);
+  const effectiveShowRecovery = autoRecovery && !manualOpen ? false : showRecovery;
   const needsAdbRestart = adbLoader && !(undo && s.undo.inRecovery) && !restarted;
   const restartBusy = s.loaderRestart?.phase === 'busy';
   const waitingForBrowser = s.busy === 'connect' || restartBusy;
 
   useEffect(() => {
-    onShowRecovery?.(showRecovery);
-  }, [showRecovery, onShowRecovery]);
+    onShowRecovery?.(effectiveShowRecovery);
+  }, [effectiveShowRecovery, onShowRecovery]);
 
   // again when the browser's list opens: a look-up that failed gets a second try
   useEffect(() => {
@@ -130,18 +136,19 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
   const selectMethod = (id: string) => {
     setMethodId(id);
     const next = methods?.find((m) => m.id === id) ?? methods?.[0];
-    if (next) onShowRecovery?.(!!next.showRecovery);
+    if (next && (!autoRecovery || manualOpen)) onShowRecovery?.(!!next.showRecovery);
     if (s.loaderRestart) session.store.dispatch({ type: 'loader-restart', state: undefined });
   };
 
   if (waitingForBrowser) {
     const listed = restartBusy ? frame.asks.connect.pick : frame.felPick;
     const isSerial = Boolean(uart && !restartBusy);
+    const hideManualInWaiting = autoRecovery && !manualOpen && !restartBusy;
     const pickGuidance = restartBusy
       ? rich(t, 'connect.adbLoader.busyBody', { pick: <code>{frame.asks.connect.pick}</code> }, { the })
       : uart
         ? rich(t, 'connect.waiting.pickUart', { pick: <code>{listed}</code> }, { the })
-        : adbLoader
+        : (adbLoader || autoRecovery)
           ? rich(t, 'connect.waiting.pickAdb', { pick: <code>{listed}</code> })
           : pads
             ? rich(t, 'connect.waiting.pickBridge', { pick: <code>{listed}</code> })
@@ -163,7 +170,7 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
                 : t('connect.waiting.lede')}
         </p>
         {!undo && s.releaseBeta && <p className="small">{t('release.beta')}</p>}
-        {note && (
+        {!hideManualInWaiting && note && (
           <Note tone="info" title={note.title}>
             {note.body}
             {note.link && <>{' '}<a className="link" href={note.link.href} target="_blank" rel="noopener">{note.link.text}</a></>}
@@ -174,7 +181,7 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
             {pickGuidance}
           </BrowserAsk>
         </div>
-        {steps?.length ? (
+        {!hideManualInWaiting && steps?.length ? (
           <ol className={x.waitingSteps} aria-label={t('connect.steps')}>
             {steps.map((step, idx) => (
               <li key={idx}>
@@ -209,29 +216,8 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
     );
   }
 
-  return (
-    <section className="card" aria-labelledby="h">
-      <h2 id="h">{t('connect.title')}</h2>
-      <p className="lede">{undo
-        ? (wipes ? t('connect.undo.wipes') : t('connect.undo.keep'))
-        : frame.recipe.fel.checkpoint ? t('connect.install.checkpoint')
-        : frame.recipe.fel.writes ? t('connect.install.loader')
-        : !canProveOriginal(frame) ? t('connect.install.neutral')
-        : t('connect.install')}</p>
-      {!undo && s.releaseBeta && <p className="small">{t('release.beta')}</p>}
-      {undo && s.undo.appsBack && (s.undo.removal
-        ? <RemovalResult note={s.undo.removal} />
-        : <Note tone="ok" title={frame.undo.giveBack.back} />)}
-      {undo && s.undo.appsBack && s.undo.inRecovery && !s.undo.resetWaiting && (
-        <Note tone="info" title={upperFirst(t('connect.undo.inRecovery', { the }))}>
-          {rich(t, 'connect.undo.inRecoveryBody', { pick: <code>{frame.felPick}</code> })}
-        </Note>
-      )}
-      {undo && !s.undo.appsBack && !s.undo.resetWaiting && s.undo.tried && (
-        <Note tone="info" title={s.undo.skipped ? t('connect.undo.skipped', { app: frame.app }) : t('connect.undo.notRemoved', { app: frame.app })}>
-          {wipes ? t('connect.undo.resetRemoves', { app: frame.app }) : t('connect.undo.stillRestores', { app: frame.app, the })}
-        </Note>
-      )}
+  const manualRecovery = (
+    <>
       {methods && methods.length > 1 && (
         <RadioGroup.Root className="list" value={method?.id ?? ''} onValueChange={selectMethod} aria-label={t('connect.method.label')} disabled={!!s.busy || restartBusy}>
           {methods.map((m) => (
@@ -263,6 +249,40 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
           {s.loaderRestart.message ? tx(s.loaderRestart.message) : ''}
         </Note>
       )}
+      {autoRecovery && adbLoader && (
+        <div className="row">
+          <button type="button" className="btn ghost" disabled={!!s.busy || restartBusy} onClick={() => { void session.click('restart-loader', () => session.restartToLoader()); }}>
+            {t('connect.adbLoader.button')}
+          </button>
+        </div>
+      )}
+    </>
+  );
+
+  return (
+    <section className="card" aria-labelledby="h">
+      <h2 id="h">{t('connect.title')}</h2>
+      <p className="lede">{undo
+        ? (wipes ? t('connect.undo.wipes') : t('connect.undo.keep'))
+        : frame.recipe.fel.checkpoint ? t('connect.install.checkpoint')
+        : frame.recipe.fel.writes ? t('connect.install.loader')
+        : !canProveOriginal(frame) ? t('connect.install.neutral')
+        : t('connect.install')}</p>
+      {!undo && s.releaseBeta && <p className="small">{t('release.beta')}</p>}
+      {undo && s.undo.appsBack && (s.undo.removal
+        ? <RemovalResult note={s.undo.removal} />
+        : <Note tone="ok" title={frame.undo.giveBack.back} />)}
+      {autoRecovery && (
+        <Note tone="info" title={upperFirst(t('connect.undo.inRecovery', { the }))}>
+          {rich(t, 'connect.undo.inRecoveryBody', { pick: <code>{frame.felPick}</code> })}
+        </Note>
+      )}
+      {undo && !s.undo.appsBack && !s.undo.resetWaiting && s.undo.tried && (
+        <Note tone="info" title={s.undo.skipped ? t('connect.undo.skipped', { app: frame.app }) : t('connect.undo.notRemoved', { app: frame.app })}>
+          {wipes ? t('connect.undo.resetRemoves', { app: frame.app }) : t('connect.undo.stillRestores', { app: frame.app, the })}
+        </Note>
+      )}
+      {!autoRecovery && manualRecovery}
       {!undo && s.changed && <Note tone="info">{s.changed === 'unknown' ? t('connect.changed.unknown') : t('connect.changed.earlier')}</Note>}
 
       <div className={x.connectActs}>
@@ -282,14 +302,25 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
         </span>
       </div>
 
-      {(needsAdbRestart || (adbLoader && restarted) || (!undo && s.changed && s.changed !== 'unknown')) && (
+      {autoRecovery && (
+        <Collapsible.Root open={manualOpen} onOpenChange={setManualOpen} className={x.manualFallback}>
+          <Collapsible.Trigger className={x.quietLink} disabled={!!s.busy || restartBusy}>
+            {t('connect.manualFallback.toggle')}
+          </Collapsible.Trigger>
+          <Collapsible.Content className={x.manualFallbackBox}>
+            {manualRecovery}
+          </Collapsible.Content>
+        </Collapsible.Root>
+      )}
+
+      {(needsAdbRestart || (!autoRecovery && adbLoader && restarted) || (!undo && s.changed && s.changed !== 'unknown')) && (
         <div className="row">
           {needsAdbRestart && (
             <button type="button" className="btn ghost" disabled={!!s.busy || restartBusy} onClick={() => { void session.click('connect', () => session.connectFel()); }}>
               {t('connect.adbLoader.already')}
             </button>
           )}
-          {adbLoader && restarted && (
+          {!autoRecovery && adbLoader && restarted && (
             <button type="button" className="btn ghost" disabled={!!s.busy || restartBusy} onClick={() => { void session.click('restart-loader', () => session.restartToLoader()); }}>
               {t('connect.adbLoader.button')}
             </button>

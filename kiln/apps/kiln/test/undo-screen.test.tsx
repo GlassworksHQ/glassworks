@@ -198,14 +198,21 @@ describe('the Undo screens', () => {
     s.close();
   });
 
-  it('Step 3 (Recovery): says the panel restarts into recovery mode on its own only when the give-back did that', async () => {
+  it('Step 3 (Recovery): says the panel restarts into recovery mode on its own only when the give-back did that, collapsing manual steps until asked', async () => {
     const s = await undo('undo-apps-back');
     const note = /is restarting into recovery mode on its own/;
     expect(screen.queryByText(note)).toBeNull(); // the S1's give-back doesn't restart it: the steps stay the way
+    expect(screen.getByRole('list', { name: 'Recovery mode steps' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Panel didn’t show up?' })).toBeNull();
     act(() => s.store.dispatch({ type: 'undo', patch: { inRecovery: true } }));
     expect(screen.getByText(note).textContent).toBe('The panel is restarting into recovery mode on its own');
     expect(screen.getByText(/No need to open the case this time/)).toBeTruthy();
-    expect(screen.getByRole('list', { name: 'Recovery mode steps' })).toBeTruthy(); // the fallback steps stay on the screen
+    expect(screen.queryByRole('list', { name: 'Recovery mode steps' })).toBeNull(); // collapsed until expanded
+    const fallback = screen.getByRole('button', { name: 'Panel didn’t show up?' });
+    expect(fallback.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(fallback);
+    expect(fallback.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('list', { name: 'Recovery mode steps' })).toBeTruthy();
     expect(link(/^Connect$/).disabled).toBe(false);
     s.close();
   });

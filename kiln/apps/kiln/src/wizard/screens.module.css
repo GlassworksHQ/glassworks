@@ -964,6 +964,19 @@
   background: var(--glass);
 }
 
+.manualFallback {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+
+.manualFallbackBox {
+  width: 100%;
+  display: grid;
+  gap: 14px;
+  padding-top: 4px;
+}
+
 .undoFootWrap :global(.foot) {
   padding-top: 14px;
 }

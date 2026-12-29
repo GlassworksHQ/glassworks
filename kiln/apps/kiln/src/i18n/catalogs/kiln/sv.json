@@ -1512,5 +1512,6 @@
   "explain.said.bootStopRemovedRecoveryOpen": "Kiln tog bort {app} och stannade innan panelens systemprogramvara ändrades. Återställningsläget är fortfarande öppet i den här fliken tills du slutför återställningen.",
   "explain.said.bootStopDisabledRecoveryOpen": "Kiln stängde av {app} och stannade innan panelens systemprogramvara ändrades. Återställningsläget är fortfarande öppet i den här fliken tills du slutför återställningen.",
   "explain.bootMismatch.fixAfterRemove": "Välj säkerhetskopian från versionen som din panel kör för att slutföra återställningen.",
-  "explain.bootUnreadable.fixAfterRemove": "Kiln kunde inte kontrollera om den här säkerhetskopian passar din panel. Välj rätt säkerhetskopia för att slutföra återställningen, eller återställ den här om du är säker på att den tillhör panelen."
+  "explain.bootUnreadable.fixAfterRemove": "Kiln kunde inte kontrollera om den här säkerhetskopian passar din panel. Välj rätt säkerhetskopia för att slutföra återställningen, eller återställ den här om du är säker på att den tillhör panelen.",
+  "connect.manualFallback.toggle": "Visas inte panelen?"
 }
