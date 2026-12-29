@@ -120,6 +120,7 @@ class MoreInfoLockTest {
         assertEquals(listOf("lock.lock", "lock.lock"), sent().map { it.substringBefore(' ') })
         store.putLocal(EntityState(LOCK, "locking", emptyMap()))
         idle()
+        assertTrue("HA reports locking at the top", switch.onTop())
         assertFalse(switch.createAccessibilityNodeInfo().isChecked)
         assertEquals("mdi:lock-clock", switch.icon.icon)
         store.putLocal(EntityState(LOCK, "locked", emptyMap()))
@@ -127,6 +128,22 @@ class MoreInfoLockTest {
         assertTrue(switch.onTop())
         assertTrue(switch.createAccessibilityNodeInfo().isChecked)
         assertEquals("Unlock", switch.contentDescription)
+    }
+
+    @Test
+    fun refusingUnlockWhileLockingRestoresTheMovingClock() {
+        val switch = open("locking").switch()
+        assertTrue(switch.onTop())
+        assertEquals("Unlock", switch.contentDescription)
+        switch.performClick()
+        idle()
+        assertEquals(listOf("""lock.unlock {"entity_id":"$LOCK"}"""), sent())
+        assertFalse(switch.onTop())
+        calls.single().second(false)
+        idle()
+        assertTrue(switch.onTop())
+        assertFalse(switch.createAccessibilityNodeInfo().isChecked)
+        assertEquals("mdi:lock-clock", switch.icon.icon)
     }
 
     @Test
@@ -391,6 +408,7 @@ class MoreInfoLockTest {
         }
         for (state in listOf("locking", "unlocking")) {
             change(state)
+            assertEquals("$state position", state == "locking", sheet.switch().onTop())
             halfway()
             val icon = all(sheet.switch()).filterIsInstance<MdiIconView>().single()
             assertEquals("$state pulses", 0f, icon.alpha, 0.01f)

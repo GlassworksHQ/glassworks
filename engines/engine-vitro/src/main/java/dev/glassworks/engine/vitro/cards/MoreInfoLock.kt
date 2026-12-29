@@ -168,7 +168,7 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
             if (released || state.state == "unavailable") return
             stopWaiting()
             // Unlock can be followed immediately by Lock, including during the code lookup.
-            isOn = on && state.state == "locked"
+            isOn = on && state.isLockedOrLocking()
             bindToggle()
             call(if (on) "lock" else "unlock", onSent = {
                 if (on && !isOn && state === boundState) {
@@ -179,7 +179,7 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
             }, onCancel = {
                 if (state === boundState) {
                     stopWaiting()
-                    isOn = state.state == "locked"
+                    isOn = state.isLockedOrLocking()
                     bindToggle()
                 }
             })
@@ -187,9 +187,10 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
             setButtonState(ButtonState.NORMAL)
         }
         toggle.isFocusable = true
-        VitroAccess.role(toggle, A11yRole.SWITCH) { isOn }
+        // HA puts the pulsing clock at the top while locking. Only a closed lock is checked for accessibility.
+        VitroAccess.role(toggle, A11yRole.SWITCH) { isOn && boundState?.state == "locked" }
         toggle.onToggle = ::requestToggle
-        // A move from unlocked to locking must cancel a tap even though both are unchecked.
+        // A new state can interrupt a tap even when the thumb stays in place.
         cancelSwitchGesture = installControlSwitchGestures(toggle, ctx.dp, vertical = true, reversed = true,
             tapToken = { boundState?.state to isOn }, onSwipe = ::requestToggle)
         installControlSwitchKeys(toggle, vertical = true, reversed = true, arrows = false, isChecked = { isOn }, onDirectional = ::requestToggle)
@@ -303,6 +304,8 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
         openRow.setPadding(ctx.px(8f), ctx.px(8f), ctx.px(8f), ctx.px(8f))
     }
 
+    private fun EntityState.isLockedOrLocking() = state == "locked" || state == "locking"
+
     private fun enableActions(state: String?) {
         lockButton.isEnabled = state == "unknown"
         unlockButton.isEnabled = state == "unknown"
@@ -314,7 +317,7 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
         enableActions(s?.state)
         if (s !== boundState) {
             stopWaiting()
-            isOn = s?.state == "locked"
+            isOn = s?.isLockedOrLocking() == true
             boundState = s
         }
         s ?: return
@@ -333,19 +336,18 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
     private fun bindToggle() {
         val s = ctx.store[entityId] ?: return
         val color = stateColor(s)
-        val moving = s.state == "locking" || s.state == "unlocking"
         val offIcon = when {
             waitingForLock -> "mdi:progress-clock"
-            moving -> stateIcon(s, s.state)
+            s.state == "unlocking" -> stateIcon(s, "unlocking")
             else -> stateIcon(s, "unlocked")
         }
-        toggle.setIcons(stateIcon(s, "locked"), offIcon)
+        toggle.setIcons(stateIcon(s, if (s.state == "locking") "locking" else "locked"), offIcon)
         val enabled = s.state != "unavailable"
         if (!enabled) cancelSwitchGesture()
         toggle.bind(isOn, color, color, enabled)
         setPulse(when {
             s.state == "jammed" -> circle
-            moving -> toggle.icon
+            isOn && s.state == "locking" || !isOn && s.state == "unlocking" -> toggle.icon
             else -> null
         })
         toggle.contentDescription = HaText.ui(if (isOn) "ui.card.lock.unlock" else "ui.card.lock.lock")
