@@ -391,12 +391,17 @@ internal class IdleViewPreparer(private val owner: VitroView) {
 
     /**
      * Checks the waiting views against [plan] and the memory there is now, the least likely one first, so that's the
-     * one to go. False once one left: the rest wait for the next tick.
+     * one to go. False once one left, or before a second one [plan] hasn't checked yet: the rest wait for the next tick.
      */
     private fun keepPrepared(cfg: DashboardConfig, plan: PlanCache): Boolean {
         val budget = currentBudget()
+        var checked = false
         for (index in owner.viewCache.preparedViews.sortedByDescending(plan.order::indexOf)) {
             if (index !in owner.viewCache.preparedNative) continue
+            if (index !in plan.routes) {
+                if (checked) return false
+                checked = true
+            }
             if (index !in plan.tiers || !isStaticallyEligible(plan, cfg, index)) {
                 owner.keptViews.drop(index)
                 return false
