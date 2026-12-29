@@ -11,18 +11,17 @@ import org.json.JSONObject
 internal sealed class RoomLights {
     object WholeArea : RoomLights()
     data class Listed(val hidden: Set<String>) : RoomLights()
+    /** Show the unfiltered tiles as HA does. Until the settings are known, the client refuses group calls. */
     object Unavailable : RoomLights()
 
     fun filter(ids: List<String>): List<String> = when (this) {
-        WholeArea -> ids
+        WholeArea, Unavailable -> ids
         is Listed -> ids.filterNot { it in hidden }
-        Unavailable -> emptyList()
     }
 
     fun target(areaId: String, lights: List<String>): JSONObject = when (this) {
         WholeArea -> JSONObject().put("area_id", areaId)
-        is Listed -> JSONObject().put("entity_id", JSONArray(lights))
-        Unavailable -> error("No room power button without the light settings")
+        is Listed, Unavailable -> JSONObject().put("entity_id", JSONArray(lights))
     }
 
     companion object {
@@ -35,8 +34,5 @@ internal sealed class RoomLights {
             val hidden = config.optJSONArray("hidden") ?: return Unavailable
             return Listed((0 until hidden.length()).mapTo(HashSet()) { hidden.opt(it) as? String ?: return Unavailable })
         }
-
-        fun warning(title: String, unavailable: String): JSONObject =
-            JSONObject().put("type", "markdown").put("content", "**$title** — $unavailable")
     }
 }

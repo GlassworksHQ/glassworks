@@ -3114,7 +3114,7 @@ class HaDashboardClientTest {
         assertLightCommands("light", """{"entity_id":["light.lounge_lamp","light.hidden"]}""")
     }
 
-    @Test fun januaryLightsShowUnavailableIfHaRefusesTheSubscription() {
+    @Test fun januaryLightsKeepTheirTilesButRefuseRoomCommandsIfHaRejectsTheSubscription() {
         loungeLights("2027.1.0")
         val c = connected()
         val type = "frontend/subscribe_system_data"
@@ -3124,7 +3124,7 @@ class HaDashboardClientTest {
         server.sockets.last().push(JSONObject("""{"type":"result","success":false,"error":{"code":"unauthorized"}}""")
             .put("id", server.lastId(type)))
         awaitCondition("failed read") { listener.configs.any { it.first == "light" } }
-        assertUnavailableLights("light")
+        assertRefusedRoom(c, "light")
     }
 
     @Test fun decemberKeepsRoomTargetsOnHomeAndLights() {
@@ -3142,21 +3142,27 @@ class HaDashboardClientTest {
         assertEquals("""{"area_id":"lounge"}""", server.commands("call_service").single().getJSONObject("target").toString())
     }
 
-    @Test fun januaryLightsWithUnreadableSettingsOfferNoPowerControls() {
+    @Test fun januaryLightsWithUnreadableSettingsKeepTheirTilesButRefuseRoomCommands() {
         loungeLights("2027.1.0")
         server.systemData["light"] = JSONObject("""{"hidden":"bad"}""")
         val c = connected()
         for (panel in listOf("light", "home")) {
             c.fetchDashboard(panel)
             awaitCondition(panel) { listener.configs.any { it.first == panel } }
-            assertUnavailableLights(panel)
+            assertRefusedRoom(c, panel)
         }
     }
 
-    private fun assertUnavailableLights(panel: String) {
-        val cards = roomCards(panel)
-        assertTrue(cards.none { it.type == "toggle-group" || it.raw.toString().contains("light.turn_") })
-        assertTrue(cards.any { it.type == "markdown" && it.raw.getString("content").contains("Unavailable") })
+    private fun assertRefusedRoom(client: HaDashboardClient, panel: String) {
+        val target = JSONObject("""{"entity_id":["light.lounge_lamp","light.hidden"]}""")
+        assertLightCommands(panel, target.toString())
+        val tiles = roomCards(panel).filter { it.type == "tile" }.map { it.entity }
+        assertTrue(tiles.toString(), tiles.containsAll(listOf("light.lounge_lamp", "light.hidden")))
+        val messages = ArrayList<String>()
+        val requests = ClientRequests({ client }, { panel }, {}, { domain, service -> messages += "$domain.$service" })
+        requests.callService("light", "turn_off", null, target) { result, _ -> assertEquals(ServiceCallOutcome.REFUSED, result) }
+        assertEquals(listOf("light.turn_off"), messages)
+        assertTrue(server.commands("call_service").isEmpty())
     }
 
     @Test

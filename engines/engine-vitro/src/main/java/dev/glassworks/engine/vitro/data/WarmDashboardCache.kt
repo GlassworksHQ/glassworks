@@ -65,8 +65,6 @@ internal class WarmDashboardCache(
         /** Home's layout depends on the live user, their role and the HA release, even on the same sign-in. */
         fun home(user: String, admin: Boolean, owner: Boolean, version: String): Key? {
             if (epoch != HaPageData.warmStartEpoch || user.isBlank() || version.isBlank()) return null
-            // A saved room target may include a light hidden since the last connection.
-            if (HaRelease.has(HaChange.ROOM_LIGHT_TARGETS, version)) return null
             val scope = listOf("vitro-home", digest, admin, owner, version, user).joinToString("\u0000")
             return Key(sha256(scope).take(KEY_HEX), epoch)
         }

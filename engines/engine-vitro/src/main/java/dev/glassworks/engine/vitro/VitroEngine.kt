@@ -738,7 +738,7 @@ class VitroEngine(
          */
         private fun sessionFor(haBase: String, sessionSignIn: Long? = signInNumber?.invoke()): VitroSession {
             val reqs = ClientRequests(
-                displayedPanel = { displayedDashboard?.second },
+                displayedPanel = { (displayedDashboard ?: rereading)?.second },
                 client = { clientFor(sessionSignIn) },
                 onServiceCall = { vitroView.session?.stateDraws?.acted() },
                 onServiceUnavailable = { domain, service ->

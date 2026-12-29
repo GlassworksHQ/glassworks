@@ -81,8 +81,6 @@ class WarmDashboardCacheTest {
         assertNull(read(key.home("reader", true, false, "2026.11.3")!!))
         assertNull(key.home("", true, false, "2026.11.2"))
         assertNull(key.home("reader", true, false, ""))
-        // A cached Home room could still target lights hidden since its last generation.
-        assertNull(key.home("reader", true, false, "2027.1.0b0"))
         assertTrue(HaPageData.forgetWarmStart(app.cacheDir))
         c.putHome(scope, config)
         assertTrue(files().isEmpty())

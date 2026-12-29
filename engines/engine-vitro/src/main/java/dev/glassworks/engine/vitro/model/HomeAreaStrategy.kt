@@ -32,11 +32,6 @@ internal class HomeAreaStrategy(
             // A window may appear in both Climate and Security. Exclude it only from the later device sections.
             val matches = HomeEntityFilters.findEntities(ids, filters.map { filter(it.entityFilter) })
             val found = if (key == "light") lights.filter(matches) else matches
-            if (key == "light" && matches.isNotEmpty() && lights == RoomLights.Unavailable) {
-                used.addAll(matches)
-                val warning = RoomLights.warning(label, inputs.ui("state.default.unavailable"))
-                sections.put(JSONObject().put("type", "grid").put("cards", JSONArray().put(warning)))
-            }
             if (found.isEmpty()) return
             used.addAll(found)
             val heading = heading(label).put("icon", HomeSummaries.ICONS.getValue(key))

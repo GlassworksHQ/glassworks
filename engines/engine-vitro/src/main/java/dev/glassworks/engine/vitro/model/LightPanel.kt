@@ -60,10 +60,6 @@ object LightPanel {
         fun heading(text: String) = JSONObject().put("type", "heading").put("heading", text)
         val areasKey = "ui.panel.lovelace.strategy.home.areas"
 
-        if (lights == RoomLights.Unavailable) {
-            val title = localize("panel.light", emptyMap())
-            add(heading(title), listOf(RoomLights.warning(title, localize("state.default.unavailable", emptyMap()))))
-        }
         for ((floorId, areaIds) in hierarchy.floors) {
             val floor = reg.floors.getValue(floorId)
             add(
