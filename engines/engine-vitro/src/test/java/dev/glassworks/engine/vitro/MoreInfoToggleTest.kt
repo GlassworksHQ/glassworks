@@ -380,7 +380,7 @@ class MoreInfoToggleTest {
         }
         assertTrue(web.isEmpty())
         (more()!!.parent as HaButton).performClick()
-        assertTrue(web.single().startsWith("$id/info/") && web.single().contains("siren", ignoreCase = true))
+        assertTrue(web.single().startsWith("$id/siren_controls/"))
         assertTrue(services.isEmpty())
     }
 
