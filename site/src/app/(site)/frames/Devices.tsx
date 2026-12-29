@@ -25,6 +25,7 @@ export function Showroom({ frames }: { frames: FrameDesign[] }) {
         <p>{t("devices.lede")}</p>
         <div className={s.actions}>
           <Link href={at("/frames/generic-android")}>{t("devices.get")}</Link>
+          <Link href={at("/buying-guide")}>{t("devices.guide")}</Link>
           <a href="#compare">{t("devices.jump")}</a>
         </div>
       </div>

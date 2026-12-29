@@ -2,7 +2,7 @@
 // release of the line its installer.json `apk` names, read when someone installs (Kiln's /api/release/<line>/latest and
 // Refract, release/apk.ts, as the device pages do). A release then reaches Kiln with no deploy (issue 848). A file
 // staged under the app's name (a local `npm run stage`) still wins, for testing a build before its release.
-import type { Assets, KilnFrame } from '@glassworks/kiln-core';
+import { AssetError, type Assets, type KilnFrame } from '@glassworks/kiln-core';
 import { NoRelease, releaseApk, type ListedRelease, type ReleaseFetch } from '../release/apk';
 
 export interface FrameAssets {
@@ -46,7 +46,7 @@ export function frameAssets(frame: Pick<KilnFrame, 'apk' | 'app'>, assets: Asset
           try { store?.setItem(pinKey(app!.line), JSON.stringify(r.release)); } catch { /* the tab keeps no pin: a reload looks it up again */ }
           return r.bytes;
         },
-        (e: unknown) => { throw e instanceof NoRelease ? new Error(`There's no ${frame.app} release to install yet`) : e; },
+        (e: unknown) => { throw e instanceof NoRelease ? new AssetError(`There's no ${frame.app} release to install yet`, 'noRelease') : e; },
       );
       // a failed download isn't kept: Try again starts it over
       p.catch(() => { if (fromRelease === p) fromRelease = undefined; });

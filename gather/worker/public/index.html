@@ -100,6 +100,8 @@
     <span class="tag">Beta</span>
     <span id="crumb" class="crumb"></span>
     <div class="identity">
+      <a id="kilnInbox" href="/inbox" hidden><svg class="i"><use href="#i-inbox" /></svg>Kiln inbox</a>
+      <a id="agentAccess" href="/access" hidden>Agent access</a>
       <span id="account"></span><button class="theme" id="theme">Light</button>
       <form id="logout" hidden method="post" action="/auth/logout"><button class="quiet">Sign out</button></form>
     </div>
@@ -191,10 +193,10 @@
               </div>
               <div id="importReport" hidden>
                 <label
-                  >Paste the owner's report<textarea
+                  >Paste reviewed Gather Markdown or evidence JSON<textarea
                     id="pasteReport"
                     rows="7"
-                    maxlength="16000"
+                    maxlength="32768"
                     autocomplete="off"
                     spellcheck="false"
                   ></textarea>
@@ -262,7 +264,8 @@
           <svg class="i"><use href="#i-shield" /></svg>You approve every device step, one at a time.
         </li>
         <li>
-          <svg class="i"><use href="#i-lock" /></svg>Gather AI can join only if you allow it.
+          <svg class="i"><use href="#i-lock" /></svg>Maintainers can work with authorized coding agents. A guest AI
+          joins only with your approval.
         </li>
         <li>
           <svg class="i"><use href="#i-clock" /></svg>The session ends after 24 hours of inactivity. Ending it deletes
@@ -314,7 +317,7 @@
               <svg class="i"><use href="#i-shield" /></svg>The owner approves every device step.
             </li>
             <li>
-              <svg class="i"><use href="#i-lock" /></svg>Gather AI joins only after both of you approve.
+              <svg class="i"><use href="#i-lock" /></svg>Authorized agents act as maintainers. Guest AI needs both approvals.
             </li>
             <li>
               <svg class="i"><use href="#i-clock" /></svg>The session and its files expire after 24 hours of inactivity.
@@ -385,7 +388,7 @@
                 <div id="hardware" hidden>
                   <p class="hint">
                     Use desktop Chrome or Edge. Gather shares connection state, never USB identifiers. You approve each
-                    step unless you grant automatic basic reads. Results and file reads go to the maintainer and any
+                    step unless you grant automatic basic reads. Results and file reads go to the maintainer, authorized coding agents and any
                     paired AI. Disconnect here before opening Kiln.
                   </p>
                   <div class="row">

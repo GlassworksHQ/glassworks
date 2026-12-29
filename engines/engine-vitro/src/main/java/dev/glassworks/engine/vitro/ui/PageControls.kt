@@ -13,4 +13,6 @@ internal class PageControls(
     val back: () -> Unit,
     /** HA's `hass-toggle-menu` event: what the header's menu button does. */
     val toggleMenu: () -> Unit,
+    /** HA's own device dialog over its Other devices page, for this device's area. */
+    val assignArea: (deviceId: String) -> Unit = {},
 )

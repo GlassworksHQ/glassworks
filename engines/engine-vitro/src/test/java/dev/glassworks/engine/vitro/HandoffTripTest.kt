@@ -512,8 +512,6 @@ class HandoffTripTest {
     }
 
     @Test fun lightsClimateSecurityAndMaintenanceComeBackTheSameWay() {
-        // An administrator's Security panel has a pencil, and is HA's to draw.
-        server.currentUser = JSONObject("""{"id": "wall-user", "name": "Wall Panel", "is_owner": false, "is_admin": false}""")
         server.otherPanels = mapOf("light" to "light", "climate" to "climate", "security" to "security", "maintenance" to "maintenance")
         server.pushPanelsUpdated()
         awaitCondition("the panels", tick = { after(50) }) { native.sidebar.panels().any { it.path == "climate" } }
@@ -582,26 +580,16 @@ class HandoffTripTest {
         assertFalse("no config for Light", server.commands("lovelace/config").any { it.optString("url_path") == "light" })
     }
 
-    @Test fun anAdminSecurityPanelStaysHomeAssistantsAcrossReconnect() {
-        // An administrator's bare `/security` needs HA's editor (`ADMIN_EDITS`): kept for the session, never reloaded on reconnect.
+    @Test fun anAdminsSecurityPanelComesBackOnceItsSettingsCanBeRead() {
         server.otherPanels = mapOf("security" to "security")
         server.pushPanelsUpdated()
         awaitCondition("the panel", tick = { after(50) }) { native.sidebar.panels().any { it.path == "security" } }
-        fun reads() = server.commands("frontend/get_system_data").count { it.optString("key") == "security" }
-        val initial = reads()
-        open("$base/security")
-        awaitCondition("HA's Security panel", tick = { after(50) }) { fb.opens.any { it.background == Color.BLACK } && fp.loads.lastOrNull() == "$base/security" }
-        val doc = document("$base/security").also { it.says("ready") }
-        uncovered("admin edits")
-        assertEquals("tried the generated Security panel before handing off", initial + 1, reads())
-        val before = server.connectUrls.size
-        server.dropConnection()
-        server.awaitReconnect("reconnected", tick = { after(50) }) { server.connectUrls.size > before }
+        val doc = failedThenReconnected("$base/security") { server.failSystemDataKeys = if (it) setOf("security") else emptySet() }
+        awaitCondition("the page is asked", tick = { after(50) }) { "whenIdle" in doc.asked }
+        uncovered("HA's editor may be open")
         doc.says("frontendIdle")
-        repeat(20) { Thread.sleep(20); after(50) }
-        uncovered("still HA's Security panel")
-        assertEquals("the editor stays in HA without generating Security again", initial + 1, reads())
-        assertEquals("never reloaded on reconnect", 1, fp.loads.size)
+        vitroHasIt("Security")
+        assertEquals(listOf("$base/security"), fp.loads.toList())
     }
 
     @Test fun aLightPanelOpenedWhileHomeAssistantStartsUsesHaThenReturnsOnPanelsUpdated() =

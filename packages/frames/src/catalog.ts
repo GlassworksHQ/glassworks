@@ -185,7 +185,7 @@ export type FlowEngine = (typeof FLOW_ENGINES)[number];
 export type WayBack = { how: 'restore-blocks'; restore: string } | { how: string; [k: string]: unknown };
 
 /** A flow step as installer.json declares it (docs/design/kiln/frames-as-data.md). `transport` is one of FLOW_TRANSPORTS. */
-export interface FlowStep { id: string; route?: string; title?: string; transport?: string }
+export interface FlowStep { id: string; route?: string; title?: string; transport?: string; downloads?: readonly string[] }
 
 /** A flow of installer.json. `engine`: which engine flow runs it; `wayBack`: its own, in place of the frame's. */
 export interface Flow { steps: FlowStep[]; engine?: FlowEngine; wayBack?: WayBack }

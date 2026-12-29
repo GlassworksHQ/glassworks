@@ -14,6 +14,13 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | Edit area in a room's header | HA 2026.10 through 2026.12 offer it to members too (read in `ha-panel-home.ts`, not tried) | Only an administrator sees Edit area. HA opens its own editor. | A member cannot save the change. | #1893, `WebFallbackTest.aMemberStartingInAnAreaGetsItsDeviceHeadingFromTheRegistry`, `WarmStartTest.adminBecomesMemberOnReconnect` |
 | Mixed-case names after the room prefix in October | In HA 2026.10, `strip_prefix_from_entity_name.ts` checks an empty substring for a single word and turns “Lounge iPhone” into “IPhone” (read, not tried). | Vitro keeps “iPhone”. | Preserve the capitalization the user chose. | #1893, `HaDashboardClientTest.octoberRoomStripsTheAreaPrefixAndHasNoPowerBadgeLabels` |
 
+## The Security page
+
+| What | Home Assistant | Vitro | Why | Issue and test |
+|---|---|---|---|---|
+| Alerts or favorites somebody changes while the page is open | HA 2026.10 through 2026.12 read them once, when the page opens (read in `ha-panel-security.ts`, not tried) | They change on the open page | A wall panel can stay on this page for weeks, and an alert missing from it looks like nothing is wrong | #1893, `HaDashboardClientTest.securitySettingsChangedElsewhereReachTheOpenPage` |
+| The pencil's name for TalkBack | “Edit security and safety page” | “Edit” | Home Assistant keeps the long name in a translation file only this page loads. Vitro has the short one already, so the page opens without another download | #1893, `VitroFallbackReturnTest.anAdminEditsSecurityInHomeAssistantsDialogAndComesBackToTheNewSettings` |
+
 ## Toggle actions
 
 | What | Home Assistant | Vitro | Why | Issue and test |
@@ -116,6 +123,7 @@ The humidifier and water heater follow fresh readings immediately after a call i
 | What | Home Assistant | Vitro | Why | Issue and test |
 |---|---|---|---|---|
 | A Picture Elements service button with both `data` and `service_data`, without an explicit `target` | Reads the target from `service_data` and sends `data` | Uses `data` for both. Put the target there or set `target` explicitly. | Keeps the action and its target together when legacy settings disagree | #3404, `dataComesBeforeServiceDataForTheCallAndItsTarget` |
+| A Picture Glance icon with `tap_action: none` that still has a hold or double-tap action | Takes the icon out of keyboard reach (`tabindex="-1"`, `disabled`) even when it has a hold or double-tap action (read in `hui-picture-glance-card.ts`, not tried) | Keeps the icon focusable and reachable, and lets TalkBack or D-pad activate a double-tap-only icon while a single finger tap still does nothing. Icons with no action at all stay out of focus | So the remaining hold or double-tap action can be used with a remote or TalkBack | `BatchDAccessAndFeaturesTest`, `PictureSourceTest` |
 | An Entities weblink with `download: true` | Asks the browser to download the file | Shows a notice and stays on the dashboard | The kiosk has no file destination. Opening the link as a page could take the user away from the dashboard. | #3391, `webLinksKeepNavigationInThePanelAndDownloadsOnlyShowANotice` |
 | Browse media on the Media Control card | Opens a picker dialog for the player | Opens Home Assistant's media page with that player selected. Back from the library root returns to the dashboard. | Home Assistant handles browsing and playing the selection on the right player | #5131, `backFromBrowseMediaReturnsToTheDashboardViewThatOpenedIt` |
 | A busy Logbook card | Shows every matching entry | Keeps the newest 2,000 matching entries. Show more opens Activity for the same targets and time range without the card’s state filter. | Limits memory use on panels with 1 GB of RAM | #3708, `LogbookCardFeedTest.theLimitCountsMatchingActivityAndShowMoreOpensTheOrdinaryRange` |
@@ -193,6 +201,7 @@ While music plays, the panel's own [audio tab](sendspin.md#show-whats-playing) s
 | The eyedropper on a light's color wheel | The browser's own color chooser (`<input type="color">`), another one in each browser | A color wheel and a field for the color's hex code; nothing is sent until OK | The chooser belongs to the browser, and the dialog stays Vitro's own | #2238, `MoreInfoLightTest` |
 | The playback buttons of a media player's tile | Previous and next go when the row is under 200 px wide, but the width is read once, before the dashboard has its columns. So when it loads on a panel, a wide tile has lost them too | They go by the row's real width, whenever it changes | Nobody should lose two buttons to a wrong measurement | #4287, `CoreParityTest` |
 | A light's hue and then its saturation (or the other way round), changed quickly in a tile | The second command takes the other value from what the light last reported, so a color picked a moment ago can come back (its handlers sent it in a test) | The color sent last counts until Home Assistant reports it or another one, or refuses it, and for five seconds after its answer at most. Only a late report of an earlier edit is left out. A lamp that reports another color than it was sent, because it can't show that one, can still bring the old value back | What was just picked shouldn't be undone | #2263, `TileLightColorTest` |
+| Arrow keys on a mode row (`ha-control-select`) or number buttons (`ha-control-number-buttons`) | Mode rows wrap on Left/Right and move on Up/Down; number buttons adjust on Up/Down and keep Left/Right inside the control (read in the source, not tried) | Left and Right move or adjust inside the control and let focus leave at the ends (following visual order in right-to-left mode rows, keeping HA's direction on numbers); Up and Down always move focus to neighboring controls. Page Up/Down, Home and End stay | On an Android wall panel or remote, arrow keys navigate every control and must not trap focus | `BatchDAccessAndFeaturesTest` |
 
 ## Energy
 

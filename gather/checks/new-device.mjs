@@ -1,4 +1,6 @@
 import { details } from './android-details.mjs';
+import { bringupFields, observations, profiles } from './bringup.mjs';
+export { profiles } from './bringup.mjs';
 
 // Only bounded values and known feature names go into a reply. In particular,
 // USB names and Android model strings can contain an owner's name or serial.
@@ -35,6 +37,7 @@ export const questions = {
   usage: ['Screen use', ['Part of a working appliance', 'Detached from an appliance', 'Standalone screen']],
   zigbee: ['Zigbee hardware', ['Built in', 'External USB adapter', 'None visible']],
   power: ['Normal power source', ['Appliance', 'Power adapter', 'USB', 'Battery', 'Other']],
+  ...observations,
 };
 function androidRelease(value) {
   if (value.length > 8) return false;
@@ -42,8 +45,9 @@ function androidRelease(value) {
   return parts.length <= 3 && parts.every((part) => /^\d{1,2}$/.test(part)) && value;
 }
 
-const fields = {
+export const fields = {
   ...details,
+  ...bringupFields,
   'adb-version': [
     ['Android', 'getprop ro.build.version.release', androidRelease],
     ['Android API', 'getprop ro.build.version.sdk', (s) => /^\d{1,3}$/.test(s) && s],
@@ -53,7 +57,7 @@ const fields = {
       'Platform',
       'getprop ro.board.platform',
       (s) =>
-        /^(?:(?:rk|mt|msm|sdm|sm|sun|exynos|ums|sp)\d{2,5}[a-z]{0,2}|qcom|amlogic|rockchip|bengal|trinket|kona|ceres)$/i.test(
+        /^(?:(?:rk|mt|msm|sdm|sm|sun|exynos|ums|sp|px)\d{2,5}[a-z]{0,2}|imx|qcom|amlogic|rockchip|bengal|trinket|kona|ceres)$/i.test(
           s,
         ) && s,
     ],
@@ -103,6 +107,12 @@ const defaults = [
 const ids = [...Object.keys(questions), ...Object.keys(connections), ...Object.keys(fields)];
 export const label = /^[A-Za-z0-9][A-Za-z0-9 +._()'-]{0,79}$/;
 export const scriptSchema = {
+  profile: {
+    type: 'string',
+    enum: Object.keys(profiles),
+    description:
+      'Select a bring-up pass instead of steps. Profiles expand to reviewed ids. Use quick for short ADB windows, installed or undo to verify an outcome, and handback before returning a panel.',
+  },
   device: {
     type: 'string',
     pattern: label.source,
@@ -120,19 +130,25 @@ export const scriptSchema = {
     maxItems: ids.length,
     uniqueItems: true,
     items: { type: 'string', enum: ids },
-    default: defaults,
     description:
       'Pick questions, transports and Android checks. Android checks include USB identification. For an extended Android report include adb-version, adb-platform, adb-boot, adb-policy, adb-apps, adb-sensors and adb-partitions. Only include recovery transports the owner already has available. Serial only listens.',
   },
 };
 const version = 'new-device-v1';
 export function script(args) {
-  const { device, steps = defaults, modeSwitch } = args ?? {};
+  const {
+    device,
+    profile,
+    steps = profile === undefined ? defaults : profiles[profile]?.steps,
+    modeSwitch,
+  } = args ?? {};
   if (
     !args ||
     typeof args !== 'object' ||
     Array.isArray(args) ||
     Object.keys(args).some((k) => !Object.hasOwn(scriptSchema, k)) ||
+    (profile !== undefined &&
+      (args.steps !== undefined || typeof profile !== 'string' || !Object.hasOwn(profiles, profile))) ||
     (device !== undefined && (typeof device !== 'string' || !label.test(device))) ||
     !Array.isArray(steps) ||
     !steps.length ||
@@ -180,7 +196,7 @@ export function script(args) {
 }
 export const newDevice = script({});
 export function fromFragment(fragment) {
-  if (fragment.length > 512) return;
+  if (fragment.length > 1024) return;
   const [id, plan, device, extra] = fragment.split('/');
   const [steps, modeSwitch, invalid] = (plan ?? '').split('~');
   if (id !== version || !steps || invalid !== undefined || extra !== undefined) return;
@@ -200,12 +216,25 @@ export function deviceResults(check, outputs) {
     return [label, value === undefined ? 'Read unavailable' : parse(value.trim()) || 'Read, not recognized'];
   });
 }
+export function scriptFile(check) {
+  if (!check.steps) return { version: check.id };
+  return {
+    version,
+    ...(check.name !== 'New device' && { device: check.name }),
+    ...(check.modeSwitch && { modeSwitch: check.modeSwitch }),
+    steps: [...check.steps],
+  };
+}
 export function makeScript(origin, args) {
   const check = script(args);
   const url = origin + '/check#' + check.fragment;
   return {
     url,
-    script: { version, device: args.device, modeSwitch: check.modeSwitch, steps: args.steps ?? defaults },
+    script: scriptFile(check),
+    ...(args.profile && {
+      frameScript: { title: profiles[args.profile].title, steps: check.steps, modeSwitch: check.modeSwitch },
+    }),
+    cli: ['node', 'gather/cli.mjs', 'plan', url],
     questions: check.questions.map((id) => questions[id][0]),
     connections: check.paths.map((id) => connections[id][1]),
     optionalAdb: check.commands,

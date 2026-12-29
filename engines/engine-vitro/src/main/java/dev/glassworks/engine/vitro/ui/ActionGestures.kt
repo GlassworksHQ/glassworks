@@ -76,6 +76,10 @@ internal class ActionGestures private constructor(private val view: View) : View
     /** A touch is down on the view: the view's own long click ([View.performLongClick]) isn't the hold then. */
     var touching = false
         private set
+
+    /** True while a single finger tap's delayed click is firing (so double-tap-only views can distinguish TalkBack/D-pad activate). */
+    var fromTouch = false
+        private set
     private var tapCancelled = false
     /** How far the finger got from where it came down, dp; past any slop once it's no tap at all. */
     private var farthest = 0f
@@ -194,7 +198,7 @@ internal class ActionGestures private constructor(private val view: View) : View
             }
             return true
         }
-        tapped(v, { fire(double) }) { v.performClick() }
+        tapped(v, { fire(double) }) { performTouchClick(v) }
         return true
     }
 
@@ -203,10 +207,19 @@ internal class ActionGestures private constructor(private val view: View) : View
         bubbleTap?.let(main::removeCallbacks)
         val tap = Runnable {
             bubbleTap = null
-            v.performClick()
+            performTouchClick(v)
         }
         bubbleTap = tap
         main.postDelayed(tap, style.doubleTapMs)
+    }
+
+    private fun performTouchClick(v: View) {
+        fromTouch = true
+        try {
+            v.performClick()
+        } finally {
+            fromTouch = false
+        }
     }
 
     private fun cancel() {

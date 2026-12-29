@@ -80,6 +80,14 @@ describe('the loader and the link', () => {
     return { d, link };
   }
 
+  it('enters verification when the first read-back fails before reporting any bytes', async () => {
+    const { d, link } = await installer();
+    d.fake.faults = { failOpcode: Opcode.ReadLba, badCswSignature: true };
+    const progress = vi.fn();
+    await expect(link.flashVerified('boot', new Uint8Array(SECTOR_SIZE), progress)).rejects.toThrow(/bad signature/);
+    expect(progress).toHaveBeenLastCalledWith('verify', 0, LAYOUT.parts.boot!.sectors * SECTOR_SIZE);
+  });
+
   it.each([false, true])('closes the installer after reset (malformed reply: %s)', async (malformed) => {
     const { d, link } = await installer();
     d.t.close = vi.fn(async () => {});

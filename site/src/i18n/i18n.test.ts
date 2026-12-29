@@ -64,9 +64,16 @@ describe("the head's script", () => {
   });
 });
 
+/** Catalog namespaces for English-only pages (kept in sync with isTranslated in langs.ts). */
+const englishOnlyNamespaces = [["guide", "/buying-guide"]] as const;
+const translatedKeys = (keys: string[]) =>
+  keys
+    .filter((key) => !englishOnlyNamespaces.some(([ns, path]) => !isTranslated(path) && key.startsWith(`${ns}.`)))
+    .sort();
+
 describe("text", () => {
-  it.each(OTHER_LANGS)("%s has every text, with English's arguments", (lang) => {
-    expect(Object.keys(catalogs[lang]).sort()).toEqual(Object.keys(catalogs.en).sort());
+  it.each(OTHER_LANGS)("%s has every text for translated pages, with English's arguments", (lang) => {
+    expect(Object.keys(catalogs[lang]).sort()).toEqual(translatedKeys(Object.keys(catalogs.en)));
     for (const [key, text] of Object.entries(catalogs[lang])) {
       expect(argumentsOf(text), key).toEqual(argumentsOf(catalogs.en[key]));
       expect(text.split("\n").length, `${key}: lines`).toBe(catalogs.en[key].split("\n").length);

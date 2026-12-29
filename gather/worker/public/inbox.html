@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="referrer" content="no-referrer" />
+  <title>Kiln inbox · Gather</title>
+  <link rel="icon" href="/mark.svg" />
+  <link rel="stylesheet" href="/uplight.css" />
+  <link rel="stylesheet" href="/inbox.css" />
+  <header class="mast">
+    <a class="wordmark" href="/"><img src="/mark.svg" width="30" height="30" alt="" /><span>Glassworks</span> Gather</a>
+    <a href="/">Frames</a>
+    <a href="/access">Agent access</a>
+    <button id="theme">Light</button>
+  </header>
+  <main class="inbox">
+    <nav aria-label="Kiln">
+      <a href="#inbox">Private inbox</a>
+      <a href="#installs">Shared installs</a>
+      <button id="refresh">Refresh</button>
+    </nav>
+    <div id="state" role="status"></div>
+    <div id="view"></div>
+  </main>
+  <script type="module" src="/inbox.mjs"></script>
+</html>

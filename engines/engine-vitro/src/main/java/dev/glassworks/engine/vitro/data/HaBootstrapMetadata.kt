@@ -863,6 +863,7 @@ internal class HaBootstrapMetadata(
             if (roleChanged) generated.userChanged()
             listener.onCurrentUser(confirmed.user)
             releaseHeldForAccess()
+            generated.userKnown()
         }
         // data/theme.ts and themes-mixin.ts: a null value keeps the local choice. An empty object
         // returns to the server defaults. A late initial read must not overwrite a newer live choice.
