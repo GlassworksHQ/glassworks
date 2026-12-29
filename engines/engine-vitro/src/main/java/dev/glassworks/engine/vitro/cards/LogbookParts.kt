@@ -357,8 +357,8 @@ private object LetterLines : TransformationMethod {
  * the padding and the lines unrounded, as [LogbookList] needs it: its own padding, not TextView's total padding, which
  * counts the room under the text once the header is given a height ([LogbookList] keeps the one it gave).
  */
-internal class LogbookDate(context: Context, private val linePx: Float) : TextView(context), FractionalHeight {
-    override fun fractionalHeight(): Float = compoundPaddingTop + compoundPaddingBottom + lineCount * linePx
+internal class LogbookDate(context: Context, private val linePx: Float, private val exactPadding: Float?) : TextView(context), FractionalHeight {
+    override fun fractionalHeight(): Float = (exactPadding ?: (compoundPaddingTop + compoundPaddingBottom).toFloat()) + lineCount * linePx
 
     /**
      * A one-line header's baseline where GeckoView draws it: under its padding (`.date`'s 8 px margin and 8 px padding,

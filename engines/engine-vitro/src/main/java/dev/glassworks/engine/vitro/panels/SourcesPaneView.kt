@@ -177,7 +177,7 @@ internal class SourcesPaneView(
 
     init {
         orientation = VERTICAL
-        addView(header(label), LayoutParams(MATCH_PARENT, ctx.px(RecorderPanelView.HEADER) - hairline()))
+        addView(header(label), LayoutParams(MATCH_PARENT, ctx.dateBarHeight - hairline()))
         addView(divider(), LayoutParams(MATCH_PARENT, hairline()))
         addView(scroll.apply {
             isFillViewport = true
@@ -217,7 +217,7 @@ internal class SourcesPaneView(
         val baseline = GeckoSnap.baselineInLine(paint, line, dp)
         if (host != PageSize.M) use(host)
         val halfX = GeckoMiddleIcon.xHeight(paint) / 2f
-        val half = ctx.px(32f) / 2f
+        val half = ctx.recorderPx(32f) / 2f
         val per = GeckoSnap.perPx(dp).toFloat()
         val above = baseline / per - halfX - half
         val below = (line - baseline) / per + halfX - half
@@ -235,19 +235,19 @@ internal class SourcesPaneView(
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             // Center in the space above the divider, snapping half-pixel tops up as Gecko does.
-            val spare = ctx.px(RecorderPanelView.HEADER) - hairline() - ctx.px(32f)
-            setPadding(ctx.px(16f), spare % 2, ctx.px(16f), 0)
+            val spare = ctx.dateBarHeight - hairline() - ctx.recorderPx(32f)
+            setPadding(ctx.recorderPx(16f), spare % 2, ctx.recorderPx(16f), 0)
         }
         val chip = control(sourcesChip(ctx, label, active = true) { if (!disabled) onClose() }, header = true)
-        row.addView(chip, LayoutParams(WRAP_CONTENT, ctx.px(32f)).apply {
-            val spare = ctx.px(RecorderPanelView.HEADER) - hairline() - height
+        row.addView(chip, LayoutParams(WRAP_CONTENT, ctx.recorderPx(32f)).apply {
+            val spare = ctx.dateBarHeight - hairline() - height
             topMargin = Math.round((spare + chipLine.above - chipLine.below) / 2f) - Math.round(spare / 2f)
         })
         row.addView(View(ctx.context), LayoutParams(0, 1, 1f))
-        row.addView(pending, LayoutParams(ctx.px(20f), ctx.px(20f)))
+        row.addView(pending, LayoutParams(ctx.recorderPx(20f), ctx.recorderPx(20f)))
         if (query.targetCount > 0 || query.filters.active) {
             row.addView(control(iconButton("mdi:filter-variant-remove", theme.primaryTextColor, HaText.ui("ui.components.subpage-data-table.clear_filter"), 48f) { onClear() }, header = true),
-                LayoutParams(ctx.px(48f), ctx.px(48f)))
+                LayoutParams(ctx.recorderPx(48f), ctx.recorderPx(48f)))
         }
         return row
     }
@@ -277,8 +277,8 @@ internal class SourcesPaneView(
                     // `--ha-color-fill-neutral-quiet-resting`: neutral-05 dark, neutral-95 light (as More Info's Stop).
                     setColor(theme.color("ha-color-fill-neutral-quiet-resting"))
                 }
-                setPadding(ctx.px(24f), 0, ctx.px(24f), 0)
-                minimumHeight = ctx.px(92f)
+                setPadding(ctx.recorderPx(24f), 0, ctx.recorderPx(24f), 0)
+                minimumHeight = ctx.recorderPx(92f)
             }
             val text = recorderText(ctx, bodySize, theme.secondaryTextColor).apply {
                 text = HaText.ui(if (query.isLogbook) "ui.panel.logbook.no_targets" else "ui.panel.history.no_targets")
@@ -288,13 +288,13 @@ internal class SourcesPaneView(
             lineBox(ctx, text, bodySize, 1.6f)
             box.addView(text, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER))
             content.addView(box, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                setMargins(ctx.px(16f), ctx.px(16f), ctx.px(16f), 0)
+                setMargins(ctx.recorderPx(16f), ctx.recorderPx(16f), ctx.recorderPx(16f), 0)
             })
         }
         // `ha-target-picker`: 16 px inside, none over it under the description.
         val picker = LinearLayout(ctx.context).apply {
             orientation = VERTICAL
-            setPadding(ctx.px(16f), if (ids.isEmpty()) 0 else ctx.px(16f), ctx.px(16f), ctx.px(16f))
+            setPadding(ctx.recorderPx(16f), if (ids.isEmpty()) 0 else ctx.recorderPx(16f), ctx.recorderPx(16f), ctx.recorderPx(16f))
         }
         if (ids.isNotEmpty()) picker.addView(groups(ids), LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // `.add-target-wrapper`: 12 px over `ha-generic-picker`'s add button (`size="s"`, `appearance="filled"`).
@@ -305,8 +305,8 @@ internal class SourcesPaneView(
             setOnClickListener { v -> if (!disabled) onAddTarget(v) }
         }
         control(add)
-        picker.addView(add, LayoutParams(WRAP_CONTENT, ctx.px(32f)).apply {
-            topMargin = ctx.px(12f) + Math.round(addLine.above)
+        picker.addView(add, LayoutParams(WRAP_CONTENT, ctx.recorderPx(32f)).apply {
+            topMargin = ctx.recorderPx(12f) + Math.round(addLine.above)
             bottomMargin = Math.round(addLine.above + addLine.below) - Math.round(addLine.above)
             gravity = if (rtlByHand(picker)) Gravity.RIGHT else Gravity.START
         })
@@ -321,7 +321,7 @@ internal class SourcesPaneView(
             if (kind == RecorderFilterView.Kind.CAUSES && !query.isLogbook) continue
             val keys = selectedKeys(kind)
             val count = if (kind == RecorderFilterView.Kind.TYPE) typeCount else keys.size
-            column.addView(filterHeader(HaText.ui(kind.caption), count, kind), LayoutParams(MATCH_PARENT, ctx.px(48f)))
+            column.addView(filterHeader(HaText.ui(kind.caption), count, kind), LayoutParams(MATCH_PARENT, ctx.recorderPx(48f)))
             if (open?.kind == kind) {
                 val list = RecorderFilterView(ctx, keys, open, typeClasses, disabled, worker, onFrontend) { values ->
                     if (!disabled) onFilters(changed(kind, values))
@@ -484,7 +484,7 @@ internal class SourcesPaneView(
         val row = MirrorLinearLayout(ctx.context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(ctx.px(8f), 0, ctx.px(8f), 0)
+            setPadding(ctx.recorderPx(8f), 0, ctx.recorderPx(8f), 0)
             isClickable = true
             contentDescription = label
             setOnClickListener {
@@ -501,18 +501,18 @@ internal class SourcesPaneView(
         }
         val chevron = if (filterState?.kind == kind) "mdi:chevron-up" else "mdi:chevron-down"
         row.addView(MdiIconView(ctx.context).apply { setIcon(chevron, theme.primaryTextColor) },
-            LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginEnd = ctx.px(8f) })
+            LayoutParams(ctx.recorderPx(24f), ctx.recorderPx(24f)).apply { marginEnd = ctx.recorderPx(8f) })
         val text = recorderText(ctx, bodySize, theme.primaryTextColor, ctx.pageWeight(PageWeight.MEDIUM)).apply { this.text = label }
         lineBox(ctx, text, bodySize, 1.6f, gecko = true)
         row.addView(text, sourceLabelParams(text))
         if (count > 0) {
-            row.addView(filterBadge(ctx, count), LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(8f) })
+            row.addView(filterBadge(ctx, count), LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.recorderPx(8f) })
             row.addView(View(context), LayoutParams(0, 1, 1f))
             val clear = HaText.ui("ui.components.subpage-data-table.clear_filter")
             row.addView(control(iconButton("mdi:filter-variant-remove", theme.primaryTextColor, clear, 48f) {
                 if (!disabled) onFilters(changed(kind, emptyList()))
             }),
-                LayoutParams(ctx.px(48f), ctx.px(48f)).apply { marginEnd = ctx.px(8f) })
+                LayoutParams(ctx.recorderPx(48f), ctx.recorderPx(48f)).apply { marginEnd = ctx.recorderPx(8f) })
         }
         return row
     }
