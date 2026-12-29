@@ -736,7 +736,7 @@ BEHAVIOR = re.compile(r"(^|_)(tap|hold|double_tap)_action$")
 # references have been captured so far. Widen it a family at a time (each new case needs its HA reference).
 NULL_AXIS = (
     "card:tile", "card:entity", "card:button", "card:heading", "row:*",
-    "card:custom:mushroom-*", "chip:*",
+    "card:custom:mushroom-*", "chip:*", "feature:*",
     "card:clock", "card:date",
     "card:custom:mini-media-player",
     "card:light", "card:thermostat", "card:humidifier", "card:alarm-panel", "card:media-control",
