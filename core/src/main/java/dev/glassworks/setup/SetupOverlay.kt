@@ -1092,8 +1092,11 @@ class SetupOverlay(
         reveal()
         if (m.preview) return
         openingSince = SystemClock.uptimeMillis()
-        postDelayed(opener, if (restarts != null) minOf(holdMs, RESTART_MS) else holdMs)
+        postDelayed(opener, if (restarts != null) minOf(holdMs, restartMs()) else holdMs)
     }
+
+    /** With animations off the last plate lies there at once. TalkBack still needs the time to say so. */
+    private fun restartMs() = if (Motion.animatorsOn(context) || reads()) RESTART_MS else RESTART_STILL_MS
 
     private fun openWhenReady() {
         if (!isShowing || model?.step != SetupFlow.DONE) return
@@ -2182,6 +2185,9 @@ class SetupOverlay(
 
         /** Where the app has to start again for it, that falls into this time: once all three plates are lit. */
         private const val RESTART_MS = 2_000L
+
+        /** The same with nothing moving: the words stay for the next process to go on from ([resume]). */
+        private const val RESTART_STILL_MS = 600L
 
         /** A heading that doesn't fit on one line may be this much smaller, in dp. */
         private val SMALLER = floatArrayOf(30f, 28f, 27f)
