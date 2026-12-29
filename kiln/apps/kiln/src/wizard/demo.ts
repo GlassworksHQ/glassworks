@@ -558,7 +558,7 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       dispatch({ type: 'start', flow: 'undo', now: Date.now() - 8000 });
       dispatch({
         type: 'fail',
-        failure: explain(new BootMismatchError(['kernel'], 'a different kernel', '00'.repeat(32)), 3, 'putBack', false, 'written', 2, { interruptedSameBackup: true }),
+        failure: explain(new BootMismatchError(['kernel'], 'a different kernel', '00'.repeat(32), true), 3, 'putBack', false, 'written', 2),
       });
       return;
     case 'undo-disabled':

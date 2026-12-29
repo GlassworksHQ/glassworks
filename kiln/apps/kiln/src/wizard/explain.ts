@@ -104,7 +104,6 @@ export function explain(
   installed = false,
   earlier?: Changed,
   pickAt = 1,
-  opts?: { interruptedSameBackup?: boolean },
 ): Failure {
   const raw = e instanceof Error ? e.message : String(e);
   const known = earlier === 'written' || earlier === 'apps';
@@ -132,7 +131,7 @@ export function explain(
       pendingReset: { kind: e.kind, command: e.command },
     };
   }
-  const interrupted = Boolean(opts?.interruptedSameBackup);
+  const interrupted = (e instanceof BootMismatchError || e instanceof BootUnreadableError) && e.interrupted;
   // On an installed panel a cancelled picker is the adb one: the recovery-mode advice doesn't apply.
   const bootCheckStop: Failure['bootCheckStop'] = e instanceof BootMismatchError
     ? { kind: 'mismatch', installedSha256: e.installedSha256, summary: e.summary, diffs: e.diffs, ...(interrupted ? { interrupted: true } : {}) }

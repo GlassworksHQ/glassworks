@@ -26,7 +26,9 @@ import { FakeBrom, FakeUboot, makeSpl } from '@glassworks/fel/fakes';
 import { BackupStore, backupFile, backupZip, type BackupFile, type BackupMeta } from '@glassworks/kiln-core';
 import { installFakeIdb } from '../../../packages/kiln-core/test/fakeIdb';
 import { frame as s1PlusUi } from './s1-frame';
+import { wizardDiagnostic } from '../src/report/sessionDiagnostic';
 import { demoBootImage } from '../src/wizard/demo';
+import { failureLog, registry } from '../src/wizard/registry';
 import { Session } from '../src/wizard/session';
 import { initial } from '../src/wizard/state';
 import { Wizard } from '../src/wizard/Wizard';
@@ -41,6 +43,8 @@ beforeAll(() => {
 let restoreIdb: (() => void) | undefined;
 afterEach(() => {
   cleanup();
+  registry.clear();
+  try { localStorage.clear(); } catch { /* ignore when a test mocks throwing storage */ }
   restoreIdb?.();
   restoreIdb = undefined;
 });
@@ -54,6 +58,59 @@ function makeBoot(kernelByte: number): Uint8Array {
   b.fill(kernelByte, 4096, 4096 + 256);
   b.set(ramdisk, 8192);
   return b;
+}
+
+const BLK = 65_536;
+
+/**
+ * Multi-block (default 4 x 64 KiB = 256 KiB, or larger e.g. 20 blocks = 1.25 MiB) AOSP v2 boot image where:
+ * - block 0..(totalBlocks-2) hold header + kernel (checked by compareBoot)
+ * - second-to-last block ends with 24 KiB ramdisk (differs between stock and patched, ignored by compareBoot)
+ * - last block holds 60 KiB DTB (checked by compareBoot)
+ */
+function makeMultiBlockBoot(kernelByte: number, ramdiskByte: number, dtbByte = kernelByte, totalBlocks = 4): Uint8Array {
+  const b = new Uint8Array(totalBlocks * BLK);
+  const dv = new DataView(b.buffer);
+  b.set(new TextEncoder().encode('ANDROID!'), 0);
+  const ramdiskSize = 24 * 1024;
+  const dtbSize = 60 * 1024;
+  const kernelSize = (totalBlocks - 2) * BLK + 32 * 1024;
+  dv.setUint32(8, kernelSize, true);
+  dv.setUint32(16, ramdiskSize, true);
+  dv.setUint32(24, 0, true); // second_size
+  dv.setUint32(36, 4096, true); // page_size
+  dv.setUint32(40, 2, true); // header_version = 2
+  dv.setUint32(1632, 0, true); // recovery_dtbo_size
+  dv.setUint32(1648, dtbSize, true); // dtb_size
+  // Distinct per-block kernel bytes across every kernel block
+  for (let off = 4096; off < 4096 + kernelSize; off++) {
+    b[off] = (kernelByte + Math.floor(off / BLK)) & 0xff;
+  }
+  b.fill(ramdiskByte, 4096 + kernelSize, 4096 + kernelSize + ramdiskSize);
+  b.fill(dtbByte, 4096 + kernelSize + ramdiskSize, 4096 + kernelSize + ramdiskSize + dtbSize);
+  return b;
+}
+
+function spliceHalfBoot(backup: Uint8Array, before: Uint8Array, blockIndex: number, tearByte = 0xee): Uint8Array {
+  const out = before.slice();
+  out.set(backup.subarray(0, blockIndex * BLK), 0);
+  out.fill(tearByte, blockIndex * BLK, (blockIndex + 1) * BLK);
+  return out;
+}
+
+async function saveCustomBootBackup(store: BackupStore, id: string, created: string, boot: Uint8Array, firmware?: string) {
+  const parts: Record<string, Uint8Array> = {
+    boot,
+    vbmeta: new Uint8Array(4096).fill(0x5a),
+    bootloader: new Uint8Array(4096).fill(0x5a),
+  };
+  const files = await Promise.all(Object.entries(parts).map(([p, d]) => backupFile(p, d)));
+  const meta: BackupMeta = {
+    id, created, bootWasPatched: false, ...(firmware ? { firmware } : {}),
+    files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })),
+  };
+  await store.save(meta, files);
+  return { meta, files };
 }
 
 async function saveBackup(store: BackupStore, id: string, created: string, kernelByte: number, firmware?: string) {
@@ -666,24 +723,26 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
     s.close();
   });
 
-  it('a restore that stopped partway after writing offers "Your restore stopped partway" + "Continue this restore" on retry with the same backup', async () => {
+  it.each([
+    ['first', 0],
+    ['middle', 1],
+    ['last', 3],
+  ] as const)('S1 fastboot: stop at %s block proves interrupted restore -> Continue -> Done clears localStorage record', async (_where, blockIdx) => {
     const idb = installFakeIdb(); restoreIdb = idb.restore;
-    const store = new BackupStore('recovery-r2-point7-db');
-    const b1 = await saveBackup(store, 's1-backup-20261220-164500', '2026-12-20T16:45:00Z', 0x11);
-    const b2 = await saveBackup(store, 's1-backup-20261110-090000', '2026-11-10T09:00:00Z', 0x33);
-
-    const stockBoot = makeBoot(0x11);
-    const halfWrittenBoot = makeBoot(0x11);
-    halfWrittenBoot.fill(0xff, 4096 + 128, 4096 + 256); // intact header, half-written kernel -> compares as mismatch
+    const store = new BackupStore(`recovery-interrupted-${blockIdx}-db`);
+    const stockBoot = makeMultiBlockBoot(0x11, 0xaa);
+    const installedBoot = makeMultiBlockBoot(0x11, 0xbb); // same kernel/dtb, patched ramdisk
+    const b1 = await saveCustomBootBackup(store, 's1-backup-20261220-164500', '2026-12-20T16:45:00Z', stockBoot);
+    const b2 = await saveCustomBootBackup(store, 's1-backup-20261110-090000', '2026-11-10T09:00:00Z', makeMultiBlockBoot(0x33, 0xaa));
+    const halfBoot = spliceHalfBoot(stockBoot, installedBoot, blockIdx, 0xee);
 
     const uboot = new FakeUboot([
-      ['boot', stockBoot.slice()],
+      ['boot', installedBoot.slice()],
       ['vbmeta', new Uint8Array(4096)],
       ['bootloader', new Uint8Array(4096)],
       ['misc', new Uint8Array(4096)],
       ['super', 0x60000000],
     ]);
-    // First attempt: simulate USB cable slipping mid-boot-write (leaves halfWrittenBoot on panel)
     let dropFirstWrite = true;
     const makeFb = () => {
       const fb = new Fastboot(uboot);
@@ -691,9 +750,8 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
       fb.flashVerified = async (part, data, onProgress) => {
         if (dropFirstWrite && part === 'boot') {
           dropFirstWrite = false;
-          onProgress?.('write', Math.floor(data.length / 2), data.length);
-          // Leave half-written bytes on the panel and throw a USB disconnect
-          await origFlash('boot', halfWrittenBoot);
+          onProgress?.('write', (blockIdx + 1) * BLK - 1024, data.length);
+          await origFlash('boot', halfBoot);
           uboot.flashed.length = 0;
           throw new Error('transfer error: the device was disconnected');
         }
@@ -727,18 +785,21 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
     await act(() => s.undoContinue());
     await act(() => s.undoSkipRemove());
 
-    // Attempt 1: cable slips mid-boot write
+    // Attempt 1: cable slips mid-boot write; pre-write record is saved in localStorage
     await act(() => s.connectFel());
     expect(s.store.state.screen).toBe('error');
+    const key = 'kiln.interruptedRestore.aqara-s1-plus';
+    expect(localStorage.getItem(key)).not.toBeNull();
 
     // User clicks Try again -> goes back to Connect with the same backup b1
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(s.store.state.screen).toBe('connect');
 
-    // Attempt 2: compareBoot sees half-written boot -> mismatch, recognized as THIS same interrupted restore!
+    // Attempt 2: block-hash proof recognizes this interrupted restore (unreadable on block 0, mismatch on middle/last)
     await act(() => s.connectFel());
     expect(s.store.state.screen).toBe('error');
     expect(s.store.state.failure?.bootCheckStop?.interrupted).toBe(true);
+    expect(s.store.state.failure?.bootCheckStop?.kind).toBe(blockIdx === 0 ? 'unreadable' : 'mismatch');
     expect(screen.getByRole('heading', { name: 'Your restore stopped partway' })).toBeTruthy();
     expect(screen.getAllByText(/Kiln was putting this backup back when it stopped, so your panel's software is half finished\. Continue with the same backup\./).length).toBeGreaterThan(0);
     const contBtn = screen.getByRole('button', { name: 'Continue this restore' });
@@ -747,22 +808,453 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
     expect(otherBtn.className).toContain('ghost');
     expect(screen.queryByRole('button', { name: 'Restore this one anyway…' })).toBeNull();
 
-    // Clicking "Continue this restore" binds the override and completes the restore cleanly!
+    // Clicking "Continue this restore" binds the override and completes the restore cleanly; record is deleted on Done
     fireEvent.click(contBtn);
     expect(s.store.state.screen).toBe('connect');
     await act(() => s.connectFel());
     expect(s.store.state.screen).toBe('done');
     expect(uboot.flashed).toEqual(['boot', 'vbmeta', 'bootloader']);
+    expect(localStorage.getItem(key)).toBeNull();
 
-    // Finished restore cleared interruptedRestoreId: a later mismatch with b2 shows normal mismatch, not interrupted
+    // On middle-block case, also verify finished restore cleared the record for a subsequent mismatch with b2
+    if (blockIdx === 1) {
+      await act(() => s.openUndo());
+      await act(() => s.undoSelectBrowser(b2.meta.id));
+      await act(() => s.undoContinue());
+      await act(() => s.undoSkipRemove());
+      await act(() => s.connectFel());
+      expect(s.store.state.screen).toBe('error');
+      expect(s.store.state.failure?.bootCheckStop?.interrupted).toBeFalsy();
+      expect(screen.getByRole('heading', { name: "This backup doesn't match your panel" })).toBeTruthy();
+    }
+    s.close();
+  });
+
+  it('survives a reload (new Session) and works with the same backup provided as a ZIP under a different id', async () => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const store = new BackupStore('recovery-reload-zip-db');
+    const stockBoot = makeMultiBlockBoot(0x14, 0xaa);
+    const installedBoot = makeMultiBlockBoot(0x14, 0xbb);
+    const saved = await saveCustomBootBackup(store, 's1-backup-20261220-164500', '2026-12-20T16:45:00Z', stockBoot);
+    // Same boot bytes packaged as a ZIP with a DIFFERENT backup id
+    const zipMeta: BackupMeta = { ...saved.meta, id: 's1-backup-20261225-090000' };
+    const zipFile = await blobToJsdomFile(backupZip(zipMeta, saved.files), 's1-backup-20261225-090000.zip');
+    const halfBoot = spliceHalfBoot(stockBoot, installedBoot, 1, 0xee);
+
+    const uboot = new FakeUboot([
+      ['boot', installedBoot.slice()],
+      ['vbmeta', new Uint8Array(4096)],
+      ['bootloader', new Uint8Array(4096)],
+      ['misc', new Uint8Array(4096)],
+      ['super', 0x60000000],
+    ]);
+    let dropFirstWrite = true;
+    const makeFb = () => {
+      const fb = new Fastboot(uboot);
+      const origFlash = fb.flashVerified.bind(fb);
+      fb.flashVerified = async (part, data, onProgress) => {
+        if (dropFirstWrite && part === 'boot') {
+          dropFirstWrite = false;
+          onProgress?.('write', BLK, data.length);
+          await origFlash('boot', halfBoot);
+          uboot.flashed.length = 0;
+          throw new Error('transfer error: the device was disconnected');
+        }
+        return origFlash(part, data, onProgress);
+      };
+      return fb;
+    };
+    const recipe = { ...s1Plus, backup: { ...s1Plus.backup, isPatched: async () => false } };
+    const frame = { ...s1PlusUi, recipe };
+    const makeSession = () => new Session({
+      recipe, frame,
+      requestFel: async () => new FelDevice(new FakeBrom()),
+      asset: async (n) => (n === 'uboot-spl' ? makeSpl(0x9000) : new Uint8Array(4096)),
+      hasAsset: async () => true,
+      backups: store,
+      loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+      sleep: () => new Promise((r) => setTimeout(r, 0)),
+      devices: {
+        knownFastboot: async () => makeFb(),
+        requestFastboot: async () => makeFb(),
+        knownAdb: async () => undefined,
+        requestAdb: async () => { throw new Error('unused'); },
+      },
+    }, initial('undo'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    // Session 1: starts restore from browser backup and drops mid-write
+    const s1 = makeSession();
+    await s1.openUndo();
+    await s1.undoContinue();
+    await s1.undoSkipRemove();
+    await s1.connectFel();
+    expect(s1.store.state.screen).toBe('error');
+    s1.close();
+
+    // Reload: brand-new Session 2 picks the SAME backup bytes as a ZIP under a different id
+    const s2 = makeSession();
+    await s2.openUndo();
+    await s2.undoFromFile(zipFile);
+    await s2.undoContinue();
+    await s2.undoSkipRemove();
+    await s2.connectFel();
+    expect(s2.store.state.screen).toBe('error');
+    expect(s2.store.state.failure?.bootCheckStop?.interrupted).toBe(true);
+    expect(s2.store.state.failure?.title).toBe('Your restore stopped partway');
+
+    s2.undoRestoreAnyway();
+    await s2.connectFel();
+    expect(s2.store.state.screen).toBe('done');
+    expect(localStorage.getItem('kiln.interruptedRestore.aqara-s1-plus')).toBeNull();
+    s2.close();
+  });
+
+  it('another panel of the same model with different firmware plugged in after a stop gets the normal mismatch page', async () => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const store = new BackupStore('recovery-other-panel-db');
+    // 20 blocks (1.25 MiB > 1 MiB torn window, like real 16-40 MiB panel boot partitions)
+    const stockBoot = makeMultiBlockBoot(0x16, 0xaa, 0x16, 20);
+    const panelABoot = makeMultiBlockBoot(0x16, 0xbb, 0x16, 20);
+    const panelBBoot = makeMultiBlockBoot(0x44, 0xcc, 0x44, 20); // another S1 running different firmware
+    await saveCustomBootBackup(store, 's1-backup-20261220-164500', '2026-12-20T16:45:00Z', stockBoot);
+    const halfPanelA = spliceHalfBoot(stockBoot, panelABoot, 5, 0xee);
+
+    let activeBoot = panelABoot.slice();
+    let dropFirstWrite = true;
+    const makeFb = () => {
+      const uboot = new FakeUboot([
+        ['boot', activeBoot],
+        ['vbmeta', new Uint8Array(4096)],
+        ['bootloader', new Uint8Array(4096)],
+        ['misc', new Uint8Array(4096)],
+        ['super', 0x60000000],
+      ]);
+      const fb = new Fastboot(uboot);
+      const origFlash = fb.flashVerified.bind(fb);
+      fb.flashVerified = async (part, data, onProgress) => {
+        if (dropFirstWrite && part === 'boot') {
+          dropFirstWrite = false;
+          onProgress?.('write', BLK, data.length);
+          activeBoot = halfPanelA.slice();
+          throw new Error('transfer error: the device was disconnected');
+        }
+        return origFlash(part, data, onProgress);
+      };
+      return fb;
+    };
+
+    const recipe = { ...s1Plus, backup: { ...s1Plus.backup, isPatched: async () => false } };
+    const frame = { ...s1PlusUi, recipe };
+    const s = new Session({
+      recipe, frame,
+      requestFel: async () => new FelDevice(new FakeBrom()),
+      asset: async (n) => (n === 'uboot-spl' ? makeSpl(0x9000) : new Uint8Array(4096)),
+      hasAsset: async () => true,
+      backups: store,
+      loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+      sleep: () => new Promise((r) => setTimeout(r, 0)),
+      devices: {
+        knownFastboot: async () => makeFb(),
+        requestFastboot: async () => makeFb(),
+        knownAdb: async () => undefined,
+        requestAdb: async () => { throw new Error('unused'); },
+      },
+    }, initial('undo'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    render(<Wizard session={s} frame={frame} base="/aqara-s1-plus" />);
     await act(() => s.openUndo());
-    await act(() => s.undoSelectBrowser(b2.meta.id));
     await act(() => s.undoContinue());
     await act(() => s.undoSkipRemove());
     await act(() => s.connectFel());
     expect(s.store.state.screen).toBe('error');
+
+    // Plug in Panel B (different firmware, untouched) -> normal mismatch page, NOT interrupted!
+    activeBoot = panelBBoot.slice();
+    s.retryConnection();
+    await act(() => s.connectFel());
+    expect(s.store.state.screen).toBe('error');
+    expect(s.store.state.failure?.bootCheckStop?.kind).toBe('mismatch');
     expect(s.store.state.failure?.bootCheckStop?.interrupted).toBeFalsy();
     expect(screen.getByRole('heading', { name: "This backup doesn't match your panel" })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Restore this one anyway…' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Continue this restore' })).toBeNull();
+    s.close();
+  });
+
+  it.each([
+    ['earlier with torn block', 'earlier-torn'],
+    ['earlier with zero torn blocks', 'earlier-zero'],
+    ['later than first stop', 'later'],
+  ] as const)('a second stop after Continue (%s) proves interrupted again and finishes cleanly', async (_label, mode) => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const store = new BackupStore(`recovery-second-stop-${mode}-db`);
+    const stockBoot = makeMultiBlockBoot(0x18, 0xaa);
+    const installedBoot = makeMultiBlockBoot(0x18, 0xbb);
+    await saveCustomBootBackup(store, 's1-backup-20261220-164500', '2026-12-20T16:45:00Z', stockBoot);
+
+    const stop1 = spliceHalfBoot(stockBoot, installedBoot, 2, 0xd1); // first stop at block 2
+    const stop2 = mode === 'earlier-torn'
+      ? spliceHalfBoot(stockBoot, stop1, 1, 0xd2) // earlier stop at block 1 (block 2 keeps 0xd1)
+      : mode === 'earlier-zero'
+        ? stop1.slice() // earlier stop with 0 torn blocks (identical bytes to stop1)
+        : spliceHalfBoot(stockBoot, stop1, 3, 0xd3); // later stop at block 3
+    const scriptedStops: (Uint8Array | null)[] = [stop1, stop2, null];
+
+    let activeBoot = installedBoot.slice();
+    let lastFlashed: string[] = [];
+    const makeFb = () => {
+      const uboot = new FakeUboot([
+        ['boot', activeBoot],
+        ['vbmeta', new Uint8Array(4096)],
+        ['bootloader', new Uint8Array(4096)],
+        ['misc', new Uint8Array(4096)],
+        ['super', 0x60000000],
+      ]);
+      const fb = new Fastboot(uboot);
+      const origFlash = fb.flashVerified.bind(fb);
+      fb.flashVerified = async (part, data, onProgress) => {
+        if (part === 'boot') {
+          const next = scriptedStops.shift();
+          if (next) {
+            onProgress?.('write', BLK, data.length);
+            activeBoot = next.slice();
+            throw new Error('transfer error: the device was disconnected');
+          }
+        }
+        const r = await origFlash(part, data, onProgress);
+        lastFlashed = [...uboot.flashed];
+        return r;
+      };
+      return fb;
+    };
+
+    const recipe = { ...s1Plus, backup: { ...s1Plus.backup, isPatched: async () => false } };
+    const frame = { ...s1PlusUi, recipe };
+    const s = new Session({
+      recipe, frame,
+      requestFel: async () => new FelDevice(new FakeBrom()),
+      asset: async (n) => (n === 'uboot-spl' ? makeSpl(0x9000) : new Uint8Array(4096)),
+      hasAsset: async () => true,
+      backups: store,
+      loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+      sleep: () => new Promise((r) => setTimeout(r, 0)),
+      devices: {
+        knownFastboot: async () => makeFb(),
+        requestFastboot: async () => makeFb(),
+        knownAdb: async () => undefined,
+        requestAdb: async () => { throw new Error('unused'); },
+      },
+    }, initial('undo'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await s.openUndo();
+    await s.undoContinue();
+    await s.undoSkipRemove();
+
+    // Stop 1 -> retry -> proven interrupted -> Continue -> Stop 2 -> retry -> proven interrupted -> Continue -> Done
+    await s.connectFel();
+    expect(s.store.state.screen).toBe('error');
+
+    s.retryConnection();
+    await s.connectFel();
+    expect(s.store.state.screen).toBe('error');
+    expect(s.store.state.failure?.bootCheckStop?.interrupted).toBe(true);
+    s.undoRestoreAnyway();
+    await s.connectFel();
+    expect(s.store.state.screen).toBe('error');
+
+    s.retryConnection();
+    await s.connectFel();
+    expect(s.store.state.screen).toBe('error');
+    expect(s.store.state.failure?.bootCheckStop?.interrupted).toBe(true);
+    s.undoRestoreAnyway();
+    await s.connectFel();
+    expect(s.store.state.screen).toBe('done');
+    expect(lastFlashed).toEqual(['boot', 'vbmeta', 'bootloader']);
+    expect(localStorage.getItem('kiln.interruptedRestore.aqara-s1-plus')).toBeNull();
+    s.close();
+  });
+
+  it('when localStorage throws, the restore still runs, Continue works in the same tab, and the record never enters logs or diagnostics', async () => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const store = new BackupStore('recovery-throwing-ls-db');
+    const stockBoot = makeMultiBlockBoot(0x1a, 0xaa);
+    const installedBoot = makeMultiBlockBoot(0x1a, 0xbb);
+    const saved = await saveCustomBootBackup(store, 's1-backup-20261220-164500', '2026-12-20T16:45:00Z', stockBoot);
+    const bootSha = saved.meta.files.find((f) => f.part === 'boot')?.sha256 ?? '';
+    const halfBoot = spliceHalfBoot(stockBoot, installedBoot, 1, 0xee);
+
+    const throwingStorage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> = {
+      getItem: () => { throw new DOMException('storage blocked', 'SecurityError'); },
+      setItem: () => { throw new DOMException('storage blocked', 'SecurityError'); },
+      removeItem: () => { throw new DOMException('storage blocked', 'SecurityError'); },
+    };
+
+    const uboot = new FakeUboot([
+      ['boot', installedBoot.slice()],
+      ['vbmeta', new Uint8Array(4096)],
+      ['bootloader', new Uint8Array(4096)],
+      ['misc', new Uint8Array(4096)],
+      ['super', 0x60000000],
+    ]);
+    let dropFirstWrite = true;
+    const makeFb = () => {
+      const fb = new Fastboot(uboot);
+      const origFlash = fb.flashVerified.bind(fb);
+      fb.flashVerified = async (part, data, onProgress) => {
+        if (dropFirstWrite && part === 'boot') {
+          dropFirstWrite = false;
+          onProgress?.('write', BLK, data.length);
+          await origFlash('boot', halfBoot);
+          uboot.flashed.length = 0;
+          throw new Error('transfer error: the device was disconnected');
+        }
+        return origFlash(part, data, onProgress);
+      };
+      return fb;
+    };
+
+    const recipe = { ...s1Plus, backup: { ...s1Plus.backup, isPatched: async () => false } };
+    const frame = { ...s1PlusUi, recipe };
+    const s = new Session({
+      recipe, frame,
+      interruptedStorage: throwingStorage,
+      requestFel: async () => new FelDevice(new FakeBrom()),
+      asset: async (n) => (n === 'uboot-spl' ? makeSpl(0x9000) : new Uint8Array(4096)),
+      hasAsset: async () => true,
+      backups: store,
+      loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+      sleep: () => new Promise((r) => setTimeout(r, 0)),
+      devices: {
+        knownFastboot: async () => makeFb(),
+        requestFastboot: async () => makeFb(),
+        knownAdb: async () => undefined,
+        requestAdb: async () => { throw new Error('unused'); },
+      },
+    }, initial('undo'));
+    registry.set({ name: frame.name, base: '/aqara-s1-plus', frame, session: s });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await s.openUndo();
+    await s.undoContinue();
+    await s.undoSkipRemove();
+
+    // Restore runs despite throwing localStorage, then disconnects mid-write
+    await s.connectFel();
+    expect(s.store.state.screen).toBe('error');
+
+    // Leave error screen so registry captures lastFailure, then verify logs and diagnostics contain NO record data
+    s.retryConnection();
+    const firstFailure = registry.lastFailure();
+    expect(firstFailure).toBeDefined();
+    if (firstFailure) {
+      const text = failureLog(firstFailure);
+      expect(text).not.toContain(bootSha);
+      expect(text).not.toContain('kiln.interruptedRestore');
+      expect(text).not.toContain('backupBootSha256');
+    }
+
+    // Retry in same tab -> in-memory fallback proves interrupted!
+    await s.connectFel();
+    expect(s.store.state.screen).toBe('error');
+    expect(s.store.state.failure?.bootCheckStop?.interrupted).toBe(true);
+    const diag = wizardDiagnostic(s.store.state);
+    expect(diag === undefined || !String(diag).includes(bootSha)).toBe(true);
+    expect(s.store.state.log.join('\n')).not.toContain(bootSha);
+    expect(s.store.state.log.join('\n')).not.toContain('kiln.interruptedRestore');
+
+    // Continue -> Done
+    s.undoRestoreAnyway();
+    const secondFailure = registry.lastFailure();
+    if (secondFailure) {
+      const text = failureLog(secondFailure);
+      expect(text).not.toContain(bootSha);
+      expect(text).not.toContain('kiln.interruptedRestore');
+      expect(text).not.toContain('backupBootSha256');
+    }
+    await s.connectFel();
+    expect(s.store.state.screen).toBe('done');
+    expect(uboot.flashed).toEqual(['boot', 'vbmeta', 'bootloader']);
+    s.close();
+  });
+
+  it('the stored localStorage record hashes never appear in the failure log or diagnostic report', async () => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const store = new BackupStore('recovery-no-log-leak-db');
+    const stockBoot = makeMultiBlockBoot(0x1c, 0xaa);
+    const installedBoot = makeMultiBlockBoot(0x1c, 0xbb);
+    await saveCustomBootBackup(store, 's1-backup-20261220-164500', '2026-12-20T16:45:00Z', stockBoot);
+    const halfBoot = spliceHalfBoot(stockBoot, installedBoot, 1, 0xee);
+
+    const uboot = new FakeUboot([
+      ['boot', installedBoot.slice()],
+      ['vbmeta', new Uint8Array(4096)],
+      ['bootloader', new Uint8Array(4096)],
+      ['misc', new Uint8Array(4096)],
+      ['super', 0x60000000],
+    ]);
+    let dropFirstWrite = true;
+    const makeFb = () => {
+      const fb = new Fastboot(uboot);
+      const origFlash = fb.flashVerified.bind(fb);
+      fb.flashVerified = async (part, data, onProgress) => {
+        if (dropFirstWrite && part === 'boot') {
+          dropFirstWrite = false;
+          onProgress?.('write', BLK, data.length);
+          await origFlash('boot', halfBoot);
+          throw new Error('transfer error: the device was disconnected');
+        }
+        return origFlash(part, data, onProgress);
+      };
+      return fb;
+    };
+
+    const recipe = { ...s1Plus, backup: { ...s1Plus.backup, isPatched: async () => false } };
+    const frame = { ...s1PlusUi, recipe };
+    const s = new Session({
+      recipe, frame,
+      requestFel: async () => new FelDevice(new FakeBrom()),
+      asset: async (n) => (n === 'uboot-spl' ? makeSpl(0x9000) : new Uint8Array(4096)),
+      hasAsset: async () => true,
+      backups: store,
+      loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+      sleep: () => new Promise((r) => setTimeout(r, 0)),
+      devices: {
+        knownFastboot: async () => makeFb(),
+        requestFastboot: async () => makeFb(),
+        knownAdb: async () => undefined,
+        requestAdb: async () => { throw new Error('unused'); },
+      },
+    }, initial('undo'));
+    registry.set({ name: frame.name, base: '/aqara-s1-plus', frame, session: s });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await s.openUndo();
+    await s.undoContinue();
+    await s.undoSkipRemove();
+    await s.connectFel();
+
+    const raw = localStorage.getItem('kiln.interruptedRestore.aqara-s1-plus');
+    expect(raw).not.toBeNull();
+    const record = JSON.parse(raw ?? '{}') as { backupBootSha256: string; before: string[] };
+
+    s.retryConnection();
+    await s.connectFel();
+    expect(s.store.state.failure?.bootCheckStop?.interrupted).toBe(true);
+    const diag = wizardDiagnostic(s.store.state);
+    s.undoRestoreAnyway();
+
+    const last = registry.lastFailure();
+    expect(last).toBeDefined();
+    if (!last) throw new Error('expected lastFailure');
+    const combined = `${failureLog(last)}\n${s.store.state.log.join('\n')}\n${String(diag ?? '')}`;
+    expect(combined).not.toContain(record.backupBootSha256);
+    expect(combined).not.toContain('kiln.interruptedRestore');
+    for (const h of record.before) {
+      expect(combined).not.toContain(h);
+    }
     s.close();
   });
 });
@@ -895,7 +1387,7 @@ describe('ZIP backup metadata, transient getprop retry, and skip preservation (#
     expect(giveBackCalls).toBe(1);
     expect(s.store.state.screen).toBe('connect');
 
-    // Start restore and drop mid-boot write so interruptedRestoreId records ZIP A's id
+    // Start restore and drop mid-boot write so the pre-write block-hash record is saved for ZIP A
     await act(() => s.connectFel());
     expect(s.store.state.screen).toBe('error');
 

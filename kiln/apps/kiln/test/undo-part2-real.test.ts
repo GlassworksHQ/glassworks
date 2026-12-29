@@ -4,7 +4,7 @@
 // falsely claim it's restarting into recovery on its own.
 import { afterEach, describe, expect, it } from 'vitest';
 import { patchBootImage, withVbmetaFlags, type MagiskBinaries, type PatchInput } from '@glassworks/bootpatch';
-import { elf, pattern } from '@glassworks/bootpatch/synth';
+import { S_IFDIR, S_IFREG, bootImage, cpioNewc, elf, gzipStored, pattern } from '@glassworks/bootpatch/synth';
 import { s1Plus } from '@glassworks/aqara-s1-plus-installer';
 import { bootResource, otherBootlogo } from '../../../../frames/aqara-s1-plus/installer/test/fakes';
 import {
@@ -153,6 +153,146 @@ describe('real Gen 2 recipe with loader write and put-back', () => {
     expect(session.store.state.undo.inRecovery).toBe(false);
     expect(session.store.state.undo.appsBack).toBe(true);
     session.close();
+  });
+
+  it.each([
+    ['first', 0],
+    ['middle', 3],
+    ['last', 7],
+  ] as const)('interrupted restore at %s block survives reload -> Continue -> Done clears record and restores stock boot + loader', async (_where, blockIdx) => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const store = new BackupStore(`gen2-interrupted-${blockIdx}-db`);
+    const panel = await fakeGen2({ layout: SIM_LAYOUT });
+    const stockUbootA = new Uint8Array(panel.copyA());
+    const enc = new TextEncoder();
+    const BLK = 65_536;
+    const bootSize = 8 * BLK; // matches SIM_LAYOUT.parts.boot (1024 sectors = 512 KiB = 8 blocks)
+    const kernel = pattern(300_000, 81);
+    kernel.set(enc.encode('ARM\x64'), 0x38);
+    const stockBoot = bootImage({
+      version: 2,
+      pageSize: 2048,
+      kernel,
+      second: pattern(90_000, 82),
+      dtb: pattern(70_000, 83),
+      id: 'sha1',
+      size: bootSize,
+      ramdisk: gzipStored(cpioNewc([
+        { name: 'init', mode: S_IFREG | 0o750, data: elf(EM_AARCH64, pattern(5000, 84)) },
+        { name: 'system', mode: S_IFDIR | 0o755 },
+        { name: 'init.rc', mode: S_IFREG | 0o750, data: 'on init\n' },
+      ])),
+    });
+    const files = await Promise.all([
+      backupFile('boot', stockBoot),
+      backupFile('uboot_a', stockUbootA),
+    ]);
+    const meta: BackupMeta = {
+      id: 'sonoff-gen2-backup-20261220-164500',
+      created: '2026-12-20T16:45:00Z',
+      bootWasPatched: false,
+      files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })),
+    };
+    await store.save(meta, files);
+
+    const recipe = gen2Recipe({ layout: SIM_LAYOUT, busybox: async () => ARM64_BUSYBOX, patch: realPatch });
+    const patchedBoot = await recipe.patchBoot({
+      backup: new Map([['boot', stockBoot]]),
+      asset: async (n) => GEN2_ASSETS[n] ?? new Uint8Array(16),
+      hasAsset: async (n) => n in GEN2_ASSETS,
+      adbPublicKey: 'QAAAA test@example',
+      branding: false,
+      log: () => {},
+    });
+    const bootPart = SIM_LAYOUT.parts.boot;
+    if (!bootPart) throw new Error('missing boot part');
+    await new RockUsbDevice(panel.device).writeLba(bootPart.startLba, patchedBoot);
+
+    const halfBoot = patchedBoot.slice();
+    halfBoot.set(stockBoot.subarray(0, blockIdx * BLK), 0);
+    halfBoot.fill(0xee, blockIdx * BLK, (blockIdx + 1) * BLK);
+
+    // Shared in-memory Storage simulating window.localStorage across a reload in Node
+    const storageMap = new Map<string, string>();
+    const sharedStorage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> = {
+      getItem: (k) => storageMap.get(k) ?? null,
+      setItem: (k, v) => { storageMap.set(k, v); },
+      removeItem: (k) => { storageMap.delete(k); },
+    };
+
+    let dropFirstWrite = true;
+    const openLink = async () => {
+      const link = await RockUsbInstaller.open(panel.device, SIM_LAYOUT, temporaryLoader);
+      const origFlash = link.flashVerified.bind(link);
+      link.flashVerified = async (part, data, onProgress) => {
+        if (dropFirstWrite && part === 'boot') {
+          dropFirstWrite = false;
+          onProgress?.('write', (blockIdx + 1) * BLK - 1024, data.length);
+          await new RockUsbDevice(panel.device).writeLba(bootPart.startLba, halfBoot);
+          throw new Error('transfer error: the device was disconnected');
+        }
+        return origFlash(part, data, onProgress);
+      };
+      return link;
+    };
+
+    const frame = {
+      ...gen2Frame,
+      recipe,
+      giveBack: async () => ({ app: 'removed' as const, note: 'Glassworks is removed.', inRecovery: true }),
+    };
+    const makeSession = () => new Session({
+      recipe,
+      frame,
+      interruptedStorage: sharedStorage,
+      requestFel: async () => new RockUsbLoader(panel.device),
+      asset: async (n) => GEN2_ASSETS[n] ?? new Uint8Array(16),
+      hasAsset: async (n) => n in GEN2_ASSETS,
+      backups: store,
+      loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+      sleep: async () => {},
+      devices: {
+        knownFastboot: async () => (panel.device.unlocked ? openLink() : undefined),
+        requestFastboot: async () => openLink(),
+        knownAdb: async () => undefined,
+        requestAdb: async () => ({ run: async () => ({ out: '', code: 0 }), push: async () => {} }),
+      },
+    });
+
+    // Session 1: starts restore and drops mid-boot write; record saved in sharedStorage
+    const s1 = makeSession();
+    await s1.openUndo();
+    await new Promise((r) => setTimeout(r));
+    await s1.undoContinue();
+    await s1.undoRemove();
+    await s1.connectFel();
+    expect(s1.store.state.screen).toBe('error');
+    const storageKey = `kiln.interruptedRestore.${gen2Frame.id}`;
+    expect(storageMap.has(storageKey)).toBe(true);
+    s1.close();
+
+    // Session 2 (reload): picks same backup, connects -> proves interrupted + puts stock loader back!
+    const s2 = makeSession();
+    await s2.openUndo();
+    await new Promise((r) => setTimeout(r));
+    await s2.undoContinue();
+    await s2.undoSkipRemove();
+    await s2.connectFel();
+    expect(s2.store.state.screen).toBe('error');
+    expect(s2.store.state.failure?.bootCheckStop?.interrupted).toBe(true);
+    expect(s2.store.state.failure?.bootCheckStop?.kind).toBe(blockIdx === 0 ? 'unreadable' : 'mismatch');
+    expect(s2.store.state.failure?.title).toBe('Your restore stopped partway');
+    expect(s2.store.state.log.some((l) => l.includes(LOADER_PUT_BACK))).toBe(true);
+    expect(Buffer.from(panel.copyA()).equals(stockUbootA)).toBe(true);
+
+    // Continue -> Done, stock boot & Copy A restored, storage record deleted
+    s2.undoRestoreAnyway();
+    await s2.connectFel();
+    expect(s2.store.state.screen).toBe('done');
+    expect(Buffer.from(panel.part('boot')).equals(stockBoot)).toBe(true);
+    expect(Buffer.from(panel.copyA()).equals(stockUbootA)).toBe(true);
+    expect(storageMap.has(storageKey)).toBe(false);
+    s2.close();
   });
 });
 
