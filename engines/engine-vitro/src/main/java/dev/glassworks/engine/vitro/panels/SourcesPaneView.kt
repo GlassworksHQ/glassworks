@@ -271,6 +271,8 @@ internal class SourcesPaneView(
         val ids = query.entityIds
         if (ids.isEmpty()) {
             // `.description`: 92 px at least, 16 px from the sides and the header, 24 px inside, centered.
+            val bars = 2 * RecorderPanelView.HEADER
+            val top = ctx.recorderPx(bars + 16f)
             val box = FrameLayout(ctx.context).apply {
                 background = GradientDrawable().apply {
                     cornerRadius = 12f * ctx.dp
@@ -278,17 +280,20 @@ internal class SourcesPaneView(
                     setColor(theme.color("ha-color-fill-neutral-quiet-resting"))
                 }
                 setPadding(ctx.recorderPx(24f), 0, ctx.recorderPx(24f), 0)
-                minimumHeight = ctx.recorderPx(92f)
+                minimumHeight = ctx.recorderPx(bars + 16f + 92f) - top
             }
             val text = recorderText(ctx, bodySize, theme.secondaryTextColor).apply {
                 text = HaText.ui(if (query.isLogbook) "ui.panel.logbook.no_targets" else "ui.panel.history.no_targets")
                 gravity = Gravity.CENTER
             }
             // ha-sources-picker .description inherits the body line height.
-            lineBox(ctx, text, bodySize, 1.6f)
+            // The two lines meet at the center. Carry the first line's rounding back into its top
+            // so both baselines snap relative to that center, even at a fractional density.
+            val line = text.textSize * 1.6f
+            lineBox(ctx, text, bodySize, 1.6f, gecko = true, origin = Math.round(line) - line)
             box.addView(text, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER))
             content.addView(box, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                setMargins(ctx.recorderPx(16f), ctx.recorderPx(16f), ctx.recorderPx(16f), 0)
+                setMargins(ctx.recorderPx(16f), top - ctx.recorderPx(bars), ctx.recorderPx(16f), 0)
             })
         }
         // `ha-target-picker`: 16 px inside, none over it under the description.
