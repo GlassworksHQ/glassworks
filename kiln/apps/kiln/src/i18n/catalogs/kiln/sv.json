@@ -1055,6 +1055,7 @@
   "release.error.body": "{why}. Inget skrevs till {device}.",
   "release.error.again": "{again}.",
   "release.what": "Glassworks för {the}",
+  "release.beta": "Det här är en beta. Det finns ingen färdig version än.",
   "recovery.label": "Så sätter du {name} i återställningsläge: {steps}. {button}",
   "recovery.step.screws": "Skruva ur skruvarna",
   "recovery.step.cover": "Ta bort bakstycket",
