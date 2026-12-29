@@ -89,8 +89,7 @@ describe('beta-only release line (#4902)', () => {
     expect(screen.queryByText(/This is a beta\./)).toBeNull();
   });
 
-  it('wizard Session.checkBeta queries once on Connect and surfaces a beta line', async () => {
-    const checkBeta = vi.fn(async () => true);
+  const sessionWith = (checkBeta: () => Promise<boolean>) => {
     const s = new Session({
       recipe: s1Ui.recipe,
       frame: s1Ui,
@@ -108,9 +107,29 @@ describe('beta-only release line (#4902)', () => {
       loadKey: async () => ({ publicKey: 'QAAAAtest kiln@test' }) as never,
     });
     open.push(s);
-    render(<Wizard session={s} frame={s1Ui} base="/aqara-s1-plus" />);
+    return s;
+  };
+
+  it('wizard Session.checkBeta queries once on Connect and surfaces a beta line', async () => {
+    const checkBeta = vi.fn(async () => true);
+    render(<Wizard session={sessionWith(checkBeta)} frame={s1Ui} base="/aqara-s1-plus" />);
     await screen.findByText("This is a beta. There's no finished release yet.");
     expect(checkBeta).toHaveBeenCalledOnce();
+  });
+
+  it('asks again after a failed look-up, and shows a late answer while the browser waits for a pick', async () => {
+    const checkBeta = vi.fn<() => Promise<boolean>>().mockRejectedValueOnce(new Error('502')).mockResolvedValue(true);
+    const s = sessionWith(checkBeta);
+    await act(async () => { render(<Wizard session={s} frame={s1Ui} base="/aqara-s1-plus" />); });
+    expect(checkBeta).toHaveBeenCalledOnce();
+    expect(screen.queryByText(/This is a beta\./)).toBeNull();
+
+    await act(async () => { s.store.dispatch({ type: 'busy', busy: 'connect' }); });
+    expect(checkBeta).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("This is a beta. There's no finished release yet.")).toBeTruthy();
+
+    await act(async () => { s.store.dispatch({ type: 'busy', busy: undefined }); });
+    expect(checkBeta).toHaveBeenCalledTimes(2);
   });
 
   it('renders the German beta line on Connect', async () => {

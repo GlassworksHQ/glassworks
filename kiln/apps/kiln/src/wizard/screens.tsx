@@ -109,9 +109,10 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
     onShowRecovery?.(showRecovery);
   }, [showRecovery, onShowRecovery]);
 
+  // again when the browser's list opens: a look-up that failed gets a second try
   useEffect(() => {
     if (!undo) session.checkBeta();
-  }, [undo, session]);
+  }, [undo, session, waitingForBrowser]);
 
   useEffect(() => {
     if (!session.simulated || !methods?.length) return;
@@ -154,6 +155,7 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
                 ? t('connect.waiting.lede.serial')
                 : t('connect.waiting.lede')}
         </p>
+        {!undo && s.releaseBeta && <p className="small">{t('release.beta')}</p>}
         {note && (
           <Note tone="info" title={note.title}>
             {note.body}

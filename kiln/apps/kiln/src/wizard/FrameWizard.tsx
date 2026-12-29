@@ -40,6 +40,7 @@ function realSession(frame: KilnFrame): Session {
       checkBeta: async () => {
         if (await staged.has(app.asset).catch(() => false)) return false;
         const r = await loadRelease(app.line);
+        if (r.state === 'error') throw new Error(r.why);
         return r.state === 'out' && !!r.beta;
       },
     } : {}),

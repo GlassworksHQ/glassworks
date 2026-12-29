@@ -55,17 +55,19 @@ function matchTag(line: ReleaseLine, tagName: string): { version: string; beta: 
 
 /**
  * The newest published stable release of `line` with at least one file the line serves, or—only when `line` has no
- * stable release at all—its newest `X.Y.Z-beta.N` pre-release in SemVer order.
+ * stable release at all, not even one without such a file—its newest `X.Y.Z-beta.N` pre-release in SemVer order.
  */
 export function latestOf(line: ReleaseLine, releases: GitHubRelease[]): LatestRelease | null {
   let bestStable: LatestRelease | null = null;
   let bestBeta: LatestRelease | null = null;
+  let hasStable = false;
   for (const r of releases) {
     if (r.draft) continue;
     const matched = matchTag(line, r.tag_name);
     if (!matched) continue;
     if (!matched.beta && r.prerelease) continue;
     const { version, beta } = matched;
+    if (!beta) hasStable = true;
     const allowed = line.assets(version);
     const files = r.assets.filter((a) => allowed.includes(a.name));
     const assets = files.map((a) => a.name);
@@ -87,7 +89,7 @@ export function latestOf(line: ReleaseLine, releases: GitHubRelease[]): LatestRe
       bestStable = candidate;
     }
   }
-  return bestStable ?? bestBeta;
+  return hasStable ? bestStable : bestBeta;
 }
 
 /** The token GitHub refused, so later pages and answers of this instance don't send it again. */

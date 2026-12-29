@@ -237,6 +237,13 @@ describe('the latest release of a line', () => {
       ])).toBeNull();
     });
 
+    it('offers no beta once a stable release is out, even one without a usable file', () => {
+      expect(latestOf(GENERIC, [
+        r('generic-android-v1.3.0-beta.1', apks('generic-android', '1.3.0-beta.1'), { prerelease: true }),
+        r('generic-android-v1.2.0', ['notes.txt']),
+      ])).toBeNull();
+    });
+
     it('keeps prefix-similar lines apart for betas (nspanel-pro-120 vs gen2, shelly-x1i vs x2i)', () => {
       const nspanels = [
         r('sonoff-nspanel-pro-120-v1.3.0-beta.1', arm64('sonoff-nspanel-pro-120', '1.3.0-beta.1'), { prerelease: true }),
