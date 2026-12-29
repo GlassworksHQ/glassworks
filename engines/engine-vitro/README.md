@@ -389,6 +389,7 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `LIGHT_GROUP_MEMBER_COLOR` | 2026.11 | A light group's members have a color slider while the group's More Info is in color mode; before, no control | `cards/MoreInfoMembers.kt` |
 | `ELEMENT_PICTURE_RADII` | 2026.11 | A local theme sets picture radii and inherits list item font declarations | `theme/ElementThemes.kt` |
 | `ELEMENT_CONTENT_GUTTER` | 2026.12 | A local theme sets the content gutter and uses the new active cover color | `theme/ElementThemes.kt` |
+| `HIDE_FIRST_SECTION_DIVIDER` | 2026.11 | An Entities card without a header hides its first section divider and the space above its label | `cards/EntityRowSupport.kt` |
 | `ASSIST_CHIP_LABEL_COLOR` | 2026.11 | An Entities button chip reads `--ha-assist-chip-label-text-color`. Earlier releases use `--md-assist-chip-label-text-color` | `cards/SpecialRows.kt` |
 | `STATE_BADGE_PICTURE_CORNERS` | 2026.11 | An entity's picture in a More Info row has the theme's picture corners (12 px); before, it's a circle | `cards/MoreInfoBadge.kt` |
 | `HISTORY_ZOOM_BAR` | 2026.11 | The History panel's charts zoom with a bar under them, and one finger scrolls the page even while they are zoomed; before, a Reset zoom button shows while they are zoomed and one finger moves them along their time. A history graph and a statistics graph card's charts, and More Info's, have a slider each while they are zoomed; before, a button at their corner | `panels/HistoryZoom.kt`, `panels/ChartZoomBar.kt`, `cards/ZoomableChart.kt` |
