@@ -318,7 +318,7 @@ internal class EntityRowView(
         return if (stateWraps) Math.round(st.lineCount * stateLinePx()) else st.height(stateDir())
     }
 
-    private fun stateLinePx(): Float = STATE_LINE_CSS * ctx.dp * ctx.theme.fontScale
+    private fun stateLinePx(): Float = 1.6f * ctx.pageCssPx(PageSize.M) * ctx.dp
 
     /**
      * The row's height in the card's column ([FractionalColumn]): a wrapped state's lines unrounded when they make the
@@ -868,20 +868,17 @@ internal class EntityRowView(
             return Character.isLetter(next) && next !in 0x0590..0x05FF && next !in 0xFB1D..0xFB4F
         }
 
-        /** The line height `.state` has in an entities row, CSS px (the card's 1.6 × 14 px). */
-        private const val STATE_LINE_CSS = 22.4f
-
         /** `TextView.VERY_WIDE`: the width a horizontally scrolling TextView lays its line out at. */
         private const val VERY_WIDE = 1024 * 1024
 
         /**
-         * The paint a row's name and state are drawn with: 14 px of the theme's primary text color in its regular
-         * weight, sized and set up as a TextView sets up its own. One for every row of a card.
+         * The paint a row's name and state are drawn with: `--ha-font-size-m` (14 px default) of the theme's primary
+         * text color in its regular weight, sized and set up as a TextView sets up its own. One for every row of a card.
          */
         fun paint(ctx: VitroCardContext): TextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             val dm = ctx.context.resources.displayMetrics
             density = dm.density
-            val sp = ctx.scaledSp(14f)
+            val sp = ctx.scaledSp(ctx.pageSize(PageSize.M))
             textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, dm)
             cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sp)
             isElegantTextHeight = false

@@ -52,7 +52,7 @@ internal class EventEndBox(
     }
 
     fun exactHeight(): Float {
-        val linePx = 22.4f * ctx.dp * ctx.theme.fontScale
+        val linePx = 1.6f * ctx.pageCssPx(PageSize.M) * ctx.dp
         var lines = whenView.lineCount.coerceAtLeast(1)
         if (whatView.visibility != GONE) lines += whatView.lineCount.coerceAtLeast(1)
         return lines * linePx
@@ -61,7 +61,7 @@ internal class EventEndBox(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         // `white-space: nowrap`: lines that don't wrap run on out of a narrow row.
         super.onMeasure(if (wraps) widthMeasureSpec else MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), heightMeasureSpec)
-        val linePx = 22.4f * ctx.dp * ctx.theme.fontScale
+        val linePx = 1.6f * ctx.pageCssPx(PageSize.M) * ctx.dp
         var totalH = 0
         for (tv in listOf(whenView, whatView)) {
             if (tv.visibility == GONE) continue
