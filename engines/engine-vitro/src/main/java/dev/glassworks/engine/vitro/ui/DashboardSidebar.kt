@@ -15,6 +15,7 @@ import dev.glassworks.auth.OAuth
 import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.SidebarPlace
 import dev.glassworks.engine.SidebarRow
+import dev.glassworks.engine.vitro.addressPath
 import dev.glassworks.engine.vitro.dashboardViewPath
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaLocale
@@ -201,7 +202,9 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         // renderView has picked the tab, but onViewSelected hasn't put it in the page URL yet.
         val view = owner.dashboard?.views?.getOrNull(owner.currentViewIndex)
         val path = if (view == null) dashboard else dashboardViewPath(dashboard, view.path ?: view.index.toString())
-        return SidebarPanel.selected(path, paths)
+        // The address can go on below the view's own path, to a row of its own.
+        val address = owner.session?.pageUrl?.invoke()?.let(::addressPath)?.takeIf { it.startsWith("$path/") }
+        return SidebarPanel.selected(address ?: path, paths)
     }
 
     private fun snapshot(drawer: Boolean, user: JSONObject?, admin: Boolean, style: ResolvedTheme): Snapshot {

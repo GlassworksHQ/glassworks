@@ -16,6 +16,7 @@ internal class EntityAnswers {
 
     private val current = AtomicReference(Scope(null))
     val anyAnswered get() = current.get().answered != null
+    val anySettled get() = current.get().run { answered != null || failed != null }
     val answeredAll get() = current.get().answered?.isEmpty() == true
     val settledAll get() = current.get().run { answered?.isEmpty() == true || failed?.isEmpty() == true }
 

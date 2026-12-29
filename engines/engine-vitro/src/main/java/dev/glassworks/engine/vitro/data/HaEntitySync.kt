@@ -192,13 +192,19 @@ internal class HaEntitySync(
         return true
     }
 
+    /** A guest's earlier answer can't vouch for [filter] any more: a sibling's snapshot would count it as answered again. */
+    private fun recordFailure(filter: Set<String>, owner: Owner?): (() -> Unit)? {
+        for (guest in guests) if (filter.isEmpty()) guest.answered.clear() else guest.answered -= filter
+        return store.recordFailure(filter, owner)
+    }
+
     private fun answered(guest: Guest, filter: Set<String>) {
         guest.answered += filter
         // Before the page's own first answer, that one says it ([subscribeEntityPart]): views wait for it.
         if (store.anyAnswered) store.markSnapshot(filter, entityOwner)
     }
 
-    /** [oversized], for a guest's: asked for in two halves, and one entity no message carries is missing. */
+    /** [oversized], for a guest's: asked for in two halves, and one entity no message carries failed (missing before 2027.1). */
     private fun oversizedGuest(guest: Guest, filter: Set<String>, gen: Int, subId: Int, snapshot: Boolean) {
         entitySubLock.locked {
             if (closed.get() || !guest.open || guest.gen != gen || !guest.subs.remove(subId)) return
@@ -213,8 +219,10 @@ internal class HaEntitySync(
         }
         storeWriteLock.locked {
             if (closed.get() || !guest.open) return
+            val failed = separateFailures()
+            val notifyFailure = if (failed) recordFailure(filter, entityOwner) else null
             store.applyCompressedEvent(JSONObject().put("r", JSONArray(filter.toList())))
-            answered(guest, filter)
+            if (failed) notifyFailure?.invoke() else answered(guest, filter)
             if (!guest.open) store.forget(notFollowed(filter))
         }
     }
@@ -440,7 +448,7 @@ internal class HaEntitySync(
                     // Nothing left followed: the next followEntities subscribes anew (an empty cover reads as every entity).
                     entitySubs = if (left.isEmpty()) null else EntitySubs(live.gen, live.ids, left)
                 } else if (failed && filter.isEmpty()) entitySubs = null
-                if (failed) store.recordFailure(filter, owner) else null
+                if (failed) recordFailure(filter, owner) else null
             }
             notifyFailure?.invoke()
             settlePart()
@@ -544,7 +552,7 @@ internal class HaEntitySync(
                 if (closed.get() || entityOwner !== owner) return
                 // Retire the previous answer before a listener sees the state disappear.
                 val failed = separateFailures()
-                val notifyFailure = if (failed) store.recordFailure(filter, owner) else null
+                val notifyFailure = if (failed) recordFailure(filter, owner) else null
                 store.applyCompressedEvent(JSONObject().put("r", JSONArray(filter.toList())))
                 if (failed) notifyFailure?.invoke() else store.markSnapshot(filter, owner)
             }

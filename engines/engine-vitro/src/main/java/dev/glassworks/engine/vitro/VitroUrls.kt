@@ -304,8 +304,15 @@ internal fun buildViewUrl(origin: String?, dashPath: String?, viewPath: String, 
     if (origin.isNullOrBlank()) return null
     val search = if (dashPath in StrategyPanels.ALL) currentUrl?.substringBefore('#')?.substringAfter('?', "") else null
     val suffix = if (search.isNullOrEmpty()) "" else "?$search"
-    return "${origin.trimEnd('/')}/${dashboardViewPath(dashPath, viewPath)}$suffix"
+    val view = dashboardViewPath(dashPath, viewPath)
+    // What an address has below the view it opens is a sidebar panel's (2027.1), and stays while that view does.
+    val below = currentUrl?.takeIf { '/' in view && OAuth.origin(it) == OAuth.origin(origin) }?.let(::addressPath)?.takeIf { it.startsWith("$view/") }
+    return "${origin.trimEnd('/')}/${below ?: view}$suffix"
 }
+
+/** [url]'s path as written, without the slashes around it: `wall-test/living/logs`. */
+internal fun addressPath(url: String): String =
+    url.substringBefore('#').substringBefore('?').substringAfter("://", "").substringAfter('/', "").trim('/')
 
 internal fun dashboardViewPath(dashPath: String?, viewPath: String): String {
     if (dashPath != null && dashPath in StrategyPanels.SINGLE) return dashPath

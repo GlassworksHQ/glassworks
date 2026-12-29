@@ -432,6 +432,7 @@ class EntityStore {
     internal fun isFailed(id: String) = answers.failed(id)
     internal fun isSettled(id: String) = isAnswered(id) || isFailed(id)
     internal val settledAll get() = answers.settledAll
+    internal val anySettled get() = answers.anySettled
     internal fun retry(ids: Set<String>, owner: Any?) = answers.retry(ids, owner)
 
     /** True when HA's answer has covered [entityId]: it has a state, or HA said it has no such entity ([isMissing]). */

@@ -170,7 +170,7 @@ class IdleBlockTest {
             {"title": "Use", "path": "use", "cards": [{"type": "energy-usage-graph"}]}]}"""))
         server.dashboards.put(JSONObject().put("url_path", "energy-idle").put("title", "Energy").put("require_admin", false))
         ready()
-        for ((view, problem) in listOf("use" to null, "table" to ViewProblem.NEEDS_WEB)) {
+        for ((view, problem) in listOf("table" to ViewProblem.NEEDS_WEB, "use" to null)) {
             val a = ask(view, dashboard = "energy-idle")
             awaitCondition("an answer", tick = { later(50) }) { a.times > 0 }
             // Its card reads the settings once it's on screen.

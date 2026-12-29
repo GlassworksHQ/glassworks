@@ -70,8 +70,8 @@ class EnergyCollection(
     var end: Long? = null
         private set
 
-    /** Let the view check the settings before it draws anything from their legacy lists. */
-    internal var onPreferences: (() -> Unit)? = null
+    /** Let the view check the settings before it draws anything from their legacy lists. Null: Home Assistant has none. */
+    internal var onPreferences: ((EnergyPrefs?) -> Unit)? = null
 
     /** The preferences once read (`energy/get_prefs`); null before, and again for a Home Assistant without them. */
     var prefs: EnergyPrefs? = null
@@ -446,11 +446,12 @@ class EnergyCollection(
                         // Preferences don't depend on the period.
                         prefs = p
                         prefsStale = false
-                        onPreferences?.invoke()
+                        onPreferences?.invoke(p)
                         withPrefs(p, false)
                     }
                     error?.optString("code") == "not_found" -> {
                         prefs = null
+                        onPreferences?.invoke(null)
                         withPrefs(EnergyPrefs.EMPTY, true)
                     }
                     // Home Assistant is still starting, say: those it had, until a fetch can read them again.

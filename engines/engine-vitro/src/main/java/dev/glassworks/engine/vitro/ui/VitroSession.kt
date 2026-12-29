@@ -318,9 +318,13 @@ class VitroSession(
 
     /** HA's energy collections on this page's connection, by key (HA's `connection._energy_<key>`). Main thread. */
     private val energyCollections = HashMap<String, EnergyCollection>()
-    internal var checkEnergyViews: (() -> Unit)? = null
-    private var lastEnergyRead: EnergyCollection? = null
-    internal val energyResources get() = lastEnergyRead?.prefs?.let { EnergyResources.check(haConfig(), it) }
+
+    /** By the view that asked: one beside the page (over the photos) has its own, and takes only that along. Main thread. */
+    internal val energyChecks = LinkedHashMap<Any, () -> Unit>()
+
+    /** The Energy settings as last read, kept when the collection that read them goes: Home Assistant still has them. */
+    private var energyPrefs: EnergyPrefs? = null
+    internal val energyResources get() = energyPrefs?.let { EnergyResources.check(haConfig(), it) }
 
     /**
      * The energy collection [key], made on first use: every card that reads it shares its fetches, as HA's do. Its
@@ -357,9 +361,9 @@ class VitroSession(
             midnightRollover = key == EnergyPanel.NOW && pageUrl()?.let { LovelaceParser.parseRoute(it).first } == EnergyPanel.PANEL,
         ).also { collection ->
             energyCollections[key] = collection
-            collection.onPreferences = {
-                lastEnergyRead = collection
-                if (energyResources != null) checkEnergyViews?.invoke()
+            collection.onPreferences = { read ->
+                energyPrefs = read
+                if (energyResources != null) energyChecks.values.toList().forEach { it() }
             }
         }
 
@@ -367,6 +371,7 @@ class VitroSession(
 
     /** Only the generated Energy panel owns all its runtime lookups. Its cards can stay mounted across a meter change. */
     internal fun updateEnergyPrefs(prefs: EnergyPrefs, retainRuntime: (Set<String>) -> Unit) {
+        energyPrefs = prefs
         val collections = energyCollections.values
         val info = collections.firstNotNullOfOrNull { it.state?.info } ?: EnergyInfo.EMPTY
         retainRuntime(EnergyPanel.runtimeEntities(prefs, co2Entities(), info))

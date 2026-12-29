@@ -257,6 +257,8 @@ class ClimateRangeTest {
                 dial.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY))
                 dial.layout(0, 0, 320, 320)
                 touch(dial, MotionEvent.ACTION_DOWN, 20.0)
+                // In a card the ring turns once the finger has rested on it.
+                ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS)
                 touch(dial, MotionEvent.ACTION_MOVE, 26.0)
                 // The store has it, the bind is still in the queue.
                 st.putLocal(heatCool("target_temp_high" to highThen))
@@ -278,6 +280,8 @@ class ClimateRangeTest {
         dial.select(ClimateHandle.HIGH)
         dial.nudge(1)
         touch(dial, MotionEvent.ACTION_DOWN, 20.0)
+        // In a card the ring turns once the finger has rested on it.
+        ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS)
         touch(dial, MotionEvent.ACTION_MOVE, 21.0)
         st.putLocal(heatCool("target_temp_high" to 28.0))
         touch(dial, MotionEvent.ACTION_UP, 21.0)

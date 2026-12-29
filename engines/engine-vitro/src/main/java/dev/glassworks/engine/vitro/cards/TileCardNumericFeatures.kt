@@ -44,7 +44,8 @@ internal fun FeatureHost.buildTargetTemperatureFeature(cfg: JSONObject?, entityI
     var waiting = false
     var detached = false
     val edited = mutableSetOf<ClimateHandle>()
-    val pushRange = HaRelease.has(HaChange.CLIMATE_RANGE_PUSH, ctx.haConfig())
+    // Asked at each edit: a tile can be built before Home Assistant says its version.
+    fun pushRange() = HaRelease.has(HaChange.CLIMATE_RANGE_PUSH, ctx.haConfig())
     var show: () -> Unit = {}
 
     fun data() = JSONObject().put("entity_id", entityId)
@@ -109,7 +110,7 @@ internal fun FeatureHost.buildTargetTemperatureFeature(cfg: JSONObject?, entityI
             edited.clear()
         } else {
             val other = (if (handle == ClimateHandle.LOW) t.high else t.low) ?: return
-            val (lo, hi) = handle.move(next, other, pushRange)
+            val (lo, hi) = handle.move(next, other, pushRange())
             targets = t.copy(low = lo, high = hi)
             edited += handle
             if (lo != t.low) edited += ClimateHandle.LOW
@@ -190,8 +191,8 @@ internal fun FeatureHost.buildTargetTemperatureFeature(cfg: JSONObject?, entityI
     }
 
     // `style: buttons` (default): one or two `ha-control-number-buttons`.
-    fun lowerMax(max: Double?, high: Double?) = if (pushRange) max else listOfNotNull(max, high).minOrNull()
-    fun upperMin(min: Double?, low: Double?) = if (pushRange) min else listOfNotNull(min, low).maxOrNull()
+    fun lowerMax(max: Double?, high: Double?) = if (pushRange()) max else listOfNotNull(max, high).minOrNull()
+    fun upperMin(min: Double?, low: Double?) = if (pushRange()) min else listOfNotNull(min, low).maxOrNull()
 
     fun press(handle: ClimateHandle?, sign: Int) {
         val st = ctx.store[entityId] ?: return

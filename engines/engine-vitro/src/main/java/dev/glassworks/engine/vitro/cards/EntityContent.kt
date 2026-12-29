@@ -55,7 +55,9 @@ internal class EntityContent private constructor(private val parts: List<Part>, 
 
         /** entity-secondary-info-config.ts substitutes aliases only for a single legacy string. */
         fun rowSecondary(raw: JSONObject): EntityContent? {
-            if (raw.has("secondary")) return read(raw.opt("secondary"), raw)
+            // entity-time-format-config.ts: `format` is the old name of `time_format`, which wins, empty too.
+            val format = if (raw.has("time_format")) raw.opt("time_format") else raw.opt("format")
+            if (raw.has("secondary")) return read(raw.opt("secondary"), raw, format)
             val info = when (val value = raw.opt("secondary_info")) {
                 "", "none" -> return null
                 "area" -> "area_name"
@@ -70,7 +72,7 @@ internal class EntityContent private constructor(private val parts: List<Part>, 
                 else if (raw.isNull("name")) listOf(Name("device"), Name("entity"))
                 else nameParts(raw.opt("name"))
             }
-            return line(parts, raw, if (raw.has("time_format")) raw.opt("time_format") else raw.opt("format"))
+            return line(parts, raw, format)
         }
 
         private fun legacyPart(key: String): Part = when (key) {
@@ -93,9 +95,9 @@ internal class EntityContent private constructor(private val parts: List<Part>, 
             else -> listOf(Text(value.toString()))
         }
 
-        private fun read(value: Any?, raw: JSONObject): EntityContent? = when (value) {
-            is String -> if (value.isEmpty()) null else line(listOf(Literal(value)), raw)
-            is JSONArray -> line(items(value, legacy = false), raw)
+        private fun read(value: Any?, raw: JSONObject, format: Any? = raw.opt("time_format")): EntityContent? = when (value) {
+            is String -> if (value.isEmpty()) null else line(listOf(Literal(value)), raw, format)
+            is JSONArray -> line(items(value, legacy = false), raw, format)
             else -> null
         }
 

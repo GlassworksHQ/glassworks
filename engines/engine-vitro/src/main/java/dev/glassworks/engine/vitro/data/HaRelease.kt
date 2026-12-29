@@ -53,6 +53,13 @@ object HaRelease {
     internal fun hasReported(change: HaChange, haConfig: JSONObject): Boolean =
         atLeast(haConfig.optString("version", ""), change.year, change.month, unknown = false)
 
+    /**
+     * What [haConfig]'s release decides about a view as it's built, for comparing: cards, columns and features ask once, and
+     * the view can come before `get_config`. When this changes, the view is built again.
+     */
+    internal fun drawnBy(haConfig: JSONObject?): Any =
+        HaChange.values().filter { has(it, haConfig) } to (haConfig != null && hasReported(HaChange.TILE_CONTENT, haConfig))
+
     /** [has] for HA's config (`get_config`). */
     fun has(change: HaChange, haConfig: JSONObject?): Boolean = atLeast(haConfig, change.year, change.month)
 }

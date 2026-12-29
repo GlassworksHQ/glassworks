@@ -152,7 +152,7 @@ class VitroView(
     var userThemeName: String? = null
         private set
     private var selectedTheme: ProfileTheme? = null
-    private var drawnTileContent = false
+    private var drawnRelease: Any? = null
     private var warningTheme: ProfileTheme? = null
     private var preferredDark: Boolean? = null
     private var effectiveDark = androidTheme.dark
@@ -373,9 +373,9 @@ class VitroView(
     /** Every [cardContext] uses this session. The engine replaces it on origin changes and clears it on close. */
     var session: VitroSession? = null
         set(value) {
-            field?.checkEnergyViews = null
+            field?.energyChecks?.remove(this)
             field = value.also(::followIcons)
-            value?.checkEnergyViews = { leaveForFrontend() }
+            value?.energyChecks?.put(this) { leaveForFrontend() }
             value?.stateDraws?.sheetOpen = { sheetOpen }
             value?.graphTurns?.frames = scheduler
             value?.viewport = viewport
@@ -619,14 +619,15 @@ class VitroView(
 
     internal fun applyThemeConfig(config: org.json.JSONObject) {
         val warning = ProfileTheme.warning(config)
-        val content = HaRelease.hasReported(HaChange.TILE_CONTENT, config)
-        if (warning == warningTheme && content == drawnTileContent) return
+        val release = HaRelease.drawnBy(config)
+        val changed = release != drawnRelease
+        if (warning == warningTheme && !changed) return
         warningTheme = warning
-        updateTheme(themeCatalog, content != drawnTileContent)
-        drawnTileContent = content
+        drawnRelease = release
+        updateTheme(themeCatalog, changed)
     }
 
-    private fun updateTheme(themes: ThemeCatalog, contentChanged: Boolean = false) {
+    private fun updateTheme(themes: ThemeCatalog, releaseChanged: Boolean = false) {
         val profile = warningTheme?.copy(dark = selectedTheme?.dark) ?: selectedTheme
         val catalog = themes.copy(profile = profile)
         // themes-mixin.ts picks the theme before restricting its mode. A theme may arrive after the
@@ -643,14 +644,14 @@ class VitroView(
         }
         // A one-mode backend theme stays selected even when its mode differs from the preference.
         val nextName = if (preferred != nextDark) picked else name
-        if (!contentChanged && catalog == themeCatalog && nextDark == darkMode && nextName == userThemeName) return
+        if (!releaseChanged && catalog == themeCatalog && nextDark == darkMode && nextName == userThemeName) return
         val before = themeInputs(themeCatalog, darkMode, userThemeName)
         themeCatalog = catalog
         userThemeName = nextName
         effectiveDark = nextDark
         if (dashboard == null && themeBackdropOnly) showThemeBackdrop()
         // A view beside this one may use a theme that this dashboard doesn't.
-        if (contentChanged || before == null || before != themeInputs(themeCatalog, darkMode, userThemeName)) rebuildForTheme()
+        if (releaseChanged || before == null || before != themeInputs(themeCatalog, darkMode, userThemeName)) rebuildForTheme()
         onRestyled?.invoke()
     }
 
@@ -678,6 +679,7 @@ class VitroView(
         onRestyled?.invoke()
         if (dashboard == null) return
         localeRebuilds++
+        drawnRelease = HaRelease.drawnBy(session?.haConfig?.invoke())
         // An open More Info sheet built its words once: it opens again in the new language.
         val reopen = moreInfoEntityId?.takeIf { moreInfo != null }
         val parents = moreInfo?.parents
@@ -695,7 +697,7 @@ class VitroView(
 
     fun setDashboard(config: DashboardConfig, initialViewPath: String?) {
         moreInfoRequest++
-        drawnTileContent = session?.haConfig?.invoke()?.let { HaRelease.hasReported(HaChange.TILE_CONTENT, it) } == true
+        drawnRelease = HaRelease.drawnBy(session?.haConfig?.invoke())
         drawnLocale = Triple(HaLocale.current, HaLocale.timeZone().id, HaText.version)
         scheduler.forgetWaits()
         islands.forgetVerdicts()

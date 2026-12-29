@@ -19,6 +19,9 @@ object HaDuration {
     /** `DURATION_UNITS`: the units HA writes as a duration; any other keeps the number and its unit. */
     val UNITS = setOf("min", "h", "d")
 
+    /** `Math.round`: a half goes up. Adding 0.5 first would move a whole number too large for the sum. */
+    private fun jsRound(v: Double): Double = floor(v).let { if (v - it >= 0.5) it + 1 else it }
+
     /** Null when HA falls back to the sensor's numeric value and unit. */
     fun format(state: String, unit: String, precision: Int?, locale: FrontendLocale = HaLocale.current): String? {
         if (unit !in UNITS) return null
@@ -26,7 +29,7 @@ object HaDuration {
         var v = HaFormat.jsParseFloat(state)
         if (precision != null && (!split || precision == 0)) {
             val scale = 10.0.pow(precision)
-            v = floor(v * scale + 0.5) / scale
+            v = jsRound(v * scale) / scale
         }
         if (!v.isFinite()) return null
         val radix = if (unit == "d") 24 else 60
@@ -34,7 +37,7 @@ object HaDuration {
         val rest: Double
         if (split) {
             // HA 2027.1 rounds to six decimal places before flooring the total, so 1.15 h has 69 minutes.
-            val total = floor(floor(abs(v) * radix * 1e6 + 0.5) / 1e6)
+            val total = floor(jsRound(abs(v) * radix * 1e6) / 1e6)
             if (!total.isFinite()) return null
             val magnitude = floor(total / radix)
             whole = if (v < 0) -magnitude else magnitude
