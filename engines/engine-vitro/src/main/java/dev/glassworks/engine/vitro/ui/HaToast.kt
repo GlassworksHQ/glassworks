@@ -233,6 +233,7 @@ class HaToastHost(context: Context, private val theme: () -> ResolvedTheme) : Fr
             minimumHeight = px(48f)
             setPadding(px(16f), px(12f), px(16f), px(12f))
             isClickable = true // its own taps stay on it
+            VitroAccess.notAControl(this)
             val t = theme()
             messageView.apply {
                 setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f * t.fontScale)

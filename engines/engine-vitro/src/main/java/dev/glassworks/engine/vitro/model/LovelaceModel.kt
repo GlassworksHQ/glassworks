@@ -77,6 +77,7 @@ data class DashboardConfig(
      * in); null when it is [source]. What the warm start keeps on disk ([sentText]).
      */
     val asSent: String? = null,
+    val namedViewsOnly: Boolean = false,
     /** Carried beside the JSON and never serialized. Disk reads get the access that selected the file. */
     val homeAccess: HomeAccess? = null,
 ) {
@@ -84,12 +85,12 @@ data class DashboardConfig(
     val sentText: String? get() = asSent ?: source
 
     /**
-     * HA's hui-root takes the first view whose path or index matches, defaulting to the first view.
-     * The renderer and the compat warm-up both read it.
+     * HA's hui-root takes the first matching path or index. Energy accepts only named paths.
+     * The renderer and the compat warm-up both default to the first view.
      */
     fun viewIndex(path: String?): Int {
         if (views.isEmpty() || path.isNullOrBlank()) return 0
-        val index = HaFormat.jsNumberOrNaN(path)
+        val index = if (namedViewsOnly) Double.NaN else HaFormat.jsNumberOrNaN(path)
         return views.indices.firstOrNull { views[it].path == path || it.toDouble() == index } ?: 0
     }
 
