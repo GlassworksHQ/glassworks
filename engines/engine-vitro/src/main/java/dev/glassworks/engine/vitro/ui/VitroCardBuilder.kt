@@ -323,7 +323,7 @@ internal fun VitroView.makeCard(
         // Filters can replace their inner card after the view's last visibility update.
         if (buildFrames.get() == null) {
             val root = viewCache[insideCard.scope.build.viewIndex]
-            if (root != null && viewCache.cardsHidden[root] == true) forEachCard(view) { it.setViewHidden(true) }
+            if (root != null && viewCache.cardsHidden[root] == true) setWaiting(view, true)
         }
         view
     }

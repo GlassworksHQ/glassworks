@@ -128,7 +128,7 @@ internal class LayerPool(context: Context) {
      * layer's bytes when it's laid out at a size that wants one, and gets it only if every layer of the view still fits.
      * A card that leaves the view ([roots]: its tree and its pinned cards) or loses its layer ([liftLayersAbove]) gives
      * its share back. In a panel view a chart takes the room of other cards ([PanelLayers]). In a masonry view a card
-     * takes that of the cards after it in the config, so the layers don't depend on which cards were built first: a page
+     * takes that of the cards after it in the config, in a sections view that of the cards further down the page, so the layers don't depend on which cards were built first: a page
      * prepared in advance builds its simple cards long before the others ([PreparedMasonry]). Main thread.
      */
     class CardLayerBudget(val limit: Long) {

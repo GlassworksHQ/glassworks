@@ -1192,6 +1192,12 @@ class VitroView(
         session?.stateDraws?.frame() != true || !isLayoutRequested
     }
 
+    /** A dialog or a menu of its own window closed. */
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (hasWindowFocus) idlePreparer.onScreenStateChanged()
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         surfaceRecovery.attach()

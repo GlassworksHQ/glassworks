@@ -12,6 +12,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.CardScope
 import dev.glassworks.engine.vitro.ui.OpenWindows
+import dev.glassworks.engine.vitro.ui.whileShown
 import org.json.JSONObject
 import java.time.Instant
 import java.time.LocalDate
@@ -123,10 +124,12 @@ internal fun TileCardView.buildTimerPresetsFeature(cfg: JSONObject, entityId: St
         featureBinders += show
     }
     renewingSubscription {
-        ctx.session.entityRegistryEntries.watch(entityId) { entry ->
-            presets = MoreInfoTimerView.presetsOf(entry?.optJSONObject("options")?.optJSONObject("timer")?.optJSONArray("presets"))
-            show(ctx.store[entityId])
-            refreshFeatureLayout?.invoke()
+        ctx.whileShown.hold {
+            ctx.session.entityRegistryEntries.watch(entityId) { entry ->
+                presets = MoreInfoTimerView.presetsOf(entry?.optJSONObject("options")?.optJSONObject("timer")?.optJSONArray("presets"))
+                show(ctx.store[entityId])
+                refreshFeatureLayout?.invoke()
+            }
         }
     }
     return view

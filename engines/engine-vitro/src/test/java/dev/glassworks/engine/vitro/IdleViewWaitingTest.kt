@@ -6,10 +6,13 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.app.Dialog
 import android.content.ComponentCallbacks2
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.os.Looper
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -21,7 +24,9 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.IdleViewPreparer
 import dev.glassworks.engine.vitro.ui.KeptViews
+import dev.glassworks.engine.vitro.ui.OpenDialogs
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.resolveViewTheme
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -34,11 +39,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.time.Instant
-import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 
 /** A wall panel is left alone for hours, and the first tap after that should still find its page ready. */
@@ -82,10 +87,7 @@ class IdleViewWaitingTest {
 
     private fun VitroView.work() = listOf(idlePreparer.ticksRun, scheduler.chunksRun, built.size)
 
-    private val zone = TimeZone.getDefault()
-
     @After fun done() {
-        TimeZone.setDefault(zone)
         VitroClock.reset()
         HaLocale.reset()
     }
@@ -194,15 +196,15 @@ class IdleViewWaitingTest {
         idle(300)
         for ((index, tree) in trees) assertSame("page $index", tree, owner.viewCache[index])
         built.clear()
-        owner.navigateToView("c")
-        assertSame(trees[3], owner.viewCache[3])
         owner.navigateToView("a")
         assertSame(trees[1], owner.viewCache[1])
+        owner.navigateToView("c")
+        assertSame(trees[3], owner.viewCache[3])
         assertEquals("both taps found their page", emptyList<Int>(), built)
         // Seen again, the time goes on.
         owner.navigateToView("home")
         idle(KeptViews.KEEP_MS + 10_000)
-        assertNotEquals(trees[2], owner.viewCache[2])
+        assertNotEquals(trees[1], owner.viewCache[1])
     }
 
     @Test fun aNightUnderTheScreensaverKeepsEveryPage() = aNightCovered { cover.set(it) }
@@ -261,8 +263,9 @@ class IdleViewWaitingTest {
         }
         assertSame(tree, owner.viewCache[1])
         assertNull(owner.viewCache.unfinished[1])
-        assertEquals((1..12).map { "Card $it" }, texts(tree).filter { it.startsWith("Card") }.sortedBy { it.substringAfter(' ').toInt() })
         assertEquals(!tapAtOnce, 1 in owner.viewCache.preparedViews)
+        owner.navigateToView("a")
+        assertEquals((1..12).map { "Card $it" }, texts(tree).filter { it.startsWith("Card") }.sortedBy { it.substringAfter(' ').toInt() })
     }
 
     @Test fun aHalfPreparedPageFinishesOnATapRightAfterWaking() = halfPrepared(tapAtOnce = true)
@@ -305,8 +308,8 @@ class IdleViewWaitingTest {
         store.putLocal(EntityState(id, state, attributes, at.epochSecond.toDouble(), at.epochSecond.toDouble()))
 
     private fun compareAfter(evening: String, morning: String, covered: Boolean) {
-        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
-        HaLocale.set(FrontendLocale(language = "en"), notify = false)
+        HaLocale.applyConfig(JSONObject("""{"time_zone":"UTC"}"""))
+        HaLocale.set(FrontendLocale(language = "en", timeZone = "server"), notify = false)
         val start = Instant.parse(evening)
         val end = Instant.parse(morning)
         val store = EntityStore()
@@ -349,4 +352,151 @@ class IdleViewWaitingTest {
 
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test fun afterDaysOverTheNewYearTheFirstFrameIsRight() = compareAfter("2026-12-30T21:00:00Z", "2027-01-02T07:00:00Z", covered = true)
+
+    // ---- Nothing runs for a page nobody sees ----
+
+    /** Texts that go by the clock and by a fast sensor, in what isn't a CardSurface: a heading's badges, a view's and Mushroom's chips. */
+    private val badges = """
+        "badges":[{"type":"entity","entity":"timer.oven","state_content":["remaining_time"]},{"type":"entity","entity":"light.hall","state_content":["last_changed"]}],
+        "cards":[{"type":"heading","heading":"Kitchen","badges":[
+            {"type":"entity","entity":"timer.oven","state_content":["remaining_time"]},
+            {"type":"entity","entity":"light.hall","state_content":["last_changed"]},
+            {"type":"entity","entity":"sensor.power"},
+            {"type":"entity","entity":"light.hall","visibility":[{"condition":"time","after":"08:00","before":"09:00"}]}]},
+            {"type":"custom:mushroom-chips-card","chips":[
+                {"type":"entity","entity":"light.hall","content_info":"last-changed"},{"type":"entity","entity":"sensor.power"}]}]
+    """
+
+    private fun badgeStates(): EntityStore = EntityStore().also { store ->
+        val now = Instant.ofEpochMilli(VitroClock.now())
+        put(store, "timer.oven", "active", now, mapOf("duration" to "10:00:00", "remaining" to "10:00:00", "finishes_at" to now.plusSeconds(36_000).toString()))
+        put(store, "light.hall", "on", now.minusSeconds(300))
+        put(store, "sensor.power", "100", now, mapOf("unit_of_measurement" to "W"))
+    }
+
+    private val main get() = Shadows.shadowOf(Looper.getMainLooper())
+
+    /** The main thread's messages in a minute, with the sensor changing each second: none are waiting, none come. */
+    private fun messagesInAMinute(store: EntityStore): Int {
+        var messages = 0
+        repeat(60) { second ->
+            put(store, "sensor.power", "${200 + second}", Instant.ofEpochMilli(VitroClock.now()), mapOf("unit_of_measurement" to "W"))
+            if (!main.isIdle) messages++
+            val next = main.nextScheduledTaskTime
+            if (!next.isZero && next.toMillis() <= SystemClock.uptimeMillis() + 1_000L) messages++
+            idle(1_000)
+        }
+        return messages
+    }
+
+    private fun badgesAtRest(views: String, hide: VitroView.() -> Unit, show: VitroView.() -> Unit, index: Int) {
+        HaLocale.applyConfig(JSONObject("""{"time_zone":"UTC"}"""))
+        HaLocale.set(FrontendLocale(language = "en", timeZone = "server"), notify = false)
+        VitroClock.freeze(Instant.parse("2027-01-04T07:00:00Z").toEpochMilli())
+        val store = badgeStates()
+        val owner = page(store, views)
+        idle(5_000)
+        owner.hide()
+        idle(3_000)
+        val tree = owner.viewCache.getValue(index)
+        assertEquals("messages in a minute", 0, messagesInAMinute(store))
+        VitroClock.freeze(Instant.parse("2027-01-04T08:30:00Z").toEpochMilli())
+        owner.show()
+        assertSame(tree, owner.viewCache[index])
+        layout(owner)
+        val first = texts(tree)
+        assertTrue("$first", first.count { it.startsWith("259") } == 2 && first.count { it == "8:30:00" } == 2 && first.count { "2 hours ago" in it || "1 hour ago" in it } == 3)
+
+        val fresh = page(store, views).also { it.idlePreparer.stop() }
+        if (index != 0) fresh.navigateToView("room")
+        layout(fresh)
+        assertEquals(texts(fresh.viewCache.getValue(index)), first)
+    }
+
+    private val room get() = """{"path":"home","cards":[${link("room")}]},{"path":"room","subview":true,$badges}"""
+
+    /** Three pages wait, as many as this panel prepares, each with the badges and chips, and with a clock, a graph's tile and rows. */
+    @Test fun severalPreparedPagesRestTogether() {
+        VitroClock.freeze(Instant.parse("2027-01-04T07:00:00Z").toEpochMilli())
+        val more = """,{"type":"clock","show_seconds":true},{"type":"tile","entity":"sensor.power","features":[{"type":"trend-graph"}]},
+            {"type":"entities","entities":[{"entity":"light.hall","secondary_info":"last-changed"},"timer.oven","sensor.power"]},
+            {"type":"custom:mini-graph-card","entities":["sensor.power"]},{"type":"glance","entities":["light.hall","sensor.power"]}]"""
+        val names = listOf("one", "two", "three")
+        val pages = names.joinToString { """{"path":"$it","subview":true,${badges.trimEnd().removeSuffix("]") + more}}""" }
+        val store = badgeStates()
+        val owner = page(store, """{"path":"home","cards":[${names.joinToString { link(it) }}]},$pages""")
+        idle(10_000)
+        assertEquals(setOf(1, 2, 3), owner.viewCache.preparedViews)
+        val before = owner.work()
+        assertEquals("messages in a minute", 0, messagesInAMinute(store))
+        assertEquals(before, owner.work())
+    }
+
+    @Test fun badgesOfAPreparedPageRest() =
+        badgesAtRest(room, hide = { assertTrue(1 in viewCache.preparedViews) }, show = { navigateToView("room") }, index = 1)
+
+    @Test fun badgesOfAVisitedPageRest() =
+        badgesAtRest(room, hide = { navigateToView("room"); idle(3_000); navigateToView("home") }, show = { navigateToView("room") }, index = 1)
+
+    @Test fun badgesUnderTheScreensaverRest() =
+        badgesAtRest("""{"path":"home",$badges}""", hide = { cover.set(true) }, show = { cover.set(false) }, index = 0)
+
+    // ---- Sizes, menus and dialogs ----
+
+    @Test fun aPageTooLargeIsTriedAgainOnlyAtAnotherSize() {
+        spare = 128 + 4 * 5
+        val large = (1..80).joinToString { text("Card $it") }
+        val owner = page(views = """{"path":"home","cards":[${link("a")}]},{"path":"a","subview":true,"cards":[$large]}""")
+        idle(10_000)
+        assertNull(owner.viewCache[1])
+        assertEquals(listOf(1), built)
+        repeat(3) {
+            owner.idlePreparer.onUserActivity()
+            idle(10_000)
+        }
+        assertEquals("the same size isn't tried again", listOf(1), built)
+        fun width(px: Int) {
+            owner.layoutParams.width = px
+            owner.measure(View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
+            owner.layout(0, 0, px, 600)
+        }
+        width(800)
+        idle(20_000)
+        assertEquals("once at the new one", listOf(1, 1), built)
+        hours(1)
+        assertEquals(listOf(1, 1), built)
+        spare = 1_024
+        width(1024)
+        idle(10_000)
+        assertTrue(1 in owner.viewCache.preparedViews)
+    }
+
+    private fun openForAnHour(open: VitroView.() -> () -> Unit) {
+        val owner = page(views = rooms("a"))
+        val close = owner.open()
+        idle(3_000)
+        val before = owner.idlePreparer.ticksRun
+        hours(1)
+        assertNull(owner.viewCache[1])
+        assertTrue("${owner.idlePreparer.ticksRun - before} looks in an hour", owner.idlePreparer.ticksRun - before <= 13)
+        close()
+        idle(IdleViewPreparer.IDLE_DELAY_MS + 1_000)
+        assertTrue("closed, it goes on at once", 1 in owner.viewCache.preparedViews)
+    }
+
+    @Test fun aMenuLeftOpenIsNotAskedAboutAllTheTime() = openForAnHour {
+        header.menu.show(this, emptyList(), resolveViewTheme(dashboard!!.views[0]));
+        { header.menu.close() }
+    }
+
+    @Test fun aDialogLeftOpenIsNotAskedAboutAllTheTime() = openForAnHour {
+        val dialog = Dialog(activity)
+        dialog.setContentView(View(activity))
+        dialog.show()
+        OpenDialogs.add(dialog.window!!);
+        {
+            dialog.dismiss()
+            onWindowFocusChanged(true)
+        }
+    }
 }

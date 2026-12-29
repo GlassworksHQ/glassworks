@@ -33,7 +33,10 @@ internal class CardStep(
     val place: (card: View) -> Unit,
     val joinsNext: Boolean = false,
     val firstScreen: Boolean = false,
-)
+) {
+    /** Its place among the page's steps ([PreparedPartial]). */
+    var order = 0
+}
 
 /**
  * A masonry or sections view on screen whose cards below its first screen are still being added. Home Assistant's masonry
@@ -114,7 +117,11 @@ internal class SlicedBuild(
     /** Attach the cards in order. An attached card can request a font for the first time. */
     fun place(view: VitroView, made: List<Pair<CardStep, View>>) {
         fun attach() {
-            for ((step, card) in made) step.place(card)
+            for ((step, card) in made) {
+                step.place(card)
+                unfinished.partial?.placed(step, card)
+            }
+            if (foreground) unfinished.partial?.advanced(steps)
         }
         android.os.Trace.beginSection("Vitro place")
         try {

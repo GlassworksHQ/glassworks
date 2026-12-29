@@ -75,7 +75,7 @@ internal class PopUpCards private constructor(private val owner: VitroView, val 
             if (!placed) { releaseBuildListeners(card); releaseIslandsIn(card) }
         }
         // Added to a tree whose cards wait already (the screen off, HA's frontend in front), it waits too ([updateCardsHidden]).
-        if (owner.viewCache.cardsHidden[view] == true) owner.forEachCard(card) { it.setViewHidden(true) }
+        if (owner.viewCache.cardsHidden[view] == true) setWaiting(card, true)
     }
 
     private val chunk: Runnable = owner.guardedRunnable("build") {

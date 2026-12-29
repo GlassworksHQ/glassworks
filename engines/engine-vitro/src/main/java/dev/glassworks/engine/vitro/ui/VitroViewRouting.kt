@@ -255,7 +255,7 @@ internal fun VitroView.buildView(
         viewCache.preparedViews += index
         built.visibility = GONE
         viewCache.cardsHidden[built] = true
-        forEachCard(built) { it.setViewHidden(true) }
+        setWaiting(built, true)
     }
     fun attach() {
         contentHost.addView(built, LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -265,7 +265,7 @@ internal fun VitroView.buildView(
     val unfinished = if (deferred.isNotEmpty() || prep.isNotEmpty()) {
         UnfinishedBuild(viewCfg, ArrayDeque(deferred), layers, guessed, prep, refreshScreen = refresh).also { viewCache.unfinished[index] = it }
     } else null
-    if (unfinished != null) viewCache.preparedNative[index]?.masonry?.begin(unfinished)
+    if (unfinished != null && prep.isEmpty()) viewCache.preparedNative[index]?.partial?.begin(unfinished)
     if (foreground) {
         trimViewCache(keep = index)
     } else {
@@ -302,7 +302,7 @@ internal fun VitroView.attachPinnedCards(
     val hide = hiddenRoot || viewCache.cardsHidden[frame] == true
     pinned.forEach { (v, lp) ->
         frame.addView(v, lp)
-        if (hide) forEachCard(v) { it.setViewHidden(true) }
+        if (hide) setWaiting(v, true)
     }
 }
 
@@ -335,8 +335,9 @@ internal fun VitroView.showView(
         val child = overlayLayer.getChildAt(i)
         child.visibility = if (child === activeOverlay) VISIBLE else GONE
     }
-    val masonry = viewCache.preparedNative.remove(index)?.masonry
-    if (masonry != null) viewCache.unfinished[index] = masonry.resume()
+    val partial = viewCache.preparedNative.remove(index)?.partial
+    // Every card may be in that was to be built ahead: the page has steps left again.
+    partial?.resume(viewCache, index)
     val firstShow = !cached || wasPrepared
     if (firstShow) keptViews.built(index)
     if (wasPrepared) {
@@ -361,7 +362,6 @@ internal fun VitroView.showView(
     if (wasPrepared && (unfinished.prepSteps.isNotEmpty() || unfinished.steps.isNotEmpty())) {
         promoteFirstScreen(index, viewRoot, unfinished)
         if (viewCache[index] !== viewRoot) return
-        masonry?.hidePastGaps()
     }
     if (unfinished.steps.isEmpty()) {
         unfinished.needsFinalLayout = false
@@ -382,7 +382,7 @@ internal fun VitroView.showView(
         viewCfg,
         t0,
         unfinished,
-        firstSliceFrom = if (masonry == null) clockAtPromote else null,
+        firstSliceFrom = if (partial == null) clockAtPromote else null,
     )
 }
 
@@ -434,8 +434,9 @@ private fun VitroView.promoteFirstScreen(index: Int, viewRoot: View, unfinished:
     val split = buildSplit
     val from = split?.now() ?: 0L
     android.os.Trace.beginSection("Vitro.promoteFirstScreen")
+    var first: Map<CardConfig, Boolean>? = null
     try {
-        val first = unfinished.refreshScreen?.invoke()
+        first = unfinished.refreshScreen?.invoke()
         val iter = unfinished.steps.iterator()
         while (iter.hasNext() && viewCache[index] === viewRoot) {
             val step = iter.next()
@@ -458,8 +459,9 @@ private fun VitroView.promoteFirstScreen(index: Int, viewRoot: View, unfinished:
         return
     }
     for ((step, card) in made) step.place(card)
+    unfinished.partial?.opened({ first?.get(it) == true }, unfinished.steps)
     if (viewCache.cardsHidden[viewRoot] == true) {
-        for ((_, card) in made) forEachCard(card) { it.setViewHidden(true) }
+        for ((_, card) in made) setWaiting(card, true)
     }
 }
 
@@ -542,9 +544,9 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     if (!scrollBg) applyBackdrop(theme)
     val iconWebChanged = !previousIcons.sameCards(iconWeb)
     val inputs = viewCache.preparedNative[index]
-    if (inputs?.masonry != null && scheduler.wouldHoldForStates(index, viewCfg)) {
+    if (inputs?.partial != null && scheduler.wouldHoldForStates(index, viewCfg)) {
         dropView(index, keepIslands = false)
-    } else if (inputs?.matches(store, isAdminForBuild()) == false || inputs?.masonry?.columnsMatch?.invoke() == false) {
+    } else if (inputs?.matches(store, isAdminForBuild()) == false || inputs?.partial?.stillFits?.invoke() == false) {
         viewCache.staleViews += index
     }
     val candidate = if (forceRebuild || iconWebChanged || index in viewCache.staleViews) null else viewCache[index]

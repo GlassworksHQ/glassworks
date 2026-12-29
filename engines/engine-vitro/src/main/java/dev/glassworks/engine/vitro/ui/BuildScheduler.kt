@@ -642,7 +642,7 @@ internal class BuildScheduler(private val view: VitroView) {
         val root = view.viewCache[b.index]
         if (root != null) {
             // Cards added to a tree whose cards wait ([updateCardsHidden]: another view shown, the screen off) wait too.
-            if (view.viewCache.cardsHidden[root] == true) for (card in added) view.forEachCard(card) { it.setViewHidden(true) }
+            if (view.viewCache.cardsHidden[root] == true) for (card in added) setWaiting(card, true)
             val shown = view.dashboardShown && view.activityShown && b.index == view.currentViewIndex && root.visibility == VISIBLE
             for (card in added) view.islandsIn(card).forEach { it.setShown(shown && view.visibleWithin(it as View, root)) }
             if (b.foreground) view.typedFields.putBack(b.index)
@@ -716,6 +716,7 @@ internal class BuildScheduler(private val view: VitroView) {
             }
             view.viewCache[b.index]?.let { root -> view.attachPinnedCards(b.index, root, prepPinned, b.layers, foreground = false) }
             if (prepStepsOut.isNotEmpty()) b.steps.addAll(prepStepsOut)
+            if (b.unfinished.prepSteps.isEmpty()) view.viewCache.preparedNative[b.index]?.partial?.begin(b.unfinished)
             b.longestMs = maxOf(b.longestMs, sliceClock() - began)
             if (b.unfinished.prepSteps.isEmpty() && b.steps.isEmpty()) b.unfinished.needsFinalLayout = true
             if (timing != null) {

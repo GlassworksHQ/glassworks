@@ -269,6 +269,7 @@ internal fun VitroView.dropBuiltViews(keepIslands: Boolean, rebuilding: Boolean 
     dev.glassworks.engine.vitro.cards.ChartLabels.drop()
     typedFields.note()
     idlePreparer.stop()
+    idlePreparer.forgetSizes()
     scheduler.cancelBuild(dropPartial = false)
     scheduler.forgetStateRebuilds()
     viewCache.staleViews.clear()
@@ -335,7 +336,7 @@ internal fun VitroView.updateCardsHidden() {
         val hidden = !onScreen || root.visibility != VISIBLE
         if ((viewCache.cardsHidden[root] ?: false) == hidden) return
         viewCache.cardsHidden[root] = hidden
-        forEachCard(root) { it.setViewHidden(hidden) }
+        setWaiting(root, hidden)
         layerPool.follow(root, hidden)
     }
     viewCache.values.forEach(::follow)

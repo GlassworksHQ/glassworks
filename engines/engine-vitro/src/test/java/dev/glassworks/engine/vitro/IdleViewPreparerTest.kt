@@ -2200,6 +2200,30 @@ class IdleViewPreparerTest {
         assertTrue(before !== vv.viewCache.getValue(1))
     }
 
+    /** A card that picks its rows from all states waits for its page, beside cards that are ready. */
+    @Test fun aFilterBesideReadyCardsPicksItsRowsAsThePageOpens() {
+        val store = EntityStore()
+        store.applyCompressedEvent(
+            JSONObject("""{"a":{"light.one":{"s":"on","a":{"friendly_name":"One"}},"light.two":{"s":"off","a":{"friendly_name":"Two"}}}}"""), snapshotScope = emptySet(),
+        )
+        val vv = makeVitro(store)
+        val filter = JSONObject("""{"type":"custom:auto-entities","card":{"type":"glance"},"filter":{"include":[{"domain":"light","state":"on"}]}}""")
+        vv.setDashboard(dashboard(listOf(
+            masonryView("home", "Home", listOf(navButton("Lights", "/lovelace/lights"))),
+            masonryView("lights", "Lights", listOf(markdownCard("Ready"), filter, markdownCard("After"))),
+        )), null)
+        idleMs(4_000)
+        assertTrue(1 in vv.viewCache.preparedViews)
+        val tree = vv.viewCache.getValue(1)
+        assertTrue(collectTexts(tree).let { "Ready" in it && "After" in it && "One" !in it })
+        store.putLocal(EntityState("light.one", "off", mapOf("friendly_name" to "One")))
+        store.putLocal(EntityState("light.two", "on", mapOf("friendly_name" to "Two")))
+        vv.navigateToView("lights")
+        idleMs(1_000)
+        assertSame(tree, vv.viewCache[1])
+        assertTrue(collectTexts(tree).toString(), collectTexts(tree).let { "Two" in it && "One" !in it })
+    }
+
     @Test fun aPlantAsksForItsSensorsOnlyWhenOpened() {
         val calls = mutableListOf<String>()
         val store = EntityStore()
@@ -2213,10 +2237,7 @@ class IdleViewPreparerTest {
         )), null)
         idleMs(3_000)
         assertTrue(calls.isEmpty())
-        assertNull(vv.viewCache[1])
-        vv.buildHiddenForTest(1)
-        idleMs(500)
-        assertTrue(calls.isEmpty())
+        assertTrue(1 in vv.viewCache.preparedViews)
         vv.navigateToView("garden")
         assertEquals(listOf("sensor.soil"), calls)
     }

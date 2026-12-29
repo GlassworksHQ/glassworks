@@ -32,7 +32,7 @@ import dev.glassworks.engine.vitro.ui.ViewportCull
 import dev.glassworks.engine.vitro.ui.VitroSession
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.fallbackReason
-import dev.glassworks.engine.vitro.ui.simpleToPrepare
+import dev.glassworks.engine.vitro.ui.readyAhead
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -58,7 +58,7 @@ class MasonryPreparationTest {
     private var admin = true
     private var user = "first"
     private val simple = """{"type":"markdown","content":"Hello"}"""
-    private val heavy = """{"type":"gauge","entity":"sensor.value"}"""
+    private val heavy = """{"type":"history-graph","entities":["sensor.value"]}"""
 
     private fun dashboard(cards: String): DashboardConfig {
         val link = """{"type":"button","tap_action":{"action":"navigate","navigation_path":"/lovelace/next"}}"""
@@ -222,12 +222,12 @@ class MasonryPreparationTest {
 
     @Test fun sevenSamplesDoNoMoreWorkThanTheirSimpleCardsUntilOpening() {
         val views = fixture("lovelace").getJSONArray("views")
-        val counts = listOf(20, 20, 46, 46, 93, 46, 93)
+        val counts = listOf(21, 20, 48, 47, 106, 47, 106)
         assertEquals(counts.size, views.length())
         for ((i, expected) in counts.withIndex()) {
             val dash = dashboard(views.getJSONObject(i).getJSONArray("cards").join(","))
             val target = dash.views[1]
-            val light = target.cards.filter { it.simpleToPrepare() }
+            val light = target.cards.filter { it.readyAhead() }
             assertEquals("sample $i", expected, light.size)
             val control = dash.copy(views = listOf(dash.views.first(), target.copy(cards = light)))
             fun run(config: DashboardConfig): Run {
@@ -263,7 +263,7 @@ class MasonryPreparationTest {
                     var count = 0
                     cold.owner.testCards = { card, _ ->
                         count++
-                        if (card.simpleToPrepare()) null else View(activity)
+                        if (card.readyAhead()) null else View(activity)
                     }
                     cold.open()
                     val work = cold.work
@@ -276,6 +276,10 @@ class MasonryPreparationTest {
                     assertTrue(message, subscriptions <= work.subscriptions)
                     cold.drain()
                 }
+                // An open page loads its pictures, which mustn't count for the next one.
+                ImageLoads.onStartForTests = null
+                activity.setContentView(View(activity))
+                idle(100)
                 return result
             }
             assertEquals("extra requests or subscriptions in sample $i", observed(control), observed(dash))
@@ -303,7 +307,7 @@ class MasonryPreparationTest {
         owner.testCards = { card, _ ->
             val key = dash.views[1].cards.indexOfFirst { it === card }
             check(key >= 0)
-            val dp = if (card.type == "gauge") 239.25f else 147.6f
+            val dp = if (card.type == "history-graph") 239.25f else 147.6f
             ProbeCard(key, dp * activity.resources.displayMetrics.density).also { made += it }
         }
         return made
@@ -565,7 +569,7 @@ class MasonryPreparationTest {
 
     @Test fun excludedCardsAlsoKeepAMixedPageCold() {
         val excluded = listOf(
-            """{"type":"custom:auto-entities","card":{"type":"entities"},"filter":{}}""",
+            """{"type":"custom:auto-entities","card":{"type":"entities"},"filter":{},"show_empty":false}""",
             """{"type":"entity-filter","show_empty":false,"entities":["light.one"],"state_filter":["on"]}""",
             """{"type":"iframe","url":"/local/example"}""",
             """{"type":"markdown","content":"Fixed","card_mod":{"style":":host { position: fixed; bottom: 16px; right: 16px; }"}}""",

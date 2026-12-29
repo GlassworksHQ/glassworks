@@ -423,7 +423,7 @@ internal fun VitroView.buildSection(
         val cardView = wrapVisibility(card, built, ctx)
         clarity?.cardBuilt(viewIndex, cardOffset + k, card, cardView)
         slotIndices[cardView] = k
-        cacheCardAsLayer(cardView, card, ctx)
+        cacheCardAsLayer(cardView, card, ctx, place = slices?.places?.get(k))
         if (earlyCameras) startCamerasEarly(cardView)
         val lp = slotParams(size)
         cardView.layoutParams = lp
@@ -478,7 +478,9 @@ internal fun VitroView.buildSection(
             continue
         }
         // Below the first screen (or every card during a sliced off-screen build): a placeholder holds the slot until its chunk.
-        val lp = slotParams(HaGridSize.of(card, stateForBuild(card)))
+        // A card that waits for the page to open reads its state then: none is waited for on its account.
+        val waits = viewCache.preparedNative[scheduler.buildingIndex]?.partial?.waits(card) == true
+        val lp = slotParams(HaGridSize.of(card, if (waits) peekState(card) else stateForBuild(card)))
         val slot = View(context).apply {
             layoutParams = lp
             if (lp.fixedHeight == null) minimumHeight = slices.autoHeightPx(k)
@@ -559,7 +561,8 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
     val placed = cards.withIndex().filter { (_, card) -> !pinIfFixed(card, ctx) }
     val docked = sidebar.docked
     val inputs = viewCache.preparedNative[scheduler.buildingIndex]
-    val mixed = scheduler.sliceAll && inputs != null && cards.any { !it.simpleToPrepare() }
+    val ahead = if (scheduler.sliceAll && inputs != null) cardsAhead(cards) else null
+    val mixed = ahead != null && ahead.size < cards.size
     // Reading a deferred card's size must not register a missing-state watch for it.
     val states = CardStates(store, if (mixed) ::peekState else ::stateForBuild, ctx.haConfig())
     val (placement, count) = HaMasonry.place(placed.map { it.value }, widthDp, states, docked) { shownNow(it, ctx) }
@@ -567,11 +570,11 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
     val ofPage = scheduler.buildingIndex >= 0
     val row = MasonryColumnsLayout(context) { px(if ((if (ofPage) viewport.widthDp else widthDp) < 600) 600f else 500f) }.apply { applyViewPadding(this, ctx) }
     val columns = (0 until count).map { cardColumn(ctx) }
-    val masonry = if (mixed) PreparedMasonry(columns) {
+    val masonry = if (mixed) PreparedMasonry(ahead.orEmpty(), columns) {
         val current = HaMasonry.place(cards, viewport.widthDp, states, sidebar.docked) { shownNow(it, ctx) }
         current.first.contentEquals(placement)
     } else null
-    inputs?.masonry = masonry
+    inputs?.partial = masonry
     columns.forEach { row.addView(it, LinearLayout.LayoutParams(0, WRAP_CONTENT)) }
     val viewIndex = scheduler.buildingIndex
     // hui-masonry-view._updateColumns counts viewport media queries, then

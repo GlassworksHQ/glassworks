@@ -49,7 +49,7 @@ class WarmedLayersTest {
 
     private fun idle(ms: Long) = ShadowLooper.idleMainLooper(ms, TimeUnit.MILLISECONDS)
 
-    private inner class Page(pages: List<JSONArray>, mode: LayerPool.CardLayers = LayerPool.CardLayers.BIG, real: Boolean = false) {
+    private inner class Page(pages: List<JSONArray>, mode: LayerPool.CardLayers = LayerPool.CardLayers.BIG, real: Boolean = false, sections: Boolean = false) {
         /** Its own window: a page taken out of one culls nothing. */
         private val window = Robolectric.buildActivity(Activity::class.java).setup().get()
         val store = EntityStore()
@@ -95,7 +95,9 @@ class WarmedLayersTest {
             for (card in cards("home", 14)) home.getJSONArray("cards").put(card)
             val views = JSONArray().put(home)
             pages.forEachIndexed { i, cards ->
-                views.put(JSONObject().put("path", "p$i").put("cards", cards))
+                val page = JSONObject().put("path", "p$i")
+                if (sections) page.put("type", "sections").put("max_columns", 3).put("sections", inSections(cards)) else page.put("cards", cards)
+                views.put(page)
             }
             owner.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", views)), "home")
             settle()
@@ -184,7 +186,7 @@ class WarmedLayersTest {
         return List(count) { i ->
             val deferred = i % 5 == 2
             val tall = if (deferred) listOf(1_000, 1_500, 450)[random.nextInt(3)] else if (random.nextInt(3) == 0) 90 else 450
-            if (deferred) JSONObject().put("type", "gauge").put("entity", "sensor.tall_$tall") else text(tall)
+            if (deferred) JSONObject().put("type", "history-graph").put("entities", JSONArray().put("sensor.tall_$tall")) else text(tall)
         }
     }
 
@@ -192,7 +194,14 @@ class WarmedLayersTest {
 
     /** The height a card asks for in an option it supports: an unknown one sends the page to the web view. */
     private fun heightOf(card: JSONObject): Int? =
-        (card.optString("entity") + card.optString("content")).substringAfter("tall_", "").toIntOrNull()
+        (card.optJSONArray("entities")?.optString(0).orEmpty() + card.optString("content")).substringAfter("tall_", "").toIntOrNull()
+
+    /** One section after another down three columns, so a section's cards are far down the page while the next one starts at its top. */
+    private fun inSections(cards: JSONArray): JSONArray {
+        val sections = List(6) { JSONArray() }
+        for (i in 0 until cards.length()) sections[i * sections.size / cards.length()].put(cards[i])
+        return JSONArray(sections.map { JSONObject().put("type", "grid").put("cards", it) })
+    }
 
     private fun page(seed: String, count: Int = 60) = JSONArray(cards(seed, count))
 
@@ -215,6 +224,25 @@ class WarmedLayersTest {
             assertSame("the prepared tree is the one shown", tree, warm.owner.viewCache[1])
             assertSamePage("$mode, page $seed", cold, warm)
         }
+    }
+
+    @Test fun aMixedSectionsPageHasThemToo() {
+        for (mode in LayerPool.CardLayers.values()) for (seed in listOf("a", "b", "c")) {
+            val cold = Page(listOf(page(seed)), mode, sections = true).apply { open(0) }
+            val warm = Page(listOf(page(seed)), mode, sections = true).apply { prepare() }
+            val tree = warm.owner.viewCache.getValue(1)
+            assertTrue("prepared in part", 1 in warm.owner.viewCache.preparedViews && warm.owner.viewCache.preparedNative[1]?.partial != null)
+            warm.open(0)
+            assertSame(tree, warm.owner.viewCache[1])
+            assertSamePage("sections, $mode, page $seed", cold, warm)
+            // The top of every column comes before the end of the first one.
+            val top = Page(listOf(page(seed)), mode, sections = true).apply { open(0) }
+            val onScreen = top.cards(1).filterValues { it.second }.keys
+            assertTrue(onScreen.map { it.substringBefore('/') }.distinct().size >= 3)
+        }
+        val half = Page(listOf(page("a")), sections = true).apply { prepareOnly(5) }
+        half.open(0)
+        assertSamePage("half prepared", Page(listOf(page("a")), sections = true).apply { open(0) }, half)
     }
 
     @Test fun soDoesOneOpenedWhileItIsPrepared() {

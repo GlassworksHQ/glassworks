@@ -184,7 +184,7 @@ class CameraOffScreenAndOverlayTest {
     fun idlePlannerLeavesCameraSlotsEmptyUntilOpening() = preparedCameras(planned = true)
 
     @Test
-    fun liveCameraUnderADeferredGaugeOpensOnceWhenScrolledIntoView() = preparedCameras(planned = true, gap = true)
+    fun liveCameraUnderADeferredCardOpensOnceWhenScrolledIntoView() = preparedCameras(planned = true, gap = true)
 
     private fun preparedCameras(planned: Boolean, gap: Boolean = false) {
         val store = storeWith("camera.top", "camera.bottom")
@@ -204,7 +204,7 @@ class CameraOffScreenAndOverlayTest {
         val cards = JSONArray()
         if (!gap) cards.put(live("camera.top"))
         repeat(16) { cards.put(JSONObject().put("type", "tile").put("entity", "sensor.s$it")) }
-        if (gap) cards.put(JSONObject("""{"type":"gauge","entity":"sensor.s0"}"""))
+        if (gap) cards.put(JSONObject("""{"type":"history-graph","entities":["sensor.s0"]}"""))
         cards.put(live("camera.bottom"))
         val home = JSONObject("""{"path":"home","cards":[{"type":"tile","entity":"light.lamp"}]}""")
         if (planned) home.getJSONArray("cards").getJSONObject(0).put(
@@ -216,13 +216,13 @@ class CameraOffScreenAndOverlayTest {
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", views)), null)
         if (!planned) vv.buildHiddenForTest(1)
         ShadowLooper.idleMainLooper(IdleViewPreparer.IDLE_DELAY_MS + 1500, TimeUnit.MILLISECONDS)
-        if (planned) assertNotNull(vv.viewCache.preparedNative[1]?.masonry)
+        if (planned) assertNotNull(vv.viewCache.preparedNative[1]?.partial)
         assertTrue(1 in vv.viewCache.preparedViews)
         assertFalse(1 in vv.viewCache.unfinished)
         assertTrue("Preparing the view opened a stream", made.isEmpty())
 
         if (gap) {
-            openPastGauge(vv)
+            openPastTheGap(vv)
         } else {
             vv.navigateToView("cameras")
             ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS)
@@ -230,7 +230,7 @@ class CameraOffScreenAndOverlayTest {
         }
     }
 
-    private fun openPastGauge(vv: VitroView) {
+    private fun openPastTheGap(vv: VitroView) {
         val frames = ArrayDeque<Runnable>()
         vv.scheduler.postSlice = { task, _ ->
             frames.addLast(task)

@@ -26,6 +26,8 @@ internal class UnfinishedBuild(
     var placedSinceLayout: Int = 0,
     var needsFinalLayout: Boolean = false,
     val refreshScreen: FirstScreenPlan? = null,
+    /** Set while only some of the cards are built ahead. */
+    var partial: PreparedPartial? = null,
 )
 
 /**

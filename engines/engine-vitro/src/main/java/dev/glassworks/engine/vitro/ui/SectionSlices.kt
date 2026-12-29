@@ -34,7 +34,17 @@ internal class SectionSlices(
     val pinned: BooleanArray,
     val autoHeightPx: (Int) -> Int,
     val earlyCamera: BooleanArray = BooleanArray(later.size) { !later[it] },
-)
+) {
+    /** Each card's place down the whole page, for its layer ([LayerPool.CardLayerBudget]). */
+    var places: IntArray? = null
+}
+
+/** Numbers the cards of all sections as they come down the page: by their planned tops, side by side ones by the config. */
+private fun List<SectionSlices>.numberPlaces(): List<SectionSlices> = also {
+    val order = flatMapIndexed { i, slices -> slices.queueAt.indices.map { k -> i to k } }.sortedBy { (i, k) -> this[i].queueAt[k] }
+    for (slices in this) slices.places = IntArray(slices.queueAt.size)
+    order.forEachIndexed { place, (i, k) -> this[i].places?.set(k, place) }
+}
 
 /**
  * Which cards of a sections view wait for a chunk ([SectionSlices]), as [buildMasonryLayout] decides it for a masonry
@@ -314,9 +324,14 @@ internal fun VitroView.populateSections(
     }
     val steps = ArrayList<Pair<Int, CardStep>>()
     var slices: List<SectionSlices>? = null
+    // The sidebar's cards come with the frame, in slots already.
+    val inputs = viewCache.preparedNative[scheduler.buildingIndex].takeIf { scheduler.sliceAll && prep != null }
+    val ahead = if (inputs != null) cardsAhead(view) else emptySet()
+    val mixed = inputs != null && ahead.size < view.sections.sumOf { it.cards.size }
+    if (mixed) inputs?.partial = PreparedSections(ahead)
     if (scheduler.pendingSteps != null && scheduler.sliceSections) {
-        step { slices = sectionSlices(view, ctx, columnsFor, rowGap) }
-        if (scheduler.sliceAll && view.sections.any { it.visibility.isNotEmpty() || it.cards.any(CardConfig::canChangeVisibility) }) {
+        step { slices = sectionSlices(view, ctx, columnsFor, rowGap).numberPlaces() }
+        if (scheduler.sliceAll && (mixed || view.sections.any { it.visibility.isNotEmpty() || it.cards.any(CardConfig::canChangeVisibility) })) {
             scheduler.pendingScreen = {
                 val latest = sectionSlices(view, ctx, columnsFor, rowGap)
                 val first = IdentityHashMap<CardConfig, Boolean>()

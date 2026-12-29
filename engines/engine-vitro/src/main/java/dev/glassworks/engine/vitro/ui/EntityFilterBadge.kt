@@ -10,7 +10,6 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.EntityFilterConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import org.json.JSONObject
-import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * HA's `hui-entity-filter-badge` (frontend 20261125.5): a badge of its own for each of its entities that passes the filter,
@@ -22,11 +21,15 @@ internal class EntityFilterBadge(
     private val ctx: VitroCardContext,
     config: CardConfig,
     private val build: (CardConfig) -> View?,
-) : BadgeWrapRow(ctx.context, ctx.px(8f), Gravity.CENTER_HORIZONTAL) {
+) : BadgeWrapRow(ctx.context, ctx.px(8f), Gravity.CENTER_HORIZONTAL), WaitsWithPage {
+    private val states = PageStates(ctx.store, ctx.main)
+    override val waits: Boolean get() = states.waits
+
+    override fun setPageHidden(hidden: Boolean) = if (hidden) states.hide() else states.show()
+
     private val entries = EntityFilterConfig.prepareEntries(config.raw, badge = true)
     private val watched = EntityFilterConfig.watchedEntities(config.raw, badge = true)
     private val unsubs = ArrayList<() -> Unit>()
-    private val pending = AtomicBoolean(false)
     private var shown: List<EntityFilterConfig.PreparedEntry>? = null
 
     init {
@@ -36,11 +39,10 @@ internal class EntityFilterBadge(
     }
 
     private fun subscribe() {
-        if (unsubs.isEmpty()) for (id in watched) unsubs += ctx.store.subscribe(id) { if (pending.compareAndSet(false, true)) ctx.main.post(::follow) }
+        if (unsubs.isEmpty()) unsubs += states.follow(watched, ::follow)
     }
 
     private fun follow() {
-        pending.set(false)
         if (unsubs.isNotEmpty()) refresh()
     }
 

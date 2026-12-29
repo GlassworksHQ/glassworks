@@ -67,14 +67,16 @@ internal class KeptViews(private val owner: VitroView) {
     fun covered(covered: Boolean) {
         if (covered == (coveredAt >= 0)) return
         val now = SystemClock.uptimeMillis()
+        owner.mainHandler.removeCallbacks(look)
         if (covered) {
             coveredAt = now
-        } else {
-            // A view left while it was covered starts from now.
-            for (entry in left) entry.setValue(minOf(now, entry.value + now - coveredAt))
-            coveredAt = -1
+            return
         }
-        look()
+        // A view left while it was covered starts from now.
+        for (entry in left) entry.setValue(minOf(now, entry.value + now - coveredAt))
+        coveredAt = -1
+        // Not as the panel wakes: a look goes through every card of the built views.
+        if (!stopped) owner.mainHandler.postDelayed(look, BUSY_MS)
     }
 
     /** View [index] is the one on screen from now on. */

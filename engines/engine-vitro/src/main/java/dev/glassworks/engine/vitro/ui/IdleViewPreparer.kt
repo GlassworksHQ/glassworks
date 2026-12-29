@@ -43,7 +43,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
 
     internal data class Budget(val maxViews: Int, val maxBytes: Long)
 
-    private class PlanCache(
+    private inner class PlanCache(
         val dashboard: DashboardConfig,
         val currentIndex: Int,
         val resources: List<LovelaceResource>,
@@ -59,7 +59,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
     ) {
         fun tier(index: Int) = tiers[index] ?: Int.MAX_VALUE
         private val inputs = HashMap<Int, ViewConfig>()
-        fun idleView(index: Int) = inputs.getOrPut(index) { dashboard.views[index].idleInputs() }
+        fun idleView(index: Int) = inputs.getOrPut(index) { owner.idleInputs(dashboard.views[index]) }
 
         val icons = IconSets.routingSnapshot
         /** An absent index has not been checked yet. A null route rules it out for this plan. */
@@ -153,7 +153,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
 
     /** Checked at the start of every off-screen slice so typing, dialogs, or cover changes pause mid-build. */
     fun mayContinueOffscreen(): Boolean =
-        canScheduleNow(allowActiveOffscreen = true) && !isTemporarilyBlocked()
+        canScheduleNow(allowActiveOffscreen = true) && blockedFor() == null
 
     /** Called when [BuildScheduler.runSlice] pauses an off-screen build due to temporary activity (typing/dialog). */
     fun onOffscreenPaused() {
@@ -253,8 +253,14 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         invalidatePrepared()
     }
 
+    /** Pages come out another size now, so one that was too large may fit. */
+    fun forgetSizes() = memory.clear()
+
     /** Drop partial trees too, before a tap can promote one built for another user or window. */
     fun invalidatePrepared() {
+        forgetSizes()
+        // Which sections show can go by the columns.
+        planCache = null
         cancelTick()
         pauseOffscreen()
         for (index in owner.viewCache.preparedViews.toList()) owner.keptViews.drop(index)
@@ -358,8 +364,22 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         return true
     }
 
-    private fun isTemporarilyBlocked(): Boolean =
-        owner.scheduler.graphWaiting || owner.header.menu.open || OpenDialogs.any(owner) || OpenWindows.holdsCards(owner) || owner.typedWithin(IDLE_DELAY_MS)
+    /**
+     * When to look again while something is in the way, or null. Typing and a graph's turn pass by themselves. A menu or a
+     * dialog can stay open for hours: closing it says so ([onScreenStateChanged], from the page's menu and the window's
+     * focus), and the few that take no focus are looked for now and then.
+     */
+    private fun blockedFor(): Long? = when {
+        owner.header.menu.open || OpenDialogs.any(owner) || OpenWindows.holdsCards(owner) -> BLOCKED_CHECK_MS
+        owner.scheduler.graphWaiting || owner.typedWithin(IDLE_DELAY_MS) -> IDLE_DELAY_MS
+        else -> null
+    }
+
+    private fun retryTick(delayMs: Long) {
+        cancelTick()
+        scheduled = true
+        owner.mainHandler.postDelayed(tick, delayMs)
+    }
 
     /** Dismantling a dropped tree waits for the builder. Let it finish before reserving another tree. */
     private fun waitForDrops(): Boolean {
@@ -380,10 +400,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         if (currentBudget().maxViews == 0) retryIn(LOW_MEMORY_COOLDOWN_MS) else owner.mainHandler.removeCallbacks(retry)
         // Only prepare once the currently shown view has finished building.
         if (owner.currentViewIndex !in owner.viewCache || owner.currentViewIndex in owner.viewCache.unfinished) return
-        if (isTemporarilyBlocked()) {
-            scheduleLater(IDLE_DELAY_MS)
-            return
-        }
+        blockedFor()?.let { return retryTick(it) }
         val cfg = owner.dashboard ?: return
         val timing = onTiming
         val planT0 = if (timing != null) System.nanoTime() else 0L
@@ -454,10 +471,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         if (!canScheduleNow()) return
         if (owner.dashboard !== cfg || planCache !== plan) return
         if (!matches(plan, cfg)) return scheduleLater(IDLE_DELAY_MS)
-        if (isTemporarilyBlocked()) {
-            scheduleLater(IDLE_DELAY_MS)
-            return
-        }
+        blockedFor()?.let { return retryTick(it) }
         val budget = currentBudget()
         if (budget.maxViews <= 0 || budget.maxBytes < MIN_VIEW_BYTES) return
         val timing = onTiming
@@ -542,10 +556,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         if (!canScheduleNow()) return
         if (owner.dashboard !== cfg || planCache !== plan || target in owner.viewCache) return
         if (!matches(plan, cfg)) return scheduleLater(IDLE_DELAY_MS)
-        if (isTemporarilyBlocked()) {
-            scheduleLater(IDLE_DELAY_MS)
-            return
-        }
+        blockedFor()?.let { return retryTick(it) }
         val budget = currentBudget()
         if (budget.maxViews <= 0 || budget.maxBytes < MIN_VIEW_BYTES) return
         val leave = roomFor(target, plan, budget) ?: return
@@ -661,6 +672,9 @@ internal class IdleViewPreparer(private val owner: VitroView) {
     companion object {
         /** Quiet time after the view finishes or user activity stops before off-screen preparation begins. */
         const val IDLE_DELAY_MS = 2_000L
+
+        /** How often to look for a menu or dialog that closed without the page hearing of it. */
+        const val BLOCKED_CHECK_MS = 5 * 60_000L
 
         /** Short yield between finishing one prepared view and starting the next. */
         const val NEXT_VIEW_DELAY_MS = 100L

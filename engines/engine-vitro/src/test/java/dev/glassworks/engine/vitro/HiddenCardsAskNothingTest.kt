@@ -465,8 +465,8 @@ class HiddenCardsAskNothingTest {
         assertEquals(
             listOf(
                 "AlarmPanelCard", "CardModSubscription", "ClockWeatherCard", "GraphFooterView", "HistoryGraphCard", "HomeAdminCards", "HomeSummaryCard",
-                "LegacyWeatherCard", "LiveCameraFeed", "MarkdownCard", "MiniGraphCard", "ModernCircularGaugeCard", "MushroomTileLayout", "StatisticCard", "TemplateVariables", "TileForecastCommon",
-                "TileTrendGraphFeature", "TodoListCard", "WeatherCard", "WeatherRow",
+                "LegacyWeatherCard", "LiveCameraFeed", "MarkdownCard", "MiniGraphCard", "ModernCircularGaugeCard", "MushroomTileLayout", "StatisticCard", "TemplateVariables", "TileButtonFeatures", "TileForecastCommon",
+                "TileLightColorFavoritesFeature", "TileNumericFavoriteFeature", "TileTrendGraphFeature", "TodoListCard", "WeatherCard", "WeatherRow",
             ),
             uses.map { it.nameWithoutExtension }.sorted().toList(),
         )
