@@ -7,9 +7,11 @@
 // (1024 bytes at 608), kernel bytes, DTB, recovery DTBO, RSCE logo entry names, and either every
 // non-logo RSCE entry in `second` (such as rk-kernel.dtb) or the raw `second` block.
 // What is NOT compared: the ramdisk (our patch changes it), so an update that changes only the
-// ramdisk looks like a match. Pure and synchronous (no WASM / ramdisk decompression). Images whose
-// header or blocks cannot be parsed return `unreadable`; a half-written boot whose header is still
-// intact compares as a `mismatch`.
+// ramdisk looks like a match. Kiln refuses the device-tree cases (`skip_initramfs`, `/system_root\0`,
+// and appended DTB in `patch.ts`/`bootimage.ts`) that Magisk's own script would patch, so a panel
+// first set up with the CLI compares the same. Pure and synchronous (no WASM / ramdisk decompression).
+// Images whose header or blocks cannot be parsed return `unreadable`; a half-written boot whose header
+// is still intact compares as a `mismatch`.
 
 import { isRsce, parseRsce } from './rsce';
 
