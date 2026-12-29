@@ -23,6 +23,7 @@ class HomeAssistantReach(private val clock: () -> Long) {
     private var failedAt = 0L
     private var checkedAt: Long? = null
     private var pageFailed = false
+    private var recoveryHint = false
 
     val unreachable: Boolean get() = gone || (pageFailed && failures > 0)
 
@@ -36,13 +37,14 @@ class HomeAssistantReach(private val clock: () -> Long) {
     val failingForMs: Long? get() = if (failures > 0) clock() - failedAt else null
 
     /**
-     * Time for another check: often while it fails, seldom while it answers, and seldomer with the screen off. [patient]:
-     * nothing on the panel works without Home Assistant, so nobody waits for the answer.
+     * Check often to establish an outage. Without local relays ([patient]) the normal interval suffices after
+     * the grace period. With relays, keep asking promptly so a switch can return to Home Assistant at once.
      */
     fun due(screenOn: Boolean, patient: Boolean = false): Boolean {
         val last = checkedAt ?: return true
         val every = when {
             !screenOn -> ASLEEP_MS
+            patient && gone -> if (recoveryHint) 0L else PATIENT_ANSWERING_MS
             failures > 0 -> if (patient) PATIENT_FAILING_MS else FAILING_MS
             else -> if (patient) PATIENT_ANSWERING_MS else ANSWERING_MS
         }
@@ -52,6 +54,7 @@ class HomeAssistantReach(private val clock: () -> Long) {
     fun checked(answered: Boolean) {
         val now = clock()
         checkedAt = now
+        recoveryHint = false
         if (answered) { failures = 0; pageFailed = false; return }
         if (failures++ == 0) failedAt = now
     }
@@ -63,11 +66,18 @@ class HomeAssistantReach(private val clock: () -> Long) {
     }
 
     /** The dashboard loaded after all: back to the full grace. */
-    fun pageLoaded() { pageFailed = false }
+    fun pageLoaded() {
+        pageFailed = false
+        recoverySignal()
+    }
+
+    /** Ask on the next awake tick after a sign of recovery. Only an answer ends the outage. */
+    fun recoverySignal() { if (gone) recoveryHint = true }
 
     /** Another Home Assistant, or none to ask: start over. */
     fun reset() {
         failures = 0
+        recoveryHint = false
         checkedAt = null
         pageFailed = false
     }
