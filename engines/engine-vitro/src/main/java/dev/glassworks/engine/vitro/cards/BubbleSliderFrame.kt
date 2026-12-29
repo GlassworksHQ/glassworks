@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.guardedRunnable
 import dev.glassworks.engine.vitro.ui.pageRtl
 import org.json.JSONObject
+import java.lang.ref.WeakReference
 import java.math.BigDecimal
 import java.text.NumberFormat
 import java.util.Locale
@@ -112,8 +113,7 @@ internal class BubbleSliderFrame(
         if (!dragging && !track.editing && state !== applied) sync()
     }
 
-    private fun available(s: EntityState?) = s != null && s.state != "unavailable" &&
-        (host == null || ctx.store[host]?.state != "unavailable")
+    private fun available(s: EntityState?) = available(ctx, s, host)
 
     private fun editable() = isEnabled && !slider.readOnly && !ctx.scope.lookOnly && available(ctx.store[entity])
 
@@ -382,15 +382,17 @@ internal class BubbleSliderFrame(
         pressed = false
         if (!dragging) return
         end()
-        discard()
+        if (uncommitted) discard()
         applied = state
         numberAtRest()
         moveTo(slider.percentage(state, on), animate = true)
     }
 
+    /** Gone or detached: cancel the gesture, but finish a release before the view loses its callbacks. */
     fun deactivate() {
         cancel()
-        discard()
+        removeCallbacks(later)
+        if (!editable()) discard() else waitingState?.let { sendNow(it, waiting) }
         track.stopEditing()
         removeCallbacks(reconcile)
         removeCallbacks(unanswered)
@@ -410,12 +412,14 @@ internal class BubbleSliderFrame(
     private val owner = Any()
     private val pending get() = ctx.session.pendingBubbleSliders
     private var sentAt = -THROTTLE_MS
+    private var uncommitted = false
     private var waiting = 0.0
     private var waitingState: EntityState? = null
     private val later = guardedRunnable("slide") { waitingState?.let { sendNow(it, waiting) } }
 
     private fun discard() {
-        if (pending[entity] === owner) pending.remove(entity)
+        val latest = pending[entity]
+        if (latest === owner || latest === wake?.token) pending.remove(entity)
         removeCallbacks(later)
         waitingState = null
         wake = null
@@ -427,18 +431,19 @@ internal class BubbleSliderFrame(
             discard()
             return giveUp()
         }
-        // A newer edit on another control supersedes both a trailing write and a deferred temperature.
-        if (pending.put(entity, owner) !== owner) wake = null
+        uncommitted = dragging
         removeCallbacks(later)
         val now = SystemClock.uptimeMillis()
         val since = now - sentAt
         val asked = wake
-        if (asked != null && now - asked.at < ANSWER_MS && !palette.isStateOn(s)) {
+        if (asked != null && pending[entity] === asked.token && now - asked.at < WAKE_MS && !palette.isStateOn(s)) {
             // Changing the desired temperature while turning on doesn't need another service call.
             asked.target = slider.calls(s, p, on = true).last()
             asked.at = now
             return awaitNews()
         }
+        // A newer edit supersedes both a trailing write and a deferred temperature on another control.
+        pending[entity] = owner
         wake = null
         if (immediate || since >= THROTTLE_MS) sendNow(s, p)
         else {
@@ -468,37 +473,56 @@ internal class BubbleSliderFrame(
             pending.remove(entity)
             return calls.forEach { send(it) }
         }
-        val asked = Wake(calls.last(), sentAt).also { wake = it }
-        send(calls[0]) { ok ->
-            if (wake !== asked || pending[entity] !== owner) return@send
-            discard()
-            val current = ctx.store[entity]
-            if (ok && current != null && editable() && SystemClock.uptimeMillis() - asked.at < ANSWER_MS &&
-                slider.acceptsTemperature(current, asked.target)) send(asked.target)
-            else giveUp()
+        val asked = Wake(calls.last(), sentAt)
+        wake = asked
+        pending[entity] = asked.token
+        asked.turnOn(this, calls.first())
+    }
+
+    /** The power reply belongs to the session. Its originating view may already be gone. */
+    private class Wake(var target: BubbleSlider.Call, var at: Long) {
+        val token = Any()
+
+        fun turnOn(frame: BubbleSliderFrame, power: BubbleSlider.Call) {
+            val ctx = frame.ctx
+            val entity = frame.entity
+            val host = frame.host
+            val slider = frame.slider
+            val pending = frame.pending
+            frame.send(power) { ok, view ->
+                if (pending[entity] !== token) return@send
+                pending.remove(entity)
+                view?.wake = null
+                val current = ctx.store[entity]
+                if (!ok || current == null || !available(ctx, current, host) ||
+                    SystemClock.uptimeMillis() - at >= WAKE_MS || !slider.acceptsTemperature(current, target)) {
+                    view?.giveUp()
+                } else if (view != null && view.isAttachedToWindow) {
+                    view.send(target)
+                } else {
+                    ctx.callServiceThen(target.domain, target.service, target.data.put("entity_id", entity), null) {}
+                }
+            }
         }
     }
 
-    /** What a climate being turned on gets then, and when that was asked for. */
-    private class Wake(var target: BubbleSlider.Call, var at: Long)
     private var wake: Wake? = null
     private var sent = 0
-    private val unanswered = guardedRunnable("slide") {
-        if (wake != null) discard()
-        giveUp()
-    }
+    private val unanswered = guardedRunnable("slide") { giveUp() }
     private fun awaitNews() {
         removeCallbacks(unanswered)
         postDelayed(unanswered, ANSWER_MS)
     }
 
     /** Sends [call]. Refused, or with nothing new from Home Assistant in a while, the slider goes back to what the entity has, unless another has gone out since. */
-    private fun send(call: BubbleSlider.Call, then: (Boolean) -> Unit = {}) {
+    private fun send(call: BubbleSlider.Call, then: ((Boolean, BubbleSliderFrame?) -> Unit)? = null) {
         val turn = ++sent
+        val source = WeakReference(this)
         awaitNews()
         ctx.callServiceThen(call.domain, call.service, call.data.put("entity_id", entity), null) { ok ->
-            then(ok)
-            if (!ok && turn == sent) giveUp()
+            val view = source.get()
+            if (then != null) then(ok, view)
+            else if (!ok && view != null && turn == view.sent) view.giveUp()
         }
     }
 
@@ -670,6 +694,12 @@ internal class BubbleSliderFrame(
     internal companion object {
         /** How long the slider stays where the finger left it without a word from Home Assistant. */
         const val ANSWER_MS = 5_000L
+
+        /** A slow thermostat may still be powering up after the display has reset. */
+        private const val WAKE_MS = 30_000L
+
+        private fun available(ctx: VitroCardContext, s: EntityState?, host: String?) =
+            s != null && s.state != "unavailable" && (host == null || ctx.store[host]?.state != "unavailable")
 
         private const val HOLD_MS = 200L
         private const val THROTTLE_MS = 200L

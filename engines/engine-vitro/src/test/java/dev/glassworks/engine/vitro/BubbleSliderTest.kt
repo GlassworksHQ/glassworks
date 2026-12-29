@@ -307,19 +307,21 @@ class BubbleSliderTest {
         assertEquals(listOf("climate.turn_on {}"), did)
         assertEquals(0f, s.track.at, 0.1f)
         did.clear()
-        // The display and the deferred temperature expire together, five seconds after the latest edit.
-        s.slide(200f, 250f); pass(4_000L); s.slide(200f, 375f); pass(3_000L)
+        // The display resets after five seconds, but a slow thermostat still gets the latest temperature.
+        s.slide(200f, 250f); pass(22_000L); s.slide(200f, 375f); pass(3_000L)
         assertEquals("another slide starts the 5 s again", 75f, s.track.at, 0.1f)
         pass(2_600L)
         assertEquals(0f, s.track.at, 0.1f)
+        pass(6_400L)
         answer("turn_on", ok = true)
-        assertEquals(listOf("climate.turn_on {}"), did)
+        assertEquals(listOf("climate.turn_on {}", """climate.set_temperature {"temperature":25}"""), did)
+        answer("set_temperature", ok = true)
         did.clear()
-        // After a minute nobody expects it any more: it's dropped, and a new slide asks again.
-        s.slide(200f, 250f); pass(61_000L)
+        // After thirty seconds a late answer no longer sends anything.
+        s.slide(200f, 250f); pass(31_000L)
         answer("turn_on", ok = true)
         assertEquals(listOf("climate.turn_on {}"), did)
-        s.slide(200f, 250f); pass(61_000L); s.slide(200f, 375f)
+        s.slide(200f, 250f); pass(31_000L); s.slide(200f, 375f)
         assertEquals("never answered", List(3) { "climate.turn_on {}" }, did)
         val (first, second) = waiting.toList(); waiting.clear()
         first.second(true); ShadowLooper.idleMainLooper()
@@ -415,6 +417,77 @@ class BubbleSliderTest {
         assertEquals("""climate.set_temperature {"temperature":19}""", did.last())
         answer("turn_on", true)
         pass(300)
+        assertEquals(listOf("climate.turn_on {}", """climate.set_temperature {"temperature":19}"""), did)
+    }
+
+    private fun leavePage() = activity.setContentView(FrameLayout(activity))
+
+    @Test fun leavingThePageFlushesAReleaseButNotALiveDrag() {
+        realFrames()
+        for (release in listOf(true, false)) {
+            value(10)
+            val s = show(""", "slider_live_update":true,"tap_to_slide":true""", "input_number.target")
+            pass(250)
+            s.send(MotionEvent.ACTION_DOWN, 100f)
+            s.send(MotionEvent.ACTION_MOVE, 200f)
+            s.send(MotionEvent.ACTION_MOVE, 225f)
+            if (release) s.send(MotionEvent.ACTION_UP, 250f)
+            val expected = mutableListOf("""input_number.set_value {"value":40}""")
+            assertEquals(expected, did)
+            leavePage()
+            assertFalse(s.isAttachedToWindow)
+            if (release) expected += """input_number.set_value {"value":50}"""
+            assertEquals(expected, did)
+            pass(300)
+            assertEquals(expected, did)
+        }
+    }
+
+    @Test fun aVisibilityConditionHidingTheSliderFlushesItsReleaseOnce() {
+        realFrames()
+        value(10)
+        val s = show(""", "sub_button":[{"entity":"input_number.target","sub_button_type":"slider","always_visible":true,
+            "width":160,"tap_to_slide":true,"slider_live_update":true,
+            "visibility":[{"condition":"state","entity":"light.lamp","state":"on"}]}]""", inline = true)
+        pass(250)
+        s.send(MotionEvent.ACTION_DOWN, 40f)
+        s.send(MotionEvent.ACTION_MOVE, 80f)
+        s.send(MotionEvent.ACTION_UP, 120f)
+        assertEquals(listOf("""input_number.set_value {"value":50}"""), did)
+        store.putLocal(EntityState("light.lamp", "off", emptyMap()))
+        pass(40)
+        assertEquals(View.GONE, (s.parent as View).visibility)
+        assertEquals(listOf("""input_number.set_value {"value":50}""", """input_number.set_value {"value":75}"""), did)
+        leavePage()
+        pass(300)
+        assertEquals(listOf("input_number.target", "input_number.target"), targets)
+    }
+
+    @Test fun aReleasedTemperatureSurvivesLeavingThePage() {
+        store.putLocal(EntityState("climate.hall", "off", mapOf("temperature" to 20, "min_temp" to 10, "max_temp" to 30)))
+        val s = show(entity = "climate.hall")
+        s.slide(200f, 375f)
+        leavePage()
+        assertFalse(s.isAttachedToWindow)
+        pass(12_000)
+        answer("turn_on", true)
+        assertEquals(listOf("climate.turn_on {}", """climate.set_temperature {"temperature":25}"""), did)
+        assertEquals(listOf("climate.hall", "climate.hall"), targets)
+    }
+
+    @Test fun aNewerTemperatureWinsEvenAfterTheFirstSliderLeft() {
+        val off = EntityState("climate.hall", "off", mapOf("temperature" to 20, "min_temp" to 10, "max_temp" to 30))
+        store.putLocal(off)
+        val sub = show(""", "sub_button":[{"sub_button_type":"slider","always_visible":true,"width":160}]""",
+            "climate.hall", inline = true)
+        val main = ParityViews.all(scroller).filterIsInstance<BubbleSliderFrame>().single { it !== sub }
+        sub.slide(40f, 120f)
+        (sub.parent as android.view.ViewGroup).removeView(sub)
+        assertFalse(sub.isAttachedToWindow)
+        store.putLocal(off.copy(state = "heat"))
+        pass(300)
+        main.slide(140f, 225f)
+        answer("turn_on", true)
         assertEquals(listOf("climate.turn_on {}", """climate.set_temperature {"temperature":19}"""), did)
     }
 
