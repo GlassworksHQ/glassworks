@@ -120,10 +120,14 @@ export const MODELS: Model[] = [
   { code: /^SM-X200$/, brand: 'samsung', name: 'Galaxy Tab A8', source: SAMSUNG_A8 },
   { code: /^SM-X110$/, brand: 'samsung', name: 'Galaxy Tab A9', source: { title: 'Samsung Levant: Galaxy Tab A9 (Wi-Fi), SM-X110', href: 'https://www.samsung.com/levant/tablets/galaxy-tab-a/galaxy-tab-a9-wifi-mystic-navy-128gb-sm-x110ndbemea/' } },
   { code: /^SM-X210$/, brand: 'samsung', name: 'Galaxy Tab A9+', source: { title: 'Samsung UK: Galaxy Tab A9+ (11", Wi-Fi) SM-X210', href: 'https://www.samsung.com/uk/support/model/SM-X210NZAAEUB/' } },
+  { code: /^KFMAWI$/, brand: 'amazon', name: 'Fire HD 10 (2019)', source: FIRE_MODELS },
   { code: /^KFTRWI$/, brand: 'amazon', name: 'Fire HD 10 (2021)', source: FIRE_MODELS },
   { code: /^KFTRPWI$/, brand: 'amazon', name: 'Fire HD 10 Plus (2021)', source: FIRE_MODELS },
   { code: /^KFTUWI$/, brand: 'amazon', name: 'Fire HD 10 (2023)', source: FIRE_MODELS },
+  { code: /^KFONWI$/, brand: 'amazon', name: 'Fire HD 8 (2020)', source: FIRE_MODELS },
   { code: /^KFRAWI$/, brand: 'amazon', name: 'Fire HD 8 (2022)', source: FIRE_MODELS },
+  { code: /^KFRAPWI$/, brand: 'amazon', name: 'Fire HD 8 Plus / HD 8 3 GB (2022/2024)', source: FIRE_MODELS },
+  { code: /^KFRASWI$/, brand: 'amazon', name: 'Fire HD 8 4 GB (2024)', source: FIRE_MODELS },
   { code: /^KFQUWI$/, brand: 'amazon', name: 'Fire 7 (2022)', source: FIRE_MODELS },
 ];
 

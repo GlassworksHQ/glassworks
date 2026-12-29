@@ -1,0 +1,22 @@
+{
+  "name": "@glassworks/amazon-fire-tablet-installer",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Kiln's zero-boot-unlock WebUSB ADB and on-device installer for Amazon Fire Tablets (Fire HD 8 and Fire HD 10, Fire OS 7 and 8), with reversible Fire OS tweaks and 1-click Undo.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./kiln": "./src/kiln.ts",
+    "./sim": "./src/sim.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@glassworks/adb": "0.0.0",
+    "@glassworks/generic-android-installer": "0.0.0",
+    "@glassworks/kiln-core": "0.0.0"
+  }
+}
