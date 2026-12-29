@@ -107,6 +107,31 @@ class DashboardStepTest {
         assertFalse(answered)
     }
 
+    @Test fun theSketchCacheKeepsOnlyTwoBoundedPictures() {
+        RuntimeEnvironment.setQualifiers("w960dp-h480dp-land-420dpi")
+        val sketch = DashboardSketch(Mockup.activity())
+        val first = sketch.of("Room", 0)
+        assertTrue(first.width <= 720 && first.height <= 720)
+        assertSame(first, sketch.of("Room", 0))
+        sketch.of("Tablet", 1)
+        sketch.of("Energy", 2)
+        assertFalse(first === sketch.of("Room", 0))
+    }
+
+    @Test fun aLateSketchReplacesOnlyThePicture() = with(DashboardFixture()) {
+        show()
+        tap("Continue")
+        choose("Tablet")
+        val before = (SetupEyes.stage(screen).holding as SetupStage.Held.Dashboard).picture
+        options = initial.copy(outlines = mapOf("Tablet" to listOf("d", "wg")))
+        screen.tick()
+        Mockup.idle()
+        assertFalse(before === (SetupEyes.stage(screen).holding as SetupStage.Held.Dashboard).picture)
+        assertTrue(card("Tablet").isSelected)
+        tap("Open Tablet")
+        assertEquals(listOf("Tablet" to "vitro"), saves)
+    }
+
     /** #4936: the sketch drawn for the screen as it was got squashed into the new one. */
     @Test fun theSketchIsDrawnAnewWhenThePanelTurns() = with(DashboardFixture()) {
         fun picture() = (SetupEyes.stage(screen).holding as SetupStage.Held.Dashboard).picture

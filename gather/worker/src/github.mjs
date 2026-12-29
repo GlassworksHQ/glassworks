@@ -25,6 +25,32 @@ async function github(path, token, method = 'GET', data, upload = false) {
   if (!res.ok) throw Error('GitHub request failed');
   return res.json();
 }
+export function frameAsset(sha, id, file) {
+  if (
+    !/^[a-f0-9]{40}$/.test(sha) ||
+    !/^[a-z0-9][a-z0-9.-]{0,80}$/.test(id) ||
+    !['render.webp', 'frame.json'].includes(file)
+  )
+    throw Error('Invalid frame asset');
+  const url = new URL('https://raw.githubusercontent.com');
+  url.pathname = '/' + source + '/' + sha + '/frames/' + id + '/design/' + file;
+  // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf -- Fixed raw.githubusercontent.com origin, validated SHA and frame slug, two file names, no redirects.
+  return fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(7000) });
+}
+
+// A research PR may have no design yet. Only read data from the pinned
+// public revision. Never send the maintainer's token to raw content.
+export async function pullDesign(number, id, token) {
+  const pr = await github(source + '/pulls/' + number, token);
+  if (pr.number !== number || !/^[a-f0-9]{40}$/.test(pr.head?.sha)) throw Error('Invalid PR');
+  const response = await frameAsset(pr.head.sha, id, 'frame.json');
+  if (response.status === 404) return null;
+  if (!response.ok || Number(response.headers.get('Content-Length')) > 131072) throw Error('Design unavailable');
+  const data = await response.json();
+  if (data.id !== id) throw Error('Unexpected design');
+  return data;
+}
+
 export async function revisions(frame, token) {
   try {
     const commits = await github(source + '/commits?per_page=3&path=frames/' + encodeURIComponent(frame) + '/', token);
