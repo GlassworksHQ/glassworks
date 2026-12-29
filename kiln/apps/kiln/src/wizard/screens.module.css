@@ -802,6 +802,72 @@
   color: var(--fg);
 }
 
+.undoBackupMeta {
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--fg);
+}
+
+.undoBackupSection {
+  display: grid;
+  gap: 10px;
+}
+
+.undoBackupHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+}
+
+.undoBackupOptHead {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.undoBackupBadge {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.2;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--bad-wash);
+  color: var(--problem-ink);
+}
+
+.undoBackupBadgeWarn {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.2;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--well);
+  border: 1px solid var(--edge);
+  color: var(--fg);
+}
+
+.undoBackupId {
+  font-size: 13.5px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.undoBackupSection :global(.opt .t small) {
+  color: var(--muted);
+}
+
+:global(.opt).undoBackupDisabled,
+:global(.opt).undoBackupDisabled[data-disabled] {
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+:global(.opt).undoBackupDisabled :global(.rd) {
+  opacity: 0.45;
+}
+
 .undoBackupBtns {
   display: flex;
   flex-wrap: wrap;
@@ -812,6 +878,9 @@
 
 .undoNoteAct {
   margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .undoActs {
@@ -886,8 +955,10 @@
 
 /* ---- Mobile tweaks ---- */
 @media (max-width: 860px) {
-  .undoBackupCard {
-    flex-wrap: wrap;
+  .undoBackupCard,
+  .undoBackupHeader {
+    flex-direction: column;
+    align-items: flex-start;
   }
 
   .undoActs {

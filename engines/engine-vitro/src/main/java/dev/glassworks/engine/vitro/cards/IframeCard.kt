@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Canvas
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -160,7 +161,7 @@ class IframeCardView(
             col.addView(TextView(ctx.headerText().context).apply {
                 tag = CARD_TITLE
                 val sp = ctx.scaledSp(ctx.titleSize())
-                textSize = sp
+                setTextSize(TypedValue.COMPLEX_UNIT_DIP, sp)
                 cssTypeface = VitroFonts.typeface(context, Inter.REGULAR, sp)
                 setTextColor(ctx.titleColor())
                 includeFontPadding = false

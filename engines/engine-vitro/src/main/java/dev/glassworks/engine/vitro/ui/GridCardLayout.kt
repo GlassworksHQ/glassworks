@@ -145,17 +145,16 @@ class GridCardLayout(
     }
 
     /** Each row's exact height, device px, from its [cards]' own ([OwnHeight.tallest]), or null when one can't be told. */
-    private fun exactRows(cards: List<View>, n: Int): DoubleArray? {
-        if (cards.isEmpty()) return DoubleArray(0) // a square grid has no `::before` cell to be as tall as either
-        val rows = cards.chunked(n)
+    private fun exactRows(cards: List<View>, n: Int, count: Int): DoubleArray? {
         if (!square) {
+            val rows = cards.chunked(n)
             val each = DoubleArray(rows.size) { r -> OwnHeight.tallest(rows[r].map(::own)) }
             return each.takeIf { it.none(Double::isNaN) }
         }
         // `1fr` rows: all as tall as the tallest card, or as a column is wide (the `::before`). Of a width nobody knows,
         // only that a card is taller than it by a px.
-        val all = OwnHeight.tallest(cards.map(::own), exactTrack, track.toDouble())
-        return if (all.isNaN()) null else DoubleArray(rows.size) { all }
+        val all = OwnHeight.tallest(cards.map(::own), exactTrack.coerceAtLeast(0.0), track.toDouble())
+        return if (all.isNaN()) null else DoubleArray(count) { all }
     }
 
     /** [exactTrack] of [n] columns in a grid [width] px wide. GeckoView's tracks are whole app units. */
@@ -178,11 +177,13 @@ class GridCardLayout(
         exactTrack = exactTrackIn(specWidth, n)
         // Empty tracks affect the width, but only occupied columns need coordinates.
         val cards = shown()
-        val occupied = min(n, cards.size)
+        // The square grid's ::before shares cell one with the first card and stays when every card hides.
+        val cells = if (square) max(1, cards.size) else cards.size
+        val occupied = min(n, cells)
         colLeft = IntArray(occupied) { (it * (track + gap)).roundToInt() }
         colRight = IntArray(occupied) { (it * (track + gap) + track).roundToInt() }
 
-        val rows = if (cards.isEmpty()) 0 else 1 + (cards.size - 1) / n
+        val rows = if (cells == 0) 0 else 1 + (cells - 1) / n
         val childHeightSpec = getChildMeasureSpec(heightMeasureSpec, padY, LayoutParams.WRAP_CONTENT)
         fun measureOwn(i: Int) {
             val v = cards[i]
@@ -210,7 +211,7 @@ class GridCardLayout(
         var rowExact: DoubleArray? = null
         var settled = false
         for (pass in 0..cards.size) {
-            val exact = if (settled) break else exactRows(cards, n)
+            val exact = if (settled) break else exactRows(cards, n, rows)
             val total = exact?.let { it.sum() + gap * (rows - 1).coerceAtLeast(0) } ?: Double.NaN
             exactHeightPx = (padY + total).toFloat()
             settled = true

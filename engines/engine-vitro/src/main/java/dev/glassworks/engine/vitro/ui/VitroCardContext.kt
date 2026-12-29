@@ -280,8 +280,8 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         return if (dialog === scope) this else VitroCardContext(session, dialog)
     }
 
-    /** [sp] scaled by the theme's text size ([ResolvedTheme.fontScale]); pass the result to `setTextSize(SP, …)`. */
-    fun scaledSp(sp: Float): Float = sp * theme.fontScale
+    /** The theme-scaled size in CSS px. Pass it to TextView as DIP or multiply by [dp] for Paint. */
+    fun scaledSp(cssPx: Float): Float = cssPx * theme.fontScale
 
     /**
      * Dispatches a standard HA Lovelace `tap_action` / `hold_action` / `double_tap_action`. When the action carries
@@ -338,7 +338,8 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                     callService(domain, name, action.serviceData, action.target)
                 }
             }
-            "url" -> action.urlPath?.takeIf { it.isNotEmpty() }?.let(navigate) ?: missing("ui.panel.lovelace.cards.actions.no_url")
+            "url" -> action.urlPath?.takeIf { it.isNotEmpty() }?.let { navigate(navigationPath(it, pageUrl()) ?: it) }
+                ?: missing("ui.panel.lovelace.cards.actions.no_url")
             // The Home panel's own events go to HA's frontend (#1728); any other `fire-dom-event` has no listener here.
             "fire-dom-event" -> HomeDashboardStrategy.eventPath(action.homePanelEvent, pageUrl())?.let(navigate)
         }

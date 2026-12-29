@@ -106,6 +106,11 @@ export interface FrameCode {
   appId: AppId;
   /** False when the frame uses its existing keyboard and ships no keyboard APK. */
   offersKeyboard?: boolean;
+  /**
+   * Read-only Android system properties carrying the maker's firmware version text (checked in order, with
+   * `ro.build.display.id` as fallback). Never device-unique (no serial or MAC).
+   */
+  firmwareProps?: readonly string[];
   /** The recipe's setUp options from the person's settings. `confirm` asks the person; `onPhase` reports progress. */
   appOptions(s: AppSettings, confirm: (question: string) => boolean, onPhase: (p: AppPhase) => void): unknown;
   /** The Wi-Fi network the device is on, read-only. */

@@ -1,0 +1,13 @@
+{
+  "device": {
+    "short": "calendario",
+    "the": "il calendario",
+    "theForms": {
+      "di": "del calendario",
+      "a": "al calendario",
+      "da": "dal calendario",
+      "in": "nel calendario",
+      "su": "sul calendario"
+    }
+  }
+}

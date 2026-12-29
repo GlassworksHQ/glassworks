@@ -165,6 +165,52 @@ class MoreInfoStateRowsTest {
         assertEquals(Layout.DIR_RIGHT_TO_LEFT, type.layout.getParagraphDirection(0))
     }
 
+    @Test fun unavailableNumbersShowPlainTextAndRecoverTheirEditor() {
+        for (domain in listOf("number", "input_number")) for (mode in listOf("box", "slider")) {
+            val offline = EntityState("$domain.offset", "unavailable", mapOf(
+                "friendly_name" to "Offset", "mode" to mode, "min" to -5, "max" to 5, "step" to 0.5,
+            ))
+            val values = store(offline)
+            val sheet = open(values, offline.entityId)
+            fun checkOffline() {
+                assertTrue(all(sheet).none { it is StateCardRow })
+                assertTrue("Unavailable" in texts(sheet.row()))
+            }
+            checkOffline()
+            for (reading in listOf("unknown", "1.5")) {
+                values.putLocal(offline.copy(state = reading))
+                idle()
+                assertEquals(1, all(sheet).filterIsInstance<StateCardRow>().size)
+                values.putLocal(offline)
+                idle()
+                checkOffline()
+            }
+            assertTrue(services.isEmpty())
+        }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w360dp-h760dp-port-mdpi")
+    fun aLongNoticeWrapsBesideTheNameAndShrinksAgain() {
+        val notice = "The north entrance is closed for repairs. Use the south entrance by the parking lot until Friday afternoon."
+        val state = EntityState("sensor.notice", notice, mapOf("friendly_name" to "Transit"))
+        val row = MoreInfoStateCard(context(store(state)), state.entityId)
+        fun show(text: String): TextView {
+            row.bind(state.copy(state = text))
+            row.measure(View.MeasureSpec.makeMeasureSpec(312, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            row.layout(0, 0, row.measuredWidth, row.measuredHeight)
+            return (row.getChildAt(0) as ViewGroup).getChildAt(2) as TextView
+        }
+        show("Open")
+        val short = row.height
+        val value = show(notice)
+        assertTrue("the entire message wraps", value.lineCount > 1 && value.layout.getLineEnd(value.lineCount - 1) >= notice.length)
+        assertTrue("the name and icon have 120 px plus the gap", value.left >= 136)
+        assertTrue("the row fits every line", row.height >= value.layout.height && row.height > short)
+        show("Open")
+        assertEquals("the row shrinks again", short, row.height)
+    }
+
     private fun dryer(state: String = "Cotton") =
         EntityState(DRYER, state, mapOf("options" to listOf("Cotton", "Synthetics", "Wool"), "friendly_name" to "Dryer Program"))
 
