@@ -56,6 +56,7 @@ internal class PictureServiceButton(private val ctx: VitroCardContext, raw: JSON
         // a width from it, as wide as its title.
         addView(button, LayoutParams(LayoutParams.MATCH_PARENT, ctx.px(40f), Gravity.CENTER_VERTICAL))
         // `.progress`: a box over the whole button, its icon centered (ha-svg-icon's 24 px) in `--white-color`.
+        ctx.onColors(resultIcon) { resultIcon.tintColor = ctx.liveColor("white-color") }
         addView(resultIcon, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
         layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
         // The button's wrapped lines spill out of its 40 px pill unclipped (`overflow: visible`): nothing between it and
@@ -132,7 +133,7 @@ internal class PictureServiceButton(private val ctx: VitroCardContext, raw: JSON
         if (shown == null) {
             resultIcon.visibility = GONE
         } else {
-            resultIcon.setIcon(if (shown) "mdi:check-bold" else "mdi:alert-octagram", ctx.theme.color("white-color"))
+            resultIcon.setIcon(if (shown) "mdi:check-bold" else "mdi:alert-octagram", ctx.liveColor("white-color"))
             resultIcon.visibility = VISIBLE
         }
     }
