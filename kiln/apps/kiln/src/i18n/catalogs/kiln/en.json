@@ -1484,7 +1484,7 @@
   "undo.fwMismatch.matchBody": "This backup is from firmware {backup}, but your panel is running {panel}. Nothing was changed. You have a saved backup from {panel}.",
   "undo.fwMismatch.useMatching": "Use matching backup",
   "explain.bootMismatch.title": "This backup doesn't match your panel",
-  "explain.bootMismatch.fix": "This backup is from a different version of your panel's software. Pick another saved backup, or a backup ZIP from the version it's running now.",
+  "explain.bootMismatch.fix": "This backup doesn't match the software on your panel now. It may be from a different version. Pick another saved backup, or a backup ZIP from the version your panel is running.",
   "failure.restoreAnyway.toggle": "Restore this one anyway…",
   "failure.restoreAnyway.body": "Use this if an earlier Undo with this same backup stopped partway, or if you're sure this backup belongs to your panel. Restoring a backup from a different software version can stop your panel from starting.",
   "failure.restoreAnyway.confirm": "Restore this one anyway",

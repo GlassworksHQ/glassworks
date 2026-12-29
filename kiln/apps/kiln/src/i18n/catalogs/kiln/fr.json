@@ -1484,7 +1484,7 @@
   "undo.fwMismatch.matchBody": "Cette sauvegarde correspond à la version {backup}, mais ton panneau exécute {panel}. Rien n’a été modifié. Tu as une sauvegarde enregistrée pour {panel}.",
   "undo.fwMismatch.useMatching": "Utiliser la sauvegarde correspondante",
   "explain.bootMismatch.title": "Cette sauvegarde ne correspond pas à ton panneau",
-  "explain.bootMismatch.fix": "Cette sauvegarde provient d’une autre version du logiciel de ton panneau. Choisis une autre sauvegarde enregistrée ou un fichier ZIP de la version actuellement installée.",
+  "explain.bootMismatch.fix": "Cette sauvegarde ne correspond pas au logiciel installé actuellement sur ton panneau. Elle provient peut-être d’une autre version. Choisis une autre sauvegarde enregistrée ou un fichier ZIP de la version installée sur ton panneau.",
   "failure.restoreAnyway.toggle": "Restaurer celle-ci malgré tout…",
   "failure.restoreAnyway.body": "Utilise ceci si une restauration précédente avec cette même sauvegarde s’est arrêtée en cours de route, ou si tu es sûr qu’elle appartient à ton panneau. Restaurer une sauvegarde d’une autre version peut empêcher ton panneau de démarrer.",
   "failure.restoreAnyway.confirm": "Restaurer celle-ci malgré tout",

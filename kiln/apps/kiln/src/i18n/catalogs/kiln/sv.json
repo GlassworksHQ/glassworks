@@ -1484,7 +1484,7 @@
   "undo.fwMismatch.matchBody": "Den här säkerhetskopian är för {backup}, men panelen kör {panel}. Inget har ändrats. Du har en sparad säkerhetskopia från {panel}.",
   "undo.fwMismatch.useMatching": "Använd matchande säkerhetskopia",
   "explain.bootMismatch.title": "Den här säkerhetskopian stämmer inte med din panel",
-  "explain.bootMismatch.fix": "Den här säkerhetskopian kommer från en annan version av panelens programvara. Välj en annan sparad säkerhetskopia eller en ZIP-fil från versionen som körs nu.",
+  "explain.bootMismatch.fix": "Den här säkerhetskopian stämmer inte med programvaran som körs på din panel nu. Den kan komma från en annan version. Välj en annan sparad säkerhetskopia eller en ZIP-fil från versionen som körs på din panel.",
   "failure.restoreAnyway.toggle": "Återställ den här ändå…",
   "failure.restoreAnyway.body": "Använd det här om en tidigare återställning med samma säkerhetskopia avbröts halvvägs, eller om du är säker på att den tillhör din panel. Att återställa en kopia från en annan programvaruversion kan göra att panelen inte startar.",
   "failure.restoreAnyway.confirm": "Återställ den här ändå",

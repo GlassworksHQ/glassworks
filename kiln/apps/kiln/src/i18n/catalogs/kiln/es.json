@@ -1484,7 +1484,7 @@
   "undo.fwMismatch.matchBody": "Esta copia corresponde al firmware {backup}, pero tu panel tiene {panel}. No se ha cambiado nada. Tienes una copia guardada de {panel}.",
   "undo.fwMismatch.useMatching": "Usar copia coincidente",
   "explain.bootMismatch.title": "Esta copia no coincide con tu panel",
-  "explain.bootMismatch.fix": "Esta copia pertenece a otra versión del software de tu panel. Elige otra copia guardada o un archivo ZIP de copia de la versión que ejecuta ahora.",
+  "explain.bootMismatch.fix": "Esta copia no coincide con el software que ejecuta tu panel ahora. Puede pertenecer a otra versión. Elige otra copia guardada o un archivo ZIP de copia de la versión que ejecuta tu panel.",
   "failure.restoreAnyway.toggle": "Restaurar esta de todos modos…",
   "failure.restoreAnyway.body": "Usa esto si una restauración anterior con esta misma copia se detuvo a mitad, o si estás seguro de que esta copia pertenece a tu panel. Restaurar una copia de otra versión puede impedir que el panel arranque.",
   "failure.restoreAnyway.confirm": "Restaurar esta de todos modos",

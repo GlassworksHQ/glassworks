@@ -1484,7 +1484,7 @@
   "undo.fwMismatch.matchBody": "Este backup é do firmware {backup}, mas seu painel está rodando {panel}. Nada foi alterado. Você tem um backup salvo de {panel}.",
   "undo.fwMismatch.useMatching": "Usar backup correspondente",
   "explain.bootMismatch.title": "Este backup não combina com seu painel",
-  "explain.bootMismatch.fix": "Este backup é de outra versão do software do seu painel. Escolha outro backup salvo ou um arquivo ZIP da versão que está rodando agora.",
+  "explain.bootMismatch.fix": "Este backup não combina com o software que está rodando no seu painel agora. Ele pode ser de outra versão. Escolha outro backup salvo ou um arquivo ZIP da versão que o seu painel está rodando.",
   "failure.restoreAnyway.toggle": "Restaurar este mesmo assim…",
   "failure.restoreAnyway.body": "Use isto se uma restauração anterior com este mesmo backup parou no meio, ou se você tem certeza de que este backup pertence ao seu painel. Restaurar um backup de outra versão pode impedir o painel de ligar.",
   "failure.restoreAnyway.confirm": "Restaurar este mesmo assim",

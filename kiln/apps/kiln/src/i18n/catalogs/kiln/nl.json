@@ -1484,7 +1484,7 @@
   "undo.fwMismatch.matchBody": "Deze back-up is voor firmware {backup}, maar op je paneel draait {panel}. Er is niets veranderd. Je hebt een opgeslagen back-up voor {panel}.",
   "undo.fwMismatch.useMatching": "Gebruik passende back-up",
   "explain.bootMismatch.title": "Deze back-up past niet bij je paneel",
-  "explain.bootMismatch.fix": "Deze back-up hoort bij een andere versie van de software van je paneel. Kies een andere opgeslagen back-up of een back-up-ZIP van de versie die er nu op draait.",
+  "explain.bootMismatch.fix": "Deze back-up past niet bij de software die nu op je paneel draait. Hij hoort misschien bij een andere versie. Kies een andere opgeslagen back-up of een back-up-ZIP van de versie die op je paneel draait.",
   "failure.restoreAnyway.toggle": "Deze toch terugzetten…",
   "failure.restoreAnyway.body": "Gebruik dit als een eerdere herstelactie met dezelfde back-up halverwege stopte, of als je zeker weet dat deze back-up bij je paneel hoort. Een back-up van een andere softwareversie terugzetten kan voorkomen dat je paneel opstart.",
   "failure.restoreAnyway.confirm": "Deze toch terugzetten",

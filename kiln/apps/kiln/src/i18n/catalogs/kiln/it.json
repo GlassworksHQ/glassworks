@@ -1484,7 +1484,7 @@
   "undo.fwMismatch.matchBody": "Questo backup è per il firmware {backup}, ma il tuo pannello esegue {panel}. Non è stato modificato nulla. Hai già un backup salvato per {panel}.",
   "undo.fwMismatch.useMatching": "Usa il backup corrispondente",
   "explain.bootMismatch.title": "Questo backup non corrisponde al tuo pannello",
-  "explain.bootMismatch.fix": "Questo backup appartiene a una versione diversa del software del tuo pannello. Scegli un altro backup salvato o un file ZIP della versione in esecuzione ora.",
+  "explain.bootMismatch.fix": "Questo backup non corrisponde al software attualmente in esecuzione sul tuo pannello. Potrebbe appartenere a una versione diversa. Scegli un altro backup salvato o un file ZIP della versione in esecuzione sul tuo pannello.",
   "failure.restoreAnyway.toggle": "Ripristina comunque questo…",
   "failure.restoreAnyway.body": "Usa questa opzione se un ripristino precedente con questo stesso backup si è fermato a metà, oppure se sei sicuro che appartenga al tuo pannello. Ripristinare un backup di una versione diversa può impedire l’avvio del pannello.",
   "failure.restoreAnyway.confirm": "Ripristina comunque questo",

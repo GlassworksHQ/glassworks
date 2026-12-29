@@ -1484,7 +1484,7 @@
   "undo.fwMismatch.matchBody": "Dieses Backup ist für Firmware {backup}, aber auf deinem Panel läuft {panel}. Es wurde nichts geändert. Du hast ein gespeichertes Backup für {panel}.",
   "undo.fwMismatch.useMatching": "Passendes Backup verwenden",
   "explain.bootMismatch.title": "Dieses Backup passt nicht zu deinem Panel",
-  "explain.bootMismatch.fix": "Dieses Backup stammt von einer anderen Version der Software deines Panels. Wähle ein anderes gespeichertes Backup oder eine Backup-ZIP-Datei von der aktuell laufenden Version.",
+  "explain.bootMismatch.fix": "Dieses Backup passt nicht zu der Software, die jetzt auf deinem Panel läuft. Es stammt vielleicht von einer anderen Version. Wähle ein anderes gespeichertes Backup oder eine Backup-ZIP-Datei von der Version, die auf deinem Panel läuft.",
   "failure.restoreAnyway.toggle": "Dieses trotzdem wiederherstellen…",
   "failure.restoreAnyway.body": "Verwende dies, wenn ein früheres Rückgängigmachen mit demselben Backup unterwegs abgebrochen wurde oder du sicher bist, dass dieses Backup zu deinem Panel gehört. Ein Backup von einer anderen Software-Version kann verhindern, dass dein Panel startet.",
   "failure.restoreAnyway.confirm": "Dieses trotzdem wiederherstellen",

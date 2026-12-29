@@ -1484,7 +1484,7 @@
   "undo.fwMismatch.matchBody": "Ta kopia jest z wersji {backup}, a na panelu działa {panel}. Nic nie zmieniono. Masz zapisaną kopię dla wersji {panel}.",
   "undo.fwMismatch.useMatching": "Użyj pasującej kopii",
   "explain.bootMismatch.title": "Ta kopia nie pasuje do tego panelu",
-  "explain.bootMismatch.fix": "Ta kopia pochodzi z innej wersji oprogramowania twojego panelu. Wybierz inną zapisaną kopię lub plik ZIP z wersji, która działa teraz.",
+  "explain.bootMismatch.fix": "Ta kopia nie pasuje do oprogramowania, które teraz działa na twoim panelu. Może pochodzić z innej wersji. Wybierz inną zapisaną kopię lub plik ZIP z wersji, która działa na twoim panelu.",
   "failure.restoreAnyway.toggle": "Przywróć mimo to…",
   "failure.restoreAnyway.body": "Użyj tego, jeśli wcześniejsze przywracanie tej samej kopii przerwało się w połowie, lub jeśli masz pewność, że ta kopia należy do twojego panelu. Przywrócenie kopii z innej wersji oprogramowania może uniemożliwić uruchomienie panelu.",
   "failure.restoreAnyway.confirm": "Przywróć mimo to",
