@@ -482,6 +482,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private val offlineRelays by lazy {
         dev.glassworks.relays.OfflineRelays(root, { glassworks.panes.runningRelayPanes(panes) },
             homeAssistant = { prefs.haBase.takeIf { touchScreen && !setupPreview && !setupOverlay.settingUp && glassworks.screen.testDashboard == null } },
+            observeManifest = { base -> if (deniedShown) HaAuth.panelManifest(base) else null },
             status = ::offlineStatus, overSetup = { setupOverlay.isShowing }, clockMayShow = ::nothingToDoOffline,
             trust = dev.glassworks.relays.ClockTrust({ prefs.clockSeenAt }, { prefs.clockSeenAt = it }),
             lamps = { dev.glassworks.ui.LampLight.of(prefs.ownTheme) }, openSettings = ::showSettings)
@@ -723,6 +724,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         wifiStatus.observe { refreshSetup() }
         ImprovController.inlineHost = improvHost
         glassworks.screen.start(this)
+        intent?.let(::applyScreenCommand)
         lastScreenOn = glassworks.screen.screenOn
         // A start in the dark gets no screen-off broadcast.
         setupOverlay.screenChanged(glassworks.screen.screenOn)
@@ -1902,6 +1904,16 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         loadDashboard(home = true)
     }
 
+    /** Needs the power manager from screen.start(). A recreation mustn't replay an old off over a newer wake. */
+    private fun applyScreenCommand(intent: Intent) {
+        val command = intent.getStringExtra("screen") ?: return
+        intent.removeExtra("screen")
+        when (command) {
+            "off" -> glassworks.screen.sleep("intent")
+            "on" -> glassworks.screen.wake("intent")
+        }
+    }
+
     private fun applyIntent(intent: Intent?, fromNewIntent: Boolean) {
         intent ?: return
         var needsRestart = false
@@ -1980,10 +1992,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             prefs.autoBrightness = intent.getBooleanExtra("auto_brightness", true)
             glassworks.screen.refreshBrightness()
         }
-        when (intent.getStringExtra("screen")) {
-            "off" -> glassworks.screen.sleep("intent")
-            "on" -> glassworks.screen.wake("intent")
-        }
+        if (fromNewIntent) applyScreenCommand(intent)
         // Read before the hold takes it: applyTestHoldExtra removes the extra from the intent.
         val holdAsked = intent.getBooleanExtra(dev.glassworks.screen.ScreenPolicy.TEST_HOLD_EXTRA, false)
         glassworks.screen.applyTestHoldExtra(this, intent)

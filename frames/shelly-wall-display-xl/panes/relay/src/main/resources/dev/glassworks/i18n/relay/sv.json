@@ -9,6 +9,7 @@
   "relay.mode.relay.summary": "Kort tryck växlar reläet · lysdioden följer reläet",
   "relay.buttons.none": "Home Assistant får varje tryck som en händelse",
   "relay.detail": "Nätrelä, väggbrytare, knappar och lysdioder",
+  "relay.detail.no_buttons": "Nätrelä och kabelansluten väggbrytare",
   "relay.button": "Knapp {n}",
   "relay.mode.line": "{mode} · {summary}",
   "relay.relay": "Relä",
@@ -23,5 +24,6 @@
   "relay.link.detail": "När du slår om den kabelanslutna väggbrytaren växlar reläet lokalt, även utan Home Assistant",
   "relay.bezel": "Knappar på ramen",
   "relay.title": "Relä",
-  "relay.off_note": "Relämodulen är av. Reläet förblir som det är, och relä, väggbrytare, knappar och lysdioder är otillgängliga i Home Assistant tills du slår på den."
+  "relay.off_note": "Relämodulen är av. Reläet förblir som det är, och relä, väggbrytare, knappar och lysdioder är otillgängliga i Home Assistant tills du slår på den.",
+  "relay.off_note.no_buttons": "Relämodulen är avstängd. Reläet behåller sitt läge. Reläet och väggbrytaren är inte tillgängliga i Home Assistant förrän du slår på modulen."
 }

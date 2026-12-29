@@ -10,6 +10,7 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 
 | What | Home Assistant | Vitro | Why | Issue and test |
 |---|---|---|---|---|
+| An area control for a specific playing media player or heating thermostat | HA 2026.10 through 2026.12 label it “Turn off” but send `turn_on`. The group toggle checks for a literal `on` even for one entity (read in the source) | Sends `turn_off` for the active entity | The command should match what the button says | `AreaControlsTest.explicitPlayingPlayerTurnsOff`, `AreaControlsTest.explicitHeatingClimateTurnsOff` |
 | Edit area in a room's header | HA 2026.10 through 2026.12 offer it to members too (read in `ha-panel-home.ts`, not tried) | Only an administrator sees Edit area. HA opens its own editor. | A member cannot save the change. | #1893, `WebFallbackTest.aMemberStartingInAnAreaGetsItsDeviceHeadingFromTheRegistry`, `WarmStartTest.adminBecomesMemberOnReconnect` |
 | Mixed-case names after the room prefix in October | In HA 2026.10, `strip_prefix_from_entity_name.ts` checks an empty substring for a single word and turns “Lounge iPhone” into “IPhone” (read, not tried). | Vitro keeps “iPhone”. | Preserve the capitalization the user chose. | #1893, `HaDashboardClientTest.octoberRoomStripsTheAreaPrefixAndHasNoPowerBadgeLabels` |
 
@@ -25,6 +26,12 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | "Done" after "Open door", on a lock that asks for a code | It says "Done" at once, also when the code is then cancelled (read in the source, not tried) | It says "Done" once the call went out. After a cancel it's "Open door" again | "Done" should mean the door was told to open | #3641, `TileMachineFeaturesTest`, `MoreInfoLockTest` |
 | "Done" after "Open door", without a connection to Home Assistant | It says "Done" at once (read in the source, not tried) | It doesn't say "Done" | Nothing was sent, so the door stays shut | #3641, `TilePressTest` |
 | "Really open?" on a tile that goes off screen | It stays until its five seconds are over (read in the source, not tried) | The tile asks again | Whoever comes back to it hasn't been asked | #3641, `TileMachineFeaturesTest` |
+
+## More Info Activity
+
+| What | Home Assistant | Vitro | Why | Issue and test |
+|---|---|---|---|---|
+| A busy entity on Home Assistant 2026.10 | Shows every entry from the last 24 hours (read in the source) | Shows the latest 100 entries, as Home Assistant does from 2026.11 | Each new event rebuilds the list and scrolling checks every row. Thousands of rows can freeze a slow panel. | #5101, `MoreInfoActivityTest.atMostAHundredRowsShow` |
 
 ## More Info dials and codes
 

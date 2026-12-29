@@ -90,6 +90,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private val dockGap get() = if (compact) 10f else 20f
     private val dialGap get() = if (compact) 6f else 12f
     private val panel = DialogSurface(ctx.context, wide, ctx.dp) { child?.footer != null }
+    private val dialogWidth = MoreInfoWidth(ctx)
     private val header = MoreInfoSheetHeader(
         ctx = ctx,
         wideHeader = wideHeader,
@@ -103,6 +104,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             }
         },
         onHistory = { if (!showingHistory) openHistory() },
+        onEnlarge = if (wide) ::toggleWidth else null,
     )
     internal val actions = MoreInfoActions(ctx, header, { inFrontend.takeIf { trace == null } }, ::dismiss) { entityId?.let { MoreInfoDetails.open(host, it) } }
 
@@ -213,7 +215,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         if (panel.fullscreen) return LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.TOP)
         if (!wide) return LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM)
         if (fillWindow) return LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.TOP)
-        val width = minOf(ctx.px(DIALOG_WIDTH), (viewportDp.first * ctx.dp * 0.95f).toInt())
+        val width = dialogWidth.pixels(viewportDp.first)
         return LayoutParams(width, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
             topMargin = ctx.span(0f, DIALOG_MARGIN / 2f)
         }
@@ -277,6 +279,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         alarmRequests = null
         unsub?.invoke()
         this.entityId = entityId
+        dialogWidth.enlarged = false
         showingHistory = false
         leaveChild()
         showCloseHeader()
@@ -632,7 +635,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // own sides; HA's `.content` (24 px all round) goes around the controls drawn as HA's newer dialogs are; an
         // update's sides are its own (its state row and summary), and its sticky footer takes the bottom's place; every
         // other domain keeps its control layout's.
-        if (presenter.padding != MoreInfoPadding.CAMERA || showingHistory) setDialogWidth(DIALOG_WIDTH)
+        if (presenter.padding != MoreInfoPadding.CAMERA || showingHistory) setDialogWidth(MoreInfoWidth.MEDIUM)
         if (showingHistory) body.insets(0f, 8f, 24f)
         else pad(presenter.padding)
         val bound: MoreInfoBinding = if (showingHistory) {
@@ -671,11 +674,16 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         return true
     }
 
-    private var exactWidthPx = 0f
+    private fun toggleWidth() {
+        dialogWidth.enlarged = !dialogWidth.enlarged
+        setDialogWidth(dialogWidth.preferred)
+        resizers.forEach { it() }
+    }
+
     private fun setDialogWidth(widthDp: Float) {
+        dialogWidth.preferred = widthDp
         if (!wide || fillWindow) return
-        exactWidthPx = minOf(widthDp * ctx.dp, viewportDp.first * ctx.dp * 0.95f)
-        val width = minOf(centeredWidthPx(ctx.px(viewportDp.first), widthDp * ctx.dp), (viewportDp.first * ctx.dp * 0.95f).toInt())
+        val width = dialogWidth.pixels(viewportDp.first)
         val lp = panel.layoutParams
         if (lp.width != width) {
             lp.width = width
@@ -700,10 +708,10 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             // ha-more-info-dialog.ts: --video-max-height reserves the dialog margin, header and Talk row.
             val height = (viewportDp.second - DIALOG_MARGIN - MoreInfoSheetHeader.HEIGHT_DP -
                 (if (microphone) CameraTalkRow.HEIGHT_DP else 0f)).coerceAtLeast(0f)
-            setDialogWidth((height * aspect).coerceIn(DIALOG_WIDTH, 1920f))
+            setDialogWidth((height * aspect).coerceIn(MoreInfoWidth.MEDIUM, 1920f))
             return ctx.px(height)
         }
-        override val dialogWidthPx get() = if (!wide || fillWindow || panel.fullscreen) 0f else exactWidthPx
+        override val dialogWidthPx get() = if (!wide || fillWindow || panel.fullscreen) 0f else dialogWidth.exact(viewportDp.first)
         override val dialogEndFraction get() = dialogWidthPx.let { if (it == 0f) 0f else ExactOrigin.fraction((viewportDp.first * ctx.dp + if (pageRtl()) -it else it) / 2.0) }
         override val bottomSheet get() = !wide
 
@@ -1275,7 +1283,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 builtStateless = false
                 if (logbookView == null && HaLogbook.shows(id, st, ctx.haConfig())) addActivity(id, stateRow, withHistory)
             }
-            logbookView?.tick()
+            logbookView?.statePresent(st != null)
+            if (st != null) logbookView?.tick()
         }
     }
 
@@ -1404,16 +1413,10 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     private companion object {
-
-
         /** `ha-adaptive-dialog`'s bottom sheet: a window at most this wide or this tall (CSS px). */
         const val SHEET_MAX_WIDTH_DP = 870
         const val SHEET_MAX_HEIGHT_DP = 500
-
-        /** The dialog's width (`--ha-dialog-width-md`) and the height it leaves the window (`--ha-space-20`). */
-        const val DIALOG_WIDTH = 580f
-
-        const val DIALOG_MARGIN = 80f
+        const val DIALOG_MARGIN = 80f // --ha-space-20
 
         /** The bottom sheet's top gap: `100vh - max(var(--safe-area-inset-top), 48px)`. */
         const val SHEET_TOP = 48f

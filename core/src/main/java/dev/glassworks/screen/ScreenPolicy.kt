@@ -21,6 +21,7 @@ import dev.glassworks.platform.Platform
 import dev.glassworks.platform.WindowBrightness
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CopyOnWriteArraySet
 import kotlin.math.abs
 import kotlin.math.log10
 
@@ -219,8 +220,8 @@ class ScreenPolicy(
     private val followsPresence: Boolean get() = prefs.screenMode != "always"
 
     private var idleHandledFor = Long.MIN_VALUE
-    /** Why the screen is held ([hold]). Main thread. */
-    private val holds = HashSet<String>()
+    /** Changed on main. Manage can check [held] from its request thread. */
+    private val holds = CopyOnWriteArraySet<String>()
 
     /** Why the idle timeout is paused ([stayOn]). Main thread. */
     private val stays = HashSet<String>()
@@ -278,6 +279,9 @@ class ScreenPolicy(
 
     /** Called once per idle period before the timeout puts the screen to sleep. Main thread. */
     var onIdleTimeout: (() -> Unit)? = null
+
+    /** A new wake supersedes a temporary one, even on an already lit screen. Main thread. */
+    internal var onWake: (() -> Unit)? = null
 
     /** Activity hook: draw black over everything, and wake on a tap, while true ([blackout]). */
     var onBlackout: ((Boolean) -> Unit)? = null
@@ -481,6 +485,7 @@ class ScreenPolicy(
      * now, and up before the screen is lit.
      */
     private fun wake(reason: String, dropsWaitingSleep: Boolean, toSaver: Boolean = false) {
+        onWake?.invoke()
         val now = SystemClock.elapsedRealtime()
         arrivedAt = if (toSaver) now else 0L
         if (toSaver) {

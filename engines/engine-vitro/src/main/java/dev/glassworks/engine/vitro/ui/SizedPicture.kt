@@ -40,6 +40,7 @@ internal class SizedPicture(
     private var show: ((Bitmap?) -> Unit)? = null
     private var refused: () -> Unit = {}
     private var asked = 0
+    private val sourceSlot = PictureSlot()
     private var first: (() -> Unit)? = null
 
     /** The long side of what's shown, and the picture's own size, px. */
@@ -134,6 +135,7 @@ internal class SizedPicture(
     /** Loads [url] and hands it to [done], as [VitroCardContext.loadImage] does with this view, and again, sharper, when that's due. */
     fun load(url: String, refused: () -> Unit = {}, keepCover: Boolean = false, done: (Bitmap?) -> Unit) {
         val ask = ++asked
+        sourceSlot.clear()
         this.url = url
         show = done
         this.refused = refused
@@ -163,6 +165,7 @@ internal class SizedPicture(
     /** Shows nothing more, and lets go of what it holds. */
     fun clear() {
         asked++
+        sourceSlot.clear()
         url = null
         show = null
         first = null
@@ -238,7 +241,7 @@ internal class SizedPicture(
         val url = url ?: return
         val at = if (isCamera(url)) null else box()?.takeIf { it.small || near() }
         if (at?.small == true) {
-            ctx.loadImage(url, view, public = public, box = at, refused = { if (ask == asked) refused() }) {
+            ctx.loadImage(url, view, public = public, box = at, slot = sourceSlot, refused = { if (ask == asked) refused() }) {
                 got(ask, it, fullRequested = false, key = null)
             }
             return
@@ -265,7 +268,7 @@ internal class SizedPicture(
             }
             token != 0
         }
-        ctx.loadImage(url, view, public = public, fullColor = token != 0, choose = choose, box = at, refused = { if (ask == asked && shown == 0) refused() }) {
+        ctx.loadImage(url, view, public = public, fullColor = token != 0, choose = choose, box = at, slot = sourceSlot, refused = { if (ask == asked && shown == 0) refused() }) {
             if (ask == asked) releaseFull(token)
             got(ask, it, token != 0, fullKey(at))
         }

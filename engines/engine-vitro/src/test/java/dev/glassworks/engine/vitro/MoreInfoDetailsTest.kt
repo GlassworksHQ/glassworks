@@ -155,6 +155,21 @@ class MoreInfoDetailsTest {
         assertEquals(listOf("Attributes", "None"), texts(details(open(emptyMap(), "sun.sun"))).takeLast(2))
     }
 
+    @Test fun detailsKeepsYamlModeAcrossATemporaryRemoval() {
+        val sheet = open(desk)
+        braces(sheet)
+        store.clear()
+        store.markSnapshot(emptySet())
+        idle()
+        assertEquals(0, details(sheet).childCount)
+        store.putLocal(EntityState("light.desk", "off", desk, TIME, TIME))
+        idle()
+        work()
+        assertTrue(pieces(yaml(sheet).lines).any { "off" in it.text })
+        braces(sheet)
+        assertTrue(all(details(sheet)).none { it is YamlView })
+    }
+
     /** Every character of the editor's text and its color, light and dark, as Chromium drew Home Assistant's own. */
     @Test fun theYamlIsHomeAssistantsWithItsColors() {
         for (dark in listOf(true, false)) {

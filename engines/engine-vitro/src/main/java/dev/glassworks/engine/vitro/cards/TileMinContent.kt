@@ -41,6 +41,20 @@ internal fun TileCardView.tileMinContentExactPx(laid: Int, lines: List<TextView>
 }
 
 /**
+ * A fixed text box can recut its state in place. Leave the grid alone when the same title still
+ * sets the width, using the line advances from [tileMinContentExactPx]. A vertical tile takes
+ * whole measured widths, and features can set their own minimum, so let the grid measure those.
+ */
+internal fun TileCardView.stateMayResizeColumn(previous: CharSequence): Boolean {
+    if (previous === stateView.text || stateView.visibility == View.GONE) return false
+    if (verticalInfo || titleView.visibility == View.GONE || config.raw.has("features") || iconFrame?.visibility != View.VISIBLE) return true
+    val per = GeckoTextCut.appUnitsPerDevPx(cardContext.dp)
+    val title = GeckoTextCut.cachedAdvances(titleView.text, titleView.paint, per).sum()
+    fun wider(text: CharSequence) = GeckoTextCut.cachedAdvances(text, stateView.paint, per).sum() > title
+    return wider(previous) || wider(stateView.text)
+}
+
+/**
  * Tells the lines of a tile [widthPx] wide the exact room they have: one that just fits its column, as wide as the
  * tile's min-content, isn't cut for the part of a px its view is narrower. Not beside inline features: they take half of it.
  */

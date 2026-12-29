@@ -4,6 +4,7 @@
 
 package dev.glassworks.relays
 
+import dev.glassworks.discovery.HaUrls
 import dev.glassworks.net.HttpClient
 import java.io.IOException
 import javax.net.ssl.SSLException
@@ -71,6 +72,9 @@ class HomeAssistantReach(private val clock: () -> Long) {
         pageFailed = false
     }
 
+    /** A blocked public request still counts as an answer for the relays. */
+    enum class Answer(val online: Boolean) { OFFLINE(false), ONLINE(true), FORBIDDEN(true), MANIFEST(true) }
+
     companion object {
         const val FAILURES = 2
         const val GRACE_MS = 10_000L
@@ -85,12 +89,20 @@ class HomeAssistantReach(private val clock: () -> Long) {
          * Home Assistant at [base] answers. Asks for its web manifest, which needs no sign-in. A 5xx is a proxy whose
          * Home Assistant is down. A certificate this client refuses still means something answered. Blocking.
          */
-        fun answers(base: String, http: HttpClient = HttpClient(connectTimeoutMs = TIMEOUT_MS, readTimeoutMs = TIMEOUT_MS)): Boolean = try {
-            http.request("GET", base.trimEnd('/') + "/manifest.json", bodyIf = { false }).status < 500
+        fun check(base: String, readManifest: Boolean): Answer = try {
+            val http = HttpClient(connectTimeoutMs = TIMEOUT_MS, readTimeoutMs = TIMEOUT_MS)
+            val reply = http.request("GET", base.trimEnd('/') + "/manifest.json", maxBytes = 32 * 1024,
+                bodyIf = { readManifest && it == 200 }, withinMs = if (readManifest) TIMEOUT_MS else 0)
+            when {
+                reply.status >= 500 -> Answer.OFFLINE
+                reply.status == 403 -> Answer.FORBIDDEN
+                readManifest && !reply.tooLarge && HaUrls.looksLikeHaManifest(reply.status, reply.body.toString(Charsets.UTF_8)) -> Answer.MANIFEST
+                else -> Answer.ONLINE
+            }
         } catch (e: SSLException) {
-            true
+            Answer.ONLINE
         } catch (e: IOException) {
-            false
+            Answer.OFFLINE
         }
     }
 }
