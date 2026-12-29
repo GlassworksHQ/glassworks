@@ -14,10 +14,30 @@ import org.json.JSONObject
  */
 internal class HaCoreConfig {
     /** Most panels keep the last good config. Energy must wait for this connection's answer before it can route. */
-    @Volatile var current = JSONObject()
-        private set
+    val current: JSONObject get() = read ?: before
+    @Volatile private var read: JSONObject? = null
+    @Volatile private var before = JSONObject()
+
+    /** The release this server last gave. */
+    @Volatile private var release = ""
+
     @Volatile var answer: JSONObject? = null
         private set
+
+    /** `auth_ok`'s release: known before anything is asked, so nothing is drawn for another one first. */
+    fun signedIn(version: String) {
+        if (version.isNotEmpty()) release = version
+        before = resolved(JSONObject())
+    }
+
+    /** [config], with the release known already when it doesn't say one itself: an answer without it takes none away. */
+    private fun resolved(config: JSONObject): JSONObject {
+        HaRelease.knownVersion(config)?.let {
+            release = it
+            return config
+        }
+        return if (release.isEmpty()) config else HaRelease.KnownRelease(release, config)
+    }
 
     /** A null [answer] is pending. A refusal answers with an empty config and leaves [current] intact. */
     fun follow(transport: HaWsTransport, onConfig: (JSONObject?) -> Unit) {
@@ -25,9 +45,9 @@ internal class HaCoreConfig {
         val read = {
             transport.request(JSONObject().put("type", "get_config")) { res ->
                 if (HaDashboardClient.isTransportError(res)) return@request
-                val config = res.takeIf { it.optBoolean("success") }?.optJSONObject("result")
-                if (config != null) current = config
-                answer = config ?: JSONObject()
+                val config = res.takeIf { it.optBoolean("success") }?.optJSONObject("result")?.let(::resolved)
+                if (config != null) read = config
+                answer = config ?: resolved(JSONObject())
                 onConfig(config)
             }
         }

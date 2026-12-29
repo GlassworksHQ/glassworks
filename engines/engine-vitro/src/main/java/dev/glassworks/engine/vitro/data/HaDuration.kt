@@ -25,7 +25,7 @@ object HaDuration {
     /** Null when HA falls back to the sensor's numeric value and unit. */
     fun format(state: String, unit: String, precision: Int?, locale: FrontendLocale = HaLocale.current): String? {
         if (unit !in UNITS) return null
-        val split = locale.splitDuration
+        val split = HaLocale.splitDuration
         var v = HaFormat.jsParseFloat(state)
         if (precision != null && (!split || precision == 0)) {
             val scale = 10.0.pow(precision)

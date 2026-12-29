@@ -137,6 +137,21 @@ class JanuaryLateAnswersTest {
         }
     }
 
+    /** Nothing is drawn again for 2027.1, yet only now is it known that the view has a card Vitro doesn't. */
+    @Test fun aViewWithANewerCardLeavesOnceTheReleaseIsKnown() {
+        for ((version, leaves) in listOf("2027.1.0" to 1, "2026.12.0" to 0)) {
+            val page = Drawn(null, """{"type":"heat-sankey"}""", null)
+            var left = 0
+            page.view.onWebView = { _, _ -> left++ }
+            page.version = version
+            repeat(2) {
+                page.view.applyThemeConfig(page.config())
+                main.idle()
+                assertEquals(version, leaves, left)
+            }
+        }
+    }
+
     /** `withStates` (the energy badges, the Logbook's details) waits three seconds for a state that's only late. */
     @Test fun aReadThatFailedEndsTheWaitForStatesAtOnce() {
         val store = EntityStore()

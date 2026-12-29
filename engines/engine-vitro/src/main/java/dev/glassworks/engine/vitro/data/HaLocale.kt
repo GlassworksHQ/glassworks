@@ -23,8 +23,6 @@ data class FrontendLocale(
     val dateFormat: String = "language",
     val firstWeekday: String = "language",
     val timeZone: String = "local",
-    /** Part of the display cache key for duration sensors. Kept out of hass.locale. */
-    internal val splitDuration: Boolean = true,
 ) {
     /** `hass.locale` as the frontend's custom cards read it (the island shim). */
     fun toJson(): JSONObject = JSONObject()
@@ -123,8 +121,21 @@ object HaLocale {
     /** How many listeners hear it: tests. */
     internal val listenerCount: Int get() = listeners.size
 
-    /** Back to the browser's defaults: a new connection, or tests. */
+    /**
+     * How the server's frontend splits a duration ([HaChange.DURATION_SPLIT]): its release's, not the user's, so a new client's
+     * [newProfile] leaves it until that server has said its own. The view is built again with everything else a release changes.
+     */
+    @Volatile internal var splitDuration = true
+        private set
+
+    /** [newProfile], and the newest release's formats: tests. */
     fun reset() {
+        newProfile()
+        splitDuration = true
+    }
+
+    /** Back to the browser's defaults: a new client. */
+    fun newProfile() {
         zoneLock.locked { deviceZone = null }
         lock.locked {
             write(FrontendLocale(language = deviceLanguage()))
@@ -203,14 +214,12 @@ object HaLocale {
     fun applyConfig(config: JSONObject?) {
         if (config == null) return
         val tz = config.optString("time_zone").takeIf { it.isNotEmpty() }
-        val split = HaRelease.has(HaChange.DURATION_SPLIT, config)
         val changed = lock.locked {
-            val zoneChanged = tz != null && tz != serverTimeZone
-            val formatChanged = current.splitDuration != split
-            if (!zoneChanged && !formatChanged) return
-            if (zoneChanged) serverTimeZone = tz
-            if (formatChanged) write(current.copy(splitDuration = split)) else version++
-            formatChanged || current.timeZone == "server"
+            splitDuration = HaRelease.has(HaChange.DURATION_SPLIT, config)
+            if (tz == null || tz == serverTimeZone) return
+            serverTimeZone = tz
+            version++
+            current.timeZone == "server"
         }
         if (changed) notifyListeners()
     }

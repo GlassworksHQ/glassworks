@@ -152,7 +152,7 @@ class VitroView(
     var userThemeName: String? = null
         private set
     private var selectedTheme: ProfileTheme? = null
-    private var drawnRelease = HaRelease.drawnBy(null)
+    private var drawnConfig: org.json.JSONObject? = null
     private var warningTheme: ProfileTheme? = null
     private var preferredDark: Boolean? = null
     private var effectiveDark = androidTheme.dark
@@ -616,11 +616,12 @@ class VitroView(
 
     internal fun applyThemeConfig(config: org.json.JSONObject) {
         val warning = ProfileTheme.warning(config)
-        val release = HaRelease.drawnBy(config)
-        val changed = release != drawnRelease
+        val before = drawnConfig.also { drawnConfig = config }
+        val changed = HaRelease.drawnBy(before) != HaRelease.drawnBy(config)
+        // Nothing to draw again, but only a known release can say that a view needs Home Assistant's page.
+        if (!changed && HaRelease.knownVersion(before) == null) leaveForFrontend()
         if (warning == warningTheme && !changed) return
         warningTheme = warning
-        drawnRelease = release
         updateTheme(themeCatalog, changed)
     }
 
@@ -676,7 +677,7 @@ class VitroView(
         onRestyled?.invoke()
         if (dashboard == null) return
         localeRebuilds++
-        drawnRelease = HaRelease.drawnBy(session?.haConfig?.invoke())
+        drawnConfig = session?.haConfig?.invoke()
         // An open More Info sheet built its words once: it opens again in the new language.
         val reopen = moreInfoEntityId?.takeIf { moreInfo != null }
         val parents = moreInfo?.parents
@@ -694,7 +695,7 @@ class VitroView(
 
     fun setDashboard(config: DashboardConfig, initialViewPath: String?) {
         moreInfoRequest++
-        drawnRelease = HaRelease.drawnBy(session?.haConfig?.invoke())
+        drawnConfig = session?.haConfig?.invoke()
         drawnLocale = Triple(HaLocale.current, HaLocale.timeZone().id, HaText.version)
         scheduler.forgetWaits()
         islands.forgetVerdicts()

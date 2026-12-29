@@ -1943,6 +1943,32 @@ class VitroEngineTest {
         assertTrue("another one for whoever asked on the first", session.connection() != before)
     }
 
+    /** The same Home Assistant after a restart: its release is known again as it signs in, and nothing is drawn again for it. */
+    @Test
+    fun aRestartKeepsTheViewAndItsDialogOnEveryRelease() {
+        for (version in listOf("2026.12.4", "2027.1.0")) {
+            server.haVersion = version
+            server.haConfig.put("version", version)
+            val connected = server.commands("auth").size
+            val page = readyPage()
+            val view = vitroView(page)
+            view.openMoreInfo("light.lounge_lamp")
+            idle()
+            val sheet = view.openSheet
+            val rebuilds = view.localeRebuilds
+            server.holdTypes += "get_config"
+            page.restart()
+            awaitMain("second connection") { server.commands("auth").size == connected + 2 }
+            idle()
+            server.release("get_config")
+            awaitMain("the config") { view.session!!.haConfig().has("version") }
+            idle()
+            assertEquals(version, rebuilds, view.localeRebuilds)
+            assertTrue("$version: the same dialog", sheet != null && sheet === view.openSheet)
+            page.close()
+        }
+    }
+
     @Test
     fun aDialogOpenThroughARestartIsFollowedOnTheNewConnection() {
         val page = readyPage()

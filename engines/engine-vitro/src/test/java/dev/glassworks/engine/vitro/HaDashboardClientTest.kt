@@ -296,6 +296,41 @@ class HaDashboardClientTest {
         assertEquals("°C", c.haConfig.getJSONObject("unit_system").getString("temperature"))
     }
 
+    /** `get_config`'s release, else the last one this server gave: an answer without one, or none, takes nothing away. */
+    @Test
+    fun anAnswerWithoutAReleaseKeepsTheOneAlreadyKnown() {
+        fun january(c: HaDashboardClient) = dev.glassworks.engine.vitro.data.HaRelease.has(dev.glassworks.engine.vitro.data.HaChange.DURATION_SPLIT, c.haConfig)
+        fun durations() = dev.glassworks.engine.vitro.data.HaLocale.splitDuration
+        val named = JSONObject(server.haConfig.toString())
+        server.haVersion = "2026.12.4"
+        server.holdTypes += "get_config"
+        val c = connected()
+        assertEquals("as it signed in", listOf(false, false), listOf(january(c), durations()))
+        assertEquals("nothing else is known yet", 0, c.haConfig.length())
+        server.release("get_config")
+        awaitCondition("a config without a release") { c.haConfig.has("location_name") }
+        assertEquals("its keys are the server's own", named.toString(), JSONObject(c.haConfig.toString()).toString())
+        assertEquals(listOf(false, false), listOf(january(c), durations()))
+        fun next(config: JSONObject) {
+            val before = c.haConfig
+            server.haConfig = config
+            server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+            awaitCondition("read again") { c.haConfig !== before }
+        }
+        next(JSONObject(named.toString()).put("version", "2027.1.0"))
+        assertEquals("the config's own wins", listOf(true, true), listOf(january(c), durations()))
+        next(named)
+        assertEquals("and is kept", listOf(true, true), listOf(january(c), durations()))
+        // A refusal changes nothing either.
+        val last = c.haConfig
+        server.failGetConfig = true
+        val asked = server.answered.count { it == "get_config" }
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        awaitCondition("refused") { server.answered.count { it == "get_config" } > asked }
+        assertTrue(last === c.haConfig && january(c))
+        dev.glassworks.engine.vitro.data.HaLocale.reset()
+    }
+
     @Test
     fun themesAreParsedIntoACatalog() {
         connected()
