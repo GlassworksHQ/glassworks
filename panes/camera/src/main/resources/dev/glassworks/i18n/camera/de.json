@@ -14,6 +14,7 @@
   "camera.problem.denied": "Android hat den Kamerazugriff nicht erlaubt",
   "camera.problem.error": "Kamerafehler {error}",
   "camera.problem.first": "nach {seconds} s noch kein Bild",
+  "camera.problem.never": "Android meldet eine Kamera, aber das Panel konnte sie bisher nicht öffnen. Erst wenn das klappt, ist die Kamera in Home Assistant verfügbar",
   "camera.problem.noCamera": "dieses Gerät hat keine Kamera",
   "camera.problem.none": "keine Kamera: {reason}",
   "camera.problem.open": "Kamera konnte nicht geöffnet werden: {reason}",

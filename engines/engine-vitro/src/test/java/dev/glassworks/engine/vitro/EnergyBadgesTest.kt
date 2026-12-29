@@ -100,6 +100,14 @@ class EnergyBadgesTest {
         assertEquals("no sensor", listOf("Water flow rate", "0"), texts(badge("""{"type": "water-total"}""")))
     }
 
+    @Test fun anExternalStatisticDoesNotDelayTheFirstNumber() {
+        sources = JSONArray().put(source("grid", "source:meter")).put(source("solar", "sensor.sun"))
+        put("sensor.sun", "1.25", "kW")
+        val power = badge("""{"type": "power-total"}""")
+        assertEquals(listOf("Power usage", "1.25 kW"), texts(power))
+        assertEquals(listOf("sensor.sun"), watched)
+    }
+
     @Test fun badgesAloneReadTheSettingsAndNoStatistics() {
         home()
         badge("""{"type": "power-total"}""")
