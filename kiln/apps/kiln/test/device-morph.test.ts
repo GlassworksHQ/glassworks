@@ -57,6 +57,13 @@ describe('device morph engine', () => {
   const square = poseFromModel('shelly-wall-display-x1i', frameById('shelly-wall-display-x1i').model, DESKTOP_STAGE);
   const xl = poseFromModel('shelly-wall-display-xl', frameById('shelly-wall-display-xl').model, DESKTOP_STAGE);
   const upright = poseFromModel('sonoff-nspanel-pro-120', frameById('sonoff-nspanel-pro-120').model, DESKTOP_STAGE);
+  it('silvers a mirror only: a matte frame is not one', () => {
+    expect(mirror.silvered).toBe(1);
+    expect(s1.silvered).toBe(0);
+    expect(frameById('apolosign-calendar').model.finish).toBe('matte');
+    expect(poseFromModel('apolosign-calendar', frameById('apolosign-calendar').model, DESKTOP_STAGE).silvered).toBe(0);
+  });
+
   const tablet = poseFromModel('google-pixel-tablet', frameById('google-pixel-tablet').model, DESKTOP_STAGE);
 
   it('travels ~60% at 150 ms, peaks with one small overshoot at 320-360 ms, settles by ~650 ms, and stops at rest', () => {

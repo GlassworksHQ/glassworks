@@ -164,7 +164,7 @@ export function poseFromModel(id: string, model: FrameModel, bounds: StageBounds
     bezelLeft,
     screenRadius,
     slitWidth,
-    silvered: model.finish !== 'glass' ? 1 : 0,
+    silvered: model.finish === 'mirror' ? 1 : 0,
     faceLight: model.face ? 1 : 0,
     buttonPresence: buttons.length > 0 ? 1 : 0,
     buttons,

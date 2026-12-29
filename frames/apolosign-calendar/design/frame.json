@@ -21,24 +21,34 @@
       "width": 548,
       "height": 339,
       "depth": 35,
-      "radius": 10
+      "radius": 2
     },
     "bezel": 35,
     "screen": {
-      "radius": 2
+      "radius": 1
     },
     "sides": {
-      "dark": "#c4bfb4",
-      "light": "#f4f2ed"
+      "dark": "#735a3d",
+      "light": "#b89870"
     },
-    "finish": "glass",
-    "face": "#f2f0eb",
+    "finish": "matte",
+    "face": "#f3efec",
+    "mat": {
+      "rim": 12,
+      "color": "#a1835b",
+      "grain": true,
+      "lip": 6,
+      "recess": true,
+      "dark": {
+        "color": "#3f4042",
+        "grain": false
+      }
+    },
     "mount": "wall",
     "dark": {
-      "face": "#1e2024",
       "sides": {
-        "dark": "#111216",
-        "light": "#3b3f49"
+        "dark": "#1d1e20",
+        "light": "#55575b"
       }
     }
   },

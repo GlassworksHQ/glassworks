@@ -23,17 +23,38 @@ export interface FrameModel {
   screen: { radius: number; width?: number; height?: number; top?: number; left?: number };
   /** the body's sides: the colour facing away from the light, and facing it */
   sides: Sides;
-  finish: 'glass' | 'mirror';
+  finish: 'glass' | 'mirror' | 'matte';
   /** the front's colour around the screen, e.g. a white bezel; black glass when left out */
   face?: string;
+  /** a picture frame around `face`: a mitred moulding on the front's edge, `face` showing inside it as the mat */
+  mat?: MatLook;
   /** `desk`: on a desk or counter, seen from a little above, e.g. in a dock */
   mount: 'wall' | 'floor' | 'lean' | 'desk';
   /** for lean and desk: how far the top tilts back, degrees */
   lean?: number;
-  /** parts outside or on the body: tubes that move with it, a dock it sits in, and front face buttons */
-  parts?: (TubePart | DockPart | ButtonPart)[];
+  /** where the camera looks from, degrees (`rx` negative: from above), when the mount's own view doesn't show the device well (geometry.ts `View`) */
+  view?: { rx: number; ry: number };
+  /** parts outside or on the body: tubes, docks, fixed pedestals, top pods, front lenses, and front face buttons */
+  parts?: (TubePart | DockPart | ButtonPart | PedestalPart | PodPart | LensPart)[];
   /** the look on a dark page; a part's own colours have their own `dark` */
   dark?: DarkLook;
+}
+
+/** A picture frame's moulding and what lies between it and the screen, mm. It must fit in the bezel. */
+export interface MatLook {
+  /** the moulding's width */
+  rim: number;
+  color: string;
+  /** a wood grain along the moulding */
+  grain?: boolean;
+  /** an open channel between the moulding and the mat (Meta Portal, where the sound comes out) */
+  groove?: { width: number; color: string; dark?: { color: string } };
+  /** a raised lip on the mat's outer edge (Apolosign) */
+  lip?: number;
+  /** the screen sits a little below the mat */
+  recess?: boolean;
+  /** the look on a dark page; `grain: false` for a finish without one */
+  dark?: { color: string; grain?: boolean };
 }
 
 /** A physical button on the front face (e.g. a wall switch rocker): mm from the body's top-left corner. */
@@ -45,9 +66,11 @@ export interface ButtonPart {
   height: number;
   radius?: number;
   color: string;
+  /** a rim round it, e.g. a tablet's home button */
+  ring?: string;
   /** optional indicator pinhole dots on the button, [x, y] mm from the button's top-left */
   dots?: [number, number][];
-  dark?: { color: string };
+  dark?: { color: string; ring?: string };
 }
 
 /** A tube, e.g. a stand's leg: mm from the body's centre (x right, y down, z towards you), leaning with the body. */
@@ -68,6 +91,70 @@ export interface DockPart {
   sides: Sides;
   /** its look on a dark page, as the model's `dark` */
   dark?: { sides: Sides };
+}
+
+/**
+ * A fixed upright column on the floor behind the body, which hangs off its front (Meta Portal+'s fabric speaker):
+ * fully round ends and a flat top. Unlike a `dock`, the body stays on it. mm.
+ */
+export interface PedestalPart {
+  kind: 'pedestal';
+  width: number;
+  depth: number;
+  /** from the floor to its flat top, foot included */
+  height: number;
+  /** from the body's lowest edge to the floor */
+  gap: number;
+  /** its middle, forward (+) or back (-) from the middle of the body's back */
+  zOffset?: number;
+  sides: Sides;
+  /** woven fabric (default), or smooth when false */
+  fabric?: boolean;
+  /** the fabric's seam, down the middle of the front */
+  seam?: boolean;
+  /** a thin base under the column, and a tab that comes out of its front */
+  foot?: { height: number; sides: Sides; tongue?: { width: number; depth: number }; dark?: { sides: Sides } };
+  dark?: { sides: Sides };
+}
+
+/** A disc on a pod's front, e.g. a lens, offset from the pod's middle, mm. */
+export interface PodCap {
+  dx?: number;
+  dy?: number;
+  radius: number;
+  color: string;
+  dark?: { color: string };
+}
+
+/**
+ * A rounded block on the body's edge, e.g. Meta Portal+'s camera and the shutter that slides over it, in mm from
+ * the body's centre (x right, y down, z towards you), leaning with it. Drawn over the front, in the order listed.
+ */
+export interface PodPart {
+  kind: 'pod';
+  x: number;
+  y: number;
+  z?: number;
+  width: number;
+  height: number;
+  depth: number;
+  radius?: number;
+  sides: Sides;
+  /** discs on its front, in the order drawn */
+  caps?: PodCap[];
+  dark?: { sides: Sides };
+}
+
+/** A camera lens or sensor in the front, `x`, `y` its middle in mm from the body's top-left corner. Round, or a pill `width` wide. */
+export interface LensPart {
+  kind: 'lens';
+  x: number;
+  y: number;
+  radius: number;
+  width?: number;
+  color?: string;
+  ring?: string;
+  dark?: { color?: string; ring?: string };
 }
 
 /** The same stages as the Glassworks status badges (planned, under development, alpha, beta, stable). */

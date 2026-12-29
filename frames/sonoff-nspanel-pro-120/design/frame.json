@@ -33,16 +33,39 @@
       "dark": "#c4c7cc",
       "light": "#eceef0"
     },
-    "face": "#f4f4f2",
     "finish": "glass",
     "mount": "wall",
     "dark": {
-      "face": "#2c2d30",
       "sides": {
         "dark": "#151618",
         "light": "#3a3c40"
       }
-    }
+    },
+    "mat": {
+      "rim": 1.1,
+      "color": "#e4e5e6",
+      "dark": {
+        "color": "#3b3c3f"
+      }
+    },
+    "parts": [
+      {
+        "kind": "lens",
+        "x": 23,
+        "y": 4.6,
+        "radius": 0.6,
+        "color": "#2b2d32",
+        "ring": "#1a1c20"
+      },
+      {
+        "kind": "lens",
+        "x": 51.5,
+        "y": 4.6,
+        "radius": 0.6,
+        "color": "#2b2d32",
+        "ring": "#1a1c20"
+      }
+    ]
   },
   "render": "render.webp",
   "display": {
