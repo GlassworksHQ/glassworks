@@ -25,7 +25,6 @@
   "panel.wifi_settings_forget": "Se você abrisse as configurações de Wi-Fi do dispositivo, o painel esqueceria as redes salvas. Para usar outra rede, envie os dados dela por Bluetooth ou pelo Kiln.",
   "panel.find.preview": "Pré-visualização: nada foi salvo.",
   "panel.find.starting": "O Glassworks ainda está iniciando. Tente novamente em instantes.",
-  "panel.find.none": "O Home Assistant não respondeu nesse endereço. Confira e tente de novo.",
   "panel.dock.docked": "Acoplado",
   "panel.dock.on_its_dock": "Na base",
   "panel.dock.not_docked": "Desacoplado",

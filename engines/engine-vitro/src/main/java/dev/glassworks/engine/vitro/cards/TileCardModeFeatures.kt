@@ -132,13 +132,23 @@ private fun checkRegistryDefaultCode(
 }
 
 /**
+ * Reads an optional string-list filter ([key]) from a feature config. Returns null only when absent or JSON null;
+ * any non-array value returns an empty list so a malformed filter never exposes more buttons than listed.
+ */
+internal fun JSONObject?.configuredStringList(key: String): List<String>? {
+    if (this == null || !has(key) || isNull(key)) return null
+    val arr = optJSONArray(key) ?: return emptyList()
+    return (0 until arr.length()).mapNotNull { arr.opt(it) as? String }
+}
+
+/**
  * `hui-alarm-modes-card-feature.ts`: for an `alarm_control_panel`, shows a single Disarm `ha-control-button` while
  * `triggered`, `arming` or `pending`, and an `ha-control-select` of the supported modes in HA's reversed order
  * (filtered by `modes` when configured) otherwise. Asks for a code via [HaCodeDialog] when `setProtectedAlarmControlPanelMode`
  * requires one and no `default_code` is stored in the entity registry.
  */
 internal fun TileCardView.buildAlarmModesFeature(cfg: JSONObject?, entityId: String): View {
-    val configured = cfg?.optJSONArray("modes")?.let { a -> (0 until a.length()).map { a.optString(it) } }
+    val configured = cfg.configuredStringList("modes")
     val select = HaControlSelect(ctx)
     val disarmGroup = ButtonGroup(ctx)
     val holder = FrameLayout(ctx.context).apply {
@@ -146,74 +156,14 @@ internal fun TileCardView.buildAlarmModesFeature(cfg: JSONObject?, entityId: Str
         addView(disarmGroup, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
     var shownModes: List<String>? = null
-    var detached = false
-    var requestGen = 0
-    var bind: (EntityState?) -> Unit = {}
-    renewingSubscription {
-        detached = false
-        {
-            detached = true
-            requestGen++
-            bind(ctx.store[entityId])
-        }
+    val requests = AlarmModeRequests(ctx, entityId, card = true) { state, mode ->
+        if (state.state in ALARM_DISARM_ONLY_STATES) mode == "disarmed"
+        else mode in filterModes(supportedAlarmModes(state), configured)
     }
+    renewingSubscription { requests.followCard() }
 
-    fun setMode(mode: String, optimistic: Boolean) {
-        val cur = ctx.store[entityId] ?: return
-        val spec = ALARM_MODES_BY_NAME[mode] ?: return
-        val gen = ++requestGen
-        val disarm = mode == "disarmed"
-        val codeFormat = cur.attributes["code_format"]?.toString()?.takeIf { it.isNotEmpty() }
-        val needsCode = (disarm && codeFormat != null) ||
-            (!disarm && cur.attributes["code_arm_required"] == true && codeFormat != null)
-
-        fun send(code: String?) {
-            val latest = ctx.store[entityId]
-            if (detached || gen != requestGen || latest == null || latest.state == "unavailable") {
-                if (gen == requestGen) bind(latest)
-                return
-            }
-            val payload = JSONObject().put("entity_id", entityId)
-            if (code != null) payload.put("code", code)
-            if (optimistic) {
-                ctx.callOptimistic(ctx.proposed(entityId, mode), "alarm_control_panel", spec.service, payload)
-            } else {
-                ctx.callService("alarm_control_panel", spec.service, payload, null)
-            }
-        }
-
-        if (!needsCode) {
-            send(null)
-            return
-        }
-        val over = OpenWindows.spot(ctx.context)
-        checkRegistryDefaultCode(ctx, entityId, "alarm_control_panel") { hasDefaultCode ->
-            val latest = ctx.store[entityId]
-            if (detached || gen != requestGen || latest == null || latest.state == "unavailable") {
-                if (gen == requestGen) bind(latest)
-                return@checkRegistryDefaultCode
-            }
-            if (hasDefaultCode) {
-                // HA's setProtectedAlarmControlPanelMode leaves `code` undefined when default_code is configured;
-                // HA Core applies the registry default_code server-side.
-                send(null)
-            } else {
-                val title = HaText.ui(if (disarm) "ui.card.alarm_control_panel.disarm" else "ui.card.alarm_control_panel.arm")
-                    .ifEmpty { if (disarm) "Disarm" else "Arm" }
-                HaCodeDialog.ask(
-                    ctx = ctx,
-                    codeFormat = codeFormat,
-                    title = title,
-                    submitText = title,
-                    onCancel = { if (gen == requestGen) bind(ctx.store[entityId]) },
-                    over = over,
-                    onCode = { code -> send(code) },
-                )
-            }
-        }
-    }
-
-    bind = { s ->
+    fun bind(s: EntityState?) {
+        requests.onState(s)
         val supported = s != null && s.domain == "alarm_control_panel"
         holder.visibility = if (supported) VISIBLE else GONE
         if (s != null && supported) {
@@ -228,7 +178,7 @@ internal fun TileCardView.buildAlarmModesFeature(cfg: JSONObject?, entityId: Str
                             icon = "mdi:shield-off",
                             label = HaText.ui("ui.card.alarm_control_panel.disarm").ifEmpty { "Disarm" },
                             disabled = false,
-                        ) { setMode("disarmed", optimistic = false) },
+                        ) { requests.pick("disarmed") },
                     ),
                 )
             } else {
@@ -245,13 +195,9 @@ internal fun TileCardView.buildAlarmModesFeature(cfg: JSONObject?, entityId: Str
                                 label = null,
                                 ariaLabel = alarmModeLabel(mode).ifEmpty { mode },
                             ) { v ->
-                                val cur = ctx.store[entityId] ?: return@Option
-                                if (cur.state == "unavailable") return@Option
-                                if (v == cur.state) {
-                                    requestGen++
-                                    return@Option
-                                }
-                                setMode(v, optimistic = true)
+                                // The select paints a tap immediately. Only HA can confirm the new mode.
+                                bind(ctx.store[entityId])
+                                requests.pick(v)
                             }
                         },
                     )
@@ -360,7 +306,7 @@ internal fun TileCardView.buildLockCommandsFeature(entityId: String): View {
  */
 internal fun TileCardView.buildSelectOptionsFeature(cfg: JSONObject?, entityId: String): View {
     val style = cfg?.optString("style", "").orEmpty().ifEmpty { "dropdown" }
-    val configured = cfg?.optJSONArray("options")?.let { a -> (0 until a.length()).map { a.optString(it) } }
+    val configured = cfg.configuredStringList("options")
 
     fun supported(s: EntityState): List<String> =
         (s.attributes["options"] as? List<*>)?.mapNotNull { it?.toString() }.orEmpty()
@@ -370,7 +316,7 @@ internal fun TileCardView.buildSelectOptionsFeature(cfg: JSONObject?, entityId: 
 
     fun pickOption(opt: String) {
         val cur = ctx.store[entityId] ?: return
-        if (cur.state == "unavailable" || opt == cur.state || opt !in supported(cur)) return
+        if (cur.state == "unavailable" || opt.isEmpty() || opt == cur.state || opt !in supported(cur)) return
         ctx.callOptimistic(
             cur.copy(state = opt),
             cur.domain,
@@ -431,11 +377,11 @@ internal fun TileCardView.buildSelectOptionsFeature(cfg: JSONObject?, entityId: 
  */
 internal fun FeatureHost.buildClimateHvacModesFeature(cfg: JSONObject?, entityId: String): View {
     val style = cfg?.optString("style", "").orEmpty().ifEmpty { "icons" }
-    val configured = cfg?.optJSONArray("hvac_modes")?.let { a -> (0 until a.length()).map { a.optString(it) } }
+    val configured = cfg.configuredStringList("hvac_modes")
 
     fun pickMode(mode: String) {
         val cur = ctx.store[entityId] ?: return
-        if (mode == cur.state || cur.state == "unavailable") return
+        if (mode.isEmpty() || mode == cur.state || cur.state == "unavailable") return
         ctx.callOptimistic(
             cur.copy(state = mode),
             "climate",

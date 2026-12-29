@@ -21,6 +21,11 @@ interface HttpPoster {
     /** GET; returns (status, body), body capped at [maxBytes]. */
     fun get(url: String, maxBytes: Int = 64 * 1024): Pair<Int, String>
 
+    /** [get], for whoever has to say what went wrong: a request that didn't complete throws why. */
+    @Throws(IOException::class)
+    fun getOrThrow(url: String, maxBytes: Int = 64 * 1024): Pair<Int, String> =
+        get(url, maxBytes).also { (status, why) -> if (status <= 0) throw IOException(why) }
+
     /** [get] that's over after [withinMs], whatever has come by then. */
     fun getWithin(url: String, maxBytes: Int, withinMs: Int): Pair<Int, String> = get(url, maxBytes)
 }
@@ -41,7 +46,11 @@ class UrlConnectionPoster(private val timeoutMs: Int = 10_000, connector: Socket
             body.toByteArray(Charsets.UTF_8), maxBytes = 256 * 1024, beforeSend = { connection?.checkHttp(url) })
     }
 
-    override fun get(url: String, maxBytes: Int): Pair<Int, String> = call { http.request("GET", url, maxBytes = maxBytes, beforeSend = { connection?.checkHttp(url) }) }
+    override fun get(url: String, maxBytes: Int): Pair<Int, String> = call { ask(url, maxBytes) }
+
+    override fun getOrThrow(url: String, maxBytes: Int): Pair<Int, String> = ask(url, maxBytes).let { it.status to it.body.toString(Charsets.UTF_8) }
+
+    private fun ask(url: String, maxBytes: Int) = http.request("GET", url, maxBytes = maxBytes, beforeSend = { connection?.checkHttp(url) })
 
     override fun getWithin(url: String, maxBytes: Int, withinMs: Int): Pair<Int, String> =
         if (withinMs <= 0) -1 to "too_late" else call { http.request("GET", url, maxBytes = maxBytes, withinMs = withinMs, beforeSend = { connection?.checkHttp(url) }) }

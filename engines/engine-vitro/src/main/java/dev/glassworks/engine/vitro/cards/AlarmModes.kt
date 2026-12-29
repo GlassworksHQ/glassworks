@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.ServiceCallFailure
+import dev.glassworks.engine.vitro.data.ServiceCallOutcome
 import dev.glassworks.engine.vitro.ui.HaToast
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -55,6 +56,32 @@ internal object AlarmModes {
         return MODES.filter { (_, m) -> m.feature == null || features and m.feature != 0 }.keys.toList()
     }
 
+    // A connected panel can have no known mode and still take commands. Core skips unavailable targets.
+    fun available(s: EntityState?) = s != null && s.state != "unavailable"
+
+    fun interrupted(ctx: VitroCardContext, service: String?, offline: Boolean = false) {
+        val message = if (offline && service != null) ServiceCallFailure.message("alarm_control_panel", service, null, null)
+            else HaText.ui("ui.notification_toast.action_failed", "service" to (service?.let { "alarm_control_panel/$it" } ?: "alarm_control_panel"))
+        ctx.showToast(HaToast(message, durationMs = ServiceCallFailure.TOAST_MS))
+    }
+
+    /** The store may be ahead of the view. Check the live choice just before pinning the call to its socket. */
+    fun send(
+        ctx: VitroCardContext, id: String, mode: String, data: JSONObject, connection: Any?,
+        offered: (EntityState) -> Boolean, done: (ServiceCallOutcome) -> Unit = {},
+    ): Boolean {
+        val service = service(mode) ?: return false
+        val state = ctx.store[id]
+        if (state?.state == mode) return false
+        val offline = !ctx.haConnected() || ctx.connection() != connection
+        if (offline || state == null || !available(state) || !offered(state)) {
+            interrupted(ctx, service, offline)
+            return false
+        }
+        ctx.callServiceWithOutcome("alarm_control_panel", service, data, null, connection, done)
+        return true
+    }
+
     fun service(mode: String): String? = MODES[mode]?.service
     fun icon(mode: String): String = MODES[mode]?.icon ?: "mdi:shield"
 
@@ -72,8 +99,15 @@ internal object AlarmModes {
     }
 }
 
-/** One More Info opening's `setProtectedAlarmControlPanelMode`. A later choice supersedes a lookup or a prompt. */
-internal class AlarmModeRequests(private val ctx: VitroCardContext, private val id: String) {
+/** One surface owns at most one choice. More Info keeps its prompt across reconnects (#5095). */
+internal class AlarmModeRequests(
+    private val ctx: VitroCardContext, private val id: String,
+    private val card: Boolean = false,
+    private val needsCode: (EntityState, String) -> Boolean = AlarmModes::needsCode,
+    private val offered: (EntityState, String) -> Boolean = { s, mode ->
+        if (s.state in AlarmModes.CHANGING) mode == "disarmed" else mode in AlarmModes.supported(s)
+    },
+) {
     private var choice: Choice? = null
 
     fun cancel() {
@@ -83,7 +117,19 @@ internal class AlarmModeRequests(private val ctx: VitroCardContext, private val 
     }
 
     fun onState(state: EntityState?) {
-        if (choice?.valid(state) == false) cancel()
+        val request = choice ?: return
+        if (!request.valid(state)) request.interrupt(state)
+    }
+
+    /** A card can leave the dashboard before its registry answer or dialog comes back. */
+    fun followCard(): () -> Unit {
+        val stop = ctx.watchConnection { up ->
+            if (!up) ctx.main.post {
+                val pending = choice ?: return@post
+                if (!pending.sameConnection()) pending.interrupt(offline = true)
+            }
+        }
+        return { stop(); cancel() }
     }
 
     fun reconnected() {
@@ -97,44 +143,53 @@ internal class AlarmModeRequests(private val ctx: VitroCardContext, private val 
         val next = Choice(mode, AlarmModes.service(mode) ?: return)
         if (mode == state.state || !next.valid(state)) return
         choice = next
-        if (AlarmModes.needsCode(state, mode)) next.lookup() else next.send(null)
+        if (needsCode(state, mode)) next.lookup() else next.send(null)
     }
 
     private inner class Choice(val mode: String, val service: String) {
         private val over = OpenWindows.spot(ctx.context)
+        private val home = HaConfirmDialog.home
+        private val connection = ctx.connection()
+        private val epochAtPick = ctx.haConnectionEpoch()
         private var lookupEpoch: Long? = null
         private var lookedUpAgain = false
         var closePrompt: (() -> Unit)? = null
         var sent = false
 
-        fun valid(state: EntityState?): Boolean =
-            state != null && state.state != "unavailable" && mode in AlarmModes.supported(state) &&
-                !(mode == "disarmed" && state.state == "disarmed")
+        fun sameConnection() = ctx.haConnected() && epochAtPick == ctx.haConnectionEpoch() && connection == ctx.connection()
 
-        private fun failed() {
-            choice = null
-            val message = ServiceCallFailure.message("alarm_control_panel", service, null, null)
-            ctx.showToast(HaToast(message, durationMs = ServiceCallFailure.TOAST_MS))
+        fun valid(state: EntityState?): Boolean =
+            state != null && AlarmModes.available(state) && state.state != mode && offered(state, mode)
+
+        // A registry reply and a state or connection change can arrive together. Retire the choice
+        // before dismissing its prompt. Once sent, the service result owns any failure message.
+        fun interrupt(state: EntityState? = ctx.store[id], offline: Boolean = false) {
+            if (choice !== this) return
+            val report = !sent && home == HaConfirmDialog.home && state?.state != mode
+            cancel()
+            if (report) AlarmModes.interrupted(ctx, service, offline)
         }
 
         fun send(code: String?) {
             closePrompt = null
             if (choice !== this || sent) return
-            // Submit is a new user action. Never queue the code or carry it over to a later connection.
-            if (!valid(ctx.store[id]) || !ctx.haConnected()) return failed()
-            sent = true
+            if (home != HaConfirmDialog.home) return cancel()
+            if (card && !sameConnection()) return interrupt(offline = true)
+            val socket = if (card) connection else ctx.connection()
             val data = JSONObject().put("entity_id", id)
             if (code != null) data.put("code", code)
-            ctx.callServiceThen("alarm_control_panel", service, data, null) {
+            sent = true
+            val queued = AlarmModes.send(ctx, id, mode, data, socket, { offered(it, mode) }) {
                 if (choice === this) choice = null
             }
+            if (!queued) cancel()
         }
 
         /** Only an unanswered registry read can start again. A prompt or a service call has no lookup epoch. */
         fun resumeLookup() {
             val epoch = lookupEpoch ?: return
             if (!ctx.haConnected() || epoch == ctx.haConnectionEpoch()) return
-            if (lookedUpAgain) return failed()
+            if (lookedUpAgain) return interrupt(offline = true)
             lookedUpAgain = true
             lookup()
         }
@@ -148,10 +203,12 @@ internal class AlarmModeRequests(private val ctx: VitroCardContext, private val 
                 ctx.main.post {
                     if (choice !== this || lookupEpoch != epoch) return@post
                     val live = ctx.store[id]
-                    if (live == null || !valid(live)) return@post cancel()
+                    if (home != HaConfirmDialog.home) return@post cancel()
+                    if (card && !sameConnection()) return@post interrupt(live, offline = true)
+                    if (live == null || !valid(live)) return@post interrupt(live)
                     if (!ctx.haConnected() || epoch != ctx.haConnectionEpoch()) return@post resumeLookup()
                     lookupEpoch = null
-                    if (hasDefault || !AlarmModes.needsCode(live, mode)) return@post send(null)
+                    if (hasDefault || !needsCode(live, mode)) return@post send(null)
                     val title = if (mode == "disarmed") HaText.ui("ui.card.alarm_control_panel.disarm") else HaText.ui("ui.card.alarm_control_panel.arm")
                     HaCodeDialog.ask(ctx, live.attributes["code_format"]?.toString(), title, over = over,
                         onCancel = { if (choice === this) choice = null },

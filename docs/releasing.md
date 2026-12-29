@@ -287,9 +287,11 @@ A new frame on an existing line needs only its `release` block: a tested device 
 
 ### Cut a release
 
-1. In each changelog that changes, move the *Unreleased* items into `## [1.0.0] - <date>` and add a new empty
-   `## [Unreleased]` above it. The first line of each section is what Home Assistant shows on the update card, so
-   make it a one-sentence summary. The generic app and its legacy build share `frames/generic-android/CHANGELOG.md`
+1. In each changelog that changes, add a `## [1.0.0] - <date>` section under the empty `## [Unreleased]`. Write what
+   people will notice, from the `Changelog:` lines of the pull requests merged since the last release: the highlights,
+   related changes together, about one screen long. Link GitHub's comparison of the two tags for the rest. GitHub
+   refuses release notes over 125,000 characters. The first line of each section is what Home Assistant shows on the
+   update card, so make it a one-sentence summary. The generic app and its legacy build share `frames/generic-android/CHANGELOG.md`
    and one version sequence: one section is the notes of both. Merge that to `main`.
 2. Dry run it: `-f version=1.0.0`, `dry_run` on. Read the plan in the run's summary (below) and the build
    artifacts.

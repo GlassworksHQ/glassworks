@@ -11,11 +11,14 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.View.GONE
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.FrameLayout.LayoutParams
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CssColumn
+import dev.glassworks.engine.vitro.ui.ErrorCardFill
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -43,7 +46,28 @@ internal class FeatureColumn(context: Context, private val row: View) : CssColum
 
     /** Off for a Mushroom card, which centers what it has no room for. */
     var keepsInfoHeight = true
+
+    /** Exact natural height of [row] when its CSS height isn't a fixed [RowParams.heightPx], e.g. a vertical HA tile. */
+    var rowExactPx: (() -> Double)? = null
     private var taken = false
+
+    override fun exactOf(c: View): Double {
+        if (c === row && !stretched && childCount > 1) rowExactPx?.invoke()?.takeUnless(Double::isNaN)?.let { return it }
+        return super.exactOf(c)
+    }
+
+    /** Exact vertical room taken by everything in this column except [row] (features, gaps, and column padding). */
+    val featuresHeightPx: Double get() {
+        var h = (paddingTop + paddingBottom + lostTopPx + lostBottomPx).toDouble()
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            if (c === row || c.visibility == GONE) continue
+            val lp = c.layoutParams as MarginLayoutParams
+            val css = lp as? RowParams
+            h += exactOf(c) + lp.topMargin + lp.bottomMargin + (css?.lostAbovePx ?: 0f) + (css?.lostBelowPx ?: 0f)
+        }
+        return h
+    }
 
     /**
      * The exact room available to the info row inside this column before [View.keepMinimumHeight] clamping or rounding
@@ -60,7 +84,10 @@ internal class FeatureColumn(context: Context, private val row: View) : CssColum
             val lp = c.layoutParams as MarginLayoutParams
             taken += c.measuredHeight + lp.topMargin + lp.bottomMargin
         }
-        return (height - taken) - lostPx(except = row)
+        val remaining = (height - taken) - lostPx(except = row)
+        if (!keepsInfoHeight || taken == 0) return remaining
+        val minInfo = (row.layoutParams as? RowParams)?.heightPx?.takeUnless(Float::isNaN)?.toDouble() ?: row.minimumHeight.toDouble()
+        return maxOf(remaining, minInfo)
     }
 
     /**
@@ -137,7 +164,7 @@ internal fun addFeatureRows(
     fixedHeight: Boolean,
     onInline: (View) -> Unit,
 ): List<InlineFeaturePair> {
-    fun featureLp() = ctx.cssRow(MATCH_PARENT, FEATURE_HEIGHT_CSS, bottom = FEATURE_GAP_CSS).apply {
+    fun featureLp(natural: Boolean = false) = ctx.cssRow(MATCH_PARENT, if (natural) null else FEATURE_HEIGHT_CSS, bottom = FEATURE_GAP_CSS).apply {
         leftMargin = ctx.px(FEATURE_SIDE_PAD_CSS)
         rightMargin = ctx.px(FEATURE_SIDE_PAD_CSS)
     }
@@ -156,9 +183,9 @@ internal fun addFeatureRows(
         // ha-tile-container.ts sets --feature-columns: 2 on the inline slot too.
         if (first is TileLightColor) first.featureColumns = 2
         val rest = built.drop(1)
-        val inlineHeight = ctx.px(if (rest.isNotEmpty() && fixedHeight) 42f else 36f)
+        val inlineHeight = if (first is ErrorCardFill) WRAP_CONTENT else ctx.px(if (rest.isNotEmpty() && fixedHeight) 42f else 36f)
         if (rest.size == 1) {
-            rootCol.addView(rest[0], featureLp())
+            rootCol.addView(rest[0], featureLp(rest[0] is ErrorCardFill))
         } else if (rest.size >= 2) {
             val colGap = ctx.featureColumnGapCss
             val gapCss = colGap + 24f
@@ -170,31 +197,45 @@ internal fun addFeatureRows(
             for (pair in rest.chunked(2)) {
                 if (pair.size == 1) {
                     // `.wide { grid-column: 1 / -1 }`: a lone last feature spans the full width.
-                    rootCol.addView(pair[0], featureLp())
+                    rootCol.addView(pair[0], featureLp(pair[0] is ErrorCardFill))
                 } else {
                     pair.filterIsInstance<TileLightColor>().forEach { it.featureColumns = 2 }
+                    val naturalRow = pair.any { it is ErrorCardFill }
                     val gutter = MirrorFrameLayout(ctx.context).apply {
                         addView(
                             View(ctx.context).apply { setBackgroundColor(dividerColor) },
                             LayoutParams(dividerW, MATCH_PARENT, Gravity.START).apply { marginStart = gapBefore },
                         )
                     }
+                    fun cellLp(v: View) = if (!naturalRow) {
+                        LayoutParams(MATCH_PARENT, MATCH_PARENT)
+                    } else if (v is ErrorCardFill) {
+                        LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP)
+                    } else {
+                        LayoutParams(MATCH_PARENT, ctx.px(FEATURE_HEIGHT_CSS), Gravity.TOP)
+                    }
                     // `.divided` uses `box-sizing: border-box`, so `border-inline-start: 1px solid` shrinks column 2's
                     // content box by `dividerW` and leaves `calc(12px + var(--column-gap, 0px) / 2)` empty on both
                     // sides of the divider (16 px in grid, 12 px in masonry).
                     val rightWrap = MirrorFrameLayout(ctx.context).apply {
                         setPaddingRelative(dividerW, 0, 0, 0)
-                        addView(pair[1], LayoutParams(MATCH_PARENT, MATCH_PARENT))
+                        addView(pair[1], cellLp(pair[1]))
                     }
-                    val leftWrap = MirrorFrameLayout(ctx.context).apply { addView(pair[0], LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
-                    val line = MirrorLinearLayout(ctx.context).apply {
+                    val leftWrap = MirrorFrameLayout(ctx.context).apply { addView(pair[0], cellLp(pair[0])) }
+                    val wrapH = if (naturalRow) WRAP_CONTENT else MATCH_PARENT
+                    val line: MirrorLinearLayout = if (naturalRow) {
+                        NaturalFeaturePairRow(ctx.context, pair)
+                    } else {
+                        MirrorLinearLayout(ctx.context)
+                    }
+                    line.apply {
                         orientation = LinearLayout.HORIZONTAL
-                        addView(leftWrap, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+                        addView(leftWrap, LinearLayout.LayoutParams(0, wrapH, 1f))
                         addView(gutter, LinearLayout.LayoutParams(gutterW, MATCH_PARENT))
-                        addView(rightWrap, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+                        addView(rightWrap, LinearLayout.LayoutParams(0, wrapH, 1f))
                     }
                     inlinePairs += InlineFeaturePair(line, leftWrap, pair[0], rightWrap, pair[1], dividerW, gapCss * ctx.dp)
-                    rootCol.addView(line, featureLp())
+                    rootCol.addView(line, featureLp(naturalRow))
                 }
             }
         }
@@ -207,9 +248,14 @@ internal fun addFeatureRows(
         onInline(slot)
         row.addView(slot, LinearLayout.LayoutParams(0, inlineHeight))
     } else {
-        for (v in built) rootCol.addView(v, featureLp())
+        for (v in built) rootCol.addView(v, featureLp(v is ErrorCardFill))
     }
     return inlinePairs
+}
+
+/** A 2-column feature row containing an error feature, carrying its natural exact height for [CssColumn]. */
+private class NaturalFeaturePairRow(context: Context, private val pair: List<View>) : MirrorLinearLayout(context), ExactHeight {
+    override val exactHeightPx: Float get() = pair.filterIsInstance<ExactHeight>().maxOfOrNull { it.exactHeightPx } ?: Float.NaN
 }
 
 /**

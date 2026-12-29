@@ -633,7 +633,7 @@
           "keys": {
             "type": "any",
             "style": {"values": ["dropdown", "buttons"]},
-            "options": {"list": "text"}
+            "options": {"list": "text", "array": true, "why": "HA's filterModes throws on options that aren't a list"}
           }
         },
         "numeric-input": {"keys": {"type": "any", "style": {"values": ["buttons", "slider"]}}},
@@ -673,7 +673,7 @@
         "alarm-modes": {
           "keys": {
             "type": "any",
-            "modes": {"list": {"values": ["armed_home", "armed_away", "armed_night", "armed_vacation", "armed_custom_bypass", "disarmed"]}}
+            "modes": {"list": {"values": ["armed_home", "armed_away", "armed_night", "armed_vacation", "armed_custom_bypass", "disarmed"]}, "array": true, "why": "HA's filterModes throws on modes that aren't a list"}
           }
         },
         "lawn-mower-commands": {
@@ -731,7 +731,9 @@
                   "turn_on", "turn_off", "power", "media_play", "media_pause", "media_play_pause", "media_stop",
                   "media_previous_track", "media_next_track", "volume_down", "volume_up", "volume_mute", "shuffle", "repeat"
                 ]
-              }
+              },
+              "array": true,
+              "why": "HA filters controls as a list and throws on anything else"
             },
             "hide_disabled_controls": {"values": [true, false]}
           }
@@ -743,7 +745,7 @@
           "keys": {"type": "any", "fan_speeds": {"list": "text", "array": true, "why": "HA's filterModes throws on fan_speeds that aren't a list"}}
         },
         "vacuum-commands": {
-          "keys": {"type": "any", "commands": {"list": {"values": ["start_pause", "stop", "clean_spot", "locate", "return_home"]}}}
+          "keys": {"type": "any", "commands": {"list": {"values": ["start_pause", "stop", "clean_spot", "locate", "return_home"]}, "array": true, "why": "HA filters commands as a list and throws on anything else"}}
         }
       }
     },
@@ -1601,7 +1603,7 @@
         "attribute": "@bubbleSubAttribute",
         "show_last_changed": "@bool",
         "show_last_updated": "@bool",
-        "state_content": {"list": "@bubbleSubContent"},
+        "state_content": {"list": "@bubbleStateContent"},
         "show_background": "@bool",
         "state_background": "@bool",
         "light_background": "@bool",
@@ -1623,12 +1625,9 @@
       "pattern": "^(?![\\s\\S]*forecast)(?!fan_modes$)[A-Za-z0-9_]+$",
       "why": "Bubble formats a forecast or a nested attribute its own way"
     },
-    "bubbleSubContent": {
-      "anyOf": [
-        {"values": ["last-changed", "last-updated", "last-triggered"]},
-        {"pattern": "^\\s*(?![\\s\\S]*forecast)(?!(fan_modes|device_name|area_name|floor_name)\\s*$)[A-Za-z0-9_]+\\s*$"}
-      ],
-      "why": "Bubble writes a template, a nested attribute, a forecast or a device's, area's or floor's name its own way"
+    "bubbleStateContent": {
+      "pattern": "^\\s*(?![\\s\\S]*forecast)(?:[A-Za-z0-9_]*|entity-id|last-(?:changed|updated|triggered))\\s*$",
+      "why": "Bubble formats templates, nested attributes and forecasts itself"
     },
     "bubbleSubConditions": {"list": "@bubbleSubCondition"},
     "bubbleSubCondition": {
@@ -1665,7 +1664,7 @@
         "attribute": "@bubbleSubAttribute",
         "show_last_changed": "@bool",
         "show_last_updated": "@bool",
-        "state_content": {"list": "@bubbleSubContent"},
+        "state_content": {"list": "@bubbleStateContent"},
         "scrolling_effect": "@bool",
         "fill_width": "@bool",
         "width": {"range": [0, null], "exclusive": ["min"], "why": "Vitro reads a sub-button's width as a number"},
@@ -1746,6 +1745,7 @@
         "show_state": "@bool",
         "show_attribute": "@bool",
         "attribute": "@bubbleAttribute",
+        "state_content": {"list": "@bubbleStateContent"},
         "show_last_changed": "@bool",
         "show_last_updated": "@bool",
         "use_accent_color": "@bool",
@@ -1911,6 +1911,7 @@
         "show_state": "@bool",
         "show_attribute": "@bool",
         "attribute": "@bubbleAttribute",
+        "state_content": {"list": "@bubbleStateContent"},
         "show_last_changed": "@bool",
         "show_last_updated": "@bool",
         "use_accent_color": "@bool",
@@ -1968,7 +1969,7 @@
             "type": "any",
             "entity": {"entity": ["*"]},
             "name": "text",
-            "content_info": {"values": ["state", "name", "last-changed", "none", ""]},
+            "content_info": {"values": ["state", "name", "last-changed", "last-updated", "none", ""]},
             "icon": "text",
             "icon_color": {"anyOf": ["@mushroomRgbColor", {"values": [""]}]},
             "use_entity_picture": {"values": [false]},
@@ -2020,7 +2021,7 @@
             "type": "any",
             "entity": {"entity": ["light"]},
             "name": "text",
-            "content_info": {"values": ["state", "name", "last-changed", "none", ""]},
+            "content_info": {"values": ["state", "name", "last-changed", "last-updated", "none", ""]},
             "icon": "text",
             "use_light_color": {"values": [true, false]},
             "card_mod": "@mushroomChipCardMod",
@@ -2034,7 +2035,7 @@
             "type": "any",
             "entity": {"entity": ["alarm_control_panel"]},
             "name": "text",
-            "content_info": {"values": ["state", "name", "last-changed", "none", ""]},
+            "content_info": {"values": ["state", "name", "last-changed", "last-updated", "none", ""]},
             "icon": "text",
             "card_mod": "@mushroomChipCardMod",
             "tap_action": "@action",
@@ -2333,7 +2334,7 @@
     },
     "cwcHeader": {"keys": {"hide": "@bool", "animated_icons": "@bool", "weather_icon_type": {"values": ["fill", "flat", "line", "monochrome"]}, "round_temperatures": "@bool"}, "note": "The default rows only: `rows` and `weather_icon_size` go to the island."},
     "cwcStrip": {"keys": {"hide": "@bool", "forecast_type": {"values": ["hourly", "daily"]}, "count": {"range": [1, 1000]}, "animated_icons": "@bool", "round_temperatures": "@bool", "weather_icon_type": {"values": ["fill", "flat", "line", "monochrome"]}, "hide_sunrise_sunset": "@bool", "hide_attribute": "@bool"}, "note": "The default attribute (the precipitation chance), time pattern and font size only"},
-    "cwcList": {"keys": {"hide": "@bool", "forecast_type": {"values": ["daily", "hourly"]}, "count": {"range": [1, 1000]}, "animated_icons": "@bool", "round_temperatures": "@bool", "weather_icon_type": {"values": ["fill", "flat", "line", "monochrome"]}, "hide_current_temp_indicator": "@bool", "gradient": "any"}, "note": "The temperature bars at the default row height, bar thickness, font size and time pattern. `gradient`'s keys and colors are checked by ClockWeatherCardSpec.optionCheck"},
+    "cwcList": {"keys": {"hide": "@bool", "forecast_type": {"values": ["daily", "hourly"]}, "count": {"range": [1, 1000]}, "animated_icons": "@bool", "round_temperatures": "@bool", "weather_icon_type": {"values": ["fill", "flat", "line", "monochrome"]}, "hide_current_temp_indicator": "@bool", "row_height": {"values": ["28px"]}, "bar_thickness": {"values": ["60%"]}, "attribute": {"values": ["temperature"]}, "gradient": "any"}, "note": "The temperature bars at the default row height, bar thickness, font size and time pattern. `gradient`'s keys and colors are checked by ClockWeatherCardSpec.optionCheck"},
     "barCardColor": {
       "anyOf": [
         "@cssColorFunction",
@@ -2618,6 +2619,13 @@
       },
       "markdown": {
         "*": "src/panels/lovelace/cards/hui-markdown-card.ts:106-330 reads the keys above and hands the whole config to the template as `config` (:292), so any other key counts only when `content` says `config`, `include`, `extends` or `with context` (a template it runs may); and `entity`, `camera_image` and `image_entity` count for its actions (common/handle-action.ts:109-115, 167)"
+      },
+      "custom:mini-graph-card": {
+        "hold_action": "mini-graph-card v0.13.0 src/main.js:195,300,380,550 binds only clicks and :642 runs the card's tap_action",
+        "double_tap_action": "mini-graph-card v0.13.0 src/main.js:195,300,380,550 binds only clicks and :642 runs the card's tap_action",
+        "entities[].tap_action": "mini-graph-card v0.13.0 src/main.js:300,380 passes the series to handlePopup but :642 always dispatches this.config.tap_action",
+        "entities[].hold_action": "mini-graph-card v0.13.0 src/main.js:300,380,642 uses the series for the entity, never its actions",
+        "entities[].double_tap_action": "mini-graph-card v0.13.0 src/main.js:300,380,642 uses the series for the entity, never its actions"
       },
       "custom:mini-media-player": {
         "power_color": "nothing in src/ of mini-media-player 1.16.12 reads it (an option of its older versions; `hide:` now)",
@@ -3560,7 +3568,7 @@
       "by": "card_type",
       "default": "button",
       "why": "a Bubble Card type Vitro doesn't draw as Bubble Card 3.4.3 does",
-      "note": "BubbleCardView (cards/BubbleCard.kt) draws the separator, standalone sub-buttons and the switch, slider, state and name buttons from Bubble 3.4.3's own stylesheets and rules; parity cases bubble-card-* and m-bubble-*. Sub-buttons include supported menus. Sliders stay in the island unless always_visible is true. A card's own state_content, styles beyond bubbleStyles and every other card type go to the island. On a Home Assistant with Bubble Card modules every Bubble card goes there (data/BubbleModules.kt), so `modules` is accepted here.",
+      "note": "BubbleCardView (cards/BubbleCard.kt) draws the separator, standalone sub-buttons and the switch, slider, state and name buttons from Bubble 3.4.3's own stylesheets and rules; parity cases bubble-card-* and m-bubble-*. Sub-buttons include supported menus. Sliders stay in the island unless always_visible is true. Buttons, sliders, media players and pop-up headers share state_content with sub-buttons. Unsupported lists and styles outside bubbleStyles go to the island. On a Home Assistant with Bubble Card modules every Bubble card goes there (data/BubbleModules.kt), so `modules` is accepted here.",
       "cases": {
         "button": {
           "by": "button_type",
@@ -3617,7 +3625,7 @@
           }
         },
         "media-player": {
-          "note": "BubbleMediaPlayer, BubbleMediaCover and BubbleMedia, from cards/media-player. Not here: main_buttons_*, state_content, button_type and sub-buttons that are menus or sliders.",
+          "note": "BubbleMediaPlayer, BubbleMediaCover and BubbleMedia, from cards/media-player. Not here: main_buttons_*, button_type and sub-buttons that are menus or sliders.",
           "keys": {
             "card_type": "any",
             "entity": {"entity": ["media_player"]},
@@ -3629,6 +3637,7 @@
             "show_state": "@bool",
             "show_attribute": "@bool",
             "attribute": "@bubbleAttribute",
+            "state_content": {"list": "@bubbleStateContent"},
             "show_last_changed": "@bool",
             "show_last_updated": "@bool",
             "scrolling_effect": "@bool",
@@ -3671,6 +3680,7 @@
             "show_state": "@bool",
             "show_attribute": "@bool",
             "attribute": "@bubbleAttribute",
+            "state_content": {"list": "@bubbleStateContent"},
             "show_last_changed": "@bool",
             "show_last_updated": "@bool",
             "use_accent_color": "@bool",
@@ -3708,6 +3718,7 @@
     "custom:mini-graph-card": {
       "note": "mini-graph-card 0.13.0 (src/buildConfig.js, src/main.js, src/graph.js), checked in HA's frontend by tools/vitro-parity/debug/mini-graph-probe.mjs; MiniGraphCompat checks the combinations and the colors",
       "keys": {
+        "group": {"values": [false]},
         "entities": {
           "list": {
             "anyOf": [
@@ -3789,9 +3800,7 @@
             "icon_adaptive_color": {"values": [true, false]}
           }
         },
-        "tap_action": "@miniGraphAction",
-        "hold_action": {"anyOf": ["any"], "note": "mini-graph-card runs no hold action, whatever it says"},
-        "double_tap_action": "@miniGraphAction"
+        "tap_action": "@miniGraphAction"
       }
     },
     "custom:horizon-card": {
@@ -3889,9 +3898,11 @@
       }
     },
     "custom:mini-media-player": {
-      "note": "mini-media-player 1.16.12 (src/main.ts, src/style.ts, src/model.ts, src/components/mediaControls.js, powerstrip.js, progress.js), measured in HA's frontend by tools/vitro-parity/debug/mini-media-probe.mjs (docs/research/vitro-mini-media-player.md). Its theme variables are MmpTheme's. Not drawn: artwork material (colors from the art), adaptive_color, info scroll, the speakers of a platform other than sonos, media_player and heos, sound_mode, icon_image, idle_view after, hide.sound_mode false",
+      "note": "mini-media-player 1.16.12 (src/main.ts, src/style.ts, src/model.ts, src/components/mediaControls.js, powerstrip.js, progress.js), measured in HA's frontend by tools/vitro-parity/debug/mini-media-probe.mjs (docs/research/vitro-mini-media-player.md). Its theme variables are MmpTheme's. Not drawn: artwork material (colors from the art), adaptive_color true, info scroll, the speakers of a platform other than sonos, media_player and heos, sound_mode icon or full, icon_image, idle_view after, hide.sound_mode false",
       "keys": {
         "entity": {"entity": ["media_player"]},
+        "adaptive_color": {"values": [false]},
+        "sound_mode": {"values": ["default"]},
         "name": "text",
         "icon": {"anyOf": ["@icon", {"values": [""]}]},
         "background": {"pattern": "^(/(?!/)|https?://)[^\\s'\"()\\\\]*$", "why": "the card writes it into `url(…)` without quotes: a path or an http address without spaces, quotes or parentheses"},

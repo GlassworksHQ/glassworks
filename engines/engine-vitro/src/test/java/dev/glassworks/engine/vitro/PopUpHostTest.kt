@@ -14,6 +14,7 @@ import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.BubblePopUpSheet
+import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -111,6 +112,16 @@ class PopUpHostTest {
             assertEquals("$type: $popUp", listOf("On the dashboard"), texts().filter { it in setOf("On the dashboard", "Inside", "Kitchen") })
             assertNull(vv.dashboard!!.views.first().webFallback)
             assertNull(vv.popUps.sheet)
+        }
+    }
+
+    @Test fun popUpTilesInheritTheSectionOfTheirHost() {
+        for (type in listOf("masonry", "sections")) for (popUp in listOf(new(tile("Inside")), old(tile("Inside")))) {
+            show(dashboard(popUp, type))
+            follow("#kitchen")
+            val inside = ParityViews.all(sheet()).filterIsInstance<TileCardView>().single()
+            assertEquals("$type: $popUp", type == "sections", inside.cardContext.scope.inGridSection)
+            follow("#kitchen")
         }
     }
 

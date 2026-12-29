@@ -1,0 +1,75 @@
+{
+ "title": "Vertical Mushroom template cards with features in a fixed 3-row sections slot and with card_mod padding (#4773, #4754)",
+ "frames": [],
+ "text_rows": true,
+ "view_config": {
+  "type": "sections",
+  "max_columns": 1,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "custom:mushroom-template-card",
+      "entity": "light.desk",
+      "vertical": true,
+      "primary": "Desk",
+      "secondary": "On",
+      "icon": "mdi:desk",
+      "features": [
+       {
+        "type": "light-brightness"
+       }
+      ],
+      "grid_options": {
+       "columns": 12,
+       "rows": 3
+      }
+     },
+     {
+      "type": "custom:mushroom-template-card",
+      "entity": "light.desk",
+      "vertical": true,
+      "primary": "Padded",
+      "secondary": "On",
+      "icon": "mdi:desk",
+      "features": [
+       {
+        "type": "light-brightness"
+       }
+      ],
+      "grid_options": {
+       "columns": 12,
+       "rows": "auto"
+      },
+      "card_mod": {
+       "style": "ha-card { padding: 16px; }"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-1h",
+    "attributes": {
+     "friendly_name": "Desk",
+     "brightness": 128,
+     "supported_color_modes": [
+      "brightness"
+     ]
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.desk"
+   }
+  ],
+  "devices": [],
+  "areas": []
+ }
+}

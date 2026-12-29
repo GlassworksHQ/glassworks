@@ -108,6 +108,18 @@ each one there?
   error. Hostname verification is Android's `HostnameVerifier`, unchanged (step 4). It is a plain `X509TrustManager`
   (step 5). Android 7.0's Network Security Config accepts the plain overload because neither app sets a
   per-domain config.
+- **Update, 2026-12-29: all of GitHub is on Let's Encrypt now** (verified, `openssl s_client` as in step 1). `github.com`
+  and `api.github.com` left Sectigo: they serve `YE2` → `Root YE` → `ISRG Root X2` → `ISRG Root X1`. So on Android 6 and
+  7.0 the update check needs the bundled root as well, and has it. The tables above are from November.
+- **Websockets need it separately** (2026-12-29). `HttpsURLConnection.setDefaultSSLSocketFactory` and
+  `SSLSocketFactory.getDefault()` are two fields in Android 6.0.1 and 7.0 (read: libcore `android-6.0.1_r81` and
+  `android-7.0.0_r1`), and `WsClient` used the second. So signing in worked, and everything over Home Assistant's
+  websocket failed. Checked on a PC's Java with the 158 roots of Android 6.0.1 as the system store: against
+  `letsencrypt.org`, the factory `install()` sets was accepted, and `SSLSocketFactory.getDefault()` was refused. The
+  websockets now take `HttpsTrust.sockets`. Not run on an Android 6 device.
+- **A factory with our trust manager has to check the name itself** (read: conscrypt `android-7.0.0_r1`,
+  `Platform.checkServerTrusted`). Setting `endpointIdentificationAlgorithm` does nothing there with a plain
+  `X509TrustManager`: only Android's own reads it. `WsClient` therefore verifies the host name after the handshake.
 - **Android 7.0's Network Security Config** could add the root from XML (`<trust-anchors>`), but not on Android 6.
   One code path for both is simpler.
 

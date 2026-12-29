@@ -74,10 +74,10 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     private val img: ImageView = PhotoView(ctx.context).apply { scaleType = scaleTypeFor(fitMode) }
     /** The bar over the picture and what's in it, HA's own colors unless a theme sets them. */
     private var footer: View? = null
-    private val barFill = ctx.cssVarColor("ha-picture-card-background-color") ?: 0x4D000000
-    private val barText = ctx.cssVarColor("ha-picture-card-text-color") ?: Color.WHITE
-    private val glanceOff = ctx.cssVarColor("ha-picture-icon-button-color") ?: GLANCE_INACTIVE
-    private val glanceOn = ctx.cssVarColor("ha-picture-icon-button-on-color") ?: GLANCE_ACTIVE
+    private val barFill get() = ctx.componentInk("ha-picture-card-background-color") ?: 0x4D000000
+    private val barText get() = ctx.componentInk("ha-picture-card-text-color") ?: Color.WHITE
+    private val glanceOff get() = ctx.componentInk("ha-picture-icon-button-color") ?: GLANCE_INACTIVE
+    private val glanceOn get() = ctx.componentInk("ha-picture-icon-button-on-color") ?: GLANCE_ACTIVE
 
     /**
      * The bar's name or title, `white-space: nowrap; text-overflow: ellipsis`, cut where GeckoView cuts it: a narrow
@@ -125,7 +125,8 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         // Without a ratio of its own, each picture's shape makes the height, and the one before it may have had another.
         val height = if (naturalAspect && !coversSlot) 0 else img.height
         val across = ExactOrigin.exactWidthOf(this)?.let { it - paddingLeft - paddingRight }?.takeIf { abs(it - img.width) < 1f } ?: img.width.toFloat()
-        PictureBox(img.width, height, fills = fitMode != "contain", most = resources.displayLongerPx, across = across, filterPng = !isLive)
+        PictureBox(img.width, height, fills = fitMode != "contain", most = resources.displayLongerPx, across = across, filterPng = !isLive,
+            jpegHeight = img.height.takeIf { !isLive && height == 0 })
     }
     /** The live players' views, over [img] and under the caption bar. */
     private val streamHost = FrameLayout(ctx.context)
@@ -326,6 +327,13 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             addView(bar, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
         }
 
+        footer?.let { bar ->
+            ctx.onColors(bar) {
+                bar.setBackgroundColor(barFill)
+                caption.setTextColor(barText)
+                stateCaption.setTextColor(barText)
+            }
+        }
         val staticImage = MediaSourceResolver.extractImageUrl(config.raw.opt("image"))
         // hui-picture-card's `image_entity` (frontend 20261125.1): the picture comes from the entity instead.
         val imageEntity = if (config.type == "picture") config.raw.text("image_entity") else null
@@ -553,6 +561,15 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             } else {
                 addView(target, LinearLayout.LayoutParams(ctx.px(40f), ctx.px(40f)))
             }
+            fun tint(s: EntityState?) = when {
+                s == null && ctx.store.isMissing(entry.entity) -> ctx.colorOverride("warning-color") ?: haWarningColor(ctx)
+                s != null && HaStateActive.of(s) -> glanceOn
+                else -> glanceOff
+            }
+            ctx.onColors(icon) {
+                icon.tintColor = tint(ctx.store[entry.entity])
+                stateText?.setTextColor(barText)
+            }
             observe(entry.entity) { s ->
                 if (s == null && ctx.store.isMissing(entry.entity)) {
                     // `mdi:alert-outline` in `--warning-color`: the element is the icon's 24 px box with 8 px either
@@ -562,7 +579,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                     target.isClickable = false
                     target.isFocusable = false
                     target.contentDescription = HaText.ui("ui.card.common.entity_not_found")
-                    icon.setIcon("mdi:alert-outline", haWarningColor(ctx))
+                    icon.setIcon("mdi:alert-outline", tint(s))
                     stateText?.visibility = GONE
                     return@observe
                 }
@@ -573,8 +590,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                 target.contentDescription = if (s == null) name else "$name : ${s.plainState()}"
                 // hui-picture-glance-card: `--ha-picture-icon-button-color` (#a9a9a9), or `-on-color` (white, `state-on`) where HA's
                 // `stateActive` holds: a sensor's value too, not only `on` (x-census-picture-glance-camera-ids-titled).
-                val tint = if (s != null && HaStateActive.of(s)) glanceOn else glanceOff
-                icon.setIcon(MdiIcons.resolveIconName(entry.icon, s), tint)
+                icon.setIcon(MdiIcons.resolveIconName(entry.icon, s), tint(s))
                 if (stateText != null) {
                     val label = if (s != null) glanceEntityStateText(entry, s) else ""
                     if (label.isNotEmpty()) {

@@ -12,6 +12,8 @@ import android.view.View
 import android.view.View.INVISIBLE
 import android.view.View.VISIBLE
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -34,7 +36,10 @@ internal fun TileCardView.buildBarGaugeFeature(cfg: JSONObject): View {
         val shown = value != null && !none && min < max
         // Its element is as tall as a feature even while it draws nothing.
         bar.visibility = if (shown) VISIBLE else INVISIBLE
-        if (s != null && value != null && shown) bar.show(((value - min) / (max - min)).coerceIn(0.0, 1.0), barColor(ctx, cfg, value) ?: featureColor(s))
+        if (s != null && value != null && shown) {
+            val thresholdColor = if (HaRelease.has(HaChange.BAR_GAUGE_THRESHOLDS, ctx.haConfig())) barColor(ctx, cfg, value) else null
+            bar.show(((value - min) / (max - min)).coerceIn(0.0, 1.0), thresholdColor ?: featureColor(s))
+        }
     }
     return bar
 }

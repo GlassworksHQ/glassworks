@@ -71,6 +71,9 @@ class TileCoreFeaturesSlice4Test {
 
     private val calls = ArrayList<Call>()
     private var registryDefaultCode: Map<String, JSONObject> = emptyMap()
+    private val notices = mutableListOf<String>()
+    private var connected = true
+    private val connections = mutableSetOf<(Boolean) -> Unit>()
     private var holdWsCallbacks = false
     private val pendingWs = ArrayList<() -> Unit>()
     private val islandCalls = ArrayList<JSONObject>()
@@ -93,6 +96,9 @@ class TileCoreFeaturesSlice4Test {
         resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN },
         callService = { domain, service, data, _ -> calls += Call(domain, service, data ?: JSONObject()) },
+        showToast = { notices += it.message },
+        haConnected = { connected },
+        watchConnection = { listener -> connections.add(listener); { connections.remove(listener) } },
         navigate = {},
         openMoreInfo = {},
         fetchHistory = { _, _, _ -> },
@@ -227,6 +233,113 @@ class TileCoreFeaturesSlice4Test {
         assertFalse(opts[0].isEnabled)
         opts[0].performClick()
         assertTrue(calls.isEmpty())
+    }
+
+    private fun startDisarm(holdLookup: Boolean): EntityStore {
+        holdWsCallbacks = holdLookup
+        val (view, store) = buildTile(
+            """{"type":"tile","entity":"alarm_control_panel.home","features":[{"type":"alarm-modes"}]}""",
+            alarm("unknown", codeFormat = "number"),
+        )
+        view.shownSelectOptions().first().performClick()
+        ShadowLooper.idleMainLooper()
+        if (holdLookup) assertTrue(pendingWs.isNotEmpty())
+        return store
+    }
+
+    private fun disconnectAlarm() {
+        connected = false
+        connections.toList().forEach { it(false) }
+        ShadowLooper.idleMainLooper()
+    }
+
+    private fun assertInterruptedOnce() {
+        assertTrue(notices.single().contains("alarm_control_panel/alarm_disarm"))
+        assertTrue(calls.isEmpty())
+        assertFalse(HaCodeDialog.lastShown?.isShowing == true)
+    }
+
+    @Test fun disconnectWhileTypingClearsTheTileCodeAndReportsOneFailure() {
+        startDisarm(holdLookup = false)
+        val dialog = HaCodeDialog.lastView!!
+        dialog.press("1")
+        assertTrue(dialog.code.isNotEmpty())
+        disconnectAlarm()
+        assertTrue(dialog.code.isEmpty())
+        assertInterruptedOnce()
+    }
+
+    @Test fun disconnectDuringTheTileLookupReportsOnceEvenAfterALateReply() {
+        startDisarm(holdLookup = true)
+        disconnectAlarm()
+        assertInterruptedOnce()
+        pendingWs.toList().forEach { it() }
+        ShadowLooper.idleMainLooper()
+        assertInterruptedOnce()
+    }
+
+    @Test fun unavailableDuringTheTileLookupReportsOnceEvenAfterALateReply() {
+        val store = startDisarm(holdLookup = true)
+        store.putLocal(alarm("unavailable"))
+        ShadowLooper.idleMainLooper()
+        assertInterruptedOnce()
+        pendingWs.toList().forEach { it() }
+        ShadowLooper.idleMainLooper()
+        assertInterruptedOnce()
+    }
+
+    @Test fun anUnknownTileAlarmWaitsForHomeAssistantToConfirmDisarm() {
+        val (view, store) = buildTile(
+            """{"type":"tile","entity":"alarm_control_panel.home","features":[{"type":"alarm-modes"}]}""",
+            alarm("unknown", codeFormat = "number"),
+        )
+        val button = view.shownSelectOptions().first()
+        assertTrue(button.isEnabled)
+        button.performClick()
+        ShadowLooper.idleMainLooper()
+        val dialog = HaCodeDialog.lastView!!
+        dialog.press("1")
+        dialog.press("submit")
+        ShadowLooper.idleMainLooper()
+        assertEquals("alarm_disarm", calls.single().service)
+        assertTrue(calls.single().data.optString("code") == "1")
+        assertEquals("unknown", store["alarm_control_panel.home"]!!.state)
+    }
+
+    @Test fun anArmModeRemovedBetweenTypingAndSubmitCannotBeSent() {
+        val (view, store) = buildTile(
+            """{"type":"tile","entity":"alarm_control_panel.home","features":[{"type":"alarm-modes","modes":["armed_home","disarmed"]}]}""",
+            alarm("unknown", codeFormat = "number", codeArmRequired = true),
+        )
+        view.shownSelectOptions().first().performClick()
+        ShadowLooper.idleMainLooper()
+        val dialog = HaCodeDialog.lastView!!
+        dialog.press("1")
+        store.putLocal(alarm("unknown", features = 2, codeFormat = "number", codeArmRequired = true))
+        dialog.press("submit")
+        ShadowLooper.idleMainLooper()
+        assertTrue(calls.isEmpty() && dialog.code.isEmpty())
+        assertTrue(notices.single().contains("alarm_control_panel/alarm_arm_home"))
+    }
+
+    @Test fun theTileRetiresAnUnknownAlarmsCodeWhenDisarmedOrUnavailable() {
+        val (view, store) = buildTile(
+            """{"type":"tile","entity":"alarm_control_panel.home","features":[{"type":"alarm-modes"}]}""",
+            alarm("unknown", codeFormat = "number"),
+        )
+        for (state in listOf("disarmed", "unavailable")) {
+            store.putLocal(alarm("unknown", codeFormat = "number"))
+            ShadowLooper.idleMainLooper()
+            view.shownSelectOptions().first().performClick()
+            ShadowLooper.idleMainLooper()
+            val dialog = HaCodeDialog.lastView!!
+            dialog.press("1")
+            store.putLocal(alarm(state, codeFormat = "number"))
+            ShadowLooper.idleMainLooper()
+            assertFalse(HaCodeDialog.lastShown!!.isShowing)
+            assertTrue(dialog.code.isEmpty() && calls.isEmpty())
+            assertEquals(if (state == "unavailable") 1 else 0, notices.size)
+        }
     }
 
     @Test
@@ -583,6 +696,57 @@ class TileCoreFeaturesSlice4Test {
     }
 
     // ---- 6. target-temperature & numeric-input slider styles ----
+
+    private fun hallRange(low: Double = 68.0, high: Double = 76.0) = EntityState(
+        "climate.hall", "heat_cool",
+        mapOf("supported_features" to 2, "target_temp_low" to low, "target_temp_high" to high,
+            "min_temp" to 60.0, "max_temp" to 80.0, "target_temp_step" to 1.0),
+    )
+
+    private fun rangeTile(style: String) = buildTile(
+        """{"type":"tile","entity":"climate.hall","features":[{"type":"target-temperature","style":"$style"}]}""",
+        hallRange(),
+    )
+
+    private fun assertRangeCall(low: Double, high: Double) {
+        assertTrue(calls.isEmpty())
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+        val call = calls.single()
+        assertEquals("climate.set_temperature", "${call.domain}.${call.service}")
+        assertEquals("climate.hall", call.data.getString("entity_id"))
+        assertEquals(low, call.data.getDouble("target_temp_low"), 0.001)
+        assertEquals(high, call.data.getDouble("target_temp_high"), 0.001)
+        assertEquals(3, call.data.length())
+    }
+
+    @Test fun raisingOnlyTheLowerTargetKeepsTheOtherPanelsNewUpperTarget() {
+        val (tile, store) = rangeTile("buttons")
+        val plus = dev.glassworks.engine.vitro.data.HaText.ui("ui.components.number-buttons.increment")
+        tile.shownWith(plus)!!.performClick()
+        store.putLocal(hallRange(high = 74.0))
+        assertRangeCall(69.0, 74.0)
+    }
+
+    @Test fun loweringOnlyTheUpperTargetStopsAtTheLatestLowerTarget() {
+        val (tile, store) = rangeTile("slider")
+        val sliders = tile.all().filterIsInstance<HaHorizontalSliderView>().filter { it.isShown }
+        sliderProgress(sliders[1], 55f) // 71
+        store.putLocal(hallRange(low = 73.0))
+        assertRangeCall(73.0, 73.0)
+    }
+
+    @Test fun editingBothTargetsKeepsBothEditsForOnlyThatCall() {
+        val (tile, store) = rangeTile("slider")
+        val sliders = tile.all().filterIsInstance<HaHorizontalSliderView>().filter { it.isShown }
+        sliderProgress(sliders[0], 45f) // 69
+        sliderProgress(sliders[1], 75f) // 75
+        store.putLocal(hallRange(70.0, 74.0))
+        assertRangeCall(69.0, 75.0)
+        calls.clear()
+        sliderProgress(sliders[0], 50f) // 70
+        store.putLocal(hallRange(high = 73.0))
+        assertRangeCall(70.0, 73.0)
+    }
 
     @Test
     fun targetTemperatureSliderHandlesSingleRangeAndUnavailableWithDebounce() {

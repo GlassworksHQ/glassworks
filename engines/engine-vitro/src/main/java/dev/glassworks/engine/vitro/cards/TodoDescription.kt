@@ -64,7 +64,7 @@ internal class TodoMarkdown(private val ctx: VitroCardContext, private val sizeC
     private fun flush(indent: Int, marker: String?) {
         while (sb.isNotEmpty() && sb.last() == ' ') sb.delete(sb.length - 1, sb.length)
         if (sb.isEmpty()) { hasCheckbox = false; return }
-        if (indent > 0) span(TodoMarkerSpan((indent * INDENT_CSS * ctx.dp).roundToInt(), marker, ctx.theme.secondaryTextColor), 0)
+        if (indent > 0) span(TodoMarkerSpan((indent * INDENT_CSS * ctx.dp).roundToInt(), marker, ctx.secondaryInk), 0)
         blocks += TodoTextBlock(sb, gap, marker == BULLET, checkboxed = hasCheckbox)
         gap = 0f
         hasCheckbox = false
@@ -147,7 +147,7 @@ internal class TodoMarkdown(private val ctx: VitroCardContext, private val sizeC
                     "code" -> span(TypefaceSpan("monospace"), from)
                     "a" -> c.attrs["href"]?.trim()?.takeIf { it.isNotEmpty() }?.let { href ->
                         ctx.markdownPath(href)?.let { span(ctx.markdownLink(it), from) }
-                        span(ForegroundColorSpan(ctx.theme.color("primary-color")), from)
+                        span(ForegroundColorSpan(ctx.liveColor("primary-color")), from)
                         span(UnderlineSpan(), from)
                     }
                 }
@@ -270,7 +270,8 @@ internal fun VitroCardContext.descriptionStyle(node: MdNode, size: Float, line: 
         fontSize = size / dp
         lineHeight = line / dp
         lineHeightFactor = line / size
-        color = theme.secondaryTextColor
+        color = secondaryInk
+        custom = markdownVars()
     }
     MdCascade.apply(node, parent, descriptionSheets, theme.vars, pageRtl())
 }

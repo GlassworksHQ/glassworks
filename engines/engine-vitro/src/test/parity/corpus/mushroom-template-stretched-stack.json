@@ -1,0 +1,47 @@
+{
+ "title": "Horizontal and vertical Mushroom template cards stretched in a horizontal-stack beside taller cards (#4773, #4754)",
+ "frames": [],
+ "text_rows": true,
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "horizontal-stack",
+    "cards": [
+     {
+      "type": "custom:mushroom-template-card",
+      "primary": "Desk",
+      "secondary": "On",
+      "icon": "mdi:desk"
+     },
+     {
+      "type": "custom:gap-card",
+      "height": 120
+     }
+    ]
+   },
+   {
+    "type": "horizontal-stack",
+    "cards": [
+     {
+      "type": "custom:mushroom-template-card",
+      "vertical": true,
+      "primary": "Vert",
+      "secondary": "On",
+      "icon": "mdi:desk"
+     },
+     {
+      "type": "custom:gap-card",
+      "height": 180
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {},
+  "entities": [],
+  "devices": [],
+  "areas": []
+ }
+}
