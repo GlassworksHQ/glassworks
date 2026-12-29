@@ -348,9 +348,10 @@ class MiniMediaPlayerCardTest {
 
     @Test
     fun replaceMuteSwapsTheMuteButton() {
-        assertEquals("media_player.media_pause", card(store(entity("playing", *playing)), """, "replace_mute": "play_pause", "hide": {"controls": true}""").click("Pause").service)
-        assertEquals("media_player.media_stop", card(store(entity("playing", *playing)), """, "replace_mute": "stop", "hide": {"controls": true}""").click("Stop").service)
-        assertEquals("media_player.media_next_track", card(store(entity("playing", *playing)), """, "replace_mute": "next", "hide": {"controls": true}""").click("Next track").service)
+        val state = entity("playing").let { it.copy(attributes = it.attributes + playing) }
+        assertEquals("media_player.media_pause", card(store(state), """, "replace_mute": "play_pause", "hide": {"controls": true}""").click("Pause").service)
+        assertEquals("media_player.media_stop", card(store(state), """, "replace_mute": "stop", "hide": {"controls": true}""").click("Stop").service)
+        assertEquals("media_player.media_next_track", card(store(state), """, "replace_mute": "next", "hide": {"controls": true}""").click("Next track").service)
     }
 
     @Test
