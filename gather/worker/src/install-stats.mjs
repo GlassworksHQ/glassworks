@@ -8,7 +8,6 @@ import { readJson } from './handoff.mjs';
 const day = 86400_000;
 const week = 7 * day;
 const startOfWeek = () => Math.floor((Date.now() - 4 * day) / week) * week + 4 * day;
-const threshold = 3;
 
 // This database has no private report rows, per-install objects or per-install timestamps.
 // One record per populated bucket per UTC week. Keep the current week and the previous three.
@@ -40,20 +39,18 @@ export class InstallCounts extends DurableObject {
     const from = startOfWeek() - week * 3;
     const rows = this.sql
       .exec(
-        'SELECT bucket, SUM(n) AS count FROM totals WHERE week >= ? AND n >= ? GROUP BY bucket ORDER BY count DESC',
+        'SELECT bucket, SUM(n) AS count FROM totals WHERE week >= ? GROUP BY bucket ORDER BY count DESC, bucket ASC',
         from,
-        threshold,
       )
       .toArray()
       .map((row) => ({ ...JSON.parse(row.bucket), count: row.count }));
     const weeks = this.sql
       .exec(
-        "SELECT week, json_extract(bucket,'$.result') AS result, SUM(n) AS count FROM totals WHERE week >= ? AND n >= ? GROUP BY week, result ORDER BY week",
+        "SELECT week, json_extract(bucket,'$.result') AS result, SUM(n) AS count FROM totals WHERE week >= ? GROUP BY week, result ORDER BY week",
         from,
-        threshold,
       )
       .toArray();
-    return { from, threshold, rows, weeks };
+    return { from, rows, weeks };
   }
 
   async alarm() {

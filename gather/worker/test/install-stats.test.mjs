@@ -45,7 +45,6 @@ test('filtering by build updates completed and stopped counts and resets on a fr
       { ...failure, firmware: '4.10.0', count: 3 },
       { result: 'success', frame: 'generic-android', android: 13, duration: 1, count: 4 },
     ],
-    threshold: 3,
     weeks: [],
     from: 0,
   });
@@ -136,12 +135,19 @@ test('refuses identifiers, logs, invalid dimensions, credentials and unrelated o
   );
   assert.deepEqual((await summary()).rows, []);
 });
-test('only aggregate groups with three or more observations appear in either view', async () => {
-  for (const row of [measured, measured, failure]) assert.equal((await post(row)).status, 204);
-  const sparse = await summary();
-  assert.deepEqual(sparse.rows, []);
-  assert.deepEqual(sparse.weeks, []);
-  for (const row of [measured, failure, failure, failure]) assert.equal((await post(row)).status, 204);
+test('single observations appear immediately in both views without a minimum threshold', async () => {
+  for (const row of [measured, failure]) assert.equal((await post(row)).status, 204);
+  const initial = await summary();
+  assert.deepEqual(initial.rows, [
+    { ...failure, count: 1 },
+    { ...measured, count: 1 },
+  ]);
+  assert.equal(initial.weeks.length, 2);
+  assert.equal(
+    initial.weeks.reduce((n, r) => n + r.count, 0),
+    2,
+  );
+  for (const row of [measured, measured, failure, failure, failure]) assert.equal((await post(row)).status, 204);
   const counts = await summary();
   assert.deepEqual(counts.rows, [
     { ...failure, count: 4 },
@@ -155,15 +161,15 @@ test('only aggregate groups with three or more observations appear in either vie
   const inbox = await fetch(worker.origin + '/kiln-reports', { headers: { 'X-Gather': 'inbox' } });
   assert.deepEqual(await inbox.json(), []);
 });
-test('each version must meet the threshold separately, including on failures', async () => {
+test('each version is counted separately starting from one, including on failures', async () => {
   const generic = { result: 'success', frame: 'generic-android', android: 14, duration: 3 };
   const next = { ...failure, firmware: '4.10.0' };
   for (const outcome of [generic, next]) {
-    for (let i = 0; i < 2; i++) assert.equal((await post(outcome)).status, 204);
     const matches = (entry) =>
       entry.frame === outcome.frame && entry.result === outcome.result && entry.firmware === outcome.firmware;
-    assert.ok(!(await summary()).rows.some(matches));
     assert.equal((await post(outcome)).status, 204);
-    assert.deepEqual((await summary()).rows.find(matches), { ...outcome, count: 3 });
+    assert.deepEqual((await summary()).rows.find(matches), { ...outcome, count: 1 });
+    assert.equal((await post(outcome)).status, 204);
+    assert.deepEqual((await summary()).rows.find(matches), { ...outcome, count: 2 });
   }
 });
