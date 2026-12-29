@@ -266,7 +266,7 @@ internal fun TileCardView.fitStateLine() {
 internal fun tilePrimaryBoxPx(ctx: VitroCardContext, primary: Float, fixedInfo: Boolean): Int =
     if (fixedInfo) maxOf(primary.roundToInt(), ctx.px(32f)) else primary.roundToInt()
 
-private fun TileCardView.visibleTileLinesPx(ctx: VitroCardContext, title: View, state: View): Float {
+internal fun TileCardView.visibleTileLinesPx(ctx: VitroCardContext, title: View, state: View): Float {
     val (primary, secondary) = tileLinePx(ctx, infoStyle)
     return (if (title.visibility == View.GONE) 0f else primary) + (if (state.visibility == View.GONE) 0f else secondary)
 }

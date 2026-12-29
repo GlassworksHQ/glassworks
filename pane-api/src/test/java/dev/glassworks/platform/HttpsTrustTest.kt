@@ -145,6 +145,7 @@ class HttpsTrustTest {
             val did = HttpsTrust.install(PlatformApi(level), set = { set = it }).getOrThrow()
             assertEquals("installed at API $level", level < 25, did)
             assertEquals("factory set at API $level", level < 25, set != null)
+            assertTrue("a client with sockets of its own gets the same at API $level", HttpsTrust.sockets === set)
         }
     }
 
@@ -159,9 +160,11 @@ class HttpsTrustTest {
             val result = HttpsTrust.install(PlatformApi(23), set = { set = it }, factory = failing)
             assertTrue("install should report the failure", result.isFailure)
             assertEquals(null, set)
+            assertEquals(null, HttpsTrust.sockets)
         }
         val refusedSet = HttpsTrust.install(PlatformApi(23), set = { throw SecurityException("no") })
         assertTrue(refusedSet.isFailure)
+        assertEquals("nor does a client with sockets of its own go another way", null, HttpsTrust.sockets)
     }
 
     @Test fun `the chain GitHub serves for raw githubusercontent com validates on the bundled roots alone`() {

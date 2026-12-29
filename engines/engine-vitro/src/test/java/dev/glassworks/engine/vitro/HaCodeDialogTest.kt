@@ -659,13 +659,16 @@ class HaCodeDialogTest {
         first.show("alarm_control_panel.house")
         idle()
         assertNull(HaCodeDialog.lastShown)
+        assertTrue(messages.isEmpty())
         protectedDisarm()
         alarm("unavailable")
         idle()
         assertNull(HaCodeDialog.lastShown)
+        assertTrue(messages.single().contains("alarm_control_panel/alarm_disarm"))
         protectedDisarm().dismiss()
         idle()
         assertNull(HaCodeDialog.lastShown)
+        assertEquals(1, messages.size)
         assertTrue(calls.isEmpty())
     }
 
@@ -702,6 +705,36 @@ class HaCodeDialogTest {
         assertEquals("alarm_control_panel" to "alarm_disarm", domain to service)
         assertEquals("alarm_control_panel.house", data!!.getString("entity_id"))
         assertTrue(typed == data.optString("code"))
+    }
+
+    @Test fun anUnknownAlarmAcceptsDisarmButUnavailableDoesNot() {
+        val (sheet, dialog) = enterDisarmCode("unknown")
+        submitDisarm(dialog)
+        alarm("unavailable")
+        idle()
+        assertFalse(all(sheet).filterIsInstance<AlarmModesSelect>().single().options.getValue("disarmed").isEnabled)
+        assertEquals(1, calls.size)
+    }
+
+    @Test fun anUnknownAlarmRetiresThePromptWhenDisarmedAndExplainsAnInterruption() {
+        for (state in listOf("disarmed", "unavailable")) {
+            val (sheet, dialog) = enterDisarmCode("unknown")
+            alarm(state)
+            idle()
+            assertFalse(HaCodeDialog.lastShown!!.isShowing)
+            assertTrue(dialog.code.isEmpty() && calls.isEmpty())
+            assertEquals(if (state == "unavailable") 1 else 0, messages.size)
+            sheet.dismiss()
+        }
+    }
+
+    @Test fun aRemovedAlarmCannotReceiveAnEntryBeforeItsViewUpdates() {
+        val (_, dialog) = enterDisarmCode("unknown")
+        store.applyCompressedEvent(JSONObject("""{"r":["alarm_control_panel.house"]}"""))
+        dialog.keys.getValue("submit").performClick()
+        idle()
+        assertTrue(calls.isEmpty() && dialog.code.isEmpty())
+        assertTrue(messages.single().contains("alarm_control_panel/alarm_disarm"))
     }
 
     @Test fun disarmWhilePendingStillWorksAfterTheAlarmTriggers() {

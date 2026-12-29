@@ -71,6 +71,7 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
 
     private data class StyleState(
         val theme: ResolvedTheme,
+        val compactAvatar: Boolean,
         val words: Long,
         val locale: String,
         val fontScale: Float,
@@ -225,6 +226,7 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
             ),
             style = StyleState(
                 theme = style,
+                compactAvatar = owner.themeCatalog.has(HaChange.SIDEBAR_COMPACT_AVATAR),
                 words = HaText.version,
                 locale = HaLocale.current.language,
                 fontScale = context.resources.configuration.fontScale,

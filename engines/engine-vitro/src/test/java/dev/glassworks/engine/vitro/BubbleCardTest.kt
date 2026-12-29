@@ -20,12 +20,14 @@ import dev.glassworks.engine.vitro.compat.CardRoute
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -209,6 +211,29 @@ class BubbleCardTest {
     private fun route(json: String) = card(json).compat
 
     @Test
+    fun onlyTheUnsupportedItemSendsTheStateLineToTheIsland() {
+        fun check(type: String, id: String, unsupported: String) {
+            fun with(items: String) = route("""{"type":"custom:bubble-card","card_type":"$type","entity":"$id","state_content":$items}""")
+            assertEquals(CardRoute.NATIVE, with("""["state"]""").route)
+            val rejected = with("""["state","$unsupported"]""")
+            assertEquals(CardRoute.ISLAND, rejected.route)
+            assertTrue(rejected.reasons.any { "state_content" in it })
+        }
+        check("button", "light.desk", "nested.value")
+        check("media-player", "media_player.tv", "forecast")
+    }
+
+    @Test
+    fun fanModesAreOrdinaryStateItemsOnTheCardAndItsSubButton() {
+        val json = """{"type":"custom:bubble-card","card_type":"button","button_type":"state","entity":"climate.hall",
+            "show_name":false,"state_content":"fan_modes","sub_button":[{"state_content":["fan_modes"]}]}"""
+        val state = entity("climate.hall", "cool", "fan_modes" to listOf("auto", "low"))
+        val view = bubble(store(state), json)
+        assertEquals(listOf("auto, low", "Auto, low"), view.texts())
+        assertEquals(CardRoute.NATIVE, route(json).route)
+    }
+
+    @Test
     fun theSeparatorAndThePlainButtonsAreNativeAndEverythingElseGoesToTheIsland() {
         for (json in listOf(
             """{"type": "custom:bubble-card", "card_type": "separator", "name": "Lights", "icon": "mdi:lightbulb-group"}""",
@@ -238,14 +263,12 @@ class BubbleCardTest {
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "styles": ".bubble-icon { margin: 0; }"}""" to "styles",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "card_layout": "large-3-rows"}""" to "card_layout",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "name": "{{ states('sensor.x') }}"}""" to "name",
-            """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "state_content": ["state"]}""" to "state_content",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "weather.home", "show_attribute": true, "attribute": "forecast"}""" to "attribute",
             """{"type": "custom:bubble-card", "card_type": "separator", "name": "Lights", "sub_button": [{"entity": "light.desk", "select_attribute": "alarm_modes"}]}""" to "sub_button",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "conversation.home"}""" to "entity",
             """{"type": "custom:bubble-card", "card_type": "cover", "entity": "cover.blind"}""" to "card_type",
             """{"type": "custom:bubble-card", "card_type": "media-player", "entity": "light.desk"}""" to "entity",
             """{"type": "custom:bubble-card", "card_type": "media-player", "entity": "media_player.tv", "main_buttons_position": "bottom"}""" to "main_buttons_position",
-            """{"type": "custom:bubble-card", "card_type": "media-player", "entity": "media_player.tv", "state_content": "media_title"}""" to "state_content",
         )) {
             val v = route(json)
             assertEquals(json, CardRoute.ISLAND, v.route)
@@ -638,7 +661,41 @@ class BubbleCardTest {
         assertEquals("In 2 days", of("input_datetime.trip", "timestamp", (NOW + 2 * 86_400_000L) / 1000))
         // `formatDateTime` takes 0 for none: a time alone, set to midnight, says its state.
         assertEquals("on", of("input_datetime.wake", "timestamp", 0))
-        assertTrue(BubbleStateLine.ages(entity("sun.sun", "x"), listOf("next_rising")) && !BubbleStateLine.ages(entity("sensor.x", "x"), listOf("next_rising")))
+        assertFalse(BubbleStateLine.ages(entity("sensor.x", "x", "next_rising" to iso(180)), listOf("next_rising")))
+    }
+
+    private fun timeArrives(id: String, item: String) {
+        val empty = entity(id, "on")
+        val st = store(empty)
+        val v = bubble(st, """{"type":"custom:bubble-card","card_type":"button","entity":"$id",
+            "state_content":"$item","sub_button":[{"state_content":["$item"]}]}""")
+        activity.setContentView(v)
+        fun ticks(): Int {
+            ShadowLooper.idleMainLooper()
+            return dev.glassworks.engine.vitro.parity.ParityViews.all(v).count(dev.glassworks.engine.vitro.ui.TimestampText::isTicking)
+        }
+        assertEquals("no $item yet", 0, ticks())
+        st.putLocal(entity(id, "on", item to java.time.Instant.ofEpochMilli(NOW).toString()))
+        assertEquals("card and sub-button now show $item", 2, ticks())
+        for (absent in listOf(null, JSONObject.NULL, "", "unknown", "unavailable")) {
+            st.putLocal(entity(id, "on", item to absent))
+            assertEquals("no $item after update", 0, ticks())
+        }
+    }
+
+    @Test fun automationTicksOnlyAfterItsFirstRun() = timeArrives("automation.test", "last_triggered")
+    @Test fun calendarTicksOnlyWithEventTimes() {
+        timeArrives("calendar.test", "start_time")
+        timeArrives("calendar.test", "end_time")
+    }
+    @Test fun sunTicksOnlyWithTheNextRising() = timeArrives("sun.sun", "next_rising")
+
+    @Test fun absentEntityTimesNeedNoClock() {
+        val empty = EntityState("light.desk", "on", emptyMap())
+        val items = listOf("last_changed", "last_updated")
+        assertFalse(BubbleStateLine.ages(empty, items))
+        assertTrue(BubbleStateLine.ages(empty.copy(lastChanged = 1.0), items))
+        assertTrue(BubbleStateLine.ages(empty.copy(lastUpdated = 1.0), items))
     }
 
     @Test
@@ -669,6 +726,76 @@ class BubbleCardTest {
         assertEquals("yesterday", BubbleStateLine.relativeTime(NOW - 30 * 3_600_000L, NOW))
         assertEquals("2 weeks ago", BubbleStateLine.relativeTime(NOW - 12 * 86_400_000L, NOW))
         assertEquals("in 5 minutes", BubbleStateLine.relativeTime(NOW + 5 * 60_000, NOW))
+    }
+
+    @Test
+    fun explicitItemsReplaceLegacyFlagsAndDomainDefaults() {
+        val st = store(entity("light.desk", "on", "brightness" to 166))
+        fun line(items: String) = bubble(st, """{"type":"custom:bubble-card","card_type":"button","button_type":"state",
+            "entity":"light.desk","show_name":false,"show_state":false,"attribute":"brightness","state_content":$items}""").texts()
+        assertEquals(listOf("On • light.desk • 65%"), line("""[" state ", "missing", "entity-id", "brightness"]"""))
+        assertEquals(listOf("On"), line(""""missing""""))
+        assertEquals(listOf("On"), line(""""name""""))
+        assertEquals(listOf("65%"), line("null"))
+        assertTrue(line("[]").isEmpty())
+        assertTrue(line(""""  """").isEmpty())
+        st.putLocal(entity("light.desk", "unavailable"))
+        assertEquals(listOf("Unavailable • light.desk"), line("""["state","entity-id"]"""))
+        val missing = bubble(store(), """{"type":"custom:bubble-card","card_type":"button","entity":"light.missing",
+            "state_content":["state","entity-id","unknown_item","entity-id"]}""")
+        assertEquals(listOf("light.missing • light.missing"), missing.texts())
+    }
+
+    @Test
+    fun explicitAgesUseTheSameClockAndAliasesAsLegacyFlags() {
+        val lamp = entity("light.desk", "on", changedSecondsAgo = 35 * 60)
+        val raw = JSONObject("""{"state_content":["last-changed","last-updated","last-triggered"],"show_state":true}""")
+        val items = requireNotNull(BubbleStateLine.content(raw, "switch", lamp.entityId))
+        assertEquals(listOf("last_changed", "last_updated", "last_triggered"), items)
+        assertTrue(BubbleStateLine.ages(lamp, items))
+        assertEquals("35 minutes ago", BubbleStateLine.render(lamp, items.take(1), NOW, JSONObject()))
+        assertEquals("36 minutes ago", BubbleStateLine.render(lamp, items.take(1), NOW + 60_000, JSONObject()))
+    }
+
+    @Test
+    fun registryRenamesReachTheSameCardWithoutAnEntityChange() {
+        fun names(device: String, area: String, floor: String) {
+            HaDisplay.applyDevices(JSONArray("""[{"id":"lamp","name":"$device","area_id":"room"}]"""))
+            HaDisplay.applyAreas(JSONArray("""[{"area_id":"room","name":"$area","floor_id":"level"}]"""))
+            HaDisplay.applyFloors(JSONArray("""[{"floor_id":"level","name":"$floor","level":0}]"""))
+        }
+        try {
+            HaDisplay.applyRegistry(JSONObject("""{"entities":[{"ei":"light.desk","di":"lamp"}]}"""))
+            names("Lamp", "Den", "Ground")
+            val st = store(entity("light.desk", "on"))
+            val b = bubble(st, """{"type":"custom:bubble-card","card_type":"button","entity":"light.desk",
+                "show_name":false,"state_content":["device_name","area_name","floor_name"]}""")
+            activity.setContentView(b)
+            assertEquals(listOf("Lamp • Den • Ground"), b.texts())
+            names("Desk", "Office", "Upstairs")
+            st.renotifyAll()
+            ShadowLooper.idleMainLooper()
+            assertEquals(listOf("Desk • Office • Upstairs"), b.texts())
+        } finally {
+            HaDisplay.reset()
+        }
+    }
+
+    @Test
+    fun mediaPlayerAndPopUpHeaderUseTheirOwnList() {
+        val st = store(entity("media_player.tv", "idle", "media_title" to "Episode"))
+        for (kind in listOf("pop-up", "media-player")) {
+            val b = bubble(st, """{"type":"custom:bubble-card","card_type":"$kind","entity":"media_player.tv",
+                "state_content":"entity-id","show_state":false}""")
+            assertTrue(kind, "media_player.tv" in b.texts())
+            if (kind == "media-player") {
+                // changeDisplayedInfo: a playing title replaces the whole name and state column.
+                st.putLocal(entity("media_player.tv", "playing", "media_title" to "Episode"))
+                ShadowLooper.idleMainLooper()
+                assertTrue("Episode" in b.texts())
+                assertFalse("media_player.tv" in b.texts())
+            }
+        }
     }
 
     @Test

@@ -3,7 +3,9 @@ package dev.glassworks.setup
 import dev.glassworks.s1.frame.TestFrames
 import android.app.Application
 import android.os.Looper
+import android.provider.Settings
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityManager
 import dev.glassworks.ui.LightInPlace
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -98,6 +100,29 @@ class SetupDoneTest {
         after(5)
         assertEquals(1, restarts)
         assertTrue("the picture stays until the process goes", s.isShowing)
+    }
+
+    /** With animations off there's no landing to wait for, unless TalkBack is still reading the last words. */
+    @Test
+    fun aRestartComesSoonerWithAnimationsOff() {
+        fun restartsAfter(scale: Float, talkBack: Boolean): List<Int> {
+            val a = Mockup.activity()
+            Settings.Global.putFloat(a.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, scale)
+            shadowOf(a.getSystemService(AccessibilityManager::class.java)).apply { setEnabled(talkBack); setTouchExplorationEnabled(talkBack) }
+            val s = SetupOverlay(a, TestFrames.s1())
+            a.setContentView(s, ViewGroup.LayoutParams(-1, -1))
+            var restarts = 0
+            s.finish(SetupOverlay.Model(
+                step = SetupFlow.SIGNIN, done = emptySet(), wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTED, "Example-WiFi"),
+                haUrl = null, haSource = "", panelIp = null, signedIn = false,
+            ), restart = { restarts++ }) {}
+            return listOf(500L, 400L, 900L, 400L).map { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(it)); restarts }
+                .also { assertTrue("the words are there", Mockup.label(s, "You're all set").isShown) }
+        }
+        // Looked at after 0.5, 0.9, 1.8 and 2.2 seconds.
+        assertEquals("animations off", listOf(0, 1, 1, 1), restartsAfter(0f, talkBack = false))
+        assertEquals("animations off, TalkBack on", listOf(0, 0, 0, 1), restartsAfter(0f, talkBack = true))
+        assertEquals("animations on", listOf(0, 0, 0, 1), restartsAfter(1f, talkBack = false))
     }
 
     /** Done waits for the dashboard behind it, and gives way where that has something of its own to say. */

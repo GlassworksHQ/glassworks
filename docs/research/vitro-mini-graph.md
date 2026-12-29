@@ -125,9 +125,10 @@ Vitro reads each entity's history once per entity over the same window the card 
 while the card shows and when a graphed entity's state changes (at most once a minute: the card reads on every change,
 from its own cache).
 
-`double_tap_action` (and `hold_action`) do nothing in mini-graph-card (`handleClick.js` runs the `tap_action` only),
-so Vitro runs none either. `native-options.json` still gives `double_tap_action` the `tap_action`'s spec, as every
-card's is (`DoubleTapRoutingTest`), which only narrows what Vitro claims.
+Mini-graph-card v0.13.0 binds clicks on the card and individual series. Each click uses the card's `tap_action`
+(`src/main.js` lines 195, 300, 380 and 642). Vitro ignores `hold_action` and `double_tap_action` both on the card
+and under `entities`, as the original does. A series' own `tap_action` is also unused. The shared checker records
+these five paths in `ignored.cards` and still checks the card's tap.
 
 **Bars and `group_by`** (2026-12-22, read from the source and run in Node; the captures are in the parity corpus):
 `getBars` (`graph.js:195-205`) stands the entities' bars side by side in each interval and draws them down to the SVG's

@@ -313,6 +313,45 @@ class BubbleAlarmMenuTest {
         assertEquals(listOf("alarm_disarm"), actions)
     }
 
+    @Test fun aBubbleDisarmCannotUseAnAlarmThatJustBecameUnavailable() {
+        panel("unknown")
+        val window = pick(5)
+        enter()
+        panel("unavailable")
+        key(KeyEvent.KEYCODE_ENTER, window)
+        assertTrue(actions.isEmpty())
+        assertNull(menu())
+        assertTrue(notices.single().contains("alarm_control_panel/alarm_disarm"))
+    }
+
+    @Test fun unknownOffersDisarmAndUnavailableCannotOpenAMenu() {
+        panel("unknown")
+        pick(5)
+        enter()
+        key(KeyEvent.KEYCODE_ENTER)
+        assertEquals(listOf("alarm_disarm"), actions)
+        panel("unavailable")
+        idle()
+        anchor.performClick()
+        idle()
+        assertNull(menu())
+        assertEquals(1, actions.size)
+    }
+
+    @Test fun unknownStopsTakingAKeypadCodeWhenTheAlarmDisarmsOrGoesOffline() {
+        for (state in listOf("disarmed", "unavailable")) {
+            panel("unknown")
+            pick(5)
+            reply(lookups.lastIndex)
+            key(KeyEvent.KEYCODE_0)
+            panel(state)
+            idle()
+            assertNull(menu())
+            assertTrue(actions.isEmpty())
+            assertEquals(if (state == "unavailable") 1 else 0, notices.size)
+        }
+    }
+
     @Test fun unavailabilityClosesEvenTheDisarmKeypad() {
         panel("pending")
         pick(5)

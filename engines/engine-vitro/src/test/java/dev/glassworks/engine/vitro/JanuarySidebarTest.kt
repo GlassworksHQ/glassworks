@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.data.HaPanels
 import dev.glassworks.engine.vitro.data.SidebarPanel
 import dev.glassworks.engine.vitro.data.SidebarPreferences
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
 import org.junit.After
@@ -85,6 +86,7 @@ class JanuarySidebarTest {
                     val stop: () -> Unit = {}
                     stop
                 }))
+            setThemes(ThemeCatalog(haVersion = version))
             applyKiosk(JSONObject("""{"hideHeader":false,"hideSidebar":false}"""))
         }
         activity.setContentView(owner)
@@ -166,7 +168,9 @@ class JanuarySidebarTest {
                 }
                 val delta = start("profile", user) - start("board", "Board")
                 val january = version.startsWith("2027")
-                assertEquals(if (january) 0 else (60 * dp).roundToInt() - (56 * dp).roundToInt(), delta)
+                // A 40 px avatar 4 px in, then 32 px 8 px in from 2026.11, each with 16 px after it.
+                val old = if (version.startsWith("2026.10")) 64 else 60
+                assertEquals(if (january) 0 else (old * dp).roundToInt() - (56 * dp).roundToInt(), delta)
                 assertEquals(january, all(owner.sidebar).any { it.tag == "board/lab" })
                 assertEquals(user, row("profile").contentDescription)
             }

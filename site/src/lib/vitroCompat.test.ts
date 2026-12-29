@@ -1172,6 +1172,14 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(native({ type: "markdown", content: "x", card_mod: { style: "ha-card { color: red; font-size: 18px }" } })).toEqual([]);
   });
 
+  it("accepts Bubble state items and leaves unsupported formats with the web card", () => {
+    const card = { type: "custom:bubble-card", card_type: "button", entity: "light.desk" };
+    native({ ...card, state_content: ["entity-id", "area_name", "last-updated", "missing", "fan_modes"] });
+    for (const item of ["{{ value }}", "{% if on %}", "room.name", "items[0]", "forecast"]) {
+      island({ ...card, state_content: ["state", item] }, "state_content");
+    }
+  });
+
   it("checks only visible standalone menus and keeps a fixed footer with the whole view", () => {
     const main = [{ entity: "select.mode", content_layout: "icon-top" }];
     const card = { type: "custom:bubble-card", card_type: "sub-buttons", sub_button: { main, bottom: [{ entity: "scene.movie" }] } };

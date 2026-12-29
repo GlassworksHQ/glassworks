@@ -90,6 +90,9 @@ enum class HaChange(val year: Int, val month: Int) {
     /** An entity's picture in a `state-badge` has the theme's picture corners (12 px), not a circle's. */
     STATE_BADGE_PICTURE_CORNERS(2026, 11),
 
+    /** The sidebar profile uses a 32 px avatar with the theme's picture corners. */
+    SIDEBAR_COMPACT_AVATAR(2026, 11),
+
     /** Themes on elements inherit list font tokens and set picture radii. */
     ELEMENT_PICTURE_RADII(2026, 11),
 
