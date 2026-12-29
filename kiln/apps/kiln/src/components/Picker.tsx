@@ -286,7 +286,7 @@ export function Picker({ frames = FRAMES }: { frames?: readonly FrameDesign[] })
   };
 
   const installable = useMemo(() => offered(frames), [frames]);
-  const soon = useMemo(() => frames.filter((f) => !installable.includes(f)), [frames, installable]);
+  const soon = useMemo(() => frames.filter((f) => f.kind !== 'tested' && !installable.includes(f)), [frames, installable]);
   const genericBase = useMemo(() => installable.find((f) => f.kind === 'device' && !f.display), [installable]);
 
   useEffect(() => {

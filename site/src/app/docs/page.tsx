@@ -5,7 +5,7 @@ import { DocsLandingTabs } from "@/components/docs/DocsLandingTabs";
 import { SearchButton } from "@/components/search/SearchButton";
 import { getDocs, type DocItem } from "@/lib/docs";
 import { researchUrl } from "@/lib/docs/research";
-import { frames } from "@/lib/frames";
+import { frames, listedFrames } from "@/lib/frames";
 import { pageMetadata } from "@/lib/seo";
 import d from "@/components/docs/Docs.module.css";
 import "@/components/docs/prose.css";
@@ -76,7 +76,7 @@ export default async function DocsHome() {
             <div className={d.cards}>
               <Card id="start" icon="frame" title="Get started & supported devices" lede="Follow the quickstart or jump straight to your hardware's install guide.">
                 <Row href="/docs/getting-started" title="Getting Started" end={<em>Start here</em>} />
-                {frames.map((f) => {
+                {listedFrames.map((f) => {
                   const guides = of("user").filter((x) => x.frame === f.id).length - 1;
                   return (
                     <Row

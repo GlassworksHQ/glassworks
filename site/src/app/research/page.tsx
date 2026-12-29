@@ -23,8 +23,11 @@ const tally = (notes: Note[]) => {
 /** Every research note: each frame's first, then the ones about every frame, by topic. */
 export default async function Research() {
   const notes = await getNotes();
-  // frames with the most notes first; a frame without notes still shows, with its docs
-  const byFrame = frames.map((f) => ({ f, notes: notesOf(notes, f.id) })).sort((a, b) => b.notes.length - a.notes.length);
+  // frames with the most notes first; tested devices appear only when they have research notes to contribute
+  const byFrame = frames
+    .map((f) => ({ f, notes: notesOf(notes, f.id) }))
+    .filter(({ f, notes: n }) => f.kind !== "tested" || n.length > 0)
+    .sort((a, b) => b.notes.length - a.notes.length);
   const general = notesOf(notes, undefined);
   return (
     <>

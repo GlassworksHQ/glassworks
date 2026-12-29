@@ -1,6 +1,14 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { failureFacts, InstallMeasurement, shareInstalls, sharesInstalls } from '../src/report/installs';
+import { OwnFrameRefused, Refused } from '@glassworks/kiln-core';
+import {
+  appFailure,
+  failureFacts,
+  InstallMeasurement,
+  shareInstalls,
+  sharesInstalls,
+  usbFailure,
+} from '../src/report/installs';
 import { initial } from '../src/wizard/state';
 import { explain } from '../src/wizard/explain';
 
@@ -146,6 +154,82 @@ describe('optional install counts', () => {
       phase: 'backup',
       reason: 'bootInspect',
       last: 'restored',
+    });
+  });
+  it('classifies USB pre-install refusals, downloads and post-install phases accurately', () => {
+    const own = new OwnFrameRefused({ frame: 'aqara-s1-plus', name: 'Aqara S1 Plus', route: '/aqara-s1-plus', hardware: '' }, 'own');
+    expect(usbFailure('check', [], own)).toEqual({ phase: 'connect', code: 'wrongFrame', last: 'connected' });
+    expect(usbFailure('plan', [], new Refused('too old'))).toEqual({
+      phase: 'connect',
+      code: 'unsupportedDevice',
+      last: 'connected',
+    });
+    expect(usbFailure('check', [], new Error('USB disconnected'))).toEqual({
+      phase: 'connect',
+      code: 'deviceCheck',
+      last: 'connected',
+    });
+    expect(usbFailure('download', [], new Error('timeout'))).toEqual({
+      phase: 'download',
+      code: 'appDownload',
+      last: 'connected',
+    });
+    expect(usbFailure('download', [], new Refused('none'), true)).toEqual({
+      phase: 'download',
+      code: 'noRelease',
+      last: 'connected',
+    });
+    expect(appFailure([{ step: 'read' }])).toEqual({ phase: 'connect', code: 'deviceCheck', last: 'connected' });
+    expect(appFailure([{ step: 'apk', stage: 'copy' }])).toEqual({ phase: 'app', code: 'apkCopy', last: 'connected' });
+    expect(appFailure([{ step: 'apk', stage: 'copy' }, { step: 'apk', stage: 'install' }])).toEqual({
+      phase: 'app',
+      code: 'apkInstall',
+      last: 'copied',
+    });
+    expect(appFailure([{ step: 'apk', stage: 'install' }, { step: 'granted' }])).toEqual({
+      phase: 'app',
+      code: 'grants',
+      last: 'installed',
+    });
+    expect(appFailure([{ step: 'apk', stage: 'install' }, { step: 'home' }])).toEqual({
+      phase: 'setup',
+      code: 'home',
+      last: 'installed',
+    });
+    expect(appFailure([{ step: 'apk', stage: 'install' }, { step: 'prefs' }])).toEqual({
+      phase: 'setup',
+      code: 'prefs',
+      last: 'installed',
+    });
+    expect(appFailure([{ step: 'apk', stage: 'install' }, { step: 'start' }])).toEqual({
+      phase: 'app',
+      code: 'launch',
+      last: 'installed',
+    });
+    expect(appFailure([{ step: 'apk', stage: 'install' }, { step: 'granted' }, { step: 'future-step' }])).toEqual({
+      phase: 'setup',
+      code: 'other',
+      last: 'installed',
+    });
+  });
+  it('reads Android version or USB build on pre-plan failure without re-reading once known', async () => {
+    const attempt = new InstallMeasurement();
+    attempt.begin('generic-android');
+    const run = vi.fn().mockResolvedValue({ code: 0, out: '5.1.1\n' });
+    await attempt.readUsbVersion({ run });
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(run.mock.calls[0]?.[0]).toBe('getprop ro.build.version.release');
+    await attempt.readUsbVersion({ run });
+    expect(run).toHaveBeenCalledTimes(1);
+    attempt.fail('connect', 'unsupportedDevice', 'connected');
+    await Promise.resolve();
+    expect(JSON.parse(String(send.mock.calls[0]![1].body))).toEqual({
+      frame: 'generic-android',
+      result: 'failure',
+      android: 5,
+      phase: 'connect',
+      reason: 'unsupportedDevice',
+      last: 'connected',
     });
   });
 });
