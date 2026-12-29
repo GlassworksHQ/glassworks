@@ -330,7 +330,7 @@ describe('the panel\'s setup page', () => {
       lan.haAddress = server;
       expect(lan.state.view).toMatchObject({ setup: { phase: 'ha', error: undefined } });
       lan.signIn(server);
-      await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith(SIGN_IN_HERE));
+      await vi.waitFor(() => { expect(navigate).toHaveBeenCalledWith(SIGN_IN_HERE); });
     });
 
     it('saves the address, then goes to the panel\'s sign-in here: no tab', async () => {

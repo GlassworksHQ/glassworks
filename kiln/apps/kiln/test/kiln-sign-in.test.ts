@@ -88,7 +88,7 @@ describe('Kiln\'s sign-in', () => {
     expect(p.st.ha.url).toBe('');
     k.steps.signIn(server + '/');
     expect(k.openTab).toHaveBeenCalledTimes(1);
-    await vi.waitFor(() => expect(p.st.ha.url).toBe(server + '/'));
+    await vi.waitFor(() => { expect(p.st.ha.url).toBe(server + '/'); });
     k.steps.close();
   });
 

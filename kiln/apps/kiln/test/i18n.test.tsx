@@ -329,7 +329,9 @@ describe("the panel's setup page (/setup)", () => {
     const address = 'https://homeassistant.local';
     const error = setupText('ha.error.serverAddress', { address });
     page({ at: 'setup', setup: { phase: 'ha', ha: { signedIn: false }, error } });
-    expect(screen.getByRole('alert').textContent).toBe(format(read('setup', 'de')['ha.error.serverAddress']!, { address }));
+    const template = read('setup', 'de')['ha.error.serverAddress'];
+    if (!template) throw new Error('Missing German server address message');
+    expect(screen.getByRole('alert').textContent).toBe(format(template, { address }));
     fireEvent.click(screen.getByRole('button', { name: address }));
     expect((screen.getByRole('textbox') as HTMLInputElement).value).toBe(address);
   });

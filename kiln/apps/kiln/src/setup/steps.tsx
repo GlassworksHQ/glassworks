@@ -164,7 +164,7 @@ export function HomeAssistant({ busy, steps, setup }: StepProps<'ha'>) {
     <section className="card" aria-labelledby="h">
       <h2 id="h">{setup.ha.signedIn ? t('ha.signedIn.title') : t('ha.title')}</h2>
       <p className="lede">{setup.ha.discovered ? t('ha.found', { host: new URL(setup.ha.discovered).host }) : t('ha.notFound')}</p>
-      <label className="field"><span>{t('ha.address')}</span><input className="input" value={url} onChange={(e) => edit(e.target.value)} inputMode="url" autoComplete="off" /></label>
+      <label className="field"><span>{t('ha.address')}</span><input className="input" value={url} onChange={(e) => { edit(e.target.value); }} inputMode="url" autoComplete="off" /></label>
       {setup.ha.signedIn && <p className="status ok">{cap(t('ha.signedIn.body', { the }))}</p>}
       {showDashboard && (
         <label className="field">
@@ -177,7 +177,7 @@ export function HomeAssistant({ busy, steps, setup }: StepProps<'ha'>) {
       )}
       {setup.note && !setup.ha.signedIn && <p className="status" role="status">{tx(setup.note)}</p>}
       {setup.error && <p className="status err" role="alert">{typeof address === 'string'
-        ? <span>{rich(t, 'ha.error.serverAddress', { address: <button type="button" className="link" onClick={() => edit(address)}>{address}</button> })}</span>
+        ? <span>{rich(t, 'ha.error.serverAddress', { address: <button type="button" className="link" onClick={() => { edit(address); }}>{address}</button> })}</span>
         : tx(setup.error)}</p>}
       {/* One way on: Sign in until the panel is signed in, Continue after. */}
       {setup.ha.signedIn ? (
