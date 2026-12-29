@@ -395,18 +395,17 @@ describe('Uplight wizard Firing, Backup truth, Wi-Fi preview, Undo & Done', () =
     expect(stageText()).toContain('Your original');
     cleanup();
 
-    // XL temporary loader write (overall = 0.02, phase = 'flash', no checkpoint in recipe):
-    // must NOT claim backup is saved or mention a loader checkpoint
+    // XL temporary loader write (overall = 0.02, phase = 'flash', with checkpoint in recipe, #5179):
+    // must mention the startup software checkpoint and never claim full backup is saved
     await show('install-loader', { frame: xlFrame, sim: xlSim }, xlFrame, '/shelly-wall-display-xl');
-    expect(document.body.textContent).toContain('Kiln is starting the temporary installer. Your full backup comes next');
+    expect(document.body.textContent).toContain("First, Kiln saves and checks a copy of your panel's startup software. Your full backup comes next");
     expect(document.body.textContent).not.toContain('Your backup is saved');
-    expect(document.body.textContent).not.toContain('loader backup');
     cleanup();
 
     // XL at 7% (temporary loader written, first backup partition reading):
     // loader-aware safety line and live announcement never claim "Backed up and verified" or "before it writes anything"
     await show('install-backup', { frame: xlFrame, sim: xlSim }, xlFrame, '/shelly-wall-display-xl');
-    expect(document.body.textContent).toContain('The temporary installer is running. Kiln is saving your full backup now');
+    expect(document.body.textContent).toContain("Kiln saved and checked a copy of your startup software. Now it's saving your full backup");
     expect(document.body.textContent).not.toContain('before writing anything');
     expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe('Saving and checking your backup.');
     cleanup();
@@ -550,9 +549,9 @@ describe('Uplight wizard Firing, Backup truth, Wi-Fi preview, Undo & Done', () =
   });
 
   it('Round 6: XL Connect explains loader-first, Mirror 1.1 Connect and Install avoid "original", and Mirror 1.1 Undo denied uses serial advice', async () => {
-    // XL Connect lede mentions temporary installer before backup
+    // XL Connect lede explains checkpoint-first (#5179) before full backup
     await show('connect', { frame: xlFrame, sim: xlSim }, xlFrame, '/shelly-wall-display-xl');
-    expect(document.body.textContent).toContain('starts a temporary installer on your panel');
+    expect(document.body.textContent).toContain("First, Kiln saves and checks a copy of your panel's startup software. Then it saves a full backup");
     expect(document.body.textContent).not.toContain('Nothing changes yet. First, Kiln saves a backup of your panel\'s original software.');
     cleanup();
 

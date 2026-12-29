@@ -33,9 +33,15 @@ const run = (s: WizardState, ...as: Action[]) => as.reduce(reduce, s);
 const t = ((key: Parameters<typeof kilnText>[0], args?: Parameters<typeof kilnText>[1]) => kilnText(key, args)) as Parameters<typeof firingSafetyNote>[2];
 const tx = <T extends string | undefined>(s: T): T => s;
 
+const xlNoCheckpointFrame: TruthFrame = {
+  ...xlFrame,
+  recipe: { ...xlFrame.recipe, fel: { ...xlFrame.recipe.fel, checkpoint: undefined } },
+};
+
 const FRAMES: { label: string; frame?: TruthFrame; writesLoader: boolean; checkpoint: boolean; uart: boolean; provesOriginal: boolean }[] = [
   { label: 'FEL (S1 Plus)', frame: s1PlusFrame, writesLoader: false, checkpoint: false, uart: false, provesOriginal: true },
-  { label: 'RockUSB no-checkpoint (XL)', frame: xlFrame, writesLoader: true, checkpoint: false, uart: false, provesOriginal: true },
+  { label: 'RockUSB checkpoint (XL)', frame: xlFrame, writesLoader: true, checkpoint: true, uart: false, provesOriginal: true },
+  { label: 'RockUSB no-checkpoint (synthetic)', frame: xlNoCheckpointFrame, writesLoader: true, checkpoint: false, uart: false, provesOriginal: true },
   { label: 'RockUSB checkpoint (X1i)', frame: x1iFrame, writesLoader: true, checkpoint: true, uart: false, provesOriginal: true },
   { label: 'RockUSB multi-method (X2i)', frame: x2iFrame, writesLoader: true, checkpoint: true, uart: false, provesOriginal: true },
   { label: 'RockUSB bridge (NSPanel 120)', frame: ns120Frame, writesLoader: true, checkpoint: true, uart: false, provesOriginal: true },

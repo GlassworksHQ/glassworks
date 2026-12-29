@@ -1,7 +1,7 @@
 // What stops the install before it writes, and what a failed write leaves: the refusal points kiln/AGENTS.md keeps from
 // the CLI (wrong chip, unexpected layout, a backup boot already patched), and this frame's own (a Copy A that is neither
 // stock nor Kiln's, a read back that differs, a temporary loader that didn't start).
-import { InstallFlow, LOADER_PUT_BACK, RockUsbInstaller, RockUsbLoader, checkRockUsbLayout } from '@glassworks/kiln-core';
+import { BackupRefused, InstallFlow, LOADER_PUT_BACK, RockUsbInstaller, RockUsbLoader, checkRockUsbLayout } from '@glassworks/kiln-core';
 import { parseGpt } from '@glassworks/rockusb';
 import { describe, expect, it } from 'vitest';
 import { SIM_LAYOUT, XL_LAYOUT } from '../src/layout';
@@ -133,5 +133,71 @@ describe('the installer link', () => {
     expect(equal(x.copyB(), x.stock)).toBe(true);
     expect(x.device.resetLog).toHaveLength(1);
     expect(w.r.logs.some((l) => l.endsWith(LOADER_PUT_BACK))).toBe(false);
+  });
+});
+
+describe('loader checkpoint before the first Copy A write (#5179)', () => {
+  it('saves and verifies the stock loader checkpoint strictly before the first USB write', async () => {
+    const x = await fakeXl();
+    const w = world(x);
+    const flow = new InstallFlow(testRecipe(x), { ...w.deps, branding: false }, w.ui);
+    await flow.bootFromFel(w.loader());
+    expect(w.r.checkpoints).toHaveLength(1);
+    const cp = w.r.checkpoints.at(0);
+    expect(cp?.meta.checkpoint).toBe(true);
+    expect(cp?.files.map((f) => f.part)).toEqual(['uboot_a']);
+    const cpData = cp?.files.at(0)?.data;
+    expect(cpData ? equal(cpData, x.stock) : false).toBe(true);
+    const firstWrite = w.r.usb.findIndex((e) => e.kind === 'write');
+    expect(firstWrite).toBeGreaterThan(0);
+    expect(cp?.usbCount).toBeLessThanOrEqual(firstWrite);
+    expect(equal(x.copyB(), x.stock)).toBe(true);
+  });
+
+  it('stops with zero USB writes on Install and Undo if checkpoint save or read-back fails', async () => {
+    for (const forUndo of [false, true]) {
+      // Missing / unreadable read-back
+      const x1 = await fakeXl();
+      const w1 = world(x1);
+      w1.deps.backups.files = async () => [];
+      const flow1 = new InstallFlow(testRecipe(x1), w1.deps, w1.ui);
+      const err1 = await flow1.bootFromFel(w1.loader(), { forUndo }).catch((e: unknown) => e);
+      expect(err1).toBeInstanceOf(BackupRefused);
+      expect((err1 as Error).message).toBe('The saved loader does not match the panel. Nothing was written.');
+      noWrites(w1.r.usb);
+      expect(equal(x1.copyA(), x1.stock)).toBe(true);
+      expect(equal(x1.copyB(), x1.stock)).toBe(true);
+      expect(x1.device.resetLog).toEqual([]);
+
+      // Corrupted read-back
+      const x2 = await fakeXl();
+      const w2 = world(x2);
+      const origFiles = w2.deps.backups.files;
+      w2.deps.backups.files = async (meta) => {
+        const list = await origFiles(meta);
+        return list.map((f) => {
+          const bad = f.data.slice();
+          bad[0] = (bad.at(0) ?? 0) ^ 0xff;
+          return { ...f, data: bad };
+        });
+      };
+      const flow2 = new InstallFlow(testRecipe(x2), w2.deps, w2.ui);
+      const err2 = await flow2.bootFromFel(w2.loader(), { forUndo }).catch((e: unknown) => e);
+      expect(err2).toBeInstanceOf(BackupRefused);
+      expect((err2 as Error).message).toBe('The saved loader does not match the panel. Nothing was written.');
+      noWrites(w2.r.usb);
+      expect(equal(x2.copyA(), x2.stock)).toBe(true);
+      expect(equal(x2.copyB(), x2.stock)).toBe(true);
+
+      // Browser storage save throws
+      const x3 = await fakeXl();
+      const w3 = world(x3);
+      w3.deps.backups.save = async () => { throw new Error('QuotaExceededError'); };
+      const flow3 = new InstallFlow(testRecipe(x3), w3.deps, w3.ui);
+      await expect(flow3.bootFromFel(w3.loader(), { forUndo })).rejects.toThrow(/QuotaExceededError/);
+      noWrites(w3.r.usb);
+      expect(equal(x3.copyA(), x3.stock)).toBe(true);
+      expect(equal(x3.copyB(), x3.stock)).toBe(true);
+    }
   });
 });
