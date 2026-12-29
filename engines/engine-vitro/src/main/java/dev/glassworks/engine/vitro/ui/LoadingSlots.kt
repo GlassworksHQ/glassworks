@@ -35,8 +35,7 @@ internal class LoadingSlots(private val page: VitroView) {
 
     private fun enabled(): Boolean {
         val session = page.session ?: return false
-        val ha = session.haConfig()
-        return ha.has("version") && HaRelease.has(HaChange.CARD_PLACEHOLDERS, ha)
+        return HaRelease.hasReported(HaChange.CARD_PLACEHOLDERS, session.haConfig())
     }
 
     fun begin(index: Int, config: ViewConfig, refs: Set<String>): Boolean {
