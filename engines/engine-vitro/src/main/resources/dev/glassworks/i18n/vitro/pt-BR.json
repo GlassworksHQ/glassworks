@@ -1,4 +1,5 @@
 {
+  "vitro.todo.create_list": "Criar lista",
   "vitro.calendar.edit": "Editar no Home Assistant",
   "vitro.calendar.opens": "Abre o Calendário. Procure este evento em “{calendar}”.",
   "vitro.cast.requires_https": "O Cast exige HTTPS",
@@ -23,6 +24,7 @@
   "vitro.handoff.opening_page": "Abrindo página",
   "vitro.handoff.page_tab": "Mais informações ({tab})",
   "vitro.handoff.pop_up": "um pop-up do Bubble Card",
+  "vitro.handoff.script_fields": "o formulário de um script com campos de entrada",
   "vitro.handoff.slow": "Está demorando mais que o normal",
   "vitro.note.namedIcon": "O ícone faz parte de outro conjunto. Se o Vitro não conseguir encontrá-lo ou lê-lo no painel, a visualização será aberta na interface do Home Assistant.",
   "vitro.styles.at_rule": "uma regra `@`",

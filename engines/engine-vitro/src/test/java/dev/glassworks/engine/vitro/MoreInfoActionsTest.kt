@@ -98,13 +98,22 @@ class MoreInfoActionsTest {
         return went.filter { it != "closed" }
     }
 
+    @Test fun losingAdminWhileTheMenuIsOpenCannotRequestAnEditor() {
+        val popup = menu(open("light.desk"))
+        val edit = all(popup.contentView).single { it.contentDescription == word("light.edit_mode") }
+        went.clear()
+        admin = false
+        edit.performClick()
+        assertTrue(went.isEmpty())
+    }
+
     @Test fun anAdministratorsGearAndMenuLeadWhereHomeAssistantsDo() {
         val sheet = open("light.desk")
         button(sheet, word("settings"))!!.performClick()
         assertEquals("light.desk at settings", went.last())
         assertEquals(listOf(word("add_to.item"), word("light.edit_mode"), word("device_info"), word("related"), word("details")), rows(menu(sheet)))
         assertEquals(listOf("light.desk at add_to"), tap("light.desk", word("add_to.item")))
-        assertEquals(listOf("light.desk at info"), tap("light.desk", word("light.edit_mode")))
+        assertEquals(listOf("light.desk at edit_colors"), tap("light.desk", word("light.edit_mode")))
         assertEquals(listOf("/config/devices/device/lamp"), tap("light.desk", word("device_info")))
         assertEquals(listOf("light.desk at related"), tap("light.desk", word("related")))
         assertEquals("the details are Vitro's own", emptyList<String>(), tap("light.desk", word("details")))

@@ -1,0 +1,49 @@
+{
+ "title": "To-do lists, empty (#1736)",
+ "frames": [],
+ "device_viewports": [
+  "narrow",
+  "wide"
+ ],
+ "dark": true,
+ "route": "native",
+ "panel": "/todo?entity_id=todo.chores",
+ "fixture": {
+  "admin": true,
+  "panels": [
+   "todo"
+  ],
+  "states": {
+   "todo.chores": {
+    "state": "0",
+    "attributes": {
+     "friendly_name": "Chores",
+     "supported_features": 127
+    }
+   },
+   "todo.garden": {
+    "state": "0",
+    "attributes": {
+     "friendly_name": "Garden",
+     "supported_features": 0
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "todo.garden",
+    "pl": "local_todo",
+    "en": "Garden"
+   },
+   {
+    "ei": "todo.chores",
+    "pl": "local_todo",
+    "en": "Chores"
+   }
+  ],
+  "todo": {
+   "todo.chores": [],
+   "todo.garden": []
+  }
+ }
+}

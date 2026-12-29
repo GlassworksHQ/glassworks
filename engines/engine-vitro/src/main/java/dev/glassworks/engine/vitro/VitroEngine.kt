@@ -51,6 +51,9 @@ import dev.glassworks.engine.vitro.model.DashboardSummary
 import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.panels.NativePanels
+import dev.glassworks.engine.vitro.data.panelListed
+import dev.glassworks.engine.vitro.panels.TodoPanelView
+import dev.glassworks.engine.vitro.panels.nativePanel
 import dev.glassworks.engine.vitro.panels.RecorderStorage
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.camera.pageCameraPlayers
@@ -550,10 +553,7 @@ class VitroEngine(
 
         private fun frontendPanel(url: String) = OAuth.origin(url) == currentOrigin && client?.panels()?.frontendPanel(url) == true
 
-        private fun panelListed(path: String): Boolean {
-            val current = client ?: return false
-            return current.accessKnown() && !StrategyPanels.unlisted(path, current.panels()?.components)
-        }
+        private fun panelListed(path: String) = client.panelListed(path)
 
         private fun webStrategy(url: String) =
             StrategyPanels.webOnly(url, client?.haConfig?.takeIf { OAuth.origin(url) == currentOrigin })
@@ -808,16 +808,10 @@ class VitroEngine(
                 showToast = { toast -> if (!disposed && sameSignIn(sessionSignIn)) vitroView.showToast(toast) },
                 openAssist = { listen, pipe -> if (sameSignIn(sessionSignIn)) vitroView.openAssist(listen, pipe) },
                 signIn = sessionSignIn,
-            ).also { it.cameraTalk = cameraTalk; it.page = vitroView.pageControls() }
+            ).also { it.cameraTalk = cameraTalk; it.page = vitroView.pageControls(); it.bindScriptForms(vitroView, { sameSignIn(sessionSignIn) }, ::fallbackInFront) }
         }
 
         private val history = ArrayDeque<String>()
-
-        /** Records [url] for back; a wall panel runs for months, so only the last [MAX_HISTORY] are kept. */
-        private fun remember(url: String) {
-            history.addLast(url)
-            while (history.size > MAX_HISTORY) history.removeFirst()
-        }
         private var firstPaintReported = false
 
         private val port = object : PagePort {
@@ -910,7 +904,7 @@ class VitroEngine(
                 linkState.popUpView = if (visit.popUpOnly) visit.linkUrl?.let(FrontendLinks::withoutFragment) else null
                 val target = visit.target(url)
                 if (visit.dialog != null) {
-                    currentUrl?.let(::remember)
+                    currentUrl?.let(history::rememberPage)
                     handBack.openDialog(url, target, visit.moreInfo, currentUserId())
                 }
                 currentUrl = target
@@ -919,7 +913,7 @@ class VitroEngine(
                     decision = if (visit.action == null && visit.dialog == null && !visit.popUpOnly) visit.decision else null)
             }
             // One chronological history for back: a tab tap goes in it like a load does.
-            vitroView.onTabNavigation = { linkState.clearPending(); currentUrl?.let(vitroView.popUps::plain)?.let(::remember) }
+            vitroView.onTabNavigation = { linkState.clearPending(); currentUrl?.let(vitroView.popUps::plain)?.let(history::rememberPage) }
             vitroView.pageBack = { backInHistory() }
             vitroView.hasPageBack = { history.any { it != currentUrl } }
             // Sidebar requirements belong to the signed-in user, across dashboard config changes.
@@ -990,7 +984,7 @@ class VitroEngine(
             val dash = LovelaceParser.isDashboardUrl(url) && onPanelsHa(url) && !frontendPanel(url) && !webStrategy(url) &&
                 !HomeDashboardStrategy.webOnly(url, client?.haConfig?.takeIf { OAuth.origin(url) == currentOrigin })
             val pageUrl = linkState.begin(url, dash, FrontendLinks.canEdit(url, currentOrigin, client), keepPending)
-            if (visit != PageVisit.REPLACE) prevUrl?.let { if (it != pageUrl) remember(it) }
+            if (visit != PageVisit.REPLACE) prevUrl?.let { if (it != pageUrl) history.rememberPage(it) }
             currentUrl = pageUrl
 
             NativePanels.close(vitroView)
@@ -1501,8 +1495,8 @@ class VitroEngine(
         }
 
         private fun openNativePanel(url: String): Boolean = NativePanels.open(vitroView, url, container.width / vitroView.dp,
-            origin = currentOrigin.takeIf { client != null }, storage = recorder,
-            shown = { showVitroLayer(); host.onPageStart(url); host.onLocationChange(url); signalReady("panel") },
+            origin = currentOrigin.takeIf { client != null }, storage = recorder, todoAllowed = panelListed("todo"),
+            shown = { showVitroLayer(); labs.publish(); host.onPageStart(url); host.onLocationChange(url); signalReady("panel") },
             toFrontend = { openInFallback(it, VitroDrawing.NOT_A_DASHBOARD_PAGE) },
             moved = { p -> FrontendUrls.pathOn(currentOrigin, p)?.let { currentUrl = it; host.onLocationChange(it) } }, back = { goBack() },
         )
@@ -1511,7 +1505,7 @@ class VitroEngine(
             if (disposed || !nativeActive || !ownsRoute()) return
             val clean = FrontendLinks.withoutQueryParams(url, "more-info-entity-id", "more-info-view", "conversation")
             leaveNativeDashboard()
-            currentUrl?.let(::remember)
+            currentUrl?.let(history::rememberPage)
             handBack.openDialog(clean, url)
             currentUrl = url
             openInFallback(url, wholeDashboard(reason))
@@ -1566,6 +1560,7 @@ class VitroEngine(
                 pageWatchers.forEach { it() } // the panel's name came with them
                 post {
                     dropStaleHome(); vitroView.refreshHeader()
+                    (vitroView.nativePanel as? TodoPanelView)?.accessChanged(panelListed("todo"))
                     if (fallbackInFront()) {
                         linkState.closeIfCannotEdit(currentOrigin, client)?.let(::finishEdit)
                         fallbackLocation?.let { url ->
@@ -1877,8 +1872,5 @@ class VitroEngine(
 
         /** The dashboard path while the fallback shows a non-dashboard page: no real path equals it. */
         private const val NO_DASHBOARD = "\u0000fallback"
-
-        /** Back steps a page keeps. */
-        private const val MAX_HISTORY = 50
     }
 }

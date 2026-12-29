@@ -20,10 +20,12 @@ import dev.glassworks.engine.vitro.cards.VerticalStackInCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.HaCardSize
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ErrorCardView
 import dev.glassworks.engine.vitro.ui.drawsShadow
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
@@ -85,6 +87,19 @@ class StackInCardGaugePortTest {
             }.apply {
                 addView(inner, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, if (c.type == "short") 38 else 56))
             }
+        }
+    }
+
+    @Test
+    fun anInvalidModeReplacesOnlyTheInnerStackWithAnError() {
+        val st = EntityStore()
+        for (mode in listOf("null", "\"\"", "\"unknown\"", "false", "0")) {
+            val config = card("""{"type":"custom:stack-in-card","title":"Room","mode":$mode,"cards":[{"type":"entities","entities":["light.a"]}]}""")
+            val stack = StackInCardView(context(st), config, { error("mode $mode must not build the cards") })
+            stack.layoutAt(400)
+            assertTrue(mode, "Room" in stack.texts())
+            assertTrue(mode, stack.all().filterIsInstance<ErrorCardView>().single().height > 0)
+            assertEquals(mode, 1.0, HaCardSize.of(config), 0.0)
         }
     }
 

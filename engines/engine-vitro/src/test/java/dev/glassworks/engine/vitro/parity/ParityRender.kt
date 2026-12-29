@@ -10,6 +10,8 @@ import dev.glassworks.engine.vitro.device.CardZoomStep
 import dev.glassworks.engine.vitro.cards.isBidiControl
 import dev.glassworks.engine.vitro.panels.nativePanel
 import dev.glassworks.engine.vitro.panels.showRecorderPanel
+import dev.glassworks.engine.vitro.panels.RecorderPanelView
+import dev.glassworks.engine.vitro.panels.showTodoPanel
 import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -1364,7 +1366,8 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             case.panel?.takeUnless { case.device?.generated == true }?.let { url ->
                 // In HA's wide layout beside its sources pane on a frame wider than HA's narrow breakpoint.
                 val now = ref?.now ?: System.currentTimeMillis()
-                val ok = view.showRecorderPanel(url, now, {}, {}, {},
+                val ok = if (url.substringBefore('?') == "/todo") view.showTodoPanel(url, {}, {})
+                else view.showRecorderPanel(url, now, {}, {}, {},
                     query = case.recorderQuery(now),
                     wide = frame.width > dev.glassworks.engine.vitro.panels.NativePanels.NARROW_MAX_CSS,
                     worker = java.util.concurrent.Executor { it.run() })
@@ -1379,7 +1382,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     ParityViews.all(panel).firstOrNull { it.contentDescription?.toString() == add }?.performClick()
                         ?: error("${case.id}: the sources pane has no Add target")
                     settle(view, ref, w, h)
-                    val picker = panel.shownPicker ?: error("${case.id}: the add-target picker didn't open")
+                    val picker = (panel as RecorderPanelView).shownPicker ?: error("${case.id}: the add-target picker didn't open")
                     case.panelSearch?.let { picker.type(it); settle(view, ref, w, h) }
                 }
                 if (case.panelAction == "zoom") {
