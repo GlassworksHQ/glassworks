@@ -477,8 +477,8 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             eid,
             item,
             features,
-            onSaved = { updated ->
-                items = items.map { if (it.uid == updated.uid) updated else it }
+            onSaved = { patch ->
+                items = items.map { if (it.uid == patch.uid) patch.apply(it) else it }
                 fetchGeneration++
                 renderItems()
             },
