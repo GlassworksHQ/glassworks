@@ -163,7 +163,6 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         val title = raw.optString("title", "").takeIf { raw.has("title") }?.let { timeWrapper.add(MdNode("div", mapOf("class" to "time-title"))) }
         val digital = timeWrapper.add(MdNode("hui-clock-card-digital"))
         val cardSheet = MdSheet.parse(cardCss)
-        MdCascade.apply(card, MarkdownRenderer(ctx).defaultRootStyle(), listOf(HOST to 1, cardSheet to 2, CARD_STYLES to 3), vars)
         // The digital clock's own shadow root.
         val shadow = MdNode("shadow-root")
         val container = shadow.add(MdNode("div", mapOf("class" to "clock-container")))
@@ -177,7 +176,11 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             shadow.add(MdNode("div", mapOf("class" to "date-container"))).add(MdNode("div", mapOf("class" to "date$sizeClass")))
         }
         val digitalSheet = MdSheet.parse(ThemeResolver.cardModSheet(raw.optJSONObject("card_mod"), "hui-clock-card-digital$"))
-        MdCascade.apply(shadow, digital.style!!, listOf(digitalSheet to 2, DIGITAL_STYLES to 3), vars)
+        fun cascade() {
+            MdCascade.apply(card, MarkdownRenderer(ctx).defaultRootStyle(), listOf(HOST to 1, cardSheet to 2, CARD_STYLES to 3), vars)
+            MdCascade.apply(shadow, digital.style!!, listOf(digitalSheet to 2, DIGITAL_STYLES to 3), vars)
+        }
+        cascade()
 
         val dp = ctx.dp
         val ws = timeWrapper.style!!
@@ -191,6 +194,7 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         clipChildren = false
         val rowGap = ((if (size != null) 12f else 6f) * dp).roundToInt()
 
+        var titleView: TextView? = null
         title?.let { t ->
             // A title left empty in YAML (JSON null) is an empty `.time-title`, as Lit draws a null (#1659).
             val text = if (raw.isNull("title")) "" else raw.optString("title").orNoLine()
@@ -201,6 +205,7 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
                 wrapper.addView(View(ctx.context))
             } else {
                 val tv = MarkdownRenderer.cssLine(ctx.context, dp, text, t.style!!)
+                titleView = tv
                 tv.gravity = Gravity.CENTER_HORIZONTAL
                 wrapper.addView(tv)
             }
@@ -259,6 +264,17 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         }
         wrapper.block = if (digitsStyle.lineHeight < 0f) null else block
         wrapper.addView(block)
+        // Reuse the same CSS rules and text views without touching the clock's tick or date scroll.
+        ctx.onColors(wrapper) {
+            cascade()
+            titleView?.setTextColor(title!!.style!!.color)
+            hourView.setTextColor(hour.style!!.color)
+            colon.setTextColor(hour.style!!.color)
+            minuteView.setTextColor(minute.style!!.color)
+            secondView?.setTextColor(second!!.style!!.color)
+            ampmView?.setTextColor(ampm!!.style!!.color)
+            dateLines.forEach { it.text.setTextColor(date!!.style!!.color) }
+        }
         appliedZone = null
         render(Date(VitroClock.now()))
     }

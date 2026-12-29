@@ -18,6 +18,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.VitroFailures
+import dev.glassworks.engine.vitro.MoreInfoTarget
 import dev.glassworks.engine.vitro.cards.LiveCameraFeed
 import dev.glassworks.engine.vitro.cards.CardSpecs
 import dev.glassworks.engine.vitro.cards.LayoutCardView
@@ -824,11 +825,10 @@ class VitroView(
     /**
      * Opens More Info for an entity in Home Assistant's own frontend, over the view on screen (its URL's
      * `more-info-entity-id`), with the reason Vitro's sheet can't show it as HA does ([MoreInfoRoute]), or a script
-     * with fields, whose form only HA's dialog has. Its last argument is the dialog's view (`more-info-view`:
-     * `history` for an Activity entry on the History tab), or null for its default. Null (a view with no page): Vitro's
-     * sheet, for every entity, whose Run then never starts such a script, and whose Activity entries open nothing.
+     * with fields, whose form only HA's dialog has. The target carries the requested tab or child and the
+     * parent entities for Back. Without a page Vitro shows its sheet and leaves frontend actions unavailable.
      */
-    var onMoreInfoInFrontend: ((ViewConfig, String, String, String?) -> Unit)? = null
+    internal var onMoreInfoInFrontend: ((ViewConfig, String, String, MoreInfoTarget) -> Unit)? = null
 
     /**
      * HA's own More Info dialog for [entityId], on its view [moreInfoView] (null: its default), in HA's frontend over the
@@ -839,7 +839,7 @@ class VitroView(
         val inFrontend = onMoreInfoInFrontend ?: return false
         val shown = dashboard?.views?.getOrNull(currentViewIndex) ?: return false
         closeMoreInfo()
-        inFrontend(shown, entityId, reason, moreInfoView)
+        inFrontend(shown, entityId, reason, MoreInfoTarget(moreInfoView))
         return true
     }
 
@@ -848,9 +848,10 @@ class VitroView(
         val inFrontend = onMoreInfoInFrontend
         val view = dashboard?.views?.getOrNull(currentViewIndex)
         fun route(toFrontend: Boolean, open: () -> Unit) = onRoute?.invoke(toFrontend, open) ?: open()
-        fun handOff(v: ViewConfig, reason: String, target: (ViewConfig, String, String, String?) -> Unit) = route(true) {
+        fun handOff(v: ViewConfig, reason: String, target: (ViewConfig, String, String, MoreInfoTarget) -> Unit) = route(true) {
+            val destination = MoreInfoTarget(null, parentsFor(entityId))
             closeMoreInfo()
-            target(v, entityId, reason, null)
+            target(v, entityId, reason, destination)
         }
         fun openNative() = route(false) { showMoreInfo(entityId, trace) }
         // One card context for the decisions below, resolved (theme included) only when one of them needs it.
@@ -881,10 +882,14 @@ class VitroView(
     /** [entityId]'s details (a link's `more-info-view=details`), which are Vitro's own for every entity. */
     internal fun openMoreInfoDetails(entityId: String) = showMoreInfo(entityId, null, details = true)
 
+    // HA's _handleMoreInfoEvent applies to both native and web members.
+    private fun parentsFor(entityId: String) = backToParents ?: moreInfo?.let {
+        it.parents + listOfNotNull(moreInfoEntityId?.takeIf { id -> id != entityId })
+    }.orEmpty()
+
     private fun showMoreInfo(entityId: String, trace: MoreInfoSheet.Trace?, details: Boolean = false) {
-        // `_handleMoreInfoEvent`: opened from a dialog (a group's member), that one is a step back from this.
         val before = moreInfo
-        val parents = backToParents ?: before?.let { it.parents + listOfNotNull(moreInfoEntityId?.takeIf { id -> id != entityId }) }.orEmpty()
+        val parents = parentsFor(entityId)
         moreInfo = null
         closeMoreInfo()
         moreInfoEntityId = entityId
@@ -918,7 +923,7 @@ class VitroView(
                 val inFrontend = onMoreInfoInFrontend
                 if (shown != null && inFrontend != null && moreInfo === sheet) {
                     closeMoreInfo()
-                    inFrontend(shown, id, reason, moreInfoView.takeIf { it != "info" })
+                    inFrontend(shown, id, reason, MoreInfoTarget(moreInfoView, parents))
                 }
             }
             // Keys stay in the sheet, as in HA's modal dialog: nothing behind it takes focus while it's open.

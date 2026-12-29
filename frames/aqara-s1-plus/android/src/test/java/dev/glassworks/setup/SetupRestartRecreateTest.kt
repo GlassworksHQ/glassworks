@@ -96,6 +96,8 @@ class SetupRestartRecreateTest {
         val http = object : dev.glassworks.auth.HttpPoster {
             override fun postForm(url: String, body: String) = -1 to ""
             override fun get(url: String, maxBytes: Int) = if (url.startsWith(THERE)) 200 to """{"name":"Home Assistant"}""" else -1 to ""
+            override fun getOrThrow(url: String, maxBytes: Int) = if (url.startsWith(UNTRUSTED)) throw javax.net.ssl.SSLHandshakeException("no").apply { initCause(java.security.cert.CertificateException("no trust anchor")) }
+                else super.getOrThrow(url, maxBytes)
         }
         val d = dev.glassworks.discovery.HaDiscovery(h.app, http, againMs = 0) { _, _ -> }
         h.app.glassworks.discovery = d
@@ -112,7 +114,15 @@ class SetupRestartRecreateTest {
             SetupEyes.button(h.setup(), "Back").performClick()
             h.advance(500)
             assertTrue(h.setupTexts().toString(), h.setupTexts().any { it.startsWith("Home Assistant didn't answer there.") })
-            SetupEyes.views(h.setup()).filterIsInstance<android.widget.EditText>().first { it.isShown }.setText(THERE) // an example address is none of a home, so its http:// has to be typed
+            fun address() = SetupEyes.views(h.setup()).filterIsInstance<android.widget.EditText>().first { it.isShown }
+            address().setText(UNTRUSTED)
+            SetupEyes.button(h.setup(), "Connect").performClick()
+            val why = dev.glassworks.discovery.NoHome.UNTRUSTED.text
+            val soon = System.nanoTime() + 10_000_000_000L
+            while (why !in h.setupTexts() && System.nanoTime() < soon) { Thread.sleep(10); h.advance(100) }
+            assertTrue("it says why: ${h.setupTexts()}", why in h.setupTexts())
+            assertEquals("and what was typed is there to correct", UNTRUSTED, address().text.toString())
+            address().setText(THERE) // an example address is none of a home, so its http:// has to be typed
             SetupEyes.button(h.setup(), "Connect").performClick()
             // Discovery saves the address on its own thread before posting the result to the screen.
             fun signingIn() = h.setupTexts().any { it == "Connecting to Home Assistant" || it == "Scan to sign in" }
@@ -261,5 +271,8 @@ class SetupRestartRecreateTest {
         }
     }
 
-    private companion object { const val THERE = "http://192.0.2.40:8123" }
+    private companion object {
+        const val THERE = "http://192.0.2.40:8123"
+        const val UNTRUSTED = "https://192.0.2.50:8123"
+    }
 }
