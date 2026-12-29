@@ -110,7 +110,8 @@ export const scriptSchema = {
   profile: {
     type: 'string',
     enum: Object.keys(profiles),
-    description: 'Select a bring-up pass instead of steps. Profiles expand to reviewed ids. Use quick for short ADB windows, installed or undo to verify an outcome, and handback before returning a panel.',
+    description:
+      'Select a bring-up pass instead of steps. Profiles expand to reviewed ids. Use quick for short ADB windows, installed or undo to verify an outcome, and handback before returning a panel.',
   },
   device: {
     type: 'string',
@@ -135,13 +136,19 @@ export const scriptSchema = {
 };
 const version = 'new-device-v1';
 export function script(args) {
-  const { device, profile, steps = profile === undefined ? defaults : profiles[profile]?.steps, modeSwitch } = args ?? {};
+  const {
+    device,
+    profile,
+    steps = profile === undefined ? defaults : profiles[profile]?.steps,
+    modeSwitch,
+  } = args ?? {};
   if (
     !args ||
     typeof args !== 'object' ||
     Array.isArray(args) ||
     Object.keys(args).some((k) => !Object.hasOwn(scriptSchema, k)) ||
-    (profile !== undefined && (args.steps !== undefined || typeof profile !== 'string' || !Object.hasOwn(profiles,profile))) ||
+    (profile !== undefined &&
+      (args.steps !== undefined || typeof profile !== 'string' || !Object.hasOwn(profiles, profile))) ||
     (device !== undefined && (typeof device !== 'string' || !label.test(device))) ||
     !Array.isArray(steps) ||
     !steps.length ||
@@ -224,8 +231,10 @@ export function makeScript(origin, args) {
   return {
     url,
     script: scriptFile(check),
-    ...(args.profile && { frameScript: { title:profiles[args.profile].title, steps:check.steps, modeSwitch:check.modeSwitch } }),
-    cli: ['node','gather/cli.mjs','plan',url],
+    ...(args.profile && {
+      frameScript: { title: profiles[args.profile].title, steps: check.steps, modeSwitch: check.modeSwitch },
+    }),
+    cli: ['node', 'gather/cli.mjs', 'plan', url],
     questions: check.questions.map((id) => questions[id][0]),
     connections: check.paths.map((id) => connections[id][1]),
     optionalAdb: check.commands,

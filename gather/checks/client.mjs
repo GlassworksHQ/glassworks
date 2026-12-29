@@ -11,10 +11,12 @@ const fragment = location.hash.slice(1);
 const check = fragment ? (checks.find((item) => item.id === fragment) ?? fromFragment(fragment)) : newDevice;
 window.addEventListener('hashchange', () => location.reload());
 let clearScript;
-function download(name,value) {
+function download(name, value) {
   const a = document.createElement('a');
   const json = name.endsWith('.json');
-  a.href = URL.createObjectURL(new Blob([json ? JSON.stringify(value,null,2) : value], { type: json ? 'application/json' : 'text/plain' }));
+  a.href = URL.createObjectURL(
+    new Blob([json ? JSON.stringify(value, null, 2) : value], { type: json ? 'application/json' : 'text/plain' }),
+  );
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
@@ -31,7 +33,7 @@ function show(rows, source) {
     save.disabled = false;
     save.onclick = () => {
       if (el('reply').value !== text) return;
-      download('gather-evidence.json',evidenceFile(check,included,source));
+      download('gather-evidence.json', evidenceFile(check, included, source));
     };
   }
   reviewed(rows);
@@ -92,7 +94,8 @@ if (check) {
     el('issue').textContent = 'Open #' + check.issue + ' ↗';
     el('issue').hidden = false;
   }
-  const paint = stage(el('illustration'), check);
+  const model = new Map(__GATHER_MODELS__).get(check.name);
+  const paint = stage(el('illustration'), { ...check, model });
   if (check.paths) clearScript = setupScript(check, el, show, paint);
   else {
     paint([
@@ -113,8 +116,8 @@ if (check) {
       el('status').textContent = 'Copy the selected text.';
     }
   };
-  el('download').onclick = () => download(check.id + '.md',el('reply').value);
-  el('saveScript').onclick = () => download('gather-script.json',scriptFile(check));
+  el('download').onclick = () => download(check.id + '.md', el('reply').value);
+  el('saveScript').onclick = () => download('gather-script.json', scriptFile(check));
   el('clear').onclick = () => {
     el('saveEvidence').onclick = el('reply').oninput = el('note').oninput = null;
     el('rowsTab').onclick = el('textTab').onclick = null;

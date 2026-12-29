@@ -646,6 +646,7 @@ button.quiet {
     order: -1;
     max-width: 400px;
     margin: auto;
+    overflow-x: clip;
   }
   h2 {
     font-size: 32px;

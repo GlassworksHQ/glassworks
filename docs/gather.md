@@ -49,8 +49,7 @@ do 24 hours without activity. Anything someone already downloaded stays with the
 When an install stops, use **Review for Gather** to see a short report first. You can copy it or send it
 privately to maintainers and their authorized coding agents without a live session. You can leave a GitHub
 username, email address or Discord name, or keep the contact field blank and check replies from your receipt.
-You can decline a
-follow-up, check a saved copy locally, or review the precise file requested. A file never goes with the
+You can decline a follow-up, check a saved copy locally, or review the precise file requested. A file never goes with the
 first report. The receipt link works in the same browser and site data must be kept. The report expires
 24 hours after delivery. Use **Delete report** to remove it earlier.
 
@@ -95,9 +94,20 @@ a debugging interface. The extended check can summarize Android’s boot and bui
 owner, apps, sensors and partition names. A device owner doesn’t prove the screen is locked to one app.
 
 Use **Leave out** to remove individual answers and **What gets copied** to see or edit the final text.
-Results stay in your browser. Review the report, remove private details, then copy it into a reply or save it locally.
+**Save Markdown** keeps the text you reviewed. **Save evidence JSON** keeps the same selected
+observations for the [local runner](../gather/README.md#local-bring-up-runner) or maintainer workspace.
+Editing the text disables the JSON button so your edits can't be undone by accident. **Use this check
+in the CLI** saves only the script, without answers. No results leave your computer automatically.
+
+A stock-copy check can compare two existing files locally. The result says whether they match. The
+files, names and hashes stay on this computer. A match alone cannot establish that you have a complete
+backup or a tested recovery method.
 
 ## If you're a maintainer
+
+Choose **Customize** on a frame to start from a bring-up pass. Adjust the steps, copy the link for the
+owner, or use **Copy CLI plan** to inspect the same steps in your checkout. Paste reviewed Markdown or
+evidence JSON with **Add a report**. Reports and one-off edits stay in this tab.
 
 For ongoing work with your own coding agent, ask it to start `gather_access` with action `authorize`.
 Sign in to Gather, compare the code and select **Authorize as maintainer**. This gives that local Gather

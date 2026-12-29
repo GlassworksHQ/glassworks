@@ -1,5 +1,18 @@
 import { part, stage } from './uplight.mjs';
-import { fromFragment, label, script, scriptSchema, profiles, fields, questions, connections, evidenceLimit, readEvidence, reportKeys } from './frames/checks.mjs';
+import {
+  fromFragment,
+  label,
+  script,
+  scriptSchema,
+  profiles,
+  fields,
+  questions,
+  connections,
+  evidenceLimit,
+  readEvidence,
+  reportKeys,
+  needsReview,
+} from './frames/checks.mjs';
 import { redact } from './bench/policy.mjs';
 
 const reports = new Map();
@@ -36,7 +49,9 @@ export function parseReport(raw) {
     try {
       const { check, source, rows } = readEvidence(raw);
       return observations(check.name, source, rows);
-    } catch { return; }
+    } catch {
+      return;
+    }
   }
   const lines = raw.trim().split(/\r?\n/);
   if (!lines[0].startsWith('### Gather · ') || !lines.some((line) => line.startsWith('Check `'))) return;
@@ -46,28 +61,35 @@ export function parseReport(raw) {
     const split = line.indexOf(' — ');
     if (split < 3) continue;
     const key = line.slice(2, split);
-    if (reportKeys.has(key)) rows.push([key, line.slice(split+3,split+803)]);
+    if (reportKeys.has(key)) rows.push([key, line.slice(split + 3, split + 803)]);
   }
-  const source = lines.find(line=>line.startsWith('Check \`')).split(' · ')[1];
-  return observations(lines[0].slice('### Gather · '.length,103),source,rows);
+  const source = lines.find((line) => line.startsWith('Check \`')).split(' · ')[1];
+  return observations(lines[0].slice('### Gather · '.length, 103), source, rows);
 }
 
-function observations(name,source,rows) {
+function observations(name, source, rows) {
   if (!rows.length) return;
-  const fields = new Map(rows.map(([k,v])=>[k,redact(v)]));
+  const fields = new Map(rows.map(([k, v]) => [k, redact(v)]));
   const cli = source === 'CLI' && fields.get('ADB') === 'Connected';
   const usb = fields.get('USB');
-  const seen = cli || fields.get('USB entry appeared on connection') === 'Yes' && fields.has('USB vendor/product');
-  const outcome = source === 'Saved capture' ? 'Saved capture' : cli ? 'USB ADB reported' : seen
-    ? 'USB detected'
-    : fields.get('USB list') === 'My device didn’t appear'
-      ? 'Device didn’t appear'
-      : usb === 'WebUSB unavailable'
-        ? 'Browser without USB'
-        : usb === 'Not attempted'
-          ? 'USB skipped'
-          : usb ? 'USB unconfirmed' : 'Observations';
-  return { fields, outcome, seen, device: redact(name), rows:rows.map(([k,v])=>[k,redact(v)]) };
+  const seen = cli || (fields.get('USB entry appeared on connection') === 'Yes' && fields.has('USB vendor/product'));
+  const outcome =
+    source === 'Saved capture'
+      ? 'Saved capture'
+      : cli
+        ? 'USB ADB reported'
+        : seen
+          ? 'USB detected'
+          : fields.get('USB list') === 'My device didn’t appear'
+            ? 'Device didn’t appear'
+            : usb === 'WebUSB unavailable'
+              ? 'Browser without USB'
+              : usb === 'Not attempted'
+                ? 'USB skipped'
+                : usb
+                  ? 'USB unconfirmed'
+                  : 'Observations';
+  return { fields, outcome, seen, device: redact(name), rows: rows.map(([k, v]) => [k, redact(v)]) };
 }
 
 function dayZero(frame) {
@@ -101,19 +123,21 @@ function composer(frame, redraw, copyButton) {
   const selected = new Set(plan.steps);
   const preset = part('select');
   preset.id = 'profile';
-  preset.add(new Option('Custom steps',''));
-  for (const [id,p] of Object.entries(profiles)) preset.add(new Option(p.title,id));
+  preset.add(new Option('Custom steps', ''));
+  for (const [id, p] of Object.entries(profiles)) preset.add(new Option(p.title, id));
   const summary = part('small');
-  const picker = part('label','Bring-up pass');
+  const picker = part('label', 'Bring-up pass');
   picker.append(preset);
   const groups = [
-    ['Questions',questions], ['Connections',connections], ['Android reads',fields]
-  ].map(([title,entries])=>{
+    ['Questions', questions],
+    ['Connections', connections],
+    ['Android reads', fields],
+  ].map(([title, entries]) => {
     const group = part('details');
-    const chips = part('div','','chips');
+    const chips = part('div', '', 'chips');
     const header = part('summary');
-    group.append(header,chips);
-    return {group,title,entries,chips,header};
+    group.append(header, chips);
+    return { group, title, entries, chips, header };
   });
   const preview = part('a', 'See it as the owner ↗');
   preview.target = '_blank';
@@ -121,11 +145,11 @@ function composer(frame, redraw, copyButton) {
   const msg = part('p', '', 'script-message');
   const save = part('button', 'Use in this tab', 'secondary');
   const copy = copyButton('Copy link', () => preview.href);
-  const cli = copyButton('Copy CLI plan', () => 'node gather/cli.mjs plan "'+preview.href+'"');
+  const cli = copyButton('Copy CLI plan', () => 'node gather/cli.mjs plan "' + preview.href + '"');
   function update() {
-    for (const {title,entries,header} of groups) {
-      const count = Object.keys(entries).filter(id=>selected.has(id)).length;
-      header.textContent = title+' · '+count;
+    for (const { title, entries, header } of groups) {
+      const count = Object.keys(entries).filter((id) => selected.has(id)).length;
+      header.textContent = title + ' · ' + count;
     }
     summary.textContent = [...selected].map(titleFor).join(' · ');
     const empty = selected.size === 0;
@@ -160,7 +184,7 @@ function composer(frame, redraw, copyButton) {
       update();
     };
     label.prepend(input);
-    groups.find(g=>Object.hasOwn(g.entries,id)).chips.append(label);
+    groups.find((g) => Object.hasOwn(g.entries, id)).chips.append(label);
   }
   preset.onchange = () => {
     if (!preset.value) return;
@@ -172,7 +196,9 @@ function composer(frame, redraw, copyButton) {
   const actions = part('div', '', 'row');
   actions.append(save, copy, cli, preview);
   box.append(
-    picker, summary, ...groups.map(g=>g.group),
+    picker,
+    summary,
+    ...groups.map((g) => g.group),
     part('small', 'Changes stay in this tab. Every connection is optional.'),
     msg,
     actions,
@@ -194,7 +220,17 @@ export function evidence(frame, screen, redraw, copyButton) {
     total = 0;
   function fact(key, value, source) {
     total++;
-    if (['Read unavailable','Read, not recognized','Owner unsure','Not attempted','Unknown','Not checked','Not tested'].includes(value)) {
+    if (
+      [
+        'Read unavailable',
+        'Read, not recognized',
+        'Owner unsure',
+        'Not attempted',
+        'Unknown',
+        'Not checked',
+        'Not tested',
+      ].includes(value)
+    ) {
       source = value;
       value = null;
     }
@@ -312,12 +348,19 @@ export function evidence(frame, screen, redraw, copyButton) {
     preview,
     copyButton('Copy link', () => preview.href),
   );
-  if (fields.has('Final device state') || fields.has('Recovery outcome')) {
+  const issue = latest?.rows.some(needsReview);
+  if (issue || fields.has('Final device state') || fields.has('Recovery outcome')) {
     const last = fields.get('Final device state');
-    const issue = ['Differ','Verification failed','Failed','Still present'].some(value=>[...fields.values()].includes(value));
-    next.append(part('small','Next','caps'), part('h3',issue ? 'Check the unresolved result' : 'Confirm the return state'),
-      part('p',issue ? 'Stop before further changes. Review the report with the owner.' :
-        'Last reported state · '+(last ?? 'Unknown')+'. Confirm the owner can still use the panel.'));
+    next.append(
+      part('small', 'Next', 'caps'),
+      part('h3', issue ? 'Check the unresolved result' : 'Confirm the return state'),
+      part(
+        'p',
+        issue
+          ? 'Stop before further changes. Review the report with the owner.'
+          : 'Last reported state · ' + (last ?? 'Unknown') + '. Confirm the owner can still use the panel.',
+      ),
+    );
     return;
   }
   if (!frame.draft && !latest && frame.status !== 'bring-up') return;

@@ -174,11 +174,9 @@ test('the real MCP generates an offline plan that opens in the built client with
   });
   t.after(() => child.kill());
   const lines = createInterface({ input: child.stdout });
-  async function rpc(method, args) {
+  async function rpc(method, args, name = 'gather_script') {
     const reply = once(lines, 'line', { signal: AbortSignal.timeout(5000) });
-    child.stdin.write(
-      JSON.stringify({ jsonrpc: '2.0', id: 1, method, params: { name: 'gather_script', arguments: args } }) + '\n',
-    );
+    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method, params: { name, arguments: args } }) + '\n');
     const [line] = await reply;
     return JSON.parse(line).result;
   }
@@ -207,6 +205,26 @@ test('the real MCP generates an offline plan that opens in the built client with
   assert.equal(el('computer'), null);
   assert.equal(el('commands').textContent, plan.optionalAdb.map((c) => 'adb shell ' + c).join('\n'));
   assert.doesNotMatch(el('commands').textContent, /wm size/);
+  const pass = JSON.parse((await rpc('tools/call', { profile: 'backup' })).content[0].text);
+  assert.deepEqual(pass.frameScript.steps, pass.script.steps);
+  assert.deepEqual(pass.cli, ['node', 'gather/cli.mjs', 'plan', pass.url]);
+  const evidence = {
+    version: 'gather-evidence-v1',
+    script: pass.script,
+    source: 'CLI',
+    date: '2026-12-29',
+    rows: [
+      ['Stock file comparison', 'Differ'],
+      ['Recovery outcome', 'Not tested'],
+      ['Note', 'not for the agent'],
+    ],
+  };
+  const review = await rpc('tools/call', { report: JSON.stringify(evidence) }, 'gather_evidence');
+  const result = JSON.parse(review.content[0].text);
+  assert.deepEqual(result.attention, ['Stock file comparison']);
+  assert.deepEqual(result.missing, ['Recovery outcome']);
+  assert.doesNotMatch(review.content[0].text, /not for the agent/);
+  assert.equal((await rpc('tools/call', { report: 'bad data' }, 'gather_evidence')).isError, true);
   for (const bad of [
     { steps: ['adb-version', 'adb-version'] },
     { commands: ['anything'] },
@@ -214,6 +232,42 @@ test('the real MCP generates an offline plan that opens in the built client with
     { steps: ['__proto__'] },
   ])
     assert.equal((await rpc('tools/call', bad)).isError, true);
+});
+
+test('JSON downloads keep the reviewed rows only, and free edits disable structured export', (t) => {
+  const { el, window } = page(t, 'new-device-v1/model,computer');
+  let blob;
+  const files = [];
+  window.Blob = class {
+    constructor([data]) {
+      blob = data;
+    }
+  };
+  window.URL.createObjectURL = () => 'blob:test';
+  window.HTMLAnchorElement.prototype.click = function () {
+    files.push([this.download, blob]);
+  };
+  el('model').value = 'Owner supplied name';
+  el('model').dispatchEvent(new window.Event('input'));
+  el('next').click();
+  window.document.querySelector('input[value="Linux"]').click();
+  el('next').click();
+  el('summary').querySelector('button').click();
+  el('saveEvidence').click();
+  assert.equal(files[0][0], 'gather-evidence.json');
+  assert.deepEqual(JSON.parse(files[0][1]).rows, [['Computer', 'Linux']]);
+  assert.doesNotMatch(files[0][1], /Owner supplied/);
+  el('saveScript').click();
+  assert.deepEqual(JSON.parse(files[1][1]), { version: 'new-device-v1', steps: ['model', 'computer'] });
+  el('textTab').click();
+  el('reply').value = 'Edited';
+  el('reply').dispatchEvent(new window.Event('input'));
+  assert.equal(el('saveEvidence').disabled, true);
+  el('saveEvidence').click();
+  el('download').click();
+  assert.deepEqual(files[2], ['new-device-v1.md', 'Edited']);
+  el('clear').click();
+  assert.equal(el('saveEvidence').onclick, null);
 });
 
 test('modified links cannot inject commands, prompts or extra modes', (t) => {

@@ -5,7 +5,7 @@ import { redact } from '../../tools/remote-bench/policy.mjs';
 import { report } from './recipes.mjs';
 
 const prompts = {
-  ...Object.fromEntries(Object.entries(observations).map(([id,entry]) => [id,entry.slice(2)])),
+  ...Object.fromEntries(Object.entries(observations).map(([id, entry]) => [id, entry.slice(2)])),
   model: [
     'What’s the make and model?',
     'Look for a model name on the case. Leave out serial numbers, addresses and QR codes.',
@@ -28,19 +28,20 @@ export function rail(step) {
 }
 
 export function clean(text) {
-  return redact(text).replace(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/gi, '[email removed]')
-    .replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu,' ');
+  return redact(text)
+    .replace(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/gi, '[email removed]')
+    .replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, ' ');
 }
 
 // Compare chunks on this computer. The result is a normal answer the owner can review or leave out.
 function compareFiles(box, sync) {
-  const label = part('label','Compare two stock reads locally (optional)','file-pair');
+  const label = part('label', 'Compare two stock reads locally (optional)', 'file-pair');
   const picker = part('input');
   picker.type = 'file';
   picker.multiple = true;
-  const status = part('small','Choose two files together. No filenames or file contents enter the report.');
-  status.setAttribute('role','status');
-  label.append(picker,status);
+  const status = part('small', 'Choose two files together. No filenames or file contents enter the report.');
+  status.setAttribute('role', 'status');
+  label.append(picker, status);
   box.append(label);
   const answer = box.querySelector('input[type=hidden]');
   let generation = 0;
@@ -50,7 +51,7 @@ function compareFiles(box, sync) {
     status.textContent = 'Choose two files together. No filenames or file contents enter the report.';
   }
   const radios = [...box.querySelectorAll('input[type=radio]')];
-  for (const radio of radios) radio.addEventListener('change',reset);
+  for (const radio of radios) radio.addEventListener('change', reset);
   picker.onchange = async () => {
     const files = [...picker.files];
     reset();
@@ -58,23 +59,27 @@ function compareFiles(box, sync) {
     for (const radio of radios) radio.checked = false;
     answer.value = '';
     sync();
-    if (files.length !== 2 || files.some(f=>!f.size)) {
+    if (files.length !== 2 || files.some((f) => !f.size)) {
       status.textContent = 'Choose exactly two nonempty files.';
       return;
     }
-    const [a,b] = files;
+    const [a, b] = files;
     status.textContent = 'Comparing on this computer…';
     try {
       let same = a.size === b.size;
-      const chunk = 1024*1024;
-      for (let i=0;same && i<a.size;i+=chunk) {
-        const [left,right] = await Promise.all(files.map(async file=>new Uint8Array(await file.slice(i,i+chunk).arrayBuffer())));
+      const chunk = 1024 * 1024;
+      for (let i = 0; same && i < a.size; i += chunk) {
+        const [left, right] = await Promise.all(
+          files.map(async (file) => new Uint8Array(await file.slice(i, i + chunk).arrayBuffer())),
+        );
         if (generation !== current) return;
-        if (left.length !== Math.min(chunk,a.size-i) || left.length !== right.length) throw Error();
-        same = left.every((byte,j)=>byte === right[j]);
+        if (left.length !== Math.min(chunk, a.size - i) || left.length !== right.length) throw Error();
+        same = left.every((byte, j) => byte === right[j]);
       }
-      radios.find(r=>r.value === (same ? 'Match':'Differ')).click();
-      status.textContent = same ? 'Bytes match. Coverage and recovery still need separate checks.' : 'The files differ. Stop before changing storage.';
+      radios.find((r) => r.value === (same ? 'Match' : 'Differ')).click();
+      status.textContent = same
+        ? 'Bytes match. Coverage and recovery still need separate checks.'
+        : 'The files differ. Stop before changing storage.';
     } catch {
       if (current === generation) status.textContent = 'Could not finish comparing. Leave this unchecked.';
     }
@@ -130,7 +135,7 @@ export function questionFlow(check, el, showReport, paint) {
     input.placeholder = 'Make and model only';
     input.oninput = sync;
     box.append(input);
-    if (id === 'copy-proof') cancelComparison = compareFiles(box,sync);
+    if (id === 'copy-proof') cancelComparison = compareFiles(box, sync);
     el('questions').append(box);
     return box;
   });

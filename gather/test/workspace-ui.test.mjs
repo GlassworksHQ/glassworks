@@ -201,8 +201,36 @@ test('reviewed reports and customized checks are scoped to one frame and never p
   el('editor').querySelector('[value=adb-sensors]').click();
   el('editor').querySelector('button').click();
   assert.match(el('quickCheck').querySelector('a').href, /adb-sensors/);
+  el('editScript').click();
+  el('profile').value = 'backup';
+  el('profile').dispatchEvent(new w.Event('change'));
+  el('editor').querySelector('button').click();
+  assert.match(el('quickCheck').querySelector('a').href, /copy-proof,restore-proof/);
+  const backup = {
+    version: 'gather-evidence-v1',
+    date: '2026-12-29',
+    source: 'CLI',
+    script: {
+      version: 'new-device-v1',
+      device: 'Example One',
+      steps: ['copy-proof', 'restore-proof', 'observed-state'],
+    },
+    rows: [
+      ['Stock file comparison', 'Differ'],
+      ['Recovery outcome', 'Not tested'],
+      ['Final device state', 'Stock home screen'],
+    ],
+  };
+  el('addReport').click();
+  el('pasteReport').value = JSON.stringify({ ...backup, commands: ['unexpected'] });
+  el('importButton').click();
+  assert.ok(el('importStatus').textContent);
+  el('pasteReport').value = JSON.stringify(backup);
+  el('importButton').click();
+  assert.match(el('nextAction').textContent, /unresolved/);
+  assert.match(el('reports').textContent, /Stock file comparison · Differ/);
   w.document.querySelector('[aria-label="Example Two"]').click();
-  assert.doesNotMatch(el('quickCheck').querySelector('a').href, /adb-sensors/);
+  assert.doesNotMatch(el('quickCheck').querySelector('a').href, /adb-sensors|copy-proof/);
   assert.equal(el('reports').querySelector('details'), null);
   assert.deepEqual(calls, ['/workspace', '/checks/index.json']);
 });

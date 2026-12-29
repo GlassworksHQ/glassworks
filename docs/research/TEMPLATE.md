@@ -8,7 +8,8 @@ evidence: verified
 **Status (YYYY-MM-DD): working | partly working | dead end | untested.** One or two sentences: what
 works now and what doesn't.
 
-Device: <model>, firmware <version>. Tools: <names and versions>.
+Device: <public model and board revision>, OS build or firmware <version>. Tools: <names and versions>.
+Starting state: <owner’s working screen, access and recovery constraints>.
 
 ## Question
 
@@ -23,7 +24,10 @@ Walk through the investigation and thought process:
 
 ## What we tried
 
-For each attempt, in order, including the ones that failed:
+Start with `node gather/cli.mjs research first.json next.json --out draft.md` when you have reviewed
+[Gather evidence](../../gather/README.md#local-bring-up-runner). Verify the origin of each result.
+Record the script or frame title and revision, selected transport, observed mode, redacted result and
+confidence for each attempt, including failures, skipped checks and interrupted transfers.
 
 1. **<attempt>** (YYYY-MM-DD, verified | read | untested)
    ```
@@ -41,6 +45,12 @@ source file and line, or a binary and offset.
 
 The steps from a known state, with the scripts in `tools/` they use. Say what each step touches:
 RAM only, read-only, or writes storage. Say how to undo it.
+
+## Recovery and handback
+
+Record stock copy coverage, independent comparison, read-back and actual startup separately.
+Describe the final screen, normal controls, temporary apps removed, settings and radio mode restored,
+and what the owner confirmed. Mark missing checks untested. Never include a private receipt link.
 
 ## Open questions
 
