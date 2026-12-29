@@ -149,6 +149,47 @@ class MoreInfoGeometryTest {
         }
     }
 
+    @Test fun haScaleMovesTheRecorderBelowTheEntireStateRow() {
+        val scaled = testContext(activity, theme = ctx.theme.copy(vars = mapOf("ha-font-size-scale" to "1.25")))
+        val id = "binary_sensor.hall"
+        val card = MoreInfoStateCard(scaled, id)
+        card.bind(EntityState(id, "on", mapOf("friendly_name" to "Hall"), 1234.0))
+        place(card, px(500f))
+        val row = card.getChildAt(0) as ViewGroup
+        val labels = row.getChildAt(1) as ViewGroup
+        for (text in listOf(labels.getChildAt(0), labels.getChildAt(1), row.getChildAt(2))) {
+            assertEquals(17.5f * ctx.dp, (text as TextView).textSize, 0.01f)
+        }
+        assertEquals(49f * ctx.dp, card.exactHeightPx, 0.01f)
+        assertEquals(px(49f), labels.height)
+        assertEquals(px(49f), row.height)
+    }
+
+    @Test fun headerCentersEachTitleLineAtItsOwnSize() {
+        for ((vars, body, title) in listOf(
+            Triple(mapOf("ha-font-size-m" to "20px"), 20f, 20f),
+            Triple(mapOf("ha-font-size-scale" to "1.25"), 17.5f, 25f),
+        )) {
+            val themed = testContext(activity, theme = ctx.theme.copy(vars = vars, fontScale = if (body == 20f) 20f / 14f else 1f))
+            val header = MoreInfoSheetHeader(themed, true, { false }, {}, {})
+            val titles = header.bar.getChildAt(1) as ViewGroup
+            val crumb = titles.getChildAt(0) as TextView
+            val main = titles.getChildAt(1) as TextView
+            for (child in listOf("Details", null, "Details")) {
+                header.setTitle("sensor.hall", null, child)
+                place(header.bar, px(580f), exact(px(68f)))
+                assertEquals(title * ctx.dp, main.textSize, 0.01f)
+                val center = if (child == null) 34f else 46f
+                assertEquals(px(center - title * 0.6f), main.top)
+                assertEquals(px(center + title * 0.6f), main.bottom)
+                if (child != null) {
+                    assertEquals(body * ctx.dp, crumb.textSize, 0.01f)
+                    assertEquals(main.top, crumb.bottom)
+                }
+            }
+        }
+    }
+
     @Test fun everyStateInfoRowFitsTheThemedNameAndTimeAboveHistory() {
         for (size in listOf(16f, 12f, 18f)) {
             val themed = testContext(activity, theme = ctx.theme.copy(fontScale = size / 14f))
