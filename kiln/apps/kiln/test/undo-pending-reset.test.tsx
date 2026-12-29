@@ -305,7 +305,7 @@ describe('Pending factory reset protection in Undo and Install (#5189)', () => {
     session.close();
   });
 
-  it('Point 1a + 10: Install refused -> Finish -> Backup -> Continue -> Recovery -> restore -> Done, never undo-remove, no adb, Done notes skipped radio', async () => {
+  it('Install refused -> Finish -> Backup -> Continue -> Recovery -> restore -> Done, never undo-remove, no adb, Done notes skipped radio', async () => {
     const idb = installFakeIdb(); restoreIdb = idb.restore;
     const store = new BackupStore('pending-p1a');
     await saveStockBackup(store);
@@ -337,7 +337,7 @@ describe('Pending factory reset protection in Undo and Install (#5189)', () => {
     expect(requestAdb).not.toHaveBeenCalled();
     expect(u.flashed).toEqual(['boot', 'vbmeta', 'bootloader']);
     expect(u.rebooted).toBe(true);
-    // Point 10: Done uses factory-reset body on S1 Plus (no restoresControllerFirmwareOnRemoval),
+    // Done uses factory-reset body on S1 Plus (no restoresControllerFirmwareOnRemoval),
     // and reports radioSkipped with the real depth's body on frames that restore radio firmware on removal.
     expect(session.store.state.done?.body).toBe(frame.undo.factory.restored);
     const radioFrame = { ...frame, restoresControllerFirmwareOnRemoval: true };
@@ -350,7 +350,7 @@ describe('Pending factory reset protection in Undo and Install (#5189)', () => {
     session.close();
   });
 
-  it('Point 1b: Undo with Keep refused -> Finish -> Backup -> Continue -> Recovery -> restore -> Done, no second adb', async () => {
+  it('Undo with Keep refused -> Finish -> Backup -> Continue -> Recovery -> restore -> Done, no second adb', async () => {
     const idb = installFakeIdb(); restoreIdb = idb.restore;
     const store = new BackupStore('pending-p1b');
     await saveStockBackup(store);
@@ -393,7 +393,7 @@ describe('Pending factory reset protection in Undo and Install (#5189)', () => {
     session.close();
   });
 
-  it('Point 1c: Finish -> Continue -> Backup in the rail -> Continue still goes to Recovery, Remove Glassworks not offered', async () => {
+  it('Finish -> Continue -> Backup in the rail -> Continue still goes to Recovery, Remove Glassworks not offered', async () => {
     const idb = installFakeIdb(); restoreIdb = idb.restore;
     const store = new BackupStore('pending-p1c');
     await saveStockBackup(store);
@@ -427,7 +427,7 @@ describe('Pending factory reset protection in Undo and Install (#5189)', () => {
     session.close();
   });
 
-  it('Point 1d: Finish -> switch to Keep -> Continue goes straight to Recovery, refused again, nothing written', async () => {
+  it('Finish -> switch to Keep -> Continue goes straight to Recovery, refused again, nothing written', async () => {
     const idb = installFakeIdb(); restoreIdb = idb.restore;
     const store = new BackupStore('pending-p1d');
     await saveStockBackup(store);
@@ -461,7 +461,7 @@ describe('Pending factory reset protection in Undo and Install (#5189)', () => {
     session.close();
   });
 
-  it('Point 2: live announcement matches the page fix text when a factory reset is waiting', async () => {
+  it('live announcement matches the page fix text when a factory reset is waiting', async () => {
     const idb = installFakeIdb(); restoreIdb = idb.restore;
     const store = new BackupStore('pending-p2');
     await saveStockBackup(store);
@@ -479,7 +479,7 @@ describe('Pending factory reset protection in Undo and Install (#5189)', () => {
     session.close();
   });
 
-  it('Point 7: no wizard frame declares both wayBack.wipe and recipe.restoreLoader', async () => {
+  it('no wizard frame declares both wayBack.wipe and recipe.restoreLoader', async () => {
     for (const [id, load] of Object.entries(KILN)) {
       const entry = await load();
       if (entry.kind !== 'wizard') continue;
@@ -487,44 +487,39 @@ describe('Pending factory reset protection in Undo and Install (#5189)', () => {
     }
   });
 
-  it('Point 9: too-small or unreadable misc in Install and Undo shows Failure, writes nothing, never restarts', async () => {
-    for (const flow of ['install', 'undo'] as const) {
-      for (const mode of ['small', 'unreadable'] as const) {
-        cleanup();
-        const idb = installFakeIdb(); restoreIdb = idb.restore;
-        const store = new BackupStore(`pending-p9-${flow}-${mode}`);
-        await saveStockBackup(store);
-        const u = mode === 'small'
-          ? new FakeUboot([['boot', 0x10000], ['vbmeta', 0x4000], ['bootloader', 0x4000], ['misc', 1024]])
-          : makeSmallUboot(new Uint8Array(BCB_BYTES));
-        if (mode === 'small') u.data('boot').set(demoBootImage(0x10000), 0);
-        const { session, frame, fb, rebootSpy } = makeHarness({ u, store, flow });
-        if (mode === 'unreadable') {
-          const origRead = fb.readPartition.bind(fb);
-          vi.spyOn(fb, 'readPartition').mockImplementation(async (part, on) => {
-            if (part === 'misc') throw new Error('transferIn: the device was disconnected');
-            return origRead(part, on);
-          });
-        }
-
-        render(<Wizard session={session} frame={frame} base="/aqara-s1-plus" />);
-        if (flow === 'undo') {
-          await act(async () => { await session.openUndo(); });
-          await act(async () => { await session.undoContinue(); });
-          await act(async () => { await session.undoRemove(); });
-        }
-        await act(async () => { await session.connectFel(); });
-
-        expect(session.store.state.screen, `${flow}/${mode}`).toBe('error');
-        expect(session.store.state.failure?.pendingReset, `${flow}/${mode}`).toBeUndefined();
-        expect(u.flashed, `${flow}/${mode}`).toEqual([]);
-        expect(u.rebooted, `${flow}/${mode}`).toBe(false);
-        expect(rebootSpy, `${flow}/${mode}`).not.toHaveBeenCalled();
-        expect(screen.getByRole('button', { name: /Try again/i }), `${flow}/${mode}`).toBeTruthy();
-        session.close();
-        restoreIdb();
-        restoreIdb = undefined;
+  it.each([['install', 'small'], ['install', 'unreadable'], ['undo', 'small'], ['undo', 'unreadable']] as const)(
+    '%s with misc too small or unreadable (%s) shows Failure, writes nothing, never restarts', async (flow, mode) => {
+      const idb = installFakeIdb(); restoreIdb = idb.restore;
+      const store = new BackupStore(`pending-p9-${flow}-${mode}`);
+      await saveStockBackup(store);
+      const u = mode === 'small'
+        ? new FakeUboot([['boot', 0x10000], ['vbmeta', 0x4000], ['bootloader', 0x4000], ['misc', 1024]])
+        : makeSmallUboot(new Uint8Array(BCB_BYTES));
+      if (mode === 'small') u.data('boot').set(demoBootImage(0x10000), 0);
+      const { session, frame, fb, rebootSpy } = makeHarness({ u, store, flow });
+      if (mode === 'unreadable') {
+        const origRead = fb.readPartition.bind(fb);
+        vi.spyOn(fb, 'readPartition').mockImplementation(async (part, on) => {
+          if (part === 'misc') throw new Error('transferIn: the device was disconnected');
+          return origRead(part, on);
+        });
       }
-    }
-  });
+
+      render(<Wizard session={session} frame={frame} base="/aqara-s1-plus" />);
+      if (flow === 'undo') {
+        await act(async () => { await session.openUndo(); });
+        await act(async () => { await session.undoContinue(); });
+        await act(async () => { await session.undoRemove(); });
+      }
+      await act(async () => { await session.connectFel(); });
+
+      expect(session.store.state.screen).toBe('error');
+      expect(session.store.state.failure?.pendingReset).toBeUndefined();
+      expect(u.flashed).toEqual([]);
+      expect(u.rebooted).toBe(false);
+      expect(rebootSpy).not.toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: /Try again/i })).toBeTruthy();
+      session.close();
+    },
+  );
 });

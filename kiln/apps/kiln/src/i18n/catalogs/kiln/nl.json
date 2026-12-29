@@ -1469,6 +1469,6 @@
   "explain.tips.pendingReset.own.body": "Als het paneel normaal start, wordt de wachtende reset uitgevoerd en wordt het paneel gewist.",
   "explain.tips.pendingReset.other.title": "Laat het paneel aangesloten.",
   "explain.tips.pendingReset.other.body": "Loskoppelen of opnieuw starten kan het wachtende verzoek uitvoeren. Deel het technische logboek hieronder als je om hulp vraagt.",
-  "failure.finishFactory": "Herstel voltooien",
+  "failure.finishFactory": "Fabrieksreset afronden",
   "failure.getHelp": "Hulp vragen"
 }

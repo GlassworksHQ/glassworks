@@ -1462,7 +1462,7 @@
   "explain.pendingReset.own.said": "Kiln non ha modificato nulla. Un ripristino di fabbrica avviato in precedenza è ancora in attesa, quindi il pannello si cancellerà al prossimo avvio normale, anche se lo scolleghi e lo ricolleghi soltanto.",
   "explain.pendingReset.own.fix": "Per questo al momento non è possibile mantenere le tue impostazioni. Puoi completare il ripristino di fabbrica con il tuo backup e Kiln ti guiderà di nuovo in modalità di ripristino per farlo. Se preferisci non cancellare il pannello, lascialo collegato e chiedi prima aiuto.",
   "explain.pendingReset.own.fixNoUndo": "Per questo al momento non è possibile mantenere le tue impostazioni. Lascia il pannello collegato e chiedi aiuto prima di continuare.",
-  "explain.pendingReset.other.title": "C'è già qualcosa in attesa sul tuo pannello",
+  "explain.pendingReset.other.title": "C’è già qualcosa in attesa sul tuo pannello",
   "explain.pendingReset.other.said": "Kiln non ha modificato nulla. Il tuo pannello ha già una richiesta in attesa per il prossimo avvio, e Kiln non sa cosa fa. Potrebbe cancellare il pannello.",
   "explain.pendingReset.other.fix": "Lascia il pannello collegato e chiedi aiuto prima di continuare.",
   "explain.tips.pendingReset.own.title": "Lascia il pannello collegato finché Kiln non ti chiede di scollegarlo.",
