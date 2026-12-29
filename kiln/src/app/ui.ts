@@ -12,7 +12,7 @@ import {
   Assets, BackupRefused, BackupStore, InstallFlow, backupZip, fmtSize, readBackupZip, restoreFromBackup, webUsbDevices,
   type AskKind, type Bar, type BackupFile, type BackupMeta, type FlowUi, type PartState, type Progress,
 } from '@glassworks/kiln-core';
-import { GIVE_BACK_STEP, appsBackNote, giveBackApps } from './undo';
+import { GIVE_BACK_STEP, appsBackNote, giveBackApps, newestIntact } from './undo';
 
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!;
 const $$ = (s: string) => [...document.querySelectorAll<HTMLElement>(s)];
@@ -1177,16 +1177,25 @@ class Installer {
     go.disabled = true;
     const browserRadio = document.querySelector<HTMLInputElement>('input[name=src][value=browser]')!;
     const fileRadio = document.querySelector<HTMLInputElement>('input[name=src][value=file]')!;
-    let orig: BackupMeta | undefined;
-    try { orig = await this.backups.original(); } catch { /* no IndexedDB */ }
+    let saved: BackupMeta[] = [];
+    try { saved = await this.backups.originals(); } catch { /* no IndexedDB */ }
+    const orig = saved.at(0);
+    const info = $('#undo-browser-info');
+    const describe = (m: BackupMeta) => { info.textContent = `${m.id} · ${m.files.length} partitions · original software`; };
     $('#undo-browser-l').hidden = !orig;
-    if (orig) $('#undo-browser-info').textContent = `${orig.id} · ${orig.files.length} partitions · original software`;
+    if (orig) describe(orig);
     const pick = async () => {
       go.disabled = true;
       this.undoFiles = undefined;
       if (browserRadio.checked && orig) {
-        const files = await this.backups.files(orig);
-        this.undoFiles = new Map(files.map((f) => [f.part, f.data]));
+        const found = await newestIntact(this.backups, saved);
+        if (!browserRadio.checked) return; // a file was picked meanwhile
+        if (!found) {
+          info.textContent = 'This browser could not read its saved backup. Choose your backup ZIP instead.';
+          return;
+        }
+        describe(found.meta);
+        this.undoFiles = new Map(found.files.map((f) => [f.part, f.data]));
         go.disabled = false;
       } else if (fileRadio.checked) {
         ($('#undo-file') as HTMLInputElement).click();

@@ -1404,6 +1404,7 @@
   "undo.backup.browserMany": "Backups salvos nesse navegador",
   "undo.backup.pickHint": "O Kiln escolheu o mais recente. Se você tiver mais de um painel, escolha o do dia em que instalou o Glassworks pela última vez neste painel.",
   "undo.backup.pickHintOther": "Se você tiver mais de um painel, escolha o do dia em que instalou o Glassworks pela última vez neste painel.",
+  "undo.backup.pickHintRetry": "Se essa instalação parou e você tentou de novo, escolha o da primeira tentativa.",
   "undo.backup.pickLabel": "Backup salvo para restaurar",
   "undo.backup.firmware": "Firmware {version}",
   "undo.backup.damaged": "Danificado",

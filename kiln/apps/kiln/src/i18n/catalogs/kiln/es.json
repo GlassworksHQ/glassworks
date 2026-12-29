@@ -1404,6 +1404,7 @@
   "undo.backup.browserMany": "Copias de seguridad guardadas en este navegador",
   "undo.backup.pickHint": "Kiln eligió la más reciente. Si tienes más de un panel, elige la del día en que instalaste Glassworks por última vez en este panel.",
   "undo.backup.pickHintOther": "Si tienes más de un panel, elige la del día en que instalaste Glassworks por última vez en este panel.",
+  "undo.backup.pickHintRetry": "Si esa instalación se detuvo y volviste a intentarlo, elige la del primer intento.",
   "undo.backup.pickLabel": "Copia de seguridad guardada para restaurar",
   "undo.backup.firmware": "Firmware {version}",
   "undo.backup.damaged": "Dañada",

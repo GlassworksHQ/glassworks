@@ -1404,6 +1404,7 @@
   "undo.backup.browserMany": "In diesem Browser gespeicherte Backups",
   "undo.backup.pickHint": "Kiln hat das neueste gewählt. Wenn du mehr als ein Panel hast, wähle das Backup von dem Tag, an dem du Glassworks zuletzt auf diesem Panel installiert hast.",
   "undo.backup.pickHintOther": "Wenn du mehr als ein Panel hast, wähle das Backup von dem Tag, an dem du Glassworks zuletzt auf diesem Panel installiert hast.",
+  "undo.backup.pickHintRetry": "Wenn diese Installation abgebrochen ist und du es noch einmal versucht hast, wähle das Backup vom ersten Versuch.",
   "undo.backup.pickLabel": "Gespeichertes Backup zum Wiederherstellen",
   "undo.backup.firmware": "Firmware {version}",
   "undo.backup.damaged": "Beschädigt",

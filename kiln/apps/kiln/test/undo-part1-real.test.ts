@@ -70,6 +70,12 @@ const GEN2_ASSETS: Record<string, Uint8Array> = {
   'bundle-keys': ROOT_FILES.bundleKeys,
 };
 
+/** Permitted adb devices plugged in while the installed panel restarts, then once it has answered. */
+function adbCounts(restarting: number, back: number): () => Promise<number> {
+  let asked = 0;
+  return async () => (asked++ === 0 ? restarting : back);
+}
+
 function makeGen2Harness(panel: Awaited<ReturnType<typeof fakeGen2>>, store: BackupStore, opts?: {
   adbPanel?: PanelShell;
   knownAdbCount?: () => Promise<number>;
@@ -334,7 +340,7 @@ describe('Real-engine Part 1 checks (#5146 fix round 1)', () => {
       }),
       push: async () => {},
     };
-    const h1 = makeGen2Harness(panel1, store1, { adbPanel: adbPanel1, knownAdbCount: async () => 1 });
+    const h1 = makeGen2Harness(panel1, store1, { adbPanel: adbPanel1, knownAdbCount: adbCounts(0, 1) });
     await h1.session.connectFel();
     await vi.waitFor(() => expect(h1.session.store.state.setup.phase).toBe('settings'), { timeout: 5_000 });
     expect(setFwHang).toHaveBeenCalledTimes(1);
@@ -347,7 +353,7 @@ describe('Real-engine Part 1 checks (#5146 fix round 1)', () => {
     const store2 = new BackupStore('gen2-point18-fail-db');
     const setFwFail = vi.spyOn(store2, 'setFirmware').mockRejectedValue(new DOMException('QuotaExceeded', 'QuotaExceededError'));
     const panel2 = await fakeGen2({ layout: SIM_LAYOUT });
-    const h2 = makeGen2Harness(panel2, store2, { adbPanel: adbPanel1, knownAdbCount: async () => 1 });
+    const h2 = makeGen2Harness(panel2, store2, { adbPanel: adbPanel1, knownAdbCount: adbCounts(0, 1) });
     await h2.session.connectFel();
     await vi.waitFor(() => expect(h2.session.store.state.setup.phase).toBe('settings'), { timeout: 5_000 });
     expect(setFwFail).toHaveBeenCalledTimes(1);
@@ -360,12 +366,25 @@ describe('Real-engine Part 1 checks (#5146 fix round 1)', () => {
     const store3 = new BackupStore('gen2-point19a-multi-db');
     const setFwSkip = vi.spyOn(store3, 'setFirmware');
     const panel3 = await fakeGen2({ layout: SIM_LAYOUT });
-    const h3 = makeGen2Harness(panel3, store3, { adbPanel: adbPanel1, knownAdbCount: async () => 2 });
+    const h3 = makeGen2Harness(panel3, store3, { adbPanel: adbPanel1, knownAdbCount: adbCounts(0, 2) });
     await h3.session.connectFel();
     await vi.waitFor(() => expect(h3.session.store.state.setup.phase).toBe('settings'), { timeout: 5_000 });
     expect(setFwSkip).not.toHaveBeenCalled();
     expect((await store3.original())?.firmware).toBeUndefined();
     h3.session.close();
+    restoreIdb(); restoreIdb = undefined;
+
+    // 4) One permitted panel was on adb while this one still restarted: the count of 1 is that other panel
+    const idb4 = installFakeIdb(); restoreIdb = idb4.restore;
+    const store4 = new BackupStore('gen2-other-panel-db');
+    const setFwOther = vi.spyOn(store4, 'setFirmware');
+    const panel4 = await fakeGen2({ layout: SIM_LAYOUT });
+    const h4 = makeGen2Harness(panel4, store4, { adbPanel: adbPanel1, knownAdbCount: adbCounts(1, 1) });
+    await h4.session.connectFel();
+    await vi.waitFor(() => expect(h4.session.store.state.setup.phase).toBe('settings'), { timeout: 5_000 });
+    expect(setFwOther).not.toHaveBeenCalled();
+    expect((await store4.original())?.firmware).toBeUndefined();
+    h4.session.close();
   });
 
   it('DeepSeek check: multi-backup refused path with REAL isMagiskPatched on a really patched boot image skips it and selects the older stock backup', async () => {

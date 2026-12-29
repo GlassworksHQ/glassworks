@@ -106,7 +106,7 @@ describe('Undo backup choice (#5146)', () => {
     expect(s.store.state.undo.selectedId).toBe(b.meta.id);
     expect(activeBootTag(s)).toBe(0x42);
     // Point 6: new pickHint wording
-    expect(screen.getByText('Kiln picked the newest one. If you have more than one panel, choose the one from the day you last installed Glassworks on this panel.')).toBeTruthy();
+    expect(screen.getByText('Kiln picked the newest one. If you have more than one panel, choose the one from the day you last installed Glassworks on this panel. If that install stopped and you tried again, choose the one from the first try.')).toBeTruthy();
     expect(screen.getByText('Firmware 4.6.20')).toBeTruthy();
     expect(screen.getByText('Firmware 4.5.80')).toBeTruthy();
     expect(screen.getByText('Firmware 4.6.00')).toBeTruthy();
@@ -458,7 +458,7 @@ describe('Undo backup choice (#5146)', () => {
     await act(() => s1.openUndo());
     expect(screen.getByText('The newest saved backup is damaged, so Kiln selected the previous one.')).toBeTruthy();
     expect(screen.queryByText(/Kiln picked the newest one\./)).toBeNull();
-    expect(screen.getByText('If you have more than one panel, choose the one from the day you last installed Glassworks on this panel.')).toBeTruthy();
+    expect(screen.getByText('If you have more than one panel, choose the one from the day you last installed Glassworks on this panel. If that install stopped and you tried again, choose the one from the first try.')).toBeTruthy();
     s1.close();
     cleanup();
 
@@ -471,7 +471,7 @@ describe('Undo backup choice (#5146)', () => {
     const { s: s2 } = makeSession(store2);
     render(<Wizard session={s2} frame={s1PlusUi} base="/aqara-s1-plus" />);
     await act(() => s2.openUndo());
-    expect(screen.getByText('Kiln picked the newest one. If you have more than one panel, choose the one from the day you last installed Glassworks on this panel.')).toBeTruthy();
+    expect(screen.getByText('Kiln picked the newest one. If you have more than one panel, choose the one from the day you last installed Glassworks on this panel. If that install stopped and you tried again, choose the one from the first try.')).toBeTruthy();
 
     // While checking another row -> drops "Kiln picked the newest one."
     vi.spyOn(store2, 'files').mockImplementationOnce(async (meta) => {
@@ -488,7 +488,7 @@ describe('Undo backup choice (#5146)', () => {
     // Even picking the newest row manually does not restore "Kiln picked the newest one."
     await act(() => s2.undoSelectBrowser(b.meta.id));
     expect(screen.queryByText(/Kiln picked the newest one\./)).toBeNull();
-    expect(screen.getByText('If you have more than one panel, choose the one from the day you last installed Glassworks on this panel.')).toBeTruthy();
+    expect(screen.getByText('If you have more than one panel, choose the one from the day you last installed Glassworks on this panel. If that install stopped and you tried again, choose the one from the first try.')).toBeTruthy();
     s2.close();
   });
 
@@ -545,6 +545,44 @@ describe('Undo backup choice (#5146)', () => {
     expect(activeBootTag(s)).toBe(0x73);
     expect(s.store.state.undo.browserBackups?.find((o) => o.id === c.meta.id)?.problem).toBe('damaged');
     expect(s.store.state.undo.note?.usable).toBe(true);
+    s.close();
+  });
+
+  it('a pick that fails, with the previous backup unreadable too, selects nothing, says so, and lets the previous one be picked again', async () => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const store = new BackupStore('s1-lost-previous-db');
+    const older = await saveBackup(store, 's1-backup-20261110-090000', '2026-11-10T09:00:00Z', 0x71, '4.5.80');
+    const newest = await saveBackup(store, 's1-backup-20261220-164500', '2026-12-20T16:45:00Z', 0x72, '4.6.20');
+    const { s } = makeSession(store);
+    render(<Wizard session={s} frame={s1PlusUi} base="/aqara-s1-plus" />);
+    await act(() => s.openUndo());
+    expect(s.store.state.undo.selectedId).toBe(newest.meta.id);
+
+    const origFiles = store.files.bind(store);
+    let storageBack = false;
+    vi.spyOn(store, 'files').mockImplementation(async (meta) => {
+      if (meta.id === older.meta.id) throw new BackupIntegrityError('damaged');
+      if (!storageBack) throw new Error('storage is busy');
+      return origFiles(meta);
+    });
+    await act(() => s.undoSelectBrowser(older.meta.id));
+
+    expect(s.store.state.undo.selectedId).toBeUndefined();
+    expect(s.store.state.undo.ready).toBe(false);
+    expect(s.store.state.undo.browserBackups?.map((o) => o.problem)).toEqual(['unreadable', 'damaged']);
+    expect(screen.queryByText(/kept your previous backup/i)).toBeNull();
+    expect(screen.getByText("Kiln couldn't open the saved backup")).toBeTruthy();
+    expect((screen.getByRole('button', { name: /^Continue$/ }) as HTMLButtonElement).disabled).toBe(true);
+    const radios = screen.getByRole('radiogroup', { name: 'Saved backup to restore' }).querySelectorAll('[role="radio"]');
+    expect([...radios].map((r) => r.getAttribute('aria-checked'))).toEqual(['false', 'false']);
+
+    // A real click on the previous row tries it again
+    storageBack = true;
+    fireEvent.click(radios[0]!);
+    await vi.waitFor(() => { expect(s.store.state.undo.ready).toBe(true); });
+    expect(s.store.state.undo.selectedId).toBe(newest.meta.id);
+    expect(activeBootTag(s)).toBe(0x72);
+    expect(s.store.state.undo.note).toBeUndefined();
     s.close();
   });
 });

@@ -1404,6 +1404,7 @@
   "undo.backup.browserMany": "Kopie zapisane w tej przeglądarce",
   "undo.backup.pickHint": "Kiln wybrał najnowszą. Jeśli masz więcej niż jeden panel, wybierz tę z dnia, w którym ostatnio instalowałeś Glassworks na tym panelu.",
   "undo.backup.pickHintOther": "Jeśli masz więcej niż jeden panel, wybierz tę z dnia, w którym ostatnio instalowałeś Glassworks na tym panelu.",
+  "undo.backup.pickHintRetry": "Jeśli ta instalacja się zatrzymała i trzeba było ją powtórzyć, wybierz kopię z pierwszej próby.",
   "undo.backup.pickLabel": "Zapisana kopia do przywrócenia",
   "undo.backup.firmware": "Oprogramowanie {version}",
   "undo.backup.damaged": "Uszkodzona",

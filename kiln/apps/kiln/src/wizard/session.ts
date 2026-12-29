@@ -202,8 +202,10 @@ export class Session extends StandardSession {
   private async waitForPanel() {
     this.setupPhase(firstStart(this.d.frame));
     try {
+      // This panel is still restarting, so a device that already answers over adb is another one.
+      const others = await this.knownAdbCount(0);
       this.panel = await this.flow!.connectAdb();
-      if (this.result && !this.result.meta.checkpoint) {
+      if (this.result && !this.result.meta.checkpoint && others === 0) {
         await this.recordFirmware(this.panel, this.result.meta);
       }
       this.setupPhase({ phase: 'settings', update: false });
@@ -212,18 +214,23 @@ export class Session extends StandardSession {
     }
   }
 
+  /** How many already-permitted adb devices are plugged in, or `fallback` when the browser can't say. */
+  private async knownAdbCount(fallback: number): Promise<number> {
+    const { devices } = this.d;
+    if (!devices.knownAdbCount) return fallback;
+    return devices.knownAdbCount().catch(() => fallback);
+  }
+
   /**
    * Reads the maker's firmware version over adb and schedules saving it to the backup record just stored.
-   * Skips recording when more than one already-permitted adb device is plugged in (never tags with another panel's
-   * version). Fires off the IndexedDB write without holding up setup so another tab holding storage never stalls settings.
+   * Skips recording when more than one already-permitted adb device is plugged in, and `waitForPanel` doesn't call it
+   * when one was there before this panel came back (never tags with another panel's version). Fires off the
+   * IndexedDB write without holding up setup so another tab holding storage never stalls settings.
    */
   private async recordFirmware(panel: PanelShell, meta: BackupMeta): Promise<void> {
     if (!this.d.backups.setFirmware) return;
     try {
-      if (this.d.devices.knownAdbCount) {
-        const count = await this.d.devices.knownAdbCount().catch(() => 1);
-        if (count > 1) return;
-      }
+      if (await this.knownAdbCount(1) > 1) return;
       const fw = await readFirmwareVersion(panel, this.d.frame.firmwareProps, { perPropMs: 2_000 });
       if (!fw || this.closed) return;
       void this.saveFirmwareMeta(meta, fw);
@@ -505,6 +512,7 @@ export class Session extends StandardSession {
       });
       return;
     }
+    let problem: UndoBackupOption['problem'] = 'unreadable';
     if (prev.source === 'browser' && prev.selectedId) {
       const group = this.browserGroups.find((g) => g.primary.id === prev.selectedId);
       if (group) {
@@ -531,13 +539,34 @@ export class Session extends StandardSession {
           });
           return;
         }
+        problem = res.problem;
       }
     }
     if (mine !== this.choice) return;
+    // The previous backup is gone too: nothing stays selected (a selected row can't be picked again), its row says why,
+    // and the note must not say it was kept.
     this.undoBackup = undefined;
     this.undoFiles = undefined;
     this.lastGoodUndo = undefined;
-    this.dispatch({ type: 'undo', patch: { autoPicked: false, ready: false, checking: false, checkingId: undefined, ...extra } });
+    const rows = extra.browserBackups ?? this.s.undo.browserBackups;
+    this.dispatch({
+      type: 'undo',
+      patch: {
+        ...extra,
+        source: undefined,
+        file: undefined,
+        selectedId: undefined,
+        selectedDate: undefined,
+        selectedFirmware: undefined,
+        browserBackups: rows?.map((o) => (o.id === prev.selectedId ? { ...o, problem } : o)),
+        autoPicked: false,
+        fallbackNote: undefined,
+        ready: false,
+        checking: false,
+        checkingId: undefined,
+        note: { kind: 'err', title: t('undo.browserBackup.title'), sub: t('undo.browserBackup.chooseFile') },
+      },
+    });
   }
 
   async openUndo(): Promise<void> {

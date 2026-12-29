@@ -1404,6 +1404,7 @@
   "undo.backup.browserMany": "Säkerhetskopior sparade i den här webbläsaren",
   "undo.backup.pickHint": "Kiln valde den senaste. Om du har fler än en panel, välj den från dagen då du senast installerade Glassworks på den här panelen.",
   "undo.backup.pickHintOther": "Om du har fler än en panel, välj den från dagen då du senast installerade Glassworks på den här panelen.",
+  "undo.backup.pickHintRetry": "Om den installationen avbröts och du försökte igen, välj den från första försöket.",
   "undo.backup.pickLabel": "Sparad säkerhetskopia att återställa",
   "undo.backup.firmware": "Programvara {version}",
   "undo.backup.damaged": "Skadad",

@@ -924,7 +924,10 @@ export function Undo({ s, session, frame }: P) {
                 <b>{browserBackups.length > 1 ? t('undo.backup.browserMany') : t('undo.backup.browser')}</b>
               </span>
               {(u.source === 'browser' || checkingBrowser) && (
-                <span className="small">{pickedNewest ? t('undo.backup.pickHint') : t('undo.backup.pickHintOther')}</span>
+                <span className="small">
+                  {pickedNewest ? t('undo.backup.pickHint') : t('undo.backup.pickHintOther')}
+                  {frame.recipe.backup.preferEarlier && ` ${t('undo.backup.pickHintRetry')}`}
+                </span>
               )}
             </div>
             {chooseFileBtn}
