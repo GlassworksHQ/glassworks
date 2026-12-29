@@ -374,12 +374,13 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     }
 
     /** `.no-entries`: 16 px around a centered line in the secondary color. */
-    private fun message(words: String) = show(cssText(ctx, 14f, ctx.theme.secondaryTextColor).apply {
+    private fun message(words: String) = show(cssText(ctx, ctx.pageSize(PageSize.M), ctx.theme.secondaryTextColor).apply {
+        val bodySize = ctx.pageSize(PageSize.M)
         text = words
         gravity = Gravity.CENTER
         val pad = ctx.px(16f)
         setPadding(pad, pad, pad, pad)
-        lineBox(ctx, this, 14f, 1.6f)
+        lineBox(ctx, this, bodySize, 1.6f)
     }, WRAP_CONTENT)
 
     companion object {

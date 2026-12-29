@@ -1197,9 +1197,11 @@ class Installer {
     ($('#undo-file') as HTMLInputElement).onchange = async (ev) => {
       const f = (ev.target as HTMLInputElement).files?.[0];
       if (!f) return;
+      go.disabled = true;
+      this.undoFiles = undefined;
       $('#undo-file-info').textContent = `Checking ${f.name}…`;
       try {
-        const b = await readBackupZip(f);
+        const b = await readBackupZip(f, s1Plus.backup.idPrefix);
         this.undoFiles = b.files;
         $('#undo-file-info').textContent = `${b.id} · ${b.files.size} partitions · checked`;
         go.disabled = false;
