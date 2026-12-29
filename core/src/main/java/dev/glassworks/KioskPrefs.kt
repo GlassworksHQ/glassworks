@@ -50,6 +50,9 @@ class KioskPrefs(
     /** `kiosk.xml` and `auth.xml` with their secrets opened, for the move between a panel's settings and Pocket's homes. */
     internal val settingsFile: SharedPreferences get() = sp
     internal val signInFile: SharedPreferences get() = authSp
+
+    /** Only the web-context keys. Listing them must not decrypt the sign-ins. */
+    internal val webContextFiles get() = listOf(authSp.raw, homesFile.webContextFile)
     /** The homes on disk, whatever the app is now. For what is about them all the time ([Homes.spacesGone]): else [homes]. */
     val homesFile: Homes by lazy { Homes(appContext, secrets) { platform.resolvesLocalNames } }
 

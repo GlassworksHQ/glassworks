@@ -94,15 +94,15 @@ class GeckoEngine(
             .aboutConfigEnabled(true)
             .remoteDebuggingEnabled(s.remoteDebugging)
             .build()
-        return GeckoRuntime.create(app, rs).also {
-            runtime = it
+        return GeckoRuntime.create(app, rs).also { gecko ->
+            runtime = gecko
             WebContexts.attach(app) { old, hosts ->
-                val storage = it.storageController
+                val storage = gecko.storageController
                 sessions.filter { page -> page.browserId == old }.forEach { page -> page.release() }
                 if (old.isNotEmpty()) storage.clearDataForSessionContext(old)
                 else hosts.forEach { host -> storage.clearDataFromHost(host, StorageController.ClearFlags.SITE_DATA) }
             }
-            guard?.attach(it)
+            guard?.attach(gecko)
             GeckoVariant.runtimeStarted(logTag)
             runCatching { GeckoVariant.secureHosts(logTag)?.clearSaved() }
         }
@@ -446,6 +446,7 @@ class GeckoEngine(
         }
 
         private inner class Port(private val port: WebExtension.Port) : PagePort {
+            override val storageContext = browserId
             override val url: String? get() = port.sender.url
             override val topLevel: Boolean get() = port.sender.isTopLevel
             override fun post(message: JSONObject) = port.postMessage(message)

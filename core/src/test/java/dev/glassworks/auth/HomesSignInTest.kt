@@ -2286,6 +2286,18 @@ class HomesSignInTest {
         assertNotNull(app.getSharedPreferences("homes", 0).getString("web_context:", null))
     }
 
+    @Test fun aRetiredPortCannotWriteIntoANewSignInAtTheSameAddress() {
+        val (first, _) = two()
+        val port = Port(x.base, prefs.homeSpace)
+        HaAuth.storeSignIn(x.signIn("new"), "test", first, notify = false)
+        val around = Around()
+        val auth = PageAuth(prefs, around).apply { pageOpened() }
+        val messages = PageMessages(app, prefs, auth, around)
+        messages.onMessage(JSONObject().put("type", "pageStorage").put("json", """{"tab":"late"}"""), port)
+        finishPageWrites()
+        assertNull(HaPageStorage.of(app).items(x.base))
+    }
+
     @Test fun aLateStorageReportCannotOverwriteTheNextHome() {
         val (_, b) = two()
         val around = Around()
@@ -2348,7 +2360,7 @@ class HomesSignInTest {
 
     // ---- pages
 
-    private class Port(override val url: String?) : PagePort {
+    private class Port(override val url: String?, override val storageContext: String? = null) : PagePort {
         override val topLevel = true
         val posted = LinkedBlockingQueue<JSONObject>()
         override fun post(message: JSONObject) { posted += message }

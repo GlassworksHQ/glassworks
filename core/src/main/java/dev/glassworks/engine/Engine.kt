@@ -229,6 +229,9 @@ interface Page {
 
 /** A page script's connection to the app (the web extension's native port). */
 interface PagePort {
+    /** Browser storage that sent this report. Empty for the default context, null for a native port. */
+    val storageContext: String? get() = null
+
     /** The URL of the page that opened the port. */
     val url: String?
 

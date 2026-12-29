@@ -250,7 +250,7 @@ object HaAuth {
             val replacing = beforeToken != null && beforeToken != next.refreshToken
             // Manage and the page's "Use another account" both come here. Neither credential
             // carries a user id, so a new refresh token may belong to another person.
-            if (write && !restored) target.storeAuth(next, retire = prev != null && prev.refreshToken != next.refreshToken)
+            if (write && !restored) target.storeAuth(next, retire = had && prev?.refreshToken != next.refreshToken)
             if (!restored || replacing) {
                 target.dashboardsJson = ""
                 Dashboards.clear()

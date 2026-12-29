@@ -158,8 +158,9 @@ class HaPageStorage(private val prefs: SharedPreferences, private val space: Str
          * [put] off the caller's thread (a copy is parsed and cleaned, up to a few hundred KiB), on one writer for the
          * whole app: a later report is never overtaken by an earlier one.
          */
-        fun putLater(context: Context, url: String, json: String, at: Long = System.currentTimeMillis()) =
-            later(context) { it.put(url, json, minOf(at, System.currentTimeMillis())) }
+        fun putLater(
+            context: Context, url: String, json: String, at: Long = System.currentTimeMillis(), source: String? = null,
+        ) = later(context, source) { it.put(url, json, minOf(at, System.currentTimeMillis())) }
 
         /** [change] on the same writer, after every report sent before it. */
         fun changeLater(context: Context, url: String, key: String, value: String) {
@@ -167,11 +168,12 @@ class HaPageStorage(private val prefs: SharedPreferences, private val space: Str
             later(context) { it.change(url, key, value, at) }
         }
 
-        private fun later(context: Context, write: (HaPageStorage) -> Unit) {
+        private fun later(context: Context, source: String? = null, write: (HaPageStorage) -> Unit) {
             if (closed) return
             val app = context.applicationContext
             val space = HaPageData.space
-            val id = WebContexts.current(app, space)
+            // A port can outlive sign-out by one main-thread turn. Never retag its report as the new account's.
+            val id = source ?: WebContexts.current(app, space)
             // A report queued before a reset's [clear] runs before it; one that comes after it is dropped here.
             writes.execute {
                 if (!closed && id == WebContexts.current(app, space)) runCatching { write(of(app, id)) }

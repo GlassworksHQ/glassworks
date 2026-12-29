@@ -160,6 +160,7 @@ class Homes internal constructor(
 ) {
     private val app = context.applicationContext ?: context
     private val sp = SecretFiles.open(context, FILE, secrets)
+    internal val webContextFile get() = sp.raw
 
     private class State(
         val homes: List<Home> = emptyList(),
