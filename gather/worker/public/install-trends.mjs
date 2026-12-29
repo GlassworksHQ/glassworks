@@ -28,7 +28,7 @@ function trend({ weeks, from }) {
 }
 
 export function installs(view, data) {
-  const { rows, threshold } = data;
+  const { rows } = data;
   const title = part('h1', 'Shared installs');
   const intro = part(
     'p',
@@ -36,9 +36,7 @@ export function installs(view, data) {
   );
   const note = part(
     'small',
-    'Only groups with at least ' +
-      threshold +
-      ' matching results in a week are shown. No raw device logs, report links or individual installation records.',
+    'Counts are weekly aggregates only. No raw device logs, report links or individual installation records.',
   );
   const key = part('div', '', 'tools legend');
   key.append(

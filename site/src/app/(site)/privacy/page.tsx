@@ -150,9 +150,8 @@ export default function PrivacyPage() {
           address to the host. Gather keeps only weekly counts in its statistics database, separate from support.
         </p>
         <p>
-          Gather keeps the current UTC calendar week and the previous three. Maintainers see only groups with at least
-          three matching results in a week. Opting out stops future submissions. We can&rsquo;t identify or remove an
-          individual contribution from a count.
+          Gather keeps the current UTC calendar week and the previous three. Opting out stops future submissions.
+          We can&rsquo;t identify or remove an individual contribution from a count.
         </p>
       </section>
 
