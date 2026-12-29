@@ -2064,15 +2064,22 @@ export function moreInfoDialog(opts) {
     }
     if (!editor.shadowRoot || !editor.shadowRoot.querySelector('.cm-line')) return wait('no lines in the editor');
     // The editor colors plain values as it's made, from what it has parsed by then, and again only when its text or its
-    // window changes (codemirror.ts, `yamlScalarHighlighter`): on a slow device they stay black. A letter set to itself is a change.
-    if (![...editor.shadowRoot.querySelectorAll('.yaml-string')].length) {
-      const cm = editor.codemirror;
-      if (cm && !(nowMs() - at.colored < 1000)) {
-        at.colored = nowMs();
-        cm.dispatch({ changes: { from: 0, to: 1, insert: cm.state.doc.sliceString(0, 1) } });
-      }
-      return wait('the editor never colored its plain values');
+    // window changes (codemirror.ts, `yamlScalarHighlighter`). A letter set to itself is a change. CodeMirror gives its
+    // parser 20 ms a change by Date.now(), and the held clock moves 1 ms each time it's read (holdClock): 20 steps, on any
+    // device, and the next change starts it over. Only once the page had read the clock 999 times did it get to the end
+    // (#4977). So the clock stands still during the change, and the parser gets through the whole text in it.
+    const cm = editor.codemirror;
+    const plain = editor.shadowRoot.querySelectorAll('.yaml-string').length > 0;
+    if (cm && (at.editor !== editor || (!plain && nowMs() - at.colored >= 1000))) {
+      at.editor = editor;
+      at.colored = nowMs();
+      const read = Date.now;
+      const now = Date.now();
+      Date.now = () => now;
+      try { cm.dispatch({ changes: { from: 0, to: 1, insert: cm.state.doc.sliceString(0, 1) } }); } finally { Date.now = read; }
+      return wait('the editor was just colored');
     }
+    if (!plain) return wait('the editor never colored its plain values');
     for (const part of opts.editorOnly || []) {
       const root = part.host ? editor.shadowRoot.querySelector(part.host)?.shadowRoot : editor.shadowRoot;
       const found = root ? root.querySelectorAll(part.select).length : 0;
