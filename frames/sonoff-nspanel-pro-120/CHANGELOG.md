@@ -14,9 +14,9 @@ Home Assistant shows on the update card.
 **Control lights over your photos, zoom into your energy use, manage several panels from one browser, and see more cards drawn right by Vitro (beta).**
 
 A beta for panels on the **Beta** update channel. A panel that installs it stays on it until 1.3.0 comes out. It can't
-go back to 1.2.0. Vitro is still a beta too. These are the highlights. [The full
-list](https://github.com/GlassworksHQ/glassworks/blob/sonoff-nspanel-pro-120-v1.3.0-beta.1/CHANGELOG.md#unreleased) has
-every change.
+go back to 1.2.0. Vitro is still a beta too. These are the highlights. [Every change since
+1.2.0](https://github.com/GlassworksHQ/glassworks/compare/sonoff-nspanel-pro-120-v1.2.0...sonoff-nspanel-pro-120-v1.3.0-beta.1)
+is on GitHub.
 
 ### Added
 
