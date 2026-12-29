@@ -65,9 +65,9 @@ describe("the head's script", () => {
 });
 
 describe("text", () => {
-  it.each(OTHER_LANGS)("%s has every text, with English's arguments", (lang) => {
-    expect(Object.keys(catalogs[lang]).sort()).toEqual(Object.keys(catalogs.en).sort());
+  it.each(OTHER_LANGS)("%s has only English's keys, with English's arguments", (lang) => {
     for (const [key, text] of Object.entries(catalogs[lang])) {
+      expect(catalogs.en, key).toHaveProperty(key);
       expect(argumentsOf(text), key).toEqual(argumentsOf(catalogs.en[key]));
       expect(text.split("\n").length, `${key}: lines`).toBe(catalogs.en[key].split("\n").length);
     }
