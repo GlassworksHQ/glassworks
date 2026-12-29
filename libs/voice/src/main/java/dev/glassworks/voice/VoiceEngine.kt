@@ -57,7 +57,7 @@ public class VoiceEngine internal constructor(
     public constructor(context: Context, config: VoiceConfig, initialWord: String, onActiveWordChanged: (String) -> Unit) :
         this(context, config, initialWord, onActiveWordChanged, loadDetector = null)
 
-    /** A loaded model and the word it detects. Home Assistant can only [checkable] the official words. */
+    /** A loaded model and the word it detects. [checkable]: an official one, which Home Assistant may check a second time. */
     private class Loaded(
         val id: String, val phrase: String, val detector: WakeDetector, val version: String = "", val checkable: Boolean = false,
     )
