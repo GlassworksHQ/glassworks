@@ -98,7 +98,7 @@ Home Assistant creates the standard Assist entities on your panel's device page 
 
 | Entity | Enabled by default | What it does |
 |---|---|---|
-| **Mute microphone** (`switch`) | Yes | Completely releases the microphone for privacy or when using another voice input. |
+| **Mute microphone** (`switch`) | Yes | Stops Assist and blocks Vitro’s Assist dialog and camera talk. Intercom calls and trusted pages in Browser can still use the microphone. |
 | **Voice status** (`sensor`) | Yes | Reports `Ready`, `Getting ready`, or a specific error if the wake word cannot start. |
 | **Voice** (`switch`) | No | Turns the Voice pane (and timers) on or off. |
 | **Wake sound** (`switch`) | No | Plays a soft chime when the wake word triggers (on by default). |

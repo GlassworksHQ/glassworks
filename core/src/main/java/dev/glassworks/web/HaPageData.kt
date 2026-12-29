@@ -57,8 +57,8 @@ object HaPageData {
 
     /**
      * What the open home's page storage, choices and caches are kept under (dev.glassworks.pocket.Home.space), so that two
-     * homes at one address never read each other's. "", the app's own place, on every wall panel and for Pocket's first
-     * home. [dev.glassworks.auth.HaAuth] sets it as it opens a home, before the home's page. The warm start needs none: its
+     * homes at one address never read each other's. A panel uses its Pocket home's space, or the app's own place ("")
+     * if it never had one. [dev.glassworks.auth.HaAuth] sets it before opening the page. The warm start needs none: its
      * key has the sign-in in it. [FRONTEND_CACHE] is shared, as it holds only Home Assistant's own public files.
      */
     @Volatile var space: String = ""

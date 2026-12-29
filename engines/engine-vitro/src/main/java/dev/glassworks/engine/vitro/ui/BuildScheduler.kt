@@ -583,9 +583,11 @@ internal class BuildScheduler(private val view: VitroView) {
             while (building === b && b.steps.isNotEmpty()) {
                 val counted = !typing && (made.isNotEmpty() || from != began)
                 if (made.lastOrNull()?.first?.joinsNext != true) {
-                    if (counted && sliceClock() - from > budgetMs) break
-                    // A card that takes long to make starts a chunk of its own budget: after other cards, it'd run it over.
-                    if (!typing && made.isNotEmpty() && isHeavyCard(b.steps.first().card)) break
+                    val spent = if (counted) sliceClock() - from else 0L
+                    if (spent > budgetMs) break
+                    // Leave room for a medium card without paying for a traversal after every one (#5001).
+                    val twoThirdsSpent = spent * 3 >= budgetMs * 2
+                    if (!typing && made.isNotEmpty() && isHeavyCard(b.steps.first().card, twoThirdsSpent)) break
                 } else if (counted && sliceClock() - from > budgetMs * JOINED_OVERRUN) {
                     // A card that shares a grid row with the one before it comes with it, past the budget, up to
                     // [JOINED_OVERRUN] budgets: a section of staggered multi-row cards is one long chain of shared rows,
@@ -678,8 +680,8 @@ internal class BuildScheduler(private val view: VitroView) {
          * or a forecast, an entities card of many rows (a 20-row one took 54-91 ms on the S1), or a stack or grid
          * holding one: each type's spec says which (CardSpec.heavy). It reads nothing of the view.
          */
-        fun isHeavyCard(card: CardConfig): Boolean =
-            CardSpecs[card.type]?.heavy?.invoke(card) ?: card.childCards.any(::isHeavyCard)
+        fun isHeavyCard(card: CardConfig, twoThirdsSpent: Boolean = false): Boolean =
+            CardSpecs[card.type]?.heavy?.invoke(card, twoThirdsSpent) ?: card.childCards.any { isHeavyCard(it, twoThirdsSpent) }
     }
 }
 

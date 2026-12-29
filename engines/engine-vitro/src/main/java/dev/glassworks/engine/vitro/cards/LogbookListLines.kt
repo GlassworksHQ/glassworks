@@ -35,11 +35,9 @@ internal class LogbookListLines(
     private val chevron: View,
     /** `.body`'s bottom border; null on a day's last row. */
     private val divider: View?,
-    /**
-     * The theme's font scale: each line is the one [lineBox] draws, 1.6 times its CSS size (14 px, 12 px) in dp at
-     * this scale, whatever size the paint is at (an sp size follows Android's own font scale, #3114 review).
-     */
-    private val fontScale: Float,
+    /** `.primary` (`--ha-font-size-m`) and `.secondary` (`--ha-font-size-s`) CSS px sizes as drawn. */
+    private val primaryCss: Float,
+    private val secondaryCss: Float,
     /** CSS px in whole device px. */
     private val px: (Float) -> Int,
 ) {
@@ -138,19 +136,19 @@ internal class LogbookListLines(
     private var causeTopAu = 0
 
     /** A line of [sizeCss] text at [lineHeight] times its size, as [lineBox] draws it, app units. */
-    private fun lineAu(sizeCss: Float, lineHeight: Float, dp: Float) = GeckoSnap.au(lineHeight * sizeCss * fontScale * dp, dp)
+    private fun lineAu(sizeCss: Float, lineHeight: Float, dp: Float) = GeckoSnap.au(lineHeight * sizeCss * dp, dp)
 
     /** The row's track, app units: its lines, padding and border, at least 60 CSS px. */
     fun trackAu(dp: Float): Int {
         val lines = if (value.text.isEmpty()) 1 else maxOf(1, value.layout?.lineCount ?: 1)
-        contextAu = if (context.text.isEmpty()) 0 else lineAu(SECONDARY_CSS, LINE_HEIGHT, dp)
+        contextAu = if (context.text.isEmpty()) 0 else lineAu(secondaryCss, LINE_HEIGHT, dp)
         // `.time-chip { line-height: 1 }`: a line as tall as its font size.
-        chipAu = lineAu(SECONDARY_CSS, 1f, dp)
+        chipAu = lineAu(secondaryCss, 1f, dp)
         trailingAu = maxOf(chipAu, if (badge != null) (badge as? BrandBadge)?.heightAu ?: (BADGE_CSS * AU_PER_CSS) else 0)
         secondaryAu = maxOf(contextAu, trailingAu)
-        secondaryTopAu = PAD_AU + lines * lineAu(PRIMARY_CSS, LINE_HEIGHT, dp) + GAP_AU
+        secondaryTopAu = PAD_AU + lines * lineAu(primaryCss, LINE_HEIGHT, dp) + GAP_AU
         causeTopAu = secondaryTopAu + secondaryAu + GAP_AU
-        val end = (if (cause != null) causeTopAu + lineAu(SECONDARY_CSS, LINE_HEIGHT, dp) else secondaryTopAu + secondaryAu) + PAD_AU
+        val end = (if (cause != null) causeTopAu + lineAu(secondaryCss, LINE_HEIGHT, dp) else secondaryTopAu + secondaryAu) + PAD_AU
         return maxOf(MIN_CSS * AU_PER_CSS, end + borderAu(dp))
     }
 
@@ -184,7 +182,7 @@ internal class LogbookListLines(
     fun place(row: View, topAu: Int, dp: Float) {
         val track = trackAu(dp)
         // Each glyph sits in its line by the font it's drawn in (its paint), the line being the one drawn.
-        val line = lineAu(PRIMARY_CSS, LINE_HEIGHT, dp)
+        val line = lineAu(primaryCss, LINE_HEIGHT, dp)
         val first = topAu + GeckoSnap.baselineInLine(subject.paint, line, dp)
         snapWrappedValue(first, line, dp)
         val primary = GeckoSnap.snap(PAD_AU + first, dp)
@@ -197,7 +195,7 @@ internal class LogbookListLines(
         val trailingTop = secondaryTop + (secondaryAu - trailingAu) / 2
         time.baselineIn(row, GeckoSnap.snap(trailingTop + (trailingAu - chipAu) / 2 + GeckoSnap.baselineInLine(time.paint, chipAu, dp), dp))
         badge?.let { b -> b.offsetTopAndBottom(GeckoSnap.centeredTop(trailingTop, trailingAu, b.height, dp) - GeckoSnap.topIn(b, row)) }
-        cause?.let { c -> c.baselineIn(row, GeckoSnap.snap(topAu + causeTopAu + GeckoSnap.baselineInLine(c.paint, lineAu(SECONDARY_CSS, LINE_HEIGHT, dp), dp), dp)) }
+        cause?.let { c -> c.baselineIn(row, GeckoSnap.snap(topAu + causeTopAu + GeckoSnap.baselineInLine(c.paint, lineAu(secondaryCss, LINE_HEIGHT, dp), dp), dp)) }
         chevron.offsetTopAndBottom(GeckoSnap.centeredTop(topAu, track - borderAu(dp), chevron.height, dp) - GeckoSnap.topIn(chevron, row))
     }
 
@@ -214,9 +212,6 @@ internal class LogbookListLines(
         const val BADGE_CSS = 20
         const val MIN_CSS = 60
 
-        /** `.primary`'s 14 px and `.secondary`'s 12 px, on `--ha-line-height-normal`. */
-        const val PRIMARY_CSS = 14f
-        const val SECONDARY_CSS = 12f
         const val LINE_HEIGHT = 1.6f
 
         /** Moves [this] so its (first) baseline is [baseline] px under [row]'s top, whatever lies between them. */
