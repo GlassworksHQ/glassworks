@@ -173,7 +173,7 @@ describe("its menus", () => {
 
     const error = vi.spyOn(console, "error");
     act(() => { root.unmount(); });
-    host.innerHTML = html;
+    host.replaceChildren(...new DOMParser().parseFromString(html, "text/html").body.childNodes);
     const [first, ...others] = buttons();
     toggle(menuOf(first));
     act(() => { root = hydrateRoot(host, page()); });
