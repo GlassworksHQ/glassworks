@@ -45,13 +45,15 @@ internal fun VitroCardContext.cssVarColor(name: String, answered: String? = null
  * around it. The dashboard's font scale is only in HA's own `--ha-font-size-*`, so it's taken out here: texts add it.
  * `0px` is a size too: the text takes no room.
  */
-internal fun VitroCardContext.cssVarFontSize(name: String, parent: Float = 14f, answered: String? = null): Float? {
+internal fun VitroCardContext.cssVarFontSize(name: String, parent: Float = 14f, answered: String? = null): Float? =
+    fontPx(name, parent * theme.fontScale, answered)?.let { it / theme.fontScale }
+
+private fun VitroCardContext.fontPx(name: String, em: Float, answered: String?): Float? {
     val value = cssVar(name, answered) ?: return null
-    val em = parent * theme.fontScale
     // HA's own sizes are a calc() themselves, so one in a theme's calc() is nested: there it's only parentheses.
     val px = if (value.startsWith("calc(", ignoreCase = true)) MdCascade.length("calc" + value.replace("calc(", "(", ignoreCase = true), em, em)
     else CssLength.parse(value)?.toDp(em, em)
-    return px?.takeIf { it >= 0f && it.isFinite() }?.let { it / theme.fontScale }
+    return px?.takeIf { it >= 0f && it.isFinite() }
 }
 
 /**
@@ -117,17 +119,42 @@ internal class TileInfoStyle(
  * asks as it's built, not as it lays out.
  */
 internal enum class PageSize(val variable: String, val css: Float) {
-    S("ha-font-size-s", 12f), M("ha-font-size-m", 14f), L("ha-font-size-l", 16f),
+    XS("ha-font-size-xs", 10f),
+    S("ha-font-size-s", 12f),
+    M("ha-font-size-m", 14f),
+    L("ha-font-size-l", 16f),
+    XL("ha-font-size-xl", 20f),
+    XXL("ha-font-size-2xl", 24f),
+    XXXL("ha-font-size-3xl", 28f),
+    XXXXL("ha-font-size-4xl", 32f),
+    XXXXXL("ha-font-size-5xl", 40f),
 }
 internal enum class PageWeight(val variable: String, val css: Int) {
     NORMAL("ha-font-weight-normal", Inter.REGULAR), MEDIUM("ha-font-weight-medium", Inter.MEDIUM), BOLD("ha-font-weight-bold", Inter.BOLD),
 }
 
-/** [size] in CSS px before the dashboard's font scale, as the card or the theme sets it, else Home Assistant's. No larger than [LARGEST]. */
-internal fun VitroCardContext.pageSize(size: PageSize): Float {
-    val px = cssVarFontSize(size.variable)?.coerceAtMost(LARGEST) ?: return size.css
-    // The scale is taken out of HA's own size again, which leaves it a hair off.
-    return if (kotlin.math.abs(px - size.css) < 0.001f) size.css else px
+/**
+ * HA computes each default from its own size and the page's --ha-font-size-scale.
+ * An explicit length replaces that calculation. Relative page sizes use the 14 px root.
+ * The separate Vitro multiplier applies once to either result.
+ */
+internal fun VitroCardContext.pageCssPx(size: PageSize, answered: String? = null): Float {
+    val px = fontPx(size.variable, 14f, answered) ?: (size.css * theme.haFontScale)
+    return (px * theme.vitroFontScale).coerceAtMost(LARGEST)
+}
+
+/** Callers using scaledSp or cssText still apply the legacy multiplier themselves. */
+internal fun VitroCardContext.pageSize(size: PageSize): Float =
+    beforeScale(pageCssPx(size), size.css)
+
+/** Fixed px and rem lengths follow Vitro's multiplier alone. */
+internal fun VitroCardContext.fixedTextSize(cssPx: Float): Float =
+    beforeScale(cssPx * theme.vitroFontScale, cssPx)
+
+private fun VitroCardContext.beforeScale(px: Float, base: Float): Float {
+    val size = px / theme.fontScale
+    // Preserve exact default metrics when multiplying and dividing by the same scale.
+    return if (kotlin.math.abs(size - base) < 0.001f) base else size
 }
 
 /** [weight] as the card or the theme sets it, else Home Assistant's. */
@@ -183,9 +210,9 @@ internal fun VitroCardContext.titleSize(): Float {
     val now = scope.title.vars
     if (scope.title.sizeOf?.let { it.first === cardVars && it.second === now } != true) {
         scope.title.sizeOf = cardVars to now
-        val size = (cssVarFontSize(HEADER_SIZE, answered = now[HEADER_SIZE]) ?: cssVarFontSize(LARGE_SIZE, answered = now[LARGE_SIZE]) ?: TITLE_SIZE).coerceAtMost(LARGEST)
-        // The scale is taken out of HA's own size again, which leaves it a hair off.
-        scope.title.sizeCss = if (kotlin.math.abs(size - TITLE_SIZE) < 0.001f) TITLE_SIZE else size
+        val px = fontPx(HEADER_SIZE, 14f * theme.fontScale, now[HEADER_SIZE])?.coerceAtMost(LARGEST)
+            ?: pageCssPx(PageSize.XXL, now[LARGE_SIZE])
+        scope.title.sizeCss = beforeScale(px, TITLE_SIZE)
     }
     return scope.title.sizeCss
 }

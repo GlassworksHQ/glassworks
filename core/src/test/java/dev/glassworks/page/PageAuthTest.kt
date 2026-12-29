@@ -130,6 +130,26 @@ class PageAuthTest {
         assertEquals(emptyList<String>(), around.said)
     }
 
+    @Test fun aTokenWaitingForTheMainThreadCannotOutliveThePagesSignIn() {
+        signIn()
+        val waiting = LinkedBlockingQueue<() -> Unit>()
+        val host = object : PageMessages.Host by around {
+            override fun post(block: () -> Unit) { waiting += block }
+        }
+        val port = Port("$base/lovelace/0")
+        val page = PageMessages(RuntimeEnvironment.getApplication(), prefs, auth, host)
+        page.onMessage(JSONObject().put("type", "getExternalAuth").put("id", 4), port)
+        val deliver = requireNotNull(waiting.poll(10, TimeUnit.SECONDS))
+        HaAuth.storeSignIn(StoredAuth(base, "$base/glassworks/", "made-up-second"), "next", notify = false)
+        auth.pageLoaded()
+        deliver()
+        val reply = port.next()
+        assertEquals(4, reply.getInt("id"))
+        assertFalse(reply.getBoolean("success"))
+        assertFalse(reply.has("access_token"))
+        assertTrue(askToken(port).getBoolean("success"))
+    }
+
     @Test fun anotherOriginAndAFrameGetNoToken() {
         signIn()
         asked.clear()
