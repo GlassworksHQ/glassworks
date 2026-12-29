@@ -54,6 +54,7 @@ class ClockGeckoLayoutTest {
 
     @After
     fun restore() {
+        VitroClock.reset()
         java.util.TimeZone.setDefault(zone)
         dev.glassworks.engine.vitro.data.HaLocale.deviceZoneChanged(null)
     }
@@ -76,6 +77,7 @@ class ClockGeckoLayoutTest {
         val tenOhEight = java.util.GregorianCalendar(java.util.TimeZone.getTimeZone("UTC"), java.util.Locale.US).apply {
             clear(); set(2026, java.util.Calendar.NOVEMBER, 12, 10, 8)
         }.time
+        VitroClock.freeze(tenOhEight.time)
         c.renderAt(tenOhEight)
         org.robolectric.shadows.ShadowLooper.idleMainLooper(50, java.util.concurrent.TimeUnit.MILLISECONDS)
         return c

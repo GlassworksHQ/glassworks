@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.parity
 
+import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.device.CardTapStep
 import dev.glassworks.engine.vitro.device.CardZoomStep
 import dev.glassworks.engine.vitro.cards.isBidiControl
@@ -944,6 +945,8 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         val cull = ScrollPath.cull
         ScrollPath.cull = false
         try {
+            // A tick during layout or capture must read the same instant as renderAt (#5118).
+            if (ref != null) VitroClock.freeze(ref.now)
             // Inside the try: a setup that fails halfway (a bad `requested.domains`) is cleared too.
             shared?.haConfig?.let(HaLocale::applyConfig)
             ref?.json?.optJSONObject("locale")?.let(HaLocale::applyUserData)
@@ -958,6 +961,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             (if (ref == null) case.frontendFixture else ref.display)?.let(::applyDisplay)
             return renderWithDisplay(case, ref, drawBitmap, drawIslands, probeDisabledTaps, keepServing)
         } finally {
+            if (ref != null) VitroClock.reset()
             ScrollPath.cull = cull
             dev.glassworks.engine.vitro.cards.AnimatorScale.reader = animatorScale
             HaDisplay.reset()
