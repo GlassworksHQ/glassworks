@@ -175,10 +175,25 @@ class ManageServer(
     }
 
     /**
-     * Each Home Assistant sign-in kept for All panels (#466), by the Manage session it came with. In memory only: an
-     * app restart forgets them (they stay under the person's profile in HA until they expire or are removed there).
+     * Each Home Assistant sign-in kept for All panels (#466), by the Manage session it came with. An app restart forgets
+     * them. A remembered browser brings its own back with its next request ([restoreKept]); any other's stays under the
+     * person's profile in HA until it expires or is removed there.
      */
     private val kept = java.util.concurrent.ConcurrentHashMap<String, HaSignIn.Kept>()
+
+    /**
+     * The app restarted since [s]'s browser signed in: its cookie opens the sign-in the session kept on disk ([KeptSeal]),
+     * so Home Assistant can be asked about its administrator again without another login.
+     */
+    private fun restoreKept(req: HttpRequest, s: Session) {
+        if (s.sealed == null || stopping || kept.containsKey(s.id)) return
+        val cookie = req.cookies[SESSION] ?: return
+        synchronized(grants) {
+            // Read again under the lock: one that's being ended in Home Assistant has just been dropped there.
+            val k = sessions.unseal(cookie)?.takeIf { !moved(it) } ?: return
+            if (!unrevoked.containsKey(s.id)) kept.putIfAbsent(s.id, k)
+        }
+    }
 
     /**
      * A session that ended (signed out, run out): its questions go with it, and its kept sign-in is ended in HA. Off the
@@ -228,6 +243,7 @@ class ManageServer(
             val k = synchronized(grants) {
                 // The sweep's pick: only if it's still the entry it picked, not one queued again since (CodeRabbit on #534).
                 if (order != null && retryOrder[id] != order) return Ended.DONE
+                sessions.dropSealed(id)
                 kept.remove(id) ?: unrevoked.remove(id)?.also { retryOrder.remove(id) }
             } ?: return if (id in leftFor) Ended.LEFT else Ended.DONE
             if (moved(k)) { leftAtOldAddress(); leftFor += id; return Ended.LEFT }
@@ -260,8 +276,13 @@ class ManageServer(
     /** Set by [stop]: a sign-in kept or left unrevoked after it goes to the last cleanup, not to a sweep that won't come. */
     @Volatile private var stopping = false
 
-    /** Guards moving a grant between [kept] and [unrevoked]. */
+    /** Guards moving a grant between [kept] and [unrevoked], and saving it. Taken before [sessions]' own lock, never after. */
     private val grants = Any()
+
+    /** Home Assistant refused [k] (revoked there, or run out): [session] keeps it no longer, nor for after a restart. */
+    private fun dropRefused(session: String, k: HaSignIn.Kept) {
+        synchronized(grants) { if (kept.remove(session, k)) sessions.dropSealed(session) }
+    }
 
     /** When each [unrevoked] entry was queued: the sweep tries the longest-waiting first, a few per pass. */
     private val retryOrder = java.util.concurrent.ConcurrentHashMap<String, Long>()
@@ -280,12 +301,16 @@ class ManageServer(
         if (stopping) drain()
     }
 
-    /** Ends, once more and off this thread, every sign-in still kept or unrevoked. */
+    /** Ends, once more and off this thread, every sign-in still kept or unrevoked, but those a remembered browser comes back for. */
     private fun drain() {
         val left = ArrayList<HaSignIn.Kept>()
-        for (id in kept.keys.toCollection(ArrayList())) kept.remove(id)?.let(left::add)
-        for (id in unrevoked.keys.toCollection(ArrayList())) unrevoked.remove(id)?.let(left::add)
-        retryOrder.clear()
+        // A remembered browser's is on disk for the next start: ending it here would send its administrator to sign in again.
+        // It stays in [kept] too, for a sign-out that's still being answered to end.
+        synchronized(grants) {
+            for (id in kept.keys.toCollection(ArrayList())) if (!sessions.keepsSealed(id)) kept.remove(id)?.let(left::add)
+            for (id in unrevoked.keys.toCollection(ArrayList())) unrevoked.remove(id)?.let(left::add)
+            retryOrder.clear()
+        }
         if (left.isEmpty()) return
         background {
             for (k in left) {
@@ -314,7 +339,8 @@ class ManageServer(
 
     /**
      * The Manage page stops (the kiosk service stops its web server): the sweep stops with it, and every Home Assistant
-     * sign-in it still keeps, usable or waiting for a retry, is ended in HA once more, off this thread. One HA doesn't
+     * sign-in it still keeps, usable or waiting for a retry, is ended in HA once more, off this thread, but a remembered
+     * browser's, which comes back with it after a restart ([restoreKept]). One HA doesn't
      * take then stays under the person's profile, as after an app restart (CodeRabbit on #534). A revoke still under way,
      * or a sign-in that finishes after, goes to the same last cleanup when it comes back.
      */
@@ -430,7 +456,8 @@ class ManageServer(
         if (req.method != "GET" && req.method != "HEAD" && req.method != "POST") return HttpResponse.text(405, manageText("manage.error.notAllowed"))
         if (req.method == "POST" && !sameOrigin(req)) return HttpResponse.text(403, manageText("manage.error.form"))
         val session = sessions.lookup(req.cookies[SESSION], haBase())
-        if (req.bodyStream != null) return if (req.path == ManageBackup.UPLOAD) backupUpload(req, session) else shardUpload(req, session)
+        session?.let { restoreKept(req, it) }
+        if (req.bodyStream != null) return orSignIn(req) { if (req.path == ManageBackup.UPLOAD) backupUpload(req, session) else shardUpload(req, session) }
         // Back from the reload in signedOut() with the cookie: the same page, without the mark.
         // safeNext: a path on this panel only (`//host/` would leave it).
         if (session != null && req.method == "GET" && req.query[RELOADED] != null) return HttpResponse.seeOther(safeNext(withoutMark(req)))
@@ -440,8 +467,33 @@ class ManageServer(
             HaSignIn.CALLBACK -> haCallback(req)
             "/manage/code" -> if (req.method == "POST") codeSignIn(req) else codeDialog(req, null)
             "/manage/signout" -> post(req) { signOut(req, session) }
-            else -> if (session == null) signedOut(req) else signedIn(req, session)
+            else -> if (session == null) signedOut(req) else orSignIn(req) { signedIn(req, session) }
         }
+    }
+
+    /** Thrown where an action needs Home Assistant's word on this session's person and there's no sign-in left to ask with. */
+    private class SignInFirst : RuntimeException()
+
+    /**
+     * [f]'s page, or Continue with Home Assistant when it needs that first ([SignInFirst]). The browser needn't sign out:
+     * it comes back to the page it was on, and the new sign-in takes the session's place.
+     */
+    private inline fun orSignIn(req: HttpRequest, f: () -> HttpResponse): HttpResponse = try {
+        f()
+    } catch (_: SignInFirst) {
+        logEvent("Asked a browser to continue with Home Assistant before ${req.path}")
+        signInPage(req, cameFrom(req), manageText("manage.auth.reverify"), 403)
+    }
+
+    /** The page whose form [req] is. */
+    private fun cameFrom(req: HttpRequest): String = when {
+        req.path.startsWith("/$SHARDS_PAGE/") -> "/$SHARDS_PAGE"
+        req.path.startsWith("/${ManagePages.SECURITY}/") -> "/${ManagePages.SECURITY}"
+        req.path == "/settings" -> req.form["section"].orEmpty().let { id ->
+            val status = host.status()
+            if (status.sections.any { it.id == id }) "/" + (status.panes.firstOrNull { it.sectionId == id }?.id ?: id) else "/"
+        }
+        else -> "/"
     }
 
     // ------------------------------------------------------------------ the QR pages
@@ -488,7 +540,8 @@ class ManageServer(
         val ha = haBase() ?: return signInPage(req, next, manageText("manage.auth.useCode"), 409)
         val hostHeader = req.headers["host"]!!
         val (pre, cookie) = pre(req)
-        val (url, why) = signIn.start(ha, hostHeader.lowercase(), pre, req.form["remember"] == "1", next)
+        val (url, why) = signIn.start(ha, hostHeader.lowercase(), pre, req.form["remember"] == "1", next,
+            replaces = sessions.lookup(req.cookies[SESSION], ha)?.id)
         if (url == null) return signInPage(req, next, why, 409)
         return HttpResponse.seeOther(url, cookie)
     }
@@ -512,7 +565,10 @@ class ManageServer(
                         button = """<a class="btn" href="/">${PageShell.esc(manageText("manage.auth.back"))}</a>"""))
                 }
                 val (token, s) = sessions.create(r.user.name, SignedInWith.HOME_ASSISTANT, SessionStore.browserName(req.headers["user-agent"]), r.remember, ha)
-                r.kept?.let { kept[s.id] = it }
+                // One step under the lock: a stop in between would end it in HA, and then it would be saved.
+                r.kept?.let { synchronized(grants) { kept[s.id] = it; sessions.seal(token, it) } }
+                // Signed in again to go on ([orSignIn]): the browser's cookie is the new session's now, so the old one is over.
+                r.replaces?.let { old -> if (sessions.revoke(old) != SessionStore.Revoked.NONE) endSession(old) }
                 // The page stopped while HA answered: no sweep will end this one.
                 if (stopping) drain()
                 event("${r.user.name} signed in with Home Assistant (${s.browser})")
@@ -603,10 +659,15 @@ class ManageServer(
                 JSONObject().put("problem", if (t.refused) manageText("manage.auth.rejected") else manageText("manage.panels.haUnavailable")))
             val user = signIn.gateway.currentUser(ha, t.accessToken)
             if (user?.isAdmin != true) return json(403, JSONObject().put("problem", manageText("manage.auth.adminRequired")))
-            if (s.id !in sessions.liveIds()) return json(401, JSONObject().put("problem", MANAGE_ENDED))
-            // Another tab of this session kept its own first: this one isn't kept, so that tab revokes it (CodeRabbit on #534).
-            kept.putIfAbsent(s.id, HaSignIn.Kept(ha, clientId, refresh))?.let { other ->
-                return json(200, JSONObject().put("ok", true).also { o -> if (!same(other)) o.put("already", true) })
+            // One step under the lock: a sign-out or a stop comes before all of it, or after and ends what's kept.
+            synchronized(grants) {
+                if (s.id !in sessions.liveIds()) return json(401, JSONObject().put("problem", MANAGE_ENDED))
+                val k = HaSignIn.Kept(ha, clientId, refresh)
+                // Another tab of this session kept its own first: this one isn't kept, so that tab revokes it (CodeRabbit on #534).
+                kept.putIfAbsent(s.id, k)?.let { other ->
+                    return json(200, JSONObject().put("ok", true).also { o -> if (!same(other)) o.put("already", true) })
+                }
+                req.cookies[SESSION]?.let { cookie -> sessions.seal(cookie, k) }
             }
             if (stopping) drain()
             event("${user.name}'s Home Assistant sign-in from All panels is kept for this browser (${s.browser})")
@@ -673,7 +734,8 @@ class ManageServer(
     /**
      * Whether Home Assistant still has [s]'s person as an administrator: null, or what to say. Asked with the sign-in kept
      * for the session, and again after [CONFIRM_MS]: a session lives for up to 30 days, longer than someone may stay one.
-     * No sign-in kept (the app restarted since): signing in again gives one.
+     * No sign-in kept (Home Assistant ended it, or the browser isn't remembered and the app restarted): signing in again
+     * gives one, which an [CheckFor.ACTION] offers on the spot ([SignInFirst]).
      * [check]: only [CheckFor.REMOTE_CONTROL] bridges an outage ([unsure]); [CheckFor.REMOTE_WATCH] and [CheckFor.ACTION]
      * require a fresh yes within [CONFIRM_MS].
      */
@@ -681,14 +743,17 @@ class ManageServer(
         val now = monoMs()
         val strict = check != CheckFor.REMOTE_CONTROL
         if (!fresh && confirmed[s.id]?.let { now < it.againAt && (!strict || now - it.atMs < CONFIRM_MS) } == true) return null
-        val again = if (check == CheckFor.ACTION) manageText("manage.auth.reverify") else manageText("manage.remote.again")
-        val k = kept[s.id]?.takeIf { !moved(it) && now < it.untilMs } ?: return noLonger(s, again)
+        fun again(): String = noLonger(s, manageText("manage.remote.again")).also { if (check == CheckFor.ACTION) throw SignInFirst() }
+        val k = kept[s.id]?.takeIf { !moved(it) && now < it.untilMs } ?: return again()
         if (!haCalls.tryAcquire()) return unsure(s, now, check)
         val before = refusals.get()
         val who = try {
             val access = if (k.longLived) k.refreshToken else when (val t = signIn.gateway.refresh(k.haBase, k.clientId, k.refreshToken)) {
                 is HaGateway.Tokens.Ok -> t.accessToken
-                is HaGateway.Tokens.Failed -> return if (t.refused || t.denied) noLonger(s, again) else unsure(s, now, check)
+                is HaGateway.Tokens.Failed -> {
+                    if (t.refused) dropRefused(s.id, k)
+                    return if (t.refused || t.denied) again() else unsure(s, now, check)
+                }
             }
             signIn.gateway.whoIs(k.haBase, access)
         } finally {
@@ -696,7 +761,7 @@ class ManageServer(
         }
         return when (who) {
             WhoIs.NoAnswer -> unsure(s, now, check)
-            WhoIs.Refused -> noLonger(s, again)
+            WhoIs.Refused -> again()
             is WhoIs.Known -> if (who.user.isAdmin) {
                 // A no that came while this yes was on its way is the newer answer: this one isn't kept.
                 synchronized(confirmed) { if (refusals.get() == before) confirmed[s.id] = Confirmed(now, minOf(now + CONFIRM_MS, k.untilMs)) }
@@ -777,7 +842,7 @@ class ManageServer(
             // HA refused it (revoked there, or run out): drop it, and All panels asks for a sign-in. Anything else (no
             // answer, a 5xx from HA or a proxy) is an outage: keep it, and All panels says so (CodeRabbit on #534).
             is HaGateway.Tokens.Failed -> if (t.refused) {
-                kept.remove(s.id)
+                dropRefused(s.id, k)
                 json(404, JSONObject().put("problem", manageText("manage.auth.rejected")))
             } else json(503, JSONObject().put("problem",
                 if (t.unreachable) manageText("manage.panels.haUnavailable") else manageText("manage.auth.refresh")))

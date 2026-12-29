@@ -191,6 +191,9 @@ if (providers.gradleProperty("helloMockups").isPresent) {
 val frameMockups = fileTree(rootProject.file("frames")) { include("*/android/src/test/**/*.kt") }
 tasks.withType<Test>().configureEach {
     inputs.files(frameMockups).withPropertyName("frameMockups").withPathSensitivity(PathSensitivity.RELATIVE)
+    // A worker keeps what its test classes drew, and AudioHaloTest's bitmaps ran out of Gradle's 512 MB default when
+    // they came after enough others: one more test class anywhere in the module could tip it over.
+    maxHeapSize = "1g"
 }
 
 dependencies {

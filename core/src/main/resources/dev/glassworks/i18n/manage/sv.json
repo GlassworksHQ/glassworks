@@ -60,7 +60,7 @@
   "manage.auth.reload": "Panelens Home Assistant-adress har ändrats. Ladda om sidan för att fortsätta.",
   "manage.auth.remote": "Panelen loggar bara in via Home Assistant i ditt eget nätverk, och dess adress ({base}) ligger utanför det. Använd koden på panelen.",
   "manage.auth.response": "Home Assistant svarade: {error}.",
-  "manage.auth.reverify": "Logga ut och logga in med Home Assistant igen för att göra det här.",
+  "manage.auth.reverify": "Home Assistant måste först bekräfta att det är du. Fortsätt och försök sedan igen.",
   "manage.auth.signInAgain": "Logga in igen.",
   "manage.auth.temporary": "Utloggad tills appen startar om: panelen kunde inte spara det. Försök igen.",
   "manage.auth.tooMany": "För många inloggningar",
