@@ -15,7 +15,7 @@ import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.widget.ImageView
 import com.sun.net.httpserver.HttpServer
-import dev.glassworks.engine.vitro.cards.EntityRowSupport
+import dev.glassworks.engine.vitro.cards.StateBadgeImage
 import dev.glassworks.engine.vitro.cards.PictureElementsCardView
 import dev.glassworks.engine.vitro.cards.PictureFallback
 import dev.glassworks.engine.vitro.cards.PictureImageElement
@@ -177,7 +177,7 @@ class PictureElementsStateIconAndImageSizeTest {
                 val theme = testTheme(dark = true).let { it.copy(vars = it.vars + vars) }
                 val ctx = testContext(a.get(), store, theme = theme, session = session(store, version))
                 return listOf("camera.porch", "person.alex", "media_player.tv", "update.core").map {
-                    EntityRowSupport.badgeCorners(ctx, it)
+                    StateBadgeImage.badgeCorners(ctx, it)
                 }
             }
             assertEquals(listOf(3.2f, 20f, 3.2f, 0f), corners("2026.10.3"))

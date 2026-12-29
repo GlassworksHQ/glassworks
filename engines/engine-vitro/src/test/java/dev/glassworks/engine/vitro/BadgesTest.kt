@@ -12,6 +12,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.EntityRowSupport
+import dev.glassworks.engine.vitro.cards.StateBadgeImage
 import dev.glassworks.engine.vitro.cards.CssFlex
 import dev.glassworks.engine.vitro.cards.HeadingCardView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -296,7 +297,7 @@ class BadgesTest {
     }
 
     @Test fun aPicturesCornersAreItsDomains() {
-        assertEquals(listOf(0f, 3.2f, 12f), listOf("update.a", "media_player.a", "person.a").map { EntityRowSupport.badgeCorners(ctx, it) })
+        assertEquals(listOf(0f, 3.2f, 12f), listOf("update.a", "media_player.a", "person.a").map { StateBadgeImage.badgeCorners(ctx, it) })
         val camera = EntityState("camera.a", "idle", mapOf("entity_picture" to "/api/camera_proxy/camera.a?x=1"))
         val row = LovelaceParser.parseCard(JSONObject("""{"type": "glance", "entities": ["camera.a"]}"""))!!.entities().single()
         assertEquals("/api/camera_proxy/camera.a?x=1&width=80&height=80", EntityRowSupport.rowPictureUrl(row, camera))

@@ -714,7 +714,7 @@ internal object SpecialRows {
                     s == null -> null
                     conf.has("image") -> overrideImage
                     overrideIcon != null -> null
-                    else -> EntityRowSupport.badgePictureUrl(s)
+                    else -> StateBadgeImage.badgePictureUrl(s)
                 }
                 chip.setPicture(picture, entity)
             }
