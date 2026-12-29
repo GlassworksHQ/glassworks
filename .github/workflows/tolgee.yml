@@ -15,6 +15,7 @@ on:
       - 'shards/nowplaying/src/main/shard/words/*.json'
       - 'shards/mcp/src/main/shard/words/*.json'
       - '.tolgeerc.json'
+      - 'tools/i18n/refused.json'
   schedule:
     - cron: '47 5 * * *'
   workflow_dispatch:
@@ -61,7 +62,7 @@ jobs:
       needs.configured.outputs.enabled == 'true' &&
       (github.event_name == 'push' || inputs.operation == 'push')
     runs-on: ubuntu-24.04
-    # Up to nine imports, each tried again after a server error.
+    # Up to seventeen imports, each tried again after a server error.
     timeout-minutes: 45
     concurrency: tolgee-push
     steps:
@@ -79,25 +80,31 @@ jobs:
       - run: python3 tools/i18n/check.py
       - run: npm install --prefix "$RUNNER_TEMP/cli" --ignore-scripts --no-audit --no-fund "$TOLGEE_CLI"
       - run: echo "$RUNNER_TEMP/cli/node_modules/.bin" >> "$GITHUB_PATH"
-      - name: Publish English and fill in missing translations
+      - name: Publish English
         id: publish
-        # One text that Tolgee protects must not stop the rest. The last step turns the run red.
-        continue-on-error: true
         env:
           TOLGEE_API_KEY: ${{ secrets.TOLGEE_API_KEY }}
-        run: python3 tools/i18n/tolgee.py publish
-      # Off until a maintainer has read a dry run and set the variable (docs/i18n.md).
+        # 3: everything went through but English texts that Tolgee protects. They must not stop the translations, so
+        # the last step turns the run red. Any other failure ends it here.
+        run: |
+          status=0
+          python3 tools/i18n/tolgee.py publish || status=$?
+          if [ "$status" -eq 3 ]; then
+            echo "refused=true" >> "$GITHUB_OUTPUT"
+            status=0
+          fi
+          exit "$status"
       - name: Download everything Tolgee has
-        if: vars.TOLGEE_OVERWRITE_ENABLED == 'true'
         env:
           TOLGEE_API_KEY: ${{ secrets.TOLGEE_API_KEY }}
         run: python3 tools/i18n/tolgee.py export "$RUNNER_TEMP/tolgee/export"
-      - name: Find the texts Git has replaced since
-        if: vars.TOLGEE_OVERWRITE_ENABLED == 'true'
+      - name: Find the texts that are empty in Tolgee, or that Git has replaced since
+        id: staged
         run: |
           git fetch --quiet --no-tags --filter=blob:none origin "$OLD_HISTORY:refs/tolgee/old"
           python3 tools/i18n/tolgee.py compare "$RUNNER_TEMP/tolgee/export" --history refs/tolgee/old \
             --report "$RUNNER_TEMP/tolgee/differences.json" --stage "$RUNNER_TEMP/tolgee/staged"
+      # Overwriting is off until a maintainer has read a dry run and set the variable (docs/i18n.md).
       # The way back. Without it, nothing is overwritten.
       - name: Keep Tolgee's texts from before the overwrite
         if: vars.TOLGEE_OVERWRITE_ENABLED == 'true'
@@ -107,15 +114,22 @@ jobs:
           path: ${{ runner.temp }}/tolgee
           if-no-files-found: error
           retention-days: 90
-      - name: Replace only those texts
+      - name: Replace only the older Git texts
         if: vars.TOLGEE_OVERWRITE_ENABLED == 'true'
         env:
           TOLGEE_API_KEY: ${{ secrets.TOLGEE_API_KEY }}
-        run: python3 tools/i18n/tolgee.py overwrite "$RUNNER_TEMP/tolgee/staged"
-      - name: Fail if something was not published
-        if: steps.publish.outcome == 'failure'
+        run: python3 tools/i18n/tolgee.py overwrite "$RUNNER_TEMP/tolgee/staged" "$RUNNER_TEMP/tolgee/export"
+      # Not `tolgee push --force-mode KEEP`: Tolgee's QA checks give each new key an empty translation in every language,
+      # and KEEP keeps those too, without a word.
+      - name: Fill in the translations that are empty in Tolgee
+        if: ${{ !cancelled() && steps.staged.outcome == 'success' }}
+        env:
+          TOLGEE_API_KEY: ${{ secrets.TOLGEE_API_KEY }}
+        run: python3 tools/i18n/tolgee.py fill "$RUNNER_TEMP/tolgee/staged" "$RUNNER_TEMP/tolgee/export"
+      - name: Fail if Tolgee kept its own English
+        if: ${{ !cancelled() && steps.publish.outputs.refused == 'true' }}
         run: |
-          echo "::error::Not everything was published. See the step that publishes English."
+          echo "::error::Tolgee protects some English texts and kept its own. The step that publishes English names them."
           exit 1
 
   # Reads from Tolgee and writes to neither side.
