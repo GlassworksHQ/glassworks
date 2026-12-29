@@ -68,7 +68,7 @@ is hardware `nRESET` and the front glass is glued. Two non-invasive paths exist 
    download trigger on `SARADC CH1` wired to the `DOWN` pin of the rear 12-pin power-base connector
    (`1.42`–`1.52 V`, `220`–`270 kΩ` resistor between `DOWN` and `GND` while plugging in USB-A→USB-C, with the
    mains power base detached; `220 kΩ` verified end-to-end into RockUSB Loader and Kiln install). This path
-   enters Loader before Android starts. Use it when ADB is unavailable, including on `2.8.6+`.
+   enters Loader before Android starts. Use it when ADB is unavailable, including on `2.8.6+`, or when Android won't start.
 
 ### One-time setup for your computer
 
