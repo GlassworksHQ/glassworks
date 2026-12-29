@@ -20,9 +20,9 @@ const MENUS = [
   ] },
   { id: "nav-features", label: "panes", items: [
     { href: "/panes", label: "panes.all", sub: "panes" },
+    { href: "/shards", label: "shards", sub: "shards" },
     { href: "/dashboards", label: "gallery", sub: "gallery" },
     { href: "/vitro", label: "vitro", sub: "vitro" },
-    { href: "/shards", label: "shards", sub: "shards" },
   ] },
 ] as const;
 

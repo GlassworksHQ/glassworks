@@ -42,10 +42,11 @@ it.each([["rooms", "wall panel"], ["lake-house", "tablet"]])("names the intended
   expect(String(meta.title).toLowerCase()).toContain(screen + " dashboard");
 });
 
-it("links Features and the footer to the gallery, including on translated pages", () => {
+it("links Features to the shards, and Features and the footer to the gallery, including on translated pages", () => {
   for (const lang of ["en", "de"]) {
     const features = renderToStaticMarkup(<PanesPage lang={lang} />);
     const footer = renderToStaticMarkup(<SiteFooter layout="quiet" lang={lang} />);
+    expect(features.includes(`href="${lang === "en" ? "" : "/de"}/shards"`)).toBe(true);
     expect(features.includes('href="/dashboards"')).toBe(true);
     expect(footer.includes('href="/dashboards"')).toBe(true);
     for (const { cover } of dashboards.slice(0, 2)) expect(features).toContain(`${cover}.jpg`);

@@ -67,8 +67,10 @@ describe("the top bar", () => {
   it("leads to every page of the site, with the footer", () => {
     show("/");
     const linked = new Set([...hrefs("header"), ...hrefs("footer")]);
+    // and with the footer alone, where the browser has no popovers: a page it lacks would be out of reach there
     const pages = SOURCES.pages().map((r) => r.path).filter((path) => !path.startsWith("/dashboards/"));
     expect(pages.filter((path) => !linked.has(path))).toEqual([]);
+    expect(pages.filter((path) => path !== "/" && !hrefs("footer").includes(path))).toEqual([]);
   });
 
   it("has the buying guide and the gallery in the bar, the mobile menu and the footer, in every language", () => {
@@ -81,6 +83,15 @@ describe("the top bar", () => {
         expect(hrefs("footer"), `${lang} footer`).toContain(page);
       }
     }
+  });
+
+  it("lists the features in one order: the menu, the mobile menu and the footer", () => {
+    show("/");
+    const order = ["/panes", "/shards", "/dashboards", "/vitro"];
+    const inOrder = (links: (string | null)[]) => links.filter((href) => order.includes(href!));
+    expect(inOrder([...document.querySelectorAll("#nav-features a")].map((a) => a.getAttribute("href")))).toEqual(order);
+    expect(inOrder([...mobile().querySelectorAll("a")].map((a) => a.getAttribute("href")))).toEqual(order);
+    expect(inOrder(hrefs("footer"))).toEqual(order);
   });
 
   it.each([

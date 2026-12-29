@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ListCard, PageHead, manage as m } from "@/components/Manage";
-import { dashboards } from "@/lib/dashboards";
+import { CREDIT, dashboards } from "@/lib/dashboards";
 import { links } from "@/lib/links";
 import { pageMetadata } from "@/lib/seo";
 import s from "./gallery.module.css";
@@ -33,7 +33,7 @@ export default function Gallery() {
         ))}
       </div>
       <p className={s.note}>
-        Vitro previews on an Android emulator with sample data. Dashboards and artwork by aguilaair
+        Vitro previews on an Android emulator with sample data. Dashboards and artwork by {CREDIT}
         {" "}(<a href="/dashboards/LICENSE.txt">MIT license</a>).
       </p>
       <ListCard title="Share a dashboard" id="contribute">

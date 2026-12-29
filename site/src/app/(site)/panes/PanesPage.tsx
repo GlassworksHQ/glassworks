@@ -6,6 +6,7 @@ import { listedFrames } from "@/lib/frames";
 import { panesForDevice } from "@/lib/site";
 import { needsLine, panesIn, supportIn } from "@/lib/paneText";
 import { ClientText } from "@/i18n/ClientText";
+import { linkIn } from "@/i18n/langs";
 import { textFor } from "@/i18n/text";
 import { pageMetadata } from "@/lib/seo";
 import { FeatureGuide } from "./FeatureGuide";
@@ -29,6 +30,15 @@ export function PanesPage({ lang }: { lang: string }) {
         features: Object.fromEntries(panesForDevice(f.id).map(p => [p.id, supportIn(lang, f, p.id)])),
       }))} />
       </ClientText>
+      <Link className={`${m.card} ${s.gallery}`} href={linkIn(lang, "/shards")}>
+        <div>
+          <h2>{t("nav.shards")} <span aria-hidden="true">→</span></h2>
+          <p>{t("shards.lede")}</p>
+        </div>
+        {["photos", "intercom"].map(id => (
+          <Image key={id} src={`/shards/${id}/art.webp`} unoptimized width={480} height={204} alt="" />
+        ))}
+      </Link>
       <Link className={`${m.card} ${s.gallery}`} href="/dashboards">
         <div>
           <h2>{t("gallery.title")} <span aria-hidden="true">→</span></h2>

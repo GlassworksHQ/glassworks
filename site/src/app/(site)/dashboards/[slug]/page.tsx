@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { ListCard, PageHead, Tile, Tiles, manage as m } from "@/components/Manage";
 import { CopyPromptButton } from "@/components/Recipes";
 import recipe from "@/components/Recipes.module.css";
-import { dashboardPrompt, dashboards, themeRepo } from "@/lib/dashboards";
+import { CREDIT, dashboardPrompt, dashboards, themeRepo } from "@/lib/dashboards";
 import { pageMetadata } from "@/lib/seo";
 import s from "../gallery.module.css";
 
@@ -159,7 +159,7 @@ async function Dashboard(props: Props) {
           </p>
           <p><strong>Physical panels</strong> · No hardware results reported.</p>
           <p>To undo, remove only the new dashboard in Settings. Keep any themes, files or helpers used elsewhere.</p>
-          <p>Dashboard and artwork by aguilaair · <a href="/dashboards/LICENSE.txt">MIT license</a>.</p>
+          <p>Dashboard and artwork by {CREDIT} · <a href="/dashboards/LICENSE.txt">MIT license</a>.</p>
         </div>
       </ListCard>
     </>

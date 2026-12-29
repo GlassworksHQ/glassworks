@@ -366,8 +366,8 @@ export async function HomePage({ lang }: { lang: string }) {
             <PaneRows panes={panesIn(lang)} lang={lang} />
           </details>
           <div className={s.actions}>
-            <Link href={at("/dashboards")} className={s.textLink}>{t("gallery.title")} →</Link>
             <Link href={at("/shards")} className={s.textLink}>{t("home.panes.shards")}</Link>
+            <Link href={at("/dashboards")} className={s.textLink}>{t("gallery.title")} →</Link>
             <Link href="/blueprints" className={s.textLink}>{t("home.panes.blueprints")}</Link>
             <Link href={at("/panes")} className={s.textLink}>{t("home.panes.guides")}</Link>
           </div>

@@ -5,6 +5,9 @@ const revision = "323596f7197c9afc1d8224d959c45982b95bcbc4";
 export const themeRepo = `${links.org}/glassworks-theme/tree/${revision}`;
 const raw = `https://raw.githubusercontent.com/GlassworksHQ/glassworks-theme/${revision}`;
 
+/** Who the gallery says made the dashboards and their artwork. LICENSE.txt beside them is the theme repo's own. */
+export const CREDIT = "Glassworks";
+
 export const dashboards = [
   {
     slug: "rooms",
