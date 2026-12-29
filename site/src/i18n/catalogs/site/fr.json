@@ -366,7 +366,7 @@
   "device.android.lede": "Offre à ta tablette ou à ton téléphone un tableau de bord Home Assistant dédié. Installe Glassworks comme n’importe quelle appli Android.",
   "device.mirror.lede": "Place ton tableau de bord Home Assistant derrière le miroir. La caméra avant peut réveiller l’écran à ton approche.",
   "device.dock.lede": "Emporte ton tableau de bord du dock de charge au canapé. Home Assistant sait quand tu prends la tablette et quand tu la reposes.",
-  "device.mirror.notice": "Seul le modèle d’origine à puce Qualcomm MSM8916 est compatible. Choisis l’installation sur le logiciel d’origine pour conserver le système de lululemon. Flasher l’image complète le supprime définitivement.",
+  "device.mirror.notice": "Pour le Mirror d’origine à puce Qualcomm MSM8916 (Android 6). Tu as la nouvelle carte NXP sous Android 10 ? Utilise plutôt l’installateur alpha Mirror 1.1. Choisis l’installation sur le logiciel d’origine pour conserver le système de lululemon ; flasher l’image complète le supprime définitivement.",
   "device.report": "Lire le rapport →",
   "device.download": "Télécharger l’APK",
   "device.open": "Ouvrir {site}",
