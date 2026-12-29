@@ -27,7 +27,10 @@ internal interface Draft {
  *
  * - The one on screen and the [home] view the panel returns to always stay.
  * - Another goes [KEEP_MS] after it left the screen, long enough that a tab in use is never slow by day. The one visited
- *   last, which somebody may want back, stays.
+ *   last, which somebody may want back, stays. The time the screensaver or a dark screen covers the dashboard doesn't
+ *   count ([covered]): nothing can be built then, and the first tap after it should be as quick as before.
+ * - One nobody has opened yet ([IdleViewPreparer]) doesn't go by time: it's small, and it's there for that first tap. A
+ *   view that goes by time may be prepared again, in that smaller form.
  * - When Android runs low on memory ([lowMemory]) they all go at once, the last visited too. Only then do views with web
  *   cards go: their pages load anew. Android 14 and later tell no app in front, so there it's time alone.
  *
@@ -57,9 +60,20 @@ internal class KeptViews(private val owner: VitroView) {
     /** The time a slice goes by (tests). */
     internal var clock: () -> Long = SystemClock::uptimeMillis
 
-    /** An unvisited tree ages from its first slice, including time paused between slices. */
-    fun prepared(index: Int) {
-        left[index] = SystemClock.uptimeMillis()
+    /** Since when the screensaver or a dark screen covers the dashboard, [SystemClock.uptimeMillis]; -1 while neither does. */
+    private var coveredAt = -1L
+
+    /** The dashboard is covered now, or isn't any more: no view gets older meanwhile. */
+    fun covered(covered: Boolean) {
+        if (covered == (coveredAt >= 0)) return
+        val now = SystemClock.uptimeMillis()
+        if (covered) {
+            coveredAt = now
+        } else {
+            // A view left while it was covered starts from now.
+            for (entry in left) entry.setValue(minOf(now, entry.value + now - coveredAt))
+            coveredAt = -1
+        }
         look()
     }
 
@@ -206,7 +220,7 @@ internal class KeptViews(private val owner: VitroView) {
 
     private fun look() {
         owner.mainHandler.removeCallbacks(look)
-        if (stopped) return
+        if (stopped || coveredAt >= 0 && !low) return
         val next = owner.viewCache.keys.filter(::mayDrop)
             .map { it to dueIn(it) }
             .minWithOrNull(compareBy<Pair<Int, Long>> { it.second }.thenBy { it.first !in owner.viewCache.preparedViews })
@@ -219,7 +233,10 @@ internal class KeptViews(private val owner: VitroView) {
                 waiting = true
                 Looper.myQueue().addIdleHandler {
                     waiting = false
-                    if (!stopped && !busy() && mayDrop(next.first) && dueIn(next.first) == 0L) drop(next.first)
+                    if (!stopped && !busy() && mayDrop(next.first) && dueIn(next.first) == 0L && (low || coveredAt < 0)) {
+                        drop(next.first)
+                        if (!low) owner.idlePreparer.onVisitedDropped()
+                    }
                     look()
                     false
                 }
@@ -231,10 +248,8 @@ internal class KeptViews(private val owner: VitroView) {
     private fun dueIn(index: Int): Long {
         val tree = owner.viewCache[index] ?: return Long.MAX_VALUE
         if (low) return 0
-        if (index !in owner.viewCache.preparedViews) {
-            if (index == visited) return Long.MAX_VALUE
-            if (holds(tree) || owner.viewCache.overlayFrames[index]?.let(::holds) == true) return Long.MAX_VALUE
-        }
+        if (index == visited || index in owner.viewCache.preparedViews) return Long.MAX_VALUE
+        if (holds(tree) || owner.viewCache.overlayFrames[index]?.let(::holds) == true) return Long.MAX_VALUE
         val since = SystemClock.uptimeMillis() - left.getOrPut(index) { SystemClock.uptimeMillis() }
         return (KEEP_MS - since).coerceAtLeast(0)
     }

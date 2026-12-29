@@ -679,7 +679,7 @@ class IdleViewPreparerTest {
         idleMs(60 * 60_000L)
         assertEquals("Zero idle ticks during 1 hour at rest", ticksBefore, vv.idlePreparer.ticksRun)
         assertEquals("Zero build slices during 1 hour at rest", chunksBefore, vv.scheduler.chunksRun)
-        assertNull("An unopened view expires even if the user never navigates", vv.viewCache[1])
+        assertTrue("An unopened view waits as long as it takes", 1 in vv.viewCache.preparedViews)
     }
 
     @Test fun cachesPlanAcrossTouchesUntilDashboardResourcesOrUserChange() {

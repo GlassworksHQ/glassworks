@@ -253,7 +253,6 @@ internal fun VitroView.buildView(
     if (iconWeb.isEmpty()) viewCache.builtIconWeb.remove(index) else viewCache.builtIconWeb[index] = iconWeb
     if (!foreground) {
         viewCache.preparedViews += index
-        keptViews.prepared(index)
         built.visibility = GONE
         viewCache.cardsHidden[built] = true
         forEachCard(built) { it.setViewHidden(true) }

@@ -481,7 +481,7 @@ class MasonryPreparationTest {
         assertTrue(visited.keys.none { it in owner.viewCache.preparedViews })
     }
 
-    @Test fun idleStopsUntilTheMixedTreeExpires() {
+    @Test fun nothingRunsWhileTheMixedTreeWaits() {
         val run = Run(dashboard("$simple,$heavy,$simple"))
         val owner = run.owner
         var layouts = 0
@@ -489,11 +489,9 @@ class MasonryPreparationTest {
         run.prepare()
         assertTrue(layouts > 0)
         val counts = listOf(owner.idlePreparer.ticksRun, owner.scheduler.chunksRun, layouts)
-        idle(29 * 60_000L)
-        assertNotNull(owner.viewCache[1])
-        idle(2 * 60_000L)
-        assertNull(owner.viewCache[1])
-        assertNull(owner.viewCache.preparedNative[1])
+        val tree = owner.viewCache.getValue(1)
+        idle(2 * 3_600_000L)
+        assertSame(tree, owner.viewCache[1])
         assertTrue(run.frames.isEmpty())
         assertEquals(counts, listOf(owner.idlePreparer.ticksRun, owner.scheduler.chunksRun, layouts))
     }

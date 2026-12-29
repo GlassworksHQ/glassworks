@@ -30,8 +30,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Directly linked views come first, in order of past opens and then reading order. Neighboring tabs follow, then the
  * other views. [Budget] limits how many wait and how much they take together, and each one's size is checked after
  * every layout. A rejected candidate leaves the slot free for the next one. A linked view may take the place of one
- * further down the list, never that of a visited view. An unvisited view expires after 30 minutes, even if it is
- * Home. Main thread only.
+ * further down the list, never that of a visited view. A view waits as long as it takes: it goes when memory runs
+ * low, when something it was built from changes, or for a likelier one. Main thread only.
  */
 internal class IdleViewPreparer(private val owner: VitroView) {
     internal data class MemorySnapshot(
@@ -88,6 +88,9 @@ internal class IdleViewPreparer(private val owner: VitroView) {
 
     private val memory = PreparedViewMemory(owner)
     private val tick = Runnable { onIdleTick() }
+
+    /** Looks again after memory was short, on a panel nobody touches. */
+    private val retry = Runnable { scheduleLater(IDLE_DELAY_MS) }
     private var scheduled = false
     private var waitingForDrops = false
     private var stepCancel: (() -> Unit)? = null
@@ -162,6 +165,9 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         if (canScheduleNow()) scheduleLater(IDLE_DELAY_MS)
     }
 
+    /** A visited view went after its time ([KeptViews]): it can wait again, smaller, not drawn yet. */
+    fun onVisitedDropped() = scheduleLater(IDLE_DELAY_MS)
+
     /** An intermediate off-screen slice placed cards: lay out only the newly added cards incrementally. */
     fun onPreparedSlice(index: Int) {
         val timing = onTiming
@@ -220,11 +226,18 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         stop()
         planCache = null
         cooldownUntil = clock() + LOW_MEMORY_COOLDOWN_MS
+        retryIn(LOW_MEMORY_COOLDOWN_MS)
+    }
+
+    private fun retryIn(delayMs: Long) {
+        owner.mainHandler.removeCallbacks(retry)
+        owner.mainHandler.postDelayed(retry, delayMs)
     }
 
     /** Cancel any scheduled tick and pause any active off-screen build. */
     fun stop() {
         activeTouch = false
+        owner.mainHandler.removeCallbacks(retry)
         cancelTick()
         pauseOffscreen()
     }
@@ -308,6 +321,8 @@ internal class IdleViewPreparer(private val owner: VitroView) {
 
     private fun scheduleLater(delayMs: Long) {
         cancelTick()
+        val cooldown = cooldownUntil - clock()
+        if (cooldown > 0) return retryIn(cooldown)
         if (!canScheduleNow()) return
         val cfg = owner.dashboard ?: return
         val cached = planCache?.takeIf { matches(it, cfg) }
@@ -361,6 +376,8 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         ticksRun++
         if (!canScheduleNow()) return
         if (waitForDrops()) return
+        // Android has nothing to spare: the panel may be left alone until it has.
+        if (currentBudget().maxViews == 0) retryIn(LOW_MEMORY_COOLDOWN_MS) else owner.mainHandler.removeCallbacks(retry)
         // Only prepare once the currently shown view has finished building.
         if (owner.currentViewIndex !in owner.viewCache || owner.currentViewIndex in owner.viewCache.unfinished) return
         if (isTemporarilyBlocked()) {
