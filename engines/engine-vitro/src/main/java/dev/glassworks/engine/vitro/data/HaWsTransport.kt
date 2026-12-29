@@ -13,6 +13,7 @@ import dev.glassworks.engine.vitro.data.HaDashboardClient.Companion.SEND_FAILED
 import dev.glassworks.engine.vitro.data.HaDashboardClient.Companion.isTransportError
 import dev.glassworks.net.HappyEyeballs
 import dev.glassworks.net.SocketConnector
+import dev.glassworks.platform.HttpsTrust
 import dev.glassworks.sendspin.WsClient
 import org.json.JSONObject
 import java.io.IOException
@@ -662,7 +663,7 @@ internal class HaWsTransport(
                 }
             }, "vitro-ha-upgrade-timeout").apply { isDaemon = true; start() }
             val ws = try {
-                WsClient.connect(url, connectTimeoutMs = 8_000, readTimeoutMs = 0) { host, port, timeoutMs ->
+                WsClient.connect(url, connectTimeoutMs = 8_000, readTimeoutMs = 0, tls = HttpsTrust.sockets) { host, port, timeoutMs ->
                     val s = connector.connect(host, port, timeoutMs)
                     synchronized(lock) {
                         tcp = s

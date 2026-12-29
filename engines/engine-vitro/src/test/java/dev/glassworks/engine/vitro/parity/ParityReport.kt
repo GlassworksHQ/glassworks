@@ -49,6 +49,8 @@ data class TextCheck(
     val haMid: Double? = null,
     /** Offset of the aligned edge or inline gap when font advances explain part of [dx]. */
     val anchorDx: Double? = null,
+    /** Position and gap error after laying out the reference's labels with the native advances. */
+    val reflowDelta: Double? = null,
 ) {
     val found get() = sizeVitro != null || described || elided
 }
@@ -86,8 +88,8 @@ data class ParityMeasure(
 
     val fontDelta: Double get() = texts.mapNotNull { t -> t.sizeVitro?.let { abs(it - t.sizeHa) } }.maxOrNull() ?: 0.0
     val positionDelta: Double get() = texts.maxOfOrNull { max(abs(it.dx ?: 0.0), abs(it.dy ?: 0.0)) } ?: 0.0
-    internal val reflow by lazy { reflowedRows() }
-    private fun displacement(run: TextCheck) = max(abs(run.anchorDx ?: run.dx ?: 0.0), abs(run.dy ?: 0.0))
+    internal val reflow by lazy { reflowedRows().filter { it.reflowDelta == null }.toSet() }
+    private fun displacement(run: TextCheck) = run.reflowDelta ?: max(abs(run.anchorDx ?: run.dx ?: 0.0), abs(run.dy ?: 0.0))
     private val worstPosition by lazy { texts.filterNot { it in reflow }.maxByOrNull(::displacement) }
     val placementDelta: Double get() = worstPosition?.let(::displacement) ?: 0.0
 
@@ -245,6 +247,7 @@ object ParityCompare {
         val canvas = CanvasTexts(describedTexts)
         val overlays = HostTextColor.shownOverlays(render.root)
         val colorEntries = ArrayList<HostTextColor.Entry>()
+        val legends = LegendPositions(ref.json.optJSONObject("viewport")?.optBoolean("touch", false) ?: (case.device != null))
         for ((i, t) in references.withIndex()) {
             val needle = needles[i]
             // A run of only whitespace matches anywhere and consumes nothing (and at 0 would read offsets[-1]).
@@ -301,12 +304,15 @@ object ParityCompare {
             } else null
             texts += TextCheck(t.text, t.size, size, fieldDx ?: rawDx, (center - slotAt.y) - haMid,
                 nativeInputDx = if (fieldDx != null) rawDx else null, wrap = wrap, slot = t.slot, haMid = haMid, anchorDx = anchor)
+            if (rawDx != null && abs(slotAt.h - haSlots[t.slot].h) > POSITION_LIMIT) {
+                legends.record(render, vt, start, endOffset, texts.last(), t.box)
+            }
             HostTextColor.entry(ref, references, t, needle, vt, start, endOffset, render, overlays)?.let { colorEntries += it }
         }
         // A reference at the capture's cap may lack texts HA shows: Vitro's beyond it can't be told from those.
         val capped = ref.textsCapped
         val extra = if (capped) emptyList() else vitroTexts.flatMap { (i, runs) -> extraTexts(render, i, runs, claimed) }
-        return ParityMeasure(emptyPixelDiff, bounds, haSlots, render.slots, texts, extra, extraUnjudged = capped, textColorEntries = colorEntries)
+        return legends.judge(ParityMeasure(emptyPixelDiff, bounds, haSlots, render.slots, texts, extra, extraUnjudged = capped, textColorEntries = colorEntries))
     }
 
     /**
@@ -779,6 +785,7 @@ object ParityReportWriter {
                     put("text", t.text); put("sizeHa", t.sizeHa); put("sizeVitro", t.sizeVitro ?: JSONObject.NULL)
                     put("dx", t.dx ?: JSONObject.NULL); put("dy", t.dy ?: JSONObject.NULL)
                     if (t in m.reflow) put("position", REFLOWED)
+                    t.reflowDelta?.let { put("reflowDelta", it) }
                     t.anchorDx?.let { put("anchorDx", it) }
                     t.nativeInputDx?.let { put("nativeInputDx", it) }
                     if (t.described) put("described", true)

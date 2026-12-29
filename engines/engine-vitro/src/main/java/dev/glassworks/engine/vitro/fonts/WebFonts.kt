@@ -122,6 +122,9 @@ object WebFonts {
     private var cssUrls: List<String> = emptyList()
     private var cacheDir: File? = null
     private var generation = 0
+    /** Incremented whenever configured stylesheets or loaded faces change, for layout-time strut caches (#4773). */
+    internal var changeGen = 0
+        private set
 
     /** [generation], readable from the loader thread: a job of an older one fetches and pins nothing more. */
     @Volatile private var liveGeneration = 0
@@ -200,6 +203,7 @@ object WebFonts {
                         sheetsText = text
                         faces = parsed
                         loads.putAll(ready)
+                        changeGen++
                     }
                     sheets = if (text != null) Sheets.CACHED else Sheets.NONE
                     // Families drawn in their fallback while this ran: start them now, or read the sheets for them.
@@ -234,6 +238,7 @@ object WebFonts {
     /** Forgets everything (a different server, or a test). */
     fun reset() {
         generation++
+        changeGen++
         cssUrls = emptyList()
         cacheDir = null
         sheets = Sheets.NONE
@@ -683,6 +688,7 @@ object WebFonts {
             "pending=${pending.get()} notifyQueued=$notifyQueued executor=${executor.javaClass.name} trace=" + synchronized(trace) { trace.joinToString(" | ") }
 
     private fun notifyChanged() {
+        changeGen++
         note("notify (queued already: $notifyQueued)")
         if (notifyQueued) return
         notifyQueued = true

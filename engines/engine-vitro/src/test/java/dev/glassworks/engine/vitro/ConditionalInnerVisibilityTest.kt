@@ -46,13 +46,14 @@ class ConditionalInnerVisibilityTest {
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
-    private fun show(view: String): VitroView {
+    private fun show(view: String, version: String? = null): VitroView {
         set("light.outer", true)
         set("light.inner", false)
         val vv = VitroView(activity, store, 0xFF000000.toInt())
         vv.holdFirstBuildForStatesMs = 0
         vv.useTestSession(
             accessToken = { FakeHaServer.TOKEN },
+            haConfig = { JSONObject().put("version", version) },
             callService = { d, s, _, _ -> services += "$d.$s" },
             callWs = { msg, done -> asked += msg.optString("type"); done(false, null, null) },
             fetchHistory = { _, _, done -> done(emptyMap()) },
@@ -74,6 +75,19 @@ class ConditionalInnerVisibilityTest {
     private fun conditional(conditions: String, card: String, extra: String = "") = """{"type": "conditional", "conditions": $conditions, "card": $card$extra}"""
     private fun own() = conditional(outer, button(""", "visibility": $inner"""))
     private fun masonry(card: String) = """{"cards": [$card]}"""
+
+    @Test
+    fun januaryHidesTheCardWhileEitherLightIsOn() {
+        val neither = """[{"condition":"not","conditions":[${outer.drop(1).dropLast(1)},${inner.drop(1).dropLast(1)}]}]"""
+        for (card in listOf(conditional(neither, button()), button(""", "visibility": $neither"""))) {
+            assertEquals(true, secret(show(masonry(card), "2026.12.3")) != null)
+            val page = show(masonry(card), "2027.1.0")
+            assertEquals(null, secret(page))
+            set("light.outer", false)
+            idle()
+            assertEquals(true, secret(page) != null)
+        }
+    }
 
     /** Hidden with light.inner off, shown with it on, hidden again, and gone with the outer one. */
     private fun follows(what: String, view: String, root: (VitroView) -> View = { it }) {

@@ -125,6 +125,22 @@ class MushroomPageChipsTest {
         assertEquals(emptyList<String>(), tap(0))
     }
 
+    @Test fun lastUpdatedKeepsMenuAndBackOnTheDashboard() {
+        // Without the resource, even an unsupported Mushroom option has no island to open.
+        server.resources.put(JSONObject().put("url", "/hacsfiles/lovelace-mushroom/mushroom.js").put("type", "module"))
+        open("home")
+        go("updated")
+        layout()
+        assertTrue(chip(2).isShown)
+        tap(1)
+        layout()
+        assertTrue(view.sidebar.open)
+        tap(1)
+        layout()
+        assertFalse(view.sidebar.open)
+        assertEquals(listOf("$root/home"), tap(0))
+    }
+
     @Test fun menuOpensAndClosesTheSidebarAsTheHeadersButtonDoes() {
         for (hideSidebar in listOf(false, true)) {
             if (hideSidebar) view.applyKiosk(JSONObject().put("hideHeader", false).put("hideSidebar", true)) else open("home")
@@ -182,6 +198,8 @@ class MushroomPageChipsTest {
           {"title": "Home", "path": "home", "cards": [$CHIPS]},
           {"title": "Other", "path": "other", "cards": [$CHIPS]},
           {"title": "List", "path": "list", "subview": true, "back_path": "/wall-test/home", "cards": [$CHIPS]},
+          {"title": "Updated", "path": "updated", "subview": true, "cards": [{"type": "custom:mushroom-chips-card", "chips": [
+            {"type": "back"}, {"type": "menu"}, {"type": "entity", "entity": "sensor.kitchen_temp", "content_info": "last-updated"}]}]},
           {"title": "Custom", "path": "custom", "cards": [{"type": "custom:mushroom-chips-card", "chips": [
             {"type": "back", "tap_action": {"action": "navigate", "navigation_path": "/wall-test/other"}, "hold_action": {"action": "more-info"}},
             {"type": "menu", "hold_action": {"action": "more-info"}}]}]}

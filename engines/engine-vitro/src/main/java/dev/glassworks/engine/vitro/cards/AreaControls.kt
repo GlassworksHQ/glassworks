@@ -90,6 +90,8 @@ internal class AreaControls(
 
     fun bind(members: List<String>, excluded: Set<String>, areaKnown: Boolean) {
         if (groups.isEmpty()) return
+        // Reuse the current area and the button group's keyed views. The membership observer owns discovery.
+        ctx.onColors(container) { bind(members, excluded, areaKnown) }
         val states = members.mapNotNull { ctx.store[it] }
         for ((keys, view) in groups) {
             val buttons = (keys ?: DOMAINS).mapNotNull { key ->

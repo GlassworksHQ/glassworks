@@ -16,7 +16,11 @@ import org.json.JSONObject
  * - before, the pop-up is a card in a stack, and the stack's other cards are its content, one under the other
  *   ([old] true; `isStandalonePopUpConfig`, cards/pop-up/migration.js, and `prepareStructure`, cards/pop-up/create.js).
  */
-internal class BubblePopUp(val card: CardConfig, val hash: String, val content: List<CardConfig>, val old: Boolean)
+internal class BubblePopUp(
+    val card: CardConfig, val hash: String, val content: List<CardConfig>, val old: Boolean,
+    /** Where the host was declared, including a pop-up nested in a stack. */
+    val inGridSection: Boolean = false,
+)
 
 internal object BubblePopUps {
     const val TYPE = "custom:bubble-card"
@@ -84,13 +88,13 @@ internal object BubblePopUps {
     fun of(view: ViewConfig): Map<String, BubblePopUp> = view.popUps
 
     /** The pop-ups in [card], itself or anywhere among the cards it builds, in the config's order. */
-    fun of(card: CardConfig): List<BubblePopUp> {
+    fun of(card: CardConfig, inGridSection: Boolean = false): List<BubblePopUp> {
         fun made(p: CardConfig, content: List<CardConfig>, old: Boolean): BubblePopUp? =
-            (p.raw.opt("hash") as? String)?.takeIf { it.length > 1 && it.startsWith('#') }?.let { BubblePopUp(p, it, content, old) }
+            (p.raw.opt("hash") as? String)?.takeIf { it.length > 1 && it.startsWith('#') }?.let { BubblePopUp(p, it, content, old, inGridSection) }
         return when {
             isPopUp(card) -> listOfNotNull(if (isOld(card)) null else made(card, ownCards(card), old = false))
             isOldStack(card) -> card.childCards.filter(::isOld).mapNotNull { made(it, card.childCards.filterNot(::isPopUp), old = true) }
-            else -> CardRouter.producedCards(card, perEntity = false).flatMap { of(it.value) }
+            else -> CardRouter.producedCards(card, perEntity = false).flatMap { of(it.value, inGridSection) }
         }
     }
 

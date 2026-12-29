@@ -66,6 +66,57 @@ class HaReleaseGatesTest {
         fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
     )
 
+    @Test
+    fun januaryNotRequiresEveryChildToBeFalse() {
+        val store = EntityStore().apply { putLocal(EntityState("light.a", "on", emptyMap())) }
+        val january = ctx("2027.1.0b1", store)
+        val yes = VisibilityCondition.parse(JSONObject("""{"condition":"state","entity":"light.a","state":"on"}"""))
+        val no = VisibilityCondition.parse(JSONObject("""{"condition":"state","entity":"light.a","state":"off"}"""))
+        val pending = VisibilityCondition.Unknown("pending")
+        fun not(vararg children: VisibilityCondition) = VisibilityCondition.Not(children.toList())
+        // Rows and columns are true, false, pending. Null stays pending even after another negation.
+        val table = listOf(
+            listOf(false, false, false),
+            listOf(false, true, null),
+            listOf(false, null, null),
+        )
+        val inputs = listOf(yes, no, pending)
+        for (by in listOf(VisibilityCondition.By.CORE, VisibilityCondition.By.PAGE)) {
+            fun shows(condition: VisibilityCondition) = january.holds(listOf(condition), by)
+            for ((i, a) in inputs.withIndex()) for ((j, b) in inputs.withIndex()) {
+                val expected = table[i][j]
+                assertEquals("$by [$i,$j]", expected == true, shows(not(a, b)))
+                assertEquals("$by nested [$i,$j]", expected == false, shows(not(not(a, b))))
+            }
+            assertEquals(true, shows(not()))
+            // split.ts groups both state conditions into one Core request beside a local screen check.
+            assertEquals(false, shows(not(yes, no, VisibilityCondition.Screen("(min-width: 99999px)"))))
+        }
+        for (version in listOf("2026.10.4", "2026.11.3", "2026.12.2")) {
+            val older = ctx(version, store)
+            assertEquals(true, older.holds(listOf(not(yes, no))))
+            assertEquals(false, older.holds(listOf(not())))
+            assertEquals(false, older.holds(listOf(not(yes, no)), VisibilityCondition.By.BUBBLE))
+        }
+    }
+
+    @Test
+    fun januaryNumericConditionsDistinguishBlankReadingsFromZero() {
+        val store = EntityStore()
+        val before = ctx("2026.12.3", store)
+        val after = ctx("2027.1.0", store)
+        for (value in listOf(null, "", "  ", "\t", "0", 0)) {
+            store.putLocal(EntityState("sensor.a", value.toString(), mapOf("reading" to value)))
+            for (attribute in listOf(null, "reading")) {
+                if (attribute == null && value == null) continue
+                val conditions = listOf(VisibilityCondition.NumericState("sensor.a", -1.0, 1.0, attribute = attribute, pages = true))
+                assertEquals(true, before.holds(conditions))
+                assertEquals("$attribute [$value]", value == 0 || value == "0", after.holds(conditions))
+                assertEquals(true, after.holds(conditions, VisibilityCondition.By.BUBBLE))
+            }
+        }
+    }
+
     /** `condition-evaluator-controller.ts`: an error hid the card before 2026.12, even beside a condition that holds. */
     @Test
     fun aConditionCoreAnswersWithAnErrorLeavesTheOthersToDecideFrom202612() {

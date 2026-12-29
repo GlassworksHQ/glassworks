@@ -18,13 +18,16 @@ import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.vitro.cards.EmptyStateCardView
 import dev.glassworks.engine.vitro.cards.HaButton
+import dev.glassworks.engine.vitro.cards.HeadingCardView
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.data.WarmDashboardCache
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.ui.HaToast
 import dev.glassworks.engine.vitro.ui.HeaderAction
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.HeaderActions
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroMetrics
@@ -170,6 +173,39 @@ class WarmStartTest {
         server.systemData["home"] = JSONObject().put("favorite_entities", JSONArray().put("light.lounge_lamp"))
         firstStart()
         server.holdTypes += "frontend/get_system_data"
+    }
+
+    @Test fun januaryShowsTheSavedRoomButWaitsForFreshSettingsBeforeSendingRoomPower() {
+        server.haVersion = "2027.1.0"
+        server.haConfig.put("version", server.haVersion).put("state", "RUNNING")
+        server.otherPanels = mapOf("home" to "home", "light" to "light")
+        server.deviceRegistry = JSONArray()
+        server.areaRegistry = JSONArray("""[{"area_id":"lounge","name":"Lounge"}]""")
+        server.entityRegistryDisplay = JSONObject("""{"entity_categories":{},"entities":[
+            {"ei":"light.lounge_lamp","ai":"lounge"},{"ei":"light.hidden","ai":"lounge"}]}""")
+        server.initialEntities.put("light.hidden", JSONObject("""{"s":"on","a":{}}"""))
+        dashboardUrl = "$base/home/areas-lounge"
+        firstStart()
+        server.systemData["light"] = JSONObject("""{"hidden":["light.hidden"]}""")
+        server.holdTypes += "frontend/subscribe_system_data"
+        val page = open(engine())
+        val view = vitroView(page)
+        page.load(dashboardUrl)
+        fun button() = descendants(view.contentHost).filterIsInstance<HeadingCardView>().flatMap(::descendants)
+            .filterIsInstance<MdiIconView>().filter { it.icon == "mdi:power" }.map { it.parent as View }
+            .firstOrNull { it.visibility == View.VISIBLE && it.isClickable }
+        awaitMain("saved room while January settings are pending") { button() != null }
+        val saved = view.dashboard
+        button()!!.performClick()
+        awaitMain("the old command was refused") { HaToast.serviceUnavailable("light", "turn_off").message in view.toastMessages }
+        assertTrue(server.commands("call_service").isEmpty())
+        server.release("frontend/subscribe_system_data")
+        awaitMain("live room") { view.dashboard !== saved && button() != null }
+        button()!!.performClick()
+        awaitMain("only the visible lamp") { server.commands("call_service").isNotEmpty() }
+        val call = server.commands("call_service").single()
+        assertEquals("turn_off", call.getString("service"))
+        assertEquals("""{"entity_id":["light.lounge_lamp"]}""", call.getJSONObject("target").toString())
     }
 
     @Test fun savedAdminRoomIsExpandedWhileLiveHomeIsPending() {

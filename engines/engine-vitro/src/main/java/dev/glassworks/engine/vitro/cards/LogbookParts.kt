@@ -110,14 +110,14 @@ internal class LogbookUsersFeed(private val ctx: VitroCardContext, private val o
  * `--light-primary-color`. An integration without an icon has its picture ([brand]), its place empty until that's read.
  */
 internal fun logbookCauseBadge(ctx: VitroCardContext, c: HaLogbook.Cause, users: HaLogbook.Users, brand: (String) -> View?): View {
-    val theme = ctx.theme
     val icon = HaLogbook.causeIcon(c, ctx.haConfig())
     if (icon == HaLogbook.PICTURE) {
         return BrandBadge(ctx, c.brandDomain?.let(brand), 20f, 12f)
     }
     if (icon != null) {
         return MdiIconView(ctx.context).apply {
-            setIcon(icon, theme.secondaryTextColor)
+            setIcon(icon, ctx.secondaryInk)
+            ctx.onColors(this) { tintColor = ctx.secondaryInk }
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
     }
@@ -150,11 +150,14 @@ internal fun logbookUserBadge(ctx: VitroCardContext, name: String, picture: Stri
         val size = if (initials.length > 2) ctx.pageSize(PageSize.S) else fontSize
         setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, size * theme.fontScale)
         pageFont(ctx, Inter.REGULAR)
-        setTextColor(theme.color("text-light-primary-color"))
-        background = GradientDrawable().apply {
-            cornerRadius = radius
-            setColor(theme.color("light-primary-color"))
+        val fill = GradientDrawable().apply { cornerRadius = radius }
+        background = fill
+        fun paintInitials() {
+            setTextColor(ctx.liveColor("text-light-primary-color"))
+            fill.setColor(ctx.liveColor("light-primary-color"))
         }
+        paintInitials()
+        ctx.onColors(this) { paintInitials() }
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 }
@@ -528,7 +531,7 @@ internal class LogbookItem(context: Context) : FractionalColumn(context) {
 }
 
 /** `.arrow`: its text in [color], [padPx] either side (`padding: 0 2px`). */
-internal class PaddedSpan(private val padPx: Int, private val color: Int) : android.text.style.ReplacementSpan() {
+internal class PaddedSpan(private val padPx: Int, var color: Int) : android.text.style.ReplacementSpan() {
     override fun getSize(paint: android.graphics.Paint, text: CharSequence, start: Int, end: Int, fm: android.graphics.Paint.FontMetricsInt?): Int {
         fm?.let { paint.getFontMetricsInt(it) }
         return (paint.measureText(text, start, end) + 2 * padPx).toInt()
@@ -550,10 +553,10 @@ internal class PaddedSpan(private val padPx: Int, private val color: Int) : andr
  */
 internal class LogbookGlyphNode(
     context: Context,
-    internal val color: Int,
+    internal var color: Int,
     private val base: Int,
     private val rail: Int,
-    private val badge: Int,
+    private var badge: Int,
     private val squircle: Boolean,
     private val unavailable: Boolean,
     private val trimTop: Boolean,
@@ -564,6 +567,13 @@ internal class LogbookGlyphNode(
 
     init {
         setWillNotDraw(false)
+    }
+
+    fun recolor(ink: Int, badgeColor: Int) {
+        if (color == ink && badge == badgeColor) return
+        color = ink
+        badge = badgeColor
+        invalidate()
     }
 
     override fun onDraw(canvas: android.graphics.Canvas) {

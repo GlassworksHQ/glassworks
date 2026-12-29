@@ -44,5 +44,8 @@
   "vitro.styles.theme_no_script": "a Bubble card takes a color from the theme, which has a gradient or another value there that Vitro doesn't read as a color, and no Lovelace resource loads Bubble Card's script for an island",
   "vitro.styles.too_long": "too long",
   "vitro.styles.too_many": "too many declarations",
-  "vitro.styles.value": "a value of the property `{name}`"
+  "vitro.styles.value": "a value of the property `{name}`",
+  "vitro.time.hour": "Hour",
+  "vitro.time.minute": "Minute",
+  "vitro.time.period": "AM or PM"
 }

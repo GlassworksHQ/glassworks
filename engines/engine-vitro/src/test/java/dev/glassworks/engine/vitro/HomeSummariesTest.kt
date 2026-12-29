@@ -10,6 +10,7 @@ import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.HomeSummaries
 import dev.glassworks.engine.vitro.model.HomeSummaries.AlertEntity
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -54,12 +55,37 @@ class HomeSummariesTest {
     private fun src(states: List<EntityState> = home, reg: Map<String, HaDisplay.Entry> = registry, a: List<HaDisplay.Area> = areas) =
         HomeSummaries.Sources(states, reg, a)
 
-    private fun say(summary: String, s: HomeSummaries.Sources = src(), alerts: List<AlertEntity> = emptyList()) =
-        HomeSummaries.state(summary, alerts, s,
+    private fun say(
+        summary: String, s: HomeSummaries.Sources = src(), alerts: List<AlertEntity> = emptyList(),
+        exclusions: HomeSummaries.Exclusions? = null,
+    ) =
+        HomeSummaries.state(summary, alerts, s, exclusions = exclusions,
             localize = { key, n -> if (n == null) HaText.ui(key) else HaText.ui(key, "count" to n, language = "en") },
             formatDegrees = { HaFormat.formatNumber(it, options = HaFormat.NumberOptions(1, 1)) })
 
     private fun with(id: String, state: String) = home.map { if (it.entityId == id) it.copy(state = state) else it }
+
+    @Test fun januaryFollowsHiddenGroupMembersAndChargingSensorsWithoutCountingThem() {
+        val exclusions = HomeSummaries.Exclusions(setOf("light.middle", "binary_sensor.remote_charging"))
+        val group = src(listOf(
+            st("light.outer", "on", "entity_id" to listOf("light.middle")),
+            st("light.middle", "on", "entity_id" to listOf("light.inner")), st("light.inner", "off"),
+        ))
+        assertEquals("All off", say("light", group, exclusions = exclusions))
+        val hiddenMember = HomeSummaries.Exclusions(setOf("light.inner", "light.middle"))
+        assertEquals("1 on", say("light", group, exclusions = hiddenMember))
+        val charging = src(with("binary_sensor.remote_charging", "on"))
+        assertFalse(say("maintenance", charging, exclusions = exclusions).contains("low battery"))
+        assertTrue(say("maintenance", exclusions = exclusions).contains("1 low battery"))
+    }
+
+    @Test fun januaryLeavesAnActiveWarningOnSecurityAndOffTheAlertsCard() {
+        val alerts = listOf(AlertEntity("binary_sensor.garage_door", null))
+        val exclude = HomeSummaries.Exclusions(setOf("lock.front_door", "alarm_control_panel.home"))
+        assertEquals("1 active alert", say("alerts", alerts = alerts))
+        assertEquals("", say("alerts", alerts = alerts, exclusions = exclude))
+        assertEquals("1 warning", say("security", alerts = alerts, exclusions = exclude))
+    }
 
     @Test fun aJsonNullSeverityOrEntityIsNoValue() {
         // `{severity: null}`: the default severity, not the text "null" (an active warning then counts as one). The

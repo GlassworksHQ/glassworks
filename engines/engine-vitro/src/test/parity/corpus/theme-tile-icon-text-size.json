@@ -1,0 +1,38 @@
+{
+ "title": "A sensor tile without a toggle circle, with large page text and a 4 px border (#4773)",
+ "frames": [],
+ "text_rows": true,
+ "theme_vars": {
+  "ha-font-size-m": "18px",
+  "ha-font-size-s": "15px",
+  "ha-font-weight-medium": "700",
+  "ha-font-weight-normal": "600",
+  "ha-line-height-normal": "1.8",
+  "ha-line-height-condensed": "1.6",
+  "ha-card-border-width": "4px"
+ },
+ "card": {
+  "type": "tile",
+  "entity": "sensor.attic"
+ },
+ "fixture": {
+  "states": {
+   "sensor.attic": {
+    "state": "21.5",
+    "last_changed": "-1h",
+    "attributes": {
+     "friendly_name": "Attic",
+     "device_class": "temperature",
+     "unit_of_measurement": "°C"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.attic"
+   }
+  ],
+  "devices": [],
+  "areas": []
+ }
+}

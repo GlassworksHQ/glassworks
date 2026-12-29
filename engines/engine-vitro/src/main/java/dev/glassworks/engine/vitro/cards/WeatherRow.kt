@@ -101,6 +101,7 @@ internal class WeatherRow(private val ctx: VitroCardContext, private val row: En
             temperature.setTextColor(ink)
             secondary?.setTextColor(sec)
             extra.setTextColor(sec)
+            extraIcon.tintColor = sec
         }
     }
 
@@ -136,7 +137,7 @@ internal class WeatherRow(private val ctx: VitroCardContext, private val row: En
         extra.setTextIfChanged(more.text)
         extra.visibility = if (more.text.isEmpty()) GONE else VISIBLE
         extraIcon.visibility = if (more.icon == null) GONE else VISIBLE
-        more.icon?.let { extraIcon.setIcon(it, ctx.theme.secondaryTextColor) }
+        more.icon?.let { extraIcon.setIcon(it, ctx.secondaryInk) }
         requestLayout()
     }
 

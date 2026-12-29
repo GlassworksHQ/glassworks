@@ -19,11 +19,16 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.ExactStackColumn
+import dev.glassworks.engine.vitro.ui.GridCardLayout
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroView
 import kotlin.math.floor
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -45,12 +50,19 @@ class TileIconOriginYTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val dp get() = activity.resources.displayMetrics.density
 
-    private fun ctx(haConfig: JSONObject = JSONObject(), fontScale: Float = 1f) = VitroCardContext(
+    private fun ctx(
+        haConfig: JSONObject = JSONObject(),
+        fontScale: Float = 1f,
+        theme: ThemeCatalog? = null,
+        themeName: String = "Large",
+        pageTheme: (() -> dev.glassworks.engine.vitro.theme.ResolvedTheme)? = null,
+    ) = VitroCardContext(
         context = activity, haBase = FakeHaServer.BASE, haConfig = { haConfig },
         store = EntityStore().apply { putLocal(EntityState("lock.back_door", "locked", mapOf("friendly_name" to "Back door"))) },
-        theme = ThemeResolver.resolve(ThemeCatalog(), true).copy(fontScale = fontScale), resources = emptyList(), accessToken = { FakeHaServer.TOKEN },
+        theme = (if (theme == null) ThemeResolver.resolve(ThemeCatalog(), true) else ThemeResolver.resolve(theme, true, themeName)).copy(fontScale = fontScale),
+        resources = emptyList(), accessToken = { FakeHaServer.TOKEN },
         callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-    )
+    ).let { c -> if (pageTheme == null) c else VitroCardContext(c.session, c.scope.copy(build = c.scope.build.copy(pageTheme = pageTheme))) }
 
     /** A block [exact] device px tall above the tile: a heading whose exact height puts the tile's top where it says. */
     private class Above(context: android.content.Context, var exact: Float) : View(context), ExactHeight {
@@ -534,5 +546,463 @@ class TileIconOriginYTest {
         pass(stack)
         assertEquals(86, t.top)
         assertEquals(rhu(86.4 + 23.625), where(l).first)
+    }
+
+    private fun largeVars(border: Int = 1, extra: Map<String, String> = emptyMap()) = mapOf(
+        "ha-font-size-m" to "18px", "ha-font-size-s" to "15px",
+        "ha-font-weight-medium" to "700", "ha-font-weight-normal" to "600",
+        "ha-line-height-normal" to "1.8", "ha-line-height-condensed" to "1.6",
+        "ha-card-border-width" to "${border}px",
+    ) + extra
+
+    private fun largeCatalog(vars: Map<String, String> = largeVars()) =
+        ThemeCatalog(themes = mapOf("Large" to ThemeCatalog.ThemeDefinition(vars)))
+
+    private fun buildDashboard(
+        catalog: ThemeCatalog,
+        userTheme: String?,
+        dark: Boolean,
+        dashJson: String,
+        store: EntityStore = EntityStore().apply {
+            putLocal(EntityState("sensor.attic", "21.5", mapOf("friendly_name" to "Attic", "device_class" to "temperature")))
+            putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk", "supported_color_modes" to listOf("brightness"), "brightness" to 128)))
+        },
+    ): VitroView {
+        val vv = VitroView(activity, store, 0)
+        vv.useTestSession(fetchHistory = { _, _, done -> done(emptyMap()) })
+        vv.setThemes(catalog)
+        vv.setUserTheme(userTheme, dark)
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject(dashJson)), null)
+        activity.setContentView(vv)
+        vv.measure(View.MeasureSpec.makeMeasureSpec(1440, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY))
+        vv.layout(0, 0, 1440, 720)
+        ShadowLooper.idleMainLooper()
+        return vv
+    }
+
+    @Test fun unthemedSensorKeepsTheSameSvgTopInBothOrientations() {
+        val c = ctx()
+        c.store.putLocal(EntityState("sensor.attic", "21.5", mapOf("friendly_name" to "Attic", "device_class" to "temperature")))
+        for (vertical in listOf(false, true)) {
+            val tile = TileCardView(c, LovelaceParser.parseCard(JSONObject(
+                """{"type":"tile", "entity":"sensor.attic", "vertical":$vertical}""")))
+            pass(tile)
+            assertEquals(null, field(tile, "iconWrap").background)
+            // GeckoView at 1.5x, default border: -0.5 + 15 + 9.125 rounds to 24.
+            assertEquals(24, topIn(field(tile, "iconBadge"), tile))
+        }
+    }
+
+    @Test fun measuredLargePageThemeInsetAndSvgTopAt15x() {
+        // GeckoView measured at 1.5x (theme-page-text-tiles): inset = 455 au (11.375 px),
+        // shape top = -0.5 + (56.4 - 36) * 1.5 / 2 = 14.8, SVG top = 26.175 px into the card.
+        assertEquals(365, ExactOrigin.tileSvgInsetAu(ctx()))
+        val c = ctx(theme = largeCatalog())
+        c.store.putLocal(EntityState("sensor.attic", "21.5", mapOf("friendly_name" to "Attic", "device_class" to "temperature")))
+        assertEquals(455, ExactOrigin.tileSvgInsetAu(c))
+        val tile = TileCardView(c, LovelaceParser.parseCard(JSONObject("""{"type":"tile", "entity":"sensor.attic"}""")))
+        val above = Above(activity, 86f)
+        val stack = ExactStackColumn(activity).apply {
+            addView(above, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(tile, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        for (top in listOf(86f, 86.2f, 86.4f, 85.6f, 85.8f)) {
+            above.exact = top
+            above.requestLayout()
+            pass(stack)
+            assertEquals("top=$top", rhu(top + 26.175), topIn(field(tile, "iconBadge"), stack))
+        }
+    }
+
+    @Test fun themeSettingOnlyHaFontSizeScaleScalesIconStrut() {
+        val scaled = ctx(theme = ThemeCatalog(themes = mapOf("Large" to ThemeCatalog.ThemeDefinition(mapOf("ha-font-size-scale" to "1.5")))))
+        assertEquals(ExactOrigin.tileSvgInsetAu(ctx(), 21f), ExactOrigin.tileSvgInsetAu(scaled))
+    }
+
+    @Test fun sectionsHeaderAndFooterCardsInheritPageThemeNotViewTheme() {
+        val store = EntityStore().apply {
+            putLocal(EntityState("sensor.header", "10", mapOf("friendly_name" to "Header")))
+            putLocal(EntityState("sensor.section", "20", mapOf("friendly_name" to "Section")))
+            putLocal(EntityState("sensor.footer", "30", mapOf("friendly_name" to "Footer")))
+        }
+        val vv = buildDashboard(largeCatalog(), null, true, """
+            {"views": [{
+                "type": "sections",
+                "theme": "Large",
+                "header": {"card": {"type": "tile", "entity": "sensor.header"}},
+                "footer": {"card": {"type": "tile", "entity": "sensor.footer"}},
+                "sections": [{"type": "grid", "cards": [{"type": "tile", "entity": "sensor.section"}]}]
+            }]}
+        """.trimIndent(), store)
+        val tiles = all(vv).filterIsInstance<TileCardView>().associateBy { it.config.entity }
+        assertEquals("header.card inherits page theme (365)", 365, ExactOrigin.tileSvgInsetAu(tiles.getValue("sensor.header").cardContext))
+        assertEquals("footer.card inherits page theme (365)", 365, ExactOrigin.tileSvgInsetAu(tiles.getValue("sensor.footer").cardContext))
+        assertEquals("section card inherits hui-grid-section view theme (455)", 455, ExactOrigin.tileSvgInsetAu(tiles.getValue("sensor.section").cardContext))
+    }
+
+    @Test fun viewThemeWithoutFontSizeResetsDerivedSizeWhileInheritingWeightAndLineHeight() {
+        // HA apply_themes_on_element.ts:198-201 + typography.globals.ts:41: applying any view theme writes
+        // HA's derived --ha-font-size-m: calc(14px * var(--ha-font-size-scale)) again, resetting an explicit
+        // page --ha-font-size-m back to 14 px, while weight and line-height inherit from the page.
+        val cat = ThemeCatalog(themes = mapOf(
+            "Page18" to ThemeCatalog.ThemeDefinition(
+                base = mapOf(
+                    "ha-font-size-m" to "18px",
+                    "ha-font-weight-normal" to "700",
+                    "ha-line-height-normal" to "1.6",
+                ),
+                dark = mapOf("ha-font-size-m" to "18px"),
+            ),
+            "SecColorOnly" to ThemeCatalog.ThemeDefinition(mapOf("primary-color" to "#ff0000")),
+            "SecEm" to ThemeCatalog.ThemeDefinition(mapOf("ha-font-size-m" to "1.5em")),
+            "SecPct" to ThemeCatalog.ThemeDefinition(mapOf("ha-font-size-m" to "150%")),
+            "SecCalc" to ThemeCatalog.ThemeDefinition(mapOf("ha-font-size-m" to "calc(1em + 2px)")),
+            "SecRem" to ThemeCatalog.ThemeDefinition(mapOf("ha-font-size-m" to "1rem")),
+        ))
+        fun sectionTile(viewTheme: String?, page: String = "Page18"): TileCardView {
+            val tField = if (viewTheme == null) "" else """"theme": "$viewTheme","""
+            val vv = buildDashboard(cat, page, true, """
+                {"views": [{
+                    "type": "sections",
+                    $tField
+                    "sections": [{"type": "grid", "cards": [{"type": "tile", "entity": "sensor.attic"}]}]
+                }]}
+            """.trimIndent())
+            return all(vv).filterIsInstance<TileCardView>().single()
+        }
+        val expected14Bold = ExactOrigin.tileSvgInsetAu(
+            ctx(theme = ThemeCatalog(themes = mapOf("Large" to ThemeCatalog.ThemeDefinition(mapOf("ha-font-weight-normal" to "700"))))),
+        )
+        // Color-only view theme resets --ha-font-size-m to 14 px (icon at 24, not 26) and keeps page weight 700.
+        val colorOnly = sectionTile("SecColorOnly")
+        assertEquals(expected14Bold, ExactOrigin.tileSvgInsetAu(colorOnly.cardContext))
+        assertEquals(24, topIn(field(colorOnly, "iconBadge"), colorOnly))
+        // `theme: default` in dark mode also applies HA's dark defaults and resets --ha-font-size-m to 14 px.
+        val defaultDark = sectionTile("default")
+        assertEquals(expected14Bold, ExactOrigin.tileSvgInsetAu(defaultDark.cardContext))
+        // No view theme inherits the page's 18 px.
+        val plain = sectionTile(null)
+        assertEquals(ExactOrigin.tileSvgInsetAu(ctx(theme = cat, themeName = "Page18")), ExactOrigin.tileSvgInsetAu(plain.cardContext))
+        // Relative section sizes resolve against hui-root's computed 18 px.
+        val page18Ctx = ctx(theme = cat, themeName = "Page18")
+        assertEquals(ExactOrigin.tileSvgInsetAu(page18Ctx, 27f), ExactOrigin.tileSvgInsetAu(sectionTile("SecEm").cardContext))
+        assertEquals(ExactOrigin.tileSvgInsetAu(page18Ctx, 27f), ExactOrigin.tileSvgInsetAu(sectionTile("SecPct").cardContext))
+        assertEquals(ExactOrigin.tileSvgInsetAu(page18Ctx, 20f), ExactOrigin.tileSvgInsetAu(sectionTile("SecCalc").cardContext))
+        assertEquals(expected14Bold, ExactOrigin.tileSvgInsetAu(sectionTile("SecRem").cardContext))
+    }
+
+    @Test fun plainSectionsViewStillReappliesRelativePageFontSize() {
+        // When DashboardThemes.view() returns profile itself (no view theme), hui-grid-section still applies
+        // haStyle so a relative page --ha-font-size-m: 1.5em compounds 14 -> 21 -> 31.5 px inside a section.
+        val cat = ThemeCatalog(themes = mapOf(
+            "PageEm" to ThemeCatalog.ThemeDefinition(mapOf("ha-font-size-m" to "1.5em", "ha-line-height-normal" to "1.6")),
+        ))
+        val vv = buildDashboard(cat, "PageEm", true, """
+            {"views": [{
+                "type": "sections",
+                "header": {"card": {"type": "tile", "entity": "sensor.attic"}},
+                "sections": [{"type": "grid", "cards": [{"type": "tile", "entity": "light.desk"}]}]
+            }]}
+        """.trimIndent())
+        val tiles = all(vv).filterIsInstance<TileCardView>().associateBy { it.config.entity }
+        assertEquals("header outside hui-grid-section stays 21 px", ExactOrigin.tileSvgInsetAu(ctx(), 21f), ExactOrigin.tileSvgInsetAu(tiles.getValue("sensor.attic").cardContext))
+        assertEquals("section card compounds to 31.5 px", ExactOrigin.tileSvgInsetAu(ctx(), 31.5f), ExactOrigin.tileSvgInsetAu(tiles.getValue("light.desk").cardContext))
+    }
+
+    @Test fun invalidViewLineHeightAndWeightKeepPageValuesNotHaDefaults() {
+        // CSS IACVT: an invalid var(--ha-line-height-normal) or var(--ha-font-weight-normal) on hui-grid-section
+        // falls back to `unset` -> inherits hui-root's computed page values, not HA's 1.6 / 400 defaults.
+        val cat = ThemeCatalog(themes = mapOf(
+            "PageCustom" to ThemeCatalog.ThemeDefinition(mapOf(
+                "ha-font-size-m" to "18px",
+                "ha-font-weight-normal" to "700",
+                "ha-line-height-normal" to "2",
+            )),
+            "ViewInvalid" to ThemeCatalog.ThemeDefinition(mapOf(
+                "ha-font-size-m" to "18px",
+                "ha-font-weight-normal" to "bogus",
+                "ha-line-height-normal" to "banana",
+            )),
+        ))
+        val vv = buildDashboard(cat, "PageCustom", true, """
+            {"views": [{
+                "type": "sections",
+                "theme": "ViewInvalid",
+                "sections": [{"type": "grid", "cards": [{"type": "tile", "entity": "sensor.attic"}]}]
+            }]}
+        """.trimIndent())
+        val tile = all(vv).filterIsInstance<TileCardView>().single()
+        val expected = ExactOrigin.tileSvgInsetAu(ctx(theme = cat, themeName = "PageCustom"))
+        assertEquals(expected, ExactOrigin.tileSvgInsetAu(tile.cardContext))
+        // Non-CSS keywords like medium/thin/semibold/light/regular are invalid CSS font-weight values and must inherit.
+        for (bad in listOf("medium", "thin", "semibold", "semi-bold", "light", "regular")) {
+            assertEquals("invalid CSS font-weight: $bad", null, dev.glassworks.engine.vitro.cards.parseCssFontWeight(bad))
+        }
+        assertEquals(400, dev.glassworks.engine.vitro.cards.parseCssFontWeight("normal"))
+        assertEquals(700, dev.glassworks.engine.vitro.cards.parseCssFontWeight("bold"))
+        assertEquals(500, dev.glassworks.engine.vitro.cards.parseCssFontWeight("500"))
+    }
+
+    @Test fun calcLineHeightNumberAndInvalidCalcDimensions() {
+        val calcLine = ctx(theme = largeCatalog(largeVars(extra = mapOf("ha-line-height-normal" to "calc(1.8)"))))
+        assertEquals(455, ExactOrigin.tileSvgInsetAu(calcLine))
+        val calcTight = ctx(theme = largeCatalog(largeVars(extra = mapOf("ha-line-height-normal" to "calc(1 + 0.1)"))))
+        val percentTight = ctx(theme = largeCatalog(largeVars(extra = mapOf("ha-line-height-normal" to "110%"))))
+        assertTrue(ExactOrigin.tileSvgInsetAu(percentTight, 24f) < ExactOrigin.tileSvgInsetAu(calcTight, 24f))
+
+        assertEquals(null, ExactOrigin.strutPx("calc(14px * 2px)"))
+        assertEquals(null, ExactOrigin.strutPx("calc(14px + 2)"))
+        assertEquals(null, ExactOrigin.strutPx("calc(14px / 2px)"))
+        assertEquals(21f, ExactOrigin.strutPx("calc(14px * 1.5)"))
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-213dpi")
+    fun stretchedGridCardCellAt213DpiKeepsExactBorderFractionForIcon() {
+        // Opus finding 4: a stretched cell (100.55 px at 213 dpi, border 1 px -> over = -0.33125)
+        // keeps exact content height 100.55 - 2*(-0.33125) = 101.2125, placing shape at 100.55/2 - 36*dp/2.
+        val c = ctx()
+        c.store.putLocal(EntityState("sensor.attic", "21.5", mapOf("friendly_name" to "Attic", "device_class" to "temperature")))
+        val tile = TileCardView(c, LovelaceParser.parseCard(JSONObject("""{"type":"tile", "entity":"sensor.attic"}""")))
+        val tall = Above(activity, 100.55f)
+        val grid = GridCardLayout(activity, 2, 0, square = false).apply {
+            addView(tile)
+            addView(tall)
+        }
+        pass(grid)
+        assertEquals(101, tile.height)
+        val per = Math.round(60f / dp)
+        val shapeTop = (100.55 - 36.0 * dp) / 2.0
+        val expected = rhu(shapeTop + ExactOrigin.tileSvgInsetAu(c).toDouble() / per)
+        assertEquals(expected, topIn(field(tile, "iconBadge"), tile))
+    }
+
+    @Test fun mushroomTemplateIconUsesInheritedStrutAt15x() {
+        val c = ctx(theme = largeCatalog())
+        for (vertical in listOf(false, true)) {
+            val card = TileCardView(c, LovelaceParser.parseCard(JSONObject(
+                """{"type":"custom:mushroom-template-card","primary":"Desk","secondary":"On","icon":"mdi:thermometer","vertical":$vertical}""")))
+            pass(card)
+            val m = requireNotNull(card.mushroom)
+            val shapeTop = -0.5 + if (vertical) 15.0 else (56.4 - 36.0) * 1.5 / 2.0
+            val expected = rhu(shapeTop + 455.0 / 40.0)
+            assertEquals("vertical=$vertical", expected, topIn(m.icon, card))
+        }
+    }
+
+    private fun themeIcons() {
+        for (border in listOf(0, 1, 4)) {
+            val c = ctx(theme = largeCatalog(largeVars(border = border)))
+            c.store.putLocal(EntityState("light.sofa", "on", mapOf("friendly_name" to "Sofa", "supported_color_modes" to listOf("onoff"))))
+            c.store.putLocal(EntityState("sensor.attic", "21.5", mapOf("friendly_name" to "Attic", "device_class" to "temperature")))
+            val per = Math.round(60f / dp)
+            fun metric(units: Int) = kotlin.math.ceil(18.0 * dp * units / 2048 - 1.0 / 64).toInt()
+            val x = rhu(18.0 * dp * per * 1082 / 2048)
+            val inset = (rhu(36.0 * dp * per) + (metric(1900) - metric(500)) * per) / 2 - (x + rhu(24.0 * dp * per)) / 2
+            assertEquals("inset at $dp", inset, ExactOrigin.tileSvgInsetAu(c))
+            for (vertical in listOf(false, true)) for (id in listOf("sensor.attic", "light.sofa")) {
+                val tile = TileCardView(c, LovelaceParser.parseCard(JSONObject(
+                    """{"type":"tile", "entity":"$id", "vertical":$vertical}""")))
+                val above = Above(activity, 86f)
+                val stack = ExactStackColumn(activity).apply {
+                    addView(above, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                    addView(tile, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                }
+                val start = floor(border * dp) - border * dp
+                val shape = start + (if (vertical) 10.0 else (18 * 1.8 + 15 * 1.6 - 36) / 2) * dp
+                for (top in listOf(86f, 86.2f, 86.4f, 85.6f, 85.8f)) {
+                    above.exact = top
+                    above.requestLayout()
+                    pass(stack)
+                    assertEquals(id == "light.sofa", field(tile, "iconWrap").background != null)
+                    val expected = rhu(top + shape + inset.toDouble() / per)
+                    val actual = topIn(field(tile, "iconBadge"), stack)
+                    assertEquals("$id vertical=$vertical border=$border density=$dp top=$top", expected, actual)
+                }
+            }
+        }
+    }
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-mdpi") fun themeIconsAt1x() = themeIcons()
+    @Test @Config(qualifiers = "w960dp-h480dp-land-213dpi") fun themeIconsAt133x() = themeIcons()
+    @Test fun themeIconsAt15x() = themeIcons()
+    @Test @Config(qualifiers = "w960dp-h480dp-land-xhdpi") fun themeIconsAt2x() = themeIcons()
+    @Test @Config(qualifiers = "w960dp-h480dp-land-420dpi") fun themeIconsAt2625x() = themeIcons()
+
+    @Test fun iconStrutInheritsPageThemeNotCardTheme() {
+        val defaultCatalog = ThemeCatalog()
+        val largeCat = largeCatalog()
+        val cardOnlyLarge = ctx(theme = largeCat, pageTheme = { ThemeResolver.resolve(defaultCatalog, true) })
+        cardOnlyLarge.store.putLocal(EntityState("sensor.attic", "21.5", mapOf("friendly_name" to "Attic", "device_class" to "temperature")))
+        assertEquals(365, ExactOrigin.tileSvgInsetAu(cardOnlyLarge))
+        val tileA = TileCardView(cardOnlyLarge, LovelaceParser.parseCard(JSONObject("""{"type":"tile", "entity":"sensor.attic"}""")))
+        val aboveA = Above(activity, 86.4f)
+        val stackA = ExactStackColumn(activity).apply {
+            addView(aboveA, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(tileA, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        pass(stackA)
+        assertEquals(rhu(86.4 + 14.8 + 9.125), topIn(field(tileA, "iconBadge"), stackA))
+
+        val pageOnlyLarge = ctx(pageTheme = { ThemeResolver.resolve(largeCat, true, "Large") })
+        pageOnlyLarge.store.putLocal(EntityState("sensor.attic", "21.5", mapOf("friendly_name" to "Attic", "device_class" to "temperature")))
+        assertEquals(455, ExactOrigin.tileSvgInsetAu(pageOnlyLarge))
+        val tileB = TileCardView(pageOnlyLarge, LovelaceParser.parseCard(JSONObject("""{"type":"tile", "entity":"sensor.attic"}""")))
+        pass(tileB)
+        assertEquals(rhu(14.5 + 11.375), topIn(field(tileB, "iconBadge"), tileB))
+    }
+
+    @Test fun headerThemeCachesResolvedThemeUntilInputsChange() {
+        val vv = VitroView(activity, EntityStore(), 0)
+        val first = vv.headerTheme()
+        assertSame(first, vv.headerTheme())
+        vv.setUserTheme(null, !vv.darkMode)
+        val second = vv.headerTheme()
+        assertNotSame(first, second)
+        assertSame(second, vv.headerTheme())
+        vv.setThemes(largeCatalog())
+        vv.setUserTheme("Large", true)
+        val third = vv.headerTheme()
+        assertNotSame(second, third)
+        assertSame(third, vv.headerTheme())
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-213dpi")
+    fun horizontalCenteringIsContinuousAcross56PxAt213Dpi() {
+        fun svgTopFor(lineNormal: String, top: Float): Int {
+            val c = ctx(theme = largeCatalog(largeVars(border = 0, extra = mapOf("ha-line-height-normal" to lineNormal))))
+            c.store.putLocal(EntityState("sensor.attic", "21.5", mapOf("friendly_name" to "Attic", "device_class" to "temperature")))
+            val tile = TileCardView(c, LovelaceParser.parseCard(JSONObject("""{"type":"tile", "entity":"sensor.attic"}""")))
+            val above = Above(activity, top)
+            val stack = ExactStackColumn(activity).apply {
+                addView(above, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                addView(tile, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            }
+            pass(stack)
+            return topIn(field(tile, "iconBadge"), stack) - tile.top
+        }
+        val below = svgTopFor("1.75", 86f)
+        val above = svgTopFor("1.8", 86f)
+        assertTrue("55.5 CSS px ($below) must not place icon lower than 56.4 CSS px ($above)", below <= above)
+        assertEquals(23, below)
+        assertEquals(24, above)
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-213dpi")
+    fun unthemedOneRowFixedTileAt213DpiStaysAt22Px() {
+        val c = ctx()
+        c.store.putLocal(EntityState("sensor.attic", "21.5", mapOf("friendly_name" to "Attic", "device_class" to "temperature")))
+        val tile = TileCardView(c, LovelaceParser.parseCard(JSONObject("""{"type":"tile", "entity":"sensor.attic"}""")))
+        val grid = HaGridLayout(activity, 1, 0, 0, false).apply {
+            addView(tile, HaGridLayout.LayoutParams.slot(1, 56f, dp, 1))
+        }
+        pass(grid)
+        assertEquals(22, topIn(field(tile, "iconBadge"), tile))
+    }
+
+    @Test fun fixedRowLargeTextTileWithThickBorderCentersIconInOverflowingRow() {
+        val c = ctx(theme = largeCatalog(largeVars(border = 4)))
+        c.store.putLocal(EntityState("sensor.attic", "21.5", mapOf("friendly_name" to "Attic", "device_class" to "temperature")))
+        val tile = TileCardView(c, LovelaceParser.parseCard(JSONObject("""{"type":"tile", "entity":"sensor.attic"}""")))
+        val grid = HaGridLayout(activity, 1, 0, 0, false).apply {
+            addView(tile, HaGridLayout.LayoutParams.slot(1, 56f, dp, 1))
+        }
+        pass(grid)
+        assertEquals(84, tile.height)
+        assertEquals(rhu(26.675), topIn(field(tile, "iconBadge"), tile))
+    }
+
+    private fun measuredSectionsDashboardJson() = """
+        {"views": [{
+            "type": "sections",
+            "max_columns": 1,
+            "theme": "Large",
+            "sections": [{
+                "type": "grid",
+                "cards": [
+                    {"type": "tile", "entity": "sensor.attic", "grid_options": {"columns": 6, "rows": 1}},
+                    {"type": "tile", "entity": "light.desk", "vertical": true, "grid_options": {"columns": 6, "rows": 2}},
+                    {"type": "tile", "entity": "light.desk", "features": [{"type": "light-brightness"}], "grid_options": {"columns": 12, "rows": 2}},
+                    {"type": "vertical-stack", "grid_options": {"columns": 12, "rows": "auto"}, "cards": [
+                        {"type": "custom:gap-card", "height": 25},
+                        {"type": "tile", "entity": "light.desk", "vertical": true}
+                    ]},
+                    {"type": "custom:mushroom-template-card", "primary": "MushH", "secondary": "On", "icon": "mdi:thermometer", "grid_options": {"columns": 6, "rows": 1}},
+                    {"type": "custom:mushroom-template-card", "primary": "MushV", "secondary": "On", "icon": "mdi:thermometer", "vertical": true, "grid_options": {"columns": 6, "rows": 2}}
+                ]
+            }]
+        }]}
+    """.trimIndent()
+
+    @Test fun measuredThemedSectionsViewIconsAt15x() {
+        // GeckoView measured at 1.5x (rtl-3 b007): s0=26.37, s1=29.07, s2=33.87, s3=75.38 (gap 25px + 8px = 49.5 + 25.875),
+        // s4 MushH=26.37, s5 MushV=29.37.
+        val vv = buildDashboard(largeCatalog(largeVars()), null, true, measuredSectionsDashboardJson())
+        val tiles = all(vv).filterIsInstance<TileCardView>()
+        assertEquals(6, tiles.size)
+        assertEquals("s0 horiz HA tile", 26, topIn(field(tiles[0], "iconBadge"), tiles[0]))
+        assertEquals("s1 vert HA tile (grid)", 29, topIn(field(tiles[1], "iconBadge"), tiles[1]))
+        assertEquals("s2 HA tile + feature", 34, topIn(field(tiles[2], "iconBadge"), tiles[2]))
+        // s3 vertical HA tile sits below 25px gap-card + 8px stack gap (exact top 49.5 inside stack -> 75.375 -> 75).
+        val stack = tiles[3].parent as View
+        assertEquals("s3 vert HA tile fractional top", 75, topIn(field(tiles[3], "iconBadge"), stack))
+        assertEquals("s4 horiz Mushroom template", 26, topIn(requireNotNull(tiles[4].mushroom).icon, tiles[4]))
+        assertEquals("s5 vert Mushroom template (grid)", 29, topIn(requireNotNull(tiles[5].mushroom).icon, tiles[5]))
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-213dpi")
+    fun measuredThemedSectionsViewIconsAt213Dpi() {
+        // GeckoView measured at 4/3x (rtl-3 b006): s0=23.49, s1=25.89, s2=30.16, s3=67.16, s4 MushH=23.49, s5 MushV=26.16.
+        val vv = buildDashboard(largeCatalog(largeVars()), null, true, measuredSectionsDashboardJson())
+        val tiles = all(vv).filterIsInstance<TileCardView>()
+        assertEquals(6, tiles.size)
+        assertEquals("s0 horiz HA tile", 23, topIn(field(tiles[0], "iconBadge"), tiles[0]))
+        assertEquals("s1 vert HA tile (grid)", 26, topIn(field(tiles[1], "iconBadge"), tiles[1]))
+        assertEquals("s2 HA tile + feature", 30, topIn(field(tiles[2], "iconBadge"), tiles[2]))
+        val stack = tiles[3].parent as View
+        assertEquals("s3 vert HA tile fractional top", 67, topIn(field(tiles[3], "iconBadge"), stack))
+        assertEquals("s4 horiz Mushroom template", 23, topIn(requireNotNull(tiles[4].mushroom).icon, tiles[4]))
+        assertEquals("s5 vert Mushroom template (grid)", 26, topIn(requireNotNull(tiles[5].mushroom).icon, tiles[5]))
+    }
+
+    @Test fun measuredFontSizeScaleSectionsViewIconsAt15x() {
+        // GeckoView measured at 1.5x (rtl-3 b008, ha-font-size-scale: 1.25): s0=26.07, s1=33.57, s2=33.57, s3=75.07,
+        // s4 MushH=26.07, s5 MushV=33.57.
+        val scaleCat = ThemeCatalog(themes = mapOf("Large" to ThemeCatalog.ThemeDefinition(mapOf("ha-font-size-scale" to "1.25"))))
+        val vv = buildDashboard(scaleCat, null, true, measuredSectionsDashboardJson())
+        val tiles = all(vv).filterIsInstance<TileCardView>()
+        assertEquals(6, tiles.size)
+        assertEquals("s0 horiz HA tile", 26, topIn(field(tiles[0], "iconBadge"), tiles[0]))
+        assertEquals("s1 vert HA tile (grid)", 34, topIn(field(tiles[1], "iconBadge"), tiles[1]))
+        assertEquals("s2 HA tile + feature", 34, topIn(field(tiles[2], "iconBadge"), tiles[2]))
+        val stack = tiles[3].parent as View
+        assertEquals("s3 vert HA tile fractional top", 75, topIn(field(tiles[3], "iconBadge"), stack))
+        assertEquals("s4 horiz Mushroom template", 26, topIn(requireNotNull(tiles[4].mushroom).icon, tiles[4]))
+        // s5 sits at exact top 648.50 (laid out 649, ofY = -0.5f): 33 inside card = 682 on screen (GV 648 + 33.57 = 681.57 -> 682).
+        assertEquals("s5 vert Mushroom template (grid)", rhu(33.575 + ExactOrigin.ofY(tiles[5])), topIn(requireNotNull(tiles[5].mushroom).icon, tiles[5]))
+    }
+
+    @Test fun moreInfoLeavesTheSectionEvenWithoutAPageThemeProvider() {
+        val page = ctx().theme
+        for (base in listOf(ctx(), ctx(theme = largeCatalog(), pageTheme = { page }))) {
+            val section = VitroCardContext(base.session, base.scope.inGridSection())
+            val dialog = section.forDialog()
+            assertTrue(section.scope.inGridSection)
+            assertEquals(false, dialog.scope.inGridSection)
+            assertEquals(365, ExactOrigin.tileSvgInsetAu(dialog))
+        }
+    }
+
+    @Test fun labelsAndIconUseTheSameCalculatedLineHeight() {
+        val c = ctx(theme = largeCatalog(largeVars(extra = mapOf(
+            "ha-line-height-normal" to "calc(1.8)", "ha-tile-info-secondary-line-height" to "calc(1 + 0.6)",
+        ))))
+        val style = dev.glassworks.engine.vitro.cards.TileInfoStyle(c)
+        assertEquals(32.4f, style.primary.line, 0.001f)
+        assertEquals(24f, style.secondary.line, 0.001f)
+        assertEquals(455, ExactOrigin.tileSvgInsetAu(c))
     }
 }

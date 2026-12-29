@@ -360,7 +360,7 @@ internal class BubbleSubButtonView(
         val name = raw.nullishText("name")?.let(ButtonCardCompat::decodeName) ?: s?.attributes?.get("friendly_name") as? String ?: ""
         val parts = ArrayList<String>()
         if (raw.optBoolean("show_name", false) && name.isNotEmpty() && name != "unknown") parts += name
-        if (content != null && s != null) parts += BubbleStateLine.parts(s, content, now, ctx.haConfig(), capitalTimes = false, name = name)
+        if (content != null) parts += BubbleStateLine.parts(s, content, now, ctx.haConfig(), capitalTimes = false, name = name, entityId = entity)
         return parts.joinToString(" · ").replaceFirstChar { it.uppercaseChar() }
     }
 

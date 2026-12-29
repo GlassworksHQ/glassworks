@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.ViewportCull
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.januaryConditions
 import dev.glassworks.engine.vitro.ui.endOnDrop
 import dev.glassworks.engine.vitro.ui.releaseBuildListeners
 import dev.glassworks.engine.vitro.ui.releaseIslandsIn
@@ -105,10 +106,11 @@ class EntityFilterCardView(
 
     /** Re-evaluates the filter against current states and updates or rebuilds the inner card only when matches change. */
     fun refresh() {
+        val january = ctx.januaryConditions()
         val mask = BooleanArray(entries.size)
         var matchCount = 0
         for (i in entries.indices) {
-            if (entries[i].matches(ctx.store::get)) {
+            if (entries[i].matches(ctx.store::get, january)) {
                 mask[i] = true
                 matchCount++
             }
