@@ -71,7 +71,7 @@ export function wizardNav(s: WizardState, session: Session): RailStep[] {
     if (idle && s.flow === 'install' && s.screen === 'connect' && i === 0) return { ...x, go: { href: '/' } };
     if (idle && s.flow === 'undo' && (s.screen === 'undo-remove' || s.screen === 'connect')) {
       if (i === 0) return { ...x, go: { run: () => void session.click('undo', () => session.openUndo()) } };
-      if (i === 1 && s.screen === 'connect' && !s.undo.appsBack && !s.undo.resetWaiting) return { ...x, go: { run: () => session.undoBackToRemove() } };
+      if (i === 1 && s.screen === 'connect' && !s.undo.appsBack && !s.undo.resetWaiting) return { ...x, go: { run: () => { session.undoBackToRemove(); } } };
     }
     return written && s.flow === 'install' && i < 3 ? { ...x, lock: true } : x;
   });
