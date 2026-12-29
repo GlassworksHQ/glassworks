@@ -218,6 +218,17 @@ class RecorderChromeTest {
         assertEquals(55, center(icon))
     }
 
+    @Test @Config(qualifiers = "w1080dp-h720dp-213dpi")
+    fun activityHintWrapsAtTheSameWordAsGecko() {
+        val root = panel()
+        val hint = descendants(root).filterIsInstance<TextView>().single {
+            it.text.toString() == HaText.ui("ui.panel.logbook.no_targets")
+        }
+        assertEquals("narrow it down.", hint.text.substring(hint.layout.getLineStart(1)).trim())
+        assertEquals(346, hint.width)
+        assertEquals(listOf(224, 253), baselines("ui.panel.logbook.no_targets"))
+    }
+
     @Test fun theHintUsesTheInheritedLineHeightAroundItsCenter() {
         assertEquals(listOf(251, 285), baselines("ui.panel.logbook.no_targets"))
     }

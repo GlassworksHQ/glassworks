@@ -397,6 +397,22 @@ class LogbookPanelViewTest {
         secondsAgo.sortedDescending().forEach { put(JSONObject().put("when", now / 1000 - it).put("entity_id", "light.kitchen").put("state", "on")) }
     })
 
+    @Test @Config(qualifiers = "w1080dp-h720dp-land-213dpi")
+    fun wideActivityKeepsTheDayAndRowFractionsAtFourThirds() {
+        val v = panel(path = "/logbook", wide = true)
+        subs.single().event(eventsAgo(100, 200, 86_400 + 100), true)
+        settle(v)
+        val snap = dev.glassworks.engine.vitro.cards.GeckoSnap
+        val rows = all(list(v)).filterIsInstance<dev.glassworks.engine.vitro.cards.LogbookRow>().toList()
+        // GeckoView's logbook-panel-light at 213 dpi. The second day adds a second 38.4 CSS px header.
+        assertEquals(listOf(254, 350, 497), rows.map {
+            val time = it.centered!!
+            snap.topIn(time, v) + time.baseline
+        })
+        assertEquals(listOf(201, 297, 444), rows.map { snap.topIn(it, v) })
+        assertEquals(453, list(v).let { v.width - it.width })
+    }
+
     private fun items(v: View) = list(v).let { l -> (0 until l.childCount).map { l.getChildAt(it) as dev.glassworks.engine.vitro.cards.LogbookItem } }
 
     /**
