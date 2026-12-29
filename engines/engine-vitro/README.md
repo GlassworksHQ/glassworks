@@ -430,6 +430,7 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `ENERGY_PANEL_COMBINE` | 2026.12 | Energy keeps the query on first selection and offers combining repeated sources. Earlier panels open in Home Assistant | `model/StrategyPanels.kt` |
 | `ROOM_LIGHT_TARGETS` | 2027.1 | Home and Lights switch only the listed lights in a room. Older versions target the area. | `model/RoomLights.kt` |
 | `HOME_SUMMARY_FILTERS` | 2027.1 | Home honors hidden lists and empty summaries, includes zero in temperature ranges, separates warnings and filters batteries. | `model/HomeSummaries.kt`, `model/HomeOverviewStrategy.kt`, `cards/HomeSummaryCard.kt` |
+| `TILE_TIMER_PROGRESS` | 2027.1 | A timer tile can show the fraction of its duration remaining. | `cards/TileTimerProgress.kt` |
 | `LINK_USER_ICON` | 2026.12 | The logbook shows a link icon for what the "Home Assistant Link" user (the cloud's, once "Home Assistant Cloud") did; before, a cloud icon, and only by the old name | `cards/HaLogbook.kt` |
 
 Some changes need no gate, because an older Home Assistant never sends what they read: the new release-notes answer, and the `timer_list` domain's colors and dialog.

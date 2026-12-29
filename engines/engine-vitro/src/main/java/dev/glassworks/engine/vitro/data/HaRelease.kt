@@ -212,4 +212,7 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** Home filters each summary, hides empty cards and keeps zero in the room temperature range. */
     HOME_SUMMARY_FILTERS(2027, 1),
+
+    /** A timer tile can show the fraction of its duration remaining. */
+    TILE_TIMER_PROGRESS(2027, 1),
 }

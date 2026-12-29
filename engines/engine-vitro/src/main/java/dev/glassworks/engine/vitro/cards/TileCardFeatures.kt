@@ -246,6 +246,7 @@ private fun TileCardView.buildFeatureView(
         "counter-actions" -> buildCounterActionsFeature(cfg, entityId)
         "date-set" -> buildDateSetFeature(entityId)
         "timer-actions" -> buildTimerActionsFeature(cfg, entityId)
+        "timer-progress" -> if (HaRelease.has(HaChange.TILE_TIMER_PROGRESS, ctx.haConfig())) buildTimerProgress() else null
         "timer-presets" -> buildTimerPresetsFeature(cfg, entityId)
         "update-actions" -> buildUpdateActionsFeature(cfg, entityId)
         "lawn-mower-commands" -> buildLawnMowerCommandsFeature(cfg, entityId)

@@ -110,6 +110,7 @@ class HaReleaseTableTest {
             "KEEP_SELECTED_TAB_SCROLL" to "2026.11",
             "ROOM_LIGHT_TARGETS" to "2027.1",
             "HOME_SUMMARY_FILTERS" to "2027.1",
+            "TILE_TIMER_PROGRESS" to "2027.1",
         )
         val expected = HaChange.values().associate { it.name to (exceptions[it.name] ?: "2026.12") }
         assertEquals(expected, table)
