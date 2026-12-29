@@ -805,7 +805,13 @@ export function Done({ s, session, frame, children, proveOriginal = true }: SP &
           <p className="lede">{tx(d.body)}</p>
         </div>
       </> : <p className="lede">{tx(d.body)}</p>}
-      {isUndo && (
+      {isUndo && d.radioSkipped && (
+        <>
+          <p className="small">{t('undo.done.bootVerified')}</p>
+          <Note tone="turn" title={t('undo.done.radioSkipped')}>{t('undo.done.radioNext')}</Note>
+        </>
+      )}
+      {isUndo && !d.radioSkipped && (
         <div className={x.uCard}>
           <div className={x.uCardBody}>
             <b>{t('undo.done.verifiedTitle')}</b>

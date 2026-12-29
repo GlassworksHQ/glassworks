@@ -155,6 +155,8 @@ export interface UndoState {
 }
 
 export interface DoneState {
+  /** Recovery restored the backup without running Android's radio recovery step. */
+  radioSkipped?: boolean;
   title: string;
   body: string;
   /** The device's Manage page (`http://<address>:8099/`, #34), when the app on it has one: Done hands off to it. */
@@ -542,6 +544,15 @@ export const undoCanFactoryReset = (frame: Pick<KilnFrame, 'wayBack'>): boolean 
 /** Whether the Remove Glassworks step offers a skip/rescue path straight to recovery mode. */
 export const undoCanSkipRemove = (u: Pick<UndoState, 'depth'>, frame: Pick<KilnFrame, 'wayBack'>): boolean =>
   undoDepth(u, frame) === 'factory' || !frame.wayBack?.wipe;
+
+export function undoDone(u: UndoState, frame: KilnFrame): DoneState {
+  const skipped = u.skipped && !u.appsBack;
+  const body = frame.undo[skipped ? 'factory' : undoDepth(u, frame)].restored;
+  if (skipped && frame.restoresControllerFirmwareOnRemoval) {
+    return { title: t('undo.done.bootOnly'), body, radioSkipped: true };
+  }
+  return { title: t('undo.restored.title'), body };
+}
 
 /** Whether Undo's Continue goes on to recovery mode: the give-back is behind it, as far as this depth needs. */
 export const undoGivenBack = (u: Pick<UndoState, 'depth' | 'appsBack' | 'tried' | 'skipped'>, frame: Pick<KilnFrame, 'wayBack'>): boolean =>

@@ -119,6 +119,8 @@ export interface FrameCode {
   updates(p: PanelShell, signal?: AbortSignal): Promise<{ state: string; log: string }>;
   /** Every state `updates` can give: each needs its `words.silent`. */
   updateStates: readonly string[];
+  /** Skipping Android also skips restoring the firmware of a separate controller. */
+  restoresControllerFirmwareOnRemoval?: boolean;
   /**
    * Undo's `keep` depth: the device's own apps back, ours removed or disabled. `inRecovery`: it also restarted the device
    * into recovery mode by itself (e.g. `reboot:bootloader` where that lands in the loader), so the person needn't.

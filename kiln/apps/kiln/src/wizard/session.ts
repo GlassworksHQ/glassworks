@@ -12,7 +12,7 @@ import type { AppPhase, AppResult, AppSettings, KilnFrame, UndoDepth } from '@gl
 import { kilnText as t } from '../i18n/kiln';
 import { standardOf } from '../standard/frame';
 import { StandardSession } from '../standard/session';
-import { firstStart, initial, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoGivenBack, type Flow, type UndoBackupOption, type WizardState } from './state';
+import { firstStart, initial, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoDone, undoGivenBack, type Flow, type UndoBackupOption, type WizardState } from './state';
 
 export { Store } from '../standard/session';
 
@@ -294,17 +294,11 @@ export class Session extends StandardSession {
     }, this.d.recipe.restoreLoader, wipe);
     this.ui.progress({ overall: 0.98, phase: 'verify', phasePct: 1, title: t('wizard.log.restarting'), sub: '' });
     this.result = undefined;
-    const doneKind = this.s.undo.skipped && !this.s.undo.appsBack ? 'factory' : depth;
     this.confirmedUndo = undefined;
     this.undoBackup = undefined;
     this.undoFiles = undefined;
     this.lastGoodUndo = undefined;
-    this.dispatch({
-      type: 'done', done: {
-        title: t('undo.restored.title'),
-        body: this.d.frame.undo[doneKind].restored,
-      },
-    });
+    this.dispatch({ type: 'done', done: undoDone(this.s.undo, this.d.frame) });
   }
 
   // ---- the app on the panel: this frame's App step installs it ------------------------------------
