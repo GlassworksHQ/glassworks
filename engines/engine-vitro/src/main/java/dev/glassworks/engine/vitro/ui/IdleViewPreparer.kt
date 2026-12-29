@@ -575,7 +575,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
     private fun eligibleRoute(cfg: DashboardConfig, index: Int): IconSetRoute? {
         if (index == owner.currentViewIndex) return null
         val view = cfg.views.getOrNull(index) ?: return null
-        if (!view.visibleTo(owner.currentUserId()) || !canPrepare(view)) return null
+        if (!view.visibleTo(owner.currentUserId()) || !owner.canPrepare(view)) return null
         val route = owner.iconSetRoute(view, IslandScripts.of(owner.resourcesList))
         if (owner.onWebView != null && owner.fallbackDecision(view, iconRoute = route, builtIcons = route.islands) != null) return null
         val verdict = owner.islands.scriptVerdict(view, owner.resourcesList)
