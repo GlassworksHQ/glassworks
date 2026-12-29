@@ -372,6 +372,7 @@ class VitroView(
         set(value) {
             field?.energyChecks?.remove(this)
             field?.scriptForms?.leave(this)
+            if (field != null && field !== value) scheduler.loading.clear()
             field = value.also(::followIcons)
             value?.energyChecks?.put(this) { leaveForFrontend() }
             value?.stateDraws?.sheetOpen = { sheetOpen }
@@ -563,6 +564,7 @@ class VitroView(
      */
     fun resetForServer() {
         sidebar.reset()
+        scheduler.loading.clear()
         scheduler.forgetWaits()
         islands.forgetVerdicts()
         closeMoreInfo()

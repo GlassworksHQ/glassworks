@@ -90,6 +90,7 @@ internal class SlicedBuild(
  */
 internal class BuildScheduler(private val view: VitroView) {
     val routeLog = ViewRouteLog()
+    val loading = LoadingSlots(view)
 
     // ---- Holding a first build ----
 
@@ -212,6 +213,7 @@ internal class BuildScheduler(private val view: VitroView) {
         val all = CardRouter.followsAllEntities(viewCfg)
         fun known() = refs.all(store::isSettled) && (!all || store.settledAll)
         if ((refs.isEmpty() && !all) || known()) return false
+        if (!all && loading.begin(index, viewCfg, refs)) return false
         val config = view.dashboard
         lateinit var timeout: Runnable
         lateinit var mine: Wait
@@ -294,6 +296,7 @@ internal class BuildScheduler(private val view: VitroView) {
         holding?.cancel?.invoke()
         holding = null
         waited.clear()
+        loading.forget()
         stateRebuilds.values.forEach { it() }
         stateRebuilds.clear()
     }
@@ -304,6 +307,7 @@ internal class BuildScheduler(private val view: VitroView) {
      */
     fun cancelPending() {
         VitroThreads.assertMain("BuildScheduler.cancelPending")
+        loading.clear()
         routeLog.invalidate(replan = false)
         cancelDeferredRebuild()
         cancelBuild(dropPartial = false)

@@ -190,7 +190,10 @@ internal fun VitroView.peekState(card: CardConfig): EntityState? = card.entity?.
  */
 internal fun VitroView.stateForBuild(card: CardConfig): EntityState? {
     val id = card.entity ?: return null
-    return store[id] ?: run { if (!store.isMissing(id)) guessedStates += id; null }
+    return store[id] ?: run {
+        if (!store.isMissing(id) && !scheduler.loading.inPlace(scheduler.buildingIndex, card)) guessedStates += id
+        null
+    }
 }
 
 /**

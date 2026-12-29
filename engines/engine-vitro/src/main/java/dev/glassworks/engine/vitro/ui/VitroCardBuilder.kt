@@ -340,6 +340,7 @@ internal fun VitroView.makeCard(
     } finally {
         buildFrames.set(outer)
     }
+    if (built is CardSurface) scheduler.loading.bind(ctx.scope.build.viewIndex, card, built)
     outer?.add(built)
     return built
 }

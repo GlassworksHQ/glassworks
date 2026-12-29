@@ -1,0 +1,233 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Looper
+import android.os.SystemClock
+import android.view.View
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityManager
+import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.ui.VitroView
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.time.Duration
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w400dp-h800dp-port-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class LoadingSlotsTest {
+    private val activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().visible().get() }
+    private val store = EntityStore()
+    private val page by lazy { VitroView(activity, store, 0xff111111.toInt()) }
+    private val room = "light.room"
+    private val level = "sensor.level"
+    private val tiles = """[{"type":"tile","entity":"light.room"},{"type":"tile","entity":"sensor.level"}]"""
+    private val root by lazy { FrameLayout(activity).also { activity.setContentView(it) } }
+    private fun advance(ms: Long = 0) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+    private var started = 0L
+    private fun sinceStart(ms: Long) = advance(started + ms - SystemClock.uptimeMillis())
+    private fun draw() {
+        advance()
+        root.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+        root.layout(0, 0, 400, 800)
+    }
+
+    private fun start(version: String = "2027.1.0", view: String = """{"cards":$tiles}""") {
+        page.useTestSession(haConfig = { JSONObject().put("version", version) })
+        page.holdFirstBuildForStatesMs = 1000
+        val config = LovelaceParser.parseDashboard(JSONObject("""{"views":[$view]}"""))
+        root.addView(page)
+        started = SystemClock.uptimeMillis()
+        page.setDashboard(config, null)
+        draw()
+    }
+
+    private fun tile(id: String): TileCardView {
+        fun find(v: View): TileCardView? {
+            if (v is TileCardView && v.config.entity == id) return v
+            if (v is ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i))?.let { return it }
+            return null
+        }
+        return requireNotNull(find(page)) { "missing tile $id while waiting for states" }
+    }
+
+    private fun put(id: String, state: String) = store.putLocal(EntityState(id, state, emptyMap()))
+    @After fun close() { page.closeIslands() }
+
+    @Test fun oneSlowTileDoesNotHoldItsSiblingOrMoveItWhenItArrives() {
+        put(level, "12")
+        start()
+        val slow = tile(room)
+        val ready = tile(level)
+        val before = listOf(slow.width, slow.height, ready.top, ready.height)
+        assertTrue(slow.height > 0)
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, slow.importantForAccessibility)
+        assertFalse(slow.isFocusable)
+        assertFalse(slow.performClick())
+        assertFalse(slow.performLongClick())
+        assertTrue(ready.importantForAccessibility != View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS)
+        advance(600)
+        put(room, "on")
+        draw()
+        assertSame(ready, tile(level))
+        assertSame(slow, tile(room))
+        assertEquals(before, listOf(slow.width, slow.height, ready.top, ready.height))
+        assertTrue(slow.importantForAccessibility != View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS)
+    }
+
+    private fun pixels(tile: View): Set<Int> {
+        val bitmap = Bitmap.createBitmap(tile.width, tile.height, Bitmap.Config.ARGB_8888)
+        tile.draw(Canvas(bitmap))
+        val data = IntArray(tile.width * tile.height)
+        bitmap.getPixels(data, 0, tile.width, 0, 0, tile.width, tile.height)
+        return data.toSet()
+    }
+
+    @Test fun paintOnlyAfterHalfASecondAndNeverOverAnAnswer() {
+        page.darkMode = false
+        start()
+        val slow = tile(room)
+        val quick = tile(level)
+        sinceStart(499)
+        assertEquals(setOf(0), pixels(slow))
+        put(level, "12")
+        draw()
+        assertTrue(quick.loadingSlot == null)
+        sinceStart(500)
+        assertTrue(0xffe6e6e6.toInt() in pixels(slow))
+        assertTrue(quick.loadingSlot == null)
+        put(room, "off")
+        draw()
+        store.resetSnapshot()
+        advance(700)
+        assertSame(slow, tile(room))
+        assertTrue(slow.loadingSlot == null)
+    }
+
+    @Test fun darkSectionsKeepTheirGridRows() {
+        page.darkMode = true
+        start(view = """{"type":"sections","sections":[{"type":"grid","cards":$tiles}]}""")
+        advance(500)
+        val slow = tile(room)
+        val before = listOf(slow.width, slow.height, tile(level).left, tile(level).top)
+        assertTrue(0xff202020.toInt() in pixels(slow))
+        put(room, "on")
+        draw()
+        assertEquals(before, listOf(slow.width, slow.height, tile(level).left, tile(level).top))
+    }
+
+    @Test fun oneAnnouncementForTheViewAndNoFocusOnEitherCard() {
+        val manager = shadowOf(activity.getSystemService(AccessibilityManager::class.java))
+        manager.setEnabled(true)
+        fun announcements() = manager.sentAccessibilityEvents.filter { it.eventType == AccessibilityEvent.TYPE_ANNOUNCEMENT }
+        start()
+        sinceStart(499)
+        assertTrue(announcements().isEmpty())
+        sinceStart(500)
+        assertEquals(1, announcements().size)
+        assertTrue(announcements().single().text.joinToString("").isNotBlank())
+        assertFalse(tile(room).requestFocus())
+        assertFalse(tile(level).requestFocus())
+        put(room, "on")
+        draw()
+        advance(700)
+        assertEquals(1, announcements().size)
+    }
+
+    @Test fun noLateAnnouncementAfterLeaving() {
+        val manager = shadowOf(activity.getSystemService(AccessibilityManager::class.java))
+        manager.setEnabled(true)
+        start()
+        advance(300)
+        root.removeView(page)
+        advance(500)
+        assertTrue(manager.sentAccessibilityEvents.none { it.eventType == AccessibilityEvent.TYPE_ANNOUNCEMENT })
+    }
+
+    @Test fun anUnmeasuredButtonIsBlankAndASignInDropsItsMeasurement() {
+        page.darkMode = false
+        val view = """{"cards":[{"type":"button","name":"Room","entity":"light.room"}]}"""
+        fun button(v: View = page): View? {
+            if (v is dev.glassworks.engine.vitro.cards.ButtonCardView) return v
+            if (v is ViewGroup) for (i in 0 until v.childCount) button(v.getChildAt(i))?.let { return it }
+            return null
+        }
+        fun visitAgain() {
+            store.forget(setOf(room))
+            page.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[$view]}""")), null)
+            draw()
+            advance(600)
+        }
+        start(view = view)
+        advance(600)
+        assertEquals(setOf(0), pixels(requireNotNull(button())))
+        put(room, "on")
+        draw()
+        visitAgain()
+        assertTrue(0xffe6e6e6.toInt() in pixels(requireNotNull(button())))
+        page.useTestSession(haConfig = { JSONObject().put("version", "2027.1.0") })
+        visitAgain()
+        assertEquals(setOf(0), pixels(requireNotNull(button())))
+    }
+
+    @Test fun aPictureKeepsItsBackground() {
+        start(view = """{"background":"linear-gradient(#ffeedd,#baadcc)","cards":$tiles}""")
+        advance(600)
+        assertEquals(setOf(0), pixels(tile(room)))
+    }
+
+    @Test fun glassKeepsItsBackground() {
+        val theme = JSONObject().put("ha-card-background", "rgba(255,255,255,0.25)")
+        page.setThemes(ThemeCatalog.parse(JSONObject().put("default_theme", "Glass")
+            .put("default_dark_theme", "Glass").put("themes", JSONObject().put("Glass", theme))))
+        start()
+        advance(600)
+        assertEquals(setOf(0), pixels(tile(room)))
+    }
+
+    @Test fun anAnswerWithoutAReadingAlsoEndsTheWait() {
+        start()
+        store.markSnapshot(setOf(room))
+        store.recordFailure(setOf(level), null)!!.invoke()
+        draw()
+        assertTrue(tile(room).loadingSlot == null)
+        assertTrue(tile(level).loadingSlot == null)
+        assertTrue(store.isMissing(room))
+        assertFalse(store.isMissing(level))
+    }
+
+    @Test fun olderReleasesKeepTheOriginalWait() {
+        put(level, "12")
+        start("2026.12.0")
+        advance(600)
+        assertTrue(page.viewCache.isEmpty())
+        put(room, "on")
+        draw()
+        assertTrue(tile(level).height > 0)
+    }
+}
