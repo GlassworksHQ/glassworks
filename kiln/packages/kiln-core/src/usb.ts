@@ -144,13 +144,13 @@ export interface UsbOnDevice {
   needs: { generic: string; either: string };
 }
 
-/** One setting Undo left as it is because Kiln didn't have its prior value or couldn't confirm restoring it. */
+/** A setting Undo could not restore or an app the owner must remove in Android. */
 export interface UsbUndoLeft {
   what: string;
-  why: 'unknown' | 'unconfirmed';
+  why: 'unknown' | 'unconfirmed' | 'manual';
 }
 
-/** Result of `UsbFrame.undo`: removed apps, plus any settings Undo had to leave as they are. */
+/** Result of `UsbFrame.undo`: removed apps, plus anything Undo had to leave in place. */
 export interface UsbUndoResult {
   removed: UsbApp[];
   left?: UsbUndoLeft[];
