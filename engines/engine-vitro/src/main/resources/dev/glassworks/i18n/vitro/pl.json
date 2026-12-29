@@ -23,6 +23,7 @@
   "vitro.handoff.opening_page": "Otwieranie strony",
   "vitro.handoff.page_tab": "szczegółów encji ({tab})",
   "vitro.handoff.pop_up": "okna podręcznego Bubble Card",
+  "vitro.handoff.script_fields": "formularza skryptu z polami do wypełnienia",
   "vitro.handoff.slow": "To trwa dłużej niż zwykle",
   "vitro.note.namedIcon": "Ikona pochodzi z innego zestawu. Jeśli Vitro nie znajdzie go na panelu lub nie zdoła go odczytać, widok otworzy się w interfejsie Home Assistant.",
   "vitro.styles.at_rule": "reguła `@`",
