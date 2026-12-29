@@ -107,5 +107,29 @@ describe("BuyingGuidePage", () => {
     expect(host.textContent).toContain("Amazon Fire tablets count too.");
     expect(host.textContent).toContain("Home Assistant can tell when it's docked.");
     expect(host.textContent).toContain("Our pick");
+    // No card on the table route has a concrete price, so the price date line is hidden
+    const doneSection = host.querySelector<HTMLElement>('[data-done="true"]');
+    expect(doneSection?.textContent).not.toContain("Prices from December 29, 2026.");
+  });
+
+  it("shows the price date line when a visible card displays a real price, and hides it when none does", () => {
+    window.history.replaceState(null, "", "/buying-guide#r=uk&p=inwall&b=86&n=yes&j=any");
+    render(
+      <ClientText lang="en" ns="guide">
+        <BuyingGuidePage />
+      </ClientText>,
+    );
+    const ukDone = host.querySelector<HTMLElement>('[data-done="true"]');
+    expect(ukDone?.textContent).toContain("£470");
+    expect(ukDone?.textContent).toContain("Prices from December 29, 2026. Have an electrician do the wiring.");
+
+    // In-wall path with no concrete prices keeps wiring advice without the price date
+    window.history.replaceState(null, "", "/buying-guide#r=other&p=inwall&b=unsure&n=yes&j=any");
+    act(() => {
+      window.dispatchEvent(new Event("hashchange"));
+    });
+    const otherDone = host.querySelector<HTMLElement>('[data-done="true"]');
+    expect(otherDone?.textContent).not.toContain("Prices from December 29, 2026.");
+    expect(otherDone?.textContent).toContain("Have an electrician do the wiring.");
   });
 });

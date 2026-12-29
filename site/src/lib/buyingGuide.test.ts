@@ -11,6 +11,7 @@ import {
   evaluateAll,
   evaluateDevice,
   getJobOptions,
+  hasShownPrice,
   marketInfo,
   neutralHintKind,
   nextStep,
@@ -387,6 +388,26 @@ describe("key regional and hardware regressions", () => {
 
     const ukTable = resolveDone({ region: "uk", place: "table" });
     expect(ukTable.cards.map((c) => c.dev.id)).toEqual(["any-android-tablet", "pixel-tablet"]);
+  });
+
+  it("detects whether visible cards show a real price or only placeholders", () => {
+    const uk86 = resolveDone({ region: "uk", place: "inwall", box: "86", neutral: "yes", job: "any" });
+    expect(hasShownPrice(uk86.cards, "uk")).toBe(true);
+
+    const euRound = resolveDone({ region: "eu", place: "inwall", box: "eu60", neutral: "yes", job: "any" });
+    expect(hasShownPrice(euRound.cards, "eu")).toBe(true);
+
+    const usTable = resolveDone({ region: "us", place: "table", job: "tablet" });
+    expect(hasShownPrice(usTable.cards, "us")).toBe(false);
+
+    const usSurface = resolveDone({ region: "us", place: "surface", job: "any" });
+    expect(hasShownPrice(usSurface.cards, "us")).toBe(false);
+
+    const usMirror = resolveDone({ region: "us", place: "surface", job: "mirror" });
+    expect(hasShownPrice(usMirror.cards, "us")).toBe(false);
+
+    const otherInwall = resolveDone({ region: "other", place: "inwall", box: "unsure", neutral: "yes", job: "any" });
+    expect(hasShownPrice(otherInwall.cards, "other")).toBe(false);
   });
 
   it("round-trips answers through URL hashes cleanly", () => {

@@ -394,6 +394,8 @@ const JOB_IDS = new Set<string>([
   "any",
 ]);
 
+const NON_PRICE_KEYS = new Set(["check", "anyRange", "usedOnly"]);
+
 export function marketInfo(dev: GuideDevice, region?: RegionId): MarketEntry {
   if (dev.id === "any-android-tablet") {
     return { priceKey: "anyRange" };
@@ -406,6 +408,16 @@ export function marketInfo(dev: GuideDevice, region?: RegionId): MarketEntry {
     return { priceKey: "usedOnly" };
   }
   return { priceKey: "check" };
+}
+
+/** True when a market entry shows a concrete price rather than a placeholder. */
+export function isConcretePrice(priceKey: string): boolean {
+  return !NON_PRICE_KEYS.has(priceKey);
+}
+
+/** True when at least one visible result card displays a real price. */
+export function hasShownPrice(cards: readonly ResolvedCard[], region?: RegionId): boolean {
+  return cards.some(({ dev }) => isConcretePrice(marketInfo(dev, region).priceKey));
 }
 
 export function neutralHintKind(region?: RegionId): "white" | "blue" | "plain" {

@@ -4,9 +4,24 @@
   --card: #ffffffa8;
   --blue: var(--ink-sky);
   --outline: color-mix(in srgb, var(--blue) 50%, transparent);
+  --bleed: 48px;
   position: relative;
   padding-bottom: 18px;
+  margin-inline: calc(var(--bleed) * -1);
+  padding-inline: var(--bleed);
   overflow-x: clip;
+}
+
+@media (max-width: 1260px) {
+  .wrap {
+    --bleed: 28px;
+  }
+}
+
+@media (max-width: 820px) {
+  .wrap {
+    --bleed: 16px;
+  }
 }
 
 @media (prefers-color-scheme: dark) {

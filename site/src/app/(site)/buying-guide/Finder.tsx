@@ -14,6 +14,8 @@ import {
   evaluateAll,
   evaluateDevice,
   getJobOptions,
+  hasShownPrice,
+  isConcretePrice,
   marketInfo,
   neutralHintKind,
   nextStep,
@@ -614,9 +616,13 @@ export function Finder({ frames, catalogContent, otherDevices }: Props) {
                   })}
                 </div>
 
-                <p className={s.foot}>
-                  {ans.place === "inwall" && !doneSummary.isInwallFallback ? t("guide.foot.wiring") : t("guide.foot.plain")}
-                </p>
+                {(() => {
+                  const showPrices = hasShownPrice(doneSummary.cards, ans.region);
+                  const needsWiring = ans.place === "inwall" && !doneSummary.isInwallFallback;
+                  if (!showPrices && !needsWiring) return null;
+                  const footKind = showPrices ? (needsWiring ? "wiring" : "plain") : "wiringOnly";
+                  return <p className={s.foot}>{t(`guide.foot.${footKind}`)}</p>;
+                })()}
               </section>
             )
           )}
@@ -769,9 +775,17 @@ export function Finder({ frames, catalogContent, otherDevices }: Props) {
                 </Link>
               </div>
 
-              <p className={s.fine} style={{ marginTop: 10 }}>
-                {t("guide.foot.wiring")}
-              </p>
+              {(() => {
+                const showPrice = isConcretePrice(marketInfo(infoDev, ans.region).priceKey);
+                const needsWiring = infoDev.placements.includes("inwall");
+                if (!showPrice && !needsWiring) return null;
+                const footKind = showPrice ? (needsWiring ? "wiring" : "plain") : "wiringOnly";
+                return (
+                  <p className={s.fine} style={{ marginTop: 10 }}>
+                    {t(`guide.foot.${footKind}`)}
+                  </p>
+                );
+              })()}
             </div>
           </>
         )}
