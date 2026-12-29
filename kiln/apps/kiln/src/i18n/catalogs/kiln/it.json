@@ -1477,5 +1477,14 @@
   "explain.tips.pendingReset.other.title": "Lascia il pannello collegato.",
   "explain.tips.pendingReset.other.body": "Scollegarlo o riavviarlo potrebbe avviare la richiesta in attesa. Condividi il log tecnico qui sotto quando chiedi aiuto.",
   "failure.finishFactory": "Completa il ripristino",
-  "failure.getHelp": "Chiedi aiuto"
+  "failure.getHelp": "Chiedi aiuto",
+  "undo.fwMismatch.title": "Questo backup è di un’altra versione del firmware",
+  "undo.fwMismatch.body": "Questo backup è per il firmware {backup}, ma il tuo pannello esegue {panel}. Non è stato modificato nulla. Scegli un altro backup o un file ZIP di {panel}.",
+  "undo.fwMismatch.matchBody": "Questo backup è per il firmware {backup}, ma il tuo pannello esegue {panel}. Non è stato modificato nulla. Hai già un backup salvato per {panel}.",
+  "undo.fwMismatch.useMatching": "Usa il backup corrispondente",
+  "explain.bootMismatch.title": "Questo backup non corrisponde al tuo pannello",
+  "explain.bootMismatch.fix": "Il software sul pannello è diverso da questo backup ({summary}). Scegli un altro backup salvato o un file ZIP del firmware attuale del pannello.",
+  "failure.restoreAnyway.toggle": "Ripristina comunque questo…",
+  "failure.restoreAnyway.body": "Usa questa opzione solo se un ripristino precedente si è interrotto a metà con il backup sbagliato. Ripristinare un backup di un altro firmware può impedire l’avvio del pannello.",
+  "failure.restoreAnyway.confirm": "Ripristina comunque questo"
 }

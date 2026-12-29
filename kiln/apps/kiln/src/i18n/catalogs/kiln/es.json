@@ -1477,5 +1477,14 @@
   "explain.tips.pendingReset.other.title": "Deja el panel enchufado.",
   "explain.tips.pendingReset.other.body": "Desenchufarlo o reiniciarlo podría activar la solicitud pendiente. Comparte el registro técnico de abajo cuando pidas ayuda.",
   "failure.finishFactory": "Terminar el restablecimiento",
-  "failure.getHelp": "Pedir ayuda"
+  "failure.getHelp": "Pedir ayuda",
+  "undo.fwMismatch.title": "Esta copia es de otra versión de firmware",
+  "undo.fwMismatch.body": "Esta copia corresponde al firmware {backup}, pero tu panel tiene {panel}. No se ha cambiado nada. Elige otra copia o un archivo ZIP de {panel}.",
+  "undo.fwMismatch.matchBody": "Esta copia corresponde al firmware {backup}, pero tu panel tiene {panel}. No se ha cambiado nada. Tienes una copia guardada de {panel}.",
+  "undo.fwMismatch.useMatching": "Usar copia coincidente",
+  "explain.bootMismatch.title": "Esta copia no coincide con tu panel",
+  "explain.bootMismatch.fix": "El software de tu panel difiere de esta copia ({summary}). Elige otra copia guardada o un archivo ZIP del firmware actual del panel.",
+  "failure.restoreAnyway.toggle": "Restaurar esta de todos modos…",
+  "failure.restoreAnyway.body": "Úsalo solo si un intento anterior se detuvo a medias con la copia equivocada. Restaurar una copia de otra versión de firmware puede impedir que el panel arranque.",
+  "failure.restoreAnyway.confirm": "Restaurar esta de todos modos"
 }

@@ -932,6 +932,22 @@
   word-break: break-word;
 }
 
+.restoreAnyway {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.restoreAnywayBox {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--edge);
+  background: var(--glass);
+}
+
 .undoFootWrap :global(.foot) {
   padding-top: 14px;
 }

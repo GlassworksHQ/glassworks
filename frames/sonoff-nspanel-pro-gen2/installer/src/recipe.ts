@@ -1,6 +1,6 @@
 // The SONOFF NSPanel Pro (Gen 2) for Kiln's wizard, over its RockUSB Loader (legacy LOADER U-Boot + Android 11 boot v2).
 import {
-  RSCE_LOGOS, isMagiskPatched, magiskBusybox, patchBoot, readBootRsce, replaceBootRsceLogos, type PatchInput, type PatchResult,
+  RSCE_LOGOS, compareBootImages, isMagiskPatched, magiskBusybox, patchBoot, readBootRsce, replaceBootRsceLogos, type PatchInput, type PatchResult,
 } from '@glassworks/bootpatch';
 import {
   BackupRefused, RockUsbLoader, copyAName,
@@ -97,6 +97,7 @@ export function gen2Recipe(o: Gen2RecipeOptions = {}): Recipe<AssetName, SetUpOp
       idPrefix: 'sonoff-gen2-backup',
       db: 'sonoff-gen2-backups',
       isPatched,
+      compareBoot: compareBootImages,
       ours: { [copyA]: { what: 'loader', is: isTemporaryLoader } },
       async checkUndo(fb, files) {
         const want = files.get(copyA);

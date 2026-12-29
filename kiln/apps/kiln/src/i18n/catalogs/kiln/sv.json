@@ -1477,5 +1477,14 @@
   "explain.tips.pendingReset.other.title": "Låt panelen vara inkopplad.",
   "explain.tips.pendingReset.other.body": "Om du drar ur kabeln eller startar om den kan den väntande begäran köras. Dela den tekniska loggen nedan när du ber om hjälp.",
   "failure.finishFactory": "Slutför återställningen",
-  "failure.getHelp": "Få hjälp"
+  "failure.getHelp": "Få hjälp",
+  "undo.fwMismatch.title": "Den här säkerhetskopian är från en annan programvaruversion",
+  "undo.fwMismatch.body": "Den här säkerhetskopian är för {backup}, men panelen kör {panel}. Inget har ändrats. Välj en annan säkerhetskopia eller en ZIP-fil från {panel}.",
+  "undo.fwMismatch.matchBody": "Den här säkerhetskopian är för {backup}, men panelen kör {panel}. Inget har ändrats. Du har en sparad säkerhetskopia från {panel}.",
+  "undo.fwMismatch.useMatching": "Använd matchande säkerhetskopia",
+  "explain.bootMismatch.title": "Den här säkerhetskopian stämmer inte med din panel",
+  "explain.bootMismatch.fix": "Programvaran på panelen skiljer sig från den här säkerhetskopian ({summary}). Välj en annan sparad säkerhetskopia eller en ZIP-fil från panelens nuvarande programvara.",
+  "failure.restoreAnyway.toggle": "Återställ den här ändå…",
+  "failure.restoreAnyway.body": "Använd bara detta om en tidigare återställning avbröts halvvägs med fel säkerhetskopia. Att återställa en kopia från en annan version kan hindra panelen från att starta.",
+  "failure.restoreAnyway.confirm": "Återställ den här ändå"
 }

@@ -1199,7 +1199,29 @@ export function UndoRemove({ s, session, frame }: P) {
         <p className="small">{wipes ? t('undo.remove.skipWipes', { the, app: frame.app }) : t('undo.remove.skip', { the, app: frame.app })}</p>
       )}
       <div className={x.undoActs}>
-        {canGoOn ? (
+        {u.firmwareMismatch ? (
+          <>
+            {u.firmwareMismatch.matchingId ? (
+              <>
+                <button
+                  type="button"
+                  className="btn ember"
+                  disabled={!!s.busy}
+                  onClick={() => { void session.undoUseMatchingBackup(u.firmwareMismatch!.matchingId!); }}
+                >
+                  {t('undo.fwMismatch.useMatching')}
+                </button>
+                <button type="button" className="btn ghost" disabled={!!s.busy} onClick={() => { void session.openUndo(); }}>
+                  {t('failure.chooseAnotherBackup')}
+                </button>
+              </>
+            ) : (
+              <button type="button" className="btn ember" disabled={!!s.busy} onClick={() => { void session.openUndo(); }}>
+                {t('failure.chooseAnotherBackup')}
+              </button>
+            )}
+          </>
+        ) : canGoOn ? (
           <>
             <button type="button" className="btn ember" disabled={!!s.busy} onClick={() => { void session.click('undo-continue', () => session.undoContinue()); }}>
               {t('undo.remove.toRecovery')}
@@ -1244,7 +1266,9 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
   const tx = useText();
   const f = s.failure!;
   const [open, setOpen] = useState(false);
+  const [anywayOpen, setAnywayOpen] = useState(false);
   const [os, setOs] = useState<ClientOs>('other');
+  const restoreAnyway = 'undoRestoreAnyway' in session ? () => (session as Session).undoRestoreAnyway() : undefined;
   useEffect(() => { setOs(detectClientOs()); }, []);
   const advice = failureAdvice(s, os, frame, t, tx, session.canUndo);
   const recoveryHelp = f.connectHelp ? frame?.recoveryHelp : undefined;
@@ -1324,6 +1348,17 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
         <div className={x.step} role="group" aria-label={t('failure.savedBackup')}>
           <BackupDownload backup={f.backup} session={session} stopped proveOriginal={proveOriginal} />
         </div>
+      )}
+      {f.bootMismatch && restoreAnyway && (
+        <Collapsible.Root open={anywayOpen} onOpenChange={setAnywayOpen} className={x.restoreAnyway}>
+          <Collapsible.Trigger className={x.quietLink}>{t('failure.restoreAnyway.toggle')}</Collapsible.Trigger>
+          <Collapsible.Content className={x.restoreAnywayBox}>
+            <p className="small">{t('failure.restoreAnyway.body')}</p>
+            <button type="button" className="btn ghost" onClick={restoreAnyway}>
+              {t('failure.restoreAnyway.confirm')}
+            </button>
+          </Collapsible.Content>
+        </Collapsible.Root>
       )}
       <Collapsible.Root open={open} onOpenChange={setOpen} className="tech">
         {advice.connectNotFound ? (

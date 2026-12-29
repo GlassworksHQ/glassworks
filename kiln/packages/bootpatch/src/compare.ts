@@ -1,0 +1,173 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Glassworks contributors
+//
+// Compares an installed boot image against a backup boot image across only the parts that Kiln's
+// boot patch (Magisk ramdisk repack + optional Rockchip RSCE splash replacement) never changes:
+// header version, page size, os_version/patch level, kernel bytes, DTB, recovery DTBO, and either
+// every non-logo RSCE entry in `second` (such as rk-kernel.dtb) or the raw `second` block.
+// Pure and synchronous (no WASM / ramdisk decompression). Unreadable, half-written, or unknown
+// boot formats return `unreadable` so recovery is never blocked when the panel needs rescue.
+
+import { isRsce, parseRsce } from './rsce';
+
+export type BootDiff = 'format' | 'os-version' | 'kernel' | 'dtb' | 'recovery-dtbo' | 'resources';
+
+export type BootCompareResult =
+  | { status: 'match'; stockAlready: boolean }
+  | { status: 'mismatch'; diffs: BootDiff[]; summary: string }
+  | { status: 'unreadable'; reason: string };
+
+const PAGE_SIZES = [2048, 4096, 8192, 16384];
+const dec = new TextDecoder();
+/** Rockchip RSCE splash files that frame recipes may replace during install. */
+const SPLASH_LOGO = /^logo(?:_kernel|90|180|270)?\.bmp$/i;
+
+const alignUp = (x: number, a: number) => Math.ceil(x / a) * a;
+
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+interface ParsedBoot {
+  version: 0 | 1 | 2;
+  pageSize: number;
+  osVersion: number;
+  kernel: Uint8Array;
+  second: Uint8Array;
+  rsceKeep?: { path: string; data: Uint8Array }[];
+  recoveryDtbo: Uint8Array;
+  dtb: Uint8Array;
+}
+
+/**
+ * Decodes the AOSP boot header `os_version` uint32 (bits 31..11 = A.B.C version, bits 10..0 = YYYY-MM patch level)
+ * into a concise human string, e.g. `"Android 11, 2025-10"`. Returns undefined when the field is zero.
+ */
+export function formatOsVersion(osVersion: number): string | undefined {
+  if (!osVersion) return undefined;
+  const ver = osVersion >>> 11;
+  const patch = osVersion & 0x7ff;
+  const parts: string[] = [];
+  if (ver) {
+    const major = (ver >>> 14) & 0x7f;
+    const minor = (ver >>> 7) & 0x7f;
+    const sub = ver & 0x7f;
+    const verStr = sub ? `${major}.${minor}.${sub}` : minor ? `${major}.${minor}` : `${major}`;
+    parts.push(`Android ${verStr}`);
+  }
+  if (patch) {
+    const year = 2000 + (patch >>> 4);
+    const month = patch & 0xf;
+    if (month >= 1 && month <= 12) {
+      parts.push(`${year}-${String(month).padStart(2, '0')}`);
+    }
+  }
+  return parts.length ? parts.join(', ') : undefined;
+}
+
+function parseBootForCompare(img: Uint8Array): ParsedBoot | string {
+  if (img.length < 1648) return 'boot image is too small';
+  if (dec.decode(img.subarray(0, 8)) !== 'ANDROID!') return 'missing ANDROID! header';
+  const v = new DataView(img.buffer, img.byteOffset, img.byteLength);
+  const version = v.getUint32(40, true);
+  if (version !== 0 && version !== 1 && version !== 2) return `unsupported header version ${version}`;
+  if (version === 2 && img.length < 1660) return 'truncated v2 header';
+  const pageSize = v.getUint32(36, true);
+  if (!PAGE_SIZES.includes(pageSize)) return `unsupported page size ${pageSize}`;
+  if (img.length < pageSize) return 'truncated header page';
+
+  const osVersion = v.getUint32(44, true);
+  const sizeOffsets = version === 0 ? [8, 16, 24] : version === 1 ? [8, 16, 24, 1632] : [8, 16, 24, 1632, 1648];
+  const blocks: Uint8Array[] = [];
+  let end = pageSize;
+  for (const at of sizeOffsets) {
+    const size = v.getUint32(at, true);
+    if (end + size > img.length) return 'truncated boot block';
+    blocks.push(img.subarray(end, end + size));
+    end = alignUp(end + size, pageSize);
+  }
+  const kernel = blocks[0]!;
+  const second = blocks[2]!;
+  const recoveryDtbo = version >= 1 ? blocks[3]! : new Uint8Array(0);
+  const dtb = version === 2 ? blocks[4]! : new Uint8Array(0);
+
+  let rsceKeep: { path: string; data: Uint8Array }[] | undefined;
+  if (second.length >= 4 && isRsce(second)) {
+    try {
+      const r = parseRsce(second);
+      rsceKeep = r.entries
+        .filter((e) => !SPLASH_LOGO.test(e.path))
+        .map((e) => ({ path: e.path, data: e.data }))
+        .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+    } catch {
+      return 'unreadable RSCE resource block';
+    }
+  }
+
+  return { version, pageSize, osVersion, kernel, second, rsceKeep, recoveryDtbo, dtb };
+}
+
+function sameSecond(a: ParsedBoot, b: ParsedBoot): boolean {
+  if (a.rsceKeep && b.rsceKeep) {
+    if (a.rsceKeep.length !== b.rsceKeep.length) return false;
+    for (let i = 0; i < a.rsceKeep.length; i++) {
+      if (a.rsceKeep[i]!.path !== b.rsceKeep[i]!.path) return false;
+      if (!sameBytes(a.rsceKeep[i]!.data, b.rsceKeep[i]!.data)) return false;
+    }
+    return true;
+  }
+  if (a.rsceKeep || b.rsceKeep) return false;
+  return sameBytes(a.second, b.second);
+}
+
+function describeDiffs(diffs: BootDiff[], installedOs: number, backupOs: number): string {
+  const labels: { text: string; plural?: boolean }[] = [];
+  for (const d of diffs) {
+    switch (d) {
+      case 'format': labels.push({ text: 'boot format' }); break;
+      case 'os-version': {
+        const iStr = formatOsVersion(installedOs);
+        const bStr = formatOsVersion(backupOs);
+        labels.push({ text: iStr && bStr ? `Android version (${iStr} on panel vs ${bStr} in backup)` : 'Android version or security patch' });
+        break;
+      }
+      case 'kernel': labels.push({ text: 'kernel' }); break;
+      case 'dtb': labels.push({ text: 'device tree' }); break;
+      case 'recovery-dtbo': labels.push({ text: 'recovery device tree' }); break;
+      case 'resources': labels.push({ text: 'hardware resources', plural: true }); break;
+    }
+  }
+  const first = labels[0]!;
+  const prefix = first.plural ? 'different' : 'a different';
+  if (labels.length === 1) return `${prefix} ${first.text}`;
+  const texts = labels.map((l) => l.text);
+  return `${prefix} ${texts.slice(0, -1).join(', ')} and ${texts.at(-1)}`;
+}
+
+/**
+ * Compares the installed boot image read from the panel against the backup boot image.
+ * Returns `match` when all patch-invariant parts match (including when the panel already runs stock),
+ * `mismatch` when any invariant part differs, or `unreadable` when either image cannot be parsed.
+ */
+export function compareBootImages(installed: Uint8Array, backup: Uint8Array): BootCompareResult {
+  if (installed.length > 0 && sameBytes(installed, backup)) {
+    return { status: 'match', stockAlready: true };
+  }
+  const a = parseBootForCompare(installed);
+  if (typeof a === 'string') return { status: 'unreadable', reason: `installed boot: ${a}` };
+  const b = parseBootForCompare(backup);
+  if (typeof b === 'string') return { status: 'unreadable', reason: `backup boot: ${b}` };
+
+  const diffs: BootDiff[] = [];
+  if (a.version !== b.version || a.pageSize !== b.pageSize) diffs.push('format');
+  if (a.osVersion !== b.osVersion) diffs.push('os-version');
+  if (!sameBytes(a.kernel, b.kernel)) diffs.push('kernel');
+  if (!sameBytes(a.dtb, b.dtb)) diffs.push('dtb');
+  if (!sameBytes(a.recoveryDtbo, b.recoveryDtbo)) diffs.push('recovery-dtbo');
+  if (!sameSecond(a, b)) diffs.push('resources');
+
+  if (!diffs.length) return { status: 'match', stockAlready: false };
+  return { status: 'mismatch', diffs, summary: describeDiffs(diffs, a.osVersion, b.osVersion) };
+}

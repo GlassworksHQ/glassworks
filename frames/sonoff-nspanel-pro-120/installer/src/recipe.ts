@@ -14,7 +14,7 @@
 //    with Copy B, and a reset into Android. `vbmeta` is never written: stock 3.7.0 has no vbmeta partition and no
 //    dm-verity/AVB request (research/hardware.md, "the whole eMMC, read offline").
 // 4. Provisioning over adb (provision.ts), after the image's baked adb key authenticates this browser.
-import { isMagiskPatched, magiskBusybox, patchBoot, replaceBootRsceEntries, type PatchInput, type PatchResult } from '@glassworks/bootpatch';
+import { compareBootImages, isMagiskPatched, magiskBusybox, patchBoot, replaceBootRsceEntries, type PatchInput, type PatchResult } from '@glassworks/bootpatch';
 import {
   BackupRefused, copyAName, type AppResult, type InstallerLink, type LoaderDevice, type MakeLoader, type PatchContext, type Recipe,
 } from '@glassworks/kiln-core';
@@ -115,6 +115,7 @@ export function nspanelRecipe(o: NspanelRecipeOptions = {}): Recipe<AssetName, S
       idPrefix: 'nspanel-pro-120-backup',
       db: 'nspanel-pro-120-backups',
       isPatched,
+      compareBoot: compareBootImages,
       ours: { [copyA]: { what: 'loader', is: isTemporaryLoader } },
       async checkUndo(fb, files) {
         const want = files.get(copyA);

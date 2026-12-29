@@ -65,6 +65,8 @@ export class Session extends StandardSession {
   /** The single currently selected browser backup in memory: Undo offers it as a download. */
   private undoBackup?: { meta: BackupMeta; files: BackupFile[] };
   private betaChecked = false;
+  /** Recorded firmware version from a chosen backup ZIP's backup.json, if present. */
+  private undoFileFirmware?: string;
   /**
    * Metadata-only groups of candidate browser backups (newest first), grouped by `plan.restore` content key.
    * Each group stores no image bytes; older identical-restore-parts duplicates stay only as fallback if the newest copy is damaged.
@@ -293,6 +295,7 @@ export class Session extends StandardSession {
     const parts = this.d.recipe.backup.restore.filter((p) => files.has(p));
     const total = parts.reduce((n, p) => n + (files.get(p)?.length ?? 0), 0);
     const before = (part: string) => parts.slice(0, parts.indexOf(part)).reduce((n, p) => n + (files.get(p)?.length ?? 0), 0);
+    const allowBootMismatch = Boolean(this.s.undo.allowBootMismatch);
     await restoreFromBackup(this.d.recipe.backup, fb, files, (l) => { this.ui.note(l); }, (part, phase, done, size) => {
       if (depth !== 'factory' && this.s.undo.resetWaiting) {
         this.dispatch({ type: 'undo', patch: { resetWaiting: undefined } });
@@ -305,9 +308,10 @@ export class Session extends StandardSession {
         phasePct: phase === 'write' ? write : verify, title: t('undo.restoring.title'),
         sub: phase === 'write' ? t('undo.restoring.writing', { part }) : t('undo.restoring.verifying', { part }), bars: { flash: write, verify },
       });
-    }, this.d.recipe.restoreLoader, wipe, pendingResetPart);
+    }, this.d.recipe.restoreLoader, wipe, pendingResetPart, { allowBootMismatch });
     this.ui.progress({ overall: 0.98, phase: 'verify', phasePct: 1, title: t('wizard.log.restarting'), sub: '' });
     this.result = undefined;
+    this.dispatch({ type: 'undo', patch: { allowBootMismatch: false } });
     this.confirmedUndo = undefined;
     this.undoBackup = undefined;
     this.undoFiles = undefined;
@@ -330,10 +334,34 @@ export class Session extends StandardSession {
     }
   }
 
-  /** Undo with the backup, from Done or an error. */
+  /** Undo with the backup, from Done or an error. Unlocks backup selection after a boot mismatch so another backup can be picked. */
   override get canUndo(): boolean { return true; }
-  override undo(): Promise<void> { return this.click('undo', () => this.openUndo()); }
+  override undo(): Promise<void> {
+    return this.click('undo', () => {
+      if (this.s.failure?.bootMismatch) {
+        this.dispatch({ type: 'undo', patch: { allowBootMismatch: false, firmwareMismatch: undefined } });
+      }
+      return this.openUndo();
+    });
+  }
   override undoFactory(): Promise<void> { return this.click('undo', () => this.openUndo('factory')); }
+
+  /** Second-step escape hatch after a recovery-mode boot mismatch: re-enter Recovery to restore the current backup anyway. */
+  undoRestoreAnyway(): void {
+    if (!this.confirmedUndo && !this.undoFiles) return;
+    this.dispatch({ type: 'undo', patch: { allowBootMismatch: true, note: undefined } });
+    this.dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
+  }
+
+  /** Switches to a saved browser backup that matches the panel's firmware version after an ADB mismatch. */
+  async undoUseMatchingBackup(id: string): Promise<void> {
+    if (this.givingBack) return;
+    await this.undoSelectBrowser(id);
+    if (this.s.undo.selectedId === id && this.s.undo.ready && this.undoFiles) {
+      this.confirmedUndo = { id, firmware: this.s.undo.selectedFirmware, files: this.undoFiles };
+      this.dispatch({ type: 'undo', patch: { firmwareMismatch: undefined, allowBootMismatch: false, note: undefined } });
+    }
+  }
 
   /** The App step installs the app here: the install over FEL wrote the system, not the app. */
   protected override applies(): boolean { return false; }
@@ -975,6 +1003,7 @@ export class Session extends StandardSession {
     this.confirmedUndo = undefined;
     // Drop the previous browser backup's bytes before reading the new one so peak memory stays <= 1 backup.
     this.undoBackup = undefined;
+    this.undoFileFirmware = undefined;
     this.undoFiles = undefined;
     this.dispatch({
       type: 'undo',
@@ -982,6 +1011,8 @@ export class Session extends StandardSession {
         ready: false,
         checkingId: id,
         autoPicked: false,
+        firmwareMismatch: undefined,
+        allowBootMismatch: false,
         note: undefined,
       },
     });
@@ -1075,6 +1106,7 @@ export class Session extends StandardSession {
     this.confirmedUndo = undefined;
     this.undoFiles = undefined;
     this.undoBackup = undefined;
+    this.undoFileFirmware = undefined;
     this.dispatch({
       type: 'undo',
       patch: {
@@ -1084,6 +1116,8 @@ export class Session extends StandardSession {
         checkingId: undefined,
         autoPicked: false,
         fallbackNote: undefined,
+        firmwareMismatch: undefined,
+        allowBootMismatch: false,
         note: undefined,
         file: t('undo.file.checking', { name: f.name }),
       },
@@ -1095,6 +1129,7 @@ export class Session extends StandardSession {
       if (mine !== this.choice) return;
       const verified = t('undo.file.verified', { id: b.id, count: b.files.size });
       this.undoBackup = undefined;
+      this.undoFileFirmware = b.firmware;
       this.undoFiles = b.files;
       this.lastGoodUndo = { source: 'file', file: verified, inBrowser: this.s.undo.inBrowser, undoFiles: b.files };
       this.dispatch({
@@ -1290,6 +1325,28 @@ export class Session extends StandardSession {
     try {
       panel = await picked;
       if (!(await this.checkUndoBackup(files))) return;
+      const backupFw = this.undoBackup?.meta.firmware ?? this.undoFileFirmware;
+      if (backupFw) {
+        const panelFw = await readFirmwareVersion(panel, this.d.frame.firmwareProps, AbortSignal.timeout(5_000));
+        if (panelFw && panelFw !== backupFw) {
+          const matching = this.browserGroups.find((g) => g.primary.firmware === panelFw)?.primary;
+          this.dispatch({
+            type: 'undo',
+            patch: {
+              firmwareMismatch: { panel: panelFw, backup: backupFw, ...(matching ? { matchingId: matching.id } : {}) },
+              note: {
+                kind: 'err',
+                title: t('undo.fwMismatch.title'),
+                sub: matching
+                  ? t('undo.fwMismatch.matchBody', { backup: backupFw, panel: panelFw })
+                  : t('undo.fwMismatch.body', { backup: backupFw, panel: panelFw }),
+              },
+            },
+          });
+          return;
+        }
+      }
+      this.dispatch({ type: 'undo', patch: { firmwareMismatch: undefined } });
       this.dispatch({ type: 'changed', by: 'apps' }); // before it starts: a give-back that stops partway has changed the panel too
       started = true;
       this.dispatch({ type: 'undo', patch: { giveBackStarted: true } });

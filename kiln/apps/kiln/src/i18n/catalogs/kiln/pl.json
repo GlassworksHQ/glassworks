@@ -1477,5 +1477,14 @@
   "explain.tips.pendingReset.other.title": "Zostaw panel podłączony.",
   "explain.tips.pendingReset.other.body": "Odłączenie lub ponowne uruchomienie może uruchomić oczekujące żądanie. Udostępnij dziennik techniczny poniżej, gdy poprosisz o pomoc.",
   "failure.finishFactory": "Dokończ resetowanie",
-  "failure.getHelp": "Uzyskaj pomoc"
+  "failure.getHelp": "Uzyskaj pomoc",
+  "undo.fwMismatch.title": "Ta kopia pochodzi z innej wersji oprogramowania",
+  "undo.fwMismatch.body": "Ta kopia jest z wersji {backup}, a na panelu działa {panel}. Nic nie zmieniono. Wybierz inną kopię lub plik ZIP z wersji {panel}.",
+  "undo.fwMismatch.matchBody": "Ta kopia jest z wersji {backup}, a na panelu działa {panel}. Nic nie zmieniono. Masz zapisaną kopię dla wersji {panel}.",
+  "undo.fwMismatch.useMatching": "Użyj pasującej kopii",
+  "explain.bootMismatch.title": "Ta kopia nie pasuje do tego panelu",
+  "explain.bootMismatch.fix": "Oprogramowanie na panelu różni się od tej kopii ({summary}). Wybierz inną zapisaną kopię lub plik ZIP z obecnej wersji panelu.",
+  "failure.restoreAnyway.toggle": "Przywróć mimo to…",
+  "failure.restoreAnyway.body": "Użyj tego tylko wtedy, gdy wcześniejsze przywracanie przerwało się w połowie z niewłaściwą kopią. Przywrócenie kopii z innej wersji może uniemożliwić uruchomienie panelu.",
+  "failure.restoreAnyway.confirm": "Przywróć mimo to"
 }

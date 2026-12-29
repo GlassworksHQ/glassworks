@@ -1,6 +1,6 @@
 // What a failure means for the person at the panel: what happened, whether anything was written, and
 // the one most likely fix. Matched on the engine's messages, first match wins.
-import { BackupRefused, PendingReset, WipeFailed, WipeRefused } from '@glassworks/kiln-core';
+import { BackupRefused, BootMismatchError, PendingReset, WipeFailed, WipeRefused } from '@glassworks/kiln-core';
 import { kilnText as t } from '../i18n/kiln';
 import type { Changed, Failure } from './state';
 
@@ -50,8 +50,9 @@ const rules = (): Rule[] => [
   // undo's factory reset (kiln-core wipe.ts), first: their messages carry the device's own words, which other rules match
   { test: (e) => e instanceof WipeRefused, title: t('explain.wipeRefused.title'), fix: t('explain.wipeRefused.fix') },
   { test: (e) => e instanceof WipeFailed, title: t('explain.wipeFailed.title'), fix: t('explain.wipeFailed.fix') },
-  // undo's checkRestorable, before any write; the reason is in `raw`, under More help. First, because
-  // its words ("install") match the disconnect rule's /stall/.
+  // undo's checkRestorable and recovery-mode boot comparison, before any write; the reason is in `raw`, under More help.
+  // First, because its words ("install") match the disconnect rule's /stall/.
+  { test: (e) => e instanceof BootMismatchError, title: t('explain.bootMismatch.title'), fix: '' },
   { test: (e) => e instanceof BackupRefused, title: t('explain.backupRefused.title'), fix: t('explain.backupRefused.fix') },
   // the browser listed the panel but couldn't open it, or something else holds it: before the disconnect rule, which
   // a NetworkError would otherwise match
@@ -123,9 +124,12 @@ export function explain(e: unknown, at: number, written: Written, installed = fa
     };
   }
   // On an installed panel a cancelled picker is the adb one: the recovery-mode advice doesn't apply.
-  const rule = installed && named('NotFoundError')(e)
-    ? { title: t('explain.nothingPicked.title'), fix: t('explain.nothingPicked.fix') }
-    : rules().find((r) => r.test(e, raw));
+  const bootMismatch = e instanceof BootMismatchError ? { summary: e.summary, diffs: e.diffs } : undefined;
+  const rule = bootMismatch
+    ? { title: t('explain.bootMismatch.title'), fix: t('explain.bootMismatch.fix', { summary: bootMismatch.summary }, ['summary']) }
+    : installed && named('NotFoundError')(e)
+      ? { title: t('explain.nothingPicked.title'), fix: t('explain.nothingPicked.fix') }
+      : rules().find((r) => r.test(e, raw));
   const said = e instanceof WipeRefused ? t('explain.said.wipeRefused')
     : e instanceof WipeFailed ? t('explain.said.wipeFailed')
     : installed ? t('explain.said.installed')
@@ -135,9 +139,9 @@ export function explain(e: unknown, at: number, written: Written, installed = fa
     : unsure ? t('explain.said.unsure')
     : written === 'putBack' ? t('explain.said.putBack')
     : t('explain.said.nothing');
-  // a refused backup: the way on is another backup or undo by hand, not this one again.
+  // a refused backup or boot mismatch: the way on is another backup or undo by hand, not this one again.
   // A closed device list: nothing runs, so the way back starts with recovery mode.
-  const fix = (before && e instanceof BackupRefused) || e instanceof WipeRefused || e instanceof WipeFailed
+  const fix = (before && e instanceof BackupRefused) || bootMismatch || e instanceof WipeRefused || e instanceof WipeFailed
     ? rule!.fix
     : before && named('NotFoundError')(e) && at === pickAt
     ? t('explain.fix.thenUndo', { fix: rule!.fix }, ['fix'])
@@ -155,5 +159,6 @@ export function explain(e: unknown, at: number, written: Written, installed = fa
     raw: rule && named('NotFoundError')(e) ? '' : raw,
     at,
     ...(connectHelp ? { connectHelp: true } : {}),
+    ...(bootMismatch ? { bootMismatch } : {}),
   };
 }

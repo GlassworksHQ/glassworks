@@ -7,10 +7,10 @@ export {
   sha256sums, toHex, verifyStoredFile, type BackupFile, type BackupMeta, type NamedPart,
 } from './backup';
 export {
-  BackupRefused, InstallFlow, LOADER_PUT_BACK, checkRestorable, fmtSize, restoreFromBackup,
+  BackupRefused, BootMismatchError, InstallFlow, LOADER_PUT_BACK, checkRestorable, fmtSize, restoreFromBackup,
   type AskKind, type Bar, type Devices, type FlowDeps, type FlowUi, type PartState, type Phase, type Progress,
 } from './flow';
-export type { BackupPlan, BootWrites, FlashStep, InstallerLink, LoaderDevice, PatchContext, Recipe, SetUpContext, StepCredits } from './recipe';
+export type { BackupPlan, BootCompareResult, BootWrites, FlashStep, InstallerLink, LoaderDevice, PatchContext, Recipe, SetUpContext, StepCredits } from './recipe';
 export {
   BUNDLE_CHANNELS, SAFETY_STEPS, STEP_LIBRARY, adbKeyStep, assertImages, defaultImage, imageFromLink, plan, sourceFile, systemKeyStep, validateImage, wifiStep, writtenAsIs,
   type FrameAccess, type ImageFile, type ImageLink, type ImageRecipe, type ImageStep, type PlannedStep, type RestorePoint, type SafetyStep, type StepKind,

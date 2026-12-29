@@ -94,6 +94,8 @@ export interface Failure {
   connectHelp?: boolean;
   /** Set when Keep or Install stopped for a waiting bootloader command in `misc` (no write, no restart). */
   pendingReset?: { kind: PendingResetKind; command: string };
+  /** Set when recovery-mode boot comparison stopped a mismatched backup before writing anything. */
+  bootMismatch?: { summary: string; diffs: readonly string[] };
 }
 
 export interface UndoBackupOption {
@@ -155,6 +157,10 @@ export interface UndoState {
   skipped?: boolean;
   /** Set when a waiting bootloader command in `misc` stopped Install or Undo: never send the user to Remove Glassworks. */
   resetWaiting?: true;
+  /** Set when adb read a different firmware version on the panel than the chosen backup's recorded version. */
+  firmwareMismatch?: { panel: string; backup: string; matchingId?: string };
+  /** Set after the user explicitly confirms "Restore this one anyway" for the current backup after a boot mismatch. */
+  allowBootMismatch?: boolean;
   /** `link`: a way forward when undo here can't go on, e.g. undoing by hand */
   /** `usable`: an error that leaves the backup already in use ready, so Continue stays on. */
   note?: { kind: 'busy' | 'ok' | 'err'; title: string; sub: string; link?: { href: string; text: string }; usable?: boolean };

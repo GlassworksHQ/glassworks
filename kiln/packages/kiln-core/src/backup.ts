@@ -281,12 +281,13 @@ export async function readNamedBackupZip(zip: Blob): Promise<{ dir?: string; fil
 }
 
 /** Check the inner folder (even older backups without backup.json have it) and each image's SHA256SUMS entry. */
-export async function readBackupZip(zip: Blob, expectedPrefix?: string): Promise<{ id: string; files: Map<string, Uint8Array> }> {
+export async function readBackupZip(zip: Blob, expectedPrefix?: string): Promise<{ id: string; files: Map<string, Uint8Array>; firmware?: string }> {
   const buf = new Uint8Array(await zip.arrayBuffer());
   const v = new DataView(buf.buffer);
   const files = new Map<string, Uint8Array>();
   let id = '';
   let sums = '';
+  let firmware: string | undefined;
   for (let o = 0; o + 30 <= buf.length && v.getUint32(o, true) === 0x04034b50; ) {
     if (v.getUint16(o + 8, true) !== 0) throw new Error('not a backup made by this installer (compressed zip)');
     const size = v.getUint32(o + 18, true), nlen = v.getUint16(o + 26, true), xlen = v.getUint16(o + 28, true);
@@ -302,6 +303,11 @@ export async function readBackupZip(zip: Blob, expectedPrefix?: string): Promise
     if (base === 'SHA256SUMS') {
       if (sums) throw new Error('Duplicate SHA256SUMS in backup.');
       sums = new TextDecoder().decode(data);
+    } else if (base === 'backup.json') {
+      try {
+        const parsed = JSON.parse(new TextDecoder().decode(data)) as { firmware?: unknown };
+        if (typeof parsed?.firmware === 'string' && parsed.firmware.trim()) firmware = parsed.firmware.trim();
+      } catch { /* ignore unreadable backup.json */ }
     } else if (base?.endsWith('.img')) {
       const part = base.slice(0, -4);
       if (files.has(part)) throw new Error('Duplicate partition image in backup.');
@@ -322,7 +328,7 @@ export async function readBackupZip(zip: Blob, expectedPrefix?: string): Promise
     if (got !== sha) throw new Error(`${name} does not match its SHA256SUMS: the backup is damaged`);
   }
   if (files.size !== checked.size) throw new Error('Backup contains an image missing from SHA256SUMS.');
-  return { id, files };
+  return { id, files, ...(firmware ? { firmware } : {}) };
 }
 
 /** What an IndexedDB request answers. */

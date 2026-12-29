@@ -1477,5 +1477,14 @@
   "explain.tips.pendingReset.other.title": "Lass das Panel angesteckt.",
   "explain.tips.pendingReset.other.body": "Abziehen oder Neustarten könnte die wartende Anforderung auslösen. Teile das technische Protokoll unten, wenn du um Hilfe bittest.",
   "failure.finishFactory": "Zurücksetzen abschließen",
-  "failure.getHelp": "Hilfe holen"
+  "failure.getHelp": "Hilfe holen",
+  "undo.fwMismatch.title": "Dieses Backup stammt von einer anderen Firmware-Version",
+  "undo.fwMismatch.body": "Dieses Backup ist für Firmware {backup}, aber auf deinem Panel läuft {panel}. Es wurde nichts geändert. Wähle ein anderes Backup oder eine Backup-ZIP-Datei für {panel}.",
+  "undo.fwMismatch.matchBody": "Dieses Backup ist für Firmware {backup}, aber auf deinem Panel läuft {panel}. Es wurde nichts geändert. Du hast ein gespeichertes Backup für {panel}.",
+  "undo.fwMismatch.useMatching": "Passendes Backup verwenden",
+  "explain.bootMismatch.title": "Dieses Backup passt nicht zu deinem Panel",
+  "explain.bootMismatch.fix": "Die Software auf deinem Panel unterscheidet sich von diesem Backup ({summary}). Wähle ein anderes gespeichertes Backup oder eine Backup-ZIP-Datei für die aktuelle Firmware deines Panels.",
+  "failure.restoreAnyway.toggle": "Dieses trotzdem wiederherstellen…",
+  "failure.restoreAnyway.body": "Nutze das nur, wenn ein früheres Rückgängigmachen mit dem falschen Backup mittendrin abgebrochen ist. Ein Backup einer anderen Firmware-Version kann verhindern, dass das Panel startet.",
+  "failure.restoreAnyway.confirm": "Dieses trotzdem wiederherstellen"
 }

@@ -629,6 +629,7 @@ export function failureAdvice(
   const loaderCopyRefused = isLoaderCopyRefused(f);
   // on an install nothing is restored, so a refused copy is always one Kiln just made: try again
   const copyRefused = titleKey === 'explain.backupRefused.title' && (loaderCopyRefused || s.flow === 'install');
+  const isBootMismatch = Boolean(f.bootMismatch || titleKey === 'explain.bootMismatch.title');
   const isBackupRefused = titleKey === 'explain.backupRefused.title' && !copyRefused;
   const isWipeRefused = titleKey === 'explain.wipeRefused.title' || happenedKey === 'explain.said.wipeRefused';
   const isWipeFailed = titleKey === 'explain.wipeFailed.title';
@@ -673,6 +674,8 @@ export function failureAdvice(
     } else {
       fix = t('explain.pendingReset.other.fix');
     }
+  } else if (isBootMismatch) {
+    fix = tx(f.fix ?? '');
   } else if (isBackupRefused) {
     fix = t('explain.backupRefused.fixUndo');
   } else if (copyRefused) {
@@ -738,6 +741,8 @@ export function failureAdvice(
 
   if (pendingReset) {
     primaryAction = canFinishFactory ? 'finish-factory' : 'help';
+  } else if (isBootMismatch) {
+    primaryAction = 'choose-backup';
   } else if (isBackupRefused) {
     primaryAction = 'choose-backup';
     secondaryByHand = true;

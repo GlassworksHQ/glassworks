@@ -399,6 +399,17 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
 /** A backup undo won't put back. Thrown before anything is written. */
 export class BackupRefused extends Error {}
 
+/** Raised before the first write on Undo when the panel's installed boot image doesn't match the backup's invariant parts. */
+export class BootMismatchError extends Error {
+  constructor(
+    readonly diffs: readonly string[],
+    readonly summary: string,
+  ) {
+    super(`This backup does not match the software on the panel (${summary}). Nothing was written.`);
+    this.name = 'BootMismatchError';
+  }
+}
+
 /**
  * Throws BackupRefused unless undo can put this backup back: it has every restore part (boot among
  * them), its boot isn't already patched, and no part the plan can tell is already ours. Call it
@@ -433,19 +444,47 @@ export async function checkRestorable(plan: BackupPlan, files: ReadonlyMap<strin
  */
 export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, files: Map<string, Uint8Array>, log: (s: string) => void,
   onProgress?: (part: string, phase: 'write' | 'verify', done: number, total: number) => void,
-  restoreLoader?: (fb: InstallerLink, log: (s: string) => void) => Promise<void>, wipe?: string, pendingResetPart?: string): Promise<void> {
+  restoreLoader?: (fb: InstallerLink, log: (s: string) => void) => Promise<void>, wipe?: string,
+  pendingResetPart?: string, opts?: { allowBootMismatch?: boolean }): Promise<void> {
   let wipeRead: Uint8Array | undefined;
   try {
     await checkRestorable(plan, files);
-    await plan.checkUndo?.(fb, files);
     if (wipe) wipeRead = await checkWipe(fb, wipe);
     else if (pendingResetPart) await checkNoPendingReset(fb, pendingResetPart);
+    await plan.checkUndo?.(fb, files);
+    if (plan.compareBoot && !opts?.allowBootMismatch) {
+      const bootPart = plan.restoreBoot ?? 'boot';
+      const backupBoot = files.get(bootPart);
+      if (backupBoot) {
+        let installedBoot: Uint8Array | undefined;
+        try {
+          installedBoot = await fb.readPartition(bootPart);
+        } catch (readErr) {
+          log(`could not read ${bootPart} to check against this backup (${readErr instanceof Error ? readErr.message : String(readErr)}); continuing restore`);
+        }
+        if (installedBoot) {
+          const cmp = await plan.compareBoot(installedBoot, backupBoot);
+          if (cmp.status === 'match') {
+            log(cmp.stockAlready
+              ? `${bootPart} already matches this backup`
+              : `${bootPart} matches this backup`);
+          } else if (cmp.status === 'mismatch') {
+            throw new BootMismatchError(cmp.diffs ?? [], cmp.summary ?? 'the panel software differs from this backup');
+          } else {
+            log(`could not compare ${bootPart} (${cmp.reason ?? 'unknown format'}); continuing restore`);
+          }
+        }
+      }
+    } else if (plan.compareBoot && opts?.allowBootMismatch) {
+      log('continuing restore despite boot mismatch (confirmed)');
+    }
   } catch (err) {
     // Never run restoreLoader on PendingReset: putting the loader back reboots the panel into the waiting request.
     if (restoreLoader && !(err instanceof PendingReset)) {
       log('undo refused before writing boot; restoring the original loader');
       try {
         await restartAfterVerification(restoreLoader(fb, log), log);
+        log(LOADER_PUT_BACK);
       } catch (restoreErr) {
         const why = restoreErr instanceof Error ? restoreErr.message : String(restoreErr);
         log(`could not restore the original loader automatically: ${why}`);

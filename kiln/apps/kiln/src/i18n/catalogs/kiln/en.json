@@ -1477,5 +1477,14 @@
   "explain.tips.pendingReset.other.title": "Leave the panel plugged in.",
   "explain.tips.pendingReset.other.body": "Unplugging or restarting it could set off the waiting request. Share the technical log below when you ask for help.",
   "failure.finishFactory": "Finish the factory reset",
-  "failure.getHelp": "Get help"
+  "failure.getHelp": "Get help",
+  "undo.fwMismatch.title": "This backup is from a different firmware version",
+  "undo.fwMismatch.body": "This backup is from firmware {backup}, but your panel is running {panel}. Nothing was changed. Choose another backup or a backup ZIP from {panel}.",
+  "undo.fwMismatch.matchBody": "This backup is from firmware {backup}, but your panel is running {panel}. Nothing was changed. You have a saved backup from {panel}.",
+  "undo.fwMismatch.useMatching": "Use matching backup",
+  "explain.bootMismatch.title": "This backup doesn't match your panel",
+  "explain.bootMismatch.fix": "The software on your panel has {summary} compared with this backup. Pick another saved backup or a backup ZIP from this panel's current firmware.",
+  "failure.restoreAnyway.toggle": "Restore this one anyway…",
+  "failure.restoreAnyway.body": "Only use this if an earlier Undo stopped partway with the wrong backup. Restoring a backup from a different firmware version can stop your panel from starting.",
+  "failure.restoreAnyway.confirm": "Restore this one anyway"
 }

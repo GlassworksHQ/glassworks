@@ -1477,5 +1477,14 @@
   "explain.tips.pendingReset.other.title": "Laisse le panneau branché.",
   "explain.tips.pendingReset.other.body": "Le débrancher ou le redémarrer pourrait déclencher la demande en attente. Partage le journal technique ci-dessous quand tu demandes de l’aide.",
   "failure.finishFactory": "Terminer la réinitialisation",
-  "failure.getHelp": "Obtenir de l’aide"
+  "failure.getHelp": "Obtenir de l’aide",
+  "undo.fwMismatch.title": "Cette sauvegarde vient d’une autre version du micrologiciel",
+  "undo.fwMismatch.body": "Cette sauvegarde correspond à la version {backup}, mais ton panneau exécute {panel}. Rien n’a été modifié. Choisis une autre sauvegarde ou un fichier ZIP de {panel}.",
+  "undo.fwMismatch.matchBody": "Cette sauvegarde correspond à la version {backup}, mais ton panneau exécute {panel}. Rien n’a été modifié. Tu as une sauvegarde enregistrée pour {panel}.",
+  "undo.fwMismatch.useMatching": "Utiliser la sauvegarde correspondante",
+  "explain.bootMismatch.title": "Cette sauvegarde ne correspond pas à ton panneau",
+  "explain.bootMismatch.fix": "Le logiciel sur ton panneau diffère de cette sauvegarde ({summary}). Choisis une autre sauvegarde enregistrée ou un fichier ZIP de la version actuelle du panneau.",
+  "failure.restoreAnyway.toggle": "Restaurer celle-ci malgré tout…",
+  "failure.restoreAnyway.body": "N’utilise ceci que si une annulation précédente s’est arrêtée en cours de route avec la mauvaise sauvegarde. Restaurer une autre version peut empêcher le panneau de démarrer.",
+  "failure.restoreAnyway.confirm": "Restaurer celle-ci malgré tout"
 }

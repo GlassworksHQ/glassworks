@@ -4,7 +4,7 @@ import type { AdbKey } from '@glassworks/adb';
 import { Fastboot } from '@glassworks/fastboot';
 import { FakeUboot } from '@glassworks/fel/fakes';
 import {
-  BackupIntegrityError, BackupRefused, BackupStore, InstallFlow, LOADER_PUT_BACK, checkRestorable, restoreFromBackup,
+  BackupIntegrityError, BackupRefused, BackupStore, BootMismatchError, InstallFlow, LOADER_PUT_BACK, checkRestorable, restoreFromBackup,
   type BackupMeta, type BackupPlan, type FlowUi, type Recipe,
 } from '../src';
 import { installFakeIdb } from './fakeIdb';
@@ -288,5 +288,58 @@ describe('InstallFlow backup collision retry and post-save read-back verificatio
     expect(loaderRestored).toBe(true);
     expect(verifiedCount).toBe(0);
     expect(logs.some((l) => l.includes(LOADER_PUT_BACK))).toBe(true);
+  });
+});
+
+describe('restoreFromBackup recovery-mode boot comparison', () => {
+  const backupFiles = () => new Map([['boot', new Uint8Array(4096).fill(1)], ['vbmeta', new Uint8Array(4096).fill(2)]]);
+
+  it('logs a match and restores normally when compareBoot returns match', async () => {
+    const u = new FakeUboot();
+    const logs: string[] = [];
+    const p: BackupPlan = { ...plan, compareBoot: () => ({ status: 'match', stockAlready: false }) };
+    await restoreFromBackup(p, new Fastboot(u), backupFiles(), (l) => logs.push(l));
+    expect(u.flashed).toEqual(['boot', 'vbmeta']);
+    expect(logs.some((l) => l.includes('boot matches this backup'))).toBe(true);
+  });
+
+  it('stops with nothing written, throws BootMismatchError, and restores the RockUSB loader on mismatch', async () => {
+    const u = new FakeUboot();
+    const logs: string[] = [];
+    let loaderRestored = false;
+    const p: BackupPlan = {
+      ...plan,
+      compareBoot: () => ({ status: 'mismatch', diffs: ['kernel'], summary: 'different kernel' }),
+    };
+    await expect(
+      restoreFromBackup(p, new Fastboot(u), backupFiles(), (l) => logs.push(l), undefined, async () => { loaderRestored = true; }),
+    ).rejects.toBeInstanceOf(BootMismatchError);
+    expect(u.flashed).toEqual([]);
+    expect(loaderRestored).toBe(true);
+    expect(logs.some((l) => l.includes(LOADER_PUT_BACK))).toBe(true);
+  });
+
+  it('allows restore when allowBootMismatch is explicitly confirmed', async () => {
+    const u = new FakeUboot();
+    const logs: string[] = [];
+    const p: BackupPlan = {
+      ...plan,
+      compareBoot: () => ({ status: 'mismatch', diffs: ['kernel'], summary: 'different kernel' }),
+    };
+    await restoreFromBackup(p, new Fastboot(u), backupFiles(), (l) => logs.push(l), undefined, undefined, undefined, undefined, { allowBootMismatch: true });
+    expect(u.flashed).toEqual(['boot', 'vbmeta']);
+    expect(logs.some((l) => l.includes('despite boot mismatch'))).toBe(true);
+  });
+
+  it('logs and continues restoring when boot cannot be compared (unreadable / half-written)', async () => {
+    const u = new FakeUboot();
+    const logs: string[] = [];
+    const p: BackupPlan = {
+      ...plan,
+      compareBoot: () => ({ status: 'unreadable', reason: 'missing ANDROID! header' }),
+    };
+    await restoreFromBackup(p, new Fastboot(u), backupFiles(), (l) => logs.push(l));
+    expect(u.flashed).toEqual(['boot', 'vbmeta']);
+    expect(logs.some((l) => l.includes('could not compare boot'))).toBe(true);
   });
 });

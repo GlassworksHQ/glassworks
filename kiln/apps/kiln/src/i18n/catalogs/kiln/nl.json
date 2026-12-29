@@ -1477,5 +1477,14 @@
   "explain.tips.pendingReset.other.title": "Laat het paneel aangesloten.",
   "explain.tips.pendingReset.other.body": "Loskoppelen of opnieuw starten kan het wachtende verzoek uitvoeren. Deel het technische logboek hieronder als je om hulp vraagt.",
   "failure.finishFactory": "Fabrieksreset afronden",
-  "failure.getHelp": "Hulp vragen"
+  "failure.getHelp": "Hulp vragen",
+  "undo.fwMismatch.title": "Deze back-up is van een andere firmwareversie",
+  "undo.fwMismatch.body": "Deze back-up is voor firmware {backup}, maar op je paneel draait {panel}. Er is niets veranderd. Kies een andere back-up of een ZIP-bestand voor {panel}.",
+  "undo.fwMismatch.matchBody": "Deze back-up is voor firmware {backup}, maar op je paneel draait {panel}. Er is niets veranderd. Je hebt een opgeslagen back-up voor {panel}.",
+  "undo.fwMismatch.useMatching": "Gebruik passende back-up",
+  "explain.bootMismatch.title": "Deze back-up past niet bij je paneel",
+  "explain.bootMismatch.fix": "De software op je paneel verschilt van deze back-up ({summary}). Kies een andere opgeslagen back-up of een ZIP-bestand van de huidige firmware van het paneel.",
+  "failure.restoreAnyway.toggle": "Deze toch terugzetten…",
+  "failure.restoreAnyway.body": "Gebruik dit alleen als een eerdere poging halverwege stopte met de verkeerde back-up. Een back-up van een andere firmwareversie kan voorkomen dat het paneel opstart.",
+  "failure.restoreAnyway.confirm": "Deze toch terugzetten"
 }

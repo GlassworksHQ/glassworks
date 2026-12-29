@@ -99,6 +99,16 @@ export interface Recipe<A extends string, O, R, D extends LoaderDevice = FelDevi
   setUp(panel: PanelShell, opts: O, ctx: SetUpContext<A>): Promise<R>;
 }
 
+/** Outcome of comparing an installed boot image against a backup boot image before restoring. */
+export interface BootCompareResult {
+  status: 'match' | 'mismatch' | 'unreadable';
+  /** True when the installed boot already matches the backup byte for byte. */
+  stockAlready?: boolean;
+  diffs?: readonly string[];
+  summary?: string;
+  reason?: string;
+}
+
 export interface BackupPlan {
   /** Read in this order and kept. Must include `boot` (read twice and patched) and every `restore` part. */
   parts: readonly string[];
@@ -107,7 +117,7 @@ export interface BackupPlan {
   /** Partition name undo writes back for the boot image when install patches an alternate slot (defaults to `'boot'`). */
   restoreBoot?: string;
   /** Optional reader for earlier backup formats. Validate the archive before deriving any missing restore parts. */
-  readUndoBackup?(zip: Blob): Promise<{ id: string; files: Map<string, Uint8Array> }>;
+  readUndoBackup?(zip: Blob): Promise<{ id: string; files: Map<string, Uint8Array>; firmware?: string }>;
   /** Backup ids, and the zip's name, are `<idPrefix>-YYYYMMDD-HHMMSS`. */
   idPrefix: string;
   /** The IndexedDB database that keeps backups. It holds people's only copy of their original software: never rename it. */
@@ -117,6 +127,11 @@ export interface BackupPlan {
    * original software: undo refuses it, and a patch may give the same boot back.
    */
   isPatched(boot: Uint8Array): Promise<boolean>;
+  /**
+   * Compares the panel's current boot image against the backup's boot image before the first write on Undo.
+   * Only checks parts that patching never modifies (kernel, DTB, os_version, non-logo RSCE entries).
+   */
+  compareBoot?(installed: Uint8Array, backup: Uint8Array): BootCompareResult | Promise<BootCompareResult>;
   /**
    * Restore parts besides boot that an install rewrites, each with a test for this installer's own
    * copy (`what` names the part for people, e.g. "splash"). Undo refuses a backup where one is ours:

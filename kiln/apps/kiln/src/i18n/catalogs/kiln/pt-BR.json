@@ -1477,5 +1477,14 @@
   "explain.tips.pendingReset.other.title": "Deixe o painel conectado.",
   "explain.tips.pendingReset.other.body": "Desconectar ou reiniciar o painel pode disparar a solicitação pendente. Compartilhe o registro técnico abaixo quando pedir ajuda.",
   "failure.finishFactory": "Concluir a restauração",
-  "failure.getHelp": "Pedir ajuda"
+  "failure.getHelp": "Pedir ajuda",
+  "undo.fwMismatch.title": "Esse backup é de outra versão de firmware",
+  "undo.fwMismatch.body": "Esse backup é do firmware {backup}, mas seu painel está rodando {panel}. Nada foi alterado. Escolha outro backup ou um arquivo ZIP de {panel}.",
+  "undo.fwMismatch.matchBody": "Esse backup é do firmware {backup}, mas seu painel está rodando {panel}. Nada foi alterado. Você tem um backup salvo de {panel}.",
+  "undo.fwMismatch.useMatching": "Usar backup correspondente",
+  "explain.bootMismatch.title": "Esse backup não combina com seu painel",
+  "explain.bootMismatch.fix": "O software no seu painel é diferente desse backup ({summary}). Escolha outro backup salvo ou um arquivo ZIP do firmware atual do painel.",
+  "failure.restoreAnyway.toggle": "Restaurar esse mesmo assim…",
+  "failure.restoreAnyway.body": "Use isso apenas se uma restauração anterior parou no meio com o backup errado. Restaurar um backup de outra versão de firmware pode impedir o painel de iniciar.",
+  "failure.restoreAnyway.confirm": "Restaurar esse mesmo assim"
 }

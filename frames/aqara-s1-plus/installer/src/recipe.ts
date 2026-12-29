@@ -1,7 +1,7 @@
 // The Aqara Panel Hub S1 Plus for Kiln: frames/aqara-s1-plus/tools/install/fel-install.sh's device-specific steps. FEL on
 // the A133 boots our U-Boot from RAM, fastboot shows the S1 Plus layout, the patched boot carries the
 // root helper, radio and update services, and provisioning is frames/aqara-s1-plus/tools/install.sh (provision.ts).
-import { isMagiskPatched, magiskBusybox, patchBoot, replaceBootlogo, vbmetaFlags, withVbmetaFlags } from '@glassworks/bootpatch';
+import { compareBootImages, isMagiskPatched, magiskBusybox, patchBoot, replaceBootlogo, vbmetaFlags, withVbmetaFlags } from '@glassworks/bootpatch';
 import { WrongChip, bootUboot, checkChip } from '@glassworks/fel';
 import type { BackupMeta, FlashStep, Recipe } from '@glassworks/kiln-core';
 import { provision, type Provisioned, type ProvisionOptions } from './provision';
@@ -51,6 +51,7 @@ export const s1Plus: Recipe<AssetName, SetUpOptions, Provisioned> = {
     idPrefix: 's1-backup',
     db: 's1-unleashed-backups',
     isPatched: isMagiskPatched,
+    compareBoot: compareBootImages,
     // A backup taken after our splash went on (boot put back without it, then installed again)
     ours: { bootloader: { what: 'splash', is: isOurSplash } },
     // If an install stopped after `writesBeforeBoot` turned off verified boot in `vbmeta` (or an Undo stopped after
