@@ -8,7 +8,9 @@ import android.app.Application
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.Typeface
 import android.os.Looper
 import android.os.SystemClock
 import android.view.View
@@ -19,6 +21,7 @@ import dev.glassworks.KioskPrefs
 import dev.glassworks.TimerBoard
 import dev.glassworks.TimerOverlay
 import dev.glassworks.auth.HaAuth
+import dev.glassworks.i18n.Language
 import dev.glassworks.manage.ManageFixture
 import dev.glassworks.manage.SettingsNav
 import dev.glassworks.manage.paneRow
@@ -41,6 +44,7 @@ import dev.glassworks.setup.WifiSetupStatus
 import dev.glassworks.timers.TimerDoneView
 import java.io.File
 import java.time.Duration
+import kotlin.math.abs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -92,6 +96,28 @@ class InterApi27ScreensTest {
         if (Mockup.dir != null) Mockup.save("api27-$name", v, W, H)
     }
 
+    /** Proves [tv] actually rendered in real Inter on API 27, not sans-serif fallback (fails without the fix). */
+    private fun assertDrawsInInter(tv: TextView, weight: Int, opticalSize: Int? = null) {
+        val sample = tv.text.toString()
+        val sp = tv.textSize / app.resources.displayMetrics.scaledDensity
+        val actualW = tv.paint.measureText(sample)
+        val interW = Paint(tv.paint).apply {
+            typeface = Inter.typeface(app, weight, sp, opticalSize)
+        }.measureText(sample)
+        val sansTf = Typeface.create(
+            when {
+                weight <= Inter.LIGHT -> "sans-serif-light"
+                weight >= Inter.BOLD -> "sans-serif"
+                weight >= Inter.MEDIUM -> "sans-serif-medium"
+                else -> "sans-serif"
+            },
+            if (weight >= Inter.BOLD) Typeface.BOLD else Typeface.NORMAL,
+        )
+        val sansW = Paint(tv.paint).apply { typeface = sansTf }.measureText(sample)
+        assertEquals("'$sample' matches Inter($weight) width", interW, actualW, 0.5f)
+        assertTrue("'$sample' must differ from sans-serif fallback (actual=$actualW sans=$sansW)", abs(actualW - sansW) > 1.5f)
+    }
+
     @Test
     fun setupFitsOnApi27Portrait() {
         val online = WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTED, "Example-WiFi")
@@ -109,6 +135,7 @@ class InterApi27ScreensTest {
             Mockup.idle()
             Mockup.layout(s, W, H)
             SetupEyes.assertWhole("api27-setup-$name", s, W, H)
+            if (name == "wifi") assertDrawsInInter(Mockup.label(s, "Let's get you online"), 650)
             save("setup-$name", s)
         }
     }
@@ -143,6 +170,7 @@ class InterApi27ScreensTest {
         Mockup.idle()
 
         Mockup.assertFits("api27-settings", o)
+        assertDrawsInInter(Mockup.label(o, "Everything's working"), Inter.LIGHT)
         for (id in listOf(SettingsNav.OVERVIEW) + model().sections.map { it.id }) {
             o.previewSection(id)
             Mockup.assertFits("api27-settings-$id", o)
@@ -174,6 +202,7 @@ class InterApi27ScreensTest {
         Mockup.layout(o, W, H)
         save("pin-enter", o)
         val pad = o.previewPad()!!
+        assertDrawsInInter(Mockup.label(pad, "Enter the PIN"), Inter.LIGHT)
         for (v in views(pad).filter { it.isShown && (it is TextView || it.contentDescription != null) }) {
             val r = Rect(0, 0, v.width, v.height).also { (pad as ViewGroup).offsetDescendantRectToMyCoords(v, it) }
             assertTrue("pin-enter: ${(v as? TextView)?.text} at $r in ${W}x$H", r.left >= 0 && r.top >= 0 && r.right <= W && r.bottom <= H)
@@ -202,6 +231,25 @@ class InterApi27ScreensTest {
         val pad2 = o2.previewPad()!!
         for (v in views(pad2).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }) {
             Mockup.assertFullText(v)
+        }
+
+        // German upright PIN page on API 27 at 750x1334.
+        Language.setProfile("de")
+        try {
+            lock.set("2580")
+            val ode = Mockup.show(KioskSettingsOverlay(Mockup.activity()))
+            ode.lock = lock
+            ode.reload = ::model
+            ode.show(model())
+            Mockup.idle()
+            Mockup.layout(ode, W, H)
+            save("pin-enter-de", ode)
+            val padDe = ode.previewPad()!!
+            for (v in views(padDe).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }) {
+                Mockup.assertFullText(v)
+            }
+        } finally {
+            Language.reset()
         }
     }
 
@@ -247,6 +295,7 @@ class InterApi27ScreensTest {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(800))
             Mockup.layout(doneRoot, W, H)
             Mockup.assertFits("api27-timers-done", done)
+            assertDrawsInInter(Mockup.label(done, "Laundry in the basement washer"), Inter.BOLD)
         } finally {
             ShadowChoreographer.setPaused(false)
             ShadowChoreographer.setFrameDelay(Duration.ofMillis(1))
@@ -278,6 +327,7 @@ class InterApi27ScreensTest {
             val word = Mockup.label(o, LoadingOverlay.WORDMARK)
             val line = Mockup.label(o, o.lineText)
             assertEquals("NSPanel Pro 120 wordmark size", 69f, word.textSize, 0f)
+            if (name == "connecting") assertDrawsInInter(word, 200, opticalSize = 14)
             assertTrue("$name wordmark in bounds", word.left >= 0 && word.right <= W && word.top >= 0 && word.bottom <= H)
             assertTrue("$name line in bounds", line.left >= 0 && line.right <= W && line.top >= 0 && line.bottom <= H)
             assertTrue("$name line below wordmark", line.top >= word.bottom)

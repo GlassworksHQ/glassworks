@@ -257,6 +257,113 @@ class PinPadTest {
     @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi") fun fitsATablet() = fits("tablet", 1280, 800)
     @Test @Config(qualifiers = "w360dp-h640dp-port-xhdpi") fun fitsAPhone() = fits("phone", 720, 1280)
 
+    /** #2664: upright portrait (750x1334) balances the hint line, gives 22 dp before dots from spare room, keeps key size and stays steady on wrong/wait. */
+    @Test @Config(qualifiers = "w500dp-h889dp-port-hdpi")
+    fun uprightPortraitBalancesHintAndAddsRoomAboveDotsWithoutMovingOrShrinkingKeys() {
+        lock.set("2580")
+        val dp = app.resources.displayMetrics.density
+        val o = menu()
+        Mockup.layout(o, 750, 1334)
+        val pad = o.previewPad()!!
+        fun at(v: View) = android.graphics.Rect(0, 0, v.width, v.height).also { (pad as ViewGroup).offsetDescendantRectToMyCoords(v, it) }
+        val line = views(pad).filterIsInstance<TextView>().first { it.isShown && it.text.startsWith("Forgot it?") }
+        val dots = views(pad).first { it.isShown && it.javaClass.simpleName == "Dots" }
+        val keys = views(pad).filterIsInstance<TextView>().filter { it.isShown && it.text.length == 1 }.toList()
+        assertEquals("balanced break on upright", android.text.Layout.BREAK_STRATEGY_BALANCED, line.breakStrategy)
+        val layout = line.layout!!
+        assertEquals("two balanced lines", 2, layout.lineCount)
+        val line2 = line.text.substring(layout.getLineStart(1), layout.getLineEnd(1)).trim()
+        assertTrue("line 2 has more than just 'Manage page.': '$line2'", line2.split(' ').size >= 3)
+        assertEquals("22 dp gap from spare room", (22f * dp).toInt(), at(dots).top - at(line).bottom)
+        assertEquals("key size unchanged (70 dp = 105 px)", (70f * dp).toInt(), keys[0].width)
+
+        val dotsTopBefore = at(dots).top
+        val firstKeyTopBefore = at(keys[0]).top
+        // Wrong PIN and lockout wait must not move the dots or keys.
+        tap(o, "1111"); done(o)
+        Mockup.layout(o, 750, 1334)
+        assertEquals("dots steady on wrong PIN", dotsTopBefore, at(dots).top)
+        assertEquals("keys steady on wrong PIN", firstKeyTopBefore, at(keys[0]).top)
+        repeat(4) { tap(o, "1111"); done(o) }
+        Mockup.layout(o, 750, 1334)
+        assertEquals("dots steady on wait", dotsTopBefore, at(dots).top)
+        assertEquals("keys steady on wait", firstKeyTopBefore, at(keys[0]).top)
+
+        // German upright portrait: balanced wrap, 22 dp gap, same key size, plus optional mockup.
+        dev.glassworks.i18n.Language.setProfile("de")
+        try {
+            lock.set("2580")
+            val ode = menu()
+            Mockup.layout(ode, 750, 1334)
+            if (Mockup.dir != null) Mockup.save("pin-portrait-de-enter", ode, 750, 1334)
+            val padDe = ode.previewPad()!!
+            fun atDe(v: View) = android.graphics.Rect(0, 0, v.width, v.height).also { (padDe as ViewGroup).offsetDescendantRectToMyCoords(v, it) }
+            val lineDe = views(padDe).filterIsInstance<TextView>().first { it.isShown && it.text.length > 25 }
+            val dotsDe = views(padDe).first { it.isShown && it.javaClass.simpleName == "Dots" }
+            val keysDe = views(padDe).filterIsInstance<TextView>().filter { it.isShown && it.text.length == 1 }.toList()
+            assertEquals("German balanced break", android.text.Layout.BREAK_STRATEGY_BALANCED, lineDe.breakStrategy)
+            assertEquals("German 22 dp gap", (22f * dp).toInt(), atDe(dotsDe).top - atDe(lineDe).bottom)
+            assertEquals("German key size unchanged", (70f * dp).toInt(), keysDe[0].width)
+        } finally {
+            dev.glassworks.i18n.Language.reset()
+        }
+    }
+
+    /** #2664: upright 480x800 and 480x900 keep the exact same key size as main and take extra gap only from spare room. */
+    @Test @Config(qualifiers = "w480dp-h800dp-port-mdpi")
+    fun upright480x800KeepsKeySizeAndUsesSpareForDotsGap() = assertUprightKeySizeAndGap(480, 800)
+
+    @Test @Config(qualifiers = "w480dp-h900dp-port-mdpi")
+    fun upright480x900KeepsKeySizeAndUsesSpareForDotsGap() = assertUprightKeySizeAndGap(480, 900)
+
+    /** #2664: phone (360x640 dp = small) keeps 10 dp gap and exact main key size. */
+    @Test @Config(qualifiers = "w360dp-h640dp-port-xhdpi")
+    fun phoneSmallUprightKeepsKeySizeAnd10dpGap() {
+        lock.set("2580")
+        val dp = app.resources.displayMetrics.density
+        val o = menu()
+        Mockup.layout(o, 720, 1280)
+        val pad = o.previewPad()!!
+        fun at(v: View) = android.graphics.Rect(0, 0, v.width, v.height).also { (pad as ViewGroup).offsetDescendantRectToMyCoords(v, it) }
+        val line = views(pad).filterIsInstance<TextView>().first { it.isShown && it.text.startsWith("Forgot it?") }
+        val dots = views(pad).first { it.isShown && it.javaClass.simpleName == "Dots" }
+        val keys = views(pad).filterIsInstance<TextView>().filter { it.isShown && it.text.length == 1 }.toList()
+        assertEquals("phone key size unchanged (70 dp = 140 px)", (70f * dp).toInt(), keys[0].width)
+        assertEquals("phone keeps 10 dp gap", (10f * dp).toInt(), at(dots).top - at(line).bottom)
+    }
+
+    private fun assertUprightKeySizeAndGap(w: Int, h: Int) {
+        lock.set("2580")
+        val dp = app.resources.displayMetrics.density
+        val o = menu()
+        Mockup.layout(o, w, h)
+        val pad = o.previewPad()!!
+        fun at(v: View) = android.graphics.Rect(0, 0, v.width, v.height).also { (pad as ViewGroup).offsetDescendantRectToMyCoords(v, it) }
+        val line = views(pad).filterIsInstance<TextView>().first { it.isShown && it.text.startsWith("Forgot it?") }
+        val dots = views(pad).first { it.isShown && it.javaClass.simpleName == "Dots" }
+        val keys = views(pad).filterIsInstance<TextView>().filter { it.isShown && it.text.length == 1 }.toList()
+        val gap = at(dots).top - at(line).bottom
+        assertEquals("${w}x$h key size stays 70 dp", (70f * dp).toInt(), keys[0].width)
+        assertTrue("${w}x$h gap $gap in 10..22 dp", gap in (10f * dp).toInt()..(22f * dp).toInt())
+        if (h >= 800) assertEquals("${w}x$h has spare room for full 22 dp gap", (22f * dp).toInt(), gap)
+    }
+
+    /** #2664: wide (S1 1440x720) keeps default break strategy, 22 dp gap, and exact key size. */
+    @Test fun s1WideLayoutUnchanged() {
+        lock.set("2580")
+        val dp = app.resources.displayMetrics.density
+        val o = menu()
+        Mockup.layout(o, 1440, 720)
+        val pad = o.previewPad()!!
+        fun at(v: View) = android.graphics.Rect(0, 0, v.width, v.height).also { (pad as ViewGroup).offsetDescendantRectToMyCoords(v, it) }
+        val line = views(pad).filterIsInstance<TextView>().first { it.isShown && it.text.startsWith("Forgot it?") }
+        val dots = views(pad).first { it.isShown && it.javaClass.simpleName == "Dots" }
+        val keys = views(pad).filterIsInstance<TextView>().filter { it.isShown && it.text.length == 1 }.toList()
+        assertEquals("S1 key size unchanged (76 dp = 114 px)", (76f * dp).toInt(), keys[0].width)
+        assertEquals("S1 dots gap unchanged (22 dp)", (22f * dp).toInt(), at(dots).top - at(line).bottom)
+        assertTrue("S1 keeps default break strategy", line.breakStrategy != android.text.Layout.BREAK_STRATEGY_BALANCED)
+    }
+
     @Test fun theNoTouchPageMockup() {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
         val o = menu(touch = false)
