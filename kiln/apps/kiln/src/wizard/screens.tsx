@@ -1247,7 +1247,7 @@ export function UndoRemove({ s, session, frame }: P) {
             <button type="button" className="btn ember" disabled={busy} onClick={() => { void session.click('undo-remove', () => session.undoRemove()); }}>
               {t('common.tryAgain')}
             </button>
-            <button type="button" className="btn ghost" disabled={busy} onClick={() => { void session.click('undo-factory', () => { session.undoSwitchToFactory(); }); }}>
+            <button type="button" className="btn ghost" disabled={busy} onClick={() => { void session.click('undo-factory', () => session.undoSwitchToFactory()); }}>
               {t('undo.remove.toFactory')}
             </button>
           </>

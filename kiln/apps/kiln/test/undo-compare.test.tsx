@@ -332,7 +332,7 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
     expect(uboot.flashed).toEqual([]);
     expect(progressTitles).toContain('Checking that this backup fits your panel');
     expect(s.store.state.screen).toBe('error');
-    // Point 11: fix text is plain without "{summary}" ("a different kernel" stays in f.raw under More help)
+    // Fix text is plain without "{summary}" ("a different kernel" stays in f.raw under More help)
     expect(s.store.state.failure?.fix).not.toContain('kernel');
     expect(s.store.state.failure?.raw).toContain('a different kernel');
 
@@ -342,7 +342,7 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
     fireEvent.click(screen.getByRole('button', { name: 'Restore this one anyway' }));
     expect(s.store.state.screen).toBe('connect');
 
-    // Point 19a: cancel the USB picker -> clears bound override, so next try on the same panel asks again!
+    // Cancel the USB picker -> clears bound override, so next try on the same panel asks again!
     cancelPicker = true;
     await act(() => s.connectFel());
     expect(s.store.state.screen).toBe('error');
@@ -423,7 +423,7 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
     s.close();
   });
 
-  it('Point 10 full path: give back -> recovery boot mismatch -> pick another backup -> straight to recovery (no second ADB) -> restored', async () => {
+  it('give back -> recovery boot mismatch -> pick another backup -> straight to recovery (no second ADB) -> restored', async () => {
     const idb = installFakeIdb(); restoreIdb = idb.restore;
     const store = new BackupStore('recovery-point10-db');
     const right = await saveBackup(store, 's1-backup-20261110-090000', '2026-11-10T09:00:00Z', 0x22);
@@ -492,7 +492,7 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
     s.close();
   });
 
-  it('Round 2 Point 9: on Remove Glassworks, BrowserAsk is hidden during version stop and comes back with "Use this one anyway"', async () => {
+  it('on Remove Glassworks, BrowserAsk is hidden during version stop and comes back with "Use this one anyway"', async () => {
     const idb = installFakeIdb(); restoreIdb = idb.restore;
     const store = new BackupStore('adb-r2-point9-db');
     const oldBackup = await saveBackup(store, 's1-backup-20261110-090000', '2026-11-10T09:00:00Z', 0x31, '4.5.80');
@@ -530,7 +530,7 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
     s.close();
   });
 
-  it('Round 2 Point 6: "Use matching backup" clears confirmedUndo, keeps step busy during slow read (ignoring Remove/Skip), and re-confirms earlier on failure', async () => {
+  it('"Use matching backup" clears confirmedUndo, keeps step busy during slow read (ignoring Remove/Skip), and re-confirms earlier on failure', async () => {
     const idb = installFakeIdb(); restoreIdb = idb.restore;
     const store = new BackupStore('adb-r2-point6-db');
     const oldBackup = await saveBackup(store, 's1-backup-20261110-090000', '2026-11-10T09:00:00Z', 0x31, '4.5.80');
@@ -622,7 +622,7 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
     s.close();
   });
 
-  it('Round 2 Point 8: on the boot mismatch screen, "Restore this one anyway…" sits below the main "Choose another backup" button', async () => {
+  it('on the boot mismatch screen, "Restore this one anyway…" sits below the main "Choose another backup" button', async () => {
     const idb = installFakeIdb(); restoreIdb = idb.restore;
     const store = new BackupStore('recovery-r2-point8-db');
     await saveBackup(store, 's1-backup-20261110-090000', '2026-11-10T09:00:00Z', 0x11);
@@ -666,7 +666,7 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
     s.close();
   });
 
-  it('Round 2 Point 7: a restore that stopped partway after writing offers "Your restore stopped partway" + "Continue this restore" on retry with the same backup', async () => {
+  it('a restore that stopped partway after writing offers "Your restore stopped partway" + "Continue this restore" on retry with the same backup', async () => {
     const idb = installFakeIdb(); restoreIdb = idb.restore;
     const store = new BackupStore('recovery-r2-point7-db');
     const b1 = await saveBackup(store, 's1-backup-20261220-164500', '2026-12-20T16:45:00Z', 0x11);

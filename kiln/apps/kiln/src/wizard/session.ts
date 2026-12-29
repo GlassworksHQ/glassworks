@@ -1433,7 +1433,7 @@ export class Session extends StandardSession {
       if (!(await this.checkUndoBackup(files))) return;
       const backupFw = this.confirmedUndo?.firmware ?? this.undoBackup?.meta.firmware ?? this.undoFileFirmware;
       if (backupFw && !ignoreFirmwareMismatch) {
-        // Point 24: read all firmwareProps + fallback; stop only when NONE of the panel's properties match backupFw.
+        // Read all firmwareProps + fallback; stop only when NONE of the panel's properties match backupFw.
         const panelVersions = await readAllFirmwareVersions(panel, this.d.frame.firmwareProps, { perPropMs: 2_000 });
         const panelFw = panelVersions.at(0);
         if (panelFw && !panelVersions.includes(backupFw)) {

@@ -1,5 +1,5 @@
 // Real-engine Part 2 test (node environment, real Gen 2 RockUSB loader + put-back):
-// Point 22: after giveBack sets inRecovery: true, a recovery boot mismatch puts the stock loader back
+// After giveBack sets inRecovery: true, a recovery boot mismatch puts the stock loader back
 // (LOADER_PUT_BACK) and clears inRecovery to false so the panel is back in Android and Connect doesn't
 // falsely claim it's restarting into recovery on its own.
 import { afterEach, describe, expect, it } from 'vitest';
@@ -62,7 +62,7 @@ const GEN2_ASSETS: Record<string, Uint8Array> = {
   'bundle-keys': ROOT_FILES.bundleKeys,
 };
 
-describe('Point 22 (real Gen 2 recipe with loader write and put-back)', () => {
+describe('real Gen 2 recipe with loader write and put-back', () => {
   it('clears inRecovery when LOADER_PUT_BACK runs after a boot mismatch, while keeping appsBack true', async () => {
     const idb = installFakeIdb(); restoreIdb = idb.restore;
     const store = new BackupStore('gen2-point22-db');
@@ -136,14 +136,14 @@ describe('Point 22 (real Gen 2 recipe with loader write and put-back)', () => {
     expect(session.store.state.log.some((l) => l.includes(LOADER_PUT_BACK))).toBe(true);
     expect(Buffer.from(panel.copyA()).equals(stockUbootA)).toBe(true);
     expect(Buffer.from(panel.part('boot')).equals(patchedBoot)).toBe(true);
-    // Point 22: LOADER_PUT_BACK cleared inRecovery (panel is back in Android), while appsBack stays true!
+    // LOADER_PUT_BACK cleared inRecovery (panel is back in Android), while appsBack stays true!
     expect(session.store.state.undo.inRecovery).toBe(false);
     expect(session.store.state.undo.appsBack).toBe(true);
     session.close();
   });
 });
 
-describe('Round 3 Point 4 (real S1 recipe: "Use matching backup" prefers clean original over flags-3 copy)', () => {
+describe('real S1 recipe: "Use matching backup" prefers clean original over flags-3 copy', () => {
   it('offers the clean flags-0 backup rather than the newer flags-3 half-finished copy for the panel firmware', async () => {
     const idb = installFakeIdb(); restoreIdb = idb.restore;
     const store = new BackupStore('s1-r3-p4-db');

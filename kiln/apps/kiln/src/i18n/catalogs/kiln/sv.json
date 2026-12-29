@@ -1489,7 +1489,7 @@
   "failure.restoreAnyway.body": "Använd det här om en tidigare återställning med samma säkerhetskopia avbröts halvvägs, eller om du är säker på att den tillhör din panel. Att återställa en kopia från en annan programvaruversion kan göra att panelen inte startar.",
   "failure.restoreAnyway.confirm": "Återställ den här ändå",
   "explain.bootUnreadable.title": "Kiln kunde inte kontrollera säkerhetskopian mot din panel",
-  "explain.bootUnreadable.fix": "Kiln kunde inte kontrollera om den här säkerhetskopian passar din panel. Det kan hända om en tidigare återställning avbröts halvägs. Välj en annan säkerhetskopia eller återställ den här om du är säker på att den tillhör den här panelen.",
+  "explain.bootUnreadable.fix": "Kiln kunde inte kontrollera om den här säkerhetskopian passar din panel. Det kan hända om en tidigare återställning avbröts halvvägs. Välj en annan säkerhetskopia eller återställ den här om du är säker på att den tillhör den här panelen.",
   "explain.bootInterrupted.title": "Din återställning stannade halvvägs",
   "explain.bootInterrupted.fix": "Kiln höll på att återställa den här säkerhetskopian när den stannade, så panelens programvara är halvfärdig. Fortsätt med samma säkerhetskopia.",
   "failure.restoreUnreadable.toggle": "Återställ den här säkerhetskopian…",

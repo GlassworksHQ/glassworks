@@ -1486,7 +1486,7 @@
   "explain.bootMismatch.title": "Questo backup non corrisponde al tuo pannello",
   "explain.bootMismatch.fix": "Questo backup appartiene a una versione diversa del software del tuo pannello. Scegli un altro backup salvato o un file ZIP della versione in esecuzione ora.",
   "failure.restoreAnyway.toggle": "Ripristina comunque questo…",
-  "failure.restoreAnyway.body": "Usa questa opzione se un ripristino precedente con questo stesso backup si è fermato a metà, oppure se sei sicuro che appartenga al tuo pannello. Ripristinare un backup di una versione diversa può impedire l'avvio del pannello.",
+  "failure.restoreAnyway.body": "Usa questa opzione se un ripristino precedente con questo stesso backup si è fermato a metà, oppure se sei sicuro che appartenga al tuo pannello. Ripristinare un backup di una versione diversa può impedire l’avvio del pannello.",
   "failure.restoreAnyway.confirm": "Ripristina comunque questo",
   "explain.bootUnreadable.title": "Kiln non è riuscito a controllare questo backup sul tuo pannello",
   "explain.bootUnreadable.fix": "Kiln non è riuscito a verificare se questo backup corrisponde al tuo pannello. Può succedere se un ripristino precedente si è fermato a metà. Scegli un altro backup oppure ripristina questo se sei sicuro che appartenga a questo pannello.",
