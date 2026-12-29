@@ -5,9 +5,9 @@
   "brand": "lululemon",
   "aka": "Mirror v1.1, Gen 2, NXP",
   "status": "alpha",
-  "summary": "NXP i.MX8M Mini Mirror running Glassworks on its stock Android 10 software. Experimental browser installer via 1.8 V A53_UART + USB.",
+  "summary": "Reuses the built-in Android 10 board—no Raspberry Pi needed. Reversible Kiln install.",
   "tagline": "NXP i.MX8M Mini Mirror on stock Android 10.",
-  "notice": "Experimental (alpha): requires 1.8 V A53_UART access. The original Qualcomm Mirror installer is incompatible with this board.",
+  "notice": "Experimental (alpha): keeps stock Android 10 with automatic backup and no touchscreen. Requires a 1.8 V USB-TTL adapter on A53_UART once. Screen size and branding can't identify the board—use the original Mirror page for Qualcomm Android 6 units.",
   "kiln": "/lululemon-mirror-1.1",
   "model": {
     "body": { "shape": "rect", "width": 536, "height": 1336, "depth": 43, "radius": 3 },

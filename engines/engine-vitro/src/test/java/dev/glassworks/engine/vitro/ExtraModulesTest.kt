@@ -312,8 +312,8 @@ class ExtraModulesTest {
             connect = server::connect,
             listener = object : HaDashboardClient.Listener {
                 override fun onResources(resources: List<LovelaceResource>) {
-                    removedDelivered += resources
                     cache.putResources(key, resources)
+                    removedDelivered += resources
                 }
             },
         ).also { clients += it }
@@ -561,8 +561,8 @@ class ExtraModulesTest {
             connect = server::connect,
             listener = object : HaDashboardClient.Listener {
                 override fun onResources(resources: List<LovelaceResource>) {
-                    delivered += resources as LovelaceResourceList
                     cache.putResources(key, resources)
+                    delivered += resources as LovelaceResourceList
                 }
             },
         ).also { clients += it }
@@ -784,9 +784,9 @@ class ExtraModulesTest {
             connect = server::connect,
             listener = object : HaDashboardClient.Listener {
                 override fun onResources(resources: List<LovelaceResource>) {
-                    delivered += resources as LovelaceResourceList
                     warm.resources(resources)
                     view.resourcesList = resources
+                    delivered += resources as LovelaceResourceList
                 }
             },
         ).also { clients += it }

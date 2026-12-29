@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
 
@@ -33,9 +34,12 @@ internal object MoreInfoScriptPresenter : MoreInfoPresenter {
     override val domains = setOf("script")
     override val padding = MoreInfoPadding.CONTENT
 
+    private val T = Catalog("vitro")
+    fun fieldsReason(): String = T("vitro.handoff.script_fields")
+
     fun handOffReason(service: JSONObject?): String? = when {
         service == null -> "Script action unavailable"
-        ScriptServices.hasFields(service) -> "More Info of a script with fields"
+        ScriptServices.hasFields(service) -> fieldsReason()
         service.text("description") != null -> "Script with a Markdown description"
         else -> null
     }

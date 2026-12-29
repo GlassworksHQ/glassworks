@@ -1,5 +1,6 @@
 {
  "title": "HA 2026.12, Hebrew profile (right to left): a to-do list with English items, each beside its checkbox (#3027)",
+ "route": "native",
  "card": {
   "type": "todo-list",
   "entity": "todo.chores",

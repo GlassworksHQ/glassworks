@@ -43,6 +43,44 @@ class DashboardHandBackTest {
 
     private fun after(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
+    @Test fun scriptFieldsAreReadableOnlyDuringTheFirstMatchingPost() {
+        val target = "$view?more-info-entity-id=script.ask"
+        val fields = ScriptFields.capture("script.ask", JSONObject().put("message", "Welcome"))!!
+        val request = MoreInfoTarget(null, fields = fields)
+        handBack.openDialog(view, target, request, "owner")
+        val page = object : PagePort {
+            override val url = target
+            override val topLevel = true
+            var received = false
+            var posted: JSONObject? = null
+            override fun post(message: JSONObject) {
+                if (message.optString("type") != "watchMoreInfo") return
+                posted = message
+                val payload = message.getJSONObject("continuation")
+                received = JSONObject(payload.getString("scriptFields")).optString("message") == "Welcome"
+                for (text in listOf(message.toString(), message.toString(2), payload.toString(), fields.toString(), request.toString())) {
+                    assertFalse(text.contains("Welcome"))
+                }
+            }
+        }
+        handBack.connect(page, "owner")
+        assertTrue(page.received && fields.take() == null)
+        assertFalse(page.posted!!.getJSONObject("continuation").has("scriptFields"))
+        val again = Doc(target)
+        handBack.connect(again, "owner")
+        assertFalse(again.messages.single().has("continuation"))
+    }
+
+    @Test fun leavingBeforeTheScriptPageConnectsDropsItsValues() {
+        val target = "$view?more-info-entity-id=script.ask"
+        for (leave in listOf({ handBack.clear() }, { handBack.userChanged(null) }, { handBack.openDialog(view, dialog) })) {
+            val fields = ScriptFields.capture("script.ask", JSONObject().put("message", "Welcome"))!!
+            handBack.openDialog(view, target, MoreInfoTarget(null, fields = fields), "owner")
+            leave()
+            assertTrue(fields.take() == null)
+        }
+    }
+
     @Test fun onlyTheFirstMatchingTopDocumentCanContinueTheSignedInUsersRequest() {
         val target = "$view?more-info-entity-id=media_player.den"
         val request = MoreInfoTarget("browse_media", listOf("scene.evening"))

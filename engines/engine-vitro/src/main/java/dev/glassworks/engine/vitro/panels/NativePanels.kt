@@ -4,20 +4,20 @@
 
 package dev.glassworks.engine.vitro.panels
 
-import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import dev.glassworks.auth.OAuth
 import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.engine.vitro.data.HaFrontend
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.blockDashboardFocus
 
 /**
- * The pages of HA's frontend that Vitro draws itself, other than dashboards (#1736): HA's History and Logbook panels in their narrow
- * and wide layouts with the sources pane. A page shows over the native view, as More Info's sheet does, on
- * the page's session; any other page stays HA's frontend's.
+ * History, Activity and To-do lists show over the native view on the page's session (#1736).
+ * Home Assistant draws other panels.
  */
 internal object NativePanels {
     /** HA's breakpoint for its narrow layout (`home-assistant-main`: `(max-width: 870px)`), CSS px. */
@@ -28,6 +28,7 @@ internal object NativePanels {
         url: String, widthCss: Float, nowMs: Long = dev.glassworks.engine.vitro.VitroClock.now(),
         words: (String) -> String = { HaText.ui(it) },
     ): String? {
+        if (TodoRoute.parse(url) != null) return null
         if (!HistoryQuery.isHistory(url) && !HistoryQuery.isLogbook(url)) return "not a panel Vitro draws"
         return frontendReason(HistoryQuery.of(url, nowMs), widthCss, words)
     }
@@ -48,13 +49,19 @@ internal object NativePanels {
 
     private fun panelName(q: HistoryQuery) = if (q.isLogbook) "Logbook" else "History"
 
-    /** Claim a recorder navigation. Until the read completes neither panel has issued a query. */
+    /** Claim a panel navigation on the current Home Assistant session. */
     fun open(
         view: VitroView, url: String, widthCss: Float, origin: String?, storage: RecorderStorage, shown: () -> Unit,
         toFrontend: (String) -> Unit, moved: (String) -> Any?, back: () -> Unit,
+        todoAllowed: Boolean = false,
     ): Boolean {
-        if (!HistoryQuery.isHistory(url) && !HistoryQuery.isLogbook(url)) return false
         if (origin == null || OAuth.origin(url) != origin || view.session?.haBase?.let(OAuth::origin) != origin) return false
+        if (todoAllowed && TodoRoute.parse(url) != null) {
+            if (!view.showTodoPanel(url, { FrontendUrls.pathOn(origin, it)?.let(toFrontend) }, { moved(it) })) return false
+            shown()
+            return true
+        }
+        if (!HistoryQuery.isHistory(url) && !HistoryQuery.isLogbook(url)) return false
         val w = widthCss.takeIf { it > 0f } ?: view.viewport.widthCss
         val now = dev.glassworks.engine.vitro.VitroClock.now()
         val initial = HistoryQuery.of(url, now)
@@ -79,9 +86,17 @@ internal object NativePanels {
 }
 
 /** The native panel on screen over this view, or null. */
-internal val VitroView.nativePanel: RecorderPanelView?
+internal abstract class NativePanelView(ctx: VitroCardContext) : LinearLayout(ctx.context) {
+    abstract val sidebarPath: String
+    abstract fun sidebar(owner: VitroView, docked: Boolean)
+    abstract fun applyBottomCover(area: android.graphics.Rect?)
+    abstract fun stop()
+    abstract val isLoading: Boolean
+}
+
+internal val VitroView.nativePanel: NativePanelView?
     get() {
-        for (i in childCount - 1 downTo 0) (getChildAt(i) as? RecorderPanelView)?.let { return it }
+        for (i in childCount - 1 downTo 0) (getChildAt(i) as? NativePanelView)?.let { return it }
         return null
     }
 
@@ -97,23 +112,29 @@ internal fun VitroView.showRecorderPanel(
     saveSources: (RecorderEdit, (RecorderPreferences?) -> Unit) -> Unit = { _, done -> done(null) },
 ): Boolean {
     val ctx: VitroCardContext = cardContext(headerTheme(), viewIndex = -1) ?: return false
-    closeNativePanel()
-    closeMoreInfo()
-    popUps.reset()
     val panel = if (query.isLogbook) LogbookPanelView(ctx, query, onFrontend, onNavigate, onBack, wide, reroute, worker = worker)
         else HistoryPanelView(ctx, query, onFrontend, onNavigate, onBack, wide, reroute, worker)
     panel.saveSources = saveSources
+    mountPanel(panel)
+    return true
+}
+
+internal fun VitroView.mountPanel(panel: NativePanelView) {
+    closeNativePanel()
+    closeMoreInfo()
+    popUps.reset()
     addView(panel, indexOfChild(sidebar), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+    blockDashboardFocus(sidebar.open)
     panel.applyBottomCover(bottomCover.area)
     sidebar.selectionChanged()
-    return true
 }
 
 /** Closes the native panel, if one shows: the view under it is on screen again. True when one did. */
 internal fun VitroView.closeNativePanel(): Boolean {
     val panel = nativePanel ?: return false
     panel.stop()
-    removeView(panel as View)
+    removeView(panel)
+    blockDashboardFocus(sidebar.open)
     sidebar.selectionChanged()
     return true
 }

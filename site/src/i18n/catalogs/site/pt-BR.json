@@ -366,7 +366,7 @@
   "device.android.lede": "Dê ao seu tablet ou celular um dashboard dedicado do Home Assistant. Instale o Glassworks como qualquer outro app Android.",
   "device.mirror.lede": "Coloque seu dashboard do Home Assistant atrás do vidro. A câmera frontal pode acender a tela quando você se aproxima.",
   "device.dock.lede": "Leve seu dashboard da base de carregamento para o sofá. O Home Assistant sabe quando você pega o tablet e quando o coloca de volta.",
-  "device.mirror.notice": "Só o modelo original com Qualcomm MSM8916 é compatível. Escolha a instalação sobre o software original para manter o sistema da lululemon. Gravar a imagem completa remove esse sistema permanentemente.",
+  "device.mirror.notice": "Para o Mirror original com Qualcomm MSM8916 (Android 6). Tem a placa NXP mais recente com Android 10? Use o instalador alfa do Mirror 1.1. Escolha a instalação sobre o software original para manter o sistema da lululemon; gravar a imagem completa remove esse sistema permanentemente.",
   "device.report": "Ler o relatório →",
   "device.download": "Baixar o APK",
   "device.open": "Abrir {site}",
