@@ -279,6 +279,8 @@ data class ActionConfig(
     val replace: Boolean = false,
     /** A `fire-dom-event`'s `home_panel.type`, the Home panel's own event ([HomeDashboardStrategy.eventPath]), or null. */
     val homePanelEvent: String? = null,
+    /** Its `home_panel.device_id`, the device an `assign_area` is about. */
+    val homePanelDevice: String? = null,
     /** `handle-action.ts` opens Assist silently on the last used pipeline unless the action says otherwise. */
     val startListening: Boolean = false,
     val pipelineId: String = "last_used",
@@ -352,6 +354,7 @@ data class ActionConfig(
                 entity = (raw.opt("entity") as? String)?.trim()?.ifEmpty { null },
                 replace = raw.optBoolean("navigation_replace", false),
                 homePanelEvent = raw.optJSONObject("home_panel")?.text("type"),
+                homePanelDevice = raw.optJSONObject("home_panel")?.text("device_id"),
                 startListening = raw.optBoolean("start_listening", false),
                 pipelineId = raw.text("pipeline_id") ?: "last_used",
             )

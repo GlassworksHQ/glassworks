@@ -211,7 +211,7 @@ internal object HomeOverviewRead {
             when (config.optString("type")) {
                 "home-media-players" -> expandView(i, HomeMediaPlayersStrategy.generate(inputs))
                 "home-area" -> reg.areas[config.optString("area")]?.let { expandView(i, areas.generate(it, config.optBoolean("home_panel"))) }
-                "home-other-devices" -> if (!known.isAdmin) expandView(i, HomeOtherDevicesStrategy.generate(inputs))
+                "home-other-devices" -> expandView(i, HomeOtherDevicesStrategy.generate(inputs, config.optBoolean("home_panel")))
             }
         }
         try {

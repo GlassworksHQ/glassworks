@@ -1329,6 +1329,45 @@ test("a Security page without a pencil goes back by itself, and no other page's 
   }
 });
 
+test("Assign area fires the Home panel's own event once the page knows the device, and goes back when the dialog closes", () => {
+  const key = "ui.panel.lovelace.strategy.home-other-devices.assign_area";
+  for (const available of [true, false]) {
+    const hass = { devices: { porch: {} } };
+    const p = page({ hui: true, panel: "ha-panel-home", pathname: "/home/other-devices", hass, clone: available ? (x) => x : null });
+    const fired = [];
+    p.huiElement.dispatchEvent = (e) => fired.push([e.type, JSON.parse(JSON.stringify(e.detail))]);
+    p.send({ type: "headerAction", key, device: "desk" });
+    p.advance(500);
+    assert.deepEqual(fired, [], "the device isn't there yet");
+    hass.devices.desk = {};
+    p.advance(100);
+    p.send({ type: "headerAction", key, device: "porch" });
+    p.advance(1_000);
+    assert.deepEqual(fired, [["ll-custom", { action: "fire-dom-event", home_panel: { type: "assign_area", device_id: "desk" } }]]);
+    p.emit("show-dialog", { dialogTag: "dialog-device-registry-detail" });
+    p.emit("show-dialog", { dialogTag: "dialog-area-registry-detail" }); // the area picker's "Add new area"
+    p.emit("dialog-closed", { dialog: "dialog-area-registry-detail" });
+    p.frame(); p.frame();
+    const closes = () => p.posted.filter((m) => m.type === "headerClosed").length;
+    assert.equal(closes(), 0, "the device's own dialog is open");
+    p.emit("dialog-closed", { dialog: "dialog-device-registry-detail" });
+    p.frame(); p.frame();
+    assert.equal(closes(), 1);
+  }
+});
+
+test("Assign area does nothing for a device that's gone, without one, or away from Other devices, and goes back", () => {
+  const key = "ui.panel.lovelace.strategy.home-other-devices.assign_area";
+  for (const [device, pathname] of [["gone", "/home/other-devices"], ["constructor", "/home/other-devices"], [undefined, "/home/other-devices"],
+    ["desk", "/home/overview"], ["desk", "/lovelace/other-devices"]]) {
+    const p = page({ hui: true, panel: "ha-panel-home", pathname, hass: { devices: { desk: {} } } });
+    p.huiElement.dispatchEvent = () => assert.fail(`${device} on ${pathname}`);
+    p.send({ type: "headerAction", key, device });
+    for (let i = 0; i < 110; i++) p.advance(50);
+    assert.equal(p.posted.filter((m) => m.type === "headerClosed").length, 1);
+  }
+});
+
 test("wide dashboard buttons use HA's own translated label, only in the top document", () => {
   for (const frame of [false, true]) {
     const p = page({ hui: true, frame, hass: { localize: () => "Rechercher" } });

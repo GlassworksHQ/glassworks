@@ -3724,11 +3724,10 @@ class HaDashboardClientTest {
         server.haConfig = JSONObject(server.haConfig.toString()).put("state", "RUNNING")
         server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
         awaitCondition("generated again once started") { paths() == listOf("overview", "areas-lounge", "media-players", "other-devices") }
-        // Only Other devices needs HA's in-place assignment dialog.
         val views = listener.configs.last().second.views
         assertFalse("the overview generated: ${views.first().raw}", views.first().strategy)
         assertEquals("overview", views.first().path)
-        assertEquals(listOf("other-devices"), views.filter { it.strategy }.map { it.path })
+        assertEquals("every view generated", emptyList<String?>(), views.filter { it.strategy }.map { it.path })
         assertTrue("the home system data's favorite, pinned: ${overview()}", "\"entity\":\"light.lounge_lamp\"" in overview())
 
         // A registry change that leaves the views as they are: generated, and nothing delivered.
@@ -4267,6 +4266,24 @@ class HaDashboardClientTest {
         server.pushEvent(server.eventSubscriptionId("device_registry_updated")!!, JSONObject().put("event_type", "device_registry_updated"))
         awaitCondition("all devices assigned") { devices().type == "panel" }
         assertEquals("empty-state", devices().cards.single().type)
+    }
+
+    @Test
+    fun homeOtherDevicesGivesAnAdminTheDevicesPageAndAssignArea() {
+        server.otherPanels = mapOf("home" to "home")
+        server.initialEntities = JSONObject("""{"sensor.temperature":{"s":"23","a":{}}}""")
+        server.entityRegistryDisplay = JSONObject("""{"entities":[{"ei":"sensor.temperature","di":"desk"}],"entity_categories":{}}""")
+        server.deviceRegistry = org.json.JSONArray("""[{"id":"desk","name":"Desk"}]""")
+        connected(dashboardPath = "home")
+        fun view() = listener.configs.last().second.views.single { it.path == "other-devices" }
+        assertFalse(view().strategy)
+        assertNull("drawn natively", dev.glassworks.engine.vitro.compat.WebFallback.viewReason(view()))
+        val heading = view().sections.single().cards.first().raw
+        assertEquals("/config/devices/device/desk", heading.getJSONObject("tap_action").getString("navigation_path"))
+        val badge = heading.getJSONArray("badges").getJSONObject(0)
+        assertEquals("Assign area", badge.getString("text"))
+        assertEquals("desk", dev.glassworks.engine.vitro.model.ActionConfig.parse(badge.getJSONObject("tap_action")).homePanelDevice)
+        assertEquals(1, server.commands("get_states").size)
     }
 
     @Test

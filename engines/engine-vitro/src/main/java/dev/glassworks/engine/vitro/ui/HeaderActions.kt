@@ -37,6 +37,8 @@ internal enum class HeaderAction(val icon: String, val key: String) {
      * Vitro doesn't load: this word comes with the others, and content.js finds the button by its place.
      */
     EDIT_SECURITY("pencil", "ui.common.edit"),
+    /** A device's button on Home's Other devices: the page's own event, with the device ([HeaderHandoff]). Not a toolbar button. */
+    ASSIGN_AREA("home-plus", "ui.panel.lovelace.strategy.home-other-devices.assign_area"),
     /** ha-sidebar's hold on its menu: HA's own sidebar editor (showEditSidebarDialog). Not a toolbar button. */
     EDIT_SIDEBAR("pencil", "ui.sidebar.edit_sidebar");
 
@@ -49,7 +51,7 @@ internal data class HeaderActions(
 ) {
     companion object {
         /** What only an administrator may open, checked again as it's tapped. */
-        val adminOnly = setOf(HeaderAction.EDIT_AREA, HeaderAction.EDIT_SECURITY)
+        val adminOnly = setOf(HeaderAction.EDIT_AREA, HeaderAction.EDIT_SECURITY, HeaderAction.ASSIGN_AREA)
         val addItems = listOf(HeaderAction.DEVICE, HeaderAction.AUTOMATION, HeaderAction.AREA, HeaderAction.PERSON)
 
         fun forView(owner: VitroView, narrow: Boolean): HeaderActions {

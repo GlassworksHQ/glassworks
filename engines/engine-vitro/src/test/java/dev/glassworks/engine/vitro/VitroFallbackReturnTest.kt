@@ -2292,15 +2292,54 @@ class VitroFallbackReturnTest {
         assertTrue(fb.opens.isEmpty())
     }
 
-    @Test fun theOtherDevicesSubviewOpensWholeInHAForAdminsToAssignAreasInPlace() {
+    /** "Assign area" is HA's own device dialog, over its Other devices page. The list is read again when it closes. */
+    @Test fun anAdminAssignsADeviceInHomeAssistantsDialogAndComesBackToTheShorterList() {
         val fb = RecordingEngine()
         val page = otherDevicesHome(fb)
-        val devices = vitroView(page).dashboard!!.views.single { it.path == "other-devices" }
-        val reason = vitroView(page).fallbackReason(devices)
         page.load("$base/home/other-devices")
-        awaitMain("HA's Other devices") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
-        assertEquals(listOf("$base/home/other-devices"), fb.fallbackPage().loads.toList())
-        assertTrue("the reason names Assign area: $reason", reason?.contains("Assign area") == true)
+        val view = vitroView(page)
+        fun current() = view.dashboard?.views?.getOrNull(view.currentViewIndex)
+        awaitMain("Other devices") { current()?.path == "other-devices" && view.currentViewOnScreen || fb.opens.isNotEmpty() }
+        assertTrue("an administrator's is native", fb.opens.isEmpty())
+        val assign = all(view).single { it.isShown && it.isClickable && it.contentDescription?.toString() == "Assign area" }
+        val generations = server.commands("get_states").size
+        assign.performClick()
+        awaitMain("HA's page") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
+        val fp = fb.fallbackPage()
+        assertEquals(listOf("$base/home/other-devices"), fp.loads.toList())
+        val asked = ArrayList<String>()
+        val haHost = fb.fallbackOpen().host
+        val doc = headerPage(haHost, "$base/home/other-devices") { asked += it.getString("key") + " " + it.getString("device") }
+        assertEquals("asked once, for this device", listOf("ui.panel.lovelace.strategy.home-other-devices.assign_area desk"), asked)
+        server.deviceRegistry = org.json.JSONArray("""[{"id":"desk","name":"Desk","area_id":"lounge"}]""")
+        haHost.onPortMessage(doc, JSONObject().put("type", "headerClosed"))
+        awaitMain("nothing left to assign") { view.isShown && current()?.path == "other-devices" && current()?.cards?.singleOrNull()?.type == "empty-state" }
+        assertNative(page, fp)
+        assertEquals("$base/home/other-devices", host.locations.last())
+        assertEquals("one generation more", generations + 1, server.commands("get_states").size)
+        assertTrue("Vitro writes nothing itself", server.received.none { it.optString("type") == "config/device_registry/update" })
+    }
+
+    /** The role is read once per connection. A member gets the list without the buttons, and an old tap opens nothing. */
+    @Test fun otherDevicesFollowsARoleThatChangesWhileItIsOpen() {
+        val fb = RecordingEngine()
+        val page = otherDevicesHome(fb)
+        page.load("$base/home/other-devices")
+        val view = vitroView(page)
+        fun heading() = view.dashboard?.views?.getOrNull(view.currentViewIndex)?.takeIf { it.path == "other-devices" }?.sections?.singleOrNull()?.cards?.first()?.raw
+        fun buttons() = heading()?.getJSONArray("badges")?.length()
+        awaitMain("the administrator's list") { buttons() == 1 }
+        for (admin in listOf(false, true)) {
+            server.currentUser = JSONObject(server.currentUser.toString()).put("is_admin", admin)
+            server.dropConnection()
+            awaitMain("the list for admin $admin") { buttons() == (if (admin) 1 else 0) }
+            assertEquals(if (admin) "navigate" else "none", heading()!!.getJSONObject("tap_action").getString("action"))
+            if (!admin) {
+                view.header.assignArea("desk")
+                idle()
+            }
+            assertTrue(fb.opens.isEmpty())
+        }
     }
 
     @Test fun theMediaPlayersSummaryOpensANativeSubviewAndItsBackArrowReturnsHome() {

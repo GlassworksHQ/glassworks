@@ -508,6 +508,23 @@
         const hui = root();
         const bar = sr(hui);
         if (!bar) return false;
+        if (m.key === "ui.panel.lovelace.strategy.home-other-devices.assign_area") {
+          // home-other-devices-view-strategy.ts: a device's button fires this event, which ha-panel-home.ts answers
+          // with its device dialog. It looks the device up as the event comes, so wait until the page knows it.
+          if (location.pathname !== "/home/other-devices" || typeof m.device !== "string") return false;
+          const devices = hui.wrappedJSObject?.hass?.devices;
+          if (!devices || !Object.keys(devices).includes(m.device)) return false;
+          const clone = globalThis.cloneInto;
+          const pageObject = () => typeof clone === "function" ? clone({}, window) : globalThis.createObjectIn(window);
+          const event = pageObject();
+          event.type = "assign_area";
+          event.device_id = m.device;
+          const detail = pageObject();
+          detail.action = "fire-dom-event";
+          detail.home_panel = event;
+          hui.dispatchEvent(new CustomEvent("ll-custom", { detail }));
+          return true;
+        }
         if (m.key === "ui.sidebar.sidebar_toggle") {
           const menu = sr(bar.querySelector("ha-menu-button"))?.querySelector("ha-icon-button");
           // On wide screens HA already shows the sidebar and renders no button. Keep that

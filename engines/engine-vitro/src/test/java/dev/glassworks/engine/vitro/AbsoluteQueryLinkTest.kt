@@ -1119,7 +1119,7 @@ class AbsoluteQueryLinkTest {
             edits.doneOn()
             val loads = edits.fp.loads.size
             edits.tap(action)
-            if (action == HeaderAction.EDIT_AREA || action == HeaderAction.EDIT_SECURITY) {
+            if (action in dev.glassworks.engine.vitro.ui.HeaderActions.adminOnly) {
                 assertEquals("$action, queued, cannot open on a Lovelace dashboard", loads, edits.fp.loads.size)
                 edits.answer()
                 assertNative(edits.page, edits.fp)

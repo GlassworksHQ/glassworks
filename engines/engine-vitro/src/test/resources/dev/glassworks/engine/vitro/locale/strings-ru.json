@@ -754,6 +754,7 @@
  "ui.panel.lovelace.strategy.home-area.no_devices_title": "Это чистый холст",
  "ui.panel.lovelace.strategy.home-other-devices.all_organized_content": "Все устройства уже назначены и распределены по пространствам.",
  "ui.panel.lovelace.strategy.home-other-devices.all_organized_title": "Все устройства организованы",
+ "ui.panel.lovelace.strategy.home-other-devices.assign_area": "Указать пространство",
  "ui.panel.lovelace.strategy.home.areas": "Пространства",
  "ui.panel.lovelace.strategy.home.automations": "Автоматизации",
  "ui.panel.lovelace.strategy.home.devices": "Устройства",

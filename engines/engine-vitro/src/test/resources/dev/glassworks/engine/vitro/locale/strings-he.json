@@ -754,6 +754,7 @@
  "ui.panel.lovelace.strategy.home-area.no_devices_title": "זהו בד ציור ריק",
  "ui.panel.lovelace.strategy.home-other-devices.all_organized_content": "לא נותרו מכשירים לא מוקצים. כל המכשירים מאורגנים לפי מרחבים.",
  "ui.panel.lovelace.strategy.home-other-devices.all_organized_title": "כל המכשירים מאורגנים",
+ "ui.panel.lovelace.strategy.home-other-devices.assign_area": "הקצאת מרחב",
  "ui.panel.lovelace.strategy.home.areas": "מרחבים",
  "ui.panel.lovelace.strategy.home.automations": "אוטומציות",
  "ui.panel.lovelace.strategy.home.devices": "מכשירים",

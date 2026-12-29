@@ -248,6 +248,8 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     val watchConfig: (onChange: (JSONObject) -> Unit) -> () -> Unit get() = session.watchConfig
     val pageStorage: () -> JSONObject? get() = session.pageStorage
     val showToast: (HaToast) -> Unit get() = session.showToast
+    internal val assignArea: (deviceId: String) -> Unit get() = if (scope.lookOnly) scope.wakes
+        else scope.telling(CardScope.Opens.ADDRESS) { session.page?.assignArea?.invoke(it) }
     val navigateReplace: (path: String) -> Unit get() = if (scope.lookOnly) scope.wakes else scope.telling(CardScope.Opens.ADDRESS, session.navigateReplace)
     /** The main thread, for the card's own updates: one that throws is logged and dropped ([GuardedHandler]). */
     val main: Handler get() = session.main
