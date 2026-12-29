@@ -40,6 +40,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowLooper.idleMainLooper
 
 @RunWith(RobolectricTestRunner::class)
@@ -101,18 +102,26 @@ class CustomCardValuesTest {
     }
 
     @Test fun aMinuteOfSecondBySecondChangesReadsAtMostFiveTimesAndIncludesTheLastPeak() {
+        // Drive frames explicitly so a redraw can't advance the sensor clock.
+        ShadowChoreographer.setPaused(true)
+        val frame = 16L
+        ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(frame))
         val reads = mutableListOf<Long>()
         val card = powerGraph { reads += now() }
         reads.clear() // The initial load was over a minute ago.
-        val start = now()
-        for (watts in 1..60) {
+        fun reading(watts: Int) {
             power(watts)
-            idleMainLooper()
-            assertTrue(watts.toString() in texts(card))
-            idleMainLooper(1, TimeUnit.SECONDS)
+            idleMainLooper(frame, TimeUnit.MILLISECONDS)
+            assertTrue("Expected $watts in ${texts(card)}", watts.toString() in texts(card))
         }
-        idleMainLooper(1, TimeUnit.SECONDS) // The final queued read is due at second 61.
-        assertEquals(start + 1_000L, reads.first())
+        reading(1)
+        val firstHeader = now()
+        for (watts in 2..60) {
+            idleMainLooper(1_000 - frame, TimeUnit.MILLISECONDS)
+            reading(watts)
+        }
+        idleMainLooper(15, TimeUnit.SECONDS) // Let the last queued read and any extra requests run.
+        assertEquals(firstHeader + 1_000L, reads.first())
         assertTrue(reads.toString(), reads.size <= 5)
         assertTrue(reads.toString(), reads.zipWithNext().all { (a, b) -> b - a >= 15_000L })
         assertTrue(texts(card).toString(), "60 W" in texts(card))
