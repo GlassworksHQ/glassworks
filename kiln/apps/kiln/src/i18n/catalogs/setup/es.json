@@ -44,7 +44,7 @@
   "lan.error.codeLength": "Introduce el código de 6 dígitos mostrado en el panel.",
   "lan.error.codeRefused": "Ese código no coincide. Mira tu panel y vuelve a intentarlo.",
   "lan.connectingNote": "Conectando al panel.",
-  "lan.error.notClosed": "Tu configuración está guardada, pero el panel no terminó de desconectar este navegador. Pulsa «Volver a intentarlo» para cerrar la conexión bien.",
+  "lan.error.notClosed": "Tus ajustes están guardados. No pudimos confirmar si este navegador se desconectó del panel. Vuelve a intentarlo para terminar.",
   "setup.changedElsewhere": "Otro dispositivo cambió este ajuste. Se ha conservado su cambio.",
   "wifi.lan.joinNote": "El panel se está conectando a {ssid}. Esta página no puede mantener la conexión al cambiar de red. Continúa en la pantalla del panel y vuelve a conectar este dispositivo a tu red Wi-Fi habitual.",
   "wifi.lan.stillOnHotspot": "La red Wi-Fi de configuración del panel sigue activa, lo que indica que el panel no se conectó a {ssid}. Comprueba la red y la contraseña y vuelve a intentarlo.",

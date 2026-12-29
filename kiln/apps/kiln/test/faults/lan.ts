@@ -14,7 +14,6 @@ export class LanRun {
   readonly trace: string[] = [];
   readonly savedAt: number[] = [];
   readonly saves: string[] = [];
-  reportedDisconnectFailure = false;
   private page!: LanSession;
   private path?: string;
   private offline = false;
@@ -150,11 +149,6 @@ export class LanRun {
     if (!await this.act('radio', () => this.page.applyRadio('zigbee_tcp'))) return;
     this.setup('radio-next');
     if (!await this.act('finish', () => this.page.finish())) return;
-    const last = this.view;
-    if (last.at === 'lost' && last.again === 'done' && !p.paired && last.error.includes("didn't finish disconnecting")) {
-      this.reportedDisconnectFailure = true;
-      await this.page.retry();
-    }
     this.confirmDone();
   }
 

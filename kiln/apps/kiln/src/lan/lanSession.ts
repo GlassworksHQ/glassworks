@@ -258,13 +258,14 @@ export class LanSession implements SetupSteps, WifiSteps {
   /** Setup is over: the panel ends this browser's session, and only then does the page say Done. */
   private async done(): Promise<void> {
     this.steps.close();
-    try {
+    // The panel acknowledges an already ended session too. Retry a missing
+    // or unreadable reply once. An explicit refusal goes straight to Try again.
+    const end = async () => {
       const res = await this.d.fetch(DONE, { method: 'POST' });
-      if (res.status !== 200 || (await res.json()).ok !== true) throw new Error('the panel didn\'t confirm');
-    } catch {
-      this.lose(new Error(t('lan.error.notClosed')), 'done');
-      return;
-    }
-    this.set({ view: { at: 'done' } });
+      return res.status === 200 && (await res.json()).ok === true;
+    };
+    const confirmed = await end().catch(end).catch(() => false);
+    if (confirmed) this.set({ view: { at: 'done' } });
+    else this.lose(new Error(t('lan.error.notClosed')), 'done');
   }
 }

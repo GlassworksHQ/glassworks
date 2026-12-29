@@ -44,7 +44,7 @@
   "lan.error.codeLength": "Vul de 6-cijferige code in die op het paneel staat.",
   "lan.error.codeRefused": "Die code klopte niet. Kijk op je paneel en probeer het nog eens.",
   "lan.connectingNote": "Verbinden met het paneel.",
-  "lan.error.notClosed": "Je instellingen zijn opgeslagen, maar het paneel heeft deze browser nog niet netjes losgekoppeld. Klik op Opnieuw proberen om dit netjes af te sluiten.",
+  "lan.error.notClosed": "Je instellingen zijn opgeslagen. We konden niet bevestigen dat deze browser de verbinding met het paneel heeft verbroken. Probeer het opnieuw om af te ronden.",
   "setup.changedElsewhere": "Een ander apparaat heeft deze instelling gewijzigd. Die wijziging is behouden.",
   "wifi.lan.joinNote": "Het paneel schakelt nu over naar {ssid}. Deze pagina kan het niet volgen naar een ander netwerk, dus ga verder op het scherm van het paneel en verbind dit apparaat weer met je gewone wifi.",
   "wifi.lan.stillOnHotspot": "Het paneel heeft zijn installatiewifi nog aan, dus het heeft geen verbinding gemaakt met {ssid}. Controleer het netwerk en het wachtwoord en probeer het opnieuw.",

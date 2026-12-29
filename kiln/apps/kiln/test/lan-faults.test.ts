@@ -32,7 +32,6 @@ async function replay(cut: Cut) {
     return run.reopen();
   }
   expect(run.saves).toEqual(clean.saves);
-  if (run.reportedDisconnectFailure) throw new Error('reported a failed disconnect after pairing ended');
 }
 
 for (const [i, step] of clean.trace.entries()) {
@@ -49,11 +48,7 @@ for (const [i, step] of clean.trace.entries()) {
   const name = `LAN ${at} ${step} [lose reply]`;
   const run = () => replay({ at, fault: 'lose reply' });
   const op = step.split(' / ')[1]!;
-  if (op === 'POST /setup/done') {
-    known(`#5291 ${name}`, /^reported a failed disconnect after pairing ended$/, run);
-  } else if (clean.saves.includes(op)) {
-    it(name, run);
-  }
+  if (op === 'POST /setup/done' || clean.saves.includes(op)) it(name, run);
 }
 
 async function twoBrowsers(dropFirstSave = false) {

@@ -213,13 +213,34 @@ describe('the panel\'s setup page', () => {
     const lan = new LanSession(panel);
     await lan.start();
     panel.doneFails = true;
-    lan.finish();
-    await vi.waitFor(() => expect(lan.state.view).toMatchObject({ at: 'lost', again: 'done' }));
+    await lan.finish();
+    expect(lan.state.view).toMatchObject({ at: 'lost', again: 'done', error: expect.stringMatching(/Your settings are saved.*couldn't confirm/) });
+    expect(panel.calls.filter(c => c === 'POST /setup/done')).toHaveLength(2);
     expect(panel.paired).toBe(true);
     panel.doneFails = false;
     await lan.retry();
     expect(lan.state.view).toEqual({ at: 'done' });
     expect(panel.paired).toBe(false);
+    expect(panel.calls.filter(c => c === 'POST /setup/done')).toHaveLength(3);
+  });
+
+  it('retries a truncated Done reply once while Finish stays busy (#5291)', async () => {
+    const panel = fakePanel();
+    panel.paired = true;
+    const lan = new LanSession(panel);
+    await lan.start();
+    const fetch = panel.fetch;
+    let attempts = 0;
+    panel.fetch = async (path, init) => {
+      expect(lan.state.busy).toBe('finish');
+      const res = await fetch(path, init);
+      if (++attempts === 1) return { status: 200, json: async () => { throw new SyntaxError('truncated'); } };
+      return res;
+    };
+    await lan.click('finish', () => lan.finish());
+    expect(attempts).toBe(2);
+    expect(lan.state.view).toEqual({ at: 'done' });
+    expect(lan.state.busy).toBeUndefined();
   });
 
   it('Skip and Finish keep the page busy until the panel has ended the pairing', async () => {
@@ -253,7 +274,8 @@ describe('the panel\'s setup page', () => {
       await lan.start();
       panel.doneAnswer = answer;
       await lan.finish();
-      expect(lan.state.view).toMatchObject({ at: 'lost', again: 'done', error: expect.stringMatching(/didn't finish disconnecting this browser/) });
+      expect(lan.state.view).toMatchObject({ at: 'lost', again: 'done', error: expect.stringMatching(/couldn't confirm/) });
+      expect(panel.calls.filter(c => c === 'POST /setup/done')).toHaveLength(1);
       panel.doneAnswer = undefined;
       await lan.retry();
       expect(lan.state.view).toEqual({ at: 'done' });
