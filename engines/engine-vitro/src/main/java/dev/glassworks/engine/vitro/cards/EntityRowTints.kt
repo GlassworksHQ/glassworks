@@ -4,12 +4,10 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import android.graphics.Color
 import android.text.TextPaint
 import android.view.View
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
-import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoUnderlineText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -18,7 +16,7 @@ import java.util.Locale
 /** A disabled plain ha-icon-button sets its own color and Web Awesome halves its opacity. */
 internal fun VitroCardContext.disabledRowIcon(): Int {
     val color = colorOverride("ha-color-on-disabled-quiet") ?: return LightCardView.disabledButtonColor(theme)
-    return CardSurface.withAlpha(color, 0.5f * Color.alpha(color) / 255f)
+    return inkOpacity(color, 0.5f)
 }
 
 /** Both hui-divider-row and hui-section-row draw the same line. */
