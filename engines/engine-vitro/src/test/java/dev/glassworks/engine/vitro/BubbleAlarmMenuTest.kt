@@ -578,6 +578,8 @@ class BubbleAlarmMenuTest {
             tap.recycle()
         }
         assertSame(window, menu())
+        assertEquals(empty, display.contentDescription)
+        assertTrue(actions.isEmpty())
         val digits = (2..10).map { pad.getChildAt(it) as ViewGroup } + (pad.getChildAt(12) as ViewGroup)
         assertEquals("1234567890".map { it.toString() }, digits.map { it.contentDescription })
         for (button in digits) {
