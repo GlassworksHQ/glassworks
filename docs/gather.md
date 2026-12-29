@@ -47,7 +47,9 @@ do 24 hours without activity. Anything someone already downloaded stays with the
 ## If you're installing with Kiln
 
 When an install stops, use **Review for Gather** to see a short report first. You can copy it or send it
-privately to maintainers and their authorized coding agents without a live session. You can decline a
+privately to maintainers and their authorized coding agents without a live session. You can leave a GitHub
+username, email address or Discord name, or keep the contact field blank and check replies from your receipt.
+You can decline a
 follow-up, check a saved copy locally, or review the precise file requested. A file never goes with the
 first report. The receipt link works in the same browser and site data must be kept. The report expires
 24 hours after delivery. Use **Delete report** to remove it earlier.
