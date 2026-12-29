@@ -484,7 +484,10 @@ private fun TileCardView.buildFeatureView(
                 if (s != null && supported) {
                     val minK = num(s, "min_color_temp_kelvin")?.toInt() ?: HaColorTempBarView.DEFAULT_MIN_K
                     val maxK = num(s, "max_color_temp_kelvin")?.toInt() ?: HaColorTempBarView.DEFAULT_MAX_K
-                    bar.bind(minK, maxK, num(s, "color_temp_kelvin")?.roundToInt(), HaStateActive.of(s), s.state == "unavailable")
+                    bar.bind(
+                        minK, maxK, num(s, "color_temp_kelvin")?.roundToInt(), HaStateActive.of(s), s.state == "unavailable",
+                        dimInactive = haHas(HaChange.LIGHT_COLOR_TEMP_INACTIVE_DIM),
+                    )
                 }
             }
             bar

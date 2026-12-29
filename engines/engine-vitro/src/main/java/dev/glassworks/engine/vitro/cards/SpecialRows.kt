@@ -700,10 +700,16 @@ internal object SpecialRows {
             }
         }
         fun render(s: EntityState?) {
-            val configName = if (HaEntityName.isStructured(nameSpec)) HaEntityName.format(nameSpec, entity, s?.friendlyName)
-                else conf.optString("name", "").ifEmpty { null }
+            val structured = HaEntityName.isStructured(nameSpec)
+            val explicitEmpty = nameSpec is String && nameSpec.isEmpty() && HaRelease.has(HaChange.DEFAULT_NAME_FROM_REGISTRY, ctx.haConfig())
+            val configName = when {
+                structured -> HaEntityName.format(nameSpec, entity, s?.friendlyName)
+                explicitEmpty -> ""
+                else -> conf.optString("name", "").ifEmpty { null }
+            }
             // `(show_name && stateObj) || (name && show_name !== false)`: HA's entity name, else the configured name.
-            val named = (showName == true && s != null) || (configName != null && showName != false)
+            // In JS `""` is falsy in the condition, while `formatEntityName(stateObj, "")` returns `""` from 2026.11.
+            val named = (showName == true && s != null) || (!configName.isNullOrEmpty() && showName != false)
             val text = if (!named) "" else s?.let { configName ?: it.displayName } ?: configName.orEmpty()
             // The label's span is there with no text too: the chip's 8 px icon-label gap stays (an icon-only chip is
             // 8 + 18 + 8 + 16 px wide, parity cases s-row-buttons-*, #1051).
