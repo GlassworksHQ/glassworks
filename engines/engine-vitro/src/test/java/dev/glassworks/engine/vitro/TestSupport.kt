@@ -962,6 +962,18 @@ fun PageHost.readyPage(url: String) {
 }
 
 /**
+ * The services [view]'s page has called up to now. The client sends on a thread of its own, after the tap has returned, so a
+ * marker goes out behind them on the same socket first. That also makes "none" mean none, not none yet.
+ */
+fun FakeHaServer.callsSent(view: dev.glassworks.engine.vitro.ui.VitroView, tick: () -> Unit): List<JSONObject> {
+    val marker = "test/marker"
+    val before = commands(marker).size
+    view.session!!.callWs(JSONObject().put("type", marker)) { _, _, _ -> }
+    awaitCondition("what was sent", tick = tick) { commands(marker).size > before }
+    return commands("call_service")
+}
+
+/**
  * Runs the main looper on past the hand-off's fade (#1892): coming back from HA's frontend, the native view fades in over
  * HA's page, which goes once it's in ([HandoffCurtain.FADE_MS]).
  */
