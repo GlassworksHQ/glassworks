@@ -71,14 +71,16 @@ internal class MultiEntityRowView(
 
     /** One value and its header. The gap after it belongs to it: a tap there is one on it. */
     private inner class Cell(val value: MultiEntityRowModel.Value, val main: Boolean) : ViewGroup(ctx.context) {
-        /** `styles`' own `font-size`: the value's, and both lines are 1.6 times it. A header stays at its 10 px. */
-        private val size = value.styles["font-size"]?.trim()?.removeSuffix("px")?.toFloatOrNull() ?: TEXT
-        private val line: Float = size * LINE * ctx.theme.fontScale * ctx.dp
+        /** `styles`' own `font-size` (fixed px), else `--ha-font-size-m`; both lines are 1.6 times it. A header stays at its fixed 10 px. */
+        private val size = value.styles["font-size"]?.trim()?.removeSuffix("px")?.toFloatOrNull()
+            ?.let(ctx::fixedTextSize) ?: ctx.pageSize(PageSize.M)
+        private val sizeCss = size * ctx.theme.fontScale
+        private val line: Float = sizeCss * LINE * ctx.dp
         private val lineAu = GeckoSnap.au(line, ctx.dp)
 
         /** The font of the lines both texts stand on, whatever the header's own size. */
-        private val strut = EntityRowView.paint(ctx).apply { textSize *= size / TEXT }
-        val header: TextView? = if (value.isControl && (if (main) model.stateHeader == null else !value.hasHeader)) null else text(HEADER, headerColor())
+        private val strut = EntityRowView.paint(ctx).apply { textSize = sizeCss * ctx.dp }
+        val header: TextView? = if (value.isControl && (if (main) model.stateHeader == null else !value.hasHeader)) null else text(ctx.fixedTextSize(HEADER), headerColor())
         private val switch = if (value.toggle) HaSwitchView(ctx) else null
         private val toggle = switch?.let { RowToggle(ctx, value.entity, this, it) }
         private val icon = if (!value.toggle && value.icon != null) MdiIconView(ctx.context) else null
@@ -384,9 +386,8 @@ internal class MultiEntityRowView(
     }
 
     private companion object {
-        /** `font-size: 10px` of a header, the row's own text, and Home Assistant's line height. */
+        /** `font-size: 10px` of a header, and Home Assistant's line height. */
         const val HEADER = 10f
-        const val TEXT = 14f
         const val LINE = 1.6f
         const val GAP = 16f
 

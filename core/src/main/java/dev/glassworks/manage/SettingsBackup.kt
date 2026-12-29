@@ -77,7 +77,7 @@ class SettingsBackup(val name: String, val version: String, val savedMs: Long?, 
             when {
                 now == null || now.getString(KIND) != e.kind || !carried(item) -> rows += Row(id, e, State.MISSING, label)
                 item is SettingsItem.SignIn -> if (runCatching { item.isSet() }.getOrDefault(false)) same++ else rows += Row(id, e, State.SIGN_IN, label)
-                e.left -> if (keepsToItself(now.getString(VALUE))) same++ else rows += Row(id, e, State.ADDRESS, label)
+                e.left -> if (keepsToItself(item, now.getString(VALUE))) same++ else rows += Row(id, e, State.ADDRESS, label)
                 now.getString(VALUE) == e.value -> same++
                 !accepts(item, e.value) -> rows += Row(id, e, State.CANT, label)
                 else -> rows += Row(
@@ -135,7 +135,7 @@ class SettingsBackup(val name: String, val version: String, val savedMs: Long?, 
                     val o = ManageApi.item(row.key, row.item) ?: return@mapNotNull null
                     if (row.item is SettingsItem.SignIn && !o.optBoolean("set")) return@mapNotNull null
                     val value = o.optString(VALUE)
-                    val left = row.item is SettingsItem.Text && keepsToItself(value)
+                    val left = keepsToItself(row.item, value)
                     Entry(s.id, row.key, o.getString(KIND), if (left) "" else value, label(s, row), left)
                 }
             })
@@ -164,8 +164,10 @@ class SettingsBackup(val name: String, val version: String, val savedMs: Long?, 
             ))
         }
 
-        /** Whether [v] is a web address with room for a token or a password: anything before an `@`, or after a `?` or `#`. */
-        private fun keepsToItself(v: String) = WEB.containsMatchIn(v) && v.any { it == '@' || it == '?' || it == '#' }
+        /** An address field can still show an incomplete or rejected URL, including its credentials. */
+        private fun keepsToItself(item: SettingsItem, value: String) =
+            item is SettingsItem.Text && (item.kind == SettingsItem.TextKind.ADDRESS || WEB.containsMatchIn(value)) &&
+                value.any { it == '@' || it == '?' || it == '#' }
         private val WEB = Regex("^\\s*https?://", RegexOption.IGNORE_CASE)
 
         /** A setting that belongs to the panel it is on ([ManageApi] never copies one to another panel). */
