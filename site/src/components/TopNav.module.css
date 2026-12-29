@@ -6,7 +6,6 @@
   width: 100%;
   background: color-mix(in srgb, var(--bg) 72%, transparent);
   backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
 }
 
 .home, .ink {
@@ -18,7 +17,6 @@
   --glass: #241d46;
   background: var(--bg);
   backdrop-filter: none;
-  -webkit-backdrop-filter: none;
   color: var(--fg);
 }
 
