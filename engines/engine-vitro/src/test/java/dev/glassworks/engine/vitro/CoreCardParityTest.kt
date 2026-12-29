@@ -69,7 +69,7 @@ class CoreCardParityTest {
     private val moreInfo = ArrayList<String>()
     private var forecast: List<ForecastDay> = emptyList()
 
-    private fun ctx(dark: Boolean = true) = VitroCardContext(
+    private fun ctx(dark: Boolean = true, version: String? = null) = VitroCardContext(
         context = activity, haBase = FakeHaServer.BASE, store = store,
         theme = ThemeResolver.resolve(ThemeCatalog(), dark), resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN },
@@ -77,6 +77,7 @@ class CoreCardParityTest {
         navigate = {}, openMoreInfo = { moreInfo += it },
         fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         subscribeForecast = { _, _, on -> on(forecast); {} },
+        haConfig = { JSONObject().put("version", version) },
         now = { NOW },
     )
 
@@ -775,7 +776,14 @@ class CoreCardParityTest {
     }
 
     @Test
-    fun aLegacyForecastThatDropsToTwoEntriesGivesTheLineBackToTheHumidity() {
+    fun aLegacyForecastThatDropsToTwoEntriesGivesTheLineBackToTheHumidity() =
+        checkLegacyForecast("2026.12.0", showsHighAndLow = true)
+
+    @Test
+    fun januaryGivesTheBlankLineBackToTheHumidityWhenALegacyForecastDropsToTwoEntries() =
+        checkLegacyForecast("2027.1.0", showsHighAndLow = false)
+
+    private fun checkLegacyForecast(version: String, showsHighAndLow: Boolean) {
         // getLegacyForecast takes a legacy `forecast` of more than 2 entries only: below that HA has no forecast, so the
         // line under the temperature is the humidity again, not the last forecast's high and low.
         fun day(n: Int) = mapOf("datetime" to java.time.Instant.ofEpochMilli(NOW + n * 86_400_000L).toString(), "condition" to "sunny",
@@ -783,9 +791,10 @@ class CoreCardParityTest {
         fun weather(days: Int) = put("weather.home", "sunny", "friendly_name" to "Home", "temperature" to 14.2,
             "temperature_unit" to "°C", "humidity" to 76, "forecast" to (0 until days).map(::day))
         weather(3)
-        val card = show(WeatherCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "weather-forecast", "entity": "weather.home"}"""))), 324, 200)
+        val card = show(WeatherCardView(ctx(version = version), LovelaceParser.parseCard(JSONObject("""{"type": "weather-forecast", "entity": "weather.home"}"""))), 324, 200)
         fun texts() = all(card).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }
-        assertTrue(texts().toString(), texts().any { " / " in it })
+        assertEquals(texts().toString(), showsHighAndLow, texts().any { " / " in it })
+        assertTrue(texts().toString(), "15°" in texts() && texts().none { "76" in it })
         weather(2)
         repeat(3) { idle() }
         assertTrue(texts().toString(), texts().none { " / " in it } && texts().any { "76" in it })

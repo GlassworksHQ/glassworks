@@ -43,5 +43,8 @@
   "vitro.styles.theme_no_script": "karty Bubble z gradientem lub inną wartością motywu, której Vitro nie rozpoznaje jako koloru. Żaden zasób Lovelace nie wczytuje też skryptu Bubble Card dla osobnego widoku przeglądarki",
   "vitro.styles.too_long": "arkusz za długi",
   "vitro.styles.too_many": "za dużo deklaracji",
-  "vitro.styles.value": "wartość właściwości `{name}`"
+  "vitro.styles.value": "wartość właściwości `{name}`",
+  "vitro.time.hour": "Godzina",
+  "vitro.time.minute": "Minuta",
+  "vitro.time.period": "AM czy PM"
 }

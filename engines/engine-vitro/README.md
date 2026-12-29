@@ -388,13 +388,11 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `MORE_INFO_DIAL_SYNC` | 2026.11 | Humidifier and water heater dials in More Info name the slider and keep a pending target while Home Assistant answers. Earlier releases follow incoming readings immediately. | `cards/MoreInfoDialColumn.kt` |
 | `LIGHT_GROUP_MEMBER_COLOR` | 2026.11 | A light group's members have a color slider while the group's More Info is in color mode; before, no control | `cards/MoreInfoMembers.kt` |
 | `ELEMENT_PICTURE_RADII` | 2026.11 | A local theme sets picture radii and inherits list item font declarations | `theme/ElementThemes.kt` |
-| `ELEMENT_CONTENT_GUTTER` | 2026.12 | A local theme sets the content gutter and uses the new active cover color | `theme/ElementThemes.kt` |
 | `HIDE_FIRST_SECTION_DIVIDER` | 2026.11 | An Entities card without a header hides its first section divider and the space above its label | `cards/EntityRowSupport.kt` |
 | `ASSIST_CHIP_LABEL_COLOR` | 2026.11 | An Entities button chip reads `--ha-assist-chip-label-text-color`. Earlier releases use `--md-assist-chip-label-text-color` | `cards/SpecialRows.kt` |
 | `STATE_BADGE_PICTURE_CORNERS` | 2026.11 | An entity's picture in a More Info row has the theme's picture corners (12 px); before, it's a circle | `cards/MoreInfoBadge.kt` |
 | `SIDEBAR_COMPACT_AVATAR` | 2026.11 | The sidebar profile changes from a 40 px circle to a 32 px avatar with the theme's picture corners | `ui/SidebarRows.kt` |
 | `HISTORY_ZOOM_BAR` | 2026.11 | The History panel's charts zoom with a bar under them, and one finger scrolls the page even while they are zoomed; before, a Reset zoom button shows while they are zoomed and one finger moves them along their time. A history graph and a statistics graph card's charts, and More Info's, have a slider each while they are zoomed; before, a button at their corner | `panels/HistoryZoom.kt`, `panels/ChartZoomBar.kt`, `cards/ZoomableChart.kt` |
-| `SANKEY_ZOOM_LABELS` | 2026.11 | Flow labels fit the zoomed node once and account for wrapped lines. The second tap zooms on touch-down and the reset button sits farther from the edge | `cards/SankeyChart.kt`, `cards/ChartZoom.kt`, `cards/EnergySankeyCard.kt` |
 | `CHART_DRAG_BOX` | 2026.11 | A finger that goes sideways along a chart takes the box with its values along, zoomed or not; before, only a tap moves the box | `cards/ChartDrag.kt` |
 | `TIMELINE_TAP_LINE` | 2026.11 | A tapped timeline has a dashed line at the time that was tapped, as line charts have; before, only the box with its values | `cards/ChartTapWords.kt` |
 | `DEFAULT_NAME_FROM_REGISTRY` | 2026.11 | A button-card without a `name` is named from the device and entity registries, so an entity with an area of its own drops its device's name; before, its friendly name | `cards/ButtonCardText.kt` |
@@ -403,9 +401,11 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `MORE_INFO_CAMERA_SNAPSHOT` | 2026.11 | The camera menu offers Download snapshot. Native panels show an unsupported notice and do not save an image. | `cards/MoreInfoActions.kt` |
 | `SECTION_SIDEBAR_BACKGROUND` | 2026.11 | A section in a sections view's sidebar draws its `background` | `ui/SectionsViewChrome.kt` |
 | `KEEP_SELECTED_TAB_SCROLL` | 2026.11 | Tapping the selected tab leaves the scroll position alone. October scrolls to the top. | `ui/VitroView.kt` |
+| `SANKEY_ZOOM_LABELS` | 2026.11 | Flow labels fit the zoomed node once and account for wrapped lines. The second tap zooms on touch-down and the reset button sits farther from the edge | `cards/SankeyChart.kt`, `cards/ChartZoom.kt`, `cards/EnergySankeyCard.kt` |
 | `TARGET_TEMPERATURE_SLIDER` | 2026.11 | `target-temperature` honors `style: slider`; before, it always draws buttons | `cards/TileCardNumericFeatures.kt` |
 | `LIGHT_COLOR_FEATURE` | 2026.11 | The `light-color` tile feature is registered; before, HA draws an error card for the unknown type | `cards/TileCardFeatures.kt` |
 | `TILE_ICON_GESTURE_ACTIONS` | 2026.11 | `icon_hold_action` and `icon_double_tap_action` make a tile icon interactive; before, only `icon_tap_action` does | `cards/TileCard.kt` |
+| `ELEMENT_CONTENT_GUTTER` | 2026.12 | A local theme sets the content gutter and uses the new active cover color | `theme/ElementThemes.kt` |
 | `GRAPH_DOWN_SAMPLING` | 2026.12 | A line chart keeps a frame's last value when the next point is more than a frame away, and the sensor card's graph holds a quiet stretch flat | `cards/HistoryGraphCard.kt`, `cards/StatisticsGraphCard.kt`, `cards/MoreInfoHistory.kt`, `cards/GraphFooterView.kt` (through `HaGraph`) |
 | `TIMELINE_DOWN_SAMPLING` | 2026.12 | A run of short states on a timeline never disappears into the state next to it | `cards/TimelineBars.kt` |
 | `TIMELINE_THEME_COLORS` | 2026.12 | A timeline state without a state color takes the theme's `--state-<domain>[-<device class>]-<state>-color` (before, only a zone did) | `cards/HistoryCharts.kt` |
@@ -422,7 +422,6 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `TIMER_FINISHES_AT` | 2026.12 | A timer's `finishes_at` in `state_content` shows as a date and time | `cards/HaStateDisplay.kt` |
 | `TODO_LIST_ROWS` | 2026.12 | The to-do list's rows are taller (12 px above and below, a 1.6 line height) and the list loses its 8 px padding | `cards/TodoListCard.kt` |
 | `FAN_SPEED_FIT` | 2026.12 | A fan's speed buttons give way to the slider when they don't fit at 24 px each | `cards/TileCardFeatures.kt` |
-| `BAR_GAUGE_THRESHOLDS` | 2026.12 | `bar-gauge` colors its bar from `segments` or `severity`; before, it uses the feature color | `cards/TileBarGaugeFeature.kt` |
 | `SLIDER_UNKNOWN_VALUE` | 2026.12 | The brightness slider announces an unknown level when the light supplies none | `cards/TileCardFeatures.kt` |
 | `GAUGE_LEVEL_FROM_MIN` | 2026.12 | A gauge's single level starts at `min`; before, at 0 | `cards/GaugeCard.kt` |
 | `GAUGE_SEGMENT_THEME_COLOR` | 2026.12 | A gauge segment's color goes through HA's `computeCssColor` (theme color names); before, raw CSS | `cards/GaugeCard.kt` |
@@ -433,10 +432,21 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `CAMERA_MORE_INFO_FILL` | 2026.12 | A camera's More Info in the bottom sheet fills the sheet with its player; before, the picture's ratio sizes the player there too | `cards/MoreInfoCamera.kt` |
 | `CONDITION_ERROR_SIBLINGS` | 2026.12 | A visibility condition that Home Assistant answers with an error (its entity is gone) leaves the card to the other branch of an `or`; before, it hid the card | `ui/ConditionsNow.kt`, `model/VisibilityCondition.kt` |
 | `CLOCK_DATE_PRESETS` | 2026.12 | The clock and date cards accept `date_format` preset strings (`short`, `medium`, `long`, `full`, `iso`) and `separator-comma`; before, only a list of parts without `separator-comma` | `cards/ClockDate.kt`, `cards/ClockCard.kt`, `cards/AnalogClockCard.kt`, `cards/DateCard.kt` |
+| `LINK_USER_ICON` | 2026.12 | The logbook shows a link icon for what the "Home Assistant Link" user (the cloud's, once "Home Assistant Cloud") did; before, a cloud icon, and only by the old name | `cards/HaLogbook.kt` |
 | `ENERGY_PANEL_COMBINE` | 2026.12 | Energy keeps the query on first selection and offers combining repeated sources. Earlier panels open in Home Assistant | `model/StrategyPanels.kt` |
+| `BAR_GAUGE_THRESHOLDS` | 2026.12 | `bar-gauge` colors its bar from `segments` or `severity`; before, it uses the feature color | `cards/TileBarGaugeFeature.kt` |
 | `TILE_CONTENT` | 2027.1 | Home Assistant draws views with tile `primary` or `secondary` content until Vitro supports those options | `compat/NewerCards.kt` |
 | `EMPTY_STATE_PLACEHOLDER` | 2027.1 | Home Assistant draws views with an active empty-state `placeholder` until Vitro supports it | `compat/NewerCards.kt` |
-| `LINK_USER_ICON` | 2026.12 | The logbook shows a link icon for what the "Home Assistant Link" user (the cloud's, once "Home Assistant Cloud") did; before, a cloud icon, and only by the old name | `cards/HaLogbook.kt` |
+| `ROOM_LIGHT_TARGETS` | 2027.1 | Home and Lights switch only the listed lights in a room. Older versions target the area. | `model/RoomLights.kt` |
+| `HOME_SUMMARY_FILTERS` | 2027.1 | Home honors hidden lists and empty summaries, includes zero in temperature ranges, separates warnings and filters batteries. | `model/HomeSummaries.kt`, `model/HomeOverviewStrategy.kt`, `cards/HomeSummaryCard.kt` |
+| `TILE_TIMER_PROGRESS` | 2027.1 | A timer tile can show the fraction of its duration remaining. | `cards/TileTimerProgress.kt` |
+| `TILE_TIME_SET` | 2027.1 | A tile can set the hour and minute of a time or date and time entity. | `cards/TileTimeSet.kt` |
+| `CONDITION_NONE_AND_BLANKS` | 2027.1 | A `not` group passes only when every child is false. Blank numeric readings no longer count as zero | `ui/ConditionsNow.kt`, `model/VisibilityCondition.kt` |
+| `CORE_TOGGLE` | 2027.1 | A toggle uses the built-in domain's toggle service where Core registers one. Before the version is known the tap keeps its earlier command | `cards/ToggleCommands.kt`, `ui/VitroCardContext.kt` |
+| `LIGHT_RGB_WHEEL` | 2027.1 | On dim RGB lights the color wheel sends the full color with a brightness percentage. Earlier versions also scale the individual channels. | `cards/MoreInfoLight.kt` |
+| `WEATHER_FORECAST_HEADER` | 2027.1 | Weather measures the unit inline and skips the default line when the first daily slot shows today’s temperature. Unavailable cards fill the slot. | `cards/WeatherCard.kt` |
+| `AREA_IMAGE_ACTION` | 2027.1 | An area image without a usable action falls back to the card action. | `cards/AreaCard.kt` |
+| `PICTURE_IMAGE_FALLBACK` | 2027.1 | An unavailable image gets a placeholder. Picture glance uses the configured fallback and retains disabled icon colors. | `cards/PictureCard.kt` |
 
 Some changes need no gate, because an older Home Assistant never sends what they read: the new release-notes answer, and the `timer_list` domain's colors and dialog.
 

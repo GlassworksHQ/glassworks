@@ -11,6 +11,7 @@ import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
 import android.util.Base64
 import android.view.View
+import android.view.ViewGroup
 import android.widget.ImageView
 import com.sun.net.httpserver.HttpServer
 import dev.glassworks.engine.vitro.cards.GlanceBar
@@ -19,6 +20,7 @@ import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -61,9 +63,9 @@ class PictureSourceTest {
         if (proxy.isInitialized()) proxy.value.stop(0)
     }
 
-    private fun card(json: String, imageProxy: Boolean = false): PictureCardView {
+    private fun card(json: String, imageProxy: Boolean = false, version: String = "2026.12.0"): PictureCardView {
         val base = if (imageProxy) "http://127.0.0.1:${proxy.value.address.port}" else FakeHaServer.BASE
-        val ctx = testContext(activity, store, session = testSession(store, haBase = base))
+        val ctx = testContext(activity, store, session = testSession(store, haBase = base, haConfig = { JSONObject().put("version", version) }))
         return PictureCardView(ctx, LovelaceParser.parseCard(JSONObject(json))).also { activity.setContentView(it) }
     }
 
@@ -128,6 +130,69 @@ class PictureSourceTest {
     }
 
     // ---- an image entity (#3637)
+
+    private fun icons(v: View): List<MdiIconView> = when (v) {
+        is MdiIconView -> listOf(v)
+        is ViewGroup -> (0 until v.childCount).flatMap { icons(v.getChildAt(it)) }
+        else -> emptyList()
+    }
+
+    @Test
+    fun januaryShowsImageOffUntilAnImageHasAUrlAndAgainIfItLosesIt() {
+        put("image.door", "unavailable")
+        val config = """{"type":"picture","image_entity":"image.door"}"""
+        assertTrue(!card(config, imageProxy = true).placeholderShownForTests)
+        val card = card(config, imageProxy = true, version = "2027.1.0")
+        assertTrue(card.placeholderShownForTests)
+        assertEquals("mdi:image-off-outline", icons(card).single().icon)
+        put("image.door", "new", mapOf("access_token" to "t1"))
+        idleMainLooper()
+        assertTrue(!card.placeholderShownForTests)
+        assertEquals("/api/image_proxy/image.door?token=t1&state=new", card.pictureForTests)
+        put("image.door", "unavailable")
+        idleMainLooper()
+        assertTrue(card.placeholderShownForTests)
+        assertNull(card.pictureForTests)
+    }
+
+    @Test
+    fun januaryGlanceReplacesTheMissingEntityWarningWhenTheEntityArrives() {
+        store.markSnapshot(emptySet())
+        val config = JSONObject().put("type", "picture-glance").put("image_entity", "image.door").put("entities", org.json.JSONArray())
+        val missing = card(config.toString(), imageProxy = true, version = "2027.1.0")
+        assertEquals(View.GONE, image(missing).visibility)
+        put("image.door", "unavailable")
+        idleMainLooper()
+        assertEquals(View.VISIBLE, image(missing).visibility)
+    }
+
+    @Test
+    fun januaryGlanceUsesItsFallbackUntilTheImageHasAUrl() {
+        store.markSnapshot(emptySet())
+        val config = JSONObject().put("type", "picture-glance").put("image_entity", "image.door").put("entities", org.json.JSONArray())
+        val fallback = card(config.put("image", png(Color.RED)).toString(), imageProxy = true, version = "2027.1.0")
+        assertEquals(Color.RED, awaitColor(fallback))
+        put("image.door", "unavailable")
+        idleMainLooper()
+        assertEquals(Color.RED, awaitColor(fallback))
+        put("image.door", "new", mapOf("access_token" to "t1"))
+        idleMainLooper()
+        assertEquals("/api/image_proxy/image.door?token=t1&state=new", fallback.pictureForTests)
+    }
+
+    @Test
+    fun januaryKeepsTheGlanceIconColorWhenTapIsDisabled() {
+        put("light.desk", "on")
+        val card = card("""{"type":"picture-glance","image":"${png(Color.BLACK)}","entities":[
+            {"entity":"light.desk","tap_action":{"action":"none"}}]}""", version = "2027.1.0")
+        val icon = icons(card).single()
+        assertEquals(Color.WHITE, icon.tintColor)
+        val button = icon.parent as View
+        assertTrue(!button.isClickable && !button.isFocusable)
+        put("light.desk", "off")
+        idleMainLooper()
+        assertEquals(0xffa9a9a9.toInt(), icon.tintColor)
+    }
 
     @Test
     fun anImageEntityShowsItsOwnPictureNotTheCardsImage() {

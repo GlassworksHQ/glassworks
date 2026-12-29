@@ -385,11 +385,11 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         val cur = store[entityId]
         // HA reads the entity's state before anything else: one that isn't there is left alone, not closed or locked.
         if (cur == null && (domain in OPENING_DOMAINS || domain == "lock" || store.isMissing(entityId))) return
-        // toggle-entity.ts: a state in STATES_OFF is turned on, any other off, an unknown one too, each with the domain's own
-        // command (getToggleAction; a group's is `homeassistant`'s). A `<domain>.toggle` leaves it to HA core, which turns an
-        // unknown light on. Only for an entity the page hasn't heard of yet is that all there is.
+        // toggle-entity.ts: Core can stop a moving cover or valve. Keep the previous fallback for
+        // an entity the page hasn't heard of yet. Groups still use homeassistant.turn_on or turn_off.
         val turnOn = cur?.state in ToggleCommands.STATES_OFF
-        val service = if (cur == null && domain in TOGGLE_DOMAINS) "toggle" else ToggleCommands.toggleAction(domain, turnOn)
+        val toggle = if (cur == null) domain in TOGGLE_DOMAINS else ToggleCommands.usesToggle(domain, haConfig())
+        val service = if (toggle) "toggle" else ToggleCommands.toggleAction(domain, turnOn)
         val targetDomain = if (domain == "group") "homeassistant" else domain
         // Optimistic local state flip for instant native responsiveness (undone if HA turns the call down).
         val flipped = cur?.takeIf { domain != "script" && it.state in setOf("on", "off") }?.copy(state = if (turnOn) "on" else "off")

@@ -43,5 +43,8 @@
   "vitro.styles.theme_no_script": "een Bubble-kaart met een kleurverloop of een andere voor Vitro onleesbare kleurwaarde uit het thema (geen enkele Lovelace-bron laadt het script van Bubble Card voor een eigen browserweergave)",
   "vitro.styles.too_long": "te lang",
   "vitro.styles.too_many": "te veel declaraties",
-  "vitro.styles.value": "een waarde van de eigenschap `{name}`"
+  "vitro.styles.value": "een waarde van de eigenschap `{name}`",
+  "vitro.time.hour": "Uur",
+  "vitro.time.minute": "Minuut",
+  "vitro.time.period": "AM of PM"
 }
