@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -462,6 +463,12 @@ internal object WeatherForecastHelpers {
         forecastRow.contentDescription = "Forecast in $unit"
     }
 
+    /** Only the high temperature inherits ha-card's color. Labels and lows use secondary text. */
+    private fun forecastText(ctx: VitroCardContext, size: Float, weight: Int = Inter.REGULAR, high: Boolean = false) =
+        cssText(ctx, size, if (high) ctx.cardInk else ctx.secondaryInk, weight).apply {
+            ctx.onColors(this) { setTextColor(if (high) ctx.cardInk else ctx.secondaryInk) }
+        }
+
     private fun buildInlineDayLabel(ctx: VitroCardContext, label: String, boldWeight: Int): View = LinearLayout(ctx.context).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP
@@ -470,7 +477,7 @@ internal object WeatherForecastHelpers {
         clipChildren = false
         clipToPadding = false
         addView(
-            cssText(ctx, 12f, ctx.theme.secondaryTextColor, boldWeight).apply {
+            forecastText(ctx, 12f, boldWeight).apply {
                 text = label
                 maxLines = 1
                 gravity = Gravity.CENTER
@@ -512,7 +519,7 @@ internal object WeatherForecastHelpers {
             }
             if (dayHeader != null) {
                 slot.addView(
-                    cssText(ctx, 12f, ctx.theme.secondaryTextColor, boldWeight).apply {
+                    forecastText(ctx, 12f, boldWeight).apply {
                         text = dayHeader
                         maxLines = 1
                         gravity = Gravity.CENTER
@@ -531,7 +538,7 @@ internal object WeatherForecastHelpers {
                 ?: day.datetime.take(10)
         }
         cell.addView(
-            cssText(ctx, 12f, ctx.theme.secondaryTextColor).apply {
+            forecastText(ctx, 12f).apply {
                 text = labelText
                 maxLines = 1
                 gravity = Gravity.CENTER
@@ -542,8 +549,7 @@ internal object WeatherForecastHelpers {
         if (day.condition != null) {
             cell.addView(
                 WeatherIconView(ctx.context).apply {
-                    themeVars = ctx.theme.vars
-                    fallbackColor = ctx.theme.primaryTextColor
+                    followColors(ctx)
                     // hui-weather-forecast-card.ts:681 `!(item.is_daytime || item.is_daytime === undefined)`:
                     // explicit JSON null is night (moon), absent (undefined) is day (sun).
                     setCondition(day.condition, nightTime = day.isDaytime == false || day.isDaytimeNull)
@@ -555,7 +561,7 @@ internal object WeatherForecastHelpers {
             )
         }
         cell.addView(
-            cssText(ctx, large, ctx.theme.primaryTextColor).apply {
+            forecastText(ctx, large, high = true).apply {
                 text = day.temperature?.let { formatTemperatureNumber(it, roundTemperature) + "°" } ?: "—"
                 maxLines = 1
                 gravity = Gravity.CENTER
@@ -565,7 +571,7 @@ internal object WeatherForecastHelpers {
         )
         when {
             day.templow != null -> cell.addView(
-                cssText(ctx, 14f, ctx.theme.secondaryTextColor).apply {
+                forecastText(ctx, 14f).apply {
                     text = formatTemperatureNumber(day.templow, roundTemperature) + "°"
                     maxLines = 1
                     gravity = Gravity.CENTER
@@ -574,7 +580,7 @@ internal object WeatherForecastHelpers {
                 LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = gap },
             )
             !hourly -> cell.addView(
-                cssText(ctx, 14f, ctx.theme.secondaryTextColor).apply {
+                forecastText(ctx, 14f).apply {
                     text = "—"
                     maxLines = 1
                     gravity = Gravity.CENTER

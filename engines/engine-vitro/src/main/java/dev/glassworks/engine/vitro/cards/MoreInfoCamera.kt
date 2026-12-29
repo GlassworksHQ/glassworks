@@ -315,7 +315,6 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
                 overlay.release(dismissing = host.isDismissed)
                 badge.release()
                 stopListening()
-                page?.onQuiet = null
                 if (talk != null) page.dismiss(talk)
                 feed.stop()
             }

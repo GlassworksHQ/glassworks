@@ -49,6 +49,7 @@ import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.FollowsViewport
 import dev.glassworks.engine.vitro.ui.viewport
 import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.rtlByHand
@@ -576,11 +577,46 @@ internal object SpecialRows {
         side: Float,
         top: Float,
         bottom: Float,
-    ): View {
-        val oneLine = ctx.viewport.phoneSized
-        val chips = buttons.map { chip(ctx, it, observe) }
-        val lines = if (oneLine) ChipLines(ctx, chips, wraps = false) else ChipLines(ctx, chips, wraps = true, side, top, bottom)
-        val box: ViewGroup = if (oneLine) {
+    ): View = ChipsRow(ctx, buttons.map { chip(ctx, it, observe) }, side, top, bottom)
+
+    /**
+     * The buttons row in the card's column ([FractionalColumn]): its top is where the rows above it leave it, unrounded,
+     * and so is its height. A line that scrolls has its paddings, [top] and [bottom] CSS px, round the scroller. Each
+     * chip's label is centered on its 1.25rem line in the 32 px chip, its baseline snapped from there ([GeckoSnap]): the
+     * device run's `entities-special-rows-theme-primary` has the row 460.5 px down, its labels' baselines at 503.5, drawn
+     * at 504, where Android's centering in the chip put them on 503.
+     */
+    private class ChipsRow(
+        private val ctx: VitroCardContext, private val chips: List<ButtonChip>, private val side: Float,
+        private val top: Float, private val bottom: Float,
+    ) : FrameLayout(ctx.context), FractionalHeight, FollowsViewport {
+        private val lines = ChipLines(ctx, chips, !ctx.viewport.phoneSized, side, top, bottom)
+
+        init {
+            mount()
+        }
+
+        override fun viewportChanged() {
+            val wrap = !ctx.viewport.phoneSized
+            if (wrap == lines.wraps) return
+            (lines.parent as ViewGroup).removeView(lines)
+            removeAllViews()
+            lines.wraps = wrap
+            mount()
+        }
+
+        private fun mount() {
+            val box = if (lines.wraps) {
+                setPadding(0, 0, 0, 0)
+                lines
+            } else {
+                setPadding(ctx.px(side), ctx.px(top), ctx.px(side), ctx.px(bottom))
+                scroller()
+            }
+            addView(box, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+
+        private fun scroller() =
             HorizontalScrollView(ctx.context).apply {
                 isHorizontalScrollBarEnabled = false
                 // It starts at its right end in a right-to-left page.
@@ -596,27 +632,11 @@ internal object SpecialRows {
                 }
                 addView(lines, ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
             }
-        } else {
-            lines
-        }
-        return ChipsRow(ctx, chips, lines, if (oneLine) top else 0f, if (oneLine) bottom else 0f).apply {
-            if (oneLine) setPadding(ctx.px(side), ctx.px(top), ctx.px(side), ctx.px(bottom))
-            addView(box, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        }
-    }
 
-    /**
-     * The buttons row in the card's column ([FractionalColumn]): its top is where the rows above it leave it, unrounded,
-     * and so is its height. A line that scrolls has its paddings, [top] and [bottom] CSS px, round the scroller. Each
-     * chip's label is centered on its 1.25rem line in the 32 px chip, its baseline snapped from there ([GeckoSnap]): the
-     * device run's `entities-special-rows-theme-primary` has the row 460.5 px down, its labels' baselines at 503.5, drawn
-     * at 504, where Android's centering in the chip put them on 503.
-     */
-    private class ChipsRow(
-        private val ctx: VitroCardContext, private val chips: List<ButtonChip>, private val lines: ChipLines,
-        private val top: Float, private val bottom: Float,
-    ) : FrameLayout(ctx.context), FractionalHeight {
-        override fun fractionalHeight(): Float = (lines.exactHeightPx + (top + bottom) * ctx.dp).toFloat()
+        private val insetTop get() = if (lines.wraps) 0f else top
+
+        override fun fractionalHeight(): Float =
+            (lines.exactHeightPx + if (lines.wraps) 0f else (top + bottom) * ctx.dp).toFloat()
 
         // As tall as its rows, whatever the card has room for.
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
@@ -629,7 +649,7 @@ internal object SpecialRows {
                 if (label.visibility != VISIBLE || chip.height == 0) continue
                 // `.label`'s line: 1.25rem for its 0.875rem text.
                 val line = Math.round(label.paint.textSize * (17.5f / 12.25f) * GeckoSnap.perPx(dp))
-                val chipTop = exactTop + this.top * dp + chip.exactTopPx.toFloat()
+                val chipTop = exactTop + insetTop * dp + chip.exactTopPx.toFloat()
                 val baseline = GeckoSnap.centeredBaseline(GeckoSnap.au(chipTop, dp), GeckoSnap.au(32f * dp, dp), line, label.paint, dp)
                 label.baselineAt(baseline - top - GeckoSnap.topIn(chip, this))
             }

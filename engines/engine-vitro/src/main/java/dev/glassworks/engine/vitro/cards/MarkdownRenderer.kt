@@ -972,7 +972,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             text.setSpan(CssLineBoxSpan(emptyList(), lineBox(s, 0, 0), cumulative = true), 0, text.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
             tv.text = text
             val w = (s.fontSize * 2.5f * dp).roundToInt()
-            frame.addMarkdownMarker(tv, w, FrameLayout.LayoutParams.WRAP_CONTENT, (s.fontSize * 0.4f * dp).roundToInt(), rtl = rtl)
+            frame.addMarkdownMarker(tv, w, FrameLayout.LayoutParams.WRAP_CONTENT, rtl = rtl)
         }
         box.addView(frame, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
     }
