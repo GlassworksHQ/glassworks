@@ -80,12 +80,19 @@
           </label>
           <p id="privacy" role="status"></p>
           <div class="acts">
-            <button id="copy">Copy report</button><button id="download" class="secondary">Save locally</button
-            ><a id="issue" target="_blank" rel="noreferrer" hidden></a
-            ><button id="backToChecks" class="quiet" hidden>Back to checks</button>
+            <button id="copy">Copy report</button><button id="download" class="secondary">Save Markdown</button>
+            <button id="saveEvidence" class="secondary">Save evidence JSON</button>
+            <a id="issue" target="_blank" rel="noreferrer" hidden></a>
+            <button id="backToChecks" class="quiet" hidden>Back to checks</button>
             <button id="clear" class="quiet">Clear results</button>
           </div>
         </div>
+        <details id="scriptFile">
+          <summary>Use this check in the CLI</summary>
+          <p>Save the steps without your answers. From a Glassworks checkout, review the script before running it.</p>
+          <pre>node gather/cli.mjs plan gather-script.json</pre>
+          <button id="saveScript" class="secondary">Save script</button>
+        </details>
       </div>
       <div id="illustration"></div>
     </section>

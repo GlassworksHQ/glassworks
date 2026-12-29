@@ -119,6 +119,44 @@ Rules that tests guard:
 - **No literal colours.** Colours come from `@glassworks/brand` (`test/no-hex.test.ts`). Ember is
   Kiln's; green, amber and rose mean status only.
 
+## Diagnosing a stopped install
+
+The shared installer records the operation that failed and, if it had to put the loader back, whether
+that succeeded. A parser refusal or download check can be more specific than the operation. For example,
+the app download can fail while the progress bar still says Kiln is preparing the new software.
+
+For a new failure, record the check where it runs in [the flow](../../packages/kiln-core/src/flow.ts).
+Give it a next step in [diagnosis.ts](src/wizard/diagnosis.ts). Ask the owner a question only if the
+answer changes the advice. Keep recovery first whenever a write may have started. Test the same failure
+with an earlier write and with an interrupted recovery.
+
+**Review check details** produces a local text preview. Copying it does not open a support connection
+or file a public issue. The preview uses fixed check descriptions, published frame and download names,
+and bounded facts from this attempt. Never build it from logs, exception messages or a backup listing.
+Two matching reads can precede a parser failure, so they do not prove that Kiln saved a backup for Undo.
+
+On the hosted installer, **Review for Gather** offers a private handoff in addition to the local copy.
+The owner reviews the fields before sending anything. The report and follow-ups expire 24 hours after
+the first receipt. Reopen it from **Your private Gather reports** in the same browser. Only the public
+receipt id appears in a bookmark. Clearing site storage removes local access. A temporary copy can be
+checked in the original tab only. A verified original can be reopened from its exact browser backup
+after size, hash and eligibility checks. See [Gather’s inbox](../../../gather/README.md#kiln-inbox).
+
+On a stopped install, **Review log excerpt** offers up to 12 filtered technical log lines. Remove any
+personal details before checking **Include these lines with this private report**. The excerpt is off
+by default, expires with the report and never goes into the public issue form or install statistics.
+
+The private form accepts an optional GitHub username, email address or Discord name. Leave it blank
+to follow replies from the receipt. Contact details stay out of the copied summary and anonymous counts.
+
+**Share anonymous install stats** is on by default in hosted Kiln. Uncheck it on the device
+picker or installer to stop sharing in this browser, including any result still pending. Clearing Kiln site
+data restores the default. Each eligible attempt sends at most one result.
+On success Kiln records the elapsed range through installation of the app, before optional dashboard
+setup. Both outcomes include a recognized OS build or firmware version when available. Generic Android
+uses the Android major version. Kiln never sends a raw fingerprint or a free-form build string. Private support
+and anonymous counting have separate controls, endpoints and storage.
+
 ## Commands
 
 From the repo root, the npm workspace root:
@@ -140,6 +178,7 @@ Home Assistant, and on 0.4.3, which can't), `done-launchers` (Done when another 
 so its Silent updates block says each update asks for a tap). The error screen has one name per failure Kiln tells apart
 (`src/wizard/explain.ts`): `error` (it disconnected), `error-written` (after a verified write), `error-no-recovery`,
 `error-secure-boot`, `error-not-this-panel`, `error-usb-unreliable`, `error-download`, `error-release`, `error-no-release`, `error-not-started`, `error-adb-held`,
+`error-loader-put-back` (unexpected boot data), `error-splash-logo`, `error-backup-verify`, `error-loader-unconfirmed`,
 `error-backup-refused`, `error-nothing-picked`, `error-earlier` (an earlier try may have written), `error-unknown` and
 `error-unknown-written`. The Mirror's test page has its own. The choice and Lemon Glass Panes: `?demo=image-choose` (the page's first screen), `image-choose-open`, `image-choose-panes`, `image-link`
 (`?image=glass-panes`), `image-download`, `image-download-done`, `image-download-error` (Refract couldn't serve it), `image-download-bad` (a wrong SHA-256),

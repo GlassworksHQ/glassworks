@@ -7,7 +7,8 @@ import type { PanelShell } from '@glassworks/adb';
 import type { Fastboot } from '@glassworks/fastboot';
 import type { FelDevice } from '@glassworks/fel';
 import { isMagiskPatched, loadCompressor, withVbmetaFlags } from '@glassworks/bootpatch';
-import { Assets, BCB_BYTES, BackupIntegrityError, BackupRefused, LOADER_PUT_BACK, WipeRefused, assertNoPendingReset, checkRestorable, fmtSize, wipeMessage, type BackupFile, type BackupMeta } from '@glassworks/kiln-core';
+import { BootImageRefused } from '@glassworks/bootpatch/diagnostics';
+import { AssetError, Assets, BCB_BYTES, BackupIntegrityError, BackupRefused, LOADER_PUT_BACK, StartupUnconfirmed, WipeRefused, assertNoPendingReset, checkRestorable, fmtSize, wipeMessage, type BackupFile, type BackupMeta, type InstallStop } from '@glassworks/kiln-core';
 import { IMPROV_SOCKET } from '@glassworks/app-adb';
 import { SETUP_SOCKET, type PaneCard, type SetupState } from '@glassworks/setup-channel';
 import { PacketReader, PacketType, Rpc, State as ImprovState, frame as packet, parseResult, strings, type ByteStream } from '@glassworks/improv-serial';
@@ -23,6 +24,7 @@ import { Session, type SessionDeps } from './session';
 export const DEMOS = ['run', 'selftest', 'connect', 'connect-beta', 'connect-waiting', 'connect-found', 'wrong-device', 'ask-fastboot', 'install', 'install-loader', 'install-backup', 'install-saved', 'ask-adb', 'first-boot', 'app', 'app-update', 'app-installing', 'app-keyboard', 'wifi', 'wifi-new', 'wifi-fail', 'home-assistant', 'home-assistant-signed-in', 'dashboard', 'dashboard-many', 'shards', 'panes', 'panes-busy', 'panes-refused', 'radio', 'radio-next', 'radio-thread', 'radio-thread-old',
   'done', 'done-old-boot', 'done-launchers', 'undo', 'undo-many', 'undo-damaged', 'undo-earlier', 'undo-checking', 'undo-none', 'undo-changed', 'undo-locked', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-apps-back', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'undo-done-skipped', 'undo-done-disabled', 'undo-disabled', 'undo-launcher-unknown', 'undo-admin', 'error', 'error-written', 'error-loader', 'error-loader-put-back', 'error-denied', 'error-denied-written', 'error-undo-backup-refused', 'error-undo-wipe-refused', 'error-undo-denied', 'error-pending-reset', 'error-pending-recovery',
   'error-no-recovery', 'error-secure-boot', 'error-not-this-panel', 'error-usb-unreliable', 'error-download', 'error-release', 'error-no-release', 'error-not-started', 'error-adb-held',
+  'error-splash-logo', 'error-backup-verify', 'error-loader-unconfirmed',
   'error-backup-refused', 'error-nothing-picked', 'error-earlier', 'error-unknown', 'error-unknown-written'] as const;
 export type Demo = (typeof DEMOS)[number];
 
@@ -226,6 +228,27 @@ function fakeFastboot(parts: readonly string[]): Fastboot {
   return fb as unknown as Fastboot;
 }
 
+/** Synthetic local handoff fixture. A demo never opens the real backup database or a USB device. */
+export function reportDemoBoot() {
+  const image = new Uint8Array(8192);
+  const words = new DataView(image.buffer);
+  const text = (offset: number, value: string) => { image.set(new TextEncoder().encode(value), offset); };
+  text(0, 'ANDROID!');
+  words.setUint32(36, 2048, true);
+  words.setUint32(40, 2, true);
+  words.setUint32(24, 1536, true);
+  words.setUint32(1648, 64, true);
+  text(2048, 'RSCE');
+  image.set([1, 1, 1], 2056);
+  words.setUint32(2060, 1, true);
+  text(2560, 'ENTRlogo.bmp');
+  words.setUint32(2820, 2, true);
+  words.setUint32(2824, 1, true);
+  image.set([0xd0, 0x0d, 0xfe, 0xed], 4096);
+  image.copyWithin(6144, 4096, 4160);
+  return image;
+}
+
 /** A session on the simulated panel. */
 export function demoSession(d: DemoFrame, which: Demo): Session {
   const { frame, sim } = d;
@@ -302,6 +325,9 @@ export function demoSession(d: DemoFrame, which: Demo): Session {
     recipe: sim.recipe,
     frame,
     simulated: true,
+    ...((which === 'error-loader-put-back' || which === 'error-splash-logo') ? {
+      demoEvidence: { kind: which === 'error-loader-put-back' ? 'temporary' : 'verified', read: async () => reportDemoBoot() },
+    } : {}),
     sleep: (ms) => wait(Math.min(ms, 800)),
     // error-written: "Try again", then Connect, is a picker closed with nothing picked
     requestFel: async () => {
@@ -399,12 +425,22 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       dispatch({ type: 'fail', failure: explain(new Error('transfer error'), 2, 'maybe') });
       return;
     case 'error-loader-put-back':
-      // stopped after the backup, before boot: the temporary loader went back on and read back as stock
+      // The reads matched, but inspecting the image stopped before a backup was saved for Undo.
       dispatch({ type: 'start', flow: 'install', now: Date.now() - 30_000 });
       if (frame.recipe.fel.writes) progress(0.02, 'flash', t('wizard.firing.startTemporary'), '');
       progress(0.55, 'backup', t('wizard.firing.backUp'), '');
+      dispatch({ type: 'log', line: '10:14:52 boot read twice, hashes match' });
+      dispatch({ type: 'log', line: `10:14:55 ${t('diagnosis.check.bootInspect')}` });
       dispatch({ type: 'log', line: `10:15:00 ${LOADER_PUT_BACK}` });
-      dispatch({ type: 'fail', failure: explain(new Error('This boot image is unsupported: it has data after its last block that a repack would drop.'), 2, 'putBack') });
+      dispatch({ type: 'fail', failure: {
+        ...explain(new BootImageRefused(t('diagnosis.check.bootTail'),
+          { kind: 'bootTail', version: 2, pageSize: 2048, region: 'afterBlocks' }), 2, 'putBack', false, undefined, 1, { check: 'bootInspect', loader: 'restored' }),
+        backup: {
+          name: `${plan.idPrefix}-diagnostic-20261215-101500.zip`, diagnostic: true,
+          info: t('done.backup.dumpInfo', { count: plan.parts.length, size: fmtSize(100 * 1024 * 1024) }),
+          hint: t('done.backup.dumpHint'),
+        },
+      } });
       return;
     case 'install':
     case 'install-saved':
@@ -632,24 +668,27 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       // an earlier try that got as far as writing the system left its backup
       if (e.earlier === 'written') dispatch({ type: 'backup', backup: { id: `${plan.idPrefix}-20261112-101500`, created: '', bootWasPatched: false, files: plan.parts.map((part) => ({ part, size: 1 << 20, sha256: '' })) } });
       install();
-      dispatch({ type: 'fail', failure: explain(e.error, e.at, e.written ?? 'none', e.installed, e.earlier) });
+      dispatch({ type: 'fail', failure: explain(e.error, e.at, e.written ?? 'none', e.installed, e.earlier, 1, e.stop) });
     }
   }
 }
 
 /** The failures explain.ts tells apart, as the engine raises them: each its own ?demo=error-…, for the error screen. */
-const ERRORS: Partial<Record<Demo, { error: unknown; at: number; written?: Written; installed?: boolean; earlier?: Changed }>> = {
+const ERRORS: Partial<Record<Demo, { error: unknown; at: number; written?: Written; installed?: boolean; earlier?: Changed; stop?: InstallStop }>> = {
   'error-no-recovery': { error: new DOMException('No device selected.', 'NotFoundError'), at: 1 },
   'error-denied': { error: new Error('access denied'), at: 1 },
   'error-denied-written': { error: new Error('access denied'), at: 1, earlier: 'written' },
   'error-secure-boot': { error: new Error('secure boot is enabled on this chip (SID+0xa0 = 0x00000001): its boot ROM only runs signed code'), at: 1 },
   'error-not-this-panel': { error: new Error('this does not look like the expected device (product sunxi, boot 0, super 0). Nothing was changed.'), at: 2 },
-  'error-usb-unreliable': { error: new Error('the two reads of boot differ'), at: 2 },
-  'error-download': { error: new Error('could not download magisk: HTTP 503'), at: 2 },
+  'error-usb-unreliable': { error: new Error('the two reads of boot differ'), at: 2, stop: { check: 'bootMismatch' } },
+  'error-download': { error: new AssetError('could not download magisk: HTTP 503', 'assetDownload', 'magisk', 503), at: 2 },
+  'error-splash-logo': { error: new BootImageRefused(t('diagnosis.check.missingKernelLogo'), { kind: 'missingKernelLogo' }), at: 2, stop: { check: 'bootPrepare' } },
+  'error-backup-verify': { error: new BackupIntegrityError(t('diagnosis.check.backupVerify')), at: 2, stop: { check: 'backupVerify' } },
+  'error-loader-unconfirmed': { error: new Error(t('diagnosis.unconfirmed')), at: 2, written: 'maybe', stop: { check: 'bootInspect', loader: 'unconfirmed' } },
   // the app from its newest release (wizard/assets.ts), after the new software is in place
   'error-release': { error: new Error('Couldn\'t download Glassworks 1.0.0 (the download proxy sent nothing for 30 s)'), at: 3, installed: true },
   'error-no-release': { error: new Error('There\'s no Glassworks release to install yet'), at: 3, installed: true },
-  'error-not-started': { error: new Error('the panel did not finish starting in 5 minutes'), at: 3, installed: true },
+  'error-not-started': { error: new StartupUnconfirmed(), at: 3, installed: true },
   'error-adb-held': { error: new Error('another program holds the panel\'s adb connection: run "adb kill-server" on this computer and try again'), at: 3, installed: true },
   'error-backup-refused': { error: new BackupRefused('this backup has no super partition'), at: 1, earlier: 'written' },
   'error-nothing-picked': { error: new DOMException('No device selected.', 'NotFoundError'), at: 3, installed: true },

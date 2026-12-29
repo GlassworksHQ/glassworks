@@ -340,6 +340,7 @@
   "devices.lede": "Trasforma un tablet Android in uno schermo per Home Assistant, o porta Glassworks su un pannello a parete o uno specchio smart.",
   "devices.get": "Scarica l’app Android →",
   "devices.jump": "Confronta i dispositivi ↓",
+  "devices.guide": "Non sai quale scegliere? Trova il tuo pannello",
   "devices.previous": "Dispositivo precedente",
   "devices.next": "Dispositivo successivo",
   "devices.tier.full": "Glassworks ha una versione dedicata a questo hardware, con un’integrazione profonda di funzioni come le radio o i relè integrati.",

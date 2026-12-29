@@ -340,6 +340,7 @@
   "devices.lede": "Mach ein Android-Tablet zum Display für Home Assistant oder bring Glassworks auf ein Wandpanel oder einen smarten Spiegel.",
   "devices.get": "Android-App holen →",
   "devices.jump": "Geräte vergleichen ↓",
+  "devices.guide": "Nicht sicher? Panel finden",
   "devices.previous": "Vorheriges Gerät",
   "devices.next": "Nächstes Gerät",
   "devices.tier.full": "Für diese Hardware gibt es einen eigenen Glassworks-Build, der Funktionen wie eingebaute Funkmodule oder Relais voll unterstützt.",

@@ -9,6 +9,7 @@ import { kilnText as t } from '../i18n/kiln';
 import { cap } from '../i18n/made';
 import { SET_UP, type SetUpStep } from './routes';
 import type { SilentWords } from '../components/SilentUpdates';
+import type { Diagnosis } from './diagnosis';
 import type { AppPhase, AppSettings, GiveBackResult, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
 
 export type Flow = 'install' | 'undo';
@@ -76,6 +77,8 @@ export interface RadioPlan {
 }
 
 export interface Failure {
+  /** Fixed facts from the operation that failed, scoped to this attempt. */
+  diagnosis?: Diagnosis;
   /** Only the backup saved by the install that stopped, never an older tab record. */
   backup?: DoneState['backup'];
   title: string;

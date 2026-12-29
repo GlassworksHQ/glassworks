@@ -340,6 +340,7 @@
   "devices.lede": "Maak van een Android-tablet een scherm voor Home Assistant, of zet Glassworks op een wandpaneel of slimme spiegel.",
   "devices.get": "Download de Android-app →",
   "devices.jump": "Apparaten vergelijken ↓",
+  "devices.guide": "Twijfel je nog? Vind je paneel",
   "devices.previous": "Vorig apparaat",
   "devices.next": "Volgend apparaat",
   "devices.tier.full": "Glassworks heeft een eigen build voor deze hardware, met volledige ondersteuning voor bijvoorbeeld ingebouwde radio's en relais.",

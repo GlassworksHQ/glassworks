@@ -238,6 +238,7 @@ public final class dev/glassworks/voice/VoiceAssistantController : dev/glasswork
 	public fun configuration ()Ldev/glassworks/esphome/VoiceConfiguration;
 	public final fun getActiveTimers ()Ljava/util/List;
 	public final fun getCurrentState ()Ldev/glassworks/voice/VoiceAssistantController$State;
+	public final fun getWakeWordTaken ()Lkotlin/jvm/functions/Function0;
 	public final fun isSubscribed ()Z
 	public fun onAnnounce (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V
 	public fun onEvent (ILjava/util/Map;)V
@@ -247,6 +248,7 @@ public final class dev/glassworks/voice/VoiceAssistantController : dev/glasswork
 	public fun onTimer (ILjava/lang/String;Ljava/lang/String;IIZ)V
 	public final fun onWakeWord (Ljava/lang/String;)Z
 	public fun setActiveWakeWords (Ljava/util/List;)V
+	public final fun setWakeWordTaken (Lkotlin/jvm/functions/Function0;)V
 	public final fun startListening ()Z
 	public final fun tick ()V
 }

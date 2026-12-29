@@ -2,6 +2,12 @@
   "id": "lululemon-mirror-1.1",
   "kind": "full",
   "name": "lululemon Studio Mirror 1.1",
+  "gather": [
+    { "title": "Day 0", "steps": ["model", "usage", "port", "power", "baseline", "usb", "attendance"] },
+    { "title": "Boot policy and approved path", "steps": ["early-boot", "loader-policy", "approved-path", "adb-mirror", "adb-boot", "adb-slot"] },
+    { "title": "Recovery evidence", "steps": ["entry", "fallback", "observed-state"] },
+    { "title": "Return to owner", "steps": ["attendance", "adb-started", "adb-home", "adb-services", "temporary-apps", "original-settings", "physical", "observed-state"] }
+  ],
   "brand": "lululemon",
   "aka": "Mirror v1.1, Gen 2, NXP",
   "status": "alpha",

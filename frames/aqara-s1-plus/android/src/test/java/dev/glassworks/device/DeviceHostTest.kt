@@ -73,6 +73,8 @@ class DeviceHostTest {
         override fun cancel() { rate = 0; done = null }
     }
 
+    private lateinit var assist: dev.glassworks.assist.AssistPane
+
     private fun finishedTimer(enabled: Boolean = true, check: (Speaker, () -> Unit) -> Unit) {
         device.initEntities(DeviceIdentity("panel", "Panel", "", "test", "test", "Example", "Panel", 0))
         val speaker = Speaker()
@@ -80,6 +82,7 @@ class DeviceHostTest {
             override fun chimes() = speaker
             override fun silenceChimes() = speaker.cancel()
         })
+        assist = panes.filterIsInstance<dev.glassworks.assist.AssistPane>().single()
         val timers = panes.single { it.id == "timers" }
         val notes = panes.single { it.id == "notifications" }
         val notify = notes.entities().single { it.objectId == "notify" } as ApiAction
@@ -113,6 +116,15 @@ class DeviceHostTest {
         doorbell()
         TimerBoard.dismissFinished()
         assertEquals(16_000, speaker.rate)
+    }
+
+    /** #5333, as the S1's panes are wired. */
+    @Test fun theWakeWordDismissesTheTimerOnceAndStopsItsChime() = finishedTimer { speaker, _ ->
+        assertEquals(Chimes.RATE, speaker.rate)
+        assertTrue(assist.wakeWordTaken())
+        assertEquals(0, speaker.rate)
+        assertTrue(TimerBoard.done.isEmpty())
+        assertEquals("the next one is Assist's", false, assist.wakeWordTaken())
     }
 
     @Test fun dismissingDuringTheLastTimerChimeStillStopsIt() = finishedTimer { speaker, _ ->

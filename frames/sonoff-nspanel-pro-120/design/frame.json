@@ -2,6 +2,12 @@
   "id": "sonoff-nspanel-pro-120",
   "kind": "full",
   "name": "SONOFF NSPanel Pro 120",
+  "gather": [
+    { "title": "Day 0", "steps": ["model", "usage", "port", "power", "baseline", "usb", "adb-started", "adb-version", "adb-platform"] },
+    { "title": "Board and firmware", "steps": ["adb-started", "adb-version", "adb-platform", "adb-build", "adb-boot", "adb-display", "adb-memory", "adb-partitions"] },
+    { "title": "Kiln beta test", "steps": ["trial-stage", "trial-read", "trial-write", "trial-undo", "observed-state"] },
+    { "title": "After Undo", "steps": ["restore-proof", "radio-state", "attendance", "adb-started", "adb-home", "adb-services", "temporary-apps", "original-settings", "physical", "observed-state"] }
+  ],
   "brand": "SONOFF",
   "status": "beta",
   "kiln": "/sonoff-nspanel-pro-120",
