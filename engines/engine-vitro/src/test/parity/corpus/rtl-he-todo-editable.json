@@ -1,0 +1,54 @@
+{
+ "title": "Hebrew to-do card with an add field and menus for reordering and removing completed items (#1736)",
+ "frames": [],
+ "route": "native",
+ "card": {
+  "type": "todo-list",
+  "entity": "todo.chores"
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "todo.chores": {
+    "state": "1",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "מטלות",
+     "supported_features": 15
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "todo.chores",
+    "pl": "local_todo",
+    "en": "מטלות"
+   }
+  ],
+  "todo": {
+   "todo.chores": [
+    {
+     "summary": "להחליף נורה במסדרון",
+     "uid": "item-1",
+     "status": "needs_action",
+     "due": "@D+2",
+     "description": null
+    },
+    {
+     "summary": "לנקות מסנן",
+     "uid": "item-3",
+     "status": "completed",
+     "due": "@D-3",
+     "description": null
+    }
+   ]
+  }
+ }
+}
