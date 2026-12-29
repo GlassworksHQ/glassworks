@@ -19,7 +19,7 @@ internal class SmallPicture(
     private var url: String? = null
     private var public = false
     private var show: ((Bitmap?) -> Unit)? = null
-    private var turn = 0
+    private val slot = PictureSlot()
 
     /** The size the one shown was read for, 0 while there's none. */
     private var readFor = 0
@@ -36,7 +36,7 @@ internal class SmallPicture(
     }
 
     fun clear() {
-        turn++
+        slot.clear()
         url = null
         show = null
         readFor = 0
@@ -51,11 +51,10 @@ internal class SmallPicture(
 
     private fun ask(at: Pair<Int, Int>) {
         val url = url ?: return
-        val mine = turn
         val side = max(at.first, at.second)
         asking = side
-        ctx.loadImage(url, owner, public = public, box = PictureBox(at.first, at.second, fills = true, most = VitroCardContext.MAX_IMAGE_DIM, small = true)) { got ->
-            if (mine != turn || side < asking) return@loadImage
+        val box = PictureBox(at.first, at.second, fills = true, most = VitroCardContext.MAX_IMAGE_DIM, small = true)
+        ctx.loadImage(url, owner, public = public, box = box, slot = slot) { got ->
             if (got == null) { if (readFor == 0) show?.invoke(null) else asking = readFor; return@loadImage }
             readFor = side
             show?.invoke(got)

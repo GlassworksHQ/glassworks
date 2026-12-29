@@ -187,6 +187,12 @@ internal class PageStage(context: Context, private val g: Glass, private val tit
     val value: Float get() = handle?.value ?: 0f
     fun level(v: Float): Float = set?.let { (v / it.slider.max).coerceIn(0f, 1f) } ?: 1f
 
+    // The corner aligns with the first line, even when the name wraps below it.
+    private inline fun titleRow(place: (height: Int, titleTop: Int) -> Unit) {
+        val row = maxOf(corner.measuredHeight, title.lineHeight, g.px(if (shape.narrow) 34f else 40f))
+        place(row, (row - title.lineHeight) / 2)
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
@@ -199,7 +205,10 @@ internal class PageStage(context: Context, private val g: Glass, private val tit
         light = null
         if (!lit) {
             fit(beside, 2, big)
-            setMeasuredDimension(w, maxOf(title.measuredHeight, corner.measuredHeight, g.px(48f)))
+            titleRow { _, top ->
+                val bottom = title.measuredHeight + if (title.lineCount > 1) top else 0
+                setMeasuredDimension(w, maxOf(bottom, corner.measuredHeight, g.px(48f)))
+            }
             return
         }
         lamps?.let { return measureThemes(it, w, beside, high, big) }
@@ -298,9 +307,10 @@ internal class PageStage(context: Context, private val g: Glass, private val tit
         val w = r - l
         val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
         fun put(v: View, x: Int, y: Int) = v.layout(x, y, x + v.measuredWidth, y + v.measuredHeight)
-        val row = maxOf(corner.measuredHeight, title.lineHeight, g.px(if (shape.narrow) 34f else 40f))
-        put(title, if (rtl) w - title.measuredWidth else 0, ((row - title.lineHeight) / 2).coerceAtLeast(0))
-        put(corner, if (rtl) 0 else w - corner.measuredWidth, (row - corner.measuredHeight) / 2)
+        titleRow { row, top ->
+            put(title, if (rtl) w - title.measuredWidth else 0, top)
+            put(corner, if (rtl) 0 else w - corner.measuredWidth, (row - corner.measuredHeight) / 2)
+        }
         picture?.let { put(it, (w - it.measuredWidth) / 2, artTop) }
         lamps?.let { put(it, 0, lampsTop); if (it.grid) put(number, (w - number.measuredWidth) / 2, artTop) }
         if (said != null) {

@@ -303,7 +303,7 @@ object HaAuth {
     fun init(context: Context) {
         if (!::prefs.isInitialized) prefs = KioskPrefs(context.applicationContext)
         app = context.applicationContext
-        HaPageData.space = prefs.homes?.current?.space.orEmpty()
+        HaPageData.space = prefs.homeSpace
     }
 
     /** Single atomic read of the stored sign-in (present, absent, or Keystore temporarily unavailable). */
@@ -649,6 +649,7 @@ object HaAuth {
         val prev = dashboardsFetchedFor.get()
         if (prev == auth || !dashboardsFetchedFor.compareAndSet(prev, auth)) return
         accessToken(force = false, home) { a ->
+            if (dashboardsFetchedFor.get() != auth) return@accessToken
             val ok = a as? Access.Ok ?: run {
                 dashboardsRetryAfter = clock() + DASHBOARDS_RETRY_MS
                 dashboardsFetchedFor.compareAndSet(auth, null)
@@ -1178,7 +1179,7 @@ object HaAuth {
         clearBackoffLocked()
         HomeReach.reset()
         cache.clear()
-        HaPageData.space = prefs.homes?.current?.space.orEmpty()
+        HaPageData.space = prefs.homeSpace
         knownRefreshToken = null // read again with the next token; no warm start goes, each is under its own sign-in
         dashboardsFetchedFor.set(null)
         dashboardsRetryAfter = 0L
@@ -1206,11 +1207,11 @@ object HaAuth {
     }
 
     /**
-     * Whether [a] may go to [base] now: it was given out for that address, and the phone is still where that one is the
-     * home's. For right before it's sent: both may have changed since it was asked for. Always on a wall panel, with one address.
+     * Check the destination just before sending. Even a panel can change addresses while a request waits.
+     * In Pocket the network must still allow that address too.
      */
     internal fun stillFor(a: Access.Ok, base: String?, home: String? = home()): Boolean =
-        home == null || FrontendUrls.sameOrigin(a.base, base) && prefs.homes?.get(home)?.let { mayCarry(it, a.base) } == true
+        FrontendUrls.sameOrigin(a.base, base) && (home == null || prefs.homes?.get(home)?.let { mayCarry(it, a.base) } == true)
 
     private fun mayCarry(home: Home, url: String) = prefs.homes?.let { homes ->
         app?.let { HomeReach.allowed(it, homes, home, url) }
@@ -1325,6 +1326,7 @@ object HaAuth {
 
     /** [accessToken] for the page of [home] ([KioskPrefs.homeId] as it opened): never another home's token. */
     internal fun accessToken(force: Boolean, asked: String?, done: (Access) -> Unit) {
+        val requested = signInGeneration
         onAuthThread {
             var epoch = 0L
             var auth: StoredAuth? = null
@@ -1336,6 +1338,8 @@ object HaAuth {
                 // Read before the sign-in and the cache: a token is never labelled with a later sign-in than its own, and a
                 // refresh caches its answer only while this is still the sign-in (putIf).
                 epoch = cache.generation()
+                // Panel requests have no home id. Never start one with a replacement sign-in's credentials.
+                if (asked == null && epoch != requested) return@synchronized Access.Failed("sign_in_changed", signedOut = false, signIn = requested)
                 val read = prefs.authState()
                 val a = (read as? AuthRead.Present)?.auth
                 auth = a

@@ -89,6 +89,7 @@ class MdImageSpan(
     val alignTop: Boolean,
     val picture: MdPicture,
     private val context: Context,
+    internal val alt: String = "",
 ) : ReplacementSpan() {
     /**
      * An `<img>` with no width or height: 0 x 0 until its picture loads, then its natural size (one CSS px per image

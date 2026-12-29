@@ -230,9 +230,31 @@ class HandoffTripTest {
         }
     }
 
+    private fun ready(doc: Document, settleMs: Long = 150) {
+        frontend.onPortMessage(doc, JSONObject().put("type", "ready").put("settleMs", settleMs))
+        idle()
+    }
+
+    @Test fun theOldHelpersReadyBetweenReloadAndReconnectCannotUncoverTheNewPage() {
+        val url = "$base/todo"
+        open(url)
+        val old = document(url)
+        frontend.onPageStart(url)
+        ready(old)
+        after(200)
+        covered("the old helper's paint margin passed before the new helper connected")
+
+        val next = Document(url)
+        frontend.onConnect(next)
+        next.says("launch")
+        covered("the new page is still starting")
+        ready(next)
+        after(150)
+        uncovered("the new page's own ready")
+    }
+
     /** `ready` leaves its frame 150 ms to reach the glass. A page that reloads itself in that time isn't shown half loaded. */
     @Test fun aPageThatReloadsRightAfterItsReadyStaysCovered() {
-        fun ready(doc: Document, settleMs: Long = 150) { frontend.onPortMessage(doc, JSONObject().put("type", "ready").put("settleMs", settleMs)); idle() }
         for (starts in listOf(true, false)) {
             open("$base/todo")
             after(1_000)
