@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.PageParagraph
 import dev.glassworks.engine.vitro.ui.PictureBox
+import dev.glassworks.engine.vitro.ui.PictureSlot
 import dev.glassworks.engine.vitro.ui.SharpPictures
 import dev.glassworks.engine.vitro.ui.SizedPicture
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -90,6 +91,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
     private var manager: EntityState? = null
     private var bitmap: Bitmap? = null
     private var artUrl: String? = null
+    private val compactArt = PictureSlot()
     // Full-card artwork attaches to this card (art starts GONE until the first bitmap arrives, which would stall awaitShown).
     private val sizedArt = if (c.artwork == "default") null else SizedPicture(ctx, this) {
         if (width <= 0 || height <= 0) null
@@ -470,7 +472,10 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
     private val sourceMenu = HaDropdownPopup()
 
     private fun clearArt(dropUrl: Boolean) {
-        if (dropUrl) artUrl = null
+        if (dropUrl) {
+            compactArt.clear()
+            artUrl = null
+        }
         bitmap = null
         art.bitmap = null
         thumb.bitmap = null
@@ -484,7 +489,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         // main.ts:366-376: old art stays until loaded; non-default covers use SizedPicture, default stays compact.
         val sized = sizedArt
         if (sized != null) sized.load(url, keepCover = bitmap != null) { bmp -> artArrived(url, bmp) }
-        else ctx.loadImage(url, this, fullColor = false) { bmp -> artArrived(url, bmp) }
+        else ctx.loadImage(url, this, slot = compactArt) { bmp -> artArrived(url, bmp) }
     }
 
     /** An image load's answer, from the loader's callback: under the card's guard, so a throw shows HA's error card. */

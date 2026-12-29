@@ -108,6 +108,20 @@ public class HaWebRtcStream(
     @Volatile private var steadyAttempt: Attempt? = null
     @Volatile private var steadyRun = -1
 
+    /** The HA request and shared factory start together. Keep only the current attempt's reply. */
+    internal var preparing = false
+        set(value) {
+            field = value
+            if (!value) attempt?.let(::usePendingConfig)
+        }
+
+    private fun usePendingConfig(a: Attempt) {
+        if (!active || preparing) return
+        val config = a.pendingConfig ?: return
+        a.pendingConfig = null
+        onConfig(a, config)
+    }
+
     internal var microphonePeers: WebRtcPeer.Factory? = null
     internal var onMicrophone: ((MicrophoneState) -> Unit)? = null
     internal var onLevel: ((Float) -> Unit)? = null
@@ -171,6 +185,7 @@ public class HaWebRtcStream(
     }
 
     private inner class Attempt(val sendRecv: Boolean) {
+        var pendingConfig: WebRtcClientConfig? = null
         var talk = sendRecv
         var signaling: HaWebRtcSignaling? = null
         var peer: WebRtcPeer? = null
@@ -189,6 +204,7 @@ public class HaWebRtcStream(
     private var started = false
     private var closed = false
     private var failed = false
+    internal val ended get() = failed || closed
     private var active = true
     private var attempt: Attempt? = null
     private var played = false
@@ -253,6 +269,7 @@ public class HaWebRtcStream(
                 // stays connected but stopped sending video would otherwise never be noticed).
                 a.peer?.setReceiving(true)
                 armTimeout(a)
+                usePendingConfig(a)
             }
         }
     }
@@ -311,6 +328,10 @@ public class HaWebRtcStream(
 
     private fun onConfig(a: Attempt, config: WebRtcClientConfig) {
         if (attempt !== a) return
+        if (preparing) {
+            a.pendingConfig = config
+            return
+        }
         val peer = try {
             val factory = if (a.talk) checkNotNull(microphonePeers) else peers
             factory.create(config, options.audio, PeerEvents(a))

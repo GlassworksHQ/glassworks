@@ -17,6 +17,7 @@ import android.util.Base64
 import android.view.View
 import android.view.ViewGroup
 import com.sun.net.httpserver.HttpServer
+import dev.glassworks.engine.vitro.cards.ButtonCardPicture
 import dev.glassworks.engine.vitro.cards.CustomButtonCardView
 import dev.glassworks.engine.vitro.cards.HaRipple
 import dev.glassworks.engine.vitro.data.EntityState
@@ -42,6 +43,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import java.net.InetSocketAddress
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** A picture behind a button-card (#4014), as CSS draws `background-image`. The card is 200 x 100 px at mdpi. */
 @RunWith(RobolectricTestRunner::class)
@@ -261,6 +264,40 @@ class ButtonCardPictureTest {
         settle()
     }
 
+    @Test fun cssPictureSizesAtPanelDensities() {
+        for (dp in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) {
+            fun box(css: String) = requireNotNull(ButtonCardPicture.backgroundBox(
+                requireNotNull(ButtonCardPicture.size(css)), 1024, 360, dp, 1280,
+            ))
+            assertEquals("cover at $dp", 1024, box("cover").longSide(1920, 1080))
+            assertEquals("contain at $dp", 640, box("contain").longSide(1920, 1080))
+            assertEquals("percent at $dp", 768, box("75% auto").longSide(1920, 1080))
+            assertEquals("height at $dp", 960, box("auto 150%").longSide(1920, 1080))
+            assertEquals("pixels at $dp", kotlin.math.ceil(80 * dp).toInt(), box("80px").width)
+            assertEquals("a small contain at $dp", 8, requireNotNull(ButtonCardPicture.box(300, 72, false, 1280)).part(1920, 1080))
+        }
+    }
+
+    @Test fun oldPictureStaysWhileAStateChangesTheUrlAndSize() {
+        val on = JSONArray().put(JSONObject().put("value", "on").put("styles",
+            styles(listOf("background" to photo("on"), "background-size" to "cover"))))
+        store.putLocal(EntityState("light.a", "off", emptyMap()))
+        val v = card("background" to photo("off"), "background-size" to "50px", state = on)
+        val before = requireNotNull(held(v))
+        try {
+            store.putLocal(EntityState("light.a", "on", emptyMap()))
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue("replacement requested", started.await(5, TimeUnit.SECONDS))
+            assertSame(before, held(v))
+            repeat(20) { layout(v, 200 + it) }
+        } finally {
+            release.countDown()
+        }
+        settle()
+        assertEquals(320, held(v)?.width)
+        assertEquals("one request per address", 2, asked)
+    }
+
     @Test fun aStateBringsItsOwn() {
         val blue = png(Color.BLUE, Color.BLUE, Color.BLUE, Color.BLUE)
         val on = JSONArray().put(JSONObject().put("value", "on").put("styles", styles(listOf("background" to blue))))
@@ -298,10 +335,16 @@ class ButtonCardPictureTest {
     /** The bitmap a card holds. */
     private fun held(v: CustomButtonCardView): Bitmap? = (v.getChildAt(0).background.let { (it as? LayerDrawable)?.getDrawable(0) ?: it } as? CardPictureDrawable)?.bitmap
 
+    private val started = CountDownLatch(1)
+    private val release = CountDownLatch(1)
     private var asked = 0
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         createContext("/") { ex ->
             asked++
+            if (ex.requestURI.path == "/on.png") {
+                started.countDown()
+                release.await(30, TimeUnit.SECONDS)
+            }
             if (!up) {
                 ex.sendResponseHeaders(503, -1)
                 return@createContext ex.close()

@@ -51,12 +51,13 @@ class IdentifyOverlay(
 
     fun show(name: String): String? {
         if (!Settings.canDrawOverlays(context)) return manageText("manage.identify.blocked")
+        if (screen.held) return manageText("manage.screen.none")
         main.post { up(name) }
         return null
     }
 
     private fun up(name: String) {
-        if (saysWho()) return
+        if (saysWho() || screen.held) return
         val again = view != null
         remove()
         // Turned off by someone, not by idling: back to that once the name is gone.
@@ -68,22 +69,25 @@ class IdentifyOverlay(
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT,
         )
-        screen.wake(REASON)
         runCatching { OverlayWindow.add(wm, v, lp) }.onFailure {
             Log.w(AppManage.TAG, "can't show which panel this is", it)
             return
         }
+        screen.wake(REASON)
         view = v
+        screen.onWake = {
+            wasAsked = false
+            // This window takes every tap. An urgent notification needs its buttons immediately.
+            if (screen.held) remove()
+        }
         val card = v.getChildAt(0)
         QuietMotion(v, { true }, { true }).enter(card)
         v.post { if (view === v) v.announceForAccessibility(v.contentDescription) }
-        main.removeCallbacks(end)
         main.postDelayed(end, PanelScreen.IDENTIFY_MS)
     }
 
     /** The name goes; also when the service stops. */
     fun hide() {
-        main.removeCallbacks(end)
         if (view == null) return
         val restoreDark = wasAsked && !inControl()
         remove(softly = !restoreDark && !saysWho())
@@ -92,6 +96,8 @@ class IdentifyOverlay(
     }
 
     private fun remove(softly: Boolean = false) {
+        main.removeCallbacks(end)
+        screen.onWake = null
         view?.let { wm.takeDown(it, softly) }
         view = null
     }

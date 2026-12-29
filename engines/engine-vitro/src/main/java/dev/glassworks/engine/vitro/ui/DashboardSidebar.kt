@@ -94,6 +94,10 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         private set
     /** The dock expanded, not the rail: wider than the rail and the left inset it reserves too (#2208). */
     val docked get() = inset > owner.px(56f) + safe.left
+    // A view may open after toggle() and before prepare(). Collapse reserves the rail immediately,
+    // whereas expansion keeps that rail until the animation ends.
+    internal val sectionsInset get() = if (docked && dock == "auto") owner.px(56f) + safe.left else inset
+
     internal val panelView: View? get() = if (childCount > 0) getChildAt(0) else null
     internal val isReady: Boolean get() = feed?.waitingForSettings != true
     internal val avatarScanCount: Int get() = feed?.avatarScans ?: 0

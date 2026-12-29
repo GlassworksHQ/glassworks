@@ -6,17 +6,23 @@ package dev.glassworks.engine.vitro
 
 import android.app.Application
 import dev.glassworks.engine.vitro.compat.IslandScripts
+import dev.glassworks.engine.vitro.compat.WebFallback
+import dev.glassworks.engine.vitro.data.DashboardConfigRead
+import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.OriginalStatesStrategy
 import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.ElementThemes
 import dev.glassworks.engine.vitro.theme.HaRootVars
 import dev.glassworks.engine.vitro.theme.ProfileTheme
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
+import dev.glassworks.engine.vitro.theme.ThemeBackground
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardGlass
 import dev.glassworks.engine.vitro.ui.DashboardThemes
 import dev.glassworks.engine.vitro.ui.ThemedBubbles
+import dev.glassworks.engine.vitro.ui.view
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -180,6 +186,61 @@ class DashboardThemesTest {
         assertFalse(cache.matches(catalog, false, "Blue"))
         assertFalse(cache.matches(catalog.copy(haVersion = "2026.10.4"), false, "Page"))
         assertFalse(cache.matches(catalog.copy(profile = ProfileTheme("Page", false)), false, "Page"))
+    }
+
+    @Test fun viewsInheritTheDashboardColorUnlessTheySupplyATruthyBackground() {
+        val cache = DashboardThemes(catalog, true, "Page")
+        // Both storage and YAML return the dashboard itself as the lovelace/config result.
+        val raw = JSONObject("""{"background":"#224466","views":[{},{"background":""},{"background":null},
+            {"background":"#334455"},{"background":{}},{"background":{"image":"/local/hall.png"}}]}""")
+        val sent = raw.toString()
+        val dash = DashboardConfigRead.parse(raw)
+        assertEquals(sent, dash.sentText)
+        assertFalse(raw.getJSONArray("views").getJSONObject(0).has("background"))
+        for (view in dash.views.take(3)) {
+            assertEquals(ThemeBackground.Solid(0xff224466.toInt()), cache.view(view).background)
+        }
+        assertEquals("#334455", cache.view(dash.views[3]).backgroundCss)
+        assertEquals(cache.profile.background, cache.view(dash.views[4]).background)
+        assertEquals("/local/hall.png", (cache.view(dash.views[5]).background as ThemeBackground.ImageUrl).url)
+        assertEquals("#224466", LovelaceParser.parseDashboard(JSONObject(sent)).views.first().background)
+    }
+
+    @Test fun aSharedImageReachesTheViewThemeAndOnlyItsInheritorsWatchTheEntity() {
+        val cache = DashboardThemes(catalog, false, "Page")
+        val dash = LovelaceParser.parseDashboard(JSONObject("""{
+            "background":{"image":{"media_content_id":"media-source://image/image.porch"},"opacity":60},
+            "views":[{"theme":"Child"},{"background":""},{"background":"#123456"},{"background":{}}]}"""))
+        for (view in dash.views.take(2)) {
+            assertEquals(setOf("image.porch"), CardRouter.referencedEntities(view))
+            val image = cache.view(view).background as ThemeBackground.ImageUrl
+            assertEquals("media-source://image/image.porch", image.url)
+            assertEquals(0.6f, image.style.opacity, 0.001f)
+        }
+        for (view in dash.views.drop(2)) assertTrue(CardRouter.referencedEntities(view).isEmpty())
+        assertEquals("#123456", cache.view(dash.views[2]).backgroundCss)
+    }
+
+    @Test fun unsupportedDashboardImagesHandOffOnlyTheViewsThatUseThem() {
+        val dash = LovelaceParser.parseDashboard(JSONObject("""{
+            "background":{"image":"/local/hall.png","size":"75vw"},
+            "views":[{},{"background":""},{"background":"#224466"},{"background":{}}]}"""))
+        for (view in dash.views.take(2)) assertTrue(WebFallback.viewReason(view)?.contains("background") == true)
+        for (view in dash.views.drop(2)) assertNull(WebFallback.viewReason(view))
+    }
+
+    @Test fun generatedViewsKeepTheSavedDashboardBackgroundAndTheirOwnOverrides() {
+        val inputs = OriginalStatesStrategy.Inputs(emptyList(), emptyList(), emptyList(), emptyList(), { _, _ -> "" }, naturalOrder())
+        val strategy = """{"type":"original-states"}"""
+        fun expanded(config: String) = LovelaceParser.parseDashboard(OriginalStatesStrategy.expand(JSONObject(config), inputs))
+        val generated = expanded("""{"background":"#224466","strategy":$strategy}""")
+        assertEquals("#224466", generated.views.single().background)
+        val mixed = expanded("""{"background":"#224466","views":[{"strategy":$strategy},
+            {"strategy":$strategy,"background":"#334455"},{"strategy":{"type":"custom:other"}}]}""")
+        assertEquals(listOf("#224466", "#334455"), mixed.views.take(2).map { it.background })
+        assertTrue(WebFallback.viewReason(mixed.views.last()) != null)
+        val other = LovelaceParser.parseDashboard(JSONObject("""{"background":"#224466","strategy":{"type":"custom:other"}}"""))
+        assertTrue(WebFallback.dashboardReason(other) != null)
     }
 
     @Test fun aBackgroundChangeGetsAFreshViewAndTheHeaderKeepsTheProfile() {

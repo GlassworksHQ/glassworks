@@ -193,7 +193,7 @@
         "restored": "Your panel is restarting with SONOFF's original software and eWeLink as the home screen. Your data and settings were kept. If the boot logo stays on screen for more than two minutes, unplug the micro-USB cable and plug it back in."
       },
       "giveBack": {
-        "lede": "Keep your panel powered on and plugged in. Kiln removes Glassworks and lets eWeLink take the home screen back before restoring your backup.",
+        "lede": "Keep your panel on and connected so Kiln can restore the Zigbee radio and return the home screen to eWeLink. If you skip this step, Kiln restores only the boot software. Kiln makes no further changes to Glassworks or the radio. An earlier attempt may already have removed the app or restored the radio.",
         "giving": "Removing Glassworks",
         "back": "Glassworks is removed and eWeLink is back on",
         "stillOn": "eWeLink is back on, but Glassworks is still active"

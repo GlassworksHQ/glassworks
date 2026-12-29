@@ -101,12 +101,12 @@
       "inPlace.receive.ble": "Kopieren über Bluetooth. Das dauert etwa fünf Minuten, also lass diesen Computer in der Nähe des Mirrors.",
       "inPlace.receive.file": "Öffne die Download-Seite des Mirrors, speichere die Datei und wähle sie dann hier aus.",
       "inPlace.restorePoint.lede": "Bevor Kiln etwas am System ändert, sichert es genau die Teile, die es ändern wird, aus der eigenen Kopie deines Mirrors. Sie werden in diesem Browser gespeichert, und du behältst selbst auch eine Kopie.",
-      "inPlace.confirm.lede": "Kiln legt einen kleinen Einrichtungshelfer im App-Speicher des Mirrors ab. Das System von lululemon bleibt vorerst unberührt, und nichts daran ändert sich, bevor du einen Wiederherstellungspunkt gespeichert hast.",
+      "inPlace.confirm.lede": "Kiln löscht die App-Daten des Mirrors, um einen kleinen Einrichtungshelfer zu installieren. Bevor Kiln das System von lululemon ändert, speicherst du einen Wiederherstellungspunkt.",
       "inPlace.appInstall.lede": "Dann installiert Kiln Glassworks, blendet die Apps von lululemon aus und erlaubt Glassworks, seine Updates selbst zu installieren.",
       "inPlace.wayBack": "Kiln schreibt den Wiederherstellungspunkt über die geänderten Teile, und das System von lululemon ist wieder wie vorher. Die App-Daten des Mirrors werden in jedem Fall zurückgesetzt.",
       "inPlace.fastboot.again": "**Schalte den Mirror aus**: mit dem Wippschalter.\n**Halte VOL− (SW3) gedrückt**, auf der kleinen grünen Platine.\n**Halte sie weiter gedrückt, während du den Mirror einschaltest**, und noch etwa 5 Sekunden länger. Der Bildschirm bleibt schwarz.",
       "inPlace.coverNote": "VOL− brauchst du noch einmal, nachdem Kiln kopiert hat, was es braucht. Lass die Rückwand ab, bis die Installation fertig ist.",
-      "inPlace.changes": "Die App-Daten des Mirrors werden zurückgesetzt, das System von lululemon bleibt erhalten. Nur die Teile, die Kiln im Wiederherstellungspunkt gesichert hat, ändern sich, du kannst also jederzeit zurück.",
+      "inPlace.changes": "Bewahre den ersten Wiederherstellungspunkt auf. Er enthält die Systemdateien, die Kiln ändert. Beim Rückgängigmachen werden die App-Daten des Mirrors erneut gelöscht.",
       "inPlace.startOver": "Kiln fügt den Einrichtungshelfer erneut hinzu, und die App-Daten des Mirrors werden noch einmal zurückgesetzt. Das System von lululemon bleibt, wie es ist."
     },
     "silent": {
@@ -166,6 +166,6 @@
       "Ein Micro-USB-Datenkabel",
       "Bei der ersten Installation über die Software von lululemon: ein Schraubendreher für die Rückwand"
     ],
-    "wayBack": "Zwei Wege zur Installation. Einer behält das System von lululemon und speichert vorher einen Wiederherstellungspunkt. Der andere ersetzt es dauerhaft."
+    "wayBack": "Die Installation auf dem System von lululemon löscht die App-Daten und speichert dann einen Wiederherstellungspunkt für das System. Das vollständige Image ersetzt das System von lululemon dauerhaft."
   }
 }

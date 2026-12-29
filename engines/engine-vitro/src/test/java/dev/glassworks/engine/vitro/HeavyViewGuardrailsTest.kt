@@ -235,7 +235,8 @@ class HeavyViewGuardrailsTest {
         const val SECTIONS_PATH = "heavy-sections"
         const val CARDS_PER_SECTION = 10
 
-        /** Chunks after the first pass on the stepping clock, 2026-12-05: a change here is a change to the cut or the budget. */
+        /** The stepping clock still gives 25 chunks after the first pass. At two thirds of the budget, the cut
+         * before 6–9 rows adds no extra chunks here. Cutting before every such card gave 37 (#5001). */
         const val SECTIONS_CHUNKS = 25
 
         /** The sections view's cards, every one built: heavy's 122 ([SECTIONS_MEASURES]'s count). */
