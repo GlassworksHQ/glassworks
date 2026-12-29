@@ -121,6 +121,37 @@ class VitroClockTest {
     }
 
     @Test
+    fun hiddenSecondsStillTurnTheMinuteAndDateAtMidnight() {
+        val midnight = Instant.parse("2026-11-13T00:00:00Z").toEpochMilli()
+        VitroClock.freeze(midnight - 1000)
+        val raw = JSONObject("""{"type":"clock","time_zone":"UTC","time_format":"24","date_format":"iso"}""")
+        val card = show(ClockCardView(ctx(), CardConfig("clock", raw)), 400)
+        assertEquals("23:59", card.renderedTime)
+        assertEquals("2026-11-12", card.renderedDate)
+        VitroClock.freeze(midnight)
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+        assertEquals("00:00", card.renderedTime)
+        assertEquals("2026-11-13", card.renderedDate)
+    }
+
+    @Test
+    fun resumingJustBeforeTheMinuteCatchesUpAndSchedulesItsNextChange() {
+        val minute = Instant.parse("2026-11-12T11:15:00Z").toEpochMilli()
+        VitroClock.freeze(minute - 120_000)
+        val raw = JSONObject("""{"type":"clock","time_zone":"UTC","time_format":"24"}""")
+        val card = show(ClockCardView(ctx(), CardConfig("clock", raw)), 400)
+        card.setCulled(true)
+        VitroClock.freeze(minute - 1000)
+        ShadowLooper.idleMainLooper(6, TimeUnit.SECONDS)
+        assertEquals("11:13", card.renderedTime)
+        card.setCulled(false)
+        assertEquals("11:14", card.renderedTime)
+        VitroClock.freeze(minute)
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+        assertEquals("11:15", card.renderedTime)
+    }
+
+    @Test
     fun aClockWithSecondsShowsTheSeamsTimeAndHoldsIt() {
         VitroClock.freeze(at)
         val card = show(ClockCardView(ctx(), CardConfig("clock", JSONObject("""{"type": "clock", "show_seconds": true}"""))), 400)
