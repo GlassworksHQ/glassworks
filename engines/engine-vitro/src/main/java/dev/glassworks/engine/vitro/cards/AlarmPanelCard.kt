@@ -32,7 +32,6 @@ import dev.glassworks.engine.vitro.ui.HaToast
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
@@ -57,7 +56,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
     private val titleView = extLabel(ctx.headerText(), ctx.titleSize(), ctx.titleColor(), Inter.REGULAR).apply { tag = CARD_TITLE; setCssLetterSpacing(-0.012f) }
     private val chipIcon = MdiIconView(ctx.context)
     // ha-assist-chip's `.label`: `overflow: hidden; text-overflow: ellipsis; white-space: nowrap` (ha-chip-base.ts:403-407).
-    private val chipText = ctx.cssVarColor("text-primary-color") ?: ctx.theme.color("text-primary-color")
+    private val chipText get() = ctx.colorOverride("text-primary-color") ?: ctx.theme.color("text-primary-color")
     private val chipLabel = extLabel(ctx, 12.25f, chipText, Inter.REGULAR, cut = true).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
@@ -92,9 +91,9 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
 
     /** The clear key ([renderClearKey]): its icon, its disabled and `.clear` fills, and the key once built. */
     private val clearIcon = MdiIconView(ctx.context)
-    private val clearFill = TileCardView.featureFill(ctx, keyShape())
-    private val clearRed = ctx.theme.color("red-color")
-    private val clearRedFill = GradientDrawable().apply { cornerRadius = 28f * ctx.dp; setColor(CardSurface.withAlpha(clearRed, 0.2f)) }
+    private val clearFill = keyShape()
+    private val clearRed get() = ctx.colorOverride("red-color") ?: ctx.theme.color("red-color")
+    private val clearRedFill = keyShape()
     private var clearKey: KeyFrame? = null
     private val armStates: List<String> = readStates(config.raw.optJSONArray("states"))
 
@@ -158,6 +157,12 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         val eid = config.entity
+        ctx.onColors(chip) {
+            chipLabel.setTextColor(chipText)
+            chipIcon.tintColor = chipText
+            chip.background = pillBackground(chipColor(ctx, eid?.let { ctx.store[it] }), 16f * ctx.dp)
+        }
+        ctx.onColors(clearIcon) { renderClearKey() }
         chip.isClickable = true
         chip.setGuardedClickListener { eid?.let(ctx.openMoreInfo) }
         renewing { followConnection() }
@@ -181,8 +186,15 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
                         // `.button ::slotted(*) { opacity: 0.95 }`: the icon is a slotted element (a digit is a text node).
                         addView(clearIcon.apply { alpha = 0.95f }, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
                     }
-                    else -> KeyFrame(ctx.context, TileCardView.featureFill(ctx, keyShape())).apply {
-                        addView(extLabel(ctx, 24f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
+                    else -> KeyFrame(ctx.context, keyShape()).apply {
+                        fun paintKey() {
+                            fill.setColor(inkOpacity(ctx.featureDisabled, 0.2f))
+                            invalidate()
+                        }
+                        paintKey()
+                        ctx.onColors(this) { paintKey() }
+                        addView(extLabel(ctx, 24f, ctx.primaryInk, Inter.MEDIUM).apply {
+                            ctx.onColors(this) { setTextColor(ctx.primaryInk) }
                             text = key
                             gravity = Gravity.CENTER
                         }, LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -461,7 +473,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
      * reads 194, not 225, under the dark theme's 20% `--disabled-color` (as [HaSelectMenuBox]'s fill does). The ripple,
      * the foreground, still draws over both.
      */
-    private class KeyFrame(context: android.content.Context, var fill: android.graphics.drawable.Drawable) : FrameLayout(context) {
+    private class KeyFrame(context: android.content.Context, var fill: GradientDrawable) : FrameLayout(context) {
         /** A digit's baseline where GeckoView puts it in its 56 px button (#3075). */
         override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
             super.onLayout(changed, left, top, right, bottom)
@@ -482,7 +494,8 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
      */
     private fun renderClearKey() {
         val enabled = code.isNotEmpty()
-        clearIcon.setIcon("mdi:close", if (enabled) clearRed else ctx.theme.disabledTextColor)
+        clearIcon.setIcon("mdi:close", if (enabled) clearRed else ctx.featureDisabledText)
+        if (enabled) clearRedFill.setColor(inkOpacity(clearRed, 0.2f)) else clearFill.setColor(inkOpacity(ctx.featureDisabled, 0.2f))
         val key = clearKey ?: return
         key.fill = if (enabled) clearRedFill else clearFill
         key.isEnabled = enabled
@@ -561,9 +574,8 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
             // ha-button `appearance="filled" size="s"`: a 32 px pill, 14 px / 500, 12 px padding, `variant="brand"`, or
             // `"danger"` for disarm (hui-alarm-panel-card.ts, `#armActions`).
             val danger = action == "disarm"
-            val fg = buttonColor(ctx, if (danger) "danger" else "primary", on = true)
-            val bg = buttonColor(ctx, if (danger) "danger" else "primary", on = false)
-            val b = extLabel(ctx, 14f, fg, ctx.pageWeight(PageWeight.MEDIUM), cut = true).apply {
+            val variant = if (danger) "danger" else "primary"
+            val b = extLabel(ctx, 14f, buttonColor(ctx, variant, on = true), ctx.pageWeight(PageWeight.MEDIUM), cut = true).apply {
                 text = actionLabel(action)
                 gravity = Gravity.CENTER
                 // ha-button `size="s"`: 12 px in inside Web Awesome's transparent 1 px border (CardSurface.borderPx),
@@ -572,7 +584,11 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
                 setPadding(pad, 0, pad, 0)
                 // A pill rounded a px narrower than its label's whole px must not clip it.
                 clipToPadding = false
-                background = pillBackground(bg)
+                background = pillBackground(buttonColor(ctx, variant, on = false))
+                ctx.onColors(this) {
+                    setTextColor(buttonColor(ctx, variant, on = true))
+                    background = pillBackground(buttonColor(ctx, variant, on = false))
+                }
                 setGuardedClickListener { run(action) }
                 // After the listener, which makes the view clickable again: an unavailable alarm takes no action.
                 isClickable = s != null && !s.isUnavailable
@@ -672,8 +688,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
          */
         fun buttonColor(ctx: VitroCardContext, variant: String, on: Boolean): Int {
             val key = if (on) "ha-color-on-$variant-normal" else "ha-color-fill-$variant-normal-resting"
-            val themed = ctx.theme.vars[key]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, ctx.theme.vars, 0)) }
-            if (themed != null) return themed
+            ctx.componentInk(key)?.let { return it }
             val dark = ctx.theme.dark
             return when (variant) {
                 "danger" -> if (on) (if (dark) 0xFFF3676C else 0xFFB30532) else (if (dark) 0xFF3E0913 else 0xFFFFDEDC)
