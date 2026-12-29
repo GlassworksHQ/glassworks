@@ -57,7 +57,7 @@ internal class IntercomScreen(private val screen: ScreenPolicy) {
     }
 
     companion object {
-        private const val REASON = "intercom call"
+        private const val REASON = "intercom"
         // A lost hangup cannot keep a panel awake indefinitely. Long calls keep their audio.
         const val MAX_MS = 2 * 60 * 60_000L
     }
