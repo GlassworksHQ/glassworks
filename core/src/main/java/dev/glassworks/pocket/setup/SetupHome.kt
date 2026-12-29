@@ -134,7 +134,8 @@ internal class SetupHome(
             // First: a sign-in without it is good for nothing at home either, once the app was ended ([mayAsk]).
             if (home.auth != null && !prefs.homesFile.noteFirstRun(home.on?.takeIf { it.local }?.look to home.plain)) return false
             if (home.auth != null && (home.auth != before || replacedUnreadable)) {
-                try { HaAuth.storeSignIn(home.auth, "setup-in", target = prefs) } catch (_: SignInNotStored) { return false }
+                // Setup asks for dashboards over its checked connection. Until becomePocket, a refresh here would be the panel's.
+                try { HaAuth.storeSignIn(home.auth, "setup-in", notify = false, target = prefs) } catch (_: SignInNotStored) { return false }
             }
             return true
         }

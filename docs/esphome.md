@@ -25,7 +25,7 @@ Glassworks uses standard ESPHome Noise encryption (`Noise_NNpsk0_25519_ChaChaPol
 
 - **Fresh panel (no key yet):** Accepts plaintext and zero-PSK Noise connections and advertises `api_encryption_supported` and `api_provisioning=zero-psk`. When you add the panel in **Home Assistant 2026.11 or newer**, Home Assistant generates a random encryption key and sends it over a zero-PSK Noise session (`NoiseEncryptionSetKeyRequest`). The panel saves it securely in the Android Keystore, activates encryption 100 ms later, drops older sessions, and reconnects encrypted—you never have to touch a key.
 - **Once keyed:** Only encrypted Noise connections using that key are accepted. Logs display only a 4-hex fingerprint, never the key itself.
-- **Fail-closed security:** If the Android Keystore is temporarily unavailable ([secrets.md](secrets.md#when-the-key-is-gone)), the panel refuses all connections rather than falling back to plaintext, retrying until the key is readable again.
+- **If Android Keystore is unavailable:** A panel that can’t read its stored key refuses new connections. A panel without a key still accepts plaintext and zero-PSK setup connections, but can’t save a new key during a [Keystore outage](secrets.md#when-the-key-is-gone).
 - **Removing the device:** Deleting the ESPHome integration entry in Home Assistant clears the encryption key only when Home Assistant can reach the panel. If the panel is offline when you delete the entry, the old key remains on the panel and it will refuse automatic re-provisioning until you clear encryption manually (see **Manual key control** below).
 - **Manual key control (adb only):** Set a manual key with `--es api_key $(openssl rand -base64 32) --ez api_encryption true`, or clear encryption to start over with `--ez api_encryption false` (only on a trusted network).
 
@@ -76,7 +76,7 @@ Home Assistant keys each device and all of its entities by the panel's MAC addre
 | **Generic Android (Android 6–7)** | Same device | Derived deterministically from `ro.serialno`. |
 | **Generic Android (Android 8+)** | Same device (unless factory reset or signing key changes) | Derived from `ANDROID_ID`, which stays stable for the app's signing key until a factory reset. |
 
-**Preserving the ESPHome encryption key across reflashes:** When reflashing a Mirror (or switching a rooted S1 Plus from a debug build to a release), wiping app data would normally erase the API key and cause Home Assistant to prompt for re-authentication. To avoid that interruption, Kiln and the CLI installers read the existing key over the adb-only `@glassworks_api_key` socket right before flashing, keep it strictly in memory (never written to disk or logs), signal the fresh app via `ro.glassworks.api_key.handover=1` (or `files/secrets-handover` on S1) to hold its ESPHome API closed for up to 15 minutes until handover completes, and inject the key back on first boot so Home Assistant reconnects automatically without prompting.
+**Preserving the ESPHome encryption key across reflashes:** When reflashing a Mirror (or switching a rooted S1 Plus from a debug build to a release), wiping app data would normally erase the API key and cause Home Assistant to prompt for re-authentication. When the installer can reach a compatible running app, it can read the key over the adb-only `@glassworks_api_key` socket and hold it in memory. For a handover, `ro.glassworks.api_key.handover=1` on the Mirror or `files/secrets-handover` on the S1 tells the new app to wait up to 15 minutes before opening the API. If the key can’t be read or the new app doesn’t accept it, you may need to pair again.
 
 ## Entities
 
@@ -114,10 +114,10 @@ To enable any disabled entity in Home Assistant: open **Settings → Devices & s
 | Max auto brightness | `max_brightness` | Core | Config | Yes | Used by [Panel night mode](blueprints.md) |
 | App update | `app_update` | Core | Config | Yes | Surfaces Glassworks releases in HA Updates |
 | {Shard} update | `update_shard_<id>` | Core | Config | Yes | One for each installed shard from Glassworks ([Shard updates](#shard-updates)) |
-| Frame update | `frame_update` | Core | Config | Yes | S1 Plus and Mirror only ([Frame updates](#frame-updates)) |
+| Frame update | `frame_update` | Core | Config | Yes | Devices with a Glassworks frame release ([Frame updates](#frame-updates)) |
 | Allow setup over the network | `lan_setup` | Core | Config | Yes | Reopens `/setup` pairing for 30 minutes |
 | IP address | `ip_address` | Core | Diagnostic | Yes | Quick network lookup |
-| Silent updates | `silent_updates` | Core | Diagnostic | Yes | Shows whether updates install hands-free |
+| Silent updates | `silent_updates` | Core | Diagnostic | Yes | Shows whether updates install hands-free on APK builds. Absent on Google Play builds. |
 | Auto brightness | `auto_brightness` | Core | Config | No | Usually configured once |
 | Presence range | `presence_range` | Core | Config | No | Frames with adjustable range only (S1 Plus) |
 | Screen rotation | `screen_rotation` | Core | Config | No | Usually configured once |
@@ -132,7 +132,7 @@ To enable any disabled entity in Home Assistant: open **Settings → Devices & s
 | CPU usage, CPU temperature, Wi-Fi signal, Uptime | `cpu_usage`, `cpu_temperature`, `wifi_signal`, `uptime` | Diagnostics | Diagnostic | Yes | Everyday health metrics ([Diagnostics](#diagnostics)) |
 | Diagnostics (pane switch) | `diagnostics` | Diagnostics | Config | No | Pane on/off |
 | App CPU usage, RAM available, App RAM, Storage free, Wi-Fi link speed, App uptime, Web content processes, Last restart reason | `app_cpu_usage`, `memory_available`, `app_memory`, `storage_free`, `wifi_link_speed`, `app_uptime`, `web_content_processes`, `last_restart_reason` | Diagnostics | Diagnostic | No | Detailed troubleshooting |
-| Mute microphone | `mute_microphone` | Assist | Config | Yes | Everyday privacy toggle |
+| Mute microphone | `mute_microphone` | Assist | Config | Yes | Mute Assist |
 | Voice status | `voice_status` | Assist | Diagnostic | Yes | Wake word readiness & error reporting |
 | Voice, Wake sound, Voice overlay, Mic gain, Wake word threshold | `voice`, `wake_sound`, `voice_overlay`, `mic_gain`, `wake_word_threshold` | Assist | Config | No | One-time voice tuning |
 | Custom wake word URL | `custom_wake_word_url` | Assist | Config | No | Add or remove your own microWakeWord model by its manifest address |
@@ -205,7 +205,7 @@ Home Assistant applies `disabled_by_default` only when an entity is registered f
 | `switch` **Show what's playing** | `music_card` | Shows the current track on the dashboard while Music Assistant or AirPlay plays (default off; encrypted connection required; [Sendspin guide](sendspin.md#show-whats-playing)). |
 | `text_sensor` **Sendspin status** | `sendspin_status` | Reports Sendspin pairing, active stream codec, track metadata, or `off`. It was named **Music Assistant player status** before AirPlay; panels added then keep their entity ID. |
 | `text_sensor` **AirPlay status** | `airplay_status` | `Off`, `Ready`, `Playing` or `Paused` with the artist and title, or `Stopped` with the reason if AirPlay stopped by itself. `Ready` also says so when the panel couldn't announce itself in the AirPlay menu. |
-| `switch` **Mute microphone** | `mute_microphone` | Completely releases the microphone. |
+| `switch` **Mute microphone** | `mute_microphone` | Stops Assist and blocks Vitro’s Assist dialog and camera talk. Intercom calls and trusted pages in Browser can still use the microphone. |
 | `switch` **Wake sound** | `wake_sound` | Plays a short two-tone chime when the wake word fires (default on). |
 | `switch` **Voice overlay** | `voice_overlay` | Displays the full-screen Assist overlay during voice interactions; tap anywhere to cancel (default on). |
 | `number` **Mic gain** | `mic_gain` | Scales microphone input gain from `0.5` to `4.0×`. |
@@ -214,7 +214,7 @@ Home Assistant applies `disabled_by_default` only when an entity is registered f
 | `switch` **Timer sound** | `timer_sound` | Plays a chime when a timer finishes (default on). |
 | `text` **Wake sound URL**, **Timer sound URL** | `wake_sound_url`, `timer_sound_url` | Address of a sound file (WAV, MP3 or FLAC, up to 10 seconds and 4 MB) to play in place of the built-in chime. Setting it downloads and keeps the sound; clearing it brings the chime back. Shows the address of the sound in use, so one that fails goes back to the last that worked; the reason is on the Manage page ([Voice and timers](voice-and-timers.md#using-your-own-sounds)). 255 characters at most; longer addresses are added on the Manage page. |
 | `text_sensor` **Voice status** | `voice_status` | Wake word readiness (`Ready`, `Getting ready`, or specific failure reason; see [When voice can't get ready](#when-voice-cant-get-ready)). |
-| `select` **Radio mode** | `radio_mode` | `Off` (default), `Zigbee coordinator (TCP)`, `Zigbee router (repeater)`, `Thread border router`, `Thread router (repeater)` ([Radio guide](../frames/aqara-s1-plus/docs/radio-guide.md)). Requires root helper (encrypted connection only). |
+| `select` **Radio mode** | `radio_mode` | `Off` (default), `Zigbee coordinator (TCP)`, `Zigbee router (repeater)`, `Thread border router`, `Thread router (repeater)` ([Radio guide](../frames/aqara-s1-plus/docs/radio-guide.md)). Requires the root helper and an encrypted connection. On SONOFF NSPanel Pro 120 and Gen 2, version 2 of the frame agent’s interface offers Off and Zigbee coordinator. Version 3 adds Zigbee router and both Thread roles. |
 | `text_sensor` **Radio status** | `radio_status` | Active radio mode, port/URL details, and allowed clients. |
 | `text` **Radio allowed clients** | `radio_allowed_clients` | Space- or comma-separated IPs/CIDRs allowed alongside Home Assistant (`any` disables firewall; blank = Home Assistant only; encrypted connection only). |
 | `select` **Zigbee stack** | `zigbee_stack` | `Aqara 7.3.3 (EZSP 12, ZHA)` or `Silicon Labs 8.2.2 (EZSP 18, Zigbee2MQTT)` (encrypted connection only; requires helper v4). |
@@ -228,8 +228,8 @@ Home Assistant applies `disabled_by_default` only when an entity is registered f
 | `text_sensor` **IP address** | `ip_address` | Panel's current IP address. |
 | `text` **Time zone** / `text_sensor` **Time zone status** | `time_zone` / `time_zone_status` | IANA time zone (e.g. `America/New_York`) persisted across reboots by the S1 Plus root helper (encrypted connection only). |
 | `text_sensor` **App version** / `update` **App update** / `text_sensor` **Update status** | `app_version`, `app_update`, `update_status` | Installed version, Home Assistant update control, and detailed download/install progress ([App updates](#app-updates)). |
-| `update` **Frame update** | `frame_update` | Tracks Glassworks frame-layer releases on S1 Plus and Mirror ([Frame updates](#frame-updates)). |
-| `text_sensor` **Silent updates** | `silent_updates` | Reports whether updates install hands-free (`Yes: …` or `No: …`; [Silent updates](#silent-updates)). |
+| `update` **Frame update** | `frame_update` | Tracks Glassworks frame-layer releases on supported frames ([Frame updates](#frame-updates)). |
+| `text_sensor` **Silent updates** | `silent_updates` | APK installs only. Reports whether updates install hands-free (`Yes: …` or `No: …`; [Silent updates](#silent-updates)). |
 | `text_sensor` **Home Assistant URL** / **Signed in** / `button` **Sign out** | `home_assistant_url`, `signed_in`, `sign_out` | Active dashboard server URL, QR sign-in state (`yes`/`no`), and remote sign-out (encrypted connection only). |
 
 #### Screen entities by frame
@@ -332,13 +332,13 @@ Channel names stay fixed (`Base relay 1`, etc.) rather than pulling Aqara app la
 
 ### Camera entities
 
-Available only on camera-equipped devices (hidden automatically on the Aqara S1 Plus). Starts turned off until you enable it. Motion detection uses lighting-insensitive processing locally on the device, and no image ever leaves the panel while set to **Presence only**:
+Available only on camera-equipped devices (hidden automatically on the Aqara S1 Plus). Starts turned off until you enable it. **Presence only** keeps motion detection local and disables the Camera pane’s snapshots and stream. A shard such as Intercom can still send video if you turn that on. **Camera privacy** stops the shared camera feed too.
 
 | Entity | `object_id` | Category / default | Behavior |
 |---|---|---|---|
 | `camera` **Camera** | `camera` | None / On | Serves on-demand snapshots to Home Assistant in **Presence + camera** mode over encrypted connections only |
 | `binary_sensor` **Camera presence** (`occupancy`) | `camera_presence` | None / On | Triggers on movement in view and clears 8 seconds after motion stops |
-| `switch` **Camera privacy** | `camera_privacy` | None / On | Closes the camera completely (stops presence, snapshots, and streaming) |
+| `switch` **Camera privacy** | `camera_privacy` | None / On | Stops presence detection, snapshots, streaming and the camera feed shared with shards |
 | `select` **Camera use** | `camera_use` | Config / Off | `Presence only` or `Presence + camera` (enables snapshots and optional ONVIF stream) |
 | `switch` **ONVIF stream** | `onvif_stream` | Config / Off | Exposes H.264 RTSP (port `8554`) and ONVIF (port `8000`) for Home Assistant ONVIF, Frigate, or UniFi Protect once credentials are set (encrypted HA connection required) |
 | `number` **Camera sensitivity** | `camera_sensitivity` | Config / Off | Motion sensitivity from `1` (least) to `10` (most), default `5` |
@@ -365,9 +365,10 @@ Available on devices with a speaker. The pane starts turned off until you enable
 Managed by `update/UpdateManager.kt` (see [Updates and restoring stock software](updates.md) for the user walkthrough and [releasing.md](releasing.md) for release mechanics):
 
 - **Release checks:** Queries `GET https://api.github.com/repos/GlassworksHQ/glassworks/releases?per_page=100` (with ETag caching) 30 seconds after boot, 10 seconds after Wi-Fi reconnects following an offline check, every 24 hours, and on demand via `homeassistant.update_entity` (rate-limited to once per minute). Filters strictly to each app's release line and compatible ABI.
-- **Update channels:** Configured on the panel's Device page or Manage page (**Stable** default, or **Beta** to include GitHub pre-releases; `-rc` tags and drafts are always skipped). Returning to Stable waits for a newer stable version rather than downgrading.
-- **Verification before install:** Downloads the `.sha256` and APK over HTTPS from `github.com`, verifies the digest against both the `.sha256` file and GitHub's asset digest, and checks that package ID, version, and signing certificate match the running app.
-- **Install path:** On the Aqara S1 Plus with the root update service, writes `files/update/pending.apk` for silent installation and automatic restart. Elsewhere, uses Android's `PackageInstaller` (silent on Android 12+ with *Install unknown apps*, as device owner, or as a `/system/priv-app` on the Mirror; prompts on screen otherwise).
+- **Google Play:** Glassworks checks for stable releases only. **Install** opens Google Play on the panel. Tap **Update** there. Play manages testing tracks.
+- **APK update channels:** Configured on the panel's Device page or Manage page (**Stable** default, or **Beta** to include GitHub pre-releases; `-rc` tags and drafts are always skipped). Returning to Stable waits for a newer stable version rather than downgrading.
+- **APK verification:** Glassworks downloads the `.sha256` and APK over HTTPS from `github.com`. It checks the APK against the checksum file and GitHub’s asset digest when available. It also checks the package ID, version and signing certificate.
+- **APK installation:** On the Aqara S1 Plus with the root update service, Glassworks writes `files/update/pending.apk` for silent installation and automatic restart. Otherwise it uses Android’s `PackageInstaller`. Check [Silent updates](#silent-updates) to see whether Android needs a tap.
 
 ### Shard updates
 
@@ -379,15 +380,15 @@ Each installed shard from Glassworks has its own update entity, such as **Photos
 
 ### Frame updates
 
-Tracked by `update/FrameUpdate.kt` on dedicated frames that ship Glassworks system layers (**Aqara S1 Plus** and **lululemon Studio Mirror**; omitted on Generic Android tablets where the manufacturer updates the OS).
+**Frame update** appears on the Aqara S1 Plus, both lululemon Mirrors, Shelly Wall Display XL, X1i and X2i, Dahua VTH5341G and SONOFF NSPanel Pro 120 and Gen 2. Check the card to see whether you can install directly or need Kiln. Ordinary Android tablets get OS updates from their manufacturer.
 
-Reads `ro.glassworks.frame.id` and `ro.glassworks.frame.version` (showing *Before 1.0.0* on panels installed prior to frame-version stamping) and compares them against `frames/<id>/v<version>` GitHub releases.
+Glassworks reads `ro.glassworks.frame.id` and `ro.glassworks.frame.version` (showing *Before 1.0.0* on panels installed prior to frame-version stamping) and compares them against `frames/<id>/v<version>` GitHub releases.
 
 After Glassworks starts, **Frame update** stays unknown until the first successful release check. This lets Home Assistant remember a skipped version across restarts and notify you when a newer version is available.
 
-**Installing from Home Assistant (Aqara S1 Plus with the frame loader).** Press **Install** on the **Frame update** card, call `update.install` from an automation, or press **Install** on the **Frame update** row of the Device page (on the panel, on the Manage page, or from **All panels**). Glassworks then:
+**Installing from Home Assistant (frames with a compatible loader and update bundle).** Press **Install** on the **Frame update** card, call `update.install` from an automation, or press **Install** on the **Frame update** row of the Device page (on the panel, on the Manage page, or from **All panels**). Glassworks then:
 
-1. Downloads the release's `frame-bundle-<id>-<version>.zip` and its `.sha256` over HTTPS from `github.com`, and checks the zip against both the `.sha256` file and GitHub's asset digest, like an app update. The card shows progress while it downloads.
+1. Downloads the release's `frame-bundle-<id>-<version>.zip` and its `.sha256` over HTTPS from `github.com`, and checks the zip against the `.sha256` file and, when available, GitHub’s asset digest. The card shows progress while it downloads.
 2. Unpacks only the files the bundle should hold (its `manifest`, `manifest.sig` and the files the manifest lists, at their listed sizes and SHA-256) into the app's staging folder. It refuses links, folders, unlisted files, paths outside the loader's rules, and a bundle for another frame or version.
 3. Hands the bundle to the frame loader's install, which checks the signature itself, and reads the result from the loader's own record (`/data/glassworks-pub/frame-bundle`).
 4. Restarts the panel as soon as the bundle is staged. The loader loads it at boot, and the card and the Device page show the new version.
@@ -396,11 +397,11 @@ A panel that hasn't loaded a frame bundle yet runs its boot image's own copies, 
 
 If anything stops it, the card says why: a SHA-256 mismatch, the loader's refusal (with its reason), no network, or a busy panel. Nothing restarts then. An app update and a frame update never run together: whichever comes second is refused with a message, so press Install again once the first is done.
 
-**Everywhere else** (the lululemon Studio Mirror, or an S1 Plus whose boot image has no frame loader yet), the card and the Device / Manage page say how to install the update instead.
+**Everywhere else** (for example, the original lululemon Studio Mirror or an S1 Plus without the frame loader), the card and the Device / Manage page say how to install the update instead.
 
 ### Silent updates
 
-The **Silent updates** diagnostic sensor (`silent_updates`, enabled by default and refreshed every 15 minutes) reports whether Home Assistant app updates install hands-free—and tells you exactly how to enable hands-free installs if they do not:
+On APK builds, the **Silent updates** diagnostic sensor (`silent_updates`, enabled by default and refreshed every 15 minutes) reports whether Home Assistant app updates install hands-free—and tells you exactly how to enable hands-free installs if they do not:
 
 | Reported state | Meaning | How to enable hands-free updates |
 |---|---|---|

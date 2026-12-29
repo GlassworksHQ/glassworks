@@ -20,6 +20,7 @@ import dev.glassworks.testing.FakeAndroidKeyStore
 import dev.glassworks.web.HttpResponse
 import dev.glassworks.web.HttpServer
 import java.net.InetAddress
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import org.junit.After
@@ -386,6 +387,33 @@ class PanelBanTest {
         checkPanel(manifest)
         ask()
         assertEquals(5, posts)
+    }
+
+    @Test fun aQueuedManifestRetryCannotUseAReplacementSignIn() {
+        exhaustSchedule()
+        val original = HaAuth.signInGeneration
+        val busy = CountDownLatch(1)
+        val resume = CountDownLatch(1)
+        val replies = LinkedBlockingQueue<HaAuth.Access>()
+        // Keep the auth thread in a completed request's callback, with no refresh in flight.
+        HaAuth.accessToken(false) {
+            busy.countDown()
+            resume.await(10, TimeUnit.SECONDS)
+        }
+        try {
+            assertTrue(busy.await(10, TimeUnit.SECONDS))
+            checkPanel(manifest)
+            // This panel request runs after the manifest retry and reports which sign-in asked.
+            HaAuth.accessToken(force = true, asked = null) { replies.add(it) }
+            HaAuth.storeSignIn(StoredAuth(base, "$base/glassworks/", "replacement"), "test", notify = false)
+        } finally {
+            resume.countDown()
+        }
+        val reply = replies.poll(10, TimeUnit.SECONDS) as HaAuth.Access.Failed
+        assertEquals("sign_in_changed", reply.reason)
+        assertEquals(original, reply.signIn)
+        assertFalse(reply.signedOut)
+        assertEquals(4, posts)
     }
 
     @Test fun duplicateAnswersCannotRetryAgainAfterAnotherPlain403() {

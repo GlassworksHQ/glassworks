@@ -304,7 +304,7 @@ object HaAuth {
     fun init(context: Context) {
         if (!::prefs.isInitialized) prefs = KioskPrefs(context.applicationContext)
         app = context.applicationContext
-        HaPageData.space = prefs.homes?.current?.space.orEmpty()
+        HaPageData.space = prefs.homeSpace
     }
 
     /** Single atomic read of the stored sign-in (present, absent, or Keystore temporarily unavailable). */
@@ -650,6 +650,7 @@ object HaAuth {
         val prev = dashboardsFetchedFor.get()
         if (prev == auth || !dashboardsFetchedFor.compareAndSet(prev, auth)) return
         accessToken(force = false, home) { a ->
+            if (dashboardsFetchedFor.get() != auth) return@accessToken
             val ok = a as? Access.Ok ?: run {
                 dashboardsRetryAfter = clock() + DASHBOARDS_RETRY_MS
                 dashboardsFetchedFor.compareAndSet(auth, null)
@@ -900,8 +901,14 @@ object HaAuth {
         on: HomeNetwork? = null, notify: Boolean = false, replace: String? = null, promote: Boolean = false,
     ): Boolean {
         var homeChange: HomeChange? = null
+        var replaced: Triple<StoredAuth, HomeNetwork?, Home>? = null
         val moved = synchronized(homeLock) {
             val homes = prefs.homes ?: return false
+            if (signIn != null) {
+                val before = homes.get(id) ?: return false
+                val (old, net) = toRevoke(homes, before)
+                if (old != null && old.revokeWhenReplacedBy(signIn, old.haBase)) replaced = Triple(old, net, before)
+            }
             val ok = homes.move(id, url, HaDiscovery.SOURCE_MANUAL, signIn, where, plain, replace, promote)
             if (ok && signIn != null) homes.change(id) { it.copy(dashboards = "") }
             if (ok && home() == id) {
@@ -913,6 +920,7 @@ object HaAuth {
         homeChange?.let(::afterHomeChanged)
         if (moved) {
             if (signIn != null) signedInAt(id, url, on) else addressKept(id, url)
+            replaced?.let { (old, net, before) -> revokeApart(old, net, before, "sign-in-replaced", movedTo = url) }
             if (notify && homeChange != null) {
                 notifyChanged()
                 ensureDashboards()
@@ -1220,7 +1228,7 @@ object HaAuth {
         clearBackoffLocked()
         HomeReach.reset()
         cache.clear()
-        HaPageData.space = prefs.homes?.current?.space.orEmpty()
+        HaPageData.space = prefs.homeSpace
         knownRefreshToken = null // read again with the next token; no warm start goes, each is under its own sign-in
         dashboardsFetchedFor.set(null)
         dashboardsRetryAfter = 0L
@@ -1248,23 +1256,33 @@ object HaAuth {
     }
 
     /**
-     * Whether [a] may go to [base] now: it was given out for that address, and the phone is still where that one is the
-     * home's. For right before it's sent: both may have changed since it was asked for. Always on a wall panel, with one address.
+     * Check the destination just before sending. Even a panel can change addresses while a request waits.
+     * In Pocket the network must still allow that address too.
      */
     internal fun stillFor(a: Access.Ok, base: String?, home: String? = home()): Boolean =
-        home == null || FrontendUrls.sameOrigin(a.base, base) && prefs.homes?.get(home)?.let { mayCarry(it, a.base) } == true
+        FrontendUrls.sameOrigin(a.base, base) && (home == null || prefs.homes?.get(home)?.let { mayCarry(it, a.base) } == true)
 
     private fun mayCarry(home: Home, url: String) = prefs.homes?.let { homes ->
         app?.let { HomeReach.allowed(it, homes, home, url) }
     } == true
 
     /** Revokes the sign-in of [home], which the app has let go of already, on a thread of its own: [home] is as it was, and may be gone. If it's still there, what was heard of its address since counts too. */
-    private fun revokeApart(auth: StoredAuth, on: HomeNetwork?, home: Home, reason: String) {
+    private fun revokeApart(auth: StoredAuth, on: HomeNetwork?, home: Home, reason: String, movedTo: String? = null) {
         val context = app
         if (on == null || context == null) return notRevoked(reason)
         val homes = prefs.homes
         apart {
-            val confirmed = HomeTokens(context, http, homes, home, on) { homes?.get(home.id) ?: home }.revoke(auth)
+            val request = HomeTokens(context, http, homes, home, on) {
+                val current = homes?.get(home.id)
+                // A move replaced the trusted addresses. Only the old ones can carry this sign-in.
+                when {
+                    current == null -> home
+                    movedTo == null -> current
+                    current.base != movedTo || HomeReach.seen(current, on).stranger -> null
+                    else -> home
+                }
+            }
+            val confirmed = runCatching { request.revoke(auth) }.getOrDefault(false)
             AuthLog.i("Signed out ($reason); revoke ${if (confirmed) "confirmed" else "not confirmed"}")
         }
     }
@@ -1360,6 +1378,7 @@ object HaAuth {
         accessToken(force, asked, null, false, done)
 
     private fun accessToken(force: Boolean, asked: String?, denial: PanelDenial?, fromManifest: Boolean, done: (Access) -> Unit) {
+        val requested = signInGeneration
         onAuthThread {
             var epoch = 0L
             var auth: StoredAuth? = null
@@ -1371,6 +1390,8 @@ object HaAuth {
                 // Read before the sign-in and the cache: a token is never labelled with a later sign-in than its own, and a
                 // refresh caches its answer only while this is still the sign-in (putIf).
                 epoch = cache.generation()
+                // Panel requests have no home id. Never start one with a replacement sign-in's credentials.
+                if (asked == null && epoch != requested) return@synchronized Access.Failed("sign_in_changed", signedOut = false, signIn = requested)
                 if (denial != null && (panelDenial !== denial || epoch != denial.epoch || accessDenied == null ||
                     prefs.pocket || prefs.haBase != denial.base)) return@synchronized ANOTHER_HOME
                 val read = prefs.authState()
