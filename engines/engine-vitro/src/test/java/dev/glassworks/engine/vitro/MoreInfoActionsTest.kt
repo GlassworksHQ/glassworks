@@ -112,6 +112,27 @@ class MoreInfoActionsTest {
         assertEquals(listOf("/config/automation/edit/17"), tap("automation.lights", word("edit_domain.automation")))
     }
 
+    @Test fun theBreadcrumbLeadsToRelatedOnlyWhereSettingsAreInReach() {
+        HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray().put(JSONObject()
+            .put("ei", "light.desk").put("di", "lamp").put("en", "Desk").put("np", "device"))))
+        fun crumb(sheet: MoreInfoSheet) = all(sheet.headerChromeView).filterIsInstance<android.widget.TextView>()
+            .single { it.text.toString() == "Lamp" }
+        val sheet = open("light.desk")
+        val button = crumb(sheet)
+        val width = sheet.surface.width
+        assertTrue(button.isFocusable && button.performClick())
+        idleMainLooper()
+        assertEquals(listOf("light.desk at related"), went)
+        assertEquals(width, sheet.surface.width)
+        admin = false
+        userWatches.toList().forEach { it() }
+        idleMainLooper()
+        assertTrue(!button.isClickable && !button.isFocusable)
+        admin = true
+        assertTrue(!crumb(open("light.desk", sidebar = false)).isClickable)
+        assertTrue(!crumb(open("light.desk", frontend = false)).isClickable)
+    }
+
     @Test fun nobodyElseAndNoPanelWithoutASidebarHasThem() {
         fun none(why: String, sheet: MoreInfoSheet) {
             assertEquals(why, null, button(sheet, word("settings")))
@@ -138,6 +159,23 @@ class MoreInfoActionsTest {
         idleMainLooper()
         assertTrue(edit in rows(menu(sheet)))
         assertEquals(listOf("/config/script/edit/goodnight"), tap("script.night", edit) { registryAnswers.removeAt(0)(true, JSONObject().put("unique_id", "goodnight"), null); idleMainLooper() })
+    }
+
+    @Test fun aLateAdministratorCanEditAScriptWithoutReopeningIt() {
+        admin = false
+        val sheet = open("script.night")
+        assertTrue(registryAnswers.isEmpty())
+        admin = true
+        repeat(2) {
+            userWatches.toList().forEach { it() }
+            idleMainLooper()
+        }
+        assertEquals(1, registryAnswers.size)
+        registryAnswers.single()(true, JSONObject().put("unique_id", "goodnight"), null)
+        idleMainLooper()
+        all(menu(sheet).contentView).single { it.contentDescription == word("edit_domain.script") }.performClick()
+        idleMainLooper()
+        assertTrue("/config/script/edit/goodnight" in went)
     }
 
     @Test fun anAnswerForTheEntityBeforeIsNobodys() {

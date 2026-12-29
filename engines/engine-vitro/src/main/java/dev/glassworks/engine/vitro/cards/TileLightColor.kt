@@ -20,6 +20,7 @@ import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.LightColor
 import dev.glassworks.engine.vitro.ui.AdjustableAccess
@@ -320,6 +321,7 @@ internal class TileLightColor(
                 if (!panned) start = value
                 panned = true
                 preview(at(x, true))
+                if (!isHue) showValue(ctx, x, HaFormat.formatNumberWithUnit(value.roundToInt(), "%"), SliderBubble.Track.CURSOR)
             },
             drop = { x ->
                 if (!panned) start = value

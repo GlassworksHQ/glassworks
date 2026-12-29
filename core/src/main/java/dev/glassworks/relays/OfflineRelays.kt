@@ -36,7 +36,9 @@ class OfflineRelays(
     private val trust: ClockTrust = ClockTrust({ 0L }, {}),
     private val lamps: () -> LampLight = { LampLight.GLASSWORKS },
     private val openSettings: () -> Unit = {},
-    private val answers: (String) -> Boolean = { HomeAssistantReach.answers(it) },
+    private val answers: (String, Boolean) -> HomeAssistantReach.Answer = HomeAssistantReach.Companion::check,
+    /** Only read a manifest body when someone needs to distinguish it from a proxy or a login page. */
+    private val observeManifest: (String) -> ((HomeAssistantReach.Answer) -> Unit)? = { null },
     private val clock: () -> Long = SystemClock::elapsedRealtime,
     checks: Executor? = null,
     switching: Executor? = null,
@@ -141,8 +143,10 @@ class OfflineRelays(
     private fun check(base: String) {
         checking = true
         val mine = ++round
+        val observe = observeManifest(base)
         checks.execute {
-            val ok = runCatching { answers(base) }.getOrDefault(false)
+            val answer = runCatching { answers(base, observe != null) }.getOrDefault(HomeAssistantReach.Answer.OFFLINE)
+            val ok = answer.online
             main.post {
                 if (mine != round) return@post
                 checking = false
@@ -150,6 +154,8 @@ class OfflineRelays(
                 failedMeanwhile = false
                 if (destroyed || base != asked) return@post
                 if (ok && old) { check(base); return@post }
+                // Someone may have left the denied screen while the GET was running.
+                if (observe != null && observeManifest(base) != null) observe(answer)
                 val was = reach.unreachable
                 reach.checked(ok)
                 if (ok) trust.seen()

@@ -36,6 +36,7 @@ internal class MoreInfoSheetHeader(
     isShowingHistory: () -> Boolean,
     onClose: () -> Unit,
     onHistory: () -> Unit,
+    onEnlarge: (() -> Unit)? = null,
 ) {
     private val theme = ctx.theme
     private val closeIcon = MdiIconView(ctx.context)
@@ -69,9 +70,8 @@ internal class MoreInfoSheetHeader(
     }
 
     val historyButton: FrameLayout = iconButton(historyIcon, "mdi:chart-box-outline").apply {
-        // HA's header button between the controls and the history: pressed while the history shows.
-        VitroAccess.role(this, A11yRole.TOGGLE_BUTTON, "History") { isShowingHistory() }
-        setOnGuardedClick { onHistory() }
+        VitroAccess.role(this, A11yRole.BUTTON, HaText.ui("ui.dialogs.more_info_control.history").ifEmpty { "History" })
+        setOnGuardedClick { if (!isShowingHistory()) onHistory() }
     }
 
     /** The header's place for a child view's action (HA's `viewHeaderTag`), where the History button was. */
@@ -82,6 +82,7 @@ internal class MoreInfoSheetHeader(
     }
 
     var onSettings: () -> Unit = {}
+    var onRelated: () -> Unit = {}
     var onMenu: (anchor: View) -> Unit = {}
 
     /** An administrator's gear, beside History. */
@@ -103,6 +104,17 @@ internal class MoreInfoSheetHeader(
 
     /** What the entity has ([MoreInfoActions]): only the dialog's main view shows them (`isDefaultView`). */
     fun offer(settings: Boolean, menu: Boolean) {
+        if (settings != hasSettings) {
+            if (settings) {
+                breadcrumbView.setOnGuardedClick { onRelated() }
+                VitroAccess.role(breadcrumbView, A11yRole.BUTTON)
+            } else {
+                breadcrumbView.setOnClickListener(null)
+                breadcrumbView.isClickable = false
+                breadcrumbView.isFocusable = false
+                breadcrumbView.accessibilityDelegate = null
+            }
+        }
         hasSettings = settings
         hasMenu = menu
         placeActions()
@@ -134,6 +146,7 @@ internal class MoreInfoSheetHeader(
     // put the title center 12px lower. Round the common edge only once at each density.
     private val halfLine = titleSize * 0.6f
     private val titles = FrameLayout(ctx.context).apply {
+        if (onEnlarge != null) setOnGuardedClick { onEnlarge() }
         val edge = 46f - halfLine
         addView(breadcrumbView, FrameLayout.LayoutParams(MATCH_PARENT, ctx.span(edge - 16f, edge)).apply {
             topMargin = ctx.span(0f, edge - 16f)
@@ -269,7 +282,7 @@ internal class MoreInfoSheetHeader(
             lp.gravity = gravity
             breadcrumbView.layoutParams = lp
         }
-        val crumbWeight = moreInfoBreadcrumbWeight(user)
+        val crumbWeight = moreInfoBreadcrumbWeight(user, titleWeight)
         if (crumbWeight != breadcrumbWeight) {
             breadcrumbWeight = crumbWeight
             breadcrumbView.pageFont(ctx, crumbWeight)

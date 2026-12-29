@@ -241,6 +241,19 @@ internal object CardOverflow {
             return if (i < 0) 0 else NeighbourSpill.channelDiff(px[i], bg(lo + r))
         }
         fun ink(r: Int, k: Int) = diff(r, k) > NeighbourSpill.EDGE_INK
+        // A rounded stroke can thin to just under EDGE_INK for one diagonal step (run 52396354697).
+        // Follow the diagonal to ink of the same color on the far side. Leave the faint pixel
+        // as rim, so it cannot seed a shape or extend a stroke on its own.
+        fun acrossCorner(r: Int, k: Int, dr: Int, dk: Int, contrast: Int): Int {
+            if (dr == 0 || dk == 0 || contrast <= NeighbourSpill.EDGE_INK - RIM) return -1
+            val rr = r + 2 * dr
+            val kk = k + 2 * dk
+            if (rr !in 0 until rows || kk !in 0 until caps[rr] || !ink(rr, kk)) return -1
+            val corner = px[at(w, h, cell, side, lo + r + dr, k + dk)]
+            fun matches(row: Int, offset: Int) =
+                NeighbourSpill.channelDiff(corner, px[at(w, h, cell, side, lo + row, offset)]) <= NeighbourSpill.EDGE_INK
+            return if (matches(r, k) && matches(rr, kk)) rr * depth + kk else -1
+        }
         // The card's own px at row [r], [k] px out, and its antialiased rim: the px round it in the gap, off the background
         // but under ink, which a neighbour's crop then leaves out with it ([NeighbourSpill.entering]); into [held] too
         // when the card holds the row provably. Not in a cell: a dark card's fill (#1c1c1c is 11 off #111111) beside
@@ -375,8 +388,13 @@ internal object CardOverflow {
                     for (dr in -1..1) for (dk in -1..1) {
                         val nr = r + dr; val nk = k + dk
                         if (nr !in 0 until rows || nk < 0 || nk >= caps[nr]) continue
-                        val i = nr * depth + nk
-                        if (seen[i] || !ink(nr, nk)) continue
+                        var i = nr * depth + nk
+                        if (seen[i]) continue
+                        val contrast = diff(nr, nk)
+                        if (contrast <= NeighbourSpill.EDGE_INK) {
+                            i = acrossCorner(r, k, dr, dk, contrast)
+                            if (i < 0 || seen[i]) continue
+                        }
                         seen.set(i)
                         if (size == queue.size) {
                             // Full: unroll the ring into one twice the size.

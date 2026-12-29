@@ -31,8 +31,8 @@ interface NotificationScreen {
  *   panel" instead of disappearing from Home Assistant.
  * - A high or critical notification holds the screen ([NotificationScreen.hold]) until no urgent one
  *   is up, and at most [HOLD_MAX_MS]: a notification nobody answers doesn't keep a bedroom lit all night.
- * - The critical alert repeats every [ALERT_REPEAT_MS] while a critical one is up. No new repeat
- *   starts after [ALERT_MAX_MS], so the last one can end up to one sound (1.45 s) past it.
+ * - The newest audible critical alert repeats every [ALERT_REPEAT_MS]. Each one gets at most
+ *   [ALERT_MAX_MS] from its own arrival in which to start a sound, even if it comes back into view.
  * - Sounds claim the speaker ([PanelEvent.SpeakerClaimed]), so music goes quiet meanwhile. The claim
  *   and its release are emitted under the pane's lock, in the order they happen. One claim
  *   covers overlapping sounds, and it is let go when the newest sound ends, when the alert is
@@ -69,13 +69,12 @@ class NotificationsPane(
 
     private val lock = Any()
     private var center: NotificationCenter? = null
-    private var holding = false
     /** The open view that holds the screen, so a view that waited in the queue takes the hold when it opens. */
     private var heldView: Long? = null
     private var holdTimer: Future<*>? = null
+    private var holdGen = 0
     private var alertTimer: Future<*>? = null
-    private var alertUntil = 0L
-    private var criticalUp = false
+    private var alertId: Long? = null
     /** Bumped by [stopAlert], so a repeat already waiting for the lock knows it is stale. */
     private var alertGen = 0
     /** The speaker claim ([sound]): held now, its generation, and the fallback that lets it go. */
@@ -104,32 +103,39 @@ class NotificationsPane(
     override fun entities(): List<ApiEntity> = entities.all
 
     private val outputs = object : NotificationOutputs {
+        // The center always renders the result of a post under the same lock. Wait for that
+        // snapshot to tell whether a one-off chime replaces an alert or would interrupt it.
+        private var chime: Sound? = null
+
+        override fun play(sound: Sound, critical: Boolean) {
+            if (!critical) chime = sound
+        }
+
         override fun render(cards: List<NotificationStore.Entry>, page: NotificationStore.Entry?, list: List<NotificationStore.Entry>) {
+            val once = chime
+            chime = null
             val urgent = (cards + listOfNotNull(page)).any { it.delivery.overNight }
             val urgentView = page?.takeIf { it.delivery.overNight }?.id
-            val critical = cards.any { it.notification.priority == Priority.CRITICAL }
-            val silenced = synchronized(lock) {
+            val audible = cards.firstOrNull { it.notification.priority == Priority.CRITICAL && it.notification.sound != Sound.NONE }
+            synchronized(lock) {
                 // Under the pane's lock, as Do not disturb's publish: neither overwrites the other with an older state.
                 hub.publish(NotificationsHub.State(cards, page, list, prefs.doNotDisturb))
-                criticalUp = critical
                 // A high view that waited behind another opens now: it holds the screen, as it would have on arrival.
                 if (urgentView != null && urgentView != heldView) holdScreen()
                 heldView = urgentView
                 if (!urgent) releaseScreen()
-                !critical && stopAlert()
+                if (audible?.id != alertId) {
+                    stopAlert()
+                    alertId = audible?.id
+                    if (audible != null) ring(audible, alertGen)
+                }
+                if (once != null && alertTimer == null) sound(once)
             }
-            // The alert was cut short: its end never comes, so let the music back now.
-            if (silenced) releaseSpeaker()
         }
 
         override fun wake(overNight: Boolean) {
             // Past night dimming only for one that asks for it; otherwise a plain wake.
-            if (overNight) synchronized(lock) { holdScreen() } else screen.wake()
-        }
-
-        override fun play(sound: Sound, critical: Boolean) {
-            // Only a critical notification's sound repeats. "alert" on a normal one plays once.
-            if (critical) synchronized(lock) { startAlert(sound) } else sound(sound)
+            if (overNight) synchronized(lock) { holdScreen(arrival = true) } else screen.wake()
         }
     }
 
@@ -155,6 +161,7 @@ class NotificationsPane(
             play(s) { lower?.invoke(); releaseSpeaker(gen) }
         } catch (e: Throwable) {
             lower?.invoke()
+            releaseSpeaker(gen)
             throw e
         }
     }
@@ -189,7 +196,6 @@ class NotificationsPane(
         // pane's lock for its sound or screen), and nothing starts after it. Then undo what it started.
         c.close()
         synchronized(lock) {
-            criticalUp = false
             stopAlert()
             releaseScreen()
             heldView = null // ids restart with the next center: a stale one must not skip a hold (#429 verifier)
@@ -207,48 +213,52 @@ class NotificationsPane(
 
     // --- under lock
 
-    private fun holdScreen() {
-        holdTimer?.cancel(false)
-        holdTimer = schedule(HOLD_MAX_MS) { synchronized(lock) { releaseScreen() } }
-        if (!holding) { holding = true; screen.hold() }
+    private fun holdScreen(arrival: Boolean = false) {
+        val previous = holdTimer
+        val gen = holdGen + 1
+        holdTimer = schedule(HOLD_MAX_MS) {
+            // A canceled timeout may already be waiting for this lock.
+            synchronized(lock) { if (gen == holdGen) releaseScreen() }
+        }
+        holdGen = gen
+        previous?.cancel(false)
+        // An explicit off can darken the display between arrivals without ending the hold.
+        if (arrival || previous == null) screen.hold()
     }
 
     private fun releaseScreen() {
-        holdTimer?.cancel(false)
+        val timer = holdTimer ?: return
         holdTimer = null
-        if (holding) { holding = false; screen.release() }
+        timer.cancel(false)
+        screen.release()
     }
 
-    private fun startAlert(s: Sound) {
-        criticalUp = true
-        if (alertTimer != null) return
-        alertUntil = now() + ALERT_MAX_MS
-        ring(s, alertGen)
-    }
-
-    private fun ring(s: Sound, gen: Int) {
-        sound(s, loud = true)
+    private fun ring(entry: NotificationStore.Entry, gen: Int) {
+        val until = minOf(entry.postedAt + ALERT_MAX_MS, entry.expiresAt ?: Long.MAX_VALUE)
+        if (now() >= until) return EspHomeLog.i("notifications: alert stopped")
+        sound(entry.notification.sound, loud = true)
         alertTimer = schedule(ALERT_REPEAT_MS) {
             synchronized(lock) {
                 // A repeat that started waiting before stopAlert() or stop() finds a newer generation and ends.
                 if (gen != alertGen) return@synchronized
                 alertTimer = null
-                if (criticalUp && now() < alertUntil) ring(s, gen) else EspHomeLog.i("notifications: alert stopped")
+                ring(entry, gen)
             }
         }
     }
 
-    /** Stops the alert's repeats; true when it was ringing and got cut ([silence]). */
-    private fun stopAlert(): Boolean {
+    private fun stopAlert() {
         alertGen++
-        alertTimer?.cancel(false)
-        val ringing = alertTimer != null
-        if (ringing) silence()
-        alertTimer = null
+        alertId = null
+        alertTimer?.let {
+            it.cancel(false)
+            alertTimer = null
+            silence()
+            releaseSpeaker()
+        }
         // A sound cut short never calls back: the volume comes back now.
         lowerVolume?.invoke()
         lowerVolume = null
-        return ringing
     }
 
     companion object {

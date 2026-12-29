@@ -56,6 +56,7 @@
   "s1.sensors.no_range": "Die Reichweite des Sensors hat sich nicht geändert: Die App braucht die Berechtigung, sichere Einstellungen zu schreiben (frames/aqara-s1-plus/docs/sensors.md).",
   "s1.sensors.not_written": "Die Reichweite des Sensors hat sich nicht geändert: Android hat die Einstellung nicht gespeichert. Versuch es noch einmal.",
   "s1.settings_app": "Aqara-Einstellungen",
+  "s1.settings_app.note": "Öffne dort nicht die WLAN-Seite. Das Panel vergisst dann alle anderen gespeicherten WLANs. Ein Tippfehler im Passwort kann dazu führen, dass kein WLAN mehr gespeichert ist. Verwende stattdessen hier „Netzwerk“.",
   "s1.boot.starting": "Wird gestartet",
   "s1.manage.thread_link": "Thread-Netzwerk von Home Assistant teilen (zuerst auf dem Panel starten)",
   "s1.manage.licence": "MIT, der Glassworks-Kern unter MPL-2.0",

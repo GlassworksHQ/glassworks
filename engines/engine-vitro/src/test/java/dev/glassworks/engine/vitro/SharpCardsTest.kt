@@ -31,6 +31,8 @@ import dev.glassworks.engine.vitro.cards.CssCorners
 import dev.glassworks.engine.vitro.cards.MarkdownCardView
 import dev.glassworks.engine.vitro.cards.MarkdownRenderer
 import dev.glassworks.engine.vitro.cards.MdImageSpan
+import dev.glassworks.engine.vitro.cards.TodoItem
+import dev.glassworks.engine.vitro.cards.TodoListCardView
 import dev.glassworks.engine.vitro.cards.MdImageView
 import dev.glassworks.engine.vitro.cards.MdPicture
 import dev.glassworks.engine.vitro.cards.MdSheet
@@ -281,6 +283,21 @@ class SharpCardsTest {
         assertEquals(24, tinySpan.picture.bitmap!!.width)
         assertTrue("counted in BigPictures", ctxInline.session.bigPictures(activity).used > 0L)
 
+        // To-do descriptions use the same loader and grow the row once the natural dimensions arrive.
+        val items = EntityStore().apply { putLocal(EntityState("todo.chores", "1", mapOf("supported_features" to 4))) }
+        val ctx = makeCtx(srv.address.port, items)
+        val todo = TodoListCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"todo-list","entity":"todo.chores"}""")))
+        todo.setItemsForTest(listOf(TodoItem("a", "Logo", false, description = "![brand](/local/md-inline.jpg)")))
+        attach(todo, 324)
+        val image = allViews(todo).filterIsInstance<TextView>().flatMap { tv ->
+            (tv.text as? Spanned)?.getSpans(0, tv.text.length, MdImageSpan::class.java)?.toList().orEmpty()
+        }.single()
+        drainMain(advanceClock = true) { image.h > 0 && todo.measuredHeight > image.h + 80 }
+        assertTrue("natural image loaded", image.picture.bitmap != null && image.h > 0)
+        assertTrue("image fits the column", image.w in 100 until 324)
+        assertTrue("to-do shares the page budget", ctx.session.bigPictures(activity).used > 0L)
+        assertTrue("row grows for the image", todo.measuredHeight > image.h + 80)
+
         // 3. Recycled-bitmap guards on MdPicture, MdImageView, and MdImageSpan.
         val dead = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888).apply { recycle() }
         val pic = MdPicture(null).apply { bitmap = dead }
@@ -497,6 +514,44 @@ class SharpCardsTest {
             assertFalse("no recycled bitmap drawn", views.any { it.shownBitmapForTests?.isRecycled == true })
             scroll.draw(Canvas(canvasBmp))
         }
+    }
+
+    @Test
+    fun replacedTodoRowsDropTheirLoadsButReattachingKeepsThePicture() {
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val jpeg = photoJpeg(240, 120)
+        val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/local/row.jpg") { ex ->
+                started.countDown()
+                release.await(10, TimeUnit.SECONDS)
+                ex.responseHeaders.add("Content-Type", "image/jpeg")
+                ex.sendResponseHeaders(200, jpeg.size.toLong())
+                ex.responseBody.use { it.write(jpeg) }
+            }
+            start()
+        }
+        server = srv
+        val store = EntityStore().apply { putLocal(EntityState("todo.chores", "1", mapOf("supported_features" to 4))) }
+        val ctx = makeCtx(srv.address.port, store)
+        val todo = TodoListCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"todo-list","entity":"todo.chores"}""")))
+        fun picture() = allViews(todo).filterIsInstance<TextView>().flatMap { tv ->
+            (tv.text as? Spanned)?.getSpans(0, tv.text.length, MdImageSpan::class.java)?.toList().orEmpty()
+        }.single().picture
+        val description = "![brand](/local/row.jpg)"
+        todo.setItemsForTest(listOf(TodoItem("a", "First", false, description = description)))
+        attach(todo, 324)
+        val old = picture()
+        drainMain(advanceClock = true) { started.count == 0L }
+        todo.setItemsForTest(listOf(TodoItem("b", "Second", false, description = description)))
+        val current = picture()
+        val host = todo.parent as ViewGroup
+        host.removeView(todo)
+        host.addView(todo)
+        release.countDown()
+        drainMain(advanceClock = true) { current.bitmap != null }
+        assertTrue("reattached row loads", current.bitmap != null)
+        assertTrue("discarded row ignores the late response", old.bitmap == null)
     }
 
     @Test
@@ -940,6 +995,48 @@ class SharpCardsTest {
         }
     }
 
+    @Test fun picturePaddingSurroundsTheImageAndSizesTheRow() {
+        val ctx = photoServer()
+        for ((url, height) in listOf("/square" to 200, "/panorama" to 100)) {
+            val json = JSONObject("""{"type":"custom:button-card","show_name":false,"show_entity_picture":true,
+                "entity_picture":"$url","size":"200px","styles":{"card":[{"border":"none"},{"padding":"0px"}],
+                "entity_picture":[{"padding":"20px"}]}}""")
+            val card = CustomButtonCardView(ctx, LovelaceParser.parseCard(json))
+            attach(card, 400)
+            drainMain(true) { entityOf(card) != null }
+            assertNotNull(entityOf(card))
+            val picture = allViews(card).filterIsInstance<ImageView>().single { it.isShown }
+            assertEquals(200, picture.width - picture.paddingLeft - picture.paddingRight)
+            assertEquals(height, picture.height - picture.paddingTop - picture.paddingBottom)
+            assertEquals(240, picture.width)
+            assertEquals(80, picture.left)
+            assertEquals(height + 40, picture.height)
+            assertEquals(height + 40, card.height)
+            assertEquals(height + 40f, card.exactHeightPx, 0.001f)
+        }
+    }
+
+    @Test @Config(qualifiers = "w854dp-h534dp-hdpi")
+    fun fixedButtonCentersThePaddedPictureInTheCell() {
+        val ctx = photoServer()
+        val json = JSONObject("""{"type":"custom:button-card","show_name":false,"show_entity_picture":true,
+            "entity_picture":"/square","styles":{"card":[{"height":"160px"},{"border":"none"},{"padding":"0px"}],
+            "img_cell":[{"padding":"0px 20px"}],"entity_picture":[{"width":"200px"},{"padding":"10px 5% 30px 10%"}]}}""")
+        val card = CustomButtonCardView(ctx, LovelaceParser.parseCard(json))
+        attach(card, 600)
+        drainMain(true) { entityOf(card) != null }
+        assertNotNull(entityOf(card))
+        val picture = allViews(card).filterIsInstance<ImageView>().single { it.isShown }
+        // Image cell content is 360 CSS px wide. The 240 CSS px tall picture overflows symmetrically.
+        assertEquals(54, picture.paddingLeft)
+        assertEquals(27, picture.paddingRight)
+        assertEquals(381, picture.width)
+        assertEquals(360, picture.height)
+        assertEquals(110, picture.left)
+        assertEquals(-60, picture.top)
+        assertEquals(240, card.height)
+    }
+
     @Test fun entityPictureStaysUntilTheNewStateAnswersAndClearsWithTheUrl() {
         val started = CountDownLatch(1)
         val release = CountDownLatch(1)
@@ -974,6 +1071,34 @@ class SharpCardsTest {
         assertEquals(0L, ctx.session.bigPictures(activity).used)
     }
 
+    @Test fun aHiddenButtonOnlyFetchesTheLatestPictureAtItsIconSizeOnReturn() {
+        val asked = CopyOnWriteArrayList<String>()
+        val ctx = photoServer { asked += it }
+        fun picture(path: String) {
+            ctx.store.putLocal(EntityState("light.one", "on", mapOf("entity_picture" to path)))
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        picture("/wide")
+        val card = CustomButtonCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"custom:button-card",
+            "entity":"light.one","show_entity_picture":true,"show_name":false,"size":"48px"}""")))
+        attach(card, 320, 160)
+        drainMain(true) { entityOf(card) != null }
+        val previous = checkNotNull(entityOf(card))
+        asked.clear()
+        val tab = card.parent as View
+        tab.visibility = View.GONE
+        repeat(8) { picture("/old$it") }
+        picture("/square")
+        assertTrue(asked.isEmpty())
+        tab.visibility = View.VISIBLE
+        tab.viewTreeObserver.dispatchOnPreDraw()
+        assertTrue(entityOf(card) === previous)
+        drainMain(true) { entityOf(card) !== previous && VitroCardContext.pendingImageLoads.get() == 0 }
+        assertEquals(listOf("/square"), asked.toList())
+        assertEquals("512 px read for a 48 px icon", 64, entityOf(card)?.width)
+        assertEquals(0L, ctx.session.bigPictures(activity).used)
+    }
+
     @Test fun buttonEntityPicturesUseTheirOwnWidthAndSmallOnesStaySmall() {
         val ctx = photoServer()
         val large = button(ctx, icon = "100%")
@@ -996,6 +1121,7 @@ class SharpCardsTest {
                 onRequest(ex.requestURI.path)
                 val bytes = when (ex.requestURI.path) {
                     "/square" -> photoJpeg(512, 512)
+                    "/panorama" -> photoJpeg(512, 256)
                     "/tall" -> tall
                     else -> wide
                 }

@@ -58,6 +58,7 @@ class ScrollPathTest {
     private val store = EntityStore()
 
     @After fun forget() {
+        VitroClock.reset()
         HaDisplay.reset()
         ScrollPath.cull = true
         ScrollPath.contentClip = true
@@ -151,6 +152,7 @@ class ScrollPathTest {
      */
     private fun atOneInstant(card: CardSurface): CardSurface {
         (card as? ClockCardView)?.let {
+            VitroClock.freeze(FIXED_TIME_MS)
             it.renderAt(java.util.Date(FIXED_TIME_MS))
             idle()
         }

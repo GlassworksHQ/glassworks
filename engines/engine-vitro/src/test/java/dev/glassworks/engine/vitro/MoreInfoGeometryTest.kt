@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.cards.withWarnings
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.ui.ExactHeight
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -187,6 +188,34 @@ class MoreInfoGeometryTest {
                     assertEquals(main.top, crumb.bottom)
                 }
             }
+        }
+    }
+
+    @Test fun aParagraphInheritsTheThemedTitleWeightUntilItBecomesAnAdminButton() {
+        var admin = false
+        val themed = testContext(activity, theme = ctx.theme.copy(vars = mapOf("ha-font-weight-medium" to "700")),
+            session = testSession(haUser = { JSONObject().put("is_admin", admin) }))
+        val header = MoreInfoSheetHeader(themed, true, { false }, {}, {})
+        header.setTitle("sensor.hall", null, "Details")
+        assertEquals(700, header.breadcrumbWeight)
+        admin = true
+        header.applyBreadcrumbStyle()
+        assertEquals(400, header.breadcrumbWeight)
+    }
+
+    @Test fun anIdleAlertAndADisplayFitTheBodyLineAtDoubleSize() {
+        val themed = testContext(activity, theme = ctx.theme.copy(vars = mapOf("ha-font-size-m" to "28px")))
+        for (id in listOf("alert.garage", "sensor.hall")) {
+            val card = MoreInfoStateCard(themed, id)
+            card.bind(EntityState(id, "idle", mapOf("friendly_name" to "Hall"), 1234.0))
+            place(card, px(500f))
+            val row = card.getChildAt(0) as ViewGroup
+            val end = row.getChildAt(2)
+            val value = if (end is ViewGroup) end.getChildAt(1) as TextView else end as TextView
+            assertEquals(View.VISIBLE, value.visibility)
+            assertEquals(28f * ctx.dp, value.textSize, 0.01f)
+            assertTrue("$id needs its full 1.6em line", value.height >= Math.round(1.6f * value.textSize))
+            assertTrue(value.height <= end.height && end.height <= row.height)
         }
     }
 

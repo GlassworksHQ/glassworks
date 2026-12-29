@@ -225,6 +225,25 @@ class PageStageTest {
         for (t in listOf("Volume", "40", "−", "+")) assertFalse("$t: ${at(label(o, t))} on ${at(title)}", Rect.intersects(at(label(o, t)), at(title)))
     }
 
+    @Test fun anUnlitPageFitsTheSecondLineBelowATallCornerAndKeepsOneLineInPlace() {
+        val corner = FrameLayout(context).apply { minimumWidth = g.px(80f); minimumHeight = g.px(48f) }
+        val page = PageStage(context, g, title, corner).apply {
+            shape = PageStage.Shape.of(900f, 0f, narrow = true)
+        }
+        title.text = "Notices: what ships, versions, sources"
+        page.lay(440)
+        assertFalse(page.lit)
+        assertEquals(2, title.lineCount)
+        assertTrue(corner.height > title.lineHeight)
+        assertTrue("title ends at ${title.bottom} in ${page.height}", title.bottom <= page.height)
+
+        title.text = "Sound"
+        page.lay(440)
+        assertEquals(1, title.lineCount)
+        assertEquals(g.px(48f), page.height)
+        assertEquals((corner.height - title.lineHeight) / 2, title.top)
+    }
+
     /** A page about neither has no lamp and is as high as its name; the number is gone, not hidden. */
     @Test fun withoutEitherThereIsOnlyTheName() {
         val o = stage().apply { dial(dial) }.lay()

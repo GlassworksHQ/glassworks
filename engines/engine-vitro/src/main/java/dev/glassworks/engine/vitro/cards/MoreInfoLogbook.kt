@@ -123,7 +123,8 @@ internal class MoreInfoLogbookView(
         (h2 as? GeckoCutText)?.pageParagraph = true
         lineBox(ctx, h2, headingSize, 1.6f, gecko = true)
         header.addView(h2, LayoutParams(0, WRAP_CONTENT, 1f))
-        val showMore = moreInfoShowMoreLink(ctx) { onShowMore(showMoreHref(entityId, ctx.now())) }
+        val href = showMoreHref(entityId, ctx.now())
+        val showMore = moreInfoShowMoreLink(ctx) { onShowMore(href) }
         header.addView(showMore, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         addView(header, ctx.cssRow(ViewGroup.LayoutParams.MATCH_PARENT, bottom = 8f))
         addView(body, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -132,7 +133,7 @@ internal class MoreInfoLogbookView(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (!started) start()
+        if (!started && visibility == VISIBLE) start()
         viewTreeObserver.addOnScrollChangedListener(onScroll)
     }
 
@@ -140,6 +141,18 @@ internal class MoreInfoLogbookView(
         viewTreeObserver.removeOnScrollChangedListener(onScroll)
         stop()
         super.onDetachedFromWindow()
+    }
+
+    /** HA removes Activity while the entity has no state. An unavailable state still counts. */
+    fun statePresent(present: Boolean) {
+        if (present == (visibility == VISIBLE)) return
+        visibility = if (present) VISIBLE else GONE
+        if (!present) {
+            stop()
+            entries = null
+            error = null
+            render()
+        } else if (isAttachedToWindow) start()
     }
 
     /** Ends the subscription: the dialog closed, or shows something else. */

@@ -232,8 +232,12 @@ internal class HaInputField(
     private var rules = Rules()
     private var invalid = false
 
-    /** The value last shown: a field that still holds it hasn't changed. */
+    /** The value last confirmed by [bind]. */
     private var bound = ""
+
+    /** The value last sent by [commit] while waiting for [bind] or [settled]. */
+    private var pending: String? = null
+    private var settle: Runnable? = null
 
     /** The user typed since the field last showed [bound]: only then does leaving it send a value. */
     private var edited = false
@@ -336,9 +340,11 @@ internal class HaInputField(
         labelText = label
         this.disabled = disabled
         typed?.hint = hint
-        // What's being typed stays; a state that comes meanwhile shows once the field is left unchanged.
+        // What's being typed or waiting for HA stays across metadata-only rebinds; a new confirmed value (or becoming
+        // unavailable) clears any pending write and shows once the field is left unchanged.
+        if (value != bound || value == pending || disabled) clearPending()
         bound = value
-        if (typed?.isFocused != true && !leave.waiting) showBound()
+        if (typed?.isFocused != true && !leave.waiting && pending == null) showBound()
         isEnabled = !disabled
         shown.isEnabled = !disabled
         if (typed != null) typed.contentDescription = name
@@ -369,8 +375,43 @@ internal class HaInputField(
     /** What's in the field now, sent or not. */
     val typedText: String get() = shown.text.toString()
 
+    private fun cancelSettle() {
+        settle?.let { ctx.main.removeCallbacks(it) }
+        settle = null
+    }
+
+    private fun clearPending() {
+        cancelSettle()
+        pending = null
+    }
+
+    /** Called on the main thread when HA answers the [onChange] write for [sent]. */
+    fun settled(sent: String, ok: Boolean) {
+        if (pending != sent) return
+        cancelSettle()
+        fun revert() {
+            pending = null
+            if (!edited && typed?.isFocused != true) {
+                showBound()
+                invalid = !rules.allows(bound)
+                refresh()
+            }
+        }
+        if (!ok) {
+            revert()
+            return
+        }
+        val timer = Runnable {
+            settle = null
+            if (pending == sent) revert()
+        }
+        settle = timer
+        ctx.main.postDelayed(timer, VitroCardContext.OPTIMISTIC_SETTLE_MS)
+    }
+
     /** Empties the field and leaves it, its keyboard closed: what was in it isn't sent ([onChange]). */
     fun clear() {
+        clearPending()
         bound = ""
         showBound()
         typed?.takeIf { it.isFocused }?.let { HaInputLook.blur(it, this) }
@@ -398,22 +439,27 @@ internal class HaInputField(
         if (!edited) {
             // Left as it was, or already sent (Done, then the focus goes): the entity's value, checked all the same
             // (`autoValidate` on every blur).
-            if (typed.text.toString() != bound) showBound()
+            if (typed.text.toString() != (pending ?: bound)) showBound()
             invalid = !rules.allows(typed.text.toString())
             return refresh()
         }
         val text = typed.text.toString()
         edited = false
         invalid = !rules.allows(text)
-        if (text == bound) return
-        if (rejectUnknown && (text == "unavailable" || text == "unknown")) return showBound()
-        bound = text
+        if (text == (pending ?: bound)) return
+        if (rejectUnknown && (text == "unavailable" || text == "unknown")) {
+            clearPending()
+            return showBound()
+        }
+        cancelSettle()
+        pending = text
         onChange?.invoke(text)
     }
 
     /** What was typed goes with a field that goes: it shows the entity's value again if it comes back. */
     private fun drop() {
         invalid = false
+        clearPending()
         if (typed == null) return
         val same = shown.text.toString() == bound
         if (same) edited = false else showBound()
@@ -422,6 +468,7 @@ internal class HaInputField(
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
+        cancelSettle()
         leave.detached()
     }
 

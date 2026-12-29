@@ -164,7 +164,8 @@ internal class MoreInfoHistoryView(
         aggregate.visibility = GONE
         titles.addView(aggregate, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         header.addView(titles, LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        val showMore = moreInfoShowMoreLink(ctx) { onShowMore(showMoreHref(ctx.now())) }
+        val href = showMoreHref(entityId, ctx.now())
+        val showMore = moreInfoShowMoreLink(ctx) { onShowMore(href) }
         header.addView(showMore, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         // HA's history section sets no `direction`: its texts read in the page's (#3027).
         listOf(h2, aggregate).forEach { (it as? GeckoCutText)?.pageParagraph = true }
@@ -584,8 +585,6 @@ internal class MoreInfoHistoryView(
             return "/history?entity_id=" + enc(entityId) + "&start_date=" + enc(HaGraph.isoString(cal.timeInMillis)) + "&back=1"
         }
     }
-
-    private fun showMoreHref(nowMs: Long): String = showMoreHref(entityId, nowMs)
 }
 
 /** Both recorder headers use HA's link decoration. Android's default underline covers two rows at hdpi. */

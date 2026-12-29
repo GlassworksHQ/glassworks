@@ -52,7 +52,7 @@ class MoreInfoActivityTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
 
     /** 2026-11-12 10:08 in Chicago, as the parity harness's fixed instant. */
-    private val now = 1_794_499_680_000L
+    private var now = 1_794_499_680_000L
     private val nowSec = now / 1000.0
 
     private class Sub(val message: () -> JSONObject, val onEvent: (JSONObject, Boolean) -> Unit, val onError: (JSONObject?) -> Unit) {
@@ -125,6 +125,31 @@ class MoreInfoActivityTest {
         }
 
     private fun MoreInfoSheet.activityView() = all(this).filterIsInstance<MoreInfoLogbookView>().single()
+
+    @Test fun removalDropsOnlyActivityAndRestoringTheStateRestartsIt() {
+        val states = store(door())
+        val sheet = open(states, DOOR)
+        val history = all(sheet).filterIsInstance<MoreInfoHistoryView>().single()
+        val feed = logbook()
+        states.putLocal(door("unavailable"))
+        idle()
+        assertTrue(sheet.activityView().isShown && !feed.closed)
+        states.clear()
+        states.markSnapshot(emptySet())
+        idle()
+        assertTrue("the old stream stops", feed.closed)
+        assertFalse("Activity" in texts(sheet))
+        assertTrue(history.isShown)
+        states.putLocal(door("on"))
+        idle()
+        assertTrue(sheet.activityView().isShown)
+        assertTrue(history === all(sheet).filterIsInstance<MoreInfoHistoryView>().single())
+        val live = subs.single { !it.closed && it.message().getString("type") == "logbook/event_stream" }
+        feed.onEvent(message(row(DOOR, "off", 120.0)), true)
+        live.onEvent(message(row(DOOR, "on", 60.0)), true)
+        idle()
+        assertEquals("on", sheet.activityView().rows.single().second.state)
+    }
 
     // ---- Where it shows ----
 
@@ -647,6 +672,35 @@ class MoreInfoActivityTest {
     fun timeChipMinimumTracksASmallerTheme() = checkTimeChip("12", 0.75f, 6f)
 
     @Test
+    @Config(qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun anEnlargedTimeKeepsItsSixEmAndTheInlineValueWraps() {
+        val previous = HaLocale.current
+        try {
+            HaLocale.set(previous.copy(timeFormat = "12"), notify = false)
+            val ctx = context(store(door()), vars = mapOf("ha-font-size-s" to "20px"))
+            val sheet = MoreInfoSheet(ctx) {}
+            activity.setContentView(sheet)
+            sheet.show(DOOR)
+            idle()
+            logbook().onEvent(message(row(DOOR, "on", 60.0)), true)
+            idle()
+            val entry = sheet.activityView().rows.single().first
+            entry.measure(View.MeasureSpec.makeMeasureSpec(Math.round(264f * ctx.dp), View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+            entry.layout(0, 0, entry.measuredWidth, entry.measuredHeight)
+            val labels = all(entry).filterIsInstance<TextView>()
+            val value = labels.single { it.text.toString() == "Open" }
+            val time = labels.single { it.text.toString() == LogbookCardView.timeText(now - 60_000) }
+            assertEquals(1, time.lineCount)
+            assertTrue(time.width >= Math.round(6f * time.textSize))
+            assertTrue(value.width > 0 && value.lineCount > 1)
+            assertTrue(entry.height >= Math.round(value.lineCount * value.textSize * 1.6f))
+        } finally {
+            HaLocale.set(previous, notify = false)
+        }
+    }
+
+    @Test
     @Config(qualifiers = "384dpi")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun activityCentersTheTimeAboveTheDividerExceptOnTheLastRow() = checkActivityRows(2)
@@ -698,7 +752,8 @@ class MoreInfoActivityTest {
 
     @Test
     fun aRowsTapOpensItsDetailOverTheSheet() {
-        val sheet = open(store(door()), DOOR)
+        val states = store(door())
+        val sheet = open(states, DOOR)
         logbook().onEvent(message(row(DOOR, "on", 60.0)), true)
         idle()
         val (row, _) = sheet.activityView().rows.single()
@@ -710,6 +765,11 @@ class MoreInfoActivityTest {
         val detail = org.robolectric.shadows.ShadowDialog.getLatestDialog()
         assertTrue(detail.isShowing)
         assertTrue(handedOff.isEmpty())
+        states.clear()
+        states.markSnapshot(emptySet())
+        idle()
+        assertFalse("Activity" in texts(sheet))
+        assertTrue("the selected entry stays open after the entity disappears", detail.isShowing)
         // The sheet closed from elsewhere takes the detail along: no window of it stays over the dashboard.
         sheet.dismiss()
         ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
@@ -745,6 +805,18 @@ class MoreInfoActivityTest {
         check(720, 500)
         check(720, 501)
         check(450, 800)
+    }
+
+    @Test fun showMoreKeepsTheRangeFromWhenTheSectionOpened() {
+        for (history in listOf(true, false)) {
+            val sheet = open(store(door()), DOOR)
+            val section = if (history) all(sheet).filterIsInstance<MoreInfoHistoryView>().single() else sheet.activityView()
+            val link = all(section).filterIsInstance<TextView>().single { it.text.toString() == "Show more" }
+            val href = if (history) MoreInfoHistoryView.showMoreHref(DOOR, now) else MoreInfoLogbookView.showMoreHref(DOOR, now)
+            now += 86_400_000L
+            link.performClick()
+            assertEquals(href, navigated.last())
+        }
     }
 
     @Test
