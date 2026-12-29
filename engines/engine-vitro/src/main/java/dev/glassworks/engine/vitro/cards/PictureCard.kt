@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -86,7 +87,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     private val caption = GeckoCutText(ctx.context).apply {
         pageParagraph = true
         val scaled = ctx.scaledSp(13f)
-        textSize = scaled
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, scaled)
         setTextColor(barText)
         cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, scaled)
         includeFontPadding = false
@@ -282,7 +283,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         if (config.type == "picture-entity" && (showName || showState)) {
             // hui-picture-entity-card's footer: 16 px white text on rgba(0,0,0,.3), 16 px padding; name and state
             // spread apart, or one of them centered (`.single`).
-            caption.textSize = ctx.scaledSp(largeCss)
+            caption.setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(largeCss))
             caption.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, ctx.scaledSp(largeCss))
             caption.gravity = Gravity.CENTER_VERTICAL or if (showName && showState) Gravity.START else Gravity.CENTER_HORIZONTAL
             val bar = if (showName && showState) {
@@ -305,7 +306,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             // 40 with a title alone, #3707); the title 16 px / 500 on a 32 px line 8 px in; then the entities' 40 px icon
             // buttons in two rows, the ones that open More Info and the ones that toggle, spread out as the box's
             // `justify-content: space-between` does.
-            caption.textSize = ctx.scaledSp(largeCss)
+            caption.setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(largeCss))
             caption.cssTypeface = VitroFonts.typeface(ctx.context, ctx.pageWeight(PageWeight.MEDIUM), ctx.scaledSp(largeCss))
             val forceDialog = config.raw.optBoolean("force_dialog", false)
             val cardShowState = config.raw.opt("show_state") == true
@@ -532,7 +533,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                 GeckoCutText(ctx.context).apply {
                     pageParagraph = true
                     val scaled = ctx.scaledSp(12f)
-                    textSize = scaled
+                    setTextSize(TypedValue.COMPLEX_UNIT_DIP, scaled)
                     setTextColor(barText)
                     cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, scaled)
                     includeFontPadding = false
@@ -568,8 +569,8 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                 icon.layoutParams = (icon.layoutParams as LayoutParams).apply { gravity = Gravity.CENTER }
                 target.isClickable = true
                 target.isFocusable = true
-                val name = s?.friendlyName ?: entry.entity
-                target.contentDescription = entry.nameFor(s)?.ifEmpty { null } ?: name
+                val name = entry.nameFor(s)?.ifEmpty { null } ?: s?.displayName ?: entry.entity
+                target.contentDescription = if (s == null) name else "$name : ${s.plainState()}"
                 // hui-picture-glance-card: `--ha-picture-icon-button-color` (#a9a9a9), or `-on-color` (white, `state-on`) where HA's
                 // `stateActive` holds: a sensor's value too, not only `on` (x-census-picture-glance-camera-ids-titled).
                 val tint = if (s != null && HaStateActive.of(s)) glanceOn else glanceOff

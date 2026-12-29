@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { frameAssets } from './assets';
 import { DEMOS, demoSession, enterDemo, type Demo } from './demo';
 import type { DemoFrame, KilnFrame } from '@glassworks/kiln-core';
+import { loadRelease } from '../device/onDevice/model';
 import { registry, type Entry } from './registry';
 import { Session } from './session';
 import { useRouteSync } from './useRouteSync';
@@ -21,7 +22,9 @@ const DEMO_ON = process.env.NODE_ENV === 'development' || process.env.NEXT_PUBLI
 
 function realSession(frame: KilnFrame): Session {
   // the staged blobs, and the app from its newest release (installer.json `apk`)
-  const assets = frameAssets(frame, new Assets<string>('/assets/'));
+  const staged = new Assets<string>('/assets/');
+  const assets = frameAssets(frame, staged);
+  const app = frame.apk;
   // a frame with its own USB (installer.json transport rockusb): its loader at Connect, its installer link after the
   // restart; every other frame, FEL and U-Boot's fastboot
   const usb = frame.usb;
@@ -33,6 +36,14 @@ function realSession(frame: KilnFrame): Session {
     asset: (n, p) => assets.asset(n, p),
     hasAsset: (n) => assets.hasAsset(n),
     fetchAhead: assets.fetchAhead,
+    ...(app ? {
+      checkBeta: async () => {
+        if (await staged.has(app.asset).catch(() => false)) return false;
+        const r = await loadRelease(app.line);
+        if (r.state === 'error') throw new Error(r.why);
+        return r.state === 'out' && !!r.beta;
+      },
+    } : {}),
     backups: new BackupStore(frame.recipe.backup.db),
     loadKey: loadOrCreateAdbKey,
   });

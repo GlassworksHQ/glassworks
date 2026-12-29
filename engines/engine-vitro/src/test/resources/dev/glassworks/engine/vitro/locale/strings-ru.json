@@ -723,6 +723,7 @@
  "ui.panel.lovelace.editor.action-editor.actions.perform-action": "Выполнить действие",
  "ui.panel.lovelace.editor.action-editor.actions.toggle": "Переключить",
  "ui.panel.lovelace.editor.action-editor.actions.url": "Перейти по URL-адресу",
+ "ui.panel.lovelace.editor.card.entities.toggle": "Переключить объекты",
  "ui.panel.lovelace.editor.features.types.cover-position-favorite.label": "Избранные положения",
  "ui.panel.lovelace.editor.features.types.cover-tilt-favorite.label": "Избранные положения наклона",
  "ui.panel.lovelace.editor.features.types.precipitation-forecast.failed_to_load": "Не удалось загрузить прогноз: {error}",

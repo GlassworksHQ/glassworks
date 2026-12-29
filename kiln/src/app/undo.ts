@@ -2,11 +2,23 @@
 // and that removes or disables Glassworks. So the backup must pass undo's checks first: a backup that
 // can't be restored stops here, with the kiosk still in place.
 import type { UndoResult } from '@glassworks/aqara-s1-plus-installer';
-import { checkRestorable, type BackupPlan } from '@glassworks/kiln-core';
+import { checkRestorable, type BackupFile, type BackupMeta, type BackupPlan, type BackupStore } from '@glassworks/kiln-core';
 
 export async function giveBackApps<T>(plan: BackupPlan, files: ReadonlyMap<string, Uint8Array>, giveBack: () => Promise<T>): Promise<T> {
   await checkRestorable(plan, files);
   return giveBack();
+}
+
+/** The first of `saved` (newest first) that still reads back intact, one at a time, or undefined when none does. */
+export async function newestIntact(
+  store: Pick<BackupStore, 'files'>, saved: readonly BackupMeta[],
+): Promise<{ meta: BackupMeta; files: BackupFile[] } | undefined> {
+  for (const meta of saved) {
+    try {
+      return { meta, files: await store.files(meta) };
+    } catch { /* damaged or unreadable: try the one before it */ }
+  }
+  return undefined;
 }
 
 /** The give-back step as the undo screen lists it. Glassworks stays, disabled, when it saved the Wi-Fi. */

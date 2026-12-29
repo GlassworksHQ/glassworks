@@ -571,9 +571,18 @@ gh workflow run release.yml --repo GlassworksHQ/glassworks --ref main -f version
 ```
 
 The workflow builds and checks everything as usual, and publishes each app line with `--prerelease` and
-`--latest=false` (a plain version gets " beta" after the title). `releases/latest` doesn't move, and Kiln, which
-installs stable releases only, doesn't offer it. A `-beta.N` version on the stable channel fails the plan. **Frame
+`--latest=false` (a plain version gets " beta" after the title). `releases/latest` doesn't move. For a line that
+already has a stable release, Kiln ignores betas and installs stable releases only. For a line with **no stable
+release yet**, Kiln offers its newest `X.Y.Z-beta.N` release (Refract serves `-beta.N` tags of our own lines) and notes
+on the page that it is a beta; as soon as the line's first stable release is published, Kiln switches to stable only.
+A `-beta.N` version on the stable channel fails the plan. **Frame
 releases have no betas** (the apps' frame check skips pre-releases): a beta run skips them, and fails if you name one.
+
+**A new frame's first release:** a frame added on `main` carries everything on `main` since the last stable release, so
+cut its first release as a beta of the next minor version (`X.Y.0-beta.1`, `channel: beta`) instead of reusing the
+previous stable version number across different commits. Kiln installs that beta while the line has no stable release,
+and panels installed from it stay on the default Stable update channel and update straight to `X.Y.0` when the first
+stable release goes out (switch a panel to Beta if you want intermediate `X.Y.0-beta.2` fixes before `X.Y.0`).
 
 Versions keep going up across both channels: `tools/release/check-newer-than-released.sh` compares a new version with
 the line's releases **and** pre-releases in SemVer order (1.1.0-beta.2 < 1.1.0-beta.10 < 1.1.0), and an app line's

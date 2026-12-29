@@ -18,11 +18,13 @@ import dev.glassworks.discovery.HaService
 import dev.glassworks.secrets.SecretStore
 import dev.glassworks.settings.PinLock
 import dev.glassworks.theme.Themes
+import dev.glassworks.web.finishPageWrites
 import java.lang.invoke.MethodHandles
 import java.lang.reflect.Proxy
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -55,6 +57,7 @@ class HomesTest {
     private fun wipe() { for (f in files()) app.getSharedPreferences(f, 0).edit().clear().commit() }
 
     @Before fun clean() = wipe()
+    @After fun finishRemovals() = finishPageWrites()
 
     /** A panel, or Pocket before it knew homes, set up to the last setting that is about its Home Assistant. */
     private fun setUp(p: KioskPrefs = prefs()) = p.apply {

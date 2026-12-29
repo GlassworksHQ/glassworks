@@ -2,7 +2,9 @@ export { Assets, STALL_MS, type AssetEntry, type Manifest } from './assets';
 export { webUsbDevices } from './devices';
 export { MAX_RETRY_AFTER_MS, REFRACT, downloadWhole, releaseFileUrl, resumableBody, retryAfterMs, type ResumeOptions } from './download';
 export {
-  BackupStore, backupFile, backupId, backupZip, namedBackupZip, readBackupZip, readNamedBackupZip, sha256sums, toHex, type BackupFile, type BackupMeta, type NamedPart,
+  BackupIntegrityError, BackupStore, backupContentKey, backupFile, backupId, backupZip, compareBackupsNewestFirst,
+  isBackupIdTaken, namedBackupZip, parseBackupDate, readBackupZip, readFirmwareVersion, readNamedBackupZip,
+  sha256sums, toHex, verifyStoredFile, type BackupFile, type BackupMeta, type NamedPart,
 } from './backup';
 export {
   BackupRefused, InstallFlow, LOADER_PUT_BACK, checkRestorable, fmtSize, restoreFromBackup,
@@ -26,7 +28,7 @@ export {
   type BundleCache, type BundleChannel, type BundleChannelKind, type ParsedGwsbBundle, type VerifyGwsbOptions,
 } from './bundle';
 export {
-  frameApk, frameFromInstaller, frameWayBack, frameWords,
+  LauncherError, type GiveBackResult, frameApk, frameFromInstaller, frameWayBack, frameWords,
   type AppPhase, type AppResult, type AppSettings, type AskCopy, type DemoFrame, type FrameCode, type FrameInstallerData, type FrameUsb, type FrameSim, type FrameTimes, type FrameWords, type KilnFrame, type RecoveryMethod, type SilentWords, type UndoDepth, type UndoWayBack,
 } from './frame';
 export type { BridgeHeader, Mm, RecoveryData, Rect, Screw, Shown } from './recovery';
@@ -38,5 +40,5 @@ export {
 export {
   OwnFrameRefused, Refused,
   type BrowserFacts, type OnDevice, type OnDeviceRole, type OwnFrame, type UsbOnDevice, type UsbApp, type UsbDebugSteps, type UsbDeviceFacts, type UsbFrame, type UsbGrant, type UsbIdentified, type UsbInstallOptions, type UsbInstalled,
-  type UsbEntry, type UsbPhase, type UsbPlace, type UsbPlan, type UsbSilentUpdates, type UsbSim,
+  type UsbEntry, type UsbPhase, type UsbPlace, type UsbPlan, type UsbSilentUpdates, type UsbSim, type UsbUndoLeft, type UsbUndoResult,
 } from './usb';

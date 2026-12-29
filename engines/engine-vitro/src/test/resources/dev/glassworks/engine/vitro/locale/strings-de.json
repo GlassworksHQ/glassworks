@@ -723,6 +723,7 @@
  "ui.panel.lovelace.editor.action-editor.actions.perform-action": "Aktion ausführen",
  "ui.panel.lovelace.editor.action-editor.actions.toggle": "Umschalten",
  "ui.panel.lovelace.editor.action-editor.actions.url": "URL",
+ "ui.panel.lovelace.editor.card.entities.toggle": "Schalter-Entitäten.",
  "ui.panel.lovelace.editor.features.types.cover-position-favorite.label": "Abdeckung: Bevorzugte Positionen",
  "ui.panel.lovelace.editor.features.types.cover-tilt-favorite.label": "Abdeckung: Bevorzugte Kippstellungen",
  "ui.panel.lovelace.editor.features.types.precipitation-forecast.failed_to_load": "Vorhersage konnte nicht geladen werden: {error}",

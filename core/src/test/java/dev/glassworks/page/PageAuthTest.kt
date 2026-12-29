@@ -15,6 +15,7 @@ import dev.glassworks.testing.FakeAndroidKeyStore
 import dev.glassworks.web.HaPageStorage
 import dev.glassworks.web.HttpResponse
 import dev.glassworks.web.HttpServer
+import dev.glassworks.web.finishPageWrites
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -96,17 +97,17 @@ class PageAuthTest {
         around.keepsPageStorage = true
         fun report(n: String, at: Long, port: Port = Port("$base/energy")) =
             messages.onMessage(JSONObject().put("type", "pageStorage").put("json", """{"n":"$n"}""").put("at", at), port)
-        fun waitFor(n: String) {
-            val deadline = System.currentTimeMillis() + 10_000
-            while (HaPageStorage.of(app).items(base)?.optString("n") != n && System.currentTimeMillis() < deadline) Thread.sleep(10)
+        fun expect(n: String) {
+            finishPageWrites()
             assertEquals(n, HaPageStorage.of(app).items(base)?.optString("n"))
         }
         report("one", 1_000)
-        waitFor("one")
+        expect("one")
         report("another page's", 2_000, Port("http://192.0.2.10:8123/energy"))
         report("a frame's", 3_000, Port("$base/energy", topLevel = false))
+        expect("one")
         report("two", 4_000)
-        waitFor("two")
+        expect("two")
         assertEquals(4_000L, HaPageStorage.of(app).changedAt(base, "n"))
     }
 

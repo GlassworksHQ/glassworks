@@ -25,6 +25,7 @@ internal object MediaSourceResolver {
     private const val MEDIA_SOURCE_PREFIX = "media-source://"
     private const val IMAGE_ENTITY_PREFIX = "media-source://image/image."
     private const val IMAGE_PROXY_PREFIX = "/api/image_proxy/"
+    private const val MAX_URLS = 64
 
     /** Decoded bitmap paired with its intrinsic (pre-downsample) dimensions in px. */
     data class DecodedBitmap(val bitmap: Bitmap, val naturalWidth: Int, val naturalHeight: Int)
@@ -33,7 +34,10 @@ internal object MediaSourceResolver {
 
     private class SessionCache {
         var epoch: Long = Long.MIN_VALUE
-        val urls = HashMap<String, String>()
+        // A snapshot folder can supply a new ID every minute. Only completed resolutions age out.
+        val urls = object : LinkedHashMap<String, String>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > MAX_URLS
+        }
         val inFlight = HashMap<String, MutableList<Waiter>>()
 
         fun drainInFlight(): List<Waiter> {

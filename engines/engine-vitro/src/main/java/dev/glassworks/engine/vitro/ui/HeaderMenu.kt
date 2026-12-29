@@ -116,6 +116,14 @@ internal class HaDropdown(
         if (styled != null) { isVerticalScrollBarEnabled = false; clipToOutline = true }
     }
 
+    /** Keep the same anchor and scroll container when a choice needs another input. */
+    fun replaceOptions(content: View?) {
+        surface.removeAllViews()
+        surface.addView(content ?: rows, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        surface.scrollTo(0, 0)
+        if (content == null) focusFirstRow() else content.requestFocus()
+    }
+
     private val labels = mutableListOf<TextView>()
     private val origin = IntArray(2)
     private val trigger = IntArray(2)
@@ -389,7 +397,7 @@ internal class HaDropdown(
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         ellipsize = TextUtils.TruncateAt.END
         this.text = text
-        if (sourceUnit == null) textSize = size else setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, size)
+        setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, size)
         weigh(this, weight)
         setTextColor(color)
         // Gecko centers the CSS line box before snapping the baseline.
