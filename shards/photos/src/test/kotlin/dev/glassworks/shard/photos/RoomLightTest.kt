@@ -8,13 +8,17 @@ import android.hardware.SensorManager
 import android.os.Looper
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.shard.PanelControls
+import dev.glassworks.shard.PanelLight
 import dev.glassworks.shard.Setting
+import dev.glassworks.shard.ShardContext
 import dev.glassworks.shard.ShardEvent
 import dev.glassworks.shard.testing.FakeHomeAssistantMedia
 import dev.glassworks.shard.testing.FakeShardContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -39,10 +43,10 @@ class RoomLightTest {
 
     @After fun stop() = shard.stop()
 
-    private fun start(auto: Boolean = true) {
+    private fun start(auto: Boolean = true, host: ShardContext = context) {
         sensors.addSensor(sensor)
         context.prefs.edit().putString(PhotoKeys.SOURCE, PhotoKeys.NONE).putBoolean(PhotoKeys.NIGHT_AUTO, auto).commit()
-        shard.start(context)
+        shard.start(host)
         open()
     }
 
@@ -65,6 +69,77 @@ class RoomLightTest {
     }
 
     private val night: Boolean get() = ((view!!.getChildAt(0) as ViewGroup).getChildAt(0) as TextView).currentTextColor != -1
+
+    @Test fun `steady zero lux starts dark and later sensor events still have to last`() {
+        context.panel.roomLight = PanelLight(0f, 600_000L)
+        start()
+        assertTrue("no Android event yet", night)
+        assertEquals(1, listeners())
+        lux(80f)
+        seconds(1)
+        assertTrue(night)
+        seconds(2)
+        assertFalse(night)
+    }
+
+    @Test fun `each opening uses the latest reading and the first reading threshold`() {
+        context.panel.roomLight = PanelLight(4f, 0L)
+        start()
+        assertTrue(night)
+        context.screensaver.hide()
+        context.panel.roomLight = PanelLight(6f, 0L)
+        open()
+        assertFalse(night)
+    }
+
+    @Test fun `a sensor without a panel reading leaves the first decision to Android`() {
+        context.panel.roomLight = PanelLight(null, null)
+        start()
+        assertFalse(night)
+        lux(4f)
+        assertTrue(night)
+    }
+
+    @Test fun `API 1 uses only Android even if the test fake has a reading`() {
+        context.apiVersion = 1
+        context.panel.roomLight = PanelLight(0f, 0L)
+        start()
+        assertFalse(night)
+        lux(4f)
+        assertTrue(night)
+    }
+
+    @Test fun `an early API 2 host without the getter also falls back to Android`() {
+        val earlyHost = object : ShardContext by context {
+            override val apiVersion = 2
+            override val panel = object : PanelControls by context.panel {
+                override val roomLight: PanelLight? get() = throw NoSuchMethodError("getRoomLight")
+            }
+        }
+        assertNull(earlyHost.roomLux())
+        start(host = earlyHost)
+        assertFalse(night)
+        lux(4f)
+        assertTrue(night)
+    }
+
+    @Test fun `turning auto on reads the panel once even without an Android sensor`() {
+        context.panel.roomLight = PanelLight(0f, 0L)
+        shard.start(context)
+        open()
+        assertTrue(offered())
+        assertFalse(night)
+        set(PhotoKeys.NIGHT_AUTO, true)
+        assertTrue(night)
+        assertEquals(0, listeners())
+        context.panel.roomLight = PanelLight(30f, 0L)
+        set(PhotoKeys.NIGHT, true)
+        set(PhotoKeys.NIGHT, false)
+        assertTrue(night)
+        set(PhotoKeys.NIGHT_AUTO, false)
+        set(PhotoKeys.NIGHT_AUTO, true)
+        assertFalse(night)
+    }
 
     @Test fun `the first reading counts at once, later ones only once they last`() {
         start()

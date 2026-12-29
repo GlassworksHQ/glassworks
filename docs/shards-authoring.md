@@ -305,6 +305,14 @@ app stops.
   when the owner may need to fix something ("Couldn't reach Immich"). Use your own words (`context.words`). One line,
   at most 80 characters; the panel shows at most one change a second, and clears the line when your shard stops.
   `clear()` takes it away.
+- **Room light** (`apiVersion` 2, in this checkout). Read `val light = context.panel.roomLight` for a snapshot without starting
+  a listener. A panel without a sensor returns `null`. Until the sensor reports, both `light.lux` and `light.ageMillis`
+  are null. Zero lux means the room is dark. The age counts milliseconds since the panel received the reading,
+  including sleep. A sensor that reports only changes can stay quiet for hours in steady light.
+  A direct call needs `apiVersion = 2` and an SDK that includes the getter. For an optional reading on older panels, see how
+  [Photos](../shards/photos/src/main/kotlin/dev/glassworks/shard/photos/RoomLight.kt) checks `context.apiVersion`,
+  looks up the public getters at run time and falls back to Android's light sensor. A version check alone still
+  leaves a direct reference in the package that `checkShard` will flag.
 - **The panel's own UI.** `context.panel.listen(setOf(PanelEventKind.VIEW))` asks for the panel's own events of those
   kinds: `SCREEN` (`ScreenChanged`), `PRESENCE` (`PresenceChanged`, on a panel with a presence sensor), `VOICE`
   (`VoiceChanged`: idle, listening, thinking, speaking), `KEYS` (`KeyPressed`, on a panel with keys; the panel still
@@ -534,7 +542,8 @@ link to your own `.gwp` works too, as [Install](#install) says.
 
 ## API versions
 
-The SDK has an **`apiVersion`**, 2 today: 1 came with Glassworks 1.2, and 2 adds touch gestures, full screens, media players and structured diagnostics. In a running shard,
+The SDK's **`apiVersion`** started at 1 with Glassworks 1.2. Version 2 adds touch gestures, full screens, media
+players, structured diagnostics and room light. In a running shard,
 `context.apiVersion` is the panel's (and so is `ShardSdk.API_VERSION`, which isn't a constant). Your manifest names the
 one your shard needs: `shard { apiVersion }`, by default the newest the plugin knows. A shard made with
 `npx @glassworks/shard new` starts at 1, and `checkShard` tells you when it uses something newer.
