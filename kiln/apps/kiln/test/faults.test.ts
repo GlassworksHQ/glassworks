@@ -80,7 +80,7 @@ for (const [id, load] of Object.entries(KILN)) {
     }
     if (frame.wayBack?.wipe) {
       for (const retry of ['keep', 'install'] as const) {
-        known(`#5189 refuses ${retry} after disconnect before factory restart`, /^settings erased$/, async () => {
+        it(`#5189 refuses ${retry} after disconnect before factory restart`, async () => {
           const device = await fixture(frame);
           const installed = await run(frame, device, 'install');
           const { trace, parts } = await run(frame, device, 'factory', installed);
