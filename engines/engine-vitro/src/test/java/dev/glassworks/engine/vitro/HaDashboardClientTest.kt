@@ -224,6 +224,15 @@ class HaDashboardClientTest {
     // ---- Handshake ----
 
     @Test
+    fun januaryConnectsWithoutReadingTheServiceCatalog() {
+        server.haVersion = "2027.1.0b0"
+        connected().roundTrip()
+        assertTrue(server.commands("get_services").isEmpty())
+        assertNull(server.eventSubscriptionId("service_registered"))
+        assertNull(server.eventSubscriptionId("service_removed"))
+    }
+
+    @Test
     fun authenticatesWithTheTokenAndReportsTheHaVersion() {
         newClient().start(null)
         awaitCondition("connected") { listener.connected.isNotEmpty() }

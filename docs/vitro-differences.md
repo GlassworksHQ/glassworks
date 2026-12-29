@@ -14,6 +14,12 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | Edit area in a room's header | HA 2026.10 through 2026.12 offer it to members too (read in `ha-panel-home.ts`, not tried) | Only an administrator sees Edit area. HA opens its own editor. | A member cannot save the change. | #1893, `WebFallbackTest.aMemberStartingInAnAreaGetsItsDeviceHeadingFromTheRegistry`, `WarmStartTest.adminBecomesMemberOnReconnect` |
 | Mixed-case names after the room prefix in October | In HA 2026.10, `strip_prefix_from_entity_name.ts` checks an empty substring for a single word and turns “Lounge iPhone” into “IPhone” (read, not tried). | Vitro keeps “iPhone”. | Preserve the capitalization the user chose. | #1893, `HaDashboardClientTest.octoberRoomStripsTheAreaPrefixAndHasNoPowerBadgeLabels` |
 
+## Toggle actions
+
+| What | Home Assistant | Vitro | Why | Issue and test |
+|---|---|---|---|---|
+| A toggle on a custom domain or a state created without loading its integration, from 2027.1 | Uses the domain's `toggle` action if registered (read in `toggle-entity.ts`, not tried) | Uses Core's built-in list. A custom domain keeps its on or off command. A manually created state in a listed domain can receive a toggle even if its service is absent. | Fetching every service description on connection would slow startup on small panels. | #5254, `ToggleCommandsTest.januaryUsesCoreToggleOnlyForDomainsThatRegisterIt` |
+
 ## Questions before an action
 
 | What | Home Assistant | Vitro | Why | Issue and test |

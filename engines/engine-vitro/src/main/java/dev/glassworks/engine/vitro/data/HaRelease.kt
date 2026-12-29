@@ -19,10 +19,12 @@ import org.json.JSONObject
  */
 object HaRelease {
     /** True when [version] is [year].[month] or later, or unknown. A beta of a release counts as that release. */
-    fun atLeast(version: String?, year: Int, month: Int): Boolean {
+    fun atLeast(version: String?, year: Int, month: Int): Boolean = atLeast(version, year, month, unknown = true)
+
+    private fun atLeast(version: String?, year: Int, month: Int, unknown: Boolean): Boolean {
         val parts = version.orEmpty().split('.')
-        val y = parts.getOrNull(0)?.toIntOrNull() ?: return true
-        val m = parts.getOrNull(1)?.toIntOrNull() ?: return true
+        val y = parts.getOrNull(0)?.toIntOrNull() ?: return unknown
+        val m = parts.getOrNull(1)?.toIntOrNull() ?: return unknown
         return y > year || (y == year && m >= month)
     }
 
@@ -42,6 +44,10 @@ object HaRelease {
 
     /** Does the HA at [version] (or an unknown one: the newest) draw [change]? */
     fun has(change: HaChange, version: String?): Boolean = atLeast(version, change.year, change.month)
+
+    /** A command keeps its previous behavior until the server reports a release. */
+    internal fun hasReported(change: HaChange, haConfig: JSONObject): Boolean =
+        atLeast(haConfig.optString("version", ""), change.year, change.month, unknown = false)
 
     /** [has] for HA's config (`get_config`). */
     fun has(change: HaChange, haConfig: JSONObject?): Boolean = atLeast(haConfig, change.year, change.month)
@@ -221,4 +227,7 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** A not group requires no matches, and a blank numeric reading no longer counts as zero. */
     CONDITION_NONE_AND_BLANKS(2027, 1),
+
+    /** A tap uses the domain's toggle service where Core registers one. */
+    CORE_TOGGLE(2027, 1),
 }
