@@ -52,8 +52,9 @@ internal class SizedPicture(
     private var size: Pair<Int, Int>? = null
     private var tried: Pair<Int, Int>? = null
 
-    /** A filtered PNG belongs to one box. Wait for a resize to settle before replacing it. */
+    /** A filtered PNG or a fitted JPEG belongs to one box. Wait for a resize to settle before replacing it. */
     private var plan = false
+    private var jpeg = false
     private var resizing = false
     private val resized = Runnable {
         resizing = false
@@ -142,6 +143,7 @@ internal class SizedPicture(
         shown = 0
         natural = null
         plan = false
+        jpeg = false
         svg = null
         tried = null
         held = null
@@ -286,6 +288,7 @@ internal class SizedPicture(
             planSize(box())?.let(::deferPlan)
             return
         }
+        jpeg = VitroImageCache.isJpeg(bitmap)
         svg = VitroImageCache.drawnRatio(bitmap)
         natural = VitroImageCache.naturalSize(bitmap) ?: (bitmap.width to bitmap.height)
         preview = false
@@ -332,7 +335,7 @@ internal class SizedPicture(
                 val due = ask == asked && turn == step && held === bitmap
                 if (due && copy != null) {
                     svg?.let { VitroImageCache.recordDrawn(copy, it) }
-                    natural?.let { (w, h) -> VitroImageCache.recordNaturalSize(copy, w, h, plan) }
+                    natural?.let { (w, h) -> VitroImageCache.recordNaturalSize(copy, w, h, plan, jpeg = jpeg) }
                     val stillBig = isBig(copy, fullRequested = false)
                     held = copy.takeIf { stillBig }
                     dull = stillBig
@@ -360,6 +363,7 @@ internal class SizedPicture(
         val url = url ?: return false
         val at = box() ?: return false
         val ask = asked
+        if (jpeg && resizing) return false
         val token = reserveFull(at)
         if (token == 0) return false
         val key = fullKey(at)
@@ -451,6 +455,7 @@ internal class SizedPicture(
         val ratio = svg
         val sourceSize = natural
         val sourcePlan = plan
+        val sourceJpeg = jpeg
         val scale = usual.toFloat() / max(bitmap.width, bitmap.height)
         if (shrinking == null) shown = (max(bitmap.width, bitmap.height) * min(1f, scale)).toInt()
         val ask = asked
@@ -465,10 +470,10 @@ internal class SizedPicture(
             postCopy(bitmap) {
                 // Record natural size before caching so concurrent readers see it immediately.
                 if (copy != null && ratio != null) VitroImageCache.recordDrawn(copy, ratio)
-                if (copy != null) sourceSize?.let { (w, h) -> VitroImageCache.recordNaturalSize(copy, w, h, sourcePlan) }
+                if (copy != null) sourceSize?.let { (w, h) -> VitroImageCache.recordNaturalSize(copy, w, h, sourcePlan, jpeg = sourceJpeg) }
                 if (copy != null && key != null && !pale) VitroImageCache.putBitmap(key, copy, generation, trim)
                 if (stillSmall(ask, turn)) {
-                    if (copy == null) natural?.let { (w, h) -> VitroImageCache.recordNaturalSize(bitmap, w, h, plan) }
+                    if (copy == null) natural?.let { (w, h) -> VitroImageCache.recordNaturalSize(bitmap, w, h, plan, jpeg = jpeg) }
                     if (copy != null) dull = false
                     put(copy ?: bitmap, copy == null)
                     if (copy == null) {
@@ -508,6 +513,9 @@ internal class SizedPicture(
             // Reclaim a shrinking SVG only if it still matches the box. Otherwise redraw after the copy lands.
             return if (shrinking != null) target == size else target != size && target != tried
         }
+        if (jpeg && at.jpegHeight != null) {
+            at.jpegSize(w, h)?.let { return shrinking == null && it != size && it != tried }
+        }
         if (plan && at.filterPng) {
             if (resizing) return false
             PlanPng.size(at, w, h)?.let { return shrinking == null && it != size && it != tried }
@@ -528,6 +536,7 @@ internal class SizedPicture(
     /** Whether its box needs a sharper or full-color copy than the one shown. */
     private fun wants(): Boolean {
         if (natural == null || shown == 0 || isCamera(url ?: return false)) return false
+        if (resizing && jpeg) return false
         val at = box() ?: return false
         // A read before layout can have the right dimensions but only 16-bit color.
         // A small box gets full color from ImageBody without a page reservation.
@@ -556,7 +565,8 @@ internal class SizedPicture(
             return
         }
         val ask = asked
-        val target = svg?.let(at::drawn) ?: planSize(at)
+        val photo = if (jpeg) natural?.let { (w, h) -> at.jpegSize(w, h) } else null
+        val target = photo ?: svg?.let(at::drawn) ?: planSize(at)
         tried = target
         val req = ++sharpenSeq
         sharpening = req
@@ -564,7 +574,7 @@ internal class SizedPicture(
             if (ask != asked) return@loadImage
             if (sharpening == req) sharpening = 0
             releaseFull(token)
-            if (plan && (target != null || planSize(box()) != null) && (resizing || at != box())) {
+            if ((photo != null || plan && (target != null || planSize(box()) != null)) && (resizing || at != box())) {
                 if (sharper != null && !sharper.isRecycled && isBig(sharper, full)) {
                     SharpPictures.unused(sharper, view)
                 }
@@ -574,7 +584,8 @@ internal class SizedPicture(
             }
             val side = sharper?.let { max(it.width, it.height) } ?: 0
             val resized = side > shown || (at.small && side < shown)
-            if (sharper != null && (target != null || resized || (pale && sharper.config == Bitmap.Config.ARGB_8888))) {
+            val fitted = photo == null || sharper?.let { it.width == photo.first && it.height == photo.second } == true
+            if (fitted && sharper != null && (target != null || resized || (pale && sharper.config == Bitmap.Config.ARGB_8888))) {
                 resetSharpenFails()
                 got(ask, sharper, full, fullKey(at))
             } else {
@@ -656,7 +667,7 @@ internal class SizedPicture(
     override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
         first?.let { first = null; it(); return }
         if (r - l == or - ol && b - t == ob - ot) return
-        if (plan && box()?.filterPng == true) {
+        if (plan && box()?.filterPng == true || jpeg && box()?.jpegHeight != null) {
             resizing = true
             ctx.main.removeCallbacks(resized)
             ctx.main.postDelayed(resized, 150L)

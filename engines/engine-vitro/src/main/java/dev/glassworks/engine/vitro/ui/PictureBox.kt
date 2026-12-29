@@ -18,12 +18,25 @@ import kotlin.math.sqrt
  * times that across a tablet. [height] 0: the picture's own shape makes it. [fills]: the picture covers the box (`cover`), else it
  * lies whole in it (`contain`). [most]: the screen's long side, which no picture's own long side goes past. [across]: [width] to a
  * fraction of a px, where the card knows it: an SVG's height comes from that. [small]: one that's drawn small ([SmallPicture]), read at the
- * half, quarter, … that's just no smaller, in full color, and cached as the usual ones are.
+ * half, quarter, … that's just no smaller, in full color, and cached as the usual ones are. [jpegHeight] is the view's
+ * current height for a JPEG that fills its own shape, null for other boxes.
  */
 data class PictureBox(
     val width: Int, val height: Int, val fills: Boolean, val most: Int, val across: Float = width.toFloat(), val small: Boolean = false,
-    val filterPng: Boolean = false, val maxPixels: Int = 0, val oversample: Boolean = false,
+    val filterPng: Boolean = false, val maxPixels: Int = 0, val oversample: Boolean = false, val jpegHeight: Int? = null,
 ) {
+    /** A natural-height JPEG shown pixel for pixel. Keep the old sample and caps, skip the second scale from the 64 px bucket. */
+    fun jpegSize(w: Int, h: Int): Pair<Int, Int>? {
+        if (jpegHeight == null || height != 0 || width !in 1 until w || h <= 0 || small || maxPixels > 0) return null
+        // Layout can move the bottom edge one pixel. A different shape belongs to the last photo or placeholder.
+        val own = (across / (w.toFloat() / h)).roundToInt().coerceAtLeast(1)
+        val high = if (jpegHeight > 0 && abs(jpegHeight - own) <= 1) jpegHeight else own
+        val side = max(width, high)
+        val source = max(w, h)
+        val usual = source / ImageBody.sampleOf(source, VitroCardContext.MAX_IMAGE_DIM)
+        return if (side > usual && side <= longSide(w, h)) width to high else null
+    }
+
     /** For a [small] one: the part of its size a picture [w] x [h] px is read at, 1 for whole. */
     fun part(w: Int, h: Int): Int {
         val across = width.toDouble() / w
