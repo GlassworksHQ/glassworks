@@ -125,6 +125,8 @@ class SidebarTabsView internal constructor(
             o.layout(left, pad.roundToInt(), left + o.measuredWidth, pad.roundToInt() + o.measuredHeight)
             x += o.measuredWidth + pad
         }
+        // ha-control-select's `display: flex` row: from the right in a right-to-left page.
+        mirrorChildren(this)
     }
 
     override fun onAttachedToWindow() {

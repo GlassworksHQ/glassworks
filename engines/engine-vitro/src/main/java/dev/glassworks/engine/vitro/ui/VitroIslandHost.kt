@@ -74,8 +74,7 @@ internal fun VitroView.fallbackDecision(
         if (header.isEnergyPanel) return WebFallback.Decision(HaText.ui("panel.energy"))
         popUps.openCardReason(view)?.let { return WebFallback.Decision(it) }
     }
-    return panelFrontendReason?.invoke(view)?.let { WebFallback.Decision(it) }
-        ?: view.webFallback
+    return view.webFallback
         ?: NewerCards.decision(view, session?.haConfig?.invoke(), energy)
         ?: view.iconColors.fixed.firstNotNullOfOrNull { iconColorDecision(view, it.cards, it.colors) }
         ?: iconRoute?.fallback

@@ -1,0 +1,200 @@
+{
+ "areas": [
+  {
+   "area_id": "hall",
+   "name": "Hall",
+   "floor_id": "ground"
+  },
+  {
+   "area_id": "garage",
+   "name": "Garage",
+   "floor_id": "ground"
+  },
+  {
+   "area_id": "attic",
+   "name": "Attic"
+  }
+ ],
+ "floors": [
+  {
+   "floor_id": "ground",
+   "name": "Ground floor",
+   "level": 0
+  }
+ ],
+ "devices": [
+  {
+   "id": "lock",
+   "name": "Lock"
+  },
+  {
+   "id": "leak",
+   "name": "Leak"
+  }
+ ],
+ "panels": [
+  "home"
+ ],
+ "ui": {
+  "ui.panel.lovelace.strategy.home.areas": "Areas",
+  "ui.panel.lovelace.strategy.home.other_areas": "Other areas",
+  "ui.panel.lovelace.strategy.security.devices": "Devices",
+  "ui.panel.lovelace.strategy.security.other_devices": "Other devices",
+  "ui.panel.lovelace.strategy.security.favorites": "Favorites",
+  "ui.panel.lovelace.strategy.security.active_alerts": "Active alerts",
+  "ui.panel.lovelace.strategy.security.activity": "Activity",
+  "ui.panel.lovelace.strategy.climate.devices": "Devices",
+  "ui.panel.lovelace.strategy.climate.other_devices": "Other devices",
+  "component.sensor.entity_component.temperature.name": "Temperature",
+  "component.sensor.entity_component.humidity.name": "Humidity",
+  "ui.panel.lovelace.strategy.maintenance.devices": "Devices",
+  "ui.panel.lovelace.strategy.maintenance.other_devices": "Other devices"
+ },
+ "panel": "maintenance",
+ "components": [
+  "energy"
+ ],
+ "states": [
+  {
+   "entity_id": "sensor.lock_battery",
+   "state": "80",
+   "attributes": {
+    "device_class": "battery"
+   }
+  },
+  {
+   "entity_id": "sensor.phone_battery",
+   "state": "15",
+   "attributes": {
+    "device_class": "battery"
+   }
+  },
+  {
+   "entity_id": "sensor.wall_soc",
+   "state": "60",
+   "attributes": {
+    "device_class": "battery"
+   }
+  },
+  {
+   "entity_id": "binary_sensor.leak_problem",
+   "state": "off",
+   "attributes": {
+    "device_class": "problem"
+   }
+  },
+  {
+   "entity_id": "sensor.remote_battery",
+   "state": "70",
+   "attributes": {
+    "device_class": "battery"
+   }
+  },
+  {
+   "entity_id": "sensor.loose_battery",
+   "state": "90",
+   "attributes": {
+    "device_class": "battery"
+   }
+  }
+ ],
+ "entities": {
+  "entities": [
+   {
+    "ei": "sensor.lock_battery",
+    "ai": "hall",
+    "di": "lock"
+   },
+   {
+    "ei": "sensor.phone_battery",
+    "pl": "mobile_app"
+   },
+   {
+    "ei": "sensor.wall_soc",
+    "ai": "garage"
+   },
+   {
+    "ei": "binary_sensor.leak_problem",
+    "ai": "garage",
+    "di": "leak"
+   },
+   {
+    "ei": "sensor.remote_battery",
+    "ai": "attic"
+   },
+   {
+    "ei": "sensor.loose_battery"
+   }
+  ],
+  "entity_categories": {
+   "0": "config",
+   "1": "diagnostic"
+  }
+ },
+ "energy_prefs": {
+  "sources": [
+   {
+    "type": "storage",
+    "resource": "electricity",
+    "stat_soc": "sensor.wall_soc"
+   }
+  ],
+  "devices": [],
+  "fixed_costs": []
+ },
+ "hidden": [
+  "sensor.remote_battery",
+  "binary_sensor.leak_problem"
+ ],
+ "expected": {
+  "type": "sections",
+  "max_columns": 2,
+  "sections": [
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Ground floor",
+      "icon": "mdi:home-floor-0"
+     },
+     {
+      "heading_style": "subtitle",
+      "type": "heading",
+      "heading": "Hall",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/home/areas-hall"
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "sensor.lock_battery",
+      "name": {
+       "type": "device"
+      }
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Other devices"
+     },
+     {
+      "type": "tile",
+      "entity": "sensor.loose_battery",
+      "name": {
+       "type": "entity"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "frontend": "20261223.0"
+}
