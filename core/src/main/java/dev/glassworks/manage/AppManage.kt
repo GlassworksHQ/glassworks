@@ -184,6 +184,7 @@ open class AppManage(
         pin = runtime.pinLock(app),
         clients = ClientStore(File(dir, "clients.json")),
         idempotency = ApiIdempotency(File(dir, "api-idempotency.json")),
+        oauthKey = OAuthKey(File(dir, "oauth.key")),
     )
 
     /**

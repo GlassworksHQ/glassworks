@@ -263,6 +263,7 @@ class ManageFixture(
         pin = pin,
         clients = clients,
         idempotency = idempotency,
+        oauthKey = OAuthKey(File(dir, "oauth.key")),
         wallClock = { now },
     )
 

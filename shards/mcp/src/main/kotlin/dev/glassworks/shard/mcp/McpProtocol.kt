@@ -24,6 +24,7 @@ internal class McpProtocol(
     private val bridge: ManageBridge,
     private val ownHosts: () -> Set<String>,
     private val tools: McpTools = McpTools(),
+    private val managePort: Int = ManageApiClient.DEFAULT_MANAGE_PORT,
     private val clock: () -> Long = System::currentTimeMillis,
     private val random: SecureRandom = SecureRandom(),
     private val onSessionsChanged: (Int) -> Unit = {},
@@ -31,7 +32,8 @@ internal class McpProtocol(
     private data class Session(
         val id: String,
         val clientId: String,
-        val tokenHash: ByteArray,
+        /** The token last seen with it: a client that signed in renews its token and keeps its session. */
+        @Volatile var tokenHash: ByteArray,
         val protocolVersion: String,
         val createdMs: Long,
         @Volatile var lastUsedMs: Long,
@@ -68,6 +70,7 @@ internal class McpProtocol(
         if (!McpHttpServer.originAllowed(req.headers["origin"], hosts)) {
             return McpHttpResponse.json(403, """{"code":"origin_not_allowed"}""")
         }
+        if (req.path == RESOURCE_METADATA || req.path == RESOURCE_METADATA + MCP_PATH) return resourceMetadata(req)
         if (req.path != MCP_PATH) {
             return McpHttpResponse.json(404, """{"code":"not_found"}""")
         }
@@ -88,6 +91,27 @@ internal class McpProtocol(
         }
     }
 
+    /** RFC 9728: whose sign-in lets a client in here. It's Core's, on the Manage port of the address the client used. */
+    private fun resourceMetadata(req: McpHttpRequest): McpHttpResponse {
+        if (req.method == "OPTIONS") return McpHttpResponse.empty(204, corsHeaders(req))
+        if (req.method != "GET") return McpHttpResponse.json(405, """{"code":"method_not_allowed"}""", mapOf("allow" to "GET") + corsHeaders(req))
+        val host = req.headers["host"].orEmpty().trim().lowercase()
+        val body = JSONObject()
+            .put("resource", "http://$host$MCP_PATH")
+            .put("authorization_servers", JSONArray(listOf("http://" + host.withoutPort() + ":" + managePort)))
+            .put("scopes_supported", JSONArray(SCOPES))
+            .put("bearer_methods_supported", JSONArray(listOf("header")))
+        return McpHttpResponse.json(200, body.toString(), corsHeaders(req))
+    }
+
+    private fun String.withoutPort() = if (startsWith("[")) substringBefore(']') + "]" else substringBefore(':')
+
+    /** What a 401 carries: where a client finds the sign-in, and the least it needs to ask for. */
+    private fun challenge(req: McpHttpRequest): Map<String, String> = mapOf(
+        "WWW-Authenticate" to ManageApiClient.BEARER_SCHEME + " resource_metadata=\"http://" +
+            req.headers["host"].orEmpty().trim().lowercase() + RESOURCE_METADATA + MCP_PATH + '"' + ",scope=\"diagnostics\"",
+    )
+
     private fun handleDelete(req: McpHttpRequest): McpHttpResponse {
         requestsCounter.incrementAndGet()
         val token = extractClientToken(req) ?: return unauthorized(req, "unauthorized")
@@ -95,10 +119,7 @@ internal class McpProtocol(
             ?: return McpHttpResponse.json(400, """{"code":"missing_session"}""", corsHeaders(req))
         val session = lookupSession(sessionId)
             ?: return McpHttpResponse.json(404, """{"code":"session_not_found"}""", corsHeaders(req))
-        if (!tokenMatches(token, session)) {
-            authFailureCounter.incrementAndGet()
-            return McpHttpResponse.json(403, """{"code":"session_mismatch"}""", corsHeaders(req))
-        }
+        if (!tokenMatches(token, session) && !renewed(token, session)) return sessionErrorResponse(req, token)
         when (val auth = verifyWithCore(token)) {
             is CoreAuth.Ok -> {
                 removeSession(sessionId)
@@ -210,7 +231,7 @@ internal class McpProtocol(
             else -> when (val auth = verifyWithCore(token)) {
                 is CoreAuth.Ok -> jsonRpcErrorResponse(req, 200, id!!, -32601, "method_not_found", sessionHeaders(session))
                 is CoreAuth.Denied -> {
-                    removeSession(session.id)
+                    endUnlessExpired(session, auth.code)
                     authDeniedResponse(req, auth)
                 }
                 CoreAuth.Timeout -> McpHttpResponse.json(503, """{"code":"upstream_timeout"}""", corsHeaders(req))
@@ -222,7 +243,20 @@ internal class McpProtocol(
     private fun requireSession(req: McpHttpRequest, token: String): Session? {
         val sessionId = req.headers[SESSION_HEADER]?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val session = lookupSession(sessionId) ?: return null
-        return if (tokenMatches(token, session)) session else null
+        return if (tokenMatches(token, session) || renewed(token, session)) session else null
+    }
+
+    /** Whether [token] is a newer one of the client that opened [session], as Core says. */
+    private fun renewed(token: String, session: Session): Boolean {
+        val auth = verifyWithCore(token) as? CoreAuth.Ok ?: return false
+        if (auth.clientId != session.clientId) return false
+        session.tokenHash = sha256(token)
+        return true
+    }
+
+    /** [session] ends with its client's access, but not when only the token ran out: the client renews that and goes on. */
+    private fun endUnlessExpired(session: Session, code: String?) {
+        if (code != TOKEN_EXPIRED) removeSession(session.id)
     }
 
     private fun sessionErrorResponse(req: McpHttpRequest, token: String): McpHttpResponse {
@@ -232,6 +266,7 @@ internal class McpProtocol(
             ?: return McpHttpResponse.json(404, """{"code":"session_not_found"}""", corsHeaders(req))
         if (!tokenMatches(token, session)) {
             authFailureCounter.incrementAndGet()
+            (verifyWithCore(token) as? CoreAuth.Denied)?.let { return authDeniedResponse(req, it) }
             return McpHttpResponse.json(403, """{"code":"session_mismatch"}""", corsHeaders(req))
         }
         return McpHttpResponse.json(404, """{"code":"session_not_found"}""", corsHeaders(req))
@@ -276,7 +311,7 @@ internal class McpProtocol(
                 McpHttpResponse.empty(202, sessionHeaders(session) + corsHeaders(req))
             }
             is CoreAuth.Denied -> {
-                removeSession(session.id)
+                endUnlessExpired(session, auth.code)
                 authDeniedResponse(req, auth)
             }
             CoreAuth.Timeout -> McpHttpResponse.json(503, """{"code":"upstream_timeout"}""", corsHeaders(req))
@@ -292,7 +327,7 @@ internal class McpProtocol(
                 jsonRpcResultResponse(req, id, JSONObject(), sessionHeaders(session))
             }
             is CoreAuth.Denied -> {
-                removeSession(session.id)
+                endUnlessExpired(session, auth.code)
                 authDeniedResponse(req, auth)
             }
             CoreAuth.Timeout -> McpHttpResponse.json(503, """{"code":"upstream_timeout"}""", corsHeaders(req))
@@ -314,7 +349,7 @@ internal class McpProtocol(
                         tools.listFromCapabilities(body)
                     }
                     res.status == 401 -> {
-                        removeSession(session.id)
+                        endUnlessExpired(session, body?.optString("code"))
                         authFailureCounter.incrementAndGet()
                         return unauthorized(req, body?.optString("code", "unauthorized") ?: "unauthorized")
                     }
@@ -335,7 +370,7 @@ internal class McpProtocol(
                                 }
                             }
                             is CoreAuth.Denied -> {
-                                removeSession(session.id)
+                                endUnlessExpired(session, self.code)
                                 return authDeniedResponse(req, self)
                             }
                             CoreAuth.Timeout -> return McpHttpResponse.json(503, """{"code":"upstream_timeout"}""", corsHeaders(req))
@@ -378,9 +413,9 @@ internal class McpProtocol(
             is McpTools.CallOutcome.InvalidParams ->
                 invalidParamsAfterCoreAuth(req, id, session, token, outcome.code)
             is McpTools.CallOutcome.AuthFailed -> {
-                removeSession(session.id)
+                endUnlessExpired(session, outcome.body.optString("code"))
                 authFailureCounter.incrementAndGet()
-                val extra = if (outcome.status == 401) BEARER_HEADER else emptyMap()
+                val extra = if (outcome.status == 401) challenge(req) else emptyMap()
                 McpHttpResponse.json(outcome.status, outcome.body.toString(), extra + corsHeaders(req))
             }
         }
@@ -398,7 +433,7 @@ internal class McpProtocol(
             jsonRpcErrorResponse(req, 200, id, -32602, code, sessionHeaders(session))
         }
         is CoreAuth.Denied -> {
-            removeSession(session.id)
+            endUnlessExpired(session, auth.code)
             authDeniedResponse(req, auth)
         }
         CoreAuth.Timeout -> McpHttpResponse.json(503, """{"code":"upstream_timeout"}""", corsHeaders(req))
@@ -567,10 +602,10 @@ internal class McpProtocol(
     }
 
     private fun unauthorized(req: McpHttpRequest, code: String): McpHttpResponse =
-        McpHttpResponse.json(401, JSONObject().put("code", code).toString(), BEARER_HEADER + corsHeaders(req))
+        McpHttpResponse.json(401, JSONObject().put("code", code).toString(), challenge(req) + corsHeaders(req))
 
     private fun authDeniedResponse(req: McpHttpRequest, denied: CoreAuth.Denied): McpHttpResponse {
-        val extra = if (denied.status == 401) BEARER_HEADER else emptyMap()
+        val extra = if (denied.status == 401) challenge(req) else emptyMap()
         return McpHttpResponse.json(denied.status, denied.body.toString(), extra + corsHeaders(req))
     }
 
@@ -610,7 +645,7 @@ internal class McpProtocol(
     companion object {
         const val MCP_PATH = "/mcp"
         const val SERVER_NAME = "glassworks-mcp"
-        const val SERVER_VERSION = "1.0.0"
+        const val SERVER_VERSION = "1.1.0"
         const val DEFAULT_PROTOCOL_VERSION = "2025-06-18"
         val SUPPORTED_PROTOCOL_VERSIONS = setOf("2025-06-18", "2025-03-26")
         const val SESSION_HEADER = "mcp-session-id"
@@ -621,7 +656,9 @@ internal class McpProtocol(
         const val MAX_SESSIONS_PER_CLIENT = 4
         const val MAX_BATCH_SIZE = 16
         const val SESSION_IDLE_TTL_MS = 3600_000L
-        private val BEARER_HEADER = mapOf("WWW-Authenticate" to ManageApiClient.BEARER_SCHEME)
+        private const val TOKEN_EXPIRED = "token_expired"
+        const val RESOURCE_METADATA = "/.well-known/oauth-protected-resource"
+        private val SCOPES = listOf("diagnostics", "settings", "actions", "software", "screen")
         private val ALLOWED_METHODS = listOf("POST", "DELETE", "OPTIONS").joinToString(",")
         private val ALLOWED_HEADERS = listOf("authorization", "Content-Type", "accept", SESSION_HEADER_WIRE, PROTOCOL_HEADER_WIRE).joinToString(",")
         private val EXPOSED_HEADERS = listOf(SESSION_HEADER_WIRE, PROTOCOL_HEADER_WIRE).joinToString(",")

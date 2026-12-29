@@ -73,7 +73,10 @@ class McpServerTest {
         // Missing auth -> 401 + WWW-Authenticate without touching Manage API.
         val noAuth = rawMcp("POST", "/mcp", initializeBody(), auth = null)
         assertEquals(401, noAuth.status)
-        assertEquals("Bearer", noAuth.headers["www-authenticate"])
+        assertEquals(
+            "Bearer resource_metadata=\"http://127.0.0.1:${mcpServer.localPort}/.well-known/oauth-protected-resource/mcp\",scope=\"diagnostics\"",
+            noAuth.headers["www-authenticate"],
+        )
         assertEquals(0, manage.requests.size)
 
         // HA admin JWT is refused BEFORE calling Manage API (never forwarded through shard).
@@ -93,6 +96,36 @@ class McpServerTest {
         assertNotNull(ok.headers["mcp-session-id"])
         assertEquals("mcp", manage.requests.last().headers["x-glassworks-service"])
         assertEquals(1, mcpProtocol.activeSessionCount)
+    }
+
+    @Test fun saysWhereToSignInWithoutAToken() {
+        for (path in listOf("/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-protected-resource")) {
+            val r = rawMcp("GET", path, "", auth = null, host = "192.0.2.40:8100")
+            assertEquals(200, r.status)
+            val o = JSONObject(r.text())
+            assertEquals("http://192.0.2.40:8100/mcp", o.getString("resource"))
+            assertEquals("Core's, at the same address", "http://192.0.2.40:8099", o.getJSONArray("authorization_servers").getString(0))
+        }
+        assertEquals(403, rawMcp("GET", "/.well-known/oauth-protected-resource", "", auth = null, host = "evil.example").status)
+        assertEquals("another server's document isn't here", 404, rawMcp("GET", "/.well-known/oauth-authorization-server", "", auth = null).status)
+        assertEquals(0, manage.requests.size)
+    }
+
+    @Test fun aRenewedTokenKeepsItsSession() {
+        val old = manage.enroll("App", "mcp", setOf("diagnostics"))
+        val session = rawMcp("POST", "/mcp", initializeBody(), auth = old).headers["mcp-session-id"]!!
+        val ping = JSONObject().put("jsonrpc", "2.0").put("id", 2).put("method", "ping").toString()
+        val next = manage.renew(old)
+        val late = rawMcp("POST", "/mcp", ping, auth = old, sessionId = session)
+        assertEquals(401, late.status)
+        assertTrue("told to renew", late.headers["www-authenticate"]!!.contains("resource_metadata"))
+        assertEquals("the session waits for that", 1, mcpProtocol.activeSessionCount)
+        assertEquals(200, rawMcp("POST", "/mcp", ping, auth = next, sessionId = session).status)
+        assertEquals("another client's token still can't use it", 403,
+            rawMcp("POST", "/mcp", ping, auth = manage.enroll("Other", "mcp", setOf("diagnostics")), sessionId = session).status)
+        manage.revoke(next)
+        assertEquals(401, rawMcp("POST", "/mcp", ping, auth = next, sessionId = session).status)
+        assertEquals("a revoked client's session ends", 0, mcpProtocol.activeSessionCount)
     }
 
     @Test fun enforcesStrictHostOriginAndStatelessMethods() {
@@ -769,6 +802,7 @@ internal class FakeManageLoopback {
 
     private val tokens = ConcurrentHashMap<String, ClientRecord>()
     private val revoked = Collections.synchronizedSet(HashSet<String>())
+    private val expired = Collections.synchronizedSet(HashSet<String>())
     private val idempotency = ConcurrentHashMap<String, String>()
     private val applyCounts = ConcurrentHashMap<String, Int>()
     val requests: MutableList<RecordedRequest> = Collections.synchronizedList(ArrayList())
@@ -792,6 +826,14 @@ internal class FakeManageLoopback {
         val token = ManageApiClient.TOKEN_PREFIX + UUID.randomUUID().toString().replace("-", "")
         tokens[token] = ClientRecord(id, name, service, scopes)
         return token
+    }
+
+    /** A new token of [token]'s client, whose old one runs out. */
+    fun renew(token: String): String {
+        val next = ManageApiClient.TOKEN_PREFIX + UUID.randomUUID().toString().replace("-", "")
+        tokens[next] = tokens.getValue(token)
+        expired += token
+        return next
     }
 
     fun revoke(token: String) {
@@ -825,6 +867,7 @@ internal class FakeManageLoopback {
         if (token in revoked) {
             return McpHttpResponse.json(401, JSONObject().put("code", "token_revoked").toString())
         }
+        if (token in expired) return McpHttpResponse.json(401, JSONObject().put("code", "token_expired").toString())
         val rec = tokens[token] ?: return McpHttpResponse.json(401, JSONObject().put("code", "token_refused").toString())
         val requiredService = req.headers["x-glassworks-service"] ?: "manage-api"
         if (rec.service != requiredService) {

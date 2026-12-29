@@ -78,6 +78,8 @@ class ManageServer(
     private val clients: ClientStore = ClientStore(null),
     /** Persistent idempotency journal for Manage API retries (#4812). */
     private val idempotency: ApiIdempotency = ApiIdempotency(null),
+    /** What MCP clients' registrations are signed with ([ManageOAuth]). */
+    oauthKey: OAuthKey = OAuthKey(null),
     /** Wall clock for client/enrollment expiry and API timestamps. */
     private val wallClock: () -> Long = System::currentTimeMillis,
 ) {
@@ -137,6 +139,17 @@ class ManageServer(
         checkAnswer = ::checkAnswer, askTicket = ::askWithExpiry,
         clients = clients, enrollments = pendingEnrollments, idempotency = idempotency,
         log = log, clock = wallClock, monoMs = monoMs,
+    )
+
+    /** The MCP Server shard's port, while it runs and points its clients to [oauth]. */
+    private fun mcpPort(): Int? = host.shardDiagnostics().firstOrNull { it.id == ManageApi.MCP_SERVICE && it.running }?.snapshot?.fields
+        ?.takeIf { it[ManageOAuth.SHARD_FIELD] == ManageOAuth.SHARD_VALUE && it["listening"] == "true" }?.get("port")?.toIntOrNull()
+
+    /** The sign-in MCP clients find by themselves. */
+    private val oauth = ManageOAuth(
+        clients = clients, key = oauthKey, haBase = haBase, mcpPort = ::mcpPort, ownHosts = ownHosts,
+        problem = { _, why -> html(400, PageShell.qrPage(name(), manageText("manage.oauth.problem"), PageShell.esc(why), PageShell.Look.PROBLEM)) },
+        event = event, monoMs = monoMs,
     )
 
     private val backup = ManageBackup(host, pages, event, ::apply, PENDING, ::ask, ::answered, monoMs)
@@ -396,6 +409,7 @@ class ManageServer(
         ids.forEach { endSession(it) }
         val (_, clientsSaved) = clients.revokeAll()
         pendingEnrollments.clear()
+        oauth.clear()
         idempotency.clear()
         event("Every browser was signed out (factory reset)")
         return saved != SessionStore.Revoked.NOT_SAVED && clientsSaved != SessionStore.Revoked.NOT_SAVED
@@ -450,6 +464,7 @@ class ManageServer(
         if (req.path == "/" && !setUp() && sessions.lookup(req.cookies[SESSION], haBase()) == null) return qrPage(req)
         // Called from a page on another panel, with a Home Assistant token rather than this page's cookie (#466).
         if (req.path.startsWith(ManageApi.PREFIX)) return api.handle(req)
+        oauth.handle(req)?.let { return it }
         if (req.path == HANDOFF) return if (req.method == "POST") handoff(req) else HttpResponse.seeOther("/")
         if (req.path.startsWith(SCRIPTS)) return script(req.path.removePrefix(SCRIPTS))
         if (req.path == PageShell.FONT) return font()
@@ -488,7 +503,9 @@ class ManageServer(
     /** The page whose form [req] is. */
     private fun cameFrom(req: HttpRequest): String = when {
         req.path.startsWith("/$SHARDS_PAGE/") -> "/$SHARDS_PAGE"
+        req.form["from"] == "mcp" -> "/$MCP_PAGE"
         req.path.startsWith("/${ManagePages.SECURITY}/") -> "/${ManagePages.SECURITY}"
+        req.path == ManageOAuth.APPROVE -> "${ManageOAuth.APPROVE}?request=" + enc(req.form["request"] ?: req.query["request"].orEmpty())
         req.path == "/settings" -> req.form["section"].orEmpty().let { id ->
             val status = host.status()
             if (status.sections.any { it.id == id }) "/" + (status.panes.firstOrNull { it.sectionId == id }?.id ?: id) else "/"
@@ -970,6 +987,7 @@ class ManageServer(
             path == ManageBackup.DOWNLOAD -> backup.download(who(s))
             path == ManagePages.PANELS -> panels(status, viewer, s.id)
             path == ManageRemote.PATH -> remotePage(status, viewer)
+            path == ManageOAuth.APPROVE -> oauthPage(req, s, viewer)
             path == "/confirm/reboot" -> html(200, rebootDialog(status, viewer, null))
             else -> {
                 val edit = req.query["edit"]?.let { ManagePages.Dialog.Edit(it) }
@@ -983,12 +1001,12 @@ class ManageServer(
     /** The Security page: the signed-in browsers ([mine] is this one's), the core's Security section, and this frame's cards. */
     private fun securityResponse(code: Int, status: PanelStatus, viewer: ManagePages.Viewer, mine: String, notice: String?,
                                  usbQuery: String? = null, netQuery: String? = null, dialog: ManagePages.Dialog? = null,
-                                 problem: String? = null): HttpResponse {
+                                 problem: String? = null, newToken: String? = null): HttpResponse {
         val body = pages.security(
             status, viewer, sessions.list(haBase()), mine, notice,
             more = usb?.cards(viewer, usbQuery, netQuery).orEmpty(), dialog = dialog, problem = problem,
             clients = clients.list(haBase()),
-            pendingClients = pendingEnrollments.pending(),
+            pendingClients = pendingEnrollments.pending(), newToken = newToken,
         )
         if (usb == null) return html(code, body)
         return HttpResponse.html(code, body.inPanelLanguage(), PageShell.securityHeaders() + mapOf("Content-Security-Policy" to SECURITY_CSP))
@@ -1000,7 +1018,7 @@ class ManageServer(
      */
     private fun settingsPage(status: PanelStatus, viewer: ManagePages.Viewer, id: String, dialog: ManagePages.Dialog? = null,
                              problem: String? = null, done: String? = null, code: Int = 200, problemSee: String? = null, paused: Boolean = false,
-                             mine: String = "", query: Map<String, String> = emptyMap()): HttpResponse? {
+                             mine: String = "", query: Map<String, String> = emptyMap(), newToken: String? = null): HttpResponse? {
         val pane = status.panes.firstOrNull { it.id == id }
         val section = status.sections.firstOrNull { it.id == (pane?.sectionId ?: id) }
         if (pane == null && section == null) return null
@@ -1013,8 +1031,75 @@ class ManageServer(
         // The Shards page: its install screen or Install a shard after the list, which the panel shows too.
         val shardsPage = id == SHARDS_PAGE && section != null
         val content = if (shardsPage) shards?.content(mine, viewer, query) else null
+        val more = if (id == MCP_PAGE) addToHomeAssistant(viewer) + (if (viewer.homeAssistant) pages.createToken(viewer, newToken, mcpOnly = true) else "") else ""
         return html(code, pages.section(status, viewer, "/$id", pane?.title ?: section!!.title, pane?.state, section, pane?.links.orEmpty(),
-            dialog = shown, problem = problem, restart = done == "restart", notice = sectionNotice(done), problemSee = problemSee, paused = paused, lead = content?.lead.orEmpty(), cards = content?.cards.orEmpty()))
+            dialog = shown, problem = problem, restart = done == "restart", notice = sectionNotice(done), problemSee = problemSee, paused = paused, lead = content?.lead.orEmpty(), cards = content?.cards.orEmpty() + more))
+    }
+
+    /** What Home Assistant's own MCP integration asks for, under the MCP Server shard's settings. */
+    private fun addToHomeAssistant(viewer: ManagePages.Viewer): String {
+        val port = mcpPort() ?: return ""
+        val ip = ownHosts().firstOrNull { h -> h.count { it == '.' } == 3 && h.all { it.isDigit() || it == '.' } && !ManageApi.isLoopbackAddress(h) } ?: return ""
+        // The secret goes to a Home Assistant administrator's page only.
+        val secret = if (viewer.homeAssistant) oauth.homeAssistantSecret() else null
+        return pages.addToHomeAssistant("http://" + ip + ":" + port + ManageOAuth.MCP_PATH, ManageOAuth.HOME_ASSISTANT, secret)
+    }
+
+    // ------------------------------------------------------------------ an MCP client's sign-in
+
+    /** Who asks to connect, and what for: an administrator ticks what it may do. */
+    private fun oauthPage(req: HttpRequest, s: Session, viewer: ManagePages.Viewer, problem: String? = null, status: Int = 200): HttpResponse {
+        val ask = oauth.waiting(req.query["request"] ?: req.form["request"])
+            ?: return html(404, PageShell.qrPage(name(), manageText("manage.oauth.problem"), PageShell.esc(manageText("manage.oauth.expired")), PageShell.Look.PROBLEM))
+        // The panel's code alone can't let an app in: Home Assistant says who's an administrator.
+        if (s.with != SignedInWith.HOME_ASSISTANT) return signInPage(req, cameFrom(req), manageText("manage.security.clientAdminApprove"), 403)
+        return html(status, pages.oauth(name(), viewer, ask, problem))
+    }
+
+    /** Create a token, on the MCP Server's page or on Security: the token is on this answer's page only, never in an address or the Log. */
+    private fun createToken(req: HttpRequest, s: Session, viewer: ManagePages.Viewer): HttpResponse {
+        fun page(status: Int, problem: String? = null, token: String? = null) =
+            (if (req.form["from"] == "mcp") settingsPage(host.status(), viewer, MCP_PAGE, problem = problem, code = status, mine = s.id, newToken = token) else null)
+                ?: securityResponse(status, host.status(), viewer, s.id, null, problem = problem, newToken = token)
+        fun refused(status: Int, why: String) = page(status, problem = why)
+        if (s.with != SignedInWith.HOME_ASSISTANT) return refused(403, manageText("manage.action.admin"))
+        val name = ClientStore.sanitizeName(req.form["name"]) ?: return refused(422, manageText("manage.token.noName"))
+        val scopes = ManageScope.entries.filter { req.form["scope." + it.wire] == "1" }.toSet()
+        if (scopes.isEmpty()) return refused(422, manageText("manage.oauth.none"))
+        val service = req.form["service"]?.takeIf { it == ManageApi.MCP_SERVICE || it == ClientStore.DEFAULT_SERVICE } ?: return refused(422, manageText("manage.api.invalidRequest"))
+        val (ha, denied) = freshAdministrator(s)
+        if (denied != null) return refused(403, denied)
+        val (token, client) = clients.createOrNull(name, scopes, who(s), ha, service = service) ?: return refused(500, manageText("manage.auth.temporary"))
+        logClients("${who(s)} created a token for ${client.name} (${client.id}, $service, scopes: ${scopes.map { it.wire }.sorted().joinToString(", ")})")
+        return page(200, token = token)
+    }
+
+    private fun oauthAnswer(req: HttpRequest, s: Session, viewer: ManagePages.Viewer): HttpResponse {
+        val id = req.form["request"].orEmpty()
+        val ask = oauth.waiting(id) ?: return oauthPage(req, s, viewer)
+        if (req.form["answer"] != "connect") {
+            val to = oauth.deny(id)?.second ?: return oauthPage(req, s, viewer)
+            logClients("${who(s)} didn't let ${ask.app.name} connect to the MCP server")
+            return html(200, pages.oauthDone(name(), ask, to, connected = false))
+        }
+        if (s.with != SignedInWith.HOME_ASSISTANT) return oauthPage(req, s, viewer)
+        val scopes = ask.scopes.filter { req.form["scope." + it.wire] == "1" }.toSet()
+        if (scopes.isEmpty()) return oauthPage(req, s, viewer, manageText("manage.oauth.none"), 422)
+        val (ha, denied) = freshAdministrator(s)
+        if (denied != null) {
+            logClients(ManageUsbDebugging.refusedWithoutHa(who(s), "connect an MCP client"))
+            return oauthPage(req, s, viewer, denied, 403)
+        }
+        val to = oauth.approve(id, scopes, who(s), ha) ?: return oauthPage(req, s, viewer)
+        return html(200, pages.oauthDone(name(), ask, to, connected = true))
+    }
+
+    /** The Home Assistant address that says right now that [s]'s person is an administrator, or why it doesn't. */
+    private fun freshAdministrator(s: Session): Pair<String?, String?> {
+        val checked = kept[s.id]?.haBase
+        val denied = stillAdministrator(s, CheckFor.ACTION, fresh = true)
+        if (denied != null) return null to denied
+        return if (checked == null || haBase()?.trim()?.trimEnd('/') != checked) null to manageText("manage.api.changed") else checked to null
     }
 
     private fun sectionNotice(done: String?): String? = when (done) {
@@ -1331,17 +1416,16 @@ class ManageServer(
                 if (id == s.id) HttpResponse.seeOther("/", mapOf("Set-Cookie" to clearCookie(SESSION)))
                 else HttpResponse.seeOther("/security?done=signedout")
             }
+            ManageOAuth.APPROVE -> oauthAnswer(req, s, viewer)
             "/security/clients/approve" -> {
                 if (s.with != SignedInWith.HOME_ASSISTANT) {
                     logClients(ManageUsbDebugging.refusedWithoutHa(who(s), "approve an API client"))
                     securityResponse(403, host.status(), viewer, s.id, null, problem = manageText("manage.security.clientAdminApprove"))
                 } else {
-                    val checkedHa = kept[s.id]?.haBase
-                    val denied = stillAdministrator(s, CheckFor.ACTION, fresh = true)
-                    val currentHa = haBase()?.trim()?.trimEnd('/')
-                    if (denied != null || checkedHa == null || currentHa != checkedHa) {
+                    val (checkedHa, denied) = freshAdministrator(s)
+                    if (denied != null) {
                         logClients(ManageUsbDebugging.refusedWithoutHa(who(s), "approve an API client"))
-                        securityResponse(403, host.status(), viewer, s.id, null, problem = denied ?: manageText("manage.api.changed"))
+                        securityResponse(403, host.status(), viewer, s.id, null, problem = denied)
                     } else {
                         val id = req.form["id"].orEmpty()
                         val approved = pendingEnrollments.approve(id, clients, who(s), checkedHa)
@@ -1354,6 +1438,7 @@ class ManageServer(
                     }
                 }
             }
+            "/security/clients/create" -> createToken(req, s, viewer)
             "/security/clients/deny" -> {
                 val id = req.form["id"].orEmpty()
                 val denied = pendingEnrollments.deny(id)
@@ -1535,6 +1620,9 @@ class ManageServer(
             return if (q.isEmpty()) req.path else req.path + "?" + q.entries.joinToString("&") { (k, v) -> dev.glassworks.web.HttpServer.enc(k) + "=" + dev.glassworks.web.HttpServer.enc(v) }
         }
         const val PRE = "gw_pre"
+
+        /** The MCP Server shard's settings page. */
+        private const val MCP_PAGE = "shard_${ManageApi.MCP_SERVICE}"
 
         /** How many sign-ins from another panel's page one address may start in [HANDOFF_WINDOW_MS]. */
         const val HANDOFFS_PER_WINDOW = 5
