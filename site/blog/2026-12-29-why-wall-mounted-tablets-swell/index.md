@@ -75,7 +75,7 @@ Glassworks supports several battery-free panels across mains-wired wall switches
 | [SONOFF NSPanel Pro (Gen 2)](https://www.glassworks.dev/frames/sonoff-nspanel-pro-gen2) | 3.95" square (480×480) | Mains (86/EU box) | Beta | 2 GB RAM, Android 11, dual mains relays, built-in Zigbee and Thread radio (beta). |
 | [Dahua VTH5341G-W](https://www.glassworks.dev/frames/dahua-vth5341g) | 10" (1024×600) | 802.3af PoE | Beta | Wired Ethernet and PoE, 2 GB RAM, 8 wired alarm inputs and 2 GPIO outputs. |
 | [lululemon Studio Mirror](https://www.glassworks.dev/frames/lululemon-mirror) | 40" portrait (1080p) | AC cord | Stable | Touchless two-way mirror, legacy Android 6.0.1 build, Qualcomm board only. |
-| [lululemon Studio Mirror 1.1](https://www.glassworks.dev/frames/lululemon-mirror-1.1) | 40"/43" portrait (1080p) | AC cord | Alpha | NXP Android 10 board, touchless, requires a 1.8 V USB-TTL adapter once. |
+| [lululemon Studio Mirror 1.1](https://www.glassworks.dev/frames/lululemon-mirror-1.1) | 40"/43" portrait (1080p) | AC cord | Beta | NXP Android 10 board, touchless, requires a 1.8 V USB-TTL adapter once. |
 | [Apolosign Digital Calendar](https://www.glassworks.dev/frames/apolosign-calendar) | 15.6", 21.5", 27" | DC cord | Beta | Matte wall-mounted Android 15/16 calendar, runs generic Android (no root). |
 | [Generic Android PoE/DC panels](https://www.glassworks.dev/frames/generic-android) | Varies | PoE or DC | Stable | Commercial battery-free Android wall panels running the standard or legacy app. |
 
@@ -97,7 +97,7 @@ If you have Ethernet pulled to the wall instead of mains wiring, a PoE wall pane
 
 Some of the biggest battery-free Home Assistant displays are corded wall screens that never included a battery in the first place.
 
-- **lululemon Studio Mirror (stable) and Mirror 1.1 (alpha):** Discontinued 40-inch and 43-inch fitness mirrors sold used, with a portrait 1080p screen behind two-way glass, stereo speakers, a microphone, and a front camera for wake on approach. There is no touchscreen. The original Qualcomm MSM8916 revision is stable on the legacy Android 6.0.1 build (frozen browser engine locked to your Home Assistant address). The later NXP Android 10 revision (Mirror 1.1) is experimental alpha and needs a 1.8 V USB-TTL adapter once during installation. Check the board before flashing, because screen size alone doesn't identify which revision you have.
+- **lululemon Studio Mirror (stable) and Mirror 1.1 (beta):** Discontinued 40-inch and 43-inch fitness mirrors sold used, with a portrait 1080p screen behind two-way glass, stereo speakers, a microphone, and a front camera for wake on approach. There is no touchscreen. The original Qualcomm MSM8916 revision is stable on the legacy Android 6.0.1 build (frozen browser engine locked to your Home Assistant address). The later NXP Android 10 revision (Mirror 1.1) is in beta and needs a 1.8 V USB-TTL adapter once during installation. Check the board before flashing, because screen size alone doesn't identify which revision you have.
 - **Apolosign Digital Calendar (beta):** 15.6-inch, 21.5-inch, and 27-inch matte wall-mounted Android calendars powered by a DC cord with no battery. They run Glassworks for generic Android as a normal app with no root. Status is beta and not yet verified on a Glassworks bench unit.
 
 ### Generic battery-free Android PoE and DC panels
