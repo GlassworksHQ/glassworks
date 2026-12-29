@@ -10,6 +10,10 @@ export {
   BackupRefused, BootMismatchError, BootUnreadableError, InstallFlow, LOADER_PUT_BACK, LOADER_STORAGE_ERROR, checkRestorable, fmtSize, restoreFromBackup,
   type AskKind, type Bar, type BootOverride, type Devices, type FlowDeps, type FlowUi, type PartState, type Phase, type Progress,
 } from './flow';
+export {
+  INTERRUPTED_BLOCK_BYTES, INTERRUPTED_HASH_BYTES, INTERRUPTED_MAX_TORN_BLOCKS, blockHashes, isInterruptedRestore,
+  type InterruptedRestoreRecord,
+} from './interrupted';
 export type { BackupPlan, BootCompareResult, BootWrites, FlashStep, InstallerLink, LoaderDevice, PatchContext, Recipe, SetUpContext, StepCredits } from './recipe';
 export {
   BUNDLE_CHANNELS, SAFETY_STEPS, STEP_LIBRARY, adbKeyStep, assertImages, defaultImage, imageFromLink, plan, sourceFile, systemKeyStep, validateImage, wifiStep, writtenAsIs,

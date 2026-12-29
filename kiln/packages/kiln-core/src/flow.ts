@@ -458,6 +458,7 @@ export class BootMismatchError extends Error {
     readonly diffs: readonly string[],
     readonly summary: string,
     readonly installedSha256: string,
+    readonly interrupted = false,
   ) {
     super(`This backup does not match the software on the panel (${summary}). Nothing was written.`);
     this.name = 'BootMismatchError';
@@ -469,6 +470,7 @@ export class BootUnreadableError extends Error {
   constructor(
     readonly reason: string,
     readonly installedSha256?: string,
+    readonly interrupted = false,
   ) {
     super(`Could not verify whether this backup matches the panel (${reason}). Nothing was written.`);
     this.name = 'BootUnreadableError';
@@ -481,6 +483,8 @@ export interface BootOverride {
   backupId?: string;
   /** SHA-256 of the installed boot bytes read when confirmed; omitted only when no bytes were available to hash. */
   installedSha256?: string;
+  /** True when the user confirmed "Continue this restore" on an already-proven interrupted boot. */
+  interrupted?: boolean;
 }
 
 /**
@@ -522,8 +526,14 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
     backupId?: string;
     bootOverride?: BootOverride;
     onCheckProgress?: (done: number, total: number) => void;
+    /** Called after every pre-write check has passed and before the first write, with the installed boot just read. */
+    onBeforeWrite?: (installedBoot: Uint8Array, backupBoot: Uint8Array) => Promise<void>;
+    /** Returns true when a mismatched or unreadable installed boot proves an interrupted restore of this backup. */
+    isInterrupted?: (installedBoot: Uint8Array, backupBoot: Uint8Array, installedSha256?: string) => Promise<boolean>;
   }): Promise<void> {
   let wipeRead: Uint8Array | undefined;
+  let checkedInstalledBoot: Uint8Array | undefined;
+  let checkedBackupBoot: Uint8Array | undefined;
   try {
     await checkRestorable(plan, files);
     if (wipe) wipeRead = await checkWipe(fb, wipe);
@@ -543,6 +553,8 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
           log(`could not read ${bootPart} to check against this backup (${firstErr instanceof Error ? firstErr.message : String(firstErr)}); trying once more`);
           installedBoot = await readOnce();
         }
+        checkedInstalledBoot = installedBoot;
+        checkedBackupBoot = backupBoot;
         const liveSha = installedBoot.length > 0 ? (await backupFile(bootPart, installedBoot)).sha256 : undefined;
         const cmp = await plan.compareBoot(installedBoot, backupBoot);
         if (cmp.status === 'match') {
@@ -560,7 +572,8 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
           if (confirmed) {
             log('continuing restore despite boot mismatch (confirmed for this panel and backup)');
           } else {
-            throw new BootMismatchError(cmp.diffs ?? [], cmp.summary ?? 'the panel software differs from this backup', liveSha ?? '');
+            const interrupted = await opts?.isInterrupted?.(installedBoot, backupBoot, liveSha).catch(() => false) ?? false;
+            throw new BootMismatchError(cmp.diffs ?? [], cmp.summary ?? 'the panel software differs from this backup', liveSha ?? '', interrupted);
           }
         } else {
           const ov = opts?.bootOverride;
@@ -572,7 +585,8 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
           if (confirmed) {
             log(`continuing restore after unreadable ${bootPart} (${cmp.reason ?? 'unknown format'}; confirmed)`);
           } else {
-            throw new BootUnreadableError(cmp.reason ?? 'unknown format', liveSha);
+            const interrupted = await opts?.isInterrupted?.(installedBoot, backupBoot, liveSha).catch(() => false) ?? false;
+            throw new BootUnreadableError(cmp.reason ?? 'unknown format', liveSha, interrupted);
           }
         }
       }
@@ -593,6 +607,13 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
       }
     }
     throw err;
+  }
+  if (checkedInstalledBoot && checkedBackupBoot && opts?.onBeforeWrite) {
+    try {
+      await opts.onBeforeWrite(checkedInstalledBoot, checkedBackupBoot);
+    } catch (e) {
+      log(`could not save pre-write restore fingerprint (${e instanceof Error ? e.message : String(e)}); continuing`);
+    }
   }
   for (const part of plan.restore) {
     await fb.flashVerified(part, files.get(part)!, (phase, d, t) => onProgress?.(part, phase, d, t));

@@ -451,4 +451,43 @@ describe('restoreFromBackup recovery-mode boot comparison', () => {
     expect(u.flashed).toEqual([]);
     expect(u.rebooted).toBe(false);
   });
+
+  it('calls onBeforeWrite after checks pass and before first write, never stops if it throws, and tags interrupted errors via isInterrupted', async () => {
+    const u = new FakeUboot([['boot', 0x4000], ['vbmeta', 0x4000]]);
+    const events: string[] = [];
+    const pMatch: BackupPlan = {
+      ...plan,
+      compareBoot: () => { events.push('compare'); return { status: 'match', stockAlready: false }; },
+    };
+    const fb = new Fastboot(u);
+    const origFlash = fb.flashVerified.bind(fb);
+    fb.flashVerified = async (part, data, onProgress) => {
+      events.push(`write:${part}`);
+      return origFlash(part, data, onProgress);
+    };
+    const logs: string[] = [];
+    await restoreFromBackup(pMatch, fb, backupFiles(), (l) => { logs.push(l); }, undefined, undefined, undefined, undefined, {
+      onBeforeWrite: async () => { events.push('beforeWrite'); throw new Error('storage full'); },
+    });
+    expect(events).toEqual(['compare', 'beforeWrite', 'write:boot', 'write:vbmeta']);
+    expect(logs.some((l) => l.includes('storage full'))).toBe(true);
+
+    // Mismatch and unreadable both consult isInterrupted and set err.interrupted without calling onBeforeWrite
+    for (const status of ['mismatch', 'unreadable'] as const) {
+      let hookCalled = false;
+      const pFail: BackupPlan = {
+        ...plan,
+        compareBoot: () => (status === 'mismatch'
+          ? { status: 'mismatch', diffs: ['kernel'], summary: 'different kernel' }
+          : { status: 'unreadable', reason: 'bad header' }),
+      };
+      const err = await restoreFromBackup(pFail, new Fastboot(u), backupFiles(), () => {}, undefined, undefined, undefined, undefined, {
+        onBeforeWrite: async () => { hookCalled = true; },
+        isInterrupted: async () => true,
+      }).catch((e: unknown) => e);
+      expect(hookCalled).toBe(false);
+      expect(err).toBeInstanceOf(status === 'mismatch' ? BootMismatchError : BootUnreadableError);
+      expect((err as BootMismatchError | BootUnreadableError).interrupted).toBe(true);
+    }
+  });
 });
