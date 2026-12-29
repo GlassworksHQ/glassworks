@@ -220,12 +220,12 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
       {undo && s.undo.appsBack && (s.undo.removal
         ? <RemovalResult note={s.undo.removal} />
         : <Note tone="ok" title={frame.undo.giveBack.back} />)}
-      {undo && s.undo.appsBack && s.undo.inRecovery && (
+      {undo && s.undo.appsBack && s.undo.inRecovery && !s.undo.resetWaiting && (
         <Note tone="info" title={upperFirst(t('connect.undo.inRecovery', { the }))}>
           {rich(t, 'connect.undo.inRecoveryBody', { pick: <code>{frame.felPick}</code> })}
         </Note>
       )}
-      {undo && !s.undo.appsBack && s.undo.tried && (
+      {undo && !s.undo.appsBack && !s.undo.resetWaiting && s.undo.tried && (
         <Note tone="info" title={s.undo.skipped ? t('connect.undo.skipped', { app: frame.app }) : t('connect.undo.notRemoved', { app: frame.app })}>
           {wipes ? t('connect.undo.resetRemoves', { app: frame.app }) : t('connect.undo.stillRestores', { app: frame.app, the })}
         </Note>
@@ -303,7 +303,7 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
       <LastRun />
 
       <div className={x.connectFoot}>
-        <Foot keepOrder back={undo && s.undo.appsBack ? { run: () => { void session.click('undo', () => session.openUndo()); } } : undefined} busy={!!s.busy || restartBusy}>
+        <Foot keepOrder back={undo && (s.undo.appsBack || s.undo.resetWaiting) ? { run: () => { void session.click('undo', () => session.openUndo()); } } : undefined} busy={!!s.busy || restartBusy}>
           {!undo ? <Usually time={frame.time?.total} /> : <span />}
           <Dialog.Root>
             <Dialog.Trigger className={`btn ghost ${x.quietPhoto}`}>{t('connect.photo')}</Dialog.Trigger>
@@ -1253,6 +1253,7 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
     else session.retryConnection();
   };
   const driverGuide = frame?.help?.drivers ?? help?.drivers;
+  const pendingResetHelp = help?.pendingReset ?? help?.recovery;
   // The frame's own command for restoring by hand sits in More help: open it there, and take the focus along.
   const byHandRef = useRef<HTMLParagraphElement>(null);
   const [byHand, setByHand] = useState(0);
@@ -1300,7 +1301,7 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
       ) : f.happened && advice.fix ? (
         <>
           {/* whether the device is safe, always first (docs/design/kiln/system.md, errors) */}
-          {f.wrote ? (
+          {f.wrote || f.pendingReset ? (
             <Note tone="info" role="status">{advice.happened}</Note>
           ) : (
             <div className={x.plainSafeNote}>
@@ -1332,7 +1333,20 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
           </div>
         ) : (
           <Foot back={null}>
-            {advice.primaryAction === 'undo' ? (
+            {advice.primaryAction === 'finish-factory' ? (
+              <>
+                <button type="button" className="btn ember" onClick={() => { void session.undoFactory(); }}>
+                  {t('failure.finishFactory')}
+                </button>
+                {pendingResetHelp && (
+                  <a className="btn ghost" href={pendingResetHelp} target="_blank" rel="noopener">{t('failure.getHelp')}</a>
+                )}
+              </>
+            ) : advice.primaryAction === 'help' ? (
+              pendingResetHelp ? (
+                <a className="btn ghost" href={pendingResetHelp} target="_blank" rel="noopener">{t('failure.getHelp')}</a>
+              ) : null
+            ) : advice.primaryAction === 'undo' ? (
               <button type="button" className="btn ember" onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>
             ) : advice.primaryAction === 'choose-backup' ? (
               <button type="button" className="btn ember" onClick={() => { void session.undo(); }}>{t('failure.chooseAnotherBackup')}</button>
@@ -1354,10 +1368,10 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
         <Collapsible.Content className="more">
           <ol className="tips">{advice.tips.map(([b, tip]) => <li key={b}><b>{b}</b> {tip}</li>)}</ol>
           {f.raw && <pre className="raw">{f.raw}</pre>}
-          {help && !f.wrote && session.canUndo && advice.primaryAction !== 'by-hand' && advice.primaryAction !== 'choose-backup' && advice.primaryAction !== 'choose-undo' && (
+          {help && !f.wrote && !f.pendingReset && session.canUndo && advice.primaryAction !== 'by-hand' && advice.primaryAction !== 'choose-backup' && advice.primaryAction !== 'choose-undo' && (
             <button type="button" className={`link ${x.moreUndo}`} onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>
           )}
-          {help && <p className="small" ref={byHandRef} tabIndex={-1}>{rich(t, 'failure.cli', { cli: <code>{help.undoCli}</code>, guide: <a className="link" href={help.undo} target="_blank" rel="noopener">{t('failure.cli.guide')}</a> })}</p>}
+          {help && !f.pendingReset && <p className="small" ref={byHandRef} tabIndex={-1}>{rich(t, 'failure.cli', { cli: <code>{help.undoCli}</code>, guide: <a className="link" href={help.undo} target="_blank" rel="noopener">{t('failure.cli.guide')}</a> })}</p>}
           <TechLog s={s} />
         </Collapsible.Content>
       </Collapsible.Root>

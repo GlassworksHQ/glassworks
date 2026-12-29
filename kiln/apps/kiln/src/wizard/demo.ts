@@ -7,7 +7,7 @@ import type { PanelShell } from '@glassworks/adb';
 import type { Fastboot } from '@glassworks/fastboot';
 import type { FelDevice } from '@glassworks/fel';
 import { isMagiskPatched, loadCompressor, withVbmetaFlags } from '@glassworks/bootpatch';
-import { Assets, BackupIntegrityError, BackupRefused, LOADER_PUT_BACK, WipeRefused, checkRestorable, fmtSize, type BackupFile, type BackupMeta } from '@glassworks/kiln-core';
+import { Assets, BCB_BYTES, BackupIntegrityError, BackupRefused, LOADER_PUT_BACK, WipeRefused, assertNoPendingReset, checkRestorable, fmtSize, wipeMessage, type BackupFile, type BackupMeta } from '@glassworks/kiln-core';
 import { IMPROV_SOCKET } from '@glassworks/app-adb';
 import { SETUP_SOCKET, type PaneCard, type SetupState } from '@glassworks/setup-channel';
 import { PacketReader, PacketType, Rpc, State as ImprovState, frame as packet, parseResult, strings, type ByteStream } from '@glassworks/improv-serial';
@@ -21,7 +21,7 @@ import fixture from './dashboard-demo.json';
 import { Session, type SessionDeps } from './session';
 
 export const DEMOS = ['run', 'selftest', 'connect', 'connect-beta', 'connect-waiting', 'connect-found', 'wrong-device', 'ask-fastboot', 'install', 'install-loader', 'install-backup', 'install-saved', 'ask-adb', 'first-boot', 'app', 'app-update', 'app-installing', 'app-keyboard', 'wifi', 'wifi-new', 'wifi-fail', 'home-assistant', 'home-assistant-signed-in', 'dashboard', 'dashboard-many', 'shards', 'panes', 'panes-busy', 'panes-refused', 'radio', 'radio-next', 'radio-thread', 'radio-thread-old',
-  'done', 'done-old-boot', 'done-launchers', 'undo', 'undo-many', 'undo-damaged', 'undo-earlier', 'undo-checking', 'undo-none', 'undo-changed', 'undo-locked', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-apps-back', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'undo-done-skipped', 'undo-done-disabled', 'undo-disabled', 'undo-launcher-unknown', 'undo-admin', 'error', 'error-written', 'error-loader', 'error-loader-put-back', 'error-denied', 'error-denied-written', 'error-undo-backup-refused', 'error-undo-wipe-refused', 'error-undo-denied',
+  'done', 'done-old-boot', 'done-launchers', 'undo', 'undo-many', 'undo-damaged', 'undo-earlier', 'undo-checking', 'undo-none', 'undo-changed', 'undo-locked', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-apps-back', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'undo-done-skipped', 'undo-done-disabled', 'undo-disabled', 'undo-launcher-unknown', 'undo-admin', 'error', 'error-written', 'error-loader', 'error-loader-put-back', 'error-denied', 'error-denied-written', 'error-undo-backup-refused', 'error-undo-wipe-refused', 'error-undo-denied', 'error-pending-reset', 'error-pending-recovery',
   'error-no-recovery', 'error-secure-boot', 'error-not-this-panel', 'error-usb-unreliable', 'error-download', 'error-release', 'error-no-release', 'error-not-started', 'error-adb-held',
   'error-backup-refused', 'error-nothing-picked', 'error-earlier', 'error-unknown', 'error-unknown-written'] as const;
 export type Demo = (typeof DEMOS)[number];
@@ -284,7 +284,7 @@ export function demoSession(d: DemoFrame, which: Demo): Session {
             makeDemoMeta('20261220-164000', '2026-12-20T16:40:00Z', '4.6.20', 2, { vbmeta: 2 }),
             makeDemoMeta('20261112-090000', '2026-11-12T09:00:00Z', '4.5.80', 1),
           ]
-        : which.startsWith('undo') && which !== 'undo-none' && which !== 'undo-changed'
+        : (which.startsWith('undo') && which !== 'undo-none' && which !== 'undo-changed') || which === 'error-pending-reset'
           ? [makeDemoMeta('20261112-090000', '2026-11-12T09:00:00Z', undefined, 1)]
           : [];
   const demoFilesFor = (meta: BackupMeta): BackupFile[] => (
@@ -596,6 +596,23 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       dispatch({ type: 'start', flow: 'undo', now: Date.now() - 8000 });
       dispatch({ type: 'fail', failure: explain(new WipeRefused('boot-recovery'), 3, 'none', false, undefined, 2) });
       return;
+    case 'error-pending-reset': {
+      install();
+      let err: unknown;
+      try { assertNoPendingReset(wipeMessage(), 'misc'); } catch (e) { err = e; }
+      dispatch({ type: 'fail', failure: explain(err, 2, 'none') });
+      return;
+    }
+    case 'error-pending-recovery': {
+      dispatch({ type: 'undo', patch: { depth: 'keep', appsBack: true, tried: true } });
+      dispatch({ type: 'start', flow: 'undo', now: Date.now() - 8000 });
+      const other = new Uint8Array(BCB_BYTES);
+      other.set(new TextEncoder().encode('bootonce-bootloader'));
+      let err: unknown;
+      try { assertNoPendingReset(other, 'misc'); } catch (e) { err = e; }
+      dispatch({ type: 'fail', failure: explain(err, 3, 'none', false, undefined, 2) });
+      return;
+    }
     case 'error-undo-denied':
       dispatch({ type: 'start', flow: 'undo', now: Date.now() });
       dispatch({ type: 'fail', failure: explain(new Error('access denied'), 2, 'none', false, undefined, 2) });

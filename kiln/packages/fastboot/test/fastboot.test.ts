@@ -81,6 +81,25 @@ describe('Fastboot reboot', () => {
     expect(lines[0]).toMatch(/restarting/);
   });
 
+  it('reports an explicit reboot refusal on request without changing the USB exchange', async () => {
+    for (const rejectOnFail of [true, false]) {
+      const u = new FakeUboot();
+      u.inPacket = async () => new TextEncoder().encode('FAILrestart refused');
+      const fb = new Fastboot(u);
+      if (rejectOnFail) await expect(fb.reboot({ rejectOnFail })).rejects.toMatchObject({ status: 'FAIL' });
+      else await expect(fb.reboot()).resolves.toBeUndefined();
+      expect(u.commands).toEqual(['reboot']);
+      expect(u.closed).toBe(true);
+    }
+  });
+
+  it('a missing reply still leaves startup to be confirmed', async () => {
+    const u = new FakeUboot();
+    u.inPacket = async () => { throw new Error('disconnected'); };
+    await expect(new Fastboot(u).reboot({ rejectOnFail: true })).resolves.toBeUndefined();
+    expect(u.closed).toBe(true);
+  });
+
   it('but a failure to send it still is', async () => {
     const u = new FakeUboot();
     u.out = async () => { throw new Error('USB write failed'); };

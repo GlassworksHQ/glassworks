@@ -601,6 +601,75 @@ class OfflineRelaysTest {
         assertEquals(4, checks)
     }
 
+    @Test fun aTwoMinuteRestartIsNoticedWithinSixSecondsWithoutAPageLoad() {
+        withoutRelays()
+        run(120, lay = false)
+        assertTrue(relays.clockShowing)
+        val before = checks
+        up = true
+        run(6, lay = false)
+        assertEquals(before + 1, checks)
+        assertFalse(relays.clockShowing)
+    }
+
+    @Test fun recoveryWhileAsleepDoesNotPollEarlyButWakingDoes() {
+        withoutRelays()
+        run(340, lay = false)
+        val before = checks
+        run(2, network = false, screenOn = false, lay = false)
+        up = true
+        run(10, screenOn = false, lay = false)
+        assertEquals(before, checks)
+        run(2, lay = false)
+        assertEquals(before + 1, checks)
+        relays.pageLoaded()
+        run(10, lay = false)
+        assertEquals("healthy page loads keep the usual interval", before + 1, checks)
+    }
+
+    @Test fun aLongOutageSlowsOnlyThePanelWithoutRelays() {
+        withoutRelays()
+        run(302, lay = false)
+        assertEquals("every six seconds until five minutes from the first failure", 50, checks)
+        val before = checks
+        run(120, lay = false)
+        assertEquals("once every thirty seconds", 4, checks - before)
+        panes = listOf(RelayPane(2))
+        val withRelays = checks
+        run(10, lay = false)
+        assertEquals("local relays still need a prompt answer", 5, checks - withRelays)
+    }
+
+    @Test fun aSocketReconnectChecksOnTheNextTickWithoutReloadingTheDashboard() {
+        withoutRelays()
+        run(340, lay = false)
+        val before = checks
+        relays.dashboardConnection(false)
+        run(2, lay = false)
+        assertEquals(before, checks)
+        up = true
+        relays.dashboardConnection(true)
+        assertTrue("only the manifest answer clears the clock", relays.clockShowing)
+        run(2, lay = false)
+        assertEquals(before + 1, checks)
+        assertFalse(relays.clockShowing)
+    }
+
+    @Test fun eitherTheDashboardOrTheNetworkReturningBringsTheNextCheckForward() {
+        withoutRelays()
+        run(340, lay = false)
+        assertTrue(relays.clockShowing)
+        val before = checks
+        relays.pageLoaded()
+        run(2)
+        assertEquals(before + 1, checks)
+        run(2, network = false)
+        up = true
+        run(2)
+        assertEquals(before + 2, checks)
+        assertFalse(relays.clockShowing)
+    }
+
     // ------------------------------------------------------------------ the strip
 
     @Test fun itSaysSinceWhenAndAProblemInstead() {
