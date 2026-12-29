@@ -46,6 +46,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
+import java.util.concurrent.TimeUnit
 
 /**
  * Shared `ha-control-switch` gesture and keyboard contract across `MoreInfoLock` (#3820),
@@ -638,5 +639,46 @@ class ControlSwitchGesturesTest {
         assertEquals(listOf(true), events)
         gesture(pill, 60f, 120f, 60f, 180f, durationMs = 40L)
         assertEquals(listOf(true, false), events)
+    }
+
+    @Test
+    fun refusedTileToggleStaysOffAndRetriesTurnOn() {
+        deferReplies = true
+        pendingReplies.clear()
+        try {
+            val (_, _, holder) = mountTileToggleInScroll("off")
+            val bar = holder.getChildAt(0)
+
+            fun isChecked(): Boolean {
+                val info = AccessibilityNodeInfo.obtain()
+                bar.onInitializeAccessibilityNodeInfo(info)
+                return info.isChecked
+            }
+
+            assertFalse(isChecked())
+
+            // Tap sends turn_on; switch must not show checked before HA confirms.
+            gesture(bar, 100f, 20f, 102f, 20f, durationMs = 30L)
+            assertEquals(listOf("switch.turn_on"), calls)
+            assertFalse("unconfirmed tap must not show success", isChecked())
+
+            // HA refuses with no state event: switch stays off and next tap retries turn_on.
+            pendingReplies.removeAt(0)(false)
+            idle()
+            assertFalse("refused tap keeps switch off", isChecked())
+
+            calls.clear()
+            gesture(bar, 100f, 20f, 102f, 20f, durationMs = 30L)
+            assertEquals("retry after refusal sends turn_on, not turn_off", listOf("switch.turn_on"), calls)
+
+            // Accepted with no state event eventually settles back to off after OPTIMISTIC_SETTLE_MS.
+            pendingReplies.removeAt(0)(true)
+            idle()
+            assertTrue("confirmed call flips switch while awaiting state", isChecked())
+            ShadowLooper.idleMainLooper(VitroCardContext.OPTIMISTIC_SETTLE_MS + 100L, TimeUnit.MILLISECONDS)
+            assertFalse("missing state event settles switch back to live off", isChecked())
+        } finally {
+            deferReplies = false
+        }
     }
 }
