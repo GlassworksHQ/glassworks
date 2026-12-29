@@ -50,6 +50,7 @@ internal class GeneratedDashboards(
     private val transport: HaWsTransport,
     /** The registry feed ([HaBootstrapMetadata.watchRegistries]): it calls back on every change. */
     private val watchRegistries: ((JSONObject) -> Unit) -> (() -> Unit),
+    private val panelRequests: PanelRequests,
     private val core: HaCoreConfig,
     private val access: () -> HomeAccess?,
     /**
@@ -538,13 +539,7 @@ internal class GeneratedDashboards(
         val reg = registries ?: return done(null, null)
         val isEnergy = panel == EnergyPanel.PANEL
         if (isEnergy && !EnergyPanelRead.available(core.answer)) return done(null, HaDashboardClient.CONFIG_NOT_FOUND)
-        val commands = if (isEnergy) EnergyPanelRead.commands() else linkedMapOf(
-            "states" to JSONObject().put("type", "get_states"),
-            "areas" to JSONObject().put("type", HassRegistries.Kind.AREAS.command),
-            "floors" to JSONObject().put("type", HassRegistries.Kind.FLOORS.command),
-        )
-        // The Security panel's `_loadConfig`: its `security` system data, the alerts and favorites its strategy shows.
-        if (panel == SecurityPanel.PANEL) commands["security"] = JSONObject().put("type", "frontend/get_system_data").put("key", "security")
+        val commands = panelRequests.commands(panel)
         val results = HashMap<String, JSONObject?>()
         val left = java.util.concurrent.atomic.AtomicInteger(commands.size)
         val settle = settle@{ key: String, res: JSONObject? ->
@@ -609,7 +604,7 @@ internal class GeneratedDashboards(
                 }
             }
         }
-        for ((key, msg) in commands) if (transport.request(msg) { settle(key, it) } < 0) settle(key, null)
+        panelRequests.send(reg, commands, settle)
     }
 
     /**
