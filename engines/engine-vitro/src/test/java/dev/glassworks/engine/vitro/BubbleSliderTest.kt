@@ -505,6 +505,60 @@ class BubbleSliderTest {
         assertEquals(listOf("climate.turn_on {}"), did)
     }
 
+    private fun releaseNumber(id: String, max: Int = 100, step: Number = 1, x: Float = 250f): BubbleSliderFrame {
+        store.putLocal(EntityState(id, "0", mapOf("min" to 0, "max" to max, "step" to step)))
+        val s = show(""", "slider_live_update":true,"tap_to_slide":true""", id)
+        pass(250)
+        s.send(MotionEvent.ACTION_DOWN, 100f)
+        s.send(MotionEvent.ACTION_MOVE, 200f)
+        pass(20)
+        s.send(MotionEvent.ACTION_UP, x)
+        assertEquals(1, did.size)
+        return s
+    }
+
+    @Test fun aWiderRangeDoesNotReinterpretAReleasedNumber() {
+        realFrames()
+        for (id in listOf("input_number.target", "number.target")) {
+            releaseNumber(id)
+            store.putLocal(EntityState(id, "40", mapOf("min" to 0, "max" to 200, "step" to 2)))
+            pass(220)
+            val call = id.substringBefore('.') + ".set_value "
+            assertEquals(listOf(call + """{"value":40}""", call + """{"value":50}"""), did)
+        }
+    }
+
+    @Test fun aNewLimitOrStepRejectsTheReleaseWithoutSubstitution() {
+        realFrames()
+        for ((max, step) in listOf(45 to 1, 100 to 4)) {
+            val s = releaseNumber("input_number.target")
+            store.putLocal(EntityState("input_number.target", "20", mapOf("min" to 0, "max" to max, "step" to step)))
+            pass(240)
+            assertEquals(listOf("""input_number.set_value {"value":40}"""), did)
+            assertEquals(2000.0 / max, s.percentage, 0.001)
+        }
+    }
+
+    @Test fun decimalStepsAcceptTheExactReleasedValue() {
+        realFrames()
+        releaseNumber("number.target", max = 1, step = 0.01, x = 150f)
+        store.putLocal(EntityState("number.target", "0.4", mapOf("min" to 0, "max" to 2, "step" to 0.1)))
+        pass(240)
+        assertEquals(listOf("""number.set_value {"value":0.4}""", """number.set_value {"value":0.3}"""), did)
+    }
+
+    @Test fun refusingALiveMoveCannotUndoTheReleaseWaitingBehindIt() {
+        realFrames()
+        val s = releaseNumber("input_number.target")
+        answer("set_value", false)
+        assertEquals(50.0, s.percentage, 0.001)
+        pass(220)
+        assertEquals(listOf("""input_number.set_value {"value":40}""", """input_number.set_value {"value":50}"""), did)
+        assertEquals(50.0, s.percentage, 0.001)
+        answer("set_value", false)
+        assertEquals(0.0, s.percentage, 0.001)
+    }
+
     @Test fun releasesAndLiveMovesShareOneTrailingValueAcrossGestures() {
         value(10)
         realFrames()
