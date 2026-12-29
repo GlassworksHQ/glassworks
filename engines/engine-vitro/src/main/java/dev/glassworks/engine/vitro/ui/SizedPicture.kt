@@ -241,7 +241,7 @@ internal class SizedPicture(
         val url = url ?: return
         val at = if (isCamera(url)) null else box()?.takeIf { it.small || near() }
         if (at?.small == true) {
-            ctx.loadImage(url, view, public = public, box = at, refused = { if (ask == asked) refused() }) {
+            ctx.loadImage(url, view, public = public, box = at, slot = sourceSlot, refused = { if (ask == asked) refused() }) {
                 got(ask, it, fullRequested = false, key = null)
             }
             return
