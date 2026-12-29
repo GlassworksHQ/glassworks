@@ -101,8 +101,8 @@ export async function readNamedBackupZip(zip: Blob): Promise<{ dir?: string; fil
   return { ...(dir ? { dir } : {}), files: [...found].map(([filename, data]) => ({ filename, data })) };
 }
 
-/** Parses a backup zip made by backupZip (STORED only) back into files, checking SHA256SUMS. */
-export async function readBackupZip(zip: Blob): Promise<{ id: string; files: Map<string, Uint8Array> }> {
+/** Check the inner folder (even older backups without backup.json have it) and each image's SHA256SUMS entry. */
+export async function readBackupZip(zip: Blob, expectedPrefix?: string): Promise<{ id: string; files: Map<string, Uint8Array> }> {
   const buf = new Uint8Array(await zip.arrayBuffer());
   const v = new DataView(buf.buffer);
   const files = new Map<string, Uint8Array>();
@@ -116,6 +116,9 @@ export async function readBackupZip(zip: Blob): Promise<{ id: string; files: Map
     const [dir, base, extra] = name.split('/');
     if (!dir || extra !== undefined || (id && dir !== id)) throw new Error('Expected a single backup folder.');
     if (/-diagnostic-\d{8}-\d{6}$/.test(dir)) throw new Error('This diagnostic ZIP cannot be used for Undo.');
+    if (expectedPrefix && !dir.startsWith(`${expectedPrefix}-`)) {
+      throw new Error('This backup belongs to another model. Choose the backup from this device.');
+    }
     id = dir;
     if (base === 'SHA256SUMS') {
       if (sums) throw new Error('Duplicate SHA256SUMS in backup.');
