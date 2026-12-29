@@ -283,7 +283,7 @@ export function demoSession(d: DemoFrame, which: Demo): Session {
             makeDemoMeta('20261220-164000', '2026-12-20T16:40:00Z', '4.6.20', 2, { vbmeta: 2 }),
             makeDemoMeta('20261112-090000', '2026-11-12T09:00:00Z', '4.5.80', 1),
           ]
-        : which.startsWith('undo') && which !== 'undo-none' && which !== 'undo-changed'
+        : (which.startsWith('undo') && which !== 'undo-none' && which !== 'undo-changed') || which === 'error-pending-reset'
           ? [makeDemoMeta('20261112-090000', '2026-11-12T09:00:00Z', undefined, 1)]
           : [];
   const demoFilesFor = (meta: BackupMeta): BackupFile[] => (
@@ -596,11 +596,10 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       dispatch({ type: 'fail', failure: explain(new WipeRefused('boot-recovery'), 3, 'none', false, undefined, 2) });
       return;
     case 'error-pending-reset': {
-      dispatch({ type: 'undo', patch: { depth: 'keep', appsBack: true, tried: true } });
-      dispatch({ type: 'start', flow: 'undo', now: Date.now() - 8000 });
+      install();
       let err: unknown;
       try { assertNoPendingReset(wipeMessage(), 'misc'); } catch (e) { err = e; }
-      dispatch({ type: 'fail', failure: explain(err, 3, 'none', false, undefined, 2) });
+      dispatch({ type: 'fail', failure: explain(err, 2, 'none') });
       return;
     }
     case 'error-pending-recovery': {

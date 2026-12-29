@@ -142,20 +142,25 @@ or Install writes anything (#5189).
     4. `"bootloader"` → `SUNXI_FASTBOOT_FLAG` (`boot_fastboot`, e.g. `"bootloader"`, `"bootonce-bootloader"`)
     5. `"uboot"` → `SUNXI_UBOOT_FLAG` (`sunxi_set_uboot_shell(1)`)
     6. Anything else → `misc_mode = 0` (normal boot).
-  - When booting recovery without `"update_package"` in `recovery` (which includes `--wipe_data`),
-    lines 566–572 clear **only** `misc_message->command` to `0x00` and leave `recovery` intact for
-    Android recovery to read. Leftover bytes in `status`, `recovery`, `stage`, or `reserved` do not
-    trigger recovery once `command` is empty.
+  - Whenever `recovery` does not contain `"update_package"` (which includes `--wipe_data`), lines
+    566–572 clear **only** `misc_message->command` to `0x00` and write `misc` back for **every**
+    `command` — including unknown or empty ones — not only when U-Boot starts recovery. Leftover
+    bytes in `status`, `recovery`, `stage`, or `reserved` do not trigger recovery once `command` is
+    empty, and in this U-Boot an unknown command does nothing and is gone after one normal start.
 - **Empty / unwritten `command` field (`read`, `untested` on live S1 with all-`0xFF`):**
   - **All `0x00` / NUL-started (`command[0] == 0x00`):** empty C string `""`; every `strstr()` call
     stops at byte 0 and returns `NULL` (`misc_mode = 0`). Confirmed as the resting state on the
     reference S1 Plus `misc` backup ([frame-loader.md](frame-loader.md) line 111: bytes 0–2047 are
     all `0x00`).
-  - **All `0xFF` (erased/unwritten flash):** contains none of the ASCII substrings above, so
-    `misc_mode = 0`. AOSP Android 10 `bootable/recovery` (`get_args` / `bootloader_message`) likewise
-    treats `command[0] == 0x00 || command[0] == 0xFF` as no command.
+  - **All `0xFF` (erased/unwritten flash):** contains none of the ASCII substrings above, so U-Boot
+    takes `misc_mode = 0` and starts normally, and Android recovery never runs. (AOSP
+    `android-10.0.0_r41` `bootable/recovery/recovery_main.cpp` `get_args` only checks
+    `boot.command[0] != 0` and does not treat `0xFF` as empty.)
 - **Implication for Kiln (`kiln-core/src/wipe.ts` `assertNoPendingReset`):** only bytes 0–31 decide.
   `command[0] === 0x00` or all 32 bytes equal to `0xFF` count as nothing waiting; any other `command`
   stops Keep and Install before any write or restart (identifying byte-exact `wipeMessage()` as
-  Kiln's own waiting factory reset and everything else as an unknown waiting recovery command).
-  Live-panel verification with an interrupted factory reset and an all-`0xFF` `misc` is `untested`.
+  Kiln's own waiting factory reset and everything else as an unknown waiting request). Kiln keeps
+  stopping on any unrecognized command even though `LubanCat/u-boot-allwinner` ignores and clears it,
+  because that repository is a similar Allwinner BSP U-Boot rather than the exact source of Aqara's
+  stock U-Boot binary on this panel. Live-panel verification with an interrupted factory reset and
+  an all-`0xFF` `misc` is `untested`.

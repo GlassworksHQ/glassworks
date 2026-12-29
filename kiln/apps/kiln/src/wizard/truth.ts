@@ -567,8 +567,6 @@ export interface FailureAdvice {
   secondaryRetry: boolean;
   /** Restoring by hand, offered next to the leading action: opens More help, where the frame's own command is. */
   secondaryByHand: boolean;
-  /** Label for the `finish-factory` primary action using the frame's own factory-reset choice title. */
-  finishFactoryLabel?: string;
   title: string;
   /** What happened, in the words of this flow: an undo never writes the new software, and a verified write may be the temporary loader only. */
   happened: string;
@@ -640,7 +638,6 @@ export function failureAdvice(
     && frame?.wayBack?.wipe
     && frame.wayBack.depths.includes('factory'),
   );
-  const factoryChoice = frame?.undo?.factory.title;
   const isSerialConnect = Boolean(frame?.recovery?.uart && f.at === pickAt);
   const serialRefused = isSerialConnect && (isDenied || isClaimed);
 
@@ -670,7 +667,7 @@ export function failureAdvice(
   if (pendingReset) {
     if (pendingReset.kind === 'own-wipe') {
       fix = canFinishFactory
-        ? (factoryChoice ? t('explain.pendingReset.own.fix', { choice: factoryChoice }) : t('explain.pendingReset.own.fixFallback'))
+        ? t('explain.pendingReset.own.fix')
         : t('explain.pendingReset.own.fixNoUndo');
     } else {
       fix = t('explain.pendingReset.other.fix');
@@ -760,10 +757,6 @@ export function failureAdvice(
       ? `${happened} ${fix}`.trim()
       : tx(f.body);
 
-  const finishFactoryLabel = canFinishFactory
-    ? (factoryChoice ? t('failure.finishFactory', { choice: factoryChoice }) : t('failure.finishFactoryFallback'))
-    : undefined;
-
   return {
     connectNotFound,
     wroteBeforeBackup,
@@ -771,7 +764,6 @@ export function failureAdvice(
     secondaryUndo,
     secondaryRetry,
     secondaryByHand,
-    ...(finishFactoryLabel ? { finishFactoryLabel } : {}),
     title: loaderCopyRefused ? t('failure.loaderCopy.title') : tx(f.title),
     happened,
     fix,

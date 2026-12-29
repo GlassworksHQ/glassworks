@@ -398,7 +398,7 @@ const CHOSEN_LOADER_REFUSED = 'that loader copy is not the stock loader this dev
 describe('truth.ts: exhaustive rule table across every failure × flow × written × earlier × backup × frame × OS × 9 languages (twice)', () => {
   const FAILURE_CASES: { id: string; error: () => unknown; atPick?: boolean; installed?: boolean }[] = [
     { id: 'pendingResetOwn', error: () => new PendingReset('own-wipe', 'boot-recovery', 'The panel still has a waiting factory reset in misc ("boot-recovery"), so Kiln stopped before writing anything.') },
-    { id: 'pendingResetOther', error: () => new PendingReset('other', 'bootonce-bootloader', 'The panel has a waiting recovery command in misc ("bootonce-bootloader"), so Kiln stopped before writing anything.') },
+    { id: 'pendingResetOther', error: () => new PendingReset('other', 'bootonce-bootloader', 'The panel has a waiting request in misc ("bootonce-bootloader"), so Kiln stopped before writing anything.') },
     { id: 'wipeRefused', error: () => new WipeRefused('boot-recovery') },
     { id: 'wipeFailed', error: () => new WipeFailed('transfer error') },
     { id: 'backupRefused', error: () => new BackupRefused('missing boot') },
@@ -425,6 +425,7 @@ describe('truth.ts: exhaustive rule table across every failure × flow × writte
   const BACKUPS = ['none', 'checkpoint', 'full-this-run', 'full-earlier', 'patched-this-run', 'patched-earlier'] as const;
   const OSS: ClientOs[] = ['win', 'linux', 'mac', 'cros', 'other'];
   const LANGS = Object.keys(CATALOGS);
+  const EN_I18N = makeI18n('en');
   const I18N = Object.fromEntries(LANGS.map((l) => [l, makeI18n(l)]));
 
   const CHECKPOINT_BACKUP = { id: 'cp-1', created: '', checkpoint: true, bootWasPatched: false, files: [{ part: 'uboot', size: 1024, sha256: 'a' }] };
@@ -506,6 +507,13 @@ describe('truth.ts: exhaustive rule table across every failure × flow × writte
                     const allCopy = [enFirst.title, enFirst.happened, enFirst.fix, ...enFirst.tips.flat()].join(' ');
                     if (/put (?:your panel|it) back in recovery|try another cable|plug the cable straight|try again/i.test(allCopy)) {
                       violations.push(`[pendingReset-forbidden] ${ctx}: ${allCopy}`);
+                    }
+                    const enNoUndo = failureAdvice(state, os, frame, EN_I18N.t, EN_I18N.tx, false);
+                    const wantNoUndoFix = fc.id === 'pendingResetOwn'
+                      ? enCat['explain.pendingReset.own.fixNoUndo']
+                      : enCat['explain.pendingReset.other.fix'];
+                    if (enNoUndo.primaryAction !== 'help' || enNoUndo.secondaryRetry || enNoUndo.secondaryUndo || enNoUndo.secondaryByHand || enNoUndo.fix !== wantNoUndoFix) {
+                      violations.push(`[pendingReset-noUndo] ${ctx}: action=${enNoUndo.primaryAction} fix=${enNoUndo.fix}`);
                     }
                   }
 
@@ -635,6 +643,13 @@ describe('truth.ts: exhaustive rule table across every failure × flow × writte
                     for (let i = 0; i < first.tips.length; i++) {
                       if (first.tips[i]![0] === enFirst.tips[i]![0] || first.tips[i]![1] === enFirst.tips[i]![1]) {
                         violations.push(`[${lang}-english-tip] ${ctx}: ${first.tips[i]![0]}`);
+                      }
+                    }
+                    if (fc.id === 'pendingResetOwn' || fc.id === 'pendingResetOther') {
+                      const noUndo = failureAdvice(state, os, frame, lt, ltx, false);
+                      const wantNoUndo = lt(fc.id === 'pendingResetOwn' ? 'explain.pendingReset.own.fixNoUndo' : 'explain.pendingReset.other.fix');
+                      if (noUndo.primaryAction !== 'help' || noUndo.fix !== wantNoUndo || noUndo.fix === enCat['explain.pendingReset.own.fixNoUndo'] || noUndo.fix === enCat['explain.pendingReset.other.fix']) {
+                        violations.push(`[${lang}-pendingReset-noUndo] ${ctx}: action=${noUndo.primaryAction} fix=${noUndo.fix}`);
                       }
                     }
                   }

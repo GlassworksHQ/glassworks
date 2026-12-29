@@ -106,7 +106,7 @@ export function explain(e: unknown, at: number, written: Written, installed = fa
     const own = e.kind === 'own-wipe';
     const title = own ? t('explain.pendingReset.own.title') : t('explain.pendingReset.other.title');
     const said = own ? t('explain.pendingReset.own.said') : t('explain.pendingReset.other.said');
-    const fix = own ? t('explain.pendingReset.own.fixFallback') : t('explain.pendingReset.other.fix');
+    const fix = own ? t('explain.pendingReset.own.fix') : t('explain.pendingReset.other.fix');
     const tips: [string, string][] = own
       ? [[t('explain.tips.pendingReset.own.title'), t('explain.tips.pendingReset.own.body')]]
       : [[t('explain.tips.pendingReset.other.title'), t('explain.tips.pendingReset.other.body')]];

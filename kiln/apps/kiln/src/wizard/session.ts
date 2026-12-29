@@ -104,6 +104,7 @@ export class Session extends StandardSession {
         const { serial: _, ...backup } = meta;
         this.rawDump = undefined;
         this.savedThisRun = backup;
+        if (this.s.undo.resetWaiting) this.dispatch({ type: 'undo', patch: { resetWaiting: undefined } });
         this.dispatch({ type: 'backup', backup });
       },
       onUnparsedBackup: (id, files) => {
@@ -200,19 +201,18 @@ export class Session extends StandardSession {
       this.lastGoodUndo = undefined;
     }
     this.dispatch({ type: 'start', flow: flowKind, now: Date.now() });
-    let fb: InstallerLink | undefined;
     try {
       const flow = this.getFlow(await this.keyReady);
       await flow.bootFromFel(fel, { forUndo: flowKind === 'undo' });
       if (this.loader === fel) this.loader = undefined;
-      fb = await flow.connectFastboot();
+      const fb = await flow.connectFastboot();
       if (flowKind === 'undo') return await this.restore(fb);
       this.result = await flow.install(fb, { checkPendingReset: this.d.frame.wayBack?.wipe?.part });
+      if (this.s.undo.resetWaiting) this.dispatch({ type: 'undo', patch: { resetWaiting: undefined } });
       void this.waitForPanel();
     } catch (e) {
       if (this.loader === fel) this.loader = undefined;
       await fel.close?.().catch(() => {});
-      await (fb as { close?: () => Promise<void> } | undefined)?.close?.().catch(() => {});
       this.fail(flowKind === 'undo' ? 3 : 2, e);
     }
   }
@@ -279,6 +279,7 @@ export class Session extends StandardSession {
     if (!confirmed) throw new BackupRefused('missing confirmed backup');
     const files = confirmed.files;
     const depth = undoDepth(this.s.undo, this.d.frame);
+    const resetWaitingAtStart = Boolean(this.s.undo.resetWaiting);
     // factory: the device's own factory reset at its next start, when the frame says where to ask for it.
     // keep: check that no factory reset or recovery command is already waiting before writing or restarting.
     const wipePart = this.d.frame.wayBack?.wipe?.part;
@@ -288,6 +289,9 @@ export class Session extends StandardSession {
     const total = parts.reduce((n, p) => n + (files.get(p)?.length ?? 0), 0);
     const before = (part: string) => parts.slice(0, parts.indexOf(part)).reduce((n, p) => n + (files.get(p)?.length ?? 0), 0);
     await restoreFromBackup(this.d.recipe.backup, fb, files, (l) => { this.ui.note(l); }, (part, phase, done, size) => {
+      if (depth !== 'factory' && this.s.undo.resetWaiting) {
+        this.dispatch({ type: 'undo', patch: { resetWaiting: undefined } });
+      }
       const at = before(part);
       const write = (at + (phase === 'write' ? done : size)) / total;
       const verify = (at + (phase === 'verify' ? done : 0)) / total;
@@ -303,7 +307,10 @@ export class Session extends StandardSession {
     this.undoBackup = undefined;
     this.undoFiles = undefined;
     this.lastGoodUndo = undefined;
-    this.dispatch({ type: 'done', done: undoDone(this.s.undo, this.d.frame) });
+    const doneUndo = resetWaitingAtStart && !this.s.undo.resetWaiting
+      ? { ...this.s.undo, resetWaiting: true as const }
+      : this.s.undo;
+    this.dispatch({ type: 'done', done: undoDone(doneUndo, this.d.frame) });
   }
 
   // ---- the app on the panel: this frame's App step installs it ------------------------------------
@@ -598,6 +605,7 @@ export class Session extends StandardSession {
       tried: Boolean(u.appsBack || u.giveBackStarted),
       giveBackStarted: u.giveBackStarted,
       skipped: false,
+      ...(u.resetWaiting ? { resetWaiting: true as const } : {}),
       ...(initialDepth ? { depth: initialDepth } : {}),
     };
     const prevSelectedId = u.selectedId;
@@ -1191,6 +1199,7 @@ export class Session extends StandardSession {
    */
   undoRemove(): Promise<void> {
     const u = this.s.undo;
+    if (u.resetWaiting) return Promise.resolve();
     const files = this.confirmedUndo?.files ?? this.undoFiles;
     if (!files) return Promise.resolve();
     const key = this.key;
@@ -1235,6 +1244,7 @@ export class Session extends StandardSession {
 
   /** Back from Recovery to Remove Glassworks (only when Remove was skipped rather than completed). */
   undoBackToRemove(): void {
+    if (this.s.undo.resetWaiting) return;
     this.dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
   }
 

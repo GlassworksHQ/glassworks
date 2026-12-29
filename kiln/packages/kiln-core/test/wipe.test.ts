@@ -3,7 +3,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Fastboot } from '@glassworks/fastboot';
 import { FakeUboot } from '@glassworks/fel/fakes';
-import { BCB_BYTES, InstallFlow, PendingReset, WipeFailed, WipeRefused, checkWipe, frameWayBack, queueWipe, restoreFromBackup, wipeMessage, type BackupPlan, type Recipe } from '../src';
+import { BCB_BYTES, InstallFlow, PendingReset, WipeFailed, WipeRefused, checkWipe, frameWayBack, frameWords, queueWipe, restoreFromBackup, wipeMessage, type BackupPlan, type Recipe } from '../src';
 
 const plan: BackupPlan = {
   parts: ['boot', 'vbmeta'], restore: ['boot', 'vbmeta'],
@@ -215,6 +215,8 @@ describe('waiting reset guard before Keep and Install (#5189)', () => {
     expect(err).toBeInstanceOf(PendingReset);
     expect((err as PendingReset).kind).toBe('other');
     expect((err as PendingReset).command).toBe('boot?nce-bootloader');
+    expect((err as PendingReset).message).toMatch(/waiting request/);
+    expect((err as PendingReset).message).not.toMatch(/recovery command/);
     expect(u.flashed).toEqual([]);
     expect(u.rebooted).toBe(false);
 
@@ -296,5 +298,28 @@ describe('installer.json wayBack', () => {
     expect(() => frameWayBack({ how: 'restore-backup', depths: ['fresh'] })).toThrow('wayBack.depths');
     expect(() => frameWayBack({ how: 'restore-backup', depths: ['keep', 'factory'], wipe: {} })).toThrow('wayBack.wipe.part: missing');
     expect(() => frameWayBack({ how: 'restore-backup', depths: ['keep'], wipe: { part: 'misc' } })).toThrow('only the factory depth wipes');
+  });
+
+  it('frameWords accepts optional help.pendingReset and rejects empty string', () => {
+    const base = {
+      name: 'Panel', short: 'Panel', app: 'Glassworks', photoAlt: 'alt', felPick: 'pick',
+      asks: {
+        fastboot: { title: 't', body: 'b', pick: 'p' },
+        adb: { title: 't', body: 'b', pick: 'p' },
+        connect: { title: 't', body: 'b', pick: 'p' },
+      },
+      drivers: { win: 'w', linux: 'l' },
+      help: { recovery: 'https://example.com/r', undo: 'https://example.com/u', undoCli: 'cmd', drivers: 'https://example.com/d', learn: 'https://example.com/l' },
+      undo: {
+        factory: { title: 'f', detail: 'd', restored: 'r' },
+        keep: { title: 'k', detail: 'd', restored: 'r' },
+        giveBack: { lede: 'l', giving: 'g', back: 'b', stillOn: 's' },
+      },
+      silent: { on: { word: 'On', tone: 'y', line: 'line' } },
+    };
+    expect(frameWords(base, ['on']).help.pendingReset).toBeUndefined();
+    expect(frameWords({ ...base, help: { ...base.help, pendingReset: 'https://example.com/pr' } }, ['on']).help.pendingReset)
+      .toBe('https://example.com/pr');
+    expect(() => frameWords({ ...base, help: { ...base.help, pendingReset: '' } }, ['on'])).toThrow('help.pendingReset');
   });
 });

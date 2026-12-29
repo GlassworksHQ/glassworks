@@ -31,7 +31,7 @@ const TITLES: [Demo, string][] = [
   ['error-undo-wipe-refused', 'Kiln can\'t factory-reset your panel right now'],
   ['error-undo-denied', 'Your computer blocked USB access'],
   ['error-pending-reset', 'A factory reset is still waiting on your panel'],
-  ['error-pending-recovery', 'Your panel has a waiting recovery request'],
+  ['error-pending-recovery', 'Something is already waiting on your panel'],
   ['error-loader', 'Your panel disconnected'],
   ['error-loader-put-back', 'Kiln couldn\'t finish'],
   ['error-secure-boot', 'This panel only runs signed software'],

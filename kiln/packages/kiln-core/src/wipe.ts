@@ -96,7 +96,7 @@ export function assertNoPendingReset(data: Uint8Array, part: string): void {
   throw new PendingReset(
     'other',
     cmd,
-    `The panel has a waiting recovery command in ${part}${cmd ? ` ("${cmd}")` : ''}, so Kiln stopped before writing anything.`,
+    `The panel has a waiting request in ${part}${cmd ? ` ("${cmd}")` : ''}, so Kiln stopped before writing anything.`,
   );
 }
 
