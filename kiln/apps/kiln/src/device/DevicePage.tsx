@@ -682,7 +682,7 @@ export function DevicePage({ frame, demo: sim, base }: { frame: DeviceFrame; dem
 }
 
 /** A step back to the install's screens: a history entry Next's router follows (usePathname), with no router needed here. */
-const go = (url: string) => window.history.pushState(null, '', withBase(url));
+const go = (url: string) => { window.history.pushState(null, '', withBase(url)); };
 
 const noSubscribe = () => () => {};
 const noState = () => undefined as never;

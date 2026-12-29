@@ -11,7 +11,7 @@ import en from '../i18n/catalogs/kiln/en.json';
 
 const t = (key: keyof typeof en, pr?: number): string => en[key].replace('{pr}', String(pr ?? ''));
 
-const BETA_PATH = /^\/beta\/([1-9]\d{0,8})(?:\/(.*))?$/;
+const BETA_PR = /^[1-9]\d{0,8}$/;
 const VERCEL_ORIGIN = /^https:\/\/glassworks-kiln-beta-[a-z0-9-]+\.vercel\.app$/;
 const FRAME_SEGMENT = /^[a-z0-9][a-z0-9.-]{0,80}$/;
 const RETURN_SEGMENT = /^[a-z0-9][a-z0-9._-]{0,80}$/;
@@ -58,11 +58,14 @@ export function isVerifiedVercelOrigin(value: unknown): value is string {
 }
 
 export function parseBetaPath(pathname: string): ParsedBetaPath | undefined {
-  const match = BETA_PATH.exec(pathname);
-  if (!match?.[1]) return undefined;
-  const pr = Number(match[1]);
+  if (!pathname.startsWith('/beta/')) return undefined;
+  const after = pathname.slice(6);
+  const slash = after.indexOf('/');
+  const prText = slash < 0 ? after : after.slice(0, slash);
+  if (!BETA_PR.test(prText)) return undefined;
+  const pr = Number(prText);
   if (!Number.isSafeInteger(pr) || pr < 1 || pr > 999_999_999) return undefined;
-  const rest = match[2] ?? '';
+  const rest = slash < 0 ? '' : after.slice(slash + 1);
   const subresource = SUBRESOURCE_PREFIX.test(rest);
   const segments = rest.split('/').filter(Boolean);
   const first = segments[0] ?? '';
@@ -309,39 +312,56 @@ async function fetchResolution(pr: number, deps: ResolveDeps, prevGood?: CacheEn
 
     const prefix = `kiln-beta-${pr}-`;
     const exact = `kiln-beta-${pr}`;
-    const candidates = list.filter(
-      (entry) =>
-        entry.task === 'kiln-beta' &&
-        entry.sha === sha &&
-        entry.creator?.login === BOT_LOGIN &&
-        typeof entry.environment === 'string' &&
-        (entry.environment === exact || entry.environment.startsWith(prefix)) &&
-        typeof entry.id === 'number' &&
-        Number.isSafeInteger(entry.id) &&
-        isVerifiedVercelOrigin(entry.payload?.upstream) &&
-        typeof entry.payload?.route === 'string' &&
-        /^\/[a-z0-9][a-z0-9.-]{0,80}$/.test(entry.payload.route) &&
-        typeof entry.payload?.run_id === 'number' &&
-        Number.isSafeInteger(entry.payload.run_id) &&
-        entry.payload.run_id > 0,
-    );
+    const candidates: { id: number; upstream: string; route: string; runId: number; sig: unknown; createdAt: unknown }[] = [];
+    for (const entry of list) {
+      const payload = entry.payload;
+      if (
+        entry.task !== 'kiln-beta' ||
+        entry.sha !== sha ||
+        entry.creator?.login !== BOT_LOGIN ||
+        typeof entry.environment !== 'string' ||
+        (entry.environment !== exact && !entry.environment.startsWith(prefix)) ||
+        typeof entry.id !== 'number' ||
+        !Number.isSafeInteger(entry.id) ||
+        !payload ||
+        !isVerifiedVercelOrigin(payload.upstream) ||
+        typeof payload.route !== 'string' ||
+        !/^\/[a-z0-9][a-z0-9.-]{0,80}$/.test(payload.route) ||
+        typeof payload.run_id !== 'number' ||
+        !Number.isSafeInteger(payload.run_id) ||
+        payload.run_id <= 0
+      ) {
+        continue;
+      }
+      candidates.push({
+        id: entry.id,
+        upstream: payload.upstream,
+        route: payload.route,
+        runId: payload.run_id,
+        sig: payload.sig,
+        createdAt: entry.created_at,
+      });
+    }
 
     let sawTransientError = false;
-    for (const entry of candidates.slice(0, MAX_STATUS_CHECKS)) {
-      const upstream = entry.payload!.upstream as string;
-      const route = entry.payload!.route as string;
-      const runId = entry.payload!.run_id as number;
+    for (const candidate of candidates.slice(0, MAX_STATUS_CHECKS)) {
       if (pubKey) {
-        const sigOk = await verifyBetaSignature(pubKey, { pr, sha, route, upstream, sig: entry.payload!.sig });
+        const sigOk = await verifyBetaSignature(pubKey, {
+          pr,
+          sha,
+          route: candidate.route,
+          upstream: candidate.upstream,
+          sig: candidate.sig,
+        });
         if (!sigOk) continue;
       }
-      const runVerdict = await verifyWorkflowRun(runId, entry.created_at, get, token, now());
+      const runVerdict = await verifyWorkflowRun(candidate.runId, candidate.createdAt, get, token, now());
       if (runVerdict === 'error') {
         sawTransientError = true;
         continue;
       }
       if (runVerdict !== 'ok') continue;
-      const statusRes = await githubGet(`/deployments/${entry.id as number}/statuses`, { per_page: '1' }, get, token);
+      const statusRes = await githubGet(`/deployments/${candidate.id}/statuses`, { per_page: '1' }, get, token);
       if (!statusRes.ok) {
         if (statusRes.status !== 404) sawTransientError = true;
         continue;
@@ -349,7 +369,7 @@ async function fetchResolution(pr: number, deps: ResolveDeps, prevGood?: CacheEn
       const statuses = (await statusRes.json()) as GitHubDeploymentStatus[];
       const latest = Array.isArray(statuses) ? statuses[0] : undefined;
       if (latest?.state === 'success' && latest.creator?.login === BOT_LOGIN) {
-        return store({ ok: true, upstream, sha });
+        return store({ ok: true, upstream: candidate.upstream, sha });
       }
     }
     if (sawTransientError) return fallbackOnError();

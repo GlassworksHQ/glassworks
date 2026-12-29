@@ -17,8 +17,8 @@ const WIFI_PAREN = /(\bWi-Fi\s*)\([^)\n]+\)/gi;
 const WIFI_QUOTED = /(\bWi-Fi\s*)[\x22\x27][^\n\x22\x27]+[\x22\x27]/gi;
 const WIFI_TO_APP = /(\bWi-Fi\s+)[^\n:]+?(\s+to the new app\b)/gi;
 const WIFI_COLON = /(\bWi-Fi\s+)[^\n:]+:/gi;
-const WIFI_PHRASE = /\b(connected to Wi-Fi|join(?:ed|ing)?(?:\s+Wi-Fi)?|didn[\x27\u2019]t join)\s+[^\n;)\]]+/gi;
-const BARE_ID = /\b(serial(?:\s+number|no|number)?|pan(?:\s+id|id)|eui64|bssid|mac|imei|imsi)\s+[a-z0-9:_-]{4,}/gi;
+const WIFI_PHRASE = /\b(connected to Wi-Fi|joined Wi-Fi|joining Wi-Fi|join Wi-Fi|joined|joining|didn[\x27\u2019]t join)\s+[^\n;)\]]+/gi;
+const BARE_ID = /\b(serial number|serialno|serial|pan id|panid|eui64|bssid|mac|imei|imsi)[:=]?\s+[a-z0-9:_-]{4,}/gi;
 const LOCAL_HOST = /\b[a-z0-9][a-z0-9-]*\.local\b/gi;
 const SENSITIVE_LINE = /\b(?:password|passphrase|passcode|psk|wpa_passphrase|dataset|network[_ ]?key|token|cookie|secret|api[_-]?key|authorization|bearer|androidboot\.)\b/i;
 const CLOCK = /^\d\d:\d\d:\d\d /;
@@ -328,8 +328,12 @@ export function BetaReport({ build }: { build: string }) {
 
   useEffect(() => {
     if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 2000);
-    return () => clearTimeout(timer);
+    const timer = setTimeout(() => {
+      setCopied(false);
+    }, 2000);
+    return () => {
+      clearTimeout(timer);
+    };
   }, [copied]);
 
   if (!info) return null;
@@ -416,7 +420,13 @@ export function BetaReport({ build }: { build: string }) {
             {recording ? t('beta.stop') : t('beta.record')}
           </button>
           {!recording && (hasRecorded || hasLiveDetails) && (
-            <button type="button" className="btn ghost sm" onClick={() => openReport(false)}>
+            <button
+              type="button"
+              className="btn ghost sm"
+              onClick={() => {
+                openReport(false);
+              }}
+            >
               {t('beta.viewReport')}
             </button>
           )}
@@ -431,8 +441,12 @@ export function BetaReport({ build }: { build: string }) {
           <Dialog.Overlay className="overlay kiln-beta-welcome-overlay" />
           <Dialog.Content
             className={`sheet dialog ${sheet.sheet} kiln-beta-welcome`}
-            onInteractOutside={(e) => e.preventDefault()}
-            onEscapeKeyDown={(e) => e.preventDefault()}
+            onInteractOutside={(e) => {
+              e.preventDefault();
+            }}
+            onEscapeKeyDown={(e) => {
+              e.preventDefault();
+            }}
           >
             <p className="kiln-beta-eyebrow">
               <span className="kiln-beta-dot" aria-hidden="true" />
@@ -443,10 +457,22 @@ export function BetaReport({ build }: { build: string }) {
             </Dialog.Title>
             <Dialog.Description>{t('beta.welcomeBody')}</Dialog.Description>
             <div className="kiln-beta-dialog-foot">
-              <button type="button" className="btn ember" onClick={() => dismissWelcome(true)}>
+              <button
+                type="button"
+                className="btn ember"
+                onClick={() => {
+                  dismissWelcome(true);
+                }}
+              >
                 {t('beta.welcomeRecord')}
               </button>
-              <button type="button" className="btn ghost" onClick={() => dismissWelcome(false)}>
+              <button
+                type="button"
+                className="btn ghost"
+                onClick={() => {
+                  dismissWelcome(false);
+                }}
+              >
                 {t('beta.welcomeContinue')}
               </button>
               <a className="link" href={mainHref}>
@@ -482,7 +508,13 @@ export function BetaReport({ build }: { build: string }) {
               }}
             />
             <div className="kiln-beta-dialog-foot">
-              <button type="button" className="btn ember" onClick={() => void copyReport()}>
+              <button
+                type="button"
+                className="btn ember"
+                onClick={() => {
+                  void copyReport();
+                }}
+              >
                 {copied ? t('beta.copied') : t('beta.copy')}
               </button>
               <a

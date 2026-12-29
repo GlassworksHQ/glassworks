@@ -62,8 +62,12 @@ export default function Share({ invite }: { invite: Invite }) {
           <Dialog.Overlay className="overlay gather-ask-overlay" />
           <Dialog.Content
             className={`sheet dialog ${sheet.sheet} gather-ask-sheet`}
-            onInteractOutside={(e) => e.preventDefault()}
-            onEscapeKeyDown={(e) => e.preventDefault()}
+            onInteractOutside={(e) => {
+              e.preventDefault();
+            }}
+            onEscapeKeyDown={(e) => {
+              e.preventDefault();
+            }}
           >
             <p className="gather-ask-eyebrow">
               <i className="gather-live" aria-hidden="true" />
