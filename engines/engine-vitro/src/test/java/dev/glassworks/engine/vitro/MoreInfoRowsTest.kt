@@ -50,6 +50,14 @@ class MoreInfoRowsTest {
         }
     }
 
+    @Test fun directionsFollowTheSnapshotForBothAdminsAndMembers() {
+        val camera = About("camera", directions = true)
+        val first = listOf(Row.SNAPSHOT, Row.DIRECTIONS)
+        assertEquals(first, rows(camera).groups.first())
+        assertEquals(listOf(first), rows(camera, admin = false).groups)
+        assertEquals(listOf(first, listOf(Row.DETAILS)), rows(camera, hidden = true).groups)
+    }
+
     @Test fun anybodyElseHasOnlyACamerasSnapshot() {
         for (hidden in listOf(false, true)) for (domain in listOf("light", "camera", "script")) {
             val r = rows(About(domain, favorites = true, device = true, edit = "/config/x"), admin = false, hidden = hidden)

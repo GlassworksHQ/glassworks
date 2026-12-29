@@ -691,6 +691,7 @@
  "ui.panel.lovelace.cards.energy.solar_consumed_gauge.self_consumed_solar_could_not_calc": "Невозможно рассчитать потребление энергии, произведенной вашими солнечными панелями",
  "ui.panel.lovelace.cards.energy.solar_consumed_gauge.self_consumed_solar_energy": "Потребление энергии от солнечных панелей",
  "ui.panel.lovelace.cards.energy.water_total_title": "Расход воды",
+ "ui.panel.lovelace.cards.map.overview.directions": "Направления",
  "ui.panel.lovelace.cards.picture-elements.hold": "Удержание:",
  "ui.panel.lovelace.cards.picture-elements.more_info": "Показать окно с дополнительной информацией: {name}",
  "ui.panel.lovelace.cards.picture-elements.navigate_to": "Перейти к {location}",

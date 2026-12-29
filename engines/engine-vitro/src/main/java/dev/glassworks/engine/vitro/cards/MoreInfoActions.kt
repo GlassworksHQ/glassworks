@@ -94,6 +94,8 @@ internal class MoreInfoActions(
             device = entry?.deviceId != null, service = entry?.deviceId in HaDisplay.deviceRegistry.services,
             edit = s?.let { MoreInfoRows.editPath(it, uniqueId) },
             snapshot = id.startsWith("camera.") && HaRelease.has(HaChange.MORE_INFO_CAMERA_SNAPSHOT, ctx.haConfig()),
+            directions = HaRelease.has(HaChange.MORE_INFO_DIRECTIONS, ctx.haConfig()) &&
+                location(s) != null && ctx.session.page?.openDirections != null,
         )
         // Without a way to Home Assistant's pages none of the rows that need one is there.
         val reach = sidebarInView && inFrontend() != null
@@ -104,6 +106,8 @@ internal class MoreInfoActions(
     private fun item(row: Row, about: MoreInfoRows.About): MoreInfoMenu.Item = when (row) {
         // The panel never asks for a snapshot, nor keeps one.
         Row.SNAPSHOT -> MoreInfoMenu.Item(row, "download", HaText.ui("ui.dialogs.more_info_control.camera.download_snapshot")) { ctx.showToast(HaToast.unsupported()) }
+        // January's dialog uses the map overview's localized Directions label.
+        Row.DIRECTIONS -> MoreInfoMenu.Item(row, "directions", HaText.ui("ui.panel.lovelace.cards.map.overview.directions"), ::directions)
         Row.ADD_TO -> view(row, "plus-box-multiple-outline", HaText.ui("ui.dialogs.more_info_control.add_to.item"), "add_to")
         Row.EDIT_FAVORITES -> MoreInfoMenu.Item(row, "pencil", favorites(about.domain)) {
             // The user's role or the registry entry can change while the menu is open.
@@ -117,6 +121,23 @@ internal class MoreInfoActions(
         Row.EDIT -> MoreInfoMenu.Item(row, "pencil-outline", edit(about.domain)) { about.edit?.let(::go) }
         Row.RELATED -> view(row, "link-variant", HaText.ui("ui.dialogs.more_info_control.related"), "related")
         Row.DETAILS -> MoreInfoMenu.Item(row, "information-outline", HaText.ui("ui.dialogs.more_info_control.details"), details)
+    }
+
+    // A person's zone fallback is handled by HA's own person dialog. Keep the coordinates out of the menu.
+    private class Location(val latitude: Double, val longitude: Double)
+
+    private fun location(state: EntityState?): Location? {
+        val attrs = state?.attributes ?: return null
+        val latitude = (attrs["latitude"] as? Number)?.toDouble() ?: return null
+        val longitude = (attrs["longitude"] as? Number)?.toDouble() ?: return null
+        if (latitude !in -90.0..90.0 || longitude !in -180.0..180.0) return null
+        return Location(latitude, longitude)
+    }
+
+    private fun directions() {
+        val open = ctx.session.page?.openDirections ?: return
+        val point = location(id?.let { ctx.store[it] })
+        if (point == null || !open(point.latitude, point.longitude)) ctx.showToast(HaToast.unsupported())
     }
 
     /** A row that opens Home Assistant's dialog on one of its views; its [label] says why in Settings, Labs. */

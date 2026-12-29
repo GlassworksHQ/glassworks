@@ -691,6 +691,7 @@
  "ui.panel.lovelace.cards.energy.solar_consumed_gauge.self_consumed_solar_could_not_calc": "Self-consumed solar energy couldn't be calculated",
  "ui.panel.lovelace.cards.energy.solar_consumed_gauge.self_consumed_solar_energy": "Self-consumed solar energy",
  "ui.panel.lovelace.cards.energy.water_total_title": "Water flow rate",
+ "ui.panel.lovelace.cards.map.overview.directions": "Directions",
  "ui.panel.lovelace.cards.picture-elements.hold": "Hold:",
  "ui.panel.lovelace.cards.picture-elements.more_info": "Show more info: {name}",
  "ui.panel.lovelace.cards.picture-elements.navigate_to": "Navigate to {location}",

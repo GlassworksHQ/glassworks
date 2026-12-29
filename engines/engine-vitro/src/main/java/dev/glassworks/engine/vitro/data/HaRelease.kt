@@ -330,4 +330,7 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** Build cards independently while their first states load. */
     CARD_PLACEHOLDERS(2027, 1),
+
+    /** More Info offers Directions on hosts that can open them. Tapping the title no longer enlarges the dialog. */
+    MORE_INFO_DIRECTIONS(2027, 1),
 }

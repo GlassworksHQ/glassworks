@@ -691,6 +691,7 @@
  "ui.panel.lovelace.cards.energy.solar_consumed_gauge.self_consumed_solar_could_not_calc": "L'énergie solaire auto-consommée n'a pas pu être calculée",
  "ui.panel.lovelace.cards.energy.solar_consumed_gauge.self_consumed_solar_energy": "Énergie solaire auto-consommée",
  "ui.panel.lovelace.cards.energy.water_total_title": "Débit d'eau",
+ "ui.panel.lovelace.cards.map.overview.directions": "Directions",
  "ui.panel.lovelace.cards.picture-elements.hold": "Appui prolongé :",
  "ui.panel.lovelace.cards.picture-elements.more_info": "Afficher plus d'informations : {name}",
  "ui.panel.lovelace.cards.picture-elements.navigate_to": "Naviguer vers {location}",
