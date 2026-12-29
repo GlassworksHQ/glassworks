@@ -387,6 +387,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
         webViewIndex = index
         return
     }
+    val fromWeb = webViewIndex != null
     webViewIndex = null
     val t0 = SystemClock.elapsedRealtime()
     val prev = currentViewIndex
@@ -394,8 +395,9 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
         viewBackStack.addLast(prev)
         while (viewBackStack.size > MAX_BACK_STACK) viewBackStack.removeFirst()
     }
-    // Only a new visit to a tab starts at zero. Back, prepared subviews and rebuilds keep their place.
-    if (freshVisit && prev != index && !viewCfg.subview) keptViews.startAtTop(index, viewCache.viewKey(viewCfg))
+    // hui-root restores on popstate. A fresh visit includes subviews and a return from HA's page,
+    // where currentViewIndex still names the last native view.
+    if (freshVisit && (prev != index || fromWeb)) keptViews.startAtTop(index, viewCache.viewKey(viewCfg))
     currentViewIndex = index
     hideStatus()
 

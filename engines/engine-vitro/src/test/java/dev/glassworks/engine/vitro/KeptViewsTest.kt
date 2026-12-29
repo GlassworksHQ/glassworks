@@ -158,6 +158,24 @@ class KeptViewsTest {
     }
 
     @Test
+    fun theLastNativeTabOpensAgainFromAWebView() {
+        val vv = page()
+        vv.go("long")
+        val scroll = vv.currentScroll()!!
+        scroll.scrollTo(0, 400)
+        vv.onViewLink = { it.path == "lights" }
+        vv.openViewAsTab("lights")
+        settle(vv)
+        assertEquals(2, vv.webViewIndex)
+        assertEquals(1, vv.currentViewIndex)
+        vv.openViewAsTab("long")
+        settle(vv)
+        assertNull(vv.webViewIndex)
+        assertEquals(scroll, vv.currentScroll())
+        assertEquals(0, scroll.scrollY)
+    }
+
+    @Test
     fun onlyOctoberScrollsUpOnTappingTheSelectedTab() {
         for (month in 10..12) {
             val vv = page()
@@ -189,7 +207,7 @@ class KeptViewsTest {
     }
 
     @Test
-    fun aDashboardActionResetsOnlyAnOrdinaryTab() {
+    fun aFreshDashboardActionResetsTabsAndSubviewsButBackRestoresBoth() {
         val vv = page(last = longCards(), lastSubview = true)
         for (path in listOf("last", "long")) {
             vv.go(path)
@@ -197,10 +215,14 @@ class KeptViewsTest {
             scroll.scrollTo(0, 400)
             assertEquals("can scroll $path", 400, scroll.scrollY)
             vv.go("home")
+            assertTrue(vv.goBack())
+            settle(vv)
+            assertEquals("Back to $path", 400, vv.currentScroll()!!.scrollY)
+            vv.go("home")
             vv.navigateToView(path, freshVisit = true)
             settle(vv)
             assertEquals(scroll, vv.currentScroll())
-            assertEquals(path, if (path == "last") 400 else 0, scroll.scrollY)
+            assertEquals(path, 0, scroll.scrollY)
         }
     }
 

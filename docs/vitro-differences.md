@@ -61,6 +61,7 @@ The humidifier and water heater follow fresh readings immediately after a call i
 |---|---|---|---|---|
 | A text helper changes somewhere else while somebody types in its row | The new value takes the place of what was typed (read in the source, not tried) | What was typed stays, and goes out as the field is left | Nobody should lose what they're writing | #4061, `TypedFieldsTest` |
 | Somebody saves the dashboard while somebody else types in one of its cards | Every card is made new, and the text is gone (read in the source, not tried) | The text stays if its card hasn't changed. Of two identical cards nobody can tell which it was, so there it goes too. So does a pop-up's | The same | #4061, `TypedFieldsTest` |
+| Returning to a view with an unsent to-do item | A fresh visit starts at the top. Back restores the scroll position (read in `hui-root.ts`, not tried). | A view with an unsent draft keeps its place even on a fresh visit, including after eviction. | The person writing the item can pick up where they left off. | #5152, `KeptViewsTest.aTabWithAnUnsentDraftKeepsItsPlaceEvenAfterEviction` |
 
 ## Pictures
 

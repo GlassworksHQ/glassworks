@@ -737,7 +737,7 @@ class VitroView(
     }
 
     internal fun openViewAsTab(index: Int) {
-        if (index == currentViewIndex) {
+        if (index == currentViewIndex && webViewIndex == null) {
             if (!themeCatalog.has(HaChange.KEEP_SELECTED_TAB_SCROLL)) keptViews.scrollToTop(index)
             return
         }
