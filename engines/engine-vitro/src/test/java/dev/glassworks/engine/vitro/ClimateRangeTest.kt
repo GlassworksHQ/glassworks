@@ -231,6 +231,18 @@ class ClimateRangeTest {
         assertEquals(1, commits.size)
     }
 
+    @Test fun aJanuaryDragKeepsAnEndAnotherPanelRaisedMeanwhile() {
+        release = "2027.1.0"
+        for ((highThen, sent) in listOf(28.0 to (26.0 to 28.0), 22.0 to (26.0 to 26.0))) {
+            val (dial, commits) = rangeDial()
+            touch(dial, MotionEvent.ACTION_DOWN, 20.0)
+            touch(dial, MotionEvent.ACTION_MOVE, 26.0)
+            dial.bind(10.0, 30.0, 0.5, 22.0, null, "heat_cool", "idle", "Heat/Cool", low = 20.0, high = highThen)
+            touch(dial, MotionEvent.ACTION_UP, 26.0)
+            assertEquals(sent, commits.single())
+        }
+    }
+
     @Test fun januaryThermostatCommitsBothEndsWhenAKeyPushesToTheLimit() {
         release = "2027.1.0"
         val st = store(heatCool())
