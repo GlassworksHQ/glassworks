@@ -4,6 +4,7 @@
 // Refract can't serve shown as Kiln's bug. The choice and Lemon Glass Panes: image-choice.test.tsx.
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { GLASSWORKS } from '@glassworks/lululemon-mirror-installer';
+import { Fastboot } from '@glassworks/fastboot';
 import { ProxyError, SYSTEM_BYTES, USERDATA_BYTES, WrongImage, type FastbootLike } from '@glassworks/lululemon-mirror-installer';
 import { FirstBootMirror, fakeMirrorApk } from '@glassworks/lululemon-mirror-installer/fakes';
 import type { ReactNode } from 'react';
@@ -28,7 +29,7 @@ afterEach(() => cleanup());
 
 const embers = () => [...document.querySelectorAll('.btn.ember')].map((b) => b.textContent);
 
-function setup(o: { system?: number; flashFails?: number; buildFails?: boolean; proxy?: 'ok' | 'down' | 'bad'; settingsOverlay?: Uint8Array; frameworkOverlay?: Uint8Array; serial?: string; refract?: string | null } = {}) {
+function setup(o: { product?: string; system?: number; flashFails?: number; buildFails?: boolean; proxy?: 'ok' | 'down' | 'bad'; settingsOverlay?: Uint8Array; frameworkOverlay?: Uint8Array; serial?: string; refract?: string | null } = {}) {
   let fails = o.flashFails ?? 0;
   const calls: string[] = [];
   const built: Parameters<ImageMaker['build']>[0][] = [];
@@ -49,7 +50,12 @@ function setup(o: { system?: number; flashFails?: number; buildFails?: boolean; 
     async discard() { calls.push('discard'); },
   };
   const fb: FastbootLike = {
-    async getvar(n) { if (n === 'max-download-size') return '0x10000000'; if (n === 'serialno' && o.serial) return o.serial; throw new Error('FAIL'); },
+    async getvar(n) {
+      if (n === 'product') return o.product ?? 'MSM8916';
+      if (n === 'max-download-size') return '0x10000000';
+      if (n === 'serialno' && o.serial) return o.serial;
+      throw new Error('FAIL');
+    },
     async partitionSize(n) { return n === 'system' ? (o.system ?? SYSTEM_BYTES) : USERDATA_BYTES; },
     async flashBlob(p, blob) { if (fails > 0) { fails--; throw new Error('flash:system: FAILUnkown chunk type'); } calls.push(`flash ${p} ${blob.size}`); },
     async reboot() { calls.push('reboot'); },
@@ -62,7 +68,7 @@ function setup(o: { system?: number; flashFails?: number; buildFails?: boolean; 
     ...(o.frameworkOverlay ? { framework: async () => o.frameworkOverlay } : {}) });
   f.pick(mirrorFrame.imageFlow.recipes[0]!.id); // the full image, not the recommended in-place way
   f.choose();
-  return { f, mirror, calls, adb, requestFastboot, built };
+  return { f, mirror, calls, adb, requestFastboot, built, fb };
 }
 
 describe('installing Glassworks over fastboot', () => {
@@ -233,17 +239,28 @@ describe('installing Glassworks over fastboot', () => {
     expect(requestFastboot).toHaveBeenCalledTimes(1);
   });
 
-  it('a Mirror whose system partition is smaller than the image stops at fastboot, with nothing written', async () => {
-    const { f, mirror, calls } = setup({ system: 0x40000000 });
+  it.each([
+    ['System partition', { system: 0x40000000 }],
+    ['Product', { product: 'other' }],
+  ] as const)('a failed %s check stops at fastboot with nothing written', async (what, options) => {
+    const { f, mirror, calls, requestFastboot, fb } = setup(options);
+    const picked = { vendorId: 0x18d1, productId: 0xd00d };
+    const pick = vi.fn(async () => picked);
+    const open = vi.spyOn(Fastboot, 'fromDevice').mockResolvedValue(fb as Fastboot);
+    Object.assign(navigator.usb, { requestDevice: pick });
+    requestFastboot.mockImplementationOnce(() => Fastboot.request([mirrorFrame.imageFlow.fastbootFilter]));
     await f.download();
     await mirror.pickApk('kiosk.apk', fakeMirrorApk());
     f.toFastboot();
     await f.connectFastboot();
-    expect(f.state.screen).toBe('fastboot');
-    expect(f.state.fastboot?.checks[0]).toMatchObject({ what: 'System partition', ok: false });
+    open.mockRestore();
+    Reflect.deleteProperty(navigator.usb, 'requestDevice');
+    expect(pick).toHaveBeenCalledWith({ filters: [picked] });
     f.understand(true);
     await f.flash();
     expect(calls.filter((c) => c.startsWith('flash'))).toEqual([]);
+    expect(f.state.screen).toBe('fastboot');
+    expect(f.state.fastboot?.checks.filter((c) => !c.ok).map((c) => c.what)).toEqual([what]);
   });
 
   it('a failed write ends on the error screen, which says how to recover', async () => {

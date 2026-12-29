@@ -1,7 +1,7 @@
 // A frame's FEL install script (fel-install.sh) in the browser, without the DOM: the UI drives it and renders its
 // events, and a Recipe supplies what is particular to the device. WebUSB only opens a new device from
 // a click, so where the panel re-enumerates (U-Boot's fastboot, then Android's adb) the flow asks the
-// UI for a click unless permission was given before.
+// UI for a click unless the transport can identify the same device.
 import type { AdbKey, PanelShell } from '@glassworks/adb';
 import type { FelDevice } from '@glassworks/fel';
 import { backupFile, backupId, type BackupFile, type BackupMeta, type BackupStore } from './backup';
@@ -39,7 +39,7 @@ export interface FlowUi {
 
 /** Where USB devices come from: WebUSB in the browser, simulations in the tests. */
 export interface Devices {
-  /** Already-permitted fastboot device (or the frame's own installer link), or undefined (no prompt). */
+  /** An installer link bound to this session, or undefined to wait for an explicit pick. */
   knownFastboot(): Promise<InstallerLink | undefined>;
   requestFastboot(): Promise<InstallerLink>;
   knownAdb(key: AdbKey): Promise<PanelShell | undefined>;
@@ -100,13 +100,13 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
    * When `opts.forUndo` is true, install-only assets (`fel.installAssets`, `fel.brandingAssets`) are skipped so undo
    * never fails on downloads it does not use.
    */
-  async bootFromFel(fel: D, opts?: { forUndo?: boolean }): Promise<void> {
+  async bootFromFel(fel: D, opts?: { forUndo?: boolean; undoFiles?: ReadonlyMap<string, Uint8Array> }): Promise<void> {
     fel.log = (l) => this.log(l);
     const writes = this.recipe.fel.writes;
     const p = (overall: number, title: string, sub: string, phasePct = 0, phase: Phase = 'boot') =>
       this.ui.progress({ overall, phase, phasePct, title, sub });
     p(0.005, 'Checking the panel', 'Reading its chip over USB');
-    this.log(await this.recipe.fel.checkChip(fel));
+    this.log(await this.recipe.fel.checkChip(fel, opts?.forUndo ? opts.undoFiles ?? new Map() : undefined));
     const loader = await Promise.all(this.recipe.fel.loader.map((n) => this.d.asset(n)));
     if (!opts?.forUndo) {
       if (this.recipe.fel.installAssets?.length) {
@@ -177,7 +177,7 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
     }
   }
 
-  /** Waits for our U-Boot's fastboot; asks for a click if this browser has not been allowed yet. */
+  /** Waits for the installer link, asking for a click when it cannot be identified automatically. */
   async connectFastboot(): Promise<InstallerLink> {
     this.ui.progress({ overall: 0.05, phase: 'boot', phasePct: 1, title: 'Waiting for the panel to reconnect',
       sub: 'It restarts in installer mode · about 10 seconds' });
@@ -331,7 +331,7 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
     const until = Date.now() + timeoutMs;
     await this.sleep(15_000);
     while (Date.now() < until) {
-      // Allowed before (a re-run, or the same browser): found without a click.
+      // Only a device already selected in this session can reconnect without a click.
       const p = await this.findOrAsk('adb', () => this.d.devices.knownAdb(this.d.key), () => this.d.devices.requestAdb(this.d.key), 10_000);
       this.log('adb connected; waiting for Android to finish starting');
       while (Date.now() < until) {

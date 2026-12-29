@@ -1702,7 +1702,8 @@ export class ImageSession {
     let keep = false;
     try {
       fb = await req;
-      const fastboot = await this.d.frame.imageFlow.checkFastboot(fb);
+      const resuming = !!this.inPlace && !!this.serial && (this.state.round === 2 || this.stoppedAt !== undefined);
+      const fastboot = await this.d.frame.imageFlow.checkFastboot(fb, { resuming });
       // another image was picked (or a link opened) while this ran: its checks belong to that install, not this one
       if (sel !== this.selected) return;
       this.fb = fb;

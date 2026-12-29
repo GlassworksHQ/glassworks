@@ -80,8 +80,8 @@ export function x2iRecipe(o: X2iRecipeOptions = {}): Recipe<AssetName, SetUpOpti
   const isPatched = o.isPatched ?? isMagiskPatched;
   return {
     fel: {
-      async checkChip(dev) {
-        const f = await dev.read(layout, temporaryLoader);
+      async checkChip(dev, undo) {
+        const f = await dev.read(layout, temporaryLoader, undo);
         const a = f.state === 'stock' ? 'stock' : f.state === 'temporary' ? 'already Kiln\'s temporary loader' : 'partly Kiln\'s temporary loader (a run stopped there)';
         return `chip ${f.chip}; GPT read (${f.gpt.partitions.length} partitions), layout OK; ${layout.loader.part}: Copy A ${a}, Copy B stock`;
       },

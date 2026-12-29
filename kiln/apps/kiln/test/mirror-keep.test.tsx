@@ -98,7 +98,7 @@ async function ready(o: { before?: () => Promise<PanelShell>; after?: FirstBootM
     async build(b, p) { built.push(b); p('patch', 1); return { system: new Blob(['S']), userdata: new Blob(['U']) }; },
   };
   const fb: FastbootLike = {
-    async getvar(n) { if (n === 'max-download-size') return '0x10000000'; throw new Error('FAIL'); },
+    async getvar(n) { if (n === 'product') return 'MSM8916'; if (n === 'max-download-size') return '0x10000000'; throw new Error('FAIL'); },
     async partitionSize(n) { return n === 'system' ? SYSTEM_BYTES : USERDATA_BYTES; },
     async flashBlob() {}, async reboot() {},
   };

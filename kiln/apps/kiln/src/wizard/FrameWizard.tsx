@@ -28,7 +28,7 @@ function realSession(frame: KilnFrame): Session {
   return new Session({
     recipe: frame.recipe,
     frame,
-    devices: usb ? { ...webUsbDevices, knownFastboot: usb.knownInstaller, requestFastboot: usb.requestInstaller } : webUsbDevices,
+    devices: webUsbDevices(usb),
     requestFel: usb ? () => usb.requestLoader() : () => FelDevice.request(),
     asset: (n, p) => assets.asset(n, p),
     hasAsset: (n) => assets.hasAsset(n),

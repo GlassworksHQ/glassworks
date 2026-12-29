@@ -1,5 +1,7 @@
 // The rules InstallFlow keeps whatever the recipe does, with a made-up recipe on simulated fastboot.
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Panel } from '@glassworks/adb';
+import { webUsbDevices } from '../src/devices';
 import type { AdbKey } from '@glassworks/adb';
 import { Fastboot } from '@glassworks/fastboot';
 import { FakeUboot } from '@glassworks/fel/fakes';
@@ -181,6 +183,85 @@ describe('InstallFlow keeps its rules whatever the recipe does', () => {
     expect(raw).toHaveLength(1);
     expect(raw[0]!.id).toMatch(/^test-backup-diagnostic-\d{8}-\d{6}$/);
     expect(raw[0]!.parts).toEqual(['boot', 'vbmeta']);
+  });
+});
+
+describe('a WebUSB handoff', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('waits for a pick even when another fastboot is the only permitted device', async () => {
+    const other = new Fastboot(new FakeUboot());
+    const picked = new Fastboot(new FakeUboot());
+    vi.spyOn(Fastboot, 'known').mockResolvedValue([{} as USBDevice]);
+    const open = vi.spyOn(Fastboot, 'fromDevice').mockResolvedValue(other);
+    vi.spyOn(Fastboot, 'request').mockResolvedValue(picked);
+    const flow = new InstallFlow(recipe(), {
+      asset: async () => new Uint8Array(), hasAsset: async () => false,
+      backups: { save: async () => {}, original: async () => undefined },
+      key: {} as AdbKey, devices: webUsbDevices(), sleep: () => new Promise((r) => setTimeout(r, 0)),
+    }, { log: () => {}, progress: () => {}, partition: () => {}, ask: (_kind, pick) => pick() });
+    expect(await flow.connectFastboot()).toBe(picked);
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('does not connect to a previously permitted Android before a pick', async () => {
+    vi.spyOn(Panel, 'known').mockResolvedValue([{} as USBDevice]);
+    const connect = vi.spyOn(Panel, 'connect').mockResolvedValue({} as Panel);
+    expect(await webUsbDevices().knownAdb({} as AdbKey)).toBeUndefined();
+    expect(connect).not.toHaveBeenCalled();
+  });
+
+  it('only reopens the selected Android in this session, and forgets it on a loader handoff', async () => {
+    const key = {} as AdbKey;
+    const selected = {} as USBDevice;
+    const shell = {} as Panel;
+    vi.spyOn(Panel, 'pick').mockResolvedValue(selected);
+    const connect = vi.spyOn(Panel, 'connect').mockResolvedValue(shell);
+    const installer = new Fastboot(new FakeUboot());
+    const devices = webUsbDevices({
+      requestLoader: async () => ({ log: () => {} }),
+      knownInstaller: async () => undefined,
+      requestInstaller: async () => installer,
+    });
+    await devices.requestAdb(key, { authMs: 2000 });
+    expect(connect).toHaveBeenCalledWith(key, selected, { authMs: 2000, exactDevice: true });
+    expect(await webUsbDevices().knownAdb(key)).toBeUndefined();
+    expect(await devices.knownAdb(key)).toBe(shell);
+    expect(connect).toHaveBeenLastCalledWith(key, selected, { authMs: 5000, exactDevice: true });
+    connect.mockRejectedValueOnce(new Error('disconnected'));
+    expect(await devices.knownAdb(key)).toBeUndefined();
+    expect(await devices.requestFastboot()).toBe(installer);
+    expect(await devices.knownAdb(key)).toBeUndefined();
+    expect(connect).toHaveBeenCalledTimes(3);
+  });
+
+  it('drops a late automatic Android reconnect when the person has started another pick', async () => {
+    const key = {} as AdbKey;
+    const devices = webUsbDevices();
+    const close = vi.fn(async () => {});
+    vi.spyOn(Panel, 'pick').mockResolvedValueOnce({} as USBDevice).mockResolvedValueOnce({} as USBDevice);
+    const connect = vi.spyOn(Panel, 'connect').mockResolvedValue({} as Panel);
+    await devices.requestAdb(key);
+    let finish!: (panel: Panel) => void;
+    connect.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    const pending = devices.knownAdb(key);
+    await devices.requestAdb(key);
+    finish({ close } as unknown as Panel);
+    expect(await pending).toBeUndefined();
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('retries the selected handle if Android refuses the key while booting', async () => {
+    const key = {} as AdbKey;
+    const devices = webUsbDevices();
+    const device = {} as USBDevice;
+    const shell = {} as Panel;
+    const pick = vi.spyOn(Panel, 'pick').mockResolvedValue(device);
+    const connect = vi.spyOn(Panel, 'connect').mockRejectedValueOnce(new Error('not ready')).mockResolvedValue(shell);
+    await expect(devices.requestAdb(key)).rejects.toThrow('not ready');
+    expect(await devices.knownAdb(key)).toBe(shell);
+    expect(connect).toHaveBeenLastCalledWith(key, device, expect.objectContaining({ exactDevice: true }));
+    expect(pick).toHaveBeenCalledOnce();
   });
 });
 

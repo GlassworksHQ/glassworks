@@ -7,6 +7,7 @@ const sectors = (bytes: number) => bytes / 512;
 export const X1I_LAYOUT: RockUsbLayout = {
   chips: ['3326'],
   gptSectors: 64,
+  modelPart: { name: 'stback', startLba: 0x1d8800, sectors: sectors(128 * MiB) },
   parts: {
     uboot: { startLba: 0x4000, sectors: sectors(4 * MiB) },
     misc: { startLba: 0x8000, sectors: sectors(4 * MiB) },

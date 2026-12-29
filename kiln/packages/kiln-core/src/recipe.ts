@@ -36,8 +36,8 @@ export interface BootWrites {
 /** `A`: the frame's asset names. `O`, `R`: what its app setup takes and returns. `D`: the device its connect step opens. */
 export interface Recipe<A extends string, O, R, D extends LoaderDevice = FelDevice> {
   fel: {
-    /** Throws unless the chip is this frame's (nothing written yet). Returns the line to log. */
-    checkChip(fel: D): Promise<string>;
+    /** Check the target before the first write. On Undo the backup can identify the original panel layout. */
+    checkChip(fel: D, undo?: ReadonlyMap<string, Uint8Array>): Promise<string>;
     /** Fetched, in this order, before `boot` runs (for both install and undo). */
     loader: readonly A[];
     /**

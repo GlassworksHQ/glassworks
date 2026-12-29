@@ -75,7 +75,7 @@ function setup(o: { keyChanged?: boolean; wifiOn?: 'enabled' | 'disabled'; adbFa
     async discard() { calls.push('discard'); },
   };
   const fb: FastbootLike = {
-    async getvar(n) { if (n === 'max-download-size') return '0x10000000'; throw new Error('FAIL'); },
+    async getvar(n) { if (n === 'product') return 'MSM8916'; if (n === 'max-download-size') return '0x10000000'; throw new Error('FAIL'); },
     async partitionSize(n) { return n === 'system' ? SYSTEM_BYTES : (o.userdataBytes ?? USERDATA_BYTES); },
     async flashBlob(p, blob) {
       if (p === 'userdata' && userdataWriteFails) { userdataWriteFails = false; throw new Error('flash:userdata: FAILed (remote: write failed)'); }

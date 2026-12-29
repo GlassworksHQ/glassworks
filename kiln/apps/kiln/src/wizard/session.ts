@@ -163,7 +163,7 @@ export class Session extends StandardSession {
     this.dispatch({ type: 'start', flow: flowKind, now: Date.now() });
     try {
       const flow = this.getFlow(await this.keyReady);
-      await flow.bootFromFel(fel, { forUndo: flowKind === 'undo' });
+      await flow.bootFromFel(fel, { forUndo: flowKind === 'undo', undoFiles: this.undoFiles });
       if (this.loader === fel) this.loader = undefined;
       const fb = await flow.connectFastboot();
       if (flowKind === 'undo') return await this.restore(fb);
@@ -187,6 +187,8 @@ export class Session extends StandardSession {
   }
 
   private async restore(fb: InstallerLink) {
+    // FEL boots in RAM. Check the picked fastboot just as fel-install.sh does before Undo.
+    if (!this.d.frame.usb && !this.d.recipe.fel.writes) await this.d.recipe.checkLayout(fb);
     const files = this.undoFiles!;
     const depth = undoDepth(this.s.undo, this.d.frame);
     // factory: the device's own factory reset at its next start, when the frame says where to ask for it

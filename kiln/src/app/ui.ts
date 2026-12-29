@@ -1,6 +1,6 @@
 // The installer page (index.html, design E). Renders kiln-core's InstallFlow with the S1 recipe; all hardware work lives there.
 import felImg from '../../../docs/img/fel-button.jpg?url';
-import { loadOrCreateAdbKey, type AdbKey, type PanelShell } from '@glassworks/adb';
+import { Panel, loadOrCreateAdbKey, type AdbKey, type PanelShell } from '@glassworks/adb';
 import type { InstallerLink } from '@glassworks/kiln-core';
 import { FelDevice } from '@glassworks/fel';
 import { kilnSignInUrl, openSignInWindow, SETUP_SOCKET, SetupChannel, validHaUrl, type SetupState } from '@glassworks/setup-channel';
@@ -152,6 +152,7 @@ class Installer {
   private errAt = 1;
   private assets = new Assets<AssetName>(`${import.meta.env.BASE_URL}assets/`);
   private backups = new BackupStore(s1Plus.backup.db);
+  private readonly devices = webUsbDevices();
   private key?: AdbKey;
   private flow?: InstallFlow<AssetName, SetUpOptions, Provisioned>;
   private result?: { meta: BackupMeta; files: BackupFile[] };
@@ -350,8 +351,8 @@ class Installer {
     this.adbRow('wait', 'Connecting to the panel', 'It should be running and plugged in', 'Waiting');
     try {
       await this.getFlow();
-      this.panel = (await webUsbDevices.knownAdb(this.key!).catch(() => undefined))
-        ?? (await this.ask('connect', () => webUsbDevices.requestAdb(this.key!), new AbortController().signal));
+      this.panel = (await this.devices.knownAdb(this.key!).catch(() => undefined))
+        ?? (await this.ask('connect', () => this.devices.requestAdb(this.key!), new AbortController().signal));
       this.adbRow('ok', 'Connected over adb', 'Glassworks is installed', 'Connected');
       $('#hands').hidden = true;
       return true;
@@ -380,7 +381,7 @@ class Installer {
       hasAsset: (n) => this.assets.has(n),
       backups: this.backups,
       key: this.key,
-      devices: webUsbDevices,
+      devices: this.devices,
     }, this.flowUi());
     return this.flow;
   }
@@ -1266,8 +1267,10 @@ class Installer {
       go.disabled = true;
       this.undoNote('busy', 'Giving the panel back to Aqara\'s apps', 'In the browser\'s list, pick QUAD-CORE R818 EVB2 (the panel)');
       try {
-        this.key ??= await loadOrCreateAdbKey();
-        const panel = (await webUsbDevices.knownAdb(this.key)) ?? (await webUsbDevices.requestAdb(this.key));
+        // Open the picker inside the click, even on a fresh Undo with no key loaded yet.
+        const [device, key] = await Promise.all([Panel.pick(), this.key ?? loadOrCreateAdbKey()]);
+        this.key = key;
+        const panel = await Panel.connect(key, device, { exactDevice: true });
         const note = appsBackNote(await giveBackApps(s1Plus.backup, this.undoFiles, () =>
           unprovision(panel, (s, d) => { this.undoNote('busy', 'Giving the panel back to Aqara\'s apps', s || d || ''); })));
         this.appsGivenBack = note.done;
@@ -1289,6 +1292,7 @@ class Installer {
   }
 
   private async runRestore(fb: InstallerLink) {
+    await s1Plus.checkLayout(fb);
     const parts = s1Plus.backup.restore.filter((p) => this.undoFiles!.has(p));
     const total = parts.reduce((n, p) => n + this.undoFiles!.get(p)!.length, 0);
     const before = (part: string) => parts.slice(0, parts.indexOf(part)).reduce((n, p) => n + this.undoFiles!.get(p)!.length, 0);

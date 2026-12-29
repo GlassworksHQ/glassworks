@@ -191,7 +191,7 @@ function standardEntry(frame: DeviceFrame, base: string, o: { demo?: string; dev
   const used = usedCredits(base);
   const session = new StandardSession({
     standard: { ...standardOfDevice(frame), ...(used ? { credits: used } : {}) },
-    devices: device ? { knownAdb: async () => device, requestAdb: async () => device } : webUsbDevices,
+    devices: device ? { knownAdb: async () => device, requestAdb: async () => device } : webUsbDevices(),
     loadKey: device ? async () => ({ publicKey: 'QAAAAdemo kiln@demo' }) as unknown as AdbKey : loadOrCreateAdbKey,
     ...(device ? { simulated: true, sleep: (ms: number) => new Promise<void>((r) => setTimeout(r, Math.min(ms, 800))) } : {}),
     wayBack: o.wayBack,
