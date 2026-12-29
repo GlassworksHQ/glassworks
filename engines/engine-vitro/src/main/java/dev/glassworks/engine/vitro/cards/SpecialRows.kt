@@ -373,13 +373,14 @@ internal object SpecialRows {
         // `.flex div`: cut at its own box, without a lone ellipsis, as GeckoView draws it ([CutNameText]). `.flex`
         // spaces the name and the button with `justify-content: space-between` and no margin, so the name's box
         // runs to the button's edge.
-        val name = text(ctx, 14f, ctx.cardInk, view = CutNameText(ctx.context).apply { pageParagraph = true })
+        val body = ctx.pageSize(PageSize.M)
+        val name = text(ctx, body, ctx.cardInk, view = CutNameText(ctx.context).apply { pageParagraph = true })
         ctx.onColors(name) { name.setTextColor(ctx.cardInk) }
         layout.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         layout.strut = name
         // `action_name ? action_name : localize(…run)`: a truthy check, so a key left empty (JSON null) is "Run" too.
         val label = row.raw?.truthyText("action_name") ?: haUi("ui.card.service.run", "Run")
-        val button = text(ctx, 14f, onPrimary(ctx), ctx.pageWeight(PageWeight.MEDIUM)).apply {
+        val button = text(ctx, body, onPrimary(ctx), ctx.pageWeight(PageWeight.MEDIUM)).apply {
             text = label
             gravity = Gravity.CENTER
             // Web Awesome's `.button` (frontend 20261125.1, hui-button-row.ts:77-90, ha-button.ts:98-105): 12 px in
@@ -460,19 +461,20 @@ internal object SpecialRows {
         val layout = rowLayout(ctx)
         val icon = addIcon(ctx, layout)
         row.icon?.let { icon.setIcon(it, ctx.iconInk) }
-        // Without an icon the row is the text's line box: 14 px on HA's 1.6 line height.
-        showIcon(ctx, layout, icon, row.icon != null, (14f * 1.6f * ctx.dp).roundToInt())
+        val body = ctx.pageSize(PageSize.M)
+        // Without an icon the row is the text's line box: --ha-font-size-m on HA's 1.6 line height.
+        showIcon(ctx, layout, icon, row.icon != null, (ctx.pageCssPx(PageSize.M) * 1.6f * ctx.dp).roundToInt())
         // Both are `div { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }`, cut by Android's
         // own ellipsis ([GeckoCutText]): Gecko's advances for "Bins go out tonight" overrun the text's 176 px box at
         // 324 px by a fraction where Android's fit it, so HA shows "Bins go out tonig…" and Vitro the whole sentence
         // (s-row-text-icon-mdi-lamp), within the device gate's slack.
         val name = GeckoCutText(ctx.context)
-        text(ctx, 14f, ctx.cardInk, view = name).text = row.name
+        text(ctx, body, ctx.cardInk, view = name).text = row.name
         ctx.onColors(name) { name.setTextColor(ctx.cardInk) }
         layout.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         layout.strut = name
         val value = EndText(ctx)
-        text(ctx, 14f, ctx.cardInk, view = value).apply {
+        text(ctx, body, ctx.cardInk, view = value).apply {
             text = row.raw?.optString("text", "").orEmpty()
             gravity = Gravity.END
         }
@@ -497,10 +499,10 @@ internal object SpecialRows {
         // No icon only for a key left empty (`icon:`), which replaces HA's default ([EntityRowConfig]'s weblink): an
         // empty ha-icon, and the row as tall as its text's line box, as hui-text-row's (s-row-weblink-icon-null).
         row.icon?.let { icon.setIcon(it, ctx.iconInk) }
-        showIcon(ctx, layout, icon, row.icon != null, (14f * 1.6f * ctx.dp).roundToInt())
+        showIcon(ctx, layout, icon, row.icon != null, (ctx.pageCssPx(PageSize.M) * 1.6f * ctx.dp).roundToInt())
         // A link's underline as GeckoView draws it: a crisp pixel that skips the descenders ([GeckoUnderline]).
         fun linkInk() = ctx.colorOverride("primary-color") ?: ctx.theme.primaryColor
-        val name = text(ctx, 14f, linkInk(), view = GeckoUnderlineText(ctx.context).apply { underlineAll = true; transformationMethod = PageParagraph }).apply {
+        val name = text(ctx, ctx.pageSize(PageSize.M), linkInk(), view = GeckoUnderlineText(ctx.context).apply { underlineAll = true; transformationMethod = PageParagraph }).apply {
             text = row.name
         }
         layout.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
@@ -528,18 +530,19 @@ internal object SpecialRows {
         val layout = rowLayout(ctx)
         val icon = addIcon(ctx, layout)
         row.icon?.let { icon.setIcon(it, ctx.iconInk) }
-        showIcon(ctx, layout, icon, row.icon != null, (14f * 1.6f * ctx.dp).roundToInt())
+        val body = ctx.pageSize(PageSize.M)
+        val line = ctx.pageCssPx(PageSize.M) * 1.6f * ctx.dp
+        showIcon(ctx, layout, icon, row.icon != null, line.roundToInt())
         val name = GeckoCutText(ctx.context).apply { pageParagraph = true }
-        text(ctx, 14f, ctx.cardInk, view = name).text = row.name
+        text(ctx, body, ctx.cardInk, view = name).text = row.name
         ctx.onColors(name) { name.setTextColor(ctx.cardInk) }
         layout.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT))
         layout.strut = name
-        val why = text(ctx, 14f, ctx.cardInk).apply {
+        val why = text(ctx, body, ctx.cardInk).apply {
             maxLines = Int.MAX_VALUE
             ellipsize = null
             gravity = if (rtlByHand(layout)) Gravity.RIGHT else Gravity.LEFT
             // Two lines where the row is narrow, 1.6 em apart as the card's text is.
-            val line = 14f * 1.6f * ctx.dp * ctx.theme.fontScale
             val above = paint.fontMetrics.let { CssLineBoxSpan.geckoAbove(-it.ascent, it.descent, textSize, line) }
             text = android.text.SpannableString(castMessage(ctx.haBase)).apply {
                 setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, line - above), cumulative = true, snapsBaselines = true), 0, length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
@@ -660,7 +663,7 @@ internal object SpecialRows {
         val entity = conf.optString("entity", "").ifEmpty { null }
         val showIcon = conf.opt("show_icon") != false
         val icon = MdiIconView(ctx.context)
-        // `.label`: 0.875rem (HA's root font is 14 px: 12.25 px) on a 1.25rem line.
+        // `.label`: 0.875rem (ha-chip-base.ts:408; fixed rem, ignores --ha-font-size-m / -scale) on a 1.25rem line.
         val modern = HaRelease.has(HaChange.ASSIST_CHIP_LABEL_COLOR, ctx.haConfig())
         fun labelInk() = if (modern) ctx.componentInk("ha-assist-chip-label-text-color") ?: ctx.primaryInk
             else ctx.componentInk("md-assist-chip-label-text-color") ?: ctx.componentInk("md-sys-color-on-surface") ?: ctx.primaryInk
@@ -668,7 +671,7 @@ internal object SpecialRows {
             // The default fill is computed at the root from --rgb-primary-text-color.
             Color.argb((0.15f * 255).roundToInt(), Color.red(it), Color.green(it), Color.blue(it))
         }
-        val label = text(ctx, 12.25f, labelInk(), view = GeckoCutText(ctx.context).apply { pageParagraph = true }).apply { setLineSpacing(0f, 1f) }
+        val label = text(ctx, ctx.fixedTextSize(12.25f), labelInk(), view = GeckoCutText(ctx.context).apply { pageParagraph = true }).apply { setLineSpacing(0f, 1f) }
         val surface = GradientDrawable().apply { cornerRadius = 16f * ctx.dp; setColor(fill()) }
         val chip = ButtonChip(ctx, icon.takeIf { showIcon }, label).apply {
             background = surface

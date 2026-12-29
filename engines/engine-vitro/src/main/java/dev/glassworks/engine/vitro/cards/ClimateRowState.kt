@@ -41,8 +41,9 @@ internal object ClimateRowState {
     }
 
     fun build(ctx: VitroCardContext, humidifier: Boolean): EntityRowControls.Control {
-        val linePx = 22.4f * ctx.dp * ctx.theme.fontScale
-        fun line(color: Int): TextView = textView(ctx, 14f, color, Inter.REGULAR).apply {
+        val body = ctx.pageSize(PageSize.M)
+        val linePx = 1.6f * ctx.pageCssPx(PageSize.M) * ctx.dp
+        fun line(color: Int): TextView = textView(ctx, body, color, Inter.REGULAR).apply {
             // `text-align: right`, on a right-to-left page too.
             gravity = Gravity.RIGHT
             maxLines = 1

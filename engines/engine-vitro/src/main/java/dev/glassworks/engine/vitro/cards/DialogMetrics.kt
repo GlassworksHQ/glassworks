@@ -8,6 +8,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
+import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -21,9 +22,9 @@ internal fun View.dialogHeader(ctx: VitroCardContext, side: Int) {
     minimumHeight = ctx.span(0f, 68f)
 }
 
-/** The 24 px title line is centered within the 48 px minimum. A taller line grows the header. */
-internal fun VitroCardContext.dialogTitleInset(): Int {
-    val leading = (48f - 24f * theme.fontScale).coerceAtLeast(0f) / 2f
+/** Center the title's 1.2em line within the 48 px minimum. A taller line grows the header. */
+internal fun VitroCardContext.dialogTitleInset(title: TextView): Int {
+    val leading = (48f - 1.2f * title.textSize / dp).coerceAtLeast(0f) / 2f
     return span(10f, 10f + leading)
 }
 
@@ -42,10 +43,10 @@ internal class DialogHeader(private val ctx: VitroCardContext) : MirrorLinearLay
 
     fun addClose(button: View) = addView(button, LinearLayout.LayoutParams(closeWidth, closeHeight))
 
-    fun addTitle(title: View, end: Int = ctx.span(0f, 8f)) {
+    fun addTitle(title: TextView, end: Int = ctx.span(0f, 8f)) {
         addView(title, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
             gravity = Gravity.TOP
-            topMargin = ctx.dialogTitleInset()
+            topMargin = ctx.dialogTitleInset(title)
             leftMargin = titleGap
             rightMargin = end
         })
