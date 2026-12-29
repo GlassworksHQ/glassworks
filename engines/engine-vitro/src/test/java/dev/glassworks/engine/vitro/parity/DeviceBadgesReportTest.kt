@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.device.VitroDump
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.ui.BadgePill
+import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.useTestSession
 import java.io.File
@@ -99,11 +100,43 @@ class DeviceBadgesReportTest {
     @Test @Config(qualifiers = "w600dp-h960dp-port-tvdpi") fun alsoAtOneAndAThird() = assertCorners()
     @Test @Config(qualifiers = "w411dp-h891dp-port-420dpi") fun alsoAtAPhones() = assertCorners()
 
+    // Like a badge, a panel stack needs its corners measured even when the pictures alone would pass (#4541).
+    private fun panelStack() {
+        store.putLocal(EntityState("climate.a", "heat", mapOf("temperature" to 20, "current_temperature" to 19,
+            "min_temp" to 7, "max_temp" to 35, "hvac_modes" to listOf("heat", "off"), "supported_features" to 1)))
+        val two = """{"type":"entities","entities":["light.a"]},{"type":"thermostat","entity":"climate.a"}"""
+        val vv = view("""{"type":"panel","cards":[{"type":"horizontal-stack","cards":[$two]}]}""")
+        val bitmap = Bitmap.createBitmap(vv.width, vv.height, Bitmap.Config.ARGB_8888)
+        fun corners(): List<Double> {
+            vv.draw(Canvas(bitmap))
+            val slots = VitroDump.dump(vv, vv.resources.displayMetrics.density).getJSONArray("slots")
+            assertEquals(1, slots.length())
+            return requireNotNull(CssRect.cornersOf(slots.getJSONObject(0))) { "Missing panel corners in $slots" }
+        }
+        val round = corners()
+        assertEquals(8, round.size)
+        round.forEach { assertEquals(12.0, it, 0.01) }
+        val second = VitroDump.all(vv).filterIsInstance<CardSurface>().toList()[1]
+        (second.background as android.graphics.drawable.GradientDrawable).cornerRadius = 0f
+        val square = corners()
+        bitmap.recycle()
+        assertEquals(round.take(4) + List(4) { 0.0 }, square)
+        assertEquals("match", report(emptyList(), emptyList(), round to round).first)
+        assertEquals("regression" to """["size Δ12.0 px"]""", report(emptyList(), emptyList(), round to square))
+        assertTrue("one child missing", CssRect.cornersOnOneSide(listOf(round), listOf(round.take(4))) != null)
+    }
+
+    @Test fun aSquareSecondCardFails() = panelStack()
+    @Test @Config(qualifiers = "tvdpi") fun stackAtOneAndAThird() = panelStack()
+    @Test @Config(qualifiers = "hdpi") fun stackAtOneAndAHalf() = panelStack()
+    @Test @Config(qualifiers = "xhdpi") fun stackAtTwo() = panelStack()
+    @Test @Config(qualifiers = "420dpi") fun stackAt420dpi() = panelStack()
+
     private data class Badge(val x: Int, val corners: List<Double>, val says: Boolean = true)
     private fun badge(x: Int, corner: Double = 18.0) = Badge(x, List(4) { corner })
 
     /** One side of a made-up screen: a card, and badges as (left, corners). */
-    private fun side(dir: File, name: String, badges: List<Badge>) {
+    private fun side(dir: File, name: String, badges: List<Badge>, stack: List<Double>?) {
         val bmp = Bitmap.createBitmap(400, 200, Bitmap.Config.ARGB_8888)
         // A card's color on the page's, in Home Assistant's dark theme: the picture alone doesn't show a corner.
         val canvas = Canvas(bmp).apply { drawColor(0xff111111.toInt()) }
@@ -112,7 +145,8 @@ class DeviceBadgesReportTest {
         val slots = JSONArray()
         fun slot(x: Int, y: Int, w: Int, h: Int, type: String, section: Int) = JSONObject().put("x", x).put("y", y).put("w", w).put("h", h)
             .put("type", type).put("section", section).put("island", false).put("islandIds", JSONArray())
-        slots.put(slot(20, 100, 240, 56, "card", 0))
+        slots.put(if (stack == null) slot(20, 100, 240, 56, "card", 0)
+            else slot(20, 100, 240, 56, "hui-horizontal-stack-card", -1).put("corners", JSONArray(stack)))
         for ((x, corners, says) in badges) {
             canvas.drawPath(Path().apply { addRoundRect(x.toFloat(), 20f, x + 80f, 56f, FloatArray(8) { corners[it / 2].toFloat() }, Path.Direction.CW) }, paint)
             slots.put(slot(x, 20, 80, 36, "badge", -1).put("badge", true).apply { if (says) put("corners", JSONArray(corners)) })
@@ -124,12 +158,13 @@ class DeviceBadgesReportTest {
     }
 
     /** What the report says of a view with [ha]'s badges on one side and [vitro]'s on the other: its status and reasons. */
-    private fun report(ha: List<Badge>, vitro: List<Badge>): Pair<String, String> {
+    private fun report(ha: List<Badge>, vitro: List<Badge>, stack: Pair<List<Double>, List<Double>>? = null): Pair<String, String> {
         val tmp = Files.createTempDirectory("vitro-badges-report").toFile()
         val screen = File(tmp, "b000").apply { mkdirs() }
-        File(screen, "batch.json").writeText(JSONObject().put("id", "b000").put("cases", JSONArray().put("view-badges-domains")).toString())
-        side(screen, "web", ha)
-        side(screen, "vitro", vitro)
+        val case = if (stack == null) "view-badges-domains" else "panel-horizontal-stack"
+        File(screen, "batch.json").writeText(JSONObject().put("id", "b000").put("cases", JSONArray().put(case)).toString())
+        side(screen, "web", ha, stack?.first)
+        side(screen, "vitro", vitro, stack?.second)
         File(tmp, "run-0-of-1.json").writeText(JSONObject().put("screenMs", JSONObject().put("b000", 200)).toString())
         val set = mapOf("vitro.device.dir" to tmp.path, "vitro.device.report" to File(tmp, "report").path,
             "vitro.device.known" to File(tmp, "device-known.json").apply { writeText("{}") }.path)

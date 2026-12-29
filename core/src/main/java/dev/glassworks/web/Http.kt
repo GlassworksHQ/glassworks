@@ -97,12 +97,13 @@ class HttpResponse(
 
         /** `303 See Other`: after a form, the browser GETs [location]. */
         fun seeOther(location: String, extra: Map<String, String> = emptyMap()) =
-            HttpResponse(303, mapOf("Location" to location, "Cache-Control" to "no-store", "Content-Type" to "text/plain; charset=utf-8") + extra,
-                ByteArray(0))
+            text(303, "").with(mapOf("Location" to location) + extra)
+
+        private const val UPGRADE = "Upgrade"
 
         /** `101 Switching Protocols` to a WebSocket: [run] gets the connection as [WebSocketStreams]. */
         fun webSocket(key: String, idleMs: Int, run: (WebSocketStreams) -> Unit) = HttpResponse(
-            101, mapOf("Upgrade" to "websocket", "Connection" to "Upgrade", "Sec-WebSocket-Accept" to WebSocketStreams.accept(key)),
+            101, mapOf(UPGRADE to "websocket", "Connection" to UPGRADE, "Sec-WebSocket-Accept" to WebSocketStreams.accept(key)),
             ByteArray(0), Upgrade(idleMs) { i, o -> run(WebSocketStreams(i, o)) },
         )
     }
@@ -397,8 +398,9 @@ class HttpServer(
         private const val BUSY_QUEUED = 8
 
         private val REASONS = mapOf(
-            101 to "Switching Protocols", 200 to "OK", 202 to "Accepted", 204 to "No Content", 302 to "Found", 303 to "See Other", 400 to "Bad Request", 401 to "Unauthorized", 403 to "Forbidden",
-            404 to "Not Found", 405 to "Method Not Allowed", 409 to "Conflict", 413 to "Payload Too Large",
+            101 to "Switching Protocols", 200 to "OK", 202 to "Accepted", 204 to "No Content", 206 to "Partial Content",
+            302 to "Found", 303 to "See Other", 400 to "Bad Request", 401 to "Unauthorized", 403 to "Forbidden",
+            404 to "Not Found", 405 to "Method Not Allowed", 409 to "Conflict", 413 to "Payload Too Large", 416 to "Range Not Satisfiable",
             422 to "Unprocessable Content", 429 to "Too Many Requests", 500 to "Internal Server Error", 502 to "Bad Gateway", 503 to "Service Unavailable",
         )
 

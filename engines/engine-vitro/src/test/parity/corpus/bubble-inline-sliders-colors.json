@@ -1,0 +1,164 @@
+{
+ "title": "Bubble inline slider minimum, percentage and fill colors (#3544)",
+ "frames": [],
+ "dark": false,
+ "route": "native",
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "sub-buttons",
+    "sub_button": {
+     "bottom": [
+      {
+       "entity": "input_number.gain",
+       "sub_button_type": "slider",
+       "always_visible": true,
+       "fill_width": false
+      },
+      {
+       "icon": "mdi:lamp",
+       "fill_width": false
+      }
+     ]
+    }
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "sub-buttons",
+    "sub_button": {
+     "bottom": [
+      {
+       "entity": "sensor.battery",
+       "sub_button_type": "slider",
+       "always_visible": true,
+       "read_only_slider": true
+      }
+     ]
+    },
+    "styles": "ha-card { --bubble-sub-slider-background-color: #cde5ec }"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.desk",
+    "sub_button": [
+     {
+      "entity": "number.level",
+      "sub_button_type": "slider",
+      "always_visible": true
+     }
+    ],
+    "styles": ".bubble-range-fill { background: #f00; opacity: 0.4 }"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "light.desk",
+    "sub_button": [
+     {
+      "entity": "input_number.gain",
+      "sub_button_type": "slider",
+      "always_visible": true
+     }
+    ],
+    "use_accent_color": true,
+    "styles": ".bubble-range-fill { background: #f00; opacity: 0.4 }"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "fan.desk",
+    "sub_button": [
+     {
+      "entity": "light.hall",
+      "sub_button_type": "slider",
+      "always_visible": true
+     }
+    ],
+    "styles": ".bubble-range-fill { background: #f00; opacity: 0.4 }"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "fan.desk",
+    "sub_button": [
+     {
+      "entity": "input_number.gain",
+      "sub_button_type": "slider",
+      "always_visible": true
+     }
+    ],
+    "styles": ".bubble-range-fill { background: #f00; opacity: 0.4 }"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "input_number.gain": {
+    "state": "37",
+    "last_changed": "-60m",
+    "attributes": {
+     "friendly_name": "Gain",
+     "min": 0,
+     "max": 100,
+     "step": 1
+    }
+   },
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-60m",
+    "attributes": {
+     "friendly_name": "Desk",
+     "brightness": 127,
+     "hs_color": [
+      120,
+      80
+     ],
+     "supported_color_modes": [
+      "hs"
+     ],
+     "color_mode": "hs"
+    }
+   },
+   "sensor.battery": {
+    "state": "63.5",
+    "last_changed": "-60m",
+    "attributes": {
+     "friendly_name": "Cell",
+     "unit_of_measurement": "%"
+    }
+   },
+   "fan.desk": {
+    "state": "on",
+    "last_changed": "-60m",
+    "attributes": {
+     "friendly_name": "Fan",
+     "percentage": 50,
+     "percentage_step": 25
+    }
+   },
+   "light.hall": {
+    "state": "off",
+    "last_changed": "-60m",
+    "attributes": {
+     "friendly_name": "Hall",
+     "supported_color_modes": [
+      "brightness"
+     ]
+    }
+   },
+   "number.level": {
+    "state": "0",
+    "last_changed": "-60m",
+    "attributes": {
+     "friendly_name": "Level",
+     "min": 0,
+     "max": 100,
+     "step": 1
+    }
+   }
+  }
+ }
+}

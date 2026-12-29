@@ -322,16 +322,16 @@ internal class SliderRowText(private val ctx: VitroCardContext) : View(ctx.conte
     }
 
     /** One text, as a reader takes it, whatever lines it's on. */
-    override fun drawnTexts(): List<EntityRowView.DrawnText> {
+    override fun drawnTexts(): List<DrawnText> {
         if (lines.isEmpty()) return emptyList()
         val (x, y) = place(0)
         val one = lines[0].layout
-        if (lines.size == 1) return listOf(EntityRowView.DrawnText(one.text, one, x.roundToInt(), y.roundToInt(), paint, one.width, one.height))
+        if (lines.size == 1) return listOf(DrawnText(one.text, one, x.roundToInt(), y.roundToInt(), paint, one.width, one.height))
         val joined = lines.joinToString("\n") { it.layout.text }
         val wide = max(boxPx, ceil(lines.maxOf { it.wide }).toInt() + 1)
         val all = StaticLayout.Builder.obtain(joined, 0, joined.length, paint, wide).setTextDirection(direction()).setAlignment(Layout.Alignment.ALIGN_OPPOSITE).setIncludePad(false).build()
         val top = baselines!![0] - all.getLineBaseline(0)
         val shift = { i: Int -> (baselines!![i] - all.getLineBaseline(i) - top).toFloat() }
-        return listOf(EntityRowView.DrawnText(joined, all, if (rtl) width - boxPx else boxPx - wide, top, paint, wide, height, shift))
+        return listOf(DrawnText(joined, all, if (rtl) width - boxPx else boxPx - wide, top, paint, wide, height, shift))
     }
 }

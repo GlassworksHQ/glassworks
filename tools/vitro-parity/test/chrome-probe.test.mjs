@@ -169,7 +169,14 @@ test('overflow requests a tap on the visible trigger and waits for the menu (#32
   const opening = chromeState(opts);
   assert.ok(opening.pending > 0);
   assert.equal(opening.overflowTap, undefined);
+  // ha-dropdown awaits the menu opening before ha-icon-button reflects its selected state.
+  let selected = false;
+  dashTrigger.hasAttribute = (name) => name === 'selected' && selected;
   dropdown.showMenu();
+  const visible = chromeState(opts);
+  assert.ok(visible.pending > 0, 'the menu is visible but the trigger is still unselected');
+  assert.equal(visible.overflowTap, undefined);
+  selected = true;
   const res = await pageProbe({ ...opts, chromeInfo: chromeState(opts) });
   assert.equal(res.chromePending, 0);
   assert.equal(res.overflowTap, undefined);
