@@ -17,14 +17,14 @@ release since 0.9.0 seals them.
 | Sendspin pairings (each server's key) | `sendspin.xml` | `records` | Pair again |
 
 The ESPHome API key and the Home Assistant refresh token leave the app in one place: adb can read them on the app's
-hand-over socket `@glassworks_api_key` (`SecretHandover`: adb only, uid 0 or 2000; never the LAN), and give them back
-to a new app. A Mirror reflash carries the key that way ([esphome.md](esphome.md#identity-across-reinstalls)),
-and the S1's signing-key switch carries both
+hand-over socket `@glassworks_api_key` (`SecretHandover`, local to Android, UID 0 or 2000), and give them back
+to a new app. A Mirror reflash can transfer the key that way ([esphome.md](esphome.md#identity-across-reinstalls)),
+and the S1's signing-key switch can transfer both
 ([install.md](../frames/aqara-s1-plus/docs/install.md#switching-a-development-build-to-a-release)). The
 app takes a value back only where none is stored, or over one sealed with a key it no longer has; never over one it
 can read. Until the switch's hand-over is done (its marker `files/secrets-handover`, at most 15 minutes), a value
 sealed with a key the app no longer has stays locked, not removed, so nothing reads as "no key" in the meantime. It takes a refresh token only into a sign-in its data already holds. It logs a 4-hex fingerprint, never the
-value. Whoever has adb on the panel can read both; with adb they could already drive the signed-in dashboard.
+value. Authorized ADB computers can read both secrets, including over Network ADB when enabled.
 
 The files and keys are the same as before; only the stored text changes. A sealed value starts with
 `gw-secret-v1:`. The file and key it is stored under are part of what the seal checks, so a value
@@ -37,7 +37,7 @@ What isn't in that table, and why:
 | The Manage page's code | Only in memory, for 5 minutes |
 | Manage sign-ins | `files/manage/sessions.json` keeps a SHA-256 of each session token, never the token |
 | Wi-Fi passwords | Android's own Wi-Fi settings. The app passes them on and doesn't keep them |
-| Thread dataset | Written to the app's files for the root helper, which deletes it within seconds. The helper needs it in plaintext |
+| Thread dataset | The root helper removes the app’s handoff file and keeps a private plaintext copy for the Thread router. Use **Leave Thread network** to remove that copy. The border router has separate network data. |
 
 ## The update
 
@@ -112,8 +112,8 @@ It doesn't protect them from:
   its keys in software (no hardware-backed keymaster), root can read the key material too. Anyone with
   root on the panel can also run code as the app and ask the Keystore to open each secret.
 - **The running app.** The app opens a secret when it needs it and keeps it in memory while it runs.
-- **The network.** The ESPHome API is encrypted with the Noise key; the Home Assistant sign-in and the
-  Manage page go over whatever Home Assistant uses (see [manage.md](manage.md#how-it-keeps-you-safe)).
+- **The network.** The ESPHome API uses Noise encryption once a key is set. Manage uses plain HTTP even when
+  Home Assistant uses HTTPS (see [manage.md](manage.md#how-it-keeps-you-safe)).
 - **Old copies on the flash.** Android replaces the file, but the blocks that held the old plaintext
   may stay on the flash until they are reused. Reading them needs root or the chip.
 

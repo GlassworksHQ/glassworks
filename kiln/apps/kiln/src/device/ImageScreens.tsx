@@ -697,7 +697,7 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
     return (
       <Problem title={t('image.undo.error.title')} safeTone="info"
         safe={cap(t('image.undo.error.safe', { the: d.the }))}
-        fix={t('image.undo.error.fix')}
+        fix={t('image.undo.error.fix', { the: d.the })}
         details={<>{u.error && <pre className="raw">{u.error}</pre>}<pre className="rawlog">{[...s.log].reverse().join('\n') || t('log.empty')}</pre></>}>
         <Foot back={null}><button type="button" className="btn ember" onClick={() => void f.undoFlash()}>{t('common.tryAgain')}</button></Foot>
       </Problem>

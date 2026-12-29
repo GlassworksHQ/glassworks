@@ -1,8 +1,14 @@
 // Undo offers the browser's backup as a download (explain.ts's tips point there).
 import { describe, expect, it, vi } from 'vitest';
 import { s1Plus } from '@glassworks/aqara-s1-plus-installer';
-import { backupFile, backupZip, readBackupZip, type BackupMeta } from '@glassworks/kiln-core';
+import { kilnFrame as dahua } from '@glassworks/dahua-vth5341g-installer/kiln';
+import { SIM_LAYOUT, VTH_LAYOUT, vthRecipe } from '@glassworks/dahua-vth5341g-installer';
+import { fakeVth } from '@glassworks/dahua-vth5341g-installer/fakes';
+import { LAYOUT, nspanel } from '@glassworks/sonoff-nspanel-pro-120-installer';
+import { backupFile, backupZip, readBackupZip, webRockUsbMaskrom, type BackupMeta } from '@glassworks/kiln-core';
+import { WebUsbRockUsb } from '@glassworks/rockusb';
 import { frame as s1PlusUi } from './s1-frame';
+import { demoBootImage } from '../src/wizard/demo';
 import { Session } from '../src/wizard/session';
 import { initial } from '../src/wizard/state';
 
@@ -12,7 +18,7 @@ async function setup() {
     files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })) };
   const download = vi.fn<(name: string, blob: Blob) => void>();
   const session = new Session({
-    recipe: s1Plus, frame: s1PlusUi, requestFel: () => new Promise(() => {}),
+    recipe: s1PlusUi.recipe, frame: s1PlusUi, requestFel: () => new Promise(() => {}),
     asset: async () => new Uint8Array(0), hasAsset: async () => false,
     backups: { save: async () => {}, original: async () => meta, files: async () => files },
     loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
@@ -21,6 +27,51 @@ async function setup() {
   }, initial('undo'));
   return { session, meta, files, download };
 }
+
+it.each([nspanel.backup, dahua.recipe.backup])('Dahua Undo checks $idPrefix before Remove, even for a renamed ZIP with a restorable v0 boot', async (plan) => {
+  expect(LAYOUT.parts.boot.sectors).toBe(VTH_LAYOUT.parts.boot!.sectors);
+  const panel = await fakeVth();
+  const usb = webRockUsbMaskrom(SIM_LAYOUT);
+  const pick = vi.fn(async () => ({ vendorId: 0x2207 }));
+  vi.stubGlobal('navigator', { usb: { requestDevice: pick } });
+  const open = vi.spyOn(WebUsbRockUsb, 'open').mockResolvedValue(panel.device as never);
+  const session = new Session({
+    frame: dahua, recipe: vthRecipe({ layout: SIM_LAYOUT }), requestFel: () => usb.requestLoader(),
+    devices: { knownFastboot: usb.knownInstaller, requestFastboot: usb.requestInstaller, knownAdb: async () => undefined, requestAdb: () => new Promise(() => {}) },
+    asset: async () => new Uint8Array(1), hasAsset: async () => false,
+    backups: { save: async () => {}, original: async () => undefined, files: async () => [] },
+    loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+    sleep: () => new Promise((resolve) => setTimeout(resolve, 0)),
+  });
+  const boot = demoBootImage(panel.boot.length);
+  new DataView(boot.buffer).setUint32(40, 0, true);
+  const files = await Promise.all(plan.parts.map((part) => backupFile(part, part === 'boot' ? boot : new Uint8Array(4096))));
+  const zip = new File([backupZip({
+    id: plan.idPrefix + '-20261112-090000', created: '', bootWasPatched: false,
+    files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })),
+  }, files)], 'dahua.zip');
+  try {
+    await session.openUndo();
+    await session.undoFromFile(zip);
+    await session.undoContinue();
+    if (session.store.state.screen === 'undo-remove') {
+      await session.undoSkipRemove();
+      expect(session.store.state.screen).toBe('connect');
+      const done = session.connectFel();
+      await vi.waitFor(() => expect(session.store.state.ask?.kind).toBe('fastboot'));
+      await session.asks.click();
+      await done;
+    }
+    const same = plan.idPrefix === dahua.recipe.backup.idPrefix;
+    expect(Buffer.from(panel.part('boot')).equals(same ? boot : panel.boot)).toBe(true);
+    expect(session.store.state.screen).toBe(same ? 'done' : 'undo');
+    if (same) expect(pick).toHaveBeenCalledWith({ filters: [{ vendorId: 0x2207 }] });
+    else expect(session.store.state.undo).toMatchObject({ ready: false, file: expect.stringMatching(/another model/) });
+  } finally {
+    open.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
 
 describe('Undo\'s "Download backup"', () => {
   it('gives the browser\'s backup as the same zip Done gives', async () => {

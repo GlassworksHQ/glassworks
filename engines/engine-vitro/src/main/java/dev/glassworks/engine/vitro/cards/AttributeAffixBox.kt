@@ -32,8 +32,9 @@ internal class AttributeAffixBox(
         gravity = Gravity.CENTER_VERTICAL
         // hui-generic-entity-row.ts:121-125, 221-223: non-input domains sit inside `.value { direction: ltr }`.
         if (!inputRow) layoutDirection = LAYOUT_DIRECTION_LTR
+        val body = ctx.pageSize(PageSize.M)
         prefixText?.let { p ->
-            val pv = textView(ctx, 14f, ctx.cardInk, Inter.REGULAR).apply { maxLines = 1; text = p }
+            val pv = textView(ctx, body, ctx.cardInk, Inter.REGULAR).apply { maxLines = 1; text = p }
             ctx.onColors(pv) { pv.setTextColor(ctx.cardInk) }
             views += pv
             addView(pv, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
@@ -43,7 +44,7 @@ internal class AttributeAffixBox(
         views += valView
         addView(valView, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         suffixText?.let { sf ->
-            val sv = textView(ctx, 14f, ctx.cardInk, Inter.REGULAR).apply { maxLines = 1; text = sf }
+            val sv = textView(ctx, body, ctx.cardInk, Inter.REGULAR).apply { maxLines = 1; text = sf }
             ctx.onColors(sv) { sv.setTextColor(ctx.cardInk) }
             views += sv
             addView(sv, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {

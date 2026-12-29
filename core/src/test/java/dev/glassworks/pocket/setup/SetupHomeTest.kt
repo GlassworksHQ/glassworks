@@ -9,6 +9,7 @@ import android.content.ContextWrapper
 import android.content.SharedPreferences
 import dev.glassworks.KioskPrefs
 import dev.glassworks.auth.HaAuth
+import dev.glassworks.auth.HttpPoster
 import dev.glassworks.auth.StoredAuth
 import dev.glassworks.discovery.HaDiscovery
 import dev.glassworks.pocket.FirstRun
@@ -28,6 +29,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
@@ -60,6 +62,26 @@ class SetupHomeTest {
         SetupHome.revoke = real
         HomeNetwork.read = realNetwork
         haAuth.end()
+    }
+
+    @Test fun savingFirstRunAfterLeavingHomeDoesNotStartAPanelRefresh() {
+        val signed = SetupHome(base, HaDiscovery.SOURCE_MANUAL, auth = auth(base), on = home)
+        HomeNetwork.read = { cafe }
+        val posts = LinkedBlockingQueue<String>()
+        HaAuth.http = object : HttpPoster by HaAuthForATest.Nobody {
+            override fun postForm(url: String, body: String): Pair<Int, String> {
+                posts += url
+                return -1 to ""
+            }
+        }
+        assertFalse(SetupHome.mayAsk(app, signed))
+        assertTrue(SetupHome.save(app, signed))
+        // Wait behind any queued refresh without asking for a token for this sign-in.
+        val idle = CountDownLatch(1)
+        HaAuth.accessToken(force = false, asked = "another-home") { idle.countDown() }
+        assertTrue(idle.await(5, TimeUnit.SECONDS))
+        assertEquals("panel requests", 0, posts.size)
+        assertEquals(signed.auth, SetupHome.saved(app)?.auth)
     }
 
     @Test fun eachStepIsThereAfterTheAppWasLeft() {

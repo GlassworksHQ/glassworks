@@ -22,3 +22,11 @@ it('requires one folder and one hash for every image in a backup', async () => {
   await expect(readBackupZip(zipBlob([file, sums(1), sums(1)]))).rejects.toThrow(/Duplicate SHA256SUMS/);
   await expect(readBackupZip(zipBlob([{ ...file, name: 'other/boot.img' }, sums(1)]))).rejects.toThrow(/single backup folder/);
 });
+
+it('checks the model even without backup.json and accepts a matching older ZIP', async () => {
+  const boot = await backupFile('boot', new Uint8Array([1, 2]));
+  const entry = (name: string, data: Uint8Array) => ({ name: `first-backup-20261112-090000/${name}`, data, crc: crc32(data) });
+  const zip = zipBlob([entry('boot.img', boot.data), entry('SHA256SUMS', new TextEncoder().encode(sha256sums([boot])))]);
+  await expect(readBackupZip(zip, 'other-backup')).rejects.toThrow(/another model/);
+  expect((await readBackupZip(zip, 'first-backup')).files.get('boot')).toEqual(boot.data);
+});

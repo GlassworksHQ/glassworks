@@ -21,6 +21,7 @@ import dev.glassworks.auth.HaAuth
 import dev.glassworks.auth.StoredAuth
 import dev.glassworks.device.PanelDevice
 import dev.glassworks.discovery.HaService
+import dev.glassworks.engine.gecko.GeckoPinHarness
 import dev.glassworks.engine.gecko.GeckoShadows
 import dev.glassworks.engine.vitro.VitroEngine
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -36,12 +37,14 @@ import dev.glassworks.pocket.HomeFacts
 import dev.glassworks.pocket.HomeNear
 import dev.glassworks.pocket.HomeNetwork
 import dev.glassworks.pocket.HomeProof
+import dev.glassworks.pocket.HomeReach
 import dev.glassworks.pocket.PocketActivity
 import dev.glassworks.pocket.PocketMode
 import dev.glassworks.pocket.setup.PocketSetupActivity
 import dev.glassworks.provisioning.ImprovActivity
 import dev.glassworks.testing.LoopbackNetwork
 import dev.glassworks.testing.RepoFiles
+import dev.glassworks.web.HaPageStorage
 import dev.glassworks.web.HttpResponse
 import dev.glassworks.web.HttpServer
 import dev.glassworks.web.WebSocketStreams
@@ -208,6 +211,60 @@ class PocketModeTest {
         }
         val launcher = app.packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(app.packageName), 0)
         assertEquals("one icon, the panel's", listOf(GenericParts.LAUNCHER), launcher.map { it.activityInfo.name })
+    }
+
+    @Test fun thePanelCannotTakeTheLocalSignInOnAnotherNetwork() {
+        val prefs = KioskPrefs(app)
+        val local = "http://homeassistant.local:8123"
+        val away = "https://harbour.example"
+        val signed = StoredAuth(local, "$local/glassworks/", "made-up-refresh")
+        prefs.urlSetting = "$local/lovelace/0"
+        prefs.auth = signed
+        assertTrue(choose(pocket = true))
+        val homes = prefs.homes!!
+        val id = prefs.homeId!!
+        assertTrue(homes.change(id) {
+            HomeReach.learnt(it, HomeNetwork.now(app)).copy(
+                alternatives = listOf(HomeRoute(Where.AWAY, HomeAddress(away, "manual", checked = true))))
+        })
+        on("cafe")
+        assertEquals(away, prefs.haBase)
+        assertFalse(choose(pocket = false))
+        assertTrue(prefs.pocket)
+        assertEquals(signed, homes.signIn(id))
+        assertFalse(app.getSharedPreferences("auth", 0).contains("refresh_token"))
+
+        on("home")
+        assertTrue(choose(pocket = false))
+        assertEquals(local, prefs.haBase)
+        assertEquals(signed, prefs.auth)
+    }
+
+    @Test fun aSignedLinkAloneCannotGiveThePanelAnHttpSignIn() {
+        val prefs = KioskPrefs(app)
+        prefs.urlSetting = "$base/"
+        assertTrue(choose(pocket = true))
+        val signed = StoredAuth(base, "$base/glassworks/", "made-up-refresh")
+        prefs.auth = signed
+        val here = HomeNetwork.now(app)
+        assertTrue(prefs.homes!!.change(prefs.homeId!!) { HomeReach.learnt(it, here, byLink = true) })
+        assertFalse(choose(pocket = false))
+        assertEquals(signed, prefs.auth)
+        assertTrue(HaAuth.imHome(here))
+        assertTrue(choose(pocket = false))
+        assertEquals(signed, prefs.auth)
+    }
+
+    @Test fun thePanelCanStillTakeAnHttpsSignInAwayFromHome() {
+        val prefs = KioskPrefs(app)
+        val secure = "https://harbour.example"
+        val signed = StoredAuth(secure, "$secure/glassworks/", "made-up-refresh")
+        prefs.urlSetting = "$secure/"
+        prefs.auth = signed
+        assertTrue(choose(pocket = true))
+        on(null)
+        assertTrue(choose(pocket = false))
+        assertEquals(signed, prefs.auth)
     }
 
     @Test fun pickingItSwitchesTheLauncherEntriesAndBack() {
@@ -526,6 +583,46 @@ class PocketModeTest {
 
     /** Another home at [base]'s own address, as another house's `homeassistant.local` is, signed in to. */
     private fun secondHome() = KioskPrefs(app).homes!!.add(base, "manual", "The other house", signIn = StoredAuth(base, "$base/glassworks/", "made-up-second"))!!
+
+    @Test fun makingTheSecondHomeAPanelKeepsItsCookiesAndCardData() {
+        val first = StoredAuth(base, "$base/glassworks/", "made-up-first")
+        val second = StoredAuth(base, "$base/glassworks/", "made-up-second")
+        val space = "second-login"
+        GeckoPinHarness(prefs = { prefs ->
+            prefs.urlSetting = "$base/"
+            prefs.auth = first
+            prefs.haSeen = true
+            assertTrue(choose(pocket = true))
+            HaAuth.init(app)
+            assertTrue(HaPageStorage.of(app).put(base, """{"tab":"first"}"""))
+            val other = prefs.homes!!.add(base, "manual", signIn = second, space = space)!!
+            assertTrue(HaAuth.openHome(other.id))
+            assertTrue(HaPageStorage.of(app).put(base, """{"tab":"second"}"""))
+            assertTrue(choose(pocket = false))
+        }).use { panel ->
+            val prefs = KioskPrefs(app)
+            assertEquals(second, prefs.auth)
+            assertNull(prefs.homeId)
+            assertEquals(listOf(space, "second"), listOf(panel.session.settings.contextId, HaPageStorage.of(app).items(base)?.optString("tab")))
+            assertEquals(first, prefs.homesFile.signIn(prefs.homesFile.all.first().id))
+        }
+    }
+
+    @Test fun aPanelFromBeforePocketKeepsItsSignInAndDefaultStorage() {
+        val signed = StoredAuth(base, "$base/glassworks/", "made-up-panel")
+        GeckoPinHarness(prefs = { prefs ->
+            prefs.urlSetting = "$base/"
+            prefs.auth = signed
+            prefs.haSeen = true
+            app.getSharedPreferences("ha_page_storage", 0).edit()
+                .putString("copy", """{"origin":"$base","items":{"tab":"panel"}}""").commit()
+        }).use { panel ->
+            assertEquals(signed, KioskPrefs(app).auth)
+            assertNull(panel.session.settings.contextId)
+            assertEquals("panel", HaPageStorage.of(app).items(base)?.optString("tab"))
+            assertTrue(app.getSharedPreferences("homes", 0).all.isEmpty())
+        }
+    }
 
     @Test fun eachHomeHasCookiesAndPageStorageOfItsOwn() {
         fun again() {
