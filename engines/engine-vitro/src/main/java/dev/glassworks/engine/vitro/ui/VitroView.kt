@@ -1113,7 +1113,7 @@ class VitroView(
 
     /** Internal so VitroViewRouting.kt can reach it; VitroView owns it. */
     internal fun buildViewTree(view: ViewConfig, ctx: VitroCardContext): View {
-        if (view.type == "panel" && view.cards.isNotEmpty()) return buildPanelView(view, ctx)
+        if (view.type == "panel") return buildPanelView(view, ctx)
 
         val scroll = ViewportCull.Scroller(context).apply {
             isFillViewport = true

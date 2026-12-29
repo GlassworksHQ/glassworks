@@ -3174,10 +3174,14 @@ def is_original_states(v: dict) -> bool:
 
 def view_type(view: dict) -> str:
     """The view's type as the engine infers it."""
-    sections = [s for s in view.get("sections") or [] if isinstance(s, dict)]
     # `panel` as org.json's optBoolean reads it: true, or the text "true" in any case.
     panel = view.get("panel") is True or (isinstance(view.get("panel"), str) and view["panel"].lower() == "true")
-    return view.get("type") or ("panel" if panel else "sections" if sections else "masonry")
+    if view.get("type") or panel:
+        return view.get("type") or "panel"
+    # getViewType sees even an empty array. original-states supplies cards at runtime.
+    if js_truthy(view.get("sections")):
+        return "sections"
+    return "masonry" if js_truthy(view.get("cards")) or is_original_states(view) else "sections"
 
 
 def view_roots(view: dict, vname: str) -> list[tuple[str, dict]]:
@@ -3195,9 +3199,7 @@ def view_roots(view: dict, vname: str) -> list[tuple[str, dict]]:
     header_card = header.get("card") if isinstance(header.get("card"), dict) else None
     footer = view.get("footer") if isinstance(view.get("footer"), dict) else {}
     footer_card = footer.get("card") if isinstance(footer.get("card"), dict) else None
-    # badges: the engine's ViewConfig.badges, each a bare entity id or a config (isSectionsLayout).
-    badges = [b for b in view.get("badges") or [] if isinstance(b, (str, dict))] if isinstance(view.get("badges"), list) else []
-    if vtype == "sections" and (sections or sidebar is not None or header_card is not None or footer_card is not None or badges):
+    if vtype == "sections":
         side = [s for s in (sidebar or {}).get("sections") or [] if isinstance(s, dict)]
         return ([(f"{vname}/section[{si}]/card[{ci}]", c) for si, s in enumerate(sections) for ci, c in enumerate(s.get("cards") or [])]
                 + [(f"{vname}/sidebar/section[{si}]/card[{ci}]", c) for si, s in enumerate(side) for ci, c in enumerate(s.get("cards") or [])]

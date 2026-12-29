@@ -135,12 +135,8 @@ data class ViewConfig(
     /** Whether a card in it has an `@media` ([dev.glassworks.engine.vitro.ui.ViewMedia]): asked once per config, so a view without one pays nothing more. */
     internal val asksMedia: Boolean by lazy { (CardRouter.viewRoots(this).map { it.card } + badges).any { CssMedia.asks(it.raw) } }
 
-    /**
-     * Drawn as HA's sections view ([CardRouter.viewRoots], VitroView's `buildViewTree`): sections, a sidebar, a header
-     * card, a footer card, or badges (which HA's sections view draws in its header, laid out by `header` and checked
-     * against its columns).
-     */
-    val isSectionsLayout: Boolean get() = type == "sections" && (sections.isNotEmpty() || sidebar != null || header.card != null || footer.card != null || badges.isNotEmpty())
+    /** hui-sections-view shows imported top-level cards only in edit mode, even when the grid is empty. */
+    val isSectionsLayout: Boolean get() = type == "sections"
 
     /** The view's sections, then its sidebar's: every section it draws. */
     val allSections: List<SectionConfig> get() = sections + sidebar?.sections.orEmpty()
@@ -572,7 +568,7 @@ object CardRouter {
      * first card, a sections view's section cards, or else the view's own cards (masonry).
      */
     fun viewRoots(view: ViewConfig): List<ViewRoot> = when {
-        view.type == "panel" && view.cards.isNotEmpty() -> listOf(ViewRoot(null, 0, view.cards.first()))
+        view.type == "panel" -> listOfNotNull(view.cards.firstOrNull()?.let { ViewRoot(null, 0, it) })
         // The grid's sections, then the sidebar's (each numbered within its part), then the header's and footer's cards.
         view.isSectionsLayout ->
             view.sections.flatMapIndexed { s, section -> section.cards.mapIndexed { i, c -> ViewRoot(s, i, c) } } +

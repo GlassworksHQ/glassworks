@@ -260,8 +260,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
      */
     override fun layOutFromOriginY() {
         if (isTile && mushroom == null) alignTileOriginY(ctx, iconFrame, iconBadge, verticalInfo, fixedInfoTitle, titleView, stateView)
-        mushroom?.placeLabels?.invoke()
-        mushroom?.placeIcon?.invoke()
+        mushroom?.placeContent?.invoke(grownPx)
         readTrendGraphOrigins()
     }
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
@@ -276,7 +275,6 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             val base = if (dev.glassworks.engine.vitro.ui.pageRtl(this)) far - over else over - near
             (titleView.parent as TileLabelColumn).startOffsetPx = dev.glassworks.engine.vitro.ui.ExactOrigin.of(this) + base - delta
         }
-        mushroom?.centerRow?.invoke(bottom - top - paddingTop - paddingBottom, paddingTop, grownPx)
         layOutFromOriginY()
         spillIcon()
         featureTracks?.let { layoutFeatureTracks(it) }
@@ -499,10 +497,11 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     private var modSizing = TileModSizing()
     override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) {
         // ha-tile-info and Mushroom's mushroom-state-info set their own primary/secondary font sizes (#3310).
-        // Only HA's tile card needs a relayout here, for its icon strut (`ExactOrigin.tileSvgInsetAu`) and card_mod
-        // height/position (#3481).
+        // Tiles and Mushroom templates both lay out their icon and labels from the applied card height.
         if (!isTile && mushroom == null) return
-        val resized = if (isTile) mod.tileSizing().let { s -> (s != modSizing).also { modSizing = s } } else false
+        val sizing = mod.tileSizing()
+        val resized = sizing != modSizing
+        modSizing = sizing
         if (mod.fontSizeCss == modFont) return if (resized) requestLayout() else Unit
         modFont = mod.fontSizeCss
         requestLayout()

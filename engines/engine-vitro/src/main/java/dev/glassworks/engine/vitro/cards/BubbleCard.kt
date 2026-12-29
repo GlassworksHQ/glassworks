@@ -186,7 +186,7 @@ class BubbleCardView internal constructor(
      * start at the nearest.
      */
     private fun withSubButtons(row: View, rowParams: FrameLayout.LayoutParams, subs: BubbleSubButtons, subTop: Float?, ownEnd: Float, subEnd: Float, least: Float, after: () -> Float = { 0f }): FrameLayout {
-        val layer = BubbleSubButtonLayer(ctx, raw, subs, palette, look, subTop, least, spills = raw.opt("card_type") == "separator", wire, BubbleSubButtonLayer.Grid(subGrid, if (large) rowSize(if (raw.opt("card_type") == "separator") BUBBLE_SEPARATOR_ROWS else 1f) else 1f, rowHeightVar ?: 56f, rowGap)).also { subLayer = it; it.after = after }
+        val layer = BubbleSubButtonLayer(ctx, raw, subs, palette, look, subTop, least, spills = raw.opt("card_type") == "separator", wire, BubbleSubButtonLayer.Grid(subGrid, if (large) rowSize(if (raw.opt("card_type") == "separator") BUBBLE_SEPARATOR_ROWS else 1f) else 1f, rowHeightVar ?: 56f, rowGap)).also { subLayer = it; it.after = after; it.row = row }
         // On a card narrower than they are, that room reaches past its own icon, which stays (`flex-shrink` has nothing to take there).
         (row as ViewGroup).clipToPadding = false
         return object : FrameLayout(ctx.context) {

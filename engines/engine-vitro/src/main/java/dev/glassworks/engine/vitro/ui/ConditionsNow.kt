@@ -17,7 +17,7 @@ internal fun VitroCardContext.januaryConditions(): Boolean = HaRelease.has(HaCha
 internal fun VitroCardContext.holds(conds: List<VisibilityCondition>, by: VisibilityCondition.By = VisibilityCondition.By.CORE): Boolean {
     if (conds.isEmpty()) return true
     return VisibilityCondition.allHold(
-        conds, now(), store::get, windowWidthDp(), viewport.heightDp, haUser().optString("id", "").ifEmpty { null }, scope.viewColumns, by,
+        conds, now(), store::get, viewport.widthCss, viewport.heightCss, haUser().optString("id", "").ifEmpty { null }, scope.viewColumns, by,
         january = januaryConditions(),
         anErrorHides = !HaRelease.has(HaChange.CONDITION_ERROR_SIBLINGS, haConfig()),
         aStrayHides = !HaRelease.has(HaChange.CONDITION_LIST_LEFTOVERS, haConfig()),

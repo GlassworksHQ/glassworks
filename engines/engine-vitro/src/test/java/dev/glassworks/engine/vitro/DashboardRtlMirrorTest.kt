@@ -23,10 +23,14 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.HaGridLayout
+import dev.glassworks.engine.vitro.ui.MasonryColumnsLayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.SidebarColumnsLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -35,6 +39,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
@@ -85,6 +90,103 @@ class DashboardRtlMirrorTest {
         cells.forEach { grid.addView(it, HaGridLayout.LayoutParams(span = 1)) }
         show(grid, 600)
         return cells
+    }
+
+    // About 800 CSS px wide, always an odd device width. Both columns start with 80 px of
+    // content. The sidebar then gets a third of the free space, masonry splits it equally.
+    private fun oddWidths(check: (width: Int, edge: Int, fraction: Float) -> Unit) {
+        for ((dpi, width) in listOf(160 to 801, 213 to 1065, 240 to 1199, 320 to 1599, 420 to 2099)) {
+            english()
+            RuntimeEnvironment.setQualifiers("+${dpi}dpi")
+            assertEquals(dpi, activity.resources.displayMetrics.densityDpi)
+            val side = 80 + (width - 160) / 3.0
+            val edge = Math.round(side).toInt()
+            check(width, edge, (side - edge).toFloat())
+        }
+    }
+
+    private fun column() = FrameLayout(activity).apply { addView(View(activity), 80, 40) }
+
+    @Test
+    fun masonryStartsOnTheProfilesLeadingEdgeAndRoundsTheSharedEdgeOnce() = oddWidths { width, _, _ ->
+        fun columns(): Pair<View, View> {
+            val first = column()
+            val second = column()
+            val masonry = MasonryColumnsLayout(activity) { width }
+            masonry.addView(first)
+            masonry.addView(second)
+            show(masonry, width)
+            return first to second
+        }
+        val (left, right) = columns()
+        val edge = (width + 1) / 2
+        assertEquals(0, left.left)
+        assertEquals(edge, left.right)
+        assertEquals(left.right, right.left)
+        hebrew()
+        val (first, second) = columns()
+        assertEquals("width $width", edge, first.left)
+        assertEquals(width, first.right)
+        assertEquals(0, second.left)
+        assertEquals(first.left, second.right)
+        assertEquals(-0.5f, ExactOrigin.of(first), 0f)
+        assertEquals(0f, ExactOrigin.of(second), 0f)
+    }
+
+    @Test
+    fun sidebarMainColumnStartsOnTheProfilesLeadingEdge() = oddWidths { width, edge, fraction ->
+        fun columns(): Pair<View, View> {
+            val main = column()
+            val side = column()
+            show(SidebarColumnsLayout(activity, main, side), width)
+            return main to side
+        }
+        val (left, right) = columns()
+        assertEquals(0, left.left)
+        assertEquals(width - edge, right.left)
+        assertEquals(-fraction, ExactOrigin.of(right), 0.0001f)
+        hebrew()
+        val (main, side) = columns()
+        assertEquals("width $width", 0, side.left)
+        assertEquals(edge, side.right)
+        assertEquals(side.right, main.left)
+        assertEquals(width, main.right)
+        assertEquals(fraction, ExactOrigin.of(main), 0.0001f)
+        assertEquals(0f, ExactOrigin.of(side), 0f)
+    }
+
+    @Test @Config(qualifiers = "w1080dp-h720dp-land-hdpi")
+    fun sidebarSharesSpaceWithAnEntitiesCardAtItsNaturalWidth() {
+        hebrew()
+        val side = sidebarBesideEntities()
+        assertEquals(6, side.left)
+        // rtl-he-view-sidebar in GeckoView, HA 2026.10–12: 355.92 CSS px plus two 4 px margins.
+        assertEquals(546, side.width)
+    }
+
+    @Test @Config(qualifiers = "w1080dp-h720dp-land-hdpi")
+    fun anEnglishProfileKeepsTheSameSidebarWidthOnTheRight() {
+        english()
+        val side = sidebarBesideEntities()
+        assertEquals(1614, side.right)
+        assertEquals(546, side.width)
+    }
+
+    // Keep the card names the same so only the HA profile language changes.
+    private fun sidebarBesideEntities(): View {
+        val temp = EntityState("sensor.salon_temperature", "21.5", mapOf(
+            "friendly_name" to "טמפרטורה", "unit_of_measurement" to "°C"), lastChanged = 0.0)
+        val kitchen = EntityState("light.kitchen_lamp", "off", mapOf("friendly_name" to "תאורה"), lastChanged = 0.0)
+        val kettle = EntityState("switch.kitchen_kettle", "on", mapOf("friendly_name" to "קומקום"), lastChanged = 0.0)
+        val page = VitroView(activity, store(lamp(), temp, kitchen, kettle), android.graphics.Color.BLACK)
+        page.useTestSession()
+        page.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"type":"sidebar","cards":[
+            {"type":"entities","title":"סלון","show_header_toggle":false,
+             "entities":["light.salon_lamp","sensor.salon_temperature","light.kitchen_lamp"]},
+            {"type":"tile","entity":"switch.kitchen_kettle","view_layout":{"position":"sidebar"}}
+        ]}]}""")), null)
+        show(page, 1620)
+        return all(page).filterIsInstance<SidebarColumnsLayout>().single().getChildAt(1)
     }
 
     @Test

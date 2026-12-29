@@ -564,7 +564,8 @@ internal class BubbleUses(private val raw: org.json.JSONObject, private val enti
     private val button = raw.text("button_type") ?: if (entity != null) "switch" else "name"
     private val subsObj = BubbleSubButtons.of(raw)
     // Inline sliders replace their host with .bubble-sub-button-slider-N, keeping its position in the count.
-    private val hasInlineSlider = subsObj?.all.orEmpty().any { it.inlineSlider }
+    private val hasSubSlider = subsObj?.all.orEmpty().any { it.slider }
+    private val hasOpenSlider = subsObj?.all.orEmpty().any { it.slider && !it.inlineSlider }
     val subIndices: Set<Int> = subsObj?.all.orEmpty().filterNot { it.inlineSlider }.mapTo(LinkedHashSet()) { it.index }
 
     private val showsHeader = raw.optBoolean("show_header", true)
@@ -589,7 +590,7 @@ internal class BubbleUses(private val raw: org.json.JSONObject, private val enti
         BubbleStyles.BACKGROUND -> !standalone && !separator && !media && hasHeader
         BubbleStyles.CIRCLE -> !separator && icon
         BubbleStyles.STATE -> !standalone && !separator && hasHeader && !BubbleStateLine.content(raw, button, entity).isNullOrEmpty()
-        BubbleStyles.RANGE_FILL -> hasInlineSlider && hasHeader || media || (!standalone && !separator && !popUp && button == "slider" && entity != null && !isColorSlider)
+        BubbleStyles.RANGE_FILL -> hasSubSlider && hasHeader || media || (!standalone && !separator && !popUp && button == "slider" && entity != null && !isColorSlider)
         BubbleStyles.SUB_BUTTON -> hasHeader && subIndices.isNotEmpty()
         BubbleStyles.POP_UP, BubbleStyles.POP_UP_BACKGROUND, BubbleStyles.POP_UP_CONTAINER -> popUp
         BubbleStyles.CLOSE_BUTTON, BubbleStyles.CLOSE_ICON -> showsClose
@@ -623,7 +624,8 @@ internal class BubbleUses(private val raw: org.json.JSONObject, private val enti
                 if (media) add(CIRCLE)
             }
         }
-        if (hasHeader && hasInlineSlider) add(listOf("bubble-sub-slider-background-color") + CIRCLE)
+        if (hasHeader && hasSubSlider) add(listOf("bubble-sub-slider-background-color") + CIRCLE)
+        if (hasHeader && hasOpenSlider) add(listOf("bubble-media-player-button-background-color"))
         val subs = hasHeader && subIndices.isNotEmpty()
         val menus = subs && subsObj?.all.orEmpty().any { BubbleMenu.isMenu(it.raw, it.raw.text("entity") ?: entity) }
         val own = !standalone && !separator && hasHeader && entity != null && (media || button != "name")
@@ -638,7 +640,7 @@ internal class BubbleUses(private val raw: org.json.JSONObject, private val enti
             add(listOf("bubble-select-list-item-accent-color", "bubble-list-item-accent-color") + ACCENT)
         }
         if (own && button != "state" && !media) add(listOf("bubble-button-accent-color") + ACCENT)
-        if (own && (icon || media || button != "state") || subs || hasHeader && hasInlineSlider) {
+        if (own && (icon || media || button != "state") || subs || hasHeader && hasSubSlider) {
             add(listOf("bubble-icon-color")); add(ACCENT); add(listOf("bubble-light-color", "bubble-light-white-color"))
         }
     }

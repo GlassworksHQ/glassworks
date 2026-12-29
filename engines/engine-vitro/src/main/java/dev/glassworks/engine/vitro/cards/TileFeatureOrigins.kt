@@ -6,7 +6,6 @@ package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Paint
 import android.view.View
-import android.view.ViewGroup
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactOrigin
@@ -22,26 +21,24 @@ internal interface ReadsTileOriginY {
 }
 
 /**
- * How many of [card]'s shown feature rows there are from this feature's own down to the card's bottom, its own counted.
- * 0 for a feature beside the info (`features_position: inline`), which is centred in the info row, whose exact height
- * isn't known here, and for a view that isn't in [card].
+ * CSS height from this row to the bottom, including gaps around empty rows and the fixed padding.
+ * Zero for an inline feature (beside the info) or a view outside [card].
  */
-internal fun View.featureRowsToBottom(card: View): Int {
+internal fun View.featureHeightToBottomCss(card: View): Float {
     var row: View = this
     var column: View = this
     while (true) {
-        val up = column.parent as? View ?: return 0
+        val up = column.parent as? View ?: return 0f
         if (up === card) break
         row = column
         column = up
     }
-    val col = column as? ViewGroup ?: return 0
+    val col = column as? FeatureColumn ?: return 0f
     val at = col.indexOfChild(row)
-    // The column's first row is the info row: an inline feature.
-    if (at <= 0) return 0
-    var rows = 1
-    for (i in at + 1 until col.childCount) if (col.getChildAt(i).visibility != View.GONE) rows++
-    return rows
+    if (at <= 0) return 0f
+    var height = FEATURE_BOTTOM_PAD_CSS + (col.childCount - at - 1) * col.rowGapCss
+    for (i in at until col.childCount) if (col.getChildAt(i).visibility != View.GONE) height += FEATURE_HEIGHT_CSS
+    return height
 }
 
 /**
@@ -95,12 +92,12 @@ internal class StepIconBox(private val ctx: VitroCardContext) : CssCenterBox(ctx
         val f = ExactOrigin.ofY(card)
         // Only HA's own tile: a Mushroom template card's features haven't been read in GeckoView.
         if (f == 0f || card !is TileCardView || !card.isTile) return 0
-        val rows = featureRowsToBottom(card)
+        val below = featureHeightToBottomCss(card)
         val slot = exactFeatureSlot(card)
-        if (rows == 0 || slot.isNaN()) return 0
+        if (below == 0f || slot.isNaN()) return 0
         // ha-tile-container ends [TileCardView.containerMarginPx] past the card (its exact -1 px CSS margin over the
-        // Gecko-snapped border), and each feature is 42 px over a 12 px gap, the last over the 12 px padding.
-        val top = slot - card.containerMarginPx - exactPaddingBottomPx(card, ctx) - rows * (FEATURE_HEIGHT_CSS + FEATURE_GAP_CSS) * ctx.dp.toDouble()
+        // Gecko-snapped border).
+        val top = slot - card.containerMarginPx - exactPaddingBottomPx(card, ctx) - below * ctx.dp.toDouble()
         val exact = top + stepIconInsetAu(ctx).toDouble() / GeckoSnap.perPx(ctx.dp)
         return ExactOrigin.snap(f, exact) - ExactOrigin.snap(0f, exact)
     }

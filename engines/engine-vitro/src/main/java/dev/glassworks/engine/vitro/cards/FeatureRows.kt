@@ -15,6 +15,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.FrameLayout.LayoutParams
 import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.theme.CssLength
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CssColumn
 import dev.glassworks.engine.vitro.ui.ErrorCardFill
@@ -24,6 +25,20 @@ import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.cssRow
 import dev.glassworks.engine.vitro.ui.pageRtl
+
+/**
+ * `hui-card-features`' `gap: var(--ha-card-feature-gap, 12px) …` between its grid rows. Its host supplies separate bottom
+ * padding. The 12 px are for a variable nobody sets: one CSS can't use (`-4px`, `5`, a word) drops the whole declaration,
+ * and a grid without a gap has none. A length Vitro can't work out (`calc()`, `2vw`) keeps the 12 px.
+ */
+internal fun VitroCardContext.featureRowGapCss(): Float {
+    val raw = cssVar("ha-card-feature-gap") ?: return FEATURE_GAP_DEFAULT_CSS
+    return CssLength.parse(raw, allowPercent = false)?.toDp()
+        ?: if ('(' in raw || OTHER_LENGTH.matches(raw)) FEATURE_GAP_DEFAULT_CSS else 0f
+}
+
+private const val FEATURE_GAP_DEFAULT_CSS = 12f
+private val OTHER_LENGTH = Regex("""\+?(\d+(\.\d+)?|\.\d+)(%|[A-Za-z]+)""")
 
 /** A card nested in a stack loses its grid layout but inherits the section's --column-gap. */
 internal val VitroCardContext.featureColumnGapCss: Float
@@ -38,6 +53,8 @@ internal val VitroCardContext.featureColumnGapCss: Float
  * scrolls still takes a touch over as it moves.
  */
 internal class FeatureColumn(context: Context, private val row: View) : CssColumn(context) {
+    var rowGapCss = FEATURE_GAP_DEFAULT_CSS
+
     /** The place of the feature beside the info (`features_position: inline`). */
     var inlineSlot: View? = null
 
@@ -106,7 +123,7 @@ internal class FeatureColumn(context: Context, private val row: View) : CssColum
     }
 
     /**
-     * `hui-card-features` is a grid with a 12 px gap, and a feature that draws nothing ([View.GONE]) is still in it, 0 px
+     * `hui-card-features` is a grid with a row gap, and a feature that draws nothing ([View.GONE]) is still in it, 0 px
      * tall: its gap stays. Each row that shows takes the gaps of the hidden ones above it, and the column those of the
      * last ones. In a row of two the one that shows keeps its half, and the divider stays. Call it once the features know
      * what they draw: it moves what's there, and asks for a layout only if something changed.
@@ -164,7 +181,13 @@ internal fun addFeatureRows(
     fixedHeight: Boolean,
     onInline: (View) -> Unit,
 ): List<InlineFeaturePair> {
-    fun featureLp(natural: Boolean = false) = ctx.cssRow(MATCH_PARENT, if (natural) null else FEATURE_HEIGHT_CSS, bottom = FEATURE_GAP_CSS).apply {
+    // The info row is already in the column. Each pair after the inline feature occupies one row.
+    val rows = if (inline) built.size / 2 else built.size
+    if (rows > 1) rootCol.rowGapCss = ctx.featureRowGapCss()
+    fun featureLp(natural: Boolean = false) = ctx.cssRow(
+        MATCH_PARENT, if (natural) null else FEATURE_HEIGHT_CSS,
+        bottom = if (rootCol.childCount == rows) FEATURE_BOTTOM_PAD_CSS else rootCol.rowGapCss,
+    ).apply {
         leftMargin = ctx.px(FEATURE_SIDE_PAD_CSS)
         rightMargin = ctx.px(FEATURE_SIDE_PAD_CSS)
     }

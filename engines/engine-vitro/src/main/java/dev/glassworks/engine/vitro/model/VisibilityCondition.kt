@@ -234,8 +234,8 @@ sealed class VisibilityCondition {
     /** What a check reads besides the condition: the states, the window in CSS px, the user, the time and the view. */
     private class Now(
         val lookup: (String) -> EntityState?,
-        val widthDp: Int,
-        val heightDp: Int?,
+        val widthDp: Float,
+        val heightDp: Float?,
         val userId: String?,
         val viewColumns: Int?,
         val by: By,
@@ -262,7 +262,7 @@ sealed class VisibilityCondition {
         heightDp: Int? = null,
         by: By = By.PAGE,
         january: Boolean = false,
-    ): Boolean = holds(this, Now(lookup, widthDp, heightDp, userId, viewColumns, by, january && by != By.BUBBLE) {
+    ): Boolean = holds(this, Now(lookup, widthDp.toFloat(), heightDp?.toFloat(), userId, viewColumns, by, january && by != By.BUBBLE) {
         val now = calendarAt(VitroClock.now())
         (nowSeconds ?: secondsOf(now)) to (weekday ?: now.get(Calendar.DAY_OF_WEEK))
     }, anErrorHides = false)
@@ -468,8 +468,8 @@ sealed class VisibilityCondition {
             conditions: List<VisibilityCondition>,
             nowMs: Long,
             lookup: (String) -> EntityState?,
-            widthDp: Int,
-            heightDp: Int,
+            widthDp: Float,
+            heightDp: Float,
             userId: String?,
             viewColumns: Int? = null,
             by: By = By.CORE,
@@ -536,13 +536,13 @@ sealed class VisibilityCondition {
          * tell, and the card stays hidden; `native-options.json`'s `mediaQuery` sends such a card to HA's own page. An
          * empty query is false, as in HA.
          */
-        internal fun evaluateMediaQuery(q: String, widthDp: Int, heightDp: Int?): Boolean? {
+        internal fun evaluateMediaQuery(q: String, widthDp: Float, heightDp: Float?): Boolean? {
             if (q.isEmpty()) return false
             val each = q.lowercase(Locale.ROOT).split(',').map { evaluateOneQuery(it.trim(), widthDp, heightDp) }
             return if (null in each) null else true in each
         }
 
-        private fun evaluateOneQuery(query: String, widthDp: Int, heightDp: Int?): Boolean? {
+        private fun evaluateOneQuery(query: String, widthDp: Float, heightDp: Float?): Boolean? {
             val parts = query.split(MEDIA_AND).toMutableList()
             if (parts.first() == "screen" || parts.first() == "all") parts.removeAt(0)
             if (parts.isEmpty()) return null
@@ -551,8 +551,8 @@ sealed class VisibilityCondition {
                 val size = SIZE_FEATURE.matchEntire(part)
                 ok = ok and if (size != null) {
                     val (side, axis, px) = size.destructured
-                    val at = (if (axis == "width") widthDp else heightDp ?: return null).toDouble()
-                    if (side == "min") at >= px.toDouble() else at <= px.toDouble()
+                    val at = if (axis == "width") widthDp else heightDp ?: return null
+                    if (side == "min") at >= px.toFloat() else at <= px.toFloat()
                 } else {
                     val wanted = ORIENTATION_FEATURE.matchEntire(part)?.groupValues?.get(1) ?: return null
                     wanted == if ((heightDp ?: return null) >= widthDp) "portrait" else "landscape"

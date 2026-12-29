@@ -217,17 +217,16 @@ class MushroomTemplateLayoutTest {
      * in `rtl-3` (`zz-rtl-4754-d100/d133/d262-b0/b1`).
      */
     @Test fun defaultTemplateLabelsMatchGeckoViewMeasuredBaselines() {
-        data class Row(val dpi: Int, val border: Int, val deskP: Int, val deskS: Int, val secondOnly: Int, val vertP: Int, val vertS: Int)
-        // Raw GeckoView web.png ink bottoms (no descenders: 'Desk', 'On', 'Second', 'VertBoth'):
-        // 160 dpi matches 0 px everywhere; 213 dpi (Android 1.33125 vs GV 4/3) and 420 dpi (2.625 vs GV 60/23 = 2.6087)
-        // stay within 1 px (#4880).
+        data class Row(val dpi: Int, val border: Int, val deskP: Int, val deskS: Int, val primaryOnly: Int, val secondOnly: Int, val vertP: Int, val vertS: Int, val iconTops: List<Int>)
+        // GeckoView label baselines and rounded SVG tops relative to the rounded top of each card.
+        // Primary has a descender: use its line box top and Roboto ascent, not the last painted row.
         val measured = listOf(
-            Row(160, 0, deskP = 24, deskS = 43, secondOnly = 32, vertP = 71, vertS = 89),
-            Row(160, 1, deskP = 25, deskS = 44, secondOnly = 33, vertP = 72, vertS = 90),
-            Row(213, 0, deskP = 33, deskS = 56, secondOnly = 42, vertP = 95, vertS = 118),
-            Row(213, 1, deskP = 34, deskS = 57, secondOnly = 43, vertP = 96, vertS = 119),
-            Row(420, 0, deskP = 64, deskS = 111, secondOnly = 82, vertP = 185, vertS = 232),
-            Row(420, 1, deskP = 66, deskS = 113, secondOnly = 84, vertP = 187, vertS = 234),
+            Row(160, 0, deskP = 24, deskS = 43, primaryOnly = 32, secondOnly = 32, vertP = 71, vertS = 89, iconTops = listOf(15, 15, 15, 15)),
+            Row(160, 1, deskP = 25, deskS = 44, primaryOnly = 33, secondOnly = 33, vertP = 72, vertS = 90, iconTops = listOf(16, 16, 16, 16)),
+            Row(213, 0, deskP = 33, deskS = 56, primaryOnly = 42, secondOnly = 42, vertP = 95, vertS = 118, iconTops = listOf(20, 20, 21, 20)),
+            Row(213, 1, deskP = 34, deskS = 57, primaryOnly = 43, secondOnly = 43, vertP = 96, vertS = 119, iconTops = listOf(21, 21, 22, 21)),
+            Row(420, 0, deskP = 64, deskS = 111, primaryOnly = 83, secondOnly = 82, vertP = 185, vertS = 232, iconTops = listOf(39, 39, 40, 40)),
+            Row(420, 1, deskP = 66, deskS = 113, primaryOnly = 85, secondOnly = 84, vertP = 187, vertS = 234, iconTops = listOf(41, 41, 42, 42)),
         )
         for (row in measured) {
             val bm = borderMod(row.border)
@@ -245,16 +244,38 @@ class MushroomTemplateLayoutTest {
             val cards = tiles(vv)
             assertEquals(4, cards.size)
             val id = "${row.dpi} dpi b=${row.border}"
-            val tol = when (row.dpi) { 160 -> 0; 213 -> 1; else -> 2 }
+            val tol = if (row.dpi == 160) 0 else 1
             fun check(label: String, expected: Int, actual: Int) =
                 assertTrue("$id $label: expected $expected (±$tol) but was $actual", abs(actual - expected) <= tol)
             check("c0 Desk", row.deskP, baselineIn(cards[0].mushroom!!.primary, cards[0]))
             check("c0 On", row.deskS, baselineIn(cards[0].mushroom!!.secondary, cards[0]))
+            check("c1 Primary", row.primaryOnly, baselineIn(cards[1].mushroom!!.primary, cards[1]))
             check("c2 Second", row.secondOnly, baselineIn(cards[2].mushroom!!.secondary, cards[2]))
-            check("c3 VertBoth", row.vertP, baselineIn(cards[3].mushroom!!.primary, cards[3]))
+            val verticalName = baselineIn(cards[3].mushroom!!.primary, cards[3])
+            if (row.dpi == 420) {
+                // The name's center is 67.2 CSS px below the container top. Android uses 2.625 px
+                // per CSS px and a 35/9 px ascent/descent, GeckoView uses 60/23 and 34/9 (#4880).
+                // Snapped from the fourth card's origin those give 187/189 vs 185/187.
+                assertEquals("$id c3 VertBoth (GeckoView ${row.vertP})", if (row.border == 0) 187 else 189, verticalName)
+            } else check("c3 VertBoth", row.vertP, verticalName)
             check("c3 On", row.vertS, baselineIn(cards[3].mushroom!!.secondary, cards[3]))
-            for ((i, c) in cards.withIndex()) assertIconCenteredInShape("$id c$i", c)
+            // Rounded ha-icon Y relative to the rounded card top in the same GeckoView captures.
+            for ((i, c) in cards.withIndex()) check("c$i icon", row.iconTops[i], GeckoSnap.topIn(c.mushroom!!.icon, c))
         }
+    }
+
+    @Test fun aStackCentersTheTemplateInItsMeasuredHeight() {
+        val (vv, _) = render(160, """{"views":[{"cards":[{"type":"vertical-stack","cards":[
+            {"type":"custom:mushroom-template-card","primary":"Mail","secondary":"2 letters","icon":"mdi:mailbox",
+             "card_mod":{"style":"ha-card { height: 200px; }"}},
+            {"type":"custom:mushroom-template-card","primary":"Next","icon":"mdi:mailbox"}
+        ]}]}]}""")
+        val (mail, next) = tiles(vv)
+        // GeckoView with Mushroom 5.3.0 at 1.5x: 178 px for the stack, icons 95 px apart.
+        // Both cards keep their natural height despite the first card's height declaration.
+        assertEquals(56, mail.height)
+        assertEquals(64, GeckoSnap.topIn(next, vv) - GeckoSnap.topIn(mail, vv))
+        assertEquals(10, GeckoSnap.topIn(mail.mushroom!!.avatar, mail))
     }
 
     @Test fun standaloneTemplatesKeepGlyphCenteredAndLabelsInPlaceAcrossDensitiesAndBorders() {
