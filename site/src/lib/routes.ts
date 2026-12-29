@@ -29,6 +29,7 @@ export type RouteSource = () => SiteRoute[];
 const pages: RouteSource = () => [
   { path: "/" },
   { path: "/frames" },
+  { path: "/buying-guide" },
   { path: "/panes" },
   { path: "/shards" },
   { path: "/vitro" },
