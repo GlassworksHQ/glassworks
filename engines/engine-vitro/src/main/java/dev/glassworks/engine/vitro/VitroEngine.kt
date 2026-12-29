@@ -671,6 +671,7 @@ class VitroEngine(
             cameraTalk.setActive(false)
             if (disposed) return
             disposed = true
+            islandServer.closeStreams()
             handBack.clear(); linkState.clear()
             recorder.close()
             assist.close()
@@ -1324,6 +1325,7 @@ class VitroEngine(
 
         /** Nothing of the last Home Assistant or sign-in carries over; its client closes first, so the clears stick. */
         private fun forgetServer() {
+            islandServer.closeStreams()
             if (currentOrigin != null) { vitroView.resetForServer(); dev.glassworks.engine.vitro.data.HaDisplay.reset() }
             currentOrigin?.let { dev.glassworks.engine.vitro.cards.HaConfirmDialog.forgetServer(activity, it) }
             client?.close()
