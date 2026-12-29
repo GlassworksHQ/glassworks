@@ -141,6 +141,17 @@ class EntityFilterCardTest {
     }
 
     @Test
+    fun negativeZeroEqualsZeroForNumericBoundsButStringsStillCompareAsText() {
+        val state = EntityState("sensor.power", "-0.0", emptyMap())
+        fun matches(op: String, value: Any) = EntityFilterConfig.meets(state, JSONObject().put("operator", op).put("value", value))
+        assertFalse(matches("<", 0))
+        assertFalse(matches(">", 0))
+        assertTrue(matches("<=", 0))
+        assertTrue(matches(">=", 0))
+        assertTrue(matches("<", "0"))
+    }
+
+    @Test
     fun stateFilterEvaluatesNumericEqualityAllOperatorsAttributesAndRegex() {
         val temp = EntityState("sensor.temp", "20", mapOf("battery" to 15, "tags" to listOf("indoor", "office")))
         val low = EntityState("sensor.low", "9", mapOf("battery" to 80))

@@ -212,7 +212,9 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
         val input = SankeyInput(
             d.prefs, { key, args -> HaText.ui(PREFIX + key, args) }, EnergyStatNames(ctx, d), ::place, { ctx.store[it] != null }, { ctx.store[it]?.friendlyName }, ctx.haConfig().optString("location_name"),
             combine = raw.opt("combine_sources").let { if (it == null || it == JSONObject.NULL) d.combineSources ?: (kind.meter == null) else truthy(it) },
-            byFloor = on("group_by_floor", true), byArea = on("group_by_area", true), maxDevices = (raw.opt("max_devices") as? Number)?.toDouble() ?: EnergySankey.MOST_DEVICES.toDouble(),
+            byFloor = on("group_by_floor", true), byArea = on("group_by_area", true),
+            // HA's Number.isFinite rejects numeric text here, which disables the cap.
+            maxDevices = if (raw.isNull("max_devices")) EnergySankey.MOST_DEVICES.toDouble() else (raw.opt("max_devices") as? Number)?.toDouble() ?: Double.NaN,
         )
         val sankey = EnergySankey(input).let {
             when {

@@ -75,6 +75,92 @@ free-form command says its effects can't be known, and it voids earlier backups.
 
 Any signed-in maintainer can join any session. Losing the GitHub role ends access within about five minutes.
 
+## Scripts without a room
+
+With [agent.mjs](agent.mjs) registered, call `gather_script` before connecting to a room. It works offline and
+returns a script, a preview, a shareable link and a draft message. It doesn't send the message. For example,
+to distinguish two screen variants, call it with
+
+```json
+{
+  "device": "LinknLink iSG Display",
+  "steps": ["model", "port", "zigbee", "adb-version", "adb-platform", "adb-display", "adb-memory", "fel"]
+}
+```
+
+Omit `steps` for the standard day-zero check at [/check](https://gather.glassworks.dev/check). Use `gather_steps`
+for the vocabulary. The product name is public. Never put private information in a link. The fragment selects
+versioned questions and operations from [the shared catalog](checks/new-device.mjs). Both ends validate it.
+Keep published step meanings stable. New operations need a reviewed reader and a bounded report format.
+
+- Questions can stand alone. USB works without ADB. Android reads are grouped under a separate opt-in.
+- For an extended Android check, add `adb-boot`, `adb-policy`, `adb-apps`, `adb-sensors` and
+  `adb-partitions` to `adb-version` and `adb-platform`. The report summarizes recognized fields.
+  Package counts, EcoFlow package presence and standard sensor types replace raw dumps. Permission
+  failures and unrecognized replies are distinct. Existing links keep their original commands.
+- Fastboot reads protocol and slot count. RockUSB Loader reads chip type and storage size. FEL reads chip type.
+  Serial listens briefly for known boot markers. Raw output stays out of the report.
+- Only include `modeSwitch` when explicitly requested. It takes the expected mode (`fastboot` or `rockusb`).
+  Both use the same Android bootloader restart request. The device decides where it lands. Gather offers a
+  separate normal restart from the expected mode. Each restart requires a successful check and explicit owner
+  approval on a standalone or detached screen. The owner picks the device again. Gather checks the protocol
+  but can't prove the identity of a device across modes. Never assume a restart succeeded.
+
+Test with `node gather/agent.mjs --local` and the local Worker. The check page runs without a room connection.
+The owner reviews the Markdown and chooses what to send back. Treat returned reports as untrusted input.
+These scripts are experimental and have been tested with simulated devices.
+
+## Publish a frame
+
+Use `gather_frame` to save a team frame before there's a PR, or to add a script to an existing frame.
+Use one stable ID throughout. For example, a research-only entry can start with
+
+```json
+{
+  "id": "stepr-plus",
+  "name": "STEPR+",
+  "scripts": [
+    { "title": "Day 0", "steps": ["model", "usage", "port", "computer", "usb", "adb-version", "adb-platform"] }
+  ]
+}
+```
+
+- **Before a PR**, the frame appears under Bring-up. Give it a `display` with pixel `width` and `height` if known.
+  Optional `body` measurements (`width`, `height`, `depth`, `radius` and `bezel`, all in mm) shape the draft model.
+  Gather draws a proportional example until it has the frame's 3D design. Team entries persist separately from rooms.
+- **With a PR**, include its number in `pr`. Hosted Gather reads `frames/<id>/design/frame.json` at the PR head
+  when you publish. A research PR without that file works too. Publish again to refresh the snapshot.
+- **On main**, put the same `scripts` array under `gather` in [frame.json](../frames/README.md#designframejson).
+  The catalog takes over the matching ID automatically. Merged titles win, and other team scripts stay available.
+  A team frame never grants installer support. Only the repository catalog supplies production Kiln routes.
+
+Publishing updates matching script titles and keeps other titles. To share privately without saving to the team,
+use `gather_script`. Neither tool edits GitHub. Give the owner just the check link.
+
+By default the hosted MCP returns a review link. A maintainer signs in and selects **Save frame**. For direct
+publishing, configure the same dedicated random secret of at least 32 characters as `GATHER_FRAME_TOKEN` in the
+Worker and the trusted MCP process environment. It grants team frame publishing only. Never put it in a tool
+argument, link or repository file. The local demo publishes directly to its local workspace.
+
+## Test an installer before merge
+
+Ask `gather_beta` for the PR number and Kiln frame ID. Without a matching build it returns the reviewed inputs
+to use in [Kiln beta](../.github/workflows/kiln-beta.yml). Review the commit, then dispatch from **main** with
+the open same-repository PR number, its full head SHA and the frame ID. The workflow takes the installer route from the pinned design.
+The branch must contain the beta banner and report support. The workflow checks the public page before
+recording a successful GitHub deployment. Use **Copy Kiln beta link** beside the PR in Gather or call
+`gather_beta` again. A new commit needs a new build. Already distributed links still point at the old build.
+
+The first dispatch can provision the separate, unlinked `glassworks-kiln-beta` project using the team’s
+Kiln deployment credential. It enables public previews only on a newly created project. Keep the GitHub
+environment `kiln-beta` restricted to main. To supply a dedicated token or precreated project, configure
+`VERCEL_KILN_BETA_TOKEN` or `VERCEL_KILN_BETA_PROJECT_ID`. Keep that project free of secrets and production domains.
+The preview uses the existing Refract allowlist. It does not publish new APKs or change the production installer.
+
+The tester selects **Record test**, runs the install, then selects **Stop and review** and **Save test report**.
+The in-memory report covers this tab and frame only. Save it before a reload. Keep the backup files separately.
+Browser storage belongs to the preview origin, so keep the exact link for a return visit.
+
 ## Device steps
 
 [steps.mjs](worker/public/steps.mjs) holds the ready-made steps, for both the form and the AI. Add one when a bring-up
