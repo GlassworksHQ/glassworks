@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.os.Handler
 import android.util.JsonWriter
+import dev.glassworks.engine.vitro.cards.MoreInfoScriptPresenter
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
 import org.json.JSONObject
@@ -21,7 +22,7 @@ internal class ScriptForms(private val main: Handler, private val currentUser: (
 
     fun bind(view: VitroView, active: () -> Boolean) {
         open = { id, fields ->
-            if (!active() || !view.moreInfoInFrontend(id, null, "More Info of a script with fields", fields)) fields.clear()
+            if (!active() || !view.moreInfoInFrontend(id, null, MoreInfoScriptPresenter.fieldsReason(), fields)) fields.clear()
         }
     }
 
@@ -62,7 +63,7 @@ internal class ScriptForms(private val main: Handler, private val currentUser: (
 /** The port converts JSON objects to GeckoBundles, whose arrays must be homogeneous. Keep mixed selector
  * values in one bounded JSON string, consumed synchronously by the matching page port. */
 internal class ScriptFields private constructor(val entity: String, private var encoded: String?) {
-    override fun toString() = "ScriptFields"
+    override fun toString() = javaClass.simpleName
     fun clear() { encoded = null }
     fun take(): String? = encoded.also { clear() }
 
@@ -125,6 +126,6 @@ internal class ScriptFields private constructor(val entity: String, private var 
 
 /** Gecko reads each key through JSONObject.get. Diagnostics must not stringify the port payload. */
 internal class MoreInfoMessage : JSONObject() {
-    override fun toString() = "MoreInfoMessage(${length()} keys)"
+    override fun toString() = "${javaClass.simpleName}(${length()})"
     override fun toString(indentSpaces: Int) = toString()
 }

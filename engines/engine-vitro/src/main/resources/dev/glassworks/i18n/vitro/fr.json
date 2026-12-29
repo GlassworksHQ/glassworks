@@ -23,6 +23,7 @@
   "vitro.handoff.opening_page": "Ouverture…",
   "vitro.handoff.page_tab": "Plus d’infos ({tab})",
   "vitro.handoff.pop_up": "une fenêtre contextuelle Bubble Card",
+  "vitro.handoff.script_fields": "le formulaire d’un script avec des champs de saisie",
   "vitro.handoff.slow": "L’ouverture prend plus de temps que d’habitude",
   "vitro.note.namedIcon": "L’icône vient d’un autre jeu d’icônes. Si Vitro ne le trouve pas ou ne peut pas le lire sur le panneau, la vue s’ouvre dans l’interface de Home Assistant.",
   "vitro.styles.at_rule": "une règle `@`",

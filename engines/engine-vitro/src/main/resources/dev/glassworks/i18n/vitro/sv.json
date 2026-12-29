@@ -23,6 +23,7 @@
   "vitro.handoff.opening_page": "Öppnar sidan",
   "vitro.handoff.page_tab": "Mer information ({tab})",
   "vitro.handoff.pop_up": "ett popupfönster från Bubble Card",
+  "vitro.handoff.script_fields": "formuläret för ett skript med inmatningsfält",
   "vitro.handoff.slow": "Det tar längre tid än vanligt",
   "vitro.note.namedIcon": "Ikonen hör till en annan ikonuppsättning. Om uppsättningen saknas på panelen eller Vitro inte kan läsa den öppnas vyn i Home Assistant.",
   "vitro.styles.at_rule": "en `@`-regel",
