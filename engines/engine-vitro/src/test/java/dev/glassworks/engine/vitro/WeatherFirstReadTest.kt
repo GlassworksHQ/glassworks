@@ -103,6 +103,87 @@ class WeatherFirstReadTest {
         }
     }
 
+    private fun FirstReadPage.refuse(code: String) { reads.last { !it.ended }.failed(JSONObject().put("code", code)); idle() }
+
+    /** Home Assistant starts, and the integration isn't there yet: `invalid_entity_id`, and `_subscribed` cleared two seconds later. */
+    @Test fun aForecastHomeAssistantIsNotReadyForIsAskedForAgain() {
+        val p = page()
+        val at = p.places.single()
+        repeat(2) { n ->
+            assertTrue(p.waits)
+            p.refuse("invalid_entity_id")
+            assertFalse("no room for what isn't asked for", p.waits)
+            p.idle(1_900)
+            assertEquals(n + 1, p.reads.size)
+            p.idle(200)
+            assertEquals(n + 2, p.reads.size)
+        }
+        assertTrue("and its room again", p.waits)
+        assertEquals(at, p.places.last())
+        p.idle(600)
+        assertTrue(p.card.room.shows)
+        p.answer(forecast("daily"))
+        assertTrue(p.shows("15°"))
+        assertEquals(at, p.below())
+        assertFalse(p.card.room.shows)
+        p.idle(60_000)
+        assertEquals("answered: held", 3, p.reads.size)
+        assertEquals("one at a time", 1, p.reads.count { !it.ended })
+    }
+
+    @Test fun anotherRefusalIsHeardOnce() {
+        val p = page()
+        p.refuse("forecast_not_supported")
+        p.idle(60_000)
+        p.store.putLocal(weather("rainy"))
+        p.idle(60_000)
+        assertEquals(1, p.reads.size)
+        assertFalse(p.waits)
+    }
+
+    @Test fun anEntityThatComesLaterGetsItsForecast() {
+        open?.close()
+        val p = FirstReadPage("2027.1.0", """{"type":"weather-forecast","entity":"weather.home","forecast_type":"daily"}""", states = emptyList()).also { open = it }
+        p.refuse("invalid_entity_id")
+        p.idle(60_000)
+        assertEquals("nothing to ask for", 1, p.reads.size)
+        p.store.putLocal(weather())
+        p.idle()
+        assertEquals(2, p.reads.size)
+        assertTrue(p.waits)
+        p.answer(forecast("daily"))
+        assertTrue(p.shows("15°"))
+        p.store.putLocal(weather("rainy"))
+        p.idle(60_000)
+        assertEquals(2, p.reads.size)
+    }
+
+    @Test fun aRefusedCardBehindAConditionAsksWhileItShows() {
+        val p = page(more = ""","visibility":[{"condition":"state","entity":"input_boolean.gate","state":"on"}]""")
+        fun gate(state: String) { p.store.putLocal(EntityState("input_boolean.gate", state, emptyMap())); p.idle() }
+        gate("on")
+        p.refuse("invalid_entity_id")
+        p.idle(2_100)
+        assertEquals(2, p.reads.size)
+        p.refuse("invalid_entity_id")
+        gate("off")
+        p.idle(60_000)
+        assertEquals("hidden: not asked", 2, p.reads.size)
+        gate("on")
+        assertEquals("shown again: asked at once", 3, p.reads.size)
+        assertTrue(p.waits)
+        p.answer(forecast("daily"))
+        assertTrue(p.shows("15°"))
+        // A refusal nothing is asked again for by itself is asked for again too, as the card comes back.
+        val other = page(more = ""","visibility":[{"condition":"state","entity":"input_boolean.gate","state":"on"}]""")
+        fun switch(state: String) { other.store.putLocal(EntityState("input_boolean.gate", state, emptyMap())); other.idle(20_000) }
+        switch("on")
+        other.refuse("forecast_not_supported")
+        switch("off")
+        switch("on")
+        assertEquals(2, other.reads.size)
+    }
+
     @Test fun laterAnswersAreFollowedWithoutASecondWait() {
         val p = page()
         p.answer(forecast("daily"))

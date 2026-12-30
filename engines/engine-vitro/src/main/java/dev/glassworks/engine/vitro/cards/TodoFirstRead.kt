@@ -26,7 +26,7 @@ internal class TodoFirstRead(private val ctx: VitroCardContext, private val room
     val reservesSpace = HaRelease.hasReported(HaChange.CARD_READ_SPACE, ctx.haConfig())
     var received = false
 
-    /** `_itemsFailed`: neither the subscription nor the read after it was answered. The next list that comes shows as ever. */
+    /** `_itemsFailed`: neither the last subscription nor the read after it was answered. */
     private var failed = false
 
     /** The count when the card first asks, or the first count after that. */
@@ -58,6 +58,14 @@ internal class TodoFirstRead(private val ctx: VitroCardContext, private val room
     /** Called as the card comes on the page. */
     fun begin(): () -> Unit = room.follow { waits && available }
 
+    /** A new request, with a new wait for it. True when the card has to lay its rows out again. */
+    fun ask(): Boolean {
+        if (!failed) return false
+        failed = false
+        if (available) room.count()
+        return waits
+    }
+
     /** True when the card has to lay its rows out again: there's nothing to wait for. */
     fun fail(): Boolean = waits.also {
         failed = true
@@ -77,12 +85,13 @@ internal class TodoFirstRead(private val ctx: VitroCardContext, private val room
         override fun shapes(): List<Piece> {
             val dp = ctx.dp
             val rtl = pageRtl(this)
-            val line = 0.75f * ctx.pageSize(PageSize.M) * dp
+            val size = ctx.pageCssPx(PageSize.M)
+            val line = 0.75f * size * dp
             fun piece(start: Float, width: Float, middle: Float, height: Float) =
                 Piece(if (rtl) this.width - start - width else start, middle - height / 2, width, height, 4f * dp)
             return (0 until count).flatMap { i ->
                 val middle = (i + 0.5f) * rowCss * dp
-                val text = minOf(TEXTS[i % TEXTS.size] * dp, width - 84f * dp).coerceAtLeast(0f)
+                val text = minOf(TEXTS[i % TEXTS.size] * size * dp, width - 84f * dp).coerceAtLeast(0f)
                 listOf(piece(20f * dp, 20f * dp, middle, 20f * dp), piece(64f * dp, text, middle, line))
             }
         }
@@ -91,7 +100,7 @@ internal class TodoFirstRead(private val ctx: VitroCardContext, private val room
     private companion object {
         const val MAX_ROWS = 50.0
 
-        /** The widths of HA's stand-in names (14, 9, 18 and 11 letters x), CSS px. */
-        val TEXTS = floatArrayOf(108f, 69f, 139f, 85f)
+        /** The widths of HA's stand-in names (14, 9, 18 and 11 letters x), in ems: 108, 69, 139 and 85 px at 14. */
+        val TEXTS = floatArrayOf(7.71f, 4.93f, 9.93f, 6.07f)
     }
 }

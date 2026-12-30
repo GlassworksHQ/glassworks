@@ -105,6 +105,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
      * in the row meanwhile. An empty answer or a refusal ends it too, where earlier releases keep waiting.
      */
     private var firstRead = false
+    private var request: ForecastRequest? = null
     internal val standIn: View get() = forecastScroll
     internal override val room = WaitingRoom(this) { forecastScroll }
 
@@ -300,6 +301,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
                 lineBox(ctx, tempUnit, unitSize(), 1.2f)
                 refreshForecast()
                 room.count()
+                if (s != null) request?.entityCame()
             }
             if (subTypeWire != null) {
                 val parsedSubType = WeatherForecastHelpers.ForecastType.fromWire(subTypeWire)
@@ -327,29 +329,31 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         }
     }
 
-    /** January's `_subscribeForecastEvents`: every answer counts, an empty one and a refusal too. */
+    /** The room comes back with every request until the first answer. */
     private fun followForecast(eid: String, wire: String, type: WeatherForecastHelpers.ForecastType?): () -> Unit {
-        val active = java.util.concurrent.atomic.AtomicBoolean(true)
-        fun take(days: List<ForecastDay>?) {
-            ctx.main.post {
-                // A request that was replaced may still answer.
-                if (!active.get()) return@post
-                guarded("forecast") {
-                    firstRead = false
-                    if (days != null) {
-                        socketForecast = days
-                        socketForecastType = type ?: WeatherForecastHelpers.ForecastType.DAILY
-                    }
-                    refreshForecast()
-                    room.end()
+        var answered = false
+        val asks = ForecastRequest(ctx, eid, wire, asking = {
+            if (!firstRead && !answered) guarded("forecast") {
+                firstRead = true
+                refreshForecast()
+                room.count()
+            }
+        }) { days ->
+            guarded("forecast") {
+                firstRead = false
+                if (days != null) {
+                    answered = true
+                    socketForecast = days
+                    socketForecastType = type ?: WeatherForecastHelpers.ForecastType.DAILY
                 }
+                refreshForecast()
+                room.end()
             }
         }
+        request = asks
         val holds = room.follow { firstRead && currentState != null && !unavailable }
-        val message = JSONObject().put("type", "weather/subscribe_forecast").put("entity_id", eid).put("forecast_type", wire)
-        val follows = ctx.whileShown.subscribeWs(message, { take(ForecastDay.parseList(it.optJSONArray("forecast"))) }, { take(null) })
+        val follows = asks.follow()
         return {
-            active.set(false)
             holds()
             follows()
         }

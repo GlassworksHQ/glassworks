@@ -4,11 +4,18 @@
 
 package dev.glassworks.engine.vitro
 
+import android.app.Activity
 import android.app.Application
 import android.view.View
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.TodoFirstRead
 import dev.glassworks.engine.vitro.cards.TodoListCardView
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.Piece
+import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -17,6 +24,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -141,8 +149,47 @@ class TodoFirstReadTest {
         assertEquals(2, p.places.size)
         assertEquals("nothing that says it's empty", emptyList<String>(), all(p))
         p.idle(31_000)
+        assertTrue("asked again, so its room is back", p.waits)
+        assertEquals(p.places.first(), p.places.last())
+        p.idle(600)
+        assertTrue(p.card.room.shows)
         p.answer(items(3))
         assertTrue(p.shows("Item 2"))
+    }
+
+    @Test fun aListThatChangesAfterARefusalIsWaitedForAgain() {
+        val p = page("3")
+        p.reads[0].failed(JSONObject().put("code", "not_found"))
+        p.idle()
+        p.reads[1].failed(JSONObject().put("code", "not_found"))
+        p.idle()
+        assertFalse(p.waits)
+        p.store.putLocal(list("4"))
+        p.idle()
+        assertEquals(3, p.reads.size)
+        assertTrue(p.waits)
+        p.answer(items(4))
+        assertTrue(p.shows("Item 3"))
+        assertFalse(p.waits)
+    }
+
+    /** The shapes are as large as the text they stand for, whatever the page's text size is. */
+    @Test fun theShapesFollowTheTextSize() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        fun texts(variable: String, scale: String): List<Piece> {
+            val catalog = ThemeCatalog(themes = mapOf("Large" to ThemeCatalog.ThemeDefinition(base = mapOf(variable to scale))))
+            val ctx = VitroCardContext(context = activity, haBase = FakeHaServer.BASE, store = EntityStore(), theme = ThemeResolver.resolve(catalog, true, "Large"),
+                resources = emptyList(), accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+                fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} })
+            val rows = TodoFirstRead.StandInRows(ctx, 2, 48f).apply { layout(0, 0, 480, 96) }
+            return rows.shapes().filterIndexed { i, _ -> i % 2 == 1 }
+        }
+        val usual = texts("ha-font-size-scale", "1")
+        for (variable in listOf("ha-font-size-scale", "vitro-font-scale")) for ((a, b) in usual.zip(texts(variable, "1.5"))) {
+            assertEquals(a.width * 1.5f, b.width, 0.6f)
+            assertEquals(a.height * 1.5f, b.height, 0.1f)
+        }
+        assertEquals(108f, usual[0].width, 0.6f)
     }
 
     @Test fun theReadAfterARefusalFillsTheSameRoom() {

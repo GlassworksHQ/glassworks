@@ -345,6 +345,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
      * and tries again later.
      */
     private fun subscribeItems(eid: String) {
+        if (first.ask()) renderItems()
         val mine = AtomicReference<(() -> Unit)?>(null)
         val sub = ctx.whileShown.subscribeWs(JSONObject().put("type", "todo/item/subscribe").put("entity_id", eid), { ev ->
             val parsed = parseItems(ev)
@@ -379,6 +380,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         // A failed card reads nothing more; a healthy one whose item subscription was rejected still does. Off the screen
         // it doesn't either (an answer to a change can come that late): it reads the list again when it's back.
         if (failure != null || !isAttachedToWindow) return
+        if (first.ask()) renderItems()
         val gen = ++fetchGeneration
         val one = OneShotSubscription()
         // A newer read replaces this one: the older one's answer would be dropped anyway (an older generation).
