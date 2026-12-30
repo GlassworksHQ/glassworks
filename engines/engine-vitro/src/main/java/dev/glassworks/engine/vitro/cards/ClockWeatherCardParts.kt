@@ -331,6 +331,20 @@ internal fun iconLine(ctx: VitroCardContext, probe: android.widget.TextView, nam
     }
 }
 
+/**
+ * The card's column. A px or more off its exact height, by dividers that whole px cut from 2.6 to 2 px, it takes that one: from there on
+ * whatever holds the card would lay out in whole px (#3493). More than 3 px off, [exacts] doesn't know a box in it.
+ */
+internal class ExactHeightColumn(context: android.content.Context, private val exacts: ExactHeights) : CssColumn(context) {
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        val exact = exacts.of(this)
+        if (MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.EXACTLY && kotlin.math.abs(exact - measuredHeight) in 1f..3f) {
+            setMeasuredDimension(measuredWidth, dev.glassworks.engine.vitro.ui.ExactOrigin.roundHalfUp(exact.toDouble()))
+        }
+    }
+}
+
 internal class IconLine(context: android.content.Context, val lineHeight: Float) : android.widget.FrameLayout(context)
 
 /** The header's segments, `overflow: hidden` on `padding-block: 0.2em`: how far past the line their letters show, em. */

@@ -1190,7 +1190,7 @@ class ClockWeatherCardTest {
         assertNull(ClockWeatherCardModel.gradientKey("\u001F20"))
     }
 
-    /** The card is as high as its sizes add up to, give or take the px its edge rounds to: the strip's own were cut, 1.4 px at 2.625x (#3493). */
+    /** The card is as high as its sizes add up to, give or take the px its edge rounds to: the strip's own and the dividers' were cut, 2.6 px at 2.625x (#3493). */
     @Test
     @Config(qualifiers = "420dpi")
     fun theStripsSizesAddUpUncut() {

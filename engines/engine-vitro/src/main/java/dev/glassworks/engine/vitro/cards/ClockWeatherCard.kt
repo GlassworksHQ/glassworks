@@ -175,7 +175,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         get() = paddingTop + paddingBottom + exacts.of(column) + (header?.takeIf { entityError == null }?.heightPerPx ?: 0f) * ((ExactOrigin.exactWidthOf(this) ?: measuredWidth.toFloat()) - measuredWidth)
 
     init {
-        val col = CssColumn(ctx.context).apply { clipChildren = false }
+        val col = ExactHeightColumn(ctx.context, exacts).apply { clipChildren = false }
         column = col
         model.title?.let { t ->
             // `h1.card-header { padding-bottom: 0 }`, then the content 8 px up with no top padding.
