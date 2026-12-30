@@ -76,8 +76,9 @@ internal class PageDrawing(
     /** A new [drawing] from what the page shows now. Main thread. */
     fun publish() {
         val front = frontendDrawn
-        if (front == null && vitroView.nativePanel?.sidebarPath == "todo") {
-            drawing = Drawing(ViewDrawing(HaText.ui("panel.todo")))
+        val panel = vitroView.nativePanel?.sidebarPath
+        if (front == null && (panel == "todo" || panel == "calendar")) {
+            drawing = Drawing(ViewDrawing(HaText.ui("panel.$panel")))
             return
         }
         val index = if (front != null) frontendIndex else nativeIndex

@@ -402,6 +402,7 @@ test('a home summary, however deep, keeps every state and every area, and its en
   assert.equal(followsAllEntities({ panel: '/history' }, 'add_target'), true);
   assert.equal(followsAllEntities({ panel: '/history' }), false);
   assert.equal(followsAllEntities({ panel: '/todo?entity_id=todo.chores' }), true);
+  assert.equal(followsAllEntities({ panel: '/calendar' }), true);
   assert.equal(followsAllEntities({ panel: '/logbook?back=1' }), true);
   // The climate summary reads each area's temperature sensor: every area, named or not.
   assert.equal(readsAllAreas(home), true);

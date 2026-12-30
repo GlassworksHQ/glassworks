@@ -9,6 +9,12 @@ import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.LightPanel
 import org.json.JSONObject
 
+/** The connection failed before HA could answer a subscription. */
+internal fun subscriptionDisconnected(error: JSONObject?): Boolean = when (error?.opt("code")) {
+    HaDashboardClient.DISCONNECTED, HaDashboardClient.SEND_FAILED -> true
+    else -> false
+}
+
 /** A one-shot registry write can only be sent on the connection that verified the administrator. */
 internal interface RegistryConnection {
     val verifiedAdmin: Boolean

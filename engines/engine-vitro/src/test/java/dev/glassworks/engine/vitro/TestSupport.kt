@@ -325,6 +325,9 @@ class FakeHaServer {
      */
     @Volatile var answerPings: Boolean = true
 
+    /** Every calendar's events (`calendar/event/subscribe`). Null: this server knows no calendars. */
+    @Volatile var calendarEvents: org.json.JSONArray? = null
+
     /**
      * `auth/current_user`'s answer, the signed-in user: an administrator unless a test says otherwise; null refuses it
      * (`unknown_command`).
@@ -769,6 +772,10 @@ class FakeHaServer {
                 ok(sock, id, JSONObject.NULL)
                 event(sock, id, JSONObject().put("type", m.optString("forecast_type")).put("forecast", forecast))
             }
+            "calendar/event/subscribe" -> calendarEvents?.let {
+                ok(sock, id, JSONObject.NULL)
+                sock.push(JSONObject().put("id", id).put("type", "event").put("event", JSONObject().put("events", it)))
+            } ?: fail(sock, id, "unknown_command")
             "todo/item/subscribe" -> {
                 ok(sock, id, JSONObject.NULL)
                 event(sock, id, JSONObject().put("items", todoItems))

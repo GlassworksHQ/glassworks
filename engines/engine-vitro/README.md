@@ -421,6 +421,9 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `MEDIA_CARD_NARROW_PAUSE_STOP` | 2026.12 | A narrow media control card gives Pause and Stop the play button's 50 px | `cards/MediaControlCard.kt` |
 | `MEDIA_MORE_INFO_STOP` | 2026.12 | A media player's More Info has a row of secondary controls with Stop | `cards/MoreInfoMedia.kt` |
 | `TIMER_FINISHES_AT` | 2026.12 | A timer's `finishes_at` in `state_content` shows as a date and time | `cards/HaStateDisplay.kt` |
+| `CALENDAR_MONTH_ORDER` | 2026.11 | A narrow Calendar panel puts bars before dots in its month grid | `cards/CalendarCard.kt` |
+| `CALENDAR_HEADER_DATES` | 2026.11 | A calendar's day and week headers read "Thursday 12" and "Thu 12". Before, "Thursday" and "Thu 11/12" | `cards/CalendarDates.kt` |
+| `CALENDAR_LIST_OPTIONS` | 2026.12 | The wide Calendar panel puts checkboxes at the end and uses a filled create button | `panels/CalendarPanelView.kt` |
 | `TODO_LIST_ROWS` | 2026.12 | The to-do list's rows are taller (12 px above and below, a 1.6 line height) and the list loses its 8 px padding | `cards/TodoListCard.kt` |
 | `FAN_SPEED_FIT` | 2026.12 | A fan's speed buttons give way to the slider when they don't fit at 24 px each | `cards/TileCardFeatures.kt` |
 | `SLIDER_UNKNOWN_VALUE` | 2026.12 | The brightness slider announces an unknown level when the light supplies none | `cards/TileCardFeatures.kt` |
@@ -459,6 +462,7 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `CARD_PLACEHOLDERS` | 2027.1 | Keep a waiting card in its own slot. After 500 ms show a static outline where its size is known | `ui/LoadingSlots.kt`, `ui/CardSurface.kt` |
 | `CARD_READ_SPACE` | 2027.1 | A to-do list, history graph or forecast takes the room its first answer will fill, so the cards below it stay put. The rest of the card shows and works at once. After 500 ms gray shapes stand in that room. A list with no answer yet no longer says it's empty | `ui/WaitingRoom.kt`, `cards/TodoFirstRead.kt`, `cards/HistoryGraphCard.kt`, `cards/WeatherCard.kt` |
 | `ENTITY_LOADING` | 2027.1 | A refused dashboard state read or a state too large to read ends the loading wait without reporting a missing entity | `data/HaEntitySync.kt`, `data/EntityAnswers.kt`, `ui/BuildScheduler.kt` |
+| `CALENDAR_LANGUAGES` | 2027.1 | "All-day", an empty list and "+2 more" are in Armenian, Tamil, Chinese and Cyrillic Serbian. Earlier versions use English, or Latin Serbian | `cards/FullCalendarLocale.kt` |
 | `COVER_TILT_ZERO` | 2027.1 | An open cover's More Info shows a tilt of 0% after its state. Earlier versions leave 0% out | `cards/MoreInfoCover.kt` |
 | `COVER_SWIPE_PREVIEW` | 2027.1 | After a swipe, the cover drawing waits up to a second for the new state. Earlier versions spring back at once | `cards/MoreInfoCover.kt` |
 | `SUMMARY_PANEL_EDITORS` | 2027.1 | Lights, Climate and Maintenance have a pencil for administrators, which opens Home Assistant's own editor on its page. Security has one on every release | `ui/HeaderActions.kt` |
