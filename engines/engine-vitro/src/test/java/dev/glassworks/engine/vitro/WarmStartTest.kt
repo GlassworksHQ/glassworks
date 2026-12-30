@@ -1038,31 +1038,77 @@ class WarmStartTest {
     @Test
     fun aDashboardRefusedWhileItsAnswerWaitsForTheDiskIsNotKept() {
         server.currentUser = JSONObject("""{"id": "wall-user", "name": "Wall Panel", "is_owner": false, "is_admin": false}""")
-        firstStart()
-        val disk = CountDownLatch(1)
-        WarmDashboardCache.of(warmDir).flush { disk.await(20, TimeUnit.SECONDS) }
-        try {
-            val engine = engine()
-            val asked = server.answered.count { it == "lovelace/config" }
-            val page = open(engine)
-            page.load(dashboardUrl)
-            awaitMain("the live dashboard") { server.answered.count { it == "lovelace/config" } > asked }
-            settle()
-            assertNull("it waits for the disk", vitroView(page).dashboard)
+        goneWhileItsAnswerWaits("wall-test", gone = ::webPageOpened) {
             val panels = server.answered.count { it == "get_panels" }
             server.panelRequireAdmin["wall-test"] = true
             server.pushPanelsUpdated()
             awaitMain("the panels read again") { server.answered.count { it == "get_panels" } > panels }
+        }
+    }
+
+    /** The same for one Home Assistant can't give the config of any more. */
+    @Test
+    fun aDashboardThatFailsWhileItsAnswerWaitsForTheDiskIsNotKept() = goneWhileItsAnswerWaits("wall-test", gone = ::webPageOpened) {
+        server.dashboards = JSONArray()
+        server.pushPanelsUpdated()
+        settle()
+        server.configError = "config_not_found"
+        edited("wall-test")
+    }
+
+    /** The same for Overview, which Home Assistant replaces with Home once it has no config. */
+    @Test
+    fun anOverviewReplacedByHomeWhileItsAnswerWaitsForTheDiskIsNotKept() {
+        server.otherPanels = mapOf("home" to "home")
+        server.haConfig.put("state", "RUNNING")
+        dashboardUrl = "$base/lovelace"
+        val home = server.commands("frontend/get_system_data").size
+        goneWhileItsAnswerWaits(null, gone = { server.commands("frontend/get_system_data").size > home }) {
+            server.missingDashboards = setOf("lovelace")
+            server.dashboards = JSONArray()
+            edited(null)
+        }
+    }
+
+    private fun webPageOpened() = engines.any { e -> (e.fallback as RecordingEngine).pages.any { it.loads.isNotEmpty() } }
+
+    private fun kept(path: String?): WarmDashboardCache.Bundle {
+        flushCache()
+        var kept: WarmDashboardCache.Bundle? = null
+        WarmDashboardCache(warmDir, io = { it.run() }).load(WarmDashboardCache.Key.of(base, SIGN_IN)!!, path) { kept = it }
+        return kept!!
+    }
+
+    /** A second start whose live answer for [path] waits for the disk while [change] takes the dashboard away. [gone]: the page saw that. */
+    private fun goneWhileItsAnswerWaits(path: String?, gone: () -> Boolean, change: () -> Unit) {
+        firstStart()
+        assertNotNull("the first start keeps it", kept(path).config)
+        val disk = CountDownLatch(1)
+        WarmDashboardCache.of(warmDir).flush { disk.await(20, TimeUnit.SECONDS) }
+        try {
+            val asked = server.answered.count { it == "lovelace/config" }
+            val page = open(engine())
+            page.load(dashboardUrl)
+            awaitMain("the live dashboard") { server.answered.count { it == "lovelace/config" } > asked }
+            settle()
+            assertNull("it waits for the disk", vitroView(page).dashboard)
+            change()
             settle()
             disk.countDown()
-            awaitMain("Home Assistant's page") { (engine.fallback as RecordingEngine).pages.any { it.loads.isNotEmpty() } }
+            awaitMain("the page leaves it", cond = gone)
         } finally {
             disk.countDown()
         }
-        flushCache()
-        var kept: WarmDashboardCache.Bundle? = null
-        WarmDashboardCache(warmDir, io = { it.run() }).load(WarmDashboardCache.Key.of(base, SIGN_IN)!!, "wall-test") { kept = it }
-        assertNull(kept!!.config)
+        assertNull("not kept", kept(path).config)
+    }
+
+    /** Home Assistant says the dashboard at [path] was edited, and the client reads it again. */
+    private fun edited(path: String?) {
+        val asked = server.answered.count { it == "lovelace/config" }
+        server.pushEvent(server.eventSubscriptionId("lovelace_updated")!!, JSONObject().put("event_type", "lovelace_updated")
+            .put("data", JSONObject().put("url_path", path ?: JSONObject.NULL)))
+        awaitMain("read again") { server.answered.count { it == "lovelace/config" } > asked }
+        settle()
     }
 
     private val strategy get() = JSONObject("""{"strategy": {"type": "areas"}}""")
@@ -1070,11 +1116,7 @@ class WarmStartTest {
     /** Someone saves the dashboard on screen as [config]: Home Assistant says so, and the client reads it again. */
     private fun save(config: JSONObject) {
         server.dashboardConfig = config
-        val asked = server.answered.count { it == "lovelace/config" }
-        server.pushEvent(server.eventSubscriptionId("lovelace_updated")!!, JSONObject().put("event_type", "lovelace_updated")
-            .put("data", JSONObject().put("url_path", "wall-test")))
-        awaitMain("read again") { server.answered.count { it == "lovelace/config" } > asked }
-        settle()
+        edited("wall-test")
     }
 
     /** Runs [check] with the first live answer (a dashboard Vitro leaves to Home Assistant) held for the disk; it lets the disk go. */

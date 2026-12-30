@@ -46,7 +46,7 @@ class LoadingSlotsSizeTest {
             page.useTestSession(testSession(store = store, haConfig = { JSONObject().put("version", "2027.1.0") }))
             page.holdFirstBuildForStatesMs = 1_000
             if (theme != null) page.setThemes(ThemeCatalog.parse(JSONObject().put("default_theme", "Large")
-                .put("default_dark_theme", "Large").put("themes", JSONObject().put("Large", theme))))
+                .put("default_dark_theme", "Large").put("themes", JSONObject().put("Large", theme).put("Unit", JSONObject().put("ha-font-size-l", "40px")))))
             activity.setContentView(page, FrameLayout.LayoutParams(400, 1200))
             page.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[$view]}""")), null)
             layout()
@@ -144,6 +144,22 @@ class LoadingSlotsSizeTest {
             waitsForTheState(layout(entity), JSONObject().put("card-mod-theme", "Large").put("card-mod-card", "ha-card { --ha-font-size-l: 40px; }"))
         }
         staysInPlace(section(entity, "4"), size(40))
+    }
+
+    /** What the card will read: its own theme, its `card_mod` and the theme's `card-mod-card`, with the rule for its class. */
+    @Test fun anEntityCardsUnitIsMeasuredInTheSizeTheCardItselfGets() {
+        fun card(more: String) = """{"type":"entity","entity":"$room",$more}"""
+        fun mod(css: String) = """"card_mod":{"style":"$css"}"""
+        val classes = JSONObject().put("card-mod-theme", "Large").put("card-mod-card", ":host(.big) ha-card { --ha-font-size-l: 40px; }")
+        for (layout in listOf<(String) -> String>(::masonry, { section(it, "\"auto\"") })) {
+            waitsForTheState(layout(card(""""theme":"Unit"""")), JSONObject().put("ha-font-size-l", "16px"))
+            staysInPlace(layout(card(mod("ha-card { --ha-font-size-l: 18px; }"))))
+            staysInPlace(layout(card(mod("ha-card { --ha-font-size-l: 18px; }"))), JSONObject().put("ha-font-size-l", "40px"))
+            waitsForTheState(layout(card(""""card_mod":{"class":"big"}""")), classes)
+            staysInPlace(layout(card(""""card_mod":{"class":"other"}""")), classes)
+            // What a template comes to isn't known yet.
+            waitsForTheState(layout(card(mod("ha-card { --ha-font-size-l: {{ 18 }}px; }"))))
+        }
     }
 
     @Test fun columnsAsWideAsTheirTextWait() {
