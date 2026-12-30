@@ -1007,4 +1007,29 @@ class MoreInfoLightTest {
             255,
         )
     }
+
+    @Test
+    fun haMotionSnapsUnderLayeredShell() {
+        val vitro = dev.glassworks.engine.vitro.ui.VitroView(activity, store, 0xFF111111.toInt())
+        val inShell = View(activity)
+        val inOverlay = View(activity)
+        vitro.shell.addView(inShell)
+        vitro.addView(inOverlay)
+        activity.setContentView(vitro)
+
+        vitro.shell.setLayerType(View.LAYER_TYPE_NONE, null)
+        val animUnlayered = dev.glassworks.engine.vitro.cards.HaMotion.run(inShell, 160L) {}
+        assertTrue("animates when shell is unlayered", animUnlayered != null)
+        animUnlayered?.cancel()
+
+        vitro.shell.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        var snapped = -1f
+        val animLayered = dev.glassworks.engine.vitro.cards.HaMotion.run(inShell, 160L) { snapped = it }
+        assertEquals("snaps instead of animating under layered shell", null, animLayered)
+        assertEquals(1f, snapped, 0f)
+
+        val animOverlay = dev.glassworks.engine.vitro.cards.HaMotion.run(inOverlay, 160L) {}
+        assertTrue("overlay sibling still animates normally", animOverlay != null)
+        animOverlay?.cancel()
+    }
 }

@@ -25,6 +25,8 @@ import dev.glassworks.engine.vitro.ui.PageParagraph
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.findVitroView
+import dev.glassworks.engine.vitro.ui.isCoveredByOverlay
 import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import kotlin.math.abs
@@ -81,6 +83,12 @@ internal class BubbleTextLine(
     /** The marquee held at [heldMs] into its scroll loop ([holdStill] / [holdStillAt]): no frame moves it. */
     private var held = false
     private var heldMs = 0L
+    private var coveredByOverlay = false
+    internal fun setCoveredByOverlay(covered: Boolean) {
+        if (coveredByOverlay == covered) return
+        coveredByOverlay = covered
+        if (!covered && scrolling) invalidate()
+    }
 
     init {
         includeFontPadding = false
@@ -355,7 +363,7 @@ internal class BubbleTextLine(
         canvas.restoreToCount(save)
         canvas.restoreToCount(clipped)
         // Out of sight ([onScreen]), it asks for no next frame.
-        if (isAttachedToWindow && !held && onScreen.showsAtDraw()) postInvalidateOnAnimation()
+        if (isAttachedToWindow && !held && !coveredByOverlay && onScreen.showsAtDraw()) postInvalidateOnAnimation()
     }
 
     private var fadeLeft = Float.NaN
@@ -366,6 +374,7 @@ internal class BubbleTextLine(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        coveredByOverlay = findVitroView()?.isCoveredByOverlay(this) == true
         if (scrolling) onScreen.attach()
     }
 

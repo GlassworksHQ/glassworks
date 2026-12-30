@@ -1206,7 +1206,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         if (from == color && badgeAnimator == null) return
         badgeAnimator?.cancel()
         badgeColor = color
-        if (from == null || !isAttachedToWindow) {
+        if (from == null || !isAttachedToWindow || HaMotion.isUnderLayeredShell(this)) {
             tintIcon(color, shape = true)
             return
         }

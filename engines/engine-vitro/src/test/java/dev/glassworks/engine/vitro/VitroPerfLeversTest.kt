@@ -731,4 +731,27 @@ class VitroPerfLeversTest {
         assertFalse(playsLiveVideo(card("""{"type": "picture-entity", "entity": "camera.porch"}""")))
         assertFalse(playsLiveVideo(card("""{"type": "markdown", "content": "camera_view: live"}""")))
     }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    fun openingModalSettlesActiveRipples() {
+        val store = EntityStore()
+        put(store, "light.b1", "on", "friendly_name" to "Light 1")
+        val vv = vitroView(store, """{"views": [{"title": "Home", "cards": [
+            {"type": "tile", "entity": "light.b1"}
+        ]}]}""")
+        activity.setContentView(vv)
+        vv.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+        vv.layout(0, 0, 1280, 800)
+        idle()
+
+        val button = all(vv).first { it.foreground is dev.glassworks.engine.vitro.cards.HaRipple }
+        val ripple = button.foreground as dev.glassworks.engine.vitro.cards.HaRipple
+        button.isPressed = true
+        ripple.ripple()
+        assertTrue("ripple created on press", ripple.drawable != null)
+        vv.openMoreInfo("light.b1")
+        assertFalse("pressed state cleared behind modal overlay", button.isPressed)
+        assertEquals("active ripple dropped behind modal overlay", null, ripple.drawable)
+    }
 }

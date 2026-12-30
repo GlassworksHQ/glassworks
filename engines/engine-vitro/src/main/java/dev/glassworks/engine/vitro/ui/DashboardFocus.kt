@@ -67,17 +67,29 @@ internal fun VitroView.isCoveredByOverlay(v: android.view.View): Boolean {
     return true
 }
 
-/** Pauses or resumes drawing on `!foreground` dashboard cameras behind any open sheet, pop-up or modal dialog. */
+/** Pauses or resumes drawing on `!foreground` dashboard cameras, marquees, and weather icons behind any open overlay. */
 internal fun VitroView.updateCamerasCovered() {
     val overlay = openSheet != null || cover.assistCovering || OpenWindows.hasModalDialog(this)
-    val dashboard = overlay || popUps.sheet != null
+    val dashboard = overlay || popUps.sheet != null || sidebar.open
     fun apply(root: android.view.View, covered: Boolean) {
         if (root is DashboardCamera) root.setCoveredBySheet(covered)
+        if (root is dev.glassworks.engine.vitro.cards.BubbleTextLine) root.setCoveredByOverlay(covered)
+        if (root is dev.glassworks.engine.vitro.cards.MeteoconView) root.setCoveredByOverlay(covered)
         if (root is ViewGroup) for (i in 0 until root.childCount) apply(root.getChildAt(i), covered)
     }
     viewCache.values.forEach { apply(it, dashboard) }
     viewCache.overlayFrames.values.forEach { apply(it, dashboard) }
-    popUps.content?.let { apply(it, overlay) }
+    (popUps.sheet ?: popUps.content)?.let { apply(it, overlay) }
+}
+
+private fun settleRipples(v: android.view.View) {
+    if (v.visibility != android.view.View.VISIBLE) return
+    val fg = v.foreground
+    if (fg is dev.glassworks.engine.vitro.cards.HaRipple && fg.drawable != null) {
+        if (v.isPressed) v.isPressed = false
+        fg.cancelAnimation()
+    }
+    if (v is ViewGroup) for (i in 0 until v.childCount) settleRipples(v.getChildAt(i))
 }
 
 /**
@@ -102,6 +114,7 @@ internal fun VitroView.blockDashboardFocus(block: Boolean) {
     sidebar.importantForAccessibility = if (coverDock) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_NO
     idlePreparer.onScreenStateChanged()
     updateCamerasCovered()
+    if (under) settleRipples(shell)
 }
 
 /**
