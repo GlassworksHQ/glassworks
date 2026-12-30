@@ -27,6 +27,7 @@ const TITLES: [Demo, string][] = [
   ['error-no-recovery', 'Kiln can\'t see your panel'],
   ['error-in-android', 'Put your panel in recovery mode first'],
   ['error-no-answer', 'Unplug your panel, then start again'],
+  ['error-stopped-again', 'Unplug your panel, then start again'],
   ['error-denied', 'Your computer blocked USB access'],
   ['error-denied-written', 'Your computer blocked USB access'],
   ['error-undo-backup-refused', 'This backup can\'t undo the install'],

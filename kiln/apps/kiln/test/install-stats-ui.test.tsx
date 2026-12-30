@@ -24,6 +24,9 @@ it('offers the opt-out, remembers it on remount and follows other tabs without a
   const dialog = screen.getByRole('dialog');
   expect(dialog.textContent).toContain('firmware, OS build or Android version');
   expect(dialog.textContent).not.toContain('Gather');
+  expect(dialog.textContent).toContain('sends only a range: 1st, 2nd, 3rd to 5th, or later');
+  expect(dialog.textContent).toContain('it starts again when you reload the page');
+  expect(dialog.textContent).toContain('Windows, macOS, Linux, ChromeOS, Android or other');
   const expected: Record<string, string> = {
     Success: 'success',
     Failure: 'failure',
@@ -36,6 +39,8 @@ it('offers the opt-out, remembers it on remount and follows other tabs without a
     expect(validOutcome(data, INSTALLERS)).toBe(true);
     expect(data.result).toBe(result);
     if (name === 'Download') expect(data.android).toBeTruthy();
+    // the example shows everything a result can say
+    else expect(data).toMatchObject({ try: expect.any(Number), system: expect.any(String), kiln: expect.any(String) });
     if (name === 'Success' || name === 'Failure') expect(data.firmware).toBeTruthy();
   }
   expect(screen.getByRole('link', { name: 'Privacy policy' }).getAttribute('href')).toBe(

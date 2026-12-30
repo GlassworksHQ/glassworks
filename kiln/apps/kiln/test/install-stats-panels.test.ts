@@ -3,6 +3,7 @@
 // nothing that check reads (a serial, the other panel's frame) is in what is sent.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { kilnFrame as frame } from '@glassworks/sonoff-nspanel-pro-gen2-installer/kiln';
+import { forgetTries } from '../src/report/tries';
 import { registry } from '../src/wizard/registry';
 import { device, installed } from './faults/firstStart';
 
@@ -14,7 +15,7 @@ const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 beforeEach(() => {
   vi.useFakeTimers();
   vi.spyOn(console, 'error').mockImplementation(() => {});
-  localStorage.clear(); sessionStorage.clear(); send.mockClear();
+  localStorage.clear(); sessionStorage.clear(); send.mockClear(); forgetTries();
   vi.stubGlobal('location', { origin: 'https://kiln.glassworks.dev', search: '', pathname: '/' });
   vi.stubGlobal('fetch', send);
 });
@@ -23,7 +24,7 @@ afterEach(() => { registry.clear(); vi.useRealTimers(); vi.unstubAllGlobals(); v
 /** Only the closed set of facts, all of them about the install that was started. */
 function anonymous() {
   for (const x of sent()) {
-    expect(Object.keys(x).filter((k) => !['frame', 'result', 'phase', 'reason', 'last', 'duration', 'firmware', 'build', 'android'].includes(k))).toEqual([]);
+    expect(Object.keys(x).filter((k) => !['frame', 'result', 'phase', 'reason', 'last', 'duration', 'firmware', 'build', 'android', 'try', 'system', 'step', 'kiln'].includes(k))).toEqual([]);
     expect(x.frame).toBe(frame.id);
     expect(JSON.stringify(x)).not.toMatch(/serial-of|aqara-s1-plus/);
   }
@@ -97,10 +98,29 @@ describe('the install counts', () => {
     t.s.answerSamePanel('same');
     await pass(3000);
     expect(t.panel).toBe(a);
+    expect(sent()).toHaveLength(1); // connecting again is no try
     t.s.finish();
     t.s.close();
     await pass(0);
     expect(sent()).toHaveLength(1);
+    anonymous();
+  });
+
+  it('an install that went on after a stop is counted when it finishes, as the next try', async () => {
+    const t = await installed({ counted: true });
+    const a = device({ serial: A, booted: false });
+    t.usb.on = [a];
+    await pass(7 * 60_000);
+    a.booted = true;
+    void t.s.route('resume');
+    await pass(3000);
+    t.s.answerSamePanel('same');
+    await pass(3000);
+    const inside = t.s as unknown as { getFlow: () => unknown };
+    inside.getFlow = () => ({ setUpApp: async () => ({}) });
+    void t.s.installApp({ clock24: true, keyboard: false });
+    await pass(3000);
+    expect(sent().map((x) => [x.result, x.try])).toEqual([['failure', 1], ['success', 2]]);
     anonymous();
   });
 });

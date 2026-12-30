@@ -5,7 +5,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LoaderStopped, webRockUsb } from '@glassworks/kiln-core';
+import { LoaderNotStarted, LoaderStopped, webRockUsb } from '@glassworks/kiln-core';
 import { kilnFrame as x2iFrame } from '@glassworks/shelly-wall-display-x2i-installer/kiln';
 import { kilnSim as x2iSim } from '@glassworks/shelly-wall-display-x2i-installer/sim';
 import { SIM_LAYOUT, temporaryLoader, xlRecipe } from '@glassworks/shelly-wall-display-xl-installer';
@@ -18,6 +18,9 @@ import { explain } from '../src/wizard/explain';
 import { demoSession, enterDemo } from '../src/wizard/demo';
 import { initial, reduce } from '../src/wizard/state';
 import { englishKilnT, failureAdvice } from '../src/wizard/truth';
+import { CheckDetails, StoppedInstall } from '../src/report/CheckDetails';
+import { shareInstalls } from '../src/report/installs';
+import { forgetTries, noteStop } from '../src/report/tries';
 import { UsbPanel, type LoaderFaults, type PluggedAs } from './usb-loader';
 
 vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string; children: ReactNode }) => <a href={href} {...p}>{children}</a> }));
@@ -28,6 +31,7 @@ beforeEach(() => {
   counted.length = 0;
   localStorage.clear();
   sessionStorage.clear();
+  forgetTries();
   Object.defineProperty(window, 'isSecureContext', { configurable: true, value: true });
   window.matchMedia = ((q: string) => ({ matches: q.includes('reduce'), media: q, addEventListener() {}, removeEventListener() {} })) as never;
   globalThis.ResizeObserver = class { observe() {} disconnect() {} } as never;
@@ -46,20 +50,21 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function bench(first: { as?: PluggedAs; faults?: LoaderFaults; productId?: number; noKey?: boolean } = {}) {
+async function bench(first: { as?: PluggedAs; faults?: LoaderFaults; productId?: number; noKey?: boolean; denied?: boolean; ownLoader?: boolean } = {}) {
   const xl = await fakeXl({ layout: SIM_LAYOUT });
   const at = { panel: new UsbPanel(xl.device, first.as, first.faults, first.productId) };
+  if (first.denied) Object.assign(at.panel, { open: async () => { throw new DOMException("Failed to execute 'open' on 'USBDevice': Access denied.", 'SecurityError'); } });
   Object.defineProperty(navigator, 'usb', {
     configurable: true,
     value: { requestDevice: async () => at.panel.usb, getDevices: async () => [], addEventListener() {}, removeEventListener() {} },
   });
   const usb = webRockUsb(SIM_LAYOUT, temporaryLoader);
   const recipe = xlRecipe({ layout: SIM_LAYOUT });
-  const unlocked = vi.fn(() => new Promise<void>(() => {})); // the first write: far enough for these tests
+  const unlocked = vi.fn(() => (first.ownLoader ? Promise.resolve() : new Promise<void>(() => {}))); // the first write: far enough for these tests
   const session = new Session({
     recipe: { ...recipe, fel: { ...recipe.fel, boot: unlocked } } as unknown as SessionDeps['recipe'],
     frame: kilnFrame, simulated: true,
-    devices: { knownFastboot: usb.knownInstaller, requestFastboot: usb.requestInstaller, knownAdb: async () => undefined, requestAdb: () => new Promise(() => {}) },
+    devices: { knownFastboot: first.ownLoader ? async () => { throw new LoaderNotStarted('the device didn\'t start Kiln\'s temporary loader'); } : usb.knownInstaller, requestFastboot: usb.requestInstaller, knownAdb: async () => undefined, requestAdb: () => new Promise(() => {}) },
     requestFel: (before?: () => Promise<void>) => usb.requestLoader(before),
     asset: async () => new Uint8Array(4), hasAsset: async () => false,
     backups: { save: async (_m: unknown, files: unknown[]) => { kept = files; }, files: async () => kept, original: async () => undefined },
@@ -93,7 +98,7 @@ describe('Connect stops while it only reads the Loader', () => {
   it.each(STOPS)('%s: the page starts with what to do, and the reason is counted by name', async (_name, first, reason) => {
     const b = await bench(first);
     expect(await b.connect()).toBe('stopped');
-    expect(counted).toEqual([{ frame: 'shelly-wall-display-xl', result: 'failure', phase: 'boot', reason, last: 'connected' }]);
+    expect(counted).toEqual([{ frame: 'shelly-wall-display-xl', result: 'failure', phase: 'boot', reason, last: 'connected', step: 'read', try: 1, system: 'other' }]);
     render(<Wizard session={b.session} frame={kilnFrame} base="/shelly-wall-display-xl" />);
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Unplug your panel, then start again');
     const steps = screen.getByRole('list', { name: 'Recovery mode steps' });
@@ -114,7 +119,7 @@ describe('Connect stops while it only reads the Loader', () => {
     expect(await b.connect()).toBe('stopped');
     expect(b.at.panel.opens).toBe(0);
     expect(b.at.panel.transfers).toEqual([]);
-    expect(counted).toEqual([{ frame: 'shelly-wall-display-xl', result: 'failure', phase: 'connect', reason: 'stillAndroid', last: 'connected' }]);
+    expect(counted).toEqual([{ frame: 'shelly-wall-display-xl', result: 'failure', phase: 'connect', reason: 'stillAndroid', last: 'connected', step: 'pick', try: 1, system: 'other' }]);
     render(<Wizard session={b.session} frame={kilnFrame} base="/shelly-wall-display-xl" />);
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Put your panel in recovery mode first');
     expect(screen.getByRole('list', { name: 'Recovery mode steps' }).textContent).toContain('Hold the top end of the upper bezel button');
@@ -129,6 +134,26 @@ describe('Connect stops while it only reads the Loader', () => {
     expect(b.session.store.state.backupSavedThisRun).toBe(true);
     expect(await b.connect()).toBe('stopped');
     expect(counted[0]).toMatchObject({ reason: 'stillAndroid', last: 'connected' });
+  });
+
+  it('a panel this computer doesn\'t let the browser open is counted too, with the step', async () => {
+    const b = await bench({ denied: true });
+    expect(await b.connect()).toBe('stopped');
+    expect(counted).toEqual([{ frame: 'shelly-wall-display-xl', result: 'failure', phase: 'connect', reason: 'usbDenied', last: 'connected', step: 'open', try: 1, system: 'other' }]);
+    expect(await b.connect()).toBe('stopped');
+    expect(counted[1]).toMatchObject({ reason: 'usbDenied', try: 2 });
+  });
+
+  it('gives "loader did not start" as the reason only once the panel came back without it', async () => {
+    const b = await bench({ ownLoader: true });
+    expect(await b.connect()).toBe('about to write');
+    // until Kiln asks for a click: by then the panel came back, again and again, with its own loader
+    for (let i = 0; i < 3000 && !b.session.store.state.ask; i++) { await new Promise((r) => { setImmediate(r); }); await vi.advanceTimersByTimeAsync(50); }
+    expect(b.session.store.state.ask).toBeDefined();
+    expect(counted).toEqual([]); // still waiting for it
+    b.session.close();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(counted).toEqual([expect.objectContaining({ result: 'failure', phase: 'boot', reason: 'loaderStart', step: 'return', try: 1 })]);
   });
 
   it('a Loader that answers is never refused for its MaskROM bit', async () => {
@@ -194,6 +219,73 @@ describe('Connect stops while it only reads the Loader', () => {
     expect(await b.connect()).toBe('stopped');
     b.plug();
     expect(await b.connect()).toBe('about to write');
+  });
+});
+
+describe('the private report after a second stop', () => {
+  const show = (b: Awaited<ReturnType<typeof bench>>) => { cleanup(); render(<Wizard session={b.session} frame={kilnFrame} base="/shelly-wall-display-xl" />); };
+  const card = () => screen.queryByText('Stopped again? We can take a look');
+
+  it('is offered in a card, shows every line first, and sends nothing before the tap on send', async () => {
+    const b = await bench({ faults: { silentFrom: 1 } });
+    const reports: { op?: string; facts?: Record<string, unknown> }[] = [];
+    const { fetch } = globalThis;
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (!url.includes('/kiln-reports')) return fetch(url, init);
+      reports.push(JSON.parse(String(init.body)) as typeof reports[number]);
+      return new Response('{}', { status: 503 });
+    });
+    expect(await b.connect()).toBe('stopped');
+    show(b);
+    expect(card()).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Review for Gather' })).toHaveLength(1);
+    expect(await b.connect()).toBe('stopped');
+    show(b);
+    expect(card()).not.toBeNull();
+    expect(screen.queryByRole('button', { name: 'Review for Gather' })).toBeNull(); // offered once, not twice
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'See the report' })); });
+    const dialog = screen.getByRole('dialog');
+    for (const line of ['First read · No answer over USB', 'Try · 2 tries', 'Computer · Other system']) expect(dialog.textContent).toContain(line);
+    expect(reports).toEqual([]);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send privately to Gather' })); for (let i = 0; i < 20; i++) await new Promise((r) => { setImmediate(r); }); });
+    expect(reports[0]?.facts).toMatchObject({ frame: 'shelly-wall-display-xl', stop: { reason: 'usbSilent', step: 'read', try: 2, system: 'other' } });
+    expect(reports[0]?.facts).not.toHaveProperty('contact');
+  });
+
+  it('is offered with sharing off too, without a try number', async () => {
+    shareInstalls(false);
+    const b = await bench({ faults: { silentFrom: 1 } });
+    await b.connect();
+    await b.connect();
+    show(b);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'See the report' })); });
+    expect(screen.getByRole('dialog').textContent).toContain('First read · No answer over USB');
+    expect(screen.getByRole('dialog').textContent).not.toContain('Try ·');
+    expect(counted).toEqual([]);
+    shareInstalls(true);
+  });
+
+  it('isn\'t offered on Undo, where those stops say nothing', async () => {
+    const b = await bench();
+    noteStop(kilnFrame.id, { reason: 'usbSilent', step: 'read' });
+    noteStop(kilnFrame.id, { reason: 'usbSilent', step: 'read' });
+    const failure = explain(new Error('x'), 3, 'none');
+    render(<><CheckDetails again session={b.session} failure={failure} flow="undo" /><CheckDetails session={b.session} failure={failure} flow="undo" /></>);
+    expect(card()).toBeNull();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Review for Gather' })); });
+    expect(screen.getByRole('dialog').textContent).not.toMatch(/No answer over USB|Computer ·/);
+  });
+
+  it('on the pages without a wizard: a card above, or the link, never both', () => {
+    const page = () => { cleanup(); render(<><StoppedInstall again frame={kilnFrame.id} log={['a line']} /><StoppedInstall frame={kilnFrame.id} log={['a line']} /></>); };
+    noteStop(kilnFrame.id, { reason: 'apkInstall' });
+    page();
+    expect(card()).toBeNull();
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    noteStop(kilnFrame.id, { reason: 'apkInstall' });
+    page();
+    expect(card()).not.toBeNull();
+    expect(screen.getAllByRole('button').map((x) => x.textContent)).toEqual(['See the report']);
   });
 });
 
