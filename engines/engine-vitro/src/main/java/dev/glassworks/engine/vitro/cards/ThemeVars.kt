@@ -201,7 +201,7 @@ internal fun VitroCardContext.pageCssPx(size: PageSize, answered: String? = null
 
 /** The same on Home Assistant's page itself, for what no card holds: a toast. */
 internal fun dev.glassworks.engine.vitro.theme.ResolvedTheme.pageCssPx(size: PageSize): Float =
-    ((parseCssFontLength(vars[size.variable], 14f) ?: (size.css * haFontScale)) * vitroFontScale).coerceAtMost(LARGEST)
+    ((vars[size.variable]?.let { parseCssFontLength(it, 14f) } ?: (size.css * haFontScale)) * vitroFontScale).coerceAtMost(LARGEST)
 
 /** Callers using scaledSp or cssText still apply the legacy multiplier themselves. */
 internal fun VitroCardContext.pageSize(size: PageSize): Float =
