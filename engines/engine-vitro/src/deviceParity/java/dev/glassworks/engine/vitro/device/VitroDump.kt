@@ -491,7 +491,9 @@ object VitroDump {
         fun add(shown: CharSequence, sure: CharSequence, may: CharSequence): Boolean {
             inner += sure
             outer += may
-            if (shown.all { it.isProbeSpace() }) return false
+            // A direction mark before a wrapped link can be the preceding color run's only
+            // character on the next line. Like readable(), count only the text it shows.
+            if (shown.all { it.isProbeSpace() || it.isBidiControl() }) return false
             lines++
             if (visible.isNotEmpty()) visible.append(' ')
             visible.append(shown)
