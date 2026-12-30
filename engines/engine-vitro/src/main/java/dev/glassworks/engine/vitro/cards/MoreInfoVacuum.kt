@@ -74,7 +74,7 @@ internal class MoreInfoVacuumView(
     private val onCleanAreas: () -> Unit = {},
 ) : LinearLayout(ctx.context) {
     private val header = MoreInfoStateHeader(ctx)
-    private val batteryText = cssText(ctx, 14f, ctx.theme.secondaryTextColor).apply { maxLines = 1 }
+    private val batteryText = cssText(ctx, ctx.pageSize(PageSize.M), ctx.theme.secondaryTextColor).apply { maxLines = 1 }
     private val batteryIcon = MdiIconView(ctx.context)
     private val battery = MirrorLinearLayout(ctx.context).apply {
         orientation = HORIZONTAL

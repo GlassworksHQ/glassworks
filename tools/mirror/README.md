@@ -180,6 +180,9 @@ physical 4 KiB blocks (`DONT_CARE` everywhere else) to authorize your own `--adb
   restores the `system` blocks above; it leaves `userdata` as Step 3 left it unless
   `--erase-userdata` is passed, which runs `fastboot erase userdata` for a factory reset — neither
   path brings back whatever was in `userdata` before Step 3 ran.
+- **`--undo` only writes back lululemon's own `services.jar`:** a backup made after an install already holds Glassworks'
+  changes, so `--undo` refuses it before it asks or writes anything, and says what to use instead: the backup made while
+  the Mirror still had lululemon's own system. The same goes for a `services.jar` it can't recognize.
 - **Exact byte size:** recompresses `classes.dex` with `@glassworks/bootpatch`'s `zlib-rs` level-9
   deflate and pads the ZIP EOCD comment so `patched.length === original.length` (zero ext4 metadata
   edits).

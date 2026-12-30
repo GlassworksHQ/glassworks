@@ -134,7 +134,7 @@ button.btn,button.lk{border:0;font:inherit;cursor:pointer}button.lk{background:n
 .sw input{appearance:none;-webkit-appearance:none;margin:0;width:44px;height:26px;border-radius:999px;background:var(--field);border:1px solid var(--edge);position:relative;cursor:pointer;flex:none}
 .sw input::after{content:"";position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:left .15s}
 .sw input:checked{background:var(--lit);border-color:transparent}.sw input:checked::after{left:20px}
-.sw input:focus-visible,.btn:focus-visible,button.lk:focus-visible{outline:2px solid var(--sky);outline-offset:3px}
+.sw input:focus-visible,.btn:focus-visible,button.lk:focus-visible{outline:2px solid var(--ink-sky);outline-offset:3px}
 .rule{height:1px;background:var(--edge);margin:22px 0 18px}"""
 
     /**

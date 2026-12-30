@@ -26,7 +26,11 @@ def python():
     py = os.path.join(venv, "bin", "python")
     if not os.path.exists(os.path.join(venv, ".done")):
         shutil.rmtree(venv, ignore_errors=True)
-        subprocess.run([sys.executable, "-m", "venv", venv], check=True, stdout=sys.stderr)
+        try:
+            subprocess.run([sys.executable, "-m", "venv", venv], check=True, stdout=sys.stderr)
+        except subprocess.CalledProcessError:
+            sys.exit("Could not create the WebRTC environment. On Debian or Ubuntu, check that "
+                     f"python{sys.version_info.major}.{sys.version_info.minor}-venv is installed.")
         subprocess.run([py, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "--require-hashes",
                         "--only-binary", ":all:", "-r", REQ], check=True, stdout=sys.stderr)
         subprocess.run([py, "-c", "import aiortc, av"], check=True)

@@ -18,7 +18,9 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.PageSize
 import dev.glassworks.engine.vitro.cards.applyHaRipple
+import dev.glassworks.engine.vitro.cards.pageSize
 import dev.glassworks.ui.Inter
 import kotlin.math.max
 import kotlin.math.min
@@ -67,8 +69,8 @@ class SidebarTabsView internal constructor(
     private fun option(label: String, sidebar: Boolean) = TextView(ctx.context).apply {
         text = label
         contentDescription = label
-        setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(14f))
-        cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, ctx.scaledSp(14f))
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(ctx.pageSize(PageSize.M)))
+        cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, ctx.scaledSp(ctx.pageSize(PageSize.M)))
         includeFontPadding = false
         gravity = Gravity.CENTER
         maxLines = 2

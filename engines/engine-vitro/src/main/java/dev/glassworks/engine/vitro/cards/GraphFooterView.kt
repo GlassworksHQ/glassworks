@@ -64,7 +64,7 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : a
     /** HA's `.info` line (secondary text) for a completed history with nothing to plot. */
     private val infoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = ctx.secondaryInk
-        textSize = 14f * dp
+        textSize = ctx.pageCssPx(PageSize.M) * dp
         textAlign = Paint.Align.CENTER
     }
 

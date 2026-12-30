@@ -978,6 +978,7 @@ object HaAuth {
             val (auth, on) = toRevoke(homes, home)
             val open = homes.current?.id == id
             if (!homes.remove(id)) return false
+            prefs.forgetNameInHome()
             if (open) homeChange = homeChangedLocked()
             auth?.let { Triple(it, on, home) }
         }

@@ -349,11 +349,12 @@ z.close()`, join(dir, 'classes.dex'), join(dir, 'x.jar'), String(jar.length)]);
   }
 
   // every version of the patch Kiln has had, by the options that make today's write that version's bytes (compared with
-  // each version's own code when this was written)
+  // each version's own code when this was written); and tools/mirror's own
   const VERSIONS = [
     ['#827, Device Owner only', { disableStockAp: false, appApprovesUsbDebugging: false, adbSetsClock: false }],
     ['#864, stock\'s hotspot off too', { appApprovesUsbDebugging: false, adbSetsClock: false }],
     ['#919 and later', {}],
+    ['tools/mirror, USB debugging only', { enableDeviceOwner: false, disableStockAp: false, appApprovesUsbDebugging: false, adbSetsClock: false }],
   ] as const;
   it.skipIf(!HAS_D8).each(VERSIONS)('a services.jar another install changed is told from its original, whoever\'s key it trusts: %s', async (_what, options) => {
     const jar = buildSyntheticStockServicesJar();
@@ -386,6 +387,11 @@ z.close()`, join(dir, 'classes.dex'), join(dir, 'x.jar'), String(jar.length)]);
     expect(await isPatchedFrom(jar, newerJar)).toBe(false);
     expect(await servicesJarOrigin(new Uint8Array(64))).toBe('unknown');
   }, 60_000);
+
+  it('whose services.jar it is stays unknown for something that isn\'t one', async () => {
+    expect(await servicesJarOrigin(new Uint8Array(64))).toBe('unknown');
+    expect(await servicesJarOrigin(new Uint8Array())).toBe('unknown');
+  });
 
   /** dexdump -d of `jar`'s AlarmManagerService binder, written to a scratch file and removed. */
   function alarmStub(jar: Uint8Array): string {

@@ -582,7 +582,7 @@ class LogbookCardTest {
      */
     private fun listCard(
         entities: List<Pair<String, String>>, registry: String, devices: String, areas: String, rows: JSONArray,
-        store: EntityStore = EntityStore(), title: String? = null,
+        store: EntityStore = EntityStore(), title: String? = null, version: String = "2026.12.4",
     ): LogbookCardView {
         HaDisplay.applyAreas(JSONArray(areas))
         HaDisplay.applyDevices(JSONArray(devices))
@@ -596,7 +596,7 @@ class LogbookCardTest {
             haUser = { JSONObject().put("is_admin", false) },
             callWs = { _, done -> done(true, JSONArray(), null) },
             subscribeWs = { _, onEvent, _ -> onEvent(JSONObject().put("events", oldestFirst(rows))); {} },
-            now = { now },
+            now = { now }, haConfig = { JSONObject().put("version", version) },
         )
         val ids = JSONArray().apply { entities.forEach { put(it.first) } }
         val config = JSONObject().put("type", "logbook").put("title", title).put("target", JSONObject().put("entity_id", ids))
@@ -609,6 +609,20 @@ class LogbookCardTest {
         HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray()).put("entity_categories", JSONObject()))
         HaDisplay.applyDevices(JSONArray())
         HaDisplay.applyAreas(JSONArray())
+    }
+
+    @Test @Config(qualifiers = "hdpi")
+    fun aLoggedRowKeepsItsNameFromJanuary() {
+        for ((version, name) in listOf("2026.12.4" to "Front door", "2027.1.0" to "Delivery")) {
+            val rows = JSONArray().put(change("lock.back", "unlocked", 600.0))
+                .put(JSONObject().put("entity_id", "lock.front").put("name", "Delivery").put("message", "is waiting").put("domain", "script_log").put("when", nowSec - 1200.0))
+            val c = listCard(listOf("lock.front" to "Front door", "lock.back" to "Back door"),
+                """[{"ei": "lock.front", "en": "Front door"}, {"ei": "lock.back", "en": "Back door"}]""", "[]", "[]", rows, version = version)
+            show(c, 400)
+            val t = texts(c)
+            assertTrue("$version $t", name in t && "Back door" in t && "is waiting" in t)
+            assertEquals("$version $t", version.startsWith("2026"), "Front door" in t)
+        }
     }
 
     @Test @Config(qualifiers = "hdpi")
