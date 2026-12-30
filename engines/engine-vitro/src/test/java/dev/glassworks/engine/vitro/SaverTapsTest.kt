@@ -295,7 +295,7 @@ class SaverTapsTest {
             "ControlSwitchGestures.kt", // a toggle: the frame round the cards ends a finger that slides
             "BubbleMediaPlayer.kt", // the room between its parts
             "BubbleAlarmKeypad.kt", // only the gaps between keys in a popup that cannot open over the screensaver
-            "CalendarMonthTap.kt", "MiniGraphChart.kt", "ChartZoomSlider.kt", "FeatureRows.kt", "SwipeCard.kt",
+            "CalendarWeeksView.kt", "MiniGraphChart.kt", "ChartZoomSlider.kt", "FeatureRows.kt", "SwipeCard.kt",
             "CameraPlayerOverlay.kt", "CameraStreamBadge.kt", "CameraStreamInfo.kt", // no live camera there
         )
         val cards = java.io.File(RepoFiles.root, "engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards")
