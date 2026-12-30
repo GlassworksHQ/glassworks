@@ -124,6 +124,15 @@ cmd="$*"
 case "$cmd" in
   "getprop ro.product.model") echo "Aqara S1 Plus" ;;
   "getprop ro.build.version.sdk") echo 29 ;;
+  "settings get global captive_portal_mode") cat "$S/net-check" 2>/dev/null || echo null ;;
+  # The frame agent's word on "Block Aqara cloud": off, with the network check back, two looks after it was asked.
+  "getprop sys.glassworks.aqara.block")
+    [ -f "$S/block" ] || exit 0
+    if [ -f "$S/block-asked" ] && [ "$(st agent)" != stuck ]; then
+      n=$(($(cat "$S/block-asked") + 1)); echo $n > "$S/block-asked"; [ $n -lt 3 ] || { echo off > "$S/block"; echo 1 > "$S/net-check"; }
+    fi
+    cat "$S/block" ;;
+  "setprop persist.glassworks.aqara_block off") echo 0 > "$S/block-asked" ;;
   "pm list packages sh.edm.s1kiosk")
     [ "$(st list)" = fail ] && { echo "cmd: Failure calling service package"; exit 1; }
     [ "$(st installed)" != none ] && echo "package:sh.edm.s1kiosk" ;;
@@ -685,6 +694,20 @@ panel
 out=$("$REPO/frames/aqara-s1-plus/tools/install.sh" --undo --dry-run </dev/null 2>&1)
 check "dry run: shows the disable" has "$out" "+ adb shell pm disable-user --user 0 sh.edm.s1kiosk"
 check "dry run: changes nothing" test "$(cat "$T/installed") $(cat "$T/disabled")" = "debug 0"
+
+echo "== install.sh --undo puts Android's network check back"
+netpanel() { panel; rm -f "$T/block-asked" "$T/agent"; echo 0 > "$T/net-check"; echo "on: 9 uids local only, names blocked" > "$T/block"; }
+netpanel; out=$("$REPO/frames/aqara-s1-plus/tools/install.sh" --undo </dev/null 2>&1); rc=$?
+check "the block goes off, the agent puts the check back: exit 0" test "$rc/$(cat "$T/net-check")" = 0/1
+check "...before Glassworks goes" bash -c 'grep -nE "aqara_block off|pm disable-user --user 0 sh.edm.s1kiosk" <<<"$1" | head -1 | grep -q aqara_block' _ "$(cat "$T/adb.log")"
+check "...nothing to warn about" hasnt "$out" "WARNING: could not confirm"
+netpanel; echo 2 > "$T/net-check"; "$REPO/frames/aqara-s1-plus/tools/install.sh" --undo </dev/null >/dev/null 2>&1
+check "a value of the owner's own is left alone" test "$(cat "$T/net-check")/$(grep -c aqara_block "$T/adb.log")" = 2/0
+netpanel; echo off > "$T/block"; "$REPO/frames/aqara-s1-plus/tools/install.sh" --undo </dev/null >/dev/null 2>&1
+check "...and so is a 0 without the agent's block" test "$(cat "$T/net-check")/$(grep -c aqara_block "$T/adb.log")" = 0/0
+netpanel; echo stuck > "$T/agent"; out=$("$REPO/frames/aqara-s1-plus/tools/install.sh" --undo </dev/null 2>&1); rc=$?
+check "an agent that never answers: undo goes on and says so" bash -c '[ "$1" -eq 0 ] && grep -q "WARNING: could not confirm that Android.s network check is back" <<<"$2" && grep -q "Done. Aqara.s apps are back" <<<"$2"' _ $rc "$out"
+rm -f "$T/block" "$T/net-check" "$T/block-asked" "$T/agent"
 
 echo "== the scripts fel-install.sh runs parse"
 # patch-boot-magisk.sh runs its container part as one single-quoted sh -c argument: an apostrophe in a comment there

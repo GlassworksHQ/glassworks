@@ -121,3 +121,115 @@ describe('Wi-Fi from the computer', () => {
   });
 
 });
+
+describe('Undo puts back the two Android settings the frame agent changed (glassworks_agent.sh)', () => {
+  const NET = 'captive_portal_mode', KEYS = 'adb_allowed_connection_time';
+  const BLOCK = 'persist.glassworks.aqara_block', STATUS = 'sys.glassworks.aqara.block';
+  /** An S1 as the agent leaves it. The agent puts the network check's old value back a few seconds after the block goes off. */
+  class AgentPanel extends UndoPanel {
+    global = new Map([[NET, '0'], [KEYS, '0']]);
+    /** what the agent saved before it turned the check off; undefined: unset */
+    was?: string;
+    props: Record<string, string> = { [STATUS]: 'on: 9 uids local only, names blocked' };
+    /** reads of the status until the agent has done it; Infinity: never */
+    takes = 3;
+    private asked = false;
+    override async run(cmd: string) {
+      const [, op, key] = /^settings (get|delete) global (\S+)$/.exec(cmd) ?? [];
+      if (op === 'get') { this.cmds.push(cmd); return { out: `${this.global.get(key!) ?? 'null'}\n`, code: 0 }; }
+      if (op === 'delete') { this.cmds.push(cmd); this.global.delete(key!); return { out: 'Deleted 1 rows\n', code: 0 }; }
+      if (cmd === `setprop ${BLOCK} off`) { this.cmds.push(cmd); this.asked = true; return { out: '', code: 0 }; }
+      if (cmd.startsWith('getprop ')) {
+        this.cmds.push(cmd);
+        if (cmd === `getprop ${STATUS}` && this.asked && this.props[STATUS] !== 'off' && --this.takes <= 0) {
+          this.props[STATUS] = 'off';
+          if (this.was === undefined) this.global.delete(NET); else this.global.set(NET, this.was);
+        }
+        return { out: `${this.props[cmd.slice(8)] ?? ''}\n`, code: 0 };
+      }
+      return super.run(cmd);
+    }
+    at(cmd: string) { return this.cmds.findIndex((c) => c === cmd); }
+  }
+  const undo = (p: AgentPanel) => unprovision(p, () => {}, async () => {});
+
+  it('both, the block off and confirmed before the app goes, and nothing is left to say', async () => {
+    const p = new AgentPanel();
+    const r = await undo(p);
+    expect(r).toEqual({ app: 'removed', note: 'Glassworks is removed.' });
+    expect([...p.global]).toEqual([]);
+    expect(p.at(`setprop ${BLOCK} off`)).toBeGreaterThan(0);
+    expect(p.at(`setprop ${BLOCK} off`)).toBeLessThan(p.at('pm uninstall sh.edm.s1kiosk'));
+    expect(p.cmds.slice(0, p.at('pm uninstall sh.edm.s1kiosk')).filter((c) => c === `getprop ${STATUS}`).length).toBeGreaterThan(3);
+  });
+
+  it('the network check gets the value the agent saved', async () => {
+    const p = new AgentPanel();
+    p.was = '1';
+    expect((await undo(p)).left).toBeUndefined();
+    expect(p.global.get(NET)).toBe('1');
+  });
+
+  it.each(['1', '2'])('a value of the owner\'s own (%s) is left alone', async (value) => {
+    const p = new AgentPanel();
+    p.global.set(NET, value); p.global.set(KEYS, '3600000');
+    expect((await undo(p)).left).toBeUndefined();
+    expect([p.global.get(NET), p.global.get(KEYS)]).toEqual([value, '3600000']);
+    expect(p.at(`setprop ${BLOCK} off`)).toBe(-1);
+    expect(p.at(`settings delete global ${KEYS}`)).toBe(-1);
+  });
+
+  it.each(['', 'off'])('a network check that is off without the agent\'s block (status "%s") isn\'t ours', async (status) => {
+    const p = new AgentPanel();
+    p.props[STATUS] = status;
+    expect((await undo(p)).left).toBeUndefined();
+    expect(p.global.get(NET)).toBe('0');
+    expect(p.at(`setprop ${BLOCK} off`)).toBe(-1);
+  });
+
+  it('an agent that never confirms: a time limit, Undo goes on, and the check is named', async () => {
+    const p = new AgentPanel();
+    p.takes = Infinity;
+    let slept = 0;
+    const r = await unprovision(p, () => {}, async (ms) => { slept += ms; });
+    expect(r).toMatchObject({ app: 'removed', left: [{ what: 'network-check', why: 'unconfirmed' }] });
+    expect(slept).toBeLessThan(60_000);
+    expect(p.global.has(KEYS)).toBe(false);
+  });
+
+  it.each<[string, (cmd: string) => boolean]>([
+    ['every settings command fails', (c) => c.startsWith('settings ')],
+    ['the reads work and the changes fail', (c) => c.startsWith('settings delete') || c === `setprop ${BLOCK} off`],
+  ])('an error there never stops Undo: %s', async (_, fails) => {
+    for (const how of ['exit', 'throw'] as const) {
+      const p = new AgentPanel();
+      const run = p.run.bind(p);
+      p.run = async (cmd) => {
+        if (!fails(cmd)) return run(cmd);
+        if (how === 'throw') throw new Error('read failed');
+        return { out: 'SecurityException: denied\n', code: 255 };
+      };
+      const r = await undo(p);
+      expect(r).toEqual({ app: 'removed', note: 'Glassworks is removed.', left: [{ what: 'network-check', why: 'unconfirmed' }, { what: 'adb-key-timeout', why: 'unconfirmed' }] });
+    }
+  });
+
+  it('a change that answers fine but doesn\'t take is named', async () => {
+    const p = new AgentPanel();
+    const run = p.run.bind(p);
+    p.run = async (cmd) => (cmd === `settings delete global ${KEYS}` ? { out: 'Deleted 0 rows\n', code: 0 } : run(cmd));
+    expect((await undo(p)).left).toEqual([{ what: 'adb-key-timeout', why: 'unconfirmed' }]);
+  });
+
+  it('the app turned the block on again as it left: it goes off once more after the app is gone', async () => {
+    const p = new AgentPanel();
+    const run = p.run.bind(p);
+    p.run = async (cmd) => {
+      const r = await run(cmd);
+      if (cmd === 'am force-stop sh.edm.s1kiosk') { p.props[STATUS] = 'on: 9 uids local only, names blocked'; p.global.set(NET, '0'); p.takes = 2; }
+      return r;
+    };
+    expect((await undo(p)).left).toBeUndefined();
+    expect(p.global.has(NET)).toBe(false);
+  });
+});
