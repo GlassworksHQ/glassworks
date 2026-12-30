@@ -39,6 +39,9 @@ interface CallScreen {
 interface Ringer {
     fun start()
     fun stop()
+
+    /** The ring's volume setting changed: if it's ringing, it's heard now. */
+    fun volume() {}
 }
 
 /** A single negotiated video stream. On the UI thread a new card can attach before the old one is destroyed. */
@@ -93,6 +96,8 @@ class Calls(
     private val elapsedMs: () -> Long = SystemClock::elapsedRealtime,
     /** Redacted diagnostic snapshot changed (no credentials, caller PII, audio, or video frames). */
     private val onDiagnostics: (VideoDiagnostics) -> Unit = {},
+    /** Runs something after so many milliseconds, on any thread; never once the shard stops. */
+    private val later: (Long, () -> Unit) -> Unit = { _, _ -> },
 ) {
     /**
      * Redacted, machine-readable diagnostics for the active or most recent call (#4812).
@@ -162,6 +167,10 @@ class Calls(
     private var offered = false
     /** The camera is open and its pictures go out. */
     private var filming = false
+    /** Which try of the ring is playing ([tryRing]), or 0; and how many there have been. */
+    private var trying = 0
+    private var tries = 0
+
     private var action: CallAction? = null
 
     init {
@@ -257,6 +266,8 @@ class Calls(
         state = State.Ringing(e.id, caller, panel, seen)
         // A display name can be anything. Match the SIP user, only on the accepted incoming server call.
         action = if (e.panel == null) actionFor(e.peer) else null
+        // A ring being tried out becomes the call's, with the speaker it holds.
+        trying = 0
         ringer.start()
         screen.incoming(caller, seen, visibleAction())
         changed()
@@ -464,6 +475,7 @@ class Calls(
             microphone.release()
             return@await SPEAKER_BUSY
         }
+        tryOver()
         state = State.Calling(null, uri)
         offered = camera.ready
         val err = sip.dial(uri, offered)
@@ -490,6 +502,7 @@ class Calls(
             microphone.release()
             return@await SPEAKER_BUSY
         }
+        tryOver()
         state = State.Calling(null, name, panel = panelId)
         offered = camera.ready
         val err = sip.dialPanel(uri, offered, sign)
@@ -569,7 +582,29 @@ class Calls(
         if (state != State.Idle) {
             hangUpNow()
             ended("")
+        } else if (tryOver()) speaker.release()
+    }
+
+    /** Rings for a few seconds with no call, so the owner hears the ringtone and its volume; or stops that. */
+    fun tryRing() = post {
+        if (state != State.Idle) return@post
+        if (tryOver()) {
+            speaker.release()
+            return@post
         }
+        if (!speaker.take()) return@post
+        val mine = ++tries
+        trying = mine
+        ringer.start()
+        later(TRY_MS) { post { if (trying == mine && tryOver()) speaker.release() } }
+    }
+
+    /** Stops a ring being tried out, and says whether there was one. The speaker is still held: the caller's to let go. */
+    private fun tryOver(): Boolean {
+        if (trying == 0) return false
+        trying = 0
+        ringer.stop()
+        return true
     }
 
     companion object {
@@ -587,5 +622,6 @@ class Calls(
         const val CANT_MUTE = "cant_mute"
         const val CANT_CAMERA = "cant_camera"
         private const val WAIT_S = 5L
+        const val TRY_MS = 6_000L
     }
 }

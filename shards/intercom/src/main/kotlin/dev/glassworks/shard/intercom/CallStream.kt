@@ -11,8 +11,14 @@ package dev.glassworks.shard.intercom
  * closes and when the shard stops, and again at the next start if the app died mid-call. A raise while a mark is
  * there keeps the mark: the level a crash left is never taken for the person's own.
  */
-class CallStream(private val stream: Stream, private val store: Store, private val log: (String) -> Unit = {}) {
-    /** The call stream's volume, in Android's steps. */
+class CallStream(
+    private val stream: Stream,
+    private val store: Store,
+    /** Which stream, in the log: the ring's goes up and back the same way ([RingSettings]). */
+    private val name: String = "call stream",
+    private val log: (String) -> Unit = {},
+) {
+    /** The stream's volume, in Android's steps. */
     interface Stream {
         val max: Int
         var index: Int
@@ -29,7 +35,7 @@ class CallStream(private val stream: Stream, private val store: Store, private v
         if (max <= 0) return
         if (store.raisedFrom < 0) store.raisedFrom = stream.index
         if (stream.index != max) stream.index = max
-        log("call stream at $max of $max (was ${store.raisedFrom})")
+        log("$name at $max of $max (was ${store.raisedFrom})")
     }
 
     fun restore() {
@@ -37,6 +43,6 @@ class CallStream(private val stream: Stream, private val store: Store, private v
         if (was < 0) return
         stream.index = was
         store.raisedFrom = -1
-        log("call stream back at $was")
+        log("$name back at $was")
     }
 }
