@@ -5,10 +5,6 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.content.Context
-import android.graphics.Canvas
-import android.graphics.Matrix
-import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.InsetDrawable
@@ -32,13 +28,11 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.followPageParagraph
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.HaGridSize
-import dev.glassworks.engine.vitro.ui.HaWeatherSvg
 import dev.glassworks.engine.vitro.ui.MdiIconView
-import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
 import dev.glassworks.engine.vitro.ui.PageHorizontalScrollView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.styleVars
+import dev.glassworks.engine.vitro.ui.WaitingRoom
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.bindHaActions
 import dev.glassworks.engine.vitro.ui.cssTypeface
@@ -46,6 +40,7 @@ import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.whileShown
 import dev.glassworks.ui.Inter
+import org.json.JSONObject
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -106,8 +101,20 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
     private var forecastFromSocket = false
     private var lastUnit = "°C"
 
+    /**
+     * `_isForecastLoading`, from January: the first forecast of the configured type is on its way, and hidden days have its room
+     * in the row meanwhile. An empty answer or a refusal ends it too, where earlier releases keep waiting.
+     */
+    private var firstRead = false
+    private var request: ForecastRequest? = null
+    internal val standIn: View get() = forecastScroll
+    internal override val room = WaitingRoom(this) { forecastScroll }
+
     /** The sliced forecast currently shown (empty without one, or with `show_forecast: false`). */
     private var forecast: List<ForecastDay> = emptyList()
+
+    /** The days in [forecastRow]: [forecast]'s, or the ones that stand in for it. */
+    private var row: List<ForecastDay> = emptyList()
     private var forecastType: WeatherForecastHelpers.ForecastType = WeatherForecastHelpers.ForecastType.DAILY
 
     /**
@@ -258,10 +265,23 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
 
         val eid = config.entity
         if (eid != null) {
+            val subTypeWire = when {
+                !showForecast -> null
+                !isHaWeatherCard -> configuredType?.ifEmpty { null } ?: "daily"
+                configuredType != null && configuredType.isNotEmpty() && configuredType != "legacy" -> configuredType
+                else -> null
+            }
+            // Core without the weather integration takes no subscription.
+            val awaitsForecast = isHaWeatherCard && subTypeWire != null && HaRelease.hasReported(HaChange.CARD_READ_SPACE, ctx.haConfig()) &&
+                ctx.haConfig().optJSONArray("components")?.let { c -> (0 until c.length()).any { c.opt(it) == "weather" } } != false
+            firstRead = awaitsForecast
             isClickable = true
             bindHaActions(ctx, config.raw, eid, defaultTap = "more-info", defaultHold = "none")
             observe(eid) { s ->
-                if (showEntityNotFound(eid, s)) return@observe
+                if (showEntityNotFound(eid, s)) {
+                    if (firstRead) currentState = null
+                    return@observe room.end()
+                }
                 currentState = s
                 val state = s?.state.orEmpty()
                 setUnavailable(isHaWeatherCard && state == "unavailable")
@@ -271,6 +291,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
                         "entity" to "${config.name(s) ?: s?.displayName ?: eid} ($eid)",
                     )
                     lineBox(ctx, unavailableText, largeCss, 1.6f)
+                    room.end()
                 }
                 headerIcon.setCondition(state)
                 condition.text = s?.let { HaDisplay.stateLabel(it) }?.takeIf { it.isNotEmpty() && it != state } ?: conditionLabel(state)
@@ -292,16 +313,13 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
                 tempUnit.text = if (t != null) u else ""
                 lineBox(ctx, tempUnit, unitSize(), 1.2f)
                 refreshForecast()
-            }
-            val subTypeWire = when {
-                !showForecast -> null
-                !isHaWeatherCard -> configuredType?.ifEmpty { null } ?: "daily"
-                configuredType != null && configuredType.isNotEmpty() && configuredType != "legacy" -> configuredType
-                else -> null
+                room.count()
+                if (s != null) request?.entityCame()
             }
             if (subTypeWire != null) {
                 val parsedSubType = WeatherForecastHelpers.ForecastType.fromWire(subTypeWire)
-                renewing {
+                if (awaitsForecast) renewing { followForecast(eid, subTypeWire, parsedSubType) }
+                else renewing {
                     val active = java.util.concurrent.atomic.AtomicBoolean(true)
                     val unsub = ctx.whileShown.subscribeForecast(eid, subTypeWire) { days ->
                         ctx.main.post {
@@ -321,6 +339,36 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
                     }
                 }
             }
+        }
+    }
+
+    /** The room comes back with every request until the first answer. */
+    private fun followForecast(eid: String, wire: String, type: WeatherForecastHelpers.ForecastType?): () -> Unit {
+        var answered = false
+        val asks = ForecastRequest(ctx, eid, wire, asking = {
+            if (!firstRead && !answered) guarded("forecast") {
+                firstRead = true
+                refreshForecast()
+                room.count()
+            }
+        }) { days ->
+            guarded("forecast") {
+                firstRead = false
+                if (days != null) {
+                    answered = true
+                    socketForecast = days
+                    socketForecastType = type ?: WeatherForecastHelpers.ForecastType.DAILY
+                }
+                refreshForecast()
+                room.end()
+            }
+        }
+        request = asks
+        val holds = room.follow { firstRead && currentState != null && !unavailable }
+        val follows = asks.follow()
+        return {
+            holds()
+            follows()
         }
     }
 
@@ -344,20 +392,27 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         // Matches HA's hui-weather-forecast-card.ts:315-319: `forecast` is defined (truthy even if empty `[]`) whenever
         // `show_forecast !== false && forecastData?.forecast?.length`, sliced via JS `slice(0, forecast_slots ?? 5)`.
         val sliced = resolved?.items?.let { WeatherForecastHelpers.sliceForecast(it, forecastSlots) }
-        val hasForecast = resolved != null && resolved.items.isNotEmpty()
+        val standsIn = firstRead && resolved?.items.isNullOrEmpty()
+        val hasForecast = standsIn || resolved != null && resolved.items.isNotEmpty()
         forecast = sliced.orEmpty()
         forecastType = resolved?.type ?: WeatherForecastHelpers.ForecastType.DAILY
+        row = if (standsIn) {
+            forecastType = WeatherForecastHelpers.ForecastType.fromWire(configuredType) ?: forecastType
+            WeatherForecastHelpers.standInForecast(forecastType, currentState?.state.orEmpty(), forecastSlots, ctx.now())
+        } else forecast
+        forecastScroll.visibility = if (standsIn) INVISIBLE else VISIBLE
 
         val hasCurrent = !isHaWeatherCard || !hasForecast || showCurrent
         content.visibility = if (hasCurrent) VISIBLE else GONE
         forecastBox.visibility = if (hasForecast) VISIBLE else GONE
         updateForecastTopMargin()
         updateMetric()
-        if (hasForecast && forecast.isNotEmpty()) renderForecast() else forecastRow.removeAllViews()
+        // Stand-ins only once the card is measured: an answer that comes before needs none.
+        if (hasForecast && row.isNotEmpty() && (!standsIn || forecastRow.childCount > 0)) renderForecast() else forecastRow.removeAllViews()
     }
 
     private fun renderForecast() {
-        WeatherForecastHelpers.renderForecastRow(ctx, forecastRow, forecast, forecastType, tall, roundTemperature, lastUnit)
+        WeatherForecastHelpers.renderForecastRow(ctx, forecastRow, row, forecastType, tall, roundTemperature, lastUnit)
     }
 
     private fun updateForecastTopMargin() {
@@ -380,7 +435,9 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             else -> {
                 val now = ctx.now()
                 val first = forecast.firstOrNull()
-                if (januaryForecast && forecastType == WeatherForecastHelpers.ForecastType.DAILY && first?.temperature != null &&
+                // Which line it is, if any, goes by the forecast: none until then, rather than one that's replaced.
+                if (firstRead) WeatherForecastHelpers.SecondaryInfo(null, "")
+                else if (januaryForecast && forecastType == WeatherForecastHelpers.ForecastType.DAILY && first?.temperature != null &&
                     WeatherForecastHelpers.parseIsoMs(first.datetime)?.let { WeatherForecastHelpers.dayKey(it) } == WeatherForecastHelpers.dayKey(now)
                 ) WeatherForecastHelpers.SecondaryInfo(null, "")
                 else WeatherForecastHelpers.defaultSecondaryInfo(ctx.haConfig(), s, forecast, now, roundTemperature)
@@ -407,6 +464,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             widthClass = n
             applySize()
         }
+        if (firstRead && !unavailable && forecastRow.childCount == 0 && row.isNotEmpty()) renderForecast()
         if (unavailable) fitUnavailableWidth(widthMeasureSpec)
         if (unavailable && !januaryForecast && MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.EXACTLY) {
             super.measureCard(widthMeasureSpec, MeasureSpec.makeMeasureSpec(ctx.px(UNAVAILABLE_DP), MeasureSpec.EXACTLY))
@@ -524,7 +582,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         lineBox(ctx, tempUnit, unit, 1.2f)
         if (!januaryForecast) tempBox.marginEnd = ctx.px(if (narrow) 16f else 24f)
         updateForecastTopMargin()
-        if (forecast.isNotEmpty()) renderForecast()
+        if (forecast.isNotEmpty() || forecastRow.childCount > 0) renderForecast()
     }
 
     private fun unitSize(): Float = if (narrow) largeCss else unitCss
@@ -689,60 +747,6 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             val ms = WeatherForecastHelpers.parseIsoMs(iso) ?: return iso.take(10)
             return if (hourly) WeatherForecastHelpers.forecastTimeLabel(ms) else WeatherForecastHelpers.forecastDayLabel(ms)
         }
-    }
-}
-
-/**
- * HA's weather picture for a condition ([HaWeatherSvg], from the frontend's `getWeatherStateSVG`), or for a condition
- * HA has no picture for ("exceptional"), its MDI glyph in [fallbackColor], as HA's `getWeatherStateIcon` does.
- */
-class WeatherIconView(context: Context) : View(context) {
-    private var condition = ""
-    private var night = false
-    internal val currentCondition: String get() = condition
-    internal val isNight: Boolean get() = night
-
-    /** Theme variables (no `--`), for HA's `--weather-icon-*-color` overrides. */
-    var themeVars: Map<String, String> = emptyMap()
-    var fallbackColor: Int = 0xFFE1E1E1.toInt()
-    private val glyph = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val glyphPath = Path()
-    private val glyphMatrix = Matrix()
-
-    /** Weather SVGs use the card's --weather-icon-*-color variables. A fallback glyph inherits its text color. */
-    internal fun followColors(ctx: VitroCardContext) {
-        themeVars = ctx.scope.colors?.current() ?: ctx.styleVars()
-        fallbackColor = ctx.cardInk
-        ctx.onColors(this) {
-            themeVars = ctx.scope.colors?.current() ?: ctx.styleVars()
-            fallbackColor = ctx.cardInk
-            invalidate()
-        }
-    }
-
-    fun setCondition(value: String, nightTime: Boolean = false) {
-        if (value == condition && nightTime == night) return
-        condition = value
-        night = nightTime
-        invalidate()
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        val size = minOf(width, height).toFloat()
-        if (size <= 0f) return
-        canvas.save()
-        canvas.translate((width - size) / 2f, (height - size) / 2f)
-        val svg = HaWeatherSvg.forCondition(condition, night, themeVars)
-        if (svg != null) {
-            svg.draw(canvas, size, size, context)
-        } else if (condition.isNotEmpty()) {
-            glyphMatrix.setScale(size / 24f, size / 24f)
-            glyphPath.set(MdiIcons.pathFor(MdiIcons.weatherIcon(condition).removePrefix("mdi:")))
-            glyphPath.transform(glyphMatrix)
-            glyph.color = fallbackColor
-            canvas.drawPath(glyphPath, glyph)
-        }
-        canvas.restore()
     }
 }
 

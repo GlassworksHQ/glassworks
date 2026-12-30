@@ -271,6 +271,10 @@ class LanSetupTest {
             val csp = r.headers["Content-Security-Policy"]!!
             assertTrue(csp, csp.contains("connect-src 'self' ws://$host;"))
             assertTrue(csp, csp.contains("script-src 'self';") && csp.contains("default-src 'none'"))
+            // The tab's icon, which the same port serves (PageIcon), and no word of which panel it is: nobody has paired yet.
+            for (icon in listOf("/favicon.svg", "/favicon.ico", "/apple-touch-icon.png")) assertTrue(icon, r.text().contains("href=\"$icon\""))
+            assertTrue(csp, csp.contains("img-src 'self' "))
+            assertTrue(r.text().contains("<title>Set up this panel · Glassworks</title>"))
         }
         assertEquals("text/javascript; charset=utf-8", get("/setup/setup.js", null).headers["Content-Type"])
         assertEquals("text/css; charset=utf-8", get("/setup/setup.css", null).headers["Content-Type"])

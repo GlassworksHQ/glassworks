@@ -18,7 +18,11 @@ const onRefract = <F extends { name: string }>(f: F) => ({ ...f, refract: `glass
 const SYSTEM = onRefract(GLASS_PANES.system);
 const USERDATA = onRefract(GLASS_PANES_USERDATA);
 const panes = GLASS_PANES.project;
-/** The release both replace options flash: on their cards and download screens. */
+/**
+ * The release both replace options flash: on their cards and download screens. The Mirror refuses the video firmware in
+ * it (not signed for the Mirror), so both lose hardware video decoding and say so in `advice.trade`; the stock software
+ * keeps it (#687). Their warnings before the write say it too (design/installer.json `confirm.lede`, `community.ifVendor`).
+ */
 const RELEASE = { name: GLASS_PANES.tag, href: GLASS_PANES.release };
 
 export const GLASSWORKS_IMAGE: ImageRecipe = {
@@ -29,7 +33,7 @@ export const GLASSWORKS_IMAGE: ImageRecipe = {
   project: { name: 'glassworks.dev', href: 'https://www.glassworks.dev' },
   licence: 'MPL-2.0 and MIT',
   summary: 'Replaces lululemon’s system with Lemon Glass Panes (by git-nimrod) and adds Glassworks.',
-  advice: { tag: 'alternative', trade: 'Can’t go back to lululemon’s software. You can only switch to plain Lemon Glass Panes later.' },
+  advice: { tag: 'alternative', trade: 'Loses hardware video decoding, and can’t go back to lululemon’s software. Video uses slower software decoding. You can only switch to plain Lemon Glass Panes later.' },
   support: { name: 'Glassworks on GitHub', href: 'https://github.com/GlassworksHQ/glassworks/issues' },
   release: RELEASE,
   files: [SYSTEM],
@@ -90,6 +94,7 @@ export const GLASS_PANES_IMAGE: ImageRecipe = {
   project: { name: 'git-nimrod/glass-panes', href: panes.href },
   licence: 'MIT; the image’s parts keep their own',
   summary: 'Replaces everything on the Mirror with Android 6.0.1 as its release has it, with its own Mirror Kiosk app.',
+  advice: { tag: 'alternative', trade: 'Loses hardware video decoding. Video uses slower software decoding.' },
   support: { name: 'Lemon Glass Panes on GitHub', href: `${panes.href}/issues` },
   vendor: 'Its vendor files belong to Qualcomm and Quectel.',
   release: RELEASE,

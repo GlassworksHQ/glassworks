@@ -11,6 +11,7 @@ import dev.glassworks.settings.PinLock
 import dev.glassworks.settings.WifiSettings
 import dev.glassworks.web.HttpRequest
 import dev.glassworks.web.HttpResponse
+import dev.glassworks.web.PageIcon
 import dev.glassworks.web.PageShell
 import java.net.URI
 import org.json.JSONObject
@@ -62,7 +63,7 @@ class ManageServer(
     private val saveWaitMs: Long = SAVE_WAIT_MS,
     /** A monotonic clock in ms for the questions' expiry: a wall clock that jumps (NTP, a time zone) mustn't stretch or cut it. */
     private val monoMs: () -> Long = { System.nanoTime() / 1_000_000 },
-    /** All panels' scripts by file name ([ManagePages.PANELS_SCRIPT]) and the pages' font, or null when this build has none (#466). */
+    /** All panels' scripts by file name ([ManagePages.PANELS_SCRIPT]), the pages' font and their icons ([PageIcon]), or null when this build has none (#466). */
     private val scripts: (String) -> ByteArray? = { null },
     /** How often kept Home Assistant sign-ins of ended sessions are revoked, off the request threads; 0 for never (tests call [sweep]). */
     sweepMs: Long = 60_000,
@@ -459,6 +460,8 @@ class ManageServer(
         if (req.method == "POST" && refusesShardPost(req.path) && !req.path.startsWith(ManageApi.PREFIX)) {
             return HttpResponse.text(403, manageText("manage.shards.unavailable"))
         }
+        // Before setup and signed out too: it's the same on every panel.
+        PageIcon.answer(req.method, req.path, scripts)?.let { return it }
         if (req.path in qrPaths) return qrPage(req)
         // Before setup, / is the QR sign-in, except for a browser already signed in to Manage (with the code).
         if (req.path == "/" && !setUp() && sessions.lookup(req.cookies[SESSION], haBase()) == null) return qrPage(req)
@@ -477,7 +480,6 @@ class ManageServer(
         // safeNext: a path on this panel only (`//host/` would leave it).
         if (session != null && req.method == "GET" && req.query[RELOADED] != null) return HttpResponse.seeOther(safeNext(withoutMark(req)))
         return when (req.path) {
-            "/favicon.ico" -> HttpResponse.text(404, "")
             "/manage/ha" -> post(req) { startHa(req) }
             HaSignIn.CALLBACK -> haCallback(req)
             "/manage/code" -> if (req.method == "POST") codeSignIn(req) else codeDialog(req, null)
@@ -707,7 +709,7 @@ class ManageServer(
         // From the same read as the address the page gets: a kept sign-in counts only if it's for that address (CodeRabbit on #534).
         val haSignIn = ha != null && kept[session]?.haBase == ha
         val haOrigin = ha?.let(::origin)?.let { o -> " $o " + o.replaceFirst("http", "ws") }.orEmpty()
-        val csp = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data: blob:; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; " +
+        val csp = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; " +
             "connect-src 'self' http://*:$PORT$haOrigin; form-action 'self' http://*:$PORT"
         return HttpResponse.html(200, pages.panels(status, viewer, ha, session, if (v6) IPV6_HA else null, haSignIn), PageShell.securityHeaders() + mapOf("Content-Security-Policy" to csp))
     }
@@ -1227,8 +1229,9 @@ class ManageServer(
     private fun actionCodeDialog(viewer: ManagePages.Viewer, s: Session, section: String, key: String, page: String,
                                  item: SettingsItem.Action, title: String, problem: String?): String {
         val run = SettingsItem.Action.RUN
-        val behind = settingsPage(host.status(), viewer, page.removePrefix("/"), mine = s.id)?.body?.toString(Charsets.UTF_8).orEmpty()
-        return pages.codeDialog(name(), manageText("manage.code.enter"), manageText("manage.code.action", "title" to title),
+        val status = host.status()
+        val behind = settingsPage(status, viewer, page.removePrefix("/"), mine = s.id)?.body?.toString(Charsets.UTF_8).orEmpty()
+        return pages.codeDialog(pages.tab(status), manageText("manage.code.enter"), manageText("manage.code.action", "title" to title),
             "/settings", item.confirm?.action ?: item.label, page,
             mapOf("csrf" to viewer.csrf, "section" to section, "key" to key, "value" to run, "answer" to ask(s.id, section, key, run)), problem,
             // An action that asks first costs something (the reset): its button has a rose dot, as Reboot's.
@@ -1517,13 +1520,13 @@ class ManageServer(
     }
 
     private fun rebootDialog(status: PanelStatus, viewer: ManagePages.Viewer, problem: String?): String =
-        pages.codeDialog(name(), manageText("manage.code.enter"), manageText("manage.code.restart"),
+        pages.codeDialog(pages.tab(status), manageText("manage.code.enter"), manageText("manage.code.restart"),
             "/confirm/reboot", manageText("manage.code.reboot"), "/", mapOf("csrf" to viewer.csrf), problem, danger = true,
             // The overview the reboot was asked from, dimmed behind the dialog.
             behindHtml = pages.overview(status, viewer, host.actions, null, host.update()).substringAfter("<body>").substringBeforeLast("</body>"))
 
     private fun rebootConfirmDialog(status: PanelStatus, viewer: ManagePages.Viewer, answer: String): String =
-        pages.confirmDialog(name(), manageText("manage.overview.rebootAsk"), manageText("manage.overview.rebootDetail"),
+        pages.confirmDialog(pages.tab(status), manageText("manage.overview.rebootAsk"), manageText("manage.overview.rebootDetail"),
             "/action/reboot", manageText("manage.code.reboot"), "/", mapOf("csrf" to viewer.csrf, "answer" to answer), danger = true,
             // The overview the reboot was asked from, dimmed behind the dialog (no live-screen script).
             behindHtml = pages.overview(status, viewer, host.actions, null, host.update()).substringAfter("<body>").substringBeforeLast("</body>"))
@@ -1647,9 +1650,9 @@ class ManageServer(
         /** CSP for Manage → Security when ADB controls are present (permits same-origin [ManagePages.SECURITY_SCRIPT] only). */
         val SECURITY_CSP = scriptCsp("data:", "'none'")
 
-        /** A page with a script of the panel's own: [img] is where its pictures come from, [connect] who it may talk to. */
+        /** A page with a script of the panel's own: [img] is where its pictures come from besides this panel, [connect] who it may talk to. */
         private fun scriptCsp(img: String, connect: String) =
-            "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src $img; font-src 'self'; connect-src $connect; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+            "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' $img; font-src 'self'; connect-src $connect; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
 
         /** A page with this panel's screen (Remote, and the Overview for someone who may watch): its script talks to this panel, and draws the pictures it gets. */
         val REMOTE_CSP = scriptCsp("blob:", "'self'")

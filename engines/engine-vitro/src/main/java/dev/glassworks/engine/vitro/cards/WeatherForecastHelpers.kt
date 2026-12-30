@@ -123,6 +123,24 @@ internal object WeatherForecastHelpers {
         }
     }
 
+    /**
+     * `_placeholderForecast`: the days that stand in for a [type] forecast until its first answer, drawn hidden. HA makes up
+     * to 72. More than [MAX_STAND_INS] only add to a row that's as high with one.
+     */
+    fun standInForecast(type: ForecastType, condition: String, slots: Int, now: Long): List<ForecastDay> {
+        val step = when (type) {
+            ForecastType.HOURLY -> 3_600_000L
+            ForecastType.TWICE_DAILY -> 12 * 3_600_000L
+            ForecastType.DAILY -> 24 * 3_600_000L
+        }
+        return (0 until slots.coerceIn(0, MAX_STAND_INS)).map { i ->
+            ForecastDay(HaGraph.isoString(now + i * step), condition, 0.0, null, null, null,
+                isDaytime = if (type == ForecastType.TWICE_DAILY) i % 2 == 0 else null)
+        }
+    }
+
+    private const val MAX_STAND_INS = 8
+
     /** JavaScript `items.slice(0, slots)`: negative [slots] drops the last `|slots|` entries. */
     fun sliceForecast(items: List<ForecastDay>, slots: Int): List<ForecastDay> {
         val end = when {

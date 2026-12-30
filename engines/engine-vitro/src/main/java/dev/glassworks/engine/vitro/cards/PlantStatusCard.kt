@@ -386,6 +386,9 @@ internal class PlantReadingsRow(context: android.content.Context, private val li
         val icon = (getChildAt(i) as ViewGroup).getChildAt(0)
         val unit = texts[2 * i + 1]
         val lp = icon.layoutParams as MarginLayoutParams
+        lp.topMargin = 0
+        lp.bottomMargin = iconGap
+        if (linePx <= lp.height) return // 14 px text's line fits in the icon's
         val fm = unit.paint.fontMetrics
         val above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, unit.textSize, linePx)
         lp.topMargin = Math.round(max(0f, above - (lp.height + xHeightPx(unit)) / 2f))

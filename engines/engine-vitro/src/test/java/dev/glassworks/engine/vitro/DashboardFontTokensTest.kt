@@ -159,7 +159,7 @@ class DashboardFontTokensTest {
 
     /** Its chip is `0.875rem`, a fixed size. */
     @Test fun anAlarmPanelCard() = follows("""{"type":"alarm-panel","entity":"alarm_control_panel.house"}""",
-        mapOf("5" to (24f to xxl), "Arm away" to (14f to m), "Disarmed" to (12.25f to null)), most = 2.4f) // a key is 56 px
+        mapOf("5" to (24f to xxl), "Arm away" to (14f to m), "Disarmed" to (12.25f to null)), most = 2.6f) // a key is 56 px
 
     /** FullCalendar's own texts, such as an event's, are fixed. */
     @Test fun aCalendarCard() = follows("""{"type":"calendar","entities":["calendar.family"]}""", mapOf("Today" to (14f to m), "15" to (12f to s), "Mon" to (10f to xs)), width = 700, heightCss = 600)

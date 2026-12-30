@@ -18,6 +18,7 @@ const lan = new LanSession({
       credentials: 'same-origin',
       headers: init?.body ? { 'content-type': 'application/x-www-form-urlencoded' } : undefined,
       body: init?.body,
+      signal: init?.signal,
     });
     return { status: r.status, json: () => r.json() };
   },

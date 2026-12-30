@@ -104,7 +104,8 @@ describe('the choice', () => {
     expect(card('On its own system').querySelector('.pill')?.textContent).toBe('Recommended');
     expect(card('A whole new system').querySelector('.pill')).toBeNull();
     expect(card('On its own system').textContent).toContain('Saves a restore point before it changes lululemon’s system. Undo puts it back.');
-    expect(card('A whole new system').textContent).toContain('Can’t go back to lululemon’s software. You can only switch to plain Lemon Glass Panes later.');
+    expect(card('A whole new system').textContent).toContain('Loses hardware video decoding, and can’t go back to lululemon’s software. Video uses slower software decoding. You can only switch to plain Lemon Glass Panes later.');
+    expect(card('On its own system').textContent).not.toContain('hardware video decoding'); // the stock software keeps it (#687)
     expect(screen.getByRole('radio', { name: 'A whole new system' }).getAttribute('aria-describedby')).toContain('image-glassworks-trade');
     expect(embers()).toEqual(['Continue']);
     expect(screen.getByRole('radio', { name: 'A whole new system' }).querySelector('a')).toBeNull(); // no link inside the radio
@@ -118,7 +119,12 @@ describe('the choice', () => {
     fireEvent.click(more);
     expect(radios()).toEqual(['On its own system', 'A whole new system', 'Lemon Glass Panes']);
     expect(screen.getByRole('radio', { name: 'On its own system' }).getAttribute('aria-checked')).toBe('true');
-    expect(card('Lemon Glass Panes').textContent).toMatch(/Community image.*Its project, on GitHub/);
+    expect(card('Lemon Glass Panes').textContent).toMatch(/Community image.*Loses hardware video decoding\..*Its project, on GitHub/);
+  });
+
+  it.each(['flash-confirm', 'image-confirm'] as const)('%s warns that hardware video decoding is lost before anything is written', async (d) => {
+    await show(d); // image-confirm is also where `?image=glass-panes` leads, which skips the choice
+    expect(document.body.textContent).toContain('With this image, the Mirror loses hardware video decoding');
   });
 
   it('each choice says how long it usually takes, from the frame\'s words, and only where the frame gives a time', async () => {

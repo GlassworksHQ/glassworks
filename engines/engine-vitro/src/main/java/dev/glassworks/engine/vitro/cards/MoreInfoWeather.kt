@@ -18,6 +18,8 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.ForecastDay
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
@@ -363,6 +365,7 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
     // ---- the picture, the state and the temperature: `.content`, 64 px ----
 
     private inner class WeatherHeader : ViewGroup(ctx.context) {
+        private var unitWidth = 0
         init {
             addView(icon)
             addView(stateIcon)
@@ -378,8 +381,9 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
             for (v in listOf(icon, stateIcon)) v.measure(MeasureSpec.makeMeasureSpec(ctx.px(64f), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(ctx.px(64f), MeasureSpec.EXACTLY))
             attrIcon.measure(MeasureSpec.makeMeasureSpec(ctx.px(24f), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(ctx.px(24f), MeasureSpec.EXACTLY))
             listOf(temp, tempUnit, attrText).forEach { it.measure(unspecified, unspecified) }
-            // .temp-attribute: as wide as the temperature (and its 24 px margin) or the line under it.
-            val right = max(if (temp.visibility == VISIBLE) temp.measuredWidth + ctx.px(24f) else 0,
+            // January places the unit inline. Earlier versions reserve a fixed margin beside the number.
+            unitWidth = if (HaRelease.has(HaChange.MORE_INFO_WEATHER_UNIT, ctx.haConfig())) tempUnit.measuredWidth else ctx.px(24f)
+            val right = max(if (temp.visibility == VISIBLE) temp.measuredWidth + unitWidth else 0,
                 attrText.measuredWidth + if (attrIcon.visibility == VISIBLE) ctx.px(32f) else 0)
             val info = w - ctx.px(80f)
             // .name-state: the rest, less its 12 px end padding.
@@ -413,10 +417,8 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
             info(timeAgo, top + stateText.measuredHeight)
             var y = top
             if (temp.visibility == VISIBLE) {
-                // The number and its no-break space end 24 px in; the unit (24 px, 1 px down) hangs past them. In RTL
-                // `.temp-attribute` is at the left and `text-align: var(--float-end)` is left: the number starts at the
-                // left edge (`.temp` keeps `direction: ltr` and its physical `margin-right`), the unit after it.
-                val end = if (rtl) temp.measuredWidth else w - ctx.px(24f)
+                // The number and unit stay LTR even when the pair is on the left in RTL.
+                val end = if (rtl) temp.measuredWidth else w - unitWidth
                 temp.layout(end - temp.measuredWidth, y, end, y + temp.measuredHeight)
                 val uTop = y + ctx.px(1f)
                 tempUnit.layout(end, uTop, end + tempUnit.measuredWidth, uTop + tempUnit.measuredHeight)
