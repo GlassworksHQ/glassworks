@@ -852,7 +852,9 @@ dev.glassworks.engine.vitro.test/androidx.test.runner.AndroidJUnitRunner`.
 On CI's Android 10 emulator the app once crashed with a null pointer in `hwuiTask1`, right where the window lost its
 surface. Read in Android's source (`android-10.0.0_r41`, verified on an API 29 emulator):
 
-1. A buffer takes longer than 500 ms. HWUI draws that frame into a scratch buffer (`ReliableSurface`).
+1. A buffer takes longer than HWUI waits for it, and HWUI draws that frame into a scratch buffer (`ReliableSurface`). The
+   limit (`CanvasContext::setSurface`) is 500 ms in r1, r2, r17 and r47, and 4 s in r30 and r41. The emulator and the S1
+   have 500 ms.
 2. The next frame's `prepareTree` queues "the `SurfaceView` moved" for a worker, then `reserveNext` fails.
 3. `DrawFrameTask::run` lets the UI thread go before it waits for the workers. `ThreadedRenderer.draw` releases the
    window's `Surface`.
@@ -876,17 +878,29 @@ with our own view, after a frame that reports late. It doesn't stall a buffer: t
 run by hand, not in CI. In the last row the buffers do stall (`dequeueBuffer failed, error = -110`), as on a panel.
 
 **When a frame waits.** In every moving frame, the wait made frames up to twice as long. So a frame has it only after one
-that stalled, or in the first 2 s after the screen or the page came up once frames overlap. A first stall later, in the
-middle of a scroll, can still crash (seen in a test that forces it). A limit of 30 frames instead of 2 s was too short:
-those wakes crashed.
+that stalled, or in the first 2 s after the screen or the page came up once frames overlap. A stall starts another 2 s,
+and so does each web view that joins the window. One guarded view makes the whole window's frame wait. A limit of 30
+frames instead of 2 s was too short: those wakes crashed.
+
+**Not covered:** after those 2 s, any frame that starts before a stalled one has reported. That can be a step of a scroll
+(seen in a test that forces it), or a single card's update on a still page.
+
+**On a build that waits 4 s** a buffer that is late by less costs a pause, not the surface. A frame counts as stalled from
+400 ms there too, so the next one waits without need. A guarded frame that stalls itself holds the UI thread until its
+buffer comes, up to 4 s instead of 500 ms.
 
 On a page with 5 web views, no frame waited outside those 2 s: a fling, a slow drag, and an animation that asks for its
-next frame while it draws, about 13,500 decisions. An idle page draws no frames. In the 2 s, with a page heavy enough to
+next frame while it draws, 13,505 decisions of the 5 views, about 2,700 frames. An idle page draws no frames. In the 2 s, with a page heavy enough to
 overlap its frames, a frame took about 25% longer (48.7 instead of 38.6 ms, a noisy shared emulator).
 
 Android 10 doesn't report every frame a pre-draw announces: a traversal with nothing to draw takes its commit callback
 along, and the next frame's replaces it. So the guard numbers its frames, and `SurfaceRecovery` asks again at every
 traversal of a round.
+
+**On an S1** (verified 2026-12-30, a test app with made-up data, three web cards in view that move while the page comes
+up): asleep for 5.3 to 5.8 s each time, 9 of 15 wakes lost the surface to a real buffer timeout (`error = -110`). The app
+lived through all 9, `SurfaceRecovery` repaired each, and the screenshots taken after them show the page complete with its
+web cards. Not tried there: the same without the guard, scrolling, and the full web page.
 
 To run it: `am instrument -w -e class dev.glassworks.engine.vitro.ui.LostSurfaceGuardDeviceTest
 dev.glassworks.engine.vitro.test/androidx.test.runner.AndroidJUnitRunner`, with `-e plain true` to see the crash.

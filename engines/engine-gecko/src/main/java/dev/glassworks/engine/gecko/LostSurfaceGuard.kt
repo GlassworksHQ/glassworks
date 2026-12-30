@@ -16,8 +16,8 @@ import android.view.ViewTreeObserver
  * Keeps Android 10 from crashing the app when the window loses its surface while [view], which holds a `SurfaceView`,
  * moves (#4949).
  *
- * When a buffer takes longer than 500 ms, HWUI draws that frame into a scratch buffer and gives the surface up in the
- * next one. Preparing that next frame also hands the `SurfaceView`'s new position to a worker (`hwuiTask`), which reads
+ * When a buffer takes longer than 500 ms (4 s in some releases of Android 10, r30 and r41 among them), HWUI draws that
+ * frame into a scratch buffer and gives the surface up in the next one. Preparing that next frame also hands the `SurfaceView`'s new position to a worker (`hwuiTask`), which reads
  * the window's `Surface`. HWUI lets the UI thread go before that worker is done, and `ThreadedRenderer` releases the
  * `Surface` at once: a null pointer in native code, which nothing can catch.
  *
@@ -29,8 +29,13 @@ import android.view.ViewTreeObserver
  * The wait costs the UI thread that frame's drawing time, so [Frames] says when: after a frame that stalled, and in the
  * first [Frames.SETTLE_MS] after the screen or the page came up once a frame isn't through before the next one starts. That
  * is when a panel really stalls: the S1 lost its surface only while its display powered on, which took up to 736 ms
- * (#3917). A first stall later on, in the middle of a scroll, isn't covered. Whether the web view moves isn't asked: a
- * scroll takes its step while the page is drawn, too late to see here.
+ * (#3917). A stall starts those seconds again, and a web view that joins the window starts its own. One guarded web view
+ * makes the whole window's frame wait, whether it moves or not: a scroll takes its step while the page is drawn, too late to
+ * see here.
+ *
+ * Not covered: the frame after a first stall later on, if it starts before the stalled one has reported. That can be a
+ * step of a scroll, or a single card's update on a still page. And a guarded frame that stalls itself keeps the UI thread
+ * for as long as HWUI waits for the buffer: 500 ms, or 4 s in those releases.
  *
  * What the window shows is unchanged, and the surface is still lost: Vitro's `SurfaceRecovery` brings it back.
  */
@@ -126,7 +131,7 @@ internal class LostSurfaceGuard(private val view: View, clock: () -> Long = Syst
         }
 
         companion object {
-            /** HWUI gives up on a buffer after 500 ms (`ReliableSurface`). */
+            /** HWUI gives up on a buffer after 500 ms, or 4 s in some releases (`CanvasContext::setSurface`). Less than either. */
             const val STALL_MS = 400L
 
             /** After this long, a frame that isn't through yet is only an ordinary slow one. */
