@@ -1170,6 +1170,29 @@ class WarmStartTest {
         }
     }
 
+    /** Signed out while the disk is busy: the old account's dashboard isn't kept for another client to come. */
+    @Test
+    fun whatWaitsForTheDiskIsLetGoWhenItsClientIsGone() {
+        val view = vitroView(open(engine(warm = false)))
+        var mine = true
+        val disk = ArrayList<Runnable>()
+        val warm = WarmStart(
+            cache = WarmDashboardCache(warmDir, io = { disk += it }), origin = base, firstPath = "wall-test", view = view,
+            current = { mine }, client = { null }, post = { block -> view.mainHandler.post { if (mine) block() } },
+            viewPath = { null }, follow = { _, _ -> }, show = { _, _ -> },
+        )
+        var ran = 0
+        warm.token(TOKEN)
+        warm.afterLook { if (mine) ran++ }
+        assertEquals(1, warm.held)
+        mine = false
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(350))
+        assertEquals("nothing is held", 0, warm.held)
+        disk.forEach(Runnable::run)
+        idle()
+        assertEquals("and nothing ran", 0, ran)
+    }
+
     /** What another sign-in's start, or none, left on disk says nothing about this Home Assistant's release. */
     @Test
     fun theReleaseIsNeverAnotherSignInsNorNeedsAKeptStart() {

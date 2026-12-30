@@ -141,6 +141,7 @@ class LoadingSlotsSizeTest {
             staysInPlace(layout(entity), size(18))
             waitsForTheState(layout(entity), size(40))
             waitsForTheState(layout("""{"type":"entity","entity":"$room","card_mod":{"style":"ha-card { --ha-font-size-l: 40px; }"}}"""))
+            waitsForTheState(layout(entity), JSONObject().put("card-mod-theme", "Large").put("card-mod-card", "ha-card { --ha-font-size-l: 40px; }"))
         }
         staysInPlace(section(entity, "4"), size(40))
     }

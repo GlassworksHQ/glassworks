@@ -242,6 +242,7 @@ internal class WarmStart(
 
     /** What waits for them ([afterLook]). Main thread. */
     private val waiting = ArrayList<() -> Unit>()
+    internal val held: Int get() = waiting.size
     private val limit = Runnable { post { lookIn() } }
 
     /**
