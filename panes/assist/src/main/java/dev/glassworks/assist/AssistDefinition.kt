@@ -76,7 +76,9 @@ class AssistDefinition(file: SharedPreferences) : PaneDefinition {
                 tryAgain,
                 // With two, Home Assistant's selects wouldn't follow a pick made here ([AssistPane.useWakeWord]).
                 if (two) SettingsItem.Info(title = { assistText("assist.wakeWord") }, detail = { phrase(p.wakeWords[0]) ?: assistText("assist.noSelection") }).keyed("first-wake-word")
-                else SettingsItem.Choice(assistText("assist.wakeWord"), { prefs.wakeWord }, { wakeWords(prefs.wakeWord, prefs.customWord) }) { v, d -> p.useWakeWord(v); done(d) }.keyed("Wake word"),
+                else SettingsItem.Choice(assistText("assist.wakeWord"), { prefs.wakeWord }, { wakeWords(prefs.wakeWord, prefs.customWord) }) { v, d ->
+                    d(if (p.useWakeWord(v)) null else assistText("assist.second.picked", "word" to phrase(p.wakeWords[1]).orEmpty()))
+                }.keyed("Wake word"),
                 // Home Assistant shows its second select on every panel, whatever the panel says it can do (docs/research/two-wake-words.md).
                 SettingsItem.Info(title = { assistText("assist.second.title") }, detail = {
                     (if (p.maxWakeWords < 2) assistText("assist.second.one") else secondLine(p.wakeWords[0], p.wakeWords[1], prefs.customWord)) +

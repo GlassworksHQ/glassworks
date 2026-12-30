@@ -380,6 +380,23 @@ class AssistCustomWordTest {
         assertFalse("Home Assistant takes this one by itself", "for this panel, pick" in page())
     }
 
+    /** The list was open on the panel when Home Assistant picked the second word: its selects wouldn't follow a pick here. */
+    @Test fun aChoiceOpenedBeforeTheSecondWordCameChangesNothing() {
+        fun choice() = AssistDefinition(file).settings(pane).single().items.filterIsInstance<SettingsItem.Group>().flatMap { it.items }
+            .filterIsInstance<SettingsItem.Choice>().single()
+        val open = choice()
+        val said = ArrayList<String?>()
+        open.save("okay_nabu") { said += it }
+        assertEquals("one word: picked here", "okay_nabu" to "", words())
+        prefs.setWakeWords("okay_nabu", "hey_jarvis")
+        val before = reconnects
+        open.save("alexa") { said += it }
+        assertEquals("okay_nabu" to "hey_jarvis", words())
+        assertEquals("nothing asked of Home Assistant", before, reconnects)
+        assertNull(said[0])
+        assertEquals("“Hey Jarvis”. With two wake words, you pick both on this panel's device page in Home Assistant, next to their assistants.", said[1])
+    }
+
     @Test fun oneWordInBothPlacesIsOneWord() {
         // The engine stores it so when Home Assistant may have the word in either of its selects.
         prefs.setWakeWords("hey_jarvis", "hey_jarvis")

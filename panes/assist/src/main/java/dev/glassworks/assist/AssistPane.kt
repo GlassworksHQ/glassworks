@@ -336,10 +336,14 @@ class AssistPane(
      * The trade-off: if HA is down for more than that when the word is picked, its select may read
      * no_wake_word after it comes back, until its next configuration read (any later reconnect) takes the
      * panel's word.
+     *
+     * False with two words, and nothing changes: Home Assistant's selects wouldn't follow ([pickOnPanel]). The page offers no
+     * choice then, but one opened before Home Assistant picked the second word still does.
      */
-    fun useWakeWord(id: String) {
-        if (id == prefs.wakeWord) return
-        pickOnPanel(id, prefs.secondWakeWord.takeIf { it != id }.orEmpty())
+    fun useWakeWord(id: String): Boolean {
+        if (wakeWords[1].isNotEmpty()) return false
+        if (id != prefs.wakeWord) pickOnPanel(id, prefs.secondWakeWord.takeIf { it != id }.orEmpty())
+        return true
     }
 
     /**
