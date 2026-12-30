@@ -33,6 +33,8 @@ class NsPanelFrame(
     override val namedBy = NamedBy.FRAME
     override val displayName = "SONOFF NSPanel Pro 120"
     override val hardware = Hardware("SONOFF", "NSPanel Pro 120", "Rockchip RK3326-S")
+    /** One until a second is measured on this chip (docs/research/two-wake-words.md). */
+    override val maxWakeWords = 1
     // frame.json's `provides`: on-board EFR32MG21 radio, microphones, speaker, BLE.
     override val provides = setOf(Capability.MICROPHONE, Capability.SPEAKER, Capability.BLUETOOTH_LE, Capability.SILABS_RADIO)
     override val orientation = Orientation.PORTRAIT_FIXED

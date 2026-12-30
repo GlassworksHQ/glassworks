@@ -284,25 +284,36 @@ internal class LoadingSlot(
     private fun answered() = ctx.store.isSettled(id)
 
     fun draw(canvas: Canvas) {
-        if (!wait.elapsed || wait.stopped || answered()) return
+        if (!due()) return
         // The half second may have passed while another page was open.
         wait.announce()
-        if (!plain()) return
+        val saved = placeholder()
+        if (saved.isEmpty()) return
+        paint.color = ctx.componentInk("ha-skeleton-color") ?: ctx.componentInk("ha-color-fill-neutral-normal-resting")
+            ?: ctx.theme.color("ha-color-fill-neutral-normal-resting")
+        card.drawCardBackground(canvas)
+        for (part in saved) part.draw(canvas, paint)
+    }
+
+    /** The half second is over, and there's still no answer. One that's there but not shown yet ends the wait before the next frame. */
+    private fun due() = wait.elapsed && !wait.stopped && !answered()
+
+    /** Nothing of the card is drawn, not even its surface: no shadow either ([CardShadows]). [draw] shows the rest. */
+    val blank: Boolean get() = !due() || placeholder().isEmpty()
+
+    /** What stands for the card while it waits: nothing on a page whose look has no placeholder. */
+    private fun placeholder(): List<Piece> {
+        if (!plain()) return emptyList()
         val previous = measured
         if (previous == null || previous.width != card.width || previous.height != card.height ||
             previous.rtl != (card.layoutDirection == View.LAYOUT_DIRECTION_RTL)) {
             measured = key()
             pieces = null
         }
-        val saved = pieces ?: (wait.sizes.get(requireNotNull(measured)) ?: when {
+        return pieces ?: (wait.sizes.get(requireNotNull(measured)) ?: when {
             card is TileCardView && !config.raw.has("features") -> piecesOf(card)
             else -> emptyList()
         }).also { pieces = it }
-        if (saved.isEmpty()) return
-        paint.color = ctx.componentInk("ha-skeleton-color") ?: ctx.componentInk("ha-color-fill-neutral-normal-resting")
-            ?: ctx.theme.color("ha-color-fill-neutral-normal-resting")
-        card.drawCardBackground(canvas)
-        for (part in saved) part.draw(canvas, paint)
     }
 }
 

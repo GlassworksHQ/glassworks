@@ -238,7 +238,7 @@ ${foot(viewer)}"""
                         fields(v, sec.id, step(sec.id, group, group.title) + "/" + step(sec.id, action, action.title))
                     }
                 }.orEmpty()
-                grid + """<section class="card list pg">${items(v, path, sec.id, catalog?.remaining ?: sec.items, over = over)}</section>"""
+                grid + """<section class="card list pg">${rows(s, v, path, sec.id, catalog?.remaining ?: sec.items, over)}</section>"""
             }
         val off = state?.kind == PaneState.Kind.OFF
         val more = if (off || links.isEmpty()) "" else """<section class="card list">${links.joinToString("") { (label, href) ->
@@ -284,6 +284,13 @@ ${foot(viewer)}"""
     private fun toggle(v: Viewer, section: String, key: String, item: SettingsItem.Switch, label: String, from: String? = null): String {
         val on = runCatching { item.value() }.getOrDefault(false)
         return """<form class="tgf" method="post" action="/settings">${fields(v, section, key)}${from(from)}<button class="tg${if (on) " on" else ""}" type="submit" name="value" value="${if (on) "off" else "on"}" role="switch" aria-checked="$on" aria-label="${esc(label)}"><i></i></button></form>"""
+    }
+
+    /** [section]'s rows. On the Screen page the screen's history comes after them, before the blueprints. */
+    private fun rows(s: PanelStatus, v: Viewer, path: String, section: String, items: List<SettingsItem>, over: OverLamp?): String {
+        val did = s.screenDid?.takeIf { section == CoreSettings.SCREEN } ?: return items(v, path, section, items, over = over)
+        val (blueprints, own) = items.partition { it is SettingsItem.Blueprints }
+        return items(v, path, section, own, over = over) + ScreenDid.group(did) { time(it, "HH:mm") } + items(v, path, section, blueprints, over = over)
     }
 
     /**
@@ -777,10 +784,10 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
     private fun fmt(p: String) = SimpleDateFormat(p, Locale.forLanguageTag(manageText.language())).apply { timeZone = zone }
 
     /** Today: `09:41:07`. Earlier: `11 Nov 09:41`. */
-    fun time(ms: Long): String {
-        val today = fmt("yyyyMMdd").format(Date(clock()))
-        return if (fmt("yyyyMMdd").format(Date(ms)) == today) fmt("HH:mm:ss").format(Date(ms)) else fmt("d MMM HH:mm").format(Date(ms))
-    }
+    fun time(ms: Long): String = time(ms, "HH:mm:ss")
+
+    private fun time(ms: Long, today: String): String =
+        fmt(if (fmt("yyyyMMdd").format(Date(ms)) == fmt("yyyyMMdd").format(Date(clock()))) today else "d MMM HH:mm").format(Date(ms))
 
     private fun day(ms: Long) = fmt("d MMM").format(Date(ms))
 
@@ -969,6 +976,8 @@ a.see{color:inherit;text-decoration:underline;text-underline-offset:3px}[id^="i-
 .search input{width:100%;height:44px;padding:0 20px;border-radius:999px;border:1px solid var(--edge);background:var(--glass);color:var(--fg);font:inherit;font-size:15px}.search input:focus-visible{outline:2px solid var(--ink-sky);outline-offset:2px}
 .logs{font:14px/1.45 ui-monospace,"SF Mono",Menlo,Consolas,monospace}.lr{display:grid;grid-template-columns:auto 150px minmax(0,1fr);gap:20px;padding:9px 0;border-bottom:1px solid var(--edge)}.lr:last-child{border-bottom:0}
 .lr time{color:var(--muted);white-space:nowrap}.lr b{position:relative;padding-left:18px;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lr .dot{position:absolute;left:0;top:.45em}.lr span{color:var(--muted);overflow-wrap:anywhere}
+.shn{color:var(--muted);font-size:14px;margin:2px 0 6px}.shr{display:grid;grid-template-columns:104px minmax(0,1fr);gap:4px 16px;align-items:baseline;padding:11px 0;border-bottom:1px solid var(--edge)}
+.shr time{color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums}.shr span{font-size:15.5px;line-height:1.4;overflow-wrap:anywhere}.shr.no span{color:var(--muted)}
 .empty{color:var(--muted);font-family:Inter,system-ui,-apple-system,sans-serif;margin:8px 0}
 input[type=file]{max-width:100%;min-width:0;color:var(--muted);font:inherit;font-size:15px}input[type=file]::file-selector-button{margin-right:12px;padding:7px 16px;border:1px solid var(--edge);border-radius:999px;background:var(--glass);color:var(--fg);font:inherit;font-size:14px;font-weight:500;cursor:pointer}input[type=file]:focus-visible{outline:2px solid var(--ink-sky);outline-offset:4px;border-radius:999px}
 @media (max-width:900px){.side{display:none}.main{margin:0;padding:18px 16px 40px}

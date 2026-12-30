@@ -54,6 +54,7 @@
     "recoveryNote": {
       "title": "Kiln may not work with batch 2023-W16",
       "body": "Two Chinese S1 Plus panels (JYMKP01LM) marked 1623 on the board didn’t show up over USB. Every other batch tested so far has worked.",
+      "scope": "recovery",
       "link": { "text": "Follow issue #971", "href": "https://github.com/GlassworksHQ/glassworks/issues/971" }
     },
     "recoverySteps": [

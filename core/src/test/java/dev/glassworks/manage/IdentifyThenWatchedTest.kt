@@ -14,6 +14,7 @@ import android.view.inspector.WindowInspector
 import android.widget.TextView
 import dev.glassworks.frame.SleepMode
 import dev.glassworks.screen.ScreenPolicy
+import dev.glassworks.screen.ScreenReason
 import dev.glassworks.screen.ScreenSettings
 import dev.glassworks.testing.FreshFrames
 import java.time.Duration
@@ -76,7 +77,7 @@ class IdentifyThenWatchedTest {
 
     /** Dark because someone asked, and lit for the name. */
     private fun nameOnADarkPanel() {
-        policy.sleep("home assistant")
+        policy.sleep(ScreenReason.HOME_ASSISTANT)
         assertFalse(policy.screenOn)
         assertNull(panel.identify("Kitchen panel"))
         idle()
@@ -110,9 +111,9 @@ class IdentifyThenWatchedTest {
         assertNull(panel.identify("Kitchen panel"))
         idle()
         assertEquals(0.1f, window, 0f)
-        policy.hold("notification")
+        policy.hold(ScreenReason.NOTIFICATION)
         assertEquals(0.1f, window, 0f)
-        policy.release("notification")
+        policy.release(ScreenReason.NOTIFICATION)
         assertEquals("Identify floor must not leak after an alert takes over", 0.05f, window, 0f)
     }
 
@@ -134,20 +135,20 @@ class IdentifyThenWatchedTest {
     @Test fun identifyDoesNotPutANewerAlertBackToSleep() {
         nameOnADarkPanel()
         val window = WindowInspector.getGlobalWindowViews().last()
-        policy.hold("notification")
+        policy.hold(ScreenReason.NOTIFICATION)
         val covered = window.isAttachedToWindow
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(13))
         assertTrue("the alert still has the screen", policy.screenOn)
         assertFalse("the name no longer takes the alert's taps", covered)
-        policy.release("notification")
+        policy.release(ScreenReason.NOTIFICATION)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(31))
         assertFalse("the idle timeout works again", policy.screenOn)
     }
 
     @Test fun identifyCannotCoverAnUrgentNotification() {
-        policy.hold("notification")
+        policy.hold(ScreenReason.NOTIFICATION)
         assertNotNull(panel.identify("Kitchen panel"))
-        policy.release("notification")
+        policy.release(ScreenReason.NOTIFICATION)
         nameOnADarkPanel()
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(13))
         assertFalse(policy.screenOn)
@@ -156,15 +157,15 @@ class IdentifyThenWatchedTest {
     @Test fun anAlertBeatsAnIdentifyStillInTheQueue() {
         val before = WindowInspector.getGlobalWindowViews()
         assertNull(panel.identify("Kitchen panel"))
-        policy.hold("notification")
+        policy.hold(ScreenReason.NOTIFICATION)
         idle()
         assertEquals(before, WindowInspector.getGlobalWindowViews())
-        policy.release("notification")
+        policy.release(ScreenReason.NOTIFICATION)
     }
 
     @Test fun aNewerWakeSurvivesASecondIdentify() {
         nameOnADarkPanel()
-        policy.wake("home assistant")
+        policy.wake(ScreenReason.HOME_ASSISTANT)
         assertNull(panel.identify("Kitchen panel"))
         idle()
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(13))

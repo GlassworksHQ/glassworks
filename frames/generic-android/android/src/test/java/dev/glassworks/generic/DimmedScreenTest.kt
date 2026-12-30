@@ -15,6 +15,8 @@ import dev.glassworks.engine.gecko.GeckoPinHarness
 import dev.glassworks.engine.gecko.GeckoShadows
 import dev.glassworks.glassworksRuntime
 import dev.glassworks.manage.ManageRemote
+import dev.glassworks.screen.ScreenHistory.Did
+import dev.glassworks.screen.ScreenReason.Why
 import dev.glassworks.setup.SetupOverlay
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -146,6 +148,7 @@ class DimmedScreenTest {
         h.advance(500)
         assertFalse(h.screen.dimmed)
         assertEquals("taken, and nothing pressed", listOf<String?>(null) to emptyList<Int>(), answers to touches)
+        assertEquals("not somebody at the panel", Did.BRIGHT to Why.MANAGE, h.screen.history.latest().first().let { it.did to it.why })
     }
 
     /** Android starts the activity over (a language, a rotation): it's still dimmed, and the first touch still only wakes. */

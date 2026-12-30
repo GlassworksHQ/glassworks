@@ -237,6 +237,8 @@ html[data-i18n-pending] body { visibility: hidden; }
 .steps li.can-go:hover .step-go::after, .steps li.can-go:focus-within .step-go::after { opacity: 1; }
 .steps li.can-go .step-go:focus-visible { outline: none; }
 .steps li.can-go:focus-within { outline: 2px solid var(--ink-sky); outline-offset: 2px; }
+.steps.read-only .step-go::after { display: none; }
+.steps.read-only li.can-go .step-go { color: inherit; }
 .lock-glyph { flex: none; }
 .rail-foot { display: grid; gap: 10px; padding: 12px 10px 0; border-top: 1px solid var(--edge); }
 .rail-note { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; line-height: 1.45; color: var(--muted); }

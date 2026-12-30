@@ -22,6 +22,7 @@ import dev.glassworks.platform.Hotspot
 import dev.glassworks.platform.HotspotNetwork
 import dev.glassworks.provisioning.ImprovController
 import dev.glassworks.s1.KioskApp
+import dev.glassworks.screen.ScreenReason
 import dev.glassworks.setup.HotspotStep
 import dev.glassworks.setup.InstallerWifi
 import dev.glassworks.setup.OfflineText
@@ -313,13 +314,13 @@ class WifiSetupLockTest {
             hotspot.ask()
             h.advance(KioskSettingsOverlay.IDLE_MS + 60_000)
             assertTrue("still open for who is on their phone", h.setup.isShowing && hotspot.isOn)
-            val stays: Set<String> = get("stays", h.app.glassworks.screen)
-            assertTrue("$stays", "setup-hotspot" in stays)
+            val stays: Set<ScreenReason> = get("stays", h.app.glassworks.screen)
+            assertTrue("$stays", ScreenReason.SETUP_HOTSPOT in stays)
             // Off, by itself or because the phone sent the Wi-Fi: five minutes from there.
             hotspot.configured()
             h.advance(60_000)
             assertTrue("time to read what happened", h.setup.isShowing)
-            assertFalse("$stays", "setup-hotspot" in stays)
+            assertFalse("$stays", ScreenReason.SETUP_HOTSPOT in stays)
             h.advance(KioskSettingsOverlay.IDLE_MS)
             assertFalse(h.setupShowing)
         }
