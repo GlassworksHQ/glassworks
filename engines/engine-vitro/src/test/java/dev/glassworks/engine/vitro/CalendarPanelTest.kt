@@ -507,4 +507,37 @@ class CalendarPanelTest {
             bitmap.recycle()
         }
     }
+
+    /** `#calendar` and FullCalendar's view are the card's color, the bars over them the page's (ha-full-calendar.ts:787). */
+    @Test fun theListAndTheGridAreTheCardsColorDownToTheEdge() {
+        val many = events
+        for (isDark in listOf(false, true)) for (none in listOf(false, true)) for ((w, h) in listOf(480 to 1280, 720 to 1280, 960 to 480, 1080 to 720)) {
+            dark = isDark
+            events = if (none) JSONArray() else many
+            show(w, h)
+            val theme = ThemeResolver.resolve(ThemeCatalog(), isDark)
+            val bitmap = android.graphics.Bitmap.createBitmap(panel.width, panel.height, android.graphics.Bitmap.Config.ARGB_8888)
+            panel.draw(android.graphics.Canvas(bitmap))
+            val what = "$w by $h, dark $isDark, empty $none"
+            // Between the title's row and the view, then low in the view, at both of its sides.
+            val pane = if (w > 750) 376 else 0
+            assertEquals("the title's row, $what", theme.backgroundColor, bitmap.getPixel(pane + 4, 90))
+            // Clear of every grid line and number at these sizes.
+            val y = bitmap.height * 11 / 20
+            val ink = theme.primaryTextColor
+            val shade = Math.round(android.graphics.Color.alpha(ink) * 0.08f) / 255f
+            fun mix(a: Int, b: Int) = Math.round(a * shade + b * (1 - shade))
+            val card = theme.cardBackgroundColor
+            val expected = if (!none || w > 870) card else android.graphics.Color.rgb(
+                mix(android.graphics.Color.red(ink), android.graphics.Color.red(card)), mix(android.graphics.Color.green(ink), android.graphics.Color.green(card)),
+                mix(android.graphics.Color.blue(ink), android.graphics.Color.blue(card)))
+            for (x in listOf(pane + 4, bitmap.width - 4)) {
+                val got = bitmap.getPixel(x, y)
+                assertTrue("the view at $x, $what: ${Integer.toHexString(got)}, not ${Integer.toHexString(expected)}",
+                    listOf(0, 8, 16).all { kotlin.math.abs((got shr it and 255) - (expected shr it and 255)) <= 1 })
+            }
+            bitmap.recycle()
+        }
+        events = many
+    }
 }

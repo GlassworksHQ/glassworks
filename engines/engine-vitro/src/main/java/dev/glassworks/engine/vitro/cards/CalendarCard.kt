@@ -13,6 +13,7 @@ import dev.glassworks.engine.vitro.data.HaFormat
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
@@ -457,6 +458,9 @@ class CalendarCardView internal constructor(
             // The panel's --calendar-border-width is `1px 0`. The grid's side lines go outside, where they're cut off.
             if (panel != null && shown is MonthGrid) CardSurface.borderPx(1f, ctx.dp).let { leftMargin = -it; rightMargin = -it }
         })
+        // On the page there's no card behind the view. A see-through color is the grid's and the list's own already.
+        val fill = CalendarSurface.days(ctx.theme)
+        if (panel != null) body.background = ColorDrawable(fill).takeIf { Color.alpha(fill) == 255 || shown is CalendarEmptyList }
     }
 
     /** The list's 7 days from the shown one, those with events ([CalendarListView]), or its words for none. */
