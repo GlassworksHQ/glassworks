@@ -19,6 +19,7 @@ dashboard|-457110565|SelectEntity|Dashboard|mdi:view-dashboard||CONFIG|authOnly=
 dashboard_url|-228981371|TextEntity|Dashboard URL|mdi:web||CONFIG|authOnly=true|options=|disabledByDefault
 diagnostics|-377449481|SwitchEntity|Diagnostics|mdi:stethoscope||CONFIG|authOnly=true|options=|disabledByDefault
 dim_to|-484921145|NumberEntity|Dim to|mdi:brightness-4||CONFIG|authOnly=false|options=|disabledByDefault
+dismiss_timer|1144266805|ApiAction|dismiss_timer|||NONE|authOnly=true|options=
 do_not_disturb|-1712049842|SwitchEntity|Do not disturb|mdi:bell-off-outline||CONFIG|authOnly=false|options=
 frame_update|-1294359206|UpdateEntity|Frame update|mdi:package-up|firmware|CONFIG|authOnly=false|options=
 hide_ha_header|208075011|SwitchEntity|Hide HA header|mdi:page-layout-header||CONFIG|authOnly=false|options=|disabledByDefault
@@ -59,6 +60,7 @@ sendspin|733565411|SwitchEntity|Sendspin|mdi:speaker-wireless||CONFIG|authOnly=t
 sendspin_status|-669526114|TextSensorEntity|Sendspin status|mdi:speaker-wireless||DIAGNOSTIC|authOnly=false|options=|disabledByDefault
 sign_out|1452185499|ButtonEntity|Sign out|mdi:logout||CONFIG|authOnly=true|options=|disabledByDefault
 signed_in|188034881|TextSensorEntity|Signed in|mdi:account-key||DIAGNOSTIC|authOnly=false|options=|disabledByDefault
+silence_timer|1490356022|ApiAction|silence_timer|||NONE|authOnly=true|options=
 silent_updates|523107273|TextSensorEntity|Silent updates|mdi:auto-download||DIAGNOSTIC|authOnly=false|options=
 speaker|1749657154|MediaPlayerEntity|Speaker|mdi:speaker||NONE|authOnly=false|options=
 stop_media|1111959886|ApiAction|stop_media|||NONE|authOnly=true|options=
