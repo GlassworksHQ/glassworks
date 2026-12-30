@@ -152,7 +152,8 @@ internal class CalendarEventDialog(
             if (e.tentative) lines.addView(line(HaText.ui("ui.components.calendar.event.tentative")))
             e.location?.let { lines.addView(line(it)) }
             e.description?.let { d ->
-                lines.addView(line(""))
+                // `<br>` alone: a line as tall as the others, which one with no text isn't.
+                lines.addView(line("\u00A0").apply { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO })
                 lines.addView(line(d, theme.secondaryTextColor).apply { maxWidth = ctx.px(300f) }, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
                     gravity = if (pageRtl(this@Details)) Gravity.RIGHT else Gravity.LEFT
                 })

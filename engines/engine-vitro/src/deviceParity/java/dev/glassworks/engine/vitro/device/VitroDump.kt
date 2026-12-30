@@ -759,7 +759,9 @@ object VitroDump {
                 .put("type", "CalendarEventDialog").put("mode", "dialog").put("section", -1)
                 .put("island", false).put("islandIds", JSONArray()))
             addViewRegion(regions, "header", view.headerChromeView, false)
-            addViewRegion(regions, "footer", view.footerChromeView, false)
+            // HA's footer is there with no button in it too. Vitro keeps its room under the body.
+            view.footerChromeView?.let { addViewRegion(regions, "footer", it, false) }
+                ?: addRegion(regions, "footer", Rect(at[0], at[1] + view.panel.getChildAt(view.panel.childCount - 1).bottom, at[0] + view.panel.width, at[1] + view.panel.height))
             emitSurfaceContent(view.panel, density, texts, charts, described)
         }
         if (panel && !chrome && vv != null && vv.drawnDashboard() in StrategyPanels.ALL) {

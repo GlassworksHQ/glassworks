@@ -198,6 +198,8 @@ class DeviceActionDialogReportTest {
         assertEquals("dialog", slot.getString("mode"))
         val said = dump().getJSONArray("texts").let { t -> (0 until t.length()).map { t.getJSONObject(it).getString("visible") } }
         assertTrue(said.toString(), said.containsAll(listOf("Museum trip", "November 12, 2026")))
+        val footer = dump().getJSONArray("regions").let { r -> (0 until r.length()).map { r.getJSONObject(it) } }.single { it.getString("name") == "footer" }.getJSONObject("box")
+        assertEquals("the empty footer's room", 28.0, footer.getDouble("h"), 0.0)
         assertSame(details.window!!.decorView, VitroDump.captureWindowView(vv, "calendar-event"))
         details.close()
         shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
