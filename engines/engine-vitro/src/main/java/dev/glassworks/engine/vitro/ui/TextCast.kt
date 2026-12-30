@@ -100,7 +100,7 @@ class TextCast(val shadow: CssTextShadow, private val dp: Float, /** The text's 
     /**
      * The browser blurs letters drawn in the shadow's color, whose edges are thinner the darker it is; Android blurs even ones
      * ([letters] is the same for a sharp shadow). What the edges are of a letter goes with its size: measured beside
-     * GeckoView at 1.5x, a black shadow's darkest pixel is within 1 of 255 of it so, for 14 px text, a heading and a clock.
+     * GeckoView at 1.5x, 14 px text, a heading and a title have as dark a shadow as there, where 14 px ones were a tenth too strong.
      */
     private fun asLetters(color: Int, sizePx: Float): Int {
         val light = (0.2126f * Color.red(color) + 0.7152f * Color.green(color) + 0.0722f * Color.blue(color)) / 255f
