@@ -72,7 +72,7 @@ class FontSizeMockups {
                 header.bar to 68, state to null,
                 WeatherCardView(ctx, config("""{"type":"weather-forecast","entity":"weather.home","show_forecast":false}""")) to null,
                 GlanceCardView(ctx, config("""{"type":"glance","entities":["sensor.power","sensor.heat"]}""")) to null,
-                MediaControlCardView(ctx, config("""{"type":"media-control","entity":"media_player.den"}""")) to null,
+                MediaControlCardView(ctx, config("""{"type":"media-control","entity":"media_player.den"}""")) to 240,
             ),
             listOf(
                 GaugeCardView(ctx, config("""{"type":"gauge","entity":"sensor.power"}""")) to null,
@@ -89,7 +89,7 @@ class FontSizeMockups {
             for ((v, height) in cards) addView(v, LinearLayout.LayoutParams(ctx.px(400f), height?.let { ctx.px(it.toFloat()) } ?: LinearLayout.LayoutParams.WRAP_CONTENT).apply { setMargins(ctx.px(8f), ctx.px(8f), ctx.px(8f), 0) })
         })
         activity.setContentView(root)
-        val (w, h) = ctx.px(1248f) to ctx.px(920f)
+        val (w, h) = ctx.px(1248f) to ctx.px(1080f)
         repeat(2) {
             ShadowLooper.idleMainLooper()
             root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))

@@ -10,14 +10,14 @@ import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.HaLogbook
 import dev.glassworks.engine.vitro.cards.LogbookDetails
+import dev.glassworks.engine.vitro.cards.LogbookEntry
 import dev.glassworks.engine.vitro.cards.LogbookRows
 import dev.glassworks.engine.vitro.cards.MoreInfoSheetHeader
 import dev.glassworks.engine.vitro.cards.MoreInfoStateCard
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaLocale
-import dev.glassworks.engine.vitro.data.HaLogbook
-import dev.glassworks.engine.vitro.data.LogbookEntry
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
