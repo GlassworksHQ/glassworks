@@ -139,6 +139,20 @@ class ScreenByFrameMockups {
         shoot("s1-manual-brightness", AqaraS1Plus(), Mockup.W, Mockup.H)
     }
 
+    /** Sleep mode (#5399): each choice, and Dim down at its lowest step. */
+    @Test fun s1SleepModes() {
+        assumeTrue(Mockup.dir != null)
+        sensor(Sensor.TYPE_PROXIMITY, "vi5300 Proximity Sensor")
+        sensor(Sensor.TYPE_LIGHT, "mk6212 Ambient Light Sensor")
+        features(PackageManager.FEATURE_MICROPHONE, PackageManager.FEATURE_AUDIO_OUTPUT, PackageManager.FEATURE_BLUETOOTH_LE)
+        val prefs = KioskPrefs(app)
+        for ((name, mode, level) in listOf(Triple("none", "always", 0.05f), Triple("off", "presence", 0.05f), Triple("dim", "dim", 0.05f), Triple("dim-black", "dim", 0f))) {
+            prefs.screenMode = mode
+            prefs.dimBrightness = level
+            shoot("s1-sleep-$name", AqaraS1Plus(), Mockup.W, Mockup.H)
+        }
+    }
+
     @Test fun pixelTablet() {
         assumeTrue(Mockup.dir != null)
         tablet("Pixel Tablet")
@@ -171,5 +185,9 @@ class ScreenByFrameMockups {
         assumeTrue(Mockup.dir != null)
         features(PackageManager.FEATURE_MICROPHONE, PackageManager.FEATURE_AUDIO_OUTPUT, PackageManager.FEATURE_CAMERA_ANY)
         shoot("mirror", TestFrames.mirror(app, ProximityPresence("test"), AmbientLight("test")), Mockup.H, Mockup.W)
+        for ((name, mode) in listOf("off" to "presence", "dim" to "dim")) {
+            KioskPrefs(app).screenMode = mode
+            shoot("mirror-sleep-$name", TestFrames.mirror(app, ProximityPresence("test"), AmbientLight("test")), Mockup.H, Mockup.W)
+        }
     }
 }

@@ -5,19 +5,20 @@
 package dev.glassworks.manage
 
 import dev.glassworks.pane.SettingsChange
+import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
 import dev.glassworks.web.HttpRequest
 import dev.glassworks.web.HttpResponse
 import dev.glassworks.web.HttpServer
 
 /** Run Manage requests in memory. The host rebuilds the panel's sections on every request. */
-internal class SettingsRequests(sections: () -> List<SettingsSection>) {
+internal class SettingsRequests(apiRows: () -> Map<String, List<SettingsItem>> = { emptyMap() }, sections: () -> List<SettingsSection>) {
     val base = "http://homeassistant.local:8123"
     val host = object : ManageHost {
         override val name = "Glassworks Panel"
         override val actions: PanelActions get() = error("Unexpected panel action")
         override fun diagnostics() = error("Unexpected diagnostics request")
-        override fun status() = PanelStatus(name, "Android", "1.2", 0L, base, emptyList(), emptyList(), sections(), emptyList())
+        override fun status() = PanelStatus(name, "Android", "1.2", 0L, base, emptyList(), emptyList(), sections(), emptyList(), apiRows = apiRows())
     }
     val gateway = object : HaGateway {
         override fun currentUser(haBase: String, accessToken: String) = HaUser("Alex", isAdmin = true)

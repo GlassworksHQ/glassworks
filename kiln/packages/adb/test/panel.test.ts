@@ -45,6 +45,53 @@ describe('Panel pulls', () => {
   });
 });
 
+it('opens the browser\'s list at once, and the picked device only after what has to end first', async () => {
+  const connect = vi.fn(async () => { throw new Error('opened'); });
+  const requestDevice = vi.fn(async () => ({ raw: { close: async () => {} }, serial: 'x', connect }));
+  Object.assign(devices, { requestDevice });
+  let ended!: (e: Error) => void;
+  const picked = Panel.connect(key, undefined, { after: new Promise((_, reject) => { ended = reject; }) });
+  picked.catch(() => {});
+  expect(requestDevice).toHaveBeenCalledOnce(); // in the click
+  await new Promise((r) => setTimeout(r, 5));
+  expect(connect).not.toHaveBeenCalled();
+  ended(new Error('how it ended doesn\'t matter'));
+  await expect(picked).rejects.toThrow('opened');
+});
+
+describe('a device that was let go of because it stayed silent', () => {
+  /** Opens at once, never lets a key in, and takes `ms` to close (undefined: never does). */
+  const silent = (ms?: number) => {
+    const log: string[] = [];
+    const raw = { close: () => new Promise<void>((r) => { if (ms !== undefined) setTimeout(() => { log.push('closed'); r(); }, ms); }) };
+    const connect = async () => { log.push('open'); return { readable: new ReadableStream(), writable: new WritableStream() }; };
+    return { log, raw: raw as unknown as USBDevice, device: { raw, serial: 'x', connect } };
+  };
+
+  it.each([['once it is closed', 60, ['open', 'closed', 'open']], ['after a second, when closing it hangs', undefined, ['open', 'open']]])('rejects on time, and the next connection opens %s', async (_, ms, order) => {
+    const d = silent(ms);
+    devices.getDevices = async () => [d.device];
+    const started = Date.now();
+    const search = Panel.connect(key, d.raw, { authMs: 30 });
+    const next = search.catch(() => Panel.connect(key, d.raw, { authMs: 1500 }));
+    await expect(search).rejects.toBeInstanceOf(AdbAuthTimeout);
+    expect(Date.now() - started).toBeLessThan(ms === undefined ? 500 : ms + 25);
+    await new Promise((r) => setTimeout(r, 15));
+    expect(d.log).toEqual(['open']); // not while it is still closing
+    await vi.waitFor(() => { expect(d.log).toEqual(order); }, { timeout: 1400 });
+    await expect(next).rejects.toBeInstanceOf(AdbAuthTimeout);
+  });
+});
+
+it('looking at what is plugged in has an end too', async () => {
+  vi.useFakeTimers();
+  devices.getDevices = () => never();
+  const known = expect(Panel.known()).rejects.toThrow();
+  await vi.advanceTimersByTimeAsync(10_000);
+  await known;
+  vi.useRealTimers();
+});
+
 describe('Panel.connect with authMs', () => {
   it('gives up when finding the device again stalls', async () => {
     devices.getDevices = () => never();
