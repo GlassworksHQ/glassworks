@@ -528,6 +528,9 @@ export async function installGeneric(p: PanelShell, o: GenericOptions): Promise<
 
 const FIRE_LAUNCHER_PKG = 'com.amazon.firelauncher';
 
+/** Android's linker writes these into any command's output, before or after the answer. They say nothing about it. */
+const LINKER_NOISE = /^WARNING: linker: /;
+
 async function isConfirmedNonFireDevice(p: PanelShell): Promise<boolean> {
   const mfg = await p.run('getprop ro.product.manufacturer').catch(() => undefined);
   const brand = mfg?.code === 0 ? mfg.out.trim() : '';
@@ -551,17 +554,17 @@ export async function undoGeneric(p: PanelShell, o: { onStep?: StepFn; sleep?: (
     } catch (e) {
       readErr = e instanceof Error ? e.message : 'read failed';
     }
-    const val = prev?.out.trim() ?? '';
-    if (prev && prev.code === 0 && val === 'enabled') {
+    const lines = (prev?.out ?? '').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !LINKER_NOISE.test(l));
+    if (lines.includes('enabled')) {
       throw new Refused('Kiln disabled Amazon Fire Launcher when installing Glassworks. Use Amazon Fire Tablet Undo (/amazon-fire-tablet) so the stock launcher is re-enabled before Glassworks is removed.');
     }
     if (!prev || prev.code !== 0) {
       if (!(await isConfirmedNonFireDevice(p))) {
-        const why = readErr ?? (firstLine(prev?.out ?? '') || `exit ${prev?.code ?? 'error'}`);
+        const why = readErr ?? lines.at(0) ?? `exit ${prev?.code ?? 'error'}`;
         throw new Refused(`Could not check whether Kiln disabled Amazon Fire Launcher (${why}). Keeping Glassworks installed so the device is not left without a home screen. Reconnect and retry Undo.`);
       }
-    } else if (val !== 'null') {
-      throw new Refused(`Unexpected saved Amazon Fire Launcher state (${firstLine(val) || 'empty'}). Use Amazon Fire Tablet Undo (/amazon-fire-tablet) so the stock launcher is checked before Glassworks is removed.`);
+    } else if (lines.length !== 1 || lines.at(0) !== 'null') {
+      throw new Refused(`Unexpected saved Amazon Fire Launcher state (${lines.join(', ') || 'empty'}). Use Amazon Fire Tablet Undo (/amazon-fire-tablet) so the stock launcher is checked before Glassworks is removed.`);
     }
   }
   const removed: GenericApp[] = [];
