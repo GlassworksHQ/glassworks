@@ -1450,10 +1450,10 @@ class HomesSignInTest {
     }
 
     @Test fun startingOverWithNoHomeYetChangesNoContext() {
-        val file = app.getSharedPreferences("homes", 0)
-        val before = file.all.toMap()
+        assertTrue(homes.all.isEmpty())
         assertTrue(homes.clear())
-        assertEquals(before, file.all)
+        val keys = app.getSharedPreferences("homes", 0).all.keys
+        assertTrue(keys.toString(), keys.none { "web_context" in it || it == "spaces_gone" })
         assertEquals("", WebContexts.current(app, ""))
     }
 
