@@ -35,8 +35,8 @@ Sometimes those goals conflict. A custom JS panel can do something no native car
 Everything needed to inspect a house, audit against the panel's exact Vitro commit, preview/test interactions safely in a browser at exact panel dimensions, and verify live on the wall panel over LAN HTTP is bundled inside this skill's `scripts/` folder—**no `adb`, no Android SDK, no Gradle, and no Android emulator required**:
 
 - `scripts/panel_manage.py` — talks to the panel's local Manage HTTP API (`http://<panel-ip>:8099/manage/api/`): reads `display` (`width × height`), `git_commit`, and structured Vitro `engine` per-view verdicts (`info`), audits against the panel's exact `git_commit` by fetching only that commit's static JSON compat manifests and running the local trusted auditor (`audit`), reloads the panel (`reload`), captures live JPEG screenshots (`screen`), and enrolls a scoped `gwc_...` client token (`enroll`). *(If the panel runs Glassworks' MCP Server shard, `panel_capabilities`, `panel_diagnostics`, and `panel_health` expose the exact same `git_commit`, `display`, and `engine` payloads directly.)*
-- `scripts/ha_snapshot.py` — read-only Home Assistant inspector (supports both HA MCP HTTP webhooks and HA REST API): exports a sanitized `states.json` snapshot (tokens scrubbed) and a Markdown inventory of rooms, lights, offline entities, and recent usage.
-- `scripts/audit_vitro_dashboard.py` — static Vitro compatibility auditor (zero Tier 3 triggers = exit `0`).
+- `scripts/ha_snapshot.py` — read-only Home Assistant inspector (supports both HA MCP HTTP webhooks and HA REST API): exports a sanitized `states.json` snapshot (tokens scrubbed) and a Markdown inventory of rooms, lights, offline entities, and recent usage. With `--dashboard`, it also saves one dashboard's config as Home Assistant finished it.
+- `scripts/audit_vitro_dashboard.py` — static Vitro compatibility auditor (zero Tier 3 triggers = exit `0`, Tier 3 = `1`, can't be verified = `2`).
 - `scripts/vitro_sim.py` — local `127.0.0.1` Home Assistant Lovelace sandbox that serves any custom `--dashboard` + `--states` + `--theme` + `--local-dir` through HA's real pinned Lovelace frontend, with `/sim/status`, `/sim/calls`, `/sim/state`, and `/sim/reset` endpoints so you can visually preview and test taps/day-night/offline states in a browser without ever touching real devices.
 
 ## Workflow
@@ -48,12 +48,14 @@ If a Glassworks panel is reachable on the LAN, inspect it first via Manage API (
 ```sh
 # Optional one-time scoped client enrollment (approve in Manage -> Security):
 python3 .agents/skills/vitro-native-dashboard/scripts/panel_manage.py enroll \
-  --panel http://192.0.2.40:8099 --token-out ~/.config/glassworks/panel.token
+  --panel http://192.0.2.40:8099 --scopes diagnostics --token-out ~/.config/glassworks/panel.token
 
 # Read exact screen pixels, build git_commit, and current Vitro engine state:
 python3 .agents/skills/vitro-native-dashboard/scripts/panel_manage.py info \
   --panel http://192.0.2.40:8099 --token-file ~/.config/glassworks/panel.token
 ```
+
+`diagnostics` is enough for `info` and `audit`. Ask the user before you add `screen` (for `screen`, live screenshots) or `actions` (for `reload`) in step 5: the script asks for all three unless you pass `--scopes`.
 
 Note the panel's `display` (`width × height` and `density`) so you design and preview at its exact aspect ratio, and its `git_commit` so step 4 audits against the exact Vitro rules running on that panel (not just `main`).
 
@@ -73,6 +75,19 @@ python3 .agents/skills/vitro-native-dashboard/scripts/ha_snapshot.py \
   --ha-url http://homeassistant.local:8123 --token-file /path/to/ha.token \
   --out states.json --summary entities.md
 ```
+
+**If the dashboard is a YAML file or has template code in it** (`# lovelace_gen`, `{% macro %}`, `!include`), the config Home Assistant finished is the most exact source. Save it, then audit and preview that copy (read-only; `--dashboard` is the first part of the dashboard's path, `lovelace` for the default one):
+
+```sh
+python3 .agents/skills/vitro-native-dashboard/scripts/ha_snapshot.py \
+  --ha-url http://homeassistant.local:8123 --token-file /path/to/ha.token \
+  --dashboard home --dashboard-out finished.json
+```
+
+- Can't get it? Audit the file itself. The auditor follows `!include` inside the dashboard's own folder and names what it can't know, such as `!secret` and files elsewhere. It doesn't fill in templates. For a template, or when a part is missing, it exits `2`. That isn't a pass: tell the user what wasn't checked. The user can also paste a `lovelace_gen` dashboard into the [site's checker](https://www.glassworks.dev/vitro#vitro-check), which fills in its macros in the browser. `vitro_sim.py` always needs the finished config.
+- That copy is only for checking. The template stays the source: tell the user which macro or line to change, and never replace their template with the filled-in version unless they ask for it.
+- Home Assistant fills in `!secret` values too. The script redacts the ones it can recognize, so treat `finished.json` as private: don't commit it or quote it.
+- With a panel, `panel_manage.py info` already gives the true answer for each view, because the panel gets the finished config.
 
 Run the auditor on the existing dashboard YAML or storage JSON (using `panel_manage.py audit` when you have the panel's `git_commit` so it uses that exact commit's rules):
 

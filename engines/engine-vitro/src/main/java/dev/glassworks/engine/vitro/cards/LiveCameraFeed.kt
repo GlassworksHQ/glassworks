@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.camera.CameraVideoBudget
 import dev.glassworks.engine.vitro.camera.PlannedStream
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.whileShown
 
 /**
  * One camera's live picture for a card or the More-Info sheet. Main thread only.
@@ -273,8 +274,8 @@ internal class LiveCameraFeed(
     private val recomputeTask = Runnable { recomputePosted = false; recompute() }
 
     init {
-        // Asked now, while the view builds: the answer is usually in when the card starts.
-        if (stream && offersStream()) preparation.prefetch(knowledge)
+        // A prepared view waits until it opens to ask for camera capabilities.
+        if (stream && ctx.whileShown.now && offersStream()) preparation.prefetch(knowledge)
     }
 
     val isPolling: Boolean get() = polling

@@ -152,7 +152,8 @@ internal object TimestampText {
     private enum class Place { WAITING, SHOWN, HIDDEN }
 
     /**
-     * Whether a card [view] sits in waits ([CardSurface.paused]: culled, its view hidden, the screen off), else whether
+     * Whether a card, heading or badge [view] sits in waits ([CardSurface.paused]: culled, its view hidden, the screen off;
+     * [WaitsWithPage]), else whether
      * it's shown within its outermost card: it and every view up to that card are visible. What's above the card (its
      * view, the window's decor) is the card's [CardSurface.paused] to answer for. A text in no card goes by [View.isShown].
      */
@@ -168,6 +169,7 @@ internal object TimestampText {
                 inCard = true
                 visibleToCard = visible
             }
+            if (v is WaitsWithPage && v.waits) return Place.WAITING
             v = v.parent as? View
         }
         val shown = if (inCard) visibleToCard else view.isShown

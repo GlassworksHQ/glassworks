@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { ListCard, PageHead, Tile, Tiles, manage as m } from "@/components/Manage";
 import { CopyPromptButton } from "@/components/Recipes";
 import recipe from "@/components/Recipes.module.css";
-import { CREDIT, dashboardPrompt, dashboards, themeRepo } from "@/lib/dashboards";
+import { CREDIT, dashboardPrompt, dashboards, skillUrl, themeRepo } from "@/lib/dashboards";
 import { pageMetadata } from "@/lib/seo";
 import s from "../gallery.module.css";
 
@@ -104,6 +104,10 @@ async function Dashboard(props: Props) {
           <p>
             Paste the prompt into Claude, ChatGPT or another assistant you use. If it’s connected to Home Assistant,
             it can look up your devices. Otherwise, it’ll ask about your rooms and entities.
+          </p>
+          <p>
+            An assistant that can run commands also gets our <a href={skillUrl}>dashboard skill</a>, with tools to
+            read your entities and check the finished YAML{rooms && ", and a preview where taps don’t reach your home"}.
           </p>
           <p className={s.privacy}>This page only copies text. You choose what to share with your assistant.</p>
           <details>

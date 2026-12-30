@@ -309,3 +309,40 @@
 @media (scripting: none) {
   .featured .card > :not(noscript) { display: none; }
 }
+
+.template {
+  display: grid;
+  gap: 10px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.template ol {
+  display: grid;
+  gap: 8px;
+  padding-inline-start: 20px;
+}
+
+.template summary {
+  cursor: pointer;
+  color: var(--ink-sky);
+}
+
+.template details > * + * {
+  margin-top: 10px;
+}
+
+.template code {
+  overflow-wrap: anywhere;
+}
+
+.command {
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--code-bg);
+  font: 400 12.5px/1.55 var(--f-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

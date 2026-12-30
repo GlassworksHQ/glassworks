@@ -355,6 +355,9 @@ sealed class VisibilityCondition {
     fun dependsOnUser(): Boolean = anyLeaf { it is User }
     fun dependsOnScreen(): Boolean = anyLeaf { it is Screen }
 
+    /** Only a page laid out anew can answer it otherwise. */
+    fun dependsOnColumnsAlone(): Boolean = !anyLeaf { it !is ViewColumns }
+
     fun referencedEntities(out: MutableSet<String>) {
         when (this) {
             is State -> {

@@ -60,7 +60,9 @@ internal object EnergyPanelRead {
     private fun build(preferences: JSONObject, settings: JSONObject, registries: JSONObject, config: JSONObject? = null): Pair<JSONObject, EnergyPrefs>? {
         val prefs = preferences.takeIf { it.optBoolean("success") }?.optJSONObject("result") ?: return null
         // A malformed answer mustn't become a smaller home when EnergyPrefs skips a bad entry.
-        for (key in listOf("energy_sources", "device_consumption", "device_consumption_gas", "device_consumption_water")) {
+        val parsed = EnergyPrefs.parse(prefs, config)
+        if (config != null && EnergyResources.check(config, parsed) != null) return null
+        if (!parsed.byResource) for (key in listOf("energy_sources", "device_consumption", "device_consumption_gas", "device_consumption_water")) {
             if (!prefs.has(key) && key.startsWith("device_consumption_")) continue
             val entries = prefs.optJSONArray(key) ?: return null
             if ((0 until entries.length()).any { entries.optJSONObject(it) == null }) return null
@@ -69,8 +71,6 @@ internal object EnergyPanelRead {
         val value = settings.takeIf { it.optBoolean("success") }?.optJSONObject("result")?.optJSONObject("value")
         val hidden = value?.optJSONArray("hidden_cards")
         val keys = if (hidden == null) emptySet() else (0 until hidden.length()).mapNotNull { hidden.opt(it) as? String }.toSet()
-        val parsed = EnergyPrefs.parse(prefs)
-        if (config != null && EnergyResources.check(config, parsed) != null) return null
         val dashboard = EnergyPanel.dashboard(parsed, keys, { areaOf(registries, it) }, co2Entities(registries)) { HaText.ui(it) } ?: return null
         return dashboard to parsed
     }

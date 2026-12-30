@@ -2,10 +2,10 @@
  "case": "s-tile-icon-empty",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "c452fecf7f5ae2b3ad1f9080d09e7d1bfd8dfa8a4e03cb1c1c3d5a537cf043e2",
+ "pngSha256": "7d78e621acbba0c74bae4dd8abde5ff6b5bb5cdb9b913da7af302a5635d5d2bc",
  "captureEnv": 5,
  "textRev": 5,
- "haVersion": "2026.12.2",
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {

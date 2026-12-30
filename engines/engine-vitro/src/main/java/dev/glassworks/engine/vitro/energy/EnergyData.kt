@@ -81,7 +81,8 @@ object EnergyRequests {
      * devices), then water, then power, in HA's order. A statistic HA reads without checking is none (`null`).
      */
     fun metadataIds(prefs: EnergyPrefs, info: EnergyInfo): List<String?> =
-        EnergyStatIds.referencedStatisticIds(prefs, info, ENERGY_TYPES) +
+        if (prefs.byResource) EnergyStatIds.referencedStatisticIds(prefs, info) + EnergyStatIds.referencedStatisticIdsPower(prefs)
+        else EnergyStatIds.referencedStatisticIds(prefs, info, ENERGY_TYPES) +
             EnergyStatIds.referencedStatisticIds(prefs, info, listOf("water")) +
             EnergyStatIds.referencedStatisticIdsPower(prefs)
 
@@ -100,6 +101,7 @@ object EnergyRequests {
      * unit system's (`m³` metric, `ft³` otherwise), as HA has it even with no gas configured.
      */
     fun gasUnit(prefs: EnergyPrefs, meta: Map<String, JSONObject>, stateUnit: (String) -> String?, metricLength: Boolean): String {
+        if (prefs.byResource) return ResourceStatistics.unit("gas", prefs, meta, stateUnit, metricLength)
         val gasIds = prefs.sources.filter { it.type == "gas" }.map { it.stat("stat_energy_from") } + prefs.deviceConsumptionGas.map { it.statConsumption }
         val units = gasIds.map { displayUnit(stateUnit, it, it?.let(meta::get)) }
         val unitClass = gasIds.firstNotNullOfOrNull { id -> meta[id]?.optString("unit_class")?.takeIf { it == "volume" || it == "energy" } }
@@ -123,6 +125,7 @@ object EnergyRequests {
 
     /** `getEnergyWaterUnit`: the water meters' volume unit when they all agree, else the unit system's (`L`, or `gal`). */
     fun waterUnit(prefs: EnergyPrefs, meta: Map<String, JSONObject>, stateUnit: (String) -> String?, metricLength: Boolean): String {
+        if (prefs.byResource) return ResourceStatistics.unit("water", prefs, meta, stateUnit, metricLength)
         val units = prefs.sources.filter { it.type == "water" }.map { s -> s.stat("stat_energy_from").let { displayUnit(stateUnit, it, it?.let(meta::get)) } }
         val first = units.firstOrNull()
         if (first != null && first in VOLUME_UNITS && units.all { it == first }) return first

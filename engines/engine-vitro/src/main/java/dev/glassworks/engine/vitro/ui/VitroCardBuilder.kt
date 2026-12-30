@@ -12,7 +12,6 @@ import android.view.View.GONE
 import android.view.View.LAYER_TYPE_HARDWARE
 import android.view.View.LAYER_TYPE_NONE
 import android.view.View.OnAttachStateChangeListener
-import android.view.View.VISIBLE
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
@@ -29,7 +28,6 @@ import dev.glassworks.engine.vitro.cards.CardBuilder
 import dev.glassworks.engine.vitro.cards.CardHost
 import dev.glassworks.engine.vitro.cards.CardSpecs
 import dev.glassworks.engine.vitro.cards.EntitiesScroll
-import dev.glassworks.engine.vitro.cards.HaMotion
 import dev.glassworks.engine.vitro.cards.cssBlockText
 import dev.glassworks.engine.vitro.cards.HaErrorCardView
 import dev.glassworks.engine.vitro.cards.IslandCard
@@ -77,22 +75,25 @@ import dev.glassworks.engine.vitro.VitroFailures
  * hole as its own pixels. The island then stays blank while its page draws and sizes the card. The 160 px an island
  * holds before its page reports a size is already big on the S1, so every masonry island was blank there.
  *
- * And only while the view's layers fit its budget ([CardLayerBudget], [LayerPool.budgetBytes]), first laid out first:
+ * And only while the view's layers fit its budget ([CardLayerBudget], [LayerPool.budgetBytes]), first laid out first,
+ * or, with a [place] in the view's config, in that order whenever each is laid out:
  * the layers stay in HWUI's GPU cache, and once they fill it, Skia purges the masks and atlases every card draws
  * with and makes them again each frame. On the S1, heavy's masonry columns made 39 entities cards big (36 MB of
  * layers): the path-mask cache went and issuing a scrolling frame's draw commands took 18 ms instead of 6.7.
  */
-internal fun VitroView.cacheCardAsLayer(cardView: View, card: CardConfig, ctx: VitroCardContext, rank: Int = 0, scrolls: () -> Boolean = { true }) {
+internal fun VitroView.cacheCardAsLayer(cardView: View, card: CardConfig, ctx: VitroCardContext, rank: Int = 0, place: Int? = null, scrolls: () -> Boolean = { true }) {
     if (playsLiveVideo(card) || VitroView.keepsMoving(card, context)) return
     val budget = layerPool.buildingLayers ?: CardLayerBudget(layerPool.budgetBytes())
     val want = { v: View, w: Int, h: Int ->
-        when {
-            !scrolls() || islandsIn(v).isNotEmpty() -> LAYER_TYPE_NONE
+        val wants = when {
+            !scrolls() || islandsIn(v).isNotEmpty() -> false
             // Content that spills past the card, found as it laid out ([CardSurface.spillContent]).
-            spillsPastCard(v) || movesInside(v) -> LAYER_TYPE_NONE
-            (layerPool.cardLayers == CardLayers.ALL || isBigCard(w, h, width, height)) && budget.claim(v, w, h, rank) -> LAYER_TYPE_HARDWARE
-            else -> LAYER_TYPE_NONE
-        }.also { if (it == LAYER_TYPE_NONE) budget.release(v) }
+            spillsPastCard(v) || movesInside(v) -> false
+            else -> layerPool.cardLayers == CardLayers.ALL || isBigCard(w, h, width, height)
+        }
+        // One that's refused waits for room; one that wants none gives its share back.
+        if (!wants) budget.release(v)
+        if (wants && budget.claim(v, w, h, rank, place)) LAYER_TYPE_HARDWARE else LAYER_TYPE_NONE
     }
     layerPool.watch(cardView, budget, want)
     if (layerPool.cardLayers == CardLayers.ALL) cardView.setLayerType(want(cardView, 0, 0), null)
@@ -318,7 +319,13 @@ internal fun VitroView.makeCard(
         VitroCardContext(ctx.session, child)
     } else ctx
     val childBuilder: CardBuilder = { child ->
-        wrapVisibility(child, buildCard(child, insideCard, false, ignoreStackCardMod = card.type == "custom:mod-card"), insideCard)
+        val view = wrapVisibility(child, buildCard(child, insideCard, false, ignoreStackCardMod = card.type == "custom:mod-card"), insideCard)
+        // Filters can replace their inner card after the view's last visibility update.
+        if (buildFrames.get() == null) {
+            val root = viewCache[insideCard.scope.build.viewIndex]
+            if (root != null && viewCache.cardsHidden[root] == true) setWaiting(view, true)
+        }
+        view
     }
     // The cards built inside this one's build (its children, at any depth through them): a build that fails lets them
     // go, and what they listen to from their build goes with them (#1829 review: an overflow passing up the levels).
@@ -452,6 +459,7 @@ internal fun VitroView.buildCardWithVars(
     fun applyStackPadding(v: View) = applyStackBox(v, stackMod, ctx)
     val spec = CardSpecs[card.type]
     // Anything outside Vitro's supported set goes to an island on purpose (CardCompat), decided once per card.
+    if (ctx.scope.gate != null) viewCache.preparedNative[ctx.scope.build.viewIndex]?.record(card, store)
     val built: View = testCards?.invoke(card, ctx) ?: if (card.inIsland(IslandScripts.of(ctx.resources)) || ctx.scope.build.iconWebCards.any { it === card }) {
         WebIslandCardView(ctx, card, fillViewport = fillViewport, grid = islandGrid, adopted = adoptIsland(WebIslandCardView.keyOf(card, fillViewport, ctx.viewType, islandGrid)))
     } else if (HaConfigErrors.of(card) != null) {
@@ -666,8 +674,7 @@ internal fun VitroView.wrapConditions(
         // Before it's shown: a card can ask as it sees that it is.
         if (gate != null && met != asks) {
             asks = met
-            ctx.main.removeCallbacks(close)
-            if (met) gate.show() else ctx.main.postDelayed(close, CardGate.KEEP_MS)
+            gate.follow(met, ctx.main, close)
         }
         if (visible != shown) {
             shown = visible
@@ -701,6 +708,7 @@ internal fun VitroView.wrapConditions(
     // HA's user arrives after the first render, so user-gated cards re-check on the same tick as time-gated ones.
     val ticks = conds.any { it.dependsOnTime() || it.dependsOnUser() }
     var attachedBefore = false
+    var cancelTick: (() -> Unit)? = null
     object : OnAttachStateChangeListener {
         override fun onViewAttachedToWindow(v: View) {
             val first = !attachedBefore
@@ -716,13 +724,14 @@ internal fun VitroView.wrapConditions(
                 addScreenCheck(resize)
                 resize.run() // Catch a resize while detached before the first frame.
             } else if (first || resubscribed || ticks) check(snap = first)
-            if (ticks) addPeriodicCheck(tick, secondBoundaries(conds))
+            if (ticks) cancelTick = followConditionTime(ctx.scope.gate, tick, conds)
         }
         override fun onViewDetachedFromWindow(v: View) {
             unsubs.forEach { it() }
             unsubs = emptyList()
             if (resize != null) removeScreenCheck(resize)
-            if (ticks) removePeriodicCheck(tick)
+            cancelTick?.invoke()
+            cancelTick = null
             // A cancelled fade never runs its end action: snap to the state it was heading for.
             v.animate().cancel()
             shown?.let { snapVisibility(v, it) }
@@ -734,61 +743,3 @@ internal fun VitroView.wrapConditions(
     }
     return view
 }
-
-/**
- * Shows or hides a conditional card. Detached (first bind, tests) it flips at once; on screen it fades its
- * opacity over [durationMs] (`card_mod` `transition: opacity …`, else 300 ms) and only goes GONE at the end.
- * A condition is heard with the screen off or the screensaver up too: then it flips at once, as a fade counts from its
- * first frame, which may be the one that wakes the panel (#3917).
- */
-internal fun VitroView.crossfade(view: View, show: Boolean, durationMs: Long) {
-    view.animate().cancel()
-    if (!view.isAttachedToWindow || durationMs <= 0L || !nativeShown || HaMotion.settling) {
-        snapVisibility(view, show)
-        return
-    }
-    val target = restingAlpha(view)
-    if (show) {
-        if (view.visibility != VISIBLE) {
-            view.alpha = 0f
-            view.visibility = VISIBLE
-        }
-        HorizontalStackRow.fades(view, true)
-        view.animate().alpha(target).setDuration(durationMs).withEndAction { HorizontalStackRow.fades(view, false) }.start()
-        notifyGrid(view)
-    } else {
-        if (view.visibility != VISIBLE) {
-            snapVisibility(view, false)
-            return
-        }
-        HorizontalStackRow.fades(view, true)
-        view.animate().alpha(0f).setDuration(durationMs).withEndAction {
-            HorizontalStackRow.fades(view, false)
-            if (view.alpha == 0f) {
-                view.visibility = GONE
-                notifyGrid(view)
-            }
-        }.start()
-    }
-}
-
-internal fun VitroView.snapVisibility(view: View, show: Boolean) {
-    view.visibility = if (show) VISIBLE else GONE
-    view.alpha = if (show) restingAlpha(view) else 0f
-    HorizontalStackRow.fades(view, false)
-    notifyGrid(view, snap = true)
-}
-
-/**
- * A grid's child was shown or hidden: the grid tells what depends on it ([HaGridLayout.childVisibilityChanged]). [snap]:
- * it changed with no fade, so its section doesn't fade either (a card shown on wake brings its section back at once).
- */
-internal fun VitroView.notifyGrid(view: View, snap: Boolean = false) {
-    (view.parent as? HaGridLayout)?.childVisibilityChanged(snap)
-}
-
-/**
- * A shown card's opacity: its `card_mod` `opacity` when it sets one, else fully opaque. A [ContainedCard] rests
- * opaque: the card inside it (a swipe-card's pager) keeps its own opacity.
- */
-internal fun VitroView.restingAlpha(view: View): Float = (view as? CardSurface)?.activeCardMod?.opacity?.coerceIn(0f, 1f) ?: 1f

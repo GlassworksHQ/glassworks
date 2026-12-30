@@ -67,6 +67,8 @@ object VitroSupport {
         "energy-distribution", "energy-grid-neutrality-gauge", "energy-self-sufficiency-gauge", "energy-solar-consumed-gauge",
         "energy-carbon-consumed-gauge", "energy-date-selection", "energy-compare",
         "energy-usage-graph", "energy-solar-graph", "energy-gas-graph", "energy-water-graph", "energy-devices-detail-graph",
+        // From 2027.1 on ([NewerCards]).
+        "energy-heat-graph", "energy-resource-graph",
         "energy-devices-graph", "power-sources-graph", "energy-sources-table", "energy-grid-balance",
         "energy-sankey", "power-sankey", "water-sankey", "gas-sankey", "water-flow-sankey", "gas-flow-sankey",
         // HA's Home dashboard's administrator tiles and placeholders (`recovery-mode`, with HA's error log, isn't).
@@ -409,7 +411,7 @@ object VitroSupport {
     val CARD_VARIABLE_READERS = mapOf(
         "ha-card-header-font-family" to setOf(
             "alarm-panel", "entities", "glance", "history-graph", "iframe", "logbook", "markdown", "shopping-list", "statistics-graph", "todo-list",
-            "energy-usage-graph", "energy-solar-graph", "energy-gas-graph", "energy-water-graph", "energy-devices-detail-graph",
+            "energy-usage-graph", "energy-solar-graph", "energy-gas-graph", "energy-water-graph", "energy-heat-graph", "energy-resource-graph", "energy-devices-detail-graph",
             "energy-devices-graph", "power-sources-graph", "energy-distribution", "energy-sources-table",
             "energy-sankey", "power-sankey", "water-sankey", "gas-sankey", "water-flow-sankey", "gas-flow-sankey",
             "custom:bar-card", "custom:clock-weather-card",

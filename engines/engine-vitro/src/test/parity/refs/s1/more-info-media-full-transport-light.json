@@ -4,7 +4,8 @@
  "source": "fakeha",
  "pngSha256": "866878bbf7d191af539a5eb41fa1d9f066704a3f6d21bdf848f23135ef804765",
  "captureEnv": 4,
- "haVersion": "2026.12.2",
+ "textRev": 5,
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -64,6 +65,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Receiver",
    "x": 32,
    "y": 246.27,

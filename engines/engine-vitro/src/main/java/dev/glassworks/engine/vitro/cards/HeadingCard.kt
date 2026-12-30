@@ -46,10 +46,26 @@ import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.FollowsViewport
+import dev.glassworks.engine.vitro.ui.PageStates
+import dev.glassworks.engine.vitro.ui.TimestampText
+import dev.glassworks.engine.vitro.ui.WaitsWithPage
 import dev.glassworks.engine.vitro.ui.styleVars
 
 /** Native HA `heading` card (`custom:mushroom-title-card` is [MushroomTitleCardView]). */
-class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : LinearLayout(ctx.context), ExactHeight, FollowsViewport {
+class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : LinearLayout(ctx.context), ExactHeight, FollowsViewport, WaitsWithPage {
+    private val states = PageStates(ctx.store, ctx.main)
+    override val waits: Boolean get() = states.waits
+
+    override fun setPageHidden(hidden: Boolean) {
+        if (hidden) states.hide()
+        if (checkTimed != null && isAttachedToWindow) timedTick.setPaused(hidden || !isShown)
+        if (hidden) return
+        // Before the page draws: the badges, whether they show, and the texts that go by the clock.
+        states.show()
+        if (isAttachedToWindow) runTimed()
+        TimestampText.resume(this)
+    }
+
     private val unsubs = ArrayList<() -> Unit>()
 
     private var rowCss = 0f
@@ -251,7 +267,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             if (timedConditions.isNotEmpty()) checkTimed = checkBadges
             val ids = LinkedHashSet<String>()
             conditional.forEach { (i, _) -> badgeConditions[i].forEach { it.referencedEntities(ids) } }
-            ids.forEach { id -> bind { ctx.store.subscribe(id) { ctx.main.post { checkBadges() } } } }
+            if (ids.isNotEmpty()) bind { states.follow(ids, checkBadges) }
         }
         if (heading.isNotEmpty() || content.childCount > 1 || row.hasBadges) addView(row, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
@@ -363,7 +379,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             render(ctx.store[eid])
             if (icon.visibility != oldIcon || state.visibility != oldState) refreshRowHeight()
         }
-        bind { ctx.store.subscribe(eid) { ctx.main.post { refresh() } } }
+        bind { states.follow(eid, ::refresh) }
         refreshers += ::refresh
         return item
     }
@@ -451,14 +467,14 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // Subscriptions don't replay changes to badge values or visibility while the card was detached.
         refreshers.forEach { it() }
         if (checkTimed != null) {
-            timedTick.setPaused(!isShown)
+            timedTick.setPaused(waits || !isShown)
             runTimed()
         }
     }
 
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
-        if (isAttachedToWindow && checkTimed != null) timedTick.setPaused(!isShown)
+        if (isAttachedToWindow && checkTimed != null) timedTick.setPaused(waits || !isShown)
     }
 
     override fun onDetachedFromWindow() {
