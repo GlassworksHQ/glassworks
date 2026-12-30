@@ -43,7 +43,7 @@ AUDITOR = os.path.join(HERE, "audit_vitro_dashboard.py")
 FRONTEND_VERSION = "20261028.5"
 FRONTEND_SHA256 = "df2af7a45296c6701de41b1d7e8582179c48ccf942ca17df0bea99aab4258730"
 FRONTEND_CACHE = os.environ.get("GW_PERF_CACHE") or os.path.join(os.path.expanduser("~"), ".cache", "glassworks-perf")
-HA_VERSION = "2026.10.0"
+HA_VERSION = "2026.11.0"  # the release that serves FRONTEND_VERSION
 ENTITY_ID_RE = re.compile(r"^[a-z][a-z0-9_]*\.[a-z0-9_]+$")
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
@@ -107,7 +107,11 @@ def load_structured(path):
         import yaml  # type: ignore
     except ImportError as err:
         raise SystemExit(f"PyYAML is required to load YAML files ({path}); install pyyaml or pass JSON") from err
-    data = yaml.safe_load(text)
+    try:
+        data = yaml.safe_load(text)
+    except yaml.YAMLError as err:
+        raise SystemExit(f"{path}: can't read this as YAML ({err}). For a dashboard with templates, includes or Home Assistant's own tags, "
+                         "save the finished one with ha_snapshot.py --dashboard and preview that") from err
     if not isinstance(data, dict):
         raise SystemExit(f"{path}: expected a YAML/JSON mapping at top level")
     return data

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only Home Assistant entity & usage snapshot for offline Vitro dashboard simulation (MIT).
+"""Read-only Home Assistant entity, usage & dashboard snapshot for offline Vitro dashboard simulation (MIT).
 
 Supports both:
   1. Home Assistant REST API (`--ha-url http://homeassistant.local:8123 --token-file ...`)
@@ -7,19 +7,26 @@ Supports both:
 
 Outputs:
   - `--out states.json`   : sanitized entity state snapshot (mode 0600, secrets/PII scrubbed recursively) ready for `vitro_sim.py --states`
+  - `--dashboard-out dash.json` with `--dashboard my-dash`: that dashboard's config as Home Assistant finished it, with
+                           includes and templates (lovelace_gen) filled in, ready for `audit_vitro_dashboard.py`
   - `--summary summary.md`: domain inventory, controllable lighting circuits, offline/unavailable devices, and optional recent usage
 """
 import argparse
+import base64
 import collections
 import datetime
 import json
 import os
 import re
+import socket
+import ssl
+import struct
 import sys
-import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
+
+from private_file import write_file
 
 SECRET_ATTR_RE = re.compile(
     r"(token|password|passwd|secret|api_?key|private_?key|authorization|cookie|ssid|bssid|mac|latitude|longitude|gps|pin|geocoded|thoroughfare|postal_?code|street|address|\blocation\b|^(?:access_)?code$)",
@@ -39,6 +46,9 @@ URL_USERINFO_RE = re.compile(r"([a-z][a-z0-9+.-]*://)[^\s/]+@", re.IGNORECASE)
 JWT_RE = re.compile(r"eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}")
 BEARER_RE = re.compile(r"\b(Bearer\s+)[A-Za-z0-9._~+/=-]{6,}", re.IGNORECASE)
 MAC_ADDR_RE = re.compile(r"\b(?:[0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}\b")
+# Keys whose value is redacted in a saved dashboard. Home Assistant fills in `!secret` values, so they can be in it.
+SECRET_CONFIG_KEY_RE = re.compile(r"(?:^|_)(?:token|password|passwd|secret|api_?key|private_?key|authorization|cookie|ssid|passcode|code|pin)$", re.IGNORECASE)
+MAX_WS_BYTES = 64 * 1024 * 1024
 CORE_DOMAINS = (
     "light", "switch", "climate", "media_player", "cover", "fan", "lock",
     "button", "weather", "camera", "scene", "script", "person", "sun",
@@ -138,6 +148,17 @@ def sanitize_value(v, depth=0):
     return str(v)
 
 
+def sanitize_dashboard(v, key=""):
+    """The config with secrets redacted and every key, card and list item kept, so that an audit still sees all of it."""
+    if isinstance(v, dict):
+        return {k: sanitize_dashboard(val, str(k)) for k, val in v.items()}
+    if isinstance(v, list):
+        return [sanitize_dashboard(item, key) for item in v]
+    if isinstance(v, (str, int, float)) and not isinstance(v, bool) and SECRET_CONFIG_KEY_RE.search(key):
+        return "REDACTED"
+    return scrub_text(v) if isinstance(v, str) else v
+
+
 def _is_sensitive_state(entity_id, attrs):
     domain = entity_id.split(".", 1)[0]
     if domain == "input_text" and str(attrs.get("mode", "")).lower() == "password":
@@ -204,6 +225,107 @@ def fetch_via_rest(ha_url, token, history_hours=0):
             except (OSError, ValueError, urllib.error.HTTPError) as err:
                 print(f"Warning: could not fetch lighting history: {err}", file=sys.stderr)
     return states, history_counts
+
+
+class _WebSocket:
+    """Just enough of RFC 6455 to ask Home Assistant's WebSocket API one question."""
+
+    def __init__(self, ha_url, timeout=30):
+        url = urllib.parse.urlsplit(ha_url.rstrip("/") + "/api/websocket")
+        if url.scheme not in ("http", "https") or not url.hostname:
+            raise SystemExit(f"invalid --ha-url: {ha_url!r}")
+        self.sock = socket.create_connection((url.hostname, url.port or (443 if url.scheme == "https" else 80)), timeout=timeout)
+        if url.scheme == "https":
+            self.sock = ssl.create_default_context().wrap_socket(self.sock, server_hostname=url.hostname)
+        self.file = self.sock.makefile("rb")
+        key = base64.b64encode(os.urandom(16)).decode()
+        self.sock.sendall((f"GET {url.path} HTTP/1.1\r\nHost: {url.netloc.rpartition('@')[2]}\r\nUpgrade: websocket\r\n"
+                           f"Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n").encode())
+        status = self.file.readline(4096).split()
+        if len(status) < 2 or status[1] != b"101":
+            raise OSError("Home Assistant didn't open its WebSocket API")
+        while self.file.readline(65536).strip():
+            pass
+
+    def close(self):
+        self.file.close()
+        self.sock.close()
+
+    def _send(self, op, data):
+        size = len(data)
+        head = struct.pack("!BB", 0x80 | op, 0x80 | size) if size < 126 else struct.pack("!BBH", 0x80 | op, 0x80 | 126, size)
+        mask = os.urandom(4)
+        self.sock.sendall(head + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(data)))
+
+    def send(self, message):
+        self._send(1, json.dumps(message).encode())
+
+    def _read(self, size):
+        data = self.file.read(size)
+        if len(data) != size:
+            raise OSError("Home Assistant closed the connection")
+        return data
+
+    def receive(self):
+        """The next message. Answers pings and joins one that comes in parts."""
+        message = b""
+        while True:
+            first, size = self._read(2)
+            op, size = first & 0x0F, size & 0x7F
+            if size == 126:
+                size = struct.unpack("!H", self._read(2))[0]
+            elif size == 127:
+                size = struct.unpack("!Q", self._read(8))[0]
+            if len(message) + size > MAX_WS_BYTES:
+                raise OSError("Home Assistant's answer is too big")
+            data = self._read(size)
+            if op == 8:
+                raise OSError("Home Assistant closed the connection")
+            if op == 9:
+                self._send(10, data)
+            elif op in (0, 1):
+                message += data
+                if first & 0x80:
+                    return json.loads(message)
+
+
+def dashboard_path(raw):
+    """The dashboard's own part of its address: `my-dash` for `my-dash`, `/my-dash/home` or its whole URL. None is the default one."""
+    path = urllib.parse.urlsplit(raw.strip()).path.strip("/").split("/")[0]
+    return None if path in ("", "lovelace", "default") else path
+
+
+def dashboard_via_websocket(ha_url, token, path):
+    ws = _WebSocket(ha_url)
+    try:
+        ws.receive()  # auth_required
+        ws.send({"type": "auth", "access_token": token})
+        if ws.receive().get("type") != "auth_ok":
+            raise SystemExit("Home Assistant refused the token")
+        # Without a url_path, Home Assistant answers with `lovelace`, else its default dashboard.
+        ws.send({"id": 1, "type": "lovelace/config", **({"url_path": path} if path else {})})
+        while True:
+            msg = ws.receive()
+            if msg.get("id") == 1 and msg.get("type") == "result":
+                break
+    finally:
+        ws.close()
+    if not msg.get("success"):
+        raise SystemExit(f"Home Assistant has no config for the dashboard {path or 'lovelace'!r}: {(msg.get('error') or {}).get('message')}")
+    return msg.get("result")
+
+
+def dashboard_via_mcp(mcp_url, path):
+    client = McpClient(mcp_url)
+    client.initialize()
+    if "ha_config_get_dashboard" not in client.list_tools():
+        raise SystemExit("This MCP server can't read dashboards (no ha_config_get_dashboard tool). Use --ha-url with --token-file")
+    res = client.call_tool("ha_config_get_dashboard", {"url_path": path or "default"})
+    for part in (res, res.get("data") if isinstance(res, dict) else None):
+        config = part.get("config") if isinstance(part, dict) else None
+        if isinstance(config, dict):
+            return config
+    raise SystemExit(f"The MCP server has no config for the dashboard {path or 'lovelace'!r}")
 
 
 class McpClient:
@@ -395,23 +517,6 @@ def _read_secret_file(path):
     return val
 
 
-def _atomic_write_text(dest, text, mode=0o600):
-    parent = os.path.dirname(os.path.abspath(dest))
-    os.makedirs(parent, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=parent, prefix=".tmp-", suffix=".part")
-    try:
-        os.fchmod(fd, mode)
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(text)
-        os.replace(tmp, dest)
-    except BaseException:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
-
-
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--ha-url", help="Home Assistant base URL for REST mode (e.g. http://homeassistant.local:8123)")
@@ -420,25 +525,44 @@ def main(argv=None):
     ap.add_argument("--mcp-url", help="Home Assistant MCP HTTP webhook URL")
     ap.add_argument("--mcp-url-file", help="File containing the Home Assistant MCP HTTP webhook URL")
     ap.add_argument("--history-hours", type=int, default=24, help="REST mode: hours of lighting/switch history to summarize (0 to skip)")
-    ap.add_argument("--out", required=True, help="Output sanitized states JSON path (feed into vitro_sim.py --states)")
+    ap.add_argument("--out", help="Output sanitized states JSON path (feed into vitro_sim.py --states)")
     ap.add_argument("--summary", help="Optional Markdown summary output path")
+    ap.add_argument("--dashboard", help="Dashboard to save as Home Assistant finished it: the first part of its path, such as my-dash (lovelace: the default)")
+    ap.add_argument("--dashboard-out", help="Output path for that dashboard's config, as JSON (feed into audit_vitro_dashboard.py)")
     args = ap.parse_args(argv)
+    if bool(args.dashboard) != bool(args.dashboard_out):
+        ap.error("--dashboard and --dashboard-out go together")
+    if not args.out and not args.dashboard:
+        ap.error("pass --out, or --dashboard with --dashboard-out")
+    if args.summary and not args.out:
+        ap.error("--summary needs --out")
 
     mcp_url = _read_secret_file(args.mcp_url_file) if args.mcp_url_file else args.mcp_url
     if mcp_url:
-        states, hist = fetch_via_mcp(mcp_url)
+        token = None
     elif args.ha_url:
         token = _read_secret_file(args.token_file) if args.token_file else os.environ.get(args.token_env, "").strip()
         if not token:
             raise SystemExit("REST mode requires --token-file or --token-env (HA_TOKEN)")
-        states, hist = fetch_via_rest(args.ha_url, token, args.history_hours)
     else:
         raise SystemExit("Pass either --mcp-url-file / --mcp-url OR --ha-url with --token-file / HA_TOKEN")
 
-    _atomic_write_text(args.out, json.dumps(states, indent=2), mode=0o600)
+    if args.dashboard:
+        path = dashboard_path(args.dashboard)
+        try:
+            config = dashboard_via_mcp(mcp_url, path) if mcp_url else dashboard_via_websocket(args.ha_url, token, path)
+        except (OSError, ValueError, RuntimeError) as err:
+            raise SystemExit(f"Could not read the dashboard: {err}") from err
+        write_file(args.dashboard_out, json.dumps(sanitize_dashboard(config), indent=2, ensure_ascii=False).encode("utf-8"))
+        print(f"Wrote the finished dashboard to {args.dashboard_out}. It can still hold private details. Don't share or commit it.")
+    if not args.out:
+        return
+
+    states, hist = fetch_via_mcp(mcp_url) if mcp_url else fetch_via_rest(args.ha_url, token, args.history_hours)
+    write_file(args.out, json.dumps(states, indent=2).encode("utf-8"))
     summary = build_summary(states, hist)
     if args.summary:
-        _atomic_write_text(args.summary, summary, mode=0o600)
+        write_file(args.summary, summary.encode("utf-8"))
     print(f"Wrote {len(states)} sanitized entities (mode 0600) to {args.out}")
     if args.summary:
         print(f"Wrote summary to {args.summary}")

@@ -1657,11 +1657,15 @@ jobs:
           python3 -m unittest discover -s tools/vitro-refactor/test -v
           python3 -m unittest -v tools/vitro/test_showcase_ha.py
           python3 -m unittest -v tools/vitro/test_tcp_relay.py
-          python3 -m unittest -v tools/vitro/test_skill_tools.py
+      # The dashboard skill's scripts read YAML: PyYAML goes into the parity tools' environment from above.
+      - name: The Vitro dashboard skill's scripts
+        run: |
+          "$RUNNER_TEMP/vitro-parity-venv/bin/pip" install --quiet --require-hashes -r tools/vitro/requirements.txt
+          "$RUNNER_TEMP/vitro-parity-venv/bin/python" -m unittest -v tools/vitro/test_skill_tools.py
       - name: Docs links
         run: python3 tools/check-doc-links.py
       - name: Status labels agree with the data
-        run: python3 tools/check-status.py && python3 -m unittest discover -s tools/test -v
+        run: python3 tools/check-status.py && "$RUNNER_TEMP/vitro-parity-venv/bin/python" -m unittest discover -s tools/test -v
       # Here, in a required check: a map that pr.yml or docs/ci.md no longer follows fails the PR.
       - name: CI job selection (tools/ci/changes.py)
         run: python3 -m unittest discover -s tools/ci/test -v
