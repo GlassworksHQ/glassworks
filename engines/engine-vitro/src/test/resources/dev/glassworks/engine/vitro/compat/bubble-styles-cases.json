@@ -6,6 +6,9 @@
   ".bubble-line { background: var(--ha-card-background, var(--card-background-color, #1c1c1c)); opacity: 0.7; height: 2px }",
   ".bubble-button-card-container { border: 1px solid rgba(255, 255, 255, 0.14); box-shadow: none; background: rgba(var(--color-background-black),0.4); border-radius: 10px }",
   ".bubble-button-background { background: none; opacity: 0 }",
+  ".bubble-sub-button-icon { color: red }",
+  ".bubble-container { color: #ffcf50 } .bubble-icon-container { --mdc-icon-size: 26px }",
+  ".bubble-sub-button { width: 46px; height: 38px } .bubble-sub-button-icon { --mdc-icon-size: inherit }",
   ".bubble-icon-container { background: transparent; border-radius: 50% }",
   "ha-card { --bubble-main-background-color: rgb(1 2 3 / 40%); --bubble-border-radius: 0 }",
   ":host { --bubble-icon-color: hsl(20deg 50% 50%) }",
@@ -271,8 +274,8 @@
    "why": "the selector `.bubble-sub-button-01`"
   },
   {
-   "css": ".bubble-sub-button-icon { color: red }",
-   "why": "the selector `.bubble-sub-button-icon`"
+   "css": ".bubble-sub-button-icon { --mdc-icon-size: 11vw }",
+   "why": "a value of the property `--mdc-icon-size`"
   },
   {
    "css": ".bubble-pop-up { background: red }",

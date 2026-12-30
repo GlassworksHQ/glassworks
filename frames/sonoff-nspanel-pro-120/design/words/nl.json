@@ -88,7 +88,8 @@
         "word": "Niet bevestigd",
         "line": "Kiln kon dit niet automatisch controleren — kijk onder Instellingen → Apparaat op je paneel."
       }
-    }
+    },
+    "usbConnectStep": "**Sluit een micro-USB-datakabel** vanaf deze computer aan op de interne aansluiting onderaan de printplaat (laat de achterste voedingsdoos losgekoppeld) en **wacht tot het paneel is opgestart**."
   },
   "picker": {
     "needs": [

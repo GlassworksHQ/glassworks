@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { CHECK_LIMITS, checkDashboard } from "./vitroCheck";
 import { options, runCheck } from "./vitroCheckRun";
 import { auditDashboard } from "./vitroCompat";
+import { BROWSER_VIEWS } from "./vitroSummary";
 
 const NATIVE = "views:\n  - title: Home\n    path: home\n    cards:\n      - type: tile\n        entity: light.kitchen\n";
 const SECRET = "hunter2_do_not_repeat";
@@ -62,6 +63,25 @@ describe("the online check's answer", () => {
       ],
     });
     expect((body.views as { fallback_reason?: string }[])[1].fallback_reason).toContain("map");
+  });
+
+  it("says who draws a view on panels that open 4, 6 or 12 browser views, and leaves `mode` as it was", () => {
+    const view = (n: number, more = "") => `  - title: V${n}\n    cards:\n      - type: tile\n        entity: light.a\n${"      - type: custom:x\n".repeat(n)}${more}`;
+    const { body } = checkDashboard(`views:\n${[0, 4, 5, 6, 7, 12, 13].map((n) => view(n)).join("")}${view(1, "      - type: map\n")}`);
+    const views = body.views as { mode: string; island_count: number; mode_by_limit: Record<string, string> }[];
+    expect(views.map((v) => [v.island_count, v.mode, ...["4", "6", "12"].map((limit) => v.mode_by_limit[limit])])).toEqual([
+      [0, "native", "native", "native", "native"],
+      [4, "mixed", "mixed", "mixed", "mixed"],
+      [5, "mixed", "frontend", "mixed", "mixed"],
+      [6, "mixed", "frontend", "mixed", "mixed"],
+      [7, "mixed", "frontend", "frontend", "mixed"],
+      [12, "mixed", "frontend", "frontend", "mixed"],
+      [13, "mixed", "frontend", "frontend", "frontend"],
+      [1, "frontend", "frontend", "frontend", "frontend"],
+    ]);
+    // the numbers a program reads are the engine's, which vitroSummary.test.ts holds BROWSER_VIEWS to
+    expect(Object.keys(views[0].mode_by_limit).map(Number).sort((a, b) => a - b)).toEqual(Object.values(BROWSER_VIEWS));
+    expect(checkDashboard("views:\n  - title: All\n    strategy:\n      type: original-states\n").body).toMatchObject({ views: [{ mode_by_limit: { 4: "unknown", 6: "unknown", 12: "unknown" } }] });
   });
 
   it("tells a native dashboard from one it can't be sure of", () => {

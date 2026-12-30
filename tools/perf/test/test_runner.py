@@ -1175,6 +1175,46 @@ class SurfaceFlingerNames(unittest.TestCase):
             self.assertIsNotNone(r.get("latency"), (t, r.get("updates_error")))
             self.assertIs(r["sf_valid"], True, t)               # scrolling from frames on screen, not rAF only
 
+    def test_fake_page_clock_stays_tied_to_surfaceflinger_across_wall_clock_steps(self):
+        # #5438: page_clock() used to read time.time() separately from now() (monotonic), while page_log converted
+        # epoch_ms back with the process's cached wall_minus_mono(). A host wall-clock step or a pause between
+        # now() and clk() shifted the page timeline past SurfaceFlinger's 500 ms window.
+        sys.path.insert(0, HERE)
+        os.environ.setdefault("FAKE_ADB_STATE", tempfile.mkdtemp())
+        import clock as C
+        import fake_adb as F
+        real_time = time.time
+        step = [0.0]
+        F.WALL_MINUS_MONO.clear()
+        try:
+            with mock.patch.object(C.time, "time", side_effect=lambda: real_time() + step[0]):
+                clk, tie = F.page_clock()
+                step[0] = 0.5  # host wall clock steps +0.5 s (+2.5 s scaled at TIME_SCALE=0.2)
+                a = F.now()
+                origin = clk(a) - 5000
+                ref = dict({"t": "refdash"}, **tie(origin))
+                ref["mono"] = round(ref["epoch_ms"] / 1000 - F.wall_minus_mono(), 3)
+                m0 = F.now()
+                t0 = clk(m0) - origin
+                pres_ms = [round((m0 + k * 0.016666666) * 1000, 3) for k in range(30)]
+                step_obj = {
+                    "t0": round(t0, 1),
+                    "from": "sent",
+                    "changes": [[round(10.0 * k, 1), round(10.0 * k + 0.4, 1), 0, 0, round(10.0 * k + 0.6, 1)]
+                                for k in range(1, 49)],
+                    "sf": {
+                        "period_ms": 16.667,
+                        "window_ms": [m0 * 1000, (m0 + 0.5) * 1000],
+                        "oldest_ms": (m0 - 1.0) * 1000,
+                        "presents_ms": pres_ms,
+                    },
+                }
+                lat, err = report.change_to_screen(step_obj, ref)
+                self.assertIsNone(err)
+                self.assertIsNotNone(lat)
+        finally:
+            F.WALL_MINUS_MONO.clear()
+
     def test_vitro_on_android_15_and_later_reads_its_vri_layer(self):
         # The Pixel Tablet's Android 17 (2026-11-26): Vitro's frames are on `VRI-<pkg>/<activity>#n`, not on the window's
         # container `<hash> <pkg>/<activity>#n`. The runner took only the container, and the grade came out E (open,

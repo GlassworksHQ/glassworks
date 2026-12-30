@@ -261,21 +261,24 @@ export function DriverNote({ os, line, guide }: { os: 'win' | 'linux' | 'other';
  * A physical procedure, one numbered step per line. Each step can be ticked off while the person's hands are busy:
  * a mark for them only, nothing Kiln acts on.
  */
-export function Instructions({ steps, label }: { steps: readonly ReactNode[]; label?: string }) {
+export function Instructions({ steps, label, start = 1 }: { steps: readonly ReactNode[]; label?: string; start?: number }) {
   const t = useSetupT();
   const [ticked, setTicked] = useState<readonly boolean[]>(() => steps.map(() => false));
   const next = ticked.findIndex((x) => !x);
   return (
-    <ol className="isteps" aria-label={label ?? t('kit.steps')}>
-      {steps.map((s, i) => (
-        <li key={i} className={ticked[i] ? 'ticked' : i === next ? 'up' : undefined}>
-          <button type="button" className="inum" aria-pressed={!!ticked[i]} aria-label={ticked[i] ? t('kit.steps.done', { n: i + 1 }) : t('kit.steps.step', { n: i + 1 })}
-            onClick={() => setTicked((was) => was.map((x, j) => (j === i ? !x : x)))}>
-            {ticked[i] ? <CheckGlyph size={13} /> : i + 1}
-          </button>
-          <span className="itext">{s}</span>
-        </li>
-      ))}
+    <ol className="isteps" start={start} aria-label={label ?? t('kit.steps')}>
+      {steps.map((s, i) => {
+        const n = start + i;
+        return (
+          <li key={i} className={ticked[i] ? 'ticked' : i === next ? 'up' : undefined}>
+            <button type="button" className="inum" aria-pressed={!!ticked[i]} aria-label={ticked[i] ? t('kit.steps.done', { n }) : t('kit.steps.step', { n })}
+              onClick={() => setTicked((was) => was.map((x, j) => (j === i ? !x : x)))}>
+              {ticked[i] ? <CheckGlyph size={13} /> : n}
+            </button>
+            <span className="itext">{s}</span>
+          </li>
+        );
+      })}
     </ol>
   );
 }

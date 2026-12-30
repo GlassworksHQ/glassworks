@@ -395,6 +395,9 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
 
     fun restoreAfter(gap: MasonryGap, start: Int) {
         var at = start
+        // The move itself tells a card nothing. In a gap that shows they hear that they're shown, as in any view that
+        // was GONE: a clock that found itself hidden in there has stopped, and starts only when told.
+        gap.visibility = VISIBLE
         while (gap.childCount > 0) {
             val child = gap.takeFirst()
             attachViewToParent(child, at++, child.layoutParams)

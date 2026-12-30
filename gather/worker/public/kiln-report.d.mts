@@ -4,6 +4,15 @@ export declare const pieceSize: number;
 export declare const lifetime: number;
 export declare function digest(value: unknown): value is string;
 export declare function reportId(value: unknown): value is string;
+export declare function hasAllowedReportMark(value: unknown): boolean;
+export declare function normalizeContact(value: string): string;
+export declare function validReportText(value: unknown, maxLength: number, multiline?: boolean): value is string;
+export declare function cleanReportText(
+  value: unknown,
+  maxLength: number,
+  multiline: boolean,
+  redact: (text: string) => string,
+): value is string;
 export type CopyKind = 'none' | 'temporary' | 'verified';
 export type RequestKind = 'blocks' | 'logo' | 'compare' | 'checksum' | 'boot';
 export interface ReportFacts extends Diagnosis {

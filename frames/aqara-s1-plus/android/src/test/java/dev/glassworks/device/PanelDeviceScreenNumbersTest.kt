@@ -30,6 +30,7 @@ import org.robolectric.shadows.ShadowPowerManager
 import dev.glassworks.s1.KioskApp
 import dev.glassworks.KioskPrefs
 import dev.glassworks.s1.frame.AqaraS1Plus
+import dev.glassworks.screen.ScreenReason
 
 /**
  * The two numbers Home Assistant's night mode sets (#473), Idle timeout and Max auto brightness, and Dim to (#5399),
@@ -78,7 +79,7 @@ class PanelDeviceScreenNumbersTest {
         val lock = ShadowPowerManager.getLatestWakeLock()
         assertTrue("the select command requests a wake", lock?.isHeld == true)
 
-        runtime.screen.sleep("home assistant")
+        runtime.screen.sleep(ScreenReason.HOME_ASSISTANT)
         mode.command(always)
         shadowOf(Looper.getMainLooper()).idle()
         assertFalse("a repeated selection leaves an explicit off alone", lock.isHeld)
@@ -208,7 +209,7 @@ class PanelDeviceScreenNumbersTest {
         set("dim_to", 50f)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(7))
         assertTrue("black stays black", screen.blackout && !screen.screenOn && lit.isEmpty())
-        screen.wake("touch")
+        screen.wake(ScreenReason.TOUCH)
         assertEquals(0.6f, lit.last(), 0f)
     }
 

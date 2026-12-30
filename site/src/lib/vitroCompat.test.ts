@@ -280,7 +280,7 @@ describe("auditDashboard and custom:button-card", () => {
     expect(audit([{ type: "shortcut" }]).totals.tier3).toBe(0);
     // WebFallback.sameOriginIframe: HA's own page refuses a frame on the island's origin.
     expect(frontend({ type: "iframe", url: "/history" })).toBe(true);
-    expect(audit([{ type: "iframe", url: "https://example.com/" }]).triggers[0].reasons.join()).toMatch(/GeckoView island/);
+    expect(audit([{ type: "iframe", url: "https://example.com/" }]).triggers[0].reasons.join()).toMatch(/browser view of its own/);
   });
 
   it("routes the other fast paths", () => {
@@ -331,7 +331,7 @@ describe("auditDashboard with JSON", () => {
         const r = auditDashboard(JSON.stringify({ views: [{ cards: [card] }] }));
         expect(r.totals.tier3, JSON.stringify(card)).toBe(url == null ? 0 : 1);
         if (url === "") expect(r.triggers[0].reasons[0]).toMatch(/^Home Assistant's frontend/);
-        if (url) expect(r.triggers[0].reasons[0]).toMatch(/GeckoView island/);
+        if (url) expect(r.triggers[0].reasons[0]).toMatch(/browser view of its own/);
       }
     }
   });
@@ -340,7 +340,7 @@ describe("auditDashboard with JSON", () => {
     const r = auditDashboard(JSON.stringify({ views: [{ path: "a", cards: [{ type: "iframe", url: "https://example.com/" }] }] }));
     expect(r.isFullyNative).toBe(false);
     expect(r.totals.tier3).toBe(1);
-    expect(r.triggers[0].reasons).toEqual(["its page runs in a GeckoView island (the view stays native)"]);
+    expect(r.triggers[0].reasons).toEqual(["its page runs in a browser view of its own (the view stays native)"]);
   });
 
   it("flags unknown cards with their path and reason, and reads a card with no type as entities, as the engine does", () => {
@@ -1301,8 +1301,8 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
 
   it("accepts Bubble state items and leaves unsupported formats with the web card", () => {
     const card = { type: "custom:bubble-card", card_type: "button", entity: "light.desk" };
-    native({ ...card, state_content: ["entity-id", "area_name", "last-updated", "missing", "fan_modes"] });
-    for (const item of ["{{ value }}", "{% if on %}", "room.name", "items[0]", "forecast"]) {
+    native({ ...card, state_content: ["entity-id", "area_name", "last-updated", "missing", "fan_modes", "{{ value }}", "{% if on %}On{% endif %}"] });
+    for (const item of ["${state}", "[[[ return foo ]]]", "room.name", "items[0]", "forecast"]) {
       island({ ...card, state_content: ["state", item] }, "state_content");
     }
   });

@@ -27,51 +27,51 @@ beforeEach(() => vi.stubGlobal('fetch', vi.fn(async () => Response.json({ releas
 afterEach(() => { cleanup(); registry.clear(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); history.replaceState(null, '', '/'); });
 
 const embers = () => [...document.querySelectorAll('.btn.ember')].map((b) => b.textContent);
-const blocked = async () => {
-  expect(await screen.findByRole('heading', { name: 'Use Chrome or Edge' })).toBeTruthy();
-  expect(screen.getByText(/can’t talk to USB devices/)).toBeTruthy();
-  // nothing to start: no button, and no way round it to the other flow
-  expect(embers()).toEqual([]);
+const readingGuide = async (allowTabletEmber = false) => {
+  expect(await screen.findByRole('heading', { level: 1 })).toBeTruthy();
+  expect(screen.getAllByText(/Chrome or Edge/i).length).toBeGreaterThan(0);
+  // Mirror has zero ember install buttons; Android tablets keep only their direct on-device APK link.
+  expect(embers()).toEqual(allowTabletEmber ? ['Install from the tablet instead →'] : []);
   expect(screen.queryByText(/Install the app only|Install Glassworks over fastboot/)).toBeNull();
 };
 
 describe('a browser without WebUSB', () => {
   beforeEach(() => usb(false));
 
-  it('the Mirror\'s image flow: the Browser screen, before any download or build', async () => {
+  it('the Mirror\'s image flow: the reading guide, before any download or build', async () => {
     history.replaceState(null, '', MIRROR_BASE);
     render(<DevicePage frame={mirrorFrame} demo={mirrorEntry} base={MIRROR_BASE} />);
-    await blocked();
+    await readingGuide();
   });
 
   it('the Mirror\'s app flow (&mode=app)', async () => {
     history.replaceState(null, '', `${MIRROR_BASE}?mode=app`);
     render(<DevicePage frame={mirrorFrame} demo={mirrorEntry} base={MIRROR_BASE} />);
-    await blocked();
+    await readingGuide();
   });
 
   it('/android', async () => {
     history.replaceState(null, '', '/android');
     render(<AndroidWizard />);
-    await blocked();
+    await readingGuide(true);
   });
 });
 
 describe('a browser with WebUSB', () => {
   beforeEach(() => usb(true));
 
-  it('gets the flow, not the Browser screen', async () => {
+  it('gets the flow, not the reading guide', async () => {
     history.replaceState(null, '', '/android');
     render(<AndroidWizard />);
     await screen.findByText('Plug in the tablet');
-    expect(screen.queryByRole('heading', { name: 'Use Chrome or Edge' })).toBeNull();
+    expect(screen.queryByText(/Reading guide/i)).toBeNull();
   });
 
-  it('&browser=no-usb shows the Browser screen where demos run', async () => {
+  it('&browser=no-usb shows the reading guide where demos run', async () => {
     vi.stubEnv('NODE_ENV', 'development');
     history.replaceState(null, '', `${MIRROR_BASE}?browser=no-usb`);
     render(<DevicePage frame={mirrorFrame} demo={mirrorEntry} base={MIRROR_BASE} />);
-    await blocked();
+    await readingGuide();
   });
 
   it('&browser=no-usb does nothing in a production build', async () => {
@@ -80,6 +80,6 @@ describe('a browser with WebUSB', () => {
     history.replaceState(null, '', '/android?browser=no-usb');
     render(<AndroidWizard />);
     await screen.findByText('Plug in the tablet');
-    expect(screen.queryByRole('heading', { name: 'Use Chrome or Edge' })).toBeNull();
+    expect(screen.queryByText(/Reading guide/i)).toBeNull();
   });
 });
