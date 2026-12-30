@@ -38,6 +38,35 @@ as it does now: to know its length, and to speak it itself if it has to.
 
 When the panel speaks because of this table, the speaker was never asked. So it's a normal reply, follow-up question included.
 
+### Only speakers we have tested
+
+A kind of speaker nobody has tested yet gets no replies: the panel speaks. The kind is the integration the player comes from
+(`sonos`, `cast`, `esphome`). One table in the code says what each may do, one line per kind, and a line is added only with
+its numbers in `docs/research/`:
+
+| In the table | What happens |
+|---|---|
+| Not there, or the panel can't tell the kind | The panel speaks. A normal reply, follow-up question included |
+| *Plays* | The speaker gets the reply. After a question: **Tap to answer** |
+| *Plays and listens* | The same, and the panel listens by itself once it knows the speaker is quiet |
+
+**The table starts empty.** While it is, the setting isn't shown: it would do nothing. So 1.3.0 has this feature only if at
+least one kind is tested before it. A group is its own kind (`group`), whatever is in it.
+
+Manage offers only players of a kind in the table. For a typed ID that isn't, the setting says: *"We haven't tested this
+kind of speaker yet, so replies stay on this panel."*
+
+How the panel learns the kind (read in 2026.12.4, not tried):
+
+- Where Vitro is signed in: `config/entity_registry/list_for_display` gives it with each entity (`pl`), also to users who
+  aren't administrators.
+- For a typed ID: the ESPHome link can ask for an action's response and have Home Assistant render a template with it
+  (`wants_response`, `response_template`). `recorder.get_statistics` for a statistic that doesn't exist changes nothing,
+  and the template returns `config_entry_attr(config_entry_id('<entity>'), 'domain')`. Our link needs both fields first.
+  The ID goes in only if it is a valid entity ID, as it becomes part of a template.
+- Players set up in YAML have no config entry, and an unknown entity has none either. Then the kind is unknown, and the
+  panel speaks.
+
 ## Two different ends
 
 **When the run is over** may be a guess. It only decides when the overlay goes away and the satellite is idle. **Whether the
@@ -63,13 +92,13 @@ The panel calls the speaker quiet only if it saw all of this, in this order:
 4. Then it stopped, and stayed stopped for 1 s.
 
 Anything else is "not known": no `playing`, a stop halfway, music before or after, a lost connection. The answer to the
-action never counts. What that means for each kind, as far as the source tells:
+action never counts. What to expect from each kind once it is tested, as far as the source tells:
 
 | Player | What Home Assistant tells | Listens by itself after a question? |
 |---|---|---|
 | Cast | An answer once accepted, then `playing` and back | Yes, if nothing was playing |
 | ESPHome | An answer at once, then `playing` and back | Yes, if nothing was playing |
-| Sonos | An answer when the clip is accepted. The state doesn't change | **No**, until January shows a usable end |
+| Sonos | An answer when the clip is accepted. The state doesn't change | **No**, until a test shows a usable end |
 | Apple TV, HomePod | An answer after the sound (`stream_file`). `playing`: to test | Only if `playing` shows. The answer alone isn't enough |
 | Music Assistant | Its server decides both, perhaps an answer after the sound | Only if `playing` shows |
 | Any player with music on | `playing` before, during and after | No |
@@ -154,11 +183,12 @@ reply to find out:
 - The bigger point is the room: others hear the answer. The setting is per panel, off by default, and names the speaker.
 - The panel sends the address and never the text, so the words themselves reach neither events nor history.
 
-## What January has to show
+## What the tests have to show
 
-With the speakers the maintainer has, at least one each of Sonos, Cast, Music Assistant, Apple TV or HomePod, and ESPHome. A
-test sentence of 2 s, 8 s and 25 s, ten times each, quiet and with music on. A microphone next to the speaker takes the real
-start and end of the sound. Only the test sentences are recorded, with nobody in the room.
+One kind at a time, in January or sooner, with the speakers the maintainer has: Sonos, Cast, Music Assistant, Apple TV or
+HomePod, ESPHome. Each kind that passes gets its line in the table, without waiting for the others. A test sentence of 2 s,
+8 s and 25 s, ten times each, quiet and with music on. A microphone next to the speaker takes the real start and end of the
+sound. Only the test sentences are recorded, with nobody in the room.
 
 | Measure | What it decides |
 |---|---|
@@ -168,8 +198,8 @@ start and end of the sound. Only the test sentences are recorded, with nobody in
 | What `media_stop` does during the reply | What a tap can promise |
 | Sonos: anything that marks the clip's end | Whether Sonos can listen by itself. Without it: Tap to answer |
 
-A kind of player that isn't measured follows the four steps like any other. No kind gets an exception without its numbers
-in `docs/research/`.
+*Plays* needs the first, third and fourth rows. *Plays and listens* also needs the second. No kind skips the four steps for
+"quiet", tested or not.
 
 ## Still open
 
