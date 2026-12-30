@@ -1,7 +1,8 @@
 # Replies on a Home Assistant speaker
 
-**Status: design, not built ([#5423](https://github.com/GlassworksHQ/glassworks/issues/5423)).** Read in Home Assistant
-2026.12.4's source. Nothing has been tried on a speaker yet, so every timing below is a starting value.
+**Status: built for one kind of speaker, another Glassworks panel
+([#5423](https://github.com/GlassworksHQ/glassworks/issues/5423)).** The rest is read in Home Assistant 2026.12.4's source.
+No real speaker has been tried yet, so the timings are starting values.
 
 Ask the panel, hear the answer from the good speaker in the room. A setting on the Assist pane, **Play replies on**: this
 panel (default), or one media player from Home Assistant. Only Assist's replies move. Chimes, announcements and timers stay
@@ -20,9 +21,9 @@ The code sits behind the `UrlPlayer` that `AssistPane` gives the controller. Its
 quiet*; the controller listens for the answer only then. `onDone(false)` ends the run without listening, as it does today
 for a playback that failed. Home Assistant's satellite goes back to idle either way.
 
-`HomeAssistantLink` has one listener today (`HaMediaPlayers`, for shards), so Core first needs to share it between two. The
-panel waits for `TTS_END` instead of streaming, so long answers start later than on the panel. It downloads the reply too,
-as it does now: to know its length, and to speak it itself if it has to.
+Shards use the same link, so Core gives each reader its own (`DeviceHost.homeAssistant`). The panel waits for `TTS_END`
+instead of streaming, so long answers start later than on the panel. It downloads the reply too, as it does now: to know its
+length, and to speak it itself if it has to.
 
 ## Before the call: where does the reply go?
 
@@ -54,22 +55,16 @@ A group is its own kind (`group`), whatever is in it. **`esphome` is two kinds:*
 They share the integration but not the player, and only the panels can be tested without a real speaker (below). A panel is
 an `esphome` device whose model names our app, as `PanelDevice` sends it.
 
-While the table is empty, the setting isn't shown: it would do nothing. So 1.3.0 has this feature only if at least one kind
-is tested before it. Another Glassworks panel is the first candidate.
+While the table is empty, the setting isn't shown: it would do nothing. Another Glassworks panel is the first line.
 
-Manage offers only players of a kind in the table. For a typed ID that isn't, the setting says: *"We haven't tested this
-kind of speaker yet, so replies stay on this panel."*
+The settings offer only players of a kind in the table. An ID set from Home Assistant can be any player. If it isn't of
+such a kind, the setting says that we haven't tested it and that replies stay on this panel.
 
-How the panel learns the kind (read in 2026.12.4, not tried):
-
-- Where Vitro is signed in: `config/entity_registry/list_for_display` gives it with each entity (`pl`), also to users who
-  aren't administrators.
-- For a typed ID: the ESPHome link can ask for an action's response and have Home Assistant render a template with it
-  (`wants_response`, `response_template`). `recorder.get_statistics` for a statistic that doesn't exist changes nothing,
-  and the template returns `config_entry_attr(config_entry_id('<entity>'), 'domain')`. Our link needs both fields first.
-  The ID goes in only if it is a valid entity ID, as it becomes part of a template.
-- Players set up in YAML have no config entry, and an unknown entity has none either. Then the kind is unknown, and the
-  panel speaks.
+How the panel learns the kind: the ESPHome link can ask for an action's response and have Home Assistant render a template
+with it (`wants_response`, `response_template`). The action is `recorder.get_statistics` for a statistic that doesn't exist,
+which changes nothing. The template (`speakers.jinja`) lists ESPHome's media players with their name, their device's model
+and its MAC addresses. No entity ID goes into it. A player that isn't on the list is of a kind we don't know, and the panel
+speaks.
 
 ## Two different ends
 
@@ -146,23 +141,19 @@ changes, and the Assist page says why.
 
 ## Which players to offer
 
-- **Where Vitro is signed in,** the panel already has Home Assistant's states. Manage lists the players by name. The sign-in
-  is only used for the list.
-- **Everywhere else** it's a text field for the entity ID on Manage.
-- **In Home Assistant** a `text` entity, disabled by default, as with the custom wake word.
+The answer to that same question is the list, so every panel can offer speakers by name, also without a sign-in. The panel
+asks when somebody taps **Find speakers**, and on each new connection while a speaker is picked. In Home Assistant there is
+also a `text` entity for the ID, disabled by default, as with the custom wake word.
 
 **The panel's own player is left out.** A reply sent there would come back to the panel in the middle of its own run, which
-holds the speaker and pauses the music. The panel can be a player in Home Assistant several times: its ESPHome media player,
-its Music Assistant player, and AirPlay. The list leaves out:
+holds the speaker and pauses the music. The panel knows its own player by its MAC address, also if somebody sets its ID
+from Home Assistant. Then the setting says that this is the panel itself, and the panel speaks.
 
-- every player on the panel's own device in Home Assistant, by the device ID the entity registry gives with each entity;
-- the Music Assistant player with this panel's Sendspin ID;
-- groups with one of them in `group_members` or `entity_id`.
-
-A typed ID, or a group that changes later, can't be checked that way. So there is a second guard: if one of the panel's own
-players is told to play between the call and the end of the run, that was us. The panel refuses it, speaks the reply itself,
-puts the setting back to **This panel**, and says why: *"That speaker is this panel."* An address with the reply's token
-is certain. Without one (Music Assistant and AirPlay send sound, not an address), a start within the wait counts.
+**Before groups or Music Assistant get a line in the table,** more is needed, because this panel can hide behind them. It can
+be a player there too (Sendspin, AirPlay), or a member of a group that changes later. Then a second guard has to come first:
+if one of the panel's own players is told to play between the call and the end of the run, that was us. The panel refuses
+it, speaks the reply itself and says why. An address with the reply's token is certain. Without one (Music Assistant and
+AirPlay send sound, not an address), a start within the wait counts.
 
 ## "Allow the device to perform Home Assistant actions"
 
@@ -170,11 +161,9 @@ This option is off for a newly added panel. While it is off, Home Assistant drop
 notice and **writes the call with its data to its log**, which would include the reply's address. So the panel never uses a
 reply to find out:
 
-- Picking a speaker, and each new connection after that, sends `homeassistant.update_entity` for that player: harmless, and
-  nothing private in it. An answer means allowed. Until it comes, replies stay on the panel.
-- No answer in 5 s: they stay there, and the setting says *"Home Assistant doesn't let this panel play on other
-  speakers yet. Open Settings → Devices & services → ESPHome, choose this panel's options, and allow it to perform
-  Home Assistant actions."*
+- The question for the speakers (above) shows it: harmless, and nothing private in it. An answer means allowed. Until it
+  comes, replies stay on the panel.
+- No answer in 5 s: they stay there, and the setting says where in Home Assistant to allow it.
 - The setting also says what allowing means: it covers every action, not only speakers.
 
 ## Privacy
