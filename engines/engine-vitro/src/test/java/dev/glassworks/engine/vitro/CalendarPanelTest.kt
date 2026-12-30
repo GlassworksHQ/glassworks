@@ -34,6 +34,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.i18n.Language
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -98,6 +99,7 @@ class CalendarPanelTest {
         if (::panel.isInitialized) (panel.parent as? ViewGroup)?.removeView(panel)
         HaDisplay.reset()
         HaLocale.set(previous, notify = false)
+        Language.reset()
         TimeZone.setDefault(zone)
         HaLocale.deviceZoneChanged(null)
     }
@@ -661,6 +663,7 @@ class CalendarPanelTest {
         events = JSONArray("""[{"summary":"Alpha","start":"2026-11-12","end":"2026-11-13"},{"summary":" ","start":"2026-11-12","end":"2026-11-13"}]""")
         for ((language, word) in listOf("en" to "Untitled event", "de" to "Termin ohne Titel")) {
             HaLocale.set(FrontendLocale(language = language, firstWeekday = "monday", timeFormat = "24"), notify = false)
+            Language.setProfile(language)
             show(360)
             assertEquals(language, listOf(word, "Alpha"), texts().filter { it == word || it == "Alpha" })
             all(panel).first { it.isClickable && it.contentDescription?.contains(word) == true }.performClick()
@@ -706,6 +709,13 @@ class CalendarPanelTest {
             // From the middle of the grid, where the events are: none of them opens.
             drag(panel, place.exactCenterX(), place.exactCenterY(), place.exactCenterY() - far)
             assertTrue("the last week at $w by $h", whole(numbers(grid).last()))
+            System.getProperty("vitro.mockupDir")?.let { dir ->
+                val bitmap = Bitmap.createBitmap(panel.width, panel.height, Bitmap.Config.ARGB_8888)
+                panel.draw(Canvas(bitmap))
+                java.io.File(dir).mkdirs()
+                java.io.File(dir, "calendar-low-$w-$h.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                bitmap.recycle()
+            }
             assertEquals("still the month", month, family.request.getString("start"))
             assertFalse(ShadowDialog.getLatestDialog()?.isShowing == true)
             // New events leave it where it is.
@@ -744,7 +754,7 @@ class CalendarPanelTest {
         val page = ScrollView(activity).apply {
             addView(LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(card, LinearLayout.LayoutParams(ctx.px(324f), ctx.px(300f)))
+                addView(card, LinearLayout.LayoutParams(ctx.px(324f), ctx.px(240f)))
                 addView(View(activity), LinearLayout.LayoutParams(10, 5000))
             })
         }
@@ -752,7 +762,7 @@ class CalendarPanelTest {
         idle()
         val grid = all(card).filterIsInstance<CalendarWeeksView>().single()
         assertTrue(grid.canScrollVertically(1))
-        val y = ctx.px(220f).toFloat()
+        val y = ctx.px(215f).toFloat()
         drag(page, ctx.px(160f).toFloat(), y, y - ctx.px(30f))
         assertEquals("the month first", 0, page.scrollY)
         drag(page, ctx.px(160f).toFloat(), y, y - ctx.px(210f))
@@ -761,6 +771,7 @@ class CalendarPanelTest {
     }
 
     @Test fun talkBackAndKeysReachTheWeeksOutOfSight() {
+        events = JSONArray()
         show(320, 320)
         click("Month")
         val grid = all(panel).filterIsInstance<CalendarWeeksView>().single()

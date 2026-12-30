@@ -38,7 +38,7 @@ internal object CalendarEvents {
 
     private fun parseWhen(v: Any?, tz: TimeZone): Pair<Long, Boolean>? {
         val text = when (v) {
-            is JSONObject -> v.optString("dateTime", "").ifEmpty { v.optString("date", "") }
+            is JSONObject -> v.text("dateTime") ?: v.text("date").orEmpty()
             is String -> v
             else -> ""
         }.trim()
