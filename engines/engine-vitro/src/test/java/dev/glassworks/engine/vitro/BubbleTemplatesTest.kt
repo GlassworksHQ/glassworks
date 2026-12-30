@@ -17,7 +17,9 @@ import dev.glassworks.engine.vitro.cards.BubbleTextLine
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.CardGate
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -47,13 +49,14 @@ class BubbleTemplatesTest {
         }
     }
 
-    private fun card(body: String): BubbleCardView {
+    private fun card(body: String, gate: CardGate? = null): BubbleCardView {
         val ctx = testContext(activity, session = testSession(
             store, haUser = { JSONObject().put("name", user) },
             subscribeWs = { msg, receive, error -> Ask(msg, receive, error).let { a -> asked += a; { a.ended = true } } },
             watchToken = { w -> watchers += w; { watchers -= w } },
         ))
-        return BubbleCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"custom:bubble-card", $body}""")))
+        val scoped = if (gate == null) ctx else VitroCardContext(ctx.session, ctx.scope.withGate(gate))
+        return BubbleCardView(scoped, LovelaceParser.parseCard(JSONObject("""{"type":"custom:bubble-card", $body}""")))
     }
 
     private fun descendants(v: View): List<View> = if (v is ViewGroup) (0 until v.childCount).flatMap { descendants(v.getChildAt(it)) } else listOf(v)
@@ -62,21 +65,33 @@ class BubbleTemplatesTest {
     @Test fun aRefusedSubscriptionRetriesOnlyWhileShown() {
         val root = FrameLayout(activity)
         activity.setContentView(root)
-        val view = card(""""card_type":"button","button_type":"name","name":"{{ user }}"""")
+        val gate = CardGate(null, shown = true)
+        val view = card(""""card_type":"button","button_type":"name","name":"{{ user }}"""", gate)
         root.addView(view)
-        val first = asked.single()
         val loop = shadowOf(Looper.getMainLooper())
-        first.reject(null)
-        loop.idleFor(9, java.util.concurrent.TimeUnit.SECONDS)
-        assertEquals(1, asked.size)
-        loop.idleFor(1, java.util.concurrent.TimeUnit.SECONDS)
-        assertEquals(2, asked.size)
-        assertTrue(first.ended)
+        fun seconds(n: Long) = loop.idleFor(n, java.util.concurrent.TimeUnit.SECONDS)
+        for (attempt in 1..8) {
+            val current = asked.last()
+            current.reject(null)
+            seconds(minOf(60L, 10L * attempt) - 1L)
+            assertEquals(attempt, asked.size)
+            seconds(1)
+            assertEquals(attempt + 1, asked.size)
+            assertTrue(current.ended)
+        }
+        asked.last().reject(null)
+        loop.idle()
+        gate.hide()
+        seconds(120)
+        assertEquals(9, asked.size)
+        gate.show()
+        loop.idle()
+        assertEquals(10, asked.size)
         asked.last().reject(null)
         loop.idle()
         root.removeView(view)
-        loop.idleFor(60, java.util.concurrent.TimeUnit.SECONDS)
-        assertEquals(2, asked.size)
+        seconds(120)
+        assertEquals(10, asked.size)
     }
 
     @Test fun separatorNameRepositionsItsSubButtonsWithoutResizingTheCard() {

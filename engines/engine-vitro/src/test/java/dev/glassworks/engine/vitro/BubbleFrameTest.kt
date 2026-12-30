@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactStackColumn
 import dev.glassworks.engine.vitro.ui.GridCardLayout
@@ -88,10 +89,11 @@ class BubbleFrameTest {
                 val stop: () -> Unit = {}
                 stop
             }))
-            val ctx = testContext(activity, store, theme(mapOf("bubble-box-shadow" to "0 4px 0 1px #0f0")), session = session)
+            val ctx = testContext(activity, store, theme(mapOf("bubble-box-shadow" to "0 4px 0 1px #0f0")),
+                resources = listOf(LovelaceResource("/hacsfiles/Bubble-Card/bubble-card.js", "module")), session = session)
             val style = if (conditional) "{% if true %}\n$css\n{% endif %}" else css
             val middle = JSONObject(button).put("styles", style).put("card_layout", "large").put("rows", 1.3)
-            if (mod) middle.put("card_mod", JSONObject().put("style", "ha-card { padding: 2px; }"))
+            if (mod) middle.put("card_mod", JSONObject().put("style", "ha-card { border: 6px solid #ff0000; padding: 2px; }"))
             val layout = if (grid) """"type":"grid","columns":1,"square":false""""
                 else """"type":"vertical-stack""""
             val config = LovelaceParser.parseCard(JSONObject("""{$layout,"cards":[$button,$middle,$button]}"""))
@@ -117,6 +119,21 @@ class BubbleFrameTest {
             val pixels = Bitmap.createBitmap(row.width, row.height, Bitmap.Config.ARGB_8888)
             row.draw(Canvas(pixels))
             if (!mod) assertEquals("shadow in the gap", Color.GREEN, pixels.getPixel(row.width / 2, row.getChildAt(1).bottom + 1))
+            if (mod) {
+                val middleView = row.getChildAt(1)
+                val surface = middleView as CardSurface
+                assertTrue("border", surface.drawnBorderSides.all { it >= (6 * dp).toInt() })
+                assertEquals("padding", (2 * dp + 0.5f).toInt(), surface.paddingTop)
+                if (conditional) {
+                    replies.single()(JSONObject().put("result", ".bubble-name { transform: rotate(12deg) }"))
+                    layoutGroup()
+                    val web = all(row).filterIsInstance<WebIslandCardView>().single()
+                    assertTrue("native button released", all(row.getChildAt(1)).none { it is BubbleCardView })
+                    assertTrue("web frame border", web.drawnBorderSides.all { it >= (6 * dp).toInt() })
+                    assertEquals("the page owns its padding", 0, web.cssPaddingBottomPx)
+                    assertEquals("no extra padding around web card", row.getChildAt(1).width, web.width)
+                }
+            }
             return boxes to pixels
         }
         for (mod in listOf(false, true)) {
