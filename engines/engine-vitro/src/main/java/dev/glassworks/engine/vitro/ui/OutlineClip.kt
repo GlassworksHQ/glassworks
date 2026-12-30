@@ -60,6 +60,8 @@ internal object OutlineClip {
 
     /** Arc samples per corner when a rounded shape is tested (the arc bulges at most ~0.1 px between two at 18 px). */
     private const val ARC_STEPS = 8
+    private val ARC_COS = FloatArray(ARC_STEPS + 1) { s -> cos((Math.PI / 2) * s / ARC_STEPS).toFloat() }
+    private val ARC_SIN = FloatArray(ARC_STEPS + 1) { s -> sin((Math.PI / 2) * s / ARC_STEPS).toFloat() }
 
     private val drawsOwnCache = HashMap<Class<*>, Boolean>()
 
@@ -178,16 +180,16 @@ internal object OutlineClip {
             if (clearOfCorners(l, t, rr, b)) return true
             val k = min(rc, min(rr - l, b - t) / 2f).coerceAtLeast(0f)
             if (k <= 0f) return contains(l, t) && contains(rr, t) && contains(l, b) && contains(rr, b)
-            // Each corner's arc, from its center toward the corner it rounds.
-            val corners = arrayOf(
-                floatArrayOf(l + k, t + k, -1f, -1f), floatArrayOf(rr - k, t + k, 1f, -1f),
-                floatArrayOf(l + k, b - k, -1f, 1f), floatArrayOf(rr - k, b - k, 1f, 1f),
-            )
-            for (c in corners) {
-                for (s in 0..ARC_STEPS) {
-                    val a = (Math.PI / 2) * s / ARC_STEPS
-                    if (!contains(c[0] + c[2] * k * cos(a).toFloat(), c[1] + c[3] * k * sin(a).toFloat(), soft = true)) return false
-                }
+            // Each corner's arc, from its center toward the corner it rounds (zero allocations).
+            return cornerArcInside(l + k, t + k, -k, -k) &&
+                cornerArcInside(rr - k, t + k, k, -k) &&
+                cornerArcInside(l + k, b - k, -k, k) &&
+                cornerArcInside(rr - k, b - k, k, k)
+        }
+
+        private fun cornerArcInside(cx: Float, cy: Float, sx: Float, sy: Float): Boolean {
+            for (s in 0..ARC_STEPS) {
+                if (!contains(cx + sx * ARC_COS[s], cy + sy * ARC_SIN[s], soft = true)) return false
             }
             return true
         }
@@ -346,4 +348,42 @@ internal object OutlineClip {
     private val DRAW_METHODS = setOf("onDraw", "dispatchDraw", "draw", "onDrawForeground")
 
     private const val EPS = 0.01f
+}
+
+/**
+ * Remembers the layout/surface snapshot a [CardSurface]'s [OutlineClip] decision was computed for, so pure redraws
+ * (dial/slider drags, chart scrubs, animations) skip re-walking the card's entire view tree on every frame.
+ */
+internal class OutlineClipCache {
+    private var layouts = -1
+    private var w = -1
+    private var h = -1
+    private var sh = -1
+    private var bg: Drawable? = null
+    private var fg: Drawable? = null
+    private var provider: ViewOutlineProvider? = null
+    private var corners: SurfaceCorners? = null
+    private var contentClip = false
+    private var clipsWithPath = false
+    private var contentSpills = false
+
+    fun isFresh(card: CardSurface): Boolean =
+        layouts == card.layouts && w > 0 && h > 0 && w == card.width && h == card.height && sh == card.surfaceHeight &&
+            bg === card.background && fg === card.foreground && provider === card.outlineProvider &&
+            corners === card.surfaceCorners && contentClip == ScrollPath.contentClip &&
+            clipsWithPath == card.clipsWithPath && contentSpills == card.contentSpills
+
+    fun record(card: CardSurface) {
+        layouts = card.layouts
+        w = card.width
+        h = card.height
+        sh = card.surfaceHeight
+        bg = card.background
+        fg = card.foreground
+        provider = card.outlineProvider
+        corners = card.surfaceCorners
+        contentClip = ScrollPath.contentClip
+        clipsWithPath = card.clipsWithPath
+        contentSpills = card.contentSpills
+    }
 }

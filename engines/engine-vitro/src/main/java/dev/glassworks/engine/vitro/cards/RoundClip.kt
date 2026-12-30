@@ -33,6 +33,10 @@ internal class RoundClip(private val view: View) {
     private val radii = FloatArray(8)
     private var radius = Float.NaN
     private var above = 0f
+    private var pathW = -1
+    private var pathH = -1
+    private var pathR = Float.NaN
+    private var pathFlatTop = false
 
     /** Null from Android 9 on, which takes the path: the graphics code that draws shapes' shadows is the new one. */
     private val nested = if (Platform.hasHardwareShapeShadows) null else NestedOutline(view)
@@ -82,10 +86,23 @@ internal class RoundClip(private val view: View) {
     private fun clip(canvas: Canvas, r: Float, above: Float) {
         if (outlines(canvas, if (above > 0f) 0f else r)) return byOutline(r, above)
         if (canvas.isHardwareAccelerated) off() // a software canvas is for a picture of the view, whose outline stays
-        box.set(0f, 0f, view.width.toFloat(), view.height.toFloat())
-        for (i in radii.indices) radii[i] = if (above > 0f && i < 4) 0f else r
-        path.rewind()
-        path.addRoundRect(box, radii, Path.Direction.CW)
+        val w = view.width
+        val h = view.height
+        val flatTop = above > 0f
+        if (w != pathW || h != pathH || r != pathR || flatTop != pathFlatTop) {
+            box.set(0f, 0f, w.toFloat(), h.toFloat())
+            path.rewind()
+            if (flatTop) {
+                for (i in radii.indices) radii[i] = if (i < 4) 0f else r
+                path.addRoundRect(box, radii, Path.Direction.CW)
+            } else {
+                path.addRoundRect(box, r, r, Path.Direction.CW)
+            }
+            pathW = w
+            pathH = h
+            pathR = r
+            pathFlatTop = flatTop
+        }
         canvas.clipPath(path)
     }
 

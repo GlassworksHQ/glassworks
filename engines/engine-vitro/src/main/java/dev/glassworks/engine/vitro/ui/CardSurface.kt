@@ -121,7 +121,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      * ([ScrollPath.contentClip]).
      */
     // Declared before init, which sets it (applyTheme): an initializer after it would reset the field.
-    internal var outlineClip: Boolean = false
+    private val outlineClipCache = OutlineClipCache(); internal var outlineClip: Boolean = false
         private set(v) {
             field = v
             applyOutlineClip()
@@ -134,7 +134,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      */
     internal fun applyOutlineClip() {
         val clip = !clipsWithPath && wantsClip()
-        if (clipToOutline != clip) clipToOutline = clip
+        if (clipToOutline != clip) clipToOutline = clip; outlineClipCache.record(this)
     }
 
     private fun wantsClip() = outlineClip &&
@@ -514,7 +514,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         try {
             loadingSlot?.let { it.draw(canvas); return }
             loadingClosed = true
-            if (outlineClip && (ScrollPath.contentClip || surfaceCorners != null)) applyOutlineClip()
+            if (outlineClip && (ScrollPath.contentClip || surfaceCorners != null) && !outlineClipCache.isFresh(this)) applyOutlineClip()
             surfaceCorners?.drawReplacedShadow(canvas, this)
             drawBehindSurface(canvas)
             super.draw(canvas)
