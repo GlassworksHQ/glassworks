@@ -54,7 +54,7 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
     }
     private val iconView = MdiIconView(ctx.context)
     private val valueView: TextView = LinkCutText(ctx.context).apply {
-        labelStyle(ctx, 28f, ctx.cardInk, Inter.REGULAR)
+        labelStyle(ctx, ENTITY_VALUE_PX, ctx.cardInk, Inter.REGULAR)
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
@@ -213,7 +213,7 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
             addView(unitView, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
         this.info = info
-        lineBox(valueView, 28f)
+        lineBox(valueView, ENTITY_VALUE_PX)
         lineBox(unitView, largeCss)
         // `ha-card`: a column with `justify-content: space-between` over the header, `.info` and `.footer` (an empty
         // div without one), so a card taller than its content (a sections slot, `height: 100%`) splits the rest into

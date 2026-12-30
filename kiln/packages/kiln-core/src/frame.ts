@@ -7,6 +7,7 @@ import type { AskKind } from './flow';
 import type { Devices } from './flow';
 import type { LoaderDevice, Recipe, StepCredits } from './recipe';
 import type { RecoveryData } from './recovery';
+import type { UsbUndoLeft } from './usb';
 
 /** Done's Silent updates block for one state: a word in the grants list's colours (y on, n neutral, w attention), and one line. */
 export interface SilentWords { word: string; tone: 'y' | 'n' | 'w'; line: string }
@@ -90,8 +91,9 @@ export interface AppSettings { locale?: string; timezone?: string; clock24: bool
 /**
  * What the frame's setUp tells the wizard back. `switched.wifi` lost: the Wi-Fi step asks for it again.
  * `otherLaunchers`: apps left on the device that may take the screen, by package; Done names them.
+ * `keptNewer`: the device already had this newer version of the app, which stayed; Done says so.
  */
-export interface AppResult { ip?: string; switched?: { wifi: 'kept' | 'resent' | 'lost'; ssid?: string }; otherLaunchers?: string[] }
+export interface AppResult { ip?: string; switched?: { wifi: 'kept' | 'resent' | 'lost'; ssid?: string }; otherLaunchers?: string[]; keptNewer?: string }
 
 export interface GiveBackResult {
   app: 'removed' | 'disabled' | 'running';
@@ -100,6 +102,8 @@ export interface GiveBackResult {
   /** A separate launcher enable step can fail or lose USB after the app is already gone. */
   launcher?: 'enabled' | 'unconfirmed' | 'not-tried';
   adminRetained?: boolean;
+  /** Settings of the device's own that couldn't be confirmed as put back. They never stop Undo; Done names them. */
+  left?: UsbUndoLeft[];
 }
 
 export class LauncherError extends Error {

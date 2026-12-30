@@ -20,6 +20,8 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
+import org.json.JSONArray
+import dev.glassworks.engine.vitro.data.HaDisplay
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -96,6 +98,25 @@ class MoreInfoBadgeTest {
 
     private fun View.pixel(x: Int, y: Int): Int = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { draw(Canvas(it)) }.getPixel(x, y)
     private fun MoreInfoBadge.icon() = all(this).filterIsInstance<MdiIconView>().single().visibility == View.VISIBLE
+
+    @Test fun januaryUpdateUsesTheRegistryIconAheadOfItsPictureOnlyWhenSet() {
+        val entry = JSONObject().put("ei", "update.radio").put("ic", "mdi:antenna")
+        try {
+            HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray().put(entry)))
+            badge("update.radio", "2026.12.0", "entity_picture" to "/dec.png").apply {
+                settle("/dec.png")
+                moreInfoPicture("update-december")
+            }
+            val jan = badge("update.radio", "2027.1.0", "icon" to "mdi:home", "entity_picture" to "/jan.png")
+            assertEquals("mdi:antenna", all(jan).filterIsInstance<MdiIconView>().single().icon)
+            assertTrue(jan.icon())
+            jan.moreInfoPicture("update-january")
+            badge("update.other", "2027.1.0", "entity_picture" to "/plain.png").settle("/plain.png")
+            assertTrue(asked.none { it.startsWith("/jan.png") })
+        } finally {
+            HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray()))
+        }
+    }
 
     @Test fun thePictureTakesTheIconsPlaceInTheThemesCorners() {
         answers = java.util.concurrent.CountDownLatch(1)
