@@ -138,6 +138,8 @@ class SolidCardColorTest {
         "cards/MushroomChipStyle.kt" to "Mushroom's theme.ts `--chip-background`",
         "cards/WebIslandCardView.kt" to "ha-card.ts, a stack's behind an island",
         "cards/WebIslandPage.kt" to "ha-card.ts, the island's own surface until first paint",
+        "panels/MediaList.kt" to "ha-media-player-browse.ts: a folder's cell is an ha-card",
+        "panels/MediaPlayerBar.kt" to "ha-bar-media-player.ts `:host`",
         "panels/ChartZoomBar.kt" to "ha-panel-history.ts: the bar is an ha-card",
     )
 

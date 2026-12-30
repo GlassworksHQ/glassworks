@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.plainCardColor
 
 /** What a folder has over its list. */
 internal enum class MediaFind { NONE, FILTER, SEARCH, SEARCH_CLASSES }
@@ -64,7 +65,7 @@ internal class MediaHeader(
         }
 
     init {
-        setBackgroundColor(theme.cardBackgroundColor)
+        setBackgroundColor(theme.plainCardColor)
         // Taps on it aren't the list's.
         isClickable = true
         VitroAccess.notAControl(this)
