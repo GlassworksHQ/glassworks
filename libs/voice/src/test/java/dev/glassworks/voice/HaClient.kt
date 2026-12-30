@@ -49,7 +49,7 @@ internal class HaClient(port: Int) : AutoCloseable {
     /** 4 asks for audio over this connection, 8 for the wake word's too. As aioesphomeapi sends them. */
     fun subscribe(flags: Int) = send(Msg.SUBSCRIBE_VOICE_ASSISTANT_REQUEST, ProtoWriter().bool(1, true).uint32(2, flags))
     fun unsubscribe() = send(Msg.SUBSCRIBE_VOICE_ASSISTANT_REQUEST)
-    fun startResponse() = send(Msg.VOICE_ASSISTANT_RESPONSE)
+    fun startResponse(error: Boolean = false) = send(Msg.VOICE_ASSISTANT_RESPONSE, ProtoWriter().bool(2, error))
     fun event(type: Int, vararg data: Pair<String, String>) = send(
         Msg.VOICE_ASSISTANT_EVENT_RESPONSE,
         ProtoWriter().uint32(1, type).also { w -> data.forEach { (k, v) -> w.message(2, ProtoWriter().string(1, k).string(2, v)) } },

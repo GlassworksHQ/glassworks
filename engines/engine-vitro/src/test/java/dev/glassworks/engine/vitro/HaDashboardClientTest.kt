@@ -40,6 +40,7 @@ import java.io.IOException
 import java.time.Instant
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
@@ -86,6 +87,9 @@ class HaDashboardClientTest {
             duringConnect?.invoke(connected.size)
         }
         override fun onAuthRequired() { authRequired.incrementAndGet() }
+        @Volatile var duringDevices: (() -> Unit)? = null
+        val devices = AtomicInteger(0)
+        override fun onDevices(devices: JSONArray) { duringDevices?.invoke(); this.devices.incrementAndGet() }
         override fun onDashboards(dashboards: List<DashboardSummary>) { this.dashboards += dashboards }
         override fun onResources(resources: List<LovelaceResource>) { this.resources += resources }
         override fun onThemes(catalog: ThemeCatalog) { themes += catalog }
@@ -5714,6 +5718,48 @@ class HaDashboardClientTest {
         // Ids keep counting up across connections, so a late reply can never match the wrong request.
         val ids = server.received.filter { it.has("id") }.map { it.getInt("id") }
         assertEquals(ids.size, ids.toSet().size)
+    }
+
+    /** The panel's name goes to the app under the close fence (#5463): a list of the old Home Assistant is told before [HaDashboardClient.close] returns, or never. */
+    @Test
+    fun aDeviceListIsToldBeforeCloseReturnsOrNever() {
+        server.deviceRegistry = JSONArray("""[{"id":"panel","name":"Kitchen"}]""")
+        val telling = CountDownLatch(1)
+        val go = CountDownLatch(1)
+        listener.duringDevices = { telling.countDown(); go.await(10, TimeUnit.SECONDS) }
+        val c = newClient()
+        c.start("wall-test")
+        assertTrue(telling.await(10, TimeUnit.SECONDS))
+        val toldAtClose = CompletableFuture<Int>()
+        val closing = Thread { c.close(); toldAtClose.complete(listener.devices.get()) }.apply { start() }
+        awaitCondition("close waits for it") { closing.state == Thread.State.WAITING || closing.state == Thread.State.BLOCKED || toldAtClose.isDone }
+        assertFalse(toldAtClose.isDone)
+        go.countDown()
+        assertEquals(1, toldAtClose.get(10, TimeUnit.SECONDS))
+    }
+
+    /** An answer with nothing in it draws nothing again. */
+    @Test
+    fun aDeviceListWithoutAResultChangesNothing() {
+        val command = "config/device_registry/list"
+        server.deviceRegistry = JSONArray("""[{"id":"panel","name":"Kitchen"}]""")
+        val c = connected()
+        awaitCondition("the start-up's display data") { listener.devices.get() == 1 && store.displayGeneration > 0 }
+        c.roundTrip()
+        fun redrawsAfterAChange(): Int {
+            val before = store.displayGeneration
+            val reads = server.commands(command).size
+            server.pushEvent(server.eventSubscriptionId("device_registry_updated")!!, JSONObject().put("event_type", "device_registry_updated"))
+            awaitCondition("the list read again") { server.commands(command).size > reads }
+            c.roundTrip()
+            return store.displayGeneration - before
+        }
+        server.nullDeviceRegistry = true
+        assertEquals(0, redrawsAfterAChange())
+        assertEquals("nor is it told on", 1, listener.devices.get())
+        server.nullDeviceRegistry = false
+        assertEquals("one with a list does", 1, redrawsAfterAChange())
+        assertEquals(2, listener.devices.get())
     }
 
     @Test
