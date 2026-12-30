@@ -490,11 +490,13 @@ actions:
                 response_variable: before
           - variables:
               length: "{{ (trigger.event.data if trigger.id == 'back' else trigger).timer.total_duration | round(0, 'ceil') | int }}"
+              # A timer without a name goes by its room and length: the edit may have changed the language.
               already: >-
                 {% set ns = namespace(all=[]) %}
                 {% for p in others %}
                 {% for t in (before | default({}, true)).get(p.list, {}).timers | default([])
-                      if t.name == title and (now() - as_datetime(t.ended_at)).total_seconds() < 20 %}
+                      if (t.name == title or not trigger.event.data.timer.name and (t.name or '').endswith('\u00a0· ' ~ origin.room))
+                         and t.created_duration | int == length and (now() - as_datetime(t.ended_at)).total_seconds() < 20 %}
                 {% set ns.all = ns.all + [dict(p, timer=t.timer_id, made=true)] %}
                 {% endfor %}
                 {% endfor %}
@@ -662,9 +664,10 @@ actions:
                               - repeat: {for_each: "{{ stops[7::10] }}", sequence: *send}
                               - repeat: {for_each: "{{ stops[8::10] }}", sequence: *send}
                               - repeat: {for_each: "{{ stops[9::10] }}", sequence: *send}
-                              # The lists of the other panels are as they were.
+                              # The lists of the other panels are as they were. A timer somebody stopped also leaves its own
+                              # list, where it would look as if it still rings if the automation is edited now.
                               - repeat:
-                                  for_each: "{{ shown | selectattr('made') | list }}"
+                                  for_each: "{{ shown | selectattr('made') | list + ([dict(origin, timer=timer_id)] if by != '' else []) }}"
                                   sequence:
                                     - action: timer_list.remove_timer
                                       continue_on_error: true

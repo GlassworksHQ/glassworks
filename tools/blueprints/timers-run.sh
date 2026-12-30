@@ -37,10 +37,12 @@ YAML
   [ -f "$cfg/result.txt" ] || { tail -40 "$cfg/out.log"; return 1; }
   cat "$cfg/result.txt"
   # A template that fails, or an action that doesn't exist. What a scene breaks on purpose isn't one: a panel that is
-  # gone, and in the part "wrong" a notify action with a typo.
+  # gone, in the part "wrong" a notify action with a typo, and in "odd" two automations that both take a stopped timer off
+  # its list: the second one finds it gone.
   bad=$(grep -E 'ERROR|WARNING' "$cfg/out.log" |
     grep -v -E 'custom integration fake_panels|aiohttp_fast_zlib|is not connected|Timeout waiting for a response' || true)
   [ "$1" != wrong ] || bad=$(echo "$bad" | grep -v -E 'esphome.typo_a1b2c3_notify|ServiceNotFound exception in shielded future' || true)
+  [ "$1" != odd ] || bad=$(echo "$bad" | grep -v -E 'automation\.(one|two)\].*Unable to find timer with id' || true)
   [ -z "$bad" ] || { echo "$bad" | head -20; return 1; }
   grep -q '^ALL DONE' "$cfg/result.txt"
 }
