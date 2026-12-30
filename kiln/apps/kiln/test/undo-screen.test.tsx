@@ -14,7 +14,13 @@ import { kilnFrame as gen2 } from '@glassworks/sonoff-nspanel-pro-gen2-installer
 import { kilnSim as simGen2 } from '@glassworks/sonoff-nspanel-pro-gen2-installer/sim';
 import { kilnFrame as xlFrame } from '@glassworks/shelly-wall-display-xl-installer/kiln';
 import { kilnSim as xlSim } from '@glassworks/shelly-wall-display-xl-installer/sim';
+import { kilnFrame as x1iFrame } from '@glassworks/shelly-wall-display-x1i-installer/kiln';
+import { kilnSim as x1iSim } from '@glassworks/shelly-wall-display-x1i-installer/sim';
+import { kilnFrame as x2iFrame } from '@glassworks/shelly-wall-display-x2i-installer/kiln';
+import { kilnSim as x2iSim } from '@glassworks/shelly-wall-display-x2i-installer/sim';
+import { readFileSync } from 'node:fs';
 import { frame as s1PlusUi, demoFrame as s1Demo } from './s1-frame';
+import { I18nProvider } from '../src/i18n/I18n';
 import { demoSession, enterDemo, type Demo } from '../src/wizard/demo';
 import { Wizard } from '../src/wizard/Wizard';
 
@@ -84,9 +90,58 @@ describe('Gen 2 removal results', () => {
   });
 });
 
-it('skipping removal on other frames leaves out radio recovery', async () => {
+// The first start turns Shelly's launcher off, before Glassworks is on: skipping the step that turns it back on can
+// leave no home app at all (frame-agent/glassworks_shelly_stargate_lib.sh, docs/restore-rockusb.md "After restoring").
+describe.each([{ frame: xlFrame, sim: xlSim }, { frame: x1iFrame, sim: x1iSim }, { frame: x2iFrame, sim: x2iSim }])('$frame.id without Remove Glassworks', (demo) => {
+  const show = async (which: Demo, lang?: string) => {
+    const s = demoSession(demo, which);
+    const words = (l: string, ns: string) => JSON.parse(readFileSync(`${process.cwd()}/src/i18n/catalogs/${ns}/${l}.json`, 'utf8')) as Record<string, string>;
+    const wizard = <Wizard session={s} frame={demo.frame} base={`/${demo.frame.id}`} />;
+    render(lang ? <I18nProvider loaders={{}} initial={{ lang, catalogs: { setup: words(lang, 'setup'), kiln: words(lang, 'kiln') } }}>{wizard}</I18nProvider> : wizard);
+    await act(() => enterDemo(s, demo, which));
+    return s;
+  };
+  const text = () => document.body.textContent ?? '';
+
+  it('the step says, before it is skipped, that Shelly\'s launcher stays off and what to try first', async () => {
+    const s = await show('undo-remove');
+    expect(link(/Skip/)).toBeTruthy();
+    expect(text()).toContain('If you skip, Shelly’s own launcher stays off');
+    expect(text()).toContain('try removing Glassworks here first');
+    s.close();
+  });
+
+  it('Done says it is still off and what to do, without promising that it works', async () => {
+    const s = await show('undo-done-skipped');
+    expect(text()).toContain('Shelly’s own launcher is still off');
+    expect(text()).toContain('start Undo again');
+    expect(text()).toContain('We haven’t tried this on a panel that’s already restored');
+    s.close();
+  });
+
+  it('Done says nothing of it when Glassworks was removed', async () => {
+    const s = await show('undo-done');
+    expect(text()).not.toContain('still off');
+    s.close();
+  });
+
+  it.each(['de', 'es', 'fr', 'it', 'nl', 'pl', 'pt-BR', 'sv'])('both pages say it in %s', async (lang) => {
+    const say: Record<string, string> = JSON.parse(readFileSync(`${process.cwd()}/src/i18n/catalogs/kiln/${lang}.json`, 'utf8'));
+    const fill = (key: string) => say[key]!.replaceAll('{maker}', 'Shelly').replaceAll('{app}', 'Glassworks');
+    let s = await show('undo-remove', lang);
+    expect(text()).toContain(fill('undo.remove.skipLauncher'));
+    s.close(); cleanup();
+    s = await show('undo-done-skipped', lang);
+    expect(text()).toContain(fill('undo.done.launcherOff'));
+    expect(text()).toContain(fill('undo.done.launcherOffBody'));
+    s.close();
+  });
+});
+
+it('skipping removal on other frames leaves out radio recovery and Shelly\'s launcher', async () => {
   const s = await undo('undo-done-skipped');
   expect(document.body.textContent).not.toContain('radio recovery');
+  expect(document.body.textContent).not.toContain('launcher is still off');
   s.close();
 });
 

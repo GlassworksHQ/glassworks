@@ -463,6 +463,20 @@ describe('undo', () => {
     expect(await undoGeneric(p, { sleep: noSleep })).toEqual({ removed: [GENERIC], left: [{ what: 'google-play', why: 'unknown' }] });
   });
 
+  it('a connection lost while Kiln looks for the app is an error, never "nothing to remove"', async () => {
+    const p = new FakeAndroid({ sdk: 25, release: '7.1.1', installed: 600 });
+    const run = p.run.bind(p);
+    // adb's stream ends without an exit code (kiln/packages/adb/src/run.ts), and nothing answers after it
+    let lost = false;
+    p.run = async (cmd) => {
+      if (lost) throw new Error('disconnected');
+      if (cmd === `dumpsys package ${LEGACY.package}`) { lost = true; return { out: '', code: -1 }; }
+      return run(cmd);
+    };
+    await expect(undoGeneric(p, { sleep: noSleep })).rejects.toThrow('disconnected');
+    expect(p.installed).toBe(600);
+  });
+
   it('with nothing installed, removes nothing', async () => {
     const p = new FakeAndroid({});
     expect((await undoGeneric(p, { sleep: noSleep })).removed).toEqual([]);

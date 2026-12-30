@@ -185,3 +185,19 @@ describe('the frame for Kiln', () => {
     expect(kilnFrame.recipe.backup.restore).toEqual(['boot', 'uboot_a']);
   });
 });
+
+describe('Undo and a lost connection', () => {
+  it.each([
+    ['adb ended without an exit code', { out: '', code: -1 }],
+    ['Android\'s package manager was away', { out: 'Error: Could not access the Package Manager.  Is the system running?\n', code: 1 }],
+  ])('never takes it for a removed app: %s', async (_, answer) => {
+    const panel = new FakeXlAndroid();
+    await provision(panel, { apk: new Uint8Array([1, 2, 3]) });
+    const off = new Set(panel.disabled);
+    const run = panel.run.bind(panel);
+    panel.run = async (cmd: string) => (/^pm (uninstall|path) /.test(cmd) ? answer : run(cmd));
+    await expect(unprovision(panel, () => {}, async () => {}, undefined, { rebootToLoader: true })).rejects.toThrow(/Could not check whether .* is still installed/);
+    expect(panel.disabled).toEqual(off);
+    expect(panel.loaderRebootQueued).toBe(false);
+  });
+});
