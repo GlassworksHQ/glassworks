@@ -730,7 +730,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         if (stripRadius) 0f else mod.borderRadiusDp ?: theme.cardBorderRadiusDp,
         mod.textColor ?: theme.primaryTextColor, ctx.dp, own = mod.boxShadow != null, insets = !shadowless,
         corners = if (stripRadius) null else mod.surfaceCorners(theme, ctx.dp),
-        em = mod.fontSizeSp ?: (theme.em),
+        em = mod.fontSizeSp ?: theme.em,
     )
 
     /**
