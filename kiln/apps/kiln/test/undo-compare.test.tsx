@@ -2786,8 +2786,8 @@ describe('ZIP backup metadata, transient getprop retry, and skip preservation (#
       }
     });
 
-    it('(d) LOADER_PUT_BACK after proving a connected panel has a whole boot drops bootWriteStarted, appsBack, and inRecovery', async () => {
-      const { s, restoreLoader } = await setupCutBootSession({ secondAttempt: 'whole-boot-put-back' });
+    it('(d) LOADER_PUT_BACK after proving a connected panel has a whole boot drops bootWriteStarted, appsBack, and inRecovery (keeping storage record when not resuming via Go to recovery)', async () => {
+      const { s, restoreLoader, storage } = await setupCutBootSession({ secondAttempt: 'whole-boot-put-back' });
       try {
         s.retryConnection();
         await s.connectFel();
@@ -2797,9 +2797,12 @@ describe('ZIP backup metadata, transient getprop retry, and skip preservation (#
         expect(s.store.state.undo.bootWriteStarted).toBe(false);
         expect(s.store.state.undo.appsBack).toBe(false);
         expect(s.store.state.undo.inRecovery).toBe(false);
+        // Same-tab retry was not via "Go to recovery", so another panel's interrupted record stays in storage.
+        expect(storage.getItem('kiln.interruptedRestore.aqara-s1-plus')).not.toBeNull();
         await s.openUndo();
         await s.undoContinue();
         expect(s.store.state.screen).toBe('undo-remove');
+        expect(s.store.state.undo.interruptedHint).toBe(true);
       } finally {
         s.close();
       }
@@ -3143,6 +3146,271 @@ describe('ZIP backup metadata, transient getprop retry, and skip preservation (#
         s2.close();
         cleanup();
       }
+    });
+
+    it.each([
+      { name: 'whole mismatched boot with SAME backup drops record and hint', mode: 'same-backup' as const, wantRecordKept: false },
+      { name: 'whole mismatched boot with ANOTHER backup keeps record and hint', mode: 'other-backup' as const, wantRecordKept: true },
+      { name: 'USB read error during boot compare keeps record and hint', mode: 'read-error' as const, wantRecordKept: true },
+    ])('(h) Go to recovery: $name', async (c) => {
+      const idb = installFakeIdb(); restoreIdb = idb.restore;
+      const store = new BackupStore(`go-recovery-record-${c.mode}-db`);
+      const recordBoot = makeMultiBlockBoot(0x11, 0xaa);
+      const otherBackupBoot = makeMultiBlockBoot(0x22, 0xaa);
+      const panelWholeBoot = makeMultiBlockBoot(0x44, 0xbb); // whole boot from different firmware
+      await saveCustomBootBackup(store, 's1-backup-20261201-120000', '2026-12-01T12:00:00Z', recordBoot);
+      await saveCustomBootBackup(store, 's1-backup-20261202-120000', '2026-12-02T12:00:00Z', otherBackupBoot);
+
+      const kv = new Map<string, string>();
+      const storage = {
+        getItem: (k: string) => kv.get(k) ?? null,
+        setItem: (k: string, v: string) => { kv.set(k, v); },
+        removeItem: (k: string) => { kv.delete(k); },
+      };
+      const recordFile = await backupFile('boot', recordBoot);
+      kv.set('kiln.interruptedRestore.aqara-s1-plus', JSON.stringify({
+        backupBootSha256: recordFile.sha256,
+        length: panelWholeBoot.length,
+        before: Array.from({ length: Math.ceil(panelWholeBoot.length / BLK) }, () => '00'.repeat(16)),
+      }));
+
+      const uboot = new FakeUboot([
+        ['boot', panelWholeBoot.slice()],
+        ['vbmeta', new Uint8Array(4096)],
+        ['bootloader', new Uint8Array(4096)],
+        ['misc', new Uint8Array(4096)],
+        ['super', 0x60000000],
+      ]);
+      const restoreLoader = vi.fn(async () => {});
+      const recipe: typeof s1Plus = {
+        ...s1Plus,
+        backup: { ...s1Plus.backup, isPatched: async () => false, isWholeBoot: async () => true },
+        restoreLoader,
+      };
+      const frame = { ...s1PlusUi, recipe, giveBack: vi.fn(async () => ({ app: 'removed' as const, inRecovery: true, note: 'ok' })) };
+      const makeLink = () => {
+        const fb = new Fastboot(uboot);
+        const origRead = fb.readPartition.bind(fb);
+        fb.readPartition = async (part, onProgress) => {
+          if (c.mode === 'read-error' && part === 'boot') {
+            throw new Error('transfer error: the device was disconnected');
+          }
+          return origRead(part, onProgress);
+        };
+        return fb;
+      };
+      const s = new Session({
+        recipe,
+        frame,
+        interruptedStorage: storage,
+        requestFel: async () => new FelDevice(new FakeBrom()),
+        asset: async (n) => (n === 'uboot-spl' ? makeSpl(0x9000) : new Uint8Array(4096)),
+        hasAsset: async () => true,
+        backups: store,
+        loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+        sleep: () => new Promise((r) => setTimeout(r, 0)),
+        devices: {
+          knownFastboot: async () => makeLink(),
+          requestFastboot: async () => makeLink(),
+          knownAdb: async () => undefined,
+          requestAdb: async () => ({ run: vi.fn(async () => ({ out: '4.6.20\n', code: 0 })), push: vi.fn(async () => {}), close: vi.fn(async () => {}) }),
+        },
+      }, initial('undo'));
+      try {
+        await s.openUndo();
+        await s.undoSelectBrowser(c.mode === 'other-backup' ? 's1-backup-20261202-120000' : 's1-backup-20261201-120000');
+        await s.undoContinue();
+        expect(s.store.state.screen).toBe('undo-remove');
+        expect(s.store.state.undo.interruptedHint).toBe(true);
+
+        await s.undoContinueInterrupted();
+        await s.connectFel();
+        expect(s.store.state.screen).toBe('error');
+        expect(s.store.state.putBack).toBe(true);
+        expect(restoreLoader).toHaveBeenCalledTimes(1);
+        expect(kv.has('kiln.interruptedRestore.aqara-s1-plus')).toBe(c.wantRecordKept);
+        expect(s.store.state.undo.interruptedHint).toBe(c.wantRecordKept);
+
+        await s.openUndo();
+        await s.undoContinue();
+        expect(s.store.state.screen).toBe('undo-remove');
+        expect(s.store.state.undo.interruptedHint).toBe(c.wantRecordKept);
+      } finally {
+        s.close();
+      }
+    });
+
+    it('(i) loader put-back fails once after stale record -> unconfirmed-loader error keeps record; retry succeeds -> stale note and record gone', async () => {
+      const idb = installFakeIdb(); restoreIdb = idb.restore;
+      const store = new BackupStore('stale-unconfirmed-retry-db');
+      const stockBoot = makeMultiBlockBoot(0x11, 0xaa);
+      const patchedBoot = makeMultiBlockBoot(0x11, 0xbb);
+      await saveCustomBootBackup(store, 's1-backup-20261201-120000', '2026-12-01T12:00:00Z', stockBoot);
+
+      const kv = new Map<string, string>();
+      const storage = {
+        getItem: (k: string) => kv.get(k) ?? null,
+        setItem: (k: string, v: string) => { kv.set(k, v); },
+        removeItem: (k: string) => { kv.delete(k); },
+      };
+      const stockFile = await backupFile('boot', stockBoot);
+      kv.set('kiln.interruptedRestore.aqara-s1-plus', JSON.stringify({
+        backupBootSha256: stockFile.sha256,
+        length: patchedBoot.length,
+        before: Array.from({ length: Math.ceil(patchedBoot.length / BLK) }, () => '00'.repeat(16)),
+      }));
+
+      const uboot = new FakeUboot([
+        ['boot', patchedBoot.slice()],
+        ['vbmeta', new Uint8Array(4096)],
+        ['bootloader', new Uint8Array(4096)],
+        ['misc', new Uint8Array(4096)],
+        ['super', 0x60000000],
+      ]);
+      let putBackCalls = 0;
+      const restoreLoader = vi.fn(async () => {
+        putBackCalls += 1;
+        if (putBackCalls === 1) throw new Error('USB cable disconnected during Copy A');
+      });
+      const recipe: typeof s1Plus = {
+        ...s1Plus,
+        backup: { ...s1Plus.backup, isPatched: async () => false, isWholeBoot: async () => true },
+        restoreLoader,
+      };
+      const frame = { ...s1PlusUi, recipe, giveBack: vi.fn(async () => ({ app: 'removed' as const, inRecovery: true, note: 'ok' })) };
+      const s = new Session({
+        recipe,
+        frame,
+        interruptedStorage: storage,
+        requestFel: async () => new FelDevice(new FakeBrom()),
+        asset: async (n) => (n === 'uboot-spl' ? makeSpl(0x9000) : new Uint8Array(4096)),
+        hasAsset: async () => true,
+        backups: store,
+        loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+        sleep: () => new Promise((r) => setTimeout(r, 0)),
+        devices: {
+          knownFastboot: async () => new Fastboot(uboot),
+          requestFastboot: async () => new Fastboot(uboot),
+          knownAdb: async () => undefined,
+          requestAdb: async () => ({ run: vi.fn(async () => ({ out: '4.6.20\n', code: 0 })), push: vi.fn(async () => {}), close: vi.fn(async () => {}) }),
+        },
+      }, initial('undo'));
+      try {
+        render(<Wizard session={s} frame={frame} base="/aqara-s1-plus" />);
+        await act(() => s.openUndo());
+        await act(() => s.undoSelectBrowser('s1-backup-20261201-120000'));
+        await act(() => s.undoContinue());
+        await act(() => s.undoContinueInterrupted());
+
+        // First try: whole patched boot triggers StaleInterruptedRecordError, then restoreLoader fails -> unconfirmed loader, record kept!
+        await act(() => s.connectFel());
+        expect(s.store.state.screen).toBe('error');
+        expect(s.store.state.failure?.happened).toContain('original loader');
+        expect(kv.has('kiln.interruptedRestore.aqara-s1-plus')).toBe(true);
+        expect(uboot.flashed).toEqual([]);
+
+        // Retry: restoreLoader succeeds -> takes normal stale path, drops record, lands on Remove Glassworks with stale note.
+        await act(() => { s.retryConnection(); });
+        await act(() => s.connectFel());
+        expect(s.store.state.screen).toBe('undo-remove');
+        expect(kv.has('kiln.interruptedRestore.aqara-s1-plus')).toBe(false);
+        expect(s.store.state.undo.interruptedHint).toBe(false);
+        expect(screen.getByText('Your panel’s system software is intact')).toBeTruthy();
+        expect(uboot.flashed).toEqual([]);
+      } finally {
+        s.close();
+        cleanup();
+      }
+    });
+
+    it('(j) UndoRemove ADB connect error: keeps interrupted hint & Go to recovery without "Nothing was changed" when record exists; keeps today’s behavior without record or after give-back started', async () => {
+      const stockBoot = makeMultiBlockBoot(0x11, 0xaa);
+      const stockFile = await backupFile('boot', stockBoot);
+
+      async function runCase(opts: { withRecord: boolean; startGiveBack: boolean }) {
+        const idb = installFakeIdb(); restoreIdb = idb.restore;
+        const store = new BackupStore(`undo-remove-err-${opts.withRecord}-${opts.startGiveBack}-db`);
+        await saveCustomBootBackup(store, 's1-backup-20261201-120000', '2026-12-01T12:00:00Z', stockBoot);
+        const kv = new Map<string, string>();
+        const storage = {
+          getItem: (k: string) => kv.get(k) ?? null,
+          setItem: (k: string, v: string) => { kv.set(k, v); },
+          removeItem: (k: string) => { kv.delete(k); },
+        };
+        if (opts.withRecord) {
+          kv.set('kiln.interruptedRestore.aqara-s1-plus', JSON.stringify({
+            backupBootSha256: stockFile.sha256,
+            length: stockBoot.length,
+            before: Array.from({ length: Math.ceil(stockBoot.length / BLK) }, () => '00'.repeat(16)),
+          }));
+        }
+        const recipe: typeof s1Plus = { ...s1Plus, backup: { ...s1Plus.backup, isPatched: async () => false } };
+        const frame = {
+          ...s1PlusUi,
+          recipe,
+          giveBack: vi.fn(async () => { throw new Error('adb disconnected mid-uninstall'); }),
+        };
+        const s = new Session({
+          recipe,
+          frame,
+          interruptedStorage: storage,
+          requestFel: () => new Promise(() => {}),
+          asset: async () => new Uint8Array(0),
+          hasAsset: async () => false,
+          backups: store,
+          loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+          devices: {
+            knownFastboot: async () => undefined,
+            requestFastboot: () => new Promise(() => {}),
+            knownAdb: async () => undefined,
+            requestAdb: opts.startGiveBack
+              ? async () => ({ run: vi.fn(async () => ({ out: '4.6.20\n', code: 0 })), push: vi.fn(async () => {}), close: vi.fn(async () => {}) })
+              : async () => { throw new Error('No panel answered over USB'); },
+          },
+        }, initial('undo'));
+        try {
+          render(<Wizard session={s} frame={frame} base="/aqara-s1-plus" />);
+          await act(() => s.openUndo('keep'));
+          await act(() => s.undoSelectBrowser('s1-backup-20261201-120000'));
+          await act(() => s.undoContinue());
+          await act(() => s.undoRemove());
+          return {
+            s,
+            text: document.body.textContent ?? '',
+            hasHint: Boolean(screen.queryByText('A restore stopped partway earlier')),
+            goToRecoveryBtn: screen.queryByRole('button', { name: 'Go to recovery' }),
+            removeBtn: screen.queryByRole('button', { name: 'Remove Glassworks' }),
+            tryAgainBtn: screen.queryByRole('button', { name: 'Try again' }),
+          };
+        } finally {
+          s.close();
+          cleanup();
+          restoreIdb?.();
+          restoreIdb = undefined;
+        }
+      }
+
+      // 1. With record, panel dark (ADB connect failed before give-back started): hint + ember Go to recovery + ghost Remove Glassworks stay visible; no "Nothing was changed".
+      const darkPanel = await runCase({ withRecord: true, startGiveBack: false });
+      expect(darkPanel.hasHint).toBe(true);
+      expect(darkPanel.goToRecoveryBtn?.className).toMatch(/\bember\b/);
+      expect(darkPanel.removeBtn?.className).toMatch(/\bghost\b/);
+      expect(darkPanel.text).toContain("Kiln couldn't connect to your panel");
+      expect(darkPanel.text).not.toMatch(/Nothing was changed/i);
+
+      // 2. Without record, ADB connect failed: today's behavior (no hint, ember Try again, says "Nothing was changed").
+      const noRecord = await runCase({ withRecord: false, startGiveBack: false });
+      expect(noRecord.hasHint).toBe(false);
+      expect(noRecord.goToRecoveryBtn).toBeNull();
+      expect(noRecord.tryAgainBtn?.className).toMatch(/\bember\b/);
+      expect(noRecord.text).toMatch(/Nothing was changed/i);
+
+      // 3. With record, give-back actually started on panel and failed: today's behavior (hides hint & Go to recovery, ember Try again, no "Nothing was changed").
+      const startedFailed = await runCase({ withRecord: true, startGiveBack: true });
+      expect(startedFailed.hasHint).toBe(false);
+      expect(startedFailed.goToRecoveryBtn).toBeNull();
+      expect(startedFailed.tryAgainBtn?.className).toMatch(/\bember\b/);
+      expect(startedFailed.text).not.toMatch(/Nothing was changed/i);
     });
   });
 

@@ -1198,7 +1198,7 @@ export function UndoRemove({ s, session, frame }: P) {
   const giving = u.note?.kind === 'busy';
   const canGoOn = undoGivenBack(u, frame);
   const stopped = !giving && !canGoOn && u.note?.kind === 'err';
-  const interruptedHint = Boolean(u.interruptedHint && !canGoOn && !u.firmwareMismatch && !stopped);
+  const interruptedHint = Boolean(u.interruptedHint && !canGoOn && !u.firmwareMismatch && (!stopped || !u.giveBackStarted));
   const [fwAnywayOpen, setFwAnywayOpen] = useState(false);
   useEffect(() => { if (!u.firmwareMismatch) setFwAnywayOpen(false); }, [u.firmwareMismatch]);
   if (giving) {

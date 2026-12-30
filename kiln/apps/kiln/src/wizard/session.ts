@@ -510,7 +510,17 @@ export class Session extends StandardSession {
     return Boolean(installedSha256 && record.continuedFromSha256 && installedSha256 === record.continuedFromSha256);
   }
 
+  private async recordMatchesBackupBoot(backupBoot?: Uint8Array): Promise<boolean> {
+    if (!backupBoot) return false;
+    const record = this.loadInterruptedRecord();
+    if (!record) return false;
+    const backupBootSha256 = (await backupFile('boot', backupBoot)).sha256;
+    return backupBootSha256 === record.backupBootSha256;
+  }
+
   private async runRestoreOnLink(fb: InstallerLink, hadTemporaryLoader: boolean): Promise<void> {
+    const wasResumingInterrupted = Boolean(this.s.undo.resumingInterrupted);
+    const chosenBackupBoot = this.confirmedUndo?.files.get(this.d.recipe.backup.restoreBoot ?? 'boot');
     let stop: FailureStop | undefined;
     try {
       await this.restore(fb, hadTemporaryLoader, () => { stop = { loader: 'unconfirmed' }; });
@@ -524,11 +534,6 @@ export class Session extends StandardSession {
         this.clearInterruptedRecord();
         await fb.close?.().catch(() => {});
         if (this.sessionClosed()) return;
-        if (stop?.loader === 'unconfirmed') {
-          this.dispatch({ type: 'undo', patch: { resumingInterrupted: false, interruptedHint: false } });
-          this.fail(3, e, false, stop);
-          return;
-        }
         this.dispatch({
           type: 'undo',
           patch: {
@@ -568,10 +573,19 @@ export class Session extends StandardSession {
       } else {
         await fb.close?.().catch(() => {});
         if (this.sessionClosed()) return;
-        if (this.s.putBack && this.s.undo.resumingInterrupted) {
+        // Drop the saved interrupted record only when this "Go to recovery" run proved the panel holds a whole
+        // non-interrupted boot against the same backup the record names (LOADER_PUT_BACK already cleared resumingInterrupted).
+        if (
+          wasResumingInterrupted
+          && this.s.putBack
+          && e instanceof BootMismatchError
+          && !e.interrupted
+          && !e.corrupt
+          && await this.recordMatchesBackupBoot(chosenBackupBoot)
+        ) {
           this.clearInterruptedRecord();
-          this.dispatch({ type: 'undo', patch: { resumingInterrupted: false } });
         }
+        if (this.sessionClosed()) return;
       }
       this.fail(3, e, false, stop);
     }
@@ -1889,7 +1903,10 @@ export class Session extends StandardSession {
         this.dispatch({ type: 'undo', patch: { tried: true, skipped: false, note: { kind: 'ok', title: t('undo.unreachable.title'), sub } } });
         return;
       }
-      this.dispatch({ type: 'undo', patch: { note: { kind: 'err', title: t('undo.connectFailed.title'), sub: started ? t('undo.connectFailed.started', { reason: sent }, ['reason']) : t('undo.connectFailed.body', { reason: sent }, ['reason']) } } });
+      const sub = started || this.s.undo.interruptedHint
+        ? t('undo.connectFailed.started', { reason: sent }, ['reason'])
+        : t('undo.connectFailed.body', { reason: sent }, ['reason']);
+      this.dispatch({ type: 'undo', patch: { note: { kind: 'err', title: t('undo.connectFailed.title'), sub } } });
     } finally {
       // each give-back picks the panel again: let go of this one's USB first
       await (panel as { close?: () => Promise<void> } | undefined)?.close?.().catch(() => {});
