@@ -19,7 +19,8 @@ async function open(at?: 'panes' | 'radio', ha: Partial<SetupState['ha']> = {}) 
   const left: string[] = [];
   const page = new LanSession(Object.assign(p, { navigate: (path: string) => { left.push(path); } }));
   await page.start();
-  if (at) await page[at]();
+  if (at === 'panes') await page.panes();
+  if (at === 'radio') await page.radio();
   /** Loses the next reply to `op`, once the panel has done what it asks; then `meanwhile`. */
   const lose = (op: string, meanwhile = () => {}) => {
     p.deliver = asked => {

@@ -253,6 +253,8 @@ export class ChannelSetup {
     const c = await this.connect();
     if (g !== this.gen) return;
     if (!c) return await this.d.done(); // older app: the panel's own setup does the rest
+    const now = c.state;
+    if (!now) { this.d.unreachable(); return; }
     c.onState = (s) => {
       const cur = this.d.phase();
       // a state that comes once set-up is over (Done, another screen) changes nothing
@@ -266,7 +268,7 @@ export class ChannelSetup {
       // What the note said of signing in is over once the panel is signed in.
       this.haState(s, { note: s.ha.signedIn && !cur.ha.signedIn ? undefined : cur.note, signingIn: cur.signingIn, busy: cur.busy, error: cur.error });
     };
-    this.haState(c.state!, { note });
+    this.haState(now, { note });
     clearInterval(this.haTimer);
     this.haTimer = setInterval(() => {
       if (!this.d.here() || this.d.phase().phase !== 'ha') { clearInterval(this.haTimer); return; }
@@ -283,7 +285,8 @@ export class ChannelSetup {
     const c = await this.connect();
     if (g !== this.gen) return;
     if (!c) { this.d.unreachable(); return; }
-    const st = c.state!;
+    const st = c.state;
+    if (!st) { this.d.unreachable(); return; }
     if (st.online === false) return this.scanWifi();
     if (!st.ha.signedIn) return this.homeAssistant();
     // Dashboard and pane values can be defaults. Neither tells us whether
@@ -619,7 +622,9 @@ export class ChannelSetup {
   async applyRadio(mode: string): Promise<void> {
     const s = this.d.phase();
     if (s.phase !== 'radio') return;
-    const was = this.channel!.state!.radio;
+    let now = this.channel?.state;
+    if (!now) { this.d.unreachable(); return; }
+    const was = now.radio;
     // the answer can come after the person has moved on (Done, another route): then it changes nothing here
     const wanted = this.begin('radio');
     const stale = () => !wanted();
@@ -630,21 +635,21 @@ export class ChannelSetup {
     if (this.radioDropped || mode !== was.mode || (was.answered === undefined ? radioFailed(was) : !was.answered || !radioWorks(was))) {
       this.d.show({ ...s, busy: true, note: mode !== was.mode ? t('radio.switching') : s.note, error: undefined });
       try {
-        const r = await this.save(c => c.setRadio(mode), wanted, ({ radio }) => {
+        now = await this.save(c => c.setRadio(mode), wanted, ({ radio }) => {
           this.fresh++;
           this.radioDropped = true;
           return t('setup.droppedRadio', { status: radio?.status ?? '' });
         });
         this.radioDropped = false;
         if (stale()) return;
-        this.d.show({ ...s, radio: r.radio, busy: false, note: r.radio.status });
+        this.d.show({ ...s, radio: now.radio, busy: false, note: now.radio.status });
       } catch (e) {
         if (stale()) return;
         this.d.show({ ...s, radio: this.channel?.state?.radio ?? s.radio, busy: false, error: (e as Error).message });
         return;
       }
     }
-    const plan = await this.followUp(this.channel!.state!, mode);
+    const plan = await this.followUp(now, mode);
     if (stale()) return;
     if (plan) { this.d.show({ phase: 'radio-next', plan }); return; }
     await this.d.done();
@@ -652,6 +657,6 @@ export class ChannelSetup {
 
   private async followUp(st: SetupState, mode: string) {
     const app = mode === 'thread_router' ? await this.d.app().catch(() => undefined) : undefined;
-    return radioPlan(mode, st.ip ?? this.ip ?? '<panel IP>', st.ha.url ?? '', st.radio.allowed, app ?? {});
+    return radioPlan(mode, st.ip ?? this.ip, st.ha.url ?? '', st.radio.allowed, app ?? {});
   }
 }

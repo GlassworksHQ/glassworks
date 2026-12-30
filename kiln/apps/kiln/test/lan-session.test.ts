@@ -229,11 +229,11 @@ describe('the panel\'s setup page', () => {
     panel.paired = true;
     const lan = new LanSession(panel);
     await lan.start();
-    const fetch = panel.fetch;
+    const answer = panel.fetch;
     let attempts = 0;
     panel.fetch = async (path, init) => {
       expect(lan.state.busy).toBe('finish');
-      const res = await fetch(path, init);
+      const res = await answer(path, init);
       if (++attempts === 1) return { status: 200, json: async () => { throw new SyntaxError('truncated'); } };
       return res;
     };
