@@ -12,7 +12,8 @@ const BC = manifest.buttonCard;
 const STYLE_PROPS: Record<string, string[]> = BC.styleProperties;
 const BENIGN_VALUES: Record<string, string[]> = BC.benignValues;
 
-const truthy = (v: unknown) => !!v && v !== "0";
+/** JavaScript's own truthiness, as button-card reads its options: "0" is true. */
+const truthy = (v: unknown) => !!v;
 
 /** button-card's `mergeDeep`: lists concatenate (one level flattened), objects merge, anything else replaces. */
 export function mergeDeep(prev: Obj, obj: Obj): Obj {
@@ -281,6 +282,45 @@ function checkStyles(styles: unknown, where: string, out: string[]) {
   }
 }
 
+/** A part's styles as a render merges them: the config's, then a state's over them (ButtonCardCss.part). */
+function partStyles(config: Obj, state: Obj | null, part: string, field?: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const o of [config, state]) {
+    const styles = o && isObj(o.styles) ? o.styles : {};
+    const list = field === undefined ? styles[part] : isObj(styles.custom_fields) ? styles.custom_fields[field] : undefined;
+    const own = new Map<string, string>();
+    for (const e of Array.isArray(list) ? list : []) {
+      if (!isObj(e)) continue;
+      for (const [k, raw] of Object.entries(e)) {
+        own.delete(k);
+        if (raw === null || raw === undefined) continue;
+        const text = stripCssComments(String(raw)).trim();
+        const at = topLevelSemicolon(text);
+        const v = (at >= 0 && !/[^;\s]/.test(text.slice(at)) ? text.slice(0, at) : text).trim().replace(/!important$/, "").trim();
+        if (v && valid(v)) own.set(k, v.toLowerCase());
+      }
+    }
+    for (const [k, v] of own) out.set(k, v);
+  }
+  return out;
+}
+
+/** Texts over several lines that Vitro doesn't draw as the browser does (ButtonCardCompat.checkWrappedTexts). */
+function checkWrappedTexts(raw: Obj, out: string[]) {
+  const align = (s: Map<string, string>) => (["inherit", "unset", "revert"].includes(s.get("text-align") ?? "") ? undefined : s.get("text-align"));
+  const fieldsOf = (o: Obj | null) => (o && isObj(o.styles) && isObj(o.styles.custom_fields) ? Object.keys(o.styles.custom_fields) : []);
+  for (const state of [null, ...(Array.isArray(raw.state) ? raw.state.filter(isObj) : [])]) {
+    const grid = align(partStyles(raw, state, "grid"));
+    const texts = ["name", "state", "label"].map((p) => [p, partStyles(raw, state, p)] as const);
+    for (const f of new Set([...fieldsOf(raw), ...fieldsOf(state)])) texts.push(["custom_fields", partStyles(raw, state, "custom_fields", f)]);
+    for (const [part, s] of texts) {
+      if (["nowrap", "pre"].includes(s.get("white-space") ?? "nowrap")) continue;
+      if ((align(s) ?? grid) === "justify") out.push(`\`styles.${part}\` justifies a text that wraps`);
+      if (["flex", "inline-flex"].includes(s.get("display") ?? "")) out.push(`\`styles.${part}\` wraps a text in a flex box`);
+    }
+  }
+}
+
 function checkFields(o: Obj, where: string, out: string[]) {
   if (!isObj(o.custom_fields)) return;
   for (const [k, v] of Object.entries(o.custom_fields)) {
@@ -339,6 +379,7 @@ export function buttonCardReasons(card: Obj, templates: Obj): string[] {
   if (isObj(raw.lock) && raw.lock.unlock !== undefined && !["tap", "hold", "double_tap"].includes(String(raw.lock.unlock))) out.push("a `lock.unlock` Vitro doesn't run");
   checkFields(raw, "custom_fields", out);
   checkStyles(raw.styles, "styles", out);
+  checkWrappedTexts(raw, out);
   if (placesGradient(raw)) out.push("`styles.card` lays out a gradient");
   if (raw.state !== undefined && raw.state !== null) {
     if (!Array.isArray(raw.state)) out.push("`state:` isn't a list");
