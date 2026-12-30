@@ -30,6 +30,7 @@ import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.followPageParagraph
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -326,6 +327,7 @@ internal class CameraStreamInfo(
     private fun text(
         value: String, size: Float = 14f, color: Int = secondary, weight: Int = Inter.REGULAR, line: Float? = null,
     ) = cssText(ctx, size, color, weight).apply {
+        followPageParagraph()
         text = value
         cssWrap()
         val fm = paint.fontMetrics

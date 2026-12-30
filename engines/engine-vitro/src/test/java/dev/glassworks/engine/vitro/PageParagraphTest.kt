@@ -19,12 +19,15 @@ import dev.glassworks.engine.vitro.cards.ConfirmView
 import dev.glassworks.engine.vitro.cards.EnterCodeView
 import dev.glassworks.engine.vitro.cards.HaAlert
 import dev.glassworks.engine.vitro.cards.HaConfirmDialog
+import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.TodoItem
 import dev.glassworks.engine.vitro.cards.TodoListCardView
+import dev.glassworks.engine.vitro.cards.VacuumCleanAreasButton
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.SidebarPanel
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.HaToast
@@ -97,18 +100,27 @@ class PageParagraphTest {
         show(alert, ctx.px(196f))
         val label = all(alert).filterIsInstance<TextView>().single { it.text.contains("Unable") }
         assertTrue(label.lineCount > 1)
-        startsAtPageEdge(label, rtl)
+        // The untitled alert uses .ltr even in Hebrew, but --float-start still aligns each line right.
+        val line = label.layout
+        for (i in 0 until line.lineCount) {
+            assertEquals(Layout.DIR_LEFT_TO_RIGHT, line.getParagraphDirection(i))
+            val gap = if (rtl) label.width - line.getLineRight(i) else line.getLineLeft(i)
+            assertEquals("alert line $i", 0f, gap, 1f)
+        }
     }
 
     @Test fun toastKeepsEveryParagraphAtThePageEdge() = pages { ctx, rtl ->
         val host = HaToastHost(activity) { ctx.theme }
         show(host, ctx.px(360f))
         val message = if (rtl) "\u05e9\u05dc\u05d5\u05dd\nKitchen" else "Saved\nKitchen"
-        host.show(HaToast(message))
+        host.show(HaToast(message, action = HaToast.Action("Undo") {}))
         repeat(3) { ShadowLooper.idleMainLooper() }
         val text = all(host).filterIsInstance<TextView>().single { it.text.toString() == message }
         startsAtPageEdge(text, rtl)
         assertEquals(message, text.text.toString())
+        val action = all(host).filterIsInstance<TextView>().single { it.text.toString() == "Undo" }
+        val actions = action.parent as View
+        if (rtl) assertTrue(actions.right <= text.left) else assertTrue(text.right <= actions.left)
     }
 
     @Test fun sidebarEnglishPanelNameAndProfileFollowThePage() = pages { ctx, rtl ->
@@ -158,6 +170,30 @@ class PageParagraphTest {
         assertTrue(input.transformationMethod is PasswordTransformationMethod)
         input.onEditorAction(EditorInfo.IME_ACTION_DONE)
         assertEquals("Milk", sent)
+    }
+
+    @Test fun mediaSearchAndMatchingOptionFollowThePage() = pages { ctx, rtl ->
+        val id = "media_player.room"
+        val modes = listOf("Music", "Hall", "Movie", "Game", "Stereo")
+        ctx.store.putLocal(EntityState(id, "playing", mapOf("supported_features" to 65536, "sound_mode_list" to modes)))
+        val sheet = MoreInfoSheet(ctx) {}
+        activity.setContentView(sheet)
+        sheet.show(id)
+        ShadowLooper.idleMainLooper()
+        all(sheet).single { it.isShown && it.contentDescription == HaText.ui("ui.card.media_player.sound_mode") }.performClick()
+        ShadowLooper.idleMainLooper()
+        type(all(sheet).filterIsInstance<EditText>().single { it.isShown }, rtl, "Mus")
+        val options = all(sheet).filterIsInstance<TextView>().filter { it.isShown && it.text.toString() in modes }
+        assertEquals("Music", options.single().text.toString())
+        startsAtPageEdge(options.single(), rtl)
+    }
+
+    @Test fun vacuumButtonKeepsItsExplicitLeftAlignment() = pages { ctx, _ ->
+        val button = VacuumCleanAreasButton(ctx)
+        show(button, ctx.px(280f))
+        val labels = all(button).filterIsInstance<TextView>()
+        assertEquals(2, labels.size)
+        for (label in labels) assertEquals(0f, label.layout.getLineLeft(0) - label.scrollX, 1f)
     }
 
     private fun todo(ctx: VitroCardContext, version: String, send: (String) -> Unit = {}): TodoListCardView {
