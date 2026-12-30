@@ -52,7 +52,7 @@ The panel answers each word with its own assistant, and a follow-up question sta
 - **You pick the second word in Home Assistant,** and the first one there too while you use two. Home Assistant doesn't take a second word from the panel, so a pick on the panel would get the wrong assistant.
 - **Tapping to talk uses the first assistant.**
 - **Your own wake word can be either of the two.** If you remove it or replace it with another phrase while it is the second one, the panel goes on with the first, and you pick a second again in Home Assistant.
-- **Wake word threshold is for the first word.** The second uses its model's own, also while it is the only one you use.
+- **Wake word threshold is for the first word.** The second uses its model's own. If you use only one word and picked it under **Wake word 2**, the panel can't always tell, and then the threshold is for that word. The Assist page says so when the slider has no effect.
 - **Removed the panel from Home Assistant and added it again?** If the wake word selects then say **No wake word** while the panel still listens, pick your words there again, **Wake word** first. If you start with **Wake word 2**, the same word can show up under **Wake word** too, and the first assistant answers it. Change **Wake word**, and it's right again.
 - **The second check of wake words (below), if you use it, needs both words to be ones Home Assistant can check.** With your own word as one of them, it is off for both.
 - **Some panels listen for one word for now:** the Aqara S1 Plus, SONOFF NSPanel Pro 120 and NSPanel Pro (Gen 2), Dahua VTH5341G-W, and Shelly Wall Display X1i and X2i. We want to [measure what a second one costs](research/two-wake-words.md) on them first. Home Assistant shows the second select there too, but it goes back to **No wake word** while **Wake word** is set.
@@ -140,7 +140,7 @@ Home Assistant creates the standard Assist entities on your panel's device page 
 | **Wake sound URL**, **Timer sound URL** (`text`) | No | The address of [your own sound](#using-your-own-sounds) for each. Setting it downloads the sound; clearing it brings the built-in chime back. |
 | **Voice overlay** (`switch`) | No | Shows the full-screen voice overlay while listening, thinking, and speaking (on by default). |
 | **Mic gain** (`number`, 0.5–4x) | No | Adjusts microphone gain before wake word detection and speech streaming. |
-| **Wake word threshold** (`number`, 0.10–0.99) | No | Sets detection sensitivity for the active wake word, or the first of two. Lower values make the panel more sensitive; switching wake words resets this to the new model's default cutoff. |
+| **Wake word threshold** (`number`, 0.10–0.99) | No | Sets detection sensitivity for the active wake word, or [the first of two](#two-wake-words-each-with-its-own-assistant). Lower values make the panel more sensitive; switching wake words resets this to the new model's default cutoff. |
 | **Custom wake word URL** (`text`) | No | The address of your own [microWakeWord manifest](#adding-your-own-wake-word). Setting it downloads and adds the word; clearing it removes the word. |
 
 To enable any disabled entity, open the panel's device page in Home Assistant, expand the hidden entities list, select the entity, and turn on **Enabled**. All of these settings can also be adjusted directly in **Settings → Panes → Assist** on the panel or on the [Manage page](manage.md).

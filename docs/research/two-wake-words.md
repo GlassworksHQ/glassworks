@@ -111,7 +111,7 @@ Dutch, Swedish and Portuguese. The dev checkout has no translations to compare.
 | Aqara S1 Plus | Allwinner A133, 4× Cortex-A53, 32-bit | 1 until measured |
 | Every other one | | 2 |
 
-It is one line per frame, `Frame.maxWakeWords`. The two models share one feature front end,
+It is one line per frame, `Frame.maxWakeWords`. Two microWakeWord models share one feature front end,
 so the second should cost less than the first. That is expected, not measured.
 
 ### The limit
@@ -124,8 +124,10 @@ process 6.5 to 8.1%, at 1.512 GHz. **"Main process under 10% of a core" doesn't 
 - An A35 also needs more cycles for the same work than an A53. How many more is untested. One word may already be close to
   10%, and the rest of the process has nothing to do with wake words.
 
-So the limit is on the `voice-mic` thread, converted to the full clock: `share × average clock ÷ 1512 MHz`. Proposed, for
-the A35 and the A53 alike:
+So the limit is on the `voice-mic` thread, converted to the full clock: `share × average clock ÷ 1512 MHz`. The average is over
+the whole window, and the clock may be higher just while `voice-mic` works, so this can read too low. The share itself can't:
+a panel whose unconverted share is within the limit passes. If only the converted one is, it needs a run at a fixed clock
+(with root, the `performance` governor for the test; put the old one back after it). Proposed, for the A35 and the A53 alike:
 
 | | Limit | Why |
 |---|---|---|
@@ -142,12 +144,15 @@ Not run yet. NSPanel Pro 120 first, then the S1 Plus. It installs a test build a
 written. Check the installed version and the radio mode first, and put both back at the end.
 
 1. Build the frame's app with `maxWakeWords = 2` in its frame class (`NsPanelFrame.kt`, `AqaraS1Plus.kt`), and install it as an
-   update (the S1 Plus needs a release-signed `test-build/<name>`). `P` is its package: `dev.glassworks.nspanel_pro_120`, or
+   update (the S1 Plus needs a release-signed `test-build/<name>`). The app logs only every 50th slow frame, so make this build log each one
+   (`slowFrames % 50` in `VoiceEngine.kt`). `P` is its package: `dev.glassworks.nspanel_pro_120`, or
    `sh.edm.s1kiosk` on the S1 Plus. Show a light dashboard with no camera, unmuted, in a quiet room, the screen kept on, for the whole test.
-2. In Home Assistant, set **Wake word** to Okay Nabu and **Wake word 2** to No wake word. Wait 5 minutes.
+2. In Home Assistant, set **Wake word** to Okay Nabu and **Wake word 2** to No wake word. Say Okay Nabu 10 times
+   (`tools/voice/tts-trial.sh`) and count. Do the same with Hey Jarvis as the only word, then go back to Okay Nabu. Wait 5 minutes.
 3. Take three windows. The clock's own counters before and after each window give its average, which one reading doesn't:
    ```
    F=/sys/devices/system/cpu/cpu0/cpufreq/stats/time_in_state    # kHz and 10 ms units, per clock
+   adb logcat -c    # so the last line counts this window's slow frames only
    adb shell cat $F; tools/perf/threadcpu.py --package $P --seconds 60; adb shell cat $F
    adb shell dumpsys meminfo $P | grep -E 'TOTAL|Native Heap'
    adb logcat -d -s Glassworks.Voice | grep -c 'inference slow'
@@ -158,7 +163,7 @@ written. Check the installed version and the radio mode first, and put both back
 5. Set it back to No wake word and repeat step 3. The first and last set should agree. If they differ by more than the second
    word adds, the result is noise: run it again.
 6. Repeat 2 to 5 with the screen off, where the clock is lowest.
-7. Say each word 10 times with two active (`tools/voice/tts-trial.sh`), to see that neither is heard less than alone.
+7. Say each word 10 times with two active, the same way as in step 2, to see that neither is heard less than alone.
 8. Install the version that was there, set the selects and the radio mode back, and write the numbers here. If they're within
    the limit, delete the frame's `maxWakeWords` line. A result for the NSPanel Pro 120 also stands for the other PX30 and
    RK3326 panels, except for memory on the Shelly X1i, which has 1 GB.
