@@ -71,7 +71,7 @@
         "lede": "Laisse ton panneau allumé et branché. Kiln supprime Glassworks et réactive le lanceur Shelly avant de restaurer ta sauvegarde.",
         "giving": "Suppression de Glassworks",
         "back": "Glassworks a été supprimé et le lanceur de Shelly a été réactivé",
-        "stillOn": "Le lanceur de Shelly a été réactivé, mais Glassworks reste actif"
+        "stillOn": "Glassworks est toujours actif"
       }
     },
     "silent": {

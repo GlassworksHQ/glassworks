@@ -1,6 +1,6 @@
 // Glassworks on the SONOFF NSPanel Pro (Gen 2) over adb, once the patched Android is up.
 import type { PanelShell } from '@glassworks/adb';
-import { RADIO_OFF_MS, RADIO_POLL_MS, Steps, applySettings, compileInBackground, dropAdmin, grantPermissions, restoreRadioOff, type StepFn } from '@glassworks/app-adb';
+import { RADIO_OFF_MS, RADIO_POLL_MS, Steps, applySettings, compileInBackground, dropAdmin, grantPermissions, isInstalled, restoreRadioOff, type StepFn } from '@glassworks/app-adb';
 import { LauncherError, type AppPhase, type AppResult, type GiveBackResult } from '@glassworks/kiln-core';
 import { GEN2_APP, HOME, HOME_HOLD, VENDOR_APPS } from './app';
 
@@ -90,7 +90,8 @@ export async function unprovision(
   await restoreRadioOff(p, r, sleep, { timeoutMs: radioMs, pollMs: radioPollMs });
   r.step('Glassworks');
   if (!(await dropAdmin(p, sleep, GEN2_APP))) return { app: 'running', launcher: 'not-tried', adminRetained: true, note: 'Glassworks kept its device admin, so Android won\'t remove it yet.' };
-  const removed = /Success/.test(await r.try(`pm uninstall ${GEN2_APP.package}`));
+  // A retry after an earlier partial Undo finds the package already uninstalled. A lost connection throws instead.
+  const removed = /Success/.test(await r.try(`pm uninstall ${GEN2_APP.package}`)) || !(await isInstalled(p, GEN2_APP.package));
   if (!removed) {
     const disOut = await r.try(`pm disable-user --user 0 ${GEN2_APP.package}`);
     const isDisabled = /new state: disabled/i.test(disOut) ||
