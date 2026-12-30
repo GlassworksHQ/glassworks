@@ -1951,7 +1951,8 @@ notices the refusal from that log line, or, if it never comes, from the app stil
 on the process it had before the stop. It then sends the app's own restart, `--ez restart true`,
 the same one it uses to switch engines. The app ends its process and asks Android to start it again
 0.6 s later, so the restart is a real cold start in a new process. If no new process starts within
-90 s, the run fails rather than time an app that never stopped.
+90 s, the graded run sends the app's restart once more and records `app_restart_retried` in the run
+file. It times only the new process. A second 90 s wait without one fails the run.
 
 The graded restart is timed from the new process's start either way, so both ways of stopping the
 app are graded alike. What differs is the time before that start: the force-stop kills the app at

@@ -1,6 +1,6 @@
 // The Shelly Wall Display X2i for Kiln's wizard, over its RockUSB Loader (legacy LOADER U-Boot + Android 11 boot v2).
 import {
-  bootSecond, checkSplashBmp, isMagiskPatched, isRsce, magiskBusybox, patchBoot, readBootRsce, replaceBootRsceEntries,
+  bootSecond, checkSplashBmp, compareBootImages, isMagiskPatched, isRsce, isWholeBootImage, magiskBusybox, patchBoot, readBootRsce, replaceBootRsceEntries,
   type PatchInput, type PatchResult,
 } from '@glassworks/bootpatch';
 import {
@@ -112,6 +112,8 @@ export function x2iRecipe(o: X2iRecipeOptions = {}): Recipe<AssetName, SetUpOpti
       idPrefix: 'shelly-x2i-backup',
       db: 'shelly-x2i-backups',
       isPatched,
+      compareBoot: compareBootImages,
+      isWholeBoot: isWholeBootImage,
       ours: { [copyA]: { what: 'loader', is: isTemporaryLoader } },
       async checkUndo(fb, files) {
         const want = files.get(copyA);

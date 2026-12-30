@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.span
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.FollowsViewport
@@ -191,7 +192,7 @@ class StartingCardView(ctx: VitroCardContext, @Suppress("unused") private val co
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         // `height: calc(100vh - var(--header-height))`.
         val header = dev.glassworks.engine.vitro.theme.ThemeResolver.parseDimensionDp(ctx.theme.vars["header-height"], 56f)
-        val h = (ctx.viewport.heightPx - ctx.px(header)).coerceAtLeast(0)
+        val h = (ctx.viewport.heightPx - ctx.span(0f, header)).coerceAtLeast(0)
         super.measureCard(widthMeasureSpec, MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
     }
 }

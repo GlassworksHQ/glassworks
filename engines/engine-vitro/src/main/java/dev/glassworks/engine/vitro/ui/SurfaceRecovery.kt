@@ -112,7 +112,7 @@ internal class SurfaceRecovery(
 
     private val preDraw = ViewTreeObserver.OnPreDrawListener {
         watch.onPreDraw()
-        // Only during a recovery, once a round, so a healthy window registers nothing per frame.
+        // Only during a recovery, so a healthy window registers nothing per frame.
         watch.commitToRegister()?.let(::registerCommit)
         if (!checkPosted) {
             checkPosted = true
@@ -125,12 +125,14 @@ internal class SurfaceRecovery(
     /** A frame of [round] reached the screen; one of a round since superseded counts for nothing ([Watch.onCommit]). */
     @android.annotation.TargetApi(Build.VERSION_CODES.Q)
     private fun registerCommit(round: Int) {
+        val observer = view.viewTreeObserver
+        pendingCommit?.let { observer.unregisterFrameCommitCallback(it) }
         val callback = Runnable {
             watch.onCommit(round)
             if (!watch.wantsCommit) view.removeCallbacks(timeout)
         }
         pendingCommit = callback
-        view.viewTreeObserver.registerFrameCommitCallback(callback)
+        observer.registerFrameCommitCallback(callback)
     }
 
     @android.annotation.TargetApi(Build.VERSION_CODES.Q)
@@ -176,7 +178,8 @@ internal class SurfaceRecovery(
      * alone doesn't end the recovery, since a surface whose buffer queue is stuck takes the draw and shows nothing.
      * Then [MAX_RELAYOUTS] relayouts that commit nothing lead to a new surface, at most [MAX_NEW_SURFACES] times, each
      * after its own round of relayouts and as far apart, and then the watch stops quietly until a frame commits.
-     * Each relayout or new surface opens a round: one commit callback a round ([commitToRegister]), a commit of an
+     * Each relayout or new surface opens a round: a commit callback for every traversal of it ([commitToRegister]), as
+     * Android 10 drops the one of a traversal with nothing to draw when another follows (#4949), a commit of an
      * older round ignored ([onCommit]), and one that hasn't come [COMMIT_TIMEOUT_MS] later moves the recovery on
      * ([commitTimedOut]), whether or not the window asks for another traversal.
      */
@@ -205,7 +208,6 @@ internal class SurfaceRecovery(
         private var lastRelayout = 0L
         private var unconfirmed = false
         private var round = 0
-        private var registered = -1
 
         /**
          * Whether the view should hear of the next frame commit: only after a relayout, until a frame commits. Never
@@ -229,12 +231,8 @@ internal class SurfaceRecovery(
             }
         }
 
-        /** The round to ask a frame commit callback for now, or null: once a round, while it's unconfirmed. */
-        fun commitToRegister(): Int? {
-            if (!wantsCommit || registered == round) return null
-            registered = round
-            return round
-        }
+        /** The round to ask a frame commit callback for now, or null: at each traversal while it's unconfirmed. */
+        fun commitToRegister(): Int? = if (wantsCommit) round else null
 
         /** A frame of [forRound] reached the screen; a frame of an older round counts for nothing. */
         fun onCommit(forRound: Int = round) {
