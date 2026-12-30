@@ -162,10 +162,10 @@ class HaPageStorage(private val prefs: SharedPreferences, private val space: Str
             context: Context, url: String, json: String, at: Long = System.currentTimeMillis(), source: String? = null,
         ) = later(context, source) { it.put(url, json, minOf(at, System.currentTimeMillis())) }
 
-        /** [change] on the same writer, after every report sent before it. */
-        fun changeLater(context: Context, url: String, key: String, value: String) {
+        /** [change] on the same writer, after every report sent before it. [source] as in [putLater]: the page's own web context. */
+        fun changeLater(context: Context, url: String, key: String, value: String, source: String? = null) {
             val at = System.currentTimeMillis()
-            later(context) { it.change(url, key, value, at) }
+            later(context, source) { it.change(url, key, value, at) }
         }
 
         private fun later(context: Context, source: String? = null, write: (HaPageStorage) -> Unit) {

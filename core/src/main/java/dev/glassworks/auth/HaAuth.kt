@@ -13,6 +13,7 @@ import dev.glassworks.manage.ManagePage
 import dev.glassworks.KioskPrefs
 import dev.glassworks.manage.orWithout
 import dev.glassworks.web.HaPageData
+import dev.glassworks.web.WebContexts
 import dev.glassworks.web.HttpResponse
 import dev.glassworks.web.HttpServer
 import dev.glassworks.glassworks
@@ -1701,6 +1702,7 @@ object HaAuth {
         val home = home()
         if (home != null) return signOutOf(home, reason, done)
         val requestedEpoch = cache.generation()
+        val requestedContext = webContext(prefs.homeSpace)
         onAuthThread {
             val (auth, stale, noAuthLeftBefore) = synchronized(homeLock) {
                 val read = runCatching { prefs.authState() }.getOrElse { AuthRead.Unavailable }
@@ -1708,7 +1710,14 @@ object HaAuth {
                 else Triple((read as? AuthRead.Present)?.auth, false, false)
             }
             if (stale) {
-                done(noAuthLeftBefore)
+                // The sign-in ran out while this waited: whoever signed out still wants the page's settings gone.
+                val late = if (!noAuthLeftBefore) null else synchronized(homeLock) {
+                    val still = home() == null && webContext(prefs.homeSpace) == requestedContext &&
+                        runCatching { prefs.authState() }.getOrElse { AuthRead.Unavailable } is AuthRead.Absent
+                    if (still) changeAuthLocked(next = null, deliberate = true) else null
+                }
+                late?.let { afterAuthChange(it) }
+                done(noAuthLeftBefore && late?.notSaved != true)
                 return@onAuthThread
             }
             when {
@@ -1734,6 +1743,8 @@ object HaAuth {
         }
     }
 
+    private fun webContext(space: String) = app?.let { WebContexts.current(it, space) }
+
     /**
      * Pocket: signs out of the home [home], whichever is open by then. The app lets go of the sign-in first and revokes it
      * after: that home may be out of reach, and nobody waits for it to answer.
@@ -1742,6 +1753,7 @@ object HaAuth {
         val (requestedEpoch, requestedToken) = synchronized(homeLock) {
             cache.generation() to prefs.homes?.signIn(home)?.refreshToken
         }
+        val requestedContext = prefs.homes?.get(home)?.let { webContext(it.space) }
         apart {
             val homes = prefs.homes
             val was = homes?.get(home)
@@ -1754,8 +1766,13 @@ object HaAuth {
                 toRevoke(homes, was)
             }
             // An expired sign-in still has a page. Use the same release and notification order.
-            val answer = if (was == null || auth == null && requestedToken != null) false
-                else clearHome(home, auth, asked = true, expectedEpoch = requestedEpoch)
+            val answer = when {
+                was == null -> false
+                auth != null || requestedToken == null -> clearHome(home, auth, asked = true, expectedEpoch = requestedEpoch)
+                // It ran out while this waited: only the page's settings are left to go, unless someone signed in again ([clearHome]).
+                webContext(was.space) == requestedContext -> clearHome(home, null, asked = true)
+                else -> false
+            }
             val cleared = answer == true
             val noSignInLeft = synchronized(homeLock) { homes?.let { it.signIn(home) == null && it.signInsReadable } == true }
             done(cleared || answer != null && noSignInLeft)
