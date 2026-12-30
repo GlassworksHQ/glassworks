@@ -450,7 +450,7 @@ internal fun todoSectionTitle(ctx: VitroCardContext, modern: Boolean): TextView 
     if (modern) return cssLabel(ctx, ctx.pageSize(PageSize.M), ctx.primaryInk, weight).apply { followPageParagraph() }
     // The older block keeps its longest word whole beside the menu and supplies its own direction. Its h2 inherits the
     // list's text, which Material gives 1rem (mwc-list.css), whatever the page's is.
-    return cssBlockText(ctx, ctx.fixedTextSize(14f), ctx.primaryInk, weight).apply { todoSpacing(modern, 14f) }
+    return cssBlockText(ctx, 14f / ctx.theme.fontScale, ctx.primaryInk, weight).apply { todoSpacing(modern, 14f) }
 }
 
 // HA's h2 has .83em above and below it. Its menu, when visible, sets a fixed minimum.

@@ -1157,7 +1157,6 @@ object ThemeResolver {
      * fallback is invalid at computed-value time, which in CSS is `unset` ([CardModUnset]), and not one that isn't there.
      */
     private fun parseCardModUncached(css: String, vars: Map<String, String>, theme: ResolvedTheme?): CardModStyle {
-        val fontScale = theme?.let { it.em / CssLength.HA_ROOT_FONT_PX } ?: 1f
         val cleaned = JINJA_PATTERN.replace(stripCssComments(css), " ")
         if (cleaned.isBlank()) return CardModStyle()
         val (decls, otherRules) = CardModClasses.declarations(cleaned)
@@ -1240,7 +1239,9 @@ object ThemeResolver {
             else -> fill(color.second)
         }
         val radiusCss = prop("border-radius")
-        val radius = radiusCss?.let { CssRadiusReader.fixed(it, fontScale) }
+        val fontSize = prop("font-size")?.let { CssLength.parseFontSizeDp(it) }
+        // An em is of the card's own text: the size this style gives it, else the one it has.
+        val radius = radiusCss?.let { CssRadiusReader.fixed(it, (fontSize ?: theme?.em ?: CssLength.HA_ROOT_FONT_PX) / CssLength.HA_ROOT_FONT_PX) }
         val opacity = prop("opacity")?.let { o ->
             if (o.endsWith("%")) o.dropLast(1).toFloatOrNull()?.div(100f) else o.toFloatOrNull()
         }?.coerceIn(0f, 1f)
@@ -1265,7 +1266,6 @@ object ThemeResolver {
             else -> shorthandColor(colorWin.second)
         }
 
-        val fontSize = prop("font-size")?.let { CssLength.parseFontSizeDp(it) }
         val emFontDp = fontSize ?: CssLength.HA_ROOT_FONT_PX
         val paddingInsets = CssLength.parseEdgeInsets(
             shorthand = prop("padding"),

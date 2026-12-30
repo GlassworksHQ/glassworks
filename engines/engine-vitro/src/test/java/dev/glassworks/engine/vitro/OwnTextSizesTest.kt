@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.buildCard
 import dev.glassworks.engine.vitro.ui.effectiveTheme
 import dev.glassworks.engine.vitro.ui.renderView
+import dev.glassworks.engine.vitro.ui.surfaceCorners
 import dev.glassworks.engine.vitro.ui.viewTheme
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -185,6 +186,17 @@ class OwnTextSizesTest {
                 LovelaceParser.parseCard(JSONObject(config)), testContext(activity, store, theme = theme(vars, *more), session = session), false,
             )).filterIsInstance<CardSurface>().first()
             assertEquals("$vars", 33.6f, build(config).activeCardMod.borderRadiusDp!!, 0.05f)
+            // A size the style gives the card's text counts before the 1.2rem, on any card.
+            for (own in listOf(
+                """{"type":"custom:button-card","entity":"light.hall","card_mod":{"style":"ha-card { border-radius: 2em; font-size: 14px; }"}}""",
+                """{"type":"custom:button-card","entity":"light.hall","styles":{"card":[{"font-size":"14px"},{"border-radius":"2em"}]}}""",
+                """{"type":"tile","entity":"light.hall","card_mod":{"style":"ha-card { border-radius: 2em; font-size: 14px; }"}}""",
+            )) assertEquals("$vars: $own", 28f, build(own).activeCardMod.borderRadiusDp!!, 0.05f)
+            for ((size, want) in listOf("" to 33.6f, "font-size: 14px;" to 28f)) {
+                val card = build("""{"type":"custom:button-card","entity":"light.hall","card_mod":{"style":"ha-card { border-radius: 2em 0; $size }"}}""")
+                val corners = card.activeCardMod.surfaceCorners(card.cardScope.theme, 1f)!!
+                assertEquals("$vars: corners that differ, $size", want, corners.css.radii(400f, 400f, 1f)[0], 0.05f)
+            }
             val themed = theme(vars, "ha-card-border-radius" to "2em")
             assertEquals("$vars: the theme's", 33.6f, themed.sizedFor("custom:button-card").cardBorderRadiusDp, 0.05f)
             assertEquals("$vars: on a card in it the page's again", themed.cardBorderRadiusDp, themed.sizedFor("custom:button-card").sizedFor("tile").cardBorderRadiusDp, 0.05f)
@@ -197,7 +209,7 @@ class OwnTextSizesTest {
         fun card(items: String, vars: Pair<String, String>): View {
             val session = testSession(store, haConfig = { JSONObject().put("version", "2026.11.0") },
                 subscribeWs = { msg, onEvent, _ -> if (msg.optString("type") == "todo/item/subscribe") onEvent(JSONObject("{\"items\":$items}")); {} })
-            val v = TodoListCardView(testContext(activity, store, theme = theme(vars), session = session), LovelaceParser.parseCard(JSONObject("""{"type":"todo-list","entity":"todo.list"}""")))
+            val v = TodoListCardView(testContext(activity, store, theme = theme(vars), session = session), LovelaceParser.parseCard(JSONObject("""{"type":"todo-list","entity":"todo.list","title":"Shopping"}""")))
             activity.setContentView(v)
             repeat(2) {
                 ShadowLooper.idleMainLooper()
@@ -209,8 +221,13 @@ class OwnTextSizesTest {
         HaText.install("en", mapOf("ui.panel.lovelace.cards.todo-list.unchecked_items" to "Active", "ui.panel.lovelace.cards.todo-list.no_unchecked_items" to "Nothing left"))
         try {
             val height = all(card("[]", "a" to "b")).filterIsInstance<TextView>().first { it.text.toString() == "Nothing left" }.height
-            for (vars in listOf("a" to "b", "ha-font-size-m" to "20px", "ha-font-size-scale" to "1.25")) {
-                assertEquals("$vars: a section's title", 14f, sizeOf(card("""[{"uid":"1","summary":"Milk","status":"needs_action"}]""", vars), "Active"), 0.05f)
+            for (vars in listOf("a" to "b", "ha-font-size-m" to "20px", "ha-font-size-scale" to "1.25", "vitro-font-scale" to "1.5")) {
+                val list = card("""[{"uid":"1","summary":"Milk","status":"needs_action"}]""", vars)
+                assertEquals("$vars: a section's title", 14f, sizeOf(list, "Active"), 0.05f)
+                // The card's own is `ha-card`'s, in `--ha-font-size-2xl`.
+                assertEquals("$vars: the card's title", if (vars.first == "ha-font-size-scale") 30f else 24f, sizeOf(list, "Shopping"), 0.05f)
+                val title = all(list).filterIsInstance<TextView>().first { it.text.toString() == "Shopping" }
+                assertEquals("$vars: on its own line", 1.2f * title.textSize, (title.height - title.paddingTop - title.paddingBottom).toFloat(), 1f)
                 val none = all(card("[]", vars)).filterIsInstance<TextView>().first { it.text.toString() == "Nothing left" }
                 assertEquals("$vars: the empty message", 14f, none.textSize, 0.05f)
                 assertEquals("$vars: and its line", height, none.height)
