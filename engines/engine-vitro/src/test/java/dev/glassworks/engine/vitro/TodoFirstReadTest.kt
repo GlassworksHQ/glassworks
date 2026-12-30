@@ -174,6 +174,28 @@ class TodoFirstReadTest {
         assertEquals(1, p.places.distinct().size)
     }
 
+    @Test fun reattachingBeforeTheAnswerWaitsForTheNewSubscription() {
+        val p = page("2")
+        val card = p.card
+        val old = p.reads.single()
+        p.idle(600)
+        assertTrue(card.room.shows)
+        p.root.removeView(p.page)
+        assertTrue(old.ended)
+        assertFalse(card.room.shows)
+        p.root.addView(p.page)
+        old.event(items(4))
+        p.idle(200)
+        assertTrue(card === p.card && p.waits)
+        assertFalse(card.room.shows)
+        p.idle(400)
+        assertTrue(card.room.shows)
+        p.answer(items(2))
+        assertTrue(p.shows("Item 1"))
+        assertFalse(card.room.shows)
+        assertEquals(1, p.places.size)
+    }
+
     @Test fun aLateListStillFindsItsRoom() {
         val p = page("3")
         p.idle(60_000)
@@ -203,6 +225,20 @@ class TodoFirstReadTest {
             p.answer(items(2))
             assertEquals(1, p.places.size)
         }
+    }
+
+    @Test fun addingToAnEmptyListMovesNothingUntilTheAnswer() {
+        val p = page("0")
+        p.idle(600)
+        p.add("Item 0")
+        p.services.single().second(true)
+        p.store.putLocal(list("1"))
+        p.idle()
+        assertTrue(p.waits)
+        assertEquals(1, p.places.size)
+        p.answer(items(1))
+        assertTrue(p.shows("Item 0"))
+        assertEquals(2, p.places.size)
     }
 
     @Test fun anItemAddedDuringTheReadAfterARefusalAsksAgain() {

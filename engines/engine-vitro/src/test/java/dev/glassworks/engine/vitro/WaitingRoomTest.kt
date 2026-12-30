@@ -20,6 +20,8 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.FirstStates
 import dev.glassworks.engine.vitro.ui.LoadingSlot
+import dev.glassworks.engine.vitro.ui.Piece
+import dev.glassworks.engine.vitro.ui.StandInShapes
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -116,6 +118,60 @@ class WaitingRoomTest {
         assertEquals(1, said())
         p.idle(5_000)
         assertEquals(1, said())
+    }
+
+    @Test fun leavingAfterScrollingPastACardClearsItsShapes() {
+        val p = page()
+        val todo = p.cards().keys.filterIsInstance<TodoListCardView>().single()
+        p.idle(600)
+        assertTrue(todo.room.shows)
+        todo.setCulled(true)
+        p.page.cover.set(true)
+        assertFalse(todo.room.shows)
+        p.page.cover.set(false)
+        todo.setCulled(false)
+        assertFalse(todo.room.shows)
+        p.idle(600)
+        assertTrue(todo.room.shows)
+    }
+
+    @Test fun aNewSessionClearsTheOldCardsEvenBeforeDetach() {
+        for (delay in listOf(100L, 600L)) {
+            val p = page()
+            val todo = p.cards().keys.filterIsInstance<TodoListCardView>().single()
+            p.idle(delay)
+            assertEquals(delay >= 500, todo.room.shows)
+            p.page.useTestSession(haConfig = { JSONObject().put("version", "2027.1.0") })
+            assertTrue(todo.isAttachedToWindow)
+            assertFalse(todo.room.shows)
+            p.idle(700)
+            assertFalse(todo.room.shows)
+            assertTrue(p.page.scheduler.loading.waits.isEmpty())
+        }
+    }
+
+    @Test fun shapesAreCollectedOnRevealAndResizeOutsideDraw() {
+        val p = page()
+        val todo = p.cards().keys.filterIsInstance<TodoListCardView>().single()
+        var visits = 0
+        val probe = object : View(p.activity), StandInShapes {
+            override fun shapes(): List<Piece> {
+                visits++
+                return emptyList()
+            }
+        }
+        todo.standIn.addView(probe, 20, 20)
+        p.idle(600)
+        assertTrue(visits > 0)
+        val first = visits
+        p.picture()
+        assertEquals(first, visits)
+        probe.layoutParams = probe.layoutParams.apply { height = 40 }
+        p.idle()
+        assertTrue(visits > first)
+        val resized = visits
+        p.picture()
+        assertEquals(resized, visits)
     }
 
     @Test fun answersBeforeHalfASecondShowNoShapes() {

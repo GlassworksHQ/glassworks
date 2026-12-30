@@ -62,9 +62,9 @@ class WaitingRoomPreparedTest {
     private fun top(v: View) = IntArray(2).also(v::getLocationInWindow)[1]
     private fun picture() = Bitmap.createBitmap(480, 1600, Bitmap.Config.ARGB_8888).also { page.draw(Canvas(it)) }
 
-    private fun prepare(sections: Boolean) {
+    private fun prepare(sections: Boolean, initialCount: String = "2") {
         for ((id, state, more) in listOf(
-            Triple("todo.home", "2", mapOf("supported_features" to 15)),
+            Triple("todo.home", initialCount, mapOf("supported_features" to 15)),
             Triple("weather.home", "sunny", mapOf("friendly_name" to "Garden", "temperature" to 12.2, "temperature_unit" to "°C", "humidity" to 76)),
             Triple("sensor.office", "21", mapOf("friendly_name" to "Office", "unit_of_measurement" to "°C")),
             Triple("light.below", "on", mapOf("friendly_name" to "Below")),
@@ -90,8 +90,26 @@ class WaitingRoomPreparedTest {
 
     @After fun close() = page.closeIslands()
 
+    @Test fun aPreparedListUsesTheCountAtOpening() {
+        prepare(sections = false, initialCount = "1")
+        store.putLocal(EntityState("todo.home", "2", mapOf("supported_features" to 15)))
+        openAndAnswer()
+    }
+
+    @Test fun aPreparedGraphUsesTheChartKindAtOpening() {
+        prepare(sections = false)
+        val graph = all(page.viewCache[1]!!).filterIsInstance<HistoryGraphCardView>().single()
+        assertTrue(graph.willBeExact)
+        store.putLocal(EntityState("sensor.office", "warm", mapOf("friendly_name" to "Office")))
+        openAndAnswer()
+    }
+
     private fun opens(sections: Boolean) {
         prepare(sections)
+        openAndAnswer()
+    }
+
+    private fun openAndAnswer() {
         assertTrue("prepared", 1 in page.viewCache.preparedViews)
         val waiting = all(page.viewCache[1]!!).filterIsInstance<TodoListCardView>().single()
         idle(20_000)
