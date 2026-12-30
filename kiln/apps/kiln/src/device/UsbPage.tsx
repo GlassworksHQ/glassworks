@@ -469,7 +469,7 @@ function Working({ s }: { s: UsbState }) {
   const now = ROWS[at]!;
   const doing = last?.step === 'apk' && last.stage === 'copy' ? t('usb.row.copying', { the: dev.the }) : now.id === 'read' ? t('usb.row.reading', { the: dev.the }) : now.doing();
   const kept = s.phases.find((p) => p.step === 'grant')?.kept;
-  const done = (r: (typeof ROWS)[number]) => (r.id === 'read' && s.plan ? tx(deviceLine(dev, s)) : r.id === 'apk' && kept ? t('done.keptNewer.title', { app: s.plan?.app.name ?? 'Glassworks', version: kept }) : r.id === 'apk' && s.plan?.installed ? t('usb.row.apk.updated') : r.done());
+  const done = (r: (typeof ROWS)[number]) => (r.id === 'read' && s.plan ? tx(deviceLine(dev, s)) : r.id === 'apk' && kept && s.plan ? t('done.keptNewer.title', { app: s.plan.app.name, version: kept }) : r.id === 'apk' && s.plan?.installed ? t('usb.row.apk.updated') : r.done());
   return (
     <section className={`card${pick ? ' turn' : ''}`} aria-labelledby="h">
       {pick ? <>
