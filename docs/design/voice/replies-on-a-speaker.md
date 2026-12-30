@@ -17,9 +17,10 @@ The reply goes through the panel's ESPHome device alone (`HomeAssistantLink.call
 `media_player.play_media` with `entity_id`, `media_content_id` (the reply's URL from `TTS_END`), `media_content_type: music`
 and `announce: true`.
 
-The code sits behind the `UrlPlayer` that `AssistPane` gives the controller. Its `onDone(true)` means *finished, and it is
-quiet*; the controller listens for the answer only then. `onDone(false)` ends the run without listening, as it does today
-for a playback that failed. Home Assistant's satellite goes back to idle either way.
+The code sits behind the `UrlPlayer` that `AssistPane` gives the controller. Replies have their own call there, `playReply`;
+announcements and chimes go to `play`, which is always the panel. A reply ends as `QUIET`, `UNSURE` or `FAILED`
+(`ReplyEnd`), and the controller listens for the answer only after `QUIET`. After `UNSURE` it offers **Tap to
+answer**. Home Assistant's satellite goes back to idle either way.
 
 Shards use the same link, so Core gives each reader its own (`DeviceHost.homeAssistant`). The panel waits for `TTS_END`
 instead of streaming, so long answers start later than on the panel. It downloads the reply too, as it does now: to know its
@@ -87,8 +88,13 @@ The panel calls the speaker quiet only if it saw all of this, in this order:
 
 1. Before the call the state was known, and neither `playing` nor `buffering`.
 2. After the call it became `playing`. If the player shows what it plays, that is our reply.
-3. It stayed `playing` for the reply's whole length.
+3. It stayed `playing` for the reply's whole length, and at most 2 s longer. Not every player shows what it plays (ESPHome's
+   don't in Home Assistant), so this keeps out most of what isn't the reply.
 4. Then it stopped, and stayed stopped for 1 s.
+
+**What is left:** on a player that doesn't show what it plays, something else could start after the call, last as long as the
+reply, and the reply itself come later. So a kind that doesn't show it gets *Plays and listens* only if its test shows that
+it starts promptly.
 
 Anything else is "not known": no `playing`, a stop halfway, music before or after, a lost connection. The answer to the
 action never counts. What to expect from each kind once it is tested, as far as the source tells:
@@ -127,11 +133,16 @@ After the wait with neither, the panel sends `media_stop` and speaks itself. **I
 assistant asked: the speaker may be late, and start at any moment. The question gets **Tap to answer**. If the speaker does
 start late, the answer is heard twice. That's better than not at all.
 
+**The next runs don't listen by themselves either, for 60 s.** It counts after every reply the speaker was asked for that
+didn't end in "quiet": no answer, a stop, a lost connection. A late one could otherwise start while the panel listens for the
+answer to another question. It ends sooner if the speaker is seen to play and stop. The 60 s is a guess, as nothing tells when
+the reply can't come anymore.
+
 | What happens | What the panel does |
 |---|---|
 | No answer and no `playing` in time | Speaks itself, as above. Doesn't listen |
 | Home Assistant says the action failed | The same. A player can fail after it started |
-| "Stop", a tap or a mute | Sends `media_stop`. Nobody speaks, nobody listens |
+| "Stop", a tap or a mute | Sends `media_stop`, unless something was playing before the call. The panel doesn't speak or listen. The speaker may finish its sentence (below) |
 | The connection drops after the call | Waits for the length, then ends. Doesn't repeat it, doesn't listen |
 | Accepted, but the speaker stays silent (the Apple TV integration does that while it is disconnected) | Can't know. The text is on the screen |
 

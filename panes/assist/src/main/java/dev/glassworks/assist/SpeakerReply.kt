@@ -9,7 +9,8 @@ package dev.glassworks.assist
  * what Home Assistant says and answers one question: if nothing more is heard, when is this over, and how ([outlook])?
  *
  * That the reply is over may be a guess. That the speaker is quiet may not, because it opens the microphone. So [End.QUIET]
- * needs all of it, in this order: quiet before the call, `playing` after it, for the whole length, then stopped for [QUIET_MS].
+ * needs all of it, in this order: quiet before the call, `playing` after it, for the reply's length, then stopped for [QUIET_MS].
+ * Not every player says what it plays, so one that plays for much longer than the reply is played something else, or more.
  *
  * Pure: the caller brings the times, in ms on one clock. Not thread-safe.
  *
@@ -76,7 +77,7 @@ internal class SpeakerReply(
             value == BUFFERING -> sure = false // a gap, so its length says nothing
             else -> {
                 stoppedAt = at
-                if (at - started < length - EARLY_MS || value !in AT_REST) sure = false
+                if (at - started !in length - EARLY_MS..length + LATE_MS || value !in AT_REST) sure = false
             }
         }
     }
@@ -111,7 +112,7 @@ internal class SpeakerReply(
         const val BUFFERING = "buffering"
 
         /** The states of a player that is there and makes no sound. */
-        private val AT_REST = setOf("idle", "off", "standby", "on", "paused")
+        val AT_REST = setOf("idle", "off", "standby", "on", "paused")
 
         /** How much longer than the reply a call may take. Some players answer only after the sound. */
         const val WAIT_MS = 5_000L
@@ -128,5 +129,8 @@ internal class SpeakerReply(
 
         /** `playing` can reach the panel a little late and its end early, so it may look this much shorter than the reply is. */
         const val EARLY_MS = 250L
+
+        /** It may look this much longer: players say `playing` while they still load the reply, and until their buffer is empty. */
+        const val LATE_MS = 2_000L
     }
 }

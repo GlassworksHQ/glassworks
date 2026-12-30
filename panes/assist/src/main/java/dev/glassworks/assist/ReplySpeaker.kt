@@ -140,6 +140,12 @@ internal class ReplySpeaker(
     private var failures = 0
     private var reply: Reply? = null
 
+    /** Until then the speaker may still start a reply that it was asked for and that didn't end as it should. */
+    private var lateUntil = Long.MIN_VALUE
+
+    /** Nothing played before that reply, so `playing` and a stop after it are the reply's, if no newer one is on its way. */
+    private var lateShows = false
+
     init { link.listener = this }
 
     // ---------------------------------------------------------------- the speaker
@@ -243,6 +249,7 @@ internal class ReplySpeaker(
         when (id.attribute) {
             null -> {
                 if (state != null && value != state) failures = 0
+                if (lateShows && reply == null && state == SpeakerReply.PLAYING && value in SpeakerReply.AT_REST) lateUntil = minOf(lateUntil, work.now + SpeakerReply.QUIET_MS)
                 state = value
                 reply?.state(value)
             }
@@ -307,13 +314,19 @@ internal class ReplySpeaker(
         work.post { reply?.stop(); panel.stop() }
     }
 
-    private fun here(url: String, onDone: (ReplyEnd) -> Unit) = panel.play(listOf(url)) { onDone(if (it) ReplyEnd.QUIET else ReplyEnd.FAILED) }
+    private fun here(url: String, onDone: (ReplyEnd) -> Unit) = panel.play(listOf(url)) { ok -> work.post { onDone(said(ok)) } }
+
+    /** How a reply the panel said ended. Its own silence isn't enough while the speaker may still say an earlier one. */
+    private fun said(ok: Boolean) = if (!ok) ReplyEnd.FAILED else if (work.now < lateUntil) ReplyEnd.UNSURE else ReplyEnd.QUIET
 
     /** One reply that was meant for the speaker, until it is over. */
     private inner class Reply(private val url: String, private val onDone: (ReplyEnd) -> Unit) {
         private var file: LoadedReply? = null
         private var course: SpeakerReply? = null
         private var quietBefore = false
+
+        /** The speaker was asked, and it isn't known to be done. */
+        private var open = false
         private var timer: (() -> Unit)? = null
         private var over = false
 
@@ -321,7 +334,7 @@ internal class ReplySpeaker(
             if (over) { r?.file?.delete(); return }
             file = r
             // Asked again, as things can have changed while it loaded. The speaker wasn't asked: a normal reply on the panel.
-            if (r == null || !away) return onPanel(asked = false)
+            if (r == null || !away) return onPanel()
             quietBefore = !busy()
             val name = url.substringBefore('?').trimEnd('/').substringAfterLast('/')
             val c = SpeakerReply(r.millis, work.now, quietBefore, prefs.speakerAnswersFirst) { it.contains(name) }
@@ -337,7 +350,8 @@ internal class ReplySpeaker(
                     look()
                 }
             }
-            if (!sent) { course = null; return onPanel(asked = false) }
+            if (!sent) { course = null; return onPanel() }
+            open = true
             look()
         }
 
@@ -356,7 +370,8 @@ internal class ReplySpeaker(
             when (end) {
                 SpeakerReply.End.QUIET -> {
                     failures = 0
-                    val listens = known?.firstOrNull { it.entityId == entity }?.can == SpeakerCan.PLAY_AND_LISTEN
+                    open = false
+                    val listens = known?.firstOrNull { it.entityId == entity }?.can == SpeakerCan.PLAY_AND_LISTEN && work.now >= lateUntil
                     finish(if (listens) ReplyEnd.QUIET else ReplyEnd.UNSURE)
                 }
                 SpeakerReply.End.OVER -> { failures = 0; finish(ReplyEnd.UNSURE) }
@@ -364,18 +379,25 @@ internal class ReplySpeaker(
                     failures++
                     VoiceLog.i("The speaker didn't play the reply ($failures in a row); the panel does")
                     silence()
-                    onPanel(asked = true)
+                    onPanel()
                     update()
                 }
             }
         }
 
-        /** The panel says it. If the speaker was [asked], it may still start, so the panel doesn't listen after. */
-        private fun onPanel(asked: Boolean) {
+        /** The panel says it. If the speaker was asked, it may still start, so the panel doesn't listen after. */
+        private fun onPanel() {
             speaking = false
+            late()
             panel.play(listOf(file?.let { "file://${it.file.path}" } ?: url)) { ok ->
-                work.post { finish(if (!ok) ReplyEnd.FAILED else if (asked) ReplyEnd.UNSURE else ReplyEnd.QUIET) }
+                work.post { finish(if (ok && open) ReplyEnd.UNSURE else said(ok)) }
             }
+        }
+
+        private fun late() {
+            if (!open) return
+            lateUntil = work.now + LATE_MS
+            lateShows = quietBefore
         }
 
         /** Somebody stopped it, or something else plays. Nobody speaks after that. */
@@ -393,6 +415,7 @@ internal class ReplySpeaker(
         private fun finish(end: ReplyEnd) {
             if (over) return
             over = true
+            late()
             course = null
             timer?.invoke()
             file?.file?.delete()
@@ -406,6 +429,9 @@ internal class ReplySpeaker(
         const val ANSWER_MS = 5_000L
         private const val AGAIN_MS = 1_000L
         const val MAX_FAILURES = 3
+
+        /** How long a reply may still turn up on the speaker after it should have ended. A guess: Home Assistant doesn't tell. */
+        const val LATE_MS = 60_000L
 
         private const val UNAVAILABLE = "unavailable"
         private const val FEATURES = "supported_features"

@@ -10,8 +10,8 @@ publish the matching section below as the release notes.
 ### Added
 - **Two wake words at once, each with its own assistant.** Set `VoiceConfig.maxActiveWords` to 2 and give `VoiceEngine` a list
   of words: Home Assistant's second wake word and assistant selects then work. The second model is loaded only while a
-  word is picked there, uses its own threshold (`WakeWord.defaultThreshold`), and shares the feature front end with the
-  first. A follow-up question goes to the assistant that asked. `WakeWordCatalog.maxActive` tells Home Assistant how many a
+  word is picked there and uses its own threshold (`WakeWord.defaultThreshold`). Two microWakeWord models share one feature
+  front end. A follow-up question goes to the assistant that asked. `WakeWordCatalog.maxActive` tells Home Assistant how many a
   catalog of your own takes. Store both places as the callback gives them, also when they are the same word, and pass a pick
   made in your app to `VoiceInput.setWords`. The default is one word. An app with one works as before, but
   for one case under Changed.

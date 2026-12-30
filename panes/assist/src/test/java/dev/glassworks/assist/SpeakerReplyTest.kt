@@ -65,6 +65,11 @@ class SpeakerReplyTest {
         assertEquals(End.OVER, reply().apply { state("playing", 0); state("idle", 7_749) }.outlook().second)
     }
 
+    @Test fun `a player that plays much longer than the reply is played something else`() {
+        assertEquals(End.QUIET, reply().apply { state("playing", 0); state("idle", 10_000) }.outlook().second)
+        assertEquals(End.OVER, reply().apply { state("playing", 0); state("idle", 10_001) }.outlook().second)
+    }
+
     @Test fun `playing again, a gap or something else on the player is not quiet`() {
         assertEquals("again", End.OVER, reply().apply { state("playing", 0); state("idle", 8_000); state("playing", 8_500); state("idle", 17_000) }.outlook().second)
         assertEquals("a gap", End.OVER, reply().apply { state("playing", 0); state("buffering", 3_000); state("playing", 4_000); state("idle", 9_000) }.outlook().second)
@@ -76,9 +81,9 @@ class SpeakerReplyTest {
         assertEquals(9_900L to End.QUIET, r.outlook())
     }
 
-    @Test fun `a stop after the player went on too long is quiet a second later`() {
+    @Test fun `a player that went on for a while is over as soon as it stops, and not quiet`() {
         val r = reply().apply { state("playing", 0); state("idle", 11_000) }
-        assertEquals(12_000L to End.QUIET, r.outlook())
+        assertEquals(9_000L to End.OVER, r.outlook())
     }
 
     @Test fun `with music before, only the clock counts`() {
