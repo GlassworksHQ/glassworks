@@ -935,6 +935,7 @@
   "usb.deviceLine": "{name}, Android {release}",
   "usb.deviceLine.bits": "{name}, Android {release}, {bits} bits",
   "usb.working.undoLede": "O Kiln remove a permissão de bloqueio de tela do Glassworks e desinstala o app.",
+  "usb.working.slow": "Confira o cabo e se há alguma pergunta na tela do tablet. O Kiln ainda está esperando uma resposta.",
   "usb.working.nothingElse": "Nada mais {the.em} muda.",
   "usb.home.title": "Toque uma vez {the.em}",
   "usb.home.lede": "O Android pergunta qual app usar como tela inicial. Escolha {pick} e depois {always}.",

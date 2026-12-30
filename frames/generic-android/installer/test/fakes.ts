@@ -246,3 +246,45 @@ export class FakeAndroid implements PanelShell {
     };
   }
 }
+
+/** What one lost answer led to. `after`: the commands sent once it was lost. */
+export interface Lost { cmd: string; before: string[]; after: string[]; error?: Error; value?: unknown }
+
+/**
+ * Runs [act] once for each command of a clean run, on a new device each time, and loses that command's answer: the device
+ * does it, nothing comes back. `lose` picks which. Under fake timers, `advance` moves them: an [act] that hasn't settled
+ * after an hour comes back with neither `error` nor `value`. `cut`: instead, the connection is gone from there on. An Error:
+ * that command throws it. `ended`: its stream closes without an exit code (adb's `run` says -1), and the device did it;
+ * `ended before`: the same, and the device didn't. Every command after it throws.
+ */
+export type Cut = Error | 'ended' | 'ended before';
+export async function loseEach(make: () => FakeAndroid, act: (p: FakeAndroid) => Promise<unknown>, lose: (cmd: string) => boolean, advance: (ms: number) => Promise<unknown>, cut?: Cut): Promise<Lost[]> {
+  const settle = async (work: Promise<unknown>) => {
+    const out: { error?: Error; value?: unknown; done?: true } = {};
+    work.then((value) => { Object.assign(out, { value, done: true }); }, (error: Error) => { Object.assign(out, { error, done: true }); });
+    for (let i = 0; i < 360 && !out.done; i++) await advance(10_000);
+    return out;
+  };
+  const clean = make();
+  const { error } = await settle(act(clean));
+  if (error) throw error;
+  const lost: Lost[] = [];
+  for (const [n, cmd] of clean.cmds.entries()) {
+    if (!lose(cmd)) continue;
+    const p = make();
+    const run = p.run.bind(p);
+    p.run = async (c: string) => {
+      const at = p.cmds.length;
+      if (cut && at > n) { p.cmds.push(c); throw cut instanceof Error ? cut : new Error('disconnected'); }
+      if (cut === 'ended before' && at === n) { p.cmds.push(c); return { out: '', code: -1 }; }
+      const r = await run(c);
+      if (at !== n) return r;
+      if (cut === 'ended') return { out: '', code: -1 };
+      if (cut) throw cut;
+      return new Promise<never>(() => {});
+    };
+    const { done: _, ...end } = await settle(act(p));
+    lost.push({ cmd, before: p.cmds.slice(0, n), after: p.cmds.slice(n + 1), ...end });
+  }
+  return lost;
+}

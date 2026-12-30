@@ -935,6 +935,7 @@
   "usb.deviceLine": "{name}, Android {release}",
   "usb.deviceLine.bits": "{name}, Android {release}, {bits}-bitowy",
   "usb.working.undoLede": "Kiln odbiera Glassworks uprawnienie do blokady ekranu i odinstalowuje aplikację.",
+  "usb.working.slow": "Sprawdź kabel oraz czy na ekranie tabletu nie ma pytania. Kiln wciąż czeka na odpowiedź.",
   "usb.working.nothingElse": "Nic innego na {the.loc} się nie zmienia.",
   "usb.home.title": "Jedno dotknięcie na {the.loc}",
   "usb.home.lede": "Android pyta, której aplikacji użyć jako ekranu głównego. Wybierz {pick}, a potem {always}.",
