@@ -239,11 +239,11 @@ describe('several restore points of one device', () => {
   it('the device\'s own file settles it, unless it says the same of both', async () => {
     const one = await made('2026-01', [A, STOCK, OURS, 1]), updated = await made('2026-03', [A, UPDATED, UPDATED_OURS, 1]), moved = await made('2026-03', [A, STOCK, OURS, 4]);
     const two = await restoreOptions([one, updated]);
-    expect(await fittingOptions(two, A, OURS, changed)).toEqual({ fit: [two[0]], unplaced: false });
-    expect(await fittingOptions(two, A, UPDATED_OURS, changed)).toEqual({ fit: [two[1]], unplaced: false });
-    expect(await fittingOptions(two, A, NEWER, changed)).toEqual({ fit: [], unplaced: false });
+    expect(await fittingOptions(two, A, OURS, changed)).toEqual({ fit: [two[0]], unplaced: [] });
+    expect(await fittingOptions(two, A, UPDATED_OURS, changed)).toEqual({ fit: [two[1]], unplaced: [] });
+    expect(await fittingOptions(two, A, NEWER, changed)).toEqual({ fit: [], unplaced: [] });
     // an install no restore point here records: the file is recognized, its place isn't
-    expect(await fittingOptions(two, A, OURS2, changed)).toEqual({ fit: [], unplaced: true });
+    expect(await fittingOptions(two, A, OURS2, changed)).toEqual({ fit: [], unplaced: [two[0]] });
     expect((await fittingOptions(await restoreOptions([one, moved]), A, OURS, changed)).fit).toHaveLength(2);
   });
 
@@ -277,9 +277,9 @@ describe('several restore points of one device', () => {
     expect(say(await restoreOptions([bare, await made('2026-05', [A, OURS, OURS2, 1], [B, ANIM, OUR_ANIM, 2])]))).toEqual([['2026-04', 'partly', B]]);
   });
 
-  it('two points that put a file in different places are never one system, whatever fits both, in any order', async () => {
+  it.each([['an install of the same bytes', OURS], ['an install only it records', OURS2]] as const)('two points that put a file in different places are never one system, whatever fits both, in any order: %s', async (_, wrote) => {
     // P: the original; then the system written anew with its animation at another place, and Q found ours there; R fits both
-    const P = await made('2026-01', [A, STOCK, OURS, 1], [B, ANIM, OUR_ANIM, 2]), Q = await made('2026-03', [A, STOCK, OURS, 1], [B, OUR_ANIM, OUR_ANIM, 7]), R = await made('2026-02', [A, STOCK, OURS, 1]);
+    const P = await made('2026-01', [A, STOCK, OURS, 1], [B, ANIM, OUR_ANIM, 2]), Q = await made('2026-03', [A, STOCK, OURS, 1], [B, OUR_ANIM, OUR_ANIM, 7]), R = await made('2026-02', [A, STOCK, wrote, 1]);
     for (const l of [[P, R, Q], [P, Q, R], [R, P, Q], [R, Q, P], [Q, P, R], [Q, R, P]]) {
       const options = await restoreOptions(l);
       // the other system's: Q, or R, which leaves the animation alone wherever it lies
@@ -288,11 +288,26 @@ describe('several restore points of one device', () => {
       expect([Q, R]).toContain(options.find((x) => x.as === 'partly')!.point);
       expect(optionsDiffer(options)).toBe('place');
       for (const x of options) expect(x.system.includes(P) && x.system.includes(Q)).toBe(false);
-      // the device can't say either: its first file is the same
-      expect((await fittingOptions(options, A, OURS)).fit).toHaveLength(2);
+      // the device can't say either: its first file is one that both know, or that R wrote, which fits both
+      for (const on of [OURS, wrote]) expect((await fittingOptions(options, A, on)).fit).toHaveLength(2);
+      for (const x of options) expect(x.system).toContain(R);
       // a stopped run that fits both: only its own files are sure to go where they were
       expect((await restoreOptions(l, { run: R })).map((x) => x.point)).toEqual([R]);
       expect((await restoreOptions(l, { run: P })).map((x) => x.point)).toEqual([P]);
+    }
+  });
+
+  it('one that fits two systems and is the best of both is one choice', async () => {
+    const P = await made('2026-01', [A, STOCK, OURS, 1], [B, OUR_ANIM, OUR_ANIM, 2]), Q = await made('2026-03', [A, STOCK, OURS, 1], [B, OUR_ANIM, OUR_ANIM, 7]), R = await made('2026-02', [A, STOCK, OURS2, 1]);
+    for (const l of [[P, R, Q], [P, Q, R], [R, P, Q], [R, Q, P], [Q, P, R], [Q, R, P]]) expect(say(await restoreOptions(l))).toEqual([['2026-02', 'partly', B]]);
+  });
+
+  it('three of one system stay one, whichever two the hashes alone put together', async () => {
+    // the byte by byte comparison is asked for only where they don't, and what it says holds for every order
+    const one = await made('2026-01', [A, STOCK, OURS, 1]), other = await made('2026-02', [A, OURS2, b(9, 3), 1]), last = await made('2026-03', [A, b(9, 3), b(9, 4), 1]);
+    for (const l of [[one, other, last], [last, other, one], [other, one, last]]) {
+      expect((await restoreOptions(l)).length).toBeGreaterThan(1);
+      expect((await restoreOptions(l, { changed })).map((x) => [x.point, x.system.length])).toEqual([[one, 3]]);
     }
   });
 

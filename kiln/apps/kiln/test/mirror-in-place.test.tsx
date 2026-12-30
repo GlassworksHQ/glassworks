@@ -1274,7 +1274,7 @@ describe('a second install keeps the way back to the original system', () => {
   });
 
   describe('what USB refused, the buttons don\'t write', () => {
-    const tabSeen = () => { let f: ReturnType<Seen['get']>; const s: Seen = { get: () => f, set: (x) => { f = x; } }; return s; };
+    const tabSeen = () => { let l: ReturnType<Seen['get']> = []; const s: Seen = { get: () => l, set: (x) => { l = x; } }; return s; };
 
     it('a file no install here explains: off after Pick another restore point and after a reload, until the zip that explains it', async () => {
       const one = rig();
@@ -1310,7 +1310,7 @@ describe('a second install keeps the way back to the original system', () => {
       expect(r.image.state.undo?.misfit).toBeUndefined();
       await back(r, 'hand');
       expect(await jar(r.dev)).toEqual(await stock());
-      expect(seen.get()).toBeUndefined();
+      expect(seen.get()).toEqual([]);
     });
 
     it('a recognized install without its place: the buttons go, and the page says what USB found', async () => {
@@ -1340,9 +1340,9 @@ describe('a second install keeps the way back to the original system', () => {
       const r = rig({ dev: one.dev, store: one.store, seen });
       await r.image.startUndo();
       await r.image.undoRestart();
-      expect(seen.get()).toMatchObject({ path: JAR });
+      expect(seen.get()).toMatchObject([{ files: [{ path: JAR }] }]);
       await install(rig({ dev: one.dev, store: one.store, seen }));
-      expect(seen.get()).toBeUndefined();
+      expect(seen.get()).toEqual([]);
     });
 
     /** `one`'s first restore point as `serial`'s own, its manifest naming `device` (none: it doesn't say). */
@@ -1374,7 +1374,7 @@ describe('a second install keeps the way back to the original system', () => {
         expect(r.image.state.undo?.refused).toContain('isn\'t from any install Kiln knows here');
         expect(sessionStorage.length).toBe(1);
         const value = sessionStorage.getItem('test:seen')!;
-        expect(Object.keys(JSON.parse(value) as object).sort()).toEqual(['path', 'points', 'sha256']);
+        expect(JSON.parse(value)).toEqual([{ points: [expect.stringMatching(/^[0-9a-f]{64}$/)], files: [{ path: JAR, sha256: await sha256Hex(await jar(one.dev)) }] }]);
         const manifest = p.files.find((f) => f.filename === 'manifest.json')!.data;
         for (const x of [serial, await sha256Hex(new TextEncoder().encode(serial)), id, await sha256Hex(manifest)]) expect(value.toLowerCase()).not.toContain(x.toLowerCase());
         values.push(value);
@@ -1427,24 +1427,202 @@ describe('a second install keeps the way back to the original system', () => {
       expect(again.image.state.undo?.misfit).toBeUndefined();
       await back(again, 'hand');
       expect(await jar(again.dev)).toEqual(await stock());
-      expect(seen.get()).toBeUndefined();
+      // its system was written since: what nothing here places doesn't count for it any more, after another reload either
+      const after = rig({ dev: one.dev, store: again.store, seen });
+      await after.image.startUndo();
+      await after.image.pickRestoreZip(await picked(first.zip), 'first.zip');
+      expect(after.image.state.undo?.misfit).toBeUndefined();
     });
 
-    it('what another Mirror\'s way back or install does leaves it alone', async () => {
+    /** The first Mirror's refusal in `seen`, and another Mirror's restore point beside its own in `store`. */
+    async function refusedBesideAnother() {
       const one = rig();
-      await install(one);
+      const first = await install(one);
       await install(rig({ dev: one.dev, deps: key('other newer') }));
       const seen = tabSeen();
       const r = rig({ dev: one.dev, store: one.store, seen });
       await r.image.startUndo();
       await r.image.undoRestart();
-      const kept = seen.get()!;
-      // the same refusal, on another Mirror than the one that is installed on now
-      const other = await asOf(one, '0000fake02', await sha256Hex(new TextEncoder().encode('0000fake02')));
+      return { one, first, seen, a: seen.get()[0]! };
+    }
+
+    it('another Mirror compared, gone back on or installed on: what was seen on the first one stays', async () => {
+      const { one, first, seen, a } = await refusedBesideAnother();
+      const id = await sha256Hex(new TextEncoder().encode('0000fake02'));
+      const other = await asOf(one, '0000fake02', id, '2099-01-01T00:00:00.000Z');
       const store = memoryInPlaceStore();
       await store.putRestore(other.serial, other.digest, other.files);
-      await install(rig({ store, seen }));
-      expect(seen.get()).toEqual(kept);
+      const kept = (await one.store.restores())[0]!;
+      await store.putRestore(kept.serial, kept.digest, (await one.store.getRestore(kept.serial, kept.digest))!);
+      /** A page whose Mirror says that it is `serial`, with that one's restore points first. */
+      const as = (serial: string) => rig({ dev: one.dev, seen, store: { ...store, restores: async () => (await store.restores()).sort((x) => (x.serial === serial ? -1 : 1)) },
+        deps: { requestAdb: async () => { const x = one.adb(); const run = x.run.bind(x); return Object.assign(x, { run: async (c: string) => (c === 'getprop ro.serialno' ? { out: `${serial}\n`, code: 0 } : run(c)) }); } } });
+      const b = as('0000fake02');
+      await b.image.startUndo();
+      expect(b.image.state.undo?.misfit).toBeUndefined();
+      await b.image.undoRestart(); // refused too: two Mirrors, two entries
+      expect(b.image.state.undo?.refused).toBeTruthy();
+      expect(seen.get()).toHaveLength(2);
+      expect(seen.get()[0]).toEqual(a);
+      const again = as(FAKE_SERIAL); // the first one, after a reload: still refused, its zip too
+      await again.image.startUndo();
+      expect(again.image.state.undo?.misfit?.why).toBe('unknown');
+      await again.image.pickRestoreZip(await picked(first.zip), 'first.zip');
+      expect(again.image.state.undo?.misfit?.why).toBe('unknown');
+      // the first one is installed on again: only its own entry goes
+      const b2 = seen.get()[1]!;
+      await install(rig({ dev: one.dev, store, seen }));
+      expect(seen.get()).toEqual([b2]);
+    });
+
+    it('a restore point of the same Mirror that wasn\'t there when USB looked doesn\'t get around it', async () => {
+      const { one, seen } = await refusedBesideAnother();
+      // the same original, saved by another run
+      const id = await sha256Hex(new TextEncoder().encode(FAKE_SERIAL));
+      const more = await asOf(one, FAKE_SERIAL, id, '2025-05-05T00:00:00.000Z');
+      const r = rig({ dev: one.dev, seen, store: { ...one.store, restores: async () => [{ serial: more.serial, digest: 'more' }, ...await one.store.restores()], getRestore: async (s, d) => (d === 'more' ? more.files : one.store.getRestore(s, d)) } });
+      await r.image.startUndo();
+      expect(r.image.state.undo?.misfit?.why).toBe('unknown');
+    });
+
+    /** Installed, then updated (another services.jar in the same blocks) and installed again: two originals. */
+    async function updatedSince() {
+      const one = rig();
+      await install(one);
+      const updated = await stock();
+      updated.fill(0x33, 100, 200);
+      await replaceSystem(one.dev, updated);
+      return { one, updated };
+    }
+
+    it.each(['found by USB', 'chosen by the person'] as const)('two originals, the one that fits %s, and the page reloaded in fastboot: the other one is ruled out', async (how) => {
+      const { one, updated } = await updatedSince();
+      await install(rig({ dev: one.dev, store: one.store }));
+      const seen = tabSeen();
+      const r = rig({ dev: one.dev, store: one.store, seen });
+      await r.image.startUndo();
+      expect(r.image.state.undo?.options).toHaveLength(2);
+      const made = r.image.state.undo!.options!.map((x) => x.made);
+      const old = made.indexOf([...made].sort()[0]!);
+      if (how === 'chosen by the person') r.image.chooseRestore(1 - old);
+      await r.image.undoRestart();
+      expect(r.image.state.undo).toMatchObject({ at: 'fastboot', compared: true });
+      const again = rig({ dev: one.dev, store: one.store, seen });
+      await again.image.startUndo();
+      again.image.chooseRestore(old);
+      expect(again.image.state.undo?.misfit).toEqual({ why: 'unknown', name: 'services.jar' });
+      again.image.undoByHand();
+      expect(again.image.state.undo?.at).toBe('start');
+      again.image.chooseRestore(1 - old);
+      expect(again.image.state.undo?.misfit).toBeUndefined();
+      await back(again, 'hand');
+      expect(await jar(one.dev)).toEqual(updated);
+      expect(seen.get()).toEqual([]);
+    });
+
+    it('recognized as made from one original: that one\'s buttons go, the other original\'s don\'t', async () => {
+      const { one } = await updatedSince();
+      await install(rig({ dev: one.dev, store: one.store }));
+      await replaceSystem(one.dev, await stock()); // the system from before the update again, then another computer's install
+      await install(rig({ dev: one.dev, deps: key('other') }));
+      const seen = tabSeen();
+      const r = rig({ dev: one.dev, store: one.store, seen });
+      await r.image.startUndo();
+      const made = r.image.state.undo!.options!.map((x) => x.made), old = made.indexOf([...made].sort()[0]!);
+      await r.image.undoRestart();
+      expect(r.image.state.undo?.refused).toContain('is from a later Glassworks install');
+      const again = rig({ dev: one.dev, store: one.store, seen });
+      await again.image.startUndo();
+      again.image.chooseRestore(old);
+      expect(again.image.state.undo?.misfit?.why).toBe('unplaced');
+      again.image.chooseRestore(1 - old);
+      expect(again.image.state.undo?.misfit?.why).toBe('unknown');
+    });
+
+    it('nothing here says whose it was, and this Mirror is written: it doesn\'t count for this one any more', async () => {
+      const one = rig();
+      const first = await install(one);
+      await install(rig({ dev: one.dev, deps: key('other newer') }));
+      const seen = tabSeen();
+      const r = rig({ dev: one.dev, seen });
+      await r.image.startUndo();
+      await r.image.pickRestoreZip(await picked(first.zip), 'first.zip');
+      await r.image.undoRestart();
+      const more = await asOf(one, FAKE_SERIAL, await sha256Hex(new TextEncoder().encode(FAKE_SERIAL)), '2025-05-05T00:00:00.000Z');
+      const store = memoryInPlaceStore();
+      await store.putRestore(more.serial, more.digest, more.files);
+      const risky = rig({ dev: one.dev, store, seen });
+      await risky.image.startUndo();
+      expect(risky.image.state.undo?.misfit?.why).toBe('unknown');
+      risky.image.takeRisk(true);
+      await back(risky, 'hand');
+      expect(risky.image.state.undo?.at).toBe('startup');
+      const after = rig({ dev: one.dev, store, seen });
+      await after.image.startUndo();
+      expect(after.image.state.undo).toEqual({ at: 'start', source: 'browser' });
+    });
+
+    it('only a restore point from after the update fits, and it isn\'t the original: the original from before is ruled out', async () => {
+      const { one } = await updatedSince();
+      await install(rig({ dev: one.dev })); // the first install after the update, elsewhere
+      await install(rig({ dev: one.dev, store: one.store })); // and the second one here: its restore point holds a changed system
+      const seen = tabSeen();
+      const r = rig({ dev: one.dev, store: one.store, seen });
+      await r.image.startUndo();
+      const original = r.image.state.undo!.options!.findIndex((x) => x.kind === 'original'), changed = 1 - original;
+      await r.image.undoRestart();
+      expect(r.image.state.undo?.refused).toContain('doesn\'t hold the original system');
+      const again = rig({ dev: one.dev, store: one.store, seen });
+      for (const x of [r, again]) {
+        await x.image.startUndo();
+        x.image.chooseRestore(original);
+        expect(x.image.state.undo?.misfit).toEqual({ why: 'unknown', name: 'services.jar' });
+        x.image.undoByHand();
+        expect(x.image.state.undo?.at).toBe('start');
+        x.image.chooseRestore(changed);
+        expect(x.image.state.undo?.misfit).toBeUndefined();
+      }
+      expect(r.flashed).toEqual([]);
+    });
+
+    it('a second try over USB that can\'t read the file refuses too: only the same file, read again, says that it fits', async () => {
+      const { one, seen } = await refusedBesideAnother();
+      let read = false;
+      const adb = () => { const x = one.adb(); const pull = x.pull!.bind(x); return Object.assign(x, { pull: async (path: string) => { if (!read) throw new Error('the cable said no'); return pull(path); } }); };
+      const r = rig({ dev: one.dev, store: one.store, seen, deps: { requestAdb: async () => adb() } });
+      await r.image.startUndo();
+      await r.image.undoRestart();
+      expect(r.image.state.undo).toMatchObject({ at: 'start', refused: expect.stringContaining('may not fit the Mirror') });
+      expect(seen.get()).toHaveLength(1);
+      // the file it is now is one the restore point records: put back meanwhile, say
+      await replaceSystem(one.dev, await stock());
+      read = true;
+      await r.image.startUndo();
+      await r.image.undoRestart();
+      expect(r.image.state.undo).toMatchObject({ at: 'fastboot', compared: true });
+      expect(r.image.state.undo?.misfit).toBeUndefined();
+    });
+
+    it('the Mirror stopped starting after that, and the zip that explains the file is lost: by the buttons once the person took the risk', async () => {
+      const { one, seen } = await refusedBesideAnother();
+      const r = rig({ dev: one.dev, store: one.store, seen });
+      await r.image.startUndo();
+      show(r);
+      expect(button('Use buttons instead').disabled).toBe(true);
+      const box = screen.getByRole('checkbox', { name: /no longer starts, and I accept the risk/ });
+      act(() => { fireEvent.click(box); });
+      expect(button('Use buttons instead').disabled).toBe(false);
+      act(() => { fireEvent.click(button('Use buttons instead')); });
+      expect(r.image.state.undo).toMatchObject({ at: 'fastboot', risk: true });
+      expect(text()).toContain('Kiln only writes it because you accepted the risk');
+      expect(text()).not.toContain('So Kiln doesn\'t write it');
+      expect(r.image.state.undo?.misfit?.why).toBe('unknown');
+      cleanup();
+      await r.image.undoFlash();
+      expect(r.image.state.undo?.at).toBe('startup');
+      expect(log(r)).toContain('services.jar: over adb it wasn\'t one this restore point\'s system records. The person took the risk');
+      expect(await jar(one.dev)).toEqual(await stock());
+      expect(seen.get()).toEqual([]);
     });
   });
 
