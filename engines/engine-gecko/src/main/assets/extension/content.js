@@ -481,10 +481,11 @@
         return sr(panel)?.querySelector("hui-root");
       };
       let stays = () => false; // a panel's own editor ([watchEditor])
+      let unsaved = ""; // what Home Assistant would have said about a change it couldn't save, for Vitro to say
       const close = () => {
         if (finished || dialogs.size || stays() || sr(root())?.querySelector(".edit-mode")) return;
         finished = true;
-        port?.postMessage({ type: "headerClosed" });
+        port?.postMessage(unsaved ? { type: "headerClosed", message: unsaved } : { type: "headerClosed" });
       };
       // A nested dialog may replace the one that just closed (e.g. Add -> Create area).
       const afterClose = () => requestAnimationFrame(() => requestAnimationFrame(close));
@@ -496,28 +497,47 @@
         if (dialogs.delete(e.wrappedJSObject?.detail?.dialog)) afterClose();
       }, true);
       if (m.key === "ui.sidebar.sidebar_toggle") window.addEventListener("hass-drawer-closed", afterClose, true);
+      // The welcome's dialog has a link to the dashboard settings. It closes the dialog, and the page changes only after that
+      // (navigate.ts, ensureDialogsClosed): somebody who follows it wants to go there, not back.
+      if (m.key === "ui.panel.home.banner.learn_more") window.addEventListener("click", (e) => {
+        if (dialogs.size && e.composedPath().some((node) => node.localName === "a" && node.getAttribute("href"))) finished = true;
+      }, true);
 
       // From 2027.1 a panel's editor is on its page, and Security's opens dialogs of its own there: the page goes back only
       // once "Done" has ended it and every change is saved. Before that Security's editor is a dialog like any other.
       function watchEditor(panel) {
         const FRESH_MS = 5_000;
+        const SHOWN_MS = 1_000; // Home Assistant has a message on its page long before
         let used = false;
         let was = false; // editing, when last looked
         let failed = false;
-        let error = null; // the last one while editing: its text, when it came, whether it was dismissed
-        const showing = (text) => [...(sr(sr(document.querySelector("home-assistant"))?.querySelector("notification-manager"))
-          ?.querySelectorAll("ha-toast") ?? [])].some((toast) => toast.wrappedJSObject?.labelText === text);
+        let error = null; // the last one: its text, when it came, whether it was dismissed
+        const errors = new Set(); // the texts of all of them
+        const textOf = (toast) => toast?.wrappedJSObject?.labelText;
+        const toasts = () => [...(sr(sr(document.querySelector("home-assistant"))?.querySelector("notification-manager"))?.querySelectorAll("ha-toast") ?? [])];
         // The page ends its editor itself when it can't read the settings again, a moment before the button goes.
         const editing = () => summaryEditing(panel) && panel.wrappedJSObject?._editMode !== false;
         const update = () => {
-          if (editing()) { used = was = true; failed = false; }
+          if (editing()) {
+            if (!was) error = null; // another try
+            used = was = true; failed = false; unsaved = "";
+          }
           else if (was) {
-            // "Done": an error from before it that's still on the page stays there. 2027.1's preview takes this kind of
-            // message for "close the last one" and may never show it, so without a trace of it a fresh one counts.
+            // "Done": an error from before it that's still on the page stays there, and one from just now counts.
             was = false;
-            if (error && (showing(error.text) || !error.closed && performance.now() - error.at < FRESH_MS)) failed = true;
+            if (error && (toasts().some((toast) => textOf(toast) === error.text) || !error.closed && performance.now() - error.at < FRESH_MS)) keep();
           }
           return used;
+        };
+        // The page stays for an error somebody can read there. Home Assistant (20260930.5 to 20261223.0) sends the ones about
+        // saving with `duration: 0`, which its notification-manager takes for "close the last message", so it shows nothing:
+        // without a trace of the message on the page there's nothing to stay for, and Vitro says it instead.
+        const keep = () => { failed = true; setTimeout(unseen, SHOWN_MS); };
+        const unseen = () => {
+          if (finished || !update() || !failed || toasts().some((toast) => typeof error?.text !== "string" || textOf(toast) === error.text)) return;
+          failed = false;
+          if (typeof error?.text === "string") unsaved = error.text;
+          ended();
         };
         stays = () => update() && (editing() || summarySaving(panel) || failed || panel.isConnected === false);
         const ended = () => {
@@ -529,11 +549,19 @@
           // Only what couldn't be read or saved stays until it's dismissed. After "Done", going back would hide it.
           const detail = e.wrappedJSObject?.detail;
           if (!update() || e.composedPath()[0]?.localName !== panel.localName || !(detail?.duration <= 0)) return;
-          if (editing()) error = { text: detail.message, at: performance.now(), closed: false };
-          else failed = true;
+          errors.add(detail.message);
+          error = { text: detail.message, at: performance.now(), closed: false };
+          if (!editing()) keep();
         }, true);
         window.addEventListener("toast-closed", (e) => {
-          if (error && e.composedPath()[0]?.wrappedJSObject?.labelText === error.text) error.closed = true;
+          // Dismissed, or its time is over. One Home Assistant took away itself, for the next one, wasn't read.
+          const closed = e.composedPath()[0];
+          if (!errors.has(textOf(closed))) return;
+          if (e.wrappedJSObject?.detail?.reason === "programmatic") { if (failed) keep(); return; }
+          if (error?.text === textOf(closed)) error.closed = true;
+          if (!update() || !failed || toasts().some((toast) => toast !== closed && errors.has(textOf(toast)))) return;
+          failed = false;
+          ended();
         }, true);
         new MutationObserver(ended).observe(sr(panel), { childList: true, subtree: true });
         update(); // it may be on already
@@ -573,6 +601,14 @@
           watchEditor(panel);
           pencil?.click();
           return true;
+        }
+        if (m.key === "ui.panel.home.banner.learn_more") {
+          // ha-panel-home.ts, _renderBanner: its one button opens the welcome's dialog at once, and closing that saves it as
+          // seen. No banner any more: somebody dismissed it elsewhere, so the page goes back in the end.
+          const learn = sr(sr(mainElement())?.querySelector("ha-panel-home"))?.querySelector(".banner ha-button");
+          if (!learn) return false;
+          learn.click();
+          return dialogs.size > 0;
         }
         const hui = root();
         const bar = sr(hui);

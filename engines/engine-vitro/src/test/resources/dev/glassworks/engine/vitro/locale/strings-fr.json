@@ -601,6 +601,8 @@
  "ui.panel.history.sources_count": "Sources : {count}",
  "ui.panel.history.start_search": "Sélectionnez des pièces, des appareils, des entités ou des étiquettes pour consulter leur historique.",
  "ui.panel.history.start_search_title": "Rien à afficher pour le moment",
+ "ui.panel.home.banner.learn_more": "En savoir plus",
+ "ui.panel.home.banner.welcome_message": "Bienvenue sur le nouveau tableau de bord de vue d’ensemble.",
  "ui.panel.logbook.change_sources": "Modifier les sources",
  "ui.panel.logbook.no_results": "Aucune activité pour la sélection actuelle. Essayez de modifier les cibles, les filtres ou la période.",
  "ui.panel.logbook.no_results_title": "Aucun résultat trouvé",

@@ -464,6 +464,7 @@ class VitroView(
         setBackgroundColor(neutralBackground)
         addView(backdrop, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         shell.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        shell.addView(HomeWelcomeBanner(context, this, inSubview = false), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         shell.addView(contentHost, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         addView(shell, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addView(overlayLayer, LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -1018,6 +1019,7 @@ class VitroView(
         if (!selectionOnly || prevVis != header.visibility) contentHost.requestLayout()
         ((viewCache[currentViewIndex] as? SubviewFrame)?.getChildAt(0) as? SubviewToolbar)?.refresh()
         (contentHost.getChildAt(0) as? SubviewToolbar)?.refresh()
+        header.welcome.refresh()
     }
 
     // hui-root.ts (20261125.1) sets the view theme on hui-view-container, a sibling of .header.

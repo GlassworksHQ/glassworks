@@ -17,6 +17,7 @@ method HaDashboardClient$Companion.connectLongLived(java.lang.String, int): dev.
 method HaDashboardClient$Companion.getCONFIG_RETRY_MS(): long[]
 method HaDashboardClient$Companion.isTransportError(org.json.JSONObject): boolean
 method HaDashboardClient$Companion.isValidEntityId(java.lang.String): boolean
+method HaDashboardClient$Listener.homeVersionWanted(): boolean
 method HaDashboardClient$Listener.onAccessKnown(): void
 method HaDashboardClient$Listener.onAuthRequired(): void
 method HaDashboardClient$Listener.onConfig(org.json.JSONObject): void
@@ -30,6 +31,7 @@ method HaDashboardClient$Listener.onDashboards(java.util.List<dev.glassworks.eng
 method HaDashboardClient$Listener.onDisconnected(java.lang.String): void
 method HaDashboardClient$Listener.onEnergyPrefs(dev.glassworks.engine.vitro.energy.EnergyPrefs): void
 method HaDashboardClient$Listener.onEveryEntityTooLarge(): void
+method HaDashboardClient$Listener.onHomeSettings(org.json.JSONObject, dev.glassworks.engine.vitro.data.HomeWelcomeRead$Answer): void
 method HaDashboardClient$Listener.onLocaleChanged(): void
 method HaDashboardClient$Listener.onResources(java.util.List<dev.glassworks.engine.vitro.model.LovelaceResource>): void
 method HaDashboardClient$Listener.onSentToHomePanel(java.lang.String): void

@@ -181,10 +181,11 @@ private fun VitroView.panelContent(view: ViewConfig, ctx: VitroCardContext, card
  * toolbar stays while the cards scroll under it; [VitroView.currentScroll] finds [scroll] inside, and the bottom inset
  * goes to it (#2957).
  */
-internal class SubviewFrame(context: android.content.Context, toolbar: View, val scroll: InsetScrollView) : LinearLayout(context), BottomInsetTarget {
+internal class SubviewFrame(context: android.content.Context, toolbar: View, val scroll: InsetScrollView, banner: View? = null) : LinearLayout(context), BottomInsetTarget {
     init {
         orientation = VERTICAL
         addView(toolbar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        banner?.let { addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
         addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
     }
 

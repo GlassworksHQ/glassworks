@@ -84,6 +84,8 @@ class HaDashboardClient(
         fun onDashboardConfig(urlPath: String?, config: DashboardConfig) {}
         /** Fresh Energy preferences read while the Energy panel is active. */
         fun onEnergyPrefs(prefs: EnergyPrefs) {}
+        fun onHomeSettings(settings: JSONObject, version: HomeWelcomeRead.Answer?) {}
+        fun homeVersionWanted() = false
 
         /**
          * Home Assistant answered `lovelace/config` for [urlPath] with an error ([code]): [CONFIG_NOT_FOUND] for a path

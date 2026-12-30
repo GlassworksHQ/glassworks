@@ -1,0 +1,275 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.ui
+
+import android.content.Context
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewTreeObserver
+import dev.glassworks.engine.vitro.cards.HaButton
+import dev.glassworks.engine.vitro.cards.cssBlockText
+import dev.glassworks.engine.vitro.cards.lineBox
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.data.HomeWelcomeRead
+import dev.glassworks.engine.vitro.data.HomeWelcomeRead.Answer
+import dev.glassworks.engine.vitro.data.SidebarPanel
+import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
+import dev.glassworks.engine.vitro.theme.ResolvedTheme
+import dev.glassworks.ui.Inter
+import java.util.Collections
+import java.util.WeakHashMap
+import kotlin.math.roundToInt
+import org.json.JSONObject
+
+/**
+ * Home's one-time welcome (`ha-panel-home.ts`, `_showBanner`, the same from 2026.10 to 2027.1): shown until somebody
+ * dismisses it, on a home that was set up before 2026.2 and has no old Overview left. Home Assistant reads `home`'s
+ * settings as its page loads and doesn't follow them. Vitro has them, and the version the home was set up with, from
+ * making Home ([homeSettings]) or from the last start ([kept]), and asks again only for a welcome that shows: when Home
+ * opens again, and when Home Assistant's page gives the screen back. Its dialog is Home Assistant's own, on its page,
+ * and so is what that saves.
+ *
+ * It's there with Home's first cards or not at all: an answer that comes later counts from the next time Home comes on
+ * screen, so the cards don't move under a finger. Main thread, but for [versionWanted].
+ */
+internal class HomeWelcome(private val owner: VitroView) : ViewTreeObserver.OnPreDrawListener {
+    /** Home Assistant's panels, null while it hasn't listed them. */
+    var panels: () -> List<SidebarPanel>? = { null }
+
+    private val banners = Collections.newSetFromMap(WeakHashMap<HomeWelcomeBanner, Boolean>())
+    private var session: VitroSession? = null
+    @Volatile private var home: JSONObject? = null
+    @Volatile private var core: JSONObject? = null
+    /** Home Assistant doesn't say the version. It goes on without it, as for a home that has none. */
+    @Volatile private var refused = false
+    /** [home] is from this connection. [fresh]: and Home hasn't opened since. */
+    private var live = false
+    private var fresh = false
+    private var open = false
+    /** Home's cards have been on screen since it opened. */
+    private var seen = false
+    private var watching = false
+    private var covered = false
+    private var learning = false
+
+    var showing = false
+        private set
+
+    private val dismissed get() = HomeWelcomeRead.dismissed(home)
+
+    /** The last start kept the version, which is on its way here ([kept]). */
+    @Volatile var versionKept = false
+
+    /** Whether a home whose welcome isn't dismissed is still to be asked for the version it was set up with. Any thread. */
+    val versionWanted get() = core == null && !refused && !versionKept && !oldOverview
+
+    private val oldOverview get() = panels()?.any { it.path == "lovelace" && it.configured } == true
+
+    private val wanted get() = home != null && !dismissed && (refused || core?.let { HomeWelcomeRead.setUpBefore20262(it.opt(VERSION)) } == true) &&
+        owner.session?.haConfig?.invoke()?.optString("state") == "RUNNING" &&
+        panels() != null && !oldOverview && HomeWelcomeRead.hasWords()
+
+    fun add(banner: HomeWelcomeBanner) { banners += banner }
+
+    /** `home`'s settings, as this Home was made with them, and the version's answer if it was asked for. What to keep for the next start. */
+    fun homeSettings(settings: JSONObject, version: Answer?): JSONObject {
+        followSession()
+        home = settings
+        live = true
+        fresh = true
+        if (version is Answer.Settings) core = version.value else if (version == Answer.Refused) refused = true
+        sync()
+        return JSONObject().put("home", JSONObject().put(HomeWelcomeRead.DISMISSED, dismissed))
+            .putOpt("core", core?.let { JSONObject().putOpt(VERSION, it.opt(VERSION)) })
+    }
+
+    /** What the last start kept ([homeSettings]), until Home Assistant answers. */
+    fun kept(saved: JSONObject) {
+        followSession()
+        if (live) return
+        home = saved.optJSONObject("home")
+        core = saved.optJSONObject("core")
+        sync()
+    }
+
+    fun refresh() {
+        followSession()
+        if (owner.dashboard == null || owner.drawnDashboard() != HomeDashboardStrategy.PANEL) return close()
+        if (!open) {
+            open = true
+            unseen()
+            if (live && !fresh && wanted) readHome()
+            fresh = false
+        }
+        sync()
+    }
+
+    /** Home is gone from the page. */
+    fun close() {
+        open = false
+        showing = false
+        sync()
+    }
+
+    /** Nobody sees Home now: what's known by the time it's back is there with it. */
+    fun unseen() {
+        seen = false
+        if (!open || watching) return
+        watching = true
+        owner.viewTreeObserver.addOnPreDrawListener(this)
+    }
+
+    override fun onPreDraw(): Boolean {
+        if (open && (!owner.isShown || owner.viewCache[owner.currentViewIndex] == null)) return true
+        owner.viewTreeObserver.removeOnPreDrawListener(this)
+        watching = false
+        seen = open
+        return true
+    }
+
+    private fun sync() {
+        if (showing) showing = open && !dismissed
+        else if (open && !seen) showing = wanted
+        banners.toList().forEach { it.sync() }
+    }
+
+    private fun followSession() {
+        if (session === owner.session) return
+        session = owner.session
+        home = null
+        core = null
+        refused = false
+        live = false
+        close()
+    }
+
+    private fun readHome() {
+        val from = session ?: return
+        HomeWelcomeRead.ask("home", from.callWs) { answer ->
+            from.main.post {
+                if (session !== from || answer !is Answer.Settings) return@post
+                home = answer.value
+                sync()
+            }
+        }
+    }
+
+    fun learnMore() {
+        learning = true
+        owner.header.invokeAction(HeaderAction.WELCOME)
+    }
+
+    /** Home Assistant's page covers this one, or gave it back: that's a page load for the welcome. */
+    fun covered(now: Boolean) {
+        if (covered == now) return
+        covered = now
+        if (now || !learning && !showing) return unseen()
+        // Dismissed there, most likely. A member's "dismissed" is refused, so for them it's back the next time.
+        if (learning) { showing = false; seen = true }
+        learning = false
+        readHome()
+        sync()
+    }
+
+    private companion object {
+        const val VERSION = "onboarded_version"
+    }
+}
+
+/**
+ * The welcome's bar (`.banner`): below the header, or in a room below its own toolbar ([inSubview]), where the page
+ * starts below it. 8 and 16 px in, the text 200 px wide at least and the button at the end, on a second row when
+ * they don't fit.
+ */
+internal class HomeWelcomeBanner(context: Context, private val owner: VitroView, private val inSubview: Boolean) : ViewGroup(context) {
+    private val welcome get() = owner.header.welcome
+    private var drawn: Pair<ResolvedTheme, Long>? = null
+    private lateinit var icon: MdiIconView
+    private lateinit var text: android.widget.TextView
+    internal lateinit var button: HaButton
+        private set
+    private var wraps = false
+
+    init {
+        visibility = GONE
+        owner.header.welcome.add(this)
+        sync()
+    }
+
+    fun sync() {
+        val here = inSubview || owner.dashboard?.views?.getOrNull(owner.currentViewIndex)?.subview != true
+        val show = here && welcome.showing && build()
+        val next = if (show) VISIBLE else GONE
+        if (visibility != next) visibility = next
+    }
+
+    private fun build(): Boolean {
+        val theme = owner.headerTheme()
+        if (drawn == theme to HaText.version) return true
+        val ctx = owner.cardContext(theme, -1) ?: return false
+        drawn = theme to HaText.version
+        removeAllViews()
+        setBackgroundColor(theme.primaryColor)
+        val ink = theme.color("text-primary-color")
+        icon = MdiIconView(context).apply { setIcon("mdi:home-assistant", ink) }
+        text = cssBlockText(ctx, 14f, ink, Inter.MEDIUM).apply {
+            text = HaText.ui("ui.panel.home.banner.welcome_message")
+            lineBox(ctx, this, 14f, 1.6f)
+        }
+        button = HaButton(ctx, accent = false, small = true, filled = true).apply {
+            setLabel(HaText.ui("ui.panel.home.banner.learn_more"))
+            setOnClickListener { welcome.learnMore() }
+        }
+        listOf(icon, text, button).forEach(::addView)
+        return true
+    }
+
+    /** Full screen hides the header: the bar is the first thing below the screen's top edge then. */
+    private val insetTop get() = if (!inSubview && owner.header.visibility != VISIBLE) owner.contentHost.safe.top else 0
+
+    /** A CSS length from the bar's edge, on the device pixel Gecko puts it on. */
+    private fun at(css: Float) = (css * owner.dp).roundToInt()
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        val inner = (width - 2 * at(16f)).coerceAtLeast(0)
+        fun exactly(px: Int) = MeasureSpec.makeMeasureSpec(px, MeasureSpec.EXACTLY)
+        button.measure(MeasureSpec.makeMeasureSpec(inner, MeasureSpec.AT_MOST), exactly(at(32f)))
+        wraps = at(208f) + button.measuredWidth > inner
+        val content = if (wraps) inner else inner - at(8f) - button.measuredWidth
+        icon.measure(exactly(at(24f)), exactly(at(24f)))
+        text.measure(MeasureSpec.makeMeasureSpec((content - at(32f)).coerceAtLeast(0), MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        val line = maxOf(icon.measuredHeight, text.measuredHeight)
+        val rows = if (wraps) line + at(8f) + button.measuredHeight else maxOf(line, button.measuredHeight)
+        setMeasuredDimension(width, insetTop + at(16f) + rows)
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        if (childCount == 0) return
+        val rtl = pageRtl(this)
+        val top = insetTop + at(8f)
+        fun place(v: View, start: Int, y: Int) {
+            val x = if (rtl) width - start - v.measuredWidth else start
+            v.layout(x, y, x + v.measuredWidth, y + v.measuredHeight)
+        }
+        val line = maxOf(icon.measuredHeight, text.measuredHeight)
+        val row = if (wraps) line else maxOf(line, button.measuredHeight)
+        place(icon, at(16f), top + (row - icon.measuredHeight) / 2)
+        place(text, at(48f), top + (row - text.measuredHeight) / 2)
+        place(button, width - at(16f) - button.measuredWidth, if (wraps) top + line + at(8f) else top + (row - button.measuredHeight) / 2)
+    }
+
+    /** The engine hides the whole page while Home Assistant's own covers it. */
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (!inSubview && changedView === owner) welcome.covered(visibility != VISIBLE)
+    }
+
+    /** The screen went off, or another app came: nobody sees the page. */
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (!inSubview && visibility != VISIBLE) welcome.unseen()
+    }
+}

@@ -601,6 +601,8 @@
  "ui.panel.history.sources_count": "מקורות: {count}",
  "ui.panel.history.start_search": "בחירת מרחבים, מכשירים, ישויות או תוויות כדי לראות את ההיסטוריה שלהם",
  "ui.panel.history.start_search_title": "אין עדיין מה להציג",
+ "ui.panel.home.banner.learn_more": "למידע נוסף",
+ "ui.panel.home.banner.welcome_message": "ברוך בואך ללוח המחוונים החדש של הסקירה הכללית.",
  "ui.panel.logbook.change_sources": "שינוי מקורות",
  "ui.panel.logbook.no_results": "אין פעילות עבור הבחירה הנוכחית. נא לנסות לשנות את היעדים, המסננים או טווח הזמן.",
  "ui.panel.logbook.no_results_title": "לא נמצאו תוצאות",

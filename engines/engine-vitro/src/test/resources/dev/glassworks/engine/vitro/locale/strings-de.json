@@ -601,6 +601,8 @@
  "ui.panel.history.sources_count": "Quellen: {count}",
  "ui.panel.history.start_search": "Wähle oben Bereiche, Geräte, Entitäten oder Labels aus, um deren Verlauf anzuzeigen",
  "ui.panel.history.start_search_title": "Noch nichts anzuzeigen",
+ "ui.panel.home.banner.learn_more": "Weitere Informationen",
+ "ui.panel.home.banner.welcome_message": "Willkommen im neuen Übersicht-Dashboard.",
  "ui.panel.logbook.change_sources": "Quellen ändern",
  "ui.panel.logbook.no_results": "Für die aktuelle Auswahl liegen keine Aktivitätsdaten vor. Versuche, die Ziele, Filter oder den Zeitraum zu ändern.",
  "ui.panel.logbook.no_results_title": "Keine Ergebnisse gefunden",
