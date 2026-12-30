@@ -12,6 +12,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ButtonCardView
+import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.EntityCardView
 import dev.glassworks.engine.vitro.cards.GaugeCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
@@ -324,6 +325,7 @@ private fun piecesOf(card: CardSurface): List<Piece> {
         if (!shows || v.width <= 0 || v.height <= 0) return
         when {
             v is StandInShapes -> v.shapes().mapTo(parts) { it.copy(x = x + it.x, y = y + it.y) }
+            v is ChartView -> parts += Piece(x, y, v.width.toFloat(), v.height.toFloat(), 0f)
             v is MdiIconView || card is TileCardView && v === card.iconFrame -> {
                 val size = minOf(v.width.toFloat(), v.height.toFloat(), 40f * dp)
                 parts += Piece(x + (v.width - size) / 2, y + (v.height - size) / 2, size, size, size / 2)

@@ -21,7 +21,9 @@ import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.MeasuresFromOriginY
 import dev.glassworks.engine.vitro.ui.PausableTimer
+import dev.glassworks.engine.vitro.ui.StandsIn
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.beginInitialRead
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
@@ -38,7 +40,7 @@ import dev.glassworks.engine.vitro.ui.whileShown
  * hourly statistics before it, as HA does), drawn as HA's charts stack them (`state-history-charts`): one timeline
  * for the entities without a unit, then one line chart per unit with its legend. The charts share the y-axis width.
  */
-class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
+class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight, StandsIn {
     private val entities = config.entities().filter { it.isEntity }
     private val entityIds = entities.map { it.entity }
     /**
@@ -131,7 +133,57 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
     /** The title's header row, when the card has a title. */
     private var titleRow: CardHeaderRow? = null
 
-    override val willBeExact: Boolean get() = !fixedHeight && !shown?.lines.isNullOrEmpty()
+    override val willBeExact: Boolean get() = !fixedHeight && (!shown?.lines.isNullOrEmpty() || !expected()?.line.isNullOrEmpty())
+
+    /**
+     * From January the card has its charts' room while its first history is on its way (`_renderLoading`): as many timeline
+     * rows, line charts and legends as the entities' states now would make ([expected]), INVISIBLE. They're the charts that
+     * then take the history in, so what's under the card moves only if the history holds something else.
+     */
+    private var firstRead = HaRelease.hasReported(HaChange.CARD_READ_SPACE, ctx.haConfig())
+    private var firstDone: (() -> Unit)? = null
+    private var expectedHistory: HistoryResult? = null
+
+    /** The width the room was last laid out for, px. */
+    private var heldWidth = 0
+    override val standIn: View get() = charts
+
+    /** What `expectedHistoryCharts` counts, once Home Assistant has said every entity's state. Kept: a state that changes meanwhile moves nothing. */
+    private fun expected(): HistoryResult? {
+        if (!firstRead) return null
+        expectedHistory?.let { return it }
+        if (!entityIds.all(ctx.store::isSettled)) return null
+        return HaHistory.compute({ ctx.store[it] }, emptyMap(), entityIds, temperatureUnit(), splitDeviceClasses = splitDeviceClasses)
+            .also { expectedHistory = it }
+    }
+
+    private fun holdRoom(width: Int) {
+        if (width <= 0 || width == heldWidth || streamError != null) return
+        val expected = expected()?.takeIf { it.line.isNotEmpty() || it.timeline.isNotEmpty() } ?: return
+        heldWidth = width
+        val end = ctx.now()
+        val start = (end - hours * HaGraph.HOUR_MS).toLong()
+        val names = this.names
+        val unit = temperatureUnit()
+        place(Content(expected, expected.line.map {
+            stateHistoryLineSpec(ctx, it, start, end, chartWidthCss(width), names, colors, showNames, unit, null, null, false, end)
+        }, names, start, end))
+        charts.visibility = INVISIBLE
+        // "Loading state history…" stands over the first chart, for a card whose slot is no longer held (no connection).
+        info.visibility = VISIBLE
+        (info.layoutParams as LinearLayout.LayoutParams).bottomMargin = -Math.round(60f * ctx.dp)
+    }
+
+    /** The first history is drawn, empty or refused. */
+    private fun settle() {
+        if (!firstRead) return
+        firstRead = false
+        expectedHistory = null
+        charts.visibility = VISIBLE
+        (info.layoutParams as LinearLayout.LayoutParams).bottomMargin = 0
+        firstDone?.invoke()
+        firstDone = null
+    }
 
     /**
      * The card's exact height ([ExactHeight], #3007): each line chart's default height from the cell's exact width
@@ -151,6 +203,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         }
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        holdRoom(MeasureSpec.getSize(widthMeasureSpec))
         if (fixedHeight && slotCharts.isNotEmpty() && MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
             measureInSlot(this, slotCharts, widthMeasureSpec, heightMeasureSpec, ctx.dp, titleRow) { w, h -> super.measureCard(w, h) }
             shown?.lines?.forEach { it.legendFrom = ExactOrigin.ofY(this) + (titleRow?.exactExtraPx ?: 0f) }
@@ -238,6 +291,8 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         // says. One redraw for a burst of changes.
         for (id in entityIds.distinct()) {
             observe(id) { s ->
+                // The last state the room waited for ([expected]).
+                if (firstRead && heldWidth == 0 && isLaidOut) requestLayout()
                 if (history == null || awaitingStats) return@observe
                 val shownState = legendStates[id]
                 val now = s?.let { it.state to it.lastUpdated }
@@ -321,6 +376,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         val s = HaGraph.Stream(hours)
         stream = s
         // Built again for each connection: a reconnect asks for the window as it is then, and the stream starts over.
+        val holds = ctx.whileShown.eachTime { if (firstRead) firstDone = beginInitialRead(config) }
         val follows = ctx.whileShown.subscribeWsFresh({
             HaGraph.historyStreamMessage(entityIds, hours, ctx.now()) { ctx.store[it] != null }
         }, { ev, first ->
@@ -362,6 +418,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         })
         val statistics = if (hours >= 1) ctx.whileShown.eachTime { askStatistics(gen) } else null
         unsubscribe = {
+            holds()
             follows()
             statistics?.invoke()
         }
@@ -431,7 +488,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
      * isn't drawn ([culled]) that's only once they'd look different, so a scroll back finds little to do.
      */
     private fun refresh() {
-        if (shown == null || streamError != null) return render()
+        if (firstRead || shown == null || streamError != null) return render()
         if (waits()) return
         // It may have left the page's visible part since.
         ctx.session.graphTurns.ask(this) { moves -> guarded("update") { if (!waits()) render(mayWait = !moves) } }
@@ -458,7 +515,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
             shown = null
             info.text = it
             info.visibility = VISIBLE
-            return
+            return settle()
         }
         val history = this.history ?: return
         // A hidden card (a cached view) keeps its history but builds nothing until it shows.
@@ -476,7 +533,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
             shown = null
             info.text = HaText.ui("ui.components.history_charts.no_history_found")
             info.visibility = VISIBLE
-            return
+            return settle()
         }
         // state-history-charts: the window ends now, or at the newest state when the server is ahead of the clock.
         val newest = max(
@@ -495,7 +552,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         val min = config.raw.optDouble("min_y_axis").takeIf { !it.isNaN() }
         val max = config.raw.optDouble("max_y_axis").takeIf { !it.isNaN() }
         val fit = config.raw.optBoolean("fit_y_data", false)
-        work.run(HistoryWork.light(HistoryWork.values(history), first = shown == null), {
+        work.run(HistoryWork.light(HistoryWork.values(history), first = firstRead || shown == null), {
             history.line.map { u -> stateHistoryLineSpec(ctx, u, start, end, width, names, colors, showNames, unit, min, max, fit, now, states::get) }
         }) { lines ->
             when {
@@ -507,6 +564,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
                 mayWait && ctx.session.graphTurns.moving -> refresh()
                 else -> {
                     place(Content(history, lines, names, start, end))
+                    settle()
                     // A value came while it was out of sight, and it's back since: these lines are without it.
                     if (renderPending && !paused && !work.waiting) catchUp()
                 }
@@ -549,7 +607,9 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         val start = c.start
         val end = c.end
         val lineSpecs = c.lines
-        val padding = paddingOf(c).also { c.padding = it }
+        // While they only hold the room, the charts draw nothing.
+        val blank = c.history === expectedHistory
+        val padding = (if (blank) 0f else paddingOf(c)).also { c.padding = it }
         // Each line chart by its group (unit, and device class when split), which keeps its legend's chip state.
         val padded = lineSpecs.mapIndexed { i, (spec, legend) ->
             Triple(LineChartSpec(spec.without(hiddenOf(chartKey(history.line[i])).ids).lines, spec.xMin, spec.xMax, spec.unit, spec.heightCss, false, config.raw.optDouble("min_y_axis").takeIf { !it.isNaN() }, config.raw.optDouble("max_y_axis").takeIf { !it.isNaN() }, padding,
@@ -558,11 +618,11 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         val rows = history.timeline
         val bars = TimelineBars(ctx, rows, start, end)
         fun timeline(host: ZoomableChart) {
-            host.draw(HaTimelineChart.height(rows.size, insideLabels, showNames)) { z, w, _ -> HaTimelineChart.scene(rows, names, start, end, padding, w, ctx, showNames, insideLabels, narrow, z, bars) }
+            host.draw(HaTimelineChart.height(rows.size, insideLabels, showNames)) { z, w, _ -> if (blank) ChartScene() else HaTimelineChart.scene(rows, names, start, end, padding, w, ctx, showNames, insideLabels, narrow, z, bars) }
             host.says(taps, "timeline") { TimelineWords(ctx, rows, bars, names, showNames, insideLabels) }
         }
         fun line(host: ZoomableChart, i: Int, spec: LineChartSpec) {
-            host.draw(spec.heightCss) { z, w, h, pan -> HaLineChart.scene(spec.at(z, pan = pan), w, ctx, h) }
+            host.draw(spec.heightCss) { z, w, h, pan -> if (blank) ChartScene() else HaLineChart.scene(spec.at(z, pan = pan), w, ctx, h) }
             host.says(taps, chartKey(history.line[i])) { z -> HistoryLineWords(ctx, history.line[i], spec.at(z)) }
         }
         taps.begin()
@@ -645,7 +705,8 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
     private fun chartKey(u: LineUnit): String = HaHistory.groupKey(u.unit, u.deviceClass, split = true)
 
     /** ha-chart-base sees the width inside ha-card's border and padding and .content's 16 px sides. */
-    private fun chartWidthCss(): Double =
+    private fun chartWidthCss(): Double = chartWidthCss(width)
+    private fun chartWidthCss(width: Int): Double =
         (width.takeIf { it > 0 }?.let { (it - paddingLeft - paddingRight) / ctx.dp.toDouble() - 32.0 }) ?: 466.0
 
 }

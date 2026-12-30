@@ -1,0 +1,211 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Application
+import android.view.View
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.HistoryGraphCardView
+import dev.glassworks.engine.vitro.data.EntityState
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** January's history graph has the room its charts will take, so the card under it stays where it is (#5278). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class HistoryFirstReadTest {
+    private var open: FirstReadPage? = null
+    private fun sensor(id: String, value: String, unit: String, device: String? = null) =
+        EntityState(id, value, mapOf("friendly_name" to id.substringAfter('.'), "unit_of_measurement" to unit) + (device?.let { mapOf("device_class" to it) } ?: emptyMap()))
+
+    private val states = listOf(
+        sensor("sensor.office", "21", "°C", "temperature"), sensor("sensor.attic", "25", "°C", "temperature"),
+        sensor("sensor.damp", "54", "%", "humidity"), sensor("sensor.phone", "88", "%", "battery"),
+        EntityState("binary_sensor.door", "off", mapOf("friendly_name" to "Door", "device_class" to "door")),
+        EntityState("lock.front", "locked", mapOf("friendly_name" to "Front")),
+        EntityState("climate.hall", "heat", mapOf("friendly_name" to "Hall", "temperature" to 21, "current_temperature" to 19)),
+    )
+
+    private fun page(ids: List<String>, version: String? = "2027.1.0", density: Float = 1f, more: String = "", sections: Boolean = false, all: List<EntityState> = states, width: Int = 480): FirstReadPage {
+        open?.close()
+        return FirstReadPage(version, JSONObject("""{"type":"history-graph"$more}""").put("entities", JSONArray(ids)).toString(), density, width, states = all, sections = sections)
+            .also { open = it }
+    }
+
+    private fun history(ids: List<String>, values: Map<String, List<String>> = emptyMap()) = JSONObject().put("states", JSONObject().apply {
+        for (id in ids.distinct()) {
+            val state = states.first { it.entityId == id }
+            put(id, JSONArray().apply {
+                (values[id] ?: listOf(state.state, state.state)).forEachIndexed { i, v ->
+                    put(JSONObject().put("s", v).put("lu", (VitroClock.now() - 7_200_000L + i * 3_600_000L) / 1000.0)
+                        .put("a", JSONObject(state.attributes)))
+                }
+            })
+        }
+    })
+
+    private val FirstReadPage.card get() = all().filterIsInstance<HistoryGraphCardView>().single()
+    private val FirstReadPage.streams get() = subscriptions("history/stream")
+    private fun FirstReadPage.answer(history: JSONObject, statistics: Boolean = true) {
+        if (statistics) subscriptions("recorder/statistics_during_period").last().event(JSONObject())
+        streams.last { !it.ended }.event(history)
+        idle()
+    }
+
+    @After fun close() { open?.close() }
+
+    private val sets = listOf(
+        listOf("sensor.office", "sensor.attic"), listOf("binary_sensor.door"),
+        listOf("binary_sensor.door", "sensor.office", "sensor.damp", "lock.front", "sensor.phone", "sensor.office"),
+        listOf("climate.hall", "sensor.damp"),
+    )
+
+    @Test fun nothingMovesAtTheWholeDensities() = nothingMoves(listOf(1f, 2f))
+    @Test fun nothingMovesAtTheUnevenDensities() = nothingMoves(listOf(1.33125f, 1.5f, 2.625f))
+
+    private fun nothingMoves(densities: List<Float>) {
+        for (density in densities) for (sections in listOf(false, true)) for (ids in sets) {
+            for (more in listOf("", ""","title":"Home","split_device_classes":true,"label_position":"below"""", ""","show_names":false""")) {
+                val p = page(ids, density = density, sections = sections, more = more)
+                p.idle(100)
+                p.answer(history(ids))
+                assertEquals("$ids$more at $density, sections $sections: ${p.places}", 1, p.places.size)
+                assertNull(p.card.loadingSlot)
+                assertEquals(View.VISIBLE, p.card.standIn.visibility)
+            }
+        }
+    }
+
+    @Test fun narrowAndWideKeepTheirPlaceToo() {
+        for (width in listOf(150, 320, 700, 1280)) {
+            val p = page(sets[2], width = width, density = 1.5f)
+            p.answer(history(sets[2]))
+            assertEquals("$width", 1, p.places.size)
+        }
+    }
+
+    @Test fun theChartsThatHeldTheRoomTakeTheHistory() {
+        val ids = sets[0]
+        val p = page(ids)
+        assertNotNull(p.card.loadingSlot)
+        assertEquals(View.INVISIBLE, p.card.standIn.visibility)
+        val charts = p.all(p.card).filterIsInstance<dev.glassworks.engine.vitro.cards.ChartView>().toList()
+        p.answer(history(ids, mapOf(ids[0] to listOf("17", "23"))))
+        assertEquals(charts, p.all(p.card).filterIsInstance<dev.glassworks.engine.vitro.cards.ChartView>().toList())
+        assertEquals("one stream", 1, p.streams.size)
+        assertEquals("one question", 1, p.subscriptions("recorder/statistics_during_period").size)
+        assertTrue(p.watchers.isEmpty())
+    }
+
+    @Test fun aStateThatChangesMeanwhileMovesNothing() {
+        val ids = listOf("sensor.office", "lock.front")
+        val p = page(ids)
+        p.store.putLocal(sensor("sensor.office", "unavailable", "°C"))
+        p.store.putLocal(EntityState("lock.front", "unavailable", emptyMap()))
+        p.idle(300)
+        assertEquals(1, p.places.size)
+        p.answer(history(ids))
+        assertEquals(1, p.places.size)
+    }
+
+    @Test fun anotherKindOfHistoryMovesOnce() {
+        val p = page(listOf("sensor.office", "lock.front"))
+        p.answer(history(listOf("sensor.office")).apply { getJSONObject("states").put("sensor.damp", history(listOf("sensor.damp")).getJSONObject("states").get("sensor.damp")) })
+        p.idle(1_000)
+        assertEquals(2, p.places.size)
+    }
+
+    @Test fun lateStatisticsDrawOnce() {
+        val ids = sets[0]
+        val p = page(ids)
+        p.answer(history(ids), statistics = false)
+        assertNotNull("both draw together", p.card.loadingSlot)
+        p.idle(600)
+        assertNull(p.card.loadingSlot)
+        p.subscriptions("recorder/statistics_during_period").last().event(JSONObject())
+        p.idle()
+        assertEquals(1, p.places.size)
+    }
+
+    @Test fun aRefusalMovesOnceAndSaysWhy() {
+        val p = page(listOf("sensor.office"))
+        p.streams.single().failed(JSONObject().put("message", "Busy"))
+        p.idle(600)
+        assertNull(p.card.loadingSlot)
+        assertEquals(2, p.places.size)
+        assertEquals(View.VISIBLE, p.card.standIn.visibility)
+        assertTrue(p.all(p.card).filterIsInstance<TextView>().any { it.isShown && "Busy" in it.text })
+    }
+
+    @Test fun anEntityThatIsGoneHoldsTheRoomOfOneLine() {
+        val p = page(listOf("sensor.office"), all = emptyList())
+        p.store.markSnapshot(setOf("sensor.office"))
+        p.idle()
+        p.answer(JSONObject().put("states", JSONObject()))
+        p.idle(600)
+        assertNull(p.card.loadingSlot)
+        assertEquals(1, p.places.size)
+        assertTrue(p.all(p.card).filterIsInstance<TextView>().any { it.isShown && it.text.isNotEmpty() })
+    }
+
+    @Test fun aLostConnectionKeepsTheRoomAndLaterTheCharts() {
+        val ids = sets[0]
+        val p = page(ids)
+        p.watchers.toList().forEach { it(false) }
+        p.idle()
+        assertNull(p.card.loadingSlot)
+        assertEquals(1, p.places.size)
+        assertTrue("it says it's loading", p.all(p.card).filterIsInstance<TextView>().any { it.isShown && it.text.isNotEmpty() })
+        p.answer(history(ids))
+        p.root.removeView(p.page)
+        p.idle()
+        p.root.addView(p.page)
+        p.idle()
+        assertNull(p.card.loadingSlot)
+        assertEquals(View.VISIBLE, p.card.standIn.visibility)
+        assertEquals(1, p.places.size)
+    }
+
+    @Test fun aFixedSlotStaysAsItIs() {
+        val p = page(sets[2], sections = true, more = ""","grid_options":{"rows":8}""")
+        p.answer(history(sets[2]))
+        assertEquals(1, p.places.size)
+    }
+
+    @Test fun aHiddenCardAsksNothingAndHoldsNoTimer() {
+        val p = page(sets[0], more = ""","visibility":[{"condition":"state","entity":"input_boolean.gate","state":"on"}]""")
+        p.idle(20_000)
+        assertTrue(p.streams.isEmpty())
+        assertTrue(p.watchers.isEmpty())
+        p.store.putLocal(EntityState("input_boolean.gate", "on", emptyMap()))
+        p.idle()
+        assertNotNull(p.card.loadingSlot)
+        val at = p.below()
+        p.answer(history(sets[0]))
+        assertEquals(at, p.below())
+    }
+
+    @Test fun earlierReleasesAndAnUnknownOneAreAsBefore() {
+        for (version in listOf("2026.10.0", "2026.11.3", "2026.12.4", null)) {
+            val p = page(sets[0], version)
+            assertNull(p.card.loadingSlot)
+            assertEquals(View.VISIBLE, p.card.standIn.visibility)
+            assertEquals(0, p.all(p.card).filterIsInstance<dev.glassworks.engine.vitro.cards.ChartView>().count())
+            p.answer(history(sets[0]))
+            assertEquals(2, p.places.size)
+        }
+    }
+}
