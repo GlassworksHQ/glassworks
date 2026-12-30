@@ -14,8 +14,11 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.Engine
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
+import dev.glassworks.engine.PageHost
+import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.vitro.cards.EmptyStateCardView
 import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.cards.HeadingCardView
@@ -112,7 +115,7 @@ class WarmStartTest {
         assertTrue(done.await(5, TimeUnit.SECONDS))
     }
 
-    private fun engine(warm: Boolean = true, token: String = TOKEN, fallback: RecordingEngine = RecordingEngine(), tokenNow: () -> String? = { token }) = VitroEngine(
+    private fun engine(warm: Boolean = true, token: String = TOKEN, fallback: Engine = RecordingEngine(), tokenNow: () -> String? = { token }) = VitroEngine(
         fallback = fallback,
         settings = {
             EngineSettings(secureHosts = listOf("192.0.2.10", "192.0.2.11"), zoom = 1f, remoteDebugging = false, dashboard = dashboardUrl)
@@ -1029,6 +1032,91 @@ class WarmStartTest {
         assertEquals(0, builds.size)
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(350))
         awaitMain("the dashboard built") { builds.isNotEmpty() }
+    }
+
+    private val strategy get() = JSONObject("""{"strategy": {"type": "areas"}}""")
+
+    /** Someone saves the dashboard on screen as [config]: Home Assistant says so, and the client reads it again. */
+    private fun save(config: JSONObject) {
+        server.dashboardConfig = config
+        val asked = server.answered.count { it == "lovelace/config" }
+        server.pushEvent(server.eventSubscriptionId("lovelace_updated")!!, JSONObject().put("event_type", "lovelace_updated")
+            .put("data", JSONObject().put("url_path", "wall-test")))
+        awaitMain("read again") { server.answered.count { it == "lovelace/config" } > asked }
+        settle()
+    }
+
+    /** Runs [check] with the first live answer (a dashboard Vitro leaves to Home Assistant) held for the disk; it lets the disk go. */
+    private fun heldStrategy(fallback: Engine, check: (Page, CountDownLatch) -> Unit) {
+        firstStart()
+        val drawable = server.dashboardConfig
+        server.dashboardConfig = strategy
+        val disk = CountDownLatch(1)
+        WarmDashboardCache.of(warmDir).flush { disk.await(20, TimeUnit.SECONDS) }
+        try {
+            val asked = server.answered.count { it == "lovelace/config" }
+            val page = open(engine(fallback = fallback))
+            page.load(dashboardUrl)
+            awaitMain("the live dashboard") { server.answered.count { it == "lovelace/config" } > asked }
+            settle()
+            save(drawable)
+            check(page, disk)
+        } finally {
+            disk.countDown()
+        }
+    }
+
+    /** Both answers wait for the disk. The first opens Home Assistant's page, and the user is on another Home Assistant by the second. */
+    @Test
+    fun aHeldAnswerIsNotForTheClientThatReplacedItsOwn() {
+        val web = RecordingEngine()
+        var page: Page? = null
+        var left = false
+        val leaves = object : Engine by web {
+            override fun open(activity: Activity, host: PageHost, background: Int): Page {
+                if (!left) {
+                    left = true
+                    dashboardUrl = "http://192.0.2.11:8123/wall-test/living"
+                    server.holdTypes += "lovelace/config"
+                    page!!.load(dashboardUrl)
+                }
+                return web.open(activity, host, background)
+            }
+        }
+        heldStrategy(leaves) { p, disk ->
+            page = p
+            assertFalse(left)
+            disk.countDown()
+            awaitMain("on the other Home Assistant") { left }
+            settle()
+            assertNull("nothing of the old one is drawn there", vitroView(p).dashboard)
+        }
+    }
+
+    /** The edit waits its turn: heard before the answer that opens Home Assistant's page, nobody would look at it again. */
+    @Test
+    fun anEditMadeWhileTheDashboardWaitsForTheDiskStillBringsItBack() {
+        val web = RecordingEngine()
+        heldStrategy(web) { page, disk ->
+            disk.countDown()
+            awaitMain("Home Assistant's page") { web.opens.any { it.background == Color.BLACK } }
+            val asked = CopyOnWriteArrayList<String>()
+            val shown = web.opens.last { it.background == Color.BLACK }.host
+            val document = object : PagePort {
+                override val url = dashboardUrl
+                override val topLevel = true
+                override fun post(message: JSONObject) {
+                    asked += message.optString("type")
+                }
+            }
+            shown.onPageStart(dashboardUrl)
+            shown.onConnect(document)
+            shown.onPortMessage(document, JSONObject().put("type", "ready"))
+            awaitCondition("the page is asked whether it can go", tick = { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(50)) }) {
+                "whenIdle" in asked
+            }
+            assertNull(vitroView(page).dashboard)
+        }
     }
 
     /** A start after an update whose live dashboard is in while the disk's thread is busy, the live themes held. */
