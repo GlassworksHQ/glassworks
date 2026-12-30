@@ -265,7 +265,7 @@ export function Wizard({ session, frame: source, base }: { session: Session; fra
             onHome={() => { session.dismissWrongFrame(); }}
           />
         )
-        : s.samePanel ? <SamePanelScreen ask={s.samePanel} session={session} />
+        : s.samePanel ? <SamePanelScreen ask={s.samePanel} session={session} base={base} />
         : s.screen === 'connect' ? <Connect {...p} onShowRecovery={setConnectShowsRecovery} />
         : s.screen === 'firing' ? <Firing {...p} />
         : s.screen === 'setup' ? <SetUp {...sp} />

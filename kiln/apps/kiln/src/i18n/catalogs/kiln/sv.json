@@ -1500,6 +1500,7 @@
   "connect.found.title": "Hittade din {short}",
   "connect.found.lede": "Inget har skrivits ännu.",
   "connect.found.auto": "Kiln går vidare själv så fort installeraren startar.",
+  "wrongFrame.picked": "Välj {the} som du installerar på. Den här enheten är: {name}.",
   "wrongFrame.heading": "Det här är {name}",
   "wrongFrame.lede": "Du valde {expected}, så Kiln har inte skrivit något till den här.",
   "wrongFrame.detectedOverUsb": "Hittad via USB",

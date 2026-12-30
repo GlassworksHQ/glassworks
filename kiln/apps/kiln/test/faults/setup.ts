@@ -7,16 +7,21 @@ import { SETUP_SOCKET, type SetupState } from '@glassworks/setup-channel';
 import { vi } from 'vitest';
 import type { StandardFrame } from '../../src/standard/frame';
 import { StandardSession } from '../../src/standard/session';
+import { registry } from '../../src/wizard/registry';
 import { check } from './recorder';
 
 /**
  * `cable`: this step and everything after it on this connection fails. `lost`: it happens, and nothing answers.
  * `late`: it answers after 40 s. `reload`: it happens, and the tab starts over. `swap`: as `cable`, and another frame's
  * device is plugged in instead. `twin`: as `swap`, with another panel of the same model. Both take a while to connect.
+ * `nameless`: as `twin`, and neither panel reports a serial. `reload-twin`: as `reload`, with another panel on the cable.
  */
-export type SetupFault = 'cable' | 'lost' | 'late' | 'reload' | 'swap' | 'twin';
-export const SETUP_FAULTS: readonly SetupFault[] = ['cable', 'lost', 'late', 'reload', 'swap', 'twin'];
-const PULLED: readonly SetupFault[] = ['cable', 'swap', 'twin'];
+export type SetupFault = 'cable' | 'lost' | 'late' | 'reload' | 'swap' | 'twin' | 'nameless' | 'reload-twin';
+export const SETUP_FAULTS: readonly SetupFault[] = ['cable', 'lost', 'late', 'reload', 'swap', 'twin', 'nameless', 'reload-twin'];
+const PULLED: readonly SetupFault[] = ['cable', 'swap', 'twin', 'nameless'];
+/** Another panel of this model is on the cable. */
+const TWIN: readonly (SetupFault | undefined)[] = ['twin', 'nameless', 'reload-twin'];
+const RELOAD: readonly (SetupFault | undefined)[] = ['reload', 'reload-twin'];
 /** How long a device that was just plugged in takes to answer. */
 const SLOW_MS = 6000;
 export interface SetupCut { at: number; fault: SetupFault }
@@ -49,8 +54,11 @@ export class SetupRun {
   private plugged = true;
   private session: StandardSession;
   /** Another device is on the cable: another frame's, or another panel of this model. */
-  private swapped?: 'swap' | 'twin';
+  private swapped?: SetupFault;
   readonly strangerAsked: string[] = [];
+  strangersOpen = 0;
+  /** The steps before the first one that set up this panel, and those until Done: a tab that starts over in between has to ask. */
+  readonly underWay = { from: Infinity, to: Infinity };
 
   constructor(readonly frame: StandardFrame, private readonly o: { joined: boolean; cut?: SetupCut }) {
     this.device = new Device(frame, o.joined);
@@ -73,6 +81,12 @@ export class SetupRun {
     });
     // the browser's list opens by itself: the person clicks it as soon as it shows
     session.asks.open = (_, action) => action();
+    session.store.subscribe(() => {
+      const { screen, setup } = session.store.state;
+      if (screen === 'setup' && setup.phase !== 'waiting') this.underWay.from = Math.min(this.underWay.from, this.trace.length);
+      if (screen === 'done') this.underWay.to = Math.min(this.underWay.to, this.trace.length);
+    });
+    registry.set({ session, frame: this.frame, base: '/set-up' } as unknown as Parameters<typeof registry.set>[0]);
     return session;
   }
 
@@ -93,10 +107,10 @@ export class SetupRun {
         link.gone = true;
         this.plugged = false;
         this.replugged = true;
-        this.swapped = this.o.cut.fault === 'swap' || this.o.cut.fault === 'twin' ? this.o.cut.fault : undefined;
+        this.swapped = this.o.cut.fault === 'cable' ? undefined : this.o.cut.fault;
         throw lost();
       }
-      if (this.o.cut.fault === 'reload') this.reload = true;
+      if (RELOAD.includes(this.o.cut.fault)) this.reload = true;
       return this.o.cut.fault;
     };
     const stream = (name: string, serve: (data: Uint8Array, send: (d: Uint8Array, ms?: number) => void) => string): ByteStream => {
@@ -109,7 +123,7 @@ export class SetupRun {
           const replies: [Uint8Array, number][] = [];
           const op = serve(data, (d, ms = 0) => { replies.push([d, ms]); });
           const fault = step(`${name} ${op}`);
-          if (fault === 'lost' || fault === 'reload') return;
+          if (fault === 'lost' || RELOAD.includes(fault)) return;
           for (const [d, ms] of replies) setTimeout(() => { if (!link.gone) cb(d); }, ms + (fault === 'late' ? 40_000 : 0));
         },
       };
@@ -124,7 +138,7 @@ export class SetupRun {
       });
     };
     return {
-      ...{ serial: 'first-panel' },
+      ...{ serial: this.o.cut?.fault === 'nameless' ? '18d1x4ee7' : 'first-panel' },
       run: (cmd, signal) => answer(`adb ${cmd.split(' ').slice(0, 3).join(' ')}`, () => ({ out: this.shell(cmd), code: 0 }), signal),
       push: async () => { await answer('adb push', () => undefined); },
       openStream: (service) => answer(`open ${service.replace('localabstract:', '')}`, () => (service === IMPROV_SOCKET ? stream('Improv', (d, send) => this.improv(d, send))
@@ -133,10 +147,11 @@ export class SetupRun {
   }
 
   /** Another panel: it only ever gets asked what it is. */
-  private stranger(kind: 'swap' | 'twin'): PanelShell {
-    const id = kind === 'twin' ? this.frame.id : this.frame.id === 'aqara-s1-plus' ? 'lululemon-mirror' : 'aqara-s1-plus';
+  private stranger(kind: SetupFault): PanelShell {
+    this.strangersOpen++;
+    const id = TWIN.includes(kind) ? this.frame.id : this.frame.id === 'aqara-s1-plus' ? 'lululemon-mirror' : 'aqara-s1-plus';
     return {
-      ...{ serial: 'other-panel' },
+      ...{ serial: kind === 'nameless' ? '18d1x4ee7' : 'other-panel', close: async () => { this.strangersOpen--; } },
       run: async (cmd) => { this.strangerAsked.push(cmd); return { out: cmd === 'getprop ro.glassworks.frame.id' ? id : '', code: 0 }; },
       push: async () => { this.strangerAsked.push('push'); },
       openStream: async (service) => { this.strangerAsked.push(service); throw new Error('not here'); },
@@ -228,6 +243,7 @@ export class SetupRun {
           await vi.advanceTimersByTimeAsync(1000);
           if (this.reload) {
             this.reload = false;
+            if (this.o.cut?.fault === 'reload-twin') this.swapped = 'reload-twin';
             s.close();
             s = this.session = this.open();
             this.screens.push('reload');
@@ -237,7 +253,14 @@ export class SetupRun {
           const { wrongFrame, samePanel } = s.store.state;
           if (wrongFrame || samePanel) {
             // Kiln says that it is another device and stops. Back to the right one.
-            check(wrongFrame ? this.swapped === 'swap' : this.swapped === 'twin' && samePanel === 'other', `asked ${samePanel} for ${this.swapped}`);
+            const { swapped } = this;
+            if (samePanel === 'unsure' && !swapped) { // the first panel again, and Kiln can't know
+              check(this.o.cut?.fault === 'nameless' || RELOAD.includes(this.o.cut?.fault), `asked about ${this.o.cut?.fault}`);
+              this.screens.push('same device');
+              s.answerSamePanel('same');
+              continue;
+            }
+            check(wrongFrame ? swapped === 'swap' : TWIN.includes(swapped) && samePanel === (swapped === 'twin' ? 'other' : 'unsure'), `asked ${samePanel} for ${swapped}`);
             check(this.strangerAsked.every((c) => /^(getprop|pm list packages)/.test(c)), `asked another device: ${this.strangerAsked.join(', ')}`);
             this.swapped = undefined;
             this.screens.push('another device');
@@ -262,7 +285,7 @@ export class SetupRun {
         await vi.advanceTimersByTimeAsync(0);
       }
       throw new Error(`never finished: ${this.screens.slice(-6).join(' > ')}`);
-    } finally { s.close(); await vi.advanceTimersByTimeAsync(0); }
+    } finally { registry.clear(); s.close(); await vi.advanceTimersByTimeAsync(0); }
   }
 
   /** Done has to be true. */
@@ -271,7 +294,8 @@ export class SetupRun {
     const { device: { ssid, st }, frame: { steps } } = this;
     const said = this.screens.join(' > ');
     if (this.o.cut) check(this.hit, 'replay missed cut');
-    if (this.o.cut?.fault === 'swap' || this.o.cut?.fault === 'twin') check(this.strangerAsked.every((c) => /^(getprop|pm list packages)/.test(c)), `wrote to another device: ${this.strangerAsked.join(', ')}`);
+    check(this.strangersOpen === 0, `another device is still open`);
+    if (this.o.cut?.fault === 'swap' || TWIN.includes(this.o.cut?.fault)) check(this.strangerAsked.every((c) => /^(getprop|pm list packages)/.test(c)), `wrote to another device: ${this.strangerAsked.join(', ')}`);
     if (steps.includes('wifi')) check(ssid === HOME, `Done on ${ssid ?? 'no Wi-Fi'}: ${said}`);
     if (steps.includes('home-assistant')) {
       check(st.ha.url === URL && st.ha.signedIn, `Done without a sign-in: ${said}`);

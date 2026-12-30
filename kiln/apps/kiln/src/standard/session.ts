@@ -3,7 +3,7 @@
 // (the app's settings), Wi-Fi, Home Assistant, Shards, Panes, Radio, then Done. Which of them a frame has is its data
 // (frame.ts `steps`). The wizard's install session (wizard/session.ts) is this plus its install and undo; a device frame's
 // page hands its device to one of these once its own install is through. No React; the screens read the store.
-import type { AdbKey, PanelShell } from '@glassworks/adb';
+import { AdbBusy, type AdbKey, type PanelShell } from '@glassworks/adb';
 import type { DetectedFrame } from '@glassworks/frames/catalog';
 import { IMPROV_SOCKET, Steps, applySettings, kioskVersion } from '@glassworks/app-adb';
 import { fmtSize, type AppPhase, type AppResult, type AppSettings, type BackupFile, type Devices, type InstallStop } from '@glassworks/kiln-core';
@@ -74,7 +74,7 @@ class OtherFrame extends Error {
  * The device's USB serial, when it reports one. For one that doesn't, the adb library makes one up from its vendor and
  * product id (`18d1x4ee7`), and Android's product id changes with its USB mode: that says nothing about which device it is.
  */
-const usbSerial = (p: PanelShell) => {
+export const usbSerial = (p: PanelShell) => {
   const { serial } = p as { serial?: string };
   return serial && !/^[0-9a-f]{4}x[0-9a-f]{4}$/i.test(serial) ? serial : undefined;
 };
@@ -293,7 +293,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
       let list = !!refused && !skip;
       for (;;) {
         if (!current()) return false;
-        let p = list ? undefined : await this.sd.devices.knownAdb(key).catch(() => undefined);
+        let p = list ? undefined : await this.sd.devices.knownAdb(key).catch((e: unknown) => { this.ui.note(`adb: ${e instanceof Error ? e.message : String(e)}`); return undefined; });
         // still the one that was just refused: only the browser's list can offer another
         if (p && skip && usbSerial(p) === skip) { await p.close?.(); p = undefined; }
         p ??= current() ? await this.asks.open('connect', () => this.sd.devices.requestAdb(key), asking.signal) : undefined;
@@ -489,28 +489,36 @@ export class StandardSession implements SetupSteps, WifiSteps {
       await this.dropPanel();
     }
     const key = await this.keyReady;
+    let last: unknown;
     for (let i = 0; i < 5 && !this.closed; i++) {
-      const p = await this.sd.devices.knownAdb(key).catch(() => undefined);
+      const p = await this.sd.devices.knownAdb(key).catch((e: unknown) => { last = e; return undefined; });
       if (!p) { if (i < 4) await this.sleep(1000); continue; }
       if (await this.ours(p, () => !this.closed)) { this.panel = p; this.ui.note('adb reconnected'); return; }
       // another one: from here on as Try again does it, with the browser's list when it is still the same
       if (this.closed || !(await this.connectPanel(p))) break;
       return;
     }
-    throw new Error(t('standard.usbGone'));
+    // another program holds it: the cable is fine
+    if (last instanceof AdbBusy) throw last;
+    throw new Error(t('standard.usbGone'), { cause: last });
   }
 
   /**
-   * The device set-up let go of last, by its USB serial, if it has one. Compared here only: never logged, shown, saved or
-   * sent. Set-up comes after the install, so both sides are the same Android: never stock, recovery or a bootloader, whose
-   * serial may differ. Undefined: this session has set up none yet.
+   * The device this session goes on with, once it has let go of it. `serial`: its USB serial, if it reports one. Compared
+   * here only: never logged, shown, saved or sent. `from` `set-up`: the connection that was lost, the same Android as now.
+   * `install`: the device before Kiln wrote to it, whose stock software may have reported another serial. `tab`: set-up was
+   * under way in this tab before a reload or Back, which keeps no serial. Undefined: any device can be the first.
    */
-  private held?: { serial?: string };
+  protected held?: { serial?: string; from: 'set-up' | 'install' | 'tab' };
+
+  /** Set-up was under way in this tab: the first device may not be the one it was on. */
+  goOnFromEarlier(): void { this.held ??= { from: 'tab' }; }
 
   /**
    * Whether [p] is the device this session set up: every way back to a device comes through here before anything is
-   * written, and here it is only read. One that isn't is let go, once the person has seen it. A session's first device can
-   * be any that isn't another frame's. Throws when it is another frame's, or can't be read.
+   * written, and here it is only read. The same serial is the same device, and two serials of one Android are two devices.
+   * Everything else only the person can tell: a frame names the model, not the panel. One that isn't ours is let go.
+   * Throws when it is another frame's, or can't be read.
    */
   private async ours(p: PanelShell, current: () => boolean): Promise<boolean> {
     let mine = false;
@@ -521,10 +529,9 @@ export class StandardSession implements SetupSteps, WifiSteps {
         this.ui.log(`Detected ${frame.name}. Stopped before writing anything to it.`);
         throw new OtherFrame(frame);
       }
-      const serial = usbSerial(p);
-      if (!this.held || (serial && serial === this.held.serial)) return (mine = true);
-      const other = !!serial || !!this.held.serial;
-      if (!other && frame) return (mine = true);
+      const { held } = this, serial = usbSerial(p);
+      if (!held || (serial && serial === held.serial)) return (mine = true);
+      const other = !!serial && !!held.serial && held.from === 'set-up';
       this.ui.log(other ? 'Another device of this kind answered. Stopped before writing anything to it.' : 'Kiln can\'t tell whether this is the same device. Asking.');
       const a = await this.askSamePanel(other ? 'other' : 'unsure');
       return (mine = current() && !other && a === 'same');
@@ -540,7 +547,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
    */
   protected dropPanel(): Promise<void> {
     const p = this.panel;
-    if (p) this.held = { serial: usbSerial(p) };
+    if (p) this.held = { serial: usbSerial(p), from: 'set-up' };
     this.setUp.close();
     this.panel = undefined;
     return Promise.resolve(p?.close?.()).catch(() => {});

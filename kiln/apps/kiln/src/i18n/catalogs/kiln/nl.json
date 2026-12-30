@@ -1500,6 +1500,7 @@
   "connect.found.title": "Je {short} gevonden",
   "connect.found.lede": "Er wordt nog niets geschreven.",
   "connect.found.auto": "Kiln gaat vanzelf verder zodra het installatieprogramma start.",
+  "wrongFrame.picked": "Kies {the} waarop je installeert. Dit apparaat is: {name}.",
   "wrongFrame.heading": "Dit is de {name}",
   "wrongFrame.lede": "Je koos {expected}, dus Kiln heeft hier niets naartoe geschreven.",
   "wrongFrame.detectedOverUsb": "Gevonden via USB",

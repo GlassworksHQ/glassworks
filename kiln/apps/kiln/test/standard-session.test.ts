@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The standard flow's session (#621) on its own: it follows the frame's declared steps, not only on the rail, and a
 // session the registry replaced lets go of a device that answers late.
-import { KeyStorageError, type PanelShell } from '@glassworks/adb';
+import { AdbBusy, KeyStorageError, type PanelShell } from '@glassworks/adb';
 import { FakeMirror } from '@glassworks/lululemon-mirror-installer/fakes';
 import { describe, expect, it, vi } from 'vitest';
 import { standardOfDevice, type StandardFrame } from '../src/standard/frame';
@@ -164,49 +164,45 @@ describe('a device that went away and came back', () => {
       expect(t.s.store.state).toMatchObject({ screen: 'error', failure: { happened: 'The new software is already on your panel.' } });
     });
 
-    it.each([
-      ['another serial', FIRST, OTHER],
-      ['none, though the first had one', FIRST, undefined],
-      ['the adb library\'s stand-in for none', FIRST, '2207x0006'],
-      ['one, though the first had none', undefined, OTHER],
-    ])('a device with %s is another one: nothing goes to it, until the first is back', async (_, held, serial) => {
-      const t = await lost({ held });
-      const p = t.plug({ serial });
+    it('a device with another serial is another one: nothing goes to it, until the first is back', async () => {
+      const t = await lost();
+      const p = t.plug({ serial: OTHER });
       const work = t[way]();
       expect(await t.question()).toBe('other');
       expect(t.asked.filter((c) => !reads.test(c))).toEqual([]);
-      const still = t.plug({ serial }); // Try again, with the same one: the browser's list
+      const still = t.plug({ serial: OTHER }); // Try again, with the same one: the browser's list
       t.s.answerSamePanel('again');
       await vi.waitFor(() => { expect(t.requestAdb).toHaveBeenCalled(); });
       expect(await t.question()).toBe('other');
       expect(t.asked.filter((c) => !reads.test(c))).toEqual([]);
-      if (held) {
-        t.plug({ serial: held });
-        t.s.answerSamePanel('again');
-        await work;
-        expect(t.s.store.state.setup.phase).toBe('ha');
-      } else {
-        t.s.close();
-        await work;
-      }
+      t.plug({ serial: FIRST });
+      t.s.answerSamePanel('again');
+      await work;
+      expect(t.s.store.state.setup.phase).toBe('ha');
       expect(t.closed).toEqual(expect.arrayContaining([p, still]));
       expect(JSON.stringify(t.s.store.state)).not.toMatch(/serial-of-the/);
     });
 
-    it('neither has a serial: its own frame goes on, one Kiln can\'t name is asked about', async () => {
-      const t = await lost({ held: undefined });
-      t.plug({ frameId: 'lululemon-mirror' });
-      await t[way]();
-      expect(t.s.store.state.setup.phase).toBe('ha');
-
-      const u = await lost({ held: '18d1x4ee7' }); // vendor and product id: the adb library's stand-in
-      u.plug({ serial: '18d1x4ee2' });
-      const work = u[way]();
-      expect(await u.question()).toBe('unsure');
-      expect(u.asked.filter((c) => !reads.test(c))).toEqual([]);
-      u.s.answerSamePanel('same');
-      await work;
-      expect(u.s.store.state.setup.phase).toBe('ha');
+    it.each([
+      ['none, though the first had one', FIRST, undefined],
+      ['the adb library\'s stand-in for none', FIRST, '2207x0006'],
+      ['one, though the first had none', undefined, OTHER],
+      ['none, as the first', undefined, undefined],
+      ['a stand-in, as the first', '18d1x4ee7', '18d1x4ee2'],
+    ])('a device with %s may be the first or not, whatever frame it names: Kiln asks', async (_, held, serial) => {
+      for (const frameId of [undefined, 'lululemon-mirror']) {
+        const t = await lost({ held });
+        const p = t.plug({ serial, frameId });
+        const work = t[way]();
+        expect(await t.question()).toBe('unsure');
+        expect(t.asked.filter((c) => !reads.test(c))).toEqual([]);
+        t.s.answerSamePanel('again');
+        await vi.waitFor(() => { expect(t.closed).toContain(p); });
+        expect(await t.question()).toBe('unsure');
+        t.s.answerSamePanel('same');
+        await work;
+        expect(t.s.store.state.setup.phase).toBe('ha');
+      }
     });
 
     it('one that can\'t be checked gets nothing, and the log has why', async () => {
@@ -242,6 +238,14 @@ describe('a device that went away and came back', () => {
       expect(t.closed).toContain(p);
       expect(t.asked.filter((c) => !reads.test(c))).toEqual([]);
     });
+  });
+
+  it('another program holding the device is what the error says, not the cable', async () => {
+    const t = await lost();
+    (t.s as unknown as { sd: { devices: { knownAdb(): Promise<unknown> } } }).sd.devices.knownAdb = async () => { throw new AdbBusy(); };
+    await t.app();
+    const shown = JSON.stringify(t.s.store.state.setup);
+    expect(shown).toContain(JSON.stringify(new AdbBusy().message).slice(1, -1));
   });
 
   it('after "Try another device" on the App step, the app still goes only to the first', async () => {

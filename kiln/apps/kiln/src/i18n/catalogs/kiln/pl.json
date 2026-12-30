@@ -1500,6 +1500,7 @@
   "connect.found.title": "Znaleziono Twój {short}",
   "connect.found.lede": "Nic jeszcze nie zostało zapisane.",
   "connect.found.auto": "Kiln przejdzie dalej sam, gdy tylko uruchomi się instalator.",
+  "wrongFrame.picked": "Wybierz {the}, na którym instalujesz. To urządzenie to: {name}.",
   "wrongFrame.heading": "To jest {name}",
   "wrongFrame.lede": "Wybrano {expected}, więc Kiln niczego na tym urządzeniu nie zapisał.",
   "wrongFrame.detectedOverUsb": "Znaleziono przez USB",

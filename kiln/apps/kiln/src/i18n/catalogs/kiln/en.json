@@ -1538,6 +1538,7 @@
   "connect.found.title": "Found your {short}",
   "connect.found.lede": "Nothing is written yet.",
   "connect.found.auto": "Kiln moves on by itself as soon as the installer starts.",
+  "wrongFrame.picked": "Pick {the} you're installing on. This one is the {name}.",
   "wrongFrame.heading": "This is the {name}",
   "wrongFrame.lede": "You chose {expected}, so Kiln hasn't written anything to this one.",
   "wrongFrame.detectedOverUsb": "Found over USB",
