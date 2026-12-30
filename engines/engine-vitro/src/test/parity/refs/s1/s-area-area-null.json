@@ -2,10 +2,10 @@
  "case": "s-area-area-null",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "3feb9e8a49aba77f30b9e189a5dd3d9be0eeeaefb47f1c04274854745b10f865",
+ "pngSha256": "701e15ff137017cd7a23bbfe79e1ea0ad0ec92b75ede930e7c82575b402e0d20",
  "captureEnv": 5,
  "textRev": 5,
- "haVersion": "2026.12.2",
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {

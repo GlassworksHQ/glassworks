@@ -59,6 +59,7 @@ internal class DashboardCover(private val owner: VitroView) {
             field = value
             notifyHidden()
             owner.updateCamerasCovered()
+            owner.idlePreparer.onScreenStateChanged()
         }
 
     /** Whether the camera controls are hidden, each time a cover comes or goes. */
@@ -72,6 +73,8 @@ internal class DashboardCover(private val owner: VitroView) {
         notifyHidden()
         sleepMedia(dark)
         OpenWindows.follow(owner)
+        owner.keptViews.covered(covered || dark)
+        owner.idlePreparer.onScreenStateChanged()
     }
 
     /** The native cards wait now. */
@@ -90,6 +93,8 @@ internal class DashboardCover(private val owner: VitroView) {
         }
         // Apply the latest entity pictures before restarting their feeds.
         if (!covered) sleepMedia(false)
+        owner.keptViews.covered(covered || dark)
+        owner.idlePreparer.onScreenStateChanged()
     }
 }
 

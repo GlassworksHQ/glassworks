@@ -224,11 +224,19 @@ class PictureStateBadgeTest {
         VitroClock.freeze(now)
         idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
         assertEquals("25", badge.shown[2])
+        val parent = badge.parent as View
+        parent.visibility = View.GONE
+        now = NOW + 8_000L
+        VitroClock.freeze(now)
+        idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals("no tick in a hidden view", "25", badge.shown[2])
+        parent.visibility = View.VISIBLE
+        assertEquals("catch up before the next draw", "22", badge.shown[2])
         activity.setContentView(View(activity))
         now = NOW + 10_000L
         VitroClock.freeze(now)
         idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
-        assertEquals("no tick once detached", "25", badge.shown[2])
+        assertEquals("no tick once detached", "22", badge.shown[2])
     }
 
     @Test

@@ -981,14 +981,14 @@ These two are examples for shard authors, and aren't in the app or in a release 
   they draw made-up fixtures: the album art and person picture they show
   (`engines/engine-vitro/src/test/parity/fixtures/images/`) are drawn by `tools/vitro-parity/fixture_images.py`
   (this project's, MIT).
-- **Home Assistant core's entity texts and icons** (`tools/vitro-parity/hacore-2026.12.2.json`, and for the cases
+- **Home Assistant core's entity texts and icons** (`tools/vitro-parity/hacore-2026.12.4.json`, and for the cases
   that keep HA 2026.11's references `hacore-2026.11.3.json`, test data in the repo): the `entity_component`, `entity`
   and `title` parts of each integration's `translations/en.json`, and of its German, French, Hebrew, Persian, Russian and
   Spanish translations, and the `entity_component`/`entity` parts of its `icons.json`, unmodified, cut by
-  `tools/vitro-parity/hacore.py` from the `homeassistant` 2026.12.2 wheel on PyPI (SHA-256 `ba1da4da…870ef6e6`) and
+  `tools/vitro-parity/hacore.py` from the `homeassistant` 2026.12.4 wheel on PyPI (SHA-256 `6ae7df2b…4eaff586`) and
   the 2026.11.3 wheel (SHA-256 `1812e29d…fd97348d`).
   Apache-2.0 ([`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt)), Copyright Home Assistant contributors,
-  https://github.com/home-assistant/core (tags `2026.12.2` and `2026.11.3`). **Distributed in the source tree** under
+  https://github.com/home-assistant/core (tags `2026.12.4` and `2026.11.3`). **Distributed in the source tree** under
   Apache-2.0 with this notice; not in an APK, the bundle or a web page. The parity harness's fake HA answers the
   frontend's `frontend/get_translations` and `frontend/get_icons` with it.
 - **Home Assistant frontend's English, German, French and Russian UI strings**

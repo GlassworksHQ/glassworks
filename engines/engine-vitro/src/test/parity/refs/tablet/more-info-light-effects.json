@@ -4,7 +4,8 @@
  "source": "fakeha",
  "pngSha256": "b55c7bbecea01c95c81793236a8abd40facb2e5f8abda3723da02dbd9686b242",
  "captureEnv": 4,
- "haVersion": "2026.12.2",
+ "textRev": 5,
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -64,6 +65,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 580,
+    "h": 684
+   },
    "text": "100%",
    "x": 246.48,
    "y": 92,
@@ -77,6 +84,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 580,
+    "h": 684
+   },
    "text": "25 minutes ago",
    "x": 233.81,
    "y": 142.19,
@@ -90,6 +103,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 580,
+    "h": 684
+   },
    "text": "Effect",
    "x": 270,
    "y": 732.78,
@@ -103,6 +122,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 580,
+    "h": 684
+   },
    "text": "rainbow",
    "x": 270,
    "y": 748.78,

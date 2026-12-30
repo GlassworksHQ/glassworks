@@ -68,7 +68,16 @@ internal object ViewBadge {
  * HA's `ha-badge`: a 36 px pill with 12 px sides inside its border, its 18 px icon 4 px into them and 8 px before the text,
  * which is the [name] (10 px on a 10 px line) over the [state] (12 px on 14.4), either alone, or neither.
  */
-internal open class BadgePill(protected val ctx: VitroCardContext) : MirrorLinearLayout(ctx.context), UnroundedWidth {
+internal open class BadgePill(protected val ctx: VitroCardContext) : MirrorLinearLayout(ctx.context), UnroundedWidth, WaitsWithPage {
+    @Volatile final override var waits = false
+        private set
+
+    override fun setPageHidden(hidden: Boolean) {
+        waits = hidden
+        onVisibility?.invoke()
+        if (!hidden) TimestampText.resume(this)
+    }
+
     final override var widthRest = 0f
         private set
     private val theme = ctx.theme
@@ -233,7 +242,7 @@ internal fun VitroView.buildBadge(badge: CardConfig, ctx: VitroCardContext): Vie
         unsub = null
     }
     fun follow() {
-        if (pill.isAttachedToWindow && pill.isShown) {
+        if (pill.isAttachedToWindow && pill.isShown && !pill.waits) {
             if (unsub == null) unsub = subscribe()
             if (store[eid] !== rendered || store.displayGeneration != renderedDisplay || store.isMissing(eid) != renderedMissing) redraw()
         } else stop()

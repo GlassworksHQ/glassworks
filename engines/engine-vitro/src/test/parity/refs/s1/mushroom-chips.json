@@ -4,7 +4,8 @@
  "source": "fakeha",
  "pngSha256": "9dec81b5591e422c6e7734347e05fc8460b302b7695fea7ea7210563b8f12b74",
  "captureEnv": 4,
- "haVersion": "2026.12.2",
+ "textRev": 5,
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -271,6 +272,44 @@
    "result": {
     "issues": []
    }
+  },
+  {
+   "request": {
+    "type": "render_template",
+    "template": "{{ states('sensor.living_room_humidity') | float(0) | round(0) | int }}%",
+    "variables": {
+     "config": {
+      "tap_action": {
+       "action": "toggle"
+      },
+      "hold_action": {
+       "action": "more-info"
+      },
+      "type": "template",
+      "icon": "mdi:water-percent",
+      "icon_color": "blue",
+      "content": "{{ states('sensor.living_room_humidity') | float(0) | round(0) | int }}%"
+     },
+     "user": "Sam"
+    },
+    "strict": true
+   },
+   "events": [
+    {
+     "result": "47%",
+     "listeners": {
+      "all": false,
+      "domains": [],
+      "entities": [
+       "sensor.living_room_humidity",
+       "sensor.living_room_temperature",
+       "weather.forecast_home"
+      ],
+      "time": false
+     }
+    }
+   ],
+   "result": null
   }
  ]
 }
