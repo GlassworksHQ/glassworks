@@ -467,12 +467,14 @@ object CardCompat {
             verdicts.filterIsInstance<Sel.Unchecked>().forEach { notes += gap("templated selector", "card_mod `${redactAttributeValues(key)}` `${redactAttributeValues(it.selector)}`") }
             verdicts.filterIsInstance<Sel.Noted>().forEach { notes += gap(it.gap, "card_mod `${redactAttributeValues(key)}` `${redactAttributeValues(it.selector)}`") }
             val honored = verdicts.filterIsInstance<Sel.Honored>()
+            // The clock's cascade reads no escapes, so such a rule isn't honored, but it may well style the date.
+            val escaped = verdicts.filterIsInstance<Sel.Unsupported>().filter { sheet == Sheet.CLOCK_DIGITAL && '\\' in it.selector }
+            val dateParts = (honored.mapNotNull { it.datePart } + escaped.mapNotNull { ClockDateStyles.part(it.selector) }).toSet()
+            for ((name, value) in decls) for (part in dateParts) {
+                if (ClockDateStyles.undrawn(part, name, value, checkable(value)) && !ClockDateStyles.hasNoWidth(name, value, decls)) propertyReasons += undrawnReason(key, "`$part { $name: ${loggable(value)} }`", NOT_DRAWN)
+            }
             if (honored.isEmpty()) continue
             val host = honored.any { it.host }
-            val dateParts = honored.mapNotNullTo(LinkedHashSet()) { it.datePart }
-            for ((name, value) in decls) for (part in dateParts) {
-                if (ClockDateStyles.undrawn(part, name, value, checkable(value))) propertyReasons += undrawnReason(key, "`$part { $name: ${loggable(value)} }`", NOT_DRAWN)
-            }
             val others = if (dateParts.isNotEmpty() && honored.all { it.datePart != null }) decls.filterNot { ClockDateStyles.settles(it.first) } else decls
             checkDeclarations(type, key, others, sheet, host, if (host) hostPlacement else emptyMap(), ignoresFontWeight, propertyReasons, notes)
         }

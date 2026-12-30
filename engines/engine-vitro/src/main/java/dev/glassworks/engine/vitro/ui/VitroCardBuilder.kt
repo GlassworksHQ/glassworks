@@ -491,10 +491,9 @@ internal fun VitroView.buildCardWithVars(
             override fun horizontalStack(b: CardBuild): View = stackHost(card, ctx, ::applyStackPadding, HorizontalStackRow(context, horizontalGap).apply {
                 heightIsDefinite = ctx.viewType in DEFINITE_STACKS
                 gapBetweenShown(horizontalGap, vertical = false)
-                val stretch = card.childCards.size >= 2 || ctx.viewType == "panel"
-                val childH = if (stretch) MATCH_PARENT else WRAP_CONTENT
+                // Each card is stretched to the row (`align-items: normal`), a lone one too.
                 card.childCards.forEach { child ->
-                    addView(wrapVisibility(child, buildCard(child, ctx, false), ctx), LinearLayout.LayoutParams(0, childH, 1f))
+                    addView(wrapVisibility(child, buildCard(child, ctx, false), ctx), LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
                 }
             })
             // HA's `square` is on unless the config turns it off (`square !== false`).

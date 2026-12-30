@@ -9,7 +9,7 @@ import manifest from "../../public/vitro-compat.json";
 import { buttonCardReasons, expandTemplates } from "./vitroButtonCard";
 import { cssCustomPropertyName, cssDeclaredVarNames, cssVarNames, findCssVarClose, findCssVarComma, hasCssVar, indexOfCssVar, isKotlinWhitespace, splitTopLevel, startsWithCssVar, stripCssComments } from "./vitroCss";
 import { shadowKind } from "./vitroCssShadow";
-import { clockDatePart, clockDateSettles, clockDateUndrawn, clockMarginUndrawn } from "./vitroClockDate";
+import { clockDateHasNoWidth, clockDatePart, clockDateSettles, clockDateUndrawn, clockMarginUndrawn } from "./vitroClockDate";
 import type { Filled } from "./vitroTemplate";
 import { SIDE_BORDER_PROBLEM, readableSideBorder } from "./vitroSideBorders";
 import { TITLE_CARD, drawsTitle, findsNothing, isMushroomCard, noEffect, ownClasses, pathFindsNothing, splitTitle } from "./vitroMushroom";
@@ -2231,7 +2231,7 @@ function checkSheet(card: Obj, type: string, key: string, rawCss: string, sheet:
     const dateParts = new Set(honored.flatMap((v) => (v.datePart === undefined ? [] : [v.datePart])));
     for (const { name, value } of decls) {
       for (const part of dateParts) {
-        if (clockDateUndrawn(part, name, value, isCheckable(value))) propertyReasons.add(`card_mod \`${key}\` \`${part} { ${name}: ${shownValue(value)} }\` isn't drawn natively`);
+        if (clockDateUndrawn(part, name, value, isCheckable(value)) && !clockDateHasNoWidth(name, value, decls)) propertyReasons.add(`card_mod \`${key}\` \`${part} { ${name}: ${shownValue(value)} }\` isn't drawn natively`);
       }
     }
     const others = dateParts.size > 0 && honored.every((v) => v.datePart !== undefined) ? decls.filter((d) => !clockDateSettles(d.name)) : decls;

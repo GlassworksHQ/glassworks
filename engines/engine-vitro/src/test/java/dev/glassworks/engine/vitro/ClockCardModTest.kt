@@ -195,6 +195,10 @@ class ClockCardModTest {
             val (slot, y, height) = slots(dashboard(activity, if (inSection) section(card) else """{"cards": [$card]}""")).single()
             assertEquals("${activity.resources.displayMetrics.densityDpi} dpi, in a section $inSection: $card", listOf(top, if (whole) slot else slot - top), listOf(y, height))
         }
+        // One card in a row taller than it: Home Assistant's row stretches it all the same.
+        val alone = stack("horizontal", m).dropLast(1) + """, "grid_options": {"rows": 5}}"""
+        assertTrue("taller than its content", slots(dashboard(activity, section(alone))).single().first > 2 * slots(dashboard(activity, """{"cards": [$m]}""")).single().first)
+        check(alone, inSection = true, whole = true)
         for (card in everywhere) for (inSection in listOf(true, false)) check(card, inSection, whole = true)
         for (card in inSections) for (inSection in listOf(true, false)) check(card, inSection, whole = inSection)
         check(m, inSection = false, whole = false)

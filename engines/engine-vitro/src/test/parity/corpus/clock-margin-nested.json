@@ -1,5 +1,5 @@
 {
- "title": "Clock: a card-mod margin in a conditional card and in stacks inside stacks, in a section: each keeps its slot's height (#5378)",
+ "title": "Clock: a card-mod margin in a conditional card, in stacks inside stacks and alone in a row, in a section: each keeps its slot's height (#5378)",
  "frames": [],
  "device_viewports": [
   "narrow"
@@ -172,6 +172,30 @@
       "square": false,
       "grid_options": {
        "columns": 12
+      }
+     },
+     {
+      "type": "horizontal-stack",
+      "cards": [
+       {
+        "type": "clock",
+        "clock_size": "medium",
+        "time_format": "24",
+        "date_format": [
+         "weekday-long",
+         "month-long",
+         "day-numeric"
+        ],
+        "card_mod": {
+         "style": {
+          ".": "ha-card { margin-top: 24px; }"
+         }
+        }
+       }
+      ],
+      "grid_options": {
+       "columns": 12,
+       "rows": 3
       }
      }
     ]

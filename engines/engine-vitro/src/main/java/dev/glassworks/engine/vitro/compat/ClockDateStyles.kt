@@ -18,7 +18,8 @@ internal object ClockDateStyles {
     private val PARTS = setOf(CONTAINER, ".date", ".date-line")
     private val SPACES = Regex("""\s+""")
     private val WIDE = setOf("initial", "unset", "revert", "revert-layer", "inherit")
-    private val NONE = setOf("0", "0px", "auto")
+    private val NO_WIDTH = setOf("0", "0px")
+    private val NONE = NO_WIDTH + "auto"
 
     /** A length's sign, number and unit. */
     private val LENGTH = Regex("""(?<![\w.])(-?)(\d+(?:\.\d+)?|\.\d+)([a-z]+|%)?""")
@@ -31,26 +32,31 @@ internal object ClockDateStyles {
     /** HA's marquee keeps a line whole and cuts it at its box, whatever these say. */
     private val NO_EFFECT = setOf("white-space", "text-overflow")
 
-    /** The part of the date [selector] styles, by its last compound outside brackets; null when it styles something else. */
+    /**
+     * The part of the date [selector] styles, by its last compound; null when it styles something else. A date class in an
+     * `:is()` or a `:where()` counts, whatever else is in it, and so does a selector with an escape, which isn't read here.
+     */
     fun part(selector: String): String? {
         val s = selector.trim()
+        if ('\\' in s) return ".date"
         var found: String? = null
         var depth = 0
+        var picks = false
         var starts = true
         var i = 0
         while (i < s.length) {
             val c = s[i]
             var next = i + 1
             when {
-                c == '\\' -> next++
-                c == '(' || c == '[' -> depth++
+                c == '"' || c == '\'' -> next = s.indexOf(c, next).let { if (it < 0) s.length else it + 1 }
+                c == '(' || c == '[' -> if (depth++ == 0) picks = s.startsWith(":is", i - 3, true) || s.startsWith(":where", i - 6, true)
                 c == ')' || c == ']' -> depth = maxOf(depth - 1, 0)
-                depth > 0 -> Unit
+                depth > 0 && !(picks && c == '.') -> Unit
                 c.isWhitespace() || c == '>' || c == '+' || c == '~' -> found = null
                 c == '.' || starts && isName(c) -> {
                     while (next < s.length && isName(s[next])) next++
                     val name = s.substring(i, next)
-                    if (name in PARTS || name == MARQUEE) found = name
+                    if (name in PARTS) found = name else if (name.equals(MARQUEE, ignoreCase = true)) found = MARQUEE
                 }
             }
             starts = depth == 0 && (c.isWhitespace() || c == '>' || c == '+' || c == '~')
@@ -76,6 +82,13 @@ internal object ClockDateStyles {
 
     /** Whether [undrawn] answers for [name], so the clock's general checks don't. */
     fun settles(name: String): Boolean = name in VitroSupport.CLOCK_DATE_UNDRAWN || name in NO_EFFECT
+
+    /** Whether [name] is a border that shows nothing, as [rule] itself gives it no width. A style alone is 3 px wide. */
+    fun hasNoWidth(name: String, value: String, rule: List<Pair<String, String>>): Boolean = when {
+        !name.startsWith("border") -> false
+        !name.endsWith("-style") -> value.trim().lowercase(Locale.ROOT).split(SPACES).any { it in NO_WIDTH }
+        else -> rule.any { (n, v) -> (n == "border-width" || n == name.removeSuffix("style") + "width") && v.trim().lowercase(Locale.ROOT).split(SPACES).all { it in NO_WIDTH } }
+    }
 
     /** [checkable]: [rawValue] has no `var()` and no template, whose length nobody knows here. */
     fun undrawn(part: String, name: String, rawValue: String, checkable: Boolean): Boolean {

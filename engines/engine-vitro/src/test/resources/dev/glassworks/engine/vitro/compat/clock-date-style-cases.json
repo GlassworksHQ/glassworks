@@ -143,6 +143,46 @@
       "what": "a space only the page knows",
       "css": ".date-container { margin-top: var(--gap); } div.date-container { margin-top: {{ 4 + 4 }}px; }",
       "undrawn": []
+    },
+    {
+      "what": "a date class in :is()",
+      "css": ":is(.date, .x) { padding: 4px; }",
+      "undrawn": [
+        ".date padding"
+      ]
+    },
+    {
+      "what": "a quoted bracket before the date",
+      "css": ":not([data-x=\"[\"]) .date { padding: 4px; }",
+      "undrawn": [
+        ".date padding"
+      ]
+    },
+    {
+      "what": "an upper-case tag",
+      "css": "HA-MARQUEE-TEXT { padding: 4px; }",
+      "undrawn": [
+        "ha-marquee-text padding"
+      ]
+    },
+    {
+      "what": "an escape, which counts as the date",
+      "css": ".da\\74 e { padding: 4px; }",
+      "undrawn": [
+        ".date padding"
+      ]
+    },
+    {
+      "what": "a border of no width",
+      "css": ".date { border: 0 solid red; } .date-line { border-style: solid; border-width: 0; } .date-container { border-top-style: solid; border-top-width: 0px; }",
+      "undrawn": []
+    },
+    {
+      "what": "a border style alone is 3 px wide",
+      "css": ".date { border-style: solid; }",
+      "undrawn": [
+        ".date border-style"
+      ]
     }
   ],
   "margins": [

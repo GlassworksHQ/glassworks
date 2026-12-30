@@ -2439,7 +2439,9 @@ def unsupported_sheet(css, card_type: str, own: bool, classes=frozenset(), has_f
 
 # The digital clock's date (the engine's ClockDateStyles; the site has the same in vitroClockDate.ts). Each text is read
 # once from start to end, so a long one takes no more than its length.
-CLOCK_DATE_PARTS = {".date-container", ".date", ".date-line", "ha-marquee-text"}
+CLOCK_DATE_PARTS = {".date-container", ".date", ".date-line"}
+CLOCK_MARQUEE = "ha-marquee-text"
+CLOCK_PICKS = re.compile(r":(?:is|where)$", re.I)
 CLOCK_CSS_NAME = re.compile(r"[\w-]*")
 CLOCK_CSS_LENGTH = re.compile(r"(?<![\w.])(-?)(\d+(?:\.\d+)?|\.\d+)([a-z]+|%)?")
 CLOCK_CSS_FUNCTION = re.compile(r"(?<![\w-])([a-z][\w-]*)\(")
@@ -2448,23 +2450,33 @@ DEEPEST_SELECTOR = 8
 
 
 def clock_date_part(selector: str):
-    """The part of the date a selector styles, by its last compound outside brackets; None when it styles something else."""
-    s, found, depth, starts, i = selector.strip(), None, 0, True, 0
+    """The part of the date a selector styles, by its last compound; None when it styles something else.
+
+    A date class in an `:is()` or a `:where()` counts, whatever else is in it, and so does a selector with an escape,
+    which isn't read here.
+    """
+    s, found, depth, picks, starts, i = selector.strip(), None, 0, False, True, 0
+    if "\\" in s:
+        return ".date"
     while i < len(s):
         c, after = s[i], i + 1
         between = c.isspace() or c in ">+~"
-        if c == "\\":
-            after += 1
+        if c in "\"'":
+            after = s.find(c, after) + 1 or len(s)
         elif c in "([":
+            if depth == 0:
+                picks = bool(CLOCK_PICKS.search(s[max(i - 6, 0):i]))
             depth += 1
         elif c in ")]":
             depth = max(depth - 1, 0)
         elif depth == 0 and between:
             found = None
-        elif depth == 0 and (c == "." or starts and (c.isalnum() or c in "-_")):
+        elif picks and depth and c == "." or depth == 0 and (c == "." or starts and (c.isalnum() or c in "-_")):
             after = CLOCK_CSS_NAME.match(s, after).end()
             if s[i:after] in CLOCK_DATE_PARTS:
                 found = s[i:after]
+            elif s[i:after].lower() == CLOCK_MARQUEE:
+                found = CLOCK_MARQUEE
         starts = depth == 0 and between
         i = after
     return found
@@ -2518,18 +2530,32 @@ def clock_margin_undrawn(value: str) -> bool:
 
 def clock_date_undrawn(css: str) -> list:
     """What a `hui-clock-card-digital$` sheet sets on the clock's date that Vitro doesn't draw: each part and property."""
-    out, parts, depth = {}, [], 0
+    out, parts, depth, rule = {}, [], 0, []
     text = JINJA.sub(lambda m: "__tpl__" if m[0].startswith("{{") else " ", strip_css_comments(resolve_media(css, MEDIA_QUERY.search)))
     for piece, delimiter in css_parts(text):
         if delimiter == "{":
             styled = [sel for sel, _ in css_parts(piece, ",") if "__tpl__" not in sel and not needs_interaction(sel)]
             parts = [p for p in dict.fromkeys(map(clock_date_part, styled)) if p]
+            rule = []
         elif depth and parts:
             name, _, raw = piece.partition(":")
             prop, value = name.strip().lower(), " ".join(IMPORTANT.sub("", raw).lower().split())
-            out.update({f"{part} {{ {prop} }}": None for part in parts if value and clock_date_leaves_out(part, prop, value)})
+            rule.append((prop, value))
+        if delimiter == "}":
+            out.update({f"{part} {{ {prop} }}": None for prop, value in rule for part in parts
+                        if value and clock_date_leaves_out(part, prop, value) and not clock_border_has_no_width(prop, value, rule)})
+            rule = []
         depth += (delimiter == "{") - (delimiter == "}")
     return list(out)
+
+
+def clock_border_has_no_width(prop: str, value: str, rule: list) -> bool:
+    """A border that shows nothing, as its rule itself gives it no width. A style alone is 3 px wide."""
+    if not prop.startswith("border"):
+        return False
+    if not prop.endswith("-style"):
+        return any(word in ("0", "0px") for word in value.split())
+    return any(name in ("border-width", prop[:-5] + "width") and v and set(v.split()) <= {"0", "0px"} for name, v in rule)
 
 
 def clock_date_leaves_out(part: str, prop: str, value: str) -> bool:
