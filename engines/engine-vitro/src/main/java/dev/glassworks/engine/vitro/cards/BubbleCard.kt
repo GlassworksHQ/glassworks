@@ -399,10 +399,14 @@ class BubbleCardView internal constructor(
         // `.bubble-background`: the switch's on color, at the opacity `changeButton` gives it.
         val backgroundLayer = View(ctx.context)
         val layerBorder = if (isMedia) null else look.border(BubbleStyles.BACKGROUND)
-        val layerColor = if (isMedia) null else look.background(BubbleStyles.BACKGROUND)
+        val conditional = raw.text("styles")?.takeIf { !inPopUp && !isMedia && "{%" in it }
+        var colors = look
+        val surface = if (conditional != null || look.background(BubbleStyles.CARD) != null) {
+            BubbleCorners(ctx.theme.cardBorderRadiusDp * ctx.dp).fill(look.background(BubbleStyles.CARD) ?: 0).also { background = it }
+        } else null
         val layerCorners = BubbleCorners(if (isMedia) radius else look.number(BubbleStyles.BACKGROUND, "border-radius")?.times(ctx.dp) ?: radius)
         val layerFill = layerCorners.fill(0)
-        if (buttonType != "name" || layerColor != null || layerBorder != null) {
+        if (buttonType != "name" || look.background(BubbleStyles.BACKGROUND) != null || layerBorder != null || conditional != null) {
             backgroundLayer.background = layerBorder?.over(layerFill, ctx.dp, layerCorners) ?: layerFill
         }
         // .bubble-background is a 100% content box, aligned to the start and centered vertically.
@@ -553,7 +557,7 @@ class BubbleCardView internal constructor(
             val on = s != null && palette.isStateOn(s)
             // A pop-up's header without a `button_type` keeps its icon in the text color, on or off (`noColor`).
             val noColor = buttonType == "name" || (inPopUp && raw.text("button_type") == null)
-            val iconColor = look.paint(BubbleStyles.ICON, "color", unset = textColor, inline = true) ?: if (on && !noColor) palette.iconColor(s!!, raw) else ctx.theme.primaryTextColor
+            val iconColor = colors.paint(BubbleStyles.ICON, "color", unset = textColor, inline = true) ?: if (on && !noColor) palette.iconColor(s!!, raw) else ctx.theme.primaryTextColor
             // Bubble's `getIcon` has no icon for an entity that doesn't exist (no state to take one from): the
             // icon's circle stays empty, unless the card sets one. So it does without any entity.
             val configIcon = ownIcon
@@ -570,7 +574,8 @@ class BubbleCardView internal constructor(
             sliderFrame?.render(s)
             if (backgroundLayer.background != null) {
                 val (color, opacity) = palette.buttonBackground(buttonType, s, raw)
-                layerFill.setColor(layerColor ?: color)
+                val layerColor = if (isMedia) null else colors.background(BubbleStyles.BACKGROUND)
+                layerFill.setColor(layerColor ?: if (buttonType == "name") 0 else color)
                 // Bubble leaves a `name` button's as its stylesheet has it (`handleButton`): opaque, and the card's opacity counts.
                 backgroundLayer.alpha = look.number(BubbleStyles.BACKGROUND, "opacity", inline = buttonType != "name") ?: if (buttonType == "name") 1f else opacity
             }
@@ -578,6 +583,16 @@ class BubbleCardView internal constructor(
                 // `.is-unavailable { opacity: .5 }` on the card.
                 this@BubbleCardView.alpha = if (s?.state == "unavailable") 0.5f else 1f
             }
+        }
+        // tools/style-processor.js asks HA for the whole sheet when no JavaScript splits it.
+        // Repaint the existing controls so an answer cannot interrupt a slider drag or dismiss a menu.
+        if (conditional != null) templates.watch(conditional, eid) { css ->
+            colors = BubbleLook.of(BubbleStyles.parse(css), ctx.theme, ctx.cardVars, BubbleUses(raw, eid))
+            surface?.setColor(colors.background(BubbleStyles.CARD) ?: 0)
+            name.setTextColor(colors.paint(BubbleStyles.NAME, "color", textColor) ?: textColor)
+            val stateColor = colors.paint(BubbleStyles.STATE, "color", textColor) ?: textColor
+            stateLine.setTextColor(withAlpha(stateColor, if (showName) 0.7f else 1f))
+            render(eid?.let { ctx.store[it] })
         }
         answers = templates.bind(raw, eid, content) { render(eid?.let { ctx.store[it] }) }
         if (eid != null) observe(eid) { s -> render(s) } else render(null)

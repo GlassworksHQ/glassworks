@@ -21,8 +21,7 @@ internal class BubbleTemplates {
         fun register(text: String) {
             if (text in answers || ("{{" !in text && "{%" !in text)) return
             answers[text] = ""
-            val key = Key(text, entity.takeIf { ENTITY.containsMatchIn(text) })
-            requests.getOrPut(key) { mutableListOf() }.add { answer ->
+            watch(text, entity) { answer ->
                 if (answers.put(text, answer) != answer) changed()
             }
         }
@@ -30,6 +29,11 @@ internal class BubbleTemplates {
         register(raw.optString("icon"))
         content?.forEach(::register)
         return answers
+    }
+
+    fun watch(text: String, entity: String?, receive: (String) -> Unit) {
+        val key = Key(text, entity.takeIf { ENTITY.containsMatchIn(text) })
+        requests.getOrPut(key) { mutableListOf() }.add(receive)
     }
 
     val active get() = requests.isNotEmpty()

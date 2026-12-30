@@ -152,7 +152,11 @@ export class Walk {
       const names = new Set((this.resolve("@cssNamedOpaque") as { values: string[] }).values);
       if (typeof value !== "string" || !cssPaint(value, String(spec.paint), names)) this.fail(path, null, why);
     } else if (has(spec, "sheet")) {
-      const problem = this.sheetProblem(value, spec.sheet as Obj);
+      const control = typeof spec.controlLine === "string" ? new RegExp(spec.controlLine) : null;
+      const css = control && typeof value === "string" && value.length <= 4000
+        ? value.split("\n").map((line) => control.test(line) ? "" : line).join("\n")
+        : value;
+      const problem = this.sheetProblem(css, spec.sheet as Obj);
       if (problem !== null) this.fail(path, problem, why);
     } else if (has(spec, "pattern")) {
       if (typeof value !== "string" || !new RegExp(String(spec.pattern)).test(value)) this.fail(path, null, why);

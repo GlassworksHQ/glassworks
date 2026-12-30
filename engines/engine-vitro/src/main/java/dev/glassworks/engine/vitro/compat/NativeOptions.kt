@@ -292,7 +292,14 @@ object NativeOptions {
                     if (value !is String || !patternRegex(spec.getString("pattern")).containsMatchIn(value)) fail(path, why = why)
                 }
                 spec.has("paint") -> if (value !is String || !painted(value, spec.getString("paint"))) fail(path, why = why)
-                spec.has("sheet") -> sheetProblem(value, spec.getJSONObject("sheet"))?.let { fail(path, it, why) }
+                spec.has("sheet") -> {
+                    // Bubble lets HA choose declarations. Check all branches together before routing the card.
+                    val css = if (value is String && spec.has("controlLine") && value.length <= CssSheet.MAX_LENGTH) {
+                        val control = patternRegex(spec.getString("controlLine"))
+                        value.split('\n').joinToString("\n") { if (control.matches(it)) "" else it }
+                    } else value
+                    sheetProblem(css, spec.getJSONObject("sheet"))?.let { fail(path, it, why) }
+                }
                 spec.has("range") -> {
                     val r = spec.getJSONArray("range")
                     val n = (value as? Number)?.toDouble() ?: (value as? String)?.takeIf { NUMBER.matches(it) }?.trim()?.toDoubleOrNull()

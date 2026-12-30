@@ -498,6 +498,7 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
 
         private val COLOR_PROPERTIES = listOf("color", "background", "border")
         private val SINGLE_COLORS = listOf(
+            BubbleStyles.CARD to "background",
             BubbleStyles.ICON to "color",
             BubbleStyles.SUB_ICON to "color",
             BubbleStyles.NAME to "color",

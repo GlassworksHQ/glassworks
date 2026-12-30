@@ -633,6 +633,9 @@ class _Walk:
             if not isinstance(value, str) or not css_paint(value, spec["paint"]):
                 self.fail(path, why=why)
         elif "sheet" in spec:
+            if "controlLine" in spec and isinstance(value, str) and len(value.encode("utf-16-le", "surrogatepass")) <= 8000:
+                control = re.compile(spec["controlLine"])
+                value = "\n".join("" if control.fullmatch(line) else line for line in value.split("\n"))
             problem = self.sheet_problem(value, spec["sheet"])
             if problem is not None:
                 self.fail(path, problem, why)

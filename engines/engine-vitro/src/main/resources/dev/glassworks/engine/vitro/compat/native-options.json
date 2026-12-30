@@ -1856,7 +1856,7 @@
         "button_action": {
           "keys": {"entity": "@bubbleEntity", "tap_action": "@action", "hold_action": "@action", "double_tap_action": "@action"}
         },
-        "styles": "@bubbleStyles",
+        "styles": "@bubbleButtonStyles",
         "modules": "any"
       }
     },
@@ -1920,6 +1920,18 @@
       "--bubble-border-radius": "@bubblePx", "--bubble-button-border-radius": "@bubblePx", "--bubble-icon-border-radius": "@bubblePx", "--bubble-button-icon-border-radius": "@bubblePx", "--bubble-sub-button-border-radius": "@bubblePx",
       "--bubble-pop-up-border-radius": "@bubblePx", "--bubble-pop-up-gap": "@bubblePx"
     }},
+    "bubbleButtonStyles": {"anyOf": ["@bubbleStyles", "@bubbleButtonColors"]},
+    "bubbleButtonColors": {
+      "note": "For buttons only. HA can choose between fixed declarations using one control tag per line. Check the union of all branches. Substitutions and scripts still require the web card.",
+      "controlLine": "^[ \\t]*\\{%[ \\t]*(?:(?:if|elif)[ \\t]+[^{}%\\r\\n]+|set[ \\t]+[A-Za-z_][A-Za-z_0-9]*[ \\t]*=[^{}%\\r\\n]+|else|endif)[ \\t]*%\\}[ \\t]*\\r?$",
+      "sheet": {
+        "ha-card": {"keys": {"background": "@bubbleBackground", "background-color": "@bubblePaint"}},
+        ".bubble-icon": {"keys": {"color": "@bubblePaint"}},
+        ".bubble-name": {"keys": {"color": "@bubblePaint", "font-weight": {"values": ["600"]}}},
+        ".bubble-state": {"keys": {"color": "@bubblePaint"}},
+        ".bubble-button-background": {"keys": {"background": "@bubbleBackground", "background-color": "@bubblePaint"}}
+      }
+    },
     "bubbleStyles": {
       "why": "Vitro draws a fixed list of selectors, properties and values in a Bubble Card's styles",
       "note": "#3545. BubbleStyles applies them; docs/research/vitro-bubble-styles.md says what of Bubble's own each has to beat. Sizes and margins that move the layout stay on the web.",
@@ -2026,7 +2038,7 @@
         "button_action": {
           "keys": {"entity": "@bubbleEntity", "tap_action": "@action", "hold_action": "@action", "double_tap_action": "@action"}
         },
-        "styles": "@bubbleStyles",
+        "styles": "@bubbleButtonStyles",
         "modules": "any"
       }
     },

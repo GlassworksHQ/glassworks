@@ -5941,7 +5941,7 @@
               "entity": "@bubbleEntity"
             }
           },
-          "styles": "@bubbleStyles",
+          "styles": "@bubbleButtonStyles",
           "modules": "any",
           "state_content": {
             "list": "@bubbleStateContent"
@@ -6243,7 +6243,7 @@
               "entity": "@bubbleEntity"
             }
           },
-          "styles": "@bubbleStyles",
+          "styles": "@bubbleButtonStyles",
           "modules": "any",
           "state_content": {
             "list": "@bubbleStateContent"
@@ -8881,6 +8881,50 @@
       },
       "bubbleJinja": {
         "pattern": "^(?![\\s\\S]*(?:\\$\\{|\\[\\[\\[))[\\s\\S]*\\{(?:\\{|%)[\\s\\S]*$"
+      },
+      "bubbleButtonStyles": {
+        "anyOf": [
+          "@bubbleStyles",
+          "@bubbleButtonColors"
+        ]
+      },
+      "bubbleButtonColors": {
+        "note": "For buttons only. HA can choose between fixed declarations using one control tag per line. Check the union of all branches. Substitutions and scripts still require the web card.",
+        "controlLine": "^[ \\t]*\\{%[ \\t]*(?:(?:if|elif)[ \\t]+[^{}%\\r\\n]+|set[ \\t]+[A-Za-z_][A-Za-z_0-9]*[ \\t]*=[^{}%\\r\\n]+|else|endif)[ \\t]*%\\}[ \\t]*\\r?$",
+        "sheet": {
+          "ha-card": {
+            "keys": {
+              "background": "@bubbleBackground",
+              "background-color": "@bubblePaint"
+            }
+          },
+          ".bubble-icon": {
+            "keys": {
+              "color": "@bubblePaint"
+            }
+          },
+          ".bubble-name": {
+            "keys": {
+              "color": "@bubblePaint",
+              "font-weight": {
+                "values": [
+                  "600"
+                ]
+              }
+            }
+          },
+          ".bubble-state": {
+            "keys": {
+              "color": "@bubblePaint"
+            }
+          },
+          ".bubble-button-background": {
+            "keys": {
+              "background": "@bubbleBackground",
+              "background-color": "@bubblePaint"
+            }
+          }
+        }
       }
     },
     "common": {

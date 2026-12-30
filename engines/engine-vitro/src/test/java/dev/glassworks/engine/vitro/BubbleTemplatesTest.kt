@@ -121,6 +121,31 @@ class BubbleTemplatesTest {
         assertEquals(0, glyph.layoutParams.width)
     }
 
+    @Test fun conditionalColorUpdatesKeepTheControlAndClearWhenTheBranchChanges() {
+        val style = """
+            .bubble-name {
+            {% if is_state(entity, 'on') %}
+            color: #ff0000;
+            {% else %}
+            color: #0000ff;
+            {% endif %}
+            }
+        """.trimIndent()
+        val view = card(""""card_type":"button","entity":"switch.fan","name":"Fan","styles":${JSONObject.quote(style)}""")
+        val label = descendants(view).filterIsInstance<BubbleTextLine>().single { it.line == "Fan" }
+        val query = asked.single()
+        assertEquals(style, query.request.getString("template"))
+        assertEquals("switch.fan", query.vars!!.getString("entity"))
+        val before = label.currentTextColor
+        query.answer(".bubble-name { color: #ff0000; }")
+        assertEquals(android.graphics.Color.RED, label.currentTextColor)
+        query.answer(".bubble-name { color: #0000ff; }")
+        assertEquals(android.graphics.Color.BLUE, label.currentTextColor)
+        query.answer("")
+        assertEquals(before, label.currentTextColor)
+        assertTrue(label in descendants(view))
+    }
+
     @Test fun liveStateAndTemplateUpdatesKeepEachOther() {
         store.putLocal(EntityState("sensor.a", "1", emptyMap()))
         val view = card(""""card_type":"button","entity":"sensor.a","state_content":["state","{{ states(entity) }}"]""")
