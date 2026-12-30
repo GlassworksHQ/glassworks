@@ -31,6 +31,7 @@ import dev.glassworks.engine.vitro.ui.GridCardLayout
 import dev.glassworks.engine.vitro.ui.HorizontalStackRow
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.buildCard
+import dev.glassworks.engine.vitro.ui.drawsShadow
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -92,9 +93,12 @@ class BubbleFrameTest {
 
     @Test fun aLateWebCardPaintsItsShadowIntoTheHorizontalStackGap() {
         val replies = mutableListOf<(JSONObject) -> Unit>()
-        val (owner, ctx) = templateHost(replies, emptyMap())
+        // A transparent surface draws the theme shadow itself. A plain card_mod shadow
+        // belongs to the embedded page and can't exercise the row's clipping here.
+        val (owner, ctx) = templateHost(replies, mapOf(
+            "ha-card-background" to "transparent", "ha-card-box-shadow" to "0 0 0 4px #0f0",
+        ))
         val first = JSONObject(button).put("styles", "{% if true %}\n.bubble-name { color: red }\n{% endif %}")
-            .put("card_mod", JSONObject().put("style", "ha-card { box-shadow: 0 0 0 4px #0f0; }"))
         val config = LovelaceParser.parseCard(JSONObject("""{"type":"horizontal-stack","cards":[$first,$button]}"""))
         val root = owner.buildCard(config, ctx, false)
         fun layout() {
@@ -107,7 +111,8 @@ class BubbleFrameTest {
         replies.single()(JSONObject().put("result", ".bubble-name { transform: rotate(12deg) }"))
         layout()
         val row = all(root).filterIsInstance<HorizontalStackRow>().single()
-        assertTrue(all(row.getChildAt(0)).any { it is WebIslandCardView })
+        val web = all(row.getChildAt(0)).filterIsInstance<WebIslandCardView>().single()
+        assertTrue("the web card paints its theme shadow", web.drawsShadow)
         val pixels = Bitmap.createBitmap(row.width, row.height, Bitmap.Config.ARGB_8888)
         row.draw(Canvas(pixels))
         assertEquals("web shadow in the gap", Color.GREEN, pixels.getPixel(row.getChildAt(0).right + 1, row.height / 2))
