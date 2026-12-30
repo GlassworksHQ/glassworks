@@ -112,6 +112,26 @@ function rememberSetUp(base: string, underWay: boolean) {
   } catch { /* this page load still has `settingUp` */ }
 }
 
+/** The newer version of the app a set-up under way kept, by base: Done names it after Back or a reload too. */
+const keptNewer = new Map<string, string>();
+const keptNewerKey = (base: string) => `kiln:kept-newer:${base}`;
+
+function recallKeptNewer(base: string): string | undefined {
+  if (keptNewer.has(base) || seen.has(base)) return keptNewer.get(base);
+  try {
+    const version = sessionStorage.getItem(keptNewerKey(base)) ?? undefined;
+    if (version !== undefined) keptNewer.set(base, version);
+  } catch { /* storage off: nothing kept */ }
+  return keptNewer.get(base);
+}
+
+function rememberKeptNewer(base: string, version: string | undefined) {
+  if (version === undefined) keptNewer.delete(base); else keptNewer.set(base, version);
+  try {
+    if (version === undefined) sessionStorage.removeItem(keptNewerKey(base)); else sessionStorage.setItem(keptNewerKey(base), version);
+  } catch { /* this page load still has `keptNewer` */ }
+}
+
 /**
  * A frame whose session isn't this wizard's InstallFlow (a page with its own session, until issue 621 moves
  * it onto this one): what the picker and LeaveGuard need of it. It is kept beside `current`, one per
@@ -150,7 +170,8 @@ function watch(e: Entry) {
     if (s.changed !== prev.changed) remember(e.base, s.changed);
     // from the first start after an install, or the first step a panel is on, until Done
     if (s.screen === 'setup' && s.setup !== prev.setup && (s.setup.phase !== 'waiting' || e.session.goesOn) && !settingUp.has(e.base)) rememberSetUp(e.base, true);
-    if (s.screen === 'done' && prev.screen !== 'done') rememberSetUp(e.base, false);
+    if (s.screen === 'setup' && e.session.keptNewer !== recallKeptNewer(e.base)) rememberKeptNewer(e.base, e.session.keptNewer);
+    if (s.screen === 'done' && prev.screen !== 'done') { rememberSetUp(e.base, false); rememberKeptNewer(e.base, undefined); }
     if (s.backup && s.backup !== prev.backup) rememberBackup(e.base, s.backup);
     if (prev.screen === 'error' && s.screen !== 'error') { keep(e, prev); notify(); }
     if (s.screen === 'firing' && prev.screen !== 'firing' && lastFailure) { lastFailure = undefined; notify(); }
@@ -175,6 +196,8 @@ export const registry = {
     const earlier = recall(e.base);
     const saved = recallBackup(e.base);
     const underWay = o.underWay || recallSetUp(e.base);
+    // before it is watched: what the session finds itself replaces it
+    if (underWay) e.session.keptNewer ??= recallKeptNewer(e.base);
     seen.add(e.base);
     watch(e); // first, so `history` keeps what the session starts from
     if (underWay) { rememberSetUp(e.base, true); e.session.goOnFromEarlier(); }
@@ -188,6 +211,7 @@ export const registry = {
     if (current?.base === base) { unwatch?.(); unwatch = undefined; current.session.close(); }
     remember(base, undefined);
     rememberSetUp(base, false);
+    rememberKeptNewer(base, undefined);
     backups.delete(base);
     try {
       sessionStorage.removeItem(backupKey(base));
@@ -216,8 +240,8 @@ export const registry = {
     unwatch?.(); unwatch = undefined; current = undefined; lastFailure = undefined; seen.clear();
     activities.clear(); activityList = [];
     for (const base of history.keys()) remember(base, undefined);
-    backups.clear(); settingUp.clear();
-    try { for (const k of Object.keys(sessionStorage)) if (/^kiln:(changed|backup|set-up):/.test(k)) sessionStorage.removeItem(k); } catch { /* none */ }
+    backups.clear(); settingUp.clear(); keptNewer.clear();
+    try { for (const k of Object.keys(sessionStorage)) if (/^kiln:(changed|backup|set-up|kept-newer):/.test(k)) sessionStorage.removeItem(k); } catch { /* none */ }
   },
 };
 

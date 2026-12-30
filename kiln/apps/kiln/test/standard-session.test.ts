@@ -410,6 +410,15 @@ describe('Done twice', () => {
 
 describe('a newer app that the App step kept', () => {
   it('is named on Done', async () => {
+    // a frame whose install is through already: its App step only applies the settings, and the app stays the one it is
+    const tablet = mirror();
+    const handed = on(standardOfDevice(mirrorFrame), tablet);
+    await handed.handOver(tablet, { keptNewer: '1.4.0' });
+    await handed.installApp({ clock24: true, keyboard: false });
+    expect(handed.store.state.setup.phase).toBe('wifi');
+    handed.finish();
+    expect(handed.store.state.done).toMatchObject({ keptNewer: '1.4.0' });
+
     class Kept extends StandardSession { protected override appStep = async () => ({ keptNewer: '1.4.0' }); }
     const p = mirror();
     const s = new Kept({

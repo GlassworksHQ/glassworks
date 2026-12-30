@@ -7,6 +7,7 @@ import type { PanelShell } from '@glassworks/adb';
 import { ImprovSerialClient } from '@glassworks/improv-serial';
 import { answerLines } from './answer';
 import { apkCertificates } from './apk';
+import { ConnectionEnded, mustAnswer } from './limits';
 
 export { answer, answerLines, firstLine } from './answer';
 
@@ -87,10 +88,15 @@ export class Steps {
    * kept, it could never be updated from here.
    */
   async keepNewer(apk: Uint8Array, app: AppId): Promise<string> {
-    const there = await kioskVersion(this.p, undefined, app);
+    const p = mustAnswer(this.p);
+    const { there, alike } = await (async () => {
+      const v = await kioskVersion(p, undefined, app);
+      return { there: v, alike: v && await sameSigner(p, app, apk) };
+    })().catch((e: unknown) => {
+      throw e instanceof ConnectionEnded ? new Error(`Check the cable, then try again. The connection ended before Kiln could tell whether the newer Glassworks can stay (${e.cmd}).`, { cause: e }) : e;
+    });
     if (!there) throw new Error('Reconnect the device, then try again. Kiln couldn\'t read which Glassworks is on it.');
     const version = versionName(there);
-    const alike = await sameSigner(this.p, app, apk);
     if (alike === false) throw new OtherKey(`Glassworks ${version}`);
     this.detail(`Glassworks ${version} is already there, newer than this one: kept${alike ? '' : ' (its signing key could not be compared)'}`);
     return version;

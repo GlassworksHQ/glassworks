@@ -672,6 +672,12 @@ describe('installing over the app that is there', () => {
   it('stops at a newer one with another key: kept, it could never be updated', async () => {
     await expect(put(withNewer(shell(''), APP.package, { signature: 'b4addb29' }))).rejects.toBeInstanceOf(OtherKey);
   });
+  it('stops when the connection ends before it knows the key: that isn\'t a key that can\'t be compared', async () => {
+    const p = withNewer(shell(''), APP.package, { signature: 'b4addb29' }), run = p.run;
+    let dumps = 0;
+    p.run = async (cmd) => (cmd.startsWith('dumpsys') && ++dumps === 2 ? { out: '', code: -1 } : run(cmd));
+    await expect(put(p)).rejects.toThrow(/^Check the cable, then try again\. The connection ended before Kiln could tell whether the newer Glassworks can stay/);
+  });
   it('stops when it can\'t read which one is there', async () => {
     await expect(put(shell('Failure [INSTALL_FAILED_VERSION_DOWNGRADE]', false))).rejects.toThrow(/^Reconnect the device/);
   });

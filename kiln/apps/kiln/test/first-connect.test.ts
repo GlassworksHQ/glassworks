@@ -299,7 +299,7 @@ describe('what the tab knows of the panel before', () => {
     }, { ownKeys: () => [...kept.keys()], getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true }) }));
   });
   const entry = () => {
-    const session = { store: new Store(initial('install')), close: vi.fn(), goOnFromEarlier: vi.fn() };
+    const session = { store: new Store(initial('install')), close: vi.fn(), goOnFromEarlier: vi.fn(), keptNewer: undefined as string | undefined };
     return { session, e: { session, frame, base: '/s1' } as unknown as Parameters<typeof registry.set>[0] };
   };
   const setUp = (session: ReturnType<typeof entry>['session']) => {
@@ -330,13 +330,41 @@ describe('what the tab knows of the panel before', () => {
     fresh.clear();
   });
 
+  it('the newer version an install kept is still named on Done after Back or a reload, and not after another install or Done', async () => {
+    const one = entry();
+    registry.set(one.e);
+    one.session.keptNewer = '1.4.0'; // the App step found it
+    setUp(one.session);
+    expect(kept.get('kiln:kept-newer:/s1')).toBe('1.4.0');
+    const back = entry();
+    registry.set(back.e);
+    expect(back.session.keptNewer).toBe('1.4.0');
+    vi.resetModules();
+    const fresh = (await import('../src/wizard/registry')).registry;
+    const reloaded = entry();
+    fresh.set(reloaded.e);
+    expect(reloaded.session.keptNewer).toBe('1.4.0');
+    reloaded.session.keptNewer = undefined; // the App step ran again and put its own on
+    setUp(reloaded.session);
+    expect(kept.has('kiln:kept-newer:/s1')).toBe(false);
+    reloaded.session.keptNewer = '1.5.0';
+    setUp(reloaded.session);
+    reloaded.session.store.dispatch({ type: 'go', screen: 'done' });
+    expect(kept.has('kiln:kept-newer:/s1')).toBe(false);
+    const next = entry(); // another panel, after Done
+    fresh.set(next.e);
+    expect(next.session.keptNewer).toBeUndefined();
+    fresh.clear();
+  });
+
   it('"Set up this one instead" takes neither the backup nor what was changed along', () => {
     const one = entry();
     registry.set(one.e);
     setUp(one.session);
+    one.session.keptNewer = '1.4.0';
     one.session.store.dispatch({ type: 'changed', by: 'written' });
     one.session.store.dispatch({ type: 'backup', backup: { id: 'backup-of-a', partitions: 1 } as never });
-    expect([...kept.keys()].sort()).toEqual(['kiln:backup:/s1', 'kiln:changed:/s1', 'kiln:set-up:/s1']);
+    expect([...kept.keys()].sort()).toEqual(['kiln:backup:/s1', 'kiln:changed:/s1', 'kiln:kept-newer:/s1', 'kiln:set-up:/s1']);
     for (const k of ['app', 'credits', 'pending']) kept.set(`kiln:standard:/s1:${k}`, 'x');
     kept.set('kiln:standard:/other:app', 'x');
     registry.startOver('/s1');
@@ -348,6 +376,7 @@ describe('what the tab knows of the panel before', () => {
     registry.set(next.e);
     expect(next.session.store.state.backup).toBeUndefined();
     expect(next.session.store.state.changed).not.toBe('written');
+    expect(next.session.keptNewer).toBeUndefined();
     expect(next.session.goOnFromEarlier).not.toHaveBeenCalled();
   });
 });

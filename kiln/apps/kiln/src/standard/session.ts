@@ -415,7 +415,8 @@ export class StandardSession implements SetupSteps, WifiSteps {
     // with this computer's time: a device that never reached a time server gets its clock from here (applySettings)
     await applySettings(new Steps(bounded, (step, detail) => this.ui.note(step || `  ${detail}`)), { ...opts, now: Date.now() }, this.standard.appId);
     at({ step: 'start' });
-    return {};
+    // only the settings: the app is still the one the install left there
+    return this.keptNewer ? { keptNewer: this.keptNewer } : {};
   }
 
   /** The App step's button: the settings (and, where the App step installs it, the app), then Wi-Fi. */
@@ -591,8 +592,8 @@ export class StandardSession implements SetupSteps, WifiSteps {
 
   /** Apps the App step found that may take the screen from ours, for Done (AppResult). */
   private otherLaunchers?: string[];
-  /** The newer Glassworks the App step found and kept, for Done (AppResult). */
-  private keptNewer?: string;
+  /** The newer Glassworks the install or the App step found and kept, for Done (AppResult). The registry keeps it over a reload. */
+  keptNewer?: string;
 
   /** Done, with the backup to download when this tab's run saved one. */
   finish(): void {
