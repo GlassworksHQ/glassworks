@@ -83,3 +83,37 @@ it('review is local, opt-in clears on removal or close and the public copy exclu
   expect(screen.queryByText('Read interrupted')).toBeNull();
   expect(send).not.toHaveBeenCalled();
 });
+
+it('accepts ordinary writing characters and names the offending field when a character is still refused', async () => {
+  vi.stubGlobal('location', { origin: 'https://kiln.glassworks.dev', search: '' });
+  const send = vi.fn().mockResolvedValue(new Response(JSON.stringify({ field: 'contact' }), { status: 400 }));
+  vi.stubGlobal('fetch', send);
+  render(<StoppedInstall frame="generic-android" log={log} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Review for Gather' }));
+  const contact = screen.getByRole<HTMLInputElement>('textbox', { name: 'How can we reach you? (optional)' });
+  const note = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Note' });
+  const sendBtn = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Send privately to Gather' });
+
+  // Joined emoji, tab, ZWNJ, and weak direction marks stay sendable (and tab in contact previews as space).
+  fireEvent.change(contact, { target: { value: 'owner\t👩‍💻\u200e' } });
+  fireEvent.change(note, { target: { value: 'Step 1\t🤷‍♂️\nمی‌خواهم\u200f\u061c' } });
+  expect(sendBtn().disabled).toBe(false);
+  expect(screen.getByText(/owner 👩‍💻/)).toBeTruthy();
+
+  // Refused character in note names the note field and disables Send without hiding the dialog fields.
+  fireEvent.change(note, { target: { value: 'bad\u202enote' } });
+  expect(screen.getByText(/Your note contains unsupported/)).toBeTruthy();
+  expect(sendBtn().disabled).toBe(true);
+
+  // Refused character in contact names the contact field.
+  fireEvent.change(note, { target: { value: 'clean note' } });
+  fireEvent.change(contact, { target: { value: 'bad\u2066contact' } });
+  expect(screen.getByText(/Your contact info contains unsupported/)).toBeTruthy();
+  expect(sendBtn().disabled).toBe(true);
+
+  // If Gather still refuses with 400 { field }, Kiln names that field too.
+  fireEvent.change(contact, { target: { value: 'owner@example.invalid' } });
+  expect(sendBtn().disabled).toBe(false);
+  fireEvent.click(sendBtn());
+  await vi.waitFor(() => expect(screen.getByText(/Your contact info contains unsupported/)).toBeTruthy());
+});

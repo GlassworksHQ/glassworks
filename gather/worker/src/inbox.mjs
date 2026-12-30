@@ -9,23 +9,20 @@ import {
   knownKeys,
   lifetime,
   maxBoot,
+  normalizeContact,
   optionsFor,
   pieceSize,
   validAnswer,
   validReport,
+  validReportText,
 } from '../public/kiln-report.mjs';
 import { reportFiles, reportWords } from './local-catalog.mjs';
 
 const maxReports = 256;
 const retryCleanup = 60_000;
 const staleUpload = 30 * 60_000;
-const problem = (status) => ({ status });
-const clean = (s, length) =>
-  typeof s === 'string' &&
-  s.trim() &&
-  s.length <= length &&
-  !/[\p{Cc}\p{Cf}]/u.test(s.replaceAll('\n', '')) &&
-  redact(s) === s;
+const problem = (status, data) => (data === undefined ? { status } : { status, data });
+const clean = (s, length, multiline = true) => validReportText(s, length, multiline) && redact(s) === s;
 
 function snapshot(r, owner) {
   // Object keys, incomplete bytes and credentials never reach the inbox, receipt or any other participant.
@@ -35,12 +32,23 @@ function snapshot(r, owner) {
 }
 
 function prepare(input) {
-  if (!validReport(input, reportFiles)) return;
-  if (input.note !== undefined && !clean(input.note, 600)) return;
-  if (input.contact !== undefined && (!clean(input.contact, 120) || input.contact.includes('\n'))) return;
-  if (input.excerpt !== undefined && !reviewedLog(input.excerpt)) return;
-  const { frame, check, copy, note, contact, excerpt } = input;
-  return { frame, check, copy, ...describeReport(input, reportWords), note, contact, excerpt: excerpt?.text };
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return { error: problem(400) };
+  const contact = typeof input.contact === 'string' ? normalizeContact(input.contact) : input.contact;
+  const normalized = contact === input.contact ? input : { ...input, contact };
+  if (normalized.note !== undefined && !clean(normalized.note, 600, true)) {
+    return { error: problem(400, { field: 'note' }) };
+  }
+  if (normalized.contact !== undefined && !clean(normalized.contact, 120, false)) {
+    return { error: problem(400, { field: 'contact' }) };
+  }
+  if (!validReport(normalized, reportFiles)) return { error: problem(400) };
+  if (normalized.excerpt !== undefined && !reviewedLog(normalized.excerpt)) {
+    return { error: problem(400, { field: 'excerpt' }) };
+  }
+  const { frame, check, copy, note, excerpt } = normalized;
+  return {
+    report: { frame, check, copy, ...describeReport(normalized, reportWords), note, contact, excerpt: excerpt?.text },
+  };
 }
 
 export class KilnInbox extends DurableObject {
@@ -135,8 +143,8 @@ export class KilnInbox extends DurableObject {
   }
 
   async submit(id, data) {
-    const report = prepare(data);
-    if (!report) return problem(400);
+    const { report, error } = prepare(data);
+    if (error) return error;
     const prior = this.sql.exec('SELECT id FROM reports WHERE id = ?', id).toArray();
     if (prior.length) {
       const r = this.#read(id);

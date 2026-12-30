@@ -4,9 +4,11 @@ import { backupFile, type BackupMeta } from '@glassworks/kiln-core';
 import { reportDemoBoot } from '../src/wizard/demo';
 import { evidence, inspectEvidence, originalRef, sha256, type BootEvidence } from '../src/report/bootEvidence';
 import {
+  HandoffError,
   newTicket,
   previewFacts,
   remember,
+  reportFieldProblems,
   sendOriginal,
   submit,
   tickets,
@@ -162,5 +164,38 @@ describe('private transfer evidence', () => {
     expect(tickets()).toHaveLength(1);
     remember({ ...ticket, expires: 0 });
     expect(tickets()).toHaveLength(0);
+  });
+
+  it('agrees with Gather on ordinary writing characters and propagates refused field errors', async () => {
+    fakeOrigin();
+    // Joined emoji (ZWJ), tab, ZWNJ, and weak direction marks (LRM/RLM/ALM) are accepted; tabs in contact become spaces.
+    const okPreview = previewFacts(
+      frame.id,
+      facts,
+      undefined,
+      source('temporary'),
+      'Tried 🤷‍♂️ and 👩‍💻\tمی‌خواهم\u200e\u200f\u061c',
+      'owner\t👩‍💻\u200c\u200e',
+    );
+    expect(okPreview?.facts.note).toBe('Tried 🤷‍♂️ and 👩‍💻\tمی‌خواهم\u200e\u200f\u061c');
+    expect(okPreview?.facts.contact).toBe('owner 👩‍💻\u200c\u200e');
+    expect(reportFieldProblems('Tried 🤷‍♂️\tline', 'owner\tname')).toEqual({});
+
+    // Bidi overrides/isolates and other control/format chars are refused and attributed to the exact field.
+    expect(reportFieldProblems('bad\u202enote', 'good contact')).toEqual({ note: true });
+    expect(reportFieldProblems('good note', 'bad\u2066contact')).toEqual({ contact: true });
+    expect(previewFacts(frame.id, facts, undefined, source('temporary'), 'bad\u202enote')).toBeUndefined();
+    expect(previewFacts(frame.id, facts, undefined, source('temporary'), '', 'bad\u001bcontact')).toBeUndefined();
+
+    // Server 400 with { field } is surfaced on HandoffError.field.
+    const ticket = await newTicket(facts);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({ field: 'note' }), { status: 400 })),
+    );
+    await expect(submit(ticket, new AbortController().signal, facts)).rejects.toMatchObject({
+      status: 400,
+      field: 'note',
+    } satisfies Partial<HandoffError>);
   });
 });

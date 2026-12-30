@@ -10,7 +10,7 @@ import { LogReview } from './LogReview';
 import { ContactField } from './ReportDialog';
 import { ReceiptPanel } from './Receipt';
 import { gatherService } from './gatherService';
-import { HandoffError, newTicket, previewFacts, remember, submit, type Receipt, type Ticket } from './handoff';
+import { HandoffError, newTicket, previewFacts, remember, reportFieldProblems, submit, type Receipt, type Ticket } from './handoff';
 import sheet from '../components/DialogSheet.module.css';
 import x from './handoff.module.css';
 import './report.css';
@@ -49,10 +49,25 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, includeEv
   const [contact, setContact] = useState('');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<number>();
+  const [badField, setBadField] = useState<string>();
   const op = useRef<AbortController | null>(null);
   const [source] = useState(() => (enabled && includeEvidence ? session?.reportEvidence : undefined));
   const [excerpt, setExcerpt] = useState('');
-  const preview = enabled ? previewFacts(frame, diagnosis, screen, source, note, contact, excerpt) : undefined;
+  const fieldProblems = enabled ? reportFieldProblems(note, contact) : {};
+  const hasFieldProblem = !!(fieldProblems.note || fieldProblems.contact);
+  const preview = enabled
+    ? previewFacts(
+        frame,
+        diagnosis,
+        screen,
+        source,
+        fieldProblems.note ? '' : note,
+        fieldProblems.contact ? '' : contact,
+        excerpt,
+      )
+    : undefined;
+  const contactError = fieldProblems.contact || (status === 400 && badField === 'contact') ? t('handoff.badContact') : undefined;
+  const noteError = fieldProblems.note || (status === 400 && badField === 'note') ? t('handoff.badNote') : undefined;
   const report = preview ?? diagnosisReport(frame, diagnosis, screen);
   useEffect(
     () => () => {
@@ -62,11 +77,12 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, includeEv
   );
 
   async function send() {
-    if (!preview || op.current) return;
+    if (!preview || hasFieldProblem || op.current) return;
     const controller = new AbortController();
     op.current = controller;
     setBusy(true);
     setStatus(undefined);
+    setBadField(undefined);
     try {
       const ticket = delivery?.ticket ?? (await newTicket(preview.facts, source));
       if (controller.signal.aborted) return;
@@ -78,7 +94,10 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, includeEv
       deliveries.set(failure, saved);
       setDelivery({ ...saved, receipt });
     } catch (e) {
-      if (!controller.signal.aborted) setStatus(e instanceof HandoffError ? e.status : 0);
+      if (!controller.signal.aborted) {
+        setStatus(e instanceof HandoffError ? e.status : 0);
+        setBadField(e instanceof HandoffError ? e.field : undefined);
+      }
     } finally {
       op.current = null;
       setBusy(false);
@@ -101,16 +120,18 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, includeEv
               <ContactField
                 audience="private"
                 value={contact}
+                error={contactError}
                 disabled={busy}
                 onChange={(event) => {
                   setContact(event.target.value);
+                  if (badField === 'contact') setBadField(undefined);
                 }}
               />
               {preview.facts.contact && preview.facts.contact !== contact.trim() && (
                 <p className={x.note}>{t('handoff.contactPreview', { contact: preview.facts.contact })}</p>
               )}
               {!!log?.length && <LogReview log={log} busy={busy} included={!!excerpt} change={setExcerpt} />}
-              <details className={x.optional}>
+              <details className={x.optional} open={!!noteError || undefined}>
                 <summary>{t('handoff.optional')}</summary>
                 <label>
                   {t('handoff.note')}
@@ -122,9 +143,15 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, includeEv
                     value={note}
                     onChange={(e) => {
                       setNote(e.target.value);
+                      if (badField === 'note') setBadField(undefined);
                     }}
                   />
                 </label>
+                {noteError && (
+                  <p role="alert" className="status err">
+                    {noteError}
+                  </p>
+                )}
                 <p className="small">{t('handoff.noSecrets')}</p>
               </details>
               {preview.facts.note && (
@@ -133,7 +160,7 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, includeEv
                 </p>
               )}
               <p className="small">{excerpt ? t('handoff.log.privacy') : t('handoff.privacy')}</p>
-              {status !== undefined && (
+              {status !== undefined && !contactError && !noteError && (
                 <p role="alert" className="status err">
                   {status === 429 ? t('handoff.later') : t('handoff.error')}
                 </p>
@@ -144,7 +171,7 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, includeEv
             {preview && (
               <button
                 className="btn ember"
-                disabled={busy}
+                disabled={busy || hasFieldProblem}
                 onClick={() => {
                   void send();
                 }}

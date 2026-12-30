@@ -4,6 +4,19 @@ export const pieceSize = 4 * 1024 * 1024;
 export const lifetime = 24 * 60 * 60 * 1000;
 export const digest = (value) => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 export const reportId = (value) => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
+// Ordinary writing needs tabs/newlines (multi-line), joiners (ZWNJ/ZWJ for scripts and joined emoji),
+// and weak direction marks (ALM/LRM/RLM). Bidi overrides/isolates and all other control/format chars stay refused.
+const allowedInText = /[\t\n\u061c\u200c\u200d\u200e\u200f]/g;
+const allowedInLine = /[\u061c\u200c\u200d\u200e\u200f]/g;
+export const normalizeContact = (value) => value.replaceAll('\t', ' ');
+export function validReportText(value, maxLength, multiline = true) {
+  return (
+    typeof value === 'string' &&
+    !!value.trim() &&
+    value.length <= maxLength &&
+    !/[\p{Cc}\p{Cf}]/u.test(value.replace(multiline ? allowedInText : allowedInLine, ''))
+  );
+}
 export const knownKeys = (object, names) =>
   !!object &&
   typeof object === 'object' &&
@@ -102,8 +115,9 @@ export function validReport(data, files) {
     if (status !== undefined && (!Number.isInteger(status) || status < 400 || status > 599)) return false;
   }
   return (
-    (data.note === undefined || (typeof data.note === 'string' && data.note.length <= 600)) &&
-    (data.contact === undefined || (typeof data.contact === 'string' && data.contact.length <= 120))
+    (data.note === undefined || validReportText(data.note, 600, true)) &&
+    (data.contact === undefined ||
+      (typeof data.contact === 'string' && validReportText(normalizeContact(data.contact), 120, false)))
   );
 }
 

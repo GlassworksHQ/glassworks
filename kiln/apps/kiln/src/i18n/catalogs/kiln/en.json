@@ -513,6 +513,8 @@
   "handoff.deleteNow": "Delete now",
   "handoff.gone": "This report has expired or was deleted. Your local backup is unchanged.",
   "handoff.error": "Gather couldn’t confirm the delivery. Check your connection and try again. Nothing is posted publicly.",
+  "handoff.badContact": "Your contact info contains unsupported control or formatting characters. Remove them to send.",
+  "handoff.badNote": "Your note contains unsupported control or formatting characters. Remove them to send.",
   "handoff.changed": "The copy couldn’t be verified. No file was added. Keep your backup private.",
   "handoff.later": "Gather is busy. Please try again later.",
   "handoff.show": "What you shared",

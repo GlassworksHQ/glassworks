@@ -10,9 +10,11 @@ import {
   digest,
   evidenceFor,
   lifetime,
+  normalizeContact,
   pieceSize,
   reportId,
   validReport,
+  validReportText,
   type Receipt,
   type ReportFacts,
 } from '../../../../../gather/worker/public/kiln-report.mjs';
@@ -22,6 +24,15 @@ import type { Diagnosis, StartupScreen } from '../wizard/diagnosis';
 import { sha256, type BootEvidence, type BootRef } from './bootEvidence';
 
 export type { Receipt, ReportFacts, FollowUp, RequestKind } from '../../../../../gather/worker/public/kiln-report.mjs';
+
+export function reportFieldProblems(note = '', contact = ''): { note?: boolean; contact?: boolean } {
+  const cleanNote = note.trim() ? redact(note.trim()).slice(0, 600) : '';
+  const cleanContact = contact.trim() ? redact(normalizeContact(contact).trim()).slice(0, 120) : '';
+  return {
+    ...(cleanNote && !validReportText(cleanNote, 600, true) ? { note: true } : {}),
+    ...(cleanContact && !validReportText(cleanContact, 120, false) ? { contact: true } : {}),
+  };
+}
 
 export function previewFacts(
   frame: string,
@@ -45,7 +56,7 @@ export function previewFacts(
   if (d.asset && (d.asset === 'manifest.json' || assets.includes(d.asset))) facts.asset = d.asset;
   if (screen && d.check === 'startup') facts.screen = screen;
   if (note.trim()) facts.note = redact(note.trim()).slice(0, 600);
-  if (contact.trim()) facts.contact = redact(contact.trim()).slice(0, 120);
+  if (contact.trim()) facts.contact = redact(normalizeContact(contact).trim()).slice(0, 120);
   if (excerpt) {
     facts.excerpt = { reviewed: true, text: excerpt };
     if (!reviewedLog(facts.excerpt)) return;
@@ -122,7 +133,10 @@ export function tickets(): Ticket[] {
 }
 
 export class HandoffError extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    readonly field?: string,
+  ) {
     super(t('handoff.error'));
   }
 }
@@ -152,7 +166,10 @@ async function request(
     signal: AbortSignal.any([signal, AbortSignal.timeout(chunk ? 120_000 : 15_000)]),
     body: chunk ? new Blob([chunk.bytes as Uint8Array<ArrayBuffer>]) : data ? JSON.stringify(data) : undefined,
   });
-  if (!response.ok) throw new HandoffError(response.status);
+  if (!response.ok) {
+    const body = (await response.json().catch(() => undefined)) as { field?: unknown } | undefined;
+    throw new HandoffError(response.status, typeof body?.field === 'string' ? body.field : undefined);
+  }
   if (response.status === 204) return;
   const r = (await response.json()) as Receipt;
   const known = (kind: unknown) => typeof kind === 'string' && ['blocks', 'logo', 'compare', 'checksum', 'boot'].includes(kind);
