@@ -232,7 +232,7 @@ data class ResolvedTheme(
     val hostText: Int = primaryTextColor,
     /**
      * The variables a card_mod sets on the card this is for, or on one around it, that shape its surface (`--ha-card-background`
-     * and its kin, [dev.glassworks.engine.vitro.ui.CardShape]); empty in the page's theme. The next four are what only they give.
+     * and its kin, [dev.glassworks.engine.vitro.ui.CardShape]); empty in the page's theme. The fields below carry the resulting surface details.
      */
     val cardShape: Map<String, String> = emptyMap(),
     /** What stands for `--card-background-color` where Vitro itself takes the cards' surface off, over the photos; null: the variable's. */
@@ -243,6 +243,8 @@ data class ResolvedTheme(
     val cardBorderDrawnDp: Float? = null,
     /** That border is what an invalid width comes to, `border-width`'s own first value, which GeckoView doesn't floor to device px. */
     val cardBorderInitial: Boolean = false,
+    /** The card's text color is known only after the surface declarations have been applied. */
+    val cardBorderUsesInk: Boolean = false,
     /** The `box-shadow` itself. */
     val cardShadowCss: String? = null,
     val cardBorderRadiusCss: String? = null,
@@ -1555,7 +1557,7 @@ object ThemeResolver {
     private val HA_CARD = Regex("""(?i)(?<![\w.#-])ha-card(?![\w-])""")
 
     /** [css] without what it says of an `ha-card`: on such a card only `:host` is the card (#4281). */
-    private fun withoutHaCard(css: String): String {
+    internal fun withoutHaCard(css: String): String {
         if (!HA_CARD.containsMatchIn(css)) return css
         val kept = StringBuilder()
         forEachRule(stripCssComments(css)) { selector, sheet, start, end ->
