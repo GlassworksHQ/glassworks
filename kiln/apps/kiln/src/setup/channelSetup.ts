@@ -317,8 +317,9 @@ export class ChannelSetup {
         if (here) here();
         else {
           // The panel's own page (above) signs in on its own address and needs no `signinUrl`, which the panel leaves
-          // out when it has no Wi-Fi IPv4 address. Kiln's window needs it: it is Kiln's only way there.
-          if (!st.ha.signinUrl) throw new Error(t('ha.error.noSignInPage'));
+          // out when it has no IPv4 address. Kiln's window needs it: it is Kiln's only way there. A panel that says it's
+          // on a network has an IPv6 address alone. An older app doesn't say: then it may as well be offline.
+          if (!st.ha.signinUrl) throw new Error(st.online && !st.ip ? t('ha.error.needsIPv4') : t('ha.error.noSignInPage'));
           const to = kilnSignInUrl(st.ha.signinUrl);
           const w = tab ?? window.open(to, '_blank');
           if (!w) throw new Error(t('ha.error.popUpBlocked'));

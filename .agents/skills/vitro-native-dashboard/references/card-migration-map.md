@@ -13,7 +13,7 @@ Two cases need extra care.
 
 ## Tier 1 built-in cards
 
-`alarm-panel`, `alert`, `area`, `button`, `calendar`, `clock`, `conditional`, `date`, `discovered-devices`, `empty-state`, `energy-carbon-consumed-gauge`, `energy-compare`, `energy-date-selection`, `energy-devices-detail-graph`, `energy-devices-graph`, `energy-distribution`, `energy-gas-graph`, `energy-grid-balance`, `energy-grid-neutrality-gauge`, `energy-heat-graph`, `energy-resource-graph`, `energy-sankey`, `energy-self-sufficiency-gauge`, `energy-solar-consumed-gauge`, `energy-solar-graph`, `energy-sources-table`, `energy-usage-graph`, `energy-water-graph`, `entities`, `entity`, `entity-button`, `entity-filter`, `gas-flow-sankey`, `gas-sankey`, `gauge`, `glance`, `grid`, `heading`, `history-graph`, `home-summary`, `horizontal-stack`, `humidifier`, `iframe`, `light`, `logbook`, `markdown`, `media-control`, `picture`, `picture-elements`, `picture-entity`, `picture-glance`, `plant-status`, `power-sankey`, `power-sources-graph`, `repairs`, `section`, `sensor`, `shopping-list`, `shortcut`, `starting`, `statistic`, `statistics-graph`, `thermostat`, `tile`, `todo-list`, `toggle-group`, `updates`, `vertical-stack`, `water-flow-sankey`, `water-sankey`, `weather-forecast`
+`alarm-panel`, `alert`, `area`, `button`, `calendar`, `clock`, `conditional`, `date`, `discovered-devices`, `empty-state`, `energy-carbon-consumed-gauge`, `energy-compare`, `energy-date-selection`, `energy-devices-detail-graph`, `energy-devices-graph`, `energy-distribution`, `energy-gas-graph`, `energy-grid-balance`, `energy-grid-neutrality-gauge`, `energy-heat-graph`, `energy-resource-flow-sankey`, `energy-resource-graph`, `energy-resource-sankey`, `energy-sankey`, `energy-self-sufficiency-gauge`, `energy-solar-consumed-gauge`, `energy-solar-graph`, `energy-sources-table`, `energy-usage-graph`, `energy-water-graph`, `entities`, `entity`, `entity-button`, `entity-filter`, `gas-flow-sankey`, `gas-sankey`, `gauge`, `glance`, `grid`, `heading`, `heat-sankey`, `history-graph`, `home-summary`, `horizontal-stack`, `humidifier`, `iframe`, `light`, `logbook`, `markdown`, `media-control`, `picture`, `picture-elements`, `picture-entity`, `picture-glance`, `plant-status`, `power-sankey`, `power-sources-graph`, `repairs`, `section`, `sensor`, `shopping-list`, `shortcut`, `starting`, `statistic`, `statistics-graph`, `thermostat`, `tile`, `todo-list`, `toggle-group`, `updates`, `vertical-stack`, `water-flow-sankey`, `water-sankey`, `weather-forecast`
 
 ## Tier 2 custom cards with native option rules
 
@@ -314,8 +314,10 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `energy-grid-balance` — `collection_key`, `title`
 - `energy-grid-neutrality-gauge` — `collection_key`
 - `energy-heat-graph` — `collection_key`, `combine_sources: true | false`, `resource: gas | water | heat`, `title`
+- `energy-resource-flow-sankey` — `collection_key`, `combine_sources: true | false`, `group_by_area: true | false`, `group_by_floor: true | false`, `layout: auto | vertical | horizontal`, `max_devices`, `resource: gas | water | heat`, `show_untracked: true | false`, `show_values: true | false`, `title`
 - `energy-resource-graph` — `collection_key`, `combine_sources: true | false`, `resource: gas | water | heat`, `title`
-- `energy-sankey` — `collection_key`, `combine_sources: true | false`, `group_by_area: true | false`, `group_by_floor: true | false`, `layout: auto | vertical | horizontal`, `max_devices`, `show_values: true | false`, `title`
+- `energy-resource-sankey` — `collection_key`, `combine_sources: true | false`, `group_by_area: true | false`, `group_by_floor: true | false`, `layout: auto | vertical | horizontal`, `max_devices`, `resource: gas | water | heat`, `show_untracked: true | false`, `show_values: true | false`, `title`
+- `energy-sankey` — `collection_key`, `combine_sources: true | false`, `group_by_area: true | false`, `group_by_floor: true | false`, `layout: auto | vertical | horizontal`, `max_devices`, `show_untracked: true | false`, `show_values: true | false`, `title`
 - `energy-self-sufficiency-gauge` — `collection_key`
 - `energy-solar-consumed-gauge` — `collection_key`
 - `energy-solar-graph` — `collection_key`, `combine_sources: true | false`, `title`
@@ -326,12 +328,13 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `entity` — `attribute`, `double_tap_action`, `entity`, `footer`, `hold_action`, `icon`, `name`, `state_color: false`, `tap_action`, `unit`
 - `entity-button` when `show_state: false | true` — `color`, `double_tap_action`, `entity`, `hold_action`, `icon`, `icon_height`, `name`, `show_icon: true | false`, `show_name: true | false`, `state_color: true | false`, `tap_action`
 - `entity-filter` — `card`, `conditions`, `entities`, `show_empty: true | false`, `state_filter`
-- `gas-flow-sankey` — `collection_key`, `combine_sources: true | false`, `group_by_area: true | false`, `group_by_floor: true | false`, `layout: auto | vertical | horizontal`, `max_devices`, `show_values: true | false`, `title`
-- `gas-sankey` — `collection_key`, `combine_sources: true | false`, `group_by_area: true | false`, `group_by_floor: true | false`, `layout: auto | vertical | horizontal`, `max_devices`, `show_values: true | false`, `title`
+- `gas-flow-sankey` — `collection_key`, `combine_sources: true | false`, `group_by_area: true | false`, `group_by_floor: true | false`, `layout: auto | vertical | horizontal`, `max_devices`, `resource: gas | water | heat`, `show_untracked: true | false`, `show_values: true | false`, `title`
+- `gas-sankey` — `collection_key`, `combine_sources: true | false`, `group_by_area: true | false`, `group_by_floor: true | false`, `layout: auto | vertical | horizontal`, `max_devices`, `resource: gas | water | heat`, `show_untracked: true | false`, `show_values: true | false`, `title`
 - `gauge` — `attribute`, `double_tap_action`, `entity`, `hold_action`, `max`, `min`, `name`, `needle: true | false`, `segments`, `severity`, `tap_action`, `unit`
 - `glance` — `color`, `columns` (whole numbers from 1 to 2,147,483,647), `entities`, `show_icon: true | false`, `show_name: true | false`, `show_state: true | false`, `state_color: true | false`, `title`
 - `grid` — `cards`, `columns` (whole numbers from 1 to 2,147,483,647), `square`, `title`
 - `heading` — `badges`, `entities`, `heading`, `heading_style: title | subtitle`, `icon`, `tap_action`
+- `heat-sankey` — `collection_key`, `combine_sources: true | false`, `group_by_area: true | false`, `group_by_floor: true | false`, `layout: auto | vertical | horizontal`, `max_devices`, `resource: gas | water | heat`, `show_untracked: true | false`, `show_values: true | false`, `title`
 - `history-graph` — `entities`, `expand_legend: true | false`, `fit_y_data: true | false`, `hours_to_show`, `label_position: side | below`, `logarithmic_scale: false`, `max_y_axis`, `min_y_axis`, `show_names: true | false`, `split_device_classes: false | true`, `title`
 - `home-summary` — `alert_entities`, `double_tap_action`, `hidden_entities`, `hide_empty: true | false | "true" | "" | 0`, `hold_action`, `summary: alerts | light | climate | security | media_players | maintenance | energy | persons`, `tap_action`, `vertical: true | false | "true" | "" | 0`
 - `horizontal-stack` — `cards`, `title`
@@ -346,7 +349,7 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `picture-entity` when `camera_view: auto | live` — `aspect_ratio`, `camera_image`, `double_tap_action`, `entity`, `fit_mode: cover | contain | fill`, `hold_action`, `image`, `name`, `show_entity_picture: false`, `show_name: true | false | "true" | "" | 0`, `show_state: true | false | "true" | "" | 0`, `state_filter`, `state_image`, `tap_action`
 - `picture-glance` when `camera_view: auto | live` — `aspect_ratio`, `camera_image`, `double_tap_action`, `entities`, `entity`, `fit_mode: cover | contain | fill`, `force_dialog: true | false | "true" | "" | 0`, `hold_action`, `image`, `show_state: true | false`, `state_filter`, `state_image`, `tap_action`, `title`
 - `plant-status` — `entity`, `name`
-- `power-sankey` — `collection_key`, `combine_sources: true | false`, `group_by_area: true | false`, `group_by_floor: true | false`, `layout: auto | vertical | horizontal`, `max_devices`, `show_values: true | false`, `title`
+- `power-sankey` — `collection_key`, `combine_sources: true | false`, `group_by_area: true | false`, `group_by_floor: true | false`, `layout: auto | vertical | horizontal`, `max_devices`, `show_untracked: true | false`, `show_values: true | false`, `title`
 - `power-sources-graph` — `collection_key`, `combine_sources: true | false`, `expand_legend: true | false`, `show_legend: true | false`, `title`
 - `repairs` — `double_tap_action`, `hide_empty: true | false | "true" | "" | 0`, `hold_action`, `tap_action`, `vertical: true | false | "true" | "" | 0`
 - `sensor` — `detail: 1 | 2`, `double_tap_action`, `entity`, `graph`, `hold_action`, `hours_to_show`, `icon`, `limits`, `name`, `state_color: false`, `tap_action`, `unit`
@@ -361,8 +364,8 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `toggle-group` — `color`, `entities`, `title`, `vertical: true | false | "true" | "" | 0`
 - `updates` — `double_tap_action`, `hide_empty: true | false | "true" | "" | 0`, `hold_action`, `tap_action`, `vertical: true | false | "true" | "" | 0`
 - `vertical-stack` — `cards`, `title`
-- `water-flow-sankey` — `collection_key`, `combine_sources: true | false`, `group_by_area: true | false`, `group_by_floor: true | false`, `layout: auto | vertical | horizontal`, `max_devices`, `show_values: true | false`, `title`
-- `water-sankey` — `collection_key`, `combine_sources: true | false`, `group_by_area: true | false`, `group_by_floor: true | false`, `layout: auto | vertical | horizontal`, `max_devices`, `show_values: true | false`, `title`
+- `water-flow-sankey` — `collection_key`, `combine_sources: true | false`, `group_by_area: true | false`, `group_by_floor: true | false`, `layout: auto | vertical | horizontal`, `max_devices`, `resource: gas | water | heat`, `show_untracked: true | false`, `show_values: true | false`, `title`
+- `water-sankey` — `collection_key`, `combine_sources: true | false`, `group_by_area: true | false`, `group_by_floor: true | false`, `layout: auto | vertical | horizontal`, `max_devices`, `resource: gas | water | heat`, `show_untracked: true | false`, `show_values: true | false`, `title`
 - `weather-forecast` when `show_forecast: false` — `double_tap_action`, `entity`, `forecast_slots`, `forecast_type`, `hold_action`, `name`, `round_temperature: true | false`, `secondary_info_attribute`, `show_current`, `tap_action`
 - `weather-forecast` when `show_forecast: true` — `double_tap_action`, `entity`, `forecast_slots`, `forecast_type: daily | hourly | twice_daily | legacy | ""`, `hold_action`, `name`, `round_temperature: true | false`, `secondary_info_attribute`, `show_current: true | false`, `tap_action`
 

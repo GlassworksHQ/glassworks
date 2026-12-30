@@ -138,6 +138,8 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
   const [fraction, progress] = useState<number>();
   const [status, error] = useState<number>();
   const running = useRef<AbortController | null>(null);
+  /** What runs is the background refresh: a click takes its place. */
+  const polling = useRef(false);
   const [saved] = useState(() => tickets().some((item) => item.id === ticket.id));
   const [source] = useState(
     () => local ?? (ticket.original?.frame === ticket.frame ? reopenOriginal(ticket.original) : undefined),
@@ -153,13 +155,15 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
 
   const perform = useCallback(
     async (task: (signal: AbortSignal) => Promise<Receipt | null>, quiet = false) => {
-      if (running.current) return;
+      if (running.current && (quiet || !polling.current)) return;
+      running.current?.abort();
       if (ticket.expires <= Date.now()) {
         remove();
         return;
       }
       const op = new AbortController();
       running.current = op;
+      polling.current = quiet;
       if (!quiet) {
         setBusy(true);
         error(undefined);

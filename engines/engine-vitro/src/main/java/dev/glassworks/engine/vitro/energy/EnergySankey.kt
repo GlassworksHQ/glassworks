@@ -40,6 +40,8 @@ class SankeyInput(
     val homeName: String,
     /** Several sources of a kind as one node. */
     val combine: Boolean, val byFloor: Boolean, val byArea: Boolean, val maxDevices: Double,
+    /** 2027.1's flows: what a device leaves is called after it and stands right behind it, and [untracked] can hide it. */
+    val january: Boolean = false, val untracked: Boolean = true,
 )
 
 /**
@@ -86,11 +88,11 @@ class EnergySankey(private val input: SankeyInput) {
 
     private fun node(type: String, name: String, value: Double, index: Int) = SankeyNode(type, kind(name), value, EnergyColor(COLORS.getValue(type), css = true), index)
 
-    // ------------------------------------------------------------------ water and gas
+    // ------------------------------------------------------------------ water, gas and heat
 
-    /** The water or gas ([type]) that went through its meters over the period of [data]. */
+    /** The water, gas or heat ([type]) that went through its meters over the period of [data]. */
     fun metered(type: String, data: EnergyData): Sankey {
-        val all = devicesOf(type)
+        val all = prefs.devicesOf(type)
         val own = sources[type].orEmpty()
         fun used(id: String?) = id?.takeIf { it in data.stats }?.let { EnergySums.sumGrowth(data.stats, listOf(it)) } ?: 0.0
         val behind = behind(all) { used(it.statConsumption) > 0 }
@@ -119,14 +121,14 @@ class EnergySankey(private val input: SankeyInput) {
     }
 
     /**
-     * The water or gas ([type]) that flows right now, by what each sensor reads in [rate] (null: nothing). One meter is where it
+     * The water, gas or heat ([type]) that flows right now, by what each sensor reads in [rate] (null: nothing). One meter is where it
      * all comes from, with no home after it; so are several drawn as one. With no meter the home has what its devices take.
      */
     fun flowing(type: String, rate: (String) -> Double?): Sankey {
-        val all = devicesOf(type)
+        val all = prefs.devicesOf(type)
         fun EnergyPrefs.DeviceConsumption.sensor() = statRate?.ifEmpty { null }
         fun now(id: String?) = id?.let(rate) ?: 0.0
-        val own = sources[type].orEmpty().mapNotNull { s -> s.id("stat_rate")?.takeIf { rate(it) != null } }
+        val own = sources[type].orEmpty().mapNotNull { s -> s.id("stat_rate")?.takeIf { id -> rate(id)?.let { type != "heat" || it > 0 } == true } }
         val behind = behind(all) { now(it.sensor()) > 0 }
         val total = if (own.isNotEmpty()) own.fold(0.0) { s, id -> s + maxOf(0.0, now(id)) }
             else all.filter { behind[it] == null }.fold(0.0) { s, d -> s + maxOf(0.0, now(d.sensor())) }
@@ -151,9 +153,6 @@ class EnergySankey(private val input: SankeyInput) {
         devices(least, untrackedFloor = if (type == "water") 1.0 else least, roundOther = type == "water", total, { it.sensor() }, ::now, { labels[it]?.ifEmpty { null } ?: named(it) }, { it }, all, { behind[it] })
         return Sankey(nodes, links)
     }
-
-    /** `getWaterGasDevices`. */
-    private fun devicesOf(type: String) = if (type == "gas") prefs.deviceConsumptionGas else prefs.deviceConsumptionWater
 
     /** `resolveSankeyParents`: what each device is behind, the nearest one with something to show ([usable]); null for none. */
     private fun behind(devices: List<EnergyPrefs.DeviceConsumption>, usable: (EnergyPrefs.DeviceConsumption) -> Boolean): Map<EnergyPrefs.DeviceConsumption, String?> {
@@ -476,16 +475,16 @@ class EnergySankey(private val input: SankeyInput) {
         for (parent in parents.values.toSet()) {
             val node = out.firstOrNull { it.id == parent } ?: continue
             val rest = node.value - out.fold(0.0) { s, n -> if (parents[n.id] == parent) s + n.value else s }
-            if (rest > untrackedFloor) {
-                out += SankeyNode("untracked_$parent", input.say(UNTRACKED, emptyMap()), rest, EnergyColor(NONE, css = true), 4)
+            if (input.untracked && rest > untrackedFloor) {
+                out += SankeyNode("untracked_$parent", leftBy(node), rest, EnergyColor(NONE, css = true), 4)
                 parents["untracked_$parent"] = parent
                 links += SankeyLink(parent, "untracked_$parent", rest)
             }
         }
         rooms(out.filter { it.id !in parents })
-        val sections = sections(parents, out)
+        val sections = if (input.january) sectionsBehind(parents, out) else sections(parents, out)
         sections.forEachIndexed { i, section -> section.forEach { nodes += SankeyNode(it.id, it.label, it.value, it.color, 4 + i, it.opens) } }
-        if (untracked > untrackedFloor) {
+        if (input.untracked && untracked > untrackedFloor) {
             nodes += SankeyNode("untracked", input.say(UNTRACKED, emptyMap()), untracked, EnergyColor(NONE, css = true), 3 + sections.size)
             links += SankeyLink(root, "untracked", untracked)
         }
@@ -549,6 +548,24 @@ class EnergySankey(private val input: SankeyInput) {
         }
     }
 
+    /** The name of what [parent]'s own devices don't take. */
+    private fun leftBy(parent: SankeyNode): String =
+        if (input.january && parent.label.isNotEmpty()) "${parent.label} (${input.say("energy_devices_detail_graph.untracked", emptyMap())})"
+        else input.say(UNTRACKED, emptyMap())
+
+    /** `getSankeyDeviceSections` since 2027.1: what a device leaves is in the section right after the device's own. */
+    private fun sectionsBehind(parents: Map<String, String>, devices: List<SankeyNode>): List<List<SankeyNode>> {
+        val (left, drawn) = devices.partition { it.id == "untracked_${parents[it.id]}" }
+        val gone = left.mapTo(HashSet()) { it.id }
+        val out = sections(parents.filterKeys { it !in gone }, drawn).mapTo(ArrayList()) { it.toMutableList() }
+        for (node in left) {
+            val at = out.indexOfFirst { section -> section.any { it.id == parents[node.id] } } + 1
+            if (at >= out.size) out += ArrayList<SankeyNode>()
+            out[at] += node
+        }
+        return out
+    }
+
     /** `getSankeyDeviceSections`: the devices others are behind, then those, and so on. */
     private fun sections(parents: Map<String, String>, devices: List<SankeyNode>): List<List<SankeyNode>> {
         val heads = parents.values.toSet()
@@ -575,6 +592,7 @@ class EnergySankey(private val input: SankeyInput) {
         private val COLORS = mapOf(
             "battery" to "--energy-battery-out-color", "battery_in" to "--energy-battery-in-color", "grid" to "--energy-grid-consumption-color",
             "solar" to "--energy-solar-color", "grid_return" to "--energy-grid-return-color", "water" to "--energy-water-color", "gas" to "--energy-gas-color",
+            "heat" to "--energy-heat-color",
         )
 
         /** Each flow's series, and the one a battery measured by direction has for it. */

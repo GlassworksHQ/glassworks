@@ -1020,10 +1020,11 @@ class HomesTest {
         val two = prefs().homes!!.add(local, "manual", signIn = signIn("two"))!!
         HomesMove.toPanel(prefs())
         assertTrue(prefs().resetSettings())
-        assertEquals("nothing but that", setOf("spaces_gone"), app.getSharedPreferences("homes", 0).all.keys)
+        val contexts = listOf("", two.space).flatMap { listOf("web_context:$it", "retired_web_context:$it") }.toSet()
+        assertEquals("nothing but that", contexts + "spaces_gone", app.getSharedPreferences("homes", 0).all.keys)
         assertEquals(listOf(removed.space, two.space), prefs().homesFile.spacesGone)
         prefs().homesFile.spacesCleared(listOf(removed.space, two.space))
-        assertEquals(emptyMap<String, Any>(), app.getSharedPreferences("homes", 0).all)
+        assertEquals(contexts, app.getSharedPreferences("homes", 0).all.keys)
         setUp()
         HomesMove.toPocket(prefs())
         assertEquals("a new start: the first home has the app's own place", "", prefs().homes!!.current!!.space)
