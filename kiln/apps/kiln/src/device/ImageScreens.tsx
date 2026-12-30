@@ -806,7 +806,7 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
       {u.error && <Note tone="bad">{tx(u.error)}</Note>}
       {s.connecting && !u.checking && <p className="status work" role="status">{tx(picking(d))}</p>}
       {s.connectError && <Note tone="bad">{tx(s.connectError)}</Note>}
-      {!changed && !u.blocked && <p className="small">{t('image.undo.restartNote', { the: d.the })}</p>}
+      {!changed && !u.blocked && u.misfit?.why !== 'unknown' && <p className="small">{t('image.undo.restartNote', { the: d.the })}</p>}
       {(u.blocked || u.misfit || u.needs || u.error || (!u.source && !u.options)) && !u.checking && <UndoStuck f={f} s={s} the={d.the} />}
       <Foot back={{ run: () => f.backToChoice() }} busy={s.connecting}>
         <button type="button" className="btn ghost" disabled={!u.source || (u.blocked && !u.risk) || u.misfit?.why === 'unknown' || u.checking || s.connecting} onClick={() => f.undoByHand()}>{t('image.undo.byHand')}</button>

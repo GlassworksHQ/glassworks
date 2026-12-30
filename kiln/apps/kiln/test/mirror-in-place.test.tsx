@@ -1294,6 +1294,7 @@ describe('a second install keeps the way back to the original system', () => {
       }
       show(r);
       expect(text()).toContain('This restore point doesn\'t fit');
+      expect(text()).not.toContain('use its buttons instead');
       expect(text()).not.toContain('Restore point found');
       expect(button('Use buttons instead').disabled).toBe(true);
       expect(button('Restart over USB').disabled).toBe(false); // to look again
