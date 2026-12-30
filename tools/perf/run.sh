@@ -174,7 +174,11 @@ print(" ".join(perflib.frame_packages(sys.argv[2], sys.argv[3])))' "$HERE" "$HER
   # None installed: the frame's own, which the check below names.
   [ -n "$PACKAGE" ] || read -r PACKAGE _ <<< "$FRAME_PACKAGES sh.edm.s1kiosk"
 fi
-[[ $(sh_dev pm path "$PACKAGE") == *package:* ]] || { echo "$PACKAGE is not installed" >&2; exit 1; }
+if [[ $(sh_dev pm path "$PACKAGE") != *package:* ]]; then
+  echo "$PACKAGE is not installed. Set --package to the installed app's package." >&2
+  echo "For the generic Android app, use --package dev.glassworks.generic_android --activity dev.glassworks.MainActivity" >&2
+  exit 1
+fi
 # GW_PERF_TIME_SCALE (clock.py) is for the off-device tests: refused on a real device here, before
 # anything else on it is touched. Without it, this asks the device nothing.
 python3 "$HERE/clock.py" --check || exit 2

@@ -11,7 +11,7 @@ import { kilnText as t } from '../i18n/kiln';
 import { cap } from '../i18n/made';
 import { AdbSetUp } from '../setup/adbSetUp';
 import type { SetupSteps, WifiSteps } from '../setup/channelSetup';
-import { explain } from '../wizard/explain';
+import { explain, type FailureStop } from '../wizard/explain';
 import type { BootEvidence } from '../report/bootEvidence';
 import { AskBridge, flowUi } from '../wizard/flowUi';
 import { initial, reduce, type Action, type Setup, type WizardState, type SavedBackup } from '../wizard/state';
@@ -168,7 +168,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
     this.dispatch({ type: 'go', screen: 'connect' });
   }
 
-  protected fail(at: number, e: unknown, installed = false, stop?: InstallStop) {
+  protected fail(at: number, e: unknown, installed = false, stop?: FailureStop) {
     console.error(e);
     this.lastError = e;
     // the set-up step that stopped: Try again goes back to it, never to an earlier one (Kiln's rule)
@@ -176,7 +176,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
     // A link may fail inside flashVerified before its first progress event. Absence of progress is not proof of no write.
     const writing = stop?.check === 'flash' || stop?.check === 'verify' || stop?.loader === 'unconfirmed';
     if (writing && !this.s.touched) this.dispatch({ type: 'changed', by: 'written' });
-    const written = this.s.wrote ? 'verified' : this.s.touched || writing ? 'maybe' : this.s.putBack ? 'putBack' : 'none';
+    const written = this.s.wrote ? 'verified' : this.s.touched || writing ? 'maybe' : this.s.putBack ? 'putBack' : this.s.loaderKept ? 'kept' : 'none';
     const failure = explain(e, at, written, installed, this.s.changed, this.pickAt(), stop);
     if (this.s.flow === 'install' && this.savedThisRun && this.savedThisRun === this.s.backup) {
       failure.backup = describeBackup(this.savedThisRun);
