@@ -282,7 +282,8 @@ async function fetchResolution(pr: number, deps: ResolveDeps, prevGood?: CacheEn
   };
 
   const store = (result: BetaResolution): BetaResolution => {
-    if (!deps.skipCache) cachePut(pr, result, now(), result.ok ? undefined : prevGood);
+    // GitHub answered: a build it no longer vouches for (closed, ineligible, a newer head) never comes back on a later error
+    if (!deps.skipCache) cachePut(pr, result, now());
     return result;
   };
 
@@ -304,6 +305,8 @@ async function fetchResolution(pr: number, deps: ResolveDeps, prevGood?: CacheEn
     ) {
       return store({ ok: false, reason: 'ineligible' });
     }
+    // a newer head: the old commit's build is gone, for the errors below and every later one
+    if (prevGood?.sha !== sha) prevGood = undefined;
 
     const depRes = await githubGet('/deployments', { sha, task: 'kiln-beta', per_page: '20' }, get, token);
     if (!depRes.ok) return fallbackOnError();
