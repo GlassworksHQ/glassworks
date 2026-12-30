@@ -17,6 +17,9 @@ publish the matching section below as the release notes.
   word. `VoiceAssistantController` emits nothing until Home Assistant accepts the word, then `Listening` without
   `WakeDetected`. A rejected word, or no answer in 6 seconds, ends without an event. Custom and openWakeWord words
   skip the check, and without the flag nothing changes.
+  `startListening()` and `VoiceEngine.yieldMicrophone()` end a check that is still running: nothing shows it, and nobody
+  may have said the word. The new run emits `Listening` at once, and nothing Home Assistant still sends about the
+  stopped one reaches it.
 
 ### Changed
 - **Another client that takes over the voice subscription ends the run of the one before it.** The run used to go on, with
