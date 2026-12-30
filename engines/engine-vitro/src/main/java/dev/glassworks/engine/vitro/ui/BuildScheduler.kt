@@ -223,14 +223,7 @@ internal class BuildScheduler(private val view: VitroView) {
             stateRebuilds.remove(index)
             mine()
             if (view.dashboard !== config) return
-            if (view.currentViewIndex == index) {
-                view.renderView(index, forceRebuild = true, pushHistory = false, inPlace = true)
-            } else {
-                val wasPrepared = index in view.viewCache.preparedViews
-                view.keptViews.remember(index)
-                view.dropView(index, keepIslands = false)
-                if (wasPrepared) view.idlePreparer.onPreparedDropped()
-            }
+            view.buildAgain(index)
         }
         unsub = store.subscribeAny { changed ->
             if (changed.none { it in ids }) return@subscribeAny
