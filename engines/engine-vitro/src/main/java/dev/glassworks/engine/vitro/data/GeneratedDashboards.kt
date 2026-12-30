@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.data
 
 import dev.glassworks.engine.vitro.energy.EnergyPrefs
+import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.EnergyPanel
 import dev.glassworks.engine.vitro.model.HaStringCompare
 import dev.glassworks.engine.vitro.model.HomeAccess
@@ -15,7 +16,6 @@ import dev.glassworks.engine.vitro.model.OriginalStatesStrategy
 import dev.glassworks.engine.vitro.model.RoomLights
 import dev.glassworks.engine.vitro.model.SecurityPanel
 import dev.glassworks.engine.vitro.model.StrategyPanels
-import dev.glassworks.engine.vitro.theme.HaRootVars
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -119,7 +119,9 @@ internal class GeneratedDashboards(
     /** The Home panel's dashboard this [start] delivered last, as JSON text: the same one again isn't delivered. */
     private var delivered: String? = null
     private val shownPanel = ShownStrategyPanel()
+    private val defaultView = DefaultDashboardRefresh()
     private val securityWatch = SecurityWatch(transport)
+    private var liveOriginalStates = false
     private var energy: HomeEnergy? = null
 
     // The deadline and the socket can finish Home on different threads. The first one drains
@@ -202,8 +204,9 @@ internal class GeneratedDashboards(
      */
     private var homeRead: Any? = null
 
-    private fun readNow(config: JSONObject, panelsNow: Map<String, String>?) =
-        listOf(canonical(config), panelsNow, HaText.version, SENSOR_NAMES.map { HaDisplay.deviceClassName("sensor", it) })
+    private fun readNow(config: JSONObject, panelsNow: Map<String, String>?, originalStates: Boolean = false): Any =
+        if (originalStates) HaText.version
+        else listOf(canonical(config), panelsNow, HaText.version, SENSOR_NAMES.map { HaDisplay.deviceClassName("sensor", it) })
 
     /** The generation run the alert entities' changes start again: the one that followed them, never a later start's. */
     private var alertRun: (() -> Unit)? = null
@@ -279,10 +282,18 @@ internal class GeneratedDashboards(
      * HA's regenerates on `hass.localize` too.
      */
     fun configChanged() {
+        val defaultDeliver = lock.locked { defaultView.takeRefresh() }
+        if (defaultDeliver != null) {
+            defaultDeliver(defaultConfig())
+            return
+        }
         // The same config, panels and strings the panel was generated with (the first answers on a connection, a
         // `panels_updated` that changed nothing for this user) aren't a change: HA's panel doesn't generate again then.
-        val config = lock.locked { if (livePath == EnergyPanel.PANEL) core.answer ?: return else core.current }
-        val now = readNow(config, panels())
+        val (config, original) = lock.locked {
+            val c = if (livePath == EnergyPanel.PANEL) core.answer ?: return else core.current
+            c to liveOriginalStates
+        }
+        val now = readNow(config, panels(), original)
         // Before the first read, nothing was generated yet: the generation on its way reads them as they are. Unless
         // it waited for the panels: their answer runs it, the same panels or not.
         val run = lock.locked {
@@ -298,6 +309,18 @@ internal class GeneratedDashboards(
         if (run) onConfigChange?.invoke()
     }
 
+    /** Clears active generation fields under [lock] and returns the old unwatch callback, if any. */
+    private fun clearGeneration(): (() -> Unit)? {
+        epoch++
+        energy?.cancel()
+        energy = null
+        running = false
+        again = false
+        liveOriginalStates = false
+        defaultView.clear()
+        return unwatch.also { unwatch = null }
+    }
+
     /**
      * Generates [raw] (a config [generates]) for [urlPath] now and on every registry change, until [stop] or the next
      * [start]. Each result goes to [deliver] while [stillShown] holds; a read Home Assistant refused goes to [fail] with
@@ -309,38 +332,34 @@ internal class GeneratedDashboards(
         raw: JSONObject,
         haVersion: String,
         stillShown: () -> Boolean,
-        deliver: (dev.glassworks.engine.vitro.model.DashboardConfig) -> Unit,
+        deliver: (DashboardConfig) -> Unit,
         fail: (String) -> Unit,
     ) {
         beforeStart?.invoke()
         val home = HomeDashboardStrategy.uses(raw)
-        val preferences = HomePanelSettings.Feed.of(if (home) HomeDashboardStrategy.PANEL else StrategyPanels.of(raw, urlPath), haVersion)
+        val panel = StrategyPanels.of(raw, urlPath)
+        val preferences = HomePanelSettings.Feed.of(if (home) HomeDashboardStrategy.PANEL else panel, haVersion)
         var old: (() -> Unit)? = null
         lateinit var run: () -> Unit
         // Whether this answer still owns the generation, and the swap to it, are one step: a newer fetch's start can't
         // land between them and be cancelled by this one.
         val mine = lock.locked {
             if (fetch != owner) return
-            epoch++
-            energy?.cancel()
-            energy = null
-            running = false
-            again = false
+            old = clearGeneration()
             delivered = null
             settings = preferences.ready
-            shownPanel.starting(StrategyPanels.of(raw, urlPath))
+            shownPanel.starting(panel)
             dropped = false
-            old = unwatch.also { unwatch = null }
             val e = epoch
             run = { generate(e, urlPath, raw, stillShown, deliver, fail) }
             livePath = urlPath
             liveRun = run
+            liveOriginalStates = !home && panel == null
             security = HomeSecurityData()
             homeRead = null
             generatedPaths += urlPath
-            // Home and its summary panels also follow Home Assistant's config and panels (its start:
-            // [configChanged]); the Home panel its `security` system data too.
-            onConfigChange = if (HomeDashboardStrategy.uses(raw) || StrategyPanels.of(raw, urlPath) != null) run else null
+            // Home, its summary panels, and original-states follow [configChanged] (each reads only its own inputs).
+            onConfigChange = run
             e
         }
         old?.invoke()
@@ -371,27 +390,45 @@ internal class GeneratedDashboards(
         if (!keep) handle()
     }
 
+    /** Delivers HA's no-config default view and redelivers it on [configChanged] if [HaText.version] changes (#5483). */
+    fun showDefault(fetch: Int, urlPath: String?, stillShown: () -> Boolean, deliver: (DashboardConfig) -> Unit) {
+        val old = lock.locked {
+            if (fetch != owner) return
+            val previous = clearGeneration()
+            delivered = null
+            settings = null
+            shownPanel.stop()
+            dropped = false
+            livePath = urlPath
+            liveRun = null
+            homeRead = null
+            onConfigChange = null
+            generatedPaths += urlPath
+            defaultView.show(stillShown, deliver)
+            previous
+        }
+        old?.invoke()
+        if (stillShown()) deliver(defaultConfig())
+    }
+
     /**
      * Stops regenerating (another dashboard, a config without the strategy, or the page left the dashboards). True when
      * a dashboard was being generated: one the page comes back to must be fetched and generated again.
      */
     fun stop(fetch: Int): Boolean {
-        val handle = lock.locked {
+        val (handle, hadDefault) = lock.locked {
             // An older fetch's answer, or the page's release before its newest fetch: the newer generation stays.
             if (fetch != owner) return false
-            epoch++
-            energy?.cancel()
-            energy = null
-            running = false
-            again = false
+            val defaultShown = defaultView.clear()
+            val previous = clearGeneration()
             livePath = null
             settings = null
             liveRun = null
             shownPanel.stop()
-            unwatch.also { unwatch = null }
+            previous to defaultShown
         }
         handle?.invoke()
-        return handle != null
+        return handle != null || hadDefault
     }
 
     /** Recheck a visible control against the latest event, even when the UI still has an older generation. */
@@ -405,7 +442,7 @@ internal class GeneratedDashboards(
         urlPath: String?,
         raw: JSONObject,
         stillShown: () -> Boolean,
-        deliver: (dev.glassworks.engine.vitro.model.DashboardConfig) -> Unit,
+        deliver: (DashboardConfig) -> Unit,
         fail: (String) -> Unit,
     ) {
         val panel = StrategyPanels.of(raw, urlPath)
@@ -449,9 +486,9 @@ internal class GeneratedDashboards(
                     if (read != null) beforeHomeDelivery?.invoke()
                     val parsed = LovelaceParser.parseDashboard(config, text)
                     when {
-                        panel == null -> if (account != null && account === access()) deliver(parsed.copy(homeAccess = account))
-                        panel == EnergyPanel.PANEL -> deliver(parsed.copy(namedViewsOnly = true))
-                        else -> deliver(parsed)
+                        panel == null -> if (account != null && account === access()) deliver(parsed.copy(homeAccess = account, strategyPanel = if (overview) HomeDashboardStrategy.PANEL else null))
+                        panel == EnergyPanel.PANEL -> deliver(parsed.copy(namedViewsOnly = true, strategyPanel = panel))
+                        else -> deliver(parsed.copy(strategyPanel = panel))
                     }
                 }
             }
@@ -466,7 +503,7 @@ internal class GeneratedDashboards(
             }
             panel != null -> readPanel(panel, mine, selected, ::finish)
             read != null -> readHome(mine, raw, read, account?.admin == true, selected) { config, error -> inHomeOrder { finish(config, error) } }
-            else -> read(account!!.admin) { inputs, error -> finish(inputs?.let { OriginalStatesStrategy.expand(raw, it) }, error) }
+            else -> read(mine, account!!.admin) { inputs, error -> finish(inputs?.let { OriginalStatesStrategy.expand(raw, it) }, error) }
         }
     }
 
@@ -637,7 +674,7 @@ internal class GeneratedDashboards(
             StrategyPanels.of(raw, urlPath) != null
 
     /** Reads what the strategy needs, then [done] with it, or with the code of the first read HA refused. */
-    private fun read(isAdmin: Boolean, done: (OriginalStatesStrategy.Inputs?, String?) -> Unit) {
+    private fun read(mine: Int, isAdmin: Boolean, done: (OriginalStatesStrategy.Inputs?, String?) -> Unit) {
         val config = core.current
         val energy = config.optJSONArray("components")?.let { c -> (0 until c.length()).any { c.optString(it) == "energy" } } == true
         val commands = linkedMapOf(
@@ -653,16 +690,16 @@ internal class GeneratedDashboards(
         for ((key, msg) in commands) {
             val sent = transport.request(msg) { res ->
                 synchronized(results) { results[key] = res }
-                if (left.decrementAndGet() == 0) finish(results, isAdmin, done)
+                if (left.decrementAndGet() == 0) finish(mine, results, isAdmin, done)
             }
             if (sent < 0) {
                 synchronized(results) { results[key] = JSONObject().put("success", false).put("error", JSONObject().put("code", HaDashboardClient.SEND_FAILED)) }
-                if (left.decrementAndGet() == 0) finish(results, isAdmin, done)
+                if (left.decrementAndGet() == 0) finish(mine, results, isAdmin, done)
             }
         }
     }
 
-    private fun finish(results: Map<String, JSONObject>, isAdmin: Boolean, done: (OriginalStatesStrategy.Inputs?, String?) -> Unit) {
+    private fun finish(mine: Int, results: Map<String, JSONObject>, isAdmin: Boolean, done: (OriginalStatesStrategy.Inputs?, String?) -> Unit) {
         // The energy card is left out when its preferences can't be read, as HA does; any other read must succeed.
         for (key in listOf("states", "entities", "devices", "areas")) {
             val res = results.getValue(key)
@@ -673,6 +710,7 @@ internal class GeneratedDashboards(
         val titles = results["titles"]?.takeIf { it.optBoolean("success", false) }?.optJSONObject("result")?.optJSONObject("resources")
         val energy = results["energy"]?.takeIf { it.optBoolean("success", false) }?.optJSONObject("result")
         val config = core.current
+        lock.locked { if (epoch == mine) homeRead = readNow(config, panels(), originalStates = true) }
         val inputs = inputsOf(
             states = results.getValue("states").optJSONArray("result"),
             entities = results.getValue("entities").optJSONObject("result"),
@@ -712,57 +750,9 @@ internal class GeneratedDashboards(
             /** A captured page's values. On the panel the page may still be waiting for its theme. */
             cssVar: ((String) -> String)? = null,
             titlesInHass: Boolean = true,
-        ): OriginalStatesStrategy.Inputs {
-            fun JSONObject.str(k: String): String? = if (isNull(k)) null else optString(k, "").ifEmpty { null }
-            val stateList = (0 until (states?.length() ?: 0)).mapNotNull { states!!.optJSONObject(it) }.mapNotNull { s ->
-                val id = s.optString("entity_id").ifEmpty { return@mapNotNull null }
-                OriginalStatesStrategy.State(id, s.optJSONObject("attributes") ?: JSONObject())
-            }
-            val categories = entities?.optJSONObject("entity_categories")
-            val entityArr = entities?.optJSONArray("entities")
-            val entityList = (0 until (entityArr?.length() ?: 0)).mapNotNull { entityArr!!.optJSONObject(it) }.mapNotNull { e ->
-                val id = e.optString("ei").ifEmpty { return@mapNotNull null }
-                OriginalStatesStrategy.Entity(
-                    entityId = id,
-                    deviceId = e.str("di"),
-                    areaId = e.str("ai"),
-                    entityCategory = if (e.has("ec") && !e.isNull("ec")) categories?.optString(e.get("ec").toString(), "")?.ifEmpty { null } else null,
-                    platform = e.str("pl"),
-                    hidden = e.optBoolean("hb", false),
-                    name = e.str("en"),
-                    nextNamePart = e.str("np"),
-                )
-            }
-            val deviceList = (0 until (devices?.length() ?: 0)).mapNotNull { devices!!.optJSONObject(it) }.mapNotNull { d ->
-                val id = d.optString("id").ifEmpty { return@mapNotNull null }
-                OriginalStatesStrategy.Device(
-                    id = id, name = d.str("name"), nameByUser = d.str("name_by_user"), areaId = d.str("area_id"),
-                    entryType = d.str("entry_type"), parentDeviceId = d.str("parent_device_id"), nextNamePart = d.str("next_name_part"),
-                )
-            }
-            val areaList = (0 until (areas?.length() ?: 0)).mapNotNull { areas!!.optJSONObject(it) }.mapNotNull { a ->
-                val id = a.optString("area_id").ifEmpty { return@mapNotNull null }
-                OriginalStatesStrategy.Area(id, a.optString("name", ""))
-            }
-            return OriginalStatesStrategy.Inputs(
-                states = stateList,
-                entities = entityList,
-                devices = deviceList,
-                areas = areaList,
-                localize = { key, args ->
-                    // `component.<domain>.title` from the backend's titles, every other key from HA's frontend strings.
-                    titles?.optString(key, "")?.ifEmpty { null } ?: ui(key, args)
-                },
-                compare = compare,
-                running = running,
-                recoveryMode = recoveryMode,
-                isAdmin = isAdmin,
-                energyPrefs = energyPrefs,
-                cssVar = cssVar ?: { name -> HaRootVars.of(false)[name.removePrefix("--")].orEmpty() },
-                themeInitialsOnPage = cssVar == null,
-                titlesInHass = titlesInHass,
-            )
-        }
+        ): OriginalStatesStrategy.Inputs = originalStatesInputs(
+            states, entities, devices, areas, titles, running, recoveryMode, isAdmin, energyPrefs, ui, compare, cssVar, titlesInHass,
+        )
 
         /** The sensor classes the Climate panel names its areas' sensors by: their words arriving generate it again. */
         private val SENSOR_NAMES = listOf("temperature", "humidity")
@@ -771,6 +761,6 @@ internal class GeneratedDashboards(
         private val COMPONENT_NAME = Regex("""component\.([^.]+)\.entity_component\.([^.]+)\.name""")
 
         /** The no-config dashboard HA's frontend shows ([OriginalStatesStrategy.defaultConfig]), in the user's language. */
-        fun defaultConfig() = LovelaceParser.parseDashboard(OriginalStatesStrategy.defaultConfig { HaText.ui(it) })
+        fun defaultConfig() = LovelaceParser.parseDashboard(OriginalStatesStrategy.defaultConfig { HaText.ui(it) }).copy(strategyPanel = "default")
     }
 }

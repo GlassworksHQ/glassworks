@@ -80,6 +80,8 @@ data class DashboardConfig(
     val namedViewsOnly: Boolean = false,
     /** Carried beside the JSON and never serialized. Disk reads get the access that selected the file. */
     val homeAccess: HomeAccess? = null,
+    /** Stable non-translated identity for generated pathless panels (e.g. "security", "light", "default"). */
+    val strategyPanel: String? = null,
 ) {
     /** The config's JSON text as Home Assistant sent it, or null when it wasn't parsed from one. */
     val sentText: String? get() = asSent ?: source

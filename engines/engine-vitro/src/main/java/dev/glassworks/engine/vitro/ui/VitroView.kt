@@ -41,6 +41,7 @@ import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
 import dev.glassworks.engine.vitro.model.ViewConfig
+import dev.glassworks.engine.vitro.panels.rebuildNativePanelForLocale
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ProfileTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
@@ -685,7 +686,6 @@ class VitroView(
 
     /** How many times [setLocale] built the dashboard again (tests: a reconnect with nothing changed builds nothing). */
     internal var localeRebuilds = 0
-        private set
 
     /**
      * The user's language or formats changed ([HaLocale]): every text, number, date and time was written with the
@@ -699,14 +699,13 @@ class VitroView(
         if (next == drawnLocale) return
         drawnLocale = next
         onRestyled?.invoke()
-        if (dashboard == null) return
-        localeRebuilds++
-        drawnConfig = session?.haConfig?.invoke()
-        // An open More Info sheet built its words once: it opens again in the new language.
         val reopen = moreInfoEntityId?.takeIf { moreInfo != null }
         val parents = moreInfo?.parents
-        // HA's page re-renders in place: the view stays where it was scrolled.
+        if (rebuildNativePanelForLocale(this, reopen, parents)) return
+        localeRebuilds++
+        drawnConfig = session?.haConfig?.invoke()
         val scrolledTo = currentScroll()?.scrollY ?: 0
+        keptViews.rememberAll()
         closeMoreInfo()
         dropBuiltViews(keepIslands = false, rebuilding = true)
         dashboard?.let { renderView(currentViewIndex, forceRebuild = true, inPlace = true) }
@@ -728,6 +727,7 @@ class VitroView(
             dashboardThemes = null
         }
         dashboard = config
+        viewCache.strategyPanel = config.strategyPanel
         viewCache.keepSureDrafts()
         themeBackdropOnly = false
         viewBackStack.clear()
@@ -816,7 +816,7 @@ class VitroView(
     internal fun backFromMoreInfo() = moreInfo?.exitCameraFullscreen() == true || closeMoreInfo()
 
     /** The parents of the dialog about to open, when it's one the user goes back to ([MoreInfoSheet.parents]). */
-    private var backToParents: List<String>? = null
+    internal var backToParents: List<String>? = null
 
     fun closeMoreInfo(): Boolean {
         moreInfoRequest++

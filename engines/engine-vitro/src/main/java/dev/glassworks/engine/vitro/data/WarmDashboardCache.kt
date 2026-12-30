@@ -10,6 +10,7 @@ import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.HomeAccess
 import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
 import dev.glassworks.engine.vitro.theme.ProfileTheme
@@ -133,7 +134,11 @@ internal class WarmDashboardCache(
     private fun config(key: Key, path: String?): DashboardConfig? =
         readDashboard(key, path)?.let { text ->
             // Whole, but not a config Vitro reads (written by an older Vitro, or HA's text it can't parse): it goes.
-            runCatching { LovelaceParser.parseDashboard(JSONObject(text), text.takeIf { path == HomeDashboardStrategy.PANEL }) }.getOrNull()
+            runCatching {
+                val panel = path?.takeIf { it == HomeDashboardStrategy.PANEL || it in StrategyPanels.ALL }
+                val parsed = LovelaceParser.parseDashboard(JSONObject(text), text.takeIf { path == HomeDashboardStrategy.PANEL })
+                if (panel != null) parsed.copy(strategyPanel = panel) else parsed
+            }.getOrNull()
                 ?: run {
                     remove(dashboardFile(key, path))
                     null

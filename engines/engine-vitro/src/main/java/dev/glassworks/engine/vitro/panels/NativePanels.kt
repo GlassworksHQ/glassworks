@@ -93,6 +93,7 @@ internal object NativePanels {
 internal abstract class NativePanelView(ctx: VitroCardContext) : LinearLayout(ctx.context) {
     abstract val sidebarPath: String
     open fun accessChanged(allowed: Boolean) = Unit
+    open fun rebuildForLocale(ctx: VitroCardContext): NativePanelView? = null
     abstract fun sidebar(owner: VitroView, docked: Boolean)
     abstract fun applyBottomCover(area: android.graphics.Rect?)
     abstract fun stop()

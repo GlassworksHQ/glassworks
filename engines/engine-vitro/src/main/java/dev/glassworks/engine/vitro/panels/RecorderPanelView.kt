@@ -53,20 +53,22 @@ internal abstract class RecorderPanelView(
     protected val ctx: VitroCardContext,
     protected var query: HistoryQuery,
     /** HA's frontend at [url] (a control the native panel leaves to it). */
-    private val onFrontend: (url: String) -> Unit,
+    protected val onFrontend: (url: String) -> Unit,
     /** The panel's URL moved (previous or next): replaces the page's location, as HA's `navigate(…, {replace: true})`. */
-    private val onNavigate: (path: String) -> Unit,
+    protected val onNavigate: (path: String) -> Unit,
     /** The back arrow (`back=1`). */
-    private val onBack: () -> Unit,
+    protected val onBack: () -> Unit,
     /** HA's wide layout (wider than [NativePanels.NARROW_MAX_CSS]): the sources pane beside the results. */
     protected val wide: Boolean = false,
     /**
      * Why HA's frontend shows the panel at a path rather than Vitro ([NativePanels.frontendReason]), or null: a target
      * change the pane makes is routed as a navigation to its new URL is.
      */
-    private val reroute: (path: String) -> String? = { null },
+    protected val reroute: (path: String) -> String? = { null },
     protected val worker: java.util.concurrent.Executor,
+    restored: Restored? = null,
 ) : NativePanelView(ctx) {
+    internal class Restored(val sourcesShown: Boolean, val pane: SourcesPaneView.State, val scrollY: Int)
     internal var saveSources: (RecorderEdit, (RecorderPreferences?) -> Unit) -> Unit = { _, done -> done(null) }
     private var saving = false
     private var deferredHandoff = false
@@ -113,7 +115,8 @@ internal abstract class RecorderPanelView(
 
 
     /** `_sourcesShown()`: `_showSources ?? !narrow`, the pane open on a wide screen until closed. */
-    private var sourcesShown = wide
+    private var sourcesShown = restored?.sourcesShown ?: wide
+    private var pendingPane: SourcesPaneView.State? = restored?.pane
 
     /**
      * The back arrow (`_showBack`): set once from `back=1` as HA's `firstUpdated` reads it, for the panel's life. The
@@ -220,7 +223,18 @@ internal abstract class RecorderPanelView(
         main.addView(column, LayoutParams(0, MATCH_PARENT, 1f))
         sources()
         showRange()
+        restored?.scrollY?.let { y -> historyScroll?.let { restorePanelScrollY(it, y) } }
     }
+
+    protected fun snapshotForLocale(): Restored? {
+        if (handedOff) return null
+        val raw = (main.getChildAt(0) as? SourcesPaneView)?.state ?: pendingPane ?: SourcesPaneView.State()
+        return Restored(sourcesShown, raw.copy(filter = raw.filter?.copy(options = null)), historyScroll?.scrollY ?: 0)
+    }
+
+    protected fun rebuiltQuery(): HistoryQuery = query.copy(back = showBack)
+
+    protected fun <T : RecorderPanelView> withSavedSources(panel: T): T = panel.also { it.saveSources = saveSources }
 
     /**
      * The sources as they are now: the pane beside the results (wide, while shown) with its 1 px end border, and the
@@ -228,7 +242,7 @@ internal abstract class RecorderPanelView(
      */
     private fun sources() {
         // What the pane drawn again keeps of the last one: its group open or not, its scroll.
-        val kept = (main.getChildAt(0) as? SourcesPaneView)?.state ?: SourcesPaneView.State()
+        val kept = pendingPane?.also { pendingPane = null } ?: (main.getChildAt(0) as? SourcesPaneView)?.state ?: SourcesPaneView.State()
         while (main.childCount > 1) main.removeViewAt(0)
         if (wide && sourcesShown) {
             val pane = SourcesPaneView(ctx, query, sourcesLabel(), onClose = { showSources(false) }, onClear = { save(RecorderEdit.clear(query)) },

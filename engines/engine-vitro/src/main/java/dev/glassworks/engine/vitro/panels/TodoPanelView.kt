@@ -37,6 +37,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.RoomyScrollView
 import dev.glassworks.engine.vitro.ui.SafeArea
+import dev.glassworks.engine.vitro.ui.Typed
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
@@ -55,7 +56,10 @@ internal class TodoPanelView(
     private val route: TodoRoute,
     private val frontend: (String) -> Unit,
     private val moved: (String) -> Unit,
+    private val restored: Restored? = null,
 ) : NativePanelView(ctx) {
+    internal class Restored(val selected: String?, val drafts: Map<String, String>, val typed: Typed?, val scrollY: Int, val listScrollY: Int)
+
     override val sidebarPath = "todo"
     private val theme = ctx.theme
     private val modern = HaRelease.has(HaChange.TODO_LIST_ROWS, ctx.haConfig())
@@ -69,6 +73,8 @@ internal class TodoPanelView(
     internal var report = CompatReport(emptyList())
         private set
     private val drafts = mutableMapOf<String, String>()
+    private var restoredTyped: Typed? = restored?.typed
+    private var restoredScrollY: Int = restored?.scrollY ?: 0
     private val popup = HaDropdownPopup()
     private var leaving = false
     private var stopWatching: (() -> Unit)? = null
@@ -127,6 +133,7 @@ internal class TodoPanelView(
         }, LayoutParams(0, MATCH_PARENT, 1f))
         add.visibility = GONE
         addView(body, LayoutParams(MATCH_PARENT, 0, 1f))
+        restored?.let { drafts.putAll(it.drafts); restorePanelScrollY(listScroll, it.listScrollY) }
         rebuildPicker()
     }
 
@@ -211,6 +218,12 @@ internal class TodoPanelView(
         if (!allowed) handOff() else rebuildPicker()
     }
 
+    override fun rebuildForLocale(ctx: VitroCardContext): NativePanelView? {
+        if (leaving) return null
+        val savedDrafts = HashMap(drafts)
+        return TodoPanelView(ctx, route, frontend, moved, Restored(selected, savedDrafts, card?.typed(), scroll.scrollY, listScroll.scrollY))
+    }
+
     private fun originalPath() = path(route.entity) + if (route.add) (if (route.entity == null) "?" else "&") + "add_item=true" else ""
     private fun path(id: String? = selected) = id?.let { "/todo?entity_id=$it" } ?: "/todo"
 
@@ -254,19 +267,22 @@ internal class TodoPanelView(
             initialized = true
             ctx.main.removeCallbacks(timeout)
             val remembered = ctx.pageStorage()?.optString(SELECTED)?.trim('"')?.takeIf { it.startsWith("todo.") && store[it] != null }
-            select(route.entity ?: remembered ?: choices.firstOrNull()?.id)
-            if (initial && route.add) post {
+            val restoredId = restored?.selected?.takeIf { store[it] != null }
+            select(restoredId ?: route.entity ?: remembered ?: choices.firstOrNull()?.id, notifyMoved = restored == null)
+            if (initial && route.add && restored == null) post {
                 if (isAttachedToWindow && !leaving && add.visibility == VISIBLE && add.isEnabled) addItem()
             }
         } else updateTitle()
     }
 
-    private fun select(id: String?) {
+    private fun select(id: String?, notifyMoved: Boolean = true) {
         val old = selected
         if (old != null && old == id) return
         if (old != null) drafts[old] = card?.draft.orEmpty()
         selected = id
         column.removeAllViews()
+        val typedToRestore = restoredTyped.also { restoredTyped = null }
+        val scrollToRestore = restoredScrollY.also { restoredScrollY = 0 }
         card = id?.let {
             val raw = JSONObject().put("type", "todo-list").put("entity", it)
             val config = LovelaceParser.parseCard(raw)
@@ -276,15 +292,17 @@ internal class TodoPanelView(
                 return
             }
             TodoListCardView(ctx, config).apply {
-                drafts.remove(it)?.let { text -> draft = text }
                 column.addView(this, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                if (typedToRestore != null && id == restored?.selected) {
+                    putBack(if (scrollToRestore > 0) typedToRestore.textOnly() ?: typedToRestore else typedToRestore)
+                } else drafts.remove(it)?.let { text -> draft = text }
             }
         }
-        scroll.scrollTo(0, 0)
+        if (scrollToRestore > 0) restorePanelScrollY(scroll, scrollToRestore) else scroll.scrollTo(0, 0)
         updateTitle()
         rebuildPicker()
-        if (id != null) HaPageStorage.changeLater(context, ctx.haBase, SELECTED, JSONObject.quote(id), ctx.session.pageContext)
-        post { if (isAttachedToWindow && !leaving && selected == id) moved(path()) }
+        if (id != null && notifyMoved) HaPageStorage.changeLater(context, ctx.haBase, SELECTED, JSONObject.quote(id), ctx.session.pageContext)
+        if (notifyMoved) post { if (isAttachedToWindow && !leaving && selected == id) moved(path()) }
     }
 
     private fun updateTitle() {

@@ -43,7 +43,11 @@ internal class HistoryPanelView(
     ctx: VitroCardContext, query: HistoryQuery, onFrontend: (String) -> Unit, onNavigate: (String) -> Unit,
     onBack: () -> Unit, wide: Boolean = false, reroute: (String) -> String? = { null },
     worker: java.util.concurrent.Executor = LogbookPanelView.WORKER,
-) : RecorderPanelView(ctx, query, onFrontend, onNavigate, onBack, wide, reroute, worker) {
+    restored: Restored? = null,
+) : RecorderPanelView(ctx, query, onFrontend, onNavigate, onBack, wide, reroute, worker, restored) {
+    override fun rebuildForLocale(ctx: VitroCardContext): NativePanelView? = snapshotForLocale()?.let {
+        withSavedSources(HistoryPanelView(ctx, rebuiltQuery(), onFrontend, onNavigate, onBack, wide, reroute, worker, it))
+    }
     private var unsubscribe: (() -> Unit)? = null
 
     /** The stream, and all it has answered; joined on the graph thread once that's long ([read]). */

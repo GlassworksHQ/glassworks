@@ -343,7 +343,7 @@ internal class HaBootstrapMetadata(
     private fun noConfig(urlPath: String?, fetch: Int) {
         val path = urlPath?.ifEmpty { null } ?: DEFAULT_DASHBOARD_PANEL
         if (path != DEFAULT_DASHBOARD_PANEL) {
-            return if (isPanel(path)) listener.onDashboardConfig(urlPath, GeneratedDashboards.defaultConfig())
+            return if (isPanel(path)) showDefault(fetch, urlPath)
             else listener.onDashboardConfigFailed(urlPath, CONFIG_NOT_FOUND)
         }
         transport.request(JSONObject().put("type", "lovelace/dashboards/list")) { res ->
@@ -353,9 +353,12 @@ internal class HaBootstrapMetadata(
             val list = res.takeIf { it.optBoolean("success", false) }?.optJSONArray("result") ?: return@request listener
                 .onDashboardConfigFailed(urlPath, res.optJSONObject("error")?.optString("code", "").orEmpty().ifEmpty { "unknown_error" })
             val has = (0 until list.length()).any { list.optJSONObject(it)?.optString("url_path") == DEFAULT_DASHBOARD_PANEL }
-            if (has) listener.onDashboardConfig(urlPath, GeneratedDashboards.defaultConfig()) else listener.onSentToHomePanel(urlPath)
+            if (has) showDefault(fetch, urlPath) else listener.onSentToHomePanel(urlPath)
         }
     }
+
+    private fun showDefault(fetch: Int, urlPath: String?) =
+        generated.showDefault(fetch, urlPath, { stillShown(urlPath) }) { listener.onDashboardConfig(urlPath, it) }
 
     /** Fetches the requested dashboard again (reconnect, `lovelace_updated`), unless the page has left the dashboards. */
     private fun refetchDashboard() = pathLock.locked {

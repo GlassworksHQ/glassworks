@@ -38,7 +38,12 @@ internal class LogbookPanelView(
     onBack: () -> Unit, wide: Boolean, reroute: (String) -> String? = { null },
     private val budget: () -> Long = { LogbookFeed.budget() },
     worker: Executor = WORKER,
-) : RecorderPanelView(ctx, query, onFrontend, onNavigate, onBack, wide, reroute, worker) {
+    restored: Restored? = null,
+    private var restoredPosition: Int = 0,
+) : RecorderPanelView(ctx, query, onFrontend, onNavigate, onBack, wide, reroute, worker, restored) {
+    override fun rebuildForLocale(ctx: VitroCardContext): NativePanelView? = snapshotForLocale()?.let {
+        withSavedSources(LogbookPanelView(ctx, rebuiltQuery(), onFrontend, onNavigate, onBack, wide, reroute, budget, worker, it, timeline.list.firstVisiblePosition))
+    }
     private var unsubscribe: (() -> Unit)? = null
     @Volatile private var generation = 0
     private var entries = emptyList<LogbookEntry>()
@@ -180,6 +185,10 @@ internal class LogbookPanelView(
             results.addView(timeline, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
         timeline.show(next)
+        if (restoredPosition > 0 && next.isNotEmpty()) {
+            timeline.list.setSelection(restoredPosition.coerceAtMost(next.lastIndex))
+            restoredPosition = 0
+        }
     }
 
     private fun message(label: String) {
