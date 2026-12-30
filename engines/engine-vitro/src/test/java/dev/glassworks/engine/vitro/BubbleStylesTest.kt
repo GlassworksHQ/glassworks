@@ -995,6 +995,18 @@ class BubbleStylesTest {
         assertEquals(RED, glyph.tintColor)
         assertEquals((18 * dp).roundToInt(), glyph.measuredWidth)
 
+        // A main group has a min-content width (four times 80px plus gaps). A bottom
+        // group in rows has a definite width, so flex-shrink applies there.
+        val buttons = List(4) { """{"icon":"mdi:desk"}""" }.joinToString()
+        fun widths(buttonsConfig: String): List<Int> {
+            val card = build(card(".bubble-sub-button { width: 80px }",
+                """"entity":"switch.fan","sub_button":$buttonsConfig,"""), width = (324 * dp).roundToInt())
+            return card.subLayer!!.views.values.map { it.width }
+        }
+        for (width in widths("[$buttons]")) assertEquals(80 * dp, width.toFloat(), 1f)
+        for (width in widths("""{"bottom_layout":"rows","bottom":[{"group":[$buttons]}]}""")) {
+            assertEquals((324 - 16 - 3 * 8) * dp / 4, width.toFloat(), 1f)
+        }
         assertLayerAndButtonSizes(dp)
         if (!rtl) assertSliderCorners(dp)
         val raw = JSONObject("""{"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#p", "name": "Room", "entity": "switch.fan", "sub_button": [{"entity": "switch.fan", "name": "A", "show_name": true}], "styles": ".bubble-pop-up { border: 2px solid #0f0 } .bubble-pop-up-background { border-radius: 12px } .bubble-sub-button-1 { background: #00f; border: 2px solid #fff }"}""")

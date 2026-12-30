@@ -50,6 +50,32 @@
       "icon": "mdi:pump"
      }
     ]
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "sub-buttons",
+    "styles": ".bubble-sub-button { width: 80px }",
+    "sub_button": {
+     "bottom_layout": "rows",
+     "bottom": [
+      {
+       "group": [
+        {
+         "icon": "mdi:desk"
+        },
+        {
+         "icon": "mdi:fan"
+        },
+        {
+         "icon": "mdi:lamp"
+        },
+        {
+         "icon": "mdi:pump"
+        }
+       ]
+      }
+     ]
+    }
    }
   ]
  },
