@@ -99,6 +99,7 @@ import dev.glassworks.provisioning.ImprovController
 import dev.glassworks.provisioning.ImprovWifiStatus
 import dev.glassworks.web.LocalName
 import dev.glassworks.web.LocalRoute
+import dev.glassworks.web.WebContexts
 import org.json.JSONObject
 import kotlin.system.exitProcess
 
@@ -402,6 +403,11 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
                 page?.onSignedOut()
                 prefs.url.takeIf { it.isNotEmpty() }?.let { page?.load(it) }
             }
+        }
+        // The test's page and its web cards closed with the web context they were in: nothing on it can be shown again.
+        if (testing && WebContexts.current(this, prefs.homeSpace) != testContext) {
+            page?.onSignedOut()
+            loadDashboard()
         }
         signingInToSetup = signedIn
         setupOverlay?.justSignedIn = signedIn
@@ -781,6 +787,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     // ---- dashboard, discovery, sign-in screen (docs/onboarding.md)
 
+    /** The web context the test's dashboard was last loaded in. */
+    private var testContext: String? = null
+
     /**
      * Loads the dashboard. Signed in with the QR code → with `external_auth=1` (the frontend then
      * gets tokens from the app); otherwise as before (the GeckoView's own login session). No URL
@@ -802,6 +811,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             }
             Log.i(TAG, "Showing the test's dashboard (its hold); the saved dashboard and the sign-in stay as they are")
             dashboardLoadAt = SystemClock.elapsedRealtime()
+            testContext = WebContexts.current(this, prefs.homeSpace)
             go(test)
             return
         }

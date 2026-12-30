@@ -321,4 +321,7 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** A failed read ends the wait for a state without saying the entity is absent. */
     ENTITY_LOADING(2027, 1),
+
+    /** Build cards independently while their first states load. */
+    CARD_PLACEHOLDERS(2027, 1),
 }
