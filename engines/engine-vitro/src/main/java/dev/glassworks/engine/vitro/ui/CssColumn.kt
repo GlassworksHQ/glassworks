@@ -70,6 +70,9 @@ internal open class CssColumn(context: Context) : LinearLayout(context), ExactHe
 
     /** Its last height from its rows: exact, as measured, and how wide it was. */
     private var ownPx = Float.NaN
+
+    /** Its last height from its rows as Android adds them up, in whole px. */
+    private var wholePx = 0
     private var ownAtPx = -1
     private var ownWidth = -1
 
@@ -135,6 +138,7 @@ internal open class CssColumn(context: Context) : LinearLayout(context), ExactHe
             return
         }
         val lost = lostPx()
+        wholePx = measuredHeight
         if (lost != 0.0) {
             exactHeightPx = (measuredHeight + lost).toFloat()
             setMeasuredDimension(measuredWidth, ExactOrigin.roundHalfUp(measuredHeight + lost))
@@ -152,8 +156,7 @@ internal open class CssColumn(context: Context) : LinearLayout(context), ExactHe
         val low = when {
             !centred -> 0.0
             stretched -> lostPx() / 2
-            exactAtPx >= 0 -> ((b - t - exactAtPx) / 2).toDouble()
-            else -> 0.0
+            else -> ((b - t - wholePx) / 2).toDouble()
         }
         if (stretched && centred && abs(low) < 0.5) return
         // The top still shifts when the bottom cancels its rounding error in the total height.

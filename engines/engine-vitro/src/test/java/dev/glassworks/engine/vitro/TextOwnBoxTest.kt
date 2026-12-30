@@ -153,11 +153,18 @@ class TextOwnBoxTest {
         assertTrue("the same pixels in the same box", draw(Gravity.LEFT).sameAs(draw(Gravity.CENTER_HORIZONTAL)))
     }
 
-    @Test @Config(qualifiers = "213dpi") fun aValueAndItsUnitThatJustFitStayWhole() {
-        for ((width, value, unit) in listOf(Triple(190, "Kitchen", "%"), Triple(262, "Unavailable", "\u00b0C"), Triple(237, "Entrance", "kWh"))) {
+    /** By less than a px: Home Assistant's page in GeckoView cuts the same letters at 213 dpi (#3493). */
+    @Test @Config(qualifiers = "213dpi") fun aValueAndItsUnitThatJustDontFitAreCut() {
+        for ((width, texts, cut) in listOf(
+            Triple(190, "Kitchen" to "%", listOf("Kitch\u2026", "%")),
+            Triple(262, "Unavailable" to "\u00b0C", listOf("Unavailab\u2026", "\u00b0C")),
+            Triple(237, "Entrance" to "kWh", listOf("Entran\u2026", "k\u2026")),
+        )) {
+            val (value, unit) = texts
             val store = EntityStore().apply { putLocal(EntityState("sensor.a", value, mapOf("friendly_name" to "N", "unit_of_measurement" to unit))) }
-            val card = at(width, EntityCardView(testContext(activity, store = store), LovelaceParser.parseCard(JSONObject("""{"type":"entity","entity":"sensor.a"}"""))))
-            assertEquals(listOf("N", value, unit), texts(card).map(::shown))
+            val page = dev.glassworks.engine.vitro.ui.dashboardContext(activity, null) // GeckoView's 1.333 px, not Android's 1.331
+            val card = at(width, EntityCardView(testContext(page, store = store), LovelaceParser.parseCard(JSONObject("""{"type":"entity","entity":"sensor.a"}"""))))
+            assertEquals(listOf("N") + cut, texts(card).map { shown(it) })
         }
     }
 
