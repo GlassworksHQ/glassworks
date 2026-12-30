@@ -11,6 +11,7 @@ import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityEvent
 import dev.glassworks.engine.vitro.VitroFailures
 import kotlin.math.abs
 import kotlin.math.min
@@ -710,7 +711,7 @@ internal class HaGridLayout(
         // Exact rows from this grid's fraction now: its parent may have given it a new one since it measured.
         val fy = if (exactRows) ExactOrigin.ofY(this) else 0f
         for (i in 0 until childCount) layOutCell(i, fy)
-        if (waits) cull?.owner?.finishWaiting()
+        if ((0 until childCount).any { waits(getChildAt(it)) }) cull?.owner?.finishWaiting()
     }
 
     private fun layOutCell(i: Int, fy: Float) {
@@ -753,7 +754,18 @@ internal class HaGridLayout(
         return lp.waitingSpec != null || child.measuredWidth != MeasureSpec.getSize(ws) || lp.exactWidthCss != exactCss
     }
 
-    override val waits: Boolean get() = (0 until childCount).any { (getChildAt(it).layoutParams as? LayoutParams)?.waitingSpec != null }
+    override fun waits(child: View): Boolean = (child.layoutParams as? LayoutParams)?.waitingSpec != null
+
+    /** A keyboard or TalkBack gets to a card that waits: it has its real place first. */
+    override fun requestChildFocus(child: View, focused: View?) {
+        finish(child)
+        super.requestChildFocus(child, focused)
+    }
+
+    override fun onRequestSendAccessibilityEvent(child: View, event: AccessibilityEvent): Boolean {
+        if (event.eventType == AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED) finish(child)
+        return super.onRequestSendAccessibilityEvent(child, event)
+    }
 
     override fun finish(child: View): Boolean {
         val lp = child.layoutParams as? LayoutParams ?: return false

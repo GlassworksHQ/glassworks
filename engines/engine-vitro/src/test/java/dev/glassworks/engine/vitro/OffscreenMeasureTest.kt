@@ -15,6 +15,8 @@ import android.util.Base64
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityManager
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.ScrollView
@@ -37,10 +39,14 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowLooper
 import java.io.ByteArrayOutputStream
+import java.time.Duration
 import java.util.concurrent.TimeUnit
 
 /** Cards of a fixed height that nobody sees wait for their layout at the sidebar's new width (#4784). */
@@ -108,12 +114,22 @@ class OffscreenMeasureTest {
         }
 
         fun settle() = repeat(4) {
+            go()
             pass()
             ShadowLooper.idleMainLooper(ViewportCull.WAIT_MS + 300, TimeUnit.MILLISECONDS)
         }
 
-        /** The slide and the layouts of a toggle, short of the time the cards wait. */
+        val cull get() = (scroll as ViewportCull.Scroller).cull!!
+        fun go() = cull.follow(false)
+
+        /** The cell of a section's grid [card] is in, and whether it waits. */
+        fun cell(card: View) = generateSequence(card) { it.parent as? View }.first { it.parent is HaGridLayout }
+        fun waits(card: View) = cell(card).let { (it.layoutParams as HaGridLayout.LayoutParams).waitingSpec != null }
+        val waiting get() = cards.count { waits(it) }
+
+        /** The slide and the layouts of a toggle. None of the cards that wait has its turn until [go]. */
         fun toggle() {
+            cull.follow(true)
             owner.sidebar.toggle()
             pass()
             ShadowLooper.idleMainLooper(400, TimeUnit.MILLISECONDS)
@@ -131,6 +147,15 @@ class OffscreenMeasureTest {
 
         /** Where everything in [card] is. */
         fun places(card: View) = all(card).filter { it.visibility != View.GONE }.map { it.javaClass.simpleName to at(it) }
+
+        fun wrong(fresh: Page) = cards.indices.filter { places(cards[it]) != fresh.places(fresh.cards[it]) }
+
+        /** Frames 16 ms apart, and a clock on which each card's layout takes [ms]. */
+        fun slowly(ms: Double) {
+            ShadowChoreographer.setPaused(true)
+            ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+            cull.nanos = { (cards.sumOf { it.layouts } * ms * 1_000_000).toLong() }
+        }
 
         fun picture(): Bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { owner.draw(Canvas(it)) }
     }
@@ -190,8 +215,9 @@ class OffscreenMeasureTest {
     @Test
     fun aPageLeftWhileTheyWaitIsRightOnReturn() = pages("docked") { page, fresh ->
         page.toggle()
+        page.go()
         page.owner.renderView(1, forceRebuild = false)
-        page.settle()
+        ShadowLooper.idleMainLooper(2, TimeUnit.SECONDS)
         page.owner.renderView(0, forceRebuild = false)
         page.settle()
         for (i in page.cards.indices) assertEquals("card $i", fresh.places(fresh.cards[i]), page.places(page.cards[i]))
@@ -203,6 +229,7 @@ class OffscreenMeasureTest {
         page.toggle()
         val end = page.scroll.getChildAt(0).height - page.scroll.height
         page.asked = 0
+        page.go()
         for (y in 0..end step 100) {
             page.scroll.scrollTo(0, y)
             ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS)
@@ -237,6 +264,7 @@ class OffscreenMeasureTest {
     @Test
     fun aPageThatNeverRestsCatchesUpToo() = pages("docked") { page, fresh ->
         page.toggle()
+        page.go()
         repeat(16) {
             page.cards.first().requestLayout()
             page.pass()
@@ -253,6 +281,7 @@ class OffscreenMeasureTest {
         val cell = generateSequence<View>(card) { it.parent as? View }.first { it.parent === grid }
         assertTrue("it waits", (cell.layoutParams as HaGridLayout.LayoutParams).waitingSpec != null)
         grid.holdBack(cell, true)
+        if (rest) page.go()
         if (rest) ShadowLooper.idleMainLooper(ViewportCull.WAIT_MS + 300, TimeUnit.MILLISECONDS)
         for (p in listOf(page, fresh)) p.scroll.scrollTo(0, 100_000)
         page.picture()
@@ -271,6 +300,7 @@ class OffscreenMeasureTest {
         fun Page.slow() = cards.first { (it as TileCardView).config.entity == "light.room_8_4" }
         page.toggle()
         assertTrue("its place is kept", page.slow().loadingSlot != null && fresh.slow().loadingSlot != null)
+        if (rest) page.go()
         if (rest) ShadowLooper.idleMainLooper(ViewportCull.WAIT_MS + 300, TimeUnit.MILLISECONDS)
         for (p in listOf(page, fresh)) {
             p.store.putLocal(EntityState("light.room_8_4", "on", mapOf("friendly_name" to "A lamp that came late")))
@@ -285,4 +315,145 @@ class OffscreenMeasureTest {
 
     @Test fun aCardWhoseFirstStateComesWhileItWaits() = loadingSlot(rest = false)
     @Test fun aCardWhoseFirstStateComesAfterItWaited() = loadingSlot(rest = true)
+
+    private fun frame() = ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS)
+
+    /** One card a frame has its turn, and the page goes by faster than that. */
+    @Test
+    fun aFastFlickNeverShowsAnEmptyCard() = pages("docked") { page, fresh ->
+        page.toggle()
+        page.slowly(100.0)
+        page.go()
+        val end = page.scroll.getChildAt(0).height - page.scroll.height
+        for (y in (0..end step 230) + (end downTo 0 step 310)) {
+            for (p in listOf(page, fresh)) p.scroll.scrollTo(0, y)
+            assertTrue("at $y", fresh.picture().sameAs(page.picture()))
+            frame()
+            assertTrue("a frame later at $y", fresh.picture().sameAs(page.picture()))
+        }
+    }
+
+    /** Left while they wait, or changed while another page shows: the first frame of the page is right. */
+    @Test
+    fun theFirstFrameOnReturnIsRight() {
+        for (away in listOf(false, true)) pages("docked") { page, fresh ->
+            if (!away) page.toggle()
+            page.go()
+            for (p in listOf(page, fresh)) p.owner.renderView(1, forceRebuild = false)
+            ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+            if (away) {
+                page.owner.sidebar.toggle()
+                page.pass()
+                ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+            }
+            for (p in listOf(page, fresh)) {
+                p.owner.renderView(0, forceRebuild = false)
+                p.pass()
+            }
+            assertTrue("changed away=$away", fresh.picture().sameAs(page.picture()))
+        }
+    }
+
+    @Test
+    fun aCardTalkBackOrAKeyboardGetsToHasItsLayout() = pages("docked") { page, fresh ->
+        shadowOf(RuntimeEnvironment.getApplication().getSystemService(AccessibilityManager::class.java)).run {
+            setEnabled(true)
+            setTouchExplorationEnabled(true)
+        }
+        page.toggle()
+        val (read, focused) = page.cards.indices.filter { page.waits(page.cards[it]) }.takeLast(2)
+        page.cards[read].performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+        page.cards[focused].isFocusableInTouchMode = true
+        assertTrue(page.cards[focused].requestFocus())
+        for (i in listOf(read, focused)) {
+            assertTrue("card $i has it", !page.waits(page.cards[i]))
+            assertEquals(fresh.places(fresh.cards[i]), page.places(page.cards[i]))
+        }
+    }
+
+    /** The time counts for all cards of a frame together: 4 ms, or 3 while the page scrolls, and one card at least. */
+    @Test
+    fun aFrameHasTimeForAFewCardsTheNearestFirst() {
+        for ((ms, still, scrolling) in listOf(Triple(1.5, 3, 2), Triple(100.0, 1, 1))) for (scrolls in listOf(false, true)) pages("docked") { page, fresh ->
+            page.toggle()
+            val far = page.cards.associateWith { maxOf(0, page.at(page.cell(it)).top - page.scroll.height) }
+            page.slowly(ms)
+            page.go()
+            val each = mutableListOf<Int>()
+            var y = 0
+            while (page.waiting > 0 && each.size < 500) {
+                val before = page.waiting
+                // A pixel back and forth: none comes on screen by it.
+                if (scrolls) page.scroll.scrollTo(0, ++y % 2)
+                frame()
+                each += before - page.waiting
+                val (left, done) = page.cards.partition { page.waits(it) }
+                if (left.isNotEmpty()) assertTrue("the nearest first", done.maxOf { far.getValue(it) } <= left.minOf { far.getValue(it) } + 2)
+            }
+            val most = if (scrolls) scrolling else still
+            assertEquals("$ms ms, scrolls=$scrolls: $each", most, each.max())
+            assertTrue("each frame does some: $each", each.dropWhile { it == 0 }.dropLast(1).all { it == most })
+            if (scrolls) for (p in listOf(page, fresh)) p.scroll.scrollTo(0, 0)
+            assertEquals(emptyList<Int>(), page.wrong(fresh))
+        }
+    }
+
+    @Test
+    fun nothingIsDoneForAPageNobodySees() {
+        val ways = listOf<Pair<String, (VitroView, Boolean) -> Unit>>(
+            "the screensaver" to { v, on -> v.cover.set(on) },
+            "the screen off" to { v, on -> v.cover.setDark(on) },
+            "Assist" to { v, on -> v.cover.assistCovering = on },
+            "another app" to { v, on -> v.activityShown = !on },
+            "HA's page" to { v, on -> v.dashboardShown = !on },
+            "another view" to { v, on -> v.renderView(if (on) 1 else 0, forceRebuild = false) },
+        )
+        for ((name, hide) in ways) pages("docked") { page, fresh ->
+            page.toggle()
+            page.slowly(100.0)
+            page.go()
+            repeat(5) { frame() }
+            val scroll = page.scroll
+            val waits = page.waiting
+            assertTrue("$name: some are done, $waits wait", waits in 1 until page.cards.size - 5)
+            hide(page.owner, true)
+            repeat(40) { frame() }
+            assertEquals(name, waits, page.waiting)
+            hide(page.owner, false)
+            page.pass()
+            repeat(300) { frame() }
+            assertTrue(name, page.scroll === scroll)
+            assertEquals(name, emptyList<Int>(), page.wrong(fresh))
+        }
+    }
+
+    @Test
+    fun aSecondToggleInTheMiddleStartsOver() = pages("docked") { page, fresh ->
+        val first = page.cards.map { page.places(it) }
+        page.toggle()
+        page.slowly(100.0)
+        page.go()
+        repeat(8) { frame() }
+        assertTrue("in the middle", page.waiting > 5)
+        for (docked in listOf(true, false)) {
+            page.owner.sidebar.toggle()
+            page.pass()
+            var slides = 0
+            while (page.owner.sidebar.motion.running && slides < 100) {
+                val before = page.waiting
+                frame()
+                if (page.owner.sidebar.motion.running) assertTrue("none during the slide", page.waiting >= before)
+                slides++
+            }
+            assertTrue("it slides", slides in 1 until 100)
+            page.pass()
+            if (docked) repeat(6) { frame() } else repeat(300) { frame() }
+            if (docked) assertTrue("in the middle again", page.waiting > 5)
+        }
+        assertEquals(emptyList<Int>(), page.wrong(fresh))
+        page.toggle()
+        page.go()
+        repeat(300) { frame() }
+        assertEquals("as at first", first, page.cards.map { page.places(it) })
+    }
 }
