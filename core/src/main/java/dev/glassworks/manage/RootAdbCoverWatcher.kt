@@ -5,13 +5,15 @@
 package dev.glassworks.manage
 
 /**
- * Watches a root-agent [UsbComputers] on no-touch panels ([dev.glassworks.frame.Input.NONE]): whenever a new
- * computer asks to connect over USB or Network ADB, invokes [onAsked] so the dashboard immediately moves back
- * over Android's "Allow USB debugging?" dialog without dismissing or denying the pending connection.
+ * Watches a root-agent [UsbComputers] on panels managed via Manage → Security: whenever a new computer asks to
+ * connect over USB or Network ADB, invokes [onAsked] so the dashboard immediately moves back over Android's
+ * "Allow USB debugging?" dialog without dismissing or denying the pending connection. Invokes [onCleared] once
+ * the pending request disappears (approved or expired).
  */
 internal class RootAdbCoverWatcher(
     private val askingToken: () -> String?,
     private val onAsked: () -> Unit,
+    private val onCleared: () -> Unit = {},
     private val pollMs: Long = 300L,
 ) {
     @Volatile private var running = false
@@ -28,8 +30,9 @@ internal class RootAdbCoverWatcher(
                 if (cur != null && cur != lastSeen) {
                     lastSeen = cur
                     runCatching { onAsked() }
-                } else if (cur == null) {
+                } else if (cur == null && lastSeen != null) {
                     lastSeen = null
+                    runCatching { onCleared() }
                 }
                 try {
                     Thread.sleep(pollMs)

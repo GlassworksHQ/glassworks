@@ -71,7 +71,7 @@
         "lede": "Laat je paneel aan staan en aangesloten. Kiln verwijdert Glassworks en zet de Shelly-launcher weer aan voordat je back-up wordt teruggezet.",
         "giving": "Glassworks wordt verwijderd",
         "back": "Glassworks is verwijderd en de launcher van Shelly staat weer aan",
-        "stillOn": "De launcher van Shelly staat weer aan, maar Glassworks is nog actief"
+        "stillOn": "Glassworks is nog actief"
       }
     },
     "silent": {

@@ -552,6 +552,8 @@
  "ui.dialogs.more_info_control.vacuum.stop": "Stop",
  "ui.dialogs.more_info_control.valve.edit_mode": "Edit favorites",
  "ui.dialogs.more_info_control.valve.favorite_position.set": "Set position to {value}",
+ "ui.dialogs.more_info_control.valve.switch_mode.button": "Switch to button mode",
+ "ui.dialogs.more_info_control.valve.switch_mode.position": "Switch to position mode",
  "ui.dialogs.more_info_control.zone.graph_unit": "People in zone",
  "ui.dialogs.update_backup.create": "Create",
  "ui.dialogs.update_backup.text": "This will create a backup before installing.",

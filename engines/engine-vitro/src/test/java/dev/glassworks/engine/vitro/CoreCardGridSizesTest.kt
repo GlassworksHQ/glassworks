@@ -67,6 +67,10 @@ class CoreCardGridSizesTest {
         // From 2026.12 on.
         Answer("""{"type": "gas-sankey"}""", 12, 6, 6, 2),
         Answer("""{"type": "gas-flow-sankey"}""", 12, 6, 6, 2),
+        // From 2027.1 on.
+        Answer("""{"type": "heat-sankey"}""", 12, 6, 6, 2),
+        Answer("""{"type": "energy-resource-sankey"}""", 12, 6, 6, 2),
+        Answer("""{"type": "energy-resource-flow-sankey"}""", 12, 6, 6, 2),
         Answer("""{"type": "entities", "entities": ["light.a"]}""", 12, null, 3, null),
         Answer("""{"type": "entity", "entity": "sensor.a"}""", 6, 2, 6, 2),
         Answer("""{"type": "sensor", "entity": "sensor.a"}""", 6, 2, 6, 2),

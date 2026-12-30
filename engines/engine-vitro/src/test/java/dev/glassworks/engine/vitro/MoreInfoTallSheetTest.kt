@@ -423,22 +423,23 @@ class MoreInfoTallSheetTest {
     }
 
     @Test @Config(qualifiers = "w480dp-h800dp-port-mdpi")
-    fun aCompactResizeAlsoRecomputesThePillAndControlGapsWithoutChangingSheetMode() {
+    fun aCompactResizeRefitsTheLegacyCoverAt45vhWithoutChangingSheetMode() {
         val s = sheet(EntityState("cover.office", "open", mapOf("current_position" to 35)), version = "2026.11.1")
-        fun check(w: Int, h: Int, width: Int, height: Int, gap: Int) {
+        fun check(w: Int, h: Int, height: Int) {
             s.resize(w, h)
             val panel = s.surface as dev.glassworks.engine.vitro.cards.DialogSurface
             assertEquals(w, panel.width)
             assertEquals(48, panel.top)
             assertNotNull(panel.handleBounds())
             val pill = s.one<dev.glassworks.engine.vitro.cards.VerticalCoverSliderView>()
-            assertEquals(width, pill.width)
+            assertEquals(130, pill.width)
             assertEquals(height, pill.height)
-            assertEquals(gap, ((pill.parent as View).layoutParams as LinearLayout.LayoutParams).topMargin)
+            val modes = s.one<dev.glassworks.engine.vitro.cards.HaIconToggleGroup<*>>()
+            assertEquals(24, modes.top - (pill.parent as View).bottom)
         }
-        check(480, 800, 132, 276, 24)
-        check(900, 480, 116, 196, 10)
-        check(480, 800, 132, 276, 24)
+        check(480, 800, 320)
+        check(900, 480, 216)
+        check(480, 800, 320)
     }
 
     @Test @Config(qualifiers = "w1000dp-h700dp-land-mdpi")

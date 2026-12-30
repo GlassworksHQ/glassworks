@@ -7,7 +7,6 @@ package dev.glassworks.engine.vitro.cards
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.Gravity
@@ -21,13 +20,10 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import dev.glassworks.engine.vitro.MoreInfoKind
 import dev.glassworks.engine.vitro.data.HaText
-import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
-import dev.glassworks.engine.vitro.data.LightColor
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -39,9 +35,7 @@ import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.span
 import dev.glassworks.engine.vitro.ui.cssRow
 import dev.glassworks.ui.Inter
-import org.json.JSONArray
 import org.json.JSONObject
-import java.util.Locale
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.displayHeightPx
 import dev.glassworks.engine.vitro.ui.displayWidthPx
@@ -889,13 +883,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             }
         }
 
-        /**
-         * The cover dialog before HA 2026.12 (2026.12's is [MoreInfoCoverView]): not registered, [MoreInfoCoverPresenter]
-         * mounts it for an older release.
-         */
-        val COVER: MoreInfoPresenter = Adapter(setOf("cover")) { id, _, s -> buildCover(id, s) }
-
-
         /** Drawn from HA's own parts (the state header, the modes select) inside its 24 px `.content`. */
         val ALARM: MoreInfoPresenter = Adapter(setOf("alarm_control_panel"), MoreInfoPadding.CONTENT) { id, _, s -> buildAlarm(id, s) }
 
@@ -926,187 +913,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     // ---- Domain views ----
-
-    private fun buildCover(id: String, initial: EntityState?): (EntityState?) -> Unit {
-        val stateLabel = bigState()
-        val timeLabel = timeLabel()
-        addCentered(stateLabel)
-        addCentered(timeLabel, topDp = 4f)
-        controlsGap()
-        // HA's capabilities decide what the sheet offers: SET_POSITION the slider and presets, OPEN / CLOSE / STOP
-        // their buttons. Without `supported_features` (older fixtures), the reported position and all three buttons.
-        val features = (initial?.attributes?.get("supported_features") as? Number)?.toInt()
-        val hasPosition = if (features != null) features and COVER_SET_POSITION != 0
-        else initial?.attributes?.get("current_position") != null
-        val actions = COVER_ACTIONS.filter { (_, service) -> features == null || features and (COVER_ACTION_BITS[service] ?: 0) != 0 }
-
-        fun setPosition(value: Double) {
-            val cur = ctx.store[id] ?: return
-            if (dismissed || cur.state == "unavailable") return
-            val pos = MoreInfoCoverView.jsNumber(value)
-            val next = cur.copy(state = if (value > 0) "open" else "closed", attributes = cur.attributes + ("current_position" to pos))
-            ctx.callOptimistic(next, "cover", "set_cover_position", JSONObject().put("entity_id", id).put("position", pos))
-        }
-
-        val buttons = LinearLayout(ctx.context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-        }
-        actions.forEachIndexed { i, (icon, service) ->
-            val b = roundedButton(icon) { ctx.callService("cover", service, JSONObject().put("entity_id", id), null) }
-            b.contentDescription = service.substringBefore('_').replaceFirstChar { it.titlecase(Locale.ROOT) }
-            // Compact: three buttons and two gaps fit the slider's height (3 x 56 + 2 x 12 <= 196).
-            val buttonH = if (!hasPosition) 64f else if (compact) 56f else 80f
-            buttons.addView(b, LinearLayout.LayoutParams(ctx.px(if (hasPosition) 132f else 96f), ctx.px(buttonH)).apply {
-                if (i > 0) topMargin = ctx.px(12f)
-            })
-        }
-
-        // `ha-state-control-cover-buttons` before 2026.12: each button `disabled` while the cover can't do that (#3651).
-        fun bindButtons(s: EntityState?) = actions.forEachIndexed { i, (icon, service) ->
-            val enabled = s != null && when (service) {
-                "open_cover" -> CoverState.canOpen(s, modern = false)
-                "close_cover" -> CoverState.canClose(s)
-                else -> CoverLogic.canStop(s)
-            }
-            val button = buttons.getChildAt(i) as FrameLayout
-            button.isEnabled = enabled
-            (button.getChildAt(0) as MdiIconView).setIcon(icon, if (enabled) theme.primaryTextColor else theme.disabledTextColor)
-        }
-
-        if (!hasPosition) {
-            // No position: HA shows the open / stop / close buttons alone, side by side.
-            buttons.orientation = LinearLayout.HORIZONTAL
-            for (i in 0 until buttons.childCount) {
-                (buttons.getChildAt(i).layoutParams as LinearLayout.LayoutParams).apply {
-                    topMargin = 0
-                    if (i > 0) marginStart = ctx.px(12f)
-                }
-            }
-            addCentered(buttons, topDp = 24f)
-            controlsGap()
-            return { s ->
-                bindButtons(s)
-                stateLabel.text = s?.formattedState() ?: HaText.ui("state.default.unknown")
-                timeLabel.text = relativeTime(s)
-            }
-        }
-
-        val center = FrameLayout(ctx.context)
-        val slider = VerticalCoverSliderView(ctx.context).apply {
-            bubble = SliderBubble(ctx, this)
-            // Named for TalkBack, as HA names the slider (the attribute it sets).
-            contentDescription = HaText.ui("ui.card.cover.position")
-            onChange = { pct -> stateLabel.text = VerticalCoverSliderView.stateText(pct) }
-            onRelease = { pct -> setPosition(pct.toDouble()) }
-        }
-        center.addView(slider, LayoutParams(ctx.px(pillW), ctx.px(pillH), Gravity.CENTER))
-        center.addView(buttons, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
-        body.addView(center, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(pillH)).apply { topMargin = ctx.px(controlGap) })
-
-        // The mode switcher: the position slider, or the big buttons.
-        val switcher = LinearLayout(ctx.context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            val p = ctx.px(6f)
-            setPadding(p, p, p, p)
-            background = GradientDrawable().apply {
-                cornerRadius = 999f * ctx.dp
-                setColor(if (theme.dark) DOCK_DARK else DOCK_LIGHT)
-            }
-        }
-        val sliderIcon = MdiIconView(ctx.context)
-        val buttonsIcon = MdiIconView(ctx.context)
-        val sliderBtn = FrameLayout(ctx.context).apply {
-            addView(sliderIcon, LayoutParams(ctx.px(22f), ctx.px(22f), Gravity.CENTER))
-            isClickable = true
-            ripple(this)
-            contentDescription = HaText.ui("ui.card.cover.position")
-        }
-        val buttonsBtn = FrameLayout(ctx.context).apply {
-            addView(buttonsIcon, LayoutParams(ctx.px(22f), ctx.px(22f), Gravity.CENTER))
-            isClickable = true
-            ripple(this)
-            contentDescription = "Buttons"
-        }
-        var sliderShown: Boolean? = null
-        fun showSlider(on: Boolean) {
-            val changed = sliderShown != null && sliderShown != on
-            sliderShown = on
-            slider.visibility = if (on) VISIBLE else GONE
-            buttons.visibility = if (on) GONE else VISIBLE
-            if (changed) fadeIn(if (on) slider else buttons)
-            listOf(Triple(sliderBtn, sliderIcon, on), Triple(buttonsBtn, buttonsIcon, !on)).forEach { (btn, icon, sel) ->
-                btn.background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(if (sel) selectedFill() else Color.TRANSPARENT)
-                }
-                icon.setIcon(if (btn === sliderBtn) "mdi:tune-vertical" else "mdi:swap-vertical",
-                    if (sel) selectedIcon() else theme.primaryTextColor)
-            }
-        }
-        sliderBtn.setOnGuardedClick { showSlider(true) }
-        buttonsBtn.setOnGuardedClick { showSlider(false) }
-        switcher.addView(sliderBtn, LinearLayout.LayoutParams(ctx.px(44f), ctx.px(44f)))
-        switcher.addView(buttonsBtn, LinearLayout.LayoutParams(ctx.px(44f), ctx.px(44f)).apply { marginStart = ctx.px(4f) })
-        showSlider(true)
-        addCentered(switcher, topDp = dockGap)
-        host.onResize {
-            slider.layoutParams = LayoutParams(ctx.px(pillW), ctx.px(pillH), Gravity.CENTER)
-            center.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(pillH)).apply { topMargin = ctx.px(controlGap) }
-            switcher.layoutParams = (switcher.layoutParams as LinearLayout.LayoutParams).apply { topMargin = ctx.px(dockGap) }
-            for (i in 0 until buttons.childCount) {
-                val button = buttons.getChildAt(i)
-                button.layoutParams = button.layoutParams.apply { height = ctx.px(if (compact) 56f else 80f) }
-            }
-        }
-        // Nothing to switch to: a cover that only sets a position.
-        if (actions.isEmpty()) switcher.visibility = GONE
-
-        // HA 2026.11's ha-more-info-cover-favorite-positions needs a registry entry. Only lift reaches this view.
-        val presets = CoverFavoritesView(ctx).apply {
-            visibility = GONE
-            onApply = ::setPosition
-            onHold = {
-                if (ctx.haUser().optBoolean("is_admin", false)) inFrontend?.invoke(id, MoreInfoKind.EDIT_POSITIONS.key, EDITS_FAVORITES)
-                else null
-            }
-        }
-        body.addView(presets, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(20f) })
-        controlsGap()
-
-        fun bindFavorites(s: EntityState?, values: List<Double>) {
-            presets.bind(values, CoverLogic.currentValue(s, CoverMode.POSITION), s == null || s.state == "unavailable", CoverMode.POSITION)
-            presets.visibility = if (values.isEmpty()) GONE else VISIBLE
-        }
-        ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", id)) { ok, result, _ ->
-            ctx.main.post {
-                if (ok && result is JSONObject && !dismissed && presets.parent === body) {
-                    bindFavorites(ctx.store[id], MoreInfoCoverView.favoritesOf(result, CoverMode.POSITION))
-                }
-            }
-        }
-
-        return { s ->
-            bindButtons(s)
-            slider.isEnabled = s?.state != "unavailable"
-            bindFavorites(s, presets.values)
-            val pos = CoverLogic.number(s, "current_position")
-            if (!slider.adjusting) {
-                stateLabel.text = when {
-                    s == null -> HaText.ui("state.default.unknown")
-                    s.isUnavailable -> s.formattedState()
-                    pos != null && s.state in setOf("open", "closed") -> VerticalCoverSliderView.stateText(pos)
-                    else -> s.formattedState()
-                }
-            }
-            slider.setPercent(pos?.let(CoverLogic::jsRound) ?: 0)
-            timeLabel.text = relativeTime(s)
-        }
-    }
-
-    private fun selectedFill(): Int = if (theme.dark) Color.WHITE else SELECTED_DARK
-    private fun selectedIcon(): Int = if (theme.dark) SELECTED_DARK else Color.WHITE
 
     /**
      * HA's `more-info-alarm_control_panel`: the state header, then `ha-state-control-alarm_control_panel-modes`, the
@@ -1319,11 +1125,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         includeFontPadding = false
     }
 
-    private fun bigState(): TextView = text(36f, theme.primaryTextColor, Inter.REGULAR).apply { gravity = Gravity.CENTER }
-
-    private fun timeLabel(): TextView =
-        text(14f, CardSurface.withAlpha(theme.primaryTextColor, 0.75f), Inter.MEDIUM).apply { gravity = Gravity.CENTER }
-
     private fun addCentered(v: View, topDp: Float = 0f, widthDp: Float? = null, heightDp: Float? = null) {
         val lp = LinearLayout.LayoutParams(
             widthDp?.let { ctx.px(it) } ?: WRAP_CONTENT,
@@ -1340,35 +1141,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         (body.parent as? ScrollView)?.isFillViewport = on
     }
 
-    /**
-     * A [MoreInfoFlex] gap over or under a control view of the sheet's own, HA's `.controls`. None on a compact panel:
-     * HA's 45vh controls fill its sheet, and these smaller ones would centre where HA's sit under the header.
-     */
-    private fun controlsGap() {
-        val gap = MoreInfoFlex.gap(ctx.context)
-        body.addView(gap, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        fun resize() {
-            gap.visibility = if (compact) GONE else VISIBLE
-            fillHeight(!compact)
-        }
-        resize()
-        host.onResize(::resize)
-    }
-
     /** HA's ripple on a sheet control, clipped to [radiusPx] (a pill or circle by default). */
     private fun ripple(v: View, radiusPx: Float = 999f) = applyHaRipple(v, radiusPx, theme.dark)
-
-    private fun roundedButton(name: String, onClick: () -> Unit): FrameLayout = FrameLayout(ctx.context).apply {
-        val icon = MdiIconView(ctx.context).apply { setIcon(name, theme.primaryTextColor) }
-        addView(icon, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
-        background = GradientDrawable().apply {
-            cornerRadius = 16f * ctx.dp
-            setColor(BUTTON_SURFACE)
-        }
-        isClickable = true
-        ripple(this, 16f * ctx.dp)
-        setOnGuardedClick { onClick() }
-    }
 
     private companion object {
         /** `ha-adaptive-dialog`'s bottom sheet: a window at most this wide or this tall (CSS px). */
@@ -1381,7 +1155,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
         /** Below this viewport height (dp) the sheet uses its compact landscape sizes. */
         const val COMPACT_HEIGHT_DP = 580
-        const val BUTTON_SURFACE = 0x14888888
         const val CROSS_FADE_MS = 150L
         const val ENTER_SCALE = 0.94f
 
@@ -1389,16 +1162,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         const val SHEET_FALLBACK_DP = 220f
         const val EXIT_MIN_DP = 180f
         const val TIME_REFRESH_MS = 30_000L
-
-        const val DOCK_LIGHT = 0xFFF2F2F2.toInt()
-        const val DOCK_DARK = 0xFF2A2A2A.toInt()
-
-        /** HA 2026's favorite colors: warm whites, then colors. */
-        val COVER_ACTIONS = listOf("mdi:arrow-up" to "open_cover", "mdi:stop" to "stop_cover", "mdi:arrow-down" to "close_cover")
-
-        /** HA's `CoverEntityFeature` bits for the buttons, and for setting a position. */
-        val COVER_ACTION_BITS = mapOf("open_cover" to 1, "close_cover" to 2, "stop_cover" to 8)
-        const val COVER_SET_POSITION = 4
 
         fun alarmIcon(state: String): String =
             MdiIcons.resolveIconName(null, EntityState("alarm_control_panel.", state, emptyMap()))

@@ -325,7 +325,7 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         config.raw.text("attribute")?.let { AttributeLink.style(valueView, s?.attributes?.get(it), ctx.theme, ctx.cardInk) }
         // The footer takes the card's color only when the card sets `color` and has one (HA's `--accent-color`
         // override); otherwise, on every render, the theme's accent.
-        graph?.color = color?.takeIf { config.raw.text("color") != null } ?: ctx.theme.accentColor
+        graph?.seriesColor = color?.takeIf { config.raw.text("color") != null }
     }
 
     companion object {
