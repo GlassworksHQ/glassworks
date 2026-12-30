@@ -134,7 +134,8 @@ describe('Undo puts back the two Android settings the frame agent changed (glass
     global = new Map([[NET, '0'], [KEYS, '0']]);
     /** what the agent saved before it turned the check off: `-` for unset; undefined when it holds nothing */
     was: string | undefined = '-';
-    props: Record<string, string> = { [STATUS]: ON };
+    /** the app writes its switch at every start: `on` unless the owner turned the block off */
+    props: Record<string, string> = { [BLOCK]: 'on', [STATUS]: ON };
     state: 'on' | 'off' = 'on';
     /** false: no agent answers any more. `busyUntil`: its loop is stuck that long (ms). */
     alive = true;
@@ -180,7 +181,12 @@ describe('Undo puts back the two Android settings the frame agent changed (glass
     }
     at(cmd: string) { return this.cmds.findIndex((c) => c === cmd); }
   }
-  const undo = (p: AgentPanel) => unprovision(p, () => {}, p.tick);
+  const undo = async (p: AgentPanel) => {
+    const r = await unprovision(p, () => {}, p.tick);
+    // only the agent knows the old value: Undo itself never writes it
+    expect(p.cmds.filter((c) => /^settings (put|delete) global captive_portal_mode/.test(c))).toEqual([]);
+    return r;
+  };
   const NET_LEFT = [{ what: 'network-check', why: 'unconfirmed' }];
   const KEY_LEFT = [{ what: 'adb-key-timeout', why: 'unconfirmed' }];
 
@@ -201,6 +207,7 @@ describe('Undo puts back the two Android settings the frame agent changed (glass
 
   it.each(['1', '2'])('a value of the owner\'s own (%s) is left alone', async (value) => {
     const p = new AgentPanel();
+    p.props = { [BLOCK]: 'off', [STATUS]: 'off' }; p.state = 'off'; p.was = undefined;
     p.global.set(NET, value); p.global.set(KEYS, '3600000');
     expect((await undo(p)).left).toBeUndefined();
     expect([p.global.get(NET), p.global.get(KEYS)]).toEqual([value, '3600000']);
@@ -250,6 +257,45 @@ describe('Undo puts back the two Android settings the frame agent changed (glass
     expect((await undo(p)).left).toBeUndefined();
     await p.tick(30_000);
     expect([p.props[BLOCK], p.global.get(NET)]).toEqual(['off', '1']);
+  });
+
+  it.each(['am force-stop sh.edm.s1kiosk', 'pm uninstall sh.edm.s1kiosk'])('the agent has already acted on the app\'s last write before the second look (%s)', async (moment) => {
+    const p = new AgentPanel();
+    p.after(moment, () => { p.props[BLOCK] = 'on'; void p.tick(4000); });
+    expect((await undo(p)).left).toBeUndefined();
+    await p.tick(30_000);
+    expect([p.props[BLOCK], p.global.get(NET)]).toEqual(['off', undefined]);
+  });
+
+  it.each(['1', undefined])('the app wrote the block on just before Undo looks at all, and the agent still says off (value %s)', async (value) => {
+    const p = new AgentPanel();
+    p.props = { [BLOCK]: 'on', [STATUS]: 'off' }; p.state = 'off'; p.was = undefined;
+    if (value) p.global.set(NET, value); else p.global.delete(NET);
+    expect((await undo(p)).left).toBeUndefined();
+    await p.tick(30_000);
+    expect([p.props[BLOCK], p.global.get(NET)]).toEqual(['off', value]);
+  });
+
+  it('the switch can\'t be turned off in the second look: named, although the value is fine now', async () => {
+    const p = new AgentPanel().after('am force-stop sh.edm.s1kiosk', () => { p.props[BLOCK] = 'on'; gone = true; });
+    let gone = false;
+    const run = p.run.bind(p);
+    p.run = async (cmd) => (gone && cmd === `setprop ${BLOCK} off` ? { out: 'failed\n', code: 1 } : run(cmd));
+    expect((await undo(p)).left).toEqual(NET_LEFT);
+  });
+
+  it('one look never takes longer than half a minute, however slow each answer is', async () => {
+    vi.useFakeTimers();
+    try {
+      const p = new AgentPanel();
+      p.alive = false;
+      const run = p.run.bind(p);
+      p.run = async (cmd) => { if (/^(getprop|settings)/.test(cmd)) await new Promise((r) => { setTimeout(r, 9000); }); return run(cmd); };
+      let result: unknown;
+      void unprovision(p, () => {}, (ms) => new Promise((r) => { setTimeout(r, ms); })).then((r) => { result = r; });
+      await vi.advanceTimersByTimeAsync(2 * 41_000 + 40_000 + 60_000); // two looks, the key limit, the rest of Undo
+      expect(result).toMatchObject({ left: NET_LEFT });
+    } finally { vi.useRealTimers(); }
   });
 
   it.each<[string, (cmd: string) => boolean]>([

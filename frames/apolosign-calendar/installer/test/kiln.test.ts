@@ -9,11 +9,18 @@ import {
   installApolosign,
   parseOverlayMode,
   planApolosign,
-  undoApolosign,
+  undoApolosign as realUndo,
   type OverlayMode,
 } from '../src/index';
 import { kilnFrame } from '../src/kiln';
 import { kilnSim } from '../src/sim';
+
+/** Every Undo here: a setting it left, couldn't tell or couldn't confirm is never named as put back. */
+const undoApolosign: typeof realUndo = async (...args) => {
+  const r = await realUndo(...args);
+  for (const x of r.left ?? []) expect(r.restored ?? []).not.toContain(x.what);
+  return r;
+};
 
 /** What Android's linker writes into any command's output on some builds. */
 const NOISE = 'WARNING: linker: libexample.so has text relocations. This is wasting memory and prevents security hardening. Please fix.\n';

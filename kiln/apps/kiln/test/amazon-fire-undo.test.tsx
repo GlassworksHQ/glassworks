@@ -90,6 +90,14 @@ describe('Amazon Fire Tablet Undo Done screen', () => {
     expect(document.body.textContent).not.toMatch(/Nothing was changed|No supported/);
   });
 
+  it('some back and one not confirmed: says some, and names what is open', async () => {
+    await renderUndoWithLeft([{ what: 'screensaver', why: 'unconfirmed' }], { removed: [], restored: ['stay-awake'] });
+    expect(screen.getByText('Some of your earlier settings are back')).toBeTruthy();
+    expect(screen.queryByText('Your earlier settings are back')).toBeNull();
+    expect(document.querySelector('.lede')?.textContent).toContain('screen on while charging');
+    expect(document.querySelector('.note')?.textContent).toContain('Try Undo again');
+  });
+
   it('a setting it could not confirm is not "Nothing was changed" either', async () => {
     await renderUndoWithLeft([{ what: 'screensaver', why: 'unconfirmed' }], { removed: [] });
     expect(document.body.textContent).not.toContain('Nothing was changed');
