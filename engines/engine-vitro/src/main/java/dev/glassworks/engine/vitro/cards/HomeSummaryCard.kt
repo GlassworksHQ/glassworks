@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.whileShown
 import org.json.JSONObject
 
 /**
@@ -124,9 +125,22 @@ class HomeSummaryCardView(ctx: VitroCardContext, private val config: CardConfig)
     /** Waits for Home Assistant's config ([startEnergy]) while it isn't read yet. */
     private var configWatch: (() -> Unit)? = null
 
+    /** Ends what the card asks Home Assistant for as it shows; null while detached. */
+    private var follow: (() -> Unit)? = null
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (filtered && summary == "maintenance" && failure == null) readStorage()
+        // Only as the card shows ([CardAsks]): a prepared view asks Home Assistant for nothing until it opens. Not by
+        // `isShown`: with `hide_empty` the card itself is hidden until the answer is in.
+        follow?.invoke()
+        follow = ctx.whileShown.hold {
+            if (filtered && summary == "maintenance" && failure == null) readStorage()
+            followEnergy()
+            return@hold ::stopEnergy
+        }
+    }
+
+    private fun followEnergy() {
         // A failed card is HA's error card: it reads nothing. Only the energy summary reads the collection, so a home
         // without one asks Home Assistant for no energy data.
         if (summary != "energy" || failure != null || energySubscription != null) return
@@ -134,7 +148,7 @@ class HomeSummaryCardView(ctx: VitroCardContext, private val config: CardConfig)
         // then the check, so a config that lands in between still starts it ([startEnergy] starts once).
         if (configWatch == null) {
             configWatch = ctx.session.watchConfig { config ->
-                ctx.main.post { if (isAttachedToWindow && config.has("time_zone")) startEnergy() }
+                ctx.main.post { if (configWatch != null && isAttachedToWindow && config.has("time_zone")) startEnergy() }
             }
         }
         if (ctx.haConfig().has("time_zone")) startEnergy()
@@ -169,6 +183,8 @@ class HomeSummaryCardView(ctx: VitroCardContext, private val config: CardConfig)
 
     override fun onDetachedFromWindow() {
         storageRead++
+        follow?.invoke()
+        follow = null
         stopEnergy()
         super.onDetachedFromWindow()
     }

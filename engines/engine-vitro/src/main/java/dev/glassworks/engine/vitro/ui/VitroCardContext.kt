@@ -253,6 +253,8 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
 
     // The session's per-view hooks, for the view this card was built in ([CardScope.build]).
     fun watchEntity(entityId: String) {
+        // A prepared view keeps the names until it opens ([CardGate.watchEntity]).
+        scope.gate?.watchEntity?.let { return it(entityId) }
         val view = scope.build
         if (view.viewIndex < 0) session.watchEntity(entityId) else session.watchViewEntity(view, entityId)
     }

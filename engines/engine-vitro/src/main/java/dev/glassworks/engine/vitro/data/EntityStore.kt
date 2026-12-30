@@ -412,8 +412,13 @@ class EntityStore {
     /** How many store-wide listeners follow every change now ([subscribeAny]). Tests. */
     internal fun anyListenerCount(): Int = anyListeners.size
 
+    internal var onSubscribeForTests: (() -> Unit)? = null
+
     /** Subscribes to changes for one [entityId]. Returns an unsubscribe handle. */
-    fun subscribe(entityId: String, listener: (EntityState?) -> Unit): () -> Unit = listeners.subscribe(entityId, listener)
+    fun subscribe(entityId: String, listener: (EntityState?) -> Unit): () -> Unit {
+        onSubscribeForTests?.invoke()
+        return listeners.subscribe(entityId, listener)
+    }
 
     // Adding a listener and retiring the last one's list must exclude each other. Dispatch stays lock-free.
     private fun EntityListeners.subscribe(id: String, listener: (EntityState?) -> Unit): () -> Unit {

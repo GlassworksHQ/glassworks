@@ -40,6 +40,7 @@ import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.Typed
 import dev.glassworks.engine.vitro.ui.TypedField
+import dev.glassworks.engine.vitro.ui.whileShown
 
 /**
  * Native HA `alarm-panel` card (`hui-alarm-panel-card`), at HA's measured sizes: a 24 px title with the state chip
@@ -164,8 +165,8 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         ctx.onColors(clearIcon) { renderClearKey() }
         chip.isClickable = true
         chip.setGuardedClickListener { eid?.let(ctx.openMoreInfo) }
-        renewing { followConnection() }
-        defaultCode?.let { d -> renewing { d.follow() } }
+        renewing { ctx.whileShown.hold { followConnection() } }
+        defaultCode?.let { d -> renewing { ctx.whileShown.hold { d.follow() } } }
         // hui-alarm-panel-card: hui-warning instead of the card while the alarm doesn't exist.
         if (eid != null) observe(eid) { s ->
             if (showEntityNotFound(eid, s)) interruptEntry() else render(s)
