@@ -18,7 +18,6 @@ import android.view.inputmethod.EditorInfo
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
-import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -27,6 +26,8 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.Draft
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.WaitingRoom
+import dev.glassworks.engine.vitro.ui.alignPageStart
+import dev.glassworks.engine.vitro.ui.pageTypingField
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.engine.vitro.ui.whileShown
 import dev.glassworks.ui.Inter
@@ -82,7 +83,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         completedMenu.dangerAction(anchor, ctx.theme, "delete-sweep", label, ::confirmClearCompleted)
     }
     private val completedBox = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
-    private val input = TypingField(ctx.context)
+    private val input = pageTypingField(ctx.context)
     override var draft: String
         get() = input.text?.toString().orEmpty()
         set(v) = input.setText(v)
@@ -168,6 +169,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             takesOneLine()
+            alignPageStart()
             imeOptions = EditorInfo.IME_ACTION_DONE
             if (dev.glassworks.engine.vitro.ui.pageRtl(this)) setPadding(ctx.px(56f), 0, ctx.px(16f), 0)
             else setPadding(ctx.px(16f), 0, ctx.px(56f), 0)
@@ -226,7 +228,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
-        addView(sectionTitle().apply {
+        addView(todoSectionTitle(ctx, modern).apply {
             text = title
             ctx.onColors(this) { setTextColor(ctx.primaryInk) }
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
@@ -240,14 +242,6 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 setGuardedClickListener { onMenu(this) }
             }
         }, LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f)))
-    }
-
-    /** Made while [rows] may not be yet (the headers are the card's first fields). */
-    private fun sectionTitle(): TextView = if (modern) {
-        cssLabel(ctx, ctx.pageSize(PageSize.M), ctx.primaryInk, ctx.pageWeight(PageWeight.MEDIUM))
-    } else {
-        // Its longest word stays whole beside the menu, as a flex item's does.
-        cssBlockText(ctx, 14f, ctx.primaryInk, ctx.pageWeight(PageWeight.MEDIUM)).apply { todoSpacing(modern, 14f) }
     }
 
     private fun headerRow() = if (modern) TodoHeaderRow(ctx.context) else dev.glassworks.engine.vitro.ui.MirrorLinearLayout(ctx.context)

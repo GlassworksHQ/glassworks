@@ -15,7 +15,7 @@ import { OwnFrameRefused, Refused, cap, type OwnFrame, type UsbApp, type UsbFram
 import { FRAMES } from '../frames/catalog';
 import { askAdb, nothingPicked } from './adbAsk';
 import { kilnText as t } from '../i18n/kiln';
-import { InstallMeasurement, usbFailure, type UsbInstallStage } from '../report/installs';
+import { appFailure, InstallMeasurement, UsbDisconnectedError, usbFailure, type UsbInstallStage } from '../report/installs';
 import { detectWrongFrame } from '../standard/detectFrame';
 import type { DeviceProgress } from './imageSession';
 import { NoRelease, apkAbi, apkMode, installable, releaseApk, type ApkFrom, type ListedRelease, type ReleaseApk, type ReleaseLine } from '../release/apk';
@@ -125,6 +125,7 @@ export class UsbSession {
    */
   private device?: Device;
   private picks = 0;
+  private activeStats?: InstallMeasurement;
   /** With the APK from the release: the ABI of the one `apk` holds, and the release it came from. */
   private releaseAbi?: string;
   private listed?: ListedRelease;
@@ -244,7 +245,10 @@ export class UsbSession {
   setFlow(flow: Flow) { this.set({ flow }); }
 
   /** Lets go of the device's USB link (a new session replaces this one, or the run ended). */
-  close() { this.release(); }
+  close() {
+    this.activeStats?.abandonCurrent('leftFlow');
+    this.release();
+  }
 
   private release() {
     const d = this.device;
@@ -289,9 +293,9 @@ export class UsbSession {
 
   private async checkedDevice(): Promise<Device> {
     const device = this.device;
-    if (!device) throw new Error(t('usb.error.noPanel'));
+    if (!device) throw new UsbDisconnectedError(t('usb.error.noPanel'));
     const wrong = await detectWrongFrame(device, this.d.frame.id, AbortSignal.timeout(this.d.readMs ?? USB_READ_MS));
-    if (device !== this.device) throw new Error(t('usb.error.disconnected'));
+    if (device !== this.device) throw new UsbDisconnectedError(t('usb.error.disconnected'));
     if (wrong) {
       const route = wrong.hasGlassworks ? `${wrong.route}/set-up` : wrong.route;
       throw new OwnFrameRefused(
@@ -306,12 +310,13 @@ export class UsbSession {
     await this.work(async (stats, setStage) => {
       setStage('check');
       const device = await this.checkedDevice();
+      if (stats.active && !stats.hasVersion) await stats.readUsbVersion(device);
       if (this.d.release) await this.releaseFor(device, () => { setStage('download'); });
       const apk = this.apk;
-      if (!apk || device !== this.device) throw new Error(t('usb.error.interrupted'));
+      if (!apk || device !== this.device) throw new UsbDisconnectedError(t('usb.error.interrupted'));
       setStage('plan');
       const plan = await this.d.frame.plan(device, apk);
-      if (device !== this.device) throw new Error(t('usb.error.disconnected'));
+      if (device !== this.device) throw new UsbDisconnectedError(t('usb.error.disconnected'));
       stats.usbDevice(plan.device);
       this.set({ plan, identified: plan.identified });
       setStage('install');
@@ -319,7 +324,12 @@ export class UsbSession {
         apk, onStep: this.log, sleep: this.d.sleep, homeTimeoutMs: this.d.homeTimeoutMs, setupTries: this.d.setupTries,
         // the standard flow sets it up next, over this USB: no hand-over to its setup page
         ...(this.d.handOver ? { handoff: false } : {}),
-        onPhase: (p) => this.set({ phases: [...this.state.phases, p], ...(p.step === 'granted' ? { granted: { grants: p.grants, silentUpdates: p.silentUpdates } } : {}) }),
+        onPhase: (p) => {
+          const next = [...this.state.phases, p];
+          const at = appFailure(next);
+          stats.progress(at.phase, at.last);
+          this.set({ phases: next, ...(p.step === 'granted' ? { granted: { grants: p.grants, silentUpdates: p.silentUpdates } } : {}) });
+        },
       });
       return { flow: 'install', installed };
     });
@@ -367,11 +377,17 @@ export class UsbSession {
     if (this.state.screen === 'working') return;
     const stats = new InstallMeasurement();
     let stage: UsbInstallStage = 'check';
-    if (this.state.flow === 'install') stats.begin(this.frame.id);
+    if (this.state.flow === 'install') {
+      stats.begin(this.frame.id, false, 'connect', 'connected');
+      this.activeStats = stats;
+    }
     this.set({ screen: 'working', phases: [], granted: undefined, result: undefined, error: undefined, own: undefined });
     this.d.progress?.set({ at: 'written' });
     try {
-      const result = await run(stats, (next) => { stage = next; });
+      const result = await run(stats, (next) => {
+        stage = next;
+        stats.progress(next === 'download' ? 'download' : next === 'install' ? 'app' : 'connect', 'connected');
+      });
       if (result.flow === 'install') stats.success();
       this.d.progress?.set(undefined);
       if (result.flow === 'install' && this.d.handOver && this.device) {
@@ -404,6 +420,8 @@ export class UsbSession {
       this.log('Stopped');
       this.log('', (e as Error).message);
       this.set({ screen: 'error', error: (e as Error).message, ...(e instanceof OwnFrameRefused ? { own: e.own } : {}) });
+    } finally {
+      if (this.activeStats === stats) this.activeStats = undefined;
     }
   }
 }
