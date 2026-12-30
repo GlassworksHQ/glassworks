@@ -134,6 +134,16 @@ ${foot(viewer)}"""
         return """<form class="who" method="post" action="/manage/signout">${csrf(viewer)}<span><i class="dot ok"></i><span class="nm" title="${esc(who)}">${esc(line)}</span></span><button type="submit">${esc(manageText("manage.nav.signOut"))}</button></form>"""
     }
 
+    /**
+     * The browser tab's title on a signed-in page: which panel first, since tabs show little more than their start and
+     * several panels may be open, then [page] (the Overview has none). The panel has no name of its own but the product's,
+     * so it goes by its model. Signed out, a page's title is only the product's name.
+     */
+    fun tab(s: PanelStatus, page: String? = null): String {
+        val panel = if (s.name == PageShell.PRODUCT_NAME && s.frame.isNotBlank()) s.frame else s.name
+        return "$panel · ${page ?: "Glassworks"}"
+    }
+
     /** The page: the nav, the phone's header, [main], and [overlay] over it all (a dialog). */
     private fun frame(s: PanelStatus, current: String, title: String, viewer: Viewer, main: String, notice: String? = null, overlay: String = "", head: String = "", css: String = ""): String {
         val n = nav(s, current, viewer)
@@ -143,7 +153,7 @@ ${foot(viewer)}"""
         val body = """<aside class="side"$inert>$n</aside>
 <header class="top"$inert>${PageShell.mark(Look.DONE, "m")}<span>${esc(if (current == "/") s.name else title)}</span><details class="menu"><summary aria-label="${esc(manageText("manage.nav.menu"))}"><span></span><span></span></summary><div class="drop">$n</div></details></header>
 <main class="main"$inert>$note$main</main>$overlay"""
-        return PageShell.document("$title · ${s.name}", ManageOverview.lights(s.theme) + MANAGE_CSS + LAMP_CSS + DIALOG_CSS + css, body, head = head).inPanelLanguage()
+        return PageShell.document(tab(s, title.takeIf { current != "/" }), ManageOverview.lights(s.theme) + MANAGE_CSS + LAMP_CSS + DIALOG_CSS + css, body, head = head).inPanelLanguage()
     }
 
     private fun csrf(v: Viewer) = """<input type="hidden" name="csrf" value="${esc(v.csrf)}">"""
