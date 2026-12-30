@@ -47,7 +47,7 @@ class MarkdownWrapTextTest {
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
-    private fun lines(v: TextView) = (0 until v.lineCount).map { v.text.substring(v.layout.getLineStart(it), v.layout.getLineEnd(it)).trim() }
+    private fun lines(v: TextView) = (0 until v.lineCount).map { v.layout.text.substring(v.layout.getLineStart(it), v.layout.getLineEnd(it)).trim() }
 
     @Test
     fun longEmailLinksUseTheWholeLineBeforeWrapping() {
@@ -64,8 +64,19 @@ class MarkdownWrapTextTest {
             }
             // The 150 px card has 116 px inside its border and padding.
             assertEquals("$dpi dpi", listOf("Write", "me@example.co", "m. or", "ops@example.co", "m"), shown(116))
+            assertEquals("Write me@example.com. or ops@example.com", view.text.toString())
+            assertEquals(view.text.toString(), view.contentDescription.toString())
             assertEquals("$dpi dpi", listOf("Write me@example.com. or ops@example.com"), shown(400))
         }
+    }
+
+    @Test
+    fun aTaskAnnouncesTheAddressWithoutTheLineBreakHint() {
+        val config = LovelaceParser.parseCard(JSONObject("""{"type":"markdown","content":"- [x] Email <ops@example.com>"}"""))
+        val card = MarkdownCardView(testContext(activity), config)
+        val task = all(card).filterIsInstance<TextView>().single { '@' in it.text }
+        assertTrue(task.contentDescription.toString().endsWith("Email ops@example.com"))
+        assertTrue(task.text.toString().endsWith("Email ops@example.com"))
     }
 
     @Test
