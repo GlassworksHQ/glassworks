@@ -1,0 +1,44 @@
+{
+ "title": "Confirmation on a Hebrew page with an English message (#5405)",
+ "frames": [],
+ "dark": true,
+ "dialog": "confirm",
+ "device_viewports": [
+  "narrow",
+  "handset"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "light.hall_lamp",
+  "tap_action": {
+   "action": "toggle",
+   "confirmation": {
+    "text": "Turn the hall lamp off?"
+   }
+  }
+ },
+ "fixture": {
+  "states": {
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": -2700,
+    "attributes": {
+     "friendly_name": "Hall lamp",
+     "brightness": 180,
+     "color_mode": "brightness",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40
+    }
+   }
+  },
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  }
+ }
+}

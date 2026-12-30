@@ -808,7 +808,7 @@ describe('Part 2a: Mirror choice and Uplight Undo & Remove screens', () => {
 
     expect(screen.getByRole('heading', { name: 'How would you like to set up the Mirror?' })).toBeTruthy();
     expect(document.body.textContent).toContain('Saves a restore point before it changes lululemon’s system.');
-    expect(document.body.textContent).toContain('Can’t go back to lululemon’s software.');
+    expect(document.body.textContent).toContain('Loses hardware video decoding, and can’t go back to lululemon’s software.');
     expect(document.body.textContent).toContain('Your original');
     expect(document.querySelectorAll('.btn.ember')).toHaveLength(1);
 

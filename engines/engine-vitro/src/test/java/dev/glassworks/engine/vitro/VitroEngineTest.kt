@@ -1510,6 +1510,53 @@ class VitroEngineTest {
         assertEquals(1, host.pageStarts.size)
     }
 
+    /** The connection goes while the first view waits for its states, then [then] runs before the view is drawn without them (#5400). */
+    private fun lostBeforeTheFirstPaint(changes: MutableList<Boolean>, then: () -> Unit): Page {
+        val listening = object : PageHost by host {
+            override fun onDashboardConnection(connected: Boolean) { changes += connected }
+        }
+        server.holdEntitySnapshot = true
+        val page = vitro().open(activity, listening, Color.BLACK).also { opened += it; idle() }
+        activity.setContentView(page.view) // the toast is timed by the view, on screen
+        page.load("$base/wall-test/living")
+        awaitMain("the dashboard is in") { vitroView(page).dashboard != null }
+        server.refuseConnections = true
+        server.dropConnection()
+        awaitMain("the loss is heard") { host.pageStops.contains(false) }
+        assertTrue("nothing is drawn yet", host.messages("ready").isEmpty())
+        then()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1_500))
+        awaitMain("the dashboard is drawn") { host.messages("ready").isNotEmpty() }
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1_100)) // the toast waits a second
+        return page
+    }
+
+    private val lostBanner = "Connection lost. Reconnecting…"
+
+    @Test
+    fun aLossBeforeTheFirstPaintIsSaidWithIt() {
+        val changes = mutableListOf<Boolean>()
+        val page = lostBeforeTheFirstPaint(changes) {}
+        assertEquals(listOf(false), changes)
+        assertTrue(lostBanner in vitroView(page).toastMessages)
+        server.refuseConnections = false
+        server.awaitReconnect("reconnected", timeoutMs = 20_000, tick = ::idle) { changes.lastOrNull() == true }
+        assertEquals(listOf(false, true), changes)
+    }
+
+    @Test
+    fun aLossThatIsOverBeforeTheFirstPaintIsNotSaid() {
+        val changes = mutableListOf<Boolean>()
+        val page = lostBeforeTheFirstPaint(changes) {
+            val before = server.commands("get_config").size
+            server.refuseConnections = false
+            server.awaitReconnect("reconnected", timeoutMs = 20_000, tick = ::idle) { server.commands("get_config").size > before }
+            repeat(5) { Thread.sleep(20); idle() }
+        }
+        assertFalse(false in changes)
+        assertFalse(lostBanner in vitroView(page).toastMessages)
+    }
+
     /** Waits until Home Assistant has refused [n] more tries, and the page has heard of the last. */
     private fun refusedTries(n: Int) {
         fun refused() = server.timeline.count { "connect refused" in it }

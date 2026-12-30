@@ -98,6 +98,12 @@ export class SimPanel implements PanelShell {
   admin = false;
   installed = false;
   apk = testApk();
+  /** The installed APK, while it is another build than `apk`. An update replaces it and keeps the app's data. */
+  other?: { apk: Uint8Array; name: string; code: number };
+  /** The installed app's key, as `dumpsys package` prints it: the certificate's hash. */
+  signature = '';
+  /** Why Android refuses `pm install -r` of `apk` (INSTALL_FAILED_…). */
+  installRefusal?: string;
   calls: string[] = [];
   /** location_providers_allowed, comma-separated; stock off by default. */
   providers = '';
@@ -143,11 +149,16 @@ export class SimPanel implements PanelShell {
     if (cmd === `cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME -p ${STOCK_PACKAGE}`) return ok(this.stockHome);
     if (cmd.startsWith('cmd package resolve-activity')) return ok(this.home);
     if (cmd === 'dumpsys device_policy') return ok('Current Device Policy Manager state:\n  Enabled Device Admins (User 0, provisioningState: 0):\n' + (this.admin ? a.admin : ''));
-    if (cmd.startsWith('pm install ')) { this.installed = true; return ok('Success'); }
+    if (cmd.startsWith('pm install ')) {
+      if (this.installRefusal) return { code: 1, out: `Failure [${this.installRefusal}]` };
+      this.installed = true;
+      this.other = undefined;
+      return ok('Success');
+    }
     if (cmd === `pm path ${a.package}` && this.installed) return ok(`package:/data/app/${a.package}-demo/base.apk`);
-    if (cmd.startsWith('sha256sum ')) return ok(await sha256Hex(this.apk));
+    if (cmd.startsWith('sha256sum ')) return ok(await sha256Hex(this.other?.apk ?? this.apk));
     if (cmd === `dumpsys package ${a.package}` && this.installed)
-      return ok('versionName=0.1.0\nversionCode=1\nandroid.permission.RECORD_AUDIO: granted=true\nandroid.permission.ACCESS_FINE_LOCATION: granted=true');
+      return ok(`  Package [${a.package}] (5a1b2c):\nversionName=${this.other?.name ?? '0.1.0'}\nversionCode=${this.other?.code ?? 1}\nandroid.permission.RECORD_AUDIO: granted=true\nandroid.permission.ACCESS_FINE_LOCATION: granted=true\n    signatures=PackageSignatures{8f2a1c0 [${this.signature}]}`);
     if (cmd === 'settings get secure location_providers_allowed') return ok(this.providers);
     const provider = /^settings put secure location_providers_allowed ([+-])(\w+)$/.exec(cmd);
     if (provider) {

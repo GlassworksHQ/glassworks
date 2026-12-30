@@ -61,7 +61,7 @@ it.each([
   await page.showCode();
   await page.enterCode(CODE);
   expect(page.state.view).toMatchObject({ at: 'setup', setup: { phase } });
-  if (phase === 'ha') expect(page.state.view).toMatchObject({ setup: { note: expect.stringMatching(/already signed in/) } });
+  if (phase === 'ha') expect(page.state.view).toMatchObject({ setup: { note: expect.stringMatching(/kept what you've set so far/) } });
   expect(p.asked.every(op => op === 'state')).toBe(true);
   expect(p.paired).toBe(true);
 });

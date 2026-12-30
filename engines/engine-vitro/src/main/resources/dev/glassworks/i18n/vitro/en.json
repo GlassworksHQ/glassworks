@@ -1,7 +1,9 @@
 {
   "vitro.todo.create_list": "Create list",
   "vitro.calendar.edit": "Edit in Home Assistant",
+  "vitro.calendar.open": "Open in Home Assistant",
   "vitro.calendar.opens": "Opens Calendar. Look for this event on {calendar}.",
+  "vitro.calendar.untitled": "Untitled event",
   "vitro.cast.requires_https": "Cast requires HTTPS",
   "vitro.cast.unavailable": "Cast API unavailable",
   "vitro.error.entity_unavailable": "Entity not available: {entity}",
@@ -26,6 +28,8 @@
   "vitro.handoff.pop_up": "a Bubble Card pop-up",
   "vitro.handoff.script_fields": "the More Info form for a script with fields",
   "vitro.handoff.slow": "This is taking longer than usual",
+  "vitro.more_info.enable_refused": "Home Assistant couldn’t enable this entity.",
+  "vitro.more_info.enable_unknown": "We didn’t hear back from Home Assistant.",
   "vitro.note.namedIcon": "its icon comes from another icon set, which Vitro reads on the panel: a set it can't find or read opens the view in Home Assistant's frontend",
   "vitro.styles.at_rule": "an `@` rule",
   "vitro.styles.character": "a character it doesn't read",

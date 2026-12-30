@@ -47,6 +47,9 @@ class EnergyData(
     var combineSources: Boolean? = null
         internal set
 
+    /** HA's `units`: what [resource] is shown in. */
+    fun unitOf(resource: String): String = when (resource) { "gas" -> gasUnit; "water" -> waterUnit; else -> "kWh" }.orEmpty()
+
     /** `hasCombinableEnergySources`: whether a type has more than one source. */
     val combinable: Boolean get() = prefs.sources.distinctBy { it.type }.size < prefs.sources.size
 
@@ -69,7 +72,7 @@ object EnergyRequests {
     val VOLUME_UNITS = listOf("L", "gal", "ft³", "m³", "CCF", "MCF")
 
     /** HA's `ENERGY_UNITS` (src/data/recorder.ts). */
-    val ENERGY_UNITS = listOf("J", "kJ", "MJ", "GJ", "mWh", "Wh", "kWh", "MWh", "GWh", "TWh", "cal", "kcal", "Mcal", "Gcal")
+    val ENERGY_UNITS = listOf("J", "kJ", "MJ", "GJ", "mWh", "Wh", "kWh", "MWh", "GWh", "TWh", "cal", "kcal", "Mcal", "Gcal", "thm")
 
     private val ISO: DateTimeFormatter = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC)
 

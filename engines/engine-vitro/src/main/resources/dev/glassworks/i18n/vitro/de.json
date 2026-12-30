@@ -1,7 +1,9 @@
 {
   "vitro.todo.create_list": "Liste erstellen",
   "vitro.calendar.edit": "In Home Assistant bearbeiten",
+  "vitro.calendar.open": "In Home Assistant öffnen",
   "vitro.calendar.opens": "Öffnet den Kalender. Suche in „{calendar}“ nach diesem Termin.",
+  "vitro.calendar.untitled": "Termin ohne Titel",
   "vitro.cast.requires_https": "Cast erfordert HTTPS",
   "vitro.cast.unavailable": "Cast-API nicht verfügbar",
   "vitro.error.entity_unavailable": "Entität nicht verfügbar: {entity}",
@@ -26,6 +28,8 @@
   "vitro.handoff.pop_up": "ein Pop-up von Bubble Card",
   "vitro.handoff.script_fields": "das Formular für ein Skript mit Eingabefeldern",
   "vitro.handoff.slow": "Das dauert länger als üblich",
+  "vitro.more_info.enable_refused": "Home Assistant konnte diese Entität nicht aktivieren.",
+  "vitro.more_info.enable_unknown": "Keine Antwort von Home Assistant.",
   "vitro.note.namedIcon": "Das Symbol gehört zu einem anderen Symbolsatz. Wenn Vitro ihn auf dem Panel nicht findet oder nicht lesen kann, öffnet sich die Ansicht in Home Assistant.",
   "vitro.styles.at_rule": "eine `@`-Regel",
   "vitro.styles.character": "ein nicht unterstütztes Zeichen",

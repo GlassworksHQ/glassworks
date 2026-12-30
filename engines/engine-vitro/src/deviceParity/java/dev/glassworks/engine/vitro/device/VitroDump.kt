@@ -543,7 +543,7 @@ object VitroDump {
     }
 
     /** Whether [top] draws above [under]: at their nearest common parent, the child holding [top] has the higher Z, or the same Z and comes later. */
-    private fun drawsAbove(top: View, under: View): Boolean {
+    internal fun drawsAbove(top: View, under: View): Boolean {
         val chain = generateSequence(under) { it.parent as? View }.toList()
         var t = top
         while (true) {
@@ -984,7 +984,12 @@ object VitroDump {
             d.view to r
         }
         val under = covered(runs)
-        runs.forEachIndexed { k, r -> if (k !in under) texts.put(r.second) }
+        runs.forEachIndexed { k, (v, r) ->
+            if (k in under) return@forEachIndexed
+            val b = r.optJSONObject("box")
+            if (b != null && HiddenText.under(root, v, Rect(b.getInt("x"), b.getInt("y"), b.getInt("x") + b.getInt("w"), b.getInt("y") + b.getInt("h")))) r.put("covered", true)
+            texts.put(r)
+        }
         // Text a view draws on its canvas (a thermostat's dial, a gauge, a tapped chart's box, in a window of its own): read
         // as it's drawn (CanvasTexts, #4409). Only a view that draws none is described for screen readers: present, with
         // nothing to measure, as the host harness reads it (ParityViews.describedViews). One that draws text nobody could read

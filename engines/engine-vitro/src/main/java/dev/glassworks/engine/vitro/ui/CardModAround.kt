@@ -45,6 +45,14 @@ internal fun CardConfig.asRefused(): CardConfig? {
 internal fun cardModAround(card: CardConfig, theme: ResolvedTheme, vars: Map<String, String>, inModCard: Boolean): CardModStyle =
     if (cardModReaches(card, inModCard)) ThemeResolver.cardStyleForLayout(card.raw, vars, theme) else CardModStyle()
 
+/** [card]'s own style while it has a template for Home Assistant to answer: until then the card is built without all of it ([cardModUntilAnswered]). */
+internal fun templatedCardMod(card: CardConfig, inModCard: Boolean): String? =
+    ThemeResolver.cardModStyleString(card.raw.optJSONObject("card_mod"))?.takeIf { ("{{" in it || "{%" in it) && cardModReaches(card, inModCard) }
+
+/** What styles [card] until its template is answered: the theme's `card-mod-card` alone. */
+internal fun cardModUntilAnswered(card: CardConfig, ctx: VitroCardContext): CardModStyle =
+    ThemeResolver.cardStyleForLayout(card.raw, ctx.styleVars(), ctx.theme, css = null)
+
 /** Whether [cardModAround] styles [card] at all. */
 internal fun cardModReaches(card: CardConfig, inModCard: Boolean): Boolean =
     cardModStyles(card) && !(inModCard && card.type in NO_HA_CARD_MOD_CHILD_TYPES)
