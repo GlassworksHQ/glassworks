@@ -7,6 +7,9 @@ package dev.glassworks.engine.vitro.ui
 import android.content.Intent
 import android.graphics.Color
 import android.os.Build
+import android.os.SystemClock
+import android.util.Log
+import android.view.Surface
 import android.view.View
 import android.widget.FrameLayout
 import androidx.test.platform.app.InstrumentationRegistry
@@ -101,6 +104,51 @@ class SurfaceRecoveryDeviceTest {
         assertTrue("a first frame", awaitFrame(vitro, 5_000))
         onMain { loseSurface(vitro) }
         assertTrue("a frame after the surface went", awaitFrame(vitro, 3_000))
+    }
+
+    /**
+     * #5481: one change, whose frame fails, on a queue that is fine again right after: a panel that wakes. Nothing else draws.
+     * The frame reports late, as one does that waited 500 ms for its buffer: this test's callback comes first and sleeps.
+     */
+    @Test
+    fun theOnlyFrameOfAStillPageFails() {
+        val view = object : View(activity) {
+            private val recovery = SurfaceRecovery(this)
+            override fun onAttachedToWindow() { super.onAttachedToWindow(); recovery.attach() }
+            override fun onDetachedFromWindow() { recovery.detach(); super.onDetachedFromWindow() }
+        }
+        show(view)
+        assertTrue("a first frame", awaitFrame(view, 5_000))
+        Thread.sleep(500)
+        var failed = false
+        val fail = android.view.ViewTreeObserver.OnPreDrawListener {
+            if (!failed) Surface::class.java.getDeclaredMethod("forceScopedDisconnect").apply { isAccessible = true }.invoke(windowSurface(view))
+            failed = true
+            true
+        }
+        onMain {
+            view.viewTreeObserver.addOnPreDrawListener(fail)
+            view.viewTreeObserver.registerFrameCommitCallback { SystemClock.sleep(520) }
+            view.setBackgroundColor(Color.RED)
+        }
+        val from = SystemClock.uptimeMillis()
+        var red = false
+        while (!red && SystemClock.uptimeMillis() - from < 10_000) {
+            Thread.sleep(1_000)
+            // On the screen, not in the view.
+            val shot = instrumentation.uiAutomation.takeScreenshot()
+            red = shot != null && shot.getPixel(shot.width / 2, shot.height / 2) == Color.RED
+        }
+        Log.i("SurfaceStuck", "shown=$red after=${SystemClock.uptimeMillis() - from} failed=$failed")
+        onMain { view.viewTreeObserver.removeOnPreDrawListener(fail) }
+        assertTrue("the frame failed", failed)
+        assertTrue("the change reached the screen", red)
+    }
+
+    private fun windowSurface(view: View): Surface {
+        val attachInfo = field(View::class.java, "mAttachInfo").get(view)!!
+        val root = field(attachInfo.javaClass, "mViewRootImpl").get(attachInfo)!!
+        return field(root.javaClass, "mSurface").get(root) as Surface
     }
 
     private fun show(view: View): View = onMain {

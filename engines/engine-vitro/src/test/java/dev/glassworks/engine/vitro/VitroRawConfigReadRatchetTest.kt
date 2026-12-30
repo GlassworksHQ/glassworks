@@ -359,7 +359,6 @@ class VitroRawConfigReadRatchetTest {
             "model/OriginalStatesStrategy.kt" to 7,
             "model/ViewChrome.kt" to 3,
             "ui/VitroCardContext.kt" to 1,
-            "ui/VitroView.kt" to 1,
             "ui/VitroViewBuilders.kt" to 1,
         )
     }

@@ -149,6 +149,11 @@ export class NotSent extends Error {
   override name = 'NotSent';
 }
 
+/** The request left, and no answer came in time. The panel may have done what it asks. */
+export class NoAnswer extends Error {
+  override name = 'NoAnswer';
+}
+
 export class SetupChannel {
   private buf = '';
   private nextId = 1;
@@ -184,7 +189,7 @@ export class SetupChannel {
   private call(op: string, args: Args, timeoutMs: number): Promise<Reply> {
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
-      const t = setTimeout(() => { this.pending.delete(id); reject(new Error(`the panel did not answer (${op})`)); }, timeoutMs);
+      const t = setTimeout(() => { this.pending.delete(id); reject(new NoAnswer(`the panel did not answer (${op})`)); }, timeoutMs);
       this.pending.set(id, (r) => {
         clearTimeout(t);
         if (r.ok && r.state) resolve(r);
