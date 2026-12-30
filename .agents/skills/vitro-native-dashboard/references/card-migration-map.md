@@ -93,7 +93,7 @@ Two cases need extra care.
 
 **Entities headers and footers** — `buttons`, `graph`, `picture`
 
-**Picture elements** — `action-button`, `conditional`, `icon`, `image`, `service-button`, `state-badge`, `state-icon`, `state-label`
+**Picture elements** — `action-button`, `conditional`, `custom:button-card`, `icon`, `image`, `service-button`, `state-badge`, `state-icon`, `state-label`
 
 ## Views and conditions
 
@@ -521,6 +521,10 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.stateLabelStyle.why` | Vitro reads only a state label's position, size, opacity, layer, 2D transform, text styles, plain-color background, solid borders, border-radius, outer box-shadow, text-align, display (block/inline/none) and overflow (visible/hidden/clip) |
 | `defs.serviceButton.why` | HA's service button needs an action or a service |
 | `defs.serviceButtonAction.why` | HA's service button shows an error for an action without a domain and an action name |
+| `defs.buttonElementStyle.anyOf[0].keys.width.why` | Vitro draws a button-card on a picture only when its `style` sets its width (`width`, or both `left` and `right`), and reads only its place, size, opacity, layer, pointer-events and 2D transform there |
+| `defs.buttonElementStyle.anyOf[0].why` | Vitro draws a button-card on a picture only when its `style` sets its width (`width`, or both `left` and `right`), and reads only its place, size, opacity, layer, pointer-events and 2D transform there |
+| `defs.buttonElementStyle.anyOf[1].why` | Vitro draws a button-card on a picture only when its `style` sets its width (`width`, or both `left` and `right`), and reads only its place, size, opacity, layer, pointer-events and 2D transform there |
+| `defs.pictureElement.cases.custom:button-card.why` | Vitro draws a button-card on a picture only when its `style` sets its width (`width`, or both `left` and `right`), and reads only its place, size, opacity, layer, pointer-events and 2D transform there |
 | `defs.pictureElement.cases.icon.keys.icon.why` | Home Assistant refuses an icon element without an icon |
 | `defs.pictureElement.cases.conditional.keys.conditions.why` | HA's conditional element throws on conditions that aren't a list |
 | `defs.pictureElement.cases.conditional.keys.elements.why` | HA's conditional element throws on elements that aren't a list |

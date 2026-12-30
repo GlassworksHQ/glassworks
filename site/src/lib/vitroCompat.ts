@@ -990,6 +990,17 @@ export const IFRAME_PAGE = "its page runs in a browser view of its own (the view
 /** A card the island can't draw (CardCompat.staysNative): built in, or a custom card Vitro draws with one inside. */
 const staysNative = (card: Obj, type: string) => CORE.has(type) || (HACS.has(type) && needsHaFrontend(card));
 
+/** WebFallback.buttonElementReason: a button-card on a picture-elements card that Vitro doesn't draw. No browser view takes it: its page would cover the picture. */
+function buttonElementReasons(card: Obj): string[] {
+  if (!Array.isArray(card.elements)) return [];
+  return card.elements.filter(isObj).flatMap((el) => {
+    if (el.type === "conditional") return buttonElementReasons(el);
+    if (el.type !== "custom:button-card") return [];
+    const own = verdict(el);
+    return own.native ? [] : [`a \`custom:button-card\` on a picture-elements card that Vitro doesn't draw itself: ${own.reasons[0]}`];
+  });
+}
+
 function verdict(card: Obj): Verdict {
   const type = cardType(card);
   const reasons = new Set<string>();
@@ -1002,7 +1013,7 @@ function verdict(card: Obj): Verdict {
   const own = type === "shortcut" ? shortcutReason(card) : type === "iframe" && card.url && sameOriginIframe(optString(card, "url", "")) ? "an `iframe` card of a Home Assistant page" : null;
   if (!CORE.has(type) && !HACS.has(type)) {
     const builtIn = wrappedBuiltIn(card);
-    if (builtIn) return { native: false, frontend: true, reasons: [`a \`${type}\` card wrapping the built-in \`${builtIn}\` card`], notes: [] };
+    if (builtIn) return { native: false, frontend: true, reasons: [`\`${type}\`, a custom card Vitro doesn't have: a browser view can't draw the built-in \`${builtIn}\` card in it`], notes: [] };
   }
   const follower = energyFollower(card);
   if (follower) return { native: false, frontend: true, reasons: [`a \`${follower}\` card that follows Home Assistant's energy date picker`], notes: [] };
@@ -1029,6 +1040,7 @@ function verdict(card: Obj): Verdict {
     if (type === "custom:mod-card") checkCardMod(card, type, modCardReasons, new Set());
     const frontend = [
       ...options,
+      ...(type === "picture-elements" ? buttonElementReasons(card) : []),
       ...(type === "markdown" ? markdownReasons(optString(card, "content", "")) : []),
       ...(type === "clock" && card.clock_style === "analog" && hasUnsupportedAnalogFaceBackground(card) ? ["a gradient or image on the analog clock face"] : []),
       ...(type === "entity-filter" && hasUnsafeEntityFilterRegex(card) ? ["an entity-filter regex with nested quantifiers"] : []),

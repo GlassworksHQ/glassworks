@@ -3249,6 +3249,22 @@ def _has_unsupported_analog_face_background(card: dict) -> bool:
     return "gradient(" in lower and not _is_supported_strict_gradient(last)
 
 
+def button_element_reasons(card: dict) -> list[str]:
+    """A button-card on a picture-elements card that Vitro doesn't draw (WebFallback.buttonElementReason): a browser view's
+    page would cover the picture."""
+    out = []
+    for el in card.get("elements") if isinstance(card.get("elements"), list) else []:
+        kind = el.get("type") if isinstance(el, dict) else None
+        if kind == "conditional":
+            out += button_element_reasons(el)
+        elif kind == "custom:button-card":
+            why = option_reasons(el, kind)
+            mod = card_mod_reason(el, kind)
+            if why or mod:
+                out.append(f"a `{kind}` on a picture-elements card that Vitro doesn't draw itself: {why[0] if why else mod}")
+    return out
+
+
 def own_frontend_reasons(card: dict, ctype: str) -> list[str]:
     """WebFallback's own card rules: a `shortcut` whose default label or icon only HA's frontend knows (a page's title,
     an action's name), and an `iframe` of HA's own pages, which a loopback island page can't frame."""
@@ -3405,6 +3421,8 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
     if ctype in NATIVE_CORE_TYPES or (ctype in NATIVE_HACS_TYPES and needs_ha_frontend(card)):
         # The island can't draw it: what its native card doesn't draw as HA does sends the view to HA's frontend.
         frontend = own_frontend_reasons(card, ctype) + native_option_reasons(card, ctype)
+        if ctype == "picture-elements":
+            frontend += button_element_reasons(card)
         if ctype == "custom:mod-card":
             cm = card_mod_reason(card, ctype)
             if cm:
@@ -3438,7 +3456,7 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
         built_in = wrapped_built_in(card)
         if built_in:
             counts["tier3"] += 1
-            triggers.append(f"  HA PAGE  {loc}: type='{ctype}': a `{ctype}` card wrapping the built-in `{built_in}` card")
+            triggers.append(f"  HA PAGE  {loc}: type='{ctype}': `{ctype}`, a custom card Vitro doesn't have: a browser view can't draw the built-in `{built_in}` card in it")
             return
         reasons = ["a custom card with no native renderer"]
     else:
