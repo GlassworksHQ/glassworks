@@ -171,8 +171,8 @@ export function mirror11Recipe(o: Mirror11RecipeOptions = {}): Recipe<AssetName,
           throw new BackupRefused('this backup is from a Mirror with other firmware. Nothing was written.');
         }
         // Never a reason to refuse, which would take the way back away. What is in it stays out of the log.
-        const env = files.get('uboot_env')!;
-        if (![0x00, 0xff].some((blank) => env.every((b) => b === blank))) {
+        const env = files.get('uboot_env');
+        if (env && ![0x00, 0xff].some((blank) => env.every((b) => b === blank))) {
           fb.log(parseUbootEnvImage(env)
             ? 'uboot_env: the backup has a U-Boot environment of its own. Until boot_b is back too, its start command may not fit boot_b: if Undo stops in between, run it again'
             : 'uboot_env: the backup\'s isn\'t blank, but its checksum is wrong, so U-Boot starts with its own settings');
