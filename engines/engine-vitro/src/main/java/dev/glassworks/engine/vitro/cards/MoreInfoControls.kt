@@ -177,6 +177,12 @@ internal class DialogSurface(
 ) : LinearLayout(context) {
     var handle: android.graphics.drawable.Drawable? = null
     var fullscreen = false
+    var safeTop = 0
+        set(value) {
+            if (field == value) return
+            field = value
+            requestLayout()
+        }
 
     fun style(theme: ResolvedTheme, dialog: Boolean, radius: Float) {
         wide = dialog
@@ -207,7 +213,8 @@ internal class DialogSurface(
             return
         }
         // Dialog: the window less 48 px; its 40 px top margin is already out of what the parent offers.
-        val height = (offered - Math.round((if (wide) 8f else 48f) * dp)).coerceAtLeast(0)
+        val gap = if (wide) Math.round(8f * dp) else maxOf(safeTop, Math.round(48f * dp))
+        val height = (offered - gap).coerceAtLeast(0)
         // HA sticks a child view's footer to that view. Let the column wrap a short list, still shrinking
         // its weighted scroller for a long one. A standard adaptive sheet wraps, More Info takes the full height.
         val mode = if (wide || wrapSheet || hasChildFooter()) MeasureSpec.AT_MOST else MeasureSpec.EXACTLY

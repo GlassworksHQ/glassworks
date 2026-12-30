@@ -113,6 +113,21 @@ internal fun inkOpacity(color: Int, opacity: Float): Int =
 private fun VitroCardContext.localColor(name: String): String? =
     if (scope.colors == null) cardVars[name] else scope.colors?.get(name)
 
+/** A background with an invalid color becomes transparent. Only the text color inherits. */
+internal fun VitroCardContext.localFill(name: String, default: Int): Int {
+    val value = localColor(name) ?: return default
+    return cssVarColor(name, value) ?: Color.TRANSPARENT
+}
+
+/** ha-chart-base.ts uses the surface first for the halo around text, unlike a tooltip. */
+internal fun VitroCardContext.chartTextBorder(surface: Int): Int {
+    val name = "ha-card-background"
+    val own = localColor(name)
+    if (own != null) cssVar(name, own)?.let { return CssColors.parse(it) ?: Color.TRANSPARENT }
+    else if (name in theme.themeDeclared && name in theme.vars) return surface
+    return localFill("card-background-color", surface)
+}
+
 internal fun VitroCardContext.colorOverride(name: String): Int? {
     val value = localColor(name) ?: return null
     return cssVarColor(name, value) ?: if (name == "primary-text-color") scope.hostInk?.invoke() ?: theme.hostText else primaryInk

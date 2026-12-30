@@ -23,6 +23,8 @@ import { frame as s1PlusUi, demoFrame as s1Demo } from './s1-frame';
 import { I18nProvider } from '../src/i18n/I18n';
 import { demoSession, enterDemo, type Demo } from '../src/wizard/demo';
 import { Wizard } from '../src/wizard/Wizard';
+import { undoDone } from '../src/wizard/state';
+import type { UsbUndoLeft } from '@glassworks/kiln-core';
 
 beforeAll(() => {
   Object.defineProperty(navigator, 'usb', { configurable: true, value: {} });
@@ -151,6 +153,59 @@ it('skipping removal on other frames leaves out radio recovery and Shelly\'s lau
   expect(document.body.textContent).not.toContain('radio recovery');
   expect(document.body.textContent).not.toContain('home screen?');
   s.close();
+});
+
+describe('what Undo could not put back on the S1', () => {
+  const LEFT = [{ what: 'network-check', why: 'unconfirmed' }, { what: 'adb-key-timeout', why: 'unconfirmed' }] as const;
+  const show = async (left: readonly UsbUndoLeft[] | undefined, lang?: string) => {
+    const s = demoSession(s1Demo, 'undo-done');
+    const words = (l: string, ns: string) => JSON.parse(readFileSync(`${process.cwd()}/src/i18n/catalogs/${ns}/${l}.json`, 'utf8')) as Record<string, string>;
+    const wizard = <Wizard session={s} frame={s1PlusUi} base="/aqara-s1-plus" />;
+    render(lang ? <I18nProvider loaders={{}} initial={{ lang, catalogs: { setup: words(lang, 'setup'), kiln: words(lang, 'kiln') } }}>{wizard}</I18nProvider> : wizard);
+    act(() => {
+      s.store.dispatch({ type: 'undo', patch: { depth: 'keep', appsBack: true, tried: true, ...(left ? { left } : {}) } });
+      s.store.dispatch({ type: 'start', flow: 'undo', now: Date.now() });
+      s.store.dispatch({ type: 'done', done: undoDone(s.store.state.undo, s1PlusUi) });
+    });
+    return s;
+  };
+  const text = () => document.body.textContent ?? '';
+
+  it('Done names each one', async () => {
+    const s = await show(LEFT);
+    expect(text()).toContain('Android’s network check');
+    expect(text()).toContain('7-day limit for computers allowed over USB');
+    s.close(); cleanup();
+    const one = await show([LEFT[1]]);
+    expect(text()).not.toContain('Android’s network check');
+    expect(text()).toContain('7-day limit');
+    one.close();
+  });
+
+  it('and says nothing when all is back', async () => {
+    const s = await show(undefined);
+    expect(text()).not.toMatch(/couldn’t confirm/);
+    s.close();
+  });
+
+  it('keeping the settings: Done says USB debugging is still on and how to turn it off', async () => {
+    const s = await show(undefined);
+    expect(text()).toContain('USB debugging is still on');
+    expect(text()).toContain('that Factory reset turns it off too');
+    expect(text()).not.toContain('adb shell');
+    s.close();
+    expect(s1PlusUi.undo.factory.restored).not.toContain('USB debugging');
+  });
+
+  it.each(['de', 'es', 'fr', 'it', 'nl', 'pl', 'pt-BR', 'sv'])('all of it in %s', async (lang) => {
+    const say: Record<string, string> = JSON.parse(readFileSync(`${process.cwd()}/src/i18n/catalogs/kiln/${lang}.json`, 'utf8'));
+    const s = await show(LEFT, lang);
+    for (const k of ['undo.done.leftNetworkCheck', 'undo.done.leftKeyTimeout']) expect(text()).toContain(say[k]!);
+    s.close();
+    const words = JSON.parse(readFileSync(`${process.cwd()}/../../../frames/aqara-s1-plus/design/words/${lang}.json`, 'utf8')) as { words: { undo: { keep: { restored: string } } } };
+    expect(words.words.undo.keep.restored).not.toMatch(/adb shell|adb_enabled/);
+    expect(words.words.undo.keep.restored).toMatch(/USB/);
+  });
 });
 
 describe('the Undo screens', () => {

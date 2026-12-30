@@ -6,6 +6,7 @@
 import type { PanelShell } from '@glassworks/adb';
 import { ImprovSerialClient } from '@glassworks/improv-serial';
 import { answerLines } from './answer';
+import { apkCertificates } from './apk';
 
 export { answer, answerLines, firstLine } from './answer';
 
@@ -52,12 +53,12 @@ export class Steps {
    */
   async tryInstall(name: string, apk: Uint8Array, grant: boolean, pushed?: () => void, copying?: (done: number, total: number) => void): Promise<string> {
     const tmp = `/data/local/tmp/${name}.apk`;
-    await this.p.push(tmp, apk, 0o644, copying);
-    pushed?.();
     try {
+      await this.p.push(tmp, apk, 0o644, copying);
+      pushed?.();
       return (await this.p.run(`pm install -r ${grant ? '-g ' : ''}${tmp}`)).out;
     } finally {
-      await this.try(`rm -f ${tmp}`);
+      await this.try(`rm -f ${tmp}`).catch(() => {}); // the device may be gone: what stopped it is the error to show
     }
   }
   /** debloat.sh op disable: skip packages the firmware already disabled itself (state 2). */
@@ -82,6 +83,24 @@ export async function kioskVersion(p: PanelShell, signal: AbortSignal | undefine
   const code = /versionCode=(\d+)/.exec(dump)?.[1];
   const name = /versionName=(\S+)/.exec(dump)?.[1];
   return code ? { name: name === 'null' ? undefined : name, code: Number(code) } : undefined;
+}
+
+/**
+ * Whether the installed app was signed with [apk]'s key. `dumpsys package` prints the hash of its certificate (AOSP
+ * PackageSignatures, Signature.hashCode: Java's Arrays.hashCode of the DER), and the APK names the certificate itself.
+ * Undefined when either doesn't say, or names several. Android's downgrade check comes before its key check, so a
+ * refused older APK says nothing about the key (PackageManagerService, Android 8.1).
+ */
+export async function sameSigner(p: PanelShell, app: AppId, apk: Uint8Array): Promise<boolean | undefined> {
+  const dump = (await p.run(`dumpsys package ${app.package}`)).out;
+  const own = dump.split(`Package [${app.package}]`).at(1) ?? '';
+  // `signatures=PackageSignatures{<id> [<hash>]}`, or from Android 9 `{<id> version:<n>, signatures:[<hash>], past signatures:[]}`
+  const line = own.split('\n').map((l) => l.trim()).find((l) => l.startsWith('signatures=PackageSignatures{')) ?? '';
+  const there = line.slice(line.indexOf('[') + 1, line.indexOf(']'));
+  if (!line.includes('[') || !there || [...there].some((c) => !'0123456789abcdef'.includes(c))) return undefined;
+  const certs = apkCertificates(apk);
+  if (!certs.length) return undefined;
+  return certs.some((cert) => (cert.reduce((h, b) => (Math.imul(31, h) + ((b << 24) >> 24)) | 0, 1) >>> 0).toString(16) === there);
 }
 
 /**
@@ -406,7 +425,7 @@ export async function restoreRadioOff(
   }
 }
 
-export { ManifestError, apkHome, apkInfo, apkPermissions, apkPackage, axmlAttribute, axmlTree, zipEntry, zipNames, type ApkInfo, type AxmlElement, type AxmlValue } from './apk';
+export { ManifestError, apkCertificates, apkHome, apkInfo, apkPermissions, apkPackage, axmlAttribute, axmlTree, zipEntry, zipNames, type ApkInfo, type AxmlElement, type AxmlValue } from './apk';
 
 /**
  * Gives the app a Wi-Fi network over its Improv socket, once it listens (it starts with the app).

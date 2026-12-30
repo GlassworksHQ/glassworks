@@ -1,0 +1,22 @@
+{
+ "title": "Calendar panel, empty (#1736)",
+ "frames": [],
+ "device_viewports": [
+  "phone",
+  "narrow",
+  "compact",
+  "wide"
+ ],
+ "dark": true,
+ "route": "native",
+ "panel": "/calendar",
+ "fixture": {
+  "admin": false,
+  "panels": [
+   "calendar"
+  ],
+  "states": {},
+  "entities": [],
+  "calendar": {}
+ }
+}

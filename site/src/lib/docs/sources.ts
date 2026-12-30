@@ -115,6 +115,8 @@ function load(): Source[] {
   add({ file: "docs/engine-contract.md", url: "/docs/engine-contract", section: "developers", label: "The engine contract" });
   add({ file: "frame-agent/README.md", url: "/docs/core/frame-agent", section: "developers", label: "Frame agent core" });
   add({ file: PANE_API, url: "/docs/core/pane-api", section: "developers", label: "Pane API" });
+  add({ file: "docs/manage-api.md", url: "/docs/manage-api", section: "developers", label: "Manage API" });
+  add({ file: "docs/mcp.md", url: "/docs/mcp", section: "developers", label: "MCP Server" });
 
   for (const id of dirs("panes")) {
     const readme = findReadme(`panes/${id}`);
