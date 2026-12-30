@@ -314,6 +314,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             ctx.main.post {
                 if (!dismissed) guarded("update") {
                     actions.refresh()
+                    (binding as? MoreInfoUnavailable)?.refreshActions()
                     breadcrumbWeight = header.breadcrumbWeight
                 }
             }
@@ -673,7 +674,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             MoreInfoBinding(buildSensor(id, stateRow = false))
         } else if (missing) {
             body.insets(0f, 0f, 0f)
-            unavailable.mount(host, id, s)
+            unavailable.mount(host, id, s) { actions.sidebarInView && host.canOpenFrontend }
         } else {
             pad(presenter.padding)
             controlShape = MoreInfoControlShape.of(id.substringBefore('.'), s)

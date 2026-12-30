@@ -12,7 +12,10 @@ import android.view.ViewGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.HaAlert
+import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
+import dev.glassworks.engine.vitro.data.RegistryConnection
+import dev.glassworks.engine.vitro.data.ServiceCallOutcome
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaText
@@ -49,12 +52,35 @@ class MoreInfoUnavailableTest {
     private var titleRequest: JSONObject? = null
     private var titleReply: ((Boolean, Any?, JSONObject?) -> Unit)? = null
 
+    private var verified = false
+    private var settings = false
+    private var connected = true
+    private var tokenChanged: () -> Unit = {}
+    private val pages = mutableListOf<String>()
+    private val connection = object : RegistryConnection {
+        override val verifiedAdmin get() = verified
+        override fun update(message: JSONObject, done: (ServiceCallOutcome, JSONObject?) -> Unit) {
+            requests += message
+            replies += { ok, response, error ->
+                val outcome = when {
+                    ok -> ServiceCallOutcome.ACCEPTED
+                    error?.optString("code") == "send_failed" -> ServiceCallOutcome.UNKNOWN
+                    else -> ServiceCallOutcome.REFUSED
+                }
+                done(outcome, response as? JSONObject)
+            }
+        }
+    }
+
     @Before fun words() {
         // The first capture can otherwise show the startup placeholder while the catalog loads.
         MdiIcons.init(activity)
         assertTrue(MdiIcons.catalogSize() > 0)
         // Only the connected January frontend carries these keys. Keep the pinned December test dictionary intact.
         HaText.install("en", mapOf(
+            "enable_entity" to "Enable entity",
+            "open_device" to "Open device",
+            "open_integration" to "Open integration",
             "not_found_title" to "Entity not found",
             "not_found" to "Home Assistant doesn't know this entity. It might have been deleted, or its entity ID might have changed.",
             "disabled_title" to "Entity is disabled",
@@ -67,7 +93,10 @@ class MoreInfoUnavailableTest {
             "integration_state.no_longer_provided" to "The {integration} integration isn't providing this entity. If you just enabled it, it shows up once the integration has reloaded. If you don't use it anymore, you can delete it in the settings.",
             "details.unavailable_since" to "Unavailable since",
             "details.last_known_state" to "Last known state",
-        ).mapKeys { prefix + it.key })
+        ).mapKeys { prefix + it.key } + mapOf(
+            "ui.dialogs.entity_registry.editor.enabled_delay_confirm" to "The enabled entities will be added to Home Assistant in {delay} seconds",
+            "ui.dialogs.entity_registry.editor.enabled_restart_confirm" to "Restart Home Assistant to finish enabling the entities",
+        ))
     }
 
     @After fun reset() = HaText.reset()
@@ -77,6 +106,8 @@ class MoreInfoUnavailableTest {
     private fun texts(sheet: MoreInfoSheet) = all(sheet).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }
     private fun open(): MoreInfoSheet {
         val session = testSession(store, haConfig = { JSONObject().put("version", version) },
+            connection = { connection.takeIf { connected } }, haConnected = { connected },
+            navigate = { pages += it }, watchToken = { onChange -> tokenChanged = onChange; { } },
             now = { 8640060000L }, callWs = { message, reply ->
                 if (message.optString("type") == "frontend/get_translations") {
                     titleRequest = message
@@ -90,6 +121,8 @@ class MoreInfoUnavailableTest {
         return MoreInfoSheet(testContext(activity, store, session = session)) {}.also {
             activity.setContentView(it)
             showWindow(activity.window.decorView)
+            it.actions.sidebarInView = settings
+            it.inFrontend = { _, _, _ -> }
             it.show(id)
             idle()
         }
@@ -267,6 +300,144 @@ class MoreInfoUnavailableTest {
         answer(HISTORY, failure = "unauthorized")
         assertTrue(requests.isEmpty())
         assertFalse("Last known state" in texts(sheet))
+    }
+
+    private fun button(sheet: MoreInfoSheet, name: String = "Enable entity") =
+        all(sheet).filterIsInstance<HaButton>().singleOrNull { it.contentDescription == name && it.isShown }
+
+    private fun disabled(by: String = "user"): MoreInfoSheet {
+        verified = true
+        settings = true
+        store.markSnapshot(setOf(id))
+        return open().also { answer(GET, entry(by)) }
+    }
+
+    @Test fun enableWaitsForTheConfirmedEntryAndSendsOnlyOnce() {
+        for (by in listOf("user", "integration")) {
+            val sheet = disabled(by)
+            sheet.moreInfoPicture("enable-$by")
+            val action = requireNotNull(button(sheet))
+            action.performClick()
+            action.performClick()
+            idle()
+            val update = requests.single()
+            assertEquals(setOf("type", "entity_id", "disabled_by"), update.keys().asSequence().toSet())
+            assertEquals(UPDATE, update.getString("type"))
+            assertEquals(id, update.getString("entity_id"))
+            assertTrue(update.isNull("disabled_by"))
+            assertFalse(requireNotNull(button(sheet)).isEnabled)
+            assertTrue("Entity is disabled" in texts(sheet))
+            sheet.moreInfoPicture("busy-$by")
+            answer(UPDATE, JSONObject().put("entity_entry", entry(null)).put("reload_delay", 5))
+            assertTrue("The enabled entities will be added to Home Assistant in 5 seconds" in texts(sheet))
+            assertTrue(button(sheet) == null && "Entity is disabled" !in texts(sheet))
+            assertTrue(requests.isEmpty())
+            sheet.moreInfoPicture("confirmed-$by")
+            sheet.dismiss()
+        }
+    }
+
+    @Test fun restartNoticeWaitsForAnExplicitlyEnabledEntry() {
+        val sheet = disabled()
+        requireNotNull(button(sheet)).performClick()
+        val response = JSONObject().put("require_restart", true)
+        val message = "Restart Home Assistant to finish enabling the entities"
+        answer(UPDATE, response.put("entity_entry", entry("user")))
+        assertFalse(message in texts(sheet))
+        assertTrue("Entity is disabled" in texts(sheet))
+        requireNotNull(button(sheet)).performClick()
+        answer(UPDATE, response.put("entity_entry", entry(null)))
+        assertTrue(message in texts(sheet))
+        assertTrue(button(sheet) == null)
+    }
+
+    @Test fun onlyAnAdministratorOnAPanelWithSettingsCanEnable() {
+        store.markSnapshot(setOf(id))
+        for (allowed in listOf(false, true)) {
+            settings = allowed
+            verified = !allowed
+            val sheet = open()
+            answer(GET, entry("user"))
+            assertTrue(button(sheet) == null)
+            verified = true
+            tokenChanged()
+            idle()
+            assertEquals(allowed, button(sheet) != null)
+            verified = false
+            button(sheet)?.performClick()
+            assertTrue(requests.isEmpty())
+            sheet.dismiss()
+        }
+    }
+
+    @Test fun staleButtonsCannotActAfterAConnectionOrReleaseChange() {
+        val sheet = disabled()
+        val action = requireNotNull(button(sheet))
+        connected = false
+        action.performClick()
+        connected = true
+        version = "2026.12.0"
+        action.performClick()
+        version = "2027.1.0"
+        sheet.actions.sidebarInView = false
+        action.performClick()
+        sheet.actions.sidebarInView = true
+        store.putLocal(restored.copy(state = "on", attributes = emptyMap()))
+        action.performClick()
+        assertTrue(requests.isEmpty())
+    }
+
+    @Test fun disabledDeviceAndConfigEntryLeadToSettingsOnly() {
+        settings = true
+        verified = true
+        store.markSnapshot(setOf(id))
+        for (device in listOf(true, false)) {
+            val sheet = open()
+            answer(GET, entry(if (device) "device" else "config_entry").put("device_id", "fictional"))
+            assertTrue(button(sheet) == null)
+            sheet.moreInfoPicture(if (device) "device-settings" else "integration-settings")
+            requireNotNull(button(sheet, if (device) "Open device" else "Open integration")).performClick()
+            assertTrue(requests.isEmpty())
+        }
+        assertEquals(listOf("/config/devices/device/fictional", "/config/integrations/integration/Demo"), pages)
+    }
+
+    @Test fun refusalLeavesTheDisabledReasonAndNeverShowsRawErrors() {
+        val sheet = disabled()
+        requireNotNull(button(sheet)).performClick()
+        answer(UPDATE, failure = "unauthorized")
+        assertTrue("Entity is disabled" in texts(sheet))
+        assertTrue(texts(sheet).any { "couldn’t enable" in it })
+        assertTrue(requireNotNull(button(sheet)).isEnabled)
+        assertTrue(requests.isEmpty())
+        sheet.moreInfoPicture("refused")
+    }
+
+    @Test fun lostOrMismatchedAnswerOnlyReadsTheEntryAgain() {
+        for (lost in listOf(true, false)) {
+            val sheet = disabled()
+            requireNotNull(button(sheet)).performClick()
+            if (lost) answer(UPDATE, failure = "send_failed")
+            else answer(UPDATE, JSONObject().put("entity_entry", entry(null).put("entity_id", "sensor.other")))
+            assertEquals(GET, requests.single().getString("type"))
+            assertTrue(button(sheet) == null)
+            answer(GET, entry("user"))
+            assertTrue(texts(sheet).any { "didn’t hear back" in it })
+            assertTrue("Entity is disabled" in texts(sheet))
+            assertTrue(requests.isEmpty())
+            sheet.moreInfoPicture("unknown")
+            sheet.dismiss()
+        }
+    }
+
+    @Test fun reconnectDoesNotRepeatAnUpdateOrLetAnOldAnswerOverwriteTheRead() {
+        val sheet = disabled()
+        requireNotNull(button(sheet)).performClick()
+        sheet.reconnected()
+        answer(GET, entry("integration"))
+        answer(UPDATE, JSONObject().put("entity_entry", entry(null)))
+        assertTrue("Entity is disabled" in texts(sheet))
+        assertTrue(requests.isEmpty())
     }
 
     private companion object {

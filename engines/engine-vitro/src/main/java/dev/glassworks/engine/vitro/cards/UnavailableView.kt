@@ -60,6 +60,17 @@ internal class UnavailableView(host: MoreInfoHost) : LinearLayout(host.ctx.conte
         line(description)
     }
 
+    fun action(name: String, accent: Boolean, busy: Boolean = false, tap: () -> Unit) {
+        if (name.isEmpty()) return
+        add(HaButton(ctx, accent = accent).apply {
+            setLabel(name)
+            setState(enabled = !busy, loading = busy)
+            setOnGuardedClick { if (isAttachedToWindow && isEnabled) tap() }
+        }, h = ctx.px(40f))
+    }
+
+    fun error(message: String) = add(HaAlert(ctx).apply { bind(message) }, MATCH_PARENT)
+
     fun details(first: String, since: String, second: String, state: String) {
         val card = LinearLayout(context).apply {
             orientation = VERTICAL

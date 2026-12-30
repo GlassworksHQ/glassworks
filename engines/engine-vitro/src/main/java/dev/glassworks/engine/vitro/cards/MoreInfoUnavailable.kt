@@ -9,7 +9,10 @@ import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.data.RegistryConnection
+import dev.glassworks.engine.vitro.data.ServiceCallOutcome
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.i18n.Catalog
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -19,14 +22,16 @@ internal fun unavailableInfo(ctx: VitroCardContext, id: String, state: EntitySta
         HaRelease.hasReported(HaChange.MORE_INFO_UNAVAILABLE, ctx.haConfig())
 
 /** Keep just what this view shows. A registry response can also contain private settings. */
-internal class UnavailableEntry(val platform: String, val disabledBy: String?) {
+internal class UnavailableEntry(val platform: String, val disabledBy: String?, val device: String?) {
+    val canEnable get() = disabledBy == "user" || disabledBy == "integration"
+
     companion object {
         fun read(id: String, result: Any?): UnavailableEntry? {
             val obj = result as? JSONObject ?: return null
             if (obj.opt("entity_id") != id || !obj.has("disabled_by")) return null
             val by = if (obj.isNull("disabled_by")) null else obj.opt("disabled_by") as? String ?: return null
             val platform = obj.opt("platform") as? String ?: return null
-            return UnavailableEntry(platform, by)
+            return UnavailableEntry(platform, by, obj.opt("device_id") as? String)
         }
     }
 }
@@ -44,16 +49,20 @@ internal class UnavailableDialog {
         if (open?.current() == false) clear()
     }
 
-    fun mount(host: MoreInfoHost, id: String, state: EntityState?): MoreInfoUnavailable {
+    fun mount(host: MoreInfoHost, id: String, state: EntityState?, settingsAllowed: () -> Boolean): MoreInfoUnavailable {
         discardIfChanged()
-        open?.let { it.remount(); return it }
-        return MoreInfoUnavailable(host, id, state).also { open = it }
+        open?.let {
+            it.remount()
+            return it
+        }
+        return MoreInfoUnavailable(host, id, state, settingsAllowed).also { open = it }
     }
 }
 
 /** One restoration has one history end time. */
 internal class MoreInfoUnavailable(
     private val host: MoreInfoHost, private val id: String, private val initial: EntityState?,
+    private val settingsAllowed: () -> Boolean,
 ) : MoreInfoBinding {
     private val ctx = host.ctx
     private var view = UnavailableView(host)
@@ -65,6 +74,14 @@ internal class MoreInfoUnavailable(
     private var platform: String? = null
     private var title: String? = null
     private var previous: EntityState? = null
+    private var source: RegistryConnection? = null
+    private var busy = false
+    private var error: String? = null
+    private var notice: String? = null
+    private val T = Catalog("vitro")
+    private val disconnect = ctx.watchConnection { connected ->
+        if (!connected) ctx.main.post { refreshActions() }
+    }
 
     init {
         readEntry()
@@ -84,6 +101,7 @@ internal class MoreInfoUnavailable(
 
     private fun readEntry() {
         val request = ++generation
+        source = ctx.connection() as? RegistryConnection
         pending = true
         entry = null
         unknown = false
@@ -150,18 +168,90 @@ internal class MoreInfoUnavailable(
         }
     }
 
-    override fun bind(state: EntityState?) = render()
+    override fun bind(state: EntityState?) {
+        if (source != ctx.connection() && ctx.haConnected()) onReconnected() else render()
+    }
+
+    fun refreshActions() {
+        if (current()) render()
+    }
 
     override fun onReconnected() {
-        if (current()) {
-            readEntry()
-            render()
+        if (!current()) return
+        if (busy) error = T("vitro.more_info.enable_unknown")
+        busy = false
+        readEntry()
+        render()
+    }
+
+    fun close() {
+        closed = true
+        disconnect()
+    }
+
+    private fun render() {
+        content()
+        error?.let(view::error)
+        notice?.let(view::line)
+        val item = entry ?: return
+        val connection = admin(item) ?: return
+        if (item.canEnable) {
+            view.action(word("enable_entity"), accent = true, busy = busy) {
+                if (!busy && admin(item) == connection) enable(connection)
+            }
+            return
+        }
+        val device = item.disabledBy == "device" && item.device != null
+        val segment = if (device) item.device.orEmpty() else item.platform
+        if (!segment.matches(Regex("[a-zA-Z0-9_-]+"))) return
+        view.action(word(if (device) "open_device" else "open_integration"), accent = false) {
+            if (admin(item) != connection) return@action
+            host.dismiss()
+            ctx.navigate(if (device) "/config/devices/device/$segment" else "/config/integrations/integration/$segment")
         }
     }
 
-    fun close() { closed = true }
+    private fun admin(item: UnavailableEntry): RegistryConnection? {
+        if (!current() || item !== entry || !settingsAllowed() || ctx.scope.lookOnly || !ctx.haConnected()) return null
+        return source?.takeIf { it == ctx.connection() && it.verifiedAdmin }
+    }
 
-    private fun render() {
+    // A lost answer permits a fresh read only. Even a successful request needs a matching entry.
+    private fun enable(connection: RegistryConnection) {
+        val request = ++generation
+        error = null
+        busy = true
+        render()
+        val message = JSONObject().put("type", "config/entity_registry/update")
+            .put("entity_id", id).put("disabled_by", JSONObject.NULL)
+        connection.update(message) { outcome, reply ->
+            val answer = UnavailableEntry.read(id, reply?.optJSONObject("entity_entry"))
+            val lost = outcome == ServiceCallOutcome.UNKNOWN || (outcome == ServiceCallOutcome.ACCEPTED && answer == null)
+            val restart = reply?.opt("require_restart") == true
+            val delay = (reply?.opt("reload_delay") as? Number)?.toInt() ?: 0
+            ctx.main.post {
+                if (generation != request || !busy || !current()) return@post
+                busy = false
+                if (lost || connection != ctx.connection()) {
+                    error = T("vitro.more_info.enable_unknown")
+                    readEntry()
+                } else if (outcome == ServiceCallOutcome.REFUSED || answer == null || answer.disabledBy != null) {
+                    error = T("vitro.more_info.enable_refused")
+                } else {
+                    entry = answer
+                    val editor = "ui.dialogs.entity_registry.editor"
+                    notice = when {
+                        restart -> HaText.ui("$editor.enabled_restart_confirm")
+                        delay > 0 -> HaText.ui("$editor.enabled_delay_confirm", "delay" to delay)
+                        else -> null
+                    }
+                }
+                render()
+            }
+        }
+    }
+
+    private fun content() {
         val reason = entry
         view.clear()
         if (word("not_found_title").isEmpty()) return view.line(HaText.ui("ui.dialogs.entity_registry.editor.unavailable"))
