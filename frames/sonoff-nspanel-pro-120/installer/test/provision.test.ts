@@ -226,9 +226,16 @@ it('refuses another HOME on install and undo', async () => {
 it('stops before granting admin when installed bytes differ', async () => {
   const p = new SimPanel();
   p.push = async () => { p.apk = new Uint8Array([0]); };
-  await expect(install(p)).rejects.toThrow(/read-back/);
+  const first = await install(p).catch((e: Error) => e.message);
+  expect(first).toMatch(/^Try again\..*read-back.*run Undo first/s);
+  expect(first).not.toMatch(/settings/); // a first install has none to lose
   expect(p.admin).toBe(false);
   expect(p.home).toBe(STOCK_HOME);
+
+  const q = await withOther('0.0.9', 0);
+  const apk = q.apk;
+  q.push = async () => { q.apk = new Uint8Array([0]); };
+  await expect(provision(q, { apk, sleep })).rejects.toThrow(/^Try again\..*Your settings are still there; Undo removes them/s);
 });
 
 it('puts stock back after a failed HOME switch and leaves Undo available', async () => {
@@ -367,7 +374,7 @@ it('keeps a newer build, says which, and goes on with it', async () => {
 it('stops at a build signed with another key and leaves the panel as it was', async () => {
   const p = await withOther('1.0.0', 10000);
   p.installRefusal = 'INSTALL_FAILED_UPDATE_INCOMPATIBLE: Package dev.glassworks.nspanel_pro_120 signatures do not match the previously installed version; ignoring!';
-  await expect(install(p)).rejects.toThrow(/signed with another key.*settings are still there/s);
+  await expect(install(p)).rejects.toThrow(/^Install the build Glassworks 1\.0\.0 came from, or run Undo first.*signed with another key.*settings are still there; Undo removes them/s);
   settingsKept(p);
   expect(p.other).toMatchObject({ code: 10000 });
   expect(p.home).toBe(app.home);
@@ -379,7 +386,7 @@ it('stops at a build signed with another key and leaves the panel as it was', as
 it('an update Android refuses for another reason also leaves the old build, and one stopped halfway can be run again', async () => {
   const p = await withOther('0.0.9', 0);
   p.installRefusal = 'INSTALL_FAILED_INSUFFICIENT_STORAGE';
-  await expect(install(p)).rejects.toThrow(/INSUFFICIENT_STORAGE.*still there/s);
+  await expect(install(p)).rejects.toThrow(/^Try again\..*INSUFFICIENT_STORAGE.*still there/s);
   settingsKept(p);
   expect(p.files[hold]).toBeUndefined();
   p.installRefusal = undefined;

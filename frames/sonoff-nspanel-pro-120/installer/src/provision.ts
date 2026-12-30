@@ -178,7 +178,9 @@ async function putApp(p: PanelShell, steps: Steps, o: ProvisionOptions, phase: (
     if (pct !== shown) { shown = pct; phase({ step: 'apk', apk: 'kiosk', stage: 'copy', pct }); }
   });
   if (/Success/.test(out)) {
-    if (await installedHash(p) !== sha) throw new Error('APK read-back failed. Use Undo before continuing.');
+    if (await installedHash(p) !== sha) {
+      throw new Error(`Try again. The app on the panel isn't the one Kiln sent (APK read-back failed). If that doesn't help, run Undo first and then install again.${there ? ' Your settings are still there; Undo removes them.' : ''}`);
+    }
     return undefined;
   }
   if (!there) throw new Error(`installing glassworks-nspanel120 failed: ${out.trim()}`);
@@ -190,8 +192,8 @@ async function putApp(p: PanelShell, steps: Steps, o: ProvisionOptions, phase: (
   // The panel is as it was. Glassworks keeps the screen it had, and the agent goes on keeping eWeLink stopped beside it.
   if ((await checkAndroid(p)).home === 'glassworks') await read(p, `rm -f ${HOME_HOLD}`);
   if (/INSTALL_FAILED_UPDATE_INCOMPATIBLE/.test(out))
-    throw new Error(`Glassworks ${version} on this panel was signed with another key, so Android can't update it. It and its settings are still there. Use the build it came from, or Undo, which removes both.`);
-  throw new Error(`Android couldn't update Glassworks ${version} (${out.trim()}). It and its settings are still there. Try again.`);
+    throw new Error(`Install the build Glassworks ${version} came from, or run Undo first and then install again. Android can't update it from this one, because it was signed with another key. Your settings are still there; Undo removes them.`);
+  throw new Error(`Try again. Android couldn't update Glassworks ${version} (${out.trim()}). It and its settings are still there.`);
 }
 
 export interface ProvisionOptions {
