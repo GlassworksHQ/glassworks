@@ -19,11 +19,11 @@ track? And can the slowest panels afford a second model?
 
 ## What Home Assistant does
 
-Read in `components/esphome/select.py`, `assist_satellite.py` and `entry_data.py` of the three versions, and run with
-`tools/voice/ha_two_wake_words.py`, which takes those functions out of the source unchanged:
+Read in `components/esphome/select.py`, `assist_satellite.py` and `entry_data.py` of the three versions. A probe script then
+ran those functions, unchanged, on small stand-ins for the entities around them, with a copy of `SelectPicks` as the panel. The
+script isn't in the repo, so this is its output, from 2026-12-30. On 2026.12.4, and the same on dev:
 
 ```
-$ tools/voice/ha_two_wake_words.py <core checkout>/homeassistant/components    # 2026.12.4; dev gives the same
 ok   one id, selects: ['Okay Nabu', 'Okay Nabu']
 ok   one id, assistant: 1
 ok   twice, read 1, selects: ['no_wake_word', 'Okay Nabu']
@@ -80,10 +80,10 @@ Dutch, Swedish and Portuguese. The dev checkout has no translations to compare.
   stay, aioesphomeapi passes the list on as it is, `assist_satellite/set_wake_words` checks the ids it is sent and not the
   panel's, and Home Assistant sends a repeat itself for the same word in both selects. The voice setup dialog in the
   frontend reads the first entry.
-- **Every sequence of four picks keeps what was picked.** The script makes them all, with a copy of `SelectPicks` as the panel,
-  from a panel with one word and from one with none: also with restarts of the panel and of Home Assistant in between, with
-  the panel removed and added again, and with a second Home Assistant. On a panel that listens for one, a pick in the first
-  select always gets through. What's left:
+- **Every sequence of four picks keeps what was picked.** The probe made them all, from a panel with one word and from
+  one with none: also with restarts of the panel and of Home Assistant in between, with the panel removed and added
+  again, and with a second Home Assistant. On a panel that listens for one, a pick in the first select always gets
+  through. What's left:
   - **After both selects were empty, the panel may show its two words the other way round,** and use the threshold slider for
     the second. The assistants are still right, because Home Assistant picks them by the phrase. The panel stores the words
     without that doubt, so after a restart it takes any two stored words for possibly swapped.

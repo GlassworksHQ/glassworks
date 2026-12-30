@@ -399,8 +399,8 @@ class AssistCustomWordTest {
 
     /**
      * The names of Home Assistant's own selects, `wake_word_n` and `pipeline_n` in esphome/translations of the 2026.12.4
-     * wheel, not ours. Italian and Polish have none there, so Home Assistant shows English. tools/voice/ha_two_wake_words.py
-     * compares them with another version's.
+     * wheel, not ours. Italian and Polish have none there, so Home Assistant shows English. Another version's
+     * may differ (docs/research/two-wake-words.md).
      */
     @Test fun theSelectsAreNamedAsHomeAssistantNamesThem() {
         val names = mapOf(
