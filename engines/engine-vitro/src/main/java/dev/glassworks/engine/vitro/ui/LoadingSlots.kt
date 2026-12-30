@@ -28,7 +28,6 @@ import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.model.defaultOn
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.ThemeBackground
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import java.util.Collections
 import java.util.IdentityHashMap
 
@@ -63,16 +62,19 @@ internal class LoadingSlots(private val page: VitroView) {
      * the value and make the card taller, where its slot doesn't hold it.
      */
     private fun unitFits(view: ViewConfig, root: CardRouter.ViewRoot): Boolean {
-        val card = root.card
-        if (card.type != "entity" || holdsAnything(root)) return true
+        if (root.card.type != "entity" || holdsAnything(root)) return true
+        val card = root.card.asRefused() ?: root.card
         val large = PageSize.L
         val ctx = page.cardContext(page.resolveViewTheme(view), view.index, view.type) ?: return false
         val theme = page.effectiveTheme(card, ctx)
-        // What a template comes to is known only once Home Assistant answers it.
-        val css = listOfNotNull(ThemeResolver.cardModStyleString(card.raw.optJSONObject("card_mod")), theme.themeDeclared["card-mod-card"])
-        if (css.any { large.variable in it && ("{{" in it || "{%" in it) }) return false
-        val scope = if (theme === ctx.theme) ctx.scope else ctx.scope.withCardTheme(theme)
-        val own = VitroCardContext(ctx.session, scope.withLocalVars(page.layoutStyle(card, ctx).declarations))
+        if (theme.themeDeclared["card-mod-card"]?.let { large.variable in it && ("{{" in it || "{%" in it) } == true) return false
+        // As the card is built ([makeCard]): without its own style while a template in it is unanswered. The answer can then still
+        // bring another size, by that variable or through one of the style's own.
+        val template = templatedCardMod(card, inModCard = false)
+        if (template != null && (large.variable in template || SETS_VARIABLE.containsMatchIn(template))) return false
+        val themed = VitroCardContext(ctx.session, if (theme === ctx.theme) ctx.scope else ctx.scope.withCardTheme(theme))
+        val mod = if (template == null) cardModAround(card, theme, themed.styleVars(), inModCard = false) else cardModUntilAnswered(card, themed)
+        val own = VitroCardContext(ctx.session, themed.scope.withLocalVars(mod.declarations))
         return own.pageSize(large) <= ENTITY_VALUE_PX
     }
 
@@ -118,6 +120,9 @@ internal class LoadingSlots(private val page: VitroView) {
     }
 
     companion object {
+        /** A custom property a style sets, its name a template's perhaps. */
+        private val SETS_VARIABLE = Regex("""--[\w-]*(?:\s*:|\{[{%])""")
+
         // These cards update their primary binding through CardSurface.observe.
         private val LOCAL = setOf("tile", "entity", "button", "gauge")
 

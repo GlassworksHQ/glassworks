@@ -270,11 +270,9 @@ internal fun VitroView.makeCard(
     // Corners a template still has to say aren't set yet ([takeCorners]), and the card's own answers need a scope of its own.
     val style = ThemeResolver.cardModStyleString(card.raw.optJSONObject("card_mod"))
     val waits = CardCorners.waits(style)
-    val template = style?.takeIf { ("{{" in it || "{%" in it) && cardModReaches(card, ignoreStackCardMod) }
+    val template = templatedCardMod(card, ignoreStackCardMod)
     // An unanswered Jinja style hasn't run in Home Assistant yet: only the theme's card-mod-card declarations apply before it answers.
-    val staticMod = if (template == null) stackMod else {
-        ThemeResolver.cardStyleForLayout(card.raw, themedCtx.styleVars(), themedCtx.theme, css = null)
-    }
+    val staticMod = if (template == null) stackMod else cardModUntilAnswered(card, themedCtx)
     // `font-family` on the card: every text inside it, the cards it stacks included, inherits it (as from ha-card).
     val fontCtx = staticMod.fontFamily?.let(themedCtx::withFontFamily) ?: themedCtx
     // A stack that is a panel view's one card gives its cards the view's shape back, whatever it sets itself.

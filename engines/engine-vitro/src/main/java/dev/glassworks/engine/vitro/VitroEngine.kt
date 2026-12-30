@@ -1583,9 +1583,10 @@ class VitroEngine(
 
             /**
              * [post] for what Home Assistant says about the dashboard: in its order, once the kept look is on ([WarmStart.afterLook]).
-             * Several can run in one go then, and one before may have replaced the client.
+             * Several can run in one go then, and one before may have replaced the client. After a sign-out the client can be the
+             * page's for a moment more.
              */
-            private fun answer(block: () -> Unit) = post { warm.afterLook { if (generation == clientGeneration) block() } }
+            private fun answer(block: () -> Unit) = post { warm.afterLook { if (generation == clientGeneration && warm.stillSignedIn()) block() } }
 
             override fun onViewSnapshot(ids: Set<String>) = post { entities.onSnapshot(ids) }
             override fun onConnected(haVersion: String) {

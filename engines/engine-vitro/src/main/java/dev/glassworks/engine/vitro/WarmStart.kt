@@ -63,7 +63,7 @@ internal class WarmStart(
     private val askedHome = AtomicBoolean(false)
     @Volatile private var liveHome = false
 
-    private fun stillSignedIn(): Boolean {
+    internal fun stillSignedIn(): Boolean {
         if (invalidated) return false
         val expected = boundSignIn ?: return true
         val now = currentSignIn?.invoke() ?: return true
