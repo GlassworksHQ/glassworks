@@ -1,17 +1,16 @@
 // @vitest-environment jsdom
 // The lululemon Mirror 1.1's Undo pages: it erases the app storage, and says so before it starts, in every language; what
-// it says when the erase fails, when it was never started, and when a request for recovery was already waiting.
+// it says when the erase fails, when it was never started, and when a request for recovery is waiting.
 import { readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { StorageNotErased } from '@glassworks/kiln-core';
+import { PendingReset, StorageNotErased } from '@glassworks/kiln-core';
 import { kilnFrame as frame } from '@glassworks/lululemon-mirror-1.1-installer/kiln';
 import { kilnSim } from '@glassworks/lululemon-mirror-1.1-installer/sim';
 import { I18nProvider } from '../src/i18n/I18n';
 import { demoSession, enterDemo, type Demo } from '../src/wizard/demo';
 import { explain } from '../src/wizard/explain';
 import { undoDone } from '../src/wizard/state';
-import { EMPTY_PROBLEM, cleanProblem } from '../src/report/problem';
 import { Wizard } from '../src/wizard/Wizard';
 
 beforeAll(() => {
@@ -39,7 +38,7 @@ async function show(which: Demo, lang?: string) {
 describe('Mirror 1.1 Undo', () => {
   it('says before it starts that it erases the app storage, and that every run does', async () => {
     const s = await show('undo');
-    expect(text()).toContain('Erases the Mirror\'s app storage with everything saved in it');
+    expect(text()).toContain('Removes Glassworks and all its settings, erases the Mirror\'s app storage with everything in it');
     expect(text()).toContain('Every run of Undo erases the storage again');
     s.close();
   });
@@ -61,14 +60,14 @@ describe('Mirror 1.1 Undo', () => {
     e.close();
   });
 
-  it('never says app data stays when Remove Glassworks is skipped', async () => {
-    const s = await show('undo-remove');
-    expect(text()).toContain('you can skip this step. Undo erases the app storage anyway, and Glassworks goes with it.');
-    expect(text()).not.toMatch(/won.t touch app data/);
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Skip/ })); });
+  it('has no Remove Glassworks step: the erase takes the app along, after every check', async () => {
+    const s = await show('undo');
+    expect(text()).toContain('Step 1 of 4');
+    expect(text()).not.toContain('Remove Glassworks');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Continue' })); });
     await vi.waitFor(() => { expect(s.store.state.screen).toBe('connect'); });
-    expect(text()).toContain('Kiln erases the app storage, which removes Glassworks too');
-    expect(text()).not.toMatch(/without touching app data/);
+    expect(text()).toContain('Step 2 of 4');
+    expect(text()).not.toMatch(/Skipped|without touching app data/);
     s.close();
   });
 
@@ -88,21 +87,28 @@ describe('Mirror 1.1 Undo', () => {
     s.close();
   });
 
-  it.each([undefined, ...LANGS])('Done names a request for recovery that was waiting (%s)', async (lang) => {
+  it.each([undefined, ...LANGS])('a waiting request: what to do first, the way to do it, and the request itself (%s)', async (lang) => {
     const s = await show('undo-connect', lang);
     await act(async () => {
       s.store.dispatch({ type: 'start', flow: 'undo', now: Date.now() });
-      s.store.dispatch({ type: 'done', done: { ...undoDone(s.store.state.undo, frame), readMessage: 'misc', waiting: { command: 'boot-recovery', args: ['--prompt_and_wipe_data'] } } });
+      s.store.dispatch({ type: 'fail', failure: explain(new PendingReset('clear-first', 'boot-recovery --prompt_and_wipe_data', 'A request is waiting in misc: boot-recovery --prompt_and_wipe_data. Nothing was written.'), 3, 'none', false, undefined, 2) });
     });
-    expect(text()).toContain('boot-recovery --prompt_and_wipe_data');
     const say = catalog(lang ?? 'en');
-    expect(text()).toContain(say['undo.done.waiting']!);
-    // what to do comes first, with the way to do it: a report already filled in
-    fireEvent.click(screen.getByRole('button', { name: say['undo.done.waitingSend']! }));
-    const what = document.querySelector<HTMLTextAreaElement>('.report-form textarea');
-    expect(what?.value).toBe(say['undo.done.waitingReport']!.replace('{device}', 'Mirror 1.1').replace('{part}', 'misc').replace('{request}', 'boot-recovery --prompt_and_wipe_data'));
-    expect(cleanProblem({ ...EMPTY_PROBLEM, what: what!.value }).what).toBe(what!.value); // the privacy pass leaves the request whole
+    for (const k of ['title', 'said', 'fix']) expect(text()).toContain(say[`explain.pendingReset.first.${k}`]!);
+    expect(screen.getByRole('link', { name: say['failure.getHelp']! }).getAttribute('href')).toBe(frame.help.pendingReset);
+    expect(frame.help.pendingReset).toMatch(/lululemon-mirror-1\.1\/research\/undo\.md#clear-a-waiting-request$/);
+    fireEvent.click(screen.getByRole('button', { name: say['failure.moreHelp']! }));
+    expect(text()).toContain('boot-recovery --prompt_and_wipe_data');
+    expect(text()).not.toContain(say['explain.tips.pendingReset.other.body']!); // here a restart sets nothing off
+    fireEvent.click(screen.getByRole('button', { name: say['common.tryAgain']! }));
+    expect(s.store.state).toMatchObject({ screen: 'connect', flow: 'undo' });
     s.close();
+  });
+
+  it('the guide it links to exists, and names the tool', () => {
+    const guide = readFileSync(`${process.cwd()}/../../../frames/lululemon-mirror-1.1/research/undo.md`, 'utf8');
+    expect(guide).toMatch(/^## Clear a waiting request$/m);
+    expect(guide).toContain('../tools/uart-booti-test.html');
   });
 
   it('Done has the log with what Undo read, without the parts\' hashes', async () => {
@@ -111,7 +117,7 @@ describe('Mirror 1.1 Undo', () => {
       s.store.dispatch({ type: 'start', flow: 'undo', now: Date.now() });
       s.store.dispatch({ type: 'partition', part: 'vbmeta_a', state: 'done', info: { size: 4096, sha256: 'ab'.repeat(32) } });
       s.store.dispatch({ type: 'log', line: 'misc: no request is waiting' });
-      s.store.dispatch({ type: 'done', done: { ...undoDone(s.store.state.undo, frame), readMessage: 'misc' } });
+      s.store.dispatch({ type: 'done', done: { ...undoDone(s.store.state.undo, frame), showLog: true } });
     });
     fireEvent.click(screen.getByRole('button', { name: 'Technical log' }));
     expect(text()).toContain('misc: no request is waiting');

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { patchBootImage } from '@glassworks/bootpatch';
 import { ARM64_BUSYBOX, ARM64_MAGISK, ARM64_VERIFY, BUNDLE_KEYS, arm64Boot } from '@glassworks/sonoff-nspanel-pro-gen2-installer/fakes';
 import { MIRROR11_GPT_NAMES, blankUbootEnv, mirror11Recipe, parseUbootEnvImage, type Mirror11Loader } from '@glassworks/lululemon-mirror-1.1-installer';
@@ -7,12 +8,16 @@ import { check, equal } from './recorder';
 
 /** Whose keys made the app storage: a stock Mirror's hardware ones, Glassworks' software ones, or nobody's yet. */
 const STORAGE = 'storage';
-const KEYS = { empty: new Uint8Array([0]), hardware: new Uint8Array([1]), software: new Uint8Array([2]) };
+const KEYS = { empty: new Uint8Array([0]), hardware: new Uint8Array([1]), software: new Uint8Array([2]), torn: new Uint8Array([3]) };
+/** The start of userdata Undo reads and keeps, and its SHA-256 as the helper says it. */
+const START = new Uint8Array(4 << 20).fill(7);
+const START_SUM = createHash('sha256').update(START).digest('hex');
 const ours = (parts: ReadonlyMap<string, Uint8Array>) => !!parts.get('uboot_env')!.some((b) => b !== 0) && !!parseUbootEnvImage(parts.get('uboot_env')!);
 
 function connect(p: Panel) {
   const { rec } = p;
   const ram = new Map<string, Uint8Array>();
+  let answer = '';
   const loader: Mirror11Loader = {
     log() {},
     inspectUboot: () => rec.command('inspect U-Boot', async () => ({ partitions: [...MIRROR11_GPT_NAMES], envHex: '' })),
@@ -24,6 +29,7 @@ function connect(p: Panel) {
         async () => { ram.set(file, bytes.slice(0, bytes.length >>> 1)); });
     },
     async pull(file) {
+      if (file.endsWith('/userdata_start.img')) return rec.command(`pull ${file}`, async () => START.slice());
       const part = file.split('/').at(-1)!.replace(/^verify-/, '').replace(/(_[12])?\.img$/, '');
       return rec.command(`pull ${file}`, async () => {
         const data = p.bytes(part).slice();
@@ -32,11 +38,11 @@ function connect(p: Panel) {
       });
     },
     async run(cmd) {
-      const ok = (out = 'ok') => ({ code: 0, out });
+      const ok = (out = 'ok') => { answer = out; return { code: 0, out }; };
       if (cmd.includes('sizes.txt')) return rec.command('read sizes', async () =>
         ok([...p.disk.parts].map(([n, b]) => `${n}=${b.length}`).join('\n')));
-      if (cmd.startsWith('cat ')) return rec.command('read op.done', async () => ok());
-      const op = /'(write-boot-b|write-uboot-env|format-userdata|erase-userdata|reboot)'/.exec(cmd)?.[1];
+      if (cmd.startsWith('cat ')) return rec.command('read op.done', async () => ({ code: 0, out: answer }));
+      const op = /'(write-boot-b|write-uboot-env|format-userdata|read-userdata|erase-userdata|flush-emmc|reboot)'/.exec(cmd)?.[1];
       check(op, 'unexpected RAM helper command');
       if (op.startsWith('write-')) {
         const name = op.slice(6).replace('-', '_');
@@ -48,13 +54,18 @@ function connect(p: Panel) {
         p.disk.parts.set(STORAGE, ours(p.disk.parts) ? KEYS.software : KEYS.hardware);
         return ok();
       });
-      const empty = () => {
+      if (op === 'read-userdata') return rec.command(op, async () => ok(`ok ${START_SUM}`));
+      if (op === 'flush-emmc') return rec.command(op, async () => ok());
+      const set = async (keys: Uint8Array) => {
         if (op === 'format-userdata') rec.require(p.flow === 'install' && p.verified.has('boot_b'), 'unexpected userdata format');
-        else rec.require(p.flow === 'keep' && !p.writes, 'the app storage was not erased first');
-        p.disk.parts.set(STORAGE, KEYS.empty);
+        else {
+          rec.require(p.flow === 'keep' && !p.writes, 'the app storage was not erased first');
+          rec.require((await p.backups.list()).some(m => m.checkpoint && m.id.includes('-before-undo-')), 'erased before a copy was kept');
+        }
+        p.disk.parts.set(STORAGE, keys);
       };
-      // its first 4 KiB is flushed on its own, so stopping partway leaves storage Android sets up fresh too
-      return rec.command(op, async () => { empty(); return ok(); }, async () => { empty(); });
+      // stopped partway, the erase may have left its first 4 KiB half written: the one state only another Undo ends
+      return rec.command(op, async () => { await set(KEYS.empty); return ok(); }, async () => { await set(op === 'erase-userdata' ? KEYS.torn : KEYS.empty); });
     },
   });
   return { loader, installer: async () => link };
@@ -79,11 +90,12 @@ export async function slots(): Promise<Fixture> {
   };
   return {
     stock, patched: patch.image, connect,
-    wontStart(parts) {
+    wontStart(parts, finished) {
       const keys = parts.get(STORAGE) ?? KEYS.hardware;
       if (ours(parts) && !equal(parts.get('boot_b')!, patch.image)) return 'U-Boot starts a boot_b that is not Glassworks\'';
       if (equal(keys, KEYS.empty) || equal(keys, ours(parts) ? KEYS.software : KEYS.hardware)) return undefined;
-      return 'the app storage is the other system\'s: it waits in recovery';
+      if (equal(keys, KEYS.torn) && !finished) return undefined;
+      return 'the app storage is the other system\'s, or torn: it doesn\'t start';
     },
     recipe: () => mirror11Recipe({ parts, busybox: async () => ARM64_BUSYBOX, patch: async () => patch }),
     asset: name => name.endsWith('bootanimation') ? new Uint8Array() : assets[name] ?? enc.encode('#!/system/bin/sh\n'),

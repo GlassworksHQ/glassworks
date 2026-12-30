@@ -257,9 +257,11 @@ describe('Mirror 1.1 Kiln recipe', () => {
       log: () => {},
       getvar: async () => '',
       partitionSize: async (name) => (name === 'uboot_env' ? UBOOT_ENV_SIZE : 64),
-      readPartition: async () => new Uint8Array(64),
+      readPartition: async (name) => new Uint8Array(name === 'misc' ? 4096 : 64),
       flashVerified: async (name, data) => { order.push(name); written.set(name, data.slice()); },
+      readStorage: async () => new Uint8Array(64).fill(1),
       eraseStorage: async () => { order.push('app storage'); },
+      flushWrites: async () => { order.push('flush'); },
       reboot: async () => { rebooted = true; },
     };
     const files = new Map<string, Uint8Array>([
@@ -268,8 +270,8 @@ describe('Mirror 1.1 Kiln recipe', () => {
       ['uboot_env', stockEnv],
       ['vbmeta_a', new Uint8Array(64)],
     ]);
-    await restoreFromBackup(recipe.backup, link, files, () => {});
-    expect(order).toEqual(['app storage', 'uboot_env', 'boot_b']);
+    await restoreFromBackup(recipe.backup, link, files, () => {}, undefined, undefined, undefined, undefined, async () => { order.push('kept'); });
+    expect(order).toEqual(['kept', 'app storage', 'uboot_env', 'flush', 'boot_b', 'flush']);
     expect(written.get('boot_b')).toEqual(stockBootB);
     expect(rebooted).toBe(true);
 

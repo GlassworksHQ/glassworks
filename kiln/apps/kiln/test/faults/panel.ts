@@ -10,8 +10,8 @@ export interface Fixture {
   asset?(name: string): Uint8Array;
   patched: Uint8Array;
   copy?: string;
-  /** Why the device wouldn't start with these partitions, if it wouldn't: checked wherever a run stops. */
-  wontStart?(parts: Parts): string | undefined;
+  /** Why the device wouldn't start with these partitions, if it wouldn't: checked wherever a run stops, or has `finished`. */
+  wontStart?(parts: Parts, finished: boolean): string | undefined;
 }
 
 export function clone(parts: Parts): Parts {
@@ -46,6 +46,7 @@ export class Panel {
     const files = this.backups.files.bind(this.backups);
     this.backups.files = async (meta: BackupMeta) => {
       const result = await files(meta);
+      if (meta.checkpoint && !fixture.copy) return result; // what Undo keeps of the app storage before it erases it
       if (meta.checkpoint) {
         const stock = this.stock(fixture.copy!);
         this.checkpoint = result.some(f => equal(f.data.slice(-stock.length), stock));
@@ -115,7 +116,7 @@ export class Panel {
 
   assertState(success: boolean, expected?: Parts) {
     const { disk, plan, flow } = this;
-    const stuck = this.fixture.wontStart?.(disk.parts);
+    const stuck = this.fixture.wontStart?.(disk.parts, success);
     check(!stuck, stuck ?? '');
     if (flow !== 'factory') check(!disk.resets, 'settings erased');
     if (this.wipe) check(equal(this.bytes(this.wipe).subarray(2048), this.stock(this.wipe).subarray(2048)), 'changed misc outside reset request');

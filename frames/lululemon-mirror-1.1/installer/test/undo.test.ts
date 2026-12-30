@@ -1,16 +1,21 @@
-// Undo on a simulated Mirror 1.1: Kiln's real link and recipe, and the RAM helper's real script run by bash over files in
-// place of the eMMC. The power goes at every write, and then the Mirror starts the way its boot chain does.
+// Undo on a simulated Mirror 1.1: Kiln's real link and recipe, and the RAM helper's real script run over files in place
+// of the eMMC. A write is only on the eMMC for good after a real flush: until then a power cut may keep all of it, none,
+// half, or only the last one. The power goes after every write, flush and sync, and then the Mirror starts the way its
+// boot chain does (research/undo.md).
+//
+// With GW_TOYBOX=<path to AOSP android-10.0.0's toybox> everything runs a second time with the tools the Mirror has.
 import { execFileSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { PanelShell } from '@glassworks/adb';
-import { BackupRefused, StorageNotErased, restoreFromBackup } from '@glassworks/kiln-core';
+import { BackupRefused, PendingReset, StorageNotErased, restoreFromBackup } from '@glassworks/kiln-core';
 import { RAMHELPER_OPS_SH, blankUbootEnv, buildUbootEnvImage, isGlassworksUbootEnv, mirror11Recipe } from '../src/index';
 import { Mirror11AdbInstallerLink } from '../src/usb';
 
 const ENV_AT = 0x400000;
+const START = 4 << 20;
 const enc = new TextEncoder();
 const fill = (n: number, v: number) => new Uint8Array(n).fill(v);
 const STOCK = { boot_a: fill(65536, 0xa1), boot_b: fill(65536, 0xb1), vbmeta_a: fill(4096, 0x5b), misc: new Uint8Array(4096), dtbo_a: fill(4096, 0xd1), uboot_env: blankUbootEnv() };
@@ -18,105 +23,167 @@ const PATCHED = fill(65536, 0xee);
 const GW_ENV = buildUbootEnvImage({ glassworks_frame: 'lululemon-mirror-1.1', bootcmd: 'booti' });
 const plan = { ...mirror11Recipe().backup, isPatched: async (b: Uint8Array) => b[0] === 0xee };
 const backup = () => new Map(Object.entries({ ...STOCK, boot: STOCK.boot_a }).map(([k, v]) => [k, v.slice()]));
+const BLOCKS = ['boot_a', 'boot_b', 'vbmeta_a', 'misc', 'dtbo_a', 'mmcblk2', 'userdata'] as const;
 
-type When = 'before' | 'half' | 'after';
 const dirs: string[] = [];
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
 
-/** What a file system made by a system's keys looks like here: its name where a superblock is, and data in both halves of the first 4 KiB. */
-const storage = (by: string) => { const b = fill(8 << 20, 0x77); b.fill(0, 0, 1024); b.set(enc.encode(by), 1024); return b; };
+/** A file system as this model has it: whose keys made it, and whether Glassworks is in it. Data in both halves of the first 4 KiB, as f2fs has. */
+const storage = (by: 'software' | 'hardware', app = false) => {
+  const b = fill(8 << 20, 0x77);
+  b.fill(0, 0, 1024);
+  b.set(enc.encode(`${by}${app ? '+app' : '    '}`), 1024);
+  return b;
+};
+/** The message Android leaves in misc when it can't open its storage. */
+const TO_RECOVERY = (() => { const m = new Uint8Array(4096); m.set(enc.encode('boot-recovery')); m.set(enc.encode('recovery\n--prompt_and_wipe_data\n'), 64); return m; })();
+
+type Block = (typeof BLOCKS)[number];
+type State = Map<Block, Uint8Array>;
+/** What a power cut leaves of the writes nobody has flushed. */
+const KEPT = ['none', 'all', 'last', 'half of the last'] as const;
+type Kept = (typeof KEPT)[number];
+/** The eMMC after that. */
+function after({ disk, open }: NonNullable<Mirror['crash']>, kept: Kept): State {
+  const state: State = new Map([...disk].map(([n, b]) => [n, b.slice()]));
+  open.forEach(({ name, at, data }, i) => {
+    const last = i === open.length - 1;
+    const n = kept === 'all' || (kept === 'last' && last) ? data.length : kept === 'half of the last' && last ? data.length >> 1 : 0;
+    state.get(name)!.set(data.subarray(0, n), at);
+  });
+  return state;
+}
+const same = (a: State, b: State) => BLOCKS.every((n) => Buffer.compare(a.get(n)!, b.get(n)!) === 0);
+type Cut = { event: number; kept: Kept } | { failRead: number };
+/** What the Mirror does when it's plugged in. `launcher`: the patched Android on fresh storage, with the Mirror's own launcher and no Glassworks. */
+type Started = 'stock' | 'glassworks' | 'launcher' | 'recovery' | 'restart loop' | 'nothing';
 
 class Mirror {
   readonly dir = mkdtempSync(join(tmpdir(), 'mirror11-'));
   mounts = '/dev/block/ram0 /data ext4 rw 0 0\n';
-  /** The power goes at the n-th write of this session, or its n-th read-back fails. */
-  cut?: { write: number; when: When } | { failReadBack: number };
+  script = RAMHELPER_OPS_SH;
+  kept: Uint8Array[] = [];
+  /** Every write to the eMMC in this session: block device, offset, length. */
   writes: string[] = [];
+  events = 0;
   restarted = false;
+  /** The eMMC as it was flushed when the power went, and the writes nobody had flushed, oldest first. */
+  crash?: { disk: State; open: { name: Block; at: number; data: Uint8Array }[] };
 
-  constructor() {
+  constructor(toybox?: string, from?: State) {
     dirs.push(this.dir);
-    for (const d of ['dev', 'bin', 'k']) mkdirSync(join(this.dir, d));
-    for (const [n, b] of Object.entries(STOCK)) if (n !== 'uboot_env') writeFileSync(this.dev(n), b);
-    // as an install and some use leave it
-    writeFileSync(this.dev('boot_b'), PATCHED);
+    for (const d of ['dev', 'disk', 'bin', 'k', 'j']) mkdirSync(join(this.dir, d));
     const disk = fill(ENV_AT + 8192, 0x11);
-    disk.set(GW_ENV, ENV_AT);
-    writeFileSync(this.dev('mmcblk2'), disk);
-    writeFileSync(this.dev('userdata'), storage('software'));
+    disk.set(GW_ENV, ENV_AT); // as an install and some use leave it
+    const now: Record<Block, Uint8Array> = { ...STOCK, boot_b: PATCHED, mmcblk2: disk, userdata: storage('software', true) };
+    for (const n of BLOCKS) this.put(n, from?.get(n) ?? now[n]);
+    const real = toybox ? `${toybox} dd` : '/usr/bin/dd';
     const bin = (name: string, sh: string) => { writeFileSync(join(this.dir, 'bin', name), `#!/bin/bash\n${sh}`); chmodSync(join(this.dir, 'bin', name), 0o755); };
-    for (const n of ['chown', 'chcon', 'sleep', 'sync']) bin(n, 'exit 0\n');
+    for (const n of ['chown', 'chcon', 'sleep']) bin(n, 'exit 0\n');
+    if (toybox) for (const n of ['cat', 'grep', 'head', 'mv', 'readlink', 'rm', 'stat', 'tail', 'tr', 'wc']) bin(n, `exec "${toybox}" ${n} "$@"\n`);
     bin('setprop', `echo "$2" > "${this.dir}/restart"\n`);
     bin('blockdev', '[ "$1" = --getsize64 ] && stat -c %s "$2"; exit 0\n');
-    bin('dd', `
-      for a in "$@"; do case "$a" in if=*) in=\${a#if=};; of=*) out=\${a#of=};; bs=*) bs=\${a#bs=};; count=*) count=\${a#count=};; seek=*) seek=\${a#seek=};; esac; done
+    // One thing that happened to the eMMC. The power goes right after the one asked for.
+    const event = `
+      event() {
+        n=$(( $(/usr/bin/cat "${this.dir}/n") + 1 )); echo $n > "${this.dir}/n"
+        [ "$n" != "\${CUT_AFTER:-}" ] || { /usr/bin/touch "${this.dir}/dead"; kill -9 $PPID; exit 137; }
+      }
+      # entries of the journal: j/<number>.<state>.<device>.<offset>, holding the bytes. page: only in the kernel. card: in the eMMC's cache.
+      keep() { IFS=. read -r _ _ d_ o_ <<<"\${1##*/}"; /usr/bin/dd if="$1" of="${this.dir}/disk/$d_" bs=512 seek=$((o_ / 512)) conv=notrunc 2>/dev/null && /usr/bin/rm -f "$1"; }
+      shopt -s nullglob\n`;
+    bin('sync', `${event}
+      for e in "${this.dir}"/j/*.page.*; do /usr/bin/mv "$e" "\${e/.page./.card.}"; done
+      event; exit 0\n`); // toybox's answers 0 whatever happens
+    bin('dd', `${event}
+      for a in "$@"; do case "$a" in if=*) in=\${a#if=};; of=*) out=\${a#of=};; bs=*) bs=\${a#bs=};; count=*) count=\${a#count=};; seek=*) seek=\${a#seek=};; conv=*) conv=\${a#conv=};; esac; done
       case "\${out:-}" in
         "${this.dir}/dev/"*)
-          [ -n "\${count:-}" ] || count=$(( ($(stat -c %s "$in") + bs - 1) / bs ))
-          n=$(( $(cat "${this.dir}/n") + 1 )); echo $n > "${this.dir}/n"
-          echo "\${out##*/} $(( \${seek:-0} * bs )) $(( count * bs ))" >> "${this.dir}/writes"
-          if [ "$n" = "\${CUT_WRITE:-}" ]; then
-            touch "${this.dir}/dead"
-            case "$CUT_WHEN" in
-              half) /usr/bin/dd if="$in" of="$out" bs=512 seek=$(( \${seek:-0} * bs / 512 )) count=$(( count * bs / 1024 )) conv=notrunc 2>/dev/null;;
-              after) /usr/bin/dd "$@" conv=notrunc;;
-            esac
-            kill -9 $PPID; exit 1
+          # the real dd does the write; without conv=notrunc it would cut a file short, which it can't do to a block device
+          case ",\${conv:-}," in *,notrunc,*) set -- "$@" ;; *) set -- "$@" conv=notrunc ;; esac
+          ${real} "$@" 2>/dev/null || exit 1
+          name=\${out##*/}; at=$(( \${seek:-0} * bs ))
+          if [ "$in" = /dev/null ]; then len=0; elif [ "$in" = /dev/zero ]; then len=$(( count * bs )); else len=$(/usr/bin/stat -c %s "$in"); [ -z "\${count:-}" ] || [ $((count * bs)) -ge "$len" ] || len=$((count * bs)); fi
+          if [ "$len" -gt 0 ]; then
+            echo "$name $at $len" >> "${this.dir}/writes"
+            id=$(/usr/bin/printf %04d $(( $(/usr/bin/cat "${this.dir}/n") + 1 )))
+            /usr/bin/dd if="$out" of="${this.dir}/j/$id.page.$name.$at" bs=512 skip=$((at / 512)) count=$((len / 512)) 2>/dev/null
+            event
           fi
-          exec /usr/bin/dd "$@" conv=notrunc;;
+          case ",\${conv:-}," in *,fsync,*) for e in "${this.dir}"/j/*.page.$name.* "${this.dir}"/j/*.card.*; do keep "$e"; done; event ;; esac
+          exit 0 ;;
       esac
       case "\${in:-}" in "${this.dir}/dev/"*)
-        r=$(( $(cat "${this.dir}/r") + 1 )); echo $r > "${this.dir}/r"
-        [ "$r" = "\${FAIL_READ:-}" ] && exit 1;;
+        r=$(( $(/usr/bin/cat "${this.dir}/r") + 1 )); echo $r > "${this.dir}/r"
+        [ "$r" != "\${FAIL_READ:-}" ] || exit 1 ;;
       esac
-      exec /usr/bin/dd "$@"
-    `);
+      exec ${real} "$@"\n`);
   }
 
-  dev(n: string) { return join(this.dir, 'dev', n); }
-  bytes(n: string) { return new Uint8Array(readFileSync(this.dev(n))); }
+  /** Puts bytes on the eMMC for good, as something other than Undo did. */
+  put(n: Block, b: Uint8Array) { for (const d of ['dev', 'disk']) writeFileSync(join(this.dir, d, n), b); }
+  bytes(n: Block) { return new Uint8Array(readFileSync(join(this.dir, 'dev', n))); }
   env() { return this.bytes('mmcblk2').slice(ENV_AT, ENV_AT + 4096); }
-  /** Whose keys the app storage was made with; `empty`, Android sets it up fresh; `torn`, neither. */
+  /** `software+app`, `software`, `hardware`; `empty`, Android sets it up fresh; `torn`, no system can use it. */
   storage() {
     const head = this.bytes('userdata').subarray(0, 4096);
     if (head.every((b) => b === 0)) return 'empty';
     if (!head.subarray(2048).every((b) => b === 0x77)) return 'torn';
-    return ['software', 'hardware'].find((k) => new TextDecoder().decode(head.subarray(1024, 1032)) === k) ?? 'torn';
+    const by = new TextDecoder().decode(head.subarray(1024, 1036)).trim();
+    return ['software+app', 'software', 'hardware'].includes(by) ? by : 'torn';
+  }
+
+  state(): State { return new Map(BLOCKS.map((n) => [n, this.bytes(n)])); }
+
+  /** The power is gone: only what was flushed is left, and of the rest what `kept` says. */
+  private powerOff(kept: Kept) {
+    const j = join(this.dir, 'j');
+    const disk: State = new Map(BLOCKS.map((n) => [n, new Uint8Array(readFileSync(join(this.dir, 'disk', n)))]));
+    const open = readdirSync(j).sort().map((e) => {
+      const [, , name, at] = e.split('.');
+      const data = new Uint8Array(readFileSync(join(j, e)));
+      rmSync(join(j, e));
+      return { name: name as Block, at: Number(at), data };
+    });
+    this.crash = { disk, open };
+    for (const [n, b] of after(this.crash, kept)) this.put(n, b);
   }
 
   /** The RAM helper started again from U-Boot: its snapshots, and Kiln's link to it. */
-  connect(cut?: Mirror['cut']): Mirror11AdbInstallerLink {
-    this.cut = cut; this.restarted = false;
+  connect(cut?: Cut): Mirror11AdbInstallerLink {
+    this.restarted = false; this.writes = [];
     const k = (n: string) => join(this.dir, 'k', n);
     for (const f of ['dead', 'writes', 'restart']) rmSync(join(this.dir, f), { force: true });
     writeFileSync(join(this.dir, 'n'), '0'); writeFileSync(join(this.dir, 'r'), '0');
     writeFileSync(join(this.dir, 'mounts'), this.mounts);
-    for (const n of ['boot_b', 'vbmeta_a', 'misc', 'dtbo_a']) copyFileSync(this.dev(n), k(`${n}.img`));
+    for (const n of ['boot_b', 'vbmeta_a', 'misc', 'dtbo_a'] as const) writeFileSync(k(`${n}.img`), this.bytes(n));
     writeFileSync(k('uboot_env.img'), this.env());
     const local = (s: string) => s.replaceAll('/data/local/tmp/kiln', join(this.dir, 'k'));
-    const script = local(RAMHELPER_OPS_SH).replaceAll('/dev/block/by-name/', `${this.dir}/dev/`).replaceAll('/dev/block/mmcblk2', this.dev('mmcblk2'))
+    const script = local(this.script).replaceAll('/dev/block/by-name/', `${this.dir}/dev/`).replaceAll('/dev/block/mmcblk2', join(this.dir, 'dev/mmcblk2'))
       .replaceAll('/proc/mounts', join(this.dir, 'mounts')).replaceAll('/proc/sys/vm/drop_caches', '/dev/null')
       .replaceAll('[ ! -b ', '[ ! -e ').replace('while true; do', 'while [ ! -e "$K/op.done" ]; do');
     writeFileSync(join(this.dir, 'ops.sh'), script);
-    const alive = () => { if (existsSync(join(this.dir, 'dead')) || this.restarted) throw new Error('the device was disconnected'); };
+    let off = false;
+    const alive = () => { if (off || this.restarted) throw new Error('the device was disconnected'); };
     const shell: PanelShell = {
       push: async (p, d) => { alive(); writeFileSync(local(p), d); },
       pull: async (p) => { alive(); return new Uint8Array(readFileSync(local(p))); },
       run: async (cmd) => {
         alive();
-        if (cmd.includes('sizes.txt')) return { code: 0, out: ['boot_b', 'vbmeta_a', 'misc', 'dtbo_a'].map((n) => `${n}=${this.bytes(n).length}`).join('\n') };
+        if (cmd.includes('sizes.txt')) return { code: 0, out: (['boot_b', 'vbmeta_a', 'misc', 'dtbo_a'] as const).map((n) => `${n}=${this.bytes(n).length}`).join('\n') };
         const out = execFileSync('/bin/bash', ['-c', local(cmd)]).toString();
         if (cmd.includes('op.req')) {
-          const c = this.cut;
           try {
             execFileSync('/bin/bash', [join(this.dir, 'ops.sh')], { stdio: 'ignore', env: {
               PATH: `${this.dir}/bin:/usr/bin:/bin`,
-              ...(c && 'write' in c ? { CUT_WRITE: String(c.write), CUT_WHEN: c.when } : {}),
-              ...(c && 'failReadBack' in c ? { FAIL_READ: String(c.failReadBack) } : {}),
+              ...(cut && 'event' in cut ? { CUT_AFTER: String(cut.event) } : {}), ...(cut && 'failRead' in cut ? { FAIL_READ: String(cut.failRead) } : {}),
             } });
           } catch { /* the power went */ }
-          this.restarted = existsSync(join(this.dir, 'restart'));
+          this.events = Number(readFileSync(join(this.dir, 'n'), 'utf8'));
           this.writes = existsSync(join(this.dir, 'writes')) ? readFileSync(join(this.dir, 'writes'), 'utf8').trim().split('\n') : [];
+          this.restarted = existsSync(join(this.dir, 'restart'));
+          if (this.restarted) this.powerOff('all'); // Linux shuts down: everything is written out
+          if (existsSync(join(this.dir, 'dead'))) { off = true; this.powerOff(cut && 'kept' in cut ? cut.kept : 'none'); }
           alive();
         }
         return { code: 0, out };
@@ -126,19 +193,23 @@ class Mirror {
     return new Mirror11AdbInstallerLink(shell);
   }
 
+  /** Unplugged with the helper running and nothing being written. */
+  unplug(kept: Kept) { this.powerOff(kept); }
+
   /**
-   * Power on. U-Boot's saved environment picks the system: Glassworks' starts boot_b with software keys, anything else
-   * (blank, or a broken CRC) starts boot_a with the hardware's. Android sets empty storage up, opens its own, and waits in
-   * recovery for the other's.
+   * Plugged in. U-Boot's saved environment picks the system: Glassworks' starts boot_b with software keys and never looks
+   * at misc; anything else (blank, or a broken CRC) starts the stock boot_a with the hardware's keys, or recovery when
+   * misc asks for it. Android sets empty storage up. Storage it can't open makes it ask for recovery in misc and restart.
    */
-  async start(): Promise<'stock' | 'glassworks' | 'recovery' | 'nothing'> {
+  async start(): Promise<Started> {
     const ours = await isGlassworksUbootEnv(this.env());
     if (ours && this.bytes('boot_b')[0] !== 0xee) return 'nothing';
-    const keys = ours ? 'software' : 'hardware';
+    if (!ours && this.bytes('misc').subarray(0, 13).every((b, i) => b === TO_RECOVERY[i])) return 'recovery';
     const s = this.storage();
-    if (s === 'empty') writeFileSync(this.dev('userdata'), storage(keys));
-    else if (s !== keys) return 'recovery';
-    return ours ? 'glassworks' : 'stock';
+    if (s === 'empty') { this.put('userdata', storage(ours ? 'software' : 'hardware')); return ours ? 'launcher' : 'stock'; }
+    if (s.startsWith(ours ? 'software' : 'hardware')) return ours ? (s === 'software+app' ? 'glassworks' : 'launcher') : 'stock';
+    this.put('misc', TO_RECOVERY);
+    return ours ? 'restart loop' : 'recovery';
   }
 
   /** Everything Undo must never change. */
@@ -146,76 +217,138 @@ class Mirror {
     for (const n of ['boot_a', 'vbmeta_a', 'dtbo_a'] as const) expect(this.bytes(n), n).toEqual(STOCK[n]);
     const disk = this.bytes('mmcblk2');
     expect(disk.subarray(0, ENV_AT).every((b) => b === 0x11) && disk.subarray(ENV_AT + 4096).every((b) => b === 0x11)).toBe(true);
-    expect(this.bytes('userdata').subarray(4 << 20).every((b) => b === 0x77)).toBe(true);
+    expect(this.bytes('userdata').subarray(START).every((b) => b === 0x77)).toBe(true);
   }
 }
 
-const undo = (m: Mirror, cut?: Mirror['cut'], files = backup(), log: string[] = []) => restoreFromBackup(plan, m.connect(cut), files, (l) => log.push(l));
+const undo = (m: Mirror, cut?: Cut, files = backup(), log: string[] = []) =>
+  restoreFromBackup(plan, m.connect(cut), files, (l) => log.push(l), undefined, undefined, undefined, undefined, async (start) => { m.kept.push(start); });
 const isBack = (m: Mirror) => {
   expect(m.env()).toEqual(STOCK.uboot_env);
   expect(m.bytes('boot_b')).toEqual(STOCK.boot_b);
   m.untouched();
 };
+/** The power goes after each event of a whole Undo, and the eMMC keeps each of KEPT: what starts then. From every different state left, Undo again has to finish. */
+async function sweep(mirror: (from?: State) => Mirror, until?: Started) {
+  const whole = mirror();
+  await undo(whole);
+  const known: { state: State; started: Started }[] = [];
+  const seen: { event: number; kept: Kept; started: Started }[] = [];
+  for (let event = 1; event <= whole.events; event++) {
+    const cut = mirror();
+    // the last one is the restart's own sync: Undo is done by then, and a lost connection is what it expects
+    const err = await undo(cut, { event, kept: 'none' }).catch((e: unknown) => e);
+    if (event < whole.events) expect(err).toBeInstanceOf(Error); else expect(err).toBeUndefined();
+    for (const kept of KEPT) {
+      const state = after(cut.crash!, kept);
+      let hit = known.find((x) => same(x.state, state));
+      if (!hit) {
+        const m = mirror(state);
+        m.untouched();
+        hit = { state, started: await m.start() };
+        known.push(hit);
+        if (until) { if (hit.started === until) return { events: whole.events, seen: [{ event, kept, started: hit.started }] }; seen.push({ event, kept, started: hit.started }); continue; }
+        // a request that this start left in misc has to be cleared first (the tool in tools/uart-booti-test.html)
+        const again = await undo(m).catch((e: unknown) => e);
+        if (again instanceof PendingReset) {
+          expect(['restart loop', 'recovery']).toContain(hit.started);
+          const misc = m.bytes('misc'); misc.fill(0, 0, 0x400); m.put('misc', misc);
+          await undo(m);
+        } else expect(again).toBeUndefined();
+        expect(await m.start()).toBe('stock');
+        isBack(m);
+      }
+      seen.push({ event, kept, started: hit.started });
+    }
+  }
+  return { events: whole.events, seen };
+}
 
-describe('Mirror 1.1 Undo, on a simulated Mirror', () => {
-  it('writes the start of userdata, then the U-Boot environment, then boot_b, and nothing else; the stock system starts', async () => {
-    const m = new Mirror();
+describe.each<[string, string | undefined]>([
+  ['this computer\'s tools', undefined],
+  ...(process.env.GW_TOYBOX ? [['Android 10\'s toybox', process.env.GW_TOYBOX] as [string, string]] : []),
+])('Mirror 1.1 Undo, on a simulated Mirror (%s)', (_name, toybox) => {
+  const mirror = (from?: State) => new Mirror(toybox, from);
+
+  it('reads and keeps the start of userdata, erases it, then writes the U-Boot environment, then boot_b, and nothing else', async () => {
+    const m = mirror();
     expect(await m.start()).toBe('glassworks');
-    expect(await undo(m)).toEqual({});
-    expect(m.writes).toEqual([
-      'userdata 0 4096',
-      `userdata 0 ${4 << 20}`,
-      `mmcblk2 ${ENV_AT} 4096`,
-      `boot_b 0 ${1 << 20}`, // one 1 MiB block of a 64 KiB image
-    ]);
+    const log: string[] = [];
+    await undo(m, undefined, undefined, log);
+    expect(m.kept).toEqual([storage('software', true).slice(0, START)]);
+    expect(m.writes).toEqual(['userdata 0 4096', `userdata 0 ${START}`, `mmcblk2 ${ENV_AT} 4096`, 'boot_b 0 65536']);
+    expect(log).toContain('misc: no request is waiting');
     expect(m.restarted).toBe(true);
     expect(await m.start()).toBe('stock');
     isBack(m);
   });
 
-  it('without the erase, the stock system would wait in recovery (why it goes first)', async () => {
-    const m = new Mirror();
-    const link = m.connect();
-    await link.flashVerified('uboot_env', STOCK.uboot_env);
-    expect(await m.start()).toBe('recovery');
-  });
+  it('the power goes after every write, flush and sync, and the eMMC keeps all, none, half or only the last of what nobody flushed', async () => {
+    const { events, seen } = await sweep(mirror);
+    expect(events).toBe(13); // erase: 2 writes and 2 flushes; each restore: 1 write, 1 sync, 2 flushes; the restart's sync
+    // Half of the very first 4 KiB is the one moment that leaves storage no system can open
+    expect(seen.filter((x) => !['glassworks', 'launcher', 'stock'].includes(x.started))).toEqual([{ event: 1, kept: 'half of the last', started: 'restart loop' }]);
+    // the stock system only ever starts once its environment is back for good, or this cut kept it
+    expect(new Set(seen.filter((x) => x.event <= 4).map((x) => x.started))).toEqual(new Set(['glassworks', 'launcher', 'restart loop']));
+    expect(new Set(seen.filter((x) => x.event >= 7).map((x) => x.started))).toEqual(new Set(['stock']));
+  }, 120_000);
 
-  const stops: [number, When][] = [1, 2, 3, 4].flatMap((n) => (['before', 'half', 'after'] as const).map((w): [number, When] => [n, w]));
-  it.each(stops)('the power goes at write %i (%s): the Mirror starts, and Undo again finishes', async (write, when) => {
-    const m = new Mirror();
-    const err = await undo(m, { write, when }).catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(Error);
-    if (write <= 2) expect(err).toMatchObject({ name: 'StorageNotErased', started: true });
-    // half of the very first 4 KiB is the one moment with neither the old storage nor an empty one
-    const torn = write === 1 && when === 'half';
-    const started = await m.start();
-    expect(started).toBe(torn ? 'recovery' : write < 3 || (write === 3 && when === 'before') ? 'glassworks' : 'stock');
-    m.untouched();
-    await undo(m);
-    expect(await m.start()).toBe('stock');
-    isBack(m);
-  });
+  it('without the flushes, the same sweep finds a Mirror that waits in recovery', async () => {
+    const { seen } = await sweep((from) => {
+      const m = mirror(from);
+      m.script = RAMHELPER_OPS_SH.replace(/(of="\$dst" bs=(?:4096|1048576) count=[14]) conv=notrunc,fsync/g, '$1 conv=notrunc');
+      expect(m.script).not.toBe(RAMHELPER_OPS_SH);
+      return m;
+    }, 'recovery');
+    expect(seen).toMatchObject([{ started: 'recovery' }]);
+  }, 120_000);
 
-  it.each([1, 2, 3])('read-back %i fails: Undo stops with an error, the Mirror starts, and Undo again finishes', async (failReadBack) => {
-    const m = new Mirror();
-    const err = await undo(m, { failReadBack }).catch((e: unknown) => e);
+  it.each([[1, 'read'], [2, 'erase'], [3, 'env'], [4, 'boot_b']] as const)('read %i fails (%s): Undo stops with an error, the Mirror starts, and Undo again finishes', async (failRead, what) => {
+    const m = mirror();
+    const err = await undo(m, { failRead }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(Error);
-    expect(err instanceof StorageNotErased).toBe(failReadBack === 1);
-    expect(m.writes.length).toBe(failReadBack + 1);
+    expect(err instanceof StorageNotErased ? err.started : undefined).toBe(what === 'read' ? false : what === 'erase' ? true : undefined);
+    if (what === 'read') expect(m.writes).toEqual([]);
     expect(m.restarted).toBe(false);
-    expect(['stock', 'glassworks']).toContain(await m.start());
+    m.unplug('none');
+    expect(await m.start()).toBe(what === 'read' ? 'glassworks' : what === 'erase' || what === 'env' ? 'launcher' : 'stock');
     await undo(m);
     expect(await m.start()).toBe('stock');
     isBack(m);
   });
 
   it('unplugged after the last write, before the restart: the stock system starts', async () => {
-    const m = new Mirror();
+    const m = mirror();
     const link = m.connect();
     link.reboot = async () => { throw new Error('the device was disconnected'); };
-    await expect(restoreFromBackup(plan, link, backup(), () => {})).rejects.toThrow('disconnected');
+    await expect(restoreFromBackup(plan, link, backup(), () => {}, undefined, undefined, undefined, undefined, async () => {})).rejects.toThrow('disconnected');
+    m.unplug('none');
     expect(await m.start()).toBe('stock');
     isBack(m);
+  });
+
+  it('a request waiting in misc stops Undo before anything is read, erased or removed', async () => {
+    const m = mirror();
+    m.put('misc', TO_RECOVERY);
+    const err = await undo(m).catch((e: unknown) => e);
+    expect(err).toMatchObject({ name: 'PendingReset', kind: 'clear-first', command: 'boot-recovery --prompt_and_wipe_data' });
+    expect([m.writes, m.kept]).toEqual([[], []]);
+    expect(m.bytes('misc')).toEqual(TO_RECOVERY);
+    expect(await m.start()).toBe('glassworks'); // Glassworks' start doesn't look at misc
+  });
+
+  it('a helper whose dd can\'t flush writes nothing', async () => {
+    const m = mirror();
+    m.script = RAMHELPER_OPS_SH.replace('bs=1 count=1 conv=notrunc,fsync', 'bs=1 count=1 conv=notrunc,nosuchflag');
+    await expect(undo(m)).rejects.toMatchObject({ name: 'StorageNotErased', started: false });
+    expect(m.writes).toEqual([]);
+  });
+
+  it('a copy of the storage that doesn\'t arrive whole stops Undo with nothing written', async () => {
+    const m = mirror();
+    m.script = RAMHELPER_OPS_SH.replace('done_msg "ok ${sum%% *}"', 'done_msg "ok 00"');
+    await expect(undo(m)).rejects.toMatchObject({ name: 'StorageNotErased', started: false });
+    expect([m.writes, m.kept]).toEqual([[], []]);
   });
 
   it.each([
@@ -224,9 +357,11 @@ describe('Mirror 1.1 Undo, on a simulated Mirror', () => {
     ['no /data at all', 'tmpfs /dev tmpfs rw 0 0\n'],
     ['userdata mounted elsewhere', '/dev/block/ram0 /data ext4 rw 0 0\nUSERDATA /mnt/x f2fs rw 0 0\n'],
   ])('refuses with nothing written: %s', async (_what, mounts) => {
-    const m = new Mirror();
-    m.mounts = mounts.replace('USERDATA', m.dev('userdata'));
+    const m = mirror();
+    m.mounts = mounts.replace('USERDATA', join(m.dir, 'dev/userdata'));
     await expect(undo(m)).rejects.toMatchObject({ name: 'StorageNotErased', started: false });
+    // and the erase refuses by itself too, whatever ran before it
+    await expect(m.connect().eraseStorage()).rejects.toMatchObject({ name: 'StorageNotErased', started: false });
     expect(m.writes).toEqual([]);
     expect(await m.start()).toBe('glassworks');
   });
@@ -241,38 +376,18 @@ describe('Mirror 1.1 Undo, on a simulated Mirror', () => {
     ['no vbmeta_a', (f) => f.delete('vbmeta_a')],
     ['other firmware\'s vbmeta_a', (f) => f.set('vbmeta_a', fill(4096, 0x5c))],
   ])('refuses a backup with %s before anything is erased', async (_what, change) => {
-    const m = new Mirror();
+    const m = mirror();
     const files = backup();
     change(files);
     await expect(undo(m, undefined, files)).rejects.toBeInstanceOf(BackupRefused);
     expect(m.writes).toEqual([]);
-    expect(m.storage()).toBe('software');
+    expect(await m.start()).toBe('glassworks');
   });
+});
 
-  it('a link that can\'t erase the storage writes nothing', async () => {
-    const m = new Mirror();
-    const link = m.connect();
-    Object.defineProperty(link, 'eraseStorage', { value: undefined });
-    await expect(restoreFromBackup(plan, link, backup(), () => {})).rejects.toMatchObject({ name: 'StorageNotErased', started: false });
-    expect(m.writes).toEqual([]);
-  });
-
-  it('reads a request for recovery that is waiting in misc, reports it, and leaves misc alone', async () => {
-    const m = new Mirror();
-    const misc = new Uint8Array(4096);
-    misc.set(enc.encode('boot-recovery'), 0);
-    misc.set(enc.encode('recovery\n--prompt_and_wipe_data\n--reason=example\n'), 64);
-    writeFileSync(m.dev('misc'), misc);
-    const log: string[] = [];
-    expect(await undo(m, undefined, undefined, log)).toEqual({ waiting: { command: 'boot-recovery', args: ['--prompt_and_wipe_data', '--reason=example'] } });
-    expect(log).toContain('misc: a request is waiting for the next start: boot-recovery --prompt_and_wipe_data --reason=example');
-    expect(m.bytes('misc')).toEqual(misc);
-    isBack(m);
-  });
-
-  it('the install\'s own format step is the one a real Mirror has run', () => {
-    const step = /\n {6}format-userdata\)\n([\s\S]*?)\n {8};;/.exec(RAMHELPER_OPS_SH)![1];
-    expect(step).toBe(`        dst=/dev/block/by-name/userdata
+it('the install\'s own steps are the ones a real Mirror has run', () => {
+  const step = (name: string) => new RegExp(`\\n {6}${name}\\)\\n([\\s\\S]*?)\\n {8};;`).exec(RAMHELPER_OPS_SH)![1]!;
+  expect(step('format-userdata')).toBe(`        dst=/dev/block/by-name/userdata
         if [ ! -b "$dst" ]; then
           done_msg "err: userdata block device missing"
         elif ! dd if=/dev/zero of="$dst" bs=1048576 count=4 2>/dev/null; then
@@ -282,5 +397,6 @@ describe('Mirror 1.1 Undo, on a simulated Mirror', () => {
           blockdev --flushbufs "$dst" 2>/dev/null || true
           done_msg "ok"
         fi`);
-  });
+  expect(step('write-uboot-env')).toContain('dd if="$src" of="$dst" bs=4096 seek=1024 count=1 conv=notrunc 2>/dev/null');
+  expect(step('write-boot-b')).toContain('dd if="$src" of="$dst" bs=1048576 2>/dev/null');
 });
