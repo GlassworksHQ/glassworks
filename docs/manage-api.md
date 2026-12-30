@@ -1,6 +1,6 @@
 # Local Manage API
 
-Every Glassworks panel serves a local management HTTP API under `http://<panel-ip>:8099/manage/api/`. It powers [All panels](manage.md#other-panels-through-home-assistant) and lets authorized local tools discover a panel, inspect capabilities and redacted diagnostics, preview and apply allowed settings changes, and verify state across disconnects and restarts without parsing HTML or using ADB.
+Every Glassworks panel serves a local management HTTP API under `http://<panel-ip>:8099/manage/api/`. It powers [All panels](manage.md#other-panels-through-home-assistant) and lets authorized local tools discover a panel, inspect capabilities and redacted diagnostics, preview and apply allowed settings changes, and verify state across disconnects and restarts without parsing HTML or using ADB. If you use an AI agent, give it <https://www.glassworks.dev/agents/panel.md>, which has everything it needs.
 
 > [!NOTE]
 > Normal home control stays in Home Assistant over ESPHome ([Principles](principles.md)). The Manage API is for local panel administration and diagnostics only—nothing gets installed in Home Assistant, and there is no cloud service or fleet-wide secret.

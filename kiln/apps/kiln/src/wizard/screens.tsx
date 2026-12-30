@@ -841,6 +841,9 @@ export function Done({ s, session, frame, children, proveOriginal = true }: SP &
         </Note>
       )}
       {d.updates && <SilentUpdates words={shownUpdates(d, frame.silent) ?? null} />}
+      {d.keptNewer && (
+        <Note tone="info" title={t('done.keptNewer.title', { app: frame.app, version: d.keptNewer })}>{t('done.keptNewer.body')}</Note>
+      )}
       {!!d.otherLaunchers?.length && (
         <Note tone="turn" title={t('done.launchers.title', { app: frame.app })}>
           {rich(t, 'done.launchers.body', { apps: <code>{d.otherLaunchers.join(', ')}</code> })}

@@ -30,6 +30,8 @@ Use this workflow to rewrite an existing dashboard into a **Vitro-native** dashb
 
 Sometimes those goals conflict. A custom JS panel can do something no native card does (a drawn animation, its own interactions, a layout no grid reproduces). When no supported card can faithfully replace part of it, say so to the user: name what would be lost and let them choose between dropping that behavior and keeping that one card as a Tier 3 island. Don't remove the island silently and don't claim the rewrite is faithful.
 
+For anything else on a panel (its health, logs, settings and updates), read <https://www.glassworks.dev/agents/panel.md>.
+
 ## Bundled Zero-ADB Tools (`scripts/`)
 
 Everything needed to inspect a house, audit against the panel's exact Vitro commit, preview/test interactions safely in a browser at exact panel dimensions, and verify live on the wall panel over LAN HTTP is bundled inside this skill's `scripts/` folder—**no `adb`, no Android SDK, no Gradle, and no Android emulator required**:
@@ -55,7 +57,7 @@ python3 .agents/skills/vitro-native-dashboard/scripts/panel_manage.py info \
   --panel http://192.0.2.40:8099 --token-file ~/.config/glassworks/panel.token
 ```
 
-`diagnostics` is enough for `info` and `audit`. Ask the user before you add `screen` (for `screen`, live screenshots) or `actions` (for `reload`) in step 5: the script asks for all three unless you pass `--scopes`.
+`enroll` prints a code and then waits up to 5 minutes. Run it in the background, and right away give the user the code and the address it prints. They approve it there as a Home Assistant administrator. `diagnostics` is enough for `info` and `audit`. Ask the user before you add `screen` (for `screen`, live screenshots) or `actions` (for `reload`) in step 5: the script asks for all three unless you pass `--scopes`.
 
 Note the panel's `display` (`width × height` and `density`) so you design and preview at its exact aspect ratio, and its `git_commit` so step 4 audits against the exact Vitro rules running on that panel (not just `main`).
 
