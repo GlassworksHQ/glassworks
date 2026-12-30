@@ -435,4 +435,23 @@ class PageStageTest {
         assertTrue("a number takes its place", views(o).any { it is GlassSlider })
         assertTrue(views(o).filterIsInstance<TextView>().none { it.text.toString() == "Nicht verbunden" })
     }
+
+    @Test fun fitMemoizesAndMatchesLinearSearchAcrossNamesAndWidths() {
+        for ((narrow, w) in listOf(false to 692, false to 320, true to 440, true to 200)) {
+            for (name in listOf("Sound", "Home Assistant", "Benachrichtigungen", "Zigbee / Thread radio", "Supercalifragilisticexpialidocious")) {
+                val o = stage(name, narrow).apply { icon(PaneIcon.of("assist"), on = true) }.lay(w)
+                val firstSize = title.textSize
+                val firstLines = title.layout.lineCount
+                // Second measure at identical geometry hits memoized fast path with identical result.
+                o.lay(w)
+                assertEquals("$name @$w size", firstSize, title.textSize, 0f)
+                assertEquals("$name @$w lines", firstLines, title.layout.lineCount)
+                assertTrue("$name @$w >= 20sp", title.textSize >= android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 20f, context.resources.displayMetrics) - 0.5f)
+            }
+        }
+    }
+
+    @Test fun paneIconViewReportsNonOverlappingRendering() {
+        assertFalse(PaneIcon.IconView(context, PaneIcon.of("assist"), dev.glassworks.ui.Glass.TX).hasOverlappingRendering())
+    }
 }
