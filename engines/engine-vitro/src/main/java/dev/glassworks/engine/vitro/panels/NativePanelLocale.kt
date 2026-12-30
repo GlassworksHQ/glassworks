@@ -133,9 +133,9 @@ internal class RecorderLocaleState(private var pendingScrollY: Int) {
 
     fun runDeferredRebuild(parent: Any?, before: () -> Unit): Boolean {
         if (!deferredRebuild) return false
+        if (HaText.language != null && HaText.language != HaLocale.current.language) return false
         deferredRebuild = false
         val view = parent as? VitroView ?: return false
-        if (HaText.language != null && HaText.language != HaLocale.current.language) return false
         before()
         return rebuildDeferredNativePanel(view)
     }

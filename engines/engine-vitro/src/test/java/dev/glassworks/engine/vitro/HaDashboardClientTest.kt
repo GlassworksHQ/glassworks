@@ -6423,4 +6423,57 @@ class HaDashboardClientTest {
         assertEquals("אין ישויות", listener.configs.last().second.views.single().cards.single().raw.optString("title"))
         second.close()
     }
+
+    @Test
+    fun defaultConfigRefetchesWhenWordsArriveAfterEmptyDeliveryWithoutClasspathEnglish() {
+        HaText.useClasspathEnglish = false
+        try {
+            listener.configs.clear()
+            HaText.reset()
+            HaFrontend.reset()
+            val wordsGate = java.util.concurrent.CountDownLatch(1)
+            val origin = FakeHaServer.BASE
+            val served = mapOf(
+                "$origin/" to """<html><script type="module" crossorigin src="/frontend_latest/app.def123.js"></script></html>""",
+                "$origin/frontend_latest/app.def123.js" to
+                    """const r=JSON.parse('{"fragments":[],"translations":{"en":{"nativeName":"English","hash":"e1"},"he":{"nativeName":"עברית","isRTL":true,"hash":"h1"}}}');""",
+                "$origin/static/translations/en-e1.json" to """{"ui":{"panel":{"lovelace":{"editor":{"section":{"default_section_title":"New section"}}}}}}""",
+                "$origin/static/translations/he-h1.json" to """{"ui":{"panel":{"lovelace":{"editor":{"section":{"default_section_title":"מקטע חדש"}}}}}}""",
+            )
+            HaFrontend.fetch = { url -> wordsGate.await(10, TimeUnit.SECONDS); served[url]?.toByteArray() }
+            server.missingDashboards = setOf("wall-test")
+            val admin = server.currentUser ?: JSONObject().put("id", "admin").put("is_admin", true)
+            val c = newClient(connect = userDataConnect(admin, null)).also { it.start("wall-test") }
+            awaitCondition("initial empty-heading defaultConfig delivered") { listener.configs.count { it.first == "wall-test" } == 1 }
+            assertEquals("no classpath English: initial heading is empty", "", listener.configs.last().second.views.single().sections.single().cards.single().raw.optString("heading"))
+
+            // English words arrive for the same language ("en"): heading changed "" -> "New section", so it MUST refetch.
+            wordsGate.countDown()
+            assertTrue("English strings installed", HaFrontend.awaitIdle())
+            awaitCondition("refetched defaultConfig with English heading") { listener.configs.count { it.first == "wall-test" } == 2 }
+            assertEquals("New section", listener.configs.last().second.views.single().sections.single().cards.single().raw.optString("heading"))
+            val fetchesAfterEnglish = server.commands("lovelace/config").size
+
+            // Normal start when heading is already "New section": strings arriving unchanged do NOT double-deliver.
+            c.roundTrip()
+            assertEquals("no extra delivery once heading matches", 2, listener.configs.count { it.first == "wall-test" })
+            assertEquals("no extra lovelace/config fetch once heading matches", fetchesAfterEnglish, server.commands("lovelace/config").size)
+
+            // Real language change to Hebrew: refetches once and delivers Hebrew heading.
+            awaitCondition("client subscribed to language") {
+                server.sockets.last().received.any { it.optString("type") == "frontend/subscribe_user_data" && it.optString("key") == "language" }
+            }
+            val langSub = requireNotNull(
+                server.sockets.last().received.lastOrNull {
+                    it.optString("type") == "frontend/subscribe_user_data" && it.optString("key") == "language"
+                }?.getInt("id"),
+            ) { "language subscription missing" }
+            server.pushEvent(langSub, JSONObject().put("value", JSONObject().put("language", "he")))
+            awaitCondition("defaultConfig refetched in Hebrew") { listener.configs.count { it.first == "wall-test" } == 3 }
+            assertEquals("מקטע חדש", listener.configs.last().second.views.single().sections.single().cards.single().raw.optString("heading"))
+            c.close()
+        } finally {
+            HaText.useClasspathEnglish = true
+        }
+    }
 }

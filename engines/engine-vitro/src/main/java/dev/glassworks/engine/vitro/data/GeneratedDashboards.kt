@@ -735,6 +735,7 @@ internal class GeneratedDashboards(
         private val COMPONENT_NAME = Regex("""component\.([^.]+)\.entity_component\.([^.]+)\.name""")
 
         /** The no-config dashboard HA's frontend shows ([OriginalStatesStrategy.defaultConfig]), in the user's language. */
-        fun defaultConfig() = LovelaceParser.parseDashboard(OriginalStatesStrategy.defaultConfig { HaText.ui(it) }).copy(strategyPanel = "default")
+        fun defaultConfig(heading: String? = null) =
+            LovelaceParser.parseDashboard(OriginalStatesStrategy.defaultConfig { heading ?: HaText.ui(it) }).copy(strategyPanel = "default")
     }
 }

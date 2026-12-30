@@ -431,6 +431,7 @@ internal abstract class RecorderPanelView(
             if (refreshSources) {
                 saving = false
                 if (deferredHandoff) return@load handOff(query)
+                if (localeState.runDeferredRebuild(parent) {}) return@load
             }
             if (resolved == null) return@load toFrontend()
             val changed = refreshSources || selection != resolved || start.filters.active

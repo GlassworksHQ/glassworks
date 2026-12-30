@@ -588,6 +588,111 @@ class OpenPageLocaleRebuildTest {
     }
 
     @Test
+    fun recorderSaveAnsweringBeforeNewWordsStillRebuildsWhenWordsArriveDuringReload() {
+        for (isLogbook in listOf(false, true)) {
+            installLanguage("en")
+            val store = EntityStore()
+            val entityId = if (isLogbook) "light.kitchen" else "sensor.office_temperature"
+            store.putLocal(EntityState(entityId, if (isLogbook) "on" else "21.3", mapOf("friendly_name" to "Test Entity")))
+            store.markSnapshot(emptySet())
+            var pendingSave: Pair<RecorderEdit, (RecorderPreferences?) -> Unit>? = null
+            val workerQueue = ArrayDeque<Runnable>()
+            fun drainWorker() {
+                while (workerQueue.isNotEmpty()) {
+                    workerQueue.removeFirst().run()
+                    idle()
+                }
+            }
+            val vv = VitroView(activity, store, 0xFF111111.toInt())
+            vv.useTestSession(testSession(
+                store = store,
+                haConfig = { JSONObject().put("version", "2026.12.2") },
+                now = { nowMs },
+                callWs = { msg, done ->
+                    when (msg.optString("type")) {
+                        "get_states" -> done(true, JSONArray().put(JSONObject().put("entity_id", entityId).put("state", "on").put("attributes", JSONObject().put("friendly_name", "Test Entity"))), null)
+                        "frontend/get_translations" -> done(true, JSONObject().put("resources", JSONObject()), null)
+                        "recorder/statistics_during_period" -> done(true, JSONObject(), null)
+                        else -> done(true, JSONArray(), null)
+                    }
+                },
+                subscribeWsFresh = { _, onEvent, _ ->
+                    onEvent(if (isLogbook) JSONObject().put("events", JSONArray()) else JSONObject().put("states", JSONObject()), true)
+                    ({})
+                },
+            ))
+            activity.setContentView(vv)
+            val url = if (isLogbook) "/logbook?entity_id=$entityId" else "/history?entity_id=$entityId"
+            assertTrue(vv.showRecorderPanel(
+                url = url, nowMs = nowMs, onFrontend = {}, onNavigate = {}, onBack = {}, wide = true,
+                worker = java.util.concurrent.Executor { workerQueue.addLast(it) },
+                saveSources = { edit, done -> pendingSave = edit to done },
+            ))
+            drainWorker()
+            layout(vv, 1024, 600)
+
+            val before = vv.nativePanel!!
+            val clearLabel = HaText.ui("ui.components.subpage-data-table.clear_filter")
+            val clearButton = all(before).first { it.isClickable && it.contentDescription == clearLabel }
+            clearButton.performClick()
+            idle()
+            val (_, reply) = requireNotNull(pendingSave) { "saveSources started (logbook=$isLogbook)" }
+
+            // 1. Language changes to Hebrew BEFORE Hebrew words arrive (HaText is still English).
+            HaLocale.set(FrontendLocale(language = "he"), notify = false)
+            vv.setLocale(HaLocale.current, HaLocale.timeZone().id, HaText.version)
+            idle()
+            assertSame("stays on panel before save answers (logbook=$isLogbook)", before, vv.nativePanel)
+
+            // 2. Save answers BEFORE Hebrew words arrive: save() calls reload(refreshSources = true) with saving still true.
+            val savedPrefs = RecorderPreferences.parse(if (isLogbook) {
+                JSONObject().put("logbookPickedValue", "{}").put("logbookSourceFilters", """{"types":["light"],"causes":["other"]}""")
+            } else {
+                JSONObject().put("historyPickedValue", "{}").put("historySourceFilters", """{"types":["sensor/temperature"]}""")
+            })
+            reply(savedPrefs)
+            idle()
+            assertTrue("reload queued on worker while saving is still true (logbook=$isLogbook)", workerQueue.isNotEmpty())
+            assertSame("still on old panel while reload runs (logbook=$isLogbook)", before, vv.nativePanel)
+
+            // 3. Hebrew words arrive while reload() still holds saving = true: rebuild is deferred again.
+            HaText.install("he", loadWords("he"))
+            vv.setLocale(HaLocale.current, HaLocale.timeZone().id, HaText.version)
+            idle()
+            assertSame("deferred while reload still holds saving=true (logbook=$isLogbook)", before, vv.nativePanel)
+
+            // 4. reload() finishes and clears saving: the deferred rebuild runs in Hebrew with saved edits.
+            drainWorker()
+            layout(vv, 1024, 600)
+            val after = vv.nativePanel!!
+            assertNotSame("rebuilt after reload cleared saving (logbook=$isLogbook)", before, after)
+            val expectedHeading = HaText.ui(if (isLogbook) "panel.logbook" else "panel.history")
+            assertTrue("rebuilt panel is in Hebrew (logbook=$isLogbook): ${texts(after)}", expectedHeading in texts(after))
+            if (isLogbook) {
+                val lp = after as LogbookPanelView
+                assertEquals("logbook saved cleared targets kept", emptyList<String>(), lp.shown.entityIds)
+                assertEquals("logbook saved causes kept", listOf("other"), lp.shown.filters.causes)
+            } else {
+                val hp = after as HistoryPanelView
+                assertEquals("history saved cleared targets kept", emptyList<String>(), hp.shown.entityIds)
+                assertEquals("history saved filters kept", listOf("sensor/temperature"), hp.shown.filters.types)
+            }
+
+            // Also verify runDeferredRebuild keeps its flag across a language mismatch until matching words arrive.
+            val state = dev.glassworks.engine.vitro.panels.RecorderLocaleState(0)
+            state.defer()
+            HaLocale.set(FrontendLocale(language = "de"), notify = false)
+            var beforeCalled = false
+            assertFalse("mismatch does not run or clear flag", state.runDeferredRebuild(vv) { beforeCalled = true })
+            assertFalse("before callback not run on mismatch", beforeCalled)
+            HaLocale.set(FrontendLocale(language = "he"), notify = false)
+            assertTrue("flag kept across mismatch and runs once languages match", state.runDeferredRebuild(vv) { beforeCalled = true })
+            assertTrue("before callback ran once languages matched", beforeCalled)
+            drainWorker()
+        }
+    }
+
+    @Test
     fun logbookPanelRebuildsFromEnglishToHebrewKeepingRangeScrollAndCauses() {
         val store = EntityStore()
         store.putLocal(EntityState("light.kitchen", "on", mapOf("friendly_name" to "Kitchen Light")))

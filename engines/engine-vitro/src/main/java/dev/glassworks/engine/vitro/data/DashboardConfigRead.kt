@@ -57,11 +57,14 @@ internal object DashboardConfigRead {
 }
 
 /**
- * Remembers when HA's no-config default view ([GeneratedDashboards.defaultConfig]) is on screen so a language change
- * refetches it on the normal path without double delivery when the start's strings arrive after the config (#5483).
+ * Remembers when HA's no-config default view ([GeneratedDashboards.defaultConfig]) is on screen together with the
+ * heading text it went out with, so arriving words (from empty, partial, or a new language) refetch it on the normal
+ * path without double delivery when the heading is unchanged (#5483).
  */
 internal class DefaultConfigMark {
     private var shown: Triple<Int, String?, String>? = null
+
+    private fun headingNow(): String = HaText.ui(DEFAULT_SECTION_TITLE)
 
     fun deliver(
         lock: OrderedLock,
@@ -70,22 +73,25 @@ internal class DefaultConfigMark {
         allow: () -> Boolean,
         listener: HaDashboardClient.Listener,
     ) {
-        val ok = lock.locked {
-            if (!allow()) return@locked false
-            shown = Triple(fetch, urlPath, HaText.language ?: HaLocale.current.language)
-            true
-        }
-        if (ok) listener.onDashboardConfig(urlPath, GeneratedDashboards.defaultConfig())
+        val heading = lock.locked {
+            if (!allow()) return@locked null
+            headingNow().also { shown = Triple(fetch, urlPath, it) }
+        } ?: return
+        listener.onDashboardConfig(urlPath, GeneratedDashboards.defaultConfig(heading))
     }
 
     fun refetchIfChanged(lock: OrderedLock, current: () -> Pair<Int, String?>, refetch: () -> Unit) {
-        val lang = HaText.language ?: return
+        val heading = headingNow()
         lock.locked {
             val (fetch, path) = current()
             val active = shown ?: return@locked
-            if (active.first != fetch || active.second != path || active.third == lang) return@locked
+            if (active.first != fetch || active.second != path || active.third == heading) return@locked
             shown = null
             refetch()
         }
+    }
+
+    private companion object {
+        const val DEFAULT_SECTION_TITLE = "ui.panel.lovelace.editor.section.default_section_title"
     }
 }
