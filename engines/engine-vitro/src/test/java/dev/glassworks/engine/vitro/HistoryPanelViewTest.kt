@@ -250,13 +250,15 @@ class HistoryPanelViewTest {
             awaitThat("asked too early") { server.commands("history/stream").size == 2 }
             repeat(100) { idle(); Thread.sleep(2) }
             assertEquals(texts(view).toString(), 1, charts(view).size)
+            fun words() = layout(view).let { charts(view).single().builtScene!!.texts.map { it.text }.toSet() }
+            val before = words()
             server.notLoaded = emptySet()
             server.historyStream = doorStream("off" to nowMs - 7_200_000)
             starts("RUNNING")
             server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
             awaitThat("asked again once it runs") { server.commands("history/stream").size == 3 }
-            repeat(100) { idle(); Thread.sleep(2) }
-            assertEquals(texts(view).toString(), 1, charts(view).size)
+            awaitThat("the new answer drawn, without the opening: $before") { charts(view).size == 1 && words() != before }
+            assertEquals("$before, ${words()}", 1 to emptySet<String>(), (before - words()).size to words() - before)
         } finally {
             client.close()
             server.shutdown()
