@@ -44,9 +44,10 @@ describe('workerServicesJar', () => {
     ['throws at the start', () => { throw new Error('blocked'); }],
     ['can\'t load', () => fake((x) => x.onerror!(new Event('error') as ErrorEvent))],
     ['answers something else', () => fake((x) => answer(x, 'yes'))],
+    ['never answers', () => fake(() => {})],
   ])('a worker that %s: the page does it by itself', async (_what, start) => {
     const here = { patch: vi.fn(async () => 'patched' as never), patchedFrom: vi.fn(async () => true) };
-    const work = workerServicesJar(start, here);
+    const work = workerServicesJar(start, here, 20);
     expect(await work.patchedFrom(A, B)).toBe(true);
     expect(here.patchedFrom).toHaveBeenCalledWith(A, B);
     expect(await work.patch(A, 'key', { enableDeviceOwner: true })).toBe('patched');
