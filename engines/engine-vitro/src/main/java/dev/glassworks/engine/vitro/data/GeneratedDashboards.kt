@@ -563,6 +563,8 @@ internal class GeneratedDashboards(
             waitsForStart(mine) { StrategyPanels.energySupported(core.answer) } -> done(null, null)
             else -> done(null, HaDashboardClient.CONFIG_NOT_FOUND)
         }
+        // ha-home-summary-panel-base.ts: the page on screen stays until Home Assistant runs, as its states come back an integration at a time.
+        if (!isEnergy && waitsForStart(mine) { shownPanel.isShown(panel) }) return done(null, null)
         fun commands(config: JSONObject) = if (isEnergy) EnergyPanelRead.commands() else SummaryPanelRead.commands(panel, config, settings)
         val results = HashMap<String, JSONObject?>()
         val left = java.util.concurrent.atomic.AtomicInteger()

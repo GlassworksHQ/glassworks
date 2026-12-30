@@ -38,6 +38,8 @@ internal class ShownStrategyPanel {
         if (panel != null) shown = panel
     }
 
+    fun isShown(panel: String): Boolean = shown == panel
+
     /** This generation can't go on before Home Assistant's config says more. */
     fun awaitConfig() {
         awaiting = true
