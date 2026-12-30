@@ -49,7 +49,9 @@ internal class CalendarWeeksScroll(
     /** The same for one that is the weeks' own. True while it's a drag, not a tap. */
     fun touch(e: MotionEvent): Boolean {
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> Unit // [intercept] had it.
+            // [intercept] had it. Android has ended the nested scroll since (View.dispatchTouchEvent), and without one the
+            // page around takes the drag.
+            MotionEvent.ACTION_DOWN -> if (scrolls) view.startNestedScroll(View.SCROLL_AXIS_VERTICAL)
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 val was = dragging
                 if (was && e.actionMasked == MotionEvent.ACTION_UP) fling()
