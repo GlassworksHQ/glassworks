@@ -8,12 +8,12 @@ import android.graphics.Bitmap
 import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
-import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.view.animation.PathInterpolator
+import kotlin.math.ceil
 
 /**
  * One of the animations an animated Meteocon is made of (SMIL, all endless): [What.MOVE] and [What.TURN] replace the
@@ -90,6 +90,48 @@ internal class MeteoconFilm(private val parts: List<Part>, private val boxW: Flo
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val keep = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
     private val v = FloatArray(3)
+    private var scratchBmp: Bitmap? = null
+    private var scratchCanvas: Canvas? = null
+    private var maskBmp: Bitmap? = null
+    private var maskCanvas: Canvas? = null
+    private var staticMasks: java.util.IdentityHashMap<List<Part>, Bitmap>? = null
+    private var usingScratch = false
+
+    private fun drawMaskedOnScratch(canvas: Canvas, p: Moving, ms: Long, alpha: Float) {
+        val mask = p.mask ?: return
+        val bw = ceil(boxW).toInt().coerceAtLeast(1)
+        val bh = ceil(boxH).toInt().coerceAtLeast(1)
+        val sb = scratchBmp ?: Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888).also { scratchBmp = it; scratchCanvas = Canvas(it) }
+        val sc = scratchCanvas!!
+        val inner = sc.save()
+        val a = move(sc, p, ms) * alpha
+        if (a <= 0f) {
+            sc.restoreToCount(inner)
+            return
+        }
+        sb.eraseColor(0)
+        usingScratch = true
+        try {
+            draw(sc, p.parts, ms, a, shadow = true)
+            draw(sc, p.parts, ms, a, shadow = false)
+            sc.restoreToCount(inner)
+            val mb = if (mask.all { it is Still }) {
+                val map = staticMasks ?: java.util.IdentityHashMap<List<Part>, Bitmap>(2).also { staticMasks = it }
+                map.getOrPut(mask) {
+                    Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888).also { draw(Canvas(it), mask, 0L, 1f, shadow = false) }
+                }
+            } else {
+                val dyn = maskBmp ?: Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888).also { maskBmp = it; maskCanvas = Canvas(it) }
+                dyn.eraseColor(0)
+                draw(maskCanvas!!, mask, ms, 1f, shadow = false)
+                dyn
+            }
+            sc.drawBitmap(mb, 0f, 0f, keep)
+        } finally {
+            usingScratch = false
+        }
+        canvas.drawBitmap(sb, 0f, 0f, null)
+    }
 
     /** Draws the frame [ms] after the picture loaded, its box at the canvas's origin. */
     fun draw(canvas: Canvas, ms: Long) {
@@ -113,16 +155,21 @@ internal class MeteoconFilm(private val parts: List<Part>, private val boxW: Flo
             is Moving -> {
                 val saved = canvas.save()
                 if (p.mask != null) {
-                    // Both at once: the shadow and the picture under one mask.
+                    // Both at once: the shadow and the picture under one mask. Composite on a tiny reused
+                    // software bitmap to avoid two GPU saveLayer FBO switches per masked moving element.
                     if (!shadow) {
-                        canvas.saveLayer(0f, 0f, boxW, boxH, null)
-                        val inner = canvas.save()
-                        val a = move(canvas, p, ms) * alpha
-                        draw(canvas, p.parts, ms, a, shadow = true)
-                        draw(canvas, p.parts, ms, a, shadow = false)
-                        canvas.restoreToCount(inner)
-                        canvas.saveLayer(0f, 0f, boxW, boxH, keep)
-                        draw(canvas, p.mask, ms, 1f, shadow = false)
+                        if (!usingScratch) {
+                            drawMaskedOnScratch(canvas, p, ms, alpha)
+                        } else {
+                            canvas.saveLayer(0f, 0f, boxW, boxH, null)
+                            val inner = canvas.save()
+                            val a = move(canvas, p, ms) * alpha
+                            draw(canvas, p.parts, ms, a, shadow = true)
+                            draw(canvas, p.parts, ms, a, shadow = false)
+                            canvas.restoreToCount(inner)
+                            canvas.saveLayer(0f, 0f, boxW, boxH, keep)
+                            draw(canvas, p.mask, ms, 1f, shadow = false)
+                        }
                     }
                 } else {
                     val a = move(canvas, p, ms) * alpha

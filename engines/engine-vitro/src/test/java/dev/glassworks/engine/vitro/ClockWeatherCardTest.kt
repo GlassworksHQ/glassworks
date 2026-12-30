@@ -1213,4 +1213,44 @@ class ClockWeatherCardTest {
         for (row in 1..4) assertEquals("row $row", row * 73.5f, (list.getChildAt(row * 4).top - list.getChildAt(0).top).toFloat(), 1f)
         assertEquals("the last row's day isn't 2 px high", 294f, (list.getChildAt(16).top - list.getChildAt(0).top).toFloat(), 0.51f)
     }
+
+    @Test
+    fun staticMeteoconsSkipScrollListenersAndHeaderDetailsIsolatesLayer() {
+        val prevScale = dev.glassworks.engine.vitro.cards.AnimatorScale.reader
+        val prevPanel = dev.glassworks.engine.vitro.cards.MeteoconView.panel
+        try {
+            dev.glassworks.engine.vitro.cards.AnimatorScale.reader = { 1f }
+            dev.glassworks.engine.vitro.cards.MeteoconView.panel = { dev.glassworks.engine.vitro.ui.LayerPool.CardLayers.BIG }
+            val store = EntityStore()
+            store.putLocal(EntityState("weather.home", "rainy", mapOf("temperature" to 14.0, "temperature_unit" to "°C", "supported_features" to 3)))
+            val pushes = ArrayList<(JSONObject) -> Unit>()
+            val (view, _) = attached(store, """{"type": "custom:clock-weather-card", "entity": "weather.home", "sections": {"header": {"animated_icons": true}, "forecast_strip": {"forecast_type": "hourly", "count": 4}, "forecast_list": {"forecast_type": "daily", "count": 3}}}""") { _, onEvent, _ ->
+                pushes += onEvent
+                val end: () -> Unit = {}
+                end
+            }
+            val hours = org.json.JSONArray()
+            for (h in 10..13) hours.put(JSONObject().put("datetime", iso(h)).put("condition", "rainy").put("temperature", 12.0 + h))
+            pushes.forEach { it(JSONObject().put("forecast", hours)) }
+            ShadowLooper.idleMainLooper()
+            fun all(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
+            val icons = all(view).filterIsInstance<dev.glassworks.engine.vitro.cards.MeteoconView>()
+            assertTrue("header plus forecast icons (${icons.size})", icons.size >= 5)
+            val headerIcon = icons.first()
+            assertTrue("animated header icon watches scroll", headerIcon.watchingScroll)
+            assertTrue("static forecast icons skip scroll listeners", icons.drop(1).none { it.watchingScroll })
+
+            val detailsBox = all(view).filterIsInstance<dev.glassworks.engine.vitro.cards.HeaderDetailsBox>().single()
+            assertEquals("header details isolated on hardware layer while header animates", View.LAYER_TYPE_HARDWARE, detailsBox.layerType)
+
+            view.setViewHidden(true)
+            assertFalse("hidden header icon detaches scroll listener", headerIcon.watchingScroll)
+            assertEquals("header details releases layer when paused", View.LAYER_TYPE_NONE, detailsBox.layerType)
+            view.setViewHidden(false)
+            assertTrue("shown header icon re-attaches scroll listener", headerIcon.watchingScroll)
+        } finally {
+            dev.glassworks.engine.vitro.cards.AnimatorScale.reader = prevScale
+            dev.glassworks.engine.vitro.cards.MeteoconView.panel = prevPanel
+        }
+    }
 }

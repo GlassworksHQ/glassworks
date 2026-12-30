@@ -227,6 +227,21 @@ class MeteoconMotionTest {
         SlowTicker.drop(icon)
     }
 
+    @Test
+    fun maskedAnimatedIconsCompositeCleanlyAcrossFrames() {
+        for (name in listOf("rain", "snow", "sleet", "hail", "thunderstorms-day-rain")) {
+            val svg = MeteoconSvg.icon("line", name)!!
+            val film = svg.film(96f, 96f, 0.5f)
+            fun frame(ms: Long) = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888).also { film.draw(Canvas(it), ms) }
+            val a = frame(0L)
+            val b = frame(400L)
+            val nonEmpty = (0 until 96 * 96).count { i -> Color.alpha(a.getPixel(i % 96, i / 96)) > 60 }
+            val changed = (0 until 96 * 96).count { i -> a.getPixel(i % 96, i / 96) != b.getPixel(i % 96, i / 96) }
+            assertTrue("$name renders visible pixels ($nonEmpty)", nonEmpty > 200)
+            assertTrue("$name animates across frames ($changed)", changed > 20)
+        }
+    }
+
     private companion object {
         val ICONS = listOf("clear-day", "clear-night", "cloudy", "extreme-rain", "fog-day", "fog-night", "hail", "not-available", "partly-cloudy-day", "partly-cloudy-night", "rain",
             "sleet", "snow", "sunrise", "sunset", "thunderstorms-day-rain", "thunderstorms-day", "thunderstorms-night-rain", "thunderstorms-night", "weather-alert", "wind-alert", "wind")
