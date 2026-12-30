@@ -351,11 +351,8 @@ class TextLineGeometryTest {
                 460f to { EntitiesCardView(ctx, card("""{"type":"entities","title":"Home","entities":["weather.home","climate.den"]}""")) },
             )
             for ((width, build) in shown) {
-                val v = try {
-                    ctx.show(build(), width).also { it.draw(Canvas(Bitmap.createBitmap(it.width.coerceAtLeast(1), it.height.coerceIn(1, 2000), Bitmap.Config.ARGB_8888))) }
-                } catch (e: RuntimeException) {
-                    throw AssertionError("$at, $width px wide", e)
-                }
+                val v = ctx.show(build(), width)
+                v.draw(Canvas(Bitmap.createBitmap(v.width.coerceAtLeast(1), v.height.coerceIn(1, 2000), Bitmap.Config.ARGB_8888)))
                 for (text in texts(v)) assertTrue("$at: ${text.text} in ${v.javaClass.simpleName}", text.letterSpacing.isFinite())
             }
             val chip = texts(ctx.show(Chips(ctx).apply { addView(energyChip(ctx, "8.45 kWh", "8.45 kWh")) }, 200f)).single()
