@@ -1,6 +1,7 @@
 // A simulated SONOFF NSPanel Pro (Gen 2) for tests, Kiln's contract driver and the demo: RK3326/PX30-S RockUSB Loader
 // with legacy "LOADER  " copies (32 MiB read wall, dual copies, auto-Loader reset), Android 11 arm64 v2 boot image,
 // and a small adb shell keeping provisioning state. Everything is synthetic: no SONOFF bytes.
+import { appIsOn } from '@glassworks/app-adb/fakes';
 import type { PanelShell } from '@glassworks/adb';
 import { S_IFDIR, S_IFREG, bootImage, cpioNewc, elf, gzipStored, pattern } from '@glassworks/bootpatch/synth';
 import type { RockUsbLayout } from '@glassworks/kiln-core';
@@ -201,6 +202,8 @@ export class FakeGen2Android implements PanelShell {
     let m: RegExpExecArray | null;
     if (/^pm install /.test(cmd)) { this.installed.add(PKG); return ok('Success\n'); }
     if ((m = /^pm path (\S+)$/.exec(cmd)) && m[1]) return this.installed.has(m[1]) ? ok(`package:/data/app/${m[1]}/base.apk\n`) : { out: '', code: 1 };
+    const on = appIsOn(cmd, PKG);
+    if (on) return on;
     if ((m = /^pm list packages -d (\S+)$/.exec(cmd)) && m[1]) return ok(this.disabled.has(m[1]) ? `package:${m[1]}\n` : '');
     if ((m = /^pm disable-user --user 0 (\S+)$/.exec(cmd)) && m[1]) { this.disabled.add(m[1]); return ok(`Package ${m[1]} new state: disabled-user\n`); }
     if ((m = /^pm enable (\S+)$/.exec(cmd)) && m[1]) { this.disabled.delete(m[1]); return ok(`Package ${m[1]} new state: enabled\n`); }

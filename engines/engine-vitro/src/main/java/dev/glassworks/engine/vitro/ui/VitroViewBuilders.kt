@@ -31,7 +31,6 @@ import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.CardModStyle
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.FIRST_SCREEN_SHARE
-import dev.glassworks.engine.vitro.ui.VitroView.Companion.playsLiveVideo
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject

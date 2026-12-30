@@ -44,8 +44,8 @@ blueprint:
       name: The panels' Max auto brightness (optional)
       description: >-
         One per panel: its "Max auto brightness", number.<panel>_max_auto_brightness, and nothing else. It
-        limits how bright the screen gets while its brightness follows the room's light. Any other number
-        is skipped (only this one is in %). Leave it empty to leave the brightness alone.
+        limits how bright the screen gets while its brightness follows the room's light. A number
+        that isn't in % is skipped. Leave it empty to leave the brightness alone.
       default: []
       selector:
         entity:

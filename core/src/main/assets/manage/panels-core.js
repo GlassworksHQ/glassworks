@@ -164,6 +164,26 @@ export function accepts(item, value) {
 }
 
 /**
+ * The Screen page's [items] for a panel with a sleep mode ([theirs]), or for one from before it (none). What the screen did
+ * goes along, by [items]' own sleep mode or, from before it, by the time: above 0 it turned off, at 0 it stayed on.
+ * Where there's a sleep mode it says all that, so neither the old switch for waking nor Never goes along: they would change
+ * it again. Elsewhere the old switch goes only where it says the same as the time: "off" kept the screen on whatever the
+ * time, and "on" would let a screen turn off that stayed on by its time. A backup does the same (SettingsBackup.kt).
+ */
+function asleep(items, theirs) {
+  const said = (key) => (items.find((i) => i.key === key) || {}).value;
+  const own = said('sleep_mode');
+  const time = said('Turn off when idle');
+  const mode = own ?? (time == null ? null : Number(time) > 0 ? 'off' : 'none');
+  if (mode == null) return items;
+  const wake = (i) => i.key === "Wake when someone's near";
+  if (!theirs) return items.filter((i) => !wake(i) || (i.value === 'off') === (mode === 'none'));
+  const left = items.filter((i) => !wake(i) && !(i.key === 'Turn off when idle' && (mode === 'none' || i.value === '0')));
+  const option = (theirs.options || []).find((o) => o[0] === mode);
+  return own != null || !option ? left : [{ ...theirs, value: mode, shown: option[1] }, ...left];
+}
+
+/**
  * What copying [from]'s settings to [to] would do, both as `/manage/api/settings` answers. Each of [from]'s
  * settings is one of:
  * - `send`: [to] has it, with another value it can take;
@@ -171,7 +191,7 @@ export function accepts(item, value) {
  * - `cant`: [to] has it, but not that value (an option its version lacks), so it is never sent;
  * - `skip`: a sign-in, whose password never leaves a panel;
  * - `own`: the panel's own connection (its Home Assistant address, `copy: false`), never copied.
- * [same] counts the ones that already match. Nothing on [to] that [from] lacks is touched.
+ * [same] counts the ones that already match. Nothing on [to] that [from] lacks is touched, apart from [asleep]'s.
  */
 export function plan(from, to) {
   const theirs = new Map();
@@ -179,7 +199,7 @@ export function plan(from, to) {
   const rows = [];
   let same = 0;
   for (const s of from.sections) {
-    for (const i of s.items) {
+    for (const i of s.id === 'screen' ? asleep(s.items, theirs.get('screen\nsleep_mode')) : s.items) {
       const row = { section: s.id, key: i.key, label: label(s, i.path ?? i.key), from: i.shown ?? '' };
       const t = theirs.get(s.id + '\n' + i.key);
       // The panel's own connection (its Home Assistant address): never copied (the 2026-11-18 panel run signed a dashboard out).

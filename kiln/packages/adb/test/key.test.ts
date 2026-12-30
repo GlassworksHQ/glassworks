@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { MemoryKeyStorage, MovedKeyStorage, adbKeyFromPkcs8, exportAdbKey, loadOrCreateAdbKey, pemToPkcs8, pkcs8ToPem } from '../src';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MemoryKeyStorage, MovedKeyStorage, adbKeyFromPkcs8, exportAdbKey, loadOrCreateAdbKey, pemToPkcs8, pkcs8ToPem, IndexedDbKeyStorage, KeyStorageError } from '../src';
 
 describe('adb key', () => {
   it('is created once, kept, and its public key is an adb_keys line for the same modulus', async () => {
@@ -100,5 +100,44 @@ describe('adb key', () => {
     const pkcs8 = (await storage.load())!;
     expect(pkcs8ToPem(pkcs8)).toBe(exported!.privateKeyPem);
     expect(pemToPkcs8(exported!.privateKeyPem)).toEqual(pkcs8);
+  });
+});
+
+describe('why the key can\'t be used', () => {
+  /** An IndexedDB that opens as [how] and holds [stored]. */
+  function idb(how: 'blocked' | 'full' | 'ok', stored?: unknown) {
+    const later = (f: () => void) => { queueMicrotask(f); };
+    vi.stubGlobal('indexedDB', {
+      open() {
+        if (how === 'blocked') throw new DOMException('Access is denied for this document.', 'SecurityError');
+        const r = { result: { close() {}, transaction() {
+          const tx = {
+            error: null as unknown, oncomplete() {}, onabort() {}, aborted: false,
+            abort() { tx.aborted = true; later(() => { tx.onabort(); }); },
+            objectStore: () => ({
+              get() { const q = { result: stored, onsuccess() {} }; later(() => { q.onsuccess(); if (!tx.aborted && how === 'ok') later(() => { tx.oncomplete(); }); }); return q; },
+              add() { if (how === 'full') { tx.error = new DOMException('Full.', 'QuotaExceededError'); tx.abort(); } },
+            }),
+          };
+          return tx;
+        } }, onsuccess() {} };
+        later(() => { r.onsuccess(); });
+        return r;
+      },
+    });
+  }
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('is the browser\'s storage when it is blocked or full', async () => {
+    idb('blocked');
+    await expect(new IndexedDbKeyStorage().load()).rejects.toMatchObject({ name: 'KeyStorageError', message: 'Access is denied for this document.' });
+    idb('full');
+    await expect(new IndexedDbKeyStorage().saveIfAbsent(new Uint8Array(3))).rejects.toMatchObject({ name: 'KeyStorageError', message: 'Full.' });
+  });
+  it('is the key when what is stored isn\'t one', async () => {
+    idb('ok', 'not bytes');
+    const e = await new IndexedDbKeyStorage().load().catch((x: unknown) => x);
+    expect(e).not.toBeInstanceOf(KeyStorageError);
+    expect(e).toMatchObject({ message: 'The saved ADB key is damaged.' });
   });
 });

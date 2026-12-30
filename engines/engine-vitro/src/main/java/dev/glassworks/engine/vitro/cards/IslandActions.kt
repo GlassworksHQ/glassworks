@@ -94,7 +94,8 @@ private fun handleIslandAction(
                 if (!ok || !current()) return@confirm answered(false)
                 // toggle-entity.ts reads the state at execution. Leave it unchanged until HA answers, even on a second tap.
                 val state = ctx.store[entity] ?: return@confirm answered(false)
-                val service = ToggleCommands.toggleAction(state.domain, state.state in ToggleCommands.STATES_OFF)
+                val service = if (ToggleCommands.usesToggle(state.domain, ctx.haConfig())) "toggle"
+                    else ToggleCommands.toggleAction(state.domain, state.state in ToggleCommands.STATES_OFF)
                 val domain = if (state.domain == "group") "homeassistant" else state.domain
                 val data = JSONObject().put("entity_id", entity)
                 if (success == null && receipt == null) ctx.callService(domain, service, data, null)

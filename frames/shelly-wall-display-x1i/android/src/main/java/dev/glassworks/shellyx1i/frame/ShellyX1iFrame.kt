@@ -55,6 +55,9 @@ class ShellyX1iFrame(
 
     override val hardware = Hardware("Shelly", "Wall Display X1i", "Rockchip RK3326-S")
 
+    /** One until a second is measured on this chip (docs/research/two-wake-words.md). */
+    override val maxWakeWords = 1
+
     override val provides = setOf(MICROPHONE, SPEAKER, BLUETOOTH_LE, RELAY)
 
     /** STK3A5x proximity on Cally reports inverted polarity (Stargate Constants.INVERT_PROXIMITY_VALUE = true). */
