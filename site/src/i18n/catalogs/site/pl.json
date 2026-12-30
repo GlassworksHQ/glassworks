@@ -1093,5 +1093,6 @@
   "guide.other.ipad.name": "iPad:",
   "guide.other.ipad.body": "Nie. Glassworks to aplikacja na Androida.",
   "guide.other.ask": "Masz urządzenie, które powinniśmy obsłużyć?",
-  "guide.other.tellUs": "Daj nam znać."
+  "guide.other.tellUs": "Daj nam znać.",
+  "device.kiln.readable": "Instalacja w Chrome lub Edge na komputerze — instrukcję krok po kroku przeczytasz w każdej przeglądarce."
 }

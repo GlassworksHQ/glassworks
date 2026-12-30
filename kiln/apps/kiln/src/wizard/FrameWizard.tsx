@@ -4,8 +4,11 @@ import { loadOrCreateAdbKey } from '@glassworks/adb';
 import { FelDevice } from '@glassworks/fel';
 import { Assets, BackupStore, webUsbDevices } from '@glassworks/kiln-core';
 import { usePathname, useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { withBase } from '../basePath';
+import { useInstallSupport } from '../components/browserSupport';
+import { WizardReadingGuide } from '../components/ReadingGuide';
+import { useDisplayFrame } from '../i18n/frameNames';
 import { frameAssets } from './assets';
 import { DEMOS, demoSession, enterDemo, type Demo } from './demo';
 import type { DemoFrame, KilnFrame } from '@glassworks/kiln-core';
@@ -69,6 +72,29 @@ function create(frame: KilnFrame, demoFrame: DemoFrame | undefined, base: string
  * someone enters a route after the old session began a flow (routes.ts, `fresh`).
  */
 export function FrameWizard({ frame, demo, base }: { frame: KilnFrame; demo?: DemoFrame; base: string }) {
+  const support = useInstallSupport(frame.id);
+  const displayFrame = useDisplayFrame(frame);
+  const path = usePathname() ?? '';
+  const [openedInstaller, setOpenedInstaller] = useState(false);
+  if (support === undefined) return null;
+  if (!support.canInstall || (support.preferGuide && !openedInstaller)) {
+    const isUndo = path.startsWith(`${base}/undo`);
+    const isSetup = path.startsWith(`${base}/set-up`) || path === `${base}/done` || path === `${base}/resume`;
+    return (
+      <WizardReadingGuide
+        frame={displayFrame}
+        base={base}
+        undo={isUndo}
+        support={support}
+        initialSection={isSetup ? 'setup' : undefined}
+        onOpenInstaller={support.canInstall && support.preferGuide ? () => { setOpenedInstaller(true); } : undefined}
+      />
+    );
+  }
+  return <ActiveFrameWizard frame={frame} demo={demo} base={base} path={path} />;
+}
+
+function ActiveFrameWizard({ frame, demo, base, path }: { frame: KilnFrame; demo?: DemoFrame; base: string; path: string }) {
   const current = useCallback((): Entry => {
     const e = registry.get();
     // a snapshot runs during render: the registry tells its other listeners once this render is over
@@ -76,7 +102,6 @@ export function FrameWizard({ frame, demo, base }: { frame: KilnFrame; demo?: De
   }, [frame, demo, base]);
   const entry = useSyncExternalStore(registry.subscribe, current, current);
   const router = useRouter();
-  const path = usePathname();
   const nav = useMemo(() => ({
     replace: (url: string) => router.replace(url, { scroll: false }),
     push: (url: string) => router.push(url, { scroll: false }),

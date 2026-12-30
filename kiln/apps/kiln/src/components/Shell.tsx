@@ -84,28 +84,31 @@ export function backOf(steps: readonly RailStep[]): { back?: Go; locked?: boolea
   return prev.go ? { back: prev.go } : { locked: !!prev.lock };
 }
 
-function Rail({ steps, onGo }: { steps: RailStep[]; onGo?: () => void }) {
+function Rail({ steps, onGo, readOnly }: { steps: RailStep[]; onGo?: () => void; readOnly?: boolean }) {
   const t = useKilnT();
   const tx = useText();
   return (
-    <ol className="steps">
-      {steps.map((s) => (
-        <li key={s.name} className={`${s.mark}${s.sub ? ' has-sub' : ''}${s.mark === 'done' && s.go ? ' can-go' : ''}`} aria-current={!s.sub && (s.mark === 'now' || s.mark === 'turn' || s.mark === 'bad') ? 'step' : undefined}>
-          <span className="mk" />
-          {s.mark === 'done' && s.go
-            ? <GoControl go={s.go} className="step-go" onDone={onGo} aria-label={t('shell.rail.backTo', { step: tx(s.name) })}>{tx(s.name)}</GoControl>
-            : <span className="step-name">{tx(s.name)}</span>}
-          {s.sub && (
-            <ol className="sub">
-              {s.sub.map((x) => (
-                <li key={x.name} className={x.mark} aria-current={x.mark === 'now' ? 'step' : undefined}>
-                  {x.mark === 'done' && x.go ? <GoControl go={x.go} onDone={onGo}>{tx(x.name)}</GoControl> : <span>{tx(x.name)}</span>}
-                </li>
-              ))}
-            </ol>
-          )}
-        </li>
-      ))}
+    <ol className={readOnly ? 'steps read-only' : 'steps'}>
+      {steps.map((s) => {
+        const linked = !!s.go && (readOnly || s.mark === 'done');
+        return (
+          <li key={s.name} className={`${s.mark}${s.sub ? ' has-sub' : ''}${linked ? ' can-go' : ''}`} aria-current={!s.sub && (s.mark === 'now' || s.mark === 'turn' || s.mark === 'bad') ? 'step' : undefined}>
+            <span className="mk" />
+            {linked && s.go
+              ? <GoControl go={s.go} className="step-go" onDone={onGo} aria-label={readOnly ? tx(s.name) : t('shell.rail.backTo', { step: tx(s.name) })}>{tx(s.name)}</GoControl>
+              : <span className="step-name">{tx(s.name)}</span>}
+            {s.sub && (
+              <ol className="sub">
+                {s.sub.map((x) => (
+                  <li key={x.name} className={x.mark} aria-current={x.mark === 'now' ? 'step' : undefined}>
+                    {x.mark === 'done' && x.go ? <GoControl go={x.go} onDone={onGo}>{tx(x.name)}</GoControl> : <span>{tx(x.name)}</span>}
+                  </li>
+                ))}
+              </ol>
+            )}
+          </li>
+        );
+      })}
     </ol>
   );
 }
@@ -131,7 +134,7 @@ function benchState(stopped: boolean, complete: boolean, turn: boolean): string 
   return stopped ? t('shell.stopped') : complete ? t('shell.complete') : turn ? t('wizard.yourTurn') : t('shell.inProgress');
 }
 
-export function Shell({ steps: given, level, error, chip, href, lock, actions, back, diagnostic, bench, stage, howto, children }: {
+export function Shell({ steps: given, level, error, chip, href, lock, actions, back, diagnostic, bench, stage, howto, readOnly, children }: {
   bench?: BenchDetails;
   diagnostic?: Diagnostic;
   steps: RailStep[];
@@ -150,6 +153,8 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
   stage?: ReactNode;
   /** Marks the Uplight two-column layout as a physical procedure container (`.howto`) linking steps to the recovery diagram. */
   howto?: boolean;
+  /** Reading guide mode: omits telemetry, ADB key controls, live bench announcements, and allows rail jump links. */
+  readOnly?: boolean;
   children: ReactNode;
 }) {
   const t = useKilnT();
@@ -167,7 +172,7 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
   const name = allDone ? kilnText('shell.done') : cur?.sub?.find((x) => x.mark !== 'done')?.name ?? cur?.name ?? '';
   const curName = tx(name);
   // Remote Bench reads the step and state in English (tools/remote-bench/view.ts compares `Stopped`)
-  useBench(name, benchState(!!error || cur?.mark === 'bad' || chip?.kind === 'bad', allDone, cur?.mark === 'turn'), diagnostic, bench, at, steps.length);
+  useBench(name, benchState(!!error || cur?.mark === 'bad' || chip?.kind === 'bad', allDone, cur?.mark === 'turn'), diagnostic, bench, at, steps.length, !readOnly);
   const [sheet, setSheet] = useState(false);
   // an action from the Steps sheet runs once the sheet has gone: its own dialog (Start over) must not open under a closing one
   const after = useRef<FlowActionSpec | undefined>(undefined);
@@ -233,14 +238,15 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
                 {steps.map((s) => {
                   const isCurrent = !s.sub && (s.mark === 'now' || s.mark === 'turn' || s.mark === 'bad');
                   const doneCurrent = allDone && s === steps[steps.length - 1];
+                  const linked = !!s.go && (readOnly || s.mark === 'done');
                   return (
                     <li
                       key={s.name}
-                      className={`${s.mark}${s.mark === 'done' && s.go ? ' can-go' : ''}`}
+                      className={`${s.mark}${linked ? ' can-go' : ''}`}
                       aria-current={isCurrent || doneCurrent ? 'step' : undefined}
                     >
-                      {s.mark === 'done' && s.go ? (
-                        <GoControl go={s.go} className={`step-go ${u.railLink}`} aria-label={t('shell.rail.backTo', { step: tx(s.name) })}>
+                      {linked && s.go ? (
+                        <GoControl go={s.go} className={`step-go ${u.railLink}`} aria-label={readOnly ? tx(s.name) : t('shell.rail.backTo', { step: tx(s.name) })}>
                           {tx(s.name)}
                         </GoControl>
                       ) : (
@@ -267,18 +273,20 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
               <Dialog.Root open={sheet} onOpenChange={setSheet}>
                 <Dialog.Trigger
                   className={u.phoneStepBtn}
-                  aria-label={allDone
-                    ? t('shell.stepsTrigger.done')
-                    : t('shell.stepsTrigger', { status: t('shell.stepOf', { at, count: steps.length }), current: curName })}
+                  aria-label={readOnly
+                    ? `${t('shell.steps')}: ${curName}`
+                    : allDone
+                      ? t('shell.stepsTrigger.done')
+                      : t('shell.stepsTrigger', { status: t('shell.stepOf', { at, count: steps.length }), current: curName })}
                 >
-                  {allDone ? t('shell.done') : t('shell.stepOf', { at, count: steps.length })}
+                  {readOnly ? t('shell.steps') : allDone ? t('shell.done') : t('shell.stepOf', { at, count: steps.length })}
                 </Dialog.Trigger>
                 <Dialog.Portal>
                   <Dialog.Overlay className="overlay" />
                   <Dialog.Content className={`sheet steps-sheet ${d.sheet}`} onCloseAutoFocus={(e) => { if (handOff.current) e.preventDefault(); handOff.current = false; }}>
                     <Dialog.Title asChild><h3>{t('shell.steps')}</h3></Dialog.Title>
                     <Dialog.Description className="visually-hidden">{t('shell.steps.description')}</Dialog.Description>
-                    <Rail steps={steps} onGo={() => { handOff.current = true; setSheet(false); }} />
+                    <Rail steps={steps} readOnly={readOnly} onGo={() => { handOff.current = true; setSheet(false); }} />
                     <RailFoot steps={steps} lock={lock} actions={actions} run={(a) => { after.current = a; handOff.current = true; setSheet(false); }} />
                     <Dialog.Close className="btn ghost">{t('shell.close')}</Dialog.Close>
                   </Dialog.Content>
@@ -289,14 +297,16 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
 
           <div className={`${u.layout}${howto ? ' howto' : ''}`}>
             <main className={u.col} ref={main}>
-              <NavContext.Provider value={{ ...nav, report: reportUnder, uplight: true, outcomeLabels: { complete: t('shell.complete'), stopped: t('shell.stopped') } }}>{children}</NavContext.Provider>
-              <div className={u.utilityFoot}>
-                {locked && lock && <p className={`rail-note ${u.lockLine}`}><LockGlyph />{t('shell.rail.locked', { lock: tx(lock) })}</p>}
-                {!!actions?.length && actions.map((a) => <FlowAction key={a.label} icon={a.icon} onClick={() => { a.run(); }}>{tx(a.label)}</FlowAction>)}
-                {report}
-                <AdbKeyControl />
-                <StatsChoice />
-              </div>
+              <NavContext.Provider value={{ ...nav, report: readOnly ? undefined : reportUnder, uplight: true, outcomeLabels: { complete: t('shell.complete'), stopped: t('shell.stopped') } }}>{children}</NavContext.Provider>
+              {!readOnly && (
+                <div className={u.utilityFoot}>
+                  {locked && lock && <p className={`rail-note ${u.lockLine}`}><LockGlyph />{t('shell.rail.locked', { lock: tx(lock) })}</p>}
+                  {!!actions?.length && actions.map((a) => <FlowAction key={a.label} icon={a.icon} onClick={() => { a.run(); }}>{tx(a.label)}</FlowAction>)}
+                  {report}
+                  <AdbKeyControl />
+                  <StatsChoice />
+                </div>
+              )}
             </main>
             <aside className={u.stageCol}>
               {stage}

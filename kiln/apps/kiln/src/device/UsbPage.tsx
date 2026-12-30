@@ -29,6 +29,8 @@ import { Browser } from '../wizard/screens';
 import type { Entry } from '../wizard/registry';
 import { appDiagnostic } from '../report/sessionDiagnostic';
 import { Shell, useBrowserChip } from '../components/Shell';
+import { useInstallSupport } from '../components/browserSupport';
+import { UsbReadingGuide } from '../components/ReadingGuide';
 import { DeviceStage, StackStage, UplightStageFrame } from '../components/UplightStage';
 import { WrongFrameDialog } from '../components/WrongFrameDialog';
 import { Foot, NavContext } from '../components/Nav';
@@ -688,11 +690,14 @@ export function Screens({ session, base }: { session: UsbSession; base?: string 
       )
       : <DeviceStage spec={usbSpec} frameId={stageFrameId} />;
   const usbErr = s.error ?? s.connectError ?? s.findError;
+  const support = useInstallSupport(dev.id);
+  if (chip?.kind === 'bad' || (support !== undefined && !support.canInstall)) {
+    return <UsbReadingGuide dev={dev} base={base ?? ''} support={support} />;
+  }
   return (
     <UsbFrameContext.Provider value={dev}>
       <Shell bench={{ log: s.log, phase: s.phases.at(-1)?.step ?? s.screen, failure: usbErr ? { detail: usbErr } : undefined }} diagnostic={appDiagnostic(s)} steps={rail(s)} level={level(s)} error={s.screen === 'error'} chip={chip} stage={stage}>
-        {chip?.kind === 'bad' ? <Browser>{onDeviceHref(dev, base) && <Link className="btn ghost" href={onDeviceHref(dev, base)!}>{t('usb.downloadApk')}</Link>}</Browser>
-          : s.screen === 'off' ? <Off />
+        {s.screen === 'off' ? <Off />
           : s.screen === 'find' ? <Find {...p} base={base} />
           : s.screen === 'named' ? <Named {...p} />
           : s.screen === 'brand' ? <Brand {...p} />
@@ -807,7 +812,19 @@ const noState = () => undefined as never;
 
 /** The page for a UsbFrame at `base` (its installer.json route): its install, then the standard flow. */
 export function UsbPage({ frame: dev, demo: sim, base }: { frame: UsbFrame; demo?: { sim: UsbSim }; base: string }) {
+  const support = useInstallSupport(dev.id);
+  const displayDev = useDisplayFrame(dev);
   const path = usePathname() ?? '';
+  if (support === undefined) return null;
+  if (!support.canInstall) {
+    const step = path.startsWith(base) ? stepOf(path.slice(base.length)) : undefined;
+    const isSetup = !!step && STANDARD_STEPS.includes(step);
+    return <UsbReadingGuide dev={displayDev} base={base} support={support} initialSection={isSetup ? 'setup' : undefined} />;
+  }
+  return <ActiveUsbPage frame={dev} demo={sim} base={base} path={path} />;
+}
+
+function ActiveUsbPage({ frame: dev, demo: sim, base, path }: { frame: UsbFrame; demo?: { sim: UsbSim }; base: string; path: string }) {
   const [start] = useState(() => {
     const m = usbMode(location.search, DEMO_ON && !!sim, USB_DEMOS, usbOpen(dev));
     if (m.demo) return { m, demo: m.demo as UsbDemo, search: location.search };

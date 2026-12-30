@@ -61,8 +61,9 @@ export function watchProgress(changed: () => void) {
   return () => { watchers.delete(changed); };
 }
 
-export function useBench(step: string, state: string, diagnostic?: Diagnostic, details?: BenchDetails, at?: number, total?: number) {
+export function useBench(step: string, state: string, diagnostic?: Diagnostic, details?: BenchDetails, at?: number, total?: number, enabled = true) {
   useEffect(() => {
+    if (!enabled) return;
     const { pathname, search } = location;
     const rawLog = details?.log ?? [];
     latest = () => ({

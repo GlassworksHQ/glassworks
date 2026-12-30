@@ -18,6 +18,8 @@ import { BuiltOn, stepCredits } from '../components/Credit';
 import { FilePick } from '../components/FilePick';
 import { imageDiagnostic, appDiagnostic } from '../report/sessionDiagnostic';
 import { Shell, useBrowserChip } from '../components/Shell';
+import { useInstallSupport } from '../components/browserSupport';
+import { DeviceReadingGuide } from '../components/ReadingGuide';
 import { DeviceStage, StackStage } from '../components/UplightStage';
 import { appStageTruth, imageStageTruth } from '../wizard/truth';
 import { standardOfDevice } from '../standard/frame';
@@ -564,8 +566,31 @@ const isImageDemo = (d: string) => d.startsWith('flash-') || d.startsWith('image
  * device, for ?demo=… only.
  */
 export function DevicePage({ frame, demo: sim, base }: { frame: DeviceFrame; demo?: DeviceEntry; base: string }) {
-  // null outside Next's router (the tests): no step route then
+  const support = useInstallSupport(frame.id);
+  const displayFrame = useDisplayFrame(frame);
   const path = usePathname() ?? '';
+  const [openedInstaller, setOpenedInstaller] = useState(false);
+  if (support === undefined) return null;
+  if (!support.canInstall || (support.preferGuide && !openedInstaller)) {
+    const sub = stripBase(path || (typeof window !== 'undefined' ? window.location.pathname : '')).slice(base.length).replace(/^\/+|\/+$/g, '');
+    const isUndo = restoresBlocks(frame.id) && /^undo(\/|$)/.test(sub);
+    const step = path.startsWith(base) ? stepOf(path.slice(base.length)) : undefined;
+    const isSetup = !!step && STANDARD_ROUTES.includes(step);
+    return (
+      <DeviceReadingGuide
+        frame={displayFrame}
+        base={base}
+        undo={isUndo}
+        support={support}
+        initialSection={isSetup ? 'setup' : undefined}
+        onOpenInstaller={support.canInstall && support.preferGuide ? () => { setOpenedInstaller(true); } : undefined}
+      />
+    );
+  }
+  return <ActiveDevicePage frame={frame} demo={sim} base={base} path={path} />;
+}
+
+function ActiveDevicePage({ frame, demo: sim, base, path }: { frame: DeviceFrame; demo?: DeviceEntry; base: string; path: string }) {
   /** The install's end: what this page hands the device to (set below). Sessions kept from an earlier visit reach it too. */
   const handRef = useRef<HandOver | undefined>(undefined);
   const handOver = pageHandOver(base);
@@ -709,20 +734,21 @@ export function ImageFlow({ image, app, toApp, base }: { image: ImageSession; ap
     : routes.image[imageStep(s)]);
   const ms = useSyncExternalStore(app.subscribe, app.get, app.get);
   const chip = useBrowserChip();
+  const support = useInstallSupport(f.id);
   const t = useKilnT();
   useEffect(() => { document.title = s.screen === 'adb' || s.screen === 'receive' ? t('wizard.title.ask', { name: f.name }) : t('wizard.title', { name: f.name }); }, [s.screen, f, t]);
+  if (chip?.kind === 'bad' || (support !== undefined && !support.canInstall)) {
+    return <DeviceReadingGuide frame={f} base={base ?? ''} undo={s.screen === 'undo'} support={support} />;
+  }
   const community = image.recipes.find((x) => x.community);
   const fromRecipe = s.from ? image.recipeOf(s.from) : undefined;
   const spec = imageStageTruth(s, image.recipe, fromRecipe, Boolean(f.recovery));
-  const stage = chip?.kind === 'bad'
-    ? <StackStage lamp={{ off: true }} ember={[0, 0, 0]} />
-    : <DeviceStage spec={spec} frameId={f.id} recovery={f.recovery} />;
+  const stage = <DeviceStage spec={spec} frameId={f.id} recovery={f.recovery} />;
   const imgErr = s.undo?.refused ?? s.undo?.error ?? s.error ?? s.connectError;
   return (
-    <Shell bench={{ log: s.log, phase: s.work?.step ?? s.screen, fraction: s.work?.x, failure: imgErr ? { detail: imgErr } : undefined }} diagnostic={imageDiagnostic(s)} steps={imageNav(image, s)} lock={imageLock(image)} actions={imageActions({ f: image, s })} level={imageLevel(s, image.recipe.community)} error={s.screen === 'error' || s.undo?.at === 'error' || s.undo?.at === 'restart-error'} chip={chip} stage={stage} howto={chip?.kind !== 'bad' && spec.kind === 'recovery'}>
-      {/* no WebUSB: stop on the first screen, before a download and a build that only fail at the first USB call */}
-      {chip?.kind === 'bad' ? <Browser /> : <ImageScreens d={f} f={image} s={s} m={app} ms={ms} />}
-      {toApp && community && chip?.kind !== 'bad' && s.screen === 'image' && !image.inPlace && <p className="small">{rich(t, 'image.toApp', { link: <button type="button" className="link" onClick={toApp}>{t('image.toApp.link')}</button> }, { name: community.name })}</p>}
+    <Shell bench={{ log: s.log, phase: s.work?.step ?? s.screen, fraction: s.work?.x, failure: imgErr ? { detail: imgErr } : undefined }} diagnostic={imageDiagnostic(s)} steps={imageNav(image, s)} lock={imageLock(image)} actions={imageActions({ f: image, s })} level={imageLevel(s, image.recipe.community)} error={s.screen === 'error' || s.undo?.at === 'error' || s.undo?.at === 'restart-error'} chip={chip} stage={stage} howto={spec.kind === 'recovery'}>
+      <ImageScreens d={f} f={image} s={s} m={app} ms={ms} />
+      {toApp && community && s.screen === 'image' && !image.inPlace && <p className="small">{rich(t, 'image.toApp', { link: <button type="button" className="link" onClick={toApp}>{t('image.toApp.link')}</button> }, { name: community.name })}</p>}
       <ImageStartOver d={f} f={image} s={s} />
     </Shell>
   );
@@ -733,27 +759,28 @@ export function AppFlow({ session, toImage, base }: { session: AppSession; toIma
   const s = useSyncExternalStore(session.subscribe, session.get, session.get);
   useInstallRoute(base ?? '', base === undefined || s.screen === 'off' ? undefined : installRoutes(f.id).app[appStep(s)]);
   const chip = useBrowserChip();
+  const support = useInstallSupport(f.id);
   const t = useKilnT();
   useEffect(() => {
     document.title = t('wizard.title', { name: f.name });
   }, [s, f, t]);
+  if (chip?.kind === 'bad' || (support !== undefined && !support.canInstall)) {
+    return <DeviceReadingGuide frame={f} base={base ?? ''} support={support} />;
+  }
   const p = { s, session, f };
   const appNav = appNavOf(session);
   const appSpec = appStageTruth(s);
-  const appStage = chip?.kind === 'bad'
-    ? <StackStage lamp={{ off: true }} ember={[0, 0, 0]} />
-    : <DeviceStage spec={appSpec} frameId={f.id} />;
+  const appStage = <DeviceStage spec={appSpec} frameId={f.id} />;
   const appErr = s.error ?? s.connectError;
   return (
     <Shell bench={{ log: s.log, phase: s.phases.at(-1)?.step ?? s.screen, failure: appErr ? { detail: appErr } : undefined }} diagnostic={appDiagnostic(s)} steps={appNav(s)} level={level(s, f)} error={s.screen === 'error'} chip={chip} stage={appStage}>
-      {chip?.kind === 'bad' ? <Browser />
-        : s.screen === 'off' ? <Off f={f} />
+      {s.screen === 'off' ? <Off f={f} />
         : s.screen === 'pick' ? <Pick {...p} />
         : s.screen === 'checks' ? <Checks {...p} />
         : s.screen === 'working' ? <Working s={s} f={f} />
         : s.screen === 'done' ? <Done {...p} />
         : <Failed {...p} />}
-      {toImage && chip?.kind !== 'bad' && s.screen === 'pick' && <p className="small">{f.words['app.toImage']} <button type="button" className="link" onClick={toImage}>{t('app.toImage')}</button></p>}
+      {toImage && s.screen === 'pick' && <p className="small">{f.words['app.toImage']} <button type="button" className="link" onClick={toImage}>{t('app.toImage')}</button></p>}
     </Shell>
   );
 }
