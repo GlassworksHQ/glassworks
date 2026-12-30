@@ -117,6 +117,23 @@ class SettingsOverlayTest {
         assertTrue("manual brightness slider appears when auto brightness is off", shown(o, CoreSettings.BRIGHTNESS_TITLE))
     }
 
+    /** The wake word threshold's line says which word it is for, and Home Assistant changes the words (#5422). */
+    @Test
+    fun aSlidersLineFollowsAChangeMadeElsewhere() {
+        fun model(line: String) = KioskSettingsOverlay.Model(listOf(SettingsSection("test", "Test", listOf(
+            SettingsItem.Slider("Threshold", { 0.5f }, 0f, 1f, 0.1f, { "$it" }, detail = line) { _, d -> d(null) },
+        ))), "0.4.3", setOf("test"))
+        val o = open(model = { model("For the first word.") })
+        var line = "For the first word."
+        o.reload = { model(line) }
+        o.previewSection("test"); Mockup.idle()
+        assertTrue(shown(o, "For the first word."))
+        line = "No effect right now."
+        o.refresh(); Mockup.idle()
+        assertTrue(shown(o, "No effect right now."))
+        assertFalse(shown(o, "For the first word."))
+    }
+
     @Test
     fun togglingAutoBrightnessOffRevealsManualBrightnessSliderImmediately() {
         prefs.autoBrightness = true
@@ -319,11 +336,11 @@ class SettingsOverlayTest {
 
     @Test
     fun cancelLeavesTheValue() {
-        val o = open()
         prefs.screenMode = "presence"; prefs.idleOffSec = 120
+        val o = open()
         o.previewSection("screen")
         Mockup.idle()
-        row(o, "Turn off when idle").performClick()
+        row(o, "Idle timeout").performClick()
         Mockup.idle()
         assertEquals(null, editor(o)) // picked, never typed: no keyboard
         Mockup.label(o, "Cancel").performClick()
@@ -350,11 +367,11 @@ class SettingsOverlayTest {
 
     @Test
     fun aDurationAppliesWhenSaved() {
-        val o = open()
         prefs.screenMode = "presence"; prefs.idleOffSec = 120
+        val o = open()
         o.previewSection("screen")
         Mockup.idle()
-        row(o, "Turn off when idle").performClick()
+        row(o, "Idle timeout").performClick()
         Mockup.idle()
         fun picked() = views(o.previewSheet()!!).filterIsInstance<TextView>().filter { android.view.accessibility.AccessibilityNodeInfo.obtain().also(it::onInitializeAccessibilityNodeInfo).isChecked }.map { it.text.toString() }.toList()
         assertEquals(listOf("After 2 minutes"), picked())
@@ -371,11 +388,11 @@ class SettingsOverlayTest {
     /** Marked and then canceled, or asked about and canceled there: the setting stays what it was. */
     @Test
     fun cancelingAChoiceKeepsWhatWasSet() {
-        val o = open()
         prefs.screenMode = "presence"; prefs.idleOffSec = 120
+        val o = open()
         o.previewSection("screen")
         Mockup.idle()
-        row(o, "Turn off when idle").performClick()
+        row(o, "Idle timeout").performClick()
         Mockup.idle()
         views(o.previewSheet()!!).filterIsInstance<TextView>().first { it.text.toString() == "After 5 minutes" }.performClick()
         Mockup.label(o.previewSheet()!!, "Cancel").performClick()
@@ -546,10 +563,11 @@ class SettingsOverlayTest {
     @Test
     fun backClosesOnlyTheTopmostLayer() {
         // Root's panel run: Back on the idle picker closed the picker and the whole menu.
+        prefs.screenMode = "presence"
         val o = open()
         o.previewSection("screen")
         Mockup.idle()
-        row(o, "Turn off when idle").performClick()
+        row(o, "Idle timeout").performClick()
         Mockup.idle()
         assertTrue(shown(o, "Cancel"))
         o.back()

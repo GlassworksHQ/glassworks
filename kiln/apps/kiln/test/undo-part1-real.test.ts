@@ -378,6 +378,7 @@ describe('Real-engine Part 1 checks (#5146 fix round 1)', () => {
     const setFwSkip = vi.spyOn(store3, 'setFirmware');
     const panel3 = await fakeGen2({ layout: SIM_LAYOUT });
     const h3 = makeGen2Harness(panel3, store3, { adbPanel, knownAdbCount: adbCounts(0, 2) });
+    h3.session.asks.open = (_, action) => action(); // Kiln can't tell which of the two it is: the person picks
     await h3.session.connectFel();
     await vi.waitFor(() => expect(h3.session.store.state.setup.phase).toBe('settings'), { timeout: 5_000 });
     expect(setFwSkip).not.toHaveBeenCalled();
@@ -391,6 +392,7 @@ describe('Real-engine Part 1 checks (#5146 fix round 1)', () => {
     const setFwOther = vi.spyOn(store4, 'setFirmware');
     const panel4 = await fakeGen2({ layout: SIM_LAYOUT });
     const h4 = makeGen2Harness(panel4, store4, { adbPanel, knownAdbCount: adbCounts(1, 1) });
+    h4.session.asks.open = (_, action) => action();
     await h4.session.connectFel();
     await vi.waitFor(() => expect(h4.session.store.state.setup.phase).toBe('settings'), { timeout: 5_000 });
     expect(setFwOther).not.toHaveBeenCalled();

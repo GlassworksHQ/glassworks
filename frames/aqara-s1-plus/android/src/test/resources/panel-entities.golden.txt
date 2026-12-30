@@ -18,6 +18,7 @@ custom_wake_word_url|-1591985414|TextEntity|Custom wake word URL|mdi:link-varian
 dashboard|-457110565|SelectEntity|Dashboard|mdi:view-dashboard||CONFIG|authOnly=false|options=Default,Custom
 dashboard_url|-228981371|TextEntity|Dashboard URL|mdi:web||CONFIG|authOnly=true|options=|disabledByDefault
 diagnostics|-377449481|SwitchEntity|Diagnostics|mdi:stethoscope||CONFIG|authOnly=true|options=|disabledByDefault
+dim_to|-484921145|NumberEntity|Dim to|mdi:brightness-4||CONFIG|authOnly=false|options=|disabledByDefault
 dismiss_timer|1144266805|ApiAction|dismiss_timer|||NONE|authOnly=true|options=
 do_not_disturb|-1712049842|SwitchEntity|Do not disturb|mdi:bell-off-outline||CONFIG|authOnly=false|options=
 frame_update|-1294359206|UpdateEntity|Frame update|mdi:package-up|firmware|CONFIG|authOnly=false|options=
@@ -53,7 +54,7 @@ radio_status|-1722532205|TextSensorEntity|Radio status|mdi:radio-tower||DIAGNOST
 reload_dashboard|-266218945|ButtonEntity|Reload dashboard|mdi:refresh||NONE|authOnly=false|options=
 restart_app|-559280840|ButtonEntity|Restart app|mdi:restart|restart|CONFIG|authOnly=false|options=
 screen|1438993425|BrightnessLightEntity|Screen|mdi:tablet-dashboard||CONFIG|authOnly=false|options=
-screen_mode|462157713|SelectEntity|Screen mode|mdi:monitor-eye||CONFIG|authOnly=false|options=presence,always
+screen_mode|462157713|SelectEntity|Screen mode|mdi:monitor-eye||CONFIG|authOnly=false|options=presence,dim,always
 screen_rotation|1332640408|SelectEntity|Screen rotation|mdi:screen-rotation||CONFIG|authOnly=false|options=Default,Landscape,Landscape (flipped),Portrait,Portrait (flipped)|disabledByDefault
 sendspin|733565411|SwitchEntity|Sendspin|mdi:speaker-wireless||CONFIG|authOnly=true|options=|disabledByDefault
 sendspin_status|-669526114|TextSensorEntity|Sendspin status|mdi:speaker-wireless||DIAGNOSTIC|authOnly=false|options=|disabledByDefault

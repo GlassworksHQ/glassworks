@@ -259,7 +259,8 @@ open class PanelParts(private val manage: AppManage.Own = AppManage.Own()) : App
             resolveUrl = host::resolveUrl,
             wakeChime = { sound -> chimes.wake.wakeChime(sound) },
             onVoiceEvent = { e -> main.post { onVoiceEvent(runtime, e) } },
-            createInput = { cfg, model, onModelChanged -> VoiceEngine(ctx, cfg, model, onModelChanged) },
+            createInput = { cfg, words, onWordsChanged -> VoiceEngine(ctx, cfg, words, onWordsChanged) },
+            maxWakeWords = runtime.frame.maxWakeWords,
         )
         host.onStop { assist.closeSounds() }
         val panes = listOf(
