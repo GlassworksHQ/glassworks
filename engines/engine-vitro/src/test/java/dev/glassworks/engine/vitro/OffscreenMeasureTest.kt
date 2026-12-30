@@ -251,8 +251,19 @@ class OffscreenMeasureTest {
 
     @Test
     fun aPictureScrolledToAtOnceIsAsLargeAsOnAFreshPage() = pages("docked", picture = true) { page, fresh ->
-        fun Page.img() = all(frame).filterIsInstance<PictureCardView>().single().let { card -> all(card).filterIsInstance<ImageView>().first { it.drawable != null || it.width == card.width } }
-        fun Page.shown() = (img().drawable as? BitmapDrawable)?.bitmap?.let { it.width to it.height }
+        fun Page.img(): ImageView? =
+            all(frame).filterIsInstance<PictureCardView>().singleOrNull()?.let { card ->
+                all(card).filterIsInstance<ImageView>().firstOrNull { it.drawable != null || it.width == card.width }
+            }
+        fun Page.shown(): Pair<Int, Int>? = (img()?.drawable as? BitmapDrawable)?.bitmap?.let { it.width to it.height }
+        fun Page.describe(): String {
+            val card = all(frame).filterIsInstance<PictureCardView>().singleOrNull() ?: return "no PictureCardView"
+            val iv = all(card).filterIsInstance<ImageView>().firstOrNull { it.drawable != null || it.width == card.width }
+                ?: return "no matching ImageView (card.width=${card.width}, imageViews=${all(card).filterIsInstance<ImageView>().map { "${it.width}x${it.height}:${it.drawable?.javaClass?.simpleName}" }})"
+            val bmp = (iv.drawable as? BitmapDrawable)?.bitmap
+                ?: return "ImageView has no BitmapDrawable (drawable=${iv.drawable?.javaClass?.simpleName}, size=${iv.width}x${iv.height})"
+            return "${bmp.width}x${bmp.height} (at ${at(iv)})"
+        }
         page.toggle()
         for (p in listOf(page, fresh)) p.scroll.scrollTo(0, 100_000)
         val until = System.currentTimeMillis() + 10_000
@@ -263,9 +274,16 @@ class OffscreenMeasureTest {
             }
             Thread.sleep(10)
         }
-        assertTrue("it's shown", fresh.shown() != null)
-        assertEquals(fresh.shown(), page.shown())
-        assertEquals(fresh.at(fresh.img()), page.at(page.img()))
+        val freshImg = fresh.img()
+        val pageImg = page.img()
+        val freshShown = fresh.shown()
+        val pageShown = page.shown()
+        assertTrue(
+            "picture did not load on both pages within 10 s (fresh=${fresh.describe()}, page=${page.describe()})",
+            freshShown != null && pageShown != null && freshImg != null && pageImg != null,
+        )
+        assertEquals("picture size mismatch (fresh=${fresh.describe()}, page=${page.describe()})", freshShown, pageShown)
+        assertEquals(fresh.at(freshImg!!), page.at(pageImg!!))
     }
 
     /** Numbers that change several times a second lay the page out again and again. The cards don't wait for that to end. */
