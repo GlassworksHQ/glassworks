@@ -162,6 +162,22 @@ class ShardOverlaysTest {
         cards.detach(window)
     }
 
+    @Test fun aSmallCardStaysSmallWhileTheAppEnds() {
+        val small = View(app)
+        val card = host.show(small, OverlayOptions(5_000))
+        val other = OpenDecoders.opened("test") { }
+        var ended = false
+        OpenDecoders.releaseThen { ended = true }
+        val picture = View(app)
+        card.update(picture, urgent)
+        assertNull("no picture starts", picture.parent)
+        assertNotNull("the card stays", small.parent)
+        assertFalse(manager.urgentShowing())
+        other.close()
+        loop.idle()
+        assertTrue("and it adds no wait", ended)
+    }
+
     @Test fun onlyACardThatFillsTheScreenHoldsUpTheEnd() {
         val short = host.showText("Title", "Message", urgent)
         assertFalse("the panel's own words", OpenDecoders.any)

@@ -342,6 +342,8 @@ class ShardOverlays(private val callVisible: (Boolean) -> Unit = {}) {
             if (active[host.id] !== this) return
             if (view.parent != null && view.parent !== content) throw IllegalArgumentException("Overlay view already attached")
             val full = options.urgent && !textOnly
+            // As in present(): no picture starts while the app ends. A small card stays as it is.
+            if (full && stage == null && OpenDecoders.leaving) return
             if (!full) pictureGone()
             else if (picture == null) picture = OpenDecoders.opened("shard_card", OpenDecoders.Holder { dismiss() })
             if (view.parent !== content || full != (stage != null)) {
