@@ -67,6 +67,8 @@ class EnergyBadgesTest {
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = { opened += it },
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, haConfig = { JSONObject().put("time_zone", "America/Chicago").put("version", version) },
             watchEntity = { watched += it },
+            // On the hour: the energy is read again at 20 past, which a minute of waiting must not reach.
+            now = { 1_800_000_000_000L },
             callWs = { msg, answer ->
                 val done: (Boolean, Any?, JSONObject?) -> Unit = { ok, result, error -> late?.add { answer(ok, result, error) } ?: answer(ok, result, error) }
                 asked += msg.getString("type")

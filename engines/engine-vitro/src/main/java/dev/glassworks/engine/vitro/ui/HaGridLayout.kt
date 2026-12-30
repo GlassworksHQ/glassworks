@@ -485,10 +485,12 @@ internal class HaGridLayout(
                 items += HaCssGrid.Item(row, spans[k].second, fixed, lp.fixedExact.takeIf { abs(it - fixed) < 1f }?.toDouble() ?: fixed.toDouble())
                 return@forEachIndexed
             }
+            // One that waited took its new exact width, and what's in it has yet to.
+            val waited = lp?.waitingSpec != null
             lp?.waitingSpec = null
             // A new exact width lays the cell out again, at the same whole width too (#2921 review): what's in it (a
             // horizontal stack's shares) reads it as it measures, which the natural-height cache below would skip.
-            if (lp != null && lp.exactWidthCss != exactCss) {
+            if (lp != null && (waited || lp.exactWidthCss != exactCss)) {
                 lp.exactWidthCss = exactCss
                 ExactOrigin.relayout(child)
             }

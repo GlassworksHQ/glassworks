@@ -36,7 +36,7 @@ internal class HaButton(
     wraps: Boolean = false,
     private val outlined: Boolean = false,
     private val variant: Variant = Variant.BRAND,
-    private val labelSize: Float = 14f,
+    private val labelSize: Float = ctx.pageSize(PageSize.M),
 ) : MirrorFrameLayout(ctx.context), dev.glassworks.engine.vitro.ui.FlexMinWidth {
     internal enum class Variant { BRAND, NEUTRAL, SUCCESS, WARNING, DANGER }
 

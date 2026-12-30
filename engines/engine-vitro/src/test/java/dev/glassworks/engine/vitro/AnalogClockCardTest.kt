@@ -31,6 +31,7 @@ import dev.glassworks.engine.vitro.ui.Attention
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.keepsMoving
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -200,19 +201,19 @@ class AnalogClockCardTest {
         assertTrue("continuous starts on SlowTicker", card.smoothSecondRunning)
         assertFalse("not stepped while looking", card.steppedSecondRunning)
         assertTrue("static dial sits on hardware layer while seconds move", card.dialLayered)
-        assertTrue("VitroView keeps analog clock with seconds off card-wide layer", VitroView.keepsMoving(
+        assertTrue("VitroView keeps analog clock with seconds off card-wide layer", keepsMoving(
             LovelaceParser.parseCard(JSONObject("""{"type":"clock","clock_style":"analog","show_seconds":true}""")),
             activity,
         ))
-        assertTrue("VitroView keeps analog clock with long scrolling date off card-wide layer", VitroView.keepsMoving(
+        assertTrue("VitroView keeps analog clock with long scrolling date off card-wide layer", keepsMoving(
             LovelaceParser.parseCard(JSONObject("""{"type":"clock","clock_style":"analog","date_format":"full"}""")),
             activity,
         ))
-        assertFalse("short date that does not scroll keeps card-wide cached layer", VitroView.keepsMoving(
+        assertFalse("short date that does not scroll keeps card-wide cached layer", keepsMoving(
             LovelaceParser.parseCard(JSONObject("""{"type":"clock","clock_style":"analog","date_format":"short"}""")),
             activity,
         ))
-        assertFalse("iso date that does not scroll keeps card-wide cached layer", VitroView.keepsMoving(
+        assertFalse("iso date that does not scroll keeps card-wide cached layer", keepsMoving(
             LovelaceParser.parseCard(JSONObject("""{"type":"clock","clock_style":"analog","date_format":"iso"}""")),
             activity,
         ))

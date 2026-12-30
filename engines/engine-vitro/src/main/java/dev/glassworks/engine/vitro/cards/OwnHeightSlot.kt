@@ -13,10 +13,9 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.RunsPastSlot
-import dev.glassworks.engine.vitro.ui.SpillTouch
+import dev.glassworks.engine.vitro.ui.SlotOverrun
 import dev.glassworks.engine.vitro.ui.SpillsPastEdges
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.runsPastSlotChanged
 
 /**
  * The slot of [card], whose `ha-card` has no `height: 100%`, in a sections grid with a fixed number of rows: the slot has the
@@ -27,16 +26,13 @@ import dev.glassworks.engine.vitro.ui.runsPastSlotChanged
 internal class OwnHeightSlot(
     ctx: VitroCardContext,
     val card: CardSurface,
-    /** Told whether the card runs past the slot, by a card that hands on taps there itself; null has the slot do it. */
-    private val onSpill: ((Boolean) -> Unit)? = null,
+    /** [SlotOverrun]'s. */
+    onSpill: ((Boolean) -> Unit)? = null,
 ) : FrameLayout(ctx.context), SpillsPastEdges, RunsPastSlot {
-    private val spillTouch = SpillTouch(this)
+    private val overrun = SlotOverrun(this, onSpill)
 
     override var runsPastSlotPx = 0
         private set
-
-    /** What the scroller was last told ([runsPastSlotChanged]). */
-    private var told = 0
 
     init {
         clipChildren = false
@@ -57,37 +53,21 @@ internal class OwnHeightSlot(
         val h = if (exactSlot) MeasureSpec.getSize(heightMeasureSpec) else card.measuredHeight + paddingTop + paddingBottom
         setMeasuredDimension(resolveSize(card.measuredWidth + paddingLeft + paddingRight, widthMeasureSpec), h)
         runsPastSlotPx = (paddingTop + card.measuredHeight + paddingBottom - h).coerceAtLeast(0)
-        takeTaps()
-    }
-
-    /** Taps on the card where it runs past the slot. */
-    private fun takeTaps() {
-        val spills = runsPastSlotPx > 0
-        if (onSpill != null) onSpill.invoke(spills) else if (spills && isAttachedToWindow) spillTouch.start() else spillTouch.stop()
+        overrun.measured()
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         card.layout(paddingLeft, paddingTop, paddingLeft + card.measuredWidth, paddingTop + card.measuredHeight)
-        tell()
+        overrun.tell()
     }
 
-    private fun tell() {
-        if (runsPastSlotPx == told) return
-        told = runsPastSlotPx
-        // Not in the middle of the scroller's own layout.
-        post { runsPastSlotChanged() }
-    }
-
-    /** Back in the window (a view shown again), it may not be measured anew. */
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        takeTaps()
-        tell()
+        overrun.attached()
     }
 
     override fun onDetachedFromWindow() {
-        spillTouch.stop()
-        told = 0
+        overrun.detached()
         super.onDetachedFromWindow()
     }
 

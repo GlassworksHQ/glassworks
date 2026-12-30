@@ -467,14 +467,22 @@ object CardCompat {
             verdicts.filterIsInstance<Sel.Unchecked>().forEach { notes += gap("templated selector", "card_mod `${redactAttributeValues(key)}` `${redactAttributeValues(it.selector)}`") }
             verdicts.filterIsInstance<Sel.Noted>().forEach { notes += gap(it.gap, "card_mod `${redactAttributeValues(key)}` `${redactAttributeValues(it.selector)}`") }
             val honored = verdicts.filterIsInstance<Sel.Honored>()
+            // The clock's cascade reads no escapes, so such a rule isn't honored, but it may well style the date.
+            val escaped = verdicts.filterIsInstance<Sel.Unsupported>().filter { sheet == Sheet.CLOCK_DIGITAL && '\\' in it.selector }
+            val dateParts = (honored.mapNotNull { it.datePart } + escaped.mapNotNull { ClockDateStyles.part(it.selector) }).toSet()
+            for ((name, value) in decls) for (part in dateParts) {
+                if (ClockDateStyles.undrawn(part, name, value, checkable(value)) && !ClockDateStyles.hasNoWidth(name, value, decls)) propertyReasons += undrawnReason(key, "`$part { $name: ${loggable(value)} }`", NOT_DRAWN)
+            }
             if (honored.isEmpty()) continue
             val host = honored.any { it.host }
-            checkDeclarations(type, key, decls, sheet, host, if (host) hostPlacement else emptyMap(), ignoresFontWeight, propertyReasons, notes)
+            val others = if (dateParts.isNotEmpty() && honored.all { it.datePart != null }) decls.filterNot { ClockDateStyles.settles(it.first) } else decls
+            checkDeclarations(type, key, others, sheet, host, if (host) hostPlacement else emptyMap(), ignoresFontWeight, propertyReasons, notes)
         }
     }
 
     private sealed class Sel {
-        data class Honored(val host: Boolean) : Sel()
+        /** [datePart]: the part of the digital clock's date it styles ([ClockDateStyles]). */
+        data class Honored(val host: Boolean, val datePart: String? = null) : Sel()
         object Benign : Sel()
 
         /** It matches nothing in the card ([MushroomParts]). */
@@ -531,7 +539,7 @@ object CardCompat {
                 if (skeleton != null && skeleton.none { parsed.matches(it) }) {
                     Sel.Unsupported(sel, "it matches nothing Vitro draws, so it targets HA internals Vitro doesn't model")
                 } else {
-                    Sel.Honored(host = false)
+                    Sel.Honored(host = false, datePart = if (sheet == Sheet.CLOCK_DIGITAL) ClockDateStyles.part(sel) else null)
                 }
             }
         }
@@ -598,6 +606,8 @@ object CardCompat {
         }.also { memo[sel] = it }
     }
 
+    private const val CLOCK_SIZES = "size-medium size-large"
+
     /**
      * The DOM Vitro rebuilds for a sheet, with every variant's classes at once (a `.size-large` rule is modeled even
      * on a medium clock: it matches nothing in HA either). Null for Markdown content, which depends on the content.
@@ -609,16 +619,17 @@ object CardCompat {
         }
         Sheet.CLOCK_CARD -> {
             val card = MdNode("ha-card", mapOf("class" to "no-background"))
-            val wrapper = card.add(MdNode("div", mapOf("class" to "time-wrapper size-medium size-large")))
+            val wrapper = card.add(MdNode("div", mapOf("class" to "time-wrapper $CLOCK_SIZES")))
             listOf(card, wrapper, wrapper.add(MdNode("div", mapOf("class" to "time-title"))), wrapper.add(MdNode("hui-clock-card-digital")))
         }
         Sheet.CLOCK_DIGITAL -> {
             val root = MdNode("shadow-root")
             val container = root.add(MdNode("div", mapOf("class" to "clock-container")))
-            val parts = container.add(MdNode("div", mapOf("class" to "time-parts size-medium size-large")))
-            listOf(container, parts) + listOf("hour", "minute", "second", "am-pm").map {
-                parts.add(MdNode("div", mapOf("class" to "time-part $it")))
-            }
+            val parts = container.add(MdNode("div", mapOf("class" to "time-parts $CLOCK_SIZES")))
+            val dateBox = root.add(MdNode("div", mapOf("class" to "date-container")))
+            val date = dateBox.add(MdNode("div", mapOf("class" to "date $CLOCK_SIZES")))
+            listOf(container, parts, dateBox, date, date.add(MdNode("ha-marquee-text", mapOf("class" to "date-line")))) +
+                listOf("hour", "minute", "second", "am-pm").map { parts.add(MdNode("div", mapOf("class" to "time-part $it"))) }
         }
         else -> null
     }
@@ -670,7 +681,7 @@ object CardCompat {
             // `width: 300px !important` is placed at 300px); a winning calc() is still checked below.
             if (host && name in PLACEMENT && value != hostPlacement[name]) continue
             // A templated or var() value can't be checked here: the property alone decides.
-            val checkable = TPL !in value && !CssVarCalls.contains(rawValue)
+            val checkable = checkable(rawValue)
             if (name.startsWith("--")) {
                 if (type == "custom:horizon-card" && name.startsWith("--hc-")) {
                     reasons += unsupportedHere(key, shown())
@@ -702,15 +713,20 @@ object CardCompat {
                 continue
             }
             if (!checkable) continue
-            val problem = if (asCard || asStack && name != "display") checkCardValue(name, value, pinned, position, shown, notes)
+            val problem = if (asCard && type == "clock" && name.startsWith("margin") && ClockDateStyles.marginUndrawn(value)) NOT_DRAWN
+            else if (asCard || asStack && name != "display") checkCardValue(name, value, pinned, position, shown, notes)
             else if (asCascade || asStack) checkCascadeValue(sheet, name, value, position, shown, notes)
             else null
             problem?.let {
                 val subject = if (name in BACKGROUND_PROPERTIES) "`$name`" else shown()
-                reasons += "card_mod `$key` $subject $it"
+                reasons += undrawnReason(key, subject, it)
             }
         }
     }
+
+    private fun checkable(value: String) = TPL !in value.lowercase(Locale.ROOT) && !CssVarCalls.contains(value)
+
+    private fun undrawnReason(key: String, subject: String, why: String) = "card_mod `$key` $subject $why"
 
     /** Why a card-surface value can't be drawn, or null when it can. */
     private fun checkCardValue(

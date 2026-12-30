@@ -61,7 +61,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
     private val chipIcon = MdiIconView(ctx.context)
     // ha-assist-chip's `.label`: `overflow: hidden; text-overflow: ellipsis; white-space: nowrap` (ha-chip-base.ts:403-407).
     private val chipText get() = ctx.liveColor("text-primary-color")
-    private val chipLabel = extLabel(ctx, 12.25f, chipText, Inter.REGULAR, cut = true).apply {
+    private val chipLabel = extLabel(ctx, ctx.scaledSp(ctx.fixedTextSize(12.25f)), chipText, Inter.REGULAR, cut = true).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
@@ -198,7 +198,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
                         }
                         paintKey()
                         ctx.onColors(this) { paintKey() }
-                        addView(extLabel(ctx, 24f, ctx.primaryInk, Inter.MEDIUM).apply {
+                        addView(extLabel(ctx, ctx.pageCssPx(PageSize.XXL), ctx.primaryInk, Inter.MEDIUM).apply {
                             ctx.onColors(this) { setTextColor(ctx.primaryInk) }
                             text = key
                             gravity = Gravity.CENTER
@@ -586,7 +586,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
             // `"danger"` for disarm (hui-alarm-panel-card.ts, `#armActions`).
             val danger = action == "disarm"
             val variant = if (danger) "danger" else "primary"
-            val b = extLabel(ctx, 14f, buttonColor(ctx, variant, on = true), ctx.pageWeight(PageWeight.MEDIUM), cut = true).apply {
+            val b = extLabel(ctx, ctx.pageCssPx(PageSize.M), buttonColor(ctx, variant, on = true), ctx.pageWeight(PageWeight.MEDIUM), cut = true).apply {
                 text = actionLabel(action)
                 gravity = Gravity.CENTER
                 // ha-button `size="s"`: 12 px in inside Web Awesome's transparent 1 px border (CardSurface.borderPx),

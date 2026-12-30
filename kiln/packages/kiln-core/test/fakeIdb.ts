@@ -203,6 +203,10 @@ export class FakeIndexedDB {
                     return k;
                   });
                 },
+                delete(key: IDBValidKey) {
+                  if (mode !== 'readwrite') throw new DOMException('readonly', 'ReadOnlyError');
+                  return enqueueOp((map) => { map.delete(String(key)); return undefined; });
+                },
                 get(key: IDBValidKey) {
                   const k = String(key);
                   return enqueueOp((map) => {

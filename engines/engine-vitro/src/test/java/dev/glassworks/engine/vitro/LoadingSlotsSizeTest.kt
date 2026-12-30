@@ -144,6 +144,15 @@ class LoadingSlotsSizeTest {
             waitsForTheState(layout(entity), JSONObject().put("card-mod-theme", "Large").put("card-mod-card", "ha-card { --ha-font-size-l: 40px; }"))
         }
         staysInPlace(section(entity, "4"), size(40))
+        // The value has a size of its own (#4804).
+        for (layout in listOf<(String) -> String>(::masonry, { section(it, "\"auto\"") })) {
+            fun sizes(unit: Int, value: Int) = size(unit).put("ha-font-size-3xl", "${value}px")
+            staysInPlace(layout(entity), sizes(40, 48))
+            waitsForTheState(layout(entity), sizes(16, 14))
+            staysInPlace(layout(entity), JSONObject().put("ha-font-size-scale", "2"))
+            waitsForTheState(layout("""{"type":"entity","entity":"$room","card_mod":{"style":"ha-card { --ha-font-size-3xl: 12px; }"}}"""))
+            waitsForTheState(layout(entity), JSONObject().put("card-mod-theme", "Large").put("card-mod-card", "ha-card { --ha-font-size-3xl: {{ 40 }}px; }"))
+        }
     }
 
     /** What the card will read: its own theme, its `card_mod` and the theme's `card-mod-card`, with the rule for its class. */

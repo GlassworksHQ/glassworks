@@ -337,7 +337,7 @@ internal class TodoItemEditDialog(
         }
 
         internal val errorBox = MirrorLinearLayout(ctx.context)
-        internal val errorText = cssText(ctx, 14f, theme.color("ha-color-on-danger-normal"))
+        internal val errorText = cssText(ctx, ctx.pageSize(PageSize.M), theme.color("ha-color-on-danger-normal"))
         internal val checkboxSlot = FrameLayout(ctx.context)
         internal val summaryField = HaInputField(ctx, rejectUnknown = false)
         internal val descriptionField: HaInputField? = if (canSetDescription) HaInputField(ctx, multiline = true, rejectUnknown = false) else null
@@ -439,21 +439,21 @@ internal class TodoItemEditDialog(
             val start = if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
             addView(LinearLayout(ctx.context).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(cssText(ctx, 20f, theme.primaryTextColor, Inter.MEDIUM).apply {
+                addView(cssText(ctx, ctx.pageSize(PageSize.XL), theme.primaryTextColor, Inter.MEDIUM).apply {
                     (this as? GeckoCutText)?.pageParagraph = true
                     text = editorTitle
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
                     gravity = start
-                    lineBox(ctx, this, 20f, 1.2f, gecko = true)
+                    lineBox(ctx, this, ctx.pageSize(PageSize.XL), 1.2f, gecko = true)
                 }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-                addView(cssText(ctx, 14f, theme.secondaryTextColor).apply {
+                addView(cssText(ctx, ctx.pageSize(PageSize.M), theme.secondaryTextColor).apply {
                     (this as? GeckoCutText)?.pageParagraph = true
                     text = subtitle
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
                     gravity = start
-                    lineBox(ctx, this, 14f, 1.4f, gecko = true)
+                    lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.4f, gecko = true)
                 }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = ctx.px(4f) })
         }
@@ -503,7 +503,7 @@ internal class TodoItemEditDialog(
         private fun completedTimeLine(): View? {
             val raw = entry.completedTime ?: return null
             val ms = jsDateMs(raw) ?: return null
-            return cssText(ctx, 14f, theme.secondaryTextColor).apply {
+            return cssText(ctx, ctx.pageSize(PageSize.M), theme.secondaryTextColor).apply {
                 setTypeface(typeface, Typeface.ITALIC)
                 cssWrap()
                 text = HaText.ui("ui.components.todo.item.completed_time", "datetime" to HaFormat.formatDateTime(ms))
@@ -512,7 +512,7 @@ internal class TodoItemEditDialog(
 
         private fun dueSection(): View = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.VERTICAL
-            val dueLabel = cssText(ctx, 12f, theme.secondaryTextColor, Inter.MEDIUM).apply {
+            val dueLabel = cssText(ctx, ctx.pageSize(PageSize.S), theme.secondaryTextColor, Inter.MEDIUM).apply {
                 text = "${HaText.ui("ui.components.todo.item.due")}:"
                 gravity = if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
                 VitroAccess.notAControl(this)

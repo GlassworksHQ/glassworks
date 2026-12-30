@@ -7,7 +7,6 @@ package dev.glassworks.engine.vitro.ui
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Region
-import android.os.SystemClock
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -20,7 +19,6 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.VitroFailures
 import dev.glassworks.engine.vitro.MoreInfoTarget
 import dev.glassworks.engine.vitro.cards.LiveCameraFeed
-import dev.glassworks.engine.vitro.cards.CardSpecs
 import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.MoreInfoRoute
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
@@ -35,7 +33,6 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.fonts.WebFonts
 import dev.glassworks.engine.vitro.clarity.BuildSplit
 import dev.glassworks.engine.vitro.clarity.VitroClarity
-import dev.glassworks.engine.vitro.compat.CompatChecker
 import dev.glassworks.engine.vitro.compat.IslandBudget
 import dev.glassworks.engine.vitro.compat.IslandCardSizes
 import dev.glassworks.engine.vitro.compat.IslandFrontend
@@ -1029,15 +1026,6 @@ class VitroView(
 
     internal fun headerTheme(): ResolvedTheme = themes().profile
 
-    /**
-     * HA's toolbar behind the view tabs (`hui-root`'s `.header`, frontend 20261125.1): `--app-header-background-color`,
-     * with no fallback of its own. HA's theme sets it to `--sidebar-background-color`, which it sets to
-     * `--card-background-color`: the theme variable, never the card-only `--ha-card-background` or a card-mod style, so
-     * a theme with transparent cards keeps its toolbar (Greptile on #952). Past those, HA's own card background.
-     */
-    internal fun headerBackground(theme: dev.glassworks.engine.vitro.theme.ResolvedTheme): Int =
-        theme.headerSurface()
-
     /** How long a view's first build waits for its first states ([BuildScheduler.holdFirstBuildForStatesMs]). The engine sets it. */
     var holdFirstBuildForStatesMs: Long
         get() = scheduler.holdFirstBuildForStatesMs
@@ -1191,6 +1179,16 @@ class VitroView(
     /** Asks for the window's surface again when Android dropped it and the screen stopped changing (#1318). */
     private val surfaceRecovery = SurfaceRecovery(this)
 
+    override fun onScreenStateChanged(screenState: Int) {
+        super.onScreenStateChanged(screenState)
+        if (screenState == SCREEN_STATE_ON) surfaceRecovery.cameUp()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility == VISIBLE) surfaceRecovery.cameUp()
+    }
+
     /**
      * Numbers that wait go with whatever frame comes next ([StateDraws.frame]). One that needs a new layout holds the frame
      * back until it's laid out, so no frame shows a text in the place of the one before.
@@ -1251,21 +1249,6 @@ class VitroView(
          * to leave its foot empty.
          */
         internal const val FIRST_SCREEN_SHARE = 1.25
-
-        /** [card] or a card inside it (a stack, a grid) plays a camera live (`camera_view: live`). */
-        internal fun playsLiveVideo(card: CardConfig): Boolean =
-            card.raw.optString("camera_view") == "live" || card.childCards.any(::playsLiveVideo)
-
-        /**
-         * A card something moves in for as long as it shows (the energy distribution's dots, clock-weather-card's icons),
-         * unless Android's animations are off. On a layer of its own the whole card would be drawn into it again for each frame: such a card keeps
-         * what stands still in it on a layer instead ([dev.glassworks.engine.vitro.cards.EnergyFlowView]).
-         */
-        internal fun keepsMoving(card: CardConfig, context: Context): Boolean = movesInside(card, context) && dev.glassworks.engine.vitro.cards.AnimatorScale.animating(context)
-        private fun movesInside(card: CardConfig, context: Context): Boolean = card.type == "energy-distribution" ||
-            (card.type == "clock" && dev.glassworks.engine.vitro.cards.analogClockMoves(card.raw)) ||
-            (card.type == "custom:clock-weather-card" && dev.glassworks.engine.vitro.cards.ClockWeatherCardModel.moves(card.raw, dev.glassworks.engine.vitro.cards.MeteoconView.allMove(context))) ||
-            card.childCards.any { movesInside(it, context) }
 
         /** Internal so VitroViewRouting.kt and VitroIslandHost.kt can reach it; VitroView owns it. */
         internal const val TAG = "Glassworks.Vitro"

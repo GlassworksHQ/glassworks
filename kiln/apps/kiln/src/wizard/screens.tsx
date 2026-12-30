@@ -13,7 +13,7 @@ import { SilentUpdates } from '../components/SilentUpdates';
 import { StarOnGitHub } from '../components/StarOnGitHub';
 import { LastRun } from '../components/LastRun';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { AppPhase, AskCopy, AskKind, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
+import type { AppPhase, AskCopy, AskKind, BackupMeta, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
 import type { StandardFrame } from '../standard/frame';
 import { describeBackup, type StandardSession } from '../standard/session';
 import type { Session } from './session';
@@ -451,14 +451,15 @@ export function YourTurn({ s, session, asks, the = 'the panel' }: { s: WizardSta
   );
 }
 
-function TechLog({ s }: { s: WizardState }) {
+/** `lines`: only the log's own lines, without the table of parts and their hashes (for a page people send a picture of). */
+function TechLog({ s, lines = false }: { s: WizardState; lines?: boolean }) {
   const t = useKilnT();
   const [open, setOpen] = useState(false);
   return (
     <Collapsible.Root open={open} onOpenChange={setOpen} className="tech">
       <Collapsible.Trigger className="link">{open ? t('log.hide') : t('log.show')}</Collapsible.Trigger>
       <Collapsible.Content className="tech">
-        {s.parts.length > 0 && (
+        {!lines && s.parts.length > 0 && (
           <div className="parts">
             {s.parts.map(([p, info]) => (
               <span key={p} style={{ display: 'contents' }}>
@@ -824,6 +825,46 @@ function BackupDownload({ backup, session, stopped = false, proveOriginal = true
 }
 
 /**
+ * What Undo keeps of the app storage it erases (BackupPlan.erasesStorage): that it does, before it starts (`ahead`), and
+ * a copy that is in this browser now, with its Delete. Deleting it never touches a backup.
+ */
+export function StorageCopy({ session, ahead = false }: { session: Session; ahead?: boolean }) {
+  const t = useKilnT();
+  const { lang } = useLanguage();
+  const [copies, setCopies] = useState<BackupMeta[]>([]);
+  const [state, setState] = useState<'idle' | 'deleting' | 'deleted' | 'failed'>('idle');
+  useEffect(() => {
+    let on = true;
+    session.storageCopies().then((c) => { if (on) setCopies(c); }, () => {}); // storage that can't be read shows no copy
+    return () => { on = false; };
+  }, [session]);
+  const remove = () => {
+    setState('deleting');
+    session.deleteStorageCopies().then(() => { setState('deleted'); }, () => { setState('failed'); });
+  };
+  const oldest = copies.at(-1);
+  if (!ahead && !oldest) return null;
+  const many = copies.length > 1;
+  const facts = oldest && { size: fmtSize(oldest.files[0]?.size ?? 0), date: formatBackupDate(oldest, lang) ?? oldest.id };
+  return (
+    <>
+      {ahead && <p className="small">{t('undo.copy.ahead')}</p>}
+      {facts && state !== 'deleted' && (
+        <Note tone="info" title={many ? t('undo.copy.titleMany') : t('undo.copy.title')}>
+          {many ? t('undo.copy.keptMany', { count: copies.length, ...facts }) : t('undo.copy.kept', facts)}
+          <div className={x.undoNoteAct}>
+            <button type="button" className="btn ghost" disabled={state === 'deleting'} onClick={remove}>{many ? t('undo.copy.deleteMany') : t('undo.copy.delete')}</button>
+          </div>
+        </Note>
+      )}
+      <p className="small" role="status">
+        {state === 'deleted' ? (many ? t('undo.copy.deletedMany') : t('undo.copy.deleted')) : state === 'failed' ? t('undo.copy.failed') : ''}
+      </p>
+    </>
+  );
+}
+
+/**
  * 7 · Done: calm Uplight completion with cool sky-to-violet light on the panel stage.
  * Backup download remains the single ember action when present; otherwise Back to Kiln leads.
  */
@@ -903,6 +944,7 @@ export function Done({ s, session, frame, children, proveOriginal = true }: SP &
           {s.flow === 'install' && session.canUndo && <button type="button" className="btn ghost" onClick={() => { void session.undo(); }}>{t('done.undo')}</button>}
         </Foot>
       )}
+      {isUndo && d.showLog && <TechLog s={s} lines />}
     </section>
   );
 }
@@ -1159,6 +1201,8 @@ export function Undo({ s, session, frame }: P) {
         </Note>
       )}
 
+      {frame.recipe.backup.erasesStorage && <StorageCopy session={session} ahead />}
+
       <input ref={file} type="file" accept=".zip" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void session.undoFromFile(f); }} />
 
       <div className={x.undoActs}>
@@ -1185,7 +1229,7 @@ export function Undo({ s, session, frame }: P) {
         <div className={`${x.footRow} ${x.undoFootRow}`}>
           <BackButton go={{ href: '/' }} />
           <span className={x.footSpacer} />
-          <Collapsible.Trigger className={x.quietLink}>{t('undo.cli.toggle')}</Collapsible.Trigger>
+          {frame.help.undoCli && <Collapsible.Trigger className={x.quietLink}>{t('undo.cli.toggle')}</Collapsible.Trigger>}
         </div>
         <Collapsible.Content className={x.undoCliBox}>
           <p className="small">{rich(t, 'undo.cli', { cli: <code>{frame.help.undoCli}</code> })}</p>
@@ -1397,7 +1441,9 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
     else session.retryConnection();
   };
   const driverGuide = frame?.help?.drivers ?? help?.drivers;
-  const pendingResetHelp = help?.pendingReset ?? help?.recovery;
+  // the frame's own guide clears a waiting reset or recovery request, nothing else
+  const guided = f.pendingReset && f.pendingReset.kind !== 'ask-first';
+  const pendingResetHelp = (guided ? help?.pendingReset : undefined) ?? help?.recovery;
   // The frame's own command for restoring by hand sits in More help: open it there, and take the focus along.
   const byHandRef = useRef<HTMLParagraphElement>(null);
   const [byHand, setByHand] = useState(0);
@@ -1510,8 +1556,9 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
               <button type="button" className="btn ember" onClick={retry}>{startup ? t('diagnosis.startup.resume') : t('common.tryAgain')}</button>
             )}
             {advice.secondaryChooseBackup && <button type="button" className="btn ghost" onClick={() => { void session.undo(); }}>{t('failure.chooseAnotherBackup')}</button>}
-            {advice.secondaryByHand && <button type="button" className="btn ghost" onClick={showByHand}>{t('failure.byHand')}</button>}
-            {advice.secondaryRetry && <button type="button" className="btn ghost" onClick={retry}>{t('common.tryAgain')}</button>}
+            {advice.secondaryByHand && help?.undoCli && <button type="button" className="btn ghost" onClick={showByHand}>{t('failure.byHand')}</button>}
+            {advice.primaryAction === 'help' && advice.secondaryRetry && <button type="button" className="btn ember" onClick={retry}>{t('common.tryAgain')}</button>}
+            {advice.primaryAction !== 'help' && advice.secondaryRetry && <button type="button" className="btn ghost" onClick={retry}>{t('common.tryAgain')}</button>}
             {advice.secondaryUndo && <button type="button" className="btn ghost" onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>}
             {startup && answer && f.diagnosis && <CheckDetails session={session} failure={f} log={s.log} flow={s.flow} includeEvidence={s.flow === 'install'} screen={answer} />}
             <span className={x.helpActions}>
@@ -1523,10 +1570,10 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
           {f.wrote && !f.pendingReset && advice.primaryAction !== 'review' && !startup && <CheckDetails session={session} failure={f} log={s.log} flow={s.flow} includeEvidence={s.flow === 'install'} />}
           {advice.tips.length > 0 && <ol className="tips">{advice.tips.map(([b, tip]) => <li key={b}><b>{b}</b> {tip}</li>)}</ol>}
           {f.raw && <pre className="raw">{f.raw}</pre>}
-          {help && !f.wrote && !f.pendingReset && session.canUndo && advice.primaryAction !== 'by-hand' && advice.primaryAction !== 'choose-backup' && advice.primaryAction !== 'choose-undo' && advice.primaryAction !== 'continue-restore' && (
+          {help && !f.wrote && !f.pendingReset && session.canUndo && advice.primaryAction !== 'help' && advice.primaryAction !== 'undo' && advice.primaryAction !== 'by-hand' && advice.primaryAction !== 'choose-backup' && advice.primaryAction !== 'choose-undo' && advice.primaryAction !== 'continue-restore' && (
             <button type="button" className={`link ${x.moreUndo}`} onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>
           )}
-          {help && !f.pendingReset && <p className="small" ref={byHandRef} tabIndex={-1}>{rich(t, 'failure.cli', { cli: <code>{help.undoCli}</code>, guide: <a className="link" href={help.undo} target="_blank" rel="noopener">{t('failure.cli.guide')}</a> })}</p>}
+          {help?.undoCli && !f.pendingReset && <p className="small" ref={byHandRef} tabIndex={-1}>{rich(t, 'failure.cli', { cli: <code>{help.undoCli}</code>, guide: <a className="link" href={help.undo} target="_blank" rel="noopener">{t('failure.cli.guide')}</a> })}</p>}
           <TechLog s={s} />
         </Collapsible.Content>
       </Collapsible.Root>

@@ -684,7 +684,7 @@ internal class GlanceLine(ctx: VitroCardContext) : GeckoCutText(ctx.context) {
     init {
         // A name and a state take the page's paragraph: "C° 21.4" in a right-to-left page.
         pageParagraph = true
-        val scaled = ctx.scaledSp(14f)
+        val scaled = ctx.scaledSp(ctx.pageSize(PageSize.M))
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, scaled)
         setTextColor(ctx.cardInk)
         cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, scaled)
