@@ -58,7 +58,7 @@ class Panel:
             speaker = self.hass.states.get(self.ids["speaker"])
             if self.done.get(timer_id) in (None, "silenced"):
                 return
-            if i >= self.chime_from and not self.mute and self.version == NEW and speaker.attributes.get("volume_level"):
+            if i >= self.chime_from and not self.mute and self.version == NEW and speaker.attributes.get("volume_level", 0) >= 0.1:
                 if not speaker.attributes["is_volume_muted"]:
                     self.hass.bus.async_fire("esphome.timer_ringing", {"device_id": self.device, "timer_ids": timer_id})
             await asyncio.sleep(2.7)
@@ -380,7 +380,7 @@ class Scenes:
 
     async def silent(self, k, l, b, h, o, here, pasta):
         """An origin nobody can hear."""
-        for what, state in (("muted", {"muted": True}), ("volume 0", {"volume": 0}), ("no sound, and nobody can see why", {"mute": True})):
+        for what, state in (("muted", {"muted": True}), ("volume 0", {"volume": 0}), ("volume 1 %", {"volume": 0.01}), ("no sound, and nobody can see why", {"mute": True})):
             await self.scene(f"nobody home, the origin {what}", kitchen=state, bedroom={"dnd": True})
             await k.timers.async_finish_timer(await self.start(k))
             await self.settle(6)
@@ -516,6 +516,51 @@ class Scenes:
         await self.automations("one", "two", language="de")
         await self.settle()
         self.eq("each brings back its own", sorted(self.runs), ["automation.one"] * 2 + ["automation.two"] * 2)
+
+    async def edited_late(self, k, l, b, h, o, here, pasta):
+        """The automation is edited as a timer rings."""
+        await self.scene("edited while it rings where nobody can hear it", kitchen={"mute": True}, bedroom={"dnd": True})
+        await k.timers.async_finish_timer(await self.start(k))
+        await self.settle(1)
+        self.eq("only there so far", self.ringing(), {"kitchen": ["Pasta"]})
+        await self.automations("timers", language="de")
+        await self.settle(6)
+        self.eq("the search goes on: the others step in", self.ringing(), {"kitchen": ["silenced"], "living": pasta, "hall": pasta, "old": pasta})
+        h.stop()
+        await self.settle()
+        self.eq("stopped everywhere", self.ringing(), {"old": pasta})
+
+        await self.scene("edited while the only panel with someone makes no sound", living=here | {"mute": True}, bedroom={"dnd": True})
+        t = await self.start(k)
+        k.set(up=False)
+        await k.timers.async_finish_timer(t)
+        await self.settle(1)
+        self.eq("only there so far", self.ringing(), {"living": pasta})
+        await self.automations("timers", language="de")
+        await self.settle(6)
+        self.eq("the others step in", self.ringing(), {"living": pasta, "hall": pasta, "old": pasta})
+        self.eq("and it isn't there twice", len(l.rang), 1)
+        h.stop()
+        await self.settle()
+        self.eq("one Stop ends the one from before too", self.ringing(), {"old": pasta})
+        self.eq("and every list is as it was", [len(p.timers.timers) for p in (l, h, o, b)], [0, 0, 0, 0])
+
+        await self.scene("done during the reload itself, the origin muted", kitchen={"muted": True}, bedroom={"dnd": True})
+        t = await self.start(k)
+        await self.automations()
+        await k.timers.async_finish_timer(t)
+        await self.automations("timers")
+        await self.settle(6)
+        self.eq("the others step in", self.ringing(), {"kitchen": ["silenced"], "living": pasta, "hall": pasta, "old": pasta})
+
+        await self.scene("edited long after it was done", living=here)
+        await k.timers.async_finish_timer(await self.start(k))
+        await self.settle()
+        l.stop()
+        await self.settle(21)
+        await self.automations("timers", language="de")
+        await self.settle()
+        self.eq("stays quiet", (self.ringing(), len(l.rang)), ({}, 1))
 
     async def minute(self, k, l, b, h, o, here, pasta):
         """The one that needs a real minute."""

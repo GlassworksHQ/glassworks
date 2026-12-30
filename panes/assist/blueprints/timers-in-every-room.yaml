@@ -101,7 +101,8 @@ triggers:
   - trigger: event
     id: button
     event_type: esphome.notification_action
-  # Editing this automation stops its runs. The fresh one then sends itself an event for each timer that is still there.
+  # Editing this automation stops its runs. The fresh one then sends itself an event for each timer that is still there, and
+  # for one that is done since less than 20 s: the search for a panel that can be heard may take 15.
   - trigger: event
     id: reloaded
     event_type: automation_reloaded
@@ -157,13 +158,14 @@ actions:
         continue_on_error: true
         target: {device_id: !input panels}
         data:
-          status: [active, paused]
+          status: [active, paused, finished]
         response_variable: listed
       - repeat:
           for_each: >-
             {% set ns = namespace(all=[]) %}
             {% for list, found in (listed | default({}, true)).items() %}
-            {% for t in found.timers if '\u00a0· ' not in (t.name or '') %}
+            {% for t in found.timers if '\u00a0· ' not in (t.name or '')
+                  and (t.status != 'finished' or (now() - as_datetime(t.ended_at)).total_seconds() < 20) %}
             {% set ns.all = ns.all + [{'list': list, 'timer': t}] %}
             {% endfor %}
             {% endfor %}
@@ -181,6 +183,7 @@ actions:
       notify_actions: !input notify_actions
       presence: !input presence
       language: !input language
+      what: "{{ 'finished' if trigger.id == 'back' and trigger.event.data.timer.status == 'finished' else trigger.id }}"
       origin_list: "{{ (trigger.event.data if trigger.id == 'back' else trigger).entity_id }}"
       timer_id: "{{ (trigger.event.data if trigger.id == 'back' else trigger).timer.timer_id }}"
       tag: "timer_{{ (trigger.event.data if trigger.id == 'back' else trigger).timer.timer_id }}"
@@ -283,7 +286,7 @@ actions:
   # Home Assistant shares every variable between parallel branches except repeat and wait: a lane sets none that differ.
   - choose:
       # ---- Started or changed: a badge on every other panel.
-      - conditions: "{{ trigger.id in ['created', 'changed', 'back'] }}"
+      - conditions: "{{ what in ['created', 'changed', 'back'] }}"
         sequence:
           # A panel nobody can send badges to is worth a message, and so is an entry that fits no panel.
           - variables:
@@ -473,18 +476,38 @@ actions:
               - repeat: {for_each: "{{ jobs[9::10] }}", sequence: *send}
 
       # ---- Finished. Its own panel, if it's connected, shows it and tries to ring already.
-      - conditions: "{{ trigger.id == 'finished' }}"
+      - conditions: "{{ what == 'finished' }}"
         sequence:
+          # After an edit it goes on where the run before was stopped: the panels that have it already don't get it twice.
+          - if: "{{ trigger.id == 'back' }}"
+            then:
+              - action: timer_list.get_timers
+                continue_on_error: true
+                target:
+                  entity_id: "{{ others | map(attribute='list') | list }}"
+                data:
+                  status: [finished]
+                response_variable: before
           - variables:
-              length: "{{ trigger.timer.total_duration | round(0, 'ceil') | int }}"
+              length: "{{ (trigger.event.data if trigger.id == 'back' else trigger).timer.total_duration | round(0, 'ceil') | int }}"
+              already: >-
+                {% set ns = namespace(all=[]) %}
+                {% for p in others %}
+                {% for t in (before | default({}, true)).get(p.list, {}).timers | default([])
+                      if t.name == title and (now() - as_datetime(t.ended_at)).total_seconds() < 20 %}
+                {% set ns.all = ns.all + [dict(p, timer=t.timer_id, made=true)] %}
+                {% endfor %}
+                {% endfor %}
+                {{ ns.all }}
               # Who rings, step by step until a panel says it can be heard: where someone is, except on quiet panels, or with
               # nobody anywhere its own panel alone; then every panel we can reach; then all of them, quiet or not.
               steps: >-
-                {% set loud = others | selectattr('up') | rejectattr('quiet') | list %}
+                {% set left = others | rejectattr('list', 'in', already | map(attribute='list') | list) | list %}
+                {% set loud = left | selectattr('up') | rejectattr('quiet') | list %}
                 {% set there = loud | selectattr('someone') | list %}
                 {% set more = loud | rejectattr('someone') | list %}
-                {% set rest = others | rejectattr('list', 'in', loud | map(attribute='list') | list) | list %}
-                {{ ([there] if there or origin.up else []) + ([more] if more else []) + ([rest] if rest else []) }}
+                {% set rest = left | rejectattr('list', 'in', loud | map(attribute='list') | list) | list %}
+                {{ ([there] if there or origin.up or already else []) + ([more] if more else []) + ([rest] if rest else []) }}
               # Someone is there, but the panel is quiet: a silent notification says it.
               notes: "{{ others | selectattr('up') | selectattr('someone') | selectattr('quiet') | selectattr('new') | list }}"
               # The badges go, or that note takes their place.
@@ -511,7 +534,7 @@ actions:
               - repeat: {for_each: "{{ jobs[9::10] }}", sequence: *send}
               - sequence:
                   - variables:
-                      shown: []
+                      shown: "{{ already }}"
                       step: 0
                       next: 0
                       ends: "{{ as_timestamp(now()) + 62 }}"

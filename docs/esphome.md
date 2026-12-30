@@ -482,7 +482,7 @@ Home Assistant can also end a finished timer, which is how [Timers in every room
 |---|---|---|
 | `esphome.<panel>_dismiss_timer` (action) | `timer_id` | Takes the finished timer off the screen. The chimes stop unless another finished timer is still ringing. |
 | `esphome.<panel>_silence_timer` (action) | `timer_id` | Stops its chimes and leaves it on screen. |
-| `esphome.timer_ringing` (event) | `timer_ids`, `device_id` | A chime can really be heard on this panel. It comes with each of the three chimes, and never when the sound is off, the volume is 0 or the speaker is busy with a notification. `timer_ids` lists the timers it rings for. |
+| `esphome.timer_ringing` (event) | `timer_ids`, `device_id` | A chime can really be heard on this panel. It comes with each of the three chimes, and never when the sound is off, the volume is below 10% or the speaker is busy with a notification. `timer_ids` lists the timers it rings for. |
 | `esphome.timer_dismissed` (event) | `timer_ids`, `device_id` | Someone stopped the finished timers on this panel, by touch or with the wake word. `timer_ids` lists all that were on screen, separated by commas. It isn't sent when the minute runs out or after `dismiss_timer`. |
 
 The ids are the ones in Home Assistant's timer list. Both actions accept an id the panel doesn't show and then do nothing. They work on encrypted connections only.

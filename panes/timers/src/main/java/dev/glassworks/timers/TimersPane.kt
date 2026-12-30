@@ -91,7 +91,8 @@ class TimersPane(
 
     override fun start() {
         TimerBoard.onDismissed = { d ->
-            chimes.stop()
+            // Another timer may have finished since the list was cleared: its chimes go on.
+            synchronized(ringing) { if (TimerBoard.done.all { it.silenced }) chimes.stop() }
             val ids = d.timers.map { it.id }.filter { it.isNotEmpty() }
             if (d.byPerson) tell(DISMISSED, ids)
         }

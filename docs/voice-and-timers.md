@@ -124,11 +124,12 @@ What happens then:
 Good to know:
 
 - **Quiet panels:** A panel doesn't ring for other rooms while its **Do not disturb** is on. If someone is there, it gets a silent notification instead. It still rings for its own timers, and for others when no other panel can be heard.
-- **Panels without sound:** A panel that is muted, at volume 0 or has its **Timer sound** off can't ring, not even for its own timers. It shows them, and the other panels ring in its place. Home Assistant only sees **Timer sound** if you've enabled that switch there, but the panel's own report covers it either way.
+- **Panels without sound:** A panel that is muted, at volume 0 or has its **Timer sound** off can't ring, not even for its own timers. It shows them, and the other panels ring in its place. They also ring when its volume is below 10%, which is too quiet to count on. Home Assistant only sees **Timer sound** if you've enabled that switch there, but the panel's own report covers it either way.
 - **Panels without a presence sensor** show the timers of other rooms but only ring for their own, or when nobody hears another panel.
-- **Older panels:** Panels before Glassworks 1.3.0 ring, but don't show running timers from other rooms and don't stop with the others. They also can't say whether they were heard, so other panels ring as well.
+- **More than eleven panels:** Home Assistant tells ten panels at a time. If one of them has just lost its connection, a panel that shares its turn can be up to 30 seconds late.
+- **Older panels:** Panels before Glassworks 1.3.0 ring, but don't show running timers from other rooms and don't stop with the others. They also can't say whether they were heard or that you pressed Stop there, so other panels ring as well and may go on after a Stop on an older one.
 - **Your own automations:** To ring in another room, Home Assistant adds a finished timer to that panel's timer list for a moment. An automation of yours that starts when a timer finishes there will see it. To skip those, add this template condition. The name of such a timer has a no-break space before the dot: `{{ '\u00a0· ' not in (trigger.timer.name or '') }}`.
-- **If you edit the automation while a timer runs,** the timer stays, and the other panels show it again right away. Turning the automation off and on is different: running timers don't stay on the other panels after that, but they still ring at the end.
+- **If you edit the automation while a timer runs,** the timer stays, and the other panels show it again right away. If it's just done and no panel has been heard yet, more panels go on to ring. Turning the automation off and on is different: running timers don't stay on the other panels after that, but they still ring at the end.
 - **If Home Assistant restarts,** it forgets running timers. That's true with or without this blueprint.
 
 ## Announcements across panels

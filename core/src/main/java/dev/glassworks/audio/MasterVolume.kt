@@ -104,10 +104,10 @@ class MasterVolume(
     val gain: Float get() = read { if (!fixed() || raises > 0) 1f else if (store.muted) 0f else store.level.coerceIn(0f, 1f) }
 
     /**
-     * Whether what the app plays now can be heard: the volume isn't at 0 or muted. It asks Android's stream, as a level
-     * above 0 can still round to its step 0.
+     * Whether a person can hear what the app plays now: at [AUDIBLE] or louder, and not muted. It asks Android's stream, as
+     * a level can round to a lower step there, and a critical alert's raise counts.
      */
-    val audible: Boolean get() = read { if (fixed()) raises > 0 || !store.muted && store.level > 0f else stream.index > 0 }
+    val audible: Boolean get() = read { if (fixed()) raises > 0 || !store.muted && store.level >= AUDIBLE else streamLevel() >= AUDIBLE }
 
     fun set(level: Float) = write { store.level = level.coerceIn(0f, 1f) }
 
@@ -222,6 +222,9 @@ class MasterVolume(
 
         /** [step] moves a fifteenth of the range: one step of the usual 15-step media stream. */
         const val STEPS = 15
+
+        /** Below this, a sound across the room doesn't count as heard: 1 % is a real step on the Shelly Wall Display XL. */
+        const val AUDIBLE = 0.1f
 
         /** The master volume of this app: Android's media stream, with what it can't hold kept in [KioskPrefs]. */
         fun of(context: Context): MasterVolume {

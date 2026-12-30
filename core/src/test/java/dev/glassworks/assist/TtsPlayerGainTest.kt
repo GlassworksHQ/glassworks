@@ -4,12 +4,16 @@
 
 package dev.glassworks.assist
 
+import android.media.AudioTrack
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowAudioTrack
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -66,6 +70,36 @@ class TtsPlayerGainTest {
             p.playOnce()
             assertEquals("a sound nobody asked about", 2, heard.get())
         } finally { p.release() }
+    }
+
+    /** A sound shorter than Android's buffer starts at stop(), and from then on Android says 0 for how far it is. */
+    @Test @Config(shadows = [NoPosition::class]) fun aShortSoundIsHeardToo() {
+        var audible = true
+        val heard = java.util.concurrent.atomic.AtomicInteger()
+        val p = TtsPlayer({ audible })
+        fun play(cut: Boolean = false) {
+            val done = CountDownLatch(1)
+            p.begin(16_000, 2, 1)
+            p.heard { heard.incrementAndGet() }
+            p.write(ByteArray(6_400)) // 0.2 s
+            p.end { done.countDown() }
+            if (cut) { Thread.sleep(50); p.begin(16_000, 2, 1) }
+            assertTrue("played", done.await(5, TimeUnit.SECONDS))
+        }
+        try {
+            play()
+            assertEquals("once", 1, heard.get())
+            play(cut = true)
+            assertEquals("another sound took its place", 1, heard.get())
+            audible = false
+            play()
+            assertEquals("the volume is off", 1, heard.get())
+        } finally { p.release() }
+    }
+
+    @Implements(AudioTrack::class)
+    class NoPosition : ShadowAudioTrack() {
+        @Implementation override fun getPlaybackHeadPosition(): Int = 0
     }
 
     @Test fun aGainThatFailsToReadPlaysAtFull() {

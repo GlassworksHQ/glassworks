@@ -260,16 +260,22 @@ class TtsPlayer(
         return out
     }
 
-    /** In MODE_STREAM, stop() plays out what's buffered; wait until the head reaches the end. */
+    /**
+     * In MODE_STREAM, stop() plays out what's buffered; wait until the head reaches the end. Android says 0 for the head from
+     * stop() on, and a short sound only starts there, so what is heard goes by the head before it and the time since.
+     */
     private fun drain() {
         val t = track ?: return
         val myGen = gen
+        val before = t.playbackHeadPosition.toLong() and 0xFFFFFFFFL
         try { t.stop() } catch (_: IllegalStateException) { return }
+        val stopped = nowMs()
         val total = framesWritten
         val deadline = nowMs() + total * 1000L / fmtRate + 1_500L
         while (myGen == gen && nowMs() < deadline) {
             val head = t.playbackHeadPosition.toLong() and 0xFFFFFFFFL
-            tellHeard(head, myGen, all = head >= total)
+            val played = before + maxOf(0L, nowMs() - stopped - START_MS) * fmtRate / 1000
+            if (total > 0) tellHeard(maxOf(head, played), myGen, all = maxOf(head, played) >= total)
             if (head >= total) break
             try { Thread.sleep(20) } catch (_: InterruptedException) { break }
         }
@@ -289,5 +295,7 @@ class TtsPlayer(
     private companion object {
         /** This much of a sound counts as heard. */
         const val HEARD_MS = 300L
+        /** From stop() until what was still buffered comes out of the speaker, at most. */
+        const val START_MS = 200L
     }
 }

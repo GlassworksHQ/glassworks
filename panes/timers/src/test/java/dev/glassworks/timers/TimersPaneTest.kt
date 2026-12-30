@@ -228,6 +228,22 @@ class TimersPaneTest {
         assertTrue(jobs.all { it.isCancelled })
     }
 
+    /** The list is cleared first and the chimes hear of it after: a timer can finish in between. */
+    @Test
+    fun aTimerThatFinishesAsAnotherIsStoppedKeepsItsChimes() {
+        pane.start()
+        pane.onEvent(PanelEvent.TimerFinished("Pasta", "p"))
+        val toChimes = checkNotNull(TimerBoard.onDismissed)
+        TimerBoard.onDismissed = { d ->
+            pane.onEvent(PanelEvent.TimerFinished("Eggs", "e"))
+            toChimes(d)
+        }
+        TimerBoard.dismissFinished()
+        assertEquals(listOf("Eggs"), TimerBoard.done.map { it.name })
+        assertEquals("Eggs still ring", 0, silenced)
+        assertFalse(jobs.last().isCancelled)
+    }
+
     @Test
     fun aSilencedTimerStaysOnScreenAndTheNextOneRingsAgain() {
         pane.onEvent(PanelEvent.TimerFinished("Pasta", "p"))

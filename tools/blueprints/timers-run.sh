@@ -4,7 +4,7 @@
 # stand-ins that keep the badges, notes and done screens the real panels would. Prints one line per check.
 #
 # Read-only: it writes only a temporary folder, deleted at the end, and talks to no device or network.
-# Nine parts, each in a Home Assistant of its own, at the same time: about 80 s, as two of them wait for a real minute.
+# Ten parts, each in a Home Assistant of its own, at the same time: about 80 s, as two of them wait for a real minute.
 # Needs a Python with Home Assistant core, as ha-check.sh does:
 #   tools/blueprints/timers-run.sh /tmp/ha/bin/python
 set -euo pipefail
@@ -45,11 +45,11 @@ YAML
   grep -q '^ALL DONE' "$cfg/result.txt"
 }
 
-parts=(running away loud silent dead odd wrong edited minute)
+parts=(running away loud silent dead odd wrong edited edited_late minute)
 pids=()
 # A free port for each, all held until the last is known, so no two are the same.
 ports=($("$PY" -I -c 'import socket
-s = [socket.create_server(("127.0.0.1", 0)) for _ in range(9)]
+s = [socket.create_server(("127.0.0.1", 0)) for _ in range(10)]
 print(*(x.getsockname()[1] for x in s))'))
 for i in "${!parts[@]}"; do part "${parts[$i]}" "${ports[$i]}" > "$TMP/${parts[$i]}.txt" 2>&1 & pids+=($!); done
 failed=0

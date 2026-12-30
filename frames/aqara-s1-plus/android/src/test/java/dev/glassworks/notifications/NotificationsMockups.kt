@@ -612,6 +612,8 @@ class NotificationsMockups {
             liveShot("$name-tapped", listOf(running), expand = running.notification.title, w = w, h = h, behind = behind)
             liveShot("$name-paused", listOf(paused), w = w, h = h, behind = behind)
             liveShot("$name-paused-tapped", listOf(paused), expand = paused.notification.title, w = w, h = h, behind = behind)
+            liveShot("$name-two", listOf(running, paused), w = w, h = h, behind = behind)
+            liveShot("$name-two-tapped", listOf(running, paused), expand = paused.notification.title, w = w, h = h, behind = behind)
         } finally {
             Language.reset()
         }
