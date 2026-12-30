@@ -21,19 +21,40 @@ import urllib.request
 # an npm package's, an official shard's, or a pinned blob release's. Anything else is refused before use.
 # A frame id may hold a dot (frames/lululemon-mirror-1.1/v1.1.6): without it here, that frame's releases were never
 # posted (2026-12-14). tools/release/test/test_frame_ids.py runs every real frame's and app line's tags through this.
-_VER = r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)'
-_BETA = r'(?:[1-9][0-9]*\.(?:0|[1-9][0-9]*)|0\.[1-9][0-9]*)\.0-beta\.(?:[1-9]|[1-4][0-9])'
-_LINE = r'[a-z0-9]+(?:-[a-z0-9]+)*'
-_FRAME = r'[a-z0-9]+(?:[.-][a-z0-9]+)*'
-TAG = re.compile(
-    rf'^(?:(?:{_LINE}-)?v(?:{_VER}|{_BETA})'
-    rf'|frames/{_FRAME}/v{_VER}'
-    rf'|(?:libs|npm|shards|blobs)/{_LINE}/v{_VER})$'
-)
+_STABLE = re.compile(r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)')
+_BETA = re.compile(r'(?:[1-9][0-9]*\.(?:0|[1-9][0-9]*)|0\.[1-9][0-9]*)\.0-beta\.(?:[1-9]|[1-4][0-9])')
+_LINE_CHARS = re.compile(r'[a-z0-9-]+')
+_FRAME_CHARS = re.compile(r'[a-z0-9.-]+')
+_SCOPED = frozenset({'libs', 'npm', 'shards', 'blobs'})
+
+
+def _valid_name(name, pattern):
+    return (
+        bool(pattern.fullmatch(name))
+        and name[0].isalnum()
+        and name[-1].isalnum()
+        and '--' not in name
+        and '..' not in name
+        and '.-' not in name
+        and '-.' not in name
+    )
 
 
 def is_release_tag(tag):
-    return bool(TAG.match(tag)) and '..' not in tag and '//' not in tag
+    if not isinstance(tag, str) or not tag:
+        return False
+    if '/' in tag:
+        parts = tag.split('/')
+        if len(parts) != 3 or not parts[2].startswith('v') or not _STABLE.fullmatch(parts[2][1:]):
+            return False
+        kind, name = parts[0], parts[1]
+        if kind == 'frames':
+            return _valid_name(name, _FRAME_CHARS)
+        return kind in _SCOPED and _valid_name(name, _LINE_CHARS)
+    if tag.startswith('v') and (_STABLE.fullmatch(tag[1:]) or _BETA.fullmatch(tag[1:])):
+        return True
+    line, sep, ver = tag.rpartition('-v')
+    return bool(sep and _valid_name(line, _LINE_CHARS) and (_STABLE.fullmatch(ver) or _BETA.fullmatch(ver)))
 
 # Discord allows 4096 characters in an embed's description. Keep the post short and link the rest.
 MAX_NOTES = 1500

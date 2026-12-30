@@ -72,7 +72,6 @@ class Tags(unittest.TestCase):
             'libs/esphome-api/v0.1.1', 'npm/fel/v0.1.0', 'shards/photos/v1.2.0', 'blobs/verify/v2.0.0',
         ):
             self.assertTrue(dr.is_release_tag(tag), tag)
-            self.assertTrue(dr.TAG.match(tag), tag)
 
     def test_anything_else_is_refused_before_gh_runs(self):
         # The Release run's published-tags artifact is text: a line that isn't a release tag never reaches gh.
@@ -83,6 +82,7 @@ class Tags(unittest.TestCase):
             'frames/aqara-s1-plus/v1.3.0-beta.1', 'libs/esphome-api/v0.2.0-beta.1',
             'npm/fel/v0.2.0-beta.1', 'shards/photos/v1.2.0-beta.1', 'blobs/verify/v2.1.0-beta.1',
             'unknown/pkg/v1.0.0', 'aqara-s1-plusv1.0.0',
+            '-a-v1.0.0', 'a--b-v1.0.0', 'frames/a.-b/v1.0.0', 'frames/a./v1.0.0', 'frames/a..b/v1.0.0', 'v1.0.0\n',
         ):
             with self.assertRaises(SystemExit, msg=tag):
                 dr.main(tag)
