@@ -59,10 +59,11 @@ report** if you want to send the remaining lines. Removing another line clears t
 stays out of the public issue form, the clipboard summary and installation counts.
 
 **Share anonymous install stats** is on by default and separate from support. Uncheck it on the device
-picker or installer to opt out in this browser. **What’s shared?** shows examples. Each result includes
-the model and, when recognized, the firmware or OS build. Generic Android uses the Android major version.
-Failures include a step, a fixed reason and the last milestone. Successes include a time range.
-See the [privacy policy](https://www.glassworks.dev/privacy#kiln-stats) and
+picker, Android landing page or installer to opt out in this browser. **What’s shared?** shows examples. Each
+submission includes the model and, when recognized, the firmware or OS build (or Android major version for
+Generic Android). Failures and abandoned runs (closing the tab, leaving the flow or canceling a picker) include
+a step, a fixed reason and the last milestone. Successes include a time range. APK download clicks include the
+build line and ABI. See the [privacy policy](https://www.glassworks.dev/privacy#kiln-stats) and
 [how results are counted](../gather/README.md#shared-installs).
 
 If you're testing an unmerged change, use the beta link the maintainer sent. Check the PR and commit shown

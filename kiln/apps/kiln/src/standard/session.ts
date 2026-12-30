@@ -159,14 +159,18 @@ export class StandardSession implements SetupSteps, WifiSteps {
   protected savedThisRun?: SavedBackup;
   // In-memory raw partition reads kept when `isPatched` throws before `backups.save` (never stored for Undo).
   protected rawDump?: { id: string; files: BackupFile[] };
+  // Most recent thrown error passed to `fail()`, used for closed-set anonymous install statistics.
+  protected lastError?: unknown;
 
   retryConnection() {
     this.rawDump = undefined;
+    this.lastError = undefined;
     this.dispatch({ type: 'go', screen: 'connect' });
   }
 
   protected fail(at: number, e: unknown, installed = false, stop?: FailureStop) {
     console.error(e);
+    this.lastError = e;
     // the set-up step that stopped: Try again goes back to it, never to an earlier one (Kiln's rule)
     this.stopped = this.s.screen === 'setup' ? this.s.setup.phase : undefined;
     // A link may fail inside flashVerified before its first progress event. Absence of progress is not proof of no write.
@@ -408,9 +412,13 @@ export class StandardSession implements SetupSteps, WifiSteps {
       }
       await this.setUp.wifi();
     } catch (e) {
+      this.onAppInstallError(e);
       this.setupPhase({ phase: 'settings', update, ...apply, chosen: opts, error: (e as Error).message });
     }
   }
+
+  /** Subclasses may record a failed App-step attempt (including pre-step disconnects in ensurePanel). */
+  protected onAppInstallError(_error: unknown): void {}
 
   // ---- set-up over adb (src/setup/adbSetUp.ts): Wi-Fi, then Home Assistant, Shards, Panes and the radio ----
 
