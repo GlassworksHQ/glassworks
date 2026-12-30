@@ -14,6 +14,14 @@ export interface LoaderFaults {
   silentFrom?: number;
   /** The chip info command is refused. */
   refuses?: boolean;
+  /** With `breaks`: the status of that answer only comes with this command after it. */
+  statusLater?: number;
+  /** The first chip info answer comes after this many ms. */
+  firstAfter?: number;
+  /** The slowest speed seen: 64 KiB take a second. */
+  slow?: boolean;
+  /** What happens when Kiln opens the panel again: it's gone, or something else holds it. */
+  reopen?: 'gone' | 'claimed';
 }
 
 const error = (message: string, name: string) => new DOMException(message, name);
@@ -29,8 +37,12 @@ export class UsbPanel {
   readonly configuration: { interfaces: { interfaceNumber: number; claimed: boolean; alternate: object; alternates: object[] }[] };
   private readonly queue: Uint8Array[] = [];
   private waiting: { length: number; done(r: USBInTransferResult): void; fail(e: unknown): void }[] = [];
+  private readonly moving: { fail(e: unknown): void }[] = [];
   private data = false;
   private reads = 0;
+  private asked = 0;
+  private readonly later: Uint8Array[] = [];
+  private wait = 0;
 
   constructor(private readonly loader: FakeRockUsbDevice, private readonly as: PluggedAs = 'loader', private readonly faults: LoaderFaults = {}, productId?: number) {
     this.productId = productId ?? (as === 'android' ? 0x0006 : 0x350a);
@@ -43,12 +55,19 @@ export class UsbPanel {
   }
 
   get usb(): USBDevice { return this as unknown as USBDevice; }
-  async open() { this.opened = true; this.opens++; }
-  async claimInterface() { this.configuration.interfaces[0]!.claimed = true; }
+  async open() {
+    this.opens++;
+    if (this.opens > 1 && this.faults.reopen === 'gone') throw error('The device was disconnected.', 'NotFoundError');
+    this.opened = true;
+  }
+  async claimInterface() {
+    if (this.opens > 1 && this.faults.reopen === 'claimed') throw error('Unable to claim interface.', 'NetworkError');
+    this.configuration.interfaces[0]!.claimed = true;
+  }
   async releaseInterface() { this.configuration.interfaces[0]!.claimed = false; }
   async close() {
     this.opened = false;
-    for (const w of this.waiting.splice(0)) w.fail(error('The transfer was cancelled.', 'AbortError'));
+    for (const w of [...this.waiting.splice(0), ...this.moving.splice(0)]) w.fail(error('The transfer was cancelled.', 'AbortError'));
   }
 
   private take(length: number): USBInTransferResult {
@@ -70,8 +89,15 @@ export class UsbPanel {
 
   transferIn(_endpoint: number, length: number): Promise<USBInTransferResult> {
     this.transfers.push('in');
-    if (this.queue.length) return Promise.resolve(this.take(length));
-    return new Promise((done, fail) => { this.waiting.push({ length, done, fail }); });
+    if (!this.queue.length) return new Promise((done, fail) => { this.waiting.push({ length, done, fail }); });
+    const ms = this.faults.slow ? Math.min(length, this.queue[0]!.length) / 65.536 : 0;
+    if (!ms) return Promise.resolve(this.take(length));
+    return new Promise((done, fail) => {
+      const entry = { length, done, fail };
+      this.moving.push(entry);
+      // closed before it was through: what the panel had begun to send is lost to it, the rest stays queued
+      setTimeout(() => { const i = this.moving.indexOf(entry); if (i >= 0) { this.moving.splice(i, 1); done(this.take(length)); } }, ms);
+    });
   }
 
   async transferOut(_endpoint: number, bytes: Uint8Array): Promise<USBOutTransferResult> {
@@ -83,11 +109,17 @@ export class UsbPanel {
     const opcode = out[15]!, length = new DataView(out.buffer).getUint32(8, true);
     if (opcode === Opcode.WriteLba) { this.data = true; await this.loader.bulkOut(out); return ok; }
     const read = opcode === Opcode.ReadLba ? ++this.reads : 0;
+    if (this.later.length && --this.wait === 0) this.queue.push(...this.later.splice(0));
     if (read && this.faults.silentFrom !== undefined && read >= this.faults.silentFrom) return ok;
     this.loader.faults = opcode === Opcode.ReadChipInfo && this.faults.refuses ? { cswStatus: 1 } : {};
     await this.loader.bulkOut(out);
     const answers = [...(length ? [await this.loader.bulkIn(length)] : []), await this.loader.bulkIn(13)];
     if (read && read === this.faults.late) { setTimeout(() => { this.send(...answers); }, 12_000); return ok; }
+    if (opcode === Opcode.ReadChipInfo && ++this.asked === 1 && this.faults.firstAfter) {
+      setTimeout(() => { this.send(...answers); }, this.faults.firstAfter);
+      return ok;
+    }
+    if (read && read === this.faults.breaks && this.faults.statusLater) { this.later.push(answers.pop()!); this.wait = this.faults.statusLater; }
     this.send(...answers);
     if (read && read === this.faults.breaks) throw error('A transfer error has occurred.', 'NetworkError');
     return ok;

@@ -408,6 +408,7 @@ describe('optional install counts', () => {
     for (const e of [new KeyBlocked('x'), new Error('The saved ADB key is damaged.'), new Error('Could not save the ADB key.')]) {
       expect(bootState(e).code, e.message).toBe('browserKey');
     }
+    expect(bootState(new Error('Tap Allow for this ADB key on the panel: authentication failed'), 'boot').code).toBe('adbAuth');
     expect(bootState(new Error('unrecognized reconnect error'), 'reconnect')).toEqual({
       phase: 'boot',
       code: 'loaderReconnect',

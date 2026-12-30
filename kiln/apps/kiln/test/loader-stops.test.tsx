@@ -2,10 +2,12 @@
 // @vitest-environment-options { "url": "http://127.0.0.1:5174/shelly-wall-display-xl" }
 // Connect stops while Kiln only reads the panel's Loader: what the person is told to do, and which reason is counted.
 // The real session, flow, recipe and WebUSB code, with the panel on a simulated USB port (usb-loader.ts).
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { webRockUsb } from '@glassworks/kiln-core';
+import { LoaderStopped, webRockUsb } from '@glassworks/kiln-core';
+import { kilnFrame as x2iFrame } from '@glassworks/shelly-wall-display-x2i-installer/kiln';
+import { kilnSim as x2iSim } from '@glassworks/shelly-wall-display-x2i-installer/sim';
 import { SIM_LAYOUT, temporaryLoader, xlRecipe } from '@glassworks/shelly-wall-display-xl-installer';
 import { fakeXl } from '@glassworks/shelly-wall-display-xl-installer/fakes';
 import { kilnFrame } from '@glassworks/shelly-wall-display-xl-installer/kiln';
@@ -13,7 +15,8 @@ import { Session, type SessionDeps } from '../src/wizard/session';
 import { Wizard } from '../src/wizard/Wizard';
 import { frame as s1Frame } from './s1-frame';
 import { explain } from '../src/wizard/explain';
-import { initial } from '../src/wizard/state';
+import { demoSession, enterDemo } from '../src/wizard/demo';
+import { initial, reduce } from '../src/wizard/state';
 import { englishKilnT, failureAdvice } from '../src/wizard/truth';
 import { UsbPanel, type LoaderFaults, type PluggedAs } from './usb-loader';
 
@@ -120,6 +123,14 @@ describe('Connect stops while it only reads the Loader', () => {
     expect(await b.connect()).toBe('about to write');
   });
 
+  it('a wrong pick after a run that saved its backup says nothing of that run', async () => {
+    const b = await bench({ as: 'android' });
+    b.session.store.dispatch({ type: 'backup', backup: { id: 'shelly-xl-backup-1', created: '2026-12-30T00:00:00Z', bootWasPatched: false, files: [] } });
+    expect(b.session.store.state.backupSavedThisRun).toBe(true);
+    expect(await b.connect()).toBe('stopped');
+    expect(counted[0]).toMatchObject({ reason: 'stillAndroid', last: 'connected' });
+  });
+
   it('a Loader that answers is never refused for its MaskROM bit', async () => {
     const b = await bench();
     Object.defineProperty(b.at.panel, 'usbVersionSubminor', { value: 0 });
@@ -127,12 +138,16 @@ describe('Connect stops while it only reads the Loader', () => {
     expect(counted).toEqual([]);
   });
 
-  it.each<[string, LoaderFaults]>([['came too late', { late: 20 }], ['broke off', { breaks: 20 }]])('an answer that %s doesn\'t stop the next try, without unplugging', async (_name, faults) => {
+  it.each<[string, LoaderFaults]>([
+    ['came too late', { late: 20 }], ['broke off', { breaks: 20 }],
+    ['broke off on the slowest panel', { breaks: 20, slow: true }], ['comes in two parts', { breaks: 20, statusLater: 1 }],
+    ['lands in the middle of the second question', { breaks: 20, statusLater: 2 }],
+  ])('an answer that %s doesn\'t stop the next try, without unplugging', async (_name, faults) => {
     const b = await bench({ faults });
     expect(await b.connect()).toBe('stopped');
     await vi.advanceTimersByTimeAsync(15_000);
     expect(await b.connect()).toBe('about to write');
-    expect(b.session.store.state.log.join('\n')).toMatch(/read away \d+ bytes an earlier try had left/);
+    expect(b.session.store.state.log.join('\n')).toMatch(/read away \d+ bytes of an earlier answer/);
   });
 
   it('a healthy panel gets not one transfer more, and is opened once', async () => {
@@ -143,6 +158,20 @@ describe('Connect stops while it only reads the Loader', () => {
     // one command, its data and its status each: chip info, the partition table, both 2 MiB loader copies in 64 KiB reads
     expect(transfers.filter((x) => x === 'out')).toHaveLength(1 + 1 + 2 * 32);
     expect(transfers.filter((x) => x === 'in')).toHaveLength(2 * (1 + 1 + 2 * 32));
+  });
+
+  it('its first answer comes just after Kiln stopped waiting: read away, and asked once more', async () => {
+    const b = await bench({ faults: { firstAfter: 10_800 } });
+    expect(await b.connect()).toBe('about to write');
+    expect(counted).toEqual([]);
+  });
+
+  it.each(['gone', 'claimed'] as const)('the panel can\'t be opened again (%s): the connection is lost, and nothing stays open', async (reopen) => {
+    const b = await bench({ faults: { refuses: true, reopen } });
+    expect(await b.connect()).toBe('stopped');
+    expect(counted[0]).toMatchObject({ phase: 'boot', reason: 'usbLost' });
+    expect(b.at.panel.opened).toBe(false);
+    expect(b.at.panel.transfers.filter((x) => x === 'out')).toHaveLength(1);
   });
 
   it.each(['silent', 'maskrom'] as const)('nothing left to read (%s): it stops as before, half a second later at most', async (how) => {
@@ -165,6 +194,39 @@ describe('Connect stops while it only reads the Loader', () => {
     expect(await b.connect()).toBe('stopped');
     b.plug();
     expect(await b.connect()).toBe('about to write');
+  });
+});
+
+describe('a panel with two ways into recovery mode', () => {
+  const stopped = (why: 'android' | 'silent', method?: string) => {
+    const s = { ...initial(), screen: 'error' as const, failure: explain(new LoaderStopped(why, 'USB read timed out after 10 s'), why === 'android' ? 1 : 2, 'none') };
+    return { s: method ? reduce(s, { type: 'recovery-method', id: method }) : s, frame: x2iFrame };
+  };
+  it.each(['android', 'silent'] as const)('%s: shows the way the person chose, up to where Kiln takes over', (why) => {
+    const own = (method?: string) => { const { s, frame } = stopped(why, method); return failureAdvice(s, 'win', frame, englishKilnT, (x) => x); };
+    expect(own().startOver).toEqual({ title: 'Shelly firmware before 2.8.6 (USB only)', steps: x2iFrame.recoveryMethods![0]!.steps!.slice(0, 3) });
+    expect(own('bridge').startOver).toEqual({ title: 'Any firmware version (requires a 220 kΩ resistor)', steps: x2iFrame.recoveryMethods![1]!.steps });
+    expect(own('no such way').startOver?.title).toBe('Shelly firmware before 2.8.6 (USB only)');
+  });
+
+  it('is on the page, and Try again keeps the choice', async () => {
+    const session = demoSession({ frame: x2iFrame, sim: x2iSim }, 'error-no-answer');
+    sessions.push(session as Session);
+    await enterDemo(session, { frame: x2iFrame, sim: x2iSim }, 'error-no-answer');
+    session.store.dispatch({ type: 'recovery-method', id: 'bridge' });
+    render(<Wizard session={session} frame={x2iFrame} base="/shelly-wall-display-x2i" />);
+    const steps = screen.getByRole('list', { name: 'Recovery mode steps' });
+    expect(steps.querySelectorAll('li')).toHaveLength(4);
+    expect(document.body.textContent).toContain('Any firmware version (requires a 220 kΩ resistor)');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Try again' })); });
+    expect(screen.getByRole('radio', { name: /Any firmware version/ })).toHaveProperty('ariaChecked', 'true');
+  });
+
+  it('is read out with the rest, without its markup', () => {
+    const { s, frame } = stopped('silent', 'bridge');
+    const said = failureAdvice(s, 'win', frame, englishKilnT, (x) => x).announceBody;
+    expect(said).toContain('Hold a 220 kΩ resistor (220–270 kΩ) between the DOWN and GND pins');
+    expect(said).not.toMatch(/\*\*|`/);
   });
 });
 

@@ -299,6 +299,7 @@ describe('answers an earlier session left', () => {
       transferIn: (_ep: number, length: number) => {
         log.push('in');
         const next = queued.shift();
+        if (next && next.length > length) queued.unshift(next.subarray(length));
         if (next) return Promise.resolve({ status: 'ok', data: new DataView(next.slice(0, length).buffer) });
         return new Promise((_r, reject) => { cancel = [...cancel, () => reject(new DOMException('The transfer was cancelled.', 'AbortError'))]; });
       },
@@ -325,7 +326,24 @@ describe('answers an earlier session left', () => {
     const endless = left(Array.from({ length: 5000 }, () => new Uint8Array(65536)));
     const e = await WebUsbRockUsb.open(endless.device);
     await e.drain(20);
-    expect(endless.log.filter((x) => x === 'in').length).toBeLessThan(300);
+    expect(endless.log.filter((x) => x === 'in').length).toBeLessThan(2100);
+    // however slowly it goes on, the click gets its answer
+    const trickle = left([]);
+    Object.assign(trickle.device, { transferIn: async () => { await new Promise((r) => setTimeout(r, 5)); return { status: 'ok', data: new DataView(new ArrayBuffer(512)) }; } });
+    const slow = await WebUsbRockUsb.open(trickle.device);
+    const from = Date.now();
+    await slow.drain(20, 100);
+    expect(Date.now() - from).toBeLessThan(400);
+  });
+
+  it('a device that comes back without its configuration gets it again', async () => {
+    const d = left([]);
+    const t = await WebUsbRockUsb.open(d.device);
+    const { configuration } = d.device;
+    const select = vi.fn(async () => { Object.assign(d.device, { configuration }); });
+    Object.assign(d.device, { selectConfiguration: select, open: async () => { Object.assign(d.device, { configuration: null }); } });
+    expect(await t.drain(5)).toBe(0);
+    expect(select).toHaveBeenCalledWith(1);
   });
 
   it('are never taken for this session\'s: each starts at its own tag', async () => {

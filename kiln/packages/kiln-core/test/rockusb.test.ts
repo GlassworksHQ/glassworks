@@ -1,7 +1,7 @@
 // The RockUSB loader and installer link (src/rockusb.ts) on rockusb's simulated Loader, with a made-up layout and a
 // made-up temporary loader: what is read before the first write, that Copy B is never written, that every write is read
 // back, and what each refuses. Names no frame: a frame brings its layout and its loader patch.
-import { Opcode, RockUsbDevice, SECTOR_SIZE, patchUbootReadLimit, type RockUsbTransport } from '@glassworks/rockusb';
+import { Opcode, RockUsbDevice, RockUsbError, SECTOR_SIZE, UnexpectedAnswer, patchUbootReadLimit, type RockUsbTransport } from '@glassworks/rockusb';
 import { FakeRockUsbDevice, buildGpt, buildUbootFit } from '@glassworks/rockusb/fakes';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { InstallFlow, restoreFromBackup, type FlowUi } from '../src/flow';
@@ -213,7 +213,7 @@ describe('why the Loader check stopped', () => {
 
   it.each<[LoaderStopWhy, () => unknown]>([
     ['silent', timedOut],
-    ['garbled', () => new Error('USB read failed (babble)')],
+    ['garbled', () => new UnexpectedAnswer('USB read failed (babble)')],
     ['lost', () => new Error('USB read failed (stall)')],
     ['lost', () => new DOMException('A transfer error has occurred.', 'NetworkError')],
     ['lost', () => new DOMException('The device was disconnected.', 'NotFoundError')],
@@ -234,6 +234,17 @@ describe('why the Loader check stopped', () => {
     const d = await device();
     expect(await stopOf({ ...say(new Error('USB read failed (stall)')), isMaskrom: true })).toMatchObject({ why: 'maskrom' });
     expect(await stopOf({ ...d.t, isMaskrom: true })).toBeUndefined();
+  });
+
+  it('a patch that fails is the loader\'s, whatever its error looks like, and so is Kiln\'s own mistake', async () => {
+    const d = await device();
+    const patch = async () => { throw new DOMException('The operation failed for an operation-specific reason', 'OperationError'); };
+    const e = await new RockUsbLoader(d.t).read(LAYOUT, patch).catch((x: unknown) => x);
+    expect(e).not.toBeInstanceOf(LoaderStopped);
+    expect((e as Error).message).toMatch(/can't take Kiln's temporary change/);
+    const range = await new RockUsbLoader(d.t).read({ ...LAYOUT, gptSectors: 1.5 }, make).catch((x: unknown) => x);
+    expect(range).toBeInstanceOf(RockUsbError);
+    expect(range).not.toBeInstanceOf(LoaderStopped);
   });
 
   it('leaves what Kiln itself refuses as it is', async () => {
