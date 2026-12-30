@@ -67,7 +67,7 @@ internal fun VitroView.subviewBackRow(view: ViewConfig, ctx: VitroCardContext): 
     }
     val buttons = HeaderButtons(this, theme, panel)
     return SubviewToolbar(
-        this, panel, border, borderColor, px(height), backButton, sidebarToggle, title, buttons,
+        this, panel, border, borderColor, span(dp, 0f, height), backButton, sidebarToggle, title, buttons,
     ).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL

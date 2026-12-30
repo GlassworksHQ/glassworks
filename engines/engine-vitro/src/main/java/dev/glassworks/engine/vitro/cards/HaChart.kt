@@ -568,7 +568,10 @@ class ChartView(context: Context, private val density: Float) : View(context) {
             val p = v.parent as? View ?: return own
             val lp = v.layoutParams
             if (lp is dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams && !lp.exactWidthCss.isNaN()) {
-                val exact = lp.exactWidthCss - (v.width - width) / density
+                // The grid measures CSS pixels at page density. An Energy canvas can have its own scale.
+                val pageDp = p.resources.displayMetrics.density
+                val cell = lp.exactWidthCss * (pageDp / density)
+                val exact = cell - (v.width - width) / density
                 // The cell's own rounding, never another layout: within a device px of the view's.
                 return if (kotlin.math.abs(exact - own) * density < 1f) exact else own
             }

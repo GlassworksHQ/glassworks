@@ -827,6 +827,45 @@ class EnergyChartsTest {
         assertTrue("and the sun is hidden", "sun" !in at(c, 1).orEmpty().lowercase() && "solar" !in at(c, 1).orEmpty().lowercase())
     }
 
+    @Test @Config(qualifiers = "w1000dp-h900dp-213dpi")
+    fun energyPinchUsesTheAxisScaleAtFourThirds() = checkPinchScale(60f / 45)
+
+    @Test @Config(qualifiers = "w1000dp-h900dp-420dpi")
+    fun energyPinchUsesTheAxisScaleAtTwoAndFiveEighths() = checkPinchScale(60f / 23)
+
+    private fun checkPinchScale(cssPx: Float) {
+        growth = growth.mapValues { (_, v) -> List(10) { v[it % 2] + it } }
+        val card = show(card("energy-usage-graph"), 800f)
+        val host = all(card).filterIsInstance<ZoomableChart>().single()
+        val gesture = ChartPinches(card, host, "usage", ::idle)
+        val w = host.width.toFloat()
+        gesture.move(0.4f * w to 0.6f * w, 0.2f * w to 0.8f * w)
+        try {
+            val layer = checkNotNull(gesture.layer)
+            assertTrue(layer.shows)
+            val plot = checkNotNull(host.chart.builtScene?.plot)
+            val (sx, sy) = host.chart.stretch()
+            val clip = checkNotNull(layer.clipBounds)
+            assertEquals(kotlin.math.ceil(plot.right * (cssPx * sx)).toInt(), clip.right)
+            assertEquals(kotlin.math.ceil((plot.bottom + 1f) * (cssPx * sy)).toInt(), clip.bottom)
+        } finally {
+            gesture.lift()
+        }
+    }
+
+    @Test @Config(qualifiers = "w1000dp-h900dp-420dpi")
+    fun chartKeepsTheFractionOfAGridCellMeasuredInPagePixels() {
+        val chart = ChartView(activity, 60f / 23)
+        val cell = android.widget.FrameLayout(activity)
+        val params = dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams(1).apply { exactWidthCss = 400.25f }
+        android.widget.FrameLayout(activity).addView(cell)
+        cell.layoutParams = params
+        cell.addView(chart)
+        cell.layout(0, 0, 1050, 500)
+        chart.layout(29, 0, 1021, 500)
+        assertEquals((400.25f * ctx.dp - 58) / (60f / 23), chart.boxWidthCss(), 0.001f)
+    }
+
     /** What was being made for a card that left the screen is dropped with it; back on screen it's asked for again. */
     @Test
     fun fingersOnAnEnergyChartLeaveAllAroundItAsItIs() {

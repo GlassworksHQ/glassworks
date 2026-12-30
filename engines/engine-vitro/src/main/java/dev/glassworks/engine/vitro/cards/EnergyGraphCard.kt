@@ -114,7 +114,10 @@ class EnergyGraphCardView internal constructor(
 
     private val column = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
     override val noticeSpot get() = column
-    private val host = ZoomableChart(ctx)
+    // Gecko fits whole app units into each pixel. At 213 dpi a 350 CSS px chart
+    // takes 467 device px. Use that scale for the canvas, its labels and gestures.
+    private val chartDp = 60f / GeckoSnap.perPx(ctx.dp)
+    private val host = ZoomableChart(ctx, chartDp = chartDp)
     private val chart = host.chart
     private var pointed = 0L
     private val legend = ChartLegendView(ctx)
@@ -165,7 +168,7 @@ class EnergyGraphCardView internal constructor(
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         // `_getDefaultHeight`: half its width, 200 px at least and `--chart-max-height` (350) at most.
-        val width = (MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight) / ctx.dp - 32f
+        val width = (MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight) / chartDp - 32f
         host.sizeInCard(this, (width / 2).coerceIn(200f, 350f))
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
         if (message.visibility == View.VISIBLE && words.measuredHeight > message.measuredHeight) messageSpill.spill() else messageSpill.unspill()
@@ -286,7 +289,7 @@ class EnergyGraphCardView internal constructor(
         showLegend()
         aside(lines, make) { drawn ->
             // Text is measured on the main thread only, which is quick; the lines are made aside again.
-            val layout = host.sceneSize()?.takeIf { kind == Kind.POWER }?.let { (w, h) -> drawn.at(host.zoom).Layout(w, h, ctx.dp) } ?: return@aside place(drawn)
+            val layout = host.sceneSize()?.takeIf { kind == Kind.POWER }?.let { (w, h) -> drawn.at(host.zoom).Layout(w, h, chartDp) } ?: return@aside place(drawn)
             val ink = EnergyInk(ctx)
             aside(lines, { layout.scene(ink) }) {
                 last = Drawn(drawn, layout, ink, it)
@@ -330,7 +333,7 @@ class EnergyGraphCardView internal constructor(
      */
     private fun scene(drawn: EnergyChart, zoom: ChartZoom, w: Float, h: Float): ChartScene {
         val ink = EnergyInk(ctx)
-        val had = last ?: drawn.at(zoom).Layout(w, h, ctx.dp).let { Drawn(drawn, it, ink, it.scene(ink)) }.also { last = it }
+        val had = last ?: drawn.at(zoom).Layout(w, h, chartDp).let { Drawn(drawn, it, ink, it.scene(ink)) }.also { last = it }
         if (had.of === drawn && had.layout.chart.zoom == zoom && had.layout.widthCss == w && had.layout.heightCss == h &&
             had.ink.primary == ink.primary && had.ink.divider == ink.divider) {
             laidOut = had.layout
@@ -339,7 +342,7 @@ class EnergyGraphCardView internal constructor(
         if (!drawing) {
             drawing = true
             val turn = lines.last
-            val layout = drawn.at(zoom).Layout(w, h, ctx.dp)
+            val layout = drawn.at(zoom).Layout(w, h, chartDp)
             GraphWork.run(ctx.main, { runCatching { layout.scene(ink) } }) { made ->
                 drawing = false
                 guarded("energy") {
@@ -359,10 +362,10 @@ class EnergyGraphCardView internal constructor(
         val now = drawn.at(z)
         pan.axis = now.values
         val ink = EnergyInk(ctx)
-        now.Layout(w, h, ctx.dp).let { { it.scene(ink, pan) } }
+        now.Layout(w, h, chartDp).let { { it.scene(ink, pan) } }
     }) { z, w, h, done ->
         val turn = lines.last
-        val layout = drawn.at(z).Layout(w, h, ctx.dp)
+        val layout = drawn.at(z).Layout(w, h, chartDp)
         val ink = EnergyInk(ctx)
         GraphWork.run(ctx.main, { runCatching { layout.scene(ink) } }) { made ->
             guarded("energy") {
@@ -377,7 +380,7 @@ class EnergyGraphCardView internal constructor(
         val now = drawn.at(zoom, pan?.axis)
         if (pan != null && pan.axis == null) pan.axis = now.values
         if (kind == Kind.SOLAR) drawnForecast = forecastColor()
-        return now.Layout(w, h, ctx.dp).also { laidOut = it }.scene(EnergyInk(ctx, drawnForecast), pan)
+        return now.Layout(w, h, chartDp).also { laidOut = it }.scene(EnergyInk(ctx, drawnForecast), pan)
     }
 
     /** The box for a tap at [x] and [y], or for a finger that takes it along. */
@@ -385,12 +388,15 @@ class EnergyGraphCardView internal constructor(
         val layout = laidOut ?: return
         val said = tips
         // A tap that's nowhere asks for the last period there's something to say of.
-        val time = if (x.isNaN()) layout.times.lastOrNull { layout.shows(it) && said?.tip(layout.chart, it) != null } else layout.timeAt(x, y)
+        // Taps, drags and the floating box use page coordinates. Only the plot uses chartDp.
+        val toPage = chartDp / ctx.dp
+        val time = if (x.isNaN()) layout.times.lastOrNull { layout.shows(it) && said?.tip(layout.chart, it) != null }
+        else layout.timeAt(x / toPage, y / toPage)
         val tip = time?.let { said?.tip(layout.chart, it) }
         if (tip == null) return ChartTips.close()
         pointed = time
         val pointer = layout.pointer(time, ctx, forecastColor())
-        if (x.isNaN()) ChartTips.show(ctx, chart, tip, layout.x(time), layout.grid.centerY(), pointer)
+        if (x.isNaN()) ChartTips.show(ctx, chart, tip, layout.x(time) * toPage, layout.grid.centerY() * toPage, pointer)
         else ChartTips.show(ctx, chart, tip, x, y, pointer, again = dragged)
     }
 
@@ -564,7 +570,7 @@ internal const val HEADER_SPACING = -0.012f
  */
 @SuppressLint("ViewConstructor")
 private class ChartHeader(ctx: VitroCardContext, private val title: TextView, private val words: String, private val chips: Chips) : ViewGroup(ctx.context) {
-    private val top = ctx.px(20f)
+    private val top = GeckoSnap.snap(20 * 60, ctx.dp)
     private val spill = CardSpill(this)
 
     /** Where the chips start, device px from the row's start edge. */
