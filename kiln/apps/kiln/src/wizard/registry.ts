@@ -164,9 +164,9 @@ export const registry = {
    * Makes `e` the current session (a new install, or the first visit), and closes the one it replaces. `quiet`: called
    * while a component renders (FrameWizard's snapshot, on a frame's first visit), so the other listeners (LeaveGuard,
    * the picker) hear of it right after that render instead of during it, which React refuses ("Cannot update a
-   * component while rendering a different component").
+   * component while rendering a different component"). `underWay`: its install ended before a reload, set-up is next.
    */
-  set(e: Entry, o: { quiet?: boolean } = {}): Entry {
+  set(e: Entry, o: { quiet?: boolean; underWay?: boolean } = {}): Entry {
     if (current && current.session !== e.session) {
       keep(current, current.session.store.state);
       current.session.close();
@@ -174,10 +174,10 @@ export const registry = {
     current = e;
     const earlier = recall(e.base);
     const saved = recallBackup(e.base);
-    const underWay = recallSetUp(e.base);
+    const underWay = o.underWay || recallSetUp(e.base);
     seen.add(e.base);
     watch(e); // first, so `history` keeps what the session starts from
-    if (underWay) { settingUp.add(e.base); e.session.goOnFromEarlier(); }
+    if (underWay) { rememberSetUp(e.base, true); e.session.goOnFromEarlier(); }
     if (earlier) e.session.store.dispatch({ type: 'changed', by: earlier });
     if (saved && !e.session.store.state.backup) e.session.store.dispatch({ type: 'backup', backup: saved });
     if (o.quiet) queueMicrotask(notify); else notify();

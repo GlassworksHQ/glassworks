@@ -45,6 +45,20 @@ describe('Panel pulls', () => {
   });
 });
 
+it('opens the browser\'s list at once, and the picked device only after what has to end first', async () => {
+  const connect = vi.fn(async () => { throw new Error('opened'); });
+  const requestDevice = vi.fn(async () => ({ raw: { close: async () => {} }, serial: 'x', connect }));
+  Object.assign(devices, { requestDevice });
+  let ended!: (e: Error) => void;
+  const picked = Panel.connect(key, undefined, { after: new Promise((_, reject) => { ended = reject; }) });
+  picked.catch(() => {});
+  expect(requestDevice).toHaveBeenCalledOnce(); // in the click
+  await new Promise((r) => setTimeout(r, 5));
+  expect(connect).not.toHaveBeenCalled();
+  ended(new Error('how it ended doesn\'t matter'));
+  await expect(picked).rejects.toThrow('opened');
+});
+
 describe('Panel.connect with authMs', () => {
   it('gives up when finding the device again stalls', async () => {
     devices.getDevices = () => never();

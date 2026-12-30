@@ -196,7 +196,7 @@ describe('an install that ended with no page up, then a reload', () => {
     expect(sessionStorage.getItem(`kiln:standard:${MIRROR_BASE}:pending`)).toBeNull();
     // the device it finds may be another one: it asks, and a second reload does too
     expect(registry.get()!.session.goesOn).toBe(true);
-    await vi.waitFor(() => expect(sessionStorage.getItem(`kiln:set-up:${MIRROR_BASE}`)).toBe('1'));
+    expect(sessionStorage.getItem(`kiln:set-up:${MIRROR_BASE}`)).toBe('1');
   });
 
   it('on the app path keeps its way back: Done offers the return to Connect and Undo', async () => {
