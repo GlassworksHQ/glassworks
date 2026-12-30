@@ -359,13 +359,29 @@ test('stores both firmware and build together for dedicated panels', async () =>
     );
   }
 });
-test('accepts refined USB and app install failure reasons', async () => {
+test('accepts refined USB, boot, image and app install failure reasons', async () => {
   for (const [phase, reason, last] of [
     ['connect', 'wrongFrame', 'connected'],
     ['connect', 'unsupportedDevice', 'connected'],
     ['connect', 'deviceCheck', 'connected'],
+    ['boot', 'usbDenied', 'connected'],
+    ['boot', 'usbClaimed', 'connected'],
+    ['boot', 'usbNotPicked', 'connected'],
+    ['boot', 'usbLost', 'connected'],
+    ['boot', 'secureBoot', 'connected'],
+    ['boot', 'loaderCheck', 'connected'],
+    ['boot', 'loaderStart', 'connected'],
+    ['boot', 'loaderReconnect', 'connected'],
+    ['boot', 'wrongPanel', 'connected'],
+    ['startup', 'adbAuth', 'written'],
+    ['app', 'apkConflict', 'copied'],
+    ['app', 'apkRestricted', 'copied'],
+    ['app', 'storageFull', 'copied'],
     ['setup', 'home', 'installed'],
     ['setup', 'prefs', 'installed'],
+    ['setup', 'appUnreachable', 'android'],
+    ['setup', 'wifiSetup', 'android'],
+    ['patch', 'bundleLost', 'connected'],
   ]) {
     const row = { result: 'failure', frame: 'generic-android', android: 13, phase, reason, last };
     assert.equal((await post(row)).status, 204);
@@ -374,4 +390,103 @@ test('accepts refined USB and app install failure reasons', async () => {
       { ...row, count: 1 },
     );
   }
+});
+test('counts anonymous APK download clicks and renders them without affecting completion rate', async (t) => {
+  const dl64 = { result: 'download', frame: 'generic-android', apkLine: 'generic', abi: 'arm64-v8a', android: 14 };
+  const dl32 = { result: 'download', frame: 'generic-android', apkLine: 'legacy', abi: 'armeabi-v7a' };
+  assert.equal((await post(dl64)).status, 204);
+  assert.equal((await post(dl64)).status, 204);
+  assert.equal((await post(dl32)).status, 204);
+  assert.equal((await post({ ...dl64, apkLine: 'unknown' })).status, 400);
+  assert.equal((await post({ ...dl64, abi: 'x86_64' })).status, 400);
+  const data = await summary();
+  assert.deepEqual(
+    data.rows.find((entry) => entry.result === 'download' && entry.abi === 'arm64-v8a'),
+    { ...dl64, count: 2 },
+  );
+  const ui = page(t, {
+    rows: [
+      { ...android, count: 2 },
+      { ...dl64, count: 5 },
+      { ...dl32, count: 1 },
+    ],
+    weeks: [
+      { week: 3 * week, ...android, count: 2 },
+      { week: 3 * week, result: 'download', frame: 'generic-android', android: 14, count: 5 },
+      { week: 3 * week, result: 'download', frame: 'generic-android', count: 1 },
+    ],
+  });
+  assert.deepEqual(
+    ui.stats().map(([label, value]) => [label, value]),
+    [
+      ['Results', '2'],
+      ['Completion rate', '100%'],
+      ['Most common stop', 'None'],
+      ['APK downloads', '6'],
+      ['Frames', '1'],
+    ],
+  );
+  assert.match(ui.weeks()[3], /2 completed, 0 stopped, 6 APK downloads/);
+  assert.match(ui.text('[role=status]')[0], /^2 results · 6 APK downloads since/);
+  assert.deepEqual(ui.text('.outcome h4'), ['Stopped0', 'Completed2', 'APK downloads6']);
+  assert.match(ui.main.textContent, /Android 8\+ · 64-bit/);
+  assert.match(ui.main.textContent, /Android 6–7 · 32-bit/);
+
+  const onlyDownloads = page(t, { rows: [{ ...dl64, count: 3 }], weeks: [{ week: 3 * week, ...dl64, count: 3 }] });
+  assert.equal(onlyDownloads.stats()[1][1], '—');
+  assert.match(onlyDownloads.text('[role=status]')[0], /^3 APK downloads since/);
+  assert.match(onlyDownloads.main.textContent, /3 APK downloads/);
+});
+test('tracks abandoned installs separately from errors without penalizing completion rate', async (t) => {
+  const pickerCancel = {
+    result: 'abandoned',
+    frame: 'sonoff-nspanel-pro-gen2',
+    phase: 'boot',
+    reason: 'usbNotPicked',
+    last: 'connected',
+  };
+  const tabClosed = {
+    result: 'abandoned',
+    frame: 'sonoff-nspanel-pro-gen2',
+    phase: 'app',
+    reason: 'tabClosed',
+    last: 'android',
+  };
+  assert.equal((await post(pickerCancel)).status, 204);
+  assert.equal((await post(tabClosed)).status, 204);
+  assert.equal((await post({ ...pickerCancel, reason: 'usbLost' })).status, 400);
+  const data = await summary();
+  assert.deepEqual(
+    data.rows.find((entry) => entry.result === 'abandoned' && entry.reason === 'usbNotPicked'),
+    { ...pickerCancel, count: 1 },
+  );
+
+  const ui = page(t, {
+    rows: [
+      { ...measured, count: 8 },
+      { ...failure, count: 2 },
+      { ...pickerCancel, count: 3 },
+      { ...tabClosed, count: 1 },
+    ],
+    weeks: [
+      { week: 3 * week, ...measured, count: 8 },
+      { week: 3 * week, ...failure, count: 2 },
+      { week: 3 * week, result: 'abandoned', frame: measured.frame, count: 4 },
+    ],
+  });
+  assert.deepEqual(
+    ui.stats().map(([label, value]) => [label, value]),
+    [
+      ['Results', '14'],
+      ['Completion rate', '80%'],
+      ['Most common stop', 'Unexpected boot data'],
+      ['Abandoned', '4'],
+      ['Frames', '1'],
+    ],
+  );
+  assert.match(ui.stats()[1][2], /8 of 10 completed \(excl\. 4 abandoned\)/);
+  assert.match(ui.weeks()[3], /8 completed, 2 stopped, 4 abandoned/);
+  assert.deepEqual(ui.text('.outcome h4'), ['Stopped2', 'Completed8', 'Abandoned4']);
+  assert.match(ui.main.textContent, /Start installerDevice picker canceled/);
+  assert.match(ui.main.textContent, /Install appTab closed or navigated away/);
 });
