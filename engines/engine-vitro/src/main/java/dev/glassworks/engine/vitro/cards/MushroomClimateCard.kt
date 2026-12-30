@@ -409,16 +409,20 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
                     addCell(modeRow, b)
                 }
             }
-            // The current mode: its icon in the mode's color, the button washed with it at 20% (off: grey).
+            // The current mode: its icon in the mode's color, the button washed with it at 20% (off: grey). An unavailable
+            // thermostat's are all disabled (climate-hvac-modes-control.ts: `.disabled=${!isAvailable(this.entity)}`).
+            val usable = s.state != "unavailable"
             modeButtons.forEach { (m, b) ->
                 val mc = if (m == "off") offButton else modeColors[m] ?: off
                 val current = m == state
-                (b.getChildAt(0) as? MdiIconView)?.setIcon(MODE_ICONS[m] ?: "mdi:thermostat", if (current) mc else ctx.theme.primaryTextColor)
-                (b.background as? GradientDrawable)?.setColor(CardSurface.withAlpha(if (current) mc else ctx.theme.primaryTextColor, if (current) 0.2f else 0.05f))
+                val ink = if (!usable) mushroomDisabled else if (current) mc else ctx.theme.primaryTextColor
+                b.isEnabled = usable
+                (b.getChildAt(0) as? MdiIconView)?.setIcon(MODE_ICONS[m] ?: "mdi:thermostat", ink)
+                (b.background as? GradientDrawable)?.setColor(CardSurface.withAlpha(ink, if (current || !usable) 0.2f else 0.05f))
             }
         }
         controls.visibility = if (available.isEmpty()) GONE else VISIBLE
-        if (available.isNotEmpty()) collapseWhen(state == "off")
+        if (available.isNotEmpty()) collapseWhen(s != null && !mushroomActive(s))
     }
 
     // mushroom-input-number `.value` sets no `font-size` of its own (Mushroom 5.3.0), so it inherits `ha-card`'s.
