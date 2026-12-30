@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.graphics.Color
 import dev.glassworks.engine.vitro.energy.EnergyColor
 import dev.glassworks.engine.vitro.energy.EnergySeries
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -11,14 +12,12 @@ import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.CssColors
 import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.theme.CssVariables
-import dev.glassworks.engine.vitro.theme.HaRootVars
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.styleVars
-import java.util.Locale
 
 /**
  * Immutable snapshot of resolved Energy series colors captured on the UI thread for off-main-thread
@@ -38,7 +37,8 @@ internal data class EnergyColorSnapshot(
  *
  * Caches both the parsed `:host` declarations and resolved colors until [CardSurface.activeCardCss] or the
  * host's [LiveColors] layer changes, so chart drags never re-parse `:host` CSS and plain cards without
- * card_mod do zero extra map allocations or lookups (#5443).
+ * card_mod do zero extra map allocations or lookups. Exposes a monotonic [version] so multiple consumers
+ * (chart, legend, tooltip) each compare for themselves without one read consuming the change (#5443).
  */
 internal class EnergyHostPalette(
     private val surface: CardSurface,
@@ -53,6 +53,10 @@ internal class EnergyHostPalette(
     private var cachedPrimaryText: Int? = null
     private var cachedSecondaryText: Int? = null
 
+    /** Monotonic counter incremented whenever host CSS or [LiveColors] changes; never consumed by a read. */
+    var version: Long = 0L
+        private set
+
     /** How many times `:host` CSS was parsed (tests: stays 1 across drags while style is unchanged). */
     internal var hostParseCount = 0
         private set
@@ -63,12 +67,13 @@ internal class EnergyHostPalette(
 
     val isLive: Boolean get() = host.scope.colors != null || card.scope.colors != null || surface.activeCardCss != null
 
-    /** Re-checks host inputs; returns true when the host scope changed since the last sync. */
-    fun sync(): Boolean {
+    /** Re-checks host inputs and returns the current monotonic [version]. */
+    fun sync(): Long {
         val css = surface.activeCardCss?.takeIf { ":host" in it }
         val live = host.scope.colors?.current()
-        if (initialized && css === cachedCss && live === cachedLive) return false
+        if (initialized && css === cachedCss && live === cachedLive) return version
         initialized = true
+        version++
         cachedCss = css
         cachedLive = live
         colors.clear()
@@ -87,7 +92,7 @@ internal class EnergyHostPalette(
                 CssVariables(parent, CssVariables.cascade(parent, hostDecls))
             }
         }
-        return true
+        return version
     }
 
     fun primaryText(): Int {
@@ -95,7 +100,11 @@ internal class EnergyHostPalette(
         cachedPrimaryText?.let { return it }
         val scope = cachedScope
         val value = if (scope == null) host.primaryInk
-            else resolveScopedColor(host.theme, scope, "primary-text-color", css = true) ?: host.primaryInk
+        else when (val local = resolveLocal(host.theme, scope, "primary-text-color", css = true)) {
+            is ScopedVar.Color -> local.argb
+            ScopedVar.Empty -> host.scope.hostInk?.invoke() ?: host.theme.hostText
+            ScopedVar.Unset -> host.primaryInk
+        }
         cachedPrimaryText = value
         return value
     }
@@ -105,7 +114,11 @@ internal class EnergyHostPalette(
         cachedSecondaryText?.let { return it }
         val scope = cachedScope
         val value = if (scope == null) host.secondaryInk
-            else resolveScopedColor(host.theme, scope, "secondary-text-color", css = true) ?: host.secondaryInk
+        else when (val local = resolveLocal(host.theme, scope, "secondary-text-color", css = true)) {
+            is ScopedVar.Color -> local.argb
+            ScopedVar.Empty -> primaryText()
+            ScopedVar.Unset -> host.secondaryInk
+        }
         cachedSecondaryText = value
         return value
     }
@@ -131,18 +144,57 @@ internal class EnergyHostPalette(
     }
 }
 
+/** Tracks last-drawn Energy chart, legend, and pointer palettes so redundant redraws are skipped. */
+internal class EnergyPaletteTracker(val palette: EnergyHostPalette) {
+    private var seenVersion = -1L
+    var drawnChart: EnergyColorSnapshot? = null
+    var drawnLegend: EnergyColorSnapshot? = null
+    var drawnPointer: EnergyColorSnapshot? = null
+
+    inline fun refresh(
+        series: List<EnergySeries>?,
+        hasChart: Boolean,
+        tipOpen: Boolean,
+        onLegend: () -> Unit,
+        onChart: () -> Unit,
+        onPointer: (EnergyColorSnapshot) -> Unit,
+        onRepaintTip: () -> Unit,
+    ) {
+        val v = palette.sync()
+        if (v == seenVersion) return
+        seenVersion = v
+        if (series != null) {
+            val next = palette.snapshot(series)
+            if (next != drawnLegend) onLegend()
+            if (hasChart && next != drawnChart) onChart()
+            if (tipOpen) {
+                if (next != drawnPointer) {
+                    drawnPointer = next
+                    onPointer(next)
+                }
+                onRepaintTip()
+            }
+        } else if (tipOpen) {
+            onRepaintTip()
+        }
+    }
+}
+
 /**
  * Resolves indexed graph colors (`--graph-color-N`, `--color-N`) and chart state variables for
  * `history-graph` and `statistics-graph` (whose chart components live inside `ha-card`, so they see both
  * surrounding stack declarations and card-local `ha-card` declarations).
  *
  * Plain cards without card_mod skip the cache completely (`lookups == 0`). Styled cards resolve each used
- * index once per variables change, avoiding repeated CSS lookups across minute redraws (#5443).
+ * index once per variables change, avoiding repeated CSS lookups across minute redraws. Exposes a monotonic
+ * [version] and snapshot comparison so callers skip resampling when resolved colors did not change (#5443).
  */
 class GraphPalette internal constructor(private val ctx: VitroCardContext) {
-    private class ScopeCache(val scope: CssVariables) {
+    internal class ScopeCache(val scope: CssVariables) {
         private val indexCache = HashMap<Int, Int>()
-        private val varCache = HashMap<String, Int?>()
+        private val varCache = HashMap<VarKey, ScopedVar>()
+
+        private data class VarKey(val name: String, val css: Boolean)
 
         @Synchronized
         fun byIndex(theme: ResolvedTheme, index: Int, onMiss: () -> Unit): Int = indexCache.getOrPut(index) {
@@ -151,38 +203,50 @@ class GraphPalette internal constructor(private val ctx: VitroCardContext) {
         }
 
         @Synchronized
-        fun varColor(theme: ResolvedTheme, name: String, css: Boolean, onMiss: () -> Unit): Int? {
-            if (name in varCache) return varCache[name]
+        fun scopedVar(theme: ResolvedTheme, name: String, css: Boolean, onMiss: () -> Unit): ScopedVar {
+            val key = VarKey(name, css)
+            varCache[key]?.let { return it }
             onMiss()
-            val resolved = resolveScopedColor(theme, scope, name, css = css)
-                ?: if (scope.local(name) != null) null else ThemeResolver.parseColor(theme.vars[name])
-            varCache[name] = resolved
-            return resolved
+            return resolveLocal(theme, scope, name, css).also { varCache[key] = it }
         }
+
+        @Synchronized
+        fun entries(): Pair<Map<Int, Int>, Map<Pair<String, Boolean>, ScopedVar>> =
+            HashMap(indexCache) to varCache.entries.associate { (k, v) -> (k.name to k.css) to v }
     }
+
+    /** Captured per-render palette handle so a card can check whether any resolved color actually changed. */
+    internal class Snapshot(
+        val byIndex: (Int) -> Int,
+        val byVar: (String, () -> Int) -> Int?,
+        internal val cache: ScopeCache?,
+    )
 
     private val isPlain = ctx.cardVars.isEmpty() && ctx.scope.colors == null
     private var initialized = false
     private var cachedLive: CssVariables? = null
     private var cache: ScopeCache? = null
-    private var cachedEntityColors: Map<String, Int>? = null
     private val lookupCounter = java.util.concurrent.atomic.AtomicInteger(0)
+
+    /** Monotonic counter incremented whenever [LiveColors] changes; never consumed by a read. */
+    var version: Long = 0L
+        private set
 
     /** How many CSS variable lookups ran past the cache (tests: 0 on plain cards, once per index on redraws). */
     internal val lookups: Int get() = lookupCounter.get()
 
-    fun sync(): Boolean {
-        if (isPlain) return false
+    fun sync(): Long {
+        if (isPlain) return version
         val live = ctx.scope.colors?.current()
-        if (initialized && live === cachedLive) return false
+        if (initialized && live === cachedLive) return version
         initialized = true
+        version++
         cachedLive = live
-        cachedEntityColors = null
         val scope = live ?: ctx.cardVars.takeIf { it.isNotEmpty() }?.let {
             CssVariables(ctx.theme.elementInputs, CssVariables.cascade(ctx.theme.elementInputs, it))
         }
         cache = scope?.let(::ScopeCache)
-        return true
+        return version
     }
 
     fun byIndex(index: Int): Int {
@@ -195,40 +259,79 @@ class GraphPalette internal constructor(private val ctx: VitroCardContext) {
     fun resolveList(count: Int): List<Int> = List(count) { byIndex(it) }
 
     /** Main-thread snapshot for off-main-thread [HistoryWork]: shares the current [ScopeCache] thread-safely. */
-    fun snapshot(): Pair<(Int) -> Int, ((String) -> Int?)?> {
+    internal fun snapshot(): Snapshot {
         val theme = ctx.theme
-        if (isPlain) return { i: Int -> HaGraphColors.byIndex(theme, i) } to null
+        if (isPlain) return Snapshot({ i -> HaGraphColors.byIndex(theme, i) }, { _, fallback -> fallback() }, null)
         sync()
-        val c = cache ?: return { i: Int -> HaGraphColors.byIndex(theme, i) } to null
+        val c = cache ?: return Snapshot({ i -> HaGraphColors.byIndex(theme, i) }, { _, fallback -> fallback() }, null)
         val byIdx: (Int) -> Int = { i -> c.byIndex(theme, i) { lookupCounter.incrementAndGet() } }
-        val byVar: (String) -> Int? = { name -> c.varColor(theme, name, css = false) { lookupCounter.incrementAndGet() } }
-        return byIdx to byVar
+        // HA's state-history-chart-line passes getPropertyValue(--state-climate-*-color / --state-humidifier-on-color)
+        // straight to ECharts as CSS (preserving alpha and CSS named colors like `red`).
+        val byVar: (String, () -> Int) -> Int? = { name, fallback ->
+            when (val local = c.scopedVar(theme, name, css = true) { lookupCounter.incrementAndGet() }) {
+                is ScopedVar.Color -> local.argb
+                ScopedVar.Empty -> null
+                ScopedVar.Unset -> fallback()
+            }
+        }
+        return Snapshot(byIdx, byVar, c)
     }
 
+    /** Exact CSS variable lookup without HA default fallback (for `computeTimelineColor` zone/custom states). */
     fun varColor(name: String): Int? {
         if (isPlain) return ThemeResolver.parseColor(ctx.theme.vars[name])
         sync()
         val c = cache ?: return ThemeResolver.parseColor(ctx.theme.vars[name])
-        return c.varColor(ctx.theme, name, css = true) { lookupCounter.incrementAndGet() }
+        return when (val local = c.scopedVar(ctx.theme, name, css = true) { lookupCounter.incrementAndGet() }) {
+            is ScopedVar.Color -> local.argb
+            ScopedVar.Empty -> null
+            ScopedVar.Unset -> ThemeResolver.parseColor(ctx.theme.vars[name])
+        }
     }
 
-    internal fun entityColors(entityIds: List<String>, config: CardConfig): Map<String, Int> {
+    /** True when any index or variable resolved during [previous] now produces a different color. */
+    internal fun changedSince(previous: Snapshot?): Boolean {
+        val prev = previous?.cache ?: return true
         sync()
-        cachedEntityColors?.let { return it }
-        val scope = cache?.scope
-        val rawEntities = config.raw.optJSONArray("entities")
-        val out = entityIds.mapNotNull { id ->
-            val rawColor = rawEntities?.let { arr ->
-                (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.firstOrNull { it.text("entity") == id }
-            }?.text("color")?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-            val color = if (scope == null) HaStateColor.theme2hex(ctx.theme, rawColor)
-                else theme2hexInScope(ctx.theme, scope, rawColor)
-            color?.let { id to it }
-        }.toMap()
-        cachedEntityColors = out
-        return out
+        val next = cache
+        if (next === prev) return false
+        val theme = ctx.theme
+        val (indices, vars) = prev.entries()
+        for ((idx, old) in indices) {
+            val now = next?.byIndex(theme, idx) { lookupCounter.incrementAndGet() } ?: HaGraphColors.byIndex(theme, idx)
+            if (now != old) return true
+        }
+        for ((key, old) in vars) {
+            val (name, css) = key
+            val now = next?.scopedVar(theme, name, css) { lookupCounter.incrementAndGet() } ?: ScopedVar.Unset
+            if (now != old) return true
+        }
+        return false
     }
 }
+
+/** Tracks last-rendered History palette and timeline bars so unrelated template edits skip resampling. */
+internal class HistoryPaletteTracker(val palette: GraphPalette) {
+    private var seenVersion = -1L
+    var rendered: GraphPalette.Snapshot? = null
+    var timelineBars: TimelineBars? = null
+
+    fun needsRefresh(hasLines: Boolean): Boolean {
+        val v = palette.sync()
+        if (v == seenVersion) return false
+        seenVersion = v
+        val linesChanged = hasLines && palette.changedSince(rendered)
+        val timelineChanged = timelineBars?.anyColorChanged(palette) == true
+        return linesChanged || timelineChanged
+    }
+}
+
+/** Entity `color:` options in `history-graph`, resolved via HA's `theme2hex` against the dashboard theme. */
+internal fun entityConfigColors(theme: ResolvedTheme, entityIds: List<String>, config: CardConfig): Map<String, Int> =
+    entityIds.mapNotNull { id ->
+        (config.raw.optJSONArray("entities")?.let { arr -> (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.firstOrNull { it.text("entity") == id } })
+            ?.text("color")?.takeIf { it.isNotEmpty() }?.let { c -> HaStateColor.theme2hex(theme, c) }?.let { id to it }
+    }.toMap()
 
 /** One-shot graph color lookup for callers without a cached [GraphPalette] (e.g., inline logbook rows). */
 internal fun resolveGraphColorForContext(ctx: VitroCardContext, index: Int): Int {
@@ -240,25 +343,32 @@ internal fun resolveGraphColorForContext(ctx: VitroCardContext, index: Int): Int
 
 internal fun resolveGraphColor(theme: ResolvedTheme, scope: CssVariables, index: Int): Int {
     val graphKey = "graph-color-${index + 1}"
-    val localGraph = scope.local(graphKey)
-    if (localGraph != null) {
-        parseScopedChartValue(theme, scope, localGraph, css = false)?.let { return it }
-    } else {
-        HaStateColor.chart(theme, graphKey)?.let { return it }
+    when (val localGraph = resolveLocal(theme, scope, graphKey, css = false)) {
+        is ScopedVar.Color -> return localGraph.argb
+        ScopedVar.Unset -> HaStateColor.chart(theme, graphKey)?.let { return it }
+        // A local `initial`, empty, or unresolvable `var()` hides the theme's `--graph-color-N` and falls through to `--color-N`.
+        ScopedVar.Empty -> Unit
     }
     val i = index % GRAPH_PALETTE_SIZE
     val colorKey = "color-${i + 1}"
-    val localColor = scope.local(colorKey)
-    if (localColor != null) {
-        parseScopedChartValue(theme, scope, localColor, css = false)?.let { return it }
-    } else {
-        HaStateColor.chart(theme, colorKey)?.let { return it }
+    return when (val localColor = resolveLocal(theme, scope, colorKey, css = false)) {
+        is ScopedVar.Color -> localColor.argb
+        ScopedVar.Unset -> HaStateColor.chart(theme, colorKey) ?: HaGraphColors.byIndex(DEFAULT_GRAPH_THEME, i)
+        // A local `initial`, empty, or unresolvable `var()` hides the theme's and root's `--color-N`.
+        ScopedVar.Empty -> Color.BLACK
     }
-    return HaGraphColors.byIndex(DEFAULT_GRAPH_THEME, i)
 }
 
 private const val GRAPH_PALETTE_SIZE = 54
 private val DEFAULT_GRAPH_THEME: ResolvedTheme by lazy { ThemeResolver.resolve(ThemeCatalog(), false) }
+
+internal sealed class ScopedVar {
+    /** Not declared in the local scope: inherit from the dashboard theme. */
+    object Unset : ScopedVar()
+    /** Declared locally as `initial`, empty, unresolvable `var()`, or invalid: hides the theme's value. */
+    object Empty : ScopedVar()
+    data class Color(val argb: Int) : ScopedVar()
+}
 
 private fun resolveEnergyColor(
     host: VitroCardContext,
@@ -270,7 +380,7 @@ private fun resolveEnergyColor(
     val theme = host.theme
     return ec.of(
         theme = theme,
-        scoped = { key, css -> resolveScopedColor(theme, scope, key, css) },
+        scoped = { key, css -> (resolveLocal(theme, scope, key, css) as? ScopedVar.Color)?.argb },
         hasLocal = { key -> scope.local(key) != null },
         primaryText = primaryText,
         secondaryText = secondaryText,
@@ -278,37 +388,20 @@ private fun resolveEnergyColor(
     )
 }
 
-private fun resolveScopedColor(theme: ResolvedTheme, scope: CssVariables, key: String, css: Boolean): Int? {
-    val local = scope.local(key) ?: return null
-    return parseScopedChartValue(theme, scope, local, css)
-}
-
-private fun parseScopedChartValue(theme: ResolvedTheme, scope: CssVariables, raw: String, css: Boolean): Int? {
-    val trimmed = raw.trim()
-    if (trimmed.isEmpty() || trimmed.equals("initial", ignoreCase = true)) return null
+/**
+ * Resolves a custom property declared on [scope] above the theme.
+ *
+ * Literal theme color names (`primary`, `red`) inside `theme2hex` (`css == false`) always ask `document.body`
+ * ([theme]) rather than the card/stack scope, matching HA's `theme2hex` -> `resolveThemeColor(color)` without
+ * a style argument (`common/color/convert-color.ts` / `compute-color.ts`). A `var(--primary-color)` reference
+ * is still resolved by CSS against [scope] first.
+ */
+private fun resolveLocal(theme: ResolvedTheme, scope: CssVariables, key: String, css: Boolean): ScopedVar {
+    val local = scope.local(key) ?: return ScopedVar.Unset
+    val trimmed = local.trim()
+    if (trimmed.isEmpty() || trimmed.equals("initial", ignoreCase = true)) return ScopedVar.Empty
     val resolved = if (CssVarCalls.contains(trimmed)) ThemeResolver.resolveValue(trimmed, scope, 0).trim() else trimmed
-    if (resolved.isEmpty() || CssVarCalls.contains(resolved)) return null
-    if (css) return CssColors.parse(resolved)
-    return theme2hexInScope(theme, scope, resolved) ?: CssColors.parse(resolved)
-}
-
-private fun theme2hexInScope(theme: ResolvedTheme, scope: CssVariables, value: String, depth: Int = 0): Int? {
-    if (depth > 4) return null
-    val v = value.trim().takeIf { it.isNotEmpty() } ?: return null
-    val key = v.lowercase(Locale.ROOT)
-    val namedKey = "$key-color"
-    val localNamed = scope.local(namedKey)
-    if (localNamed != null) {
-        val trimmed = localNamed.trim()
-        if (trimmed.isNotEmpty() && !trimmed.equals("initial", ignoreCase = true)) {
-            val resolved = if (CssVarCalls.contains(trimmed)) ThemeResolver.resolveValue(trimmed, scope, 0).trim() else trimmed
-            if (resolved.isNotEmpty() && !resolved.equals(v, ignoreCase = true)) {
-                theme2hexInScope(theme, scope, resolved, depth + 1)?.let { return it }
-                if (resolved.equals("transparent", ignoreCase = true)) return null
-                CssColors.parse(resolved)?.let { return it or 0xFF000000.toInt() }
-                return null
-            }
-        }
-    }
-    return HaStateColor.theme2hex(theme, v, depth)
+    if (resolved.isEmpty() || CssVarCalls.contains(resolved)) return ScopedVar.Empty
+    val parsed = if (css) CssColors.parse(resolved) else HaStateColor.theme2hex(theme, resolved) ?: CssColors.parse(resolved)
+    return parsed?.let(ScopedVar::Color) ?: ScopedVar.Empty
 }

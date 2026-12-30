@@ -88,6 +88,7 @@ internal class SankeyChart(
 
     private val boxes = layout.boxes.map { it.node to rect(it) }
     private val bands = layout.bands.map { it to path(it) }
+    internal val nodeColors: List<dev.glassworks.engine.vitro.energy.EnergyColor> get() = boxes.map { it.first.color }
 
     fun scene(ctx: VitroCardContext, colorOf: (dev.glassworks.engine.vitro.energy.EnergyColor) -> Int = { it.of(ctx.theme) }): ChartScene {
         val s = ChartScene()

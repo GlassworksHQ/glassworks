@@ -725,7 +725,7 @@ object HaTimelineChart {
             // its device class's first; before, only a zone): `--state-<domain>[-<device class>]-<state>-color`.
             val deviceClass = st.deviceClass?.takeIf { HaRelease.has(HaChange.TIMELINE_THEME_COLORS, ctx.haConfig()) }
             listOfNotNull(deviceClass?.let { "state-${st.domain}-$it-$slug-color" }, "state-${st.domain}-$slug-color")
-                .firstNotNullOfOrNull { palette?.varColor(it) ?: ThemeResolver.parseColor(ctx.theme.vars[it]) }?.let { return it }
+                .firstNotNullOfOrNull { if (palette != null) palette.varColor(it) else ThemeResolver.parseColor(ctx.theme.vars[it]) }?.let { return it }
         }
         val enumLike = st.domain == "select" || st.domain == "input_select" || (st.domain == "sensor" && st.deviceClass == "enum")
         val options = (st.attributes["options"] as? List<*>)?.map { it.toString() }

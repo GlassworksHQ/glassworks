@@ -4,10 +4,13 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.graphics.Color
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import kotlin.math.max
+import kotlin.math.min
 
 /**
  * `generateStateHistoryChartLineData`: [u]'s series over [start]..[end], down-sampled for a [widthCss] wide chart, and
@@ -21,7 +24,7 @@ internal fun stateHistoryLineSpec(
     now: Long = ctx.now(), state: (String) -> EntityState? = { ctx.store[it] },
 ): Pair<LineChartSpec, List<LegendItem>> = scopedHistoryLineSpec(
     ctx, u, start, end, widthCss, names, colors, showNames, tempUnit, minYAxis, maxYAxis, fitYData, now,
-    graphColor = { HaGraphColors.byIndex(ctx.theme, it) }, themeVar = null, state = state,
+    graphColor = { HaGraphColors.byIndex(ctx.theme, it) }, themeVar = { _, fallback -> fallback() }, state = state,
 )
 
 /** [stateHistoryLineSpec] using card/stack-scoped graph and state colors resolved from [GraphPalette]. */
@@ -29,7 +32,7 @@ internal fun scopedHistoryLineSpec(
     ctx: VitroCardContext, u: LineUnit, start: Long, end: Long, widthCss: Double,
     names: Map<String, String>, colors: Map<String, Int>, showNames: Boolean, tempUnit: String?,
     minYAxis: Double?, maxYAxis: Double?, fitYData: Boolean, now: Long,
-    graphColor: (Int) -> Int, themeVar: ((String) -> Int?)?, state: (String) -> EntityState? = { ctx.store[it] },
+    graphColor: (Int) -> Int, themeVar: (String, () -> Int) -> Int?, state: (String) -> EntityState? = { ctx.store[it] },
 ): Pair<LineChartSpec, List<LegendItem>> {
     val lines = ArrayList<ChartLine>()
     val legend = ArrayList<LegendItem>()
@@ -65,7 +68,7 @@ internal fun scopedHistoryLineSpec(
 internal fun historySeries(
     ctx: VitroCardContext, u: LineUnit, end: Long, now: Long, names: Map<String, String>, colors: Map<String, Int>, showNames: Boolean,
     graphColor: (Int) -> Int = { HaGraphColors.byIndex(ctx.theme, it) },
-    themeVar: ((String) -> Int?)? = null,
+    themeVar: (String, () -> Int) -> Int? = { _, fallback -> fallback() },
     state: (String) -> EntityState? = { ctx.store[it] },
 ): List<Pair<LineEntity, List<HistorySeries>>> {
     val colorIndex = intArrayOf(0)
@@ -82,3 +85,12 @@ internal fun historySeries(
  */
 private fun statesFrom(e: LineEntity, start: Long): Double =
     if (e.statistics.isNullOrEmpty()) Double.NaN else e.states.firstOrNull()?.lastChanged?.takeIf { it <= start + 60_000 } ?: Double.NaN
+
+/** ECharts' `LineView` defaults `areaStyle.opacity` to 0.7, multiplying any alpha already in `areaStyle.color`. */
+internal fun areaStyleColor(color: Int, colorAlpha: Int): Int =
+    Color.argb(Math.round(colorAlpha * ECHARTS_AREA_OPACITY), Color.red(color), Color.green(color), Color.blue(color))
+
+private const val ECHARTS_AREA_OPACITY = 0.7f
+
+/** `_getDefaultHeight`: half the chart's width, at least 200, at most `--chart-max-height` (350). */
+internal fun defaultHistoryChartHeight(widthCss: Double): Float = min(max(widthCss.toFloat() / 2f, 200f), 350f)

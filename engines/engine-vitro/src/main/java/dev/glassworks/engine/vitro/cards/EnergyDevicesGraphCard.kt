@@ -54,7 +54,12 @@ class EnergyDevicesGraphCardView internal constructor(
 ) : EnergyCardView(ctx, config, setOf(EnergyPart.COMPARE, EnergyPart.NAMES) + deviceParts(resource)) {
     private val modes: List<String> = (config.raw.opt("modes") as? JSONArray)?.let { a -> (0 until a.length()).map { a.opt(it).toString() } }?.ifEmpty { null } ?: listOf(BAR, PIE)
     internal val hostPalette = EnergyHostPalette(this, hostContext, ctx)
+    private var seenPaletteVersion = -1L
     private var sliceColors: Map<String, dev.glassworks.engine.vitro.energy.EnergyColor> = emptyMap()
+    private var listedColors: List<dev.glassworks.engine.vitro.energy.EnergyColor> = emptyList()
+    private var drawnSliceColors: List<Int> = emptyList()
+    private var drawnPieText = 0
+    private var drawnAxisInks: Triple<Int, Int, Int>? = null
     private val choices = EnergyChoices(ctx, resource)
     private var mode = choices.shape?.takeIf { it in modes } ?: modes[0]
     private val chart = ChartView(ctx.context, ctx.dp)
@@ -130,10 +135,19 @@ class EnergyDevicesGraphCardView internal constructor(
     override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) = refreshPalette()
 
     private fun refreshPalette() {
-        val changed = hostPalette.sync()
-        if (changed && data != null) draw(keepTip = true)
-        else chart.redraw()
-        ChartTips.repaint(chart)
+        val v = hostPalette.sync()
+        if (v == seenPaletteVersion) return
+        seenPaletteVersion = v
+        val nextColors = listedColors.map(hostPalette::colorOf)
+        val nextPieText = if (mode == PIE) hostPalette.secondaryText() else drawnPieText
+        val nextAxis = Triple(ctx.primaryInk, ctx.secondaryInk, ctx.liveColor("divider-color"))
+        if (data != null && (nextColors != drawnSliceColors || nextPieText != drawnPieText)) {
+            draw(keepTip = true)
+        } else if (data != null && nextAxis != drawnAxisInks) {
+            drawnAxisInks = nextAxis
+            chart.redraw()
+        }
+        if (ChartTips.isOver(chart)) ChartTips.repaint(chart)
     }
 
     /**
@@ -240,6 +254,7 @@ class EnergyDevicesGraphCardView internal constructor(
         val most = config.raw.optDouble("max_devices").takeIf { it > 0 }?.toInt() ?: all.size
         val listed = all.sortedByDescending { it.value }.take(most)
         sliceColors = listed.associate { it.id to it.color }
+        listedColors = listed.map { it.color }
         val slices = listed.map { v ->
             val id = v.id
             val left = id == EnergyDeviceGraphs.UNTRACKED
@@ -249,6 +264,9 @@ class EnergyDevicesGraphCardView internal constructor(
                 id.takeIf { !left && ':' !in it && (!pie && named == null || ctx.store[it] != null) }, id.takeIf { !left },
             )
         }
+        drawnSliceColors = slices.map { it.color }
+        drawnPieText = hostPalette.secondaryText()
+        drawnAxisInks = Triple(ctx.primaryInk, ctx.secondaryInk, ctx.liveColor("divider-color"))
         entries = listed.size
         legendIds = listed.map { it.id }
         legend.hidden = hidden

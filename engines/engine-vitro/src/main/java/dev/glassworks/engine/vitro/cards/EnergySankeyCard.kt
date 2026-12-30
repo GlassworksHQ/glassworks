@@ -56,6 +56,9 @@ class EnergySankeyCardView internal constructor(
     private val hostContext: VitroCardContext = ctx,
 ) : EnergyCardView(ctx, config, kind.parts) {
     internal val hostPalette = EnergyHostPalette(this, hostContext, ctx)
+    private var seenPaletteVersion = -1L
+    private var drawnNodeColors: List<Int> = emptyList()
+    private var drawnAxisInk = 0
     /** What flows: [now], what the sensors read, else over a period; [meter], a source's type, for water, gas and heat. */
     internal enum class Kind(val now: Boolean, val meter: String?, statistics: EnergyPart? = null) {
         ENERGY(false, null), POWER(true, null), WATER(false, "water", EnergyPart.WATER), GAS(false, "gas", EnergyPart.GAS),
@@ -191,10 +194,21 @@ class EnergySankeyCardView internal constructor(
     override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) = refreshPalette()
 
     private fun refreshPalette() {
-        hostPalette.sync()
-        chart.redraw()
-        if (zoom.zoomed) plot.invalidate()
-        ChartTips.repaint(chart)
+        val v = hostPalette.sync()
+        if (v == seenPaletteVersion) return
+        seenPaletteVersion = v
+        val flow = drawn
+        if (flow != null) {
+            val nextNodes = flow.nodeColors.map(hostPalette::colorOf)
+            val nextInk = ctx.primaryInk
+            if (nextNodes != drawnNodeColors || nextInk != drawnAxisInk) {
+                drawnNodeColors = nextNodes
+                drawnAxisInk = nextInk
+                chart.redraw()
+                if (zoom.zoomed) plot.invalidate()
+            }
+        }
+        if (ChartTips.isOver(chart)) ChartTips.repaint(chart)
     }
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -344,6 +358,8 @@ class EnergySankeyCardView internal constructor(
         chart.setSizedScene { w, h ->
             val flow = SankeyChart(sankey, vertical, ::written, shown, w, h, chart.boxWidthCss(), modern)
             drawn = flow
+            drawnNodeColors = flow.nodeColors.map(hostPalette::colorOf)
+            drawnAxisInk = ctx.primaryInk
             if (zoom.zoomed) plot.invalidate()
             flow.scene(ctx, hostPalette::colorOf).apply { straight = live }
         }

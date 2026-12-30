@@ -18,19 +18,17 @@ import dev.glassworks.engine.vitro.cards.ChartLegendView
 import dev.glassworks.engine.vitro.cards.ChartTips
 import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.EnergyChart
-import dev.glassworks.engine.vitro.cards.EnergyDevicesGraphCardView
 import dev.glassworks.engine.vitro.cards.EnergyGraphCardView
-import dev.glassworks.engine.vitro.cards.EnergySankeyCardView
 import dev.glassworks.engine.vitro.cards.EnergyTip
 import dev.glassworks.engine.vitro.cards.HaTimelineChart
 import dev.glassworks.engine.vitro.cards.HistoryGraphCardView
-import dev.glassworks.engine.vitro.cards.StatisticsGraphCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.HaPalette
+import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
@@ -41,6 +39,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -135,35 +134,57 @@ class StackChartPalettesTest {
         val ids = msg().optJSONArray("entity_ids")?.let { a -> (0 until a.length()).map(a::getString) }.orEmpty()
         val states = JSONObject()
         for (id in ids) {
-            if (id == "sensor.temp") {
-                states.put(id, JSONArray((4 downTo 0).map { i ->
-                    JSONObject().put("s", (20.0 + i * 0.6).toString()).put("lu", (now - i * 1_800_000L) / 1000.0)
-                }))
-            } else if (id == "select.mode") {
-                states.put(id, JSONArray()
-                    .put(JSONObject().put("s", "eco").put("lu", (now - 7_200_000L) / 1000.0))
-                    .put(JSONObject().put("s", "boost").put("lu", (now - 3_600_000L) / 1000.0)))
+            when (id) {
+                "sensor.temp", "sensor.temp2", "sensor.temp3" -> {
+                    states.put(id, JSONArray((4 downTo 0).map { i ->
+                        JSONObject().put("s", (20.0 + i * 0.6).toString()).put("lu", (now - i * 1_800_000L) / 1000.0)
+                    }))
+                }
+                "select.mode" -> {
+                    states.put(id, JSONArray()
+                        .put(JSONObject().put("s", "eco").put("lu", (now - 7_200_000L) / 1000.0))
+                        .put(JSONObject().put("s", "boost").put("lu", (now - 3_600_000L) / 1000.0)))
+                }
+                "climate.living" -> {
+                    states.put(id, JSONArray()
+                        .put(JSONObject().put("s", "heat").put("lu", (now - 7_200_000L) / 1000.0)
+                            .put("a", JSONObject().put("current_temperature", 20.0).put("temperature", 22.0).put("hvac_action", "heating")))
+                        .put(JSONObject().put("s", "heat").put("lu", (now - 3_600_000L) / 1000.0)
+                            .put("a", JSONObject().put("current_temperature", 21.0).put("temperature", 22.0).put("hvac_action", "heating"))))
+                }
+                "humidifier.room" -> {
+                    states.put(id, JSONArray()
+                        .put(JSONObject().put("s", "on").put("lu", (now - 7_200_000L) / 1000.0)
+                            .put("a", JSONObject().put("humidity", 50).put("current_humidity", 42).put("action", "humidifying")))
+                        .put(JSONObject().put("s", "on").put("lu", (now - 3_600_000L) / 1000.0)
+                            .put("a", JSONObject().put("humidity", 50).put("current_humidity", 46).put("action", "humidifying"))))
+                }
+                "person.alex" -> {
+                    states.put(id, JSONArray()
+                        .put(JSONObject().put("s", "Work").put("lu", (now - 7_200_000L) / 1000.0)))
+                }
             }
         }
         onEvent(JSONObject().put("states", states), true)
         return {}
     }
 
-    private val ctx: VitroCardContext by lazy {
-        VitroCardContext(
-            context = activity, haBase = FakeHaServer.BASE, store = EntityStore(),
-            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
-            haConfig = { JSONObject().put("version", "2026.12.4").put("time_zone", "America/Chicago").put("location_name", "Home").put("currency", "USD") },
-            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-            fetchHistory = { _, _, _ -> },
-            subscribeTemplate = { template, onRendered ->
-                templateCallbacks[template] = onRendered
-                ({ templateCallbacks.remove(template) })
-            },
-            subscribeWsFresh = { msg, onEvent, _ -> historyStream(msg, onEvent) },
-            callWs = ::answerWs, now = { now },
-        )
-    }
+    private fun makeCtx(theme: ResolvedTheme = ThemeResolver.resolve(ThemeCatalog(), true)) = VitroCardContext(
+        context = activity, haBase = FakeHaServer.BASE, store = EntityStore(),
+        theme = theme, resources = emptyList(),
+        haConfig = { JSONObject().put("version", "2026.12.4").put("time_zone", "America/Chicago").put("location_name", "Home").put("currency", "USD").put("unit_system", JSONObject().put("temperature", "°C")) },
+        accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+        fetchHistory = { _, _, _ -> },
+        subscribeTemplate = { template, onRendered ->
+            templateCallbacks[template] = onRendered
+            ({ templateCallbacks.remove(template) })
+        },
+        subscribeWsFresh = { msg, onEvent, _ -> historyStream(msg, onEvent) },
+        callWs = ::answerWs, now = { now },
+    )
+
+    private var activeCtx: VitroCardContext? = null
+    private val ctx: VitroCardContext get() = activeCtx ?: makeCtx().also { activeCtx = it }
 
     @Before
     fun setUp() {
@@ -172,17 +193,29 @@ class StackChartPalettesTest {
         HaTimelineChart.resetGenericColors()
         kept.edit().clear().commit()
         templateCallbacks.clear()
-        put("sensor.in", "Grid in", "2.0", "kWh")
-        put("sensor.out", "Grid out", "0.5", "kWh")
-        put("sensor.sun", "Roof", "3.0", "kWh")
-        put("sensor.sun2", "Garage", "1.5", "kWh")
-        put("sensor.oven", "Oven", "1.2", "kWh")
-        put("sensor.car", "Car", "0.6", "kWh")
-        put("sensor.grid_w", "Grid power", "500", "W")
-        put("sensor.sun_w", "Solar power", "1800", "W")
-        put("sensor.temp", "Living Temp", "22.4", "°C")
-        ctx.store.putLocal(EntityState("select.mode", "eco", mapOf("friendly_name" to "Mode", "options" to listOf("eco", "boost"))))
-        ctx.store.markSnapshot(emptySet())
+        activeCtx = makeCtx()
+        seedStore(ctx.store)
+    }
+
+    private fun seedStore(store: EntityStore) {
+        fun putInto(id: String, name: String, state: String, unit: String) =
+            store.putLocal(EntityState(id, state, mapOf("friendly_name" to name, "unit_of_measurement" to unit)))
+        putInto("sensor.in", "Grid in", "2.0", "kWh")
+        putInto("sensor.out", "Grid out", "0.5", "kWh")
+        putInto("sensor.sun", "Roof", "3.0", "kWh")
+        putInto("sensor.sun2", "Garage", "1.5", "kWh")
+        putInto("sensor.oven", "Oven", "1.2", "kWh")
+        putInto("sensor.car", "Car", "0.6", "kWh")
+        putInto("sensor.grid_w", "Grid power", "500", "W")
+        putInto("sensor.sun_w", "Solar power", "1800", "W")
+        putInto("sensor.temp", "Living Temp", "22.4", "°C")
+        putInto("sensor.temp2", "Hall Temp", "21.2", "°C")
+        putInto("sensor.temp3", "Office Temp", "20.8", "°C")
+        store.putLocal(EntityState("select.mode", "eco", mapOf("friendly_name" to "Mode", "options" to listOf("eco", "boost"))))
+        store.putLocal(EntityState("climate.living", "heat", mapOf("friendly_name" to "Thermostat", "current_temperature" to 21.0, "temperature" to 22.0, "hvac_action" to "heating")))
+        store.putLocal(EntityState("humidifier.room", "on", mapOf("friendly_name" to "Humidifier", "humidity" to 50, "current_humidity" to 46, "action" to "humidifying")))
+        store.putLocal(EntityState("person.alex", "Work", mapOf("friendly_name" to "Alex")))
+        store.markSnapshot(emptySet())
     }
 
     @After
@@ -195,9 +228,6 @@ class StackChartPalettesTest {
         java.util.TimeZone.setDefault(zone)
         HaLocale.deviceZoneChanged(null)
     }
-
-    private fun put(id: String, name: String, state: String, unit: String) =
-        ctx.store.putLocal(EntityState(id, state, mapOf("friendly_name" to name, "unit_of_measurement" to unit)))
 
     private fun idle() {
         awaitGraphWork(left)
@@ -601,6 +631,165 @@ class StackChartPalettesTest {
         answer(":host { --graph-color-1: #ff00aa; }")
         idle()
         assertEquals("template color change resolves 1 new lookup", lookupsAfterFirst + 1, styled.graphPalette.lookups)
+    }
+
+    @Test
+    fun energyUsageLegendUpdatesWhenStackTemplateChangesPrimaryTextAndEnergyColorTogether() {
+        // ZoomableChart's own onColors runs before EnergyGraphCardView's when --primary-text-color changes.
+        // Its scene rebuild must not consume the palette change before refreshPalette() updates the legend.
+        val tmpl = "{{ ':host { --primary-text-color: #00eeff; --energy-grid-consumption-color: #aa00ff; }' }}"
+        val stack = buildStack(tmpl, JSONObject().put("type", "energy-usage-graph"))
+        val chart = all(stack).filterIsInstance<ChartView>().single()
+        val answer = requireNotNull(templateCallbacks[tmpl])
+
+        chart.performClick()
+        idle()
+        answer(":host { --primary-text-color: #00eeff; --energy-grid-consumption-color: #aa00ff; }")
+        idle()
+        val purple = EnergyChart.see(0xFFAA00FF.toInt(), 0x7F)
+        assertTrue("usage bar updated when primary-text-color also changed", purple in chart.builtScene!!.fills.map { it.color })
+        assertTrue("usage legend updated when primary-text-color also changed: ${legendColors(stack).map { Integer.toHexString(it) }}",
+            purple in legendColors(stack))
+        val tipColors = ChartTips.showing!!.parts.first().rows.mapNotNull { it.color }
+        assertTrue("usage open tooltip updated when primary-text-color also changed", purple in tipColors)
+    }
+
+    @Test
+    fun climateAndHumidifierHistoryUseCssColorsPreservingAlphaAndCssRed() {
+        // state-history-chart-line passes getPropertyValue() straight to ECharts as CSS (not theme2hex),
+        // so `red` is CSS #ff0000 (not --red-color) and `#ff000080` keeps its alpha channel.
+        val stackCss = ":host { --red-color: #112233; --state-climate-heat-color: red; --state-humidifier-on-color: #ff000080; }"
+        val child = JSONObject()
+            .put("type", "history-graph")
+            .put("entities", JSONArray().put("climate.living").put("humidifier.room"))
+        val stack = buildStack(stackCss, child)
+        val card = all(stack).filterIsInstance<HistoryGraphCardView>().single()
+        val snap = card.graphPalette.snapshot()
+        assertEquals("climate heat var resolves CSS red (#ff0000), not --red-color #112233",
+            0xFFFF0000.toInt(), snap.byVar("state-climate-heat-color") { 0 })
+        assertEquals("humidifier on var preserves 8-digit hex alpha (#ff000080)",
+            0x80FF0000.toInt(), snap.byVar("state-humidifier-on-color") { 0 })
+
+        val charts = all(stack).filterIsInstance<ChartView>()
+        assertEquals("climate + humidifier line charts", 2, charts.size)
+        val climateFill = charts[0].builtScene!!.fills.first().color
+        val expectedClimate = dev.glassworks.engine.vitro.cards.areaStyleColor(0xFFFF0000.toInt(), 0x7F)
+        assertEquals("climate heat fill draws CSS red (#ff0000), not --red-color", expectedClimate, climateFill)
+    }
+
+    @Test
+    fun literalThemeNamesAskDashboardThemeNotStackWhileVarCallsAskStack() {
+        // HA's theme2hex() calls resolveThemeColor() with document.body, never the card/stack scope.
+        // Only explicit var(--primary-color) resolves against the stack.
+        val stackCss = ":host { --primary-color: #112233; --red-color: #445566; --graph-color-1: primary; --graph-color-2: var(--primary-color); --energy-solar-color: red; }"
+        val historyChild = JSONObject()
+            .put("type", "history-graph")
+            .put("entities", JSONArray()
+                .put("sensor.temp")
+                .put("sensor.temp2")
+                .put(JSONObject().put("entity", "sensor.temp3").put("color", "red")))
+        val historyStack = buildStack(stackCss, historyChild)
+        val strokes = all(historyStack).filterIsInstance<ChartView>().single().builtScene!!.strokes.filter { it.width == 1.5f }
+        val solid = strokes.map { it.color }.filter { Color.alpha(it) == 255 }.distinct()
+        val themePrimary = ctx.theme.primaryColor or 0xFF000000.toInt()
+        val themeRed = 0xFFF44336.toInt()
+        assertTrue("literal `primary` in --graph-color-1 asks theme (${Integer.toHexString(themePrimary)}), not stack #112233: ${solid.map { Integer.toHexString(it) }}",
+            themePrimary in solid)
+        assertTrue("var(--primary-color) in --graph-color-2 resolves against stack #112233", 0xFF112233.toInt() in solid)
+        assertTrue("entity `color: red` asks theme #f44336, not stack #445566", themeRed in solid)
+        assertTrue("stack --red-color #445566 did not hijack entity color", 0xFF445566.toInt() !in solid)
+
+        val solarStack = buildStack(stackCss, JSONObject().put("type", "energy-solar-graph"))
+        val solarFill = all(solarStack).filterIsInstance<ChartView>().single().builtScene!!.fills.first().color
+        assertEquals("literal `red` in --energy-solar-color asks theme #f44336, not stack #445566",
+            EnergyChart.see(themeRed, 0x7F), solarFill)
+    }
+
+    @Test
+    fun localInitialAndUnresolvableVarHideDashboardThemeColors() {
+        val customTheme = ThemeResolver.resolve(ThemeCatalog(themes = mapOf(
+            "custom" to ThemeCatalog.ThemeDefinition(base = mapOf(
+                "energy-solar-color" to "#123456",
+                "energy-solar-color-1" to "#654321",
+                "graph-color-1" to "#abcdef",
+                "color-1" to "#234567",
+                "state-climate-heat-color" to "#345678",
+                "state-person-work-color" to "#456789",
+            )),
+        )), dark = true, overrideTheme = "custom")
+        activeCtx = makeCtx(customTheme)
+        seedStore(ctx.store)
+
+        // Energy indexed var hidden by `initial` falls back to shaded base, not theme's #654321.
+        sources = JSONArray()
+            .put(JSONObject().put("type", "solar").put("stat_energy_from", "sensor.sun"))
+            .put(JSONObject().put("type", "solar").put("stat_energy_from", "sensor.sun2"))
+        val idxHidden = buildStack(":host { --energy-solar-color-1: initial; }", JSONObject().put("type", "energy-solar-graph"))
+        val idxFills = all(idxHidden).filterIsInstance<ChartView>().single().builtScene!!.fills.map { it.color }
+        assertTrue("local initial hides theme --energy-solar-color-1", EnergyChart.see(0xFF654321.toInt(), 0x7F) !in idxFills)
+        val shadedBase = 0xFF000000.toInt() or (HaPalette.shade(0x123456, 1) ?: 0x123456)
+        assertTrue("hidden indexed solar series shades base #123456", EnergyChart.see(shadedBase, 0x7F) in idxFills)
+
+        // Energy base var hidden by unresolvable var() does not leak theme's #123456.
+        val baseHidden = buildStack(":host { --energy-solar-color: var(--missing-var); }", JSONObject().put("type", "energy-solar-graph"))
+        val baseFills = all(baseHidden).filterIsInstance<ChartView>().single().builtScene!!.fills.map { it.color }
+        assertTrue("local unresolvable var() hides theme --energy-solar-color", EnergyChart.see(0xFF123456.toInt(), 0x7F) !in baseFills)
+
+        // Graph --graph-color-1: initial hides theme #abcdef and falls through to theme --color-1 (#234567).
+        val graphFallthrough = buildStack(":host { --graph-color-1: initial; }",
+            JSONObject().put("type", "history-graph").put("entities", JSONArray().put("sensor.temp")))
+        val fallthroughLine = all(graphFallthrough).filterIsInstance<ChartView>().single().builtScene!!.strokes.last { it.width == 1.5f }.color
+        assertEquals("local initial on --graph-color-1 hides theme #abcdef and falls through to --color-1", 0xFF234567.toInt(), fallthroughLine)
+
+        // Both --graph-color-1 and --color-1 hidden locally: does not leak theme's #234567.
+        val bothHidden = buildStack(":host { --graph-color-1: initial; --color-1: var(--missing-var); }",
+            JSONObject().put("type", "history-graph").put("entities", JSONArray().put("sensor.temp")))
+        val bothHiddenLine = all(bothHidden).filterIsInstance<ChartView>().single().builtScene!!.strokes.last { it.width == 1.5f }.color
+        assertNotEquals("local unresolvable var() hides theme --color-1", 0xFF234567.toInt(), bothHiddenLine)
+
+        // Climate --state-climate-heat-color: initial hides theme #345678 and takes next graph color (index 1).
+        val climateHidden = buildStack(":host { --state-climate-heat-color: initial; --graph-color-2: #00cc99; }",
+            JSONObject().put("type", "history-graph").put("entities", JSONArray().put("climate.living")))
+        val climateFill = all(climateHidden).filterIsInstance<ChartView>().single().builtScene!!.fills.first().color
+        assertNotEquals("local initial hides theme --state-climate-heat-color",
+            dev.glassworks.engine.vitro.cards.areaStyleColor(0xFF345678.toInt(), 0x7F), climateFill)
+        assertEquals("empty climate heat color falls back to graph color index 1",
+            dev.glassworks.engine.vitro.cards.areaStyleColor(0xFF00CC99.toInt(), 0x7F), climateFill)
+
+        // Timeline zone --state-person-work-color: var(--missing) hides theme #456789 and takes generic graph color.
+        val zoneHidden = buildStack(":host { --state-person-work-color: var(--missing-var); --graph-color-1: #00aaee; }",
+            JSONObject().put("type", "history-graph").put("entities", JSONArray().put("person.alex")))
+        val zoneBar = all(zoneHidden).filterIsInstance<ChartView>().single().builtScene!!.rects.first().color
+        assertNotEquals("local unresolvable var() hides theme --state-person-work-color", 0xFF456789.toInt(), zoneBar)
+        assertEquals("hidden zone state falls through to generic graph color", 0xFF00AAEE.toInt(), zoneBar)
+    }
+
+    @Test
+    fun historyGraphSkipsResampleOnUnrelatedTemplateAndWaitsWhilePaused() {
+        val tmpl = "{{ ':host { --graph-color-1: #00cc99; }' }}"
+        val stack = buildStack(tmpl, JSONObject().put("type", "history-graph").put("entities", JSONArray().put("sensor.temp")))
+        val card = all(stack).filterIsInstance<HistoryGraphCardView>().single()
+        val chart = all(stack).filterIsInstance<ChartView>().single()
+        val answer = requireNotNull(templateCallbacks[tmpl])
+        val countAfterInit = card.resampleCount
+
+        // Template changing an unrelated CSS variable must not resample history.
+        answer(":host { --unrelated-var: 42px; }")
+        idle()
+        assertEquals("unrelated template change does not resample history", countAfterInit, card.resampleCount)
+
+        // Off-screen (culled/paused): a real palette change waits instead of resampling immediately.
+        card.setCulled(true)
+        answer(":host { --graph-color-1: #00cc99; }")
+        idle()
+        assertEquals("paused history-graph defers palette resample while off-screen", countAfterInit, card.resampleCount)
+
+        // Back on screen: deferred resample runs and applies the new stack color.
+        card.setCulled(false)
+        idle()
+        assertTrue("resumed history-graph resamples once with new palette", card.resampleCount > countAfterInit)
+        assertEquals("resumed history-graph line updated to #00cc99",
+            0xFF00CC99.toInt(), chart.builtScene!!.strokes.last { it.width == 1.5f }.color)
     }
 
     private fun checkStackLayoutAtCurrentDensity(expectedDp: Float) {

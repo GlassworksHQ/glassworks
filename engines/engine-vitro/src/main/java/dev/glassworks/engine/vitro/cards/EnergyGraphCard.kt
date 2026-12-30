@@ -6,16 +6,13 @@ package dev.glassworks.engine.vitro.cards
 
 import android.annotation.SuppressLint
 import android.graphics.drawable.GradientDrawable
-import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaChange
-import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaEntityName
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
@@ -35,7 +32,6 @@ import dev.glassworks.engine.vitro.energy.EnergyPrefs
 import dev.glassworks.engine.vitro.energy.EnergySeries
 import dev.glassworks.engine.vitro.energy.EnergySums
 import dev.glassworks.engine.vitro.energy.EnergyUsageGraph
-import dev.glassworks.engine.vitro.energy.StatisticValue
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.truthy
 import dev.glassworks.engine.vitro.model.truthyText
@@ -96,19 +92,14 @@ class EnergyGraphCardView internal constructor(
     private val resource: String = EnergyPrefs.ELECTRICITY,
 ) : EnergyCardView(ctx, config, kind.parts + deviceParts(resource)) {
     internal val hostPalette = EnergyHostPalette(this, hostContext, ctx)
+    private val paletteTracker = EnergyPaletteTracker(hostPalette)
     private fun currentInk(series: List<EnergySeries> = graph?.series.orEmpty()) = EnergyInk(ctx, hostPalette.snapshot(series))
 
-    private fun refreshPalette() {
-        val changed = hostPalette.sync()
-        if (changed) {
-            showLegend()
-            if (onChart != null) host.again()
-        }
-        if (ChartTips.isOver(chart)) {
-            chart.over = laidOut?.pointer(pointed, ctx, hostPalette.snapshot(graph?.series.orEmpty()))
-            ChartTips.repaint(chart)
-        }
-    }
+    private fun refreshPalette() = paletteTracker.refresh(
+        series = graph?.series, hasChart = onChart != null, tipOpen = ChartTips.isOver(chart),
+        onLegend = ::showLegend, onChart = host::again,
+        onPointer = { chart.over = laidOut?.pointer(pointed, ctx, it) }, onRepaintTip = { ChartTips.repaint(chart) },
+    )
 
     internal enum class Kind(val parts: Set<EnergyPart>) {
         USAGE(BARS), SOLAR(BARS), GAS(BARS + EnergyPart.GAS), WATER(BARS + EnergyPart.WATER), HEAT(BARS), DEVICES(BARS), POWER(setOf(EnergyPart.POWER, EnergyPart.NAMES));
@@ -345,6 +336,7 @@ class EnergyGraphCardView internal constructor(
         val had = last ?: drawn.at(zoom).Layout(w, h, chartDp).let { Drawn(drawn, it, ink, it.scene(ink)) }.also { last = it }
         if (had.of === drawn && had.layout.chart.zoom == zoom && had.layout.widthCss == w && had.layout.heightCss == h &&
             had.ink.primary == ink.primary && had.ink.divider == ink.divider && had.ink.palette == ink.palette) {
+            paletteTracker.drawnChart = ink.palette
             laidOut = had.layout
             return had.scene
         }
@@ -356,7 +348,10 @@ class EnergyGraphCardView internal constructor(
                 drawing = false
                 guarded("energy") {
                     // Another period or legend may be on the chart since, with this step still on its way.
-                    if (turn == lines.last && onChart === drawn) last = Drawn(drawn, layout, ink, made.getOrThrow())
+                    if (turn == lines.last && onChart === drawn) {
+                        last = Drawn(drawn, layout, ink, made.getOrThrow())
+                        paletteTracker.drawnChart = ink.palette
+                    }
                     if (isAttachedToWindow) host.again()
                 }
             }
@@ -378,7 +373,10 @@ class EnergyGraphCardView internal constructor(
         val ink = currentInk(drawn.series)
         GraphWork.run(ctx.main, { runCatching { layout.scene(ink) } }) { made ->
             guarded("energy") {
-                if (turn == lines.last && onChart === drawn) last = Drawn(drawn, layout, ink, made.getOrThrow())
+                if (turn == lines.last && onChart === drawn) {
+                    last = Drawn(drawn, layout, ink, made.getOrThrow())
+                    paletteTracker.drawnChart = ink.palette
+                }
                 done()
             }
         }
@@ -388,7 +386,9 @@ class EnergyGraphCardView internal constructor(
     private fun moved(drawn: EnergyChart, zoom: ChartZoom, w: Float, h: Float, pan: ChartPan?): ChartScene {
         val now = drawn.at(zoom, pan?.axis)
         if (pan != null && pan.axis == null) pan.axis = now.values
-        return now.Layout(w, h, chartDp).also { laidOut = it }.scene(currentInk(drawn.series), pan)
+        val ink = currentInk(drawn.series)
+        paletteTracker.drawnChart = ink.palette
+        return now.Layout(w, h, chartDp).also { laidOut = it }.scene(ink, pan)
     }
 
     /** The box for a tap at [x] and [y], or for a finger that takes it along. */
@@ -403,7 +403,9 @@ class EnergyGraphCardView internal constructor(
         val tip = time?.let { said?.tip(layout.chart, it) }
         if (tip == null) return ChartTips.close()
         pointed = time
-        val pointer = layout.pointer(time, ctx, hostPalette.snapshot(layout.chart.series))
+        val snap = hostPalette.snapshot(layout.chart.series)
+        paletteTracker.drawnPointer = snap
+        val pointer = layout.pointer(time, ctx, snap)
         if (x.isNaN()) ChartTips.show(ctx, chart, tip, layout.x(time) * toPage, layout.grid.centerY() * toPage, pointer)
         else ChartTips.show(ctx, chart, tip, x, y, pointer, again = dragged)
     }
@@ -436,6 +438,7 @@ class EnergyGraphCardView internal constructor(
         // HA's legend is there with nothing in it too.
         legend.padWhenEmpty = true
         legend.hidden = hidden
+        paletteTracker.drawnLegend = hostPalette.snapshot(g.series)
         val items = g.legend.map { LegendItem(it.id, it.name, colors[it.id] ?: hostPalette.primaryText(), now[it.id] ?: it.value, it.opens) }
         if (!legend.update(items)) legend.setItems(items)
     }

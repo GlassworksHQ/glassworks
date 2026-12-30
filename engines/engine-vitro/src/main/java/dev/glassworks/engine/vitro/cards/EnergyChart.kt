@@ -55,14 +55,15 @@ internal fun EnergyColor.of(
     val key = name.removePrefix("--")
     val local = hasLocal?.invoke(key) == true
     when {
-        name != prop -> scoped?.invoke(key, false) ?: if (local) null else HaStateColor.chart(theme, key)
+        name != prop -> if (local) scoped?.invoke(key, false) else HaStateColor.chart(theme, key)
+        // A local declaration (including `initial`, empty, or unresolvable `var()`) hides the theme's value.
+        local -> scoped?.invoke(key, css)
         // HA's default is the disabled text's color.
-        key == "state-unavailable-color" && !local && key !in theme.vars -> theme.disabledTextColor
-        else -> scoped?.invoke(key, css)
-            ?: (if (css && key == "primary-text-color") primaryText?.invoke()
-                else if (css && key == "secondary-text-color") secondaryText?.invoke()
-                else if (css || local) null
-                else HaStateColor.chart(theme, key))
+        key == "state-unavailable-color" && key !in theme.vars -> theme.disabledTextColor
+        else -> (if (css && key == "primary-text-color") primaryText?.invoke()
+            else if (css && key == "secondary-text-color") secondaryText?.invoke()
+            else if (css) null
+            else HaStateColor.chart(theme, key))
             ?: theme.color(key)
     }
 })
