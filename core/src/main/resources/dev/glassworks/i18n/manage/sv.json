@@ -70,6 +70,7 @@
   "manage.api.serviceMismatch": "Klientens token gäller inte för den här tjänsten.",
   "manage.api.tokenExpired": "Klientens token har gått ut. Registrera klienten igen.",
   "manage.api.tokenRevoked": "Klientens token har återkallats.",
+  "manage.api.unauthorized": "Det krävs en åtkomsttoken som panelens ägare har godkänt.",
   "manage.auth.adminRequired": "Bara administratörer i Home Assistant hanterar paneler.",
   "manage.auth.again": "Börja om från hanteringssidan.",
   "manage.auth.back": "Tillbaka till inloggning",

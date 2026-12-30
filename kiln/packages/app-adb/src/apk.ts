@@ -31,6 +31,56 @@ function centralDirectory(zip: Uint8Array, dv: DataView): { count: number; at: n
   throw new Error('this file isn\'t an APK (no zip directory)');
 }
 
+/** The blocks of an APK signature block that name a signing key: scheme v2, and v3 (Android 9 and later). */
+const SIGNER_BLOCKS = new Set([0x7109871a, 0xf05368c0]);
+
+/**
+ * The certificates (DER) an APK says it was signed with, from its APK signature block: each signer's own, once. Empty
+ * without a block (a v1-only or unsigned APK), or with one that doesn't read. Nothing is verified: Android does that.
+ */
+export function apkCertificates(apk: Uint8Array): Uint8Array[] {
+  const dv = new DataView(apk.buffer, apk.byteOffset, apk.byteLength);
+  /** The length-prefixed parts of [from, to), or the first [count]: in v3, plain numbers can follow those. */
+  const parts = (from: number, to: number, count = Infinity): [number, number][] => {
+    const out: [number, number][] = [];
+    for (let at = from; at < to && out.length < count;) {
+      const end = at + 4 + dv.getUint32(at, true);
+      if (end > to) throw new RangeError('a part runs past its block');
+      out.push([at + 4, end]);
+      at = end;
+    }
+    return out;
+  };
+  const found: Uint8Array[] = [];
+  try {
+    const end = centralDirectory(apk, dv).at;
+    if (end < 32 || td8.decode(apk.subarray(end - 16, end)) !== 'APK Sig Block 42') return [];
+    const size = Number(dv.getBigUint64(end - 24, true));
+    for (let at = end - size; at < end - 24;) {
+      const next = at + 8 + Number(dv.getBigUint64(at, true));
+      if (next <= at || next > end - 24) return [];
+      if (SIGNER_BLOCKS.has(dv.getUint32(at + 8, true))) {
+        for (const signers of parts(at + 12, next)) {
+          for (const signer of parts(...signers)) {
+            // signer: signed data first. Signed data: digests, then certificates, the signer's own first
+            const data = parts(...signer, 1).at(0);
+            const certs = data && parts(...data, 2).at(1);
+            const own = certs && parts(...certs, 1).at(0);
+            if (!own) return [];
+            const cert = apk.subarray(...own);
+            if (!found.some((c) => c.length === cert.length && c.every((b, i) => b === cert[i]))) found.push(cert);
+          }
+        }
+      }
+      at = next;
+    }
+  } catch (e) {
+    if (e instanceof RangeError) return [];
+    throw e;
+  }
+  return found;
+}
+
 /** One file out of a zip, by name (stored or deflated). Undefined if it isn't there. */
 export async function zipEntry(zip: Uint8Array, name: string): Promise<Uint8Array | undefined> {
   const dv = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);

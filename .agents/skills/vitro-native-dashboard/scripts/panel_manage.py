@@ -242,6 +242,8 @@ def _validate_compat_json(local_name, raw):
 
 
 def _local_repo_compat_exists():
+    if all(os.path.isfile(os.path.join(HERE, local_name)) for local_name, _ in COMPAT_FILES):
+        return True  # downloaded beside this script, where the auditor looks too
     repo_root = os.path.abspath(os.path.join(HERE, "..", "..", "..", ".."))
     return all(os.path.isfile(os.path.join(repo_root, repo_path)) for _, repo_path in COMPAT_FILES)
 
