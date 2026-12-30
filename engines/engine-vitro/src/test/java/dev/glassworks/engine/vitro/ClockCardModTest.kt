@@ -204,6 +204,21 @@ class ClockCardModTest {
         check(m, inSection = false, whole = false)
     }
 
+    /** In masonry the last card of a column runs past the column's end: its lower part was cut off there. */
+    @Test
+    fun nothingCutsAClockThatRunsPastItsSlot() = densities { activity ->
+        val m = clock("medium", "80px 0 0")
+        val tall = """{"type": "clock", "clock_size": "large", "title": "Hall"}"""
+        for (type in listOf("horizontal-stack", "grid")) {
+            val v = dashboard(activity, """{"cards": [{"type": "$type", "columns": 2, "square": false, "cards": [$m, $tall]}]}""")
+            val frame = views(v).filterIsInstance<MarginCardFrame>().single()
+            assertTrue("it runs past", frame.inner.bottom > frame.height)
+            val cutting = generateSequence(frame as View) { it.parent as? View }.takeWhile { it !is VitroView }
+                .filterIsInstance<ViewGroup>().filter { it.clipChildren }.map { it.javaClass.simpleName }.toList()
+            assertEquals(type, emptyList<String>(), cutting)
+        }
+    }
+
     /** Home Assistant's page: 1512 px with 24 px of padding at its end, 1512 with a 24 px margin over the last card, 1568 with 80. */
     @Test
     fun thePageScrollsOnToTheEndOfAClockPushedPastIt() = densities { activity ->

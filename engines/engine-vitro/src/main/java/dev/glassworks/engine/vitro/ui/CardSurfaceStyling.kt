@@ -161,6 +161,10 @@ internal class SlotHeightFrame(context: android.content.Context, inner: View, pr
     MarginCardFrame(context, inner), SpillsPastEdges, RunsPastSlot {
     private val overrun = SlotOverrun(this)
 
+    /** A masonry column clips what runs past its end, where Home Assistant's page shows it. */
+    private val spill by lazy(LazyThreadSafetyMode.NONE) { CardSpill(this) }
+    private var spilled = false
+
     override var runsPastSlotPx = 0
         private set
 
@@ -174,6 +178,10 @@ internal class SlotHeightFrame(context: android.content.Context, inner: View, pr
         runsPastSlotPx = 0
         if (!anywhere || HaStack.holdsInDefiniteHeight(this)) fillSlot()
         overrun.measured()
+        val spills = anywhere && runsPastSlotPx > 0
+        if (spills == spilled) return
+        spilled = spills
+        if (spills) spill.spill() else spill.unspill()
     }
 
     private fun fillSlot() {
