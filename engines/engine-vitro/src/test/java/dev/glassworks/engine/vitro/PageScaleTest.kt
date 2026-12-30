@@ -160,7 +160,8 @@ class PageScaleTest {
 
     /** `@media (max-width: 870px)` on a page of 870.17: it's wider. */
     @Test fun aWidthKeepsItsFraction() {
-        RuntimeEnvironment.setQualifiers("w870dp-h600dp-land-420dpi")
+        // What Android says of 2270 px at 2.625x, cut to whole.
+        RuntimeEnvironment.setQualifiers("w864dp-h600dp-land-420dpi")
         controller = Robolectric.buildActivity(Activity::class.java).setup()
         val page = dashboardContext(activity, null).resources
         page.own().displayMetrics.widthPixels = 2270
