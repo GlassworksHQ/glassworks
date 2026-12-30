@@ -119,7 +119,6 @@ internal class GeneratedDashboards(
     /** The Home panel's dashboard this [start] delivered last, as JSON text: the same one again isn't delivered. */
     private var delivered: String? = null
     private val shownPanel = ShownStrategyPanel()
-    private val defaultView = DefaultDashboardRefresh()
     private val securityWatch = SecurityWatch(transport)
     private var liveOriginalStates = false
     private var energy: HomeEnergy? = null
@@ -282,11 +281,6 @@ internal class GeneratedDashboards(
      * HA's regenerates on `hass.localize` too.
      */
     fun configChanged() {
-        val defaultDeliver = lock.locked { defaultView.takeRefresh() }
-        if (defaultDeliver != null) {
-            defaultDeliver(defaultConfig())
-            return
-        }
         // The same config, panels and strings the panel was generated with (the first answers on a connection, a
         // `panels_updated` that changed nothing for this user) aren't a change: HA's panel doesn't generate again then.
         val (config, original) = lock.locked {
@@ -307,18 +301,6 @@ internal class GeneratedDashboards(
             } else waited || homeRead != null && now != homeRead
         }
         if (run) onConfigChange?.invoke()
-    }
-
-    /** Clears active generation fields under [lock] and returns the old unwatch callback, if any. */
-    private fun clearGeneration(): (() -> Unit)? {
-        epoch++
-        energy?.cancel()
-        energy = null
-        running = false
-        again = false
-        liveOriginalStates = false
-        defaultView.clear()
-        return unwatch.also { unwatch = null }
     }
 
     /**
@@ -345,7 +327,12 @@ internal class GeneratedDashboards(
         // land between them and be cancelled by this one.
         val mine = lock.locked {
             if (fetch != owner) return
-            old = clearGeneration()
+            epoch++
+            energy?.cancel()
+            energy = null
+            old = unwatch.also { unwatch = null }
+            running = false
+            again = false
             delivered = null
             settings = preferences.ready
             shownPanel.starting(panel)
@@ -390,45 +377,28 @@ internal class GeneratedDashboards(
         if (!keep) handle()
     }
 
-    /** Delivers HA's no-config default view and redelivers it on [configChanged] if [HaText.version] changes (#5483). */
-    fun showDefault(fetch: Int, urlPath: String?, stillShown: () -> Boolean, deliver: (DashboardConfig) -> Unit) {
-        val old = lock.locked {
-            if (fetch != owner) return
-            val previous = clearGeneration()
-            delivered = null
-            settings = null
-            shownPanel.stop()
-            dropped = false
-            livePath = urlPath
-            liveRun = null
-            homeRead = null
-            onConfigChange = null
-            generatedPaths += urlPath
-            defaultView.show(stillShown, deliver)
-            previous
-        }
-        old?.invoke()
-        if (stillShown()) deliver(defaultConfig())
-    }
-
     /**
      * Stops regenerating (another dashboard, a config without the strategy, or the page left the dashboards). True when
      * a dashboard was being generated: one the page comes back to must be fetched and generated again.
      */
     fun stop(fetch: Int): Boolean {
-        val (handle, hadDefault) = lock.locked {
+        val handle = lock.locked {
             // An older fetch's answer, or the page's release before its newest fetch: the newer generation stays.
             if (fetch != owner) return false
-            val defaultShown = defaultView.clear()
-            val previous = clearGeneration()
+            epoch++
+            energy?.cancel()
+            energy = null
+            running = false
+            again = false
+            liveOriginalStates = false
             livePath = null
             settings = null
             liveRun = null
             shownPanel.stop()
-            previous to defaultShown
+            unwatch.also { unwatch = null }
         }
         handle?.invoke()
-        return handle != null || hadDefault
+        return handle != null
     }
 
     /** Recheck a visible control against the latest event, even when the UI still has an older generation. */
@@ -459,6 +429,7 @@ internal class GeneratedDashboards(
             energy = if (overview) HomeEnergy(transport.generation) else null
             energy to selection
         }
+        val startedWords = HaText.version
         // The panels deliver only a dashboard that changed: their generations follow more than the registries.
         val home = overview || panel != null
         fun finish(config: JSONObject?, error: String?) {
@@ -470,11 +441,13 @@ internal class GeneratedDashboards(
                 same = selected !== settings || (text != null && text == delivered)
                 again.also { again = false }
             }
+            val staleWords = rerun && error == null && HaText.version != startedWords
             when {
                 error != null -> {
                     lock.locked { if (epoch == mine) shownPanel.failed(panel) }
                     if (stillShown()) fail(error)
                 }
+                staleWords -> Unit
                 config != null && !same && !stillShown() -> lock.locked { if (epoch == mine) dropped = true }
                 config != null && !same -> {
                     // Only a dashboard that went out counts as delivered: one the page didn't take doesn't hold the next back.
@@ -675,6 +648,7 @@ internal class GeneratedDashboards(
 
     /** Reads what the strategy needs, then [done] with it, or with the code of the first read HA refused. */
     private fun read(mine: Int, isAdmin: Boolean, done: (OriginalStatesStrategy.Inputs?, String?) -> Unit) {
+        val wordsVersion = HaText.version
         val config = core.current
         val energy = config.optJSONArray("components")?.let { c -> (0 until c.length()).any { c.optString(it) == "energy" } } == true
         val commands = linkedMapOf(
@@ -690,16 +664,16 @@ internal class GeneratedDashboards(
         for ((key, msg) in commands) {
             val sent = transport.request(msg) { res ->
                 synchronized(results) { results[key] = res }
-                if (left.decrementAndGet() == 0) finish(mine, results, isAdmin, done)
+                if (left.decrementAndGet() == 0) finish(mine, wordsVersion, results, isAdmin, done)
             }
             if (sent < 0) {
                 synchronized(results) { results[key] = JSONObject().put("success", false).put("error", JSONObject().put("code", HaDashboardClient.SEND_FAILED)) }
-                if (left.decrementAndGet() == 0) finish(mine, results, isAdmin, done)
+                if (left.decrementAndGet() == 0) finish(mine, wordsVersion, results, isAdmin, done)
             }
         }
     }
 
-    private fun finish(mine: Int, results: Map<String, JSONObject>, isAdmin: Boolean, done: (OriginalStatesStrategy.Inputs?, String?) -> Unit) {
+    private fun finish(mine: Int, wordsVersion: Long, results: Map<String, JSONObject>, isAdmin: Boolean, done: (OriginalStatesStrategy.Inputs?, String?) -> Unit) {
         // The energy card is left out when its preferences can't be read, as HA does; any other read must succeed.
         for (key in listOf("states", "entities", "devices", "areas")) {
             val res = results.getValue(key)
@@ -710,7 +684,7 @@ internal class GeneratedDashboards(
         val titles = results["titles"]?.takeIf { it.optBoolean("success", false) }?.optJSONObject("result")?.optJSONObject("resources")
         val energy = results["energy"]?.takeIf { it.optBoolean("success", false) }?.optJSONObject("result")
         val config = core.current
-        lock.locked { if (epoch == mine) homeRead = readNow(config, panels(), originalStates = true) }
+        lock.locked { if (epoch == mine) homeRead = wordsVersion }
         val inputs = inputsOf(
             states = results.getValue("states").optJSONArray("result"),
             entities = results.getValue("entities").optJSONObject("result"),

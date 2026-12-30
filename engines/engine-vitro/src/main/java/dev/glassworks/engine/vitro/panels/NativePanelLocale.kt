@@ -5,28 +5,28 @@
 package dev.glassworks.engine.vitro.panels
 
 import android.view.View
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.VitroView
 
 /**
- * Rebuilds the open [NativePanelView] on a language or format change so texts, date formats, and LTR/RTL layout
- * update while keeping selection, filters, unsent text, and scroll position (#5483). Returns true when no dashboard
- * is loaded underneath so [VitroView.setLocale] is done after refreshing the panel, sidebar, and any open More Info.
+ * Rebuilds the open [NativePanelView] once the new language's words are installed so texts, date formats, and LTR/RTL
+ * layout update while keeping selection, filters, unsent text, and scroll position (#5483). Returns true when no
+ * dashboard is loaded underneath so [VitroView.setLocale] is done after refreshing the panel, sidebar, and More Info.
  */
-internal fun rebuildNativePanelForLocale(view: VitroView, reopen: String?, parents: List<String>?): Boolean {
-    val current = view.nativePanel
-    val rebuilt = if (current != null) {
-        val ctx = view.cardContext(view.headerTheme(), viewIndex = -1)
-        val replacement = ctx?.let { current.rebuildForLocale(it) }
-        if (replacement != null) {
-            view.mountPanel(replacement)
-            replacement.sidebar(view, view.sidebar.docked)
-            true
-        } else false
-    } else false
+internal fun rebuildNativePanelForLocale(
+    view: VitroView,
+    locale: FrontendLocale,
+    reopen: String?,
+    parents: List<String>?,
+): Boolean {
+    if (HaText.language != null && HaText.language != locale.language) return view.dashboard == null
+    val rebuilt = replaceNativePanel(view)
     if (view.dashboard != null) return false
+    view.sidebar.refresh()
     if (rebuilt) {
         view.localeRebuilds++
-        view.sidebar.refresh()
         reopen?.let {
             view.backToParents = parents
             view.openMoreInfo(it, null)
@@ -35,33 +35,123 @@ internal fun rebuildNativePanelForLocale(view: VitroView, reopen: String?, paren
     return true
 }
 
-/** Restores [scroll] to [y] once its content is laid out, stopping once reached, scrolled by hand, or detached. */
-internal fun restorePanelScrollY(scroll: View, y: Int) {
-    if (y <= 0) return
-    lateinit var stop: () -> Unit
-    val timeout = Runnable { stop() }
-    val listener = object : View.OnLayoutChangeListener {
-        var placed = -1
-        override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
-            if (placed >= 0 && v.scrollY != placed) return stop()
-            v.scrollTo(0, y)
-            placed = v.scrollY
-            if (placed >= y) return stop()
-            v.removeCallbacks(timeout)
-            v.postDelayed(timeout, VitroView.RESTORE_SCROLL_MS)
+/** Runs a deferred recorder-panel locale rebuild once an in-flight save has answered. */
+internal fun rebuildDeferredNativePanel(view: VitroView): Boolean {
+    val reopen = view.moreInfoEntityId?.takeIf { view.openSheet != null }
+    val parents = view.openSheet?.parents
+    if (!replaceNativePanel(view)) return false
+    view.sidebar.refresh()
+    if (view.dashboard == null) view.localeRebuilds++
+    reopen?.let {
+        view.backToParents = parents
+        view.openMoreInfo(it, null)
+    }
+    return true
+}
+
+private fun replaceNativePanel(view: VitroView): Boolean {
+    val current = view.nativePanel ?: return false
+    val ctx = view.cardContext(view.headerTheme(), viewIndex = -1) ?: return false
+    val replacement = current.rebuildForLocale(ctx) ?: return false
+    view.mountPanel(replacement)
+    replacement.sidebar(view, view.sidebar.docked)
+    return true
+}
+
+/** Restores a scroll view to a target Y once tall enough, exposing the pending target if rebuilt again first. */
+internal class PanelScrollRestore {
+    private var pendingY = 0
+    private var stop: (() -> Unit)? = null
+
+    fun target(scroll: View): Int = pendingY.takeIf { it > 0 } ?: scroll.scrollY
+
+    fun restore(scroll: View, y: Int) {
+        cancel()
+        if (y <= 0) return
+        pendingY = y
+        val timeout = Runnable { cancel() }
+        val listener = object : View.OnLayoutChangeListener {
+            var placed = -1
+            override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
+                if (placed >= 0 && v.scrollY != placed) return cancel()
+                v.scrollTo(0, y)
+                placed = v.scrollY
+                if (placed >= y) return cancel()
+                v.removeCallbacks(timeout)
+                v.postDelayed(timeout, VitroView.RESTORE_SCROLL_MS)
+            }
         }
+        val detach = object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = Unit
+            override fun onViewDetachedFromWindow(v: View) = cancel()
+        }
+        stop = {
+            pendingY = 0
+            scroll.removeOnLayoutChangeListener(listener)
+            scroll.removeOnAttachStateChangeListener(detach)
+            scroll.removeCallbacks(timeout)
+        }
+        scroll.addOnLayoutChangeListener(listener)
+        scroll.addOnAttachStateChangeListener(detach)
+        scroll.postDelayed(timeout, VitroView.RESTORE_SCROLL_MS)
+        scroll.requestLayout()
     }
-    val detach = object : View.OnAttachStateChangeListener {
-        override fun onViewAttachedToWindow(v: View) = Unit
-        override fun onViewDetachedFromWindow(v: View) = stop()
+
+    fun cancel() {
+        stop?.invoke()
+        stop = null
+        pendingY = 0
     }
-    stop = {
-        scroll.removeOnLayoutChangeListener(listener)
-        scroll.removeOnAttachStateChangeListener(detach)
-        scroll.removeCallbacks(timeout)
+}
+
+/** Holds pending scroll and deferred rebuild state for [RecorderPanelView] across locale changes. */
+internal class RecorderLocaleState(private var pendingScrollY: Int) {
+    private val scrollRestore = PanelScrollRestore()
+    private var deferredRebuild = false
+
+    fun defer(): Nothing? {
+        deferredRebuild = true
+        return null
     }
-    scroll.addOnLayoutChangeListener(listener)
-    scroll.addOnAttachStateChangeListener(detach)
-    scroll.postDelayed(timeout, VitroView.RESTORE_SCROLL_MS)
-    scroll.requestLayout()
+
+    fun scrollY(scroll: View?): Int = pendingScrollY.takeIf { it > 0 } ?: scroll?.let(scrollRestore::target) ?: 0
+
+    fun applyScroll(scroll: View?) {
+        val y = pendingScrollY.also { pendingScrollY = 0 }
+        if (y > 0 && scroll != null) scrollRestore.restore(scroll, y)
+    }
+
+    fun clearScroll() {
+        pendingScrollY = 0
+        scrollRestore.cancel()
+    }
+
+    fun clear() {
+        deferredRebuild = false
+        scrollRestore.cancel()
+    }
+
+    fun runDeferredRebuild(parent: Any?, before: () -> Unit): Boolean {
+        if (!deferredRebuild) return false
+        deferredRebuild = false
+        val view = parent as? VitroView ?: return false
+        if (HaText.language != null && HaText.language != HaLocale.current.language) return false
+        before()
+        return rebuildDeferredNativePanel(view)
+    }
+}
+
+/** True when [child] intersects [scroll]'s visible viewport at vertical offset [scrollY]. */
+internal fun isVisibleInScroll(scroll: View, child: View, scrollY: Int): Boolean {
+    if (scroll.height <= 0 || child.height <= 0) return scrollY == 0
+    var top = 0
+    var v: View? = child
+    while (v != null && v !== scroll) {
+        top += v.top
+        val parent = v.parent as? View ?: return false
+        if (parent !== scroll) top -= parent.scrollY
+        v = parent
+    }
+    if (v !== scroll) return false
+    return top + child.height > scrollY && top < scrollY + scroll.height
 }

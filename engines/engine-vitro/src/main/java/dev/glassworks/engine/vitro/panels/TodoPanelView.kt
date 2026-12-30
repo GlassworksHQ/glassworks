@@ -75,6 +75,8 @@ internal class TodoPanelView(
     private val drafts = mutableMapOf<String, String>()
     private var restoredTyped: Typed? = restored?.typed
     private var restoredScrollY: Int = restored?.scrollY ?: 0
+    private val scrollRestore = PanelScrollRestore()
+    private val listScrollRestore = PanelScrollRestore()
     private val popup = HaDropdownPopup()
     private var leaving = false
     private var stopWatching: (() -> Unit)? = null
@@ -133,7 +135,10 @@ internal class TodoPanelView(
         }, LayoutParams(0, MATCH_PARENT, 1f))
         add.visibility = GONE
         addView(body, LayoutParams(MATCH_PARENT, 0, 1f))
-        restored?.let { drafts.putAll(it.drafts); restorePanelScrollY(listScroll, it.listScrollY) }
+        restored?.let {
+            drafts.putAll(it.drafts)
+            listScrollRestore.restore(listScroll, it.listScrollY)
+        }
         rebuildPicker()
     }
 
@@ -205,6 +210,8 @@ internal class TodoPanelView(
         release = null
         followed = emptySet()
         popup.dismiss()
+        scrollRestore.cancel()
+        listScrollRestore.cancel()
         ctx.main.removeCallbacks(refresh)
         ctx.main.removeCallbacks(timeout)
     }
@@ -220,8 +227,18 @@ internal class TodoPanelView(
 
     override fun rebuildForLocale(ctx: VitroCardContext): NativePanelView? {
         if (leaving) return null
+        if (!initialized) return TodoPanelView(ctx, route, frontend, moved, restored)
         val savedDrafts = HashMap(drafts)
-        return TodoPanelView(ctx, route, frontend, moved, Restored(selected, savedDrafts, card?.typed(), scroll.scrollY, listScroll.scrollY))
+        val scrollY = scrollRestore.target(scroll)
+        val typed = restoredTyped ?: captureTyped(scrollY)
+        return TodoPanelView(ctx, route, frontend, moved, Restored(selected, savedDrafts, typed, scrollY, listScrollRestore.target(listScroll)))
+    }
+
+    private fun captureTyped(scrollY: Int): Typed? {
+        val typed = card?.typed() ?: return null
+        if (typed.focused < 0) return typed
+        val focused = card?.findFocus()
+        return if (focused != null && isVisibleInScroll(scroll, focused, scrollY)) typed else typed.textOnly()
     }
 
     private fun originalPath() = path(route.entity) + if (route.add) (if (route.entity == null) "?" else "&") + "add_item=true" else ""
@@ -294,11 +311,14 @@ internal class TodoPanelView(
             TodoListCardView(ctx, config).apply {
                 column.addView(this, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                 if (typedToRestore != null && id == restored?.selected) {
-                    putBack(if (scrollToRestore > 0) typedToRestore.textOnly() ?: typedToRestore else typedToRestore)
+                    putBack(typedToRestore)
                 } else drafts.remove(it)?.let { text -> draft = text }
             }
         }
-        if (scrollToRestore > 0) restorePanelScrollY(scroll, scrollToRestore) else scroll.scrollTo(0, 0)
+        if (scrollToRestore > 0) scrollRestore.restore(scroll, scrollToRestore) else {
+            scrollRestore.cancel()
+            scroll.scrollTo(0, 0)
+        }
         updateTitle()
         rebuildPicker()
         if (id != null && notifyMoved) HaPageStorage.changeLater(context, ctx.haBase, SELECTED, JSONObject.quote(id), ctx.session.pageContext)

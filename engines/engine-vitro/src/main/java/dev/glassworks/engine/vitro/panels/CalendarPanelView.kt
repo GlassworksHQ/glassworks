@@ -97,6 +97,7 @@ internal class CalendarPanelView(
     private val pane = LinearLayout(context).apply { orientation = VERTICAL }
     private val lists = LinearLayout(context).apply { orientation = VERTICAL }
     private val listScroll = RoomyScrollView(context)
+    private val listScrollRestore = PanelScrollRestore()
     private val column = FrameLayout(context)
     private val add = plusButton(HaText.ui("ui.components.calendar.event.add"), large = true) { if (choices.any { it.create }) handOff() }
     private var safe = SafeArea.NONE
@@ -136,7 +137,7 @@ internal class CalendarPanelView(
         }, LayoutParams(0, MATCH_PARENT, 1f))
         add.visibility = GONE
         addView(body, LayoutParams(MATCH_PARENT, 0, 1f))
-        restored?.let { restorePanelScrollY(listScroll, it.listScrollY) }
+        restored?.let { listScrollRestore.restore(listScroll, it.listScrollY) }
         rebuildPicker()
     }
 
@@ -248,6 +249,7 @@ internal class CalendarPanelView(
         release = null
         followed = emptySet()
         popup.dismiss()
+        listScrollRestore.cancel()
         ctx.main.removeCallbacks(refresh)
     }
 
@@ -261,7 +263,16 @@ internal class CalendarPanelView(
     }
 
     override fun rebuildForLocale(ctx: VitroCardContext): NativePanelView? =
-        if (leaving) null else CalendarPanelView(ctx, Restored(options?.anchor, options?.initialView, excluded.toSet(), listScroll.scrollY), frontend)
+        if (leaving) null else CalendarPanelView(
+            ctx,
+            Restored(
+                options?.anchor ?: restored?.anchor,
+                options?.initialView ?: restored?.initialView,
+                excluded.toSet(),
+                listScrollRestore.target(listScroll),
+            ),
+            frontend,
+        )
 
     private fun handOff() {
         if (leaving) return

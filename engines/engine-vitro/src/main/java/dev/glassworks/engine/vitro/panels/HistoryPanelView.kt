@@ -392,6 +392,7 @@ internal class HistoryPanelView(
             results.addView(historyEntry(ctx, box, timeline = false, first = index++ == 0))
         }
         zoom.drawn()
+        applyHistoryScroll()
     }
 
     private fun newest(h: HistoryResult): Long = max(

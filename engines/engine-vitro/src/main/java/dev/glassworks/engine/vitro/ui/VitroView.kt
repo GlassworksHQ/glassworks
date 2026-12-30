@@ -112,7 +112,7 @@ class VitroView(
     internal var moreInfo: MoreInfoSheet? = null
 
     /** The entity the open More Info sheet shows (to open it again in a new language). */
-    private var moreInfoEntityId: String? = null
+    internal var moreInfoEntityId: String? = null
     /** The built views, in the order they were last shown, and what goes with each ([ViewCache]). Main thread. */
     internal val viewCache = ViewCache()
     internal val keptViews = KeptViews(this)
@@ -701,7 +701,7 @@ class VitroView(
         onRestyled?.invoke()
         val reopen = moreInfoEntityId?.takeIf { moreInfo != null }
         val parents = moreInfo?.parents
-        if (rebuildNativePanelForLocale(this, reopen, parents)) return
+        if (rebuildNativePanelForLocale(this, locale, reopen, parents)) return
         localeRebuilds++
         drawnConfig = session?.haConfig?.invoke()
         val scrolledTo = currentScroll()?.scrollY ?: 0

@@ -42,7 +42,8 @@ internal class LogbookPanelView(
     private var restoredPosition: Int = 0,
 ) : RecorderPanelView(ctx, query, onFrontend, onNavigate, onBack, wide, reroute, worker, restored) {
     override fun rebuildForLocale(ctx: VitroCardContext): NativePanelView? = snapshotForLocale()?.let {
-        withSavedSources(LogbookPanelView(ctx, rebuiltQuery(), onFrontend, onNavigate, onBack, wide, reroute, budget, worker, it, timeline.list.firstVisiblePosition))
+        val position = if (restoredPosition > 0) restoredPosition else timeline.list.firstVisiblePosition
+        withSavedSources(LogbookPanelView(ctx, rebuiltQuery(), onFrontend, onNavigate, onBack, wide, reroute, budget, worker, it, position))
     }
     private var unsubscribe: (() -> Unit)? = null
     @Volatile private var generation = 0

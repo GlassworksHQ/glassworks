@@ -72,6 +72,7 @@ internal abstract class RecorderPanelView(
     internal var saveSources: (RecorderEdit, (RecorderPreferences?) -> Unit) -> Unit = { _, done -> done(null) }
     private var saving = false
     private var deferredHandoff = false
+    private val localeState = RecorderLocaleState(restored?.scrollY ?: 0)
     private var sourcesGeneration = 0
     private var selection = RecorderSources(query.entityIds, query.filters.types.size)
     protected val sourceIds get() = selection.ids
@@ -223,18 +224,18 @@ internal abstract class RecorderPanelView(
         main.addView(column, LayoutParams(0, MATCH_PARENT, 1f))
         sources()
         showRange()
-        restored?.scrollY?.let { y -> historyScroll?.let { restorePanelScrollY(it, y) } }
     }
+
+    protected fun applyHistoryScroll() = localeState.applyScroll(historyScroll)
+    protected fun rebuiltQuery(): HistoryQuery = query.copy(back = showBack)
+    protected fun <T : RecorderPanelView> withSavedSources(panel: T): T = panel.also { it.saveSources = saveSources }
 
     protected fun snapshotForLocale(): Restored? {
         if (handedOff) return null
+        if (saving) return localeState.defer()
         val raw = (main.getChildAt(0) as? SourcesPaneView)?.state ?: pendingPane ?: SourcesPaneView.State()
-        return Restored(sourcesShown, raw.copy(filter = raw.filter?.copy(options = null)), historyScroll?.scrollY ?: 0)
+        return Restored(sourcesShown, raw.copy(filter = raw.filter?.copy(options = null)), localeState.scrollY(historyScroll))
     }
-
-    protected fun rebuiltQuery(): HistoryQuery = query.copy(back = showBack)
-
-    protected fun <T : RecorderPanelView> withSavedSources(panel: T): T = panel.also { it.saveSources = saveSources }
 
     /**
      * The sources as they are now: the pane beside the results (wide, while shown) with its 1 px end border, and the
@@ -293,6 +294,7 @@ internal abstract class RecorderPanelView(
             val replace = query.targets != next.targets
             query = next
             if (replace) onNavigate(next.path())
+            if (localeState.runDeferredRebuild(parent) { saving = false }) return@saveSources
             reload(refreshSources = true)
         }
     }
@@ -321,6 +323,7 @@ internal abstract class RecorderPanelView(
         sourcesGeneration++
         saving = false
         deferredHandoff = false
+        localeState.clear()
         applyLoading()
         cancelLoad()
         // A picker still loading is dropped: its answer neither opens it nor hands off ([openPicker]).
@@ -577,6 +580,7 @@ internal abstract class RecorderPanelView(
         val next = query.copy(startMs = s, endMs = e, back = false)
         if (query.isLogbook && reroute(next.path()) != null) return handOff(next)
         query = next
+        localeState.clearScroll()
         showRange()
         onNavigate(query.path())
         reload()

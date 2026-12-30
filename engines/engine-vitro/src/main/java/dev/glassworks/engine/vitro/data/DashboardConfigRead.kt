@@ -55,3 +55,37 @@ internal object DashboardConfigRead {
         listener.onDashboardConfigFailed(urlPath, UNREADABLE)
     }
 }
+
+/**
+ * Remembers when HA's no-config default view ([GeneratedDashboards.defaultConfig]) is on screen so a language change
+ * refetches it on the normal path without double delivery when the start's strings arrive after the config (#5483).
+ */
+internal class DefaultConfigMark {
+    private var shown: Triple<Int, String?, String>? = null
+
+    fun deliver(
+        lock: OrderedLock,
+        urlPath: String?,
+        fetch: Int,
+        allow: () -> Boolean,
+        listener: HaDashboardClient.Listener,
+    ) {
+        val ok = lock.locked {
+            if (!allow()) return@locked false
+            shown = Triple(fetch, urlPath, HaText.language ?: HaLocale.current.language)
+            true
+        }
+        if (ok) listener.onDashboardConfig(urlPath, GeneratedDashboards.defaultConfig())
+    }
+
+    fun refetchIfChanged(lock: OrderedLock, current: () -> Pair<Int, String?>, refetch: () -> Unit) {
+        val lang = HaText.language ?: return
+        lock.locked {
+            val (fetch, path) = current()
+            val active = shown ?: return@locked
+            if (active.first != fetch || active.second != path || active.third == lang) return@locked
+            shown = null
+            refetch()
+        }
+    }
+}
