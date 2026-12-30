@@ -19,7 +19,7 @@ import type { BluetoothLike } from '../src/device/channels';
 import { ImageFlow, inPlaceStep, installRoutes } from '../src/device/DevicePage';
 import { imageRail } from '../src/device/ImageScreens';
 import { imageDemo } from '../src/device/imageDemo';
-import { ImageSession, type DeviceProgress, type ImageDeps, type ProgressMark, type Seen } from '../src/device/imageSession';
+import { ImageSession, sessionSeen, type DeviceProgress, type ImageDeps, type ProgressMark, type Seen } from '../src/device/imageSession';
 import { memoryInPlaceStore, restorePointZip, type InPlaceStore } from '../src/device/inPlace';
 import { routesOf } from '../src/app/[frame]/frames';
 import { withAppStreams } from '../src/wizard/demo';
@@ -1343,6 +1343,108 @@ describe('a second install keeps the way back to the original system', () => {
       expect(seen.get()).toMatchObject({ path: JAR });
       await install(rig({ dev: one.dev, store: one.store, seen }));
       expect(seen.get()).toBeUndefined();
+    });
+
+    /** `one`'s first restore point as `serial`'s own, its manifest naming `device` (none: it doesn't say). */
+    async function asOf(one: Rig, serial: string, device?: string, createdAt?: string) {
+      const kept = (await latestRestore(one.store))!;
+      const files = kept.files.map((f) => {
+        if (f.filename !== 'manifest.json') return f;
+        const { deviceIdHash: _, ...m } = JSON.parse(new TextDecoder().decode(f.data)) as Record<string, unknown>;
+        return { ...f, data: new TextEncoder().encode(JSON.stringify({ ...m, ...(device ? { deviceIdHash: device } : {}), ...(createdAt ? { createdAt } : {}) })) };
+      });
+      return { serial, digest: kept.digest, files };
+    }
+
+    it('nothing of the serial is kept for it, not even its hash', async () => {
+      const one = rig();
+      await install(one);
+      await install(rig({ dev: one.dev, deps: key('other newer') }));
+      const id = await sha256Hex(new TextEncoder().encode(FAKE_SERIAL));
+      const values: string[] = [];
+      // the same restore point, naming this Mirror, and kept under another serial without naming any
+      for (const [serial, device] of [[FAKE_SERIAL, id], ['0000fake02', undefined]] as const) {
+        sessionStorage.clear();
+        const p = await asOf(one, serial, device);
+        const store = memoryInPlaceStore();
+        await store.putRestore(p.serial, p.digest, p.files);
+        const r = rig({ dev: one.dev, store, seen: sessionSeen('test:seen') });
+        await r.image.startUndo();
+        await r.image.undoRestart();
+        expect(r.image.state.undo?.refused).toContain('isn\'t from any install Kiln knows here');
+        expect(sessionStorage.length).toBe(1);
+        const value = sessionStorage.getItem('test:seen')!;
+        expect(Object.keys(JSON.parse(value) as object).sort()).toEqual(['path', 'points', 'sha256']);
+        const manifest = p.files.find((f) => f.filename === 'manifest.json')!.data;
+        for (const x of [serial, await sha256Hex(new TextEncoder().encode(serial)), id, await sha256Hex(manifest)]) expect(value.toLowerCase()).not.toContain(x.toLowerCase());
+        values.push(value);
+        const again = rig({ dev: one.dev, store, seen: sessionSeen('test:seen') }); // the page reloaded
+        await again.image.startUndo();
+        expect(again.image.state.undo?.misfit).toEqual({ why: 'unknown', name: 'services.jar' });
+      }
+      expect(values[0]).toBe(values[1]); // the same for any device: nothing in it comes from which one it was
+      sessionStorage.clear();
+    });
+
+    it('after a reload, the restore points here say which device it was: another Mirror\'s way back stays free', async () => {
+      const one = rig();
+      await install(one);
+      await install(rig({ dev: one.dev, deps: key('other newer') }));
+      const seen = tabSeen();
+      const r = rig({ dev: one.dev, store: one.store, seen });
+      await r.image.startUndo();
+      await r.image.undoRestart();
+      const other = await asOf(one, '0000fake02', await sha256Hex(new TextEncoder().encode('0000fake02')), '2099-01-01T00:00:00.000Z');
+      await one.store.putRestore(other.serial, other.digest, other.files);
+      const only = (serial: string): InPlaceStore => ({ ...one.store, restores: async () => (await one.store.restores()).sort((a) => (a.serial === serial ? -1 : 1)) });
+      const b = rig({ dev: one.dev, store: only('0000fake02'), seen });
+      await b.image.startUndo();
+      expect(b.image.state.undo).toEqual({ at: 'start', source: 'browser' });
+      const a = rig({ dev: one.dev, store: only(FAKE_SERIAL), seen });
+      await a.image.startUndo();
+      expect(a.image.state.undo?.misfit?.why).toBe('unknown');
+    });
+
+    it('compared with a picked zip only: after a reload it counts for any restore point, until the zip that explains the file', async () => {
+      const one = rig();
+      const first = await install(one);
+      const later = await install(rig({ dev: one.dev, deps: key('other newer') }));
+      const seen = tabSeen();
+      const r = rig({ dev: one.dev, seen });
+      await r.image.startUndo();
+      await r.image.pickRestoreZip(await picked(first.zip), 'first.zip');
+      await r.image.undoRestart();
+      const again = rig({ dev: one.dev, seen });
+      const other = await asOf(one, '0000fake02', await sha256Hex(new TextEncoder().encode('0000fake02')), '2099-01-01T00:00:00.000Z');
+      await again.store.putRestore(other.serial, other.digest, other.files);
+      await again.image.startUndo();
+      expect(again.image.state.undo?.misfit?.why).toBe('unknown'); // nothing here says whose it was
+      await again.image.pickRestoreZip(await picked(first.zip), 'first.zip');
+      expect(again.image.state.undo?.misfit?.why).toBe('unknown');
+      await again.image.startUndo();
+      expect(again.image.state.undo?.misfit).toBeUndefined(); // now the zip does: another Mirror's
+      await again.image.pickRestoreZip(await picked(later.zip), 'later.zip');
+      expect(again.image.state.undo?.misfit).toBeUndefined();
+      await back(again, 'hand');
+      expect(await jar(again.dev)).toEqual(await stock());
+      expect(seen.get()).toBeUndefined();
+    });
+
+    it('what another Mirror\'s way back or install does leaves it alone', async () => {
+      const one = rig();
+      await install(one);
+      await install(rig({ dev: one.dev, deps: key('other newer') }));
+      const seen = tabSeen();
+      const r = rig({ dev: one.dev, store: one.store, seen });
+      await r.image.startUndo();
+      await r.image.undoRestart();
+      const kept = seen.get()!;
+      // the same refusal, on another Mirror than the one that is installed on now
+      const other = await asOf(one, '0000fake02', await sha256Hex(new TextEncoder().encode('0000fake02')));
+      const store = memoryInPlaceStore();
+      await store.putRestore(other.serial, other.digest, other.files);
+      await install(rig({ store, seen }));
+      expect(seen.get()).toEqual(kept);
     });
   });
 
