@@ -3131,6 +3131,8 @@ class VitroFallbackReturnTest {
 
     /** Home Assistant restarts as 2027.1 with the same meter. Its config comes last, after the settings were asked for. */
     private fun updateToJanuary(page: Page, settings: JSONObject? = null, restarted: () -> Unit = {}) {
+        // A read still on its way on the old connection never gets January's settings: Home Assistant restarts in between.
+        server.holdTypes += "energy/get_prefs"
         server.haVersion = "2027.1.0"
         server.haConfig.put("version", "2027.1.0")
         server.energyPrefs = settings ?: JSONObject("""{
@@ -3142,6 +3144,7 @@ class VitroFallbackReturnTest {
         server.holdTypes += "get_config"
         server.dropConnection()
         server.awaitReconnect("back after the update", tick = { after(50) }) { server.commands("get_config").size > asked }
+        server.release("energy/get_prefs")
         after(500)
         restarted()
         server.release("get_config")
