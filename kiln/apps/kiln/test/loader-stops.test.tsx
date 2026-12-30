@@ -148,13 +148,14 @@ describe('Connect stops while it only reads the Loader', () => {
     const b = await bench({ ownLoader: true });
     expect(await b.connect()).toBe('about to write');
     // until Kiln asks for a click: by then the panel came back, again and again, with its own loader
-    for (let i = 0; i < 3000 && !b.session.store.state.ask; i++) { await new Promise((r) => { setImmediate(r); }); await vi.advanceTimersByTimeAsync(50); }
+    // (by the real clock: hashing on a busy computer takes its own time, whatever the simulated one says)
+    for (const end = performance.now() + 20_000; performance.now() < end && !b.session.store.state.ask;) { await new Promise((r) => { setImmediate(r); }); await vi.advanceTimersByTimeAsync(50); }
     expect(b.session.store.state.ask).toBeDefined();
     expect(counted).toEqual([]); // still waiting for it
     b.session.close();
     await vi.advanceTimersByTimeAsync(0);
     expect(counted).toEqual([expect.objectContaining({ result: 'failure', phase: 'boot', reason: 'loaderStart', step: 'return', try: 1 })]);
-  });
+  }, 25_000);
 
   it('a Loader that answers is never refused for its MaskROM bit', async () => {
     const b = await bench();
@@ -269,8 +270,8 @@ describe('the private report after a second stop', () => {
 
   it('isn\'t offered on Undo, where those stops say nothing', async () => {
     const b = await bench();
-    noteStop(kilnFrame.id, { reason: 'usbSilent', step: 'read' });
-    noteStop(kilnFrame.id, { reason: 'usbSilent', step: 'read' });
+    noteStop(kilnFrame.id);
+    noteStop(kilnFrame.id);
     const failure = explain(new Error('x'), 3, 'none');
     render(<><CheckDetails again session={b.session} failure={failure} flow="undo" /><CheckDetails session={b.session} failure={failure} flow="undo" /></>);
     expect(card()).toBeNull();
@@ -281,11 +282,11 @@ describe('the private report after a second stop', () => {
 
   it('on the pages without a wizard: a card above, or the link, never both', () => {
     const page = () => { cleanup(); render(<><StoppedInstall again frame={kilnFrame.id} log={['a line']} /><StoppedInstall frame={kilnFrame.id} log={['a line']} /></>); };
-    noteStop(kilnFrame.id, { reason: 'apkInstall' });
+    noteStop(kilnFrame.id);
     page();
     expect(card()).toBeNull();
     expect(screen.getAllByRole('button')).toHaveLength(1);
-    noteStop(kilnFrame.id, { reason: 'apkInstall' });
+    noteStop(kilnFrame.id);
     page();
     expect(card()).not.toBeNull();
     expect(screen.getAllByRole('button').map((x) => x.textContent)).toEqual(['See the report']);

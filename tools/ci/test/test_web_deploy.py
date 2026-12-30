@@ -382,7 +382,7 @@ class Workflow(unittest.TestCase):
         name = re.search(r'^ +(build=.*)$', job, re.M).group(1)
         self.assertRegex(job, r'deploy --prod .*--build-env "NEXT_PUBLIC_KILN_BUILD=\$build"')
         with tempfile.TemporaryDirectory() as d:
-            # its own time zone, and a commit written long before it reached main
+            # its own time zone, and a change written days before it was committed: the committer date counts
             env = dict(os.environ, TZ='America/Los_Angeles', GIT_AUTHOR_DATE='2026-12-24T08:00:00Z', GIT_COMMITTER_DATE='2026-12-30T20:42:40+0100',
                        GIT_AUTHOR_NAME='t', GIT_AUTHOR_EMAIL='t@example.invalid', GIT_COMMITTER_NAME='t', GIT_COMMITTER_EMAIL='t@example.invalid',
                        GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')

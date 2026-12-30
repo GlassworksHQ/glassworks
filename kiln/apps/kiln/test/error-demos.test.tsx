@@ -50,6 +50,7 @@ const TITLES: [Demo, string][] = [
   ['error-release', 'Kiln couldn\'t download a file'],
   ['error-no-release', 'Glassworks isn\'t available to download yet'],
   ['error-not-started', 'Kiln couldn’t confirm startup'],
+  ['error-not-started-again', 'Kiln couldn’t confirm startup'],
   ['error-adb-held', 'Another program is using your panel'],
   ['error-backup-refused', 'This backup can\'t undo the install'],
   ['error-boot-interrupted', 'Your restore stopped partway'],

@@ -85,7 +85,7 @@ describe('the install counts', () => {
     expect(sent()).toEqual([]);
   });
 
-  it('a first start that took too long counts once, and Try again never does', async () => {
+  it('a first start that took too long counts once, and only connecting again isn\'t another try', async () => {
     const t = await installed({ counted: true });
     const a = device({ serial: A, booted: false });
     t.usb.on = [a];

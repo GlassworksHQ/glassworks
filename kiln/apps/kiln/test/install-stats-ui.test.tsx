@@ -25,7 +25,7 @@ it('offers the opt-out, remembers it on remount and follows other tabs without a
   expect(dialog.textContent).toContain('firmware, OS build or Android version');
   expect(dialog.textContent).not.toContain('Gather');
   expect(dialog.textContent).toContain('sends only a range: 1st, 2nd, 3rd to 5th, or later');
-  expect(dialog.textContent).toContain('it starts again when you reload the page');
+  expect(dialog.textContent).toContain('It starts again when an install finishes or you reload the page');
   expect(dialog.textContent).toContain('Windows, macOS, Linux, ChromeOS, Android or other');
   const expected: Record<string, string> = {
     Success: 'success',

@@ -3,9 +3,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { INSTALLERS } from '@glassworks/frames/catalog';
 import { validOutcome } from '../../../../gather/worker/public/install-stats.mjs';
-import { InstallMeasurement, countApkDownload, shareInstalls } from '../src/report/installs';
+import { InstallMeasurement, choiceElsewhere, countApkDownload, shareInstalls } from '../src/report/installs';
 import { clientSystem } from '../src/report/system';
-import { forgetTries, lastStop, stopsInRow } from '../src/report/tries';
+import { forgetTries, stopsInRow } from '../src/report/tries';
 
 const xl = 'shelly-wall-display-xl', gen2 = 'sonoff-nspanel-pro-gen2';
 let sent: Record<string, unknown>[] = [];
@@ -93,7 +93,59 @@ describe('which try it was', () => {
     expect((await said()).map((x) => x.try)).toEqual([1]);
   });
 
-  it('demos and betas count nothing', async () => {
+  it('a closed device list after a stop takes no earlier try back, and the install can still go on', async () => {
+    run(xl, stop);
+    const m = run(xl, stop);
+    closed(m); // the list opened to go on after the stop, and was closed
+    m.goesOn('app', 'android');
+    m.success();
+    expect((await said()).map((x) => [x.result, x.try])).toEqual([['failure', 1], ['failure', 2], ['success', 3]]);
+  });
+
+  it('another panel that was plugged in and refused is no try and no stop of this one', async () => {
+    run(xl, (m) => { expect(m.fail('connect', 'wrongFrame', 'connected')).toBeUndefined(); });
+    expect(stopsInRow(xl)).toBe(0);
+    run(xl, stop);
+    const all = await said();
+    expect(all.map((x) => [x.reason, x.try])).toEqual([['wrongFrame', undefined], ['usbSilent', 1]]);
+    expect(all[0]).not.toHaveProperty('try');
+  });
+
+  it('opting out in another tab forgets them too, and the try of an install under way', async () => {
+    const key = 'kiln:share-install-counts:v1';
+    run(xl, stop);
+    const m = new InstallMeasurement();
+    m.begin(xl);
+    choiceElsewhere({ key: 'something else' });
+    expect(stopsInRow(xl)).toBe(1);
+    localStorage.setItem(key, 'no');
+    choiceElsewhere({ key });
+    expect(stopsInRow(xl)).toBe(0);
+    localStorage.setItem(key, 'yes'); // and in again before it ends
+    choiceElsewhere({ key });
+    stop(m);
+    run(xl, stop);
+    expect((await said()).map((x) => x.try)).toEqual([1, undefined, 1]);
+  });
+
+  it('a beta counts nothing and notes nothing', async () => {
+    vi.stubEnv('NEXT_PUBLIC_KILN_BETA', '1');
+    vi.resetModules();
+    const beta = await import('../src/report/installs');
+    const tries = await import('../src/report/tries');
+    for (let i = 0; i < 2; i++) {
+      const m = new beta.InstallMeasurement();
+      m.begin(xl, false, 'boot', 'connected');
+      expect(m.fail('boot', 'usbSilent', 'connected', 'read')).toBeUndefined();
+    }
+    beta.countApkDownload('generic-android', 'generic', 'arm64-v8a');
+    expect(tries.stopsInRow(xl)).toBe(0);
+    vi.unstubAllEnvs();
+    vi.resetModules();
+    expect(await said()).toEqual([]);
+  });
+
+  it('a demo counts nothing', async () => {
     vi.stubGlobal('location', { origin: 'https://kiln.glassworks.dev', search: '?demo=firing' });
     run(xl, stop);
     vi.stubGlobal('location', { origin: 'https://kiln.glassworks.dev', search: '' });
@@ -162,13 +214,22 @@ describe('a loader that didn\'t start', () => {
   });
 });
 
+it('a loader that answers after all is no reason any more, before anything else is reported', async () => {
+  const m = new InstallMeasurement();
+  m.begin(xl, false, 'boot', 'written');
+  m.stuck('loaderStart');
+  m.stuck();
+  m.progress('boot', 'written', 'return');
+  m.abandonCurrent('tabClosed');
+  expect(await said()).toEqual([expect.objectContaining({ result: 'abandoned', reason: 'tabClosed' })]);
+});
+
 describe('stops in a row, for the private report', () => {
   it('are known with sharing off too, and never sent', async () => {
     shareInstalls(false);
     run(xl, stop); run(xl, stop);
     expect(stopsInRow(xl)).toBe(2);
     expect(stopsInRow(gen2)).toBe(0);
-    expect(lastStop(xl)).toEqual({ reason: 'usbSilent', step: 'read' });
     expect(await said()).toEqual([]);
   });
 
@@ -177,10 +238,8 @@ describe('stops in a row, for the private report', () => {
     expect(stopsInRow(xl)).toBe(1);
     run(xl, stop);
     expect(stopsInRow(xl)).toBe(2);
-    expect(lastStop(xl)).toEqual({ reason: 'usbSilent', step: 'read', try: 2 });
     run(xl, done);
     expect(stopsInRow(xl)).toBe(0);
-    expect(lastStop(xl)).toBeUndefined();
   });
 });
 
