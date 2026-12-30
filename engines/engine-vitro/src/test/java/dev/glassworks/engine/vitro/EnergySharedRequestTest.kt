@@ -144,19 +144,22 @@ class EnergySharedRequestTest {
         assertTrue(asked.last().before())
     }
 
-    @Test fun aHomeWithOnlyWaterStillSaysThatItIsMissing() {
+    /** As before 2027.1: what's shown stays for its own period, and a card with nothing yet says why. */
+    @Test fun aHomeWithOnlyWaterKeepsWhatItHasAndSaysWhenItHasNothing() {
         resources = listOf("water")
-        val water = show(EnergyGraphCardView.Kind.WATER).single()
-        assertTrue("40 L" in texts(water))
         refuse = { true }
-        water.collection!!.refresh()
-        idle()
+        val water = show(EnergyGraphCardView.Kind.WATER).single()
         assertTrue("${texts(water)}", failed in texts(water))
-        assertEquals("nothing old beside it", 0f, drawn(water), 0f)
+        assertEquals("no empty chart beside it", 0f, drawn(water), 0f)
         refuse = { false }
         idle(after = 31)
         assertFalse(failed in texts(water))
-        assertTrue("40 L" in texts(water))
+        assertTrue("${texts(water)}", "40 L" in texts(water))
+        assertEquals(1f, drawn(water), 0f)
+        refuse = { true }
+        water.collection!!.refresh()
+        idle()
+        assertTrue("${texts(water)}", "40 L" in texts(water) && failed !in texts(water))
         assertEquals(1f, drawn(water), 0f)
     }
 }
