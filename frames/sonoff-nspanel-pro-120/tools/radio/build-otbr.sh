@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
 # Static arm64 Linux for Android 8.1. Same pinned submodules and BR profile as S1.
 set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
 out=${1:?output directory}
 mkdir -p "$out"
-docker run --rm -i --platform linux/arm64 -v "$(cd "$out" && pwd):/out" alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f sh -eu <<'BUILD'
-apk add --no-cache bash git cmake ninja musl-dev binutils linux-headers python3 file clang compiler-rt libc++-dev libc++-static llvm-libunwind-dev llvm-libunwind-static
+# build.sh has the packages already.
+packages=${2:-$(mktemp -d)}
+image=$("$here/toolchain.sh" "$packages")
+docker run --rm -i --user root --platform linux/arm64 -v "$(cd "$packages" && pwd):/packages:ro" -v "$(cd "$out" && pwd):/out" "$image" sh -eu <<'BUILD'
+# musl, GCC and binutils are the image's own.
+apk add --no-cache bash git cmake ninja linux-headers python3 file /packages/*.apk
 bash -eu <<'SCRIPT'
 # Clang uses this for OpenThread's __DATE__ and __TIME__ in the version string.
 # Match the GBL build timestamp (2026-12-15 00:00:00 UTC) even in standalone builds.
