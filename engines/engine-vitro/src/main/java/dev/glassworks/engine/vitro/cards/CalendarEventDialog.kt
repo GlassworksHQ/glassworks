@@ -158,7 +158,7 @@ internal class CalendarEventDialog(
                 }, LinearLayout.LayoutParams(ctx.px(40f), ctx.px(40f)))
                 addView(LinearLayout(ctx.context).apply {
                     orientation = LinearLayout.VERTICAL
-                    addView(line(HaDisplay.registry[id]?.name ?: s.displayName).apply { maxLines = 1; lineBox(ctx, this, 14f, 1.2f, gecko = true) })
+                    addView(line(HaDisplay.registry[id]?.name ?: s.displayName).apply { maxLines = 1; lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.2f, gecko = true) })
                     addView(line(HaFormat.capitalize(HaFormat.relativeTime((s.lastChanged * 1000).toLong(), ctx.now())), theme.secondaryTextColor))
                 }, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = ctx.px(8f); rightMargin = ctx.px(8f) })
             }

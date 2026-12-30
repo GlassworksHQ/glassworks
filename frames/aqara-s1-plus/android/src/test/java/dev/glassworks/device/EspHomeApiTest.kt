@@ -123,7 +123,7 @@ class EspHomeApiTest {
             wakeWords = catalog,
             emit = { events += it },
             resolveUrl = { if (it.startsWith("/")) "http://ha.test:8123$it" else it },
-            onTimerFinished = { timers += it },
+            onTimerFinished = { timers += it.name },
         )
         val plainEntities = entities()
         val button = plainEntities.filterIsInstance<EventEntity>().single()

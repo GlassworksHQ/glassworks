@@ -45,10 +45,13 @@ internal class HaAlert(private val ctx: VitroCardContext, private val type: Stri
         "error" -> "mdi:alert-circle-outline"
         else -> null
     }
+    /** The page's text size, `--ha-font-size-m`. */
+    private val words = ctx.pageSize(PageSize.M)
+
     // `.main-content`'s 14 px text, wrapped where GeckoView breaks it ([GeckoWrapText]): at a narrow card the alert's
     // lines break as HA's do ("Unable to load" / "history:"), where Android's StaticLayout breaks a line earlier.
     private val text = GeckoWrapText(ctx.context).apply {
-        setTextSize(TypedValue.COMPLEX_UNIT_DIP, WORDS * ctx.theme.fontScale)
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, words * ctx.theme.fontScale)
         setTextColor(ctx.cardInk)
         pageFont(ctx, Inter.REGULAR)
         includeFontPadding = false
@@ -74,14 +77,14 @@ internal class HaAlert(private val ctx: VitroCardContext, private val type: Stri
     var fits = false
 
     /** The size the words have now, CSS px, and the place it was found for. */
-    private var size = WORDS
+    private var size = words
     private var fittedFor: Pair<Int, Int>? = null
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val place = widthMeasureSpec to heightMeasureSpec
         if (fits && place != fittedFor && MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED) {
             fittedFor = place
-            for (css in floatArrayOf(WORDS, 12f, 10f)) {
+            for (css in floatArrayOf(words, words * 12f / 14f, words * 10f / 14f)) {
                 resize(css)
                 lay(widthMeasureSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
                 if (measuredHeight <= MeasureSpec.getSize(heightMeasureSpec)) break
@@ -93,7 +96,7 @@ internal class HaAlert(private val ctx: VitroCardContext, private val type: Stri
     private fun resize(css: Float) {
         if (css == size) return
         size = css
-        val whole = css == WORDS
+        val whole = css == words
         sign.visibility = if (whole) VISIBLE else GONE
         val over = ctx.px(if (whole) 8f else 2f)
         setPadding(ctx.px(8f), over, ctx.px(8f), over)
@@ -276,10 +279,5 @@ internal class HaAlert(private val ctx: VitroCardContext, private val type: Stri
         }
         renderer.render(markdown, body, root, MdSheet.EMPTY, breaks = false)
         contentDescription = markdown
-    }
-
-    private companion object {
-        /** `ha-alert`'s words, CSS px. */
-        const val WORDS = 14f
     }
 }

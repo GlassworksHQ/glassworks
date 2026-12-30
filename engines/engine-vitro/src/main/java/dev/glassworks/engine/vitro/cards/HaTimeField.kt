@@ -86,8 +86,8 @@ internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.co
     private val look = HaInputLook(ctx)
     private val twelve = HaFormat.useAmPm()
     private val inputs = listOf(input("hh", EditorInfo.IME_ACTION_NEXT), input("mm", EditorInfo.IME_ACTION_DONE))
-    private val labels = listOf("hh", "mm").map { l -> look.label(l).also { lineBox(ctx, it, 10f, 1.2f, gecko = true); VitroAccess.notAControl(it) } }
-    private val separator = cssText(ctx, 14f, look.separator).apply { text = ":"; VitroAccess.notAControl(this) }
+    private val labels = listOf("hh", "mm").map { l -> look.label(l).also { lineBox(ctx, it, ctx.pageSize(PageSize.XS), 1.2f, gecko = true); VitroAccess.notAControl(it) } }
+    private val separator = cssText(ctx, ctx.pageSize(PageSize.M), look.separator).apply { text = ":"; VitroAccess.notAControl(this) }
     private val half = if (twelve) Half() else null
     private val popup = HaDropdownPopup()
     private val clip = Path()
@@ -236,7 +236,7 @@ internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.co
 
     /** `ha-select` of AM and PM, the last 3 px of its end behind the field's (`overflow: hidden`). */
     private inner class Half : ViewGroup(ctx.context) {
-        val text = cssText(ctx, 14f, ctx.selectInk())
+        val text = cssText(ctx, ctx.pageSize(PageSize.M), ctx.selectInk())
         private val arrow = MdiIconView(ctx.context).apply { setIcon("mdi:menu-down", ctx.secondaryInk) }
         var shown = "AM"
             private set

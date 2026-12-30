@@ -45,7 +45,6 @@
 .main > .card { flex: 1; display: flex; flex-direction: column; gap: 18px; padding: 0; border: 0; border-radius: 0; background: none; backdrop-filter: none; }
 .main > .card h2 { margin: 0; font-size: clamp(32px, 3.6vw, 44px); font-weight: 500; line-height: 1.1; letter-spacing: -0.026em; text-wrap: balance; }
 .main h2:focus { outline: none; }
-:focus-visible { outline-color: var(--ink-sky); } /* the ring by day too: sky alone is under 2:1 on the ground */
 .main > .card > [role="status"]:has(h2) { display: grid; gap: inherit; }
 .main .lede { max-width: 30em; font-size: 17px; line-height: 1.45; text-wrap: pretty; }
 .main :is(.input, .select) { min-height: 46px; padding: 10px 14px; border-radius: 13px; background: var(--glass); }

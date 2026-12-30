@@ -98,8 +98,9 @@ class Device:
         out = self.sh("dumpsys activity recents")
         m = re.search(rf"realActivity=\{{?{re.escape(self.package)}/([\w.$]+)", out)
         if not m:
-            sys.exit(f"{self.package} has no task on the device to read its activity from: start the app, "
-                     f"or give --activity (.MainActivity on the S1, dev.glassworks.MainActivity on the generic app)")
+            sys.exit(f"Could not read the activity for {self.package} from recent tasks. Even if the app is open, "
+                     "give --activity dev.glassworks.MainActivity for the generic Android app "
+                     "or --activity .MainActivity for the S1.")
         return m.group(1)
 
     @property
@@ -470,7 +471,14 @@ def cmd_device(dev, a):
     period, _ = dev.sf()
     size = re.search(r"(\d+)x(\d+)", dev.sh("wm size"))
     zones = dev.sh("for z in /sys/class/thermal/thermal_zone*; do echo $(cat $z/type) $(cat $z/temp); done 2>/dev/null")
+    graphics = {}
+    if dev.engine == "vitro":
+        try:
+            graphics = S.graphics(dev.sh("dumpsys SurfaceFlinger | grep -E 'GLES:|EGL_'", timeout=5))
+        except (OSError, subprocess.TimeoutExpired, UnicodeError):
+            pass  # Optional. Keep neither the dump nor any of its layer names.
     write_json(os.path.join(a.out, "device.json"), {
+        **({"graphics": graphics} if graphics else {}),
         "frame": a.frame, "frame_name": a.name or a.frame,
         # From the frame's data (design/installer.json `touch`): without touch nobody scrolls it, so the runner sends
         # no swipes and the scroll isn't graded (rubric.json no_touch, rubric 2).
@@ -654,7 +662,12 @@ def cmd_sfcheck(dev, a):
     elif name is None:
         out["why"] = f"SurfaceFlinger lists no SurfaceView of {dev.package} this runner can read (sf_layers.py, the debugging helper, prints its lines)"
     elif not frames:
-        out["why"] = "the check page drew no new frames on the app's layer (is it on screen, and the fake Home Assistant reachable: adb reverse up, or the LAN with --ha-transport lan?)"
+        out["why"] = "the check page drew no new frames on the app's layer. Check that the app is on screen."
+        if urllib.parse.urlsplit(a.url).hostname == "127.0.0.1":
+            out["why"] += (" Over network adb the page can be unreachable even if adb reverse succeeded. "
+                           "On a trusted network, try --ha-transport lan to serve the fake Home Assistant over the LAN.")
+        else:
+            out["why"] += " Check that the panel can reach the fake Home Assistant on this computer's LAN address."
     elif full < SFCHECK_FULL_READS and frames * period < P.SF_ONE_READ_MS:
         out["why"] = (f"SurfaceFlinger's history never filled in {a.timeout:.0f} s ({frames} frames): the check page "
                       "didn't draw every frame (is it on screen?)")
@@ -1236,6 +1249,7 @@ def cmd_coldstart(dev, a):
     page_lines = P.PageLines()
     # Details have their own prefix and loss counter. Even an older runner ignores a partial tap trace.
     tap_lines = P.PageLines("GWTAPS")
+    wait_lines = P.PageLines("GWWAIT")
 
     def lost_lines(entry, nonce):
         tap_lines.close(nonce)
@@ -1425,6 +1439,16 @@ def cmd_coldstart(dev, a):
             if (detail and detail.get("nonce") == cur[1] and detail.get("t") == "by_tap"
                     and isinstance(detail.get("by_tap"), list)):
                 entry_of(cur[0])["by_tap"] = detail["by_tap"]
+            return False
+        if ref and msg.startswith(("GWWAIT ", "GWWAIT+ ")):
+            # A heartbeat cannot satisfy or extend a deadline, even on the restart page.
+            pl = wait_lines.feed(msg)
+            if not pl or pl.get("t") != "vitro-wait":
+                return False
+            if cur and pl.get("nonce") == cur[1]:
+                S.attach_wait(pl, entry_of(cur[0]))
+            elif cur is None and not st["opened"] and pl.get("nonce") == "":
+                S.attach_wait(pl, res)
             return False
         pl = page_lines.feed(msg)
         res["bad_page_lines"] = page_lines.bad
@@ -1659,6 +1683,10 @@ def cmd_coldstart(dev, a):
         res["launch"], res["am_total_ms"] = "app-restart", None
         print("  Android ignored the force-stop (" + ("its log says the app is protected" if why == "logcat" else
               "the app kept its process") + "): restarting it with the app's own restart", file=sys.stderr)
+        send_restart()
+
+    def send_restart():
+        res["stop_mono"] = None  # Only the latest intent belongs to the restart being timed.
         st["app_restart_at"] = C.now()
         dev.sh(f"am start -n {dev.component} --ez restart true", timeout=60)
 
@@ -1707,6 +1735,11 @@ def cmd_coldstart(dev, a):
                 and C.now() - st["app_restart_at"] > APP_RESTART_WAIT_S:
             if drain():
                 break
+            if ref and res["proc_mono"] is None and not res.get("app_restart_retried"):
+                print("  No new process after the app's restart. Retrying that restart once.", file=sys.stderr)
+                res["app_restart_retried"] = True
+                send_restart()
+                continue
             if res["proc_mono"] is None:
                 res["error"] = (f"Android ignored the force-stop, and the app's own restart started no new process within "
                                 f"{APP_RESTART_WAIT_S:.0f} s: no cold start to time")

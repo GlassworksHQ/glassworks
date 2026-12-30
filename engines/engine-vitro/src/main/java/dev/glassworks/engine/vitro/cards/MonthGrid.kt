@@ -54,13 +54,13 @@ internal fun pickerButton(ctx: VitroCardContext, icon: String, label: String, on
 internal class MonthGrid(private val ctx: VitroCardContext, private val onTap: (LocalDate) -> Unit) : ViewGroup(ctx.context) {
     private val theme = ctx.theme
     private val letters = List(7) {
-        cssText(ctx, 14f, theme.color("disabled-text-color"), Inter.BOLD).apply {
+        cssText(ctx, ctx.pageSize(PageSize.M), theme.color("disabled-text-color"), Inter.BOLD).apply {
             (this as? GeckoCutText)?.pageParagraph = true
             maxLines = 1
             gravity = Gravity.CENTER
         }
     }
-    private val cells = List(42) { cssText(ctx, 14f, theme.primaryTextColor).apply { gravity = Gravity.CENTER; maxLines = 1 } }
+    private val cells = List(42) { cssText(ctx, ctx.pageSize(PageSize.M), theme.primaryTextColor).apply { gravity = Gravity.CENTER; maxLines = 1 } }
 
     init {
         letters.forEach { VitroAccess.notAControl(it); addView(it) }

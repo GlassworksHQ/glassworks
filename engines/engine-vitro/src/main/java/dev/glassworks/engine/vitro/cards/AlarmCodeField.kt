@@ -37,7 +37,7 @@ internal class AlarmCodeField(private val ctx: VitroCardContext) : MirrorFrameLa
     private val quiet get() = ctx.formLine()
     private val valueColor get() = ctx.primaryInk
     private val inset = ctx.px(16f)
-    private val digits = extLabel(ctx, 14f, valueColor).apply { maxLines = 1 }
+    private val digits = extLabel(ctx, ctx.pageCssPx(PageSize.M), valueColor).apply { maxLines = 1 }
     private val dotInk = Rect()
     private var raised = false
 
@@ -112,7 +112,7 @@ internal class AlarmCodeField(private val ctx: VitroCardContext) : MirrorFrameLa
         val active = input.visibility == VISIBLE && input.isFocused
         raised = active || input.length() > 0
         label.setTextColor(if (active) primary else secondary)
-        label.pageTextSize(ctx, if (raised) 10f else 14f)
+        label.pageTextSize(ctx, ctx.pageSize(if (raised) PageSize.XS else PageSize.M))
     }
 
     override fun measureChildWithMargins(child: View, widthSpec: Int, widthUsed: Int, heightSpec: Int, heightUsed: Int) {
