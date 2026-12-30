@@ -89,8 +89,13 @@ class SaverViewRowsTest {
     @Test fun `on a narrow screen the block fits with the room round its cards`() {
         prefs.saverDashboard = "wall-idle"
         prefs.saverViewWidth = SaverView.Width.LARGE
-        assertEquals(360, SaverView.block(prefs, 360)!!.widthDp + 2 * SaverView.INSET_DP)
-        assertEquals(480, SaverView.block(prefs, 960)!!.widthDp)
+        assertEquals(360, SaverView.block(prefs, 360, 1f)!!.widthPx + 2 * SaverView.INSET_DP)
+        assertEquals(480, SaverView.block(prefs, 960, 1f)!!.widthPx)
+        // In device px: the app's dp aren't the dashboard's CSS px on every screen.
+        assertEquals(1080, SaverView.block(prefs, 1080, 2.625f)!!.widthPx + 2 * 63)
+        assertEquals(1260, SaverView.block(prefs, 2400, 2.625f)!!.widthPx)
+        prefs.saverViewAt = SaverView.At.FULL
+        assertEquals(1080, SaverView.block(prefs, 1080, 2.625f)!!.widthPx)
     }
 
     @Test fun `it says why the view didn't show until something changes`() {

@@ -25,7 +25,7 @@
       },
       "connect": {
         "title": "Anslut till din Mirror",
-        "body": "Anslut Mirror 1.1 till den här datorn via USB medan Glassworks körs."
+        "body": "Anslut den till den här datorn och låt den vara på."
       }
     },
     "time": {

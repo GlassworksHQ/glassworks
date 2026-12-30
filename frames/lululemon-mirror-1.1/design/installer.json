@@ -38,7 +38,7 @@
       },
       "connect": {
         "title": "Connect to your mirror",
-        "body": "Plug the Mirror 1.1 into this computer over USB with Glassworks running.",
+        "body": "Plug it into this computer and leave it switched on.",
         "pick": "Mirror v1.1"
       }
     },

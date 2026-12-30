@@ -224,6 +224,7 @@ This page is the index of every note. Notes about one device live with its frame
 | [TEMPLATE.md](TEMPLATE.md) | Start a new note from this |
 | [microwakeword.md](microwakeword.md) | Replacing openWakeWord with microWakeWord: the Kotlin port of TFLite Micro's audio frontend, the models, test speech, and what is left for the panel |
 | [two-wake-words.md](two-wake-words.md) | Two wake words, each with its own assistant: how Home Assistant tells them apart, run with its own code, and how to measure the second model on the slowest panels |
+| [replies-on-a-speaker.md](replies-on-a-speaker.md) | The assistant's replies on another Glassworks panel: when it says it's quiet, measured between two emulated panels, how to repeat it on real ones, and what other kinds of players do |
 | [vitro-custom-rows-web-view.md](vitro-custom-rows-web-view.md) | Custom rows of an `entities` card in one shared web view behind it: which draw, what it costs against a page for each, and why it isn't built |
 | [vitro-bubble-audit.md](vitro-bubble-audit.md) | Bubble Card 3.4.3's merged parts read again branch by branch: eight differences pictures had missed (blank options, a swipe, refused and ordered commands, narrow and wrapped cards), and what differs on purpose |
 | [vitro-bubble-pop-up.md](vitro-bubble-pop-up.md) | Bubble Card 3.4.3's pop-ups drawn natively: both config formats, their measured sizes and colors, what opens and closes one, what Vitro leaves out (blur, the extra Back press), and which still open in HA's frontend |

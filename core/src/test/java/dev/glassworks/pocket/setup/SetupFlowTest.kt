@@ -23,6 +23,7 @@ import dev.glassworks.AppParts
 import dev.glassworks.GlassworksApp
 import dev.glassworks.GlassworksRuntime
 import dev.glassworks.KioskPrefs
+import dev.glassworks.OpenDecoders
 import dev.glassworks.KioskService
 import dev.glassworks.MainActivity
 import dev.glassworks.OverlayHost
@@ -153,6 +154,7 @@ class SetupFlowTest {
     private val realConnect = PocketSetupActivity.connect
     private lateinit var haAuth: HaAuthForATest
     private val realExit = PocketSetupActivity.exit
+    private val realPocketExit = PocketActivity.exit
     private val adder = PocketSetupActivity::class.java.getDeclaredField("adder").apply { isAccessible = true }
     private val declined = PocketSetupActivity::class.java.getDeclaredField("declined").apply { isAccessible = true }
     private var dashboard: ActivityController<PocketActivity>? = null
@@ -249,6 +251,8 @@ class SetupFlowTest {
         closeDashboard()
         ShadowChoreographer.setPaused(false)
         PocketSetupActivity.exit = realExit
+        PocketActivity.exit = realPocketExit
+        OpenDecoders.forgetForTests()
         PocketSetupActivity.takeCurtain(app)
         PocketSetupActivity.http = realHttp
         PocketSetupActivity.connect = realConnect
@@ -880,6 +884,33 @@ class SetupFlowTest {
         engine.host.onPageStop(false); idle()
         val again = views(activity.window.decorView).filterIsInstance<TextView>().last { it.isShown && it.text.toString() == "Try again" }
         assertEquals("android.widget.Button", again.createAccessibilityNodeInfo().className)
+    }
+
+    // ---- the app starts again
+
+    /** With a video that never says it's gone: the start is on its way first, and the process ends within the limit. */
+    @Test fun aRestartFromTheSetupOrFromPocketLetsVideosGoFirst() {
+        open()
+        val setup = activity
+        restartsOnce { PocketSetupActivity::class.java.getDeclaredMethod("restart", Class::class.java).apply { isAccessible = true }.invoke(setup, PocketActivity::class.java) }
+        type(one); logIn(one)
+        until("the dashboard") { FirstRun.open(app).not() }
+        val pocket = show(PocketActivity::class.java)
+        PocketActivity.exit = { ends++ }
+        restartsOnce { PocketActivity::class.java.getDeclaredMethod("restart").apply { isAccessible = true }.invoke(pocket) }
+    }
+
+    private fun restartsOnce(restart: () -> Unit) {
+        ends = 0
+        OpenDecoders.opened("camera") { }
+        started()
+        restart()
+        restart() // asked again meanwhile
+        assertEquals("on its way before the video is gone", listOf("dev.glassworks.RestartActivity"), started())
+        assertEquals("it waits for the video", 0, ends)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(OpenDecoders.LIMIT_MS))
+        assertEquals(1, ends)
+        OpenDecoders.forgetForTests()
     }
 
     // ---- another home

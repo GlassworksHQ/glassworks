@@ -26,6 +26,8 @@ publish the matching section below as the release notes.
 - **No per-frame reports nobody listens to.** A listener that also implements `HaWebRtcPlayer.FrameDemand` can say
   it doesn't want each frame now (`wantsFrames`): the player then posts no main-thread task for each steady frame. A
   new size, the first frame and errors are still reported, and a listener without it hears of every frame.
+- **Know when a player is really gone.** `HaWebRtcPlayer.close(done)` closes like `close()` and tells you once the
+  connection and its video decoders are free, for an app that is about to end its process.
 
 ### Changed
 - **Cameras that need audio in the offer play.** Google Nest cameras refuse an offer without audio, video and a

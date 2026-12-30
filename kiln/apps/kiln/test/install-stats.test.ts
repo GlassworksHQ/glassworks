@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdbAuthTimeout, AdbBusy } from '@glassworks/adb';
 import { OtherKey } from '@glassworks/app-adb';
-import { AssetError, LoaderNotStarted, LoaderStopped, OwnFrameRefused, ProxyError, Refused, WrongImage } from '@glassworks/kiln-core';
+import { AssetError, LoaderNotStarted, LoaderStopped, OwnFrameRefused, ProxyError, Refused, StartupUnconfirmed, WrongImage } from '@glassworks/kiln-core';
 import { KeyBlocked } from '../src/device/usbKey';
 import {
   appFailure,
@@ -452,6 +452,11 @@ describe('optional install counts', () => {
       last: 'written',
     });
 
+    // only a start that Kiln timed is called that; an error it doesn't know is counted without a name
+    const facts = (e: Error) => failureFacts({ ...waiting, failure: explain(e, 3, 'verified', true) }, e, 'waitAdb');
+    expect(facts(new StartupUnconfirmed())).toEqual({ phase: 'startup', code: 'startup', last: 'written' });
+    expect(facts(new Error('unrecognized error'))).toEqual({ phase: 'startup', code: 'other', last: 'written' });
+
     // Setup step after Android started
     const setupErr = initial();
     setupErr.wrote = true;
@@ -499,6 +504,9 @@ describe('optional install counts', () => {
       code: 'usbClaimed',
       last: 'written',
     });
+    for (const [message, code] of [['the Mirror didn\'t finish starting in 6 minutes', 'startup'], ['the panel did not finish starting up', 'startup'], ['the app isn\'t on it', 'other']]) {
+      expect(imageFailure('first-boot', {}, new Error(message)), message).toEqual({ phase: 'startup', code, last: 'written' });
+    }
     expect(imageFailure('flash-system', {}, new DOMException('Transfer error', 'NetworkError'))).toEqual({
       phase: 'flash',
       code: 'usbLost',

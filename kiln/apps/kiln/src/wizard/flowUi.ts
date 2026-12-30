@@ -73,7 +73,7 @@ export class AskBridge {
       },
       (e: unknown) => {
         if (this.pending !== p) return; // a stale picker, from an ask that was called off
-        this.dispatch({ type: 'ask-error', error: askError(e) });
+        this.dispatch({ type: 'ask-error', error: askError(e), notPicked: notPicked(e) });
       },
     );
   }

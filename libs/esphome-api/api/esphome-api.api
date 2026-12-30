@@ -479,14 +479,18 @@ public final class dev/glassworks/esphome/GattService {
 public final class dev/glassworks/esphome/HomeAssistantAction {
 	public fun <init> (Ljava/lang/String;Ljava/util/Map;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;)V
 	public final fun getAction ()Ljava/lang/String;
 	public final fun getData ()Ljava/util/Map;
+	public final fun getResponseTemplate ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class dev/glassworks/esphome/HomeAssistantActionResult {
 	public fun <init> (ZLjava/lang/String;)V
+	public fun <init> (ZLjava/lang/String;Ljava/lang/String;)V
 	public final fun getError ()Ljava/lang/String;
+	public final fun getResponse ()Ljava/lang/String;
 	public final fun getSuccess ()Z
 }
 
