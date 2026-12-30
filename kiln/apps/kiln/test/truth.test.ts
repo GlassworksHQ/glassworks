@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { translator, type Catalog } from '@glassworks/i18n';
-import { BackupRefused, PendingReset, StorageNotErased, WipeFailed, WipeRefused } from '@glassworks/kiln-core';
+import { BackupRefused, PendingReset, StorageNotErased, WipeFailed, WipeRefused, WritesRefused } from '@glassworks/kiln-core';
 import { kilnFrame as dahuaFrame } from '@glassworks/dahua-vth5341g-installer/kiln';
 import { kilnFrame as mirror11Frame } from '@glassworks/lululemon-mirror-1.1-installer/kiln';
 import { GLASS_PANES_IMAGE, GLASSWORKS_IMAGE, GLASSWORKS_IN_PLACE } from '@glassworks/lululemon-mirror-installer';
@@ -420,6 +420,8 @@ describe('truth.ts: exhaustive rule table across every failure × flow × writte
     { id: 'pendingResetAsk', error: () => new PendingReset('ask-first', 'bootonce-bootloader', 'A request is waiting in misc: bootonce-bootloader. Nothing was written.') },
     { id: 'storageCopy', error: () => new StorageNotErased('couldn\'t keep a copy of the app storage: QuotaExceededError', false, 'copy') },
     { id: 'storageFlush', error: () => new StorageNotErased('RAM helper op "erase-userdata" failed: err: not started: dd can\'t flush here', false, 'flush') },
+    { id: 'writesRefused', error: () => new WritesRefused('RAM helper op "check-install" failed: err: not started: userdata is in use') },
+    { id: 'writesFlush', error: () => new WritesRefused('RAM helper op "check-install" failed: err: not started: dd can\'t flush here', 'flush') },
     { id: 'wipeRefused', error: () => new WipeRefused('boot-recovery') },
     { id: 'wipeFailed', error: () => new WipeFailed('transfer error') },
     { id: 'backupRefused', error: () => new BackupRefused('missing boot') },
@@ -521,12 +523,16 @@ describe('truth.ts: exhaustive rule table across every failure × flow × writte
                     }
                   }
                   // Rule: where the same try stops at the same place, trying again is never offered
-                  if (fc.id === 'pendingResetAsk' || fc.id === 'storageCopy' || fc.id === 'storageFlush') {
+                  if (fc.id === 'pendingResetAsk' || fc.id === 'storageCopy' || fc.id === 'storageFlush' || fc.id === 'writesFlush') {
                     const want = fc.id === 'storageCopy' ? ['undo', enCat['explain.storageCopy.fix']]
-                      : ['help', enCat[fc.id === 'storageFlush' ? 'explain.storageRefused.fixFlush' : 'explain.pendingReset.ask.fix']];
+                      : ['help', enCat[fc.id === 'storageFlush' || fc.id === 'writesFlush' ? 'explain.storageRefused.fixFlush' : 'explain.pendingReset.ask.fix']];
                     if (enFirst.primaryAction !== want[0] || enFirst.fix !== want[1] || enFirst.secondaryRetry || enFirst.secondaryUndo || enFirst.secondaryByHand) {
                       violations.push(`[same-stop-again] ${ctx}: action=${enFirst.primaryAction} fix=${enFirst.fix}`);
                     }
+                  }
+                  // Rule: refused before its first write, the install says to install again, and offers just that first
+                  if (fc.id === 'writesRefused' && (enFirst.primaryAction !== 'retry' || enFirst.fix !== enCat['explain.writesRefused.fix'])) {
+                    violations.push(`[writes-refused] ${ctx}: action=${enFirst.primaryAction} fix=${enFirst.fix}`);
                   }
                   if (fc.id === 'pendingResetOwn' || fc.id === 'pendingResetOther') {
                     const wantAction = fc.id === 'pendingResetOwn' && frame?.wayBack?.wipe && frame.wayBack.depths.includes('factory') ? 'finish-factory' : 'help';

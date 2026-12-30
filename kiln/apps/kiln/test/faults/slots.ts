@@ -42,7 +42,7 @@ function connect(p: Panel) {
       if (cmd.includes('sizes.txt')) return rec.command('read sizes', async () =>
         ok([...p.disk.parts].map(([n, b]) => `${n}=${b.length}`).join('\n')));
       if (cmd.startsWith('cat ')) return rec.command('read op.done', async () => ({ code: 0, out: answer }));
-      const op = /'(write-boot-b|write-uboot-env|format-userdata|read-userdata|erase-userdata|flush-emmc|reboot)'/.exec(cmd)?.[1];
+      const op = /'(write-boot-b|write-uboot-env|check-install|read-userdata|erase-userdata|flush-emmc|reboot)'/.exec(cmd)?.[1];
       check(op, 'unexpected RAM helper command');
       if (op.startsWith('write-')) {
         const name = op.slice(6).replace('-', '_');
@@ -56,16 +56,17 @@ function connect(p: Panel) {
       });
       if (op === 'read-userdata') return rec.command(op, async () => ok(`ok ${START_SUM}`));
       if (op === 'flush-emmc') return rec.command(op, async () => ok());
+      if (op === 'check-install') { rec.require(p.flow === 'install' && !p.writes, 'the install looked only after it wrote'); return rec.command(op, async () => ok()); }
       const set = async (keys: Uint8Array) => {
-        if (op === 'format-userdata') rec.require(p.flow === 'install' && p.verified.has('boot_b'), 'unexpected userdata format');
+        if (p.flow === 'install') rec.require(p.verified.has('boot_b'), 'the app storage was erased before boot_b was in place');
         else {
           rec.require(p.flow === 'keep' && !p.writes, 'the app storage was not erased first');
           rec.require((await p.backups.list()).some(m => m.checkpoint && m.id.includes('-before-undo-')), 'erased before a copy was kept');
         }
         p.disk.parts.set(STORAGE, keys);
       };
-      // stopped partway, the erase may have left its first 4 KiB half written: the one state only another Undo ends
-      return rec.command(op, async () => { await set(KEYS.empty); return ok(); }, async () => { await set(op === 'erase-userdata' ? KEYS.torn : KEYS.empty); });
+      // stopped partway, the erase may have left its first 4 KiB half written: the one state only another run ends
+      return rec.command(op, async () => { await set(KEYS.empty); return ok(); }, async () => { await set(KEYS.torn); });
     },
   });
   return { loader, installer: async () => link };

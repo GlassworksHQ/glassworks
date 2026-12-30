@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BackupRefused, WipeFailed, WipeRefused } from '@glassworks/kiln-core';
+import { BackupRefused, StorageNotErased, WipeFailed, WipeRefused, WritesRefused } from '@glassworks/kiln-core';
 import { explain } from '../src/wizard/explain';
 
 describe('a failure, in words', () => {
@@ -47,6 +47,29 @@ describe('a failure, in words', () => {
     expect(after.title).toBe('This backup can\'t undo the install');
     expect(after.body).toBe("This try wrote nothing, though an earlier try did write to your panel. Pick the backup made before Glassworks was installed on your panel's current firmware, or follow the manual restore guide.");
     expect(after.wrote).toBe(true); // the Undo screen is where another backup is picked
+  });
+
+  it.each([[undefined, /^Unplug your panel, and plug it in only when the page says so.*ask for help and include the technical log\.$/], ['flush', /^Another try would stop at the same place/]] as const)(
+    'an install stopped by its last look before the first write (%s): nothing was written, and what to do', (why, fix) => {
+      const e = new WritesRefused('RAM helper op "check-install" failed: err: not started', why);
+      const f = explain(e, 2, 'none', false, undefined, { check: 'writePlan' } as never);
+      expect(f.title).toBe('Kiln stopped before writing anything');
+      expect(f.happened).toBe('Don\'t worry, nothing was written to your panel.');
+      expect(f.fix).toMatch(fix);
+      expect(f.wrote).toBe(false);
+      // on a retry after a try that wrote, that one still counts, and the way on stays the same
+      const after = explain(e, 2, 'none', false, 'written');
+      expect(after.happened).toBe('This try wrote nothing, though an earlier try did write to your panel.');
+      expect(after.fix).toMatch(fix);
+      expect(after.wrote).toBe(true);
+    });
+
+  it('Undo refused before its erase, on a retry after a try that wrote: it doesn\'t say that nothing changed', () => {
+    const e = new StorageNotErased('err: not started: userdata is in use', false);
+    expect(explain(e, 3, 'none').happened).toBe('This try changed nothing on your panel.');
+    expect(explain(e, 3, 'none', false, 'written').happened).toBe('This try wrote nothing, though an earlier try did write to your panel.');
+    // one that had begun says so, whatever came before it
+    expect(explain(new StorageNotErased('the power went', true), 3, 'maybe', false, 'written').happened).toMatch(/^Kiln stopped while erasing the app storage\./);
   });
 
   it('after a verified write, says so and points to Undo, whatever the error', () => {
