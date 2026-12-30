@@ -390,7 +390,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
             with self.subTest(what=case["what"]):
                 rc, out, err = run_audit({"views": [{"cards": [case["card"]]}]})
                 self.assertEqual(err, "")
-                self.assertEqual("-> NATIVE" in out, case["route"] == "native", out)
+                self.assertEqual("-> ALL DRAWN BY VITRO" in out, case["route"] == "native", out)
 
     def test_mushroom_card_mod_cases_match_engine_shared_cases(self):
         cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
