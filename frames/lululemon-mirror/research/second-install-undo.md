@@ -23,9 +23,20 @@ hotspot stayed off, for one. How does Kiln tell the right one, also when the lat
 - **Not by date or a new marker.** People already have restore points, and after going back to stock, an update and a new install,
   the oldest one is wrong. What is inside decides: the original still has a log line that every install replaces with the
   fingerprint of an adb key (`servicesJarOrigin`).
+- **Every file, not only `services.jar`.** lululemon's `services.jar` beside Glassworks' boot animation, or beside one that a
+  stopped write cut short, isn't the original system either. A whole ZIP without padding is lululemon's animation, one padded with
+  zeros is ours, and one whose checksums are wrong is neither (`bootAnimationOrigin`).
+- **Two originals can differ,** after an update or after lululemon's system was put back. A computer's clock can be wrong, so
+  no date picks one. Over USB the Mirror's own `services.jar` does; otherwise the person does.
 - **A file no restore point here knows.** The first computer never saw what a later install on another one wrote. The patch gives
   the same bytes for the same key, so Kiln patches both the saved original and the Mirror's file for one made-up key and compares
-  every byte (`isPatchedFrom`). That key is never written.
+  every byte (`isPatchedFrom`). That key is never written. It proves the content, not the place: adb can't see which blocks a file
+  uses. So Kiln still refuses over USB, says what it recognized, and asks for that install's ZIP, which lists the blocks.
+- **A stopped install must never be a dead end.** If no original is there, the restore point the later install saved is the only
+  thing that undoes its half-done write. Kiln offers it from fastboot mode only, says that it isn't the original system, and asks
+  for one confirmation. It can't be used over USB, where the Mirror still runs.
+- **A restore point that can't be read** could be the one that says the system was replaced. Then Kiln goes back only over USB, or
+  once that restore point's ZIP is picked.
 
 ## What we tried
 
@@ -45,19 +56,23 @@ hotspot stayed off, for one. How does Kiln tell the right one, also when the lat
 
    On the stock file the comparison takes about 3 seconds, so it runs in a worker: in Chromium the page never stood still for
    more than 28 ms, against 1.3 s without the worker.
-2. **A patch from a later Kiln, which this one doesn't know** (2026-12-30, verified on the simulated Mirror): refused with nothing
+2. **The boot animation** (2026-12-30, verified on a copy of the stock file, which stays out of this repo too). The original is told
+   from ours, and one cut short at any of its five block boundaries, either way round, is taken for neither.
+3. **A patch from a later Kiln, which this one doesn't know** (2026-12-30, verified on the simulated Mirror): refused with nothing
    written. With that install's ZIP, Kiln knows what was written and goes back with the original.
-3. **The way back on the simulated Mirror** (2026-12-30, untested on hardware), `kiln/apps/kiln/test/mirror-in-place.test.tsx`: two
+4. **The way back on the simulated Mirror** (2026-12-30, untested on hardware), `kiln/apps/kiln/test/mirror-in-place.test.tsx`: two
    installs from one computer and from two, over USB and by hand; stock again, an update and a new install; a second install that
-   stops at each write; a full browser; only a changed, unknown or damaged restore point.
+   stops at each write, then a new tab, another computer with the ZIP, and a way back that stops as well; a full browser; two
+   originals that differ; an unreadable, damaged or unknown restore point; a boot animation that is ours or cut short.
 
 ## Result
 
 | Claim | Evidence |
 |---|---|
-| The restore point with lululemon's own file is used, however many came later | `verified` on the simulated Mirror; `untested` on a real one |
-| An install from another computer is recognized by its content, for every version of the patch | `verified` on a copy of the stock 1.24.0 file; `untested` on a real Mirror |
+| The restore point with lululemon's own files is used, however many came later | `verified` on the simulated Mirror; `untested` on a real one |
+| An install from another computer is recognized by its content, for every version of the patch, not by its place | `verified` on a copy of the stock 1.24.0 file; `untested` on a real Mirror |
 | A restore point is never replaced or deleted, also when the browser is full | `verified` with a simulated browser database |
+| A later install that stopped can always be undone from fastboot, without the original too | `verified` on the simulated Mirror; `untested` on a real one |
 | lululemon's system starts, with its setup hotspot | `untested` |
 
 ## Test it on a real Mirror
@@ -88,13 +103,13 @@ Mirror shows the same dark screen or logo for 20 minutes. Leave it plugged in, a
 2. **Install again from profile B.** Two things differ: put the Mirror in fastboot with its button, as the Mirror doesn't let this
    profile in over USB, and at the copy step click *Use Bluetooth instead*, as lululemon's setup network is off by now. *See:* "This isn't the original system" on "Save a restore point". Download this
    ZIP too, and name it `second.zip`. At the end Glassworks is on the Mirror again.
-3. **Ask profile B to go back, without the first ZIP.** Open *Restore the original system*. *See:* Kiln asks for the ZIP from the
-   first install, and *Restart over USB* is off. Nothing was written. Close the page.
+3. **Look at the way back in profile B, without the first ZIP.** Open *Restore the original system*. *See:* "This won't bring back the
+   original system", and *Restart over USB* is off. **Don't click *Use buttons instead*.** Nothing was written. Close the page.
 4. **Go back in profile A.** Open *Restore the original system*. *See:* "Restore point found". Pick `second.zip` in the field below
-   it: it tells Kiln what profile B wrote. *See:* Kiln says that the ZIP is from a later install and that it restores the original.
+   it: it tells Kiln what profile B wrote. *See:* "This ZIP is from a later install."
    Click *Restart over USB*. *See:* "Check the restore point" for a few seconds, then the fastboot page.
    *Stop* if Kiln says it won't write this restore point. Nothing was written, and that is a result: copy its reason.
-5. **Click *Connect and restore*,** then wait up to 15 minutes. *See:* lululemon's first setup screen, its own boot animation on the
+5. *See:* no box to tick, and no note that Kiln couldn't compare something. **Click *Connect and restore*,** then wait up to 15 minutes. *See:* lululemon's first setup screen, its own boot animation on the
    way there, and on the phone a Wi-Fi network whose name starts with `mirror-`. That network is the proof: it stays off as long as
    any Glassworks change is left in `services.jar`.
    Then switch the Mirror off and on once. *See:* the same screen again.
@@ -113,7 +128,7 @@ same things. Say which step, what the page says, and what the Mirror shows. Whil
 - **The Mirror runs Glassworks:** nothing is broken. You can use it.
 - **Its screen stays dark or it shows the logo again and again:** switch it off, hold **VOL−** and switch it on. It then waits in
   fastboot mode, a part that none of these steps writes. From there *Restore the original system* works with `first.zip`:
-  choose *Use buttons instead*.
+  choose *Use buttons instead*. If Kiln then asks you to tick that this isn't the original system, it has the wrong ZIP: stop.
 - **Kiln stopped while writing:** leave the Mirror plugged in. *Try again* writes everything once more from the start.
 
 ## Recovery and handback
@@ -124,5 +139,5 @@ untested.
 
 ## Open questions
 
-- If the first install left the boot animation alone and a later one changed it, the first restore point can't put it back. Kiln
-  says so in its log; the Mirror then starts lululemon's system with Glassworks' boot animation.
+- If the first install left the boot animation alone and a later one changed it, the first restore point can't put it back. The page
+  says that Glassworks' boot animation can stay. The later restore point does hold lululemon's, but Kiln doesn't combine two.
