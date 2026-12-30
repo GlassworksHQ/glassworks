@@ -382,6 +382,7 @@ class VitroView(
             value?.stateDraws?.sheetOpen = { sheetOpen }
             value?.graphTurns?.frames = scheduler
             value?.viewport = viewport
+            value?.cardModSizes?.page = this
         }
 
     /**
