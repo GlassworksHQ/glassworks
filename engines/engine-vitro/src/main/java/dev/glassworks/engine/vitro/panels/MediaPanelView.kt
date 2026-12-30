@@ -269,7 +269,7 @@ internal class MediaPanelView(
         }, points = filter.isEmpty() && folder.item.id.id == LOCAL)
         if (message != null) return
         val grid = layout.grid(folder)
-        list.show(folder, items, grid, body.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels, folder.notShown > 0, place?.first ?: 0, place?.second ?: 0)
+        list.show(folder, items, grid, body.width.takeIf { it > 0 } ?: ctx.viewport.widthPx, folder.notShown > 0, place?.first ?: 0, place?.second ?: 0)
         list.visibility = VISIBLE
         if (grid && folder.notShown > 0) rest = MediaRest.restText(ctx).apply {
             maxLines = 2
