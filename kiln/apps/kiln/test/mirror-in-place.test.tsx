@@ -698,7 +698,7 @@ describe('the way back (restore-blocks)', () => {
     expect(device()).toMatchObject({ installed: undefined, owner: undefined }); // the fresh userdata took the app and its owner
   });
 
-  it('a stop after its system write: a reload opens the way back again, never the install, and writes only what is left', async () => {
+  it('a stop after its system write: a reload opens the way back again, never the install, and writes all of it again', async () => {
     const dev = sim.device({});
     const store = memoryInPlaceStore();
     const progress = tab();
@@ -716,20 +716,19 @@ describe('the way back (restore-blocks)', () => {
     b.image.confirmUndoStartup();
     expect(b.image.state.undo?.at).toBe('error');
     expect(b.closes()).toBe(1); // a failed write lets go of fastboot: Try again opens it fresh
-    expect(progress.mark).toMatchObject({ at: 'undo', wrote: ['system'] });
-    // the page reloads: the way back, on the restore point kept here, with its system write done
+    expect(progress.mark).toMatchObject({ at: 'undo', restore: expect.any(Object) });
+    // the page reloads: the way back, on the restore point kept here
     const c = rig({ dev, store, progress });
     expect(c.image.state).toMatchObject({ screen: 'undo', changed: true });
     await vi.waitFor(() => expect(c.image.state.undo?.source).toBe('browser'));
     c.image.undoByHand();
     await c.image.undoFlash();
     expect(c.image.state.undo?.at).toBe('startup');
-    expect(c.flashed).toEqual(['userdata']);
-    expect(c.image.state.log.join('\n')).toContain('already written by an earlier try');
+    expect(c.flashed).toEqual(['system', 'userdata']);
     expect(progress.mark).toBeUndefined();
   });
 
-  it('Try again after a restart that failed writes nothing again', async () => {
+  it('Try again after a restart that failed writes everything again: Kiln can\'t know what happened to the device since', async () => {
     const { r } = await installed();
     const b = rig({ dev: r.dev, store: r.store, progress: r.progress, fail: (what, n) => what === 'reboot' && n === 0 });
     await b.image.startUndo();
@@ -738,11 +737,11 @@ describe('the way back (restore-blocks)', () => {
     expect(b.image.state.undo?.at).toBe('restart-error');
     expect(b.image.state.log).toContain('Restart unconfirmed after fastboot accepted every write');
     expect(b.closes()).toBe(1);
-    expect(r.progress.mark).toMatchObject({ at: 'undo', wrote: ['system', 'userdata'] });
+    expect(r.progress.mark).toMatchObject({ at: 'undo' });
     expect(b.flashed).toEqual(['system', 'userdata']);
     await b.image.undoFlash();
     expect(b.image.state.undo?.at).toBe('startup');
-    expect(b.flashed).toEqual(['system', 'userdata']);
+    expect(b.flashed).toEqual(['system', 'userdata', 'system', 'userdata']);
   });
 
   it('runs the frame\'s undo over adb only on the device the restore point was made on', async () => {
@@ -890,6 +889,49 @@ describe('a second install keeps the way back to the original system', () => {
     expect(log(r)).toContain('is what a later install wrote over the same original: the restore point fits');
     expect(r.image.state.undo?.at).toBe('startup');
     expect(await jar(r.dev)).toEqual(await stock());
+  });
+
+  it('a stopped way back, then an install from another computer: Try again puts lululemon\'s files back all the same', async () => {
+    const one = rig();
+    await install(one);
+    const r = rig({ dev: one.dev, store: one.store, progress: tab(), fail: (what, n) => what === 'flash userdata' && n === 0 });
+    await r.image.startUndo();
+    await back(r, 'hand');
+    expect(r.image.state.undo?.at).toBe('error');
+    expect(r.flashed).toEqual(['system']);
+    await install(rig({ dev: one.dev, deps: key('other') }));
+    expect(await jar(one.dev)).not.toEqual(await stock());
+    await r.image.undoFlash();
+    expect(r.image.state.undo?.at).toBe('startup');
+    expect(await jar(one.dev)).toEqual(await stock());
+    expect(r.flashed).toEqual(['system', 'system', 'userdata']);
+    expect(log(r)).not.toContain('not written again');
+  });
+
+  it.each([['no room', 'QuotaExceededError'], ['storage off', 'InvalidStateError']])('a browser that can\'t keep the picked zip (%s) goes back with it all the same, and says to keep it', async (_what, name) => {
+    const one = rig();
+    const { zip } = await install(one);
+    const store: InPlaceStore = { ...memoryInPlaceStore(), putRestore: async () => { throw new DOMException('the raw browser words', name); } };
+    const progress = tab();
+    const r = rig({ dev: one.dev, store, progress, fail: (what, n) => what === 'flash userdata' && n === 0 });
+    await r.image.startUndo();
+    await r.image.pickRestoreZip(new NodeBlob([await bytesOf(zip.blob) as Uint8Array<ArrayBuffer>]) as unknown as Blob, zip.name);
+    await back(r, 'hand');
+    expect(r.image.state.undo).toMatchObject({ at: 'error', notKept: true });
+    const page = () => render(<ImageFlow image={r.image} app={new AppSession({ frame, connect: async () => { throw new Error('not here'); } }, true)} />);
+    page();
+    expect(document.body.textContent).toContain('This browser couldn\'t keep this restore point. Keep the ZIP');
+    expect(document.body.textContent).not.toContain('Kiln saved the restore point in this browser');
+    cleanup();
+    // a reload then asks for the zip again: this browser has nothing to go on with
+    expect(progress.mark).toMatchObject({ at: 'undo' });
+    expect(progress.mark?.restore).toBeUndefined();
+    await r.image.undoFlash();
+    expect(r.image.state.undo).toMatchObject({ at: 'startup', notKept: true });
+    expect(await jar(r.dev)).toEqual(await stock());
+    page();
+    expect(document.body.textContent).toContain('Keep the ZIP until you see the original start screen');
+    expect(document.body.textContent).not.toContain('the raw browser words');
   });
 
   it('a later Kiln\'s patch this one doesn\'t know: refused with nothing written, and that install\'s zip is the way on', async () => {
@@ -1434,10 +1476,9 @@ describe('the way back after the review\'s second round', () => {
     a.image.undoByHand();
     await a.image.undoFlash();
     expect(a.flashed).toEqual(['system']);
-    expect(progress.mark).toMatchObject({ at: 'undo', serial: FAKE_SERIAL, wrote: ['system'], restore: expect.any(Object) });
+    expect(progress.mark).toMatchObject({ at: 'undo', serial: FAKE_SERIAL, restore: expect.any(Object) });
     const b = rig({ dev: r.dev, store, progress });
     await vi.waitFor(() => expect(b.image.state).toMatchObject({ screen: 'undo', undo: { source: 'browser' } }));
-    // what was written belongs to the device it was written on: a mark from another one writes everything
     const c = rig({ dev: r.dev, store, progress: Object.assign(tab(), { mark: { ...progress.mark!, serial: '0000fake02' } }) });
     await vi.waitFor(() => expect(c.image.state.undo?.source).toBe('browser'));
     c.image.undoByHand();
@@ -1446,7 +1487,7 @@ describe('the way back after the review\'s second round', () => {
     b.image.undoByHand();
     await b.image.undoFlash();
     expect(b.image.state.undo?.at).toBe('startup');
-    expect(b.flashed).toEqual(['userdata']);
+    expect(b.flashed).toEqual(['system', 'userdata']);
   });
 });
 
