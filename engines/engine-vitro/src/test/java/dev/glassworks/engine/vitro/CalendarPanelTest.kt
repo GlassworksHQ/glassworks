@@ -72,6 +72,10 @@ class CalendarPanelTest {
     private var starts = 0
     private var stateReads = 0
     private var answerStates = true
+    private var states = listOf("calendar.guest")
+    private var lateStates: (() -> Unit)? = null
+    private var connection: ((Boolean) -> Unit)? = null
+    private var config: ((JSONObject) -> Unit)? = null
     private var color = "#27864d"
     private var registryUpdate: ((JSONObject) -> Unit)? = null
     private val followed = mutableListOf<String>()
@@ -115,12 +119,16 @@ class CalendarPanelTest {
         watchEntity = { id ->
             followed += id
             if (id == "calendar.guest") calendar("guest", "Guest")
+            if (id == "calendar.yaml") calendar("yaml", "Bins")
         },
+        watchConnection = { connection = it; { connection = null } },
+        watchConfig = { config = it; { config = null } },
         callWs = { msg, done ->
             when (msg.getString("type")) {
                 "get_states" -> {
                     stateReads++
-                    if (answerStates) done(true, JSONArray("""[{"entity_id":"calendar.guest","state":"off"},{"entity_id":"sensor.outside","state":"12"}]"""), null)
+                    val answer = { done(true, JSONArray((states + "sensor.outside").map { JSONObject().put("entity_id", it) }), null) }
+                    if (answerStates) answer() else lateStates = answer
                 }
                 "config/entity_registry/get_entries" ->
                     done(true, JSONObject("""{"calendar.family":{"options":{"calendar":{"color":"$color"}}}}"""), null)
@@ -616,6 +624,144 @@ class CalendarPanelTest {
         calendar("old", "Old club")
         idle()
         assertTrue("Old club" in texts())
+    }
+
+    /** One without a registry entry, from YAML: only the states name it. */
+    @Test fun aCalendarThatComesAsHomeAssistantStartsIsAskedForAgain() {
+        for (again in listOf<() -> Unit>({ connection!!(true) }, { config!!(JSONObject().put("state", "RUNNING")) })) {
+            store.clear()
+            store.markSnapshot(setOf("light.kitchen"))
+            states = listOf("calendar.guest")
+            version = "2026.12.0"
+            show()
+            config!!(JSONObject().put("state", "STARTING"))
+            assertFalse("Bins" in texts())
+            states = listOf("calendar.guest", "calendar.yaml")
+            again()
+            idle()
+            assertTrue(texts().toString(), "Bins" in texts())
+            // A later question that goes wrong changes nothing.
+            answerStates = false
+            connection!!(false)
+            connection!!(true)
+            idle()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(6))
+            assertTrue("Bins" in texts())
+            assertTrue(web.isEmpty())
+            answerStates = true
+        }
+    }
+
+    @Test fun aCalendarThatComesWhileTheStatesAreOnTheirWayStays() {
+        store.clear()
+        calendar("old", "Old club")
+        store.markSnapshot(setOf("light.kitchen"))
+        answerStates = false
+        show()
+        // Another subscription brings it between the question and an answer that was written before.
+        HaDisplay.applyRegistry(JSONObject("""{"entities":[{"ei":"calendar.late"},{"ei":"calendar.old"}]}"""))
+        calendar("late", "Late shift")
+        lateStates!!()
+        idle()
+        assertTrue(texts().toString(), "Late shift" in texts())
+        assertFalse("Old club" in texts())
+    }
+
+    @Test fun anAnswerDuringADragWaitsForTheFinger() {
+        show(320, 320)
+        click("Month")
+        val grid = all(panel).filterIsInstance<CalendarWeeksView>().single()
+        val place = Rect().also { grid.getDrawingRect(it); panel.offsetDescendantRectToMyCoords(grid, it) }
+        val at = android.os.SystemClock.uptimeMillis()
+        fun send(action: Int, y: Float, after: Long) {
+            val e = android.view.MotionEvent.obtain(at, at + after, action, place.exactCenterX(), y, 0)
+            panel.dispatchTouchEvent(e)
+            e.recycle()
+        }
+        val y = place.exactCenterY()
+        send(android.view.MotionEvent.ACTION_DOWN, y, 0)
+        for (i in 1..10) send(android.view.MotionEvent.ACTION_MOVE, y + i * 4, i * 100L)
+        events.put(JSONObject().put("summary", "New").put("start", "2026-11-10").put("end", "2026-11-11"))
+        family.event(JSONObject().put("events", events))
+        idle()
+        assertTrue("the month under the finger", grid.isAttachedToWindow)
+        val before = numbers(grid).first().top
+        send(android.view.MotionEvent.ACTION_MOVE, y + 48, 1100)
+        assertEquals("the drag goes on", 8, numbers(grid).first().top - before)
+        send(android.view.MotionEvent.ACTION_MOVE, y + 48, 2500)
+        send(android.view.MotionEvent.ACTION_UP, y + 48, 2600)
+        idle()
+        assertFalse("then it's drawn", grid.isAttachedToWindow)
+        assertTrue(all(panel).any { it.isClickable && it.contentDescription?.contains("New") == true || (it as? TextView)?.text?.startsWith("+") == true })
+    }
+
+    private fun key(grid: View, code: Int) = grid.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code))
+
+    /** Where the focused day's week is in the grid: its top and bottom, from the ring the grid draws. */
+    private fun focused(grid: View) = Rect().also(grid::getFocusedRect)
+
+    @Test fun tabBringsAHalfVisibleWeekInWhole() {
+        events = JSONArray()
+        show(320, 320)
+        click("Month")
+        val grid = all(panel).filterIsInstance<CalendarWeeksView>().single()
+        repeat(9) { grid.accessibilityNodeProvider!!.performAction(-1, android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD, null) }
+        grid.isFocusableInTouchMode = true
+        assertTrue(grid.requestFocus())
+        var week = 0
+        repeat(41) {
+            assertTrue(key(grid, android.view.KeyEvent.KEYCODE_TAB))
+            val r = focused(grid)
+            week = maxOf(week, r.height())
+            assertTrue("day ${it + 1}: $r in ${grid.height}", r.top >= 0 && r.bottom <= grid.height && r.height() >= context().px(29f))
+        }
+        assertFalse(grid.canScrollVertically(1))
+    }
+
+    @Test fun theKeyboardKeepsItsPlaceWhenAWheelScrollsItAway() {
+        events = JSONArray()
+        show(320, 320)
+        click("Month")
+        val grid = all(panel).filterIsInstance<CalendarWeeksView>().single()
+        fun scroll(action: Int) = repeat(9) { grid.accessibilityNodeProvider!!.performAction(-1, action, null) }
+        scroll(android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
+        grid.isFocusableInTouchMode = true
+        assertTrue(grid.requestFocus())
+        repeat(2) { key(grid, android.view.KeyEvent.KEYCODE_DPAD_RIGHT) }
+        // On October 28, the first week's third day. A wheel or TalkBack takes it out of sight.
+        scroll(android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+        assertFalse(grid.canScrollVertically(1))
+        key(grid, android.view.KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertFalse("back in sight", grid.canScrollVertically(-1))
+        for (action in listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP)) grid.dispatchKeyEvent(android.view.KeyEvent(action, android.view.KeyEvent.KEYCODE_ENTER))
+        idle()
+        assertEquals("2026-10-29T00:00:00.000Z", family.request.getString("start"))
+    }
+
+    /** The lines between the weeks are the grid's own drawing, the numbers views in it: both move before the frame is drawn. */
+    @Test fun aFlingMovesTheWeekLinesWithTheirNumbers() {
+        events = JSONArray()
+        show(320, 320)
+        click("Month")
+        val grid = all(panel).filterIsInstance<CalendarWeeksView>().single()
+        val moved = grid.getChildAt(0).top
+        val at = android.os.SystemClock.uptimeMillis()
+        val y = Rect().also { grid.getDrawingRect(it); panel.offsetDescendantRectToMyCoords(grid, it) }.top + 5f
+        for (i in 0..5) {
+            val e = android.view.MotionEvent.obtain(at, at + i * 8L, if (i == 0) 0 else 2, 100f, y + i * 8, 0)
+            panel.dispatchTouchEvent(e); e.recycle()
+        }
+        android.view.MotionEvent.obtain(at, at + 41, 1, 100f, y + 40, 0).let { panel.dispatchTouchEvent(it); it.recycle() }
+        val drawn = grid.getChildAt(0).top
+        val bitmap = Bitmap.createBitmap(panel.width, panel.height, Bitmap.Config.ARGB_8888)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1))
+        val before = grid.getChildAt(0).top
+        panel.draw(Canvas(bitmap))
+        assertEquals("drawing moves nothing", before, grid.getChildAt(0).top)
+        bitmap.recycle()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+        assertTrue("$moved, $drawn", grid.getChildAt(0).top > drawn)
+        assertFalse(grid.canScrollVertically(-1))
     }
 
     /** FullCalendar's prev and next go from the start of the week shown (buildPrev, buildNext), in 6.1.21 and in 7. */
