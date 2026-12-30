@@ -136,6 +136,7 @@ class HaReleaseTableTest {
             "ENTITY_LOADING" to "2027.1",
             "COVER_TILT_ZERO" to "2027.1",
             "COVER_SWIPE_PREVIEW" to "2027.1",
+            "CARD_PLACEHOLDERS" to "2027.1",
         )
         val expected = HaChange.values().associate { it.name to (exceptions[it.name] ?: "2026.12") }
         assertEquals(expected, table)

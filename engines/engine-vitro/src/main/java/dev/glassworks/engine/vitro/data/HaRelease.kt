@@ -327,4 +327,7 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** After a swipe, a cover's drawing waits up to a second for the new state instead of springing back. */
     COVER_SWIPE_PREVIEW(2027, 1),
+
+    /** Build cards independently while their first states load. */
+    CARD_PLACEHOLDERS(2027, 1),
 }
