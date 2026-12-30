@@ -12,7 +12,8 @@ import {
 import type { AppPhase, AppResult, AppSettings, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
 import { kilnText as t } from '../i18n/kiln';
 import { standardOf } from '../standard/frame';
-import { StandardSession } from '../standard/session';
+import { identifyFrame } from '../standard/detectFrame';
+import { OtherFrame, PICK_AUTH_MS, StandardSession, usbSerial } from '../standard/session';
 import { evidence, originalRef, type BootEvidence } from '../report/bootEvidence';
 import { appFailure, failureFacts, InstallMeasurement, type WizardBootStage } from '../report/installs';
 import type { FailureStop } from './explain';
@@ -86,6 +87,9 @@ function parseInterruptedRecord(raw: string | null): InterruptedRestoreRecord | 
   };
 }
 
+/** Lets go of a device. One that is gone already can't be closed, which is fine. */
+const letGo = (p?: PanelShell) => Promise.resolve(p?.close?.()).catch(() => {});
+
 /** How long Undo's connect waits for the panel to let this browser's key in, once a device is picked. */
 export const UNDO_AUTH_MS = 20_000;
 
@@ -141,7 +145,7 @@ export class Session extends StandardSession {
         if (screen === 'error') {
           if (this.s.failure?.pendingReset) {
             this.measurement.discard();
-          } else {
+          } else if (!(this.lastError instanceof OtherFrame)) { // a refused device says nothing about this install, which can still go on
             const { phase, code, last } = failureFacts(this.s, this.lastError, this.bootStage);
             this.measurement.fail(phase, code, last);
           }
@@ -218,8 +222,11 @@ export class Session extends StandardSession {
           await this.closingLink;
           return this.d.devices.knownFastboot();
         },
+        knownAdb: (k) => this.knownAfterInstall(k),
+        requestAdb: (k, o) => this.pickedAfterInstall(k, o),
       },
-      sleep: this.d.sleep,
+      // closing ends the wait for the first start: the flow has no signal of its own
+      sleep: (ms) => this.sleep(ms).then(() => { if (this.waiting && this.closed) throw new Error('This session was closed.'); }),
     }, this.ui);
     return this.flow;
   }
@@ -281,6 +288,7 @@ export class Session extends StandardSession {
       return Promise.resolve();
     }
     this.dropPanel();
+    this.restarted = undefined;
     const picked = this.d.devices.requestAdb(key, { authMs: UNDO_AUTH_MS });
     this.dispatch({ type: 'loader-restart', state: { phase: 'busy' } });
     return this.runRestartToLoader(picked);
@@ -292,6 +300,7 @@ export class Session extends StandardSession {
     try {
       panel = await picked;
       if (!stillOpen()) return;
+      this.restarted = usbSerial(panel);
       if (!panel.rebootToLoader) {
         throw new Error(t('connect.adbLoader.unsupported'));
       }
@@ -412,20 +421,37 @@ export class Session extends StandardSession {
     }
   }
 
+  /**
+   * The first start after an install. `others`: how many devices answered over adb while this panel was still restarting.
+   * `ask`: Kiln can't tell by itself, the person picks. `picked`: the one they picked, by its serial, if it has one.
+   * `open`: the last connection, to let go of when the wait ends without it. `search` and `pick`: Kiln's own look at a
+   * device, and the person's pick, while they last. Never both at a device: closing one connection closes the other.
+   */
+  private waiting?: { others: number; ask?: true; picked?: { serial?: string }; open?: PanelShell; search?: Promise<unknown>; pick?: Promise<unknown> };
+  /** The USB serial of the panel Kiln restarted into its loader over adb (`held`'s rules: never shown, saved or sent). */
+  private restarted?: string;
+
   private async waitForPanel(flow: InstallFlow<string, unknown, AppResult, LoaderDevice>) {
     if (this.sessionClosed()) return;
+    // before anything shows: Try again after a first start that took too long, or a reload during it, asks. A device that
+    // answers then may be any
+    this.held = { from: 'install' };
+    const { restarted } = this;
+    this.restarted = undefined;
     this.bootStage = 'waitAdb';
     this.setupPhase(firstStart(this.d.frame));
+    let w: Session['waiting'];
     try {
       // This panel is still restarting, so a device that already answers over adb is another one.
       const others = await this.knownAdbCount(0);
       if (this.sessionClosed()) return;
+      // the panel Kiln restarted may be that other one, back in Android, with the one just installed put into its loader by hand
+      if (others === 0) this.held = { serial: restarted, from: 'install' };
+      this.waiting = w = { others };
       const panel = await flow.connectAdb();
       this.bootStage = undefined;
-      if (this.sessionClosed()) {
-        await (panel as { close?: () => Promise<void> }).close?.().catch(() => {});
-        return;
-      }
+      w.open = this.sessionClosed() ? panel : undefined; // closed meanwhile: let go of below
+      if (w.open) return;
       this.panel = panel;
       if (this.result && !this.result.meta.checkpoint && others === 0) {
         await this.recordFirmware(panel, this.result.meta);
@@ -433,16 +459,80 @@ export class Session extends StandardSession {
       }
       this.setupPhase({ phase: 'settings', update: false });
     } catch (e) {
-      if (this.sessionClosed()) return;
-      this.fail(3, e, true);
+      if (!this.sessionClosed()) this.fail(3, e, true);
+    } finally {
+      this.waiting = undefined;
+      await letGo(w?.open);
     }
   }
 
-  /** How many already-permitted adb devices are plugged in, or `fallback` when the browser can't say. */
+  /**
+   * The browser gives any device it was allowed before, and the app, the settings and the Wi-Fi password go to whichever
+   * this returns. So only one that is surely the panel that was just installed: none was there while the panel
+   * restarted, it is the only one now or has the panel's serial, and it says it is this frame. For any other the flow
+   * asks the person.
+   */
+  private async knownAfterInstall(key: AdbKey): Promise<PanelShell | undefined> {
+    const w = this.waiting;
+    if (!w || this.d.simulated) return this.d.devices.knownAdb(key);
+    // the person picks from here on; their pick is found again by itself only when its serial says so
+    if (w.ask && !w.picked?.serial) return new Promise(() => {});
+    if (w.pick) { await w.pick.catch(() => {}); return undefined; }
+    const search = this.searchAfterInstall(w, key);
+    w.search = search;
+    try { return await search; } finally { w.search = undefined; }
+  }
+
+  private async searchAfterInstall(w: NonNullable<Session['waiting']>, key: AdbKey): Promise<PanelShell | undefined> {
+    const { picked } = w;
+    const p = await this.d.devices.knownAdb(key);
+    if (!p) return undefined;
+    let sure = false;
+    try {
+      const frame = await identifyFrame(p); // a read that fails says nothing yet: the panel may still be starting
+      const serial = usbSerial(p), before = picked ? picked.serial : this.held?.serial;
+      sure = frame?.id === this.d.frame.id && (picked || w.others === 0) && (serial && before ? serial === before
+        : !picked && (await this.knownAdbCount(1)) === 1);
+      if (this.closed || w.pick) sure = false; // the person's pick may be this very device: let go of it first
+      else if (!sure) { w.ask = true; w.picked = undefined; }
+      if (sure) w.open = p;
+    } finally {
+      if (!sure) await letGo(p);
+    }
+    return sure ? p : undefined;
+  }
+
+  /** The panel the person picks from the browser's list after the install. Another frame's is refused there, and they pick again. */
+  private pickedAfterInstall(key: AdbKey, o?: { authMs?: number }): Promise<PanelShell> {
+    const w = this.waiting;
+    if (!w || this.d.simulated) return this.d.devices.requestAdb(key, o);
+    // no `await` before the list opens: the browser wants it in the click
+    const pick = this.pickAfterInstall(w, this.d.devices.requestAdb(key, { authMs: PICK_AUTH_MS, ...o, after: w.search }));
+    w.pick = pick;
+    return pick.finally(() => { w.pick = undefined; });
+  }
+
+  private async pickAfterInstall(w: NonNullable<Session['waiting']>, asked: Promise<PanelShell>): Promise<PanelShell> {
+    const p = await asked;
+    const frame = await identifyFrame(p).catch(() => undefined);
+    if (frame && frame.id !== this.d.frame.id) {
+      await letGo(p);
+      throw new Error(t('wrongFrame.picked', { the: this.standard.the, name: frame.name }));
+    }
+    if (this.closed) { await letGo(p); throw new Error('This session was closed.'); }
+    w.ask = true;
+    w.picked = { serial: usbSerial(p) };
+    // the person's word counts from here on, for Try again too; without a serial, or its name, that asks
+    this.held = { serial: frame && w.picked.serial, from: 'install' };
+    w.open = p;
+    return p;
+  }
+
+  /** How many already-permitted adb devices are plugged in. `fallback`: a browser that has no way to say. One that fails to: any number, so nothing rests on it. */
   private async knownAdbCount(fallback: number): Promise<number> {
     const { devices } = this.d;
     if (!devices.knownAdbCount) return fallback;
-    return devices.knownAdbCount().catch(() => fallback);
+    return devices.knownAdbCount().catch(() => Infinity);
   }
 
   /**

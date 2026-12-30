@@ -28,11 +28,13 @@ const brief = (activity: string) => {
 
 export async function provision(p: PanelShell, o: ProvisionOptions, onStep: StepFn = () => {}): Promise<AppResult> {
   const r = new Steps(p, onStep);
-  // Hold HOME while provisioning so an interrupted install never lets the agent take HOME early.
-  await r.try(`touch ${HOME_HOLD}`);
+  // Hold HOME while provisioning so an interrupted install never lets the agent take HOME early. Not when Glassworks has
+  // it already: with a hold left behind, the agent wouldn't repair the home screen.
+  const before = await homeActivity(p);
+  await r.try(`${before === HOME || before === brief(HOME) ? 'rm -f' : 'touch'} ${HOME_HOLD}`);
   r.step('Install Glassworks');
   o.onPhase?.({ step: 'apk', apk: 'kiosk', stage: 'copy' });
-  await r.install('glassworks', o.apk, true, () => o.onPhase?.({ step: 'apk', apk: 'kiosk', stage: 'install' }));
+  const keptNewer = await r.installOrKeep('glassworks', o.apk, true, GEN2_APP, { pushed: () => o.onPhase?.({ step: 'apk', apk: 'kiosk', stage: 'install' }) });
   o.onPhase?.({ step: 'home' });
   r.step('SONOFF\'s app');
   for (const pkg of VENDOR_APPS) await r.disable(pkg);
@@ -71,7 +73,7 @@ export async function provision(p: PanelShell, o: ProvisionOptions, onStep: Step
   o.onPhase?.({ step: 'start' });
   await applySettings(r, { locale: o.locale, timezone: o.timezone, useTimeZoneAgent: true, clock24: o.clock24, now: o.now }, GEN2_APP);
   await compileInBackground(r, GEN2_APP);
-  return {};
+  return keptNewer ? { keptNewer } : {};
 }
 
 export const LAST_MS = 15_000;

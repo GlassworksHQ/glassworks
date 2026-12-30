@@ -192,7 +192,9 @@ describe('Pending factory reset protection in Undo and Install (#5189)', () => {
     expect(helpLink.getAttribute('href')).toBe(frame.help.pendingReset);
 
     const fullText = openMoreHelpAndReadAllText();
-    expect(fullText).toMatch(/hasn't changed anything/i);
+    // Undo took the apps off first
+    expect(fullText).toMatch(/This try wrote nothing, though your panel's apps were changed earlier/);
+    expect(fullText).not.toMatch(/hasn't changed anything/i);
     expect(fullText).toMatch(/starts normally/i);
     expect(fullText).toMatch(/unplug/i);
     expect(fullText).not.toMatch(FORBIDDEN_ADVICE);
@@ -287,7 +289,8 @@ describe('Pending factory reset protection in Undo and Install (#5189)', () => {
       expect(helpLink.getAttribute('href')).toBe(frame.help.pendingReset);
 
       const fullText = openMoreHelpAndReadAllText();
-      expect(fullText).toMatch(/hasn't changed anything/i);
+      if (flow === 'undo') expect(fullText).toMatch(/your panel's apps were changed earlier/);
+      else expect(fullText).toMatch(/hasn't changed anything/i);
       expect(fullText).toMatch(/request waiting/i);
       expect(fullText).toMatch(/bootonce-bootloader/);
       expect(fullText).not.toMatch(/waiting recovery command/i);

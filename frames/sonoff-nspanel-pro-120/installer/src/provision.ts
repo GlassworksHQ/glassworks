@@ -3,7 +3,7 @@
 // shows no chooser, then hand over to set-up. Undo's "keep its settings" gives the screen back the same way, in
 // reverse. Everything here reads before it writes, and refuses an unexpected panel before changing anything.
 import type { PanelShell } from '@glassworks/adb';
-import { applySettings, apkHome, apkInfo, compileInBackground, dropAdmin, kioskVersion, RADIO_OFF_MS, RADIO_POLL_MS, restoreRadioOff, sameSigner, Steps, type StepFn } from '@glassworks/app-adb';
+import { applySettings, apkHome, apkInfo, compileInBackground, dropAdmin, kioskVersion, q, RADIO_OFF_MS, RADIO_POLL_MS, restoreRadioOff, Steps, type StepFn } from '@glassworks/app-adb';
 import { Refused, sha256Hex, type AppPhase, type AppResult, type UsbGrant, type UsbIdentified, type UsbPlan } from '@glassworks/kiln-core';
 import design from '../../design/frame.json';
 import { APK_ABI, checkAndroid, isStockHome, NSPANEL_APP, STOCK_PACKAGE, UNREADABLE } from './app';
@@ -175,40 +175,48 @@ async function home(p: PanelShell, to: 'stock' | 'glassworks', sleep: typeof wai
 }
 
 /**
+ * The hold, then eWeLink as the home screen, in one command. Without eWeLink as the home screen after that (Glassworks,
+ * Android's chooser or another app), the hold goes again, so the agent goes on repairing it. `nohup`: Kiln's commands have
+ * a terminal on Android 8.1, and the shell on it gets SIGHUP when the cable goes (adbd, shell_service.cpp), which could
+ * stop it right after the hold. In the foreground it still gives the exit code. Read in Android's source, not tried on a panel.
+ */
+async function holdForStock(p: PanelShell, component: string) {
+  const script = `touch ${HOME_HOLD}; cmd package set-home-activity ${q(component)}; ` +
+    `if ! cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME | grep -q '^${stock}/'; then rm -f ${HOME_HOLD}; fi`;
+  await read(p, `nohup sh -c ${q(script)} </dev/null >/dev/null 2>&1`);
+}
+
+/** Gives the screen back to eWeLink. The hold stays only when eWeLink has it: each try sets it and takes it away again otherwise. */
+async function backToStock(p: PanelShell, sleep: typeof wait) {
+  const component = await stockHome(p);
+  await holdForStock(p, component);
+  // the agent may have been repairing the home screen just then: once more, with the hold in place
+  if ((await checkAndroid(p)).home !== 'stock') await holdForStock(p, component);
+  if ((await checkAndroid(p)).home !== 'stock') throw new Error('Android did not keep the selected home screen.');
+  await read(p, 'am start -W -a android.intent.action.MAIN -c android.intent.category.HOME');
+  await foreground(p, stock, sleep);
+}
+
+/**
  * The APK on the panel, over the build that is there, if one is: `pm install -r` keeps its data and settings. Android
  * decides about that build. It refuses to go back to an older version (then the newer one stays, and its version is the
  * answer), and to take an app signed with another key. Nothing is ever uninstalled here.
  */
 async function putApp(p: PanelShell, steps: Steps, o: ProvisionOptions, phase: (p: AppPhase) => void, there?: { name?: string; code: number }): Promise<string | undefined> {
   const sha = await sha256Hex(o.apk);
-  if (there && await installedHash(p) === sha) return undefined;
+  if (there && await installedHash(p) === sha) { await steps.ensureOn(app); return undefined; }
   steps.step(there ? 'Update Glassworks' : 'Install Glassworks');
   phase({ step: 'apk', apk: 'kiosk', stage: 'copy' });
   let shown = -1;
-  const version = there && (there.name ?? `build ${there.code}`);
-  const kept = version ? ` Glassworks ${version} and its settings are still there.` : '';
-  const full = (why: string) => new Error(`Free up space on the panel, then try again. There's no room for Glassworks (${why}).${kept}`);
-  const out = await steps.tryInstall('glassworks-nspanel120', o.apk, false, () => { phase({ step: 'apk', apk: 'kiosk', stage: 'install' }); }, (done, total) => {
-    const pct = Math.floor((done * 100) / total);
-    if (pct !== shown) { shown = pct; phase({ step: 'apk', apk: 'kiosk', stage: 'copy', pct }); }
-  }).catch((e: unknown) => {
-    throw e instanceof Error && /no space left|ENOSPC/i.test(e.message) ? full(e.message) : e;
+  const kept = await steps.installOrKeep('glassworks-nspanel120', o.apk, false, app, {
+    pushed: () => { phase({ step: 'apk', apk: 'kiosk', stage: 'install' }); },
+    copying: (done, total) => {
+      const pct = Math.floor((done * 100) / total);
+      if (pct !== shown) { shown = pct; phase({ step: 'apk', apk: 'kiosk', stage: 'copy', pct }); }
+    },
   });
-  if (/Success/.test(out)) {
-    if (await installedHash(p) !== sha) throw new Error(`Try again. The app on the panel isn't the one Kiln sent (APK read-back failed). ${undoNote(!!there)}`);
-    return undefined;
-  }
-  const why = out.trim();
-  if (/INSUFFICIENT_STORAGE/.test(out)) throw full(why);
-  if (!version) throw new Error(`Try again. Android couldn't install Glassworks (${why}).`);
-  const older = /INSTALL_FAILED_VERSION_DOWNGRADE/.test(out);
-  // Android says "older" before it looks at the key. Kept with another key, it could never be updated from here.
-  const alike = older ? await sameSigner(p, app, o.apk) : undefined;
-  if (/INSTALL_FAILED_UPDATE_INCOMPATIBLE/.test(out) || alike === false)
-    throw new Error(`Install the build Glassworks ${version} came from, or run Undo first and then install again. Android can't update it from this one, because it was signed with another key. Your settings are still there; Undo removes them.`);
-  if (!older) throw new Error(`Try again. Android couldn't update Glassworks (${why}).${kept}`);
-  steps.detail(`Glassworks ${version} is on the panel, newer than this one: kept${alike ? '' : ' (its signing key could not be compared)'}`);
-  return version;
+  if (!kept && await installedHash(p) !== sha) throw new Error(`Try again. The app on the panel isn't the one Kiln sent (APK read-back failed). ${undoNote(!!there)}`);
+  return kept;
 }
 
 export interface ProvisionOptions {
@@ -265,8 +273,7 @@ export async function provision(p: PanelShell, o: ProvisionOptions): Promise<App
     await home(p, 'glassworks', sleep);
   } catch {
     try {
-      await read(p, `touch ${HOME_HOLD}`);
-      await home(p, 'stock', sleep);
+      await backToStock(p, sleep);
     } catch { throw new Error(`Reconnect and try again before you restart the panel. Kiln couldn't confirm either home screen. ${undo}`); }
     throw new Error(`Try again. Glassworks didn't stay the home screen, so eWeLink is back. ${undo}`);
   }
