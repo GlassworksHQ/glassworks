@@ -116,6 +116,43 @@ class HaPageStorageTest {
         assertEquals(listOf<Long?>(null, 700), listOf("period", "dockedSidebar").map { s.changedAt(ha, it) })
     }
 
+    /** #5411: the page writes nothing of a choice made on the panel, so its reports still have the older one. */
+    @Test
+    fun aChoiceMadeOnThePanelOutlivesThePagesOlderOne() {
+        val s = HaPageStorage.of(app)
+        fun kept() = s.items(ha)!!.optString("deSelectedCalendars", "none")
+        s.put(ha, """{"deSelectedCalendars":"[]","tab":"1"}""", at = 100)
+        s.change(ha, "deSelectedCalendars", "[\"calendar.work\"]", at = 200)
+        s.put(ha, """{"deSelectedCalendars":"[]","tab":"2"}""", at = 300)
+        s.put(ha, """{"deSelectedCalendars":"[]","tab":"3"}""", at = 400)
+        assertEquals("[\"calendar.work\"]", kept())
+        assertEquals("the rest is the page's", "3", s.items(ha)!!.getString("tab"))
+        assertEquals(200L, s.changedAt(ha, "deSelectedCalendars"))
+        // A second choice on the panel is still over the same older one.
+        s.change(ha, "deSelectedCalendars", "[\"calendar.home\"]", at = 450)
+        s.put(ha, """{"deSelectedCalendars":"[]"}""", at = 460)
+        assertEquals("[\"calendar.home\"]", kept())
+        // Changed on the page: the newer one counts, and from then on the page's.
+        s.put(ha, """{"deSelectedCalendars":"[\"calendar.family\"]"}""", at = 500)
+        assertEquals("[\"calendar.family\"]", kept())
+        s.put(ha, """{"deSelectedCalendars":"[]"}""", at = 600)
+        assertEquals("[]", kept())
+    }
+
+    @Test
+    fun aChoiceMadeBeforeThePageEverRanOutlivesItsFirstReport() {
+        val s = HaPageStorage.of(app)
+        s.change(ha, "selectedTodoEntity", "\"todo.garden\"", at = 100)
+        s.put(ha, """{"selectedTodoEntity":"\"todo.shopping\""}""", at = 200)
+        assertEquals("\"todo.garden\"", s.items(ha)!!.getString("selectedTodoEntity"))
+        s.put(ha, "{}", at = 300)
+        assertFalse("removed on the page", s.items(ha)!!.has("selectedTodoEntity"))
+        // A page without the item isn't one that removed it.
+        s.change(ha, "selectedTodoEntity", "\"todo.garden\"", at = 400)
+        s.put(ha, "{}", at = 500)
+        assertEquals("\"todo.garden\"", s.items(ha)!!.getString("selectedTodoEntity"))
+    }
+
     @Test
     fun anotherOriginReplacesTheCopy() {
         val s = HaPageStorage.of(app)

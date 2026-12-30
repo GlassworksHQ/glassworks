@@ -16,7 +16,7 @@ import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.blockDashboardFocus
 
 /**
- * History, Activity and To-do lists show over the native view on the page's session (#1736).
+ * History, Activity, To-do lists and Calendar show over the native view on the page's session (#1736).
  * Home Assistant draws other panels.
  */
 internal object NativePanels {
@@ -28,7 +28,7 @@ internal object NativePanels {
         url: String, widthCss: Float, nowMs: Long = dev.glassworks.engine.vitro.VitroClock.now(),
         words: (String) -> String = { HaText.ui(it) },
     ): String? {
-        if (TodoRoute.parse(url) != null) return null
+        if (TodoRoute.parse(url) != null || calendarRoute(url)) return null
         if (!HistoryQuery.isHistory(url) && !HistoryQuery.isLogbook(url)) return "not a panel Vitro draws"
         return frontendReason(HistoryQuery.of(url, nowMs), widthCss, words)
     }
@@ -53,11 +53,15 @@ internal object NativePanels {
     fun open(
         view: VitroView, url: String, widthCss: Float, origin: String?, storage: RecorderStorage, shown: () -> Unit,
         toFrontend: (String) -> Unit, moved: (String) -> Any?, back: () -> Unit,
-        todoAllowed: Boolean = false,
+        allowed: (String) -> Boolean = { false },
     ): Boolean {
         if (origin == null || OAuth.origin(url) != origin || view.session?.haBase?.let(OAuth::origin) != origin) return false
-        if (todoAllowed && TodoRoute.parse(url) != null) {
-            if (!view.showTodoPanel(url, { FrontendUrls.pathOn(origin, it)?.let(toFrontend) }, { moved(it) })) return false
+        if (calendarRoute(url) || TodoRoute.parse(url) != null) {
+            val calendar = calendarRoute(url)
+            if (!allowed(if (calendar) "calendar" else "todo")) return false
+            val frontend = { path: String -> FrontendUrls.pathOn(origin, path)?.let(toFrontend); Unit }
+            val opened = if (calendar) view.showCalendarPanel(url, frontend) else view.showTodoPanel(url, frontend) { moved(it) }
+            if (!opened) return false
             shown()
             return true
         }
@@ -88,6 +92,7 @@ internal object NativePanels {
 /** The native panel on screen over this view, or null. */
 internal abstract class NativePanelView(ctx: VitroCardContext) : LinearLayout(ctx.context) {
     abstract val sidebarPath: String
+    open fun accessChanged(allowed: Boolean) = Unit
     abstract fun sidebar(owner: VitroView, docked: Boolean)
     abstract fun applyBottomCover(area: android.graphics.Rect?)
     abstract fun stop()

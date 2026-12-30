@@ -159,14 +159,18 @@ export class StandardSession implements SetupSteps, WifiSteps {
   protected savedThisRun?: SavedBackup;
   // In-memory raw partition reads kept when `isPatched` throws before `backups.save` (never stored for Undo).
   protected rawDump?: { id: string; files: BackupFile[] };
+  // Most recent thrown error passed to `fail()`, used for closed-set anonymous install statistics.
+  protected lastError?: unknown;
 
   retryConnection() {
     this.rawDump = undefined;
+    this.lastError = undefined;
     this.dispatch({ type: 'go', screen: 'connect' });
   }
 
   protected fail(at: number, e: unknown, installed = false, stop?: InstallStop) {
     console.error(e);
+    this.lastError = e;
     // the set-up step that stopped: Try again goes back to it, never to an earlier one (Kiln's rule)
     this.stopped = this.s.screen === 'setup' ? this.s.setup.phase : undefined;
     // A link may fail inside flashVerified before its first progress event. Absence of progress is not proof of no write.
@@ -394,6 +398,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
       this.hasApp = true;
       this.setUp.ip = res.ip;
       this.otherLaunchers = res.otherLaunchers;
+      this.keptNewer = res.keptNewer;
       const sw = res.switched;
       this.setUp.wifiHint = sw?.wifi === 'lost'
         ? (sw.ssid ? t('standard.wifiForgotten', { ssid: sw.ssid }) : t('standard.wifiForgottenIts'))
@@ -407,9 +412,13 @@ export class StandardSession implements SetupSteps, WifiSteps {
       }
       await this.setUp.wifi();
     } catch (e) {
+      this.onAppInstallError(e);
       this.setupPhase({ phase: 'settings', update, ...apply, chosen: opts, error: (e as Error).message });
     }
   }
+
+  /** Subclasses may record a failed App-step attempt (including pre-step disconnects in ensurePanel). */
+  protected onAppInstallError(_error: unknown): void {}
 
   // ---- set-up over adb (src/setup/adbSetUp.ts): Wi-Fi, then Home Assistant, Shards, Panes and the radio ----
 
@@ -488,6 +497,8 @@ export class StandardSession implements SetupSteps, WifiSteps {
 
   /** Apps the App step found that may take the screen from ours, for Done (AppResult). */
   private otherLaunchers?: string[];
+  /** The newer Glassworks the App step found and kept, for Done (AppResult). */
+  private keptNewer?: string;
 
   /** Done, with the backup to download when this tab's run saved one. */
   finish(): void {
@@ -506,6 +517,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
           : ip ? t('done.body.onDeviceAt', { the, ip }) : t('done.body.onDevice', { the }),
         backup: this.s.backup && describeBackup(this.s.backup),
         ...(this.otherLaunchers?.length ? { otherLaunchers: this.otherLaunchers } : {}),
+        ...(this.keptNewer ? { keptNewer: this.keptNewer } : {}),
       },
     });
     void this.readUpdates(run);

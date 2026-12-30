@@ -597,8 +597,10 @@ class DeviceParityReportTest {
                         !NeighbourSpill.onAnotherCard(p.web.box, wi, webCells, webNeighbour) && !NeighbourSpill.onAnotherCard(p.vitro?.box, vi, vitroCells, vitroNeighbour) &&
                             !outside.under(webBox(p.web)) && !outside.under(p.vitro?.let(::vitroBox))
                     }
+                    val (unseen, seen) = weighed.partition { CoveredText.hidden(it, wr, vr) }
+                    if (unseen.isNotEmpty()) notes += "Weight and color not judged for ${unseen.size} texts hidden on both sides: ${unseen.joinToString { it.web.visible.trim() }}"
                     val counts = WeightCounts()
-                    val prof = profiles(weighed, wpx, wb.width, wb.height, vpx, vb.width, vb.height, density, lines.runs, vitroRuns, counts)
+                    val prof = profiles(seen, wpx, wb.width, wb.height, vpx, vb.width, vb.height, density, lines.runs, vitroRuns, counts)
                     val unjudged = counts.unjudged + counts.rowEnds
                     if (counts.flat > 0) notes += "Flat background for ${counts.flat} paired runs"
                     if (unjudged.isNotEmpty()) notes += "Weight and width not judged for ${unjudged.size} runs: ${unjudged.joinToString()}"
@@ -613,8 +615,8 @@ class DeviceParityReportTest {
                     val webSide = CutInk.Side(wpx, wb.width, wb.height, wr[0], wr[1])
                     val vitroSide = CutInk.Side(vpx, vb.width, vb.height, vr[0], vr[1])
                     val cuts = ParityGates.cutProblems(pairs) { CutInk.rows(it, webSide, vitroSide) }
-                    val colors = DeviceTextColor.check(weighed, webSide, vitroSide)
-                    val fragments = FragmentInk.measure(weighed, webSide, vitroSide, density)
+                    val colors = DeviceTextColor.check(seen, webSide, vitroSide)
+                    val fragments = FragmentInk.measure(seen, webSide, vitroSide, density)
                     val fragmentsNotChecked = lines.pairs.count { it.problems.isEmpty() && !ParityGates.samePairedText(it) } - fragments.checked
                     if (fragmentsNotChecked > 0) notes += "Ink not judged for $fragmentsNotChecked text fragments"
                     val fadedNotChecked = lines.pairs.count { it.web.faded } - colors.faded - fragments.fadedColors
@@ -645,7 +647,7 @@ class DeviceParityReportTest {
                     gates = gates?.let { old -> worse(old, g) } ?: g
                     val accepted = if (!PixelShift.sameSize(ws[wi], dpr, vr) || !PixelShift.textsInPlace(pairs, wr, vr)) null else
                         PixelShift.judge(g, PixelShift.Crop(a, c, cw, ch, density, unread, shapeBoxes, inkMask)) {
-                            reweigh(g, weighed, wpx, wb.width, wb.height, wr, vpx, vb.width, vb.height, vr, density, lines.runs, vitroRuns)
+                            reweigh(g, seen, wpx, wb.width, wb.height, wr, vpx, vb.width, vb.height, vr, density, lines.runs, vitroRuns)
                         }
                     accepted?.let { moves += it.moves }
                     unshifted = (accepted?.gates ?: g).let { next -> unshifted?.let { old -> worse(old, next) } ?: next }
