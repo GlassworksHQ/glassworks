@@ -210,8 +210,9 @@ the other's media player speaks, over the real ESPHome integration. The sound is
 its real start and end are known without a microphone. Same sentences, same table, and the numbers go to `docs/research/`.
 It also has to show the panel's own player being refused, a missing permission, and a connection that drops in between.
 
-What it can't show is the time a real panel's sound hardware adds after the app is done. The 1 s covers that until a panel is
-measured.
+**The emulator can't show a real panel's audio delay:** the time its sound hardware adds after the app is done. So the 1 s
+before the panel listens stays an assumption for now. A run from one real panel to another in January turns it into a
+measured number.
 
 ### Other ESPHome speakers
 
