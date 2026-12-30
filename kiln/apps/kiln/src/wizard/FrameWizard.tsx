@@ -72,7 +72,7 @@ function create(frame: KilnFrame, demoFrame: DemoFrame | undefined, base: string
  * someone enters a route after the old session began a flow (routes.ts, `fresh`).
  */
 export function FrameWizard({ frame, demo, base }: { frame: KilnFrame; demo?: DemoFrame; base: string }) {
-  const path = usePathname() ?? '';
+  const path = usePathname();
   const support = useInstallSupport(frame.id, path);
   const openedInstaller = useInstallerOpened(frame.id);
   const displayFrame = useDisplayFrame(frame);
@@ -97,7 +97,7 @@ export function FrameWizard({ frame, demo, base }: { frame: KilnFrame; demo?: De
 }
 
 function ActiveFrameWizard({ frame, demo, base }: { frame: KilnFrame; demo?: DemoFrame; base: string }) {
-  const path = usePathname() ?? '';
+  const path = usePathname();
   const current = useCallback((): Entry => {
     const e = registry.get();
     // a snapshot runs during render: the registry tells its other listeners once this render is over

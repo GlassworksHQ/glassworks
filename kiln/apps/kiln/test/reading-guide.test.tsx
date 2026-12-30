@@ -4,7 +4,7 @@
 // announcements, adapts phrasing across all 9 languages on handhelds, and leaves capable browsers untouched.
 import { ENGINE, INSTALLERS } from '@glassworks/frames/catalog';
 import { KILN } from '@glassworks/frames/kiln';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -17,13 +17,14 @@ vi.mock('next/navigation', () => ({
 
 import { encodeQr } from '../src/components/QrCode';
 import { DeviceReadingGuide, forReader, UsbReadingGuide, WizardReadingGuide } from '../src/components/ReadingGuide';
+import { Shell } from '../src/components/Shell';
 import { detectInstallSupport, frameNeedsSerial, resetInstallerOpened } from '../src/components/browserSupport';
 import { DevicePage } from '../src/device/DevicePage';
 import { UsbPage } from '../src/device/UsbPage';
 import { I18nProvider } from '../src/i18n/I18n';
 import { loadKiln } from '../src/i18n/kiln';
 import { loadSetup } from '../src/i18n/setup';
-import { progress } from '../src/report/progress';
+import { progress, useBench, watchProgress } from '../src/report/progress';
 import { FrameWizard } from '../src/wizard/FrameWizard';
 import { registry } from '../src/wizard/registry';
 import { fromHash } from '../src/wizard/routes';
@@ -528,14 +529,24 @@ describe('review findings: targeted regressions', () => {
     expect(fromHash('#guide-setup')).toBeUndefined();
   });
 
-  it('Item 9: /android/set-up renders Set up section on UsbPage reading guide', async () => {
+  it('Item 9: /android/set-up renders and selects Set up section on UsbPage reading guide', async () => {
     setUsb(false);
     const android = await KILN['generic-android']!();
     if (android.kind !== 'usb') throw new Error('expected usb');
     mockPathname = '/android/set-up';
-    const view = render(<UsbPage frame={android.frame} base="/android" />);
-    expect(await screen.findByRole('heading', { name: 'Set up' })).toBeTruthy();
-    expect(view.container.querySelector('#guide-setup')).toBeTruthy();
+    const scrolled: string[] = [];
+    const origScrollIntoView = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function scrollSpy() { scrolled.push(this.id); };
+    try {
+      const view = render(<UsbPage frame={android.frame} base="/android" />);
+      expect(await screen.findByRole('heading', { name: 'Set up' })).toBeTruthy();
+      expect(view.container.querySelector('#guide-setup')).toBeTruthy();
+      const currentStep = view.container.querySelector('li[aria-current="step"]');
+      expect(currentStep?.textContent).toContain('Set up');
+      expect(scrolled).toContain('guide-setup');
+    } finally {
+      Element.prototype.scrollIntoView = origScrollIntoView;
+    }
   });
 
   it('Item 10 & re-check #2: S1 Plus Undo shows Keep + Factory outcomes and scopes Skip to factory reset only', () => {
@@ -675,9 +686,97 @@ describe('phone phrasing (all 9 languages), QR round-trip decode, and localizati
     mockPathname = MIRROR_BASE;
     history.replaceState(null, '', MIRROR_BASE);
     const { container } = render(<DevicePage frame={mirrorFrame} demo={mirrorEntry} base={MIRROR_BASE} />);
-    expect(await screen.findByRole('heading', { level: 1, name: new RegExp(`How to install Glassworks on ${mirrorFrame.name}`, 'i') })).toBeTruthy();
+    const expectedHeading = `How to install Glassworks on ${mirrorFrame.name}`.toLowerCase();
+    expect(await screen.findByRole('heading', {
+      level: 1,
+      name: (text) => text.toLowerCase().includes(expectedHeading),
+    })).toBeTruthy();
     expect(container.querySelectorAll('.btn.ember').length).toBe(0);
     assertNoForbiddenControls(container);
+  });
+
+  it('DevicePage preserves app-only mode (/lululemon-mirror/app and ?mode=app) without fastboot steps and keeps ?mode=app in handoff URL', async () => {
+    setUsb(false);
+    mockPathname = `${MIRROR_BASE}/app`;
+    history.replaceState(null, '', `${MIRROR_BASE}/app`);
+    const appPathView = render(<DevicePage frame={mirrorFrame} demo={mirrorEntry} base={MIRROR_BASE} />);
+    expect(await screen.findByRole('heading', { level: 2, name: mirrorFrame.connect.title })).toBeTruthy();
+    expect(appPathView.container.textContent).not.toMatch(/Take off the back cover/i);
+    appPathView.unmount();
+
+    mockPathname = MIRROR_BASE;
+    history.replaceState(null, '', `${MIRROR_BASE}?mode=app&browser=no-usb`);
+    const queryView = render(<DevicePage frame={mirrorFrame} demo={mirrorEntry} base={MIRROR_BASE} />);
+    expect(await screen.findByRole('heading', { level: 2, name: mirrorFrame.connect.title })).toBeTruthy();
+    expect(queryView.container.textContent).not.toMatch(/Take off the back cover/i);
+    expect(queryView.container.textContent).toContain('kiln.glassworks.dev/lululemon-mirror?mode=app');
+    expect(queryView.container.textContent).not.toContain('browser=no-usb');
+  });
+
+  it('forReader rewrites real Portuguese catalog entries (nesse/neste computador) for handhelds', async () => {
+    const ptBr = await loadKiln('pt-BR');
+    for (const key of ['guide.banner.bodyComputer', 'guide.banner.undoComputer', 'guide.tablet.browserComputer']) {
+      const value = ptBr[key];
+      expect(value, key).toBeTruthy();
+      const rewritten = forReader(value!, true);
+      expect(rewritten, key).not.toMatch(/\b(neste|nesse) computador\b/i);
+      expect(rewritten, key).toContain('em um computador');
+    }
+  });
+
+  it('Shell in readOnly mode labels the Steps button with the active section and focuses the jumped heading after closing the sheet', async () => {
+    let jumped = false;
+    const steps = [
+      { name: 'Panel', mark: 'todo' as const, go: { href: '/' } },
+      { name: 'Before you start', mark: 'todo' as const, go: { run: () => {} } },
+      {
+        name: 'Install',
+        mark: 'now' as const,
+        go: {
+          run: () => {
+            jumped = true;
+            document.getElementById('guide-install-h')?.focus();
+          },
+        },
+      },
+    ];
+    const { container } = render(
+      <Shell readOnly steps={steps} level={0} stage={<div />}>
+        <h2 id="guide-install-h" tabIndex={-1}>Install</h2>
+      </Shell>,
+    );
+    const trigger = container.querySelector('button[aria-label^="Steps:"]');
+    expect(trigger?.getAttribute('aria-label')).toBe('Steps: Install');
+    fireEvent.click(trigger!);
+    const dialog = document.querySelector('[role="dialog"]');
+    expect(dialog).not.toBeNull();
+    const installBtn = [...dialog!.querySelectorAll('button')].find((b) => b.textContent === 'Install');
+    expect(installBtn).toBeTruthy();
+    fireEvent.click(installBtn!);
+    await waitFor(() => {
+      expect(jumped).toBe(true);
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+      expect(document.activeElement).toBe(document.getElementById('guide-install-h'));
+    });
+  });
+
+  it('entering a read-only guide invalidates a prior live progress snapshot and notifies watchers', () => {
+    function BenchProbe({ enabled }: { enabled: boolean }) {
+      useBench('Connect', 'In progress', undefined, { log: [] }, 1, 3, enabled);
+      return null;
+    }
+    let notifications = 0;
+    const unwatch = watchProgress(() => { notifications++; });
+    try {
+      const { rerender } = render(<BenchProbe enabled />);
+      expect(progress()?.snapshot.step).toBe('Connect');
+      const before = notifications;
+      rerender(<BenchProbe enabled={false} />);
+      expect(progress()).toBeUndefined();
+      expect(notifications).toBeGreaterThan(before);
+    } finally {
+      unwatch();
+    }
   });
 
   it('renders translated reading guide copy in German without untranslated English summary', async () => {

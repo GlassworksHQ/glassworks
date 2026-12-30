@@ -581,8 +581,13 @@ export function DevicePage({ frame, demo: sim, base }: { frame: DeviceFrame; dem
   const hasActiveSession = Boolean(registry.activity(base) || registry.get()?.base === base);
   if (support === undefined) return null;
   if (!support.canInstall || (support.preferGuide && !openedInstaller && !hasActiveSession)) {
+    const routes = installRoutes(frame.id);
     const sub = stripBase(path || (typeof window !== 'undefined' ? window.location.pathname : '')).slice(base.length).replace(/^\/+|\/+$/g, '');
     const isUndo = restoresBlocks(frame.id) && /^undo(\/|$)/.test(sub);
+    const isAppOnly = !isUndo && (
+      (!!sub && Object.values(routes.app).includes(sub))
+      || (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('mode') === 'app')
+    );
     const step = path.startsWith(base) ? stepOf(path.slice(base.length)) : undefined;
     const isSetup = !!step && STANDARD_ROUTES.includes(step);
     return (
@@ -590,6 +595,7 @@ export function DevicePage({ frame, demo: sim, base }: { frame: DeviceFrame; dem
         frame={displayFrame}
         base={base}
         undo={isUndo}
+        appOnly={isAppOnly}
         pathname={path || undefined}
         support={support}
         initialSection={isSetup ? 'guide-setup' : undefined}
@@ -776,7 +782,7 @@ export function AppFlow({ session, toImage, base }: { session: AppSession; toIma
     document.title = t('wizard.title', { name: f.name });
   }, [s, f, t]);
   if (chip?.kind === 'bad' || (support !== undefined && !support.canInstall)) {
-    return <DeviceReadingGuide frame={f} base={base ?? ''} support={support} />;
+    return <DeviceReadingGuide frame={f} base={base ?? ''} appOnly support={support} />;
   }
   const p = { s, session, f };
   const appNav = appNavOf(session);

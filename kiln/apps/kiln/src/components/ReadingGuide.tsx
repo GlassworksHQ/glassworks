@@ -4,7 +4,7 @@
 // computer-targeted panels (with a one-click "Plugged in over USB? Open the installer" override).
 // Reuses each frame's real installer.json data, recovery diagrams, photos, and Kiln components —
 // never a second copy of instructions, never fake buttons, never telemetry or install counts.
-import type { DeviceFrame, KilnFrame, UsbFrame, UsbPlace } from '@glassworks/kiln-core';
+import type { DeviceFrame, KilnFrame, UsbFrame } from '@glassworks/kiln-core';
 import * as Collapsible from '@radix-ui/react-collapsible';
 import * as Dialog from '@radix-ui/react-dialog';
 import Link from 'next/link';
@@ -12,7 +12,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent } fr
 import { withBase } from '../basePath';
 import { lines, rich as frameRich } from '../device/rich';
 import { totalTime as deviceTotalTime, word } from '../device/words';
-import { UsbGuide } from '../device/UsbGuide';
+import { USB_DEBUGGING_SWITCH, usbDebugPageOf, UsbGuide } from '../device/UsbGuide';
 import { useInstaller } from '../i18n/frameNames';
 import { cap, useText } from '../i18n/I18n';
 import { useKilnT } from '../i18n/kiln';
@@ -43,11 +43,10 @@ export function forReader(text: string, handheld: boolean): string {
       if (i % 2 === 1) return part;
       return part
         // English
-        .replace(/\bChrome or Edge on this computer\b/gi, 'Chrome or Edge on a computer')
         .replace(/\b(on|to|into) this computer\b/gi, '$1 a computer')
         .replace(/\bfrom this computer\b/gi, 'from the computer')
         .replace(/\btrust this computer\b/gi, 'trust the computer')
-        .replace(/\bThis computer\b/g, 'The computer')
+        .replace(/\b(T)his computer\b/g, '$1he computer')
         .replace(/\bthis computer\b/gi, 'a computer')
         // German
         .replace(/\b(an|auf|mit|von) diesem Computer\b/g, '$1 einem Computer')
@@ -68,9 +67,9 @@ export function forReader(text: string, handheld: boolean): string {
         .replace(/\bdo tego komputera\b/gi, 'do komputera')
         .replace(/\btego komputera\b/gi, 'komputera')
         // Portuguese
-        .replace(/\bneste computador\b/gi, 'em um computador')
-        .replace(/\bdeste computador\b/gi, 'do computador')
-        .replace(/\beste computador\b/gi, 'um computador')
+        .replace(/\b(neste|nesse) computador\b/gi, 'em um computador')
+        .replace(/\b(deste|desse) computador\b/gi, 'do computador')
+        .replace(/\b(este|esse) computador\b/gi, 'um computador')
         // Swedish
         .replace(/\bden här datorn\b/gi, 'en dator')
         .replace(/\bdenna dator\b/gi, 'en dator');
@@ -83,7 +82,11 @@ function useNarrowLayout(): boolean {
   const [narrow, setNarrow] = useState(false);
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return;
-    const mq = window.matchMedia('(max-width: 860px)');
+    const mq: {
+      matches: boolean;
+      addEventListener?: MediaQueryList['addEventListener'];
+      removeEventListener?: MediaQueryList['removeEventListener'];
+    } = window.matchMedia('(max-width: 860px)');
     const sync = () => { setNarrow(mq.matches); };
     sync();
     mq.addEventListener?.('change', sync);
@@ -114,11 +117,15 @@ function useGuideClient(frameId: string, routePath?: string, given?: InstallSupp
   useEffect(() => {
     const s = given ?? detectInstallSupport(frameId, routePath);
     const cleanPath = routePath ? withBase(routePath) : window.location.pathname;
+    const params = new URLSearchParams(window.location.search);
+    const kept = new URLSearchParams();
+    if (params.get('mode') === 'app') kept.set('mode', 'app');
+    const query = kept.size > 0 ? `?${kept.toString()}` : '';
     const origin = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
       ? 'https://kiln.glassworks.dev'
       : window.location.origin;
-    const url = `${origin}${cleanPath}`;
-    const displayUrl = `${new URL(origin).host}${cleanPath}`;
+    const url = `${origin}${cleanPath}${query}`;
+    const displayUrl = `${new URL(origin).host}${cleanPath}${query}`;
     setInfo({ secure: s.secure, handheld: s.handheld, canShare: s.canShare, origin, url, displayUrl });
   }, [frameId, routePath, given, routeKey]);
 
@@ -190,14 +197,16 @@ function onTabListKeyDown<T extends string>(
 ) {
   const idx = ids.indexOf(current);
   if (idx < 0) return;
+  const key = e.key.toLowerCase();
   let nextIdx: number | undefined;
-  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') nextIdx = (idx + 1) % ids.length;
-  else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') nextIdx = (idx - 1 + ids.length) % ids.length;
-  else if (e.key === 'Home') nextIdx = 0;
-  else if (e.key === 'End') nextIdx = ids.length - 1;
+  if (key === 'arrowright' || key === 'arrowdown') nextIdx = (idx + 1) % ids.length;
+  else if (key === 'arrowleft' || key === 'arrowup') nextIdx = (idx - 1 + ids.length) % ids.length;
+  else if (key === 'home') nextIdx = 0;
+  else if (key === 'end') nextIdx = ids.length - 1;
   if (nextIdx === undefined) return;
   e.preventDefault();
-  const nextId = ids[nextIdx]!;
+  const nextId = ids[nextIdx];
+  if (nextId === undefined) return;
   select(nextId);
   document.getElementById(`${tabPrefix}-tab-${nextId}`)?.focus();
 }
@@ -459,18 +468,18 @@ export function WizardReadingGuide({
   const railSteps: RailStep[] = undo
     ? [
         { name: t('wizard.rail.panel'), mark: 'todo', go: { href: '/' } },
-        { name: t('wizard.rail.backup'), mark: active === 'guide-backup' ? 'now' : 'todo', go: { run: () => jump('guide-backup') } },
-        ...(skipsRemove ? [] : [{ name: t('wizard.rail.removeGlassworks'), mark: (active === 'guide-remove' ? 'now' : 'todo') as RailStep['mark'], go: { run: () => jump('guide-remove') } }]),
-        { name: t('wizard.rail.recovery'), mark: active === 'guide-recovery' ? 'now' : 'todo', go: { run: () => jump('guide-recovery') } },
-        { name: t('wizard.rail.restore'), mark: active === 'guide-restore' ? 'now' : 'todo', go: { run: () => jump('guide-restore') } },
+        { name: t('wizard.rail.backup'), mark: active === 'guide-backup' ? 'now' : 'todo', go: { run: () => { jump('guide-backup'); } } },
+        ...(skipsRemove ? [] : [{ name: t('wizard.rail.removeGlassworks'), mark: (active === 'guide-remove' ? 'now' : 'todo') as RailStep['mark'], go: { run: () => { jump('guide-remove'); } } }]),
+        { name: t('wizard.rail.recovery'), mark: active === 'guide-recovery' ? 'now' : 'todo', go: { run: () => { jump('guide-recovery'); } } },
+        { name: t('wizard.rail.restore'), mark: active === 'guide-restore' ? 'now' : 'todo', go: { run: () => { jump('guide-restore'); } } },
       ]
     : [
         { name: t('wizard.rail.panel'), mark: 'todo', go: { href: '/' } },
-        { name: t('guide.rail.prepare'), mark: active === 'guide-prepare' ? 'now' : 'todo', go: { run: () => jump('guide-prepare') } },
-        { name: t('wizard.rail.connect'), mark: active === 'guide-connect' ? 'now' : 'todo', go: { run: () => jump('guide-connect') } },
-        { name: t('wizard.rail.install'), mark: active === 'guide-install' ? 'now' : 'todo', go: { run: () => jump('guide-install') } },
-        { name: t('wizard.rail.setUp'), mark: active === 'guide-setup' ? 'now' : 'todo', go: { run: () => jump('guide-setup') } },
-        { name: t('image.wayBack'), mark: active === 'guide-undo' ? 'now' : 'todo', go: { run: () => jump('guide-undo') } },
+        { name: t('guide.rail.prepare'), mark: active === 'guide-prepare' ? 'now' : 'todo', go: { run: () => { jump('guide-prepare'); } } },
+        { name: t('wizard.rail.connect'), mark: active === 'guide-connect' ? 'now' : 'todo', go: { run: () => { jump('guide-connect'); } } },
+        { name: t('wizard.rail.install'), mark: active === 'guide-install' ? 'now' : 'todo', go: { run: () => { jump('guide-install'); } } },
+        { name: t('wizard.rail.setUp'), mark: active === 'guide-setup' ? 'now' : 'todo', go: { run: () => { jump('guide-setup'); } } },
+        { name: t('image.wayBack'), mark: active === 'guide-undo' ? 'now' : 'todo', go: { run: () => { jump('guide-undo'); } } },
       ];
 
   // Sticky desktop right-hand stage tracks the reader's current section.
@@ -609,7 +618,10 @@ export function WizardReadingGuide({
                     aria-controls={`method-panel-${m.id}`}
                     tabIndex={m.id === method?.id ? 0 : -1}
                     onClick={() => { setMethodId(m.id); }}
-                    onKeyDown={(e) => { onTabListKeyDown(e, methodIds, method?.id ?? methodIds[0]!, setMethodId, 'method'); }}
+                    onKeyDown={(e) => {
+                      const currentId = method?.id ?? methodIds[0];
+                      if (currentId !== undefined) onTabListKeyDown(e, methodIds, currentId, setMethodId, 'method');
+                    }}
                   >
                     {m.title}
                   </button>
@@ -941,6 +953,7 @@ export function DeviceReadingGuide({
   frame,
   base,
   undo = false,
+  appOnly = false,
   pathname,
   support,
   initialSection,
@@ -949,6 +962,7 @@ export function DeviceReadingGuide({
   frame: DeviceFrame;
   base: string;
   undo?: boolean;
+  appOnly?: boolean;
   pathname?: string;
   support?: InstallSupport;
   initialSection?: string;
@@ -956,7 +970,7 @@ export function DeviceReadingGuide({
 }) {
   const t = useKilnT();
   const narrow = useNarrowLayout();
-  const info = useGuideClient(frame.id, pathname, support, undo ? 'undo' : 'install');
+  const info = useGuideClient(frame.id, pathname, support, undo ? 'undo' : appOnly ? 'app' : 'install');
   const inst = useInstaller(frame.id);
   const [pathTab, setPathTab] = useState<'inPlace' | 'image'>('inPlace');
   const [helpOpen, setHelpOpen] = useState(false);
@@ -964,12 +978,16 @@ export function DeviceReadingGuide({
   const std = useMemo(() => standardData(frame.id), [frame.id]);
   const w = frame.words;
   const inPlaceW = frame.imageFlow.inPlace?.words;
-  const listed = frame.listed ?? 'Android';
+  const listed = frame.listed ?? frame.short;
   const fastbootSteps = useMemo(() => lines(w['fastboot.byHandSteps'] ?? ''), [w]);
   const secondFastbootSteps = useMemo(() => lines(inPlaceW?.['inPlace.fastboot.again'] ?? word(frame, 'inPlace.fastboot.again') ?? ''), [inPlaceW, frame]);
   const sectionIds = useMemo(
-    () => (undo ? ['guide-restore-point', 'guide-fastboot', 'guide-restore'] as const : ['guide-prepare', 'guide-fastboot', 'guide-install', 'guide-setup', 'guide-undo'] as const),
-    [undo],
+    () => (undo
+      ? ['guide-restore-point', 'guide-fastboot', 'guide-restore'] as const
+      : appOnly
+        ? ['guide-prepare', 'guide-connect', 'guide-install', 'guide-setup', 'guide-undo'] as const
+        : ['guide-prepare', 'guide-fastboot', 'guide-install', 'guide-setup', 'guide-undo'] as const),
+    [undo, appOnly],
   );
   const { active, jump } = useActiveSection(sectionIds, initialSection);
 
@@ -986,20 +1004,29 @@ export function DeviceReadingGuide({
   const railSteps: RailStep[] = undo
     ? [
         { name: t('wizard.rail.panel'), mark: 'todo', go: { href: '/' } },
-        { name: t('image.rail.restorePoint'), mark: active === 'guide-restore-point' ? 'now' : 'todo', go: { run: () => jump('guide-restore-point') } },
-        { name: t('image.rail.fastboot'), mark: active === 'guide-fastboot' ? 'now' : 'todo', go: { run: () => jump('guide-fastboot') } },
-        { name: t('wizard.rail.restore'), mark: active === 'guide-restore' ? 'now' : 'todo', go: { run: () => jump('guide-restore') } },
+        { name: t('image.rail.restorePoint'), mark: active === 'guide-restore-point' ? 'now' : 'todo', go: { run: () => { jump('guide-restore-point'); } } },
+        { name: t('image.rail.fastboot'), mark: active === 'guide-fastboot' ? 'now' : 'todo', go: { run: () => { jump('guide-fastboot'); } } },
+        { name: t('wizard.rail.restore'), mark: active === 'guide-restore' ? 'now' : 'todo', go: { run: () => { jump('guide-restore'); } } },
       ]
-    : [
-        { name: t('wizard.rail.panel'), mark: 'todo', go: { href: '/' } },
-        { name: t('guide.rail.prepare'), mark: active === 'guide-prepare' ? 'now' : 'todo', go: { run: () => jump('guide-prepare') } },
-        { name: t('image.rail.fastboot'), mark: active === 'guide-fastboot' ? 'now' : 'todo', go: { run: () => jump('guide-fastboot') } },
-        { name: t('wizard.rail.install'), mark: active === 'guide-install' ? 'now' : 'todo', go: { run: () => jump('guide-install') } },
-        { name: t('wizard.rail.setUp'), mark: active === 'guide-setup' ? 'now' : 'todo', go: { run: () => jump('guide-setup') } },
-        { name: t('image.wayBack'), mark: active === 'guide-undo' ? 'now' : 'todo', go: { run: () => jump('guide-undo') } },
-      ];
+    : appOnly
+      ? [
+          { name: t('wizard.rail.panel'), mark: 'todo', go: { href: '/' } },
+          { name: t('guide.rail.prepare'), mark: active === 'guide-prepare' ? 'now' : 'todo', go: { run: () => { jump('guide-prepare'); } } },
+          { name: t('wizard.rail.connect'), mark: active === 'guide-connect' ? 'now' : 'todo', go: { run: () => { jump('guide-connect'); } } },
+          { name: t('wizard.rail.install'), mark: active === 'guide-install' ? 'now' : 'todo', go: { run: () => { jump('guide-install'); } } },
+          { name: t('wizard.rail.setUp'), mark: active === 'guide-setup' ? 'now' : 'todo', go: { run: () => { jump('guide-setup'); } } },
+          { name: t('image.wayBack'), mark: active === 'guide-undo' ? 'now' : 'todo', go: { run: () => { jump('guide-undo'); } } },
+        ]
+      : [
+          { name: t('wizard.rail.panel'), mark: 'todo', go: { href: '/' } },
+          { name: t('guide.rail.prepare'), mark: active === 'guide-prepare' ? 'now' : 'todo', go: { run: () => { jump('guide-prepare'); } } },
+          { name: t('image.rail.fastboot'), mark: active === 'guide-fastboot' ? 'now' : 'todo', go: { run: () => { jump('guide-fastboot'); } } },
+          { name: t('wizard.rail.install'), mark: active === 'guide-install' ? 'now' : 'todo', go: { run: () => { jump('guide-install'); } } },
+          { name: t('wizard.rail.setUp'), mark: active === 'guide-setup' ? 'now' : 'todo', go: { run: () => { jump('guide-setup'); } } },
+          { name: t('image.wayBack'), mark: active === 'guide-undo' ? 'now' : 'todo', go: { run: () => { jump('guide-undo'); } } },
+        ];
 
-  const showDesktopRecovery = !narrow && Boolean(frame.recovery) && (!undo || manualOpen);
+  const showDesktopRecovery = !narrow && !appOnly && Boolean(frame.recovery) && (!undo || manualOpen);
   const desktopStage = narrow
     ? undo
       ? <StackStage lamp={{ height: 0.42 }} ember={[0, 0, 0]} coolTop aside="kept" asideLabel={t('stage.yourOriginal')} />
@@ -1051,9 +1078,9 @@ export function DeviceReadingGuide({
           </span>
           <h1>{undo ? t('image.restoreOriginal') : t('guide.title.install', { name: frame.name })}</h1>
           <p className={g.lede}>
-            {undo ? inPlaceWayBack : inPlaceStageLede}
+            {undo ? inPlaceWayBack : appOnly ? (w['app.pick.release'] ?? inPlaceStageLede) : inPlaceStageLede}
           </p>
-          {!undo && totalTime && (
+          {!undo && !appOnly && totalTime && (
             <div className={g.metaRow}>
               <span>{t('picker.usually', { time: totalTime })}</span>
             </div>
@@ -1133,6 +1160,90 @@ export function DeviceReadingGuide({
                 <p>{inPlaceWayBack}</p>
               </div>
               <p className="small">{cap(t('image.undo.done.unreadable', { the: frame.the }))}</p>
+            </section>
+          </>
+        ) : appOnly ? (
+          <>
+            <section id="guide-prepare" className={`${g.section} ${g.sectionFirst}`} aria-labelledby="guide-prepare-h">
+              <div className={g.sectionHead}>
+                <h2 id="guide-prepare-h" tabIndex={-1}>{t('picker.needs')}</h2>
+              </div>
+              <ul className={g.needsList}>
+                <li>{forReader(t('picker.needs.browser'), info.handheld)}</li>
+                {(inst?.picker?.needs ?? []).map((item) => (
+                  <li key={item}>{forReader(item, info.handheld)}</li>
+                ))}
+              </ul>
+              {w['app.toImage'] && (
+                <p className="small">
+                  {w['app.toImage']}{' '}
+                  <Link className="link" href={base}>{t('app.toImage')}</Link>
+                </p>
+              )}
+            </section>
+
+            <section id="guide-connect" className={g.section} aria-labelledby="guide-connect-h">
+              <div className={g.sectionHead}>
+                <h2 id="guide-connect-h" tabIndex={-1}>{frame.connect.title}</h2>
+                <p>{forReader(frame.connect.body, info.handheld)}</p>
+              </div>
+              {w['app.connectHelp'] && (
+                <div className={x.ticksWrap} data-steps="pre-usb">
+                  <Instructions steps={[frameRich(forReader(w['app.connectHelp'], info.handheld))]} label={t('connect.steps')} />
+                </div>
+              )}
+              <ChromePromptPicture
+                listed={listed}
+                sentence={t('guide.prompt.sentence', { listed })}
+              />
+              <GuideHandoff
+                compact
+                showQr={false}
+                eyebrow={t('guide.usbStart.eyebrow')}
+                body={forReader(t('guide.usbStart.bodyComputer', { pick: listed }), info.handheld)}
+                info={info}
+              />
+              {frame.drivers && (
+                <Collapsible.Root open={helpOpen} onOpenChange={setHelpOpen} className={g.disclosure}>
+                  <Collapsible.Trigger className={g.quietLink}>
+                    {helpOpen ? t('guide.drivers.hide') : t('guide.drivers.show')}
+                  </Collapsible.Trigger>
+                  <Collapsible.Content className={g.disclosureBody}>
+                    {frame.drivers.win && <DriverNote os="win" line={forReader(frame.drivers.win, info.handheld)} guide={frame.drivers.guide} />}
+                    {frame.drivers.linux && <DriverNote os="linux" line={forReader(frame.drivers.linux, info.handheld)} guide={frame.drivers.guide} />}
+                  </Collapsible.Content>
+                </Collapsible.Root>
+              )}
+            </section>
+
+            <section id="guide-install" className={g.section} aria-labelledby="guide-install-h">
+              <div className={g.sectionHead}>
+                <h2 id="guide-install-h" tabIndex={-1}>{t('guide.install.title')}</h2>
+                <p>{forReader(w['app.pick.release'] ?? '', info.handheld)}</p>
+              </div>
+              {inst?.touch === false && (
+                <Note tone="info" title={t('guide.device.appNote')}>
+                  {t('guide.device.mouseAllow', { the: frame.the })}
+                </Note>
+              )}
+            </section>
+
+            <section id="guide-setup" className={g.section} aria-labelledby="guide-setup-h">
+              <div className={g.sectionHead}>
+                <h2 id="guide-setup-h" tabIndex={-1}>{t('wizard.rail.setUp')}</h2>
+                <p>{t('guide.setup.lede')}</p>
+              </div>
+              <SetupCards steps={std.steps} />
+            </section>
+
+            <section id="guide-undo" className={g.section} aria-labelledby="guide-undo-h">
+              <div className={g.sectionHead}>
+                <h2 id="guide-undo-h" tabIndex={-1}>{t('image.wayBack')}</h2>
+                <p>{inst?.picker?.wayBack ?? inPlaceWayBack}</p>
+              </div>
+              <div className={g.photoRow}>
+                <Link className="btn ghost" href={`${base}/undo`}>{t('guide.undo.readGuide')}</Link>
+              </div>
             </section>
           </>
         ) : (
@@ -1344,8 +1455,8 @@ function Path({ path }: { path: string[] }) {
   );
 }
 
-const SWITCH = 'USB debugging';
-const pageOf = (p: UsbPlace) => (p.path.at(-1) === SWITCH ? p.path.slice(0, -1) : p.path);
+const SWITCH = USB_DEBUGGING_SWITCH;
+const pageOf = usbDebugPageOf;
 
 /** Reading guide for any USB-debugging Android UsbFrame. */
 export function UsbReadingGuide({
@@ -1387,12 +1498,12 @@ export function UsbReadingGuide({
 
   const railSteps: RailStep[] = [
     { name: t('wizard.rail.panel'), mark: 'todo', go: { href: '/' } },
-    { name: t('guide.rail.prepare'), mark: active === 'guide-prepare' ? 'now' : 'todo', go: { run: () => jump('guide-prepare') } },
-    { name: t('guide.rail.debug'), mark: active === 'guide-debug' ? 'now' : 'todo', go: { run: () => jump('guide-debug') } },
-    { name: t('guide.rail.allow'), mark: active === 'guide-allow' ? 'now' : 'todo', go: { run: () => jump('guide-allow') } },
-    { name: t('guide.rail.permissions'), mark: active === 'guide-permissions' ? 'now' : 'todo', go: { run: () => jump('guide-permissions') } },
-    { name: t('wizard.rail.setUp'), mark: active === 'guide-setup' ? 'now' : 'todo', go: { run: () => jump('guide-setup') } },
-    { name: t('image.wayBack'), mark: active === 'guide-undo' ? 'now' : 'todo', go: { run: () => jump('guide-undo') } },
+    { name: t('guide.rail.prepare'), mark: active === 'guide-prepare' ? 'now' : 'todo', go: { run: () => { jump('guide-prepare'); } } },
+    { name: t('guide.rail.debug'), mark: active === 'guide-debug' ? 'now' : 'todo', go: { run: () => { jump('guide-debug'); } } },
+    { name: t('guide.rail.allow'), mark: active === 'guide-allow' ? 'now' : 'todo', go: { run: () => { jump('guide-allow'); } } },
+    { name: t('guide.rail.permissions'), mark: active === 'guide-permissions' ? 'now' : 'todo', go: { run: () => { jump('guide-permissions'); } } },
+    { name: t('wizard.rail.setUp'), mark: active === 'guide-setup' ? 'now' : 'todo', go: { run: () => { jump('guide-setup'); } } },
+    { name: t('image.wayBack'), mark: active === 'guide-undo' ? 'now' : 'todo', go: { run: () => { jump('guide-undo'); } } },
   ];
 
   const desktopStage = !narrow && (active === 'guide-permissions' || active === 'guide-setup')
@@ -1526,7 +1637,7 @@ export function UsbReadingGuide({
                 )}
                 <small>
                   {rich(t, 'usb.debug.turnOn', { switch: <b>{SWITCH}</b> })}
-                  {steps.debugging.map((p) => p.note).filter(Boolean).map((n) => ` ${forReader(n!, info.handheld)}`).join('')}
+                  {steps.debugging.map((p) => p.note).filter((n): n is string => Boolean(n)).map((n) => ` ${forReader(n, info.handheld)}`).join('')}
                 </small>
               </li>
             </ol>
@@ -1633,7 +1744,7 @@ export function SetupReadingGuide({
 }) {
   const t = useKilnT();
   const info = useGuideClient(frame.id, pathname, support);
-  const the = frame.the ?? `the ${frame.short}`;
+  const the = frame.the;
   const railSteps: RailStep[] = [
     { name: t('wizard.rail.panel'), mark: 'todo', go: { href: '/' } },
     { name: t('wizard.rail.setUp'), mark: 'now', go: { run: () => {} } },

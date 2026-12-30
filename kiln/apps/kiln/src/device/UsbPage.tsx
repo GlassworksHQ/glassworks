@@ -8,7 +8,7 @@
 import { withBase } from '../basePath';
 import { useDisplayFrame } from '../i18n/frameNames';
 import { StoppedInstall } from '../report/CheckDetails';
-import { UsbGuide } from './UsbGuide';
+import { USB_DEBUGGING_SWITCH, usbDebugPageOf, UsbGuide } from './UsbGuide';
 import { Outcome } from '../components/Outcome';
 import { loadOrCreateAdbKey } from '@glassworks/adb';
 import { fmtSize, webUsbDevices, type SilentWords, type UsbApp, type UsbFrame, type UsbGrant, type UsbIdentified, type UsbInstalled, type UsbPhase, type UsbPlace, type UsbSilentUpdates, type UsbSim, type UsbUndoLeft } from '@glassworks/kiln-core';
@@ -291,9 +291,9 @@ function Path({ path }: { path: string[] }) {
   );
 }
 
-const SWITCH = 'USB debugging';
+const SWITCH = USB_DEBUGGING_SWITCH;
 /** Where the switch is: the path to the page it is on. */
-const pageOf = (p: UsbPlace) => (p.path.at(-1) === SWITCH ? p.path.slice(0, -1) : p.path);
+const pageOf = usbDebugPageOf;
 
 function Debug({ s, session }: { s: UsbState; session: UsbSession }) {
   const t = useKilnT();

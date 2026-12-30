@@ -63,7 +63,13 @@ export function watchProgress(changed: () => void) {
 
 export function useBench(step: string, state: string, diagnostic?: Diagnostic, details?: BenchDetails, at?: number, total?: number, enabled = true) {
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      if (latest !== undefined) {
+        latest = undefined;
+        for (const changed of watchers) try { changed(); } catch { /* the sharing's own problem */ }
+      }
+      return;
+    }
     const { pathname, search } = location;
     const rawLog = details?.log ?? [];
     latest = () => ({
@@ -84,5 +90,5 @@ export function useBench(step: string, state: string, diagnostic?: Diagnostic, d
     });
     // sharing never reaches back into the wizard
     for (const changed of watchers) try { changed(); } catch { /* the sharing's own problem */ }
-  }, [step, state, diagnostic, details, at, total]);
+  }, [step, state, diagnostic, details, at, total, enabled]);
 }

@@ -24,6 +24,11 @@ const VERSIONS: readonly VersionSpec[] = [
 // GF(256) with primitive polynomial x^8 + x^4 + x^3 + x^2 + 1 (0x11d)
 const GF_EXP = new Uint8Array(512);
 const GF_LOG = new Uint8Array(256);
+
+function byteAt(arr: Uint8Array | readonly number[], i: number): number {
+  return arr[i] ?? 0;
+}
+
 {
   let x = 1;
   for (let i = 0; i < 255; i++) {
@@ -32,21 +37,22 @@ const GF_LOG = new Uint8Array(256);
     x <<= 1;
     if (x & 0x100) x ^= 0x11d;
   }
-  for (let i = 255; i < 512; i++) GF_EXP[i] = GF_EXP[i - 255]!;
+  for (let i = 255; i < 512; i++) GF_EXP[i] = byteAt(GF_EXP, i - 255);
 }
 
 function gfMul(a: number, b: number): number {
-  return a === 0 || b === 0 ? 0 : GF_EXP[GF_LOG[a]! + GF_LOG[b]!]!;
+  return a === 0 || b === 0 ? 0 : byteAt(GF_EXP, byteAt(GF_LOG, a) + byteAt(GF_LOG, b));
 }
 
 function rsGenerator(degree: number): Uint8Array {
   let poly = new Uint8Array([1]);
   for (let i = 0; i < degree; i++) {
     const next = new Uint8Array(poly.length + 1);
-    const factor = GF_EXP[i]!;
+    const factor = byteAt(GF_EXP, i);
     for (let j = 0; j < poly.length; j++) {
-      next[j] = next[j]! ^ poly[j]!;
-      next[j + 1] = next[j + 1]! ^ gfMul(poly[j]!, factor);
+      const p = byteAt(poly, j);
+      next[j] = byteAt(next, j) ^ p;
+      next[j + 1] = byteAt(next, j + 1) ^ gfMul(p, factor);
     }
     poly = next;
   }
@@ -57,12 +63,12 @@ function rsEncode(data: Uint8Array, ecCount: number): Uint8Array {
   const gen = rsGenerator(ecCount);
   const rem = new Uint8Array(ecCount);
   for (let i = 0; i < data.length; i++) {
-    const factor = data[i]! ^ rem[0]!;
-    for (let j = 0; j < ecCount - 1; j++) rem[j] = rem[j + 1]!;
+    const factor = byteAt(data, i) ^ byteAt(rem, 0);
+    for (let j = 0; j < ecCount - 1; j++) rem[j] = byteAt(rem, j + 1);
     rem[ecCount - 1] = 0;
     if (factor !== 0) {
       for (let j = 0; j < ecCount; j++) {
-        rem[j] = rem[j]! ^ gfMul(gen[j + 1]!, factor);
+        rem[j] = byteAt(rem, j) ^ gfMul(byteAt(gen, j + 1), factor);
       }
     }
   }
@@ -94,7 +100,7 @@ function maskBit(mask: number, r: number, c: number): boolean {
 
 function penalty(grid: Uint8Array, size: number): number {
   let score = 0;
-  const at = (r: number, c: number) => grid[r * size + c]!;
+  const at = (r: number, c: number) => byteAt(grid, r * size + c);
   // Rule 1: adjacent same-color runs >= 5
   for (let r = 0; r < size; r++) {
     let run = 1;
@@ -121,7 +127,7 @@ function penalty(grid: Uint8Array, size: number): number {
   }
   // Rule 4: dark ratio balance
   let dark = 0;
-  for (let i = 0; i < grid.length; i++) dark += grid[i]!;
+  for (const cell of grid) dark += cell;
   const pct = Math.abs((dark * 100) / grid.length - 50);
   score += Math.floor(pct / 5) * 10;
   return score;
@@ -147,7 +153,7 @@ export function encodeQr(text: string): { size: number; modules: Uint8Array } | 
   const data = new Uint8Array(spec.totalData);
   for (let i = 0; i < bits.length / 8; i++) {
     let byte = 0;
-    for (let b = 0; b < 8; b++) byte = (byte << 1) | bits[i * 8 + b]!;
+    for (let b = 0; b < 8; b++) byte = (byte << 1) | byteAt(bits, i * 8 + b);
     data[i] = byte;
   }
   for (let i = bits.length / 8, pad = 0; i < spec.totalData; i++, pad++) {
@@ -165,10 +171,10 @@ export function encodeQr(text: string): { size: number; modules: Uint8Array } | 
   }
   const codewords: number[] = [];
   for (let i = 0; i < blockLen; i++) {
-    for (let b = 0; b < spec.blocks; b++) codewords.push(dataBlocks[b]![i]!);
+    for (const block of dataBlocks) codewords.push(byteAt(block, i));
   }
   for (let i = 0; i < spec.ecPerBlock; i++) {
-    for (let b = 0; b < spec.blocks; b++) codewords.push(ecBlocks[b]![i]!);
+    for (const block of ecBlocks) codewords.push(byteAt(block, i));
   }
 
   const size = spec.size;
@@ -235,7 +241,7 @@ export function encodeQr(text: string): { size: number; modules: Uint8Array } | 
       for (let dc = 0; dc < 2; dc++) {
         const c = col - dc;
         if (fixed[r * size + c]) continue;
-        const v = bitIdx < totalBits ? (codewords[bitIdx >> 3]! >> (7 - (bitIdx & 7))) & 1 : 0;
+        const v = bitIdx < totalBits ? (byteAt(codewords, bitIdx >> 3) >> (7 - (bitIdx & 7))) & 1 : 0;
         raw[r * size + c] = v;
         bitIdx++;
       }
@@ -263,8 +269,7 @@ export function encodeQr(text: string): { size: number; modules: Uint8Array } | 
       [8, 0], [8, 1], [8, 2], [8, 3], [8, 4], [8, 5], [8, 7], [8, 8],
       [7, 8], [5, 8], [4, 8], [3, 8], [2, 8], [1, 8], [0, 8],
     ];
-    for (let i = 0; i < 15; i++) {
-      const [r, c] = tlCoords[i]!;
+    for (const [i, [r, c]] of tlCoords.entries()) {
       candidate[r * size + c] = fmtBit(14 - i);
     }
     // Strip 2 (bottom-left vertical + top-right horizontal)
@@ -290,7 +295,7 @@ export function QrCode({ value, size = 104, label }: { value: string; size?: num
   for (let r = 0; r < qr.size; r++) {
     for (let c = 0; c < qr.size; c++) {
       if (qr.modules[r * qr.size + c]) {
-        parts.push(`M${c + quiet} ${r + quiet}h1v1h-1z`);
+        parts.push(`${'M'}${c + quiet} ${r + quiet}h1v1h-1z`);
       }
     }
   }
