@@ -9,10 +9,10 @@ import android.content.Context
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.util.TypedValue
-import android.view.ContextThemeWrapper
 import android.widget.TextView
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.vitro.R
+import java.lang.ref.WeakReference
 
 /*
  * The display's size, for what isn't laid out in the dashboard's page (#4159): dialogs, which are windows of their own over
@@ -20,23 +20,23 @@ import dev.glassworks.engine.vitro.R
  * condition asks the page for its size instead.
  */
 
-/** The screen's own density while the dashboard has another ([dashboardContext]), else 0. */
-@Volatile private var screenDensity = 0f
+/** The screen's own resources while the dashboard has a Zoom ([dashboardContext]): its density is asked for each time, as it can change. */
+@Volatile private var screen: WeakReference<Resources>? = null
 
 /**
  * What the dashboard is drawn with: [activity] with Vitro's own few styles over its theme (`VitroTheme`), at the density the
  * app's Zoom asks for (#4239), as GeckoView's `devPixelsPerPx` does for a web page. Automatic, or a Zoom that is the screen's
- * own, has the activity's own resources.
+ * own, has the activity's own resources, but for GeckoView's scale where that is another ([PageContext], #4880).
  *
  * It follows the activity's turns and its day and night: only the density is set here.
  */
 internal fun dashboardContext(activity: Activity, settings: EngineSettings?): Context {
     val own = activity.resources.displayMetrics
     val dpi = settings?.densityDpi?.takeIf { it > 0 && it != own.densityDpi }
-    screenDensity = if (dpi != null) own.density else 0f
-    if (dpi == null) return ContextThemeWrapper(activity, R.style.VitroTheme)
+    screen = if (dpi != null) WeakReference(activity.resources) else null
+    if (dpi == null) return PageContext(activity, R.style.VitroTheme).apply { getTheme() }
     val theme = runCatching { activity.packageManager.getActivityInfo(activity.componentName, 0).themeResource }.getOrDefault(0)
-    return ContextThemeWrapper(activity, theme).apply {
+    return PageContext(activity, theme).apply {
         applyOverrideConfiguration(densityAlone(dpi))
         this.theme.applyStyle(R.style.VitroTheme, true)
     }
@@ -61,4 +61,7 @@ internal val Resources.displayWidthDp: Int get() = atDensity(configuration.scree
 internal val Resources.displayHeightDp: Int get() = atDensity(configuration.screenHeightDp)
 
 /** [dp] of the screen's in the dashboard's: Android leaves a configuration's own sizes alone when the density is overridden. */
-private fun Resources.atDensity(dp: Int): Int = if (screenDensity > 0f) (dp * screenDensity / displayMetrics.density).toInt() else dp
+private fun Resources.atDensity(dp: Int): Int {
+    val own = screen?.get()?.displayMetrics?.density ?: (this as? PageResources)?.androidDensity ?: return dp
+    return (dp * own / displayMetrics.density).toInt()
+}
