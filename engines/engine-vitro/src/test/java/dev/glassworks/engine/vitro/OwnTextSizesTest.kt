@@ -13,10 +13,15 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.LovelaceResource
+import dev.glassworks.engine.vitro.model.LovelaceResourceList
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.buildCard
+import dev.glassworks.engine.vitro.ui.effectiveTheme
+import dev.glassworks.engine.vitro.ui.viewTheme
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -65,6 +70,7 @@ class OwnTextSizesTest {
             """{"type":"custom:mushroom-light-card","entity":"light.hall"}""",
             """{"type":"custom:mushroom-title-card","title":"Home","subtitle":"Sweet"}""",
             """{"type":"custom:clock-weather-card","entity":"weather.home"}""",
+            """{"type":"custom:mini-graph-card","entities":["sensor.power"],"name":"Power"}""",
         )) {
             val own = sizes(config)
             assertTrue("$config has texts", own.isNotEmpty())
@@ -100,6 +106,78 @@ class OwnTextSizesTest {
         }
         val plain = theme()
         assertSame("nothing set: no other theme", plain, plain.sizedFor("custom:bubble-card"))
+    }
+
+    /** The dashboard with a page theme that sets [vars], [cards] on it, and a theme "Card" that only sets a color. */
+    private fun page(vars: Pair<String, String>, cards: String, view: String = ""): VitroView {
+        val vv = VitroView(activity, store, 0xFF000000.toInt())
+        vv.useTestSession()
+        val themes = JSONObject().put("Page", JSONObject(mapOf(vars))).put("Card", JSONObject("""{"primary-color":"#aa3355"}"""))
+        vv.setThemes(ThemeCatalog.parse(JSONObject().put("themes", themes)))
+        vv.setUserTheme("Page", true)
+        vv.resourcesList = LovelaceResourceList(listOf(LovelaceResource("/hacsfiles/Bubble-Card/bubble-card.js", "module")), bubbleModules = false)
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"path":"home"$view,"cards":[$cards]}]}""")), "home")
+        activity.setContentView(vv)
+        settle(vv)
+        return vv
+    }
+
+    private fun settle(vv: VitroView) = repeat(3) {
+        ShadowLooper.idleMainLooper(200, java.util.concurrent.TimeUnit.MILLISECONDS)
+        vv.measure(MeasureSpec.makeMeasureSpec(800, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(800, MeasureSpec.EXACTLY))
+        vv.layout(0, 0, 800, 800)
+    }
+
+    private fun sizeOf(root: View, text: String) = all(root).filterIsInstance<TextView>().first { it.text.toString() == text }.textSize
+
+    /** A card's or a view's own theme has Home Assistant's own sizes in it, `calc(14px * 1.25)` ([ElementThemes]). */
+    @Test fun aThemeOnACardOrAViewKeepsThePagesScale() {
+        val card = """{"type":"entity","entity":"sensor.power","theme":"Card"}"""
+        for ((vars, scale) in listOf(("ha-font-size-scale" to "1.25") to 1.25f, ("ha-font-size-m" to "20px") to 20f / 14f)) {
+            val onCard = page(vars, card)
+            val config = onCard.dashboard!!.views[0].cards.single()
+            val ctx = onCard.cardContext(onCard.viewTheme(onCard.dashboard!!.views[0]), 0)!!
+            // The stock size a theme brings replaces a size of the page's, as in Home Assistant, but not its scale.
+            val expected = if (vars.first == "ha-font-size-m") 1f else scale
+            assertEquals("$vars, a card's", expected, onCard.effectiveTheme(config, ctx).fontScale, 0.001f)
+            val onView = page(vars, card, view = ",\"theme\":\"Card\"")
+            assertEquals("$vars, a view's", expected, onView.viewTheme(onView.dashboard!!.views[0]).fontScale, 0.001f)
+        }
+    }
+
+    /** Its header is the Bubble button it looks like, and its cards are the dashboard's. */
+    @Test fun aBubblePopUpsHeaderKeepsItsSizeAndTheCardsInItFollowThePage() {
+        val popUp = """{"type":"custom:bubble-card","card_type":"pop-up","hash":"#kitchen","name":"Kitchen","cards":[{"type":"tile","entity":"light.hall","name":"Inside"}]}"""
+        for ((vars, m) in listOf(("a" to "b") to 14f, ("ha-font-size-m" to "20px") to 20f, ("ha-font-size-scale" to "1.25") to 17.5f)) {
+            val vv = page(vars, popUp)
+            vv.popUps.follow(vv.dashboard!!.views[0], "https://ha.example/lovelace/home#kitchen")
+            settle(vv)
+            val sheet = vv.popUps.sheet!!
+            assertEquals("$vars: the header", 14f, sizeOf(sheet.header!!, "Kitchen"), 0.05f)
+            assertEquals("$vars: a card in it", m, sizeOf(sheet, "Inside"), 0.05f)
+        }
+    }
+
+    /** An `em` in a variable is worked out where it's used: on `ha-card`, whose text is the page's. */
+    @Test fun anEmOnACardsCornersIsThePages() {
+        for (type in listOf("\"custom:bubble-card\",\"card_type\":\"button\"", "\"custom:mushroom-light-card\"", "\"tile\"")) {
+            val config = """{"type":$type,"entity":"light.hall","card_mod":{"style":"ha-card { border-radius: 2em; }"}}"""
+            for ((vars, m) in listOf(("a" to "b") to 14f, ("ha-font-size-m" to "20px") to 20f, ("ha-font-size-scale" to "1.25") to 17.5f)) {
+                val vv = VitroView(activity, store, 0xFF000000.toInt())
+                val session = vv.useTestSession()
+                val card = vv.buildCard(LovelaceParser.parseCard(JSONObject(config)), testContext(activity, store, theme = theme(vars), session = session), false)
+                val surface = all(card).filterIsInstance<CardSurface>().first()
+                assertEquals("$type, $vars", 2 * m, surface.activeCardMod.borderRadiusDp!!, 0.05f)
+            }
+        }
+    }
+
+    /** One theme for all of a page's cards, not one for each: colors and lines are kept by theme. */
+    @Test fun thePagesCardsShareOneTheme() {
+        val page = theme("ha-font-size-m" to "20px")
+        assertSame(page.sizedFor("custom:bubble-card"), page.sizedFor("custom:bubble-card"))
+        val own = page.sizedFor("custom:bubble-card")
+        assertSame(own.sizedFor("tile"), own.sizedFor("tile"))
     }
 
     @Test fun whatTakesThePagesSizeDoesByEitherVariable() {

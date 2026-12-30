@@ -44,11 +44,11 @@ data class EdgeInsetsDp(
 
 /**
  * Custom cards that give their texts sizes in `px` or `rem`, which no text size of Home Assistant's changes: Bubble Card
- * 3.4.3 (`base-card/styles.css`), button-card (`styles.ts`, 1.2rem), clock-weather-card (`styles.ts`) and Mushroom 5.3.0
+ * 3.4.3 (`base-card/styles.css`), button-card (`styles.ts`, 1.2rem), clock-weather-card (`styles.ts`), mini-graph-card (`buildConfig.js`) and Mushroom 5.3.0
  * (`utils/theme.ts`). Not Mushroom's template card: its texts are an `ha-tile-info`, its features Home Assistant's
  * (`template-card.ts`).
  */
-private val OWN_SIZES = setOf("custom:bubble-card", "custom:button-card", "custom:clock-weather-card") + listOf(
+private val OWN_SIZES = setOf("custom:bubble-card", "custom:button-card", "custom:clock-weather-card", "custom:mini-graph-card") + listOf(
     "alarm-control-panel", "chips", "climate", "cover", "entity", "fan", "humidifier", "light", "lock", "media-player",
     "number", "person", "select", "title", "update", "vacuum",
 ).map { "custom:mushroom-$it-card" }
@@ -268,7 +268,14 @@ data class ResolvedTheme(
     internal val haFontScale = ThemeResolver.haFontScale(vars)
 
     private val withOwnSizes by lazy { scaled(vitroFontScale) }
-    private val withPageSizes by lazy { if (setsPageSize) scaled(ThemeResolver.parseFontScale(vars)) else this }
+    private val withPageSizes by lazy { scaled(pageScale) }
+
+    /** [fontScale] of the page, which a card with sizes of its own ([sizedFor]) doesn't follow with its texts. */
+    internal val pageScale = if (setsPageSize) ThemeResolver.parseFontScale(vars) else fontScale
+
+    /** An `em` of the page's text, CSS px. An `ha-card`'s own lengths (its corners) are in it on every card, whatever size its texts have. */
+    internal val em: Float get() = CssLength.HA_ROOT_FONT_PX * pageScale
+
     private fun scaled(scale: Float) = if (scale == fontScale) this else copy(fontScale = scale)
 
     /** This theme for a card of [type]: one with text sizes of its own ([OWN_SIZES]) doesn't follow the page's, a card in it does again. */
@@ -822,7 +829,8 @@ object ThemeResolver {
      */
     fun parseFontScale(vars: Map<String, String>): Float {
         explicitFontScale(vars)?.let { return it }
-        val px = parseDimensionDp(vars["ha-font-size-m"], -1f)
+        // With its calc(): a view's or a card's own theme always has HA's own, `calc(14px * 1.25)`.
+        val px = vars["ha-font-size-m"]?.let { CssRadiusReader.length(it, HA_DEFAULT_FONT_SIZE_PX) } ?: Float.NaN
         if (!px.isFinite() || px <= 0f) return haFontScale(vars).coerceIn(MIN_FONT_SCALE, MAX_FONT_SCALE)
         return (px / HA_DEFAULT_FONT_SIZE_PX).coerceIn(MIN_FONT_SCALE, MAX_FONT_SCALE)
     }
@@ -1143,7 +1151,7 @@ object ThemeResolver {
      * fallback is invalid at computed-value time, which in CSS is `unset` ([CardModUnset]), and not one that isn't there.
      */
     private fun parseCardModUncached(css: String, vars: Map<String, String>, theme: ResolvedTheme?): CardModStyle {
-        val fontScale = theme?.fontScale ?: 1f
+        val fontScale = theme?.pageScale ?: 1f
         val cleaned = JINJA_PATTERN.replace(stripCssComments(css), " ")
         if (cleaned.isBlank()) return CardModStyle()
         val (decls, otherRules) = CardModClasses.declarations(cleaned)

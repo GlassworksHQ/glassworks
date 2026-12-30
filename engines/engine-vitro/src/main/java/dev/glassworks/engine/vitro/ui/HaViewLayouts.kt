@@ -483,7 +483,7 @@ internal fun VitroView.cardMargin(ctx: VitroCardContext): FloatArray =
         ctx.theme.vars["masonry-view-card-margin"],
         allowNegative = true,
         allowPercent = false,
-    )?.toDp(emFontDp = dev.glassworks.engine.vitro.theme.CssLength.HA_ROOT_FONT_PX * ctx.theme.fontScale)
+    )?.toDp(emFontDp = ctx.theme.em)
         ?: floatArrayOf(4f, 4f, 8f, 4f)
 
 /**

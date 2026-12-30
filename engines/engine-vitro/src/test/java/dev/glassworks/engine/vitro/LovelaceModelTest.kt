@@ -1503,7 +1503,8 @@ class LovelaceModelTest {
         assertEquals(2.2f, scale("""{"vitro-font-scale": "5"}"""), 0.001f)
         assertEquals(0.7f, scale("""{"vitro-font-scale": "0.2"}"""), 0.001f)
         assertEquals(1.5f, scale("""{"ha-font-size-m": "21px"}"""), 0.001f)
-        assertEquals(1f, scale("""{"ha-font-size-m": "0.875rem"}"""), 0.001f)
+        assertEquals("a rem is 14 px, as for the texts", 1.5f, scale("""{"ha-font-size-m": "1.5rem"}"""), 0.001f)
+        assertEquals(1.25f, scale("""{"ha-font-size-m": "calc(14px * 1.25)"}"""), 0.001f)
         assertEquals(2.2f, scale("""{"ha-font-size-m": "64px"}"""), 0.001f)
         assertEquals(0.7f, scale("""{"ha-font-size-m": "4px"}"""), 0.001f)
         // The Vitro multiplier wins over HA's size; garbage falls through to HA's size, then to 1.
