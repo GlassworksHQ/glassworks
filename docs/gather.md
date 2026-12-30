@@ -15,7 +15,8 @@ account or anything installed. On Windows, some panels need a driver first. Gath
 1. Open the link a maintainer sent you, and pick a name if you like. The link works once. After that your browser
    remembers your seat, so you can close the tab and come back.
 2. Say hello. Select **Add your phone** to chat and send photos from it while the panel stays connected to your
-   computer.
+   computer. Messages can use Markdown, such as `**bold**`, lists and code blocks, and each code block has a **Copy**
+   button.
 3. When you're asked, choose **Enable device controls** and connect the panel.
 4. For each step, read what it does and the exact commands, then approve or decline. If something looks wrong, decline
    and say why. That's always fine.
