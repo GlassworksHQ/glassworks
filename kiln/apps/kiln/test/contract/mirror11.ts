@@ -94,6 +94,9 @@ function world(k: Knobs): World {
   const shell: PanelShell = {
     ...sim,
     async run(cmd, signal) {
+      // not `simulated`: Kiln checks which panel this is, and waits for the app's sockets, as on a real one
+      if (cmd === 'getprop ro.glassworks.frame.id') return { out: `${mirror11Ui.id}\n`, code: 0 };
+      if (/^grep -c .* \/proc\/net\/unix$/.test(cmd)) return { out: '1\n', code: 0 };
       if (/^pm install /.test(cmd)) {
         appIn = true;
         writes.push({ what: 'install the app', step: 'app' });
@@ -225,7 +228,6 @@ function world(k: Knobs): World {
     const session = new Session({
       recipe,
       frame: mirror11Ui,
-      simulated: true,
       sleep: fastSleep,
       devices: {
         knownFastboot: async () => (mode === 'ramhelper' ? fb : undefined),
@@ -273,6 +275,7 @@ function world(k: Knobs): World {
         if (s.screen === 'error') return { end: 'error' };
         if (s.screen === 'done') return { end: 'done', goal: appIn && home === HOME };
         if (s.ask && !s.ask.busy && !s.ask.error) return clicks.act(`ask ${asks}`, () => session.asks.click());
+        if (s.samePanel) return clicks.act('same panel', () => { session.answerSamePanel('same'); }); // after a reload, Kiln can't tell
         if (s.screen === 'connect' && s.flow === 'install') return clicks.act('connect', () => session.click('connect', () => session.connectFel()));
         if (s.screen === 'setup') {
           const st = s.setup;

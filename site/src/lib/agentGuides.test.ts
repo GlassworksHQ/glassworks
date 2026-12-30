@@ -29,6 +29,13 @@ describe("the guides for AI agents", () => {
     expect((await get("panel")).status).toBe(404);
   });
 
+  it("vitro.md says where the dashboard goes before the command that sends it", () => {
+    const text = agentGuide("vitro");
+    const said = text.indexOf("This sends the dashboard to Glassworks' server");
+    expect(said).toBeGreaterThan(0);
+    expect(said).toBeLessThan(text.indexOf("https://www.glassworks.dev/api/vitro/check"));
+  });
+
   it("vitro.md downloads every script it runs, and the rules they read", () => {
     const text = agentGuide("vitro");
     expect(text).toContain(`do curl -fsSO "${RAW}$f"`);

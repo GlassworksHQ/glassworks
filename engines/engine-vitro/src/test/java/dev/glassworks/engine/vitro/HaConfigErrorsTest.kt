@@ -158,24 +158,13 @@ class HaConfigErrorsTest {
         )) assertNotNull(json, view(json).webFallback)
     }
 
-    /** Frontend 20261223.0. Retire each case when its native renderer takes over. */
+    /** A card type newer than Vitro's lists is only a mistake where the release can't have it. */
     @Test
-    fun januaryCardsAndNestedOptionsAlreadyUseHomeAssistantsPage() {
-        // The existing schema checks nested keys even before the server reports its version.
-        for ((key, json) in listOf(
-            "resource" to """{"type":"energy-devices-graph","resource":"water"}""",
-        )) {
-            val reason = view(json).webFallback?.reason
-            assertTrue("$key $reason", reason?.contains(key) == true)
-        }
-        val january = JSONObject().put("version", "2027.1.0")
-        for (type in listOf(
-            "water-devices-graph", "water-devices-detail-graph", "gas-devices-graph", "gas-devices-detail-graph",
-            "heat-devices-graph", "heat-devices-detail-graph",
-        )) {
-            val parsed = view("""{"type":"$type"}""")
-            assertEquals(type, (parsed.webFallback ?: NewerCards.decision(parsed, january))?.cardType)
-        }
+    fun aCardNewerThanVitrosListsOpensInHomeAssistant() {
+        val parsed = view("""{"type":"energy-tomorrow-graph"}""")
+        assertNull(parsed.webFallback)
+        assertEquals("energy-tomorrow-graph", NewerCards.decision(parsed, JSONObject().put("version", "2027.1.0"))?.cardType)
+        assertNull(NewerCards.decision(parsed, JSONObject().put("version", "2026.12.4")))
     }
 
     @Test

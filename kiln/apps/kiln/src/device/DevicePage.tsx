@@ -45,6 +45,7 @@ import type { ImageState } from './imageSession';
 import { rich as frameRich } from './rich';
 import { cap, useText } from '../i18n/I18n';
 import { kilnText as t, useKilnT } from '../i18n/kiln';
+import { usbKey } from './usbKey';
 import { rich } from '../i18n/rich';
 import { pickingThenAllow } from './say';
 
@@ -57,7 +58,7 @@ const DEMO_ON = process.env.NODE_ENV === 'development' || process.env.NEXT_PUBLI
  */
 export function adbKeyHolder(loadKey: () => Promise<AdbKey>) {
   let key: AdbKey | undefined;
-  const ready = loadKey().then((k) => { key = k; });
+  const ready = usbKey(loadKey).then((k) => { key = k; });
   ready.catch(() => {}); // a click reports it (connectWith)
   return {
     key: () => key,
@@ -633,7 +634,7 @@ export function DevicePage({ frame, demo: sim, base }: { frame: DeviceFrame; dem
     // longer held, so the page opens set-up, which connects to it again over adb
     const waiting = PENDING.get(base);
     if (waiting) { PENDING.delete(base); setUpPending(base, false); handRef.current?.(waiting.panel, waiting); }
-    else if (isSetUpPending(base)) { setUpPending(base, false); if (!current()) { const e = registry.set(standardEntry(frame, base, { wayBack: start.imageFirst ? undefined : wayBack })); e.handed = true; go(`${base}${ROUTES['set-up']}`); redraw(); } }
+    else if (isSetUpPending(base)) { setUpPending(base, false); if (!current()) { const e = registry.set(standardEntry(frame, base, { wayBack: start.imageFirst ? undefined : wayBack }), { underWay: true }); e.handed = true; go(`${base}${ROUTES['set-up']}`); redraw(); } }
     return () => { if (HANDS.get(base) === mine.current) HANDS.delete(base); };
   }, [base]);
   handRef.current = (p, o) => {

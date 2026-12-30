@@ -1138,7 +1138,7 @@ class LovelaceModelTest {
             "calendar.home",
             utc,
         )
-        assertEquals(listOf("Standup", "Holiday", "Untitled"), events.map { it.summary })
+        assertEquals(listOf("Standup", "Holiday", "Untitled event"), events.map { it.title })
         assertTrue(events[1].allDay && !events[0].allDay)
         assertTrue(CalendarCardView.parseEvents(null, "calendar.home").isEmpty())
 

@@ -252,6 +252,8 @@ export interface WizardState extends Partial<SetupOffers> {
   busy?: string;
   /** A different dedicated frame detected over ADB before anything was written (shown in WrongFrameDialog). */
   wrongFrame?: DetectedFrame;
+  /** The device that came back may not be the one set-up started on: `other`, it isn't; `unsure`, only the person can tell. */
+  samePanel?: 'other' | 'unsure';
   /** Progress/result of Connect's optional WebUSB ADB reboot into Loader. */
   loaderRestart?: LoaderRestartState;
   /** True when the frame's release line has no stable release yet and Kiln will install its newest beta (issue 4902). */
@@ -277,6 +279,7 @@ export type Action =
   | { type: 'backup'; backup: SavedBackup }
   | { type: 'offered'; steps: SetupOffers }
   | { type: 'wrong-frame'; detected?: DetectedFrame }
+  | { type: 'same-panel'; ask?: 'other' | 'unsure' }
   | { type: 'loader-restart'; state?: LoaderRestartState }
   | { type: 'release-beta'; beta: boolean };
 
@@ -371,6 +374,8 @@ export function reduce(s: WizardState, a: Action): WizardState {
       return !!s.panes === a.steps.panes && !!s.shards === a.steps.shards && !!s.dashboard === a.steps.dashboard ? s : { ...s, ...a.steps };
     case 'wrong-frame':
       return { ...s, wrongFrame: a.detected, ask: undefined };
+    case 'same-panel':
+      return { ...s, samePanel: a.ask, ask: undefined };
     case 'loader-restart':
       return { ...s, loaderRestart: a.state };
     case 'release-beta':

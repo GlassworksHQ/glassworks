@@ -235,7 +235,7 @@ it('a dashboard picked on the new address by someone else outlasts the rest of t
   await settle(page.saveHa(found, 'Room'));
   expect(writes('ha.set_dashboard')).toBe(0);
   expect(p.st.ha.dashboard).toBe('Weather');
-  expect(page.state.view).toMatchObject({ setup: { phase: 'ha', error: expect.stringMatching(/^The connection dropped/) } });
+  expect(page.state.view).toMatchObject({ setup: { phase: 'ha', error: expect.stringMatching(/^Check the dashboard.*picked another/) } });
 });
 
 it.each([false, true])('a sign-in skipped while it reconnects never writes its address (back on the step: %s)', async back => {
