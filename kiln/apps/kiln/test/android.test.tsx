@@ -223,6 +223,19 @@ describe('the screens', () => {
     else expect(document.body.textContent).not.toContain('Google Play');
   });
 
+  it('one app removed and the other unchecked: says what it removed and what it could not check', async () => {
+    const frame = { ...android, undo: async () => ({
+      removed: [android.apps[0]!], left: [{ what: 'glassworks-apk', why: 'unknown' as const }, { what: 'google-play', why: 'unknown' as const }],
+    }) };
+    const s = await usbDemo(frame, androidSim, 'undo-done', true);
+    render(<Screens session={s} />);
+    expect(heading()).toBe('Glassworks APK removed');
+    expect(document.body.textContent).not.toContain('Nothing was changed');
+    const note = document.querySelector('.note')?.textContent;
+    expect(note).toBe('Kiln couldn’t check whether another Glassworks app is still installed. Kiln couldn’t check whether the Google Play version is installed. To remove it, open Android Settings → Apps → Glassworks → Uninstall.');
+    expect(document.body.textContent).not.toContain('a setting');
+  });
+
   it('scopes the empty result to the APKs Kiln checked', async () => {
     await show('undo-done-empty', 'No supported Glassworks APK found');
     expect(document.body.textContent).toContain('Nothing was changed.');

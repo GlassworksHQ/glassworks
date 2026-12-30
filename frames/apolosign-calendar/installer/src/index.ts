@@ -1,7 +1,7 @@
 // Apolosign Digital Calendar installer recipe: thin wrapper around @glassworks/generic-android-installer
 // for the 15.6", 21.5", and 27" RK3576 wall calendars (Android 15-16, no root, no camera).
 import type { PanelShell } from '@glassworks/adb';
-import { installGeneric, planInstall, undoGeneric } from '@glassworks/generic-android-installer';
+import { answer, answerLines, firstLine, installGeneric, isInstalled, planInstall, undoGeneric } from '@glassworks/generic-android-installer';
 import type { UsbDebugSteps, UsbIdentified, UsbInstallOptions, UsbInstalled, UsbPlan, UsbUndoLeft, UsbUndoResult } from '@glassworks/kiln-core';
 
 const ANDROID_DOCS = {
@@ -24,14 +24,12 @@ export type OverlayMode = (typeof OVERLAY_MODES)[number];
 type ReadResult<T> = { ok: true; value: T } | { ok: false; kind: 'error' | 'unknown'; reason: string };
 type SavedRead<T> = { ok: true; value: T | 'none' | 'invalid' } | { ok: false; reason: string };
 
-const firstLine = (s: string) => s.trim().split(/\r?\n/).find((l) => l.trim().length > 0)?.trim() ?? '';
-
 /**
  * Parses `settings get secure screensaver_enabled` output.
  * Android's `SettingsService` prints `null` when a setting has never been set or was deleted.
  */
 function parseScreensaverSetting(out: string): ScreensaverValue | undefined {
-  const v = out.trim();
+  const v = answer(out);
   if (v === '0' || v === '1') return v;
   if (v === 'null') return 'unset';
   return undefined;
@@ -49,7 +47,7 @@ function parseScreensaverSetting(out: string): ScreensaverValue | undefined {
  * out-of-range `"mode=<n>"` values, errors, or unexpected extra lines.
  */
 export function parseOverlayMode(out: string): OverlayMode | undefined {
-  const lines = out.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 0);
+  const lines = answerLines(out);
   if (lines.length === 0 || lines.length > 2) return undefined;
   const first = lines.at(0);
   if (first === undefined) return undefined;
@@ -72,7 +70,7 @@ function isAllowed<T extends string>(value: string, allowed: readonly T[]): valu
 async function readSaved<T extends string>(shell: PanelShell, key: string, allowed: readonly T[]): Promise<SavedRead<T>> {
   const res = await shell.run(`settings get secure ${key}`);
   if (res.code !== 0) return { ok: false, reason: firstLine(res.out) || `exit ${res.code}` };
-  const v = res.out.trim();
+  const v = answer(res.out);
   if (v === 'null') return { ok: true, value: 'none' };
   if (isAllowed(v, allowed)) return { ok: true, value: v };
   return { ok: true, value: 'invalid' };
@@ -132,10 +130,11 @@ async function applyOverlay(shell: PanelShell, mode: OverlayMode): Promise<{ ok:
 }
 
 async function hasVendorScreensaver(shell: PanelShell): Promise<'present' | 'absent' | { error: string }> {
-  const res = await shell.run(`pm path ${VENDOR_SCREENSAVER_PKG}`);
-  if (res.code === 0) return /^package:/m.test(res.out) ? 'present' : 'absent';
-  const msg = firstLine(res.out);
-  return msg.length === 0 ? 'absent' : { error: msg };
+  try {
+    return (await isInstalled(shell, VENDOR_SCREENSAVER_PKG)) ? 'present' : 'absent';
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : 'read failed' };
+  }
 }
 
 interface SettingSpec<T extends string> {
@@ -419,7 +418,7 @@ export async function undoApolosign(
   shell: PanelShell,
   o?: { onStep?: (step: string, detail?: string) => void; sleep?: (ms: number) => Promise<void> },
 ): Promise<UsbUndoResult> {
-  const result = await undoGeneric(shell, o);
+  const result = await undoGeneric(shell, { ...o, moreToRestore: true });
   const left = await restoreVendorScreensaver(shell, o?.onStep);
   return left.length > 0 ? { ...result, left: [...(result.left ?? []), ...left] } : result;
 }
