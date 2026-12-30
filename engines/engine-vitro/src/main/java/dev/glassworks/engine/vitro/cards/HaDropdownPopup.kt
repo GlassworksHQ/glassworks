@@ -111,7 +111,7 @@ internal class HaDropdownPopup : View.OnAttachStateChangeListener {
         // ha-dropdown selects only ha-icon-button triggers, in the button's current color.
         if (!menu.triggerSelected) when (placement) {
             Placement.Start -> menu.selectTrigger(theme.secondaryTextColor) // Media source and sound mode
-            Placement.End -> menu.selectTrigger(theme.primaryTextColor) // Completed items
+            Placement.End, Placement.Above -> menu.selectTrigger(theme.primaryTextColor) // Completed items
             else -> Unit
         }
         menu.focusFirstRow()

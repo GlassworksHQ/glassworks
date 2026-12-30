@@ -36,6 +36,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.HaDropdown
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.PictureSlot
@@ -227,9 +228,11 @@ internal class MediaPlayerBar(
     private fun showVolume() {
         val level = MediaSlider(ctx, volume = true) { call("volume_set", "volume_level", it / 100.0) }
         level.bind(100, ((state?.mediaNumber("volume_level") ?: 0.0).coerceIn(0.0, 1.0) * 100).roundToInt())
-        popup.options(volume, theme, emptyList<Pair<Int, String>>(), null) {}
+        popup.options(volume, theme, emptyList<Pair<Int, String>>(), null, HaDropdown.Placement.Above) {}
+        // 220 px wide, its border and 15 px of padding round a track whose ends the thumb reaches past.
         popup.replaceOptions(LinearLayout(context).apply {
-            addView(level, LinearLayout.LayoutParams(ctx.px(VOLUME), ctx.px(40f)))
+            setPadding(ctx.px(16f - THUMB), 0, ctx.px(16f - THUMB), 0)
+            addView(level, LinearLayout.LayoutParams(ctx.px(VOLUME + 2 * THUMB), ctx.px(36f)))
         })
     }
 
@@ -317,7 +320,7 @@ internal class MediaPlayerBar(
         const val CLEAR = 11f
         private const val MOST = 10
         private const val SPINNER = 48f
-        private const val VOLUME = 190f
+        private const val VOLUME = 188f
         private const val VOLUME_SET = 4
         private const val LINE = 1.6f
         private const val MARQUEE = 1.2f
