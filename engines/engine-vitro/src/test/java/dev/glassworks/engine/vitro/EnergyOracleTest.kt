@@ -266,10 +266,10 @@ class EnergyOracleTest {
                 "power" to mapOf("series" to series(power), "legend" to legend(power, values)),
             )
         }
-        fun detail(max: Int?) = EnergyDeviceGraphs.detail(input(), max, total, opens).let { mapOf("series" to series(it), "legend" to legend(it, opens = true)) }
+        fun detail(max: Int?) = EnergyDeviceGraphs(input()).detail(max, total, opens).let { mapOf("series" to series(it), "legend" to legend(it, opens = true)) }
         fun devices(hide: Boolean, max: Int?, pie: Boolean): Map<String, Any?> {
-            val name = EnergyDeviceGraphs.names(input(), "energy_devices_graph.untracked")
-            val all = EnergyDeviceGraphs.totals(input(), hide, pie)
+            val name = EnergyDeviceGraphs(input()).names("energy_devices_graph.untracked")
+            val all = EnergyDeviceGraphs(input()).totals(hide, pie)
             val shown = all.sortedByDescending { it.value }.take(max ?: all.size)
             fun called(id: String) = if (id == EnergyDeviceGraphs.UNTRACKED) say("energy_devices_graph.untracked_consumption", emptyMap()) else name(id)
             return mapOf(

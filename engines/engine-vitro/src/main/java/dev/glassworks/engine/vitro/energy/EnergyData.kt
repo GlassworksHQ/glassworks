@@ -47,6 +47,9 @@ class EnergyData(
     var combineSources: Boolean? = null
         internal set
 
+    /** HA's `units`: what [resource] is shown in. */
+    fun unitOf(resource: String): String = when (resource) { "gas" -> gasUnit; "water" -> waterUnit; else -> "kWh" }.orEmpty()
+
     /** `hasCombinableEnergySources`: whether a type has more than one source. */
     val combinable: Boolean get() = prefs.sources.distinctBy { it.type }.size < prefs.sources.size
 

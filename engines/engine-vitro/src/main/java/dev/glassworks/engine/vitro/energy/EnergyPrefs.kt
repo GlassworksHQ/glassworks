@@ -26,8 +26,9 @@ class EnergyPrefs(
 ) {
     internal val byResource get() = resourceDevices != null
 
-    /** `getResourceDevices` of a metered [resource]: gas, water or, since 2027.1, heat. */
+    /** `getResourceDevices`: the devices of electricity, gas, water or, since 2027.1, heat. */
     internal fun devicesOf(resource: String): List<DeviceConsumption> = when (resource) {
+        ELECTRICITY -> deviceConsumption
         "gas" -> deviceConsumptionGas
         "water" -> deviceConsumptionWater
         else -> resourceDevices.orEmpty().filter { it.resource == resource }
@@ -62,6 +63,8 @@ class EnergyPrefs(
     }
 
     companion object {
+        const val ELECTRICITY = "electricity"
+
         /** HA's `EMPTY_PREFERENCES`: what a Home Assistant without energy preferences (`not_found`) has. */
         val EMPTY = EnergyPrefs(emptyList(), emptyList(), emptyList(), emptyList())
 

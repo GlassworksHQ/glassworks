@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.energy.EnergyDeviceGraphs
 import dev.glassworks.engine.vitro.energy.EnergyGraphInput
 import dev.glassworks.engine.vitro.energy.EnergyPart
 import dev.glassworks.engine.vitro.energy.EnergyPeriod
+import dev.glassworks.engine.vitro.energy.EnergyPrefs
 import dev.glassworks.engine.vitro.energy.EnergySums
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.truthy
@@ -45,10 +46,11 @@ import org.json.JSONArray
  * and the devices the donut's legend hides, are remembered on the panel once chosen. HA's cards write the shape they start
  * with too, so one that is only a donut makes the bars after it on the page donuts: here each keeps its own.
  */
-class EnergyDevicesGraphCardView internal constructor(ctx: VitroCardContext, private val config: CardConfig) :
-    EnergyCardView(ctx, config, setOf(EnergyPart.COMPARE, EnergyPart.NAMES)) {
+class EnergyDevicesGraphCardView internal constructor(
+    ctx: VitroCardContext, private val config: CardConfig, private val resource: String = EnergyPrefs.ELECTRICITY,
+) : EnergyCardView(ctx, config, setOf(EnergyPart.COMPARE, EnergyPart.NAMES) + deviceParts(resource)) {
     private val modes: List<String> = (config.raw.opt("modes") as? JSONArray)?.let { a -> (0 until a.length()).map { a.opt(it).toString() } }?.ifEmpty { null } ?: listOf(BAR, PIE)
-    private val choices = EnergyChoices(ctx)
+    private val choices = EnergyChoices(ctx, resource)
     private var mode = choices.shape?.takeIf { it in modes } ?: modes[0]
     private val chart = ChartView(ctx.context, ctx.dp)
     private val legend = ChartLegendView(ctx)
@@ -125,10 +127,10 @@ class EnergyDevicesGraphCardView internal constructor(ctx: VitroCardContext, pri
         val d = at.slice
         val v = (if (at.compared) d.compared else d.value) ?: return
         val locale = HaLocale.current
-        val used = HaFormat.formatNumberWithUnit(v, "kWh", locale, if (v < 0.1) HaFormat.NumberOptions(maximumFractionDigits = 3) else null)
+        val used = HaFormat.formatNumberWithUnit(v, data?.unitOf(resource).orEmpty(), locale, if (v < 0.1) HaFormat.NumberOptions(maximumFractionDigits = 3) else null)
         val share = if (mode != PIE) null else percent(shown.map { (if (at.compared) it.compared else it.value)?.coerceAtLeast(0.0) ?: 0.0 }, shown.indexOf(d))
         val said = if (share == null || share == 0.0) used else used + " (" + HaFormat.formatNumberWithUnit(share, "%", locale) + ")"
-        val name = HaText.ui(PREFIX + if (at.compared) "previous_energy_usage" else "energy_usage")
+        val name = HaText.ui(PREFIX + (if (at.compared) "previous_" else "") + if (resource == EnergyPrefs.ELECTRICITY) "energy_usage" else "consumption")
         val row = ChartTip.Row(EnergyChart.see(d.color, if (at.compared) 0x32 else 0x7F), name, said)
         ChartTips.show(ctx, chart, ChartTip(listOf(ChartTip.Part(d.name, listOf(row), under = d.statistic?.let(EnergyChartWords::areaName)))), x, y)
     }
@@ -196,8 +198,11 @@ class EnergyDevicesGraphCardView internal constructor(ctx: VitroCardContext, pri
         if (d == null || local == null) return answersTaps(false)
         val now = ctx.now()
         val input = EnergyGraphInput(d, local, now, EnergyPeriod.endOfDay(now, dev.glassworks.engine.vitro.energy.Wall(local)), { key, args -> HaText.ui(ENERGY + key, args) }, EnergyStatNames(ctx, d))
-        val called = EnergyDeviceGraphs.names(input, "energy_devices_graph.untracked")
-        val all = EnergyDeviceGraphs.totals(input, hideCompound = truthy(config.raw.opt("hide_compound_stats")), untracked = pie)
+        val graphs = EnergyDeviceGraphs(input, resource)
+        val unit = d.unitOf(resource)
+        fun used(v: Double) = EnergySums.used(v, unit, HaLocale.current)
+        val called = graphs.names("energy_devices_graph.untracked")
+        val all = graphs.totals(hideCompound = truthy(config.raw.opt("hide_compound_stats")), untracked = pie)
         val hidden = choices.hiddenInPie
         val total = all.filter { it.id !in hidden }.fold(0.0) { sum, it -> sum + it.value }
         val most = config.raw.optDouble("max_devices").takeIf { it > 0 }?.toInt() ?: all.size
@@ -214,18 +219,18 @@ class EnergyDevicesGraphCardView internal constructor(ctx: VitroCardContext, pri
         entries = listed.size
         legendIds = listed.map { it.id }
         legend.hidden = hidden
-        if (pie) legend.setItems(listed.zip(slices) { v, s -> LegendItem(v.id, s.name, EnergyChart.see(s.color, 0x7F), EnergySums.kWh(v.value, HaLocale.current), s.opens != null) })
+        if (pie) legend.setItems(listed.zip(slices) { v, s -> LegendItem(v.id, s.name, EnergyChart.see(s.color, 0x7F), used(v.value), s.opens != null) })
         // Hidden devices are gone from the bars too.
         shown = listed.zip(slices).filter { it.first.id !in hidden }.map { it.second }
         val mobile = mobileSize
         val compared = d.compared != null
-        val said = listOf(HaText.ui(PREFIX + "total_energy_usage"), EnergySums.kWh(total, HaLocale.current))
+        val said = listOf(HaText.ui(PREFIX + "total_energy_usage"), used(total))
         ChartTips.close(chart)
         val pieces = shown
-        val described = shown.joinToString(", ") { it.name + " " + EnergySums.kWh(it.value, HaLocale.current) }.ifEmpty { null }
+        val described = shown.joinToString(", ") { it.name + " " + used(it.value) }.ifEmpty { null }
         answersTaps(described != null)
         chart.setSizedScene { w, h ->
-            val drawn = if (pie) DevicePie(pieces, compared, said, mobile).scene(w, h, ctx) else DeviceBars.scene(pieces, compared, w, h, mobile, ctx)
+            val drawn = if (pie) DevicePie(pieces, compared, said, mobile).scene(w, h, ctx) else DeviceBars.scene(pieces, compared, w, h, mobile, ctx, unit)
             names = drawn.names
             hit = drawn.at
             // The bars' names and the axis' numbers alone don't say how much each took.
@@ -262,7 +267,25 @@ class EnergyDevicesGraphCardView internal constructor(ctx: VitroCardContext, pri
 
 internal object EnergyDevicesGraphCardSpec : CardSpec(
     type = "energy-devices-graph",
-    build = { EnergyDevicesGraphCardView(ctx, card) },
+    build = { EnergyDevicesGraphCardView(ctx, card, deviceResource(card, ctx.haConfig(), EnergyPrefs.ELECTRICITY)) },
+    masonry = MasonrySize.Static { 3 },
+)
+
+internal object GasDevicesGraphCardSpec : CardSpec(
+    type = "gas-devices-graph",
+    build = { EnergyDevicesGraphCardView(ctx, card, deviceResource(card, ctx.haConfig(), "gas")) },
+    masonry = MasonrySize.Static { 3 },
+)
+
+internal object WaterDevicesGraphCardSpec : CardSpec(
+    type = "water-devices-graph",
+    build = { EnergyDevicesGraphCardView(ctx, card, deviceResource(card, ctx.haConfig(), "water")) },
+    masonry = MasonrySize.Static { 3 },
+)
+
+internal object HeatDevicesGraphCardSpec : CardSpec(
+    type = "heat-devices-graph",
+    build = { EnergyDevicesGraphCardView(ctx, card, deviceResource(card, ctx.haConfig(), "heat")) },
     masonry = MasonrySize.Static { 3 },
 )
 

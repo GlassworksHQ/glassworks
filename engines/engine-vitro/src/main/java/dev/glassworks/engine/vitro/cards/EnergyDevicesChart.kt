@@ -62,7 +62,7 @@ private class DeviceText(private val density: Float, size: Float = 12f, private 
 
 /** HA's devices chart in bars (hui-energy-devices-graph-card.ts): ECharts' category axis down the side, the largest first. */
 internal object DeviceBars {
-    fun scene(devices: List<DeviceSlice>, compared: Boolean, widthCss: Float, heightCss: Float, mobile: Boolean, ctx: VitroCardContext): DeviceScene {
+    fun scene(devices: List<DeviceSlice>, compared: Boolean, widthCss: Float, heightCss: Float, mobile: Boolean, ctx: VitroCardContext, unit: String = "kWh"): DeviceScene {
         val t = ctx.theme
         val s = ChartScene()
         // A name is cut at `measureTextWidth(name, 12) + 5`, at most 100 px on a phone and 200 elsewhere, but takes only its own
@@ -119,7 +119,7 @@ internal object DeviceBars {
             if (d.opens != null) hits += RectF(EDGE, middle(i) - place / 2, grid.left - NAME_GAP, middle(i) + place / 2) to d.opens
         }
         for ((v, _) in shown) s.text(ChartScene.Text(plain(v), x(v), grid.bottom + 8f + ChartText.X_LABEL_H / 2, Paint.Align.CENTER, t.primaryTextColor, false))
-        s.text(ChartScene.Text("kWh", grid.right + 15f, grid.bottom, Paint.Align.LEFT, t.primaryTextColor, false))
+        s.text(ChartScene.Text(unit, grid.right + 15f, grid.bottom, Paint.Align.LEFT, t.primaryTextColor, false))
         return DeviceScene(s, hits) { px, py -> bars.firstOrNull { it.first.contains(px, py) }?.second }
     }
 

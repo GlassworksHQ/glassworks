@@ -31,6 +31,7 @@ import dev.glassworks.engine.vitro.energy.EnergyNames
 import dev.glassworks.engine.vitro.energy.EnergyPart
 import dev.glassworks.engine.vitro.energy.EnergyPeriod
 import dev.glassworks.engine.vitro.energy.EnergyPowerGraph
+import dev.glassworks.engine.vitro.energy.EnergyPrefs
 import dev.glassworks.engine.vitro.energy.EnergySums
 import dev.glassworks.engine.vitro.energy.EnergyUsageGraph
 import dev.glassworks.engine.vitro.energy.StatisticValue
@@ -70,6 +71,13 @@ internal class EnergyStatNames(private val ctx: VitroCardContext, private val da
     }
 }
 
+/** What the charts of [resource]'s devices read beyond the energy itself. */
+internal fun deviceParts(resource: String): Set<EnergyPart> = when (resource) { "gas" -> setOf(EnergyPart.GAS); "water" -> setOf(EnergyPart.WATER); else -> emptySet() }
+
+/** The resource a devices chart's [config] names, else the card's [own]. Before 2027.1 HA doesn't read `resource`. */
+internal fun deviceResource(config: CardConfig, haConfig: JSONObject, own: String): String =
+    (config.raw.opt("resource") as? String)?.takeIf { HaRelease.hasReported(HaChange.ENERGY_RESOURCES, haConfig) } ?: own
+
 /** What a chart of bars shows beyond the energy itself. */
 private val BARS = setOf(EnergyPart.COMPARE, EnergyPart.NAMES)
 
@@ -78,7 +86,11 @@ private val BARS = setOf(EnergyPart.COMPARE, EnergyPart.NAMES)
  * stacks of bars, or its power as lines, over its collection's period and beside the one it's compared with, with the
  * totals by the title and a legend that hides series.
  */
-class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private val config: CardConfig, private val kind: Kind) : EnergyCardView(ctx, config, kind.parts) {
+class EnergyGraphCardView internal constructor(
+    ctx: VitroCardContext, private val config: CardConfig, private val kind: Kind,
+    /** Whose devices the devices chart shows. */
+    private val resource: String = EnergyPrefs.ELECTRICITY,
+) : EnergyCardView(ctx, config, kind.parts + deviceParts(resource)) {
     internal enum class Kind(val parts: Set<EnergyPart>) {
         USAGE(BARS), SOLAR(BARS), GAS(BARS + EnergyPart.GAS), WATER(BARS + EnergyPart.WATER), HEAT(BARS), DEVICES(BARS), POWER(setOf(EnergyPart.POWER, EnergyPart.NAMES));
 
@@ -105,7 +117,7 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
     /** The words in the middle of the card: a block as wide as its room once they wrap, read from its start. */
     private val message = NoData(ctx, words)
     private val messageSpill = CardSpill(message)
-    private val choices = if (kind == Kind.DEVICES) EnergyChoices(ctx) else null
+    private val choices = if (kind == Kind.DEVICES) EnergyChoices(ctx, resource) else null
 
     /** The series hidden by the legend, by HA's ids. */
     private var hidden: Set<String> = emptySet()
@@ -196,8 +208,8 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
             meter != null -> EnergyMeterGraph.of(meter, input, forecasts)
             kind == Kind.USAGE -> EnergyUsageGraph.of(input, ctx.haConfig().optString("location_name"))
             // HA compares each zero-based rank to the limit. The summary instead truncates it with splice.
-            kind == Kind.DEVICES -> EnergyDeviceGraphs.detail(
-                input, config.raw.optDouble("max_devices").takeIf { it.isFinite() && it > 0 }?.let { ceil(it).toInt() }, { EnergySums.kWh(it, HaLocale.current) }, { ':' !in it && ctx.store[it] != null },
+            kind == Kind.DEVICES -> EnergyDeviceGraphs(input, resource).detail(
+                config.raw.optDouble("max_devices").takeIf { it.isFinite() && it > 0 }?.let { ceil(it).toInt() }, { EnergySums.used(it, d.unitOf(resource), HaLocale.current) }, { ':' !in it && ctx.store[it] != null },
             )
             else -> EnergyPowerGraph.of(input, today, ::watts)
         }
@@ -447,6 +459,7 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
             Kind.GAS -> if (shared) RESOURCE_TOTAL else "energy_gas_graph.total_consumed"
             Kind.WATER -> if (shared) RESOURCE_TOTAL else "energy_water_graph.total_consumed"
             Kind.HEAT -> RESOURCE_TOTAL
+            Kind.DEVICES -> if (shared) "energy_devices_detail_graph.total_consumed" else "energy_usage_graph.total_consumed"
             else -> "energy_usage_graph.total_consumed"
         }
         return word(key, mapOf("num" to HaFormat.formatNumber(total, HaLocale.current, options), "unit" to unit))
@@ -688,7 +701,7 @@ internal object EnergyResourceGraphCardSpec : CardSpec(
 
 internal object EnergyDevicesDetailGraphCardSpec : CardSpec(
     type = "energy-devices-detail-graph",
-    build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.DEVICES) },
+    build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.DEVICES, deviceResource(card, ctx.haConfig(), EnergyPrefs.ELECTRICITY)) },
     masonry = MasonrySize.Static { 3 },
 )
 
@@ -697,4 +710,23 @@ internal object PowerSourcesGraphCardSpec : CardSpec(
     build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.POWER) },
     masonry = MasonrySize.Static { 3 },
     fullHeight = true,
+)
+
+/** 2027.1's, like the next two and the totals of the same devices ([dev.glassworks.engine.vitro.compat.NewerCards]). */
+internal object GasDevicesDetailGraphCardSpec : CardSpec(
+    type = "gas-devices-detail-graph",
+    build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.DEVICES, deviceResource(card, ctx.haConfig(), "gas")) },
+    masonry = MasonrySize.Static { 3 },
+)
+
+internal object WaterDevicesDetailGraphCardSpec : CardSpec(
+    type = "water-devices-detail-graph",
+    build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.DEVICES, deviceResource(card, ctx.haConfig(), "water")) },
+    masonry = MasonrySize.Static { 3 },
+)
+
+internal object HeatDevicesDetailGraphCardSpec : CardSpec(
+    type = "heat-devices-detail-graph",
+    build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.DEVICES, deviceResource(card, ctx.haConfig(), "heat")) },
+    masonry = MasonrySize.Static { 3 },
 )
