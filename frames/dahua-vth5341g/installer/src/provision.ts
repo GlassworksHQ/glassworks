@@ -1,6 +1,6 @@
 // Glassworks on the Dahua VTH5341G-W over adb, once the patched Android 8.1 boot image is up.
 import type { PanelShell } from '@glassworks/adb';
-import { Steps, applySettings, compileInBackground, dropAdmin, grantPermissions, type StepFn } from '@glassworks/app-adb';
+import { Steps, applySettings, compileInBackground, dropAdmin, grantPermissions, isInstalled, type StepFn } from '@glassworks/app-adb';
 import type { AppPhase, AppResult } from '@glassworks/kiln-core';
 import { DEBLOAT_MODULE_DIR, HOME, OVERLAYS_MODULE_DIR, VENDOR_APPS, VTH_APP } from './app';
 
@@ -90,8 +90,8 @@ export async function unprovision(
   }
   let removed = /Success/.test(await r.try(`pm uninstall ${VTH_APP.package}`));
   if (!removed) {
-    const pathOut = await r.try(`pm path ${VTH_APP.package}`);
-    if (!pathOut.includes('package:')) {
+    // A retry after an earlier partial Undo finds the package already uninstalled. A lost connection throws instead.
+    if (!(await isInstalled(p, VTH_APP.package))) {
       removed = true;
     } else {
       const disOut = await r.try(`pm disable-user --user 0 ${VTH_APP.package}`);

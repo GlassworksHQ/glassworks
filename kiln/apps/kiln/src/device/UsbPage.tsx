@@ -535,18 +535,19 @@ function Done({ s, session }: { s: UsbState; session: UsbSession }) {
   const r = s.result!;
   if (r.flow === 'undo') {
     const play = r.left?.find(item => item.what === 'google-play');
+    const other = r.left?.find(item => item.what === 'glassworks-apk');
     const title = !r.removed.length ? t('usb.undo.noApk')
       : r.removed.length > 1 ? t('usb.undo.both')
-      : play ? t('usb.undo.apk') : t('app.undo.off', { the: dev.the });
+      : play || other ? t('usb.undo.apk') : t('app.undo.off', { the: dev.the });
     const detail = r.removed.length ? t('usb.undo.home') : t('usb.undo.nothing');
     return (
       <section className="card" aria-labelledby="h">
         <Outcome>{title}</Outcome>
         <p className="lede">{detail} {t('usb.undo.unplug')}</p>
-        {play && <Note tone="info">
-          {play.why === 'manual' ? t('usb.undo.play') : t('usb.undo.playUnknown')} {t('usb.undo.uninstall')}
+        {(play || other) && <Note tone="info">
+          {other && `${t('usb.undo.otherUnknown')} `}{play && `${play.why === 'manual' ? t('usb.undo.play') : t('usb.undo.playUnknown')} `}{t('usb.undo.uninstall')}
         </Note>}
-        {r.left && <UndoLeftNote left={r.left.filter(item => item !== play)} />}
+        {r.left && <UndoLeftNote left={r.left.filter(item => item !== play && item !== other)} />}
         <Foot back={null}><Link className="btn ghost" href="/">{t('done.backToKiln')}</Link></Foot>
         <Log s={s} />
       </section>

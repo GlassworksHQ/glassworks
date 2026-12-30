@@ -7,7 +7,7 @@
   "mcp.disconnect.detail": "Encerra imediatamente todas as sessões MCP. Os clientes precisam se reconectar com um token válido.",
   "mcp.disconnect.label": "Desconectar todos",
   "mcp.disconnect.done": "Todas as sessões MCP foram encerradas.",
-  "mcp.securityHint": "Em Gerenciar → Segurança, você pode criar, consultar ou revogar tokens de clientes MCP.",
+  "mcp.securityHint": "Os apps entram pelo seu navegador. Veja e revogue o acesso em Gerenciar → Segurança.",
   "mcp.status.listening": "Escutando na porta {port}",
   "mcp.status.listeningSessions": "{count, plural, one {Porta {port} · 1 sessão ativa} other {Porta {port} · # sessões ativas}}",
   "mcp.status.portReserved": "A porta 8099 é reservada para a página Gerenciar. Escolha outra porta.",
