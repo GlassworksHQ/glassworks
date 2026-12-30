@@ -2068,11 +2068,10 @@ test("the Media page: a card's name under the end of its list isn't read (#1736)
   try {
     const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
     const rows = ['Album 1', 'Album 2', 'Album 3'].map((name) => `<ha-card style="display:block;height:60px;padding-top:40px">${name}</ha-card>`).join('');
-    const html = (tag) => `<style>body{margin:0;font:16px/20px sans-serif}</style><${tag} style="display:block;height:400px"><div style="height:240px;overflow:auto">${rows}</div><div>Song one</div></${tag}>`;
+    const html = (tag) => `<style>body{margin:0;font:16px/20px sans-serif}</style><home-assistant></home-assistant><${tag} style="display:block;height:400px"><div style="height:240px;overflow:auto">${rows}</div><div>Song one</div></${tag}>`;
     const read = async (tag) => {
       await page.setContent(html(tag));
-      const r = await page.evaluate(`(() => { const el = document.querySelector('${tag}');
-        return (${probeSource(topLevelViewCards)})({ panel: '/x', panelInfo: { el, pending: 0 } }); })()`);
+      const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({ panel: '/${tag.replace('ha-panel-', '')}' })`);
       return r.texts.map((t) => t.visible);
     };
     // The third name's middle is at 250, past the list's end at 240.

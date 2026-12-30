@@ -349,6 +349,7 @@ class MediaPanelTest {
     /** ha-media-browser-thumbnail: four at a time, none for a row that's gone, and the panel's token only for Home Assistant. */
     @Test fun picturesComeFourAtATimeAndOnlyHomeAssistantGetsTheToken() {
         val hold = CountDownLatch(1)
+        val before = VitroCardContext.pendingImageLoads.get() // Another class can leave one behind.
         val busy = AtomicInteger()
         val most = AtomicInteger()
         val seen = CopyOnWriteArrayList<String>()
@@ -376,7 +377,7 @@ class MediaPanelTest {
             panel.open(MediaRoute(PLAYER, listOf(MediaId("kind", "x"))))
             layout(960)
             hold.countDown()
-            awaitMain("what was on its way") { busy.get() == 0 && VitroCardContext.pendingImageLoads.get() == 0 }
+            awaitMain("what was on its way") { busy.get() == 0 && VitroCardContext.pendingImageLoads.get() <= before }
             assertTrue("$seen", seen.size <= MediaPictures.AT_ONCE)
         } finally {
             hold.countDown()
