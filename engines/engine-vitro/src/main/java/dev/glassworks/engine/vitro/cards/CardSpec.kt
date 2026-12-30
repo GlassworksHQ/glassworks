@@ -81,6 +81,8 @@ internal class CardBuild(
     /** Builds a child in this card's scope (VitroView's childBuilder). */
     val childBuilder: CardBuilder,
     private val host: CardHost,
+    /** After the card's theme, before declarations on the inner ha-card. */
+    val hostContext: VitroCardContext = ctx,
 ) {
     fun stateForBuild(c: CardConfig): EntityState? = host.stateForBuild(c)
     fun adoptIsland(key: String): WebIslandCardView.Island? = host.adoptIsland(key)

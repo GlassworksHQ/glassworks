@@ -5,17 +5,13 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.content.Context
-import android.graphics.Canvas
-import android.graphics.Paint
 import android.graphics.Rect
-import android.graphics.RectF
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.SoundEffectConstants
 import android.view.View
 import android.view.ViewConfiguration
-import android.view.ViewGroup
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
@@ -29,128 +25,6 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 /**
- * The calendar grid's week container (`weeks` in [CalendarCardView]): hosts the day numbers, events and "+N" links,
- * and in month view delegates empty-cell taps, TalkBack virtual day buttons, and keyboard navigation (arrows, Tab,
- * Enter, visible focus ring) to [monthTap] without adding a view per day (`HeavyViewGuardrailsTest`, #3485, #3568).
- */
-internal class CalendarWeeksView(
-    context: Context,
-    private val dp: Float,
-    focusColor: Int,
-) : ViewGroup(context) {
-    private val focusPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 2f * dp
-        color = focusColor
-    }
-    private val focusRectF = RectF()
-
-    var monthTap: CalendarMonthTap? = null
-        set(value) {
-            field = value
-            isFocusable = value != null
-        }
-
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
-        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
-
-    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        monthTap?.syncFocusAfterLayout()
-    }
-
-    override fun onTouchEvent(event: MotionEvent): Boolean =
-        monthTap?.onTouchEvent(event) ?: super.onTouchEvent(event)
-
-    override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider? = monthTap?.provider
-
-    override fun dispatchHoverEvent(event: MotionEvent): Boolean =
-        monthTap?.dispatchHoverEvent(event) { super.dispatchHoverEvent(it) } ?: super.dispatchHoverEvent(event)
-
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (monthTap?.dispatchKeyEvent(event) == true) return true
-        return super.dispatchKeyEvent(event)
-    }
-
-    override fun requestFocus(direction: Int, previouslyFocusedRect: Rect?): Boolean {
-        val tap = monthTap ?: return super.requestFocus(direction, previouslyFocusedRect)
-        val entryChild = tap.childForEntry(direction)
-        if (entryChild != null && entryChild.requestFocus(direction, previouslyFocusedRect)) return true
-        return super.requestFocus(direction, previouslyFocusedRect)
-    }
-
-    override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: Rect?) {
-        super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
-        monthTap?.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
-        invalidate()
-    }
-
-    override fun getFocusedRect(r: Rect) {
-        if (monthTap?.fillFocusedRect(r) == true) return
-        super.getFocusedRect(r)
-    }
-
-    override fun requestChildFocus(child: View?, focused: View?) {
-        super.requestChildFocus(child, focused)
-        invalidate()
-    }
-
-    override fun clearChildFocus(child: View?) {
-        super.clearChildFocus(child)
-        invalidate()
-    }
-
-    override fun addFocusables(views: ArrayList<View>, direction: Int, focusableMode: Int) {
-        val tap = monthTap ?: return super.addFocusables(views, direction, focusableMode)
-        if (visibility != VISIBLE || !isEnabled) return
-        val touchMode = (focusableMode and FOCUSABLES_TOUCH_MODE) == FOCUSABLES_TOUCH_MODE
-        if (hasFocus()) {
-            // Once inside the month grid, CalendarMonthTap drives internal Tab/arrow moves; exposing only the
-            // currently focused view lets FocusFinder exit cleanly without looping back into earlier grid children.
-            val current = if (isFocused) this else focusedChild
-            if (current != null && (!touchMode || current.isFocusableInTouchMode)) views.add(current)
-            return
-        }
-        if (tap.hasVisibleTargets() && (!touchMode || isFocusableInTouchMode)) views.add(this)
-    }
-
-    override fun dispatchDraw(canvas: Canvas) {
-        super.dispatchDraw(canvas)
-        val half = focusPaint.strokeWidth / 2f
-        val maxW = width - half
-        val maxH = height - half
-        if (maxW <= half || maxH <= half) return
-        if (isFocused) {
-            val cell = monthTap?.focusedCellRect() ?: return
-            val inset = half + dp
-            val l = (cell.left + inset).coerceAtMost(maxW)
-            val t = (cell.top + inset).coerceAtMost(maxH)
-            val r = (cell.right - inset).coerceAtLeast(l)
-            val b = (cell.bottom - inset).coerceAtLeast(t)
-            if (r > l && b > t) {
-                focusRectF.set(l, t, r, b)
-                val rad = minOf(3f * dp, focusRectF.width() / 2f, focusRectF.height() / 2f)
-                canvas.drawRoundRect(focusRectF, rad, rad, focusPaint)
-            }
-            return
-        }
-        val child = focusedChild ?: return
-        if (child.visibility != VISIBLE || child.width <= 0 || child.height <= 0) return
-        val pad = dp
-        val l = (child.left - pad).coerceIn(half, maxW)
-        val t = (child.top - pad).coerceIn(half, maxH)
-        val r = (child.right + pad).coerceIn(l, maxW)
-        val b = (child.bottom + pad).coerceIn(t, maxH)
-        if (r > l && b > t) {
-            focusRectF.set(l, t, r, b)
-            val isDot = child.width == child.height && child.width <= (12f * dp).roundToInt()
-            val rad = if (isDot) minOf(focusRectF.width(), focusRectF.height()) / 2f
-            else minOf(3f * dp, focusRectF.width() / 2f, focusRectF.height() / 2f)
-            canvas.drawRoundRect(focusRectF, rad, rad, focusPaint)
-        }
-    }
-}
-
-/**
  * Month-view day taps, TalkBack virtual day buttons, and keyboard focus navigation (`ha-full-calendar.ts`
  * `_handleDateClick`, #3485, #3568).
  *
@@ -162,7 +36,7 @@ internal class CalendarWeeksView(
  * click). Drags past touch slop, long presses, multi-touch and cancellations are ignored.
  */
 internal class CalendarMonthTap(
-    private val weeks: ViewGroup,
+    private val weeks: CalendarWeeksView,
     private val cols: Int,
     private val rows: Int,
     private val dp: Float,
@@ -194,6 +68,12 @@ internal class CalendarMonthTap(
     private var keyboardFocused = NO_NODE
     private var pendingFocusNode = NO_NODE
     private var pendingConfirmKey = 0
+
+    /** The finger scrolls the weeks: it opens no day. */
+    fun forgetTouch() {
+        downIndex = -1
+        moved = true
+    }
 
     fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
@@ -325,12 +205,14 @@ internal class CalendarMonthTap(
             return
         }
         val initial = pickEntryDay(direction, previouslyFocusedRect)
+        if (initial >= 0) reveal(initial)
         if (initial >= 0) setKeyboardFocused(initial + 1) else clearKeyboardFocus()
     }
 
     fun syncFocusAfterLayout() {
         if (!weeks.isFocused || keyboardFocused == NO_NODE) return
-        if (visibleCellRect(keyboardFocused - 1) != null) return
+        // Scrolled out of sight, it keeps its place: the next key brings it back ([revealFocused]).
+        if (weeks.scroll?.scrolls == true || visibleCellRect(keyboardFocused - 1) != null) return
         val first = firstVisibleDay()
         if (first >= 0) setKeyboardFocused(first + 1) else clearKeyboardFocus()
     }
@@ -338,6 +220,7 @@ internal class CalendarMonthTap(
     fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (!weeks.hasFocus()) return false
         val code = event.keyCode
+        if (event.action == KeyEvent.ACTION_DOWN && !KeyEvent.isModifierKey(code)) revealFocused()
         if (isConfirmKey(code)) {
             if (!weeks.isFocused || keyboardFocused == NO_NODE) return false
             if (!event.hasNoModifiers()) return false
@@ -403,8 +286,23 @@ internal class CalendarMonthTap(
         weeks.invalidate()
     }
 
+    /** Scrolls day [index]'s week into sight, for the keys. */
+    private fun reveal(index: Int) {
+        val top = bodyTopInWeeks() + rowTops[index / cols] * dp
+        // The box's own bottom line lies over the last px of [weeks].
+        weeks.reveal(top, top + (rowHs[index / cols] + lineCss()) * dp)
+    }
+
+    /** The focused day or event, back in sight after a wheel or a finger scrolled it away. */
+    private fun revealFocused() {
+        if (weeks.isFocused) {
+            if (keyboardFocused != NO_NODE) reveal(keyboardFocused - 1)
+        } else weeks.focusedChild?.let { weeks.reveal(it.top.toFloat(), it.bottom.toFloat()) }
+    }
+
     private fun focusTarget(target: Target, fromTouch: Boolean = false): Boolean = when (target) {
         is Target.Day -> {
+            reveal(target.index)
             val node = target.index + 1
             if (visibleCellRect(target.index) == null) {
                 false
@@ -420,6 +318,8 @@ internal class CalendarMonthTap(
         }
         is Target.Child -> {
             pendingConfirmKey = 0
+            reveal(target.dayIndex)
+            weeks.reveal(target.view.top.toFloat(), target.view.bottom.toFloat())
             if (fromTouch) target.view.requestFocusFromTouch() else target.view.requestFocus()
         }
     }
@@ -521,9 +421,11 @@ internal class CalendarMonthTap(
         val items = orderedTargets(byDay)
         val pos = items.indexOf(current)
         if (pos < 0) return false
-        val next = pos + delta
-        if (next !in items.indices) return false
-        return focusTarget(items[next])
+        items.getOrNull(pos + delta)?.let { return focusTarget(it) }
+        val day = (if (current is Target.Day) current.index else (current as Target.Child).dayIndex) + delta
+        if (day !in days.indices) return false
+        reveal(day)
+        return focusTarget(if (delta > 0) Target.Day(day) else childrenByDay()[day]?.lastOrNull()?.let { Target.Child(it, day) } ?: Target.Day(day))
     }
 
     /** Moves visually left (`visualDir == -1`) or right (`+1`), stepping across same-row dots before changing column. */
@@ -571,7 +473,9 @@ internal class CalendarMonthTap(
                 }
             }
             val nextIdx = dayIndex + cols
-            if (nextIdx !in days.indices || visibleCellRect(nextIdx) == null) return false
+            if (nextIdx !in days.indices) return false
+            reveal(nextIdx)
+            if (visibleCellRect(nextIdx) == null) return false
             return focusTarget(Target.Day(nextIdx))
         }
         return when (current) {
@@ -587,8 +491,10 @@ internal class CalendarMonthTap(
             }
             is Target.Day -> {
                 val prevIdx = current.index - cols
-                if (prevIdx < 0 || visibleCellRect(prevIdx) == null) return false
-                val prevChildren = byDay[prevIdx].orEmpty()
+                if (prevIdx < 0) return false
+                reveal(prevIdx)
+                if (visibleCellRect(prevIdx) == null) return false
+                val prevChildren = childrenByDay()[prevIdx].orEmpty()
                 if (prevChildren.isNotEmpty()) focusTarget(Target.Child(prevChildren.last(), prevIdx))
                 else focusTarget(Target.Day(prevIdx))
             }

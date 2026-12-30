@@ -60,7 +60,7 @@ internal class CameraTalkRow(
                 val dx = stop.width * (if (animate) .075f * scale else .04f)
                 val dy = stop.height * .3f * scale
                 fill.alpha = if (animate) (102 * (1 - scale)).toInt() else 255
-                canvas.drawRoundRect(stop.left - dx, stop.top - dy, stop.right + dx, stop.bottom + dy, 999f, 999f, fill)
+                canvas.drawRoundRect(stop.left - left - dx, stop.top - dy, stop.right - left + dx, stop.bottom + dy, 999f, 999f, fill)
                 if (!animate) break
             }
             if (animate) postInvalidateOnAnimation()

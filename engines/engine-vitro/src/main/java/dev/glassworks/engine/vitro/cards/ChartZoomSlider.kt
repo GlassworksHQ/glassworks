@@ -6,7 +6,6 @@ package dev.glassworks.engine.vitro.cards
 
 import android.annotation.SuppressLint
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -69,8 +68,12 @@ internal class ChartZoomSlider(
     private var tapped = 0L
 
     init {
-        background = pill(ctx.theme.color("ha-color-fill-neutral-quiet-resting"))
-        range.background = pill(ctx.theme.color("ha-color-on-neutral-normal"))
+        fun paint() {
+            background = pill(ctx.liveColor("ha-color-fill-neutral-quiet-resting"))
+            range.background = pill(ctx.liveColor("ha-color-on-neutral-normal"))
+        }
+        paint()
+        ctx.onColors(this) { paint() }
         for (v in listOf(range, first, last)) addView(v)
         layoutDirection = LAYOUT_DIRECTION_LTR
     }
@@ -235,9 +238,13 @@ internal class ChartZoomSlider(
             return true
         }
 
-        private val grip = if (part == Part.RANGE) null else MdiIconView(ctx.context).apply { setIcon("mdi:drag-vertical-variant", Color.WHITE) }
+        private val grip = if (part == Part.RANGE) null else MdiIconView(ctx.context).apply { setIcon("mdi:drag-vertical-variant", ctx.liveColor("ha-color-on-neutral-loud")) }
 
         init {
+            if (grip != null) ctx.onColors(this) {
+                grip.tintColor = ctx.liveColor("ha-color-on-neutral-loud")
+                invalidate()
+            }
             contentDescription = name
             isFocusable = true
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES

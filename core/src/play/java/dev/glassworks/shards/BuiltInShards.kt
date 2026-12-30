@@ -78,7 +78,7 @@ object BuiltInShards {
         BuiltIn(
             id = "mcp",
             name = "MCP Server",
-            version = "1.0.0",
+            version = "1.1.0",
             uses = listOf("network"),
             packagePrefix = "dev.glassworks.shard.mcp.",
             libraries = emptyList(),

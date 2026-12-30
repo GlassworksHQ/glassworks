@@ -452,6 +452,10 @@ class ChartView(context: Context, private val density: Float) : View(context) {
     private var labels: ChartLabels? = null
     private var detached = false
     private var canvasLeft = 0f
+
+    /** The chart's box is laid out from the left in every language (`.chart-container.has-axis-legend { direction: ltr }`). */
+    internal var fromLeft = false
+        set(v) { if (field != v) { field = v; ensureScene() } }
     private var shownWidth = 0f
     private var shownHeight = 0f
     private var sx = 1f
@@ -463,6 +467,9 @@ class ChartView(context: Context, private val density: Float) : View(context) {
 
     /** Filtered: a label lands on whole device px at the identity, but a matrix a float off it shouldn't snap it sharp. */
     private val labelPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+
+    /** Repaint an unzoomed chart with the same data and size, including blank axes. */
+    internal fun redraw() { build?.let(::setSizedScene) }
 
     fun setScene(builder: (widthCss: Float) -> ChartScene) = setSizedScene { w, _ -> builder(w) }
 
@@ -501,7 +508,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         val current = scene ?: return
         // The canvas begins at the inline start. In RTL the right edge stays put and the rounded clientWidth
         // is subtracted before snapping the left edge. At w498 this leaves columns 1..696 in a 697 px box.
-        val rtl = pageRtl(this)
+        val rtl = !fromLeft && pageRtl(this)
         val prevLeft = canvasLeft
         val prevShownW = shownWidth
         val prevShownH = shownHeight

@@ -3,7 +3,6 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { address, LanRun, type Cut } from './faults/lan';
 import { CODE, fakePanel } from './faults/lanPanel';
 import { LanSession } from '../src/lan/lanSession';
-import { known } from './faults/known';
 
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
@@ -31,38 +30,41 @@ async function replay(cut: Cut) {
     expect(run.saves).toEqual(clean.saves.slice(0, clean.savedAt[cut.at - 1]));
     return run.reopen();
   }
-  // Only the exact extra application is known. Missing saves, wrong values,
-  // a different repeated request or a failure to finish still fail the test.
-  const n = clean.savedAt[cut.at - 1]!;
-  const duplicate = [...clean.saves];
-  duplicate.splice(n, 0, clean.saves[n - 1]!);
-  if (run.saves.join() === duplicate.join()) throw new Error('applied the unanswered save twice');
-  expect(run.saves).toEqual(clean.saves);
-  if (run.reportedDisconnectFailure) throw new Error('reported a failed disconnect after pairing ended');
+  // Panes and the radio: the person presses again. The dashboard is there already by then.
+  const lost = clean.trace[cut.at - 1]!.split(' / ')[1]!;
+  expect(run.saves).toEqual(clean.saves.flatMap(op => op === lost && ['panes.set', 'set_radio'].includes(op) ? [op, op] : [op]));
 }
 
 for (const [i, step] of clean.trace.entries()) {
   const at = i + 1;
-  const last = clean.saves[clean.savedAt[i]! - 1];
   for (const fault of ['close tab', 'restart', 'change Wi-Fi'] as const) {
-    const name = `LAN ${at} ${step} [${fault}]`;
-    const run = () => replay({ at, fault });
-    if (last === 'ha.set_dashboard') known(`#5290 ${name}`, /^resume panes returned to ha without explanation$/, run);
-    else if (last === 'panes.set') known(`#5290 ${name}`, /^resume radio returned to ha without explanation$/, run);
-    else if (last === 'set_radio') known(`#5290 ${name}`, /^resume radio-next returned to ha without explanation$/, run);
-    else it(name, run);
+    it(`LAN ${at} ${step} [${fault}]`, () => replay({ at, fault }));
   }
   const name = `LAN ${at} ${step} [lose reply]`;
   const run = () => replay({ at, fault: 'lose reply' });
   const op = step.split(' / ')[1]!;
-  if (op === 'POST /setup/done') {
-    known(`#5291 ${name}`, /^reported a failed disconnect after pairing ended$/, run);
-  } else if (['set_ha', 'ha.set_dashboard', 'panes.set', 'set_radio'].includes(op)) {
-    known(`#5289 ${name}`, /^applied the unanswered save twice$/, run);
-  } else if (clean.saves.includes(op)) {
-    it(name, run);
-  }
+  if (op === 'POST /setup/done' || clean.saves.includes(op)) it(name, run);
 }
+
+it.each([
+  { answered: false, mode: 'off', phase: 'radio' },
+  { answered: true, mode: 'zigbee_tcp', phase: 'radio-next' },
+  { answered: true, mode: 'off', phase: 'ha' },
+  { answered: undefined, mode: 'off', phase: 'ha' },
+])('#5290 signed in without a dashboard or panes choice, radio $mode answered $answered', async ({ answered, mode, phase }) => {
+  const p = fakePanel({ online: true });
+  Object.assign(p.st.ha, { url: address, signedIn: true });
+  Object.assign(p.st.radio, { answered, mode, status: mode === 'off' ? 'Off: radio idle' : 'ok Zigbee coordinator (TCP): listening' });
+  const page = new LanSession(p);
+  await page.start();
+  expect(page.state.view.at).toBe('pair');
+  await page.showCode();
+  await page.enterCode(CODE);
+  expect(page.state.view).toMatchObject({ at: 'setup', setup: { phase } });
+  if (phase === 'ha') expect(page.state.view).toMatchObject({ setup: { note: expect.stringMatching(/already signed in/) } });
+  expect(p.asked.every(op => op === 'state')).toBe(true);
+  expect(p.paired).toBe(true);
+});
 
 async function twoBrowsers(dropFirstSave = false) {
   const a = fakePanel({ online: true });
@@ -114,6 +116,8 @@ it('a second browser must pair separately and cannot end the first pairing', asy
   await second.finish();
   expect(b.paired).toBe(false);
   expect(a.paired).toBe(true);
+  await first.saveHa('http://homeassistant.local:8123'); // its channel is gone, and signed out it doesn't resend
+  expect(first.state.view).toMatchObject({ setup: { phase: 'ha', error: expect.stringMatching(/^The connection dropped/) } });
   await first.saveHa('http://homeassistant.local:8123');
   expect(a.asked.filter(op => op === 'set_ha')).toHaveLength(1);
   expect(b.asked).not.toContain('set_ha');
@@ -122,16 +126,67 @@ it('a second browser must pair separately and cannot end the first pairing', asy
   expect(a.paired).toBe(false);
 });
 
-known('#5289 a lost set_ha reply must not overwrite the other browser’s newer address', /^stale retry overwrote address$/, async () => {
-  const { a, b, saving, second } = await twoBrowsers(true);
+it('#5289 a lost set_ha reply must not overwrite the other browser’s newer address', async () => {
+  const { a, b, saving, first, second } = await twoBrowsers(true);
   expect(b.st.ha.url).toBe(address);
   const newer = 'http://homeassistant.local:8123';
   await second.saveHa(newer);
   expect(a.st.ha.url).toBe(newer);
   await vi.advanceTimersByTimeAsync(15_000);
   await saving;
-  if (b.st.ha.url === address && a.asked.filter(op => op === 'set_ha').length === 2) {
-    throw new Error('stale retry overwrote address');
-  }
   expect(b.st.ha.url).toBe(newer);
+  expect(first.state.view).toMatchObject({ at: 'setup', setup: { phase: 'ha', error: expect.stringMatching(/^The connection dropped/) } });
 });
+
+it.each([
+  ['http://HomeAssistant.local:80/', 'http://homeassistant.local'],
+  ['https://HomeAssistant.local:443/', 'https://homeassistant.local'],
+])('#5289 recognizes the saved origin after losing the reply to set_ha for %s', async (url, origin) => {
+  const p = fakePanel({ online: true });
+  p.paired = true;
+  p.deliver = op => op !== 'set_ha' || p.asked.filter(name => name === op).length > 1;
+  const page = new LanSession(p);
+  await page.start();
+  const saving = page.saveHa(url);
+  await vi.advanceTimersByTimeAsync(15_000);
+  await saving;
+  expect(p.st.ha.url).toBe(origin);
+  expect(p.asked.filter(op => op === 'set_ha')).toHaveLength(1);
+  expect(page.state.view).toMatchObject({ at: 'setup', setup: { phase: 'radio' } });
+});
+
+for (const op of ['set_ha', 'ha.set_dashboard', 'panes.set', 'set_radio']) {
+  for (const conflict of [false, true]) {
+    it(`#5289 ${op} after timeout with ${conflict ? 'a competing change' : 'the old value'} is never sent again by itself`, async () => {
+      const p = fakePanel({ online: true });
+      p.paired = true;
+      p.st.ha = { url: address, signedIn: true, dashboards: ['Default', 'Room'], dashboard: 'Default', engine: 'browser' };
+      p.st.panes = ['assist', 'media'].map(id => ({ id, title: id, detail: '', on: false }));
+      const before = structuredClone(p.st);
+      const page = new LanSession(p);
+      await page.start();
+      if (op === 'panes.set') await page.panes();
+      if (op === 'set_radio') await page.radio();
+      p.deliver = request => {
+        if (request !== op) return true;
+        p.deliver = () => true;
+        // The first write didn't stick. Someone else may change the same setting before reconnect.
+        Object.assign(p.st, before);
+        if (conflict) {
+          if (op === 'set_ha') p.st.ha.url = 'http://homeassistant.local:8124'; // same host, different origin
+          if (op === 'ha.set_dashboard') p.st.ha.engine = 'vitro';
+          if (op === 'panes.set') p.st.panes![1]!.on = true;
+          if (op === 'set_radio') p.st.radio.mode = 'thread';
+        }
+        return false;
+      };
+      const work = op === 'set_ha' ? page.saveHa('http://homeassistant.local:8123')
+        : op === 'ha.set_dashboard' ? page.saveHa(address, 'Room', 'browser')
+        : op === 'panes.set' ? page.applyPanes(['assist']) : page.applyRadio('zigbee_tcp');
+      await vi.advanceTimersByTimeAsync(36_000);
+      await work;
+      expect(p.asked.filter(name => name === op)).toHaveLength(1);
+      expect(page.state.view).toMatchObject({ at: 'setup', setup: { busy: false, error: expect.stringMatching(/^The connection dropped/) } });
+    });
+  }
+}

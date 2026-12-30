@@ -1154,4 +1154,44 @@ class LogbookPanelViewTest {
             actualK to actualB,
         )
     }
+
+    /** Each row's round icon on the wide page, top to bottom: its glyph and its color, and the circle's. */
+    private fun nodes(v: View) = all(v).filterIsInstance<LogbookGlyphNode>().map { n ->
+        val glyph = n.getChildAt(0) as dev.glassworks.engine.vitro.ui.MdiIconView
+        Triple(glyph.icon, glyph.tintColor, n.color)
+    }.toList()
+
+    /** ha-logbook-entry's state-badge for an entity Home Assistant no longer has, all releases: weather.test_house is only a row now. */
+    @Test
+    fun aRemovedEntitysRowHasTheWarningTriangleOnceHomeAssistantSaidItsGone() {
+        val store = EntityStore()
+        val owner = Any()
+        store.resetSnapshot(owner)
+        store.putLocal(EntityState("image_processing.demo_face", "Hans", emptyMap()))
+        val v = panel("/logbook", wide = true, store = store)
+        fun row(id: String, state: String, ago: Int) = JSONObject().put("when", now / 1000 - ago).put("entity_id", id).put("state", state)
+        subs.last().event(JSONObject().put("events", JSONArray().put(row("tts.google_translate_en_com", "unavailable", 4))
+            .put(row("weather.old", "sunny", 3).put("icon", "mdi:cat")).put(row("weather.test_house", "unavailable", 2))
+            .put(row("image_processing.demo_face", "Hans", 1))), true)
+        settle(v)
+        val gray = nodes(v).first().third
+        val before = listOf("mdi:image-filter-frames", "mdi:weather-cloudy", "mdi:cat", "mdi:speaker-message")
+        assertEquals("not known yet", before, nodes(v).map { it.first })
+        assertTrue("not known yet", nodes(v).none { it.second == 0xFFFCE588.toInt() })
+
+        val ids = setOf("tts.google_translate_en_com", "weather.old", "weather.test_house")
+        requireNotNull(store.recordFailure(ids, owner)).invoke()
+        settle(v)
+        assertEquals("a read that failed says nothing about them", before, nodes(v).map { it.first })
+
+        // The retry is answered: Home Assistant has none of the three.
+        store.retry(ids, owner)
+        list(v).let { (it.adapter as android.widget.BaseAdapter).notifyDataSetChanged() }
+        settle(v)
+        store.markSnapshot(ids, owner)
+        settle(v)
+        assertEquals(listOf("mdi:image-filter-frames", "mdi:alert", "mdi:cat", "mdi:alert"), nodes(v).map { it.first })
+        assertEquals(listOf(false, true, false, true), nodes(v).map { it.second == 0xFFFCE588.toInt() })
+        assertEquals("the circle stays gray", gray, nodes(v)[1].third)
+    }
 }

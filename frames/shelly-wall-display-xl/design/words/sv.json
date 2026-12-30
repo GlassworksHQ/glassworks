@@ -71,7 +71,7 @@
         "lede": "Låt din panel vara på och inkopplad. Kiln tar bort Glassworks och slår på Shellys startskärm igen innan din säkerhetskopia återställs.",
         "giving": "Tar bort Glassworks",
         "back": "Glassworks är borttaget och Shellys startskärm är påslagen igen",
-        "stillOn": "Shellys startskärm är påslagen igen, men Glassworks är fortfarande aktivt"
+        "stillOn": "Glassworks är fortfarande aktivt"
       }
     },
     "silent": {

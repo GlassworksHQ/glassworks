@@ -39,7 +39,7 @@ export function PanesPage({ lang }: { lang: string }) {
           <Image key={id} src={`/shards/${id}/art.webp`} unoptimized width={480} height={204} alt="" />
         ))}
       </Link>
-      <Link className={`${m.card} ${s.gallery}`} href="/dashboards">
+      <Link className={`${m.card} ${s.gallery}`} href={linkIn(lang, "/dashboards")}>
         <div>
           <h2>{t("gallery.title")} <span aria-hidden="true">→</span></h2>
           <p>{t("gallery.try")}</p>

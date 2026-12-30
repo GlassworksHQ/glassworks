@@ -11,7 +11,6 @@ import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.VisibilityCondition
-import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -45,7 +44,7 @@ private fun valueAt(xs: DoubleArray, ys: DoubleArray, time: Double): Double {
  * (`processOnAxis`, axisTrigger.ts). The line [under] the finger is brighter as well.
  */
 private fun line(
-    scene: ChartScene, time: Double, finger: Float, theme: ResolvedTheme, points: List<Pair<Int, Double>> = emptyList(), dots: Boolean = false,
+    scene: ChartScene, time: Double, finger: Float, ctx: VitroCardContext, points: List<Pair<Int, Double>> = emptyList(), dots: Boolean = false,
     under: Int? = null,
 ): ChartScene {
     val over = ChartScene()
@@ -61,7 +60,7 @@ private fun line(
         over.fill(ChartScene.Fill(Path().apply { addCircle(x, y, POINT, Path.Direction.CW) }, over.lift(color), null))
     }
     val at = ECharts.subPixel(x.toDouble(), 1f)
-    over.stroke(ChartScene.Stroke(Path().apply { moveTo(at, plot.top); lineTo(at, plot.bottom) }, theme.color("info-color"), 1f, null, floatArrayOf(4f, 2f)))
+    over.stroke(ChartScene.Stroke(Path().apply { moveTo(at, plot.top); lineTo(at, plot.bottom) }, ctx.liveColor("info-color"), 1f, null, floatArrayOf(4f, 2f)))
     return over
 }
 
@@ -91,7 +90,7 @@ internal class HistoryLineWords(private val ctx: VitroCardContext, private val u
         val rows = said.flatMap { rows(it, time) }
         if (rows.isEmpty()) return null
         val points = said.map { it.colorAt(time) to valueAt(it.xs, it.ys, time) }.filter { !it.second.isNaN() }
-        val marks = line(scene, time, x, ctx.theme, points, dots = true, under = scene.alsoUnder(x, y, spec.linesShown().map { it.color }, points.map { it.first }))
+        val marks = line(scene, time, x, ctx, points, dots = true, under = scene.alsoUnder(x, y, spec.linesShown().map { it.color }, points.map { it.first }))
         return ChartTapWords.Tapped(ChartTip(listOf(ChartTip.Part(null, listOf(plain(time(time))) + rows))), marks, level = false)
     }
 
@@ -143,7 +142,7 @@ internal class TimelineWords(
             ChartTip.Row(bar.color, bar.label, null, tight = true), plain(time(bar.start)), plain(time(bar.end)),
             plain("${HaText.ui("ui.components.history_charts.duration")}: ${ButtonCardText.duration(bar.end - bar.start)}"),
         )
-        val marks = if (HaRelease.has(HaChange.TIMELINE_TAP_LINE, ctx.haConfig())) line(scene, time, x, ctx.theme) else ChartScene()
+        val marks = if (HaRelease.has(HaChange.TIMELINE_TAP_LINE, ctx.haConfig())) line(scene, time, x, ctx) else ChartScene()
         marks.litBar = scene.rects.lastOrNull { x >= it.rect.left && x <= it.rect.right && y >= it.rect.top && y <= it.rect.bottom }
         return ChartTapWords.Tapped(ChartTip(listOf(ChartTip.Part(name(rows[i]).ifEmpty { null }, said))), marks, level = true)
     }
@@ -206,7 +205,7 @@ internal class StatisticsWords(private val ctx: VitroCardContext, private val ou
         }
         if (rows.isEmpty()) return null
         val under = if (out.bars == null) scene.alsoUnder(x, y, drawn.map { it.color }, points.map { it.first }) else null
-        return ChartTapWords.Tapped(ChartTip(listOf(ChartTip.Part(null, rows))), line(scene, time, x, ctx.theme, points, under = under), level = false)
+        return ChartTapWords.Tapped(ChartTip(listOf(ChartTip.Part(null, rows))), line(scene, time, x, ctx, points, under = under), level = false)
     }
 
     private fun seriesName(id: String, type: String): String {

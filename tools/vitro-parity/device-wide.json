@@ -3,6 +3,7 @@
  "readers": [
   "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/DeviceParityReportTest.kt",
   "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/DeviceTextRuns.kt",
+  "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/CoveredText.kt",
   "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/DeviceTextColor.kt",
   "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/FragmentInk.kt",
   "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/JoinedTexts.kt",
