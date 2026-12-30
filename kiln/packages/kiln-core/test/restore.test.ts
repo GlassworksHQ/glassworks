@@ -280,6 +280,10 @@ describe('several restore points of one device', () => {
   it('a stopped run\'s own point: it, when it is an original; else only what its system has', async () => {
     const one = await made('2026-01', [A, STOCK, OURS, 1]), updated = await made('2025-01', [A, UPDATED, UPDATED_OURS, 1]);
     expect((await restoreOptions([one, updated], { run: updated })).map((x) => x.point)).toEqual([updated]);
+    // two originals of one system that differ in the other file: the run's own, whichever way round they are kept
+    const mine = await made('2026-03', [A, STOCK, OURS, 1], [B, ANIM, OUR_ANIM, 2]), other_ = await made('2026-04', [A, STOCK, OURS, 1], [B, b(4, 5), OUR_ANIM, 2]);
+    expect(optionsDiffer(await restoreOptions([mine, other_]))).toBe('file');
+    for (const l of [[mine, other_], [other_, mine]]) expect((await restoreOptions(l, { run: mine })).map((x) => x.point)).toEqual([mine]);
     const run = await made('2025-02', [A, UPDATED_OURS, b(8, 2), 1]);
     expect((await restoreOptions([one, updated, run], { run })).map((x) => x.point)).toEqual([updated]);
     const other = await made('2026-02', [A, UPDATED_OURS, b(8, 3), 1]);
@@ -325,6 +329,10 @@ describe('several restore points of one device', () => {
     expect(await read(all)).toMatchObject({ origin: 'original', made: '2026-01', left: [], lacks: [B] });
     expect(await read(all, origins('changed'))).toMatchObject({ origin: 'changed', left: [FIRST] });
     expect(await read(all, origins('unknown'))).toMatchObject({ origin: 'unknown' });
+    // its first file is the device's own, another one isn't
+    const second = { ...files_[0]!, path: B };
+    const both = await readRestorePoint(all, { restored: () => [files_[0]!, second], origins: { files: [FIRST, B], of: async (path) => (path === B ? 'unknown' : 'original') } });
+    expect(both).toMatchObject({ origin: 'partly', left: [B], lacks: [] });
     expect(await read(all, origins('original', '/system/not-in-it'))).toMatchObject({ origin: 'unknown' });
     expect(await read(all.map((f) => (f.filename === 'file.orig' ? { ...f, data: WRITTEN } : f)))).toMatchObject({ origin: 'damaged' });
     expect(await read(all.filter((f) => f.filename !== 'restore.sparse'))).toMatchObject({ origin: 'damaged' });
