@@ -56,7 +56,11 @@ private class DeviceText(private val density: Float, size: Float = 12f, private 
     }
 
     fun width(text: String) = ChartView.width(text, canvasSize, bold, density)
-    fun letter(ch: Char) = ZrText.charWidth(ch, canvasSize, au)
+    // zrender's getLineHeight measures one full-width CJK glyph in that same canvas font.
+    val lineHeight get() = canvasSize.toDouble()
+    // Gecko exposes each canvas advance as a float before zrender adds it in double precision.
+    // At 1× "circuit " adds up to 36.000000238 px, so the space starts a new line (#5032).
+    fun letter(ch: Char) = ZrText.charWidth(ch, canvasSize, au).toFloat().toDouble()
     fun cut(name: String, room: Float) = ZrText.truncate(name, room.toDouble(), { width(it).toDouble() }, ::letter)
 }
 
@@ -167,7 +171,7 @@ internal class DevicePie(private val devices: List<DeviceSlice>, private val com
         var width = wide(lines)
             private set
         var target = 0.0
-        val height get() = 2 + if (lines.isEmpty()) 0.0 else lines.size * ChartText.LABEL_H + BORDER
+        val height get() = 2 + if (lines.isEmpty()) 0.0 else lines.size * font.lineHeight + BORDER
 
         /** The top of its box, which moves with it. */
         var top = 0.0
@@ -213,10 +217,10 @@ internal class DevicePie(private val devices: List<DeviceSlice>, private val com
         val shown = apart((names + listOfNotNull(middle)).sortedByDescending { it.area })
         for (l in shown.mapNotNull { it.label }) {
             s.stroke(ChartScene.Stroke(Path().apply { l.points.forEachIndexed { i, p -> if (i == 0) moveTo(p[0].toFloat(), p[1].toFloat()) else lineTo(p[0].toFloat(), p[1].toFloat()) } }, EnergyChart.see(l.slice.color, 0x7F), 1f, null))
-            val first = l.y - (l.lines.size - 1) * ChartText.LABEL_H / 2
+            val first = l.y - (l.lines.size - 1) * l.font.lineHeight / 2
             val left = if (l.right) l.x else l.x - l.width
             for ((i, line) in l.lines.withIndex()) {
-                bordered(s, t, ChartScene.Text(line, l.x.toFloat(), (first + i * ChartText.LABEL_H).toFloat(), if (l.right) Paint.Align.LEFT else Paint.Align.RIGHT, t.primaryTextColor, false, rtl = pageRtl()))
+                bordered(s, t, ChartScene.Text(line, l.x.toFloat(), (first + i * l.font.lineHeight).toFloat(), if (l.right) Paint.Align.LEFT else Paint.Align.RIGHT, t.primaryTextColor, false, rtl = pageRtl()))
             }
             l.slice.opens?.let { hits += RectF(left.toFloat(), (l.y - l.height / 2 - 8).toFloat(), (left + l.width).toFloat(), (l.y + l.height / 2 + 8).toFloat()) to it }
         }
