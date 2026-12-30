@@ -12,6 +12,8 @@ const navs = vi.hoisted(() => [] as string[]);
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: (u: string) => navs.push(`replace ${u}`), push: (u: string) => navs.push(`push ${u}`) }), usePathname: () => path.now }));
 vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string; children: ReactNode }) => <a href={href} {...p}>{children}</a> }));
 
+import { withNewer } from '@glassworks/app-adb/fakes';
+import { GLASSWORKS } from '@glassworks/lululemon-mirror-installer';
 import { FakeMirror, fakeMirrorApk } from '@glassworks/lululemon-mirror-installer/fakes';
 import { DeviceActivity } from '../src/device/activity';
 import { AppSession } from '../src/device/appSession';
@@ -101,6 +103,25 @@ describe('sessions kept from an earlier visit', () => {
     await e.session.undo();
     expect(e.session.isClosed).toBe(true); // let go before the app's Connect opens it again
     await vi.waitFor(() => expect(location.pathname).toBe(`${MIRROR_BASE}/app`)); // back on the app's first screen
+  });
+});
+
+describe('a newer Glassworks on the original Mirror', () => {
+  it.each(['up', 'gone for a moment'])('stays, and Done says which one, with the page %s as the install ends', async (page) => {
+    const m = withNewer(new FakeMirror({ kiosk: 'app', installed: 600 }), GLASSWORKS.package, { version: '1.4.0' });
+    const app = new AppSession({ frame: mirrorFrame, connect: async () => withAppStreams(m, { online: true, radio: false }), sleep: async () => {}, handOver: (p, r) => { pageHandOver(MIRROR_BASE)(p, { keptNewer: r.installed.keptNewer }); } }, true);
+    const image = new ImageSession({ frame: mirrorFrame, images: {} as never, requestFastboot: () => new Promise(() => {}), requestAdb: () => new Promise(() => {}), adbKey: () => undefined, apk: () => undefined });
+    registry.keep(new DeviceActivity(MIRROR_BASE, mirrorFrame.name, { app, image }, false));
+    at(`${MIRROR_BASE}/app`);
+    const shown = render(<DevicePage frame={mirrorFrame} demo={mirrorEntry} base={MIRROR_BASE} />);
+    await app.connect();
+    await app.pickApk('kiosk.apk', fakeMirrorApk());
+    if (page !== 'up') shown.unmount();
+    await app.install();
+    if (page !== 'up') render(<DevicePage frame={mirrorFrame} demo={mirrorEntry} base={MIRROR_BASE} />);
+    await vi.waitFor(() => expect(registry.get()?.standard).toBe(true));
+    registry.get()!.session.finish();
+    expect(registry.get()!.session.store.state.done).toMatchObject({ keptNewer: '1.4.0' });
   });
 });
 

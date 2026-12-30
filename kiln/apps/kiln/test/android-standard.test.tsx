@@ -10,16 +10,17 @@ const path = vi.hoisted(() => ({ now: '/android' }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace() {}, push() {} }), usePathname: () => path.now }));
 vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string; children: ReactNode }) => <a href={href} {...p}>{children}</a> }));
 
+import { withNewer } from '@glassworks/app-adb/fakes';
 import { GENERIC } from '@glassworks/generic-android-installer';
 import type { Device } from '../src/device/usbSession';
 import type { UsbInstalled } from '@glassworks/kiln-core';
 import { StandardSession } from '../src/standard/session';
 import { StandardWizard } from '../src/standard/StandardWizard';
 import { registry } from '../src/wizard/registry';
-import { usbHandOver } from '../src/device/UsbPage';
-import { type AndroidDemo, ANDROID_BASE, androidDemo, androidStandard, AndroidWizard } from './android-frame';
+import { Screens, usbHandOver } from '../src/device/UsbPage';
+import { type AndroidDemo, ANDROID_BASE, androidDemo, AndroidSession, androidStandard, AndroidWizard } from './android-frame';
 import { standardOn } from './mirror-frame';
-import { FakeAndroid } from '@glassworks/generic-android-installer/fakes';
+import { FakeAndroid, fakeGenericApk } from '@glassworks/generic-android-installer/fakes';
 import { withAppStreams } from '../src/wizard/demo';
 
 beforeAll(() => {
@@ -85,6 +86,36 @@ describe('the tablet after its install', () => {
     const f = androidStandard(GENERIC);
     expect(f.steps).toEqual(['set-up', 'wifi', 'home-assistant', 'shards', 'panes']);
     expect(f.touch).toBe(true);
+  });
+});
+
+describe('a newer Glassworks on the tablet', () => {
+  it('stays: the install says so instead of "updated", and Done says which one', async () => {
+    const tablet = withAppStreams(withNewer(new FakeAndroid({ installed: 700 }), GENERIC.package, { version: '1.4.0' }), { online: true, radio: false });
+    const run = tablet.run.bind(tablet);
+    let goOn!: () => void;
+    const held = new Promise<void>((r) => { goOn = r; });
+    tablet.run = async (cmd, signal) => { if (cmd.startsWith('pm grant ')) await held; return run(cmd, signal); };
+    const s = new AndroidSession({ findUsb: async () => ({ vendorId: 0x18d1 }), connect: async () => tablet, sleep: async () => {}, handOver: (p, installed) => { usbHandOver(ANDROID_BASE)(p, installed); } }, true);
+    await s.pickApk('glassworks.apk', fakeGenericApk());
+    await s.find();
+    if (s.state.screen === 'brand') { s.pickBrand('other'); s.chooseBrand(); } else s.toSteps();
+    const work = s.connect();
+    await vi.waitFor(() => expect(s.state.phases.at(-1)?.step).toBe('grant'));
+    render(<Screens session={s} base={ANDROID_BASE} />);
+    expect(screen.getByText('Glassworks 1.4.0 was already here')).toBeTruthy();
+    expect(screen.queryByText('Glassworks updated')).toBeNull();
+    cleanup();
+    history.replaceState(null, '', '/android?apk=local');
+    render(<AndroidWizard />);
+    path.now = '/android/set-up'; // where the page goes with the device
+    goOn();
+    await act(() => work);
+    const standard = registry.get()!.session;
+    act(() => { standard.finish(); });
+    expect(standard.store.state.done).toMatchObject({ keptNewer: '1.4.0' });
+    await settle();
+    expect(screen.getByText('Glassworks 1.4.0 was already here')).toBeTruthy();
   });
 });
 
