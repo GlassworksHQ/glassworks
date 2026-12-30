@@ -360,6 +360,9 @@ internal object VitroImageCache {
      */
     @Suppress("DEPRECATION")
     fun trim(level: Int) = synchronized(bitmaps) {
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE || level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            dev.glassworks.engine.vitro.cards.DialCachePool.trim()
+        }
         if (level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) return@synchronized
         for ((key, value) in bitmaps.snapshot()) if (value is Encoded) bitmaps.remove(key)
         if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {

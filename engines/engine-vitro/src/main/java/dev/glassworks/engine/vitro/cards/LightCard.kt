@@ -7,7 +7,6 @@ package dev.glassworks.engine.vitro.cards
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
@@ -173,9 +172,13 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             dial.onHold = if (hold.action == "none") null else ({ ctx.performAction(hold, eid) })
             dial.onDoubleTap = ActionConfig.doubleTap(config.raw)?.let { d -> { ctx.performAction(d, eid) } }
             dial.onBrightness = { pct -> setBrightness(eid, pct) }
+            var lastDragPct: Int? = null
             dial.onDragging = { pct ->
                 showDragBrightness(pct)
-                describeDial(ctx.store[eid])
+                if (pct != lastDragPct) {
+                    lastDragPct = pct
+                    describeDial(ctx.store[eid])
+                }
             }
             // hui-light-card: hui-warning instead of the card while the light doesn't exist.
             observe(eid) { s -> if (!showEntityNotFound(eid, s)) render(s) }
@@ -202,8 +205,9 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         if (!showsBrightness) return
         removeCallbacks(hideBrightness)
         if (pct != null) {
-            brightnessView.text = "${pct.coerceIn(1, 100)} %"
-            brightnessView.visibility = VISIBLE
+            val label = "${pct.coerceIn(1, 100)} %"
+            if (brightnessView.text.toString() != label) brightnessView.text = label
+            if (brightnessView.visibility != VISIBLE) brightnessView.visibility = VISIBLE
         } else {
             postDelayed(hideBrightness, 500)
         }
@@ -234,6 +238,13 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             removeCallbacks(hideBrightness)
             brightnessView.text = if (showsBrightness) "" else s?.formattedState() ?: ""
             brightnessView.visibility = if (showsBrightness) INVISIBLE else VISIBLE
+        }
+        val bHeight = if (showsBrightness) labelLinePx.roundToInt() else WRAP_CONTENT
+        (brightnessView.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+            if (lp.height != bHeight) {
+                lp.height = bHeight
+                brightnessView.requestLayout()
+            }
         }
         val dims = s != null && lightSupportsBrightness(s)
         dial.update(on, if (on && pct != null) BrightnessDialView.fractionOf(pct) else 0f, MdiIcons.resolveIconName(config.icon, s), lightButtonColor(s), dims, enabled = !unavailable)
@@ -324,6 +335,10 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         dial.contentDescription = if (nameText.isBlank()) value else "$nameText, $value"
     }
 
+    override fun onPausedChanged(paused: Boolean) {
+        if (paused) dial.releaseCachedLayers()
+    }
+
     /**
      * HA's light button color: `rgb_color` while on, else `--state-light-active-color`, through `stateColorBrightness`
      * (dimmer with the brightness); the state icon color while off; HA's disabled button color while unavailable.
@@ -390,8 +405,6 @@ internal class BrightnessDialView(
     }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val oval = RectF()
-    private val iconMatrix = Matrix()
-    private val iconPath = Path()
     private var basePath: Path = MdiIcons.pathFor("lightbulb")
     private var on = false
     private var fraction = 0f
@@ -506,16 +519,34 @@ internal class BrightnessDialView(
     private val size: Float get() = minOf(width, height).toFloat()
     private val radius: Float get() = size * 145f / 320f
 
+    private val cacheHost = LightDialCacheHost(this)
+
+    /** Releases any transient drag layer when the hosting card is hidden or paused. */
+    fun releaseCachedLayers() = cacheHost.releaseCache()
+
+    private fun drawStaticParts(canvas: Canvas, cx: Float, cy: Float, iconColor: Int, iconRevision: Int) {
+        if (dims) {
+            arcPaint.color = trackColor
+            canvas.drawArc(oval, START_ANGLE, SWEEP, false, arcPaint)
+        }
+        fillPaint.color = iconColor
+        canvas.drawPath(cacheHost.placedIcon(basePath, iconRevision, width, height, size, cx, cy), fillPaint)
+    }
+
     override fun onDraw(canvas: Canvas) {
         val cx = width / 2f
         val cy = height / 2f
         val u = size / 320f
+        val lit = on || (dragFraction ?: sentFraction ?: 0f) > 0f
+        val iconColor = tint ?: if (lit) activeColor else offIconColor
         if (dims) {
             val r = radius
             oval.set(cx - r, cy - r, cx + r, cy + r)
             arcPaint.strokeWidth = 24f * u
-            arcPaint.color = trackColor
-            canvas.drawArc(oval, START_ANGLE, SWEEP, false, arcPaint)
+        }
+        val iconRev = MdiIcons.pathRevision
+        cacheHost.drawStatic(canvas, width, height, dims, trackColor, iconColor, basePath, iconRev) {
+            drawStaticParts(it, cx, cy, iconColor, iconRev)
         }
         if (dims && enabled) {
             val r = radius
@@ -532,17 +563,6 @@ internal class BrightnessDialView(
             fillPaint.color = 0xFFFFFFFF.toInt()
             canvas.drawCircle(hx, hy, 8.8f * u, fillPaint)
         }
-        val lit = on || (dragFraction ?: sentFraction ?: 0f) > 0f
-        // The light button's icon: 118 px of the 200 px dial, in proportion at every size (the button is 60% of the
-        // slider, under its `max-width: calc(100% - 40px)` from 100 px up).
-        val scale = (118f / 200f) * size / 24f
-        iconMatrix.reset()
-        iconMatrix.setScale(scale, scale)
-        iconMatrix.postTranslate(cx - 12f * scale, cy - 12f * scale)
-        iconPath.set(basePath)
-        iconPath.transform(iconMatrix)
-        fillPaint.color = tint ?: if (lit) activeColor else offIconColor
-        canvas.drawPath(iconPath, fillPaint)
     }
 
     private fun fractionAt(x: Float, y: Float): Float {
@@ -561,12 +581,16 @@ internal class BrightnessDialView(
     }
 
     private fun turn(x: Float, y: Float) {
-        dragFraction = fractionAt(x, y)
+        cacheHost.setMoving(true)
+        val next = fractionAt(x, y)
+        if (next == dragFraction) return
+        dragFraction = next
         onDragging?.invoke(dragPercent())
         invalidate()
     }
 
     private fun drop(x: Float, y: Float) {
+        cacheHost.setMoving(false)
         val pct = percentAt(fractionAt(x, y))
         onDragging?.invoke(null)
         // Before the call: a render it triggers at once clears it.
@@ -580,9 +604,25 @@ internal class BrightnessDialView(
 
     /** Nothing was sent: the preview goes first, so the card describes HA's brightness again. */
     private fun letGo() {
+        cacheHost.setMoving(false)
         dragFraction = null
         onDragging?.invoke(null)
         invalidate()
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (!isShown) cacheHost.releaseCache()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility != VISIBLE) cacheHost.releaseCache()
+    }
+
+    override fun onDetachedFromWindow() {
+        cacheHost.releaseAll()
+        super.onDetachedFromWindow()
     }
 
     @SuppressLint("ClickableViewAccessibility")

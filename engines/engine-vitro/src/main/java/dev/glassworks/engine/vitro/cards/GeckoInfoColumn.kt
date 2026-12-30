@@ -15,24 +15,45 @@ internal object GeckoInfoColumn {
      * scaled by the base size), none below [minH]. A [labelH] of 0 is no label (the extra-small dial hides it).
      */
     fun shrink(labelH: Float, curH: Float, minH: Float, room: Float): Pair<Float, Float> {
-        val base = floatArrayOf(labelH, curH)
-        val out = base.copyOf()
-        val frozen = BooleanArray(2) { base[it] <= minH }
-        var over = out.sum() - room
+        if (labelH + curH <= room) return labelH to curH
+        val out = FloatArray(2)
+        shrinkInto(labelH, curH, minH, room, out)
+        return out[0] to out[1]
+    }
+
+    /** Allocation-free [shrink] writing the resulting `(labelH, curH)` into [out]. */
+    fun shrinkInto(labelH: Float, curH: Float, minH: Float, room: Float, out: FloatArray) {
+        if (labelH + curH <= room) {
+            out[0] = labelH
+            out[1] = curH
+            return
+        }
+        var o0 = labelH
+        var o1 = curH
+        var f0 = labelH <= minH
+        var f1 = curH <= minH
+        var over = o0 + o1 - room
         while (over > 0f) {
-            val weight = (0..1).filter { !frozen[it] }.sumOf { base[it].toDouble() }.toFloat()
+            val weight = (if (!f0) labelH else 0f) + (if (!f1) curH else 0f)
             if (weight <= 0f) break
             var given = 0f
-            for (i in 0..1) if (!frozen[i]) {
-                val next = maxOf(minH, out[i] - over * base[i] / weight)
-                if (next == minH) frozen[i] = true
-                given += out[i] - next
-                out[i] = next
+            if (!f0) {
+                val next = maxOf(minH, o0 - over * labelH / weight)
+                if (next == minH) f0 = true
+                given += o0 - next
+                o0 = next
+            }
+            if (!f1) {
+                val next = maxOf(minH, o1 - over * curH / weight)
+                if (next == minH) f1 = true
+                given += o1 - next
+                o1 = next
             }
             over -= given
             if (given <= 0f) break
         }
-        return out[0] to out[1]
+        out[0] = o0
+        out[1] = o1
     }
 }
 

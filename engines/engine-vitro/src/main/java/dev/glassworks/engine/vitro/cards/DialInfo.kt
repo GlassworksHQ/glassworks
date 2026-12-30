@@ -9,8 +9,10 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.MdiIcons
@@ -149,15 +151,34 @@ internal class DialInfo(
     private var splitStep = Double.NaN
     private var splitWhole = ""
     private var splitDec = ""
+    private val shrinkOut = FloatArray(2)
     private val lowWhole = NumberText()
     private val lowDec = NumberText()
     private val highWhole = NumberText()
     private val highDec = NumberText()
     private val fmBuf = Paint.FontMetrics()
     private val metricsPaint = Paint()
+    private val primaryMetricsCache = java.util.IdentityHashMap<Paint, FloatArray>(6)
+
+    /** Cached primary-face (ascent, descent) per paint and textSize to avoid 5 Paint copies + JNI calls per onDraw. */
+    private fun cachedPrimaryMetrics(p: Paint): FloatArray {
+        val sz = p.textSize
+        val cached = primaryMetricsCache[p]
+        if (cached != null && cached[0] == sz) return cached
+        p.primaryMetrics(fmBuf, metricsPaint)
+        val entry = cached ?: FloatArray(3).also { primaryMetricsCache[p] = it }
+        entry[0] = sz
+        entry[1] = -fmBuf.ascent
+        entry[2] = fmBuf.descent
+        return entry
+    }
     private val thermometer: Path by lazy { MdiIcons.pathFor(if (dial.humidifier) "mdi:water-percent" else "mdi:thermometer") }
     private val iconMatrix = Matrix()
     private val iconPath = Path()
+    private var iconSrc: Path? = null
+    private var iconSizePx = 0f
+    private var iconLeftPx = Float.NaN
+    private var iconTopPx = Float.NaN
 
     private val thermostat: Path by lazy { MdiIcons.pathFor("mdi:thermostat") }
     private val curWhole = NumberText()
@@ -244,10 +265,8 @@ internal class DialInfo(
 
     /** The baseline of [p]'s text in a CSS line box of [lineH] px at [top]: Blink's half-leading. */
     private fun lineBaseline(top: Float, lineH: Float, p: Paint): Float {
-        p.primaryMetrics(fmBuf, metricsPaint)
-        val a = -fmBuf.ascent
-        val d = fmBuf.descent
-        return top + (lineH - (a + d)) / 2f + a
+        val m = cachedPrimaryMetrics(p)
+        return top + (lineH - (m[1] + m[2])) / 2f + m[1]
     }
 
     /**
@@ -258,8 +277,8 @@ internal class DialInfo(
      * with Blink's split (#2235), and its unit (a device px high in More Info's dial, #2235). The state keeps [lineBaseline].
      */
     private fun geckoLineBaseline(top: Float, lineH: Float, p: Paint): Float {
-        p.primaryMetrics(fmBuf, metricsPaint)
-        return top + CssLineBoxSpan.geckoAbove(-fmBuf.ascent, fmBuf.descent, p.textSize, lineH)
+        val m = cachedPrimaryMetrics(p)
+        return top + CssLineBoxSpan.geckoAbove(m[1], m[2], p.textSize, lineH)
     }
 
     /**
@@ -283,10 +302,15 @@ internal class DialInfo(
      * current-temperature line gave the 0.33 px and the column started at the info's top, a quarter device px below
      * where centering the overflow put it (#1314).
      */
-    fun draw(canvas: Canvas, label: String, labelColor: Int, primary: Primary?, cur: Double?, curColor: Int, small: Small = Small.CURRENT) {
+    fun draw(
+        canvas: Canvas, label: String, labelColor: Int, primary: Primary?, cur: Double?, curColor: Int,
+        small: Small = Small.CURRENT, drawStatic: Boolean = true, drawDynamic: Boolean = true,
+    ) {
         sizeTexts()
-        lowRect.setEmpty()
-        highRect.setEmpty()
+        if (drawDynamic) {
+            lowRect.setEmpty()
+            highRect.setEmpty()
+        }
         val sc = sizeClass
         val size = boxSize
         val infoLine = 1.6f * labelPaint.textSize
@@ -312,14 +336,16 @@ internal class DialInfo(
         val curBase = if (curShown || blankLine) infoLine else emptyLine
         val labelBase = if (label.isEmpty()) emptyLine else infoLine
         val gaps = if (!showLines) 0f else if (primary != null) 2f * gap else gap
-        val (labelH, curH) = GeckoInfoColumn.shrink(
-            if (showLines) labelBase else 0f, if (showLines) curBase else 0f, emptyLine, regionBottom - regionTop - primaryH - gaps,
+        GeckoInfoColumn.shrinkInto(
+            if (showLines) labelBase else 0f, if (showLines) curBase else 0f, emptyLine, regionBottom - regionTop - primaryH - gaps, shrinkOut,
         )
+        val labelH = shrinkOut[0]
+        val curH = shrinkOut[1]
         val total = labelH + primaryH + curH + gaps
         var y = (regionTop + regionBottom) / 2f - total / 2f
         if (showLines) {
-            labelPaint.color = labelColor
-            if (label.isNotEmpty()) {
+            if (drawStatic && label.isNotEmpty()) {
+                labelPaint.color = labelColor
                 val lw = labelWidths.of(label)
                 labelPaint.textAlign = Paint.Align.LEFT
                 inLabelBox(canvas, lw, y, infoLine) { left -> canvas.drawText(label, left, geckoLineBaseline(y, infoLine, labelPaint), labelPaint) }
@@ -330,7 +356,7 @@ internal class DialInfo(
         when (primary) {
             Primary.SINGLE -> {
                 val t = dial.target
-                if (t != null) {
+                if (drawDynamic && t != null) {
                     if (t != splitValue || shownStep != splitStep) {
                         val parts = shownParts(t)
                         splitValue = t
@@ -339,14 +365,14 @@ internal class DialInfo(
                         splitDec = parts.second
                     }
                     val w = numberWidth(splitWhole, splitDec)
-                    drawNumber(canvas, splitWhole, splitDec, infoCx - w / 2f, y, 1f, unpressed)
+                    drawNumber(canvas, splitWhole, splitDec, infoCx - w / 2f, y, 1f, unpressed, w)
                 }
                 y += numberH + gap
             }
             Primary.RANGE -> {
                 val lo = dial.low
                 val hi = dial.high
-                if (lo != null && hi != null) {
+                if (drawDynamic && lo != null && hi != null) {
                     val between = dp * when (sc) { DialSize.LG -> 24f; DialSize.MD -> 16f; else -> 8f }
                     val lw = lowWhole.of(lo) { ThermostatDialView.splitTemp(it, dial.step).first }
                     val ld = lowDec.of(lo) { ThermostatDialView.splitTemp(it, dial.step).second }
@@ -359,31 +385,34 @@ internal class DialInfo(
                     val lowW = numberWidth(lw, ld)
                     val highW = numberWidth(hw, hd)
                     val x0 = infoCx - (lowW + between + highW) / 2f
-                    drawNumber(canvas, lw, ld, x0, y, if (dial.selected == ClimateHandle.LOW) 1f else UNSELECTED_ALPHA, lowRect)
-                    drawNumber(canvas, hw, hd, x0 + lowW + between, y, if (dial.selected == ClimateHandle.HIGH) 1f else UNSELECTED_ALPHA, highRect)
+                    drawNumber(canvas, lw, ld, x0, y, if (dial.selected == ClimateHandle.LOW) 1f else UNSELECTED_ALPHA, lowRect, lowW)
+                    drawNumber(canvas, hw, hd, x0 + lowW + between, y, if (dial.selected == ClimateHandle.HIGH) 1f else UNSELECTED_ALPHA, highRect, highW)
                 }
                 y += numberH + gap
             }
             Primary.CURRENT -> {
-                if (cur != null) {
+                if (drawStatic && cur != null) {
                     val whole = curWhole.of(cur) { currentParts(it).first }
                     val dec = curDec.of(cur) { currentParts(it).second }
-                    drawNumber(canvas, whole, dec, infoCx - numberWidth(whole, dec) / 2f, y, 1f, unpressed)
+                    val w = numberWidth(whole, dec)
+                    drawNumber(canvas, whole, dec, infoCx - w / 2f, y, 1f, unpressed, w)
                 }
                 y += numberH + gap
             }
             Primary.STATE -> {
-                offPaint.color = dial.ink
-                canvas.drawText(dial.stateLabel, infoCx, lineBaseline(y, stateLine, offPaint), offPaint)
+                if (drawStatic) {
+                    offPaint.color = dial.ink
+                    canvas.drawText(dial.stateLabel, infoCx, lineBaseline(y, stateLine, offPaint), offPaint)
+                }
                 y += stateLine + gap
             }
             null -> Unit
         }
         if (!curShown) return
         when (small) {
-            Small.CURRENT -> drawSmallRow(canvas, curText(cur!!), if (dial.waterHeater) null else thermometer, curColor, y, infoLine)
-            Small.TARGET -> drawSmallRow(canvas, smallTarget.of(dial.target!!, ::smallTargetText), thermostat, curColor, y, infoLine)
-            Small.RANGE -> drawRangeRow(canvas, curColor, y, infoLine)
+            Small.CURRENT -> if (drawStatic) drawSmallRow(canvas, curText(cur!!), if (dial.waterHeater) null else thermometer, curColor, y, infoLine)
+            Small.TARGET -> if (drawDynamic) drawSmallRow(canvas, smallTarget.of(dial.target!!, ::smallTargetText), thermostat, curColor, y, infoLine)
+            Small.RANGE -> if (drawDynamic) drawRangeRow(canvas, curColor, y, infoLine)
             Small.NONE -> Unit
         }
     }
@@ -491,10 +520,18 @@ internal class DialInfo(
 
     private fun drawIcon(canvas: Canvas, icon: Path, left: Float, baseline: Float, lineH: Float, color: Int) {
         val size = iconSize()
-        iconPath.set(icon)
-        iconMatrix.setScale(size / 24f, size / 24f)
-        iconMatrix.postTranslate(GeckoMiddleIcon.snap(left), GeckoMiddleIcon.snap(GeckoMiddleIcon.top(baseline, curPaint.textSize, size, lineH)))
-        iconPath.transform(iconMatrix)
+        val snappedLeft = GeckoMiddleIcon.snap(left)
+        val snappedTop = GeckoMiddleIcon.snap(GeckoMiddleIcon.top(baseline, curPaint.textSize, size, lineH))
+        if (icon !== iconSrc || size != iconSizePx || snappedLeft != iconLeftPx || snappedTop != iconTopPx) {
+            iconPath.set(icon)
+            iconMatrix.setScale(size / 24f, size / 24f)
+            iconMatrix.postTranslate(snappedLeft, snappedTop)
+            iconPath.transform(iconMatrix)
+            iconSrc = icon
+            iconSizePx = size
+            iconLeftPx = snappedLeft
+            iconTopPx = snappedTop
+        }
         fill.color = color
         canvas.drawPath(iconPath, fill)
     }
@@ -574,7 +611,10 @@ internal class DialInfo(
      * decimals (0.42 em on a 1.33 line) under the unit (0.33 em on a 1.2 line), both at the bottom of a box
      * [numberHeight] tall.
      */
-    private fun drawNumber(canvas: Canvas, whole: String, dec: String, x: Float, rowTop: Float, alpha: Float, hit: RectF) {
+    private fun drawNumber(
+        canvas: Canvas, whole: String, dec: String, x: Float, rowTop: Float, alpha: Float, hit: RectF,
+        width: Float = numberWidth(whole, dec),
+    ) {
         val top = rowTop + numberTopOffset
         val color = inkOpacity(dial.ink, alpha)
         bigPaint.color = color
@@ -586,26 +626,34 @@ internal class DialInfo(
         val boxH = numberHeight()
         val bigLine = 1.12f * bigPaint.textSize
         val wholeTop = top + boxH - bigLine
+        val wholeW = bigWidths.of(whole)
+        val decW = if (dec.isEmpty()) 0f else decWidths.of(dec)
         canvas.drawText(whole, x + bigWidths.start, geckoSnappedBaseline(wholeTop, bigLine, bigPaint), bigPaint)
-        val sideX = x + bigWidths.of(whole)
+        val sideX = x + wholeW
         val decLine = 1.33f * decPaint.textSize
         val decTop = top + boxH - 4f * dp - decLine
         val unitLine = 1.2f * unitPaint.textSize
+        val decY: Float
+        val unitY: Float
+        val unitX: Float
         if (dial.humidifier) {
             // `.addon.bottom`: a baseline-aligned row; the empty decimals' box has its baseline at its bottom, and
             // the unit has 4 px under it, so the shared baseline sits the unit's descent and 4 px above the row's end. The
             // decimals are on it too (#4455).
             val baseline = geckoSnappedBaseline(top + boxH - 8f * dp - unitLine, unitLine, unitPaint)
-            if (dec.isNotEmpty()) canvas.drawText(dec, sideX + decWidths.start, baseline, decPaint)
-            val unitX = sideX + (if (dec.isEmpty()) 0f else decWidths.of(dec)) + 2f * dp
-            canvas.drawText(unit, unitX + unitWidths.start, baseline, unitPaint)
+            decY = baseline
+            unitY = baseline
+            unitX = sideX + decW + 2f * dp
         } else {
-            if (dec.isNotEmpty()) canvas.drawText(dec, sideX + decWidths.start, geckoSnappedBaseline(decTop, decLine, decPaint), decPaint)
+            decY = geckoSnappedBaseline(decTop, decLine, decPaint)
             // The unit's line ends where the decimals' starts; GeckoView puts its baseline as it does theirs. Blink's
             // split and an unsnapped float drew it a device px high in More Info's dial (#2235).
-            canvas.drawText(unit, sideX + unitWidths.start, geckoSnappedBaseline(decTop - unitLine, unitLine, unitPaint), unitPaint)
+            unitY = geckoSnappedBaseline(decTop - unitLine, unitLine, unitPaint)
+            unitX = sideX
         }
-        hit.set(x - 4f * dp, top, x + numberWidth(whole, dec) + 4f * dp, top + boxH)
+        if (dec.isNotEmpty()) canvas.drawText(dec, sideX + decWidths.start, decY, decPaint)
+        canvas.drawText(unit, unitX + unitWidths.start, unitY, unitPaint)
+        hit.set(x - 4f * dp, top, x + width + 4f * dp, top + boxH)
     }
 
     companion object {
@@ -616,5 +664,47 @@ internal class DialInfo(
         private const val TOUCH_DP = 48f
         private const val DOT = "\u00B7"
         private const val BLANK = "\u00A0"
+
+        @Volatile private var fastLocale: FrontendLocale? = null
+        @Volatile private var fastAscii = false
+        @Volatile private var fastMark = "."
+
+        /** Allocation-light [ThermostatDialView.splitTemp] for standard 0..999 temperatures on ASCII-digit locales. */
+        fun fastSplitTemp(v: Double, step: Double): Pair<String, String> {
+            val loc = HaLocale.current
+            if (loc != fastLocale) {
+                fastMark = HaFormat.decimalMark(loc)
+                fastAscii = HaFormat.formatNumber(0, loc, HaFormat.NumberOptions(0, 0)) == "0"
+                fastLocale = loc
+            }
+            if (fastAscii && v.isFinite() && v >= 0.0 && v < 1000.0) {
+                val sd = ClimateTargets.decimalsOf(step)
+                if (sd == 0 && v == Math.rint(v)) return Math.round(v).toInt().toString() to ""
+                if (sd == 1) {
+                    val t = v * 10.0
+                    val rt = Math.rint(t)
+                    if (kotlin.math.abs(t - rt) < 1e-6) {
+                        val n = rt.toInt()
+                        return (n / 10).toString() to (fastMark + (n % 10))
+                    }
+                }
+            }
+            val digits = ClimateTargets.decimalsOf(step)
+            if (digits == 0) return HaDisplay.formatFixed(v, 0) to ""
+            val text = HaDisplay.formatFixed(v, digits)
+            val mark = HaFormat.decimalMark(loc)
+            val at = text.lastIndexOf(mark)
+            return if (at < 0) text to "" else text.substring(0, at) to text.substring(at)
+        }
     }
+}
+
+/**
+ * A baseline at [px] device px on the device px GeckoView draws it on, at [density]: in whole app units, as many a
+ * device px as Gecko's grid has ([GeckoTextCut.appUnitsPerDevPx]: 60 a CSS px over the density, rounded), then the
+ * nearest device px, a half going down the page ([ThermostatDialView]'s big number, #2235).
+ */
+internal fun geckoSnapBaseline(px: Float, density: Float): Float {
+    val au = GeckoTextCut.appUnitsPerDevPx(density)
+    return kotlin.math.floor(GeckoTextCut.toAppUnits(px, au).toDouble() / au + 0.5).toFloat()
 }

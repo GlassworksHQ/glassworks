@@ -7,6 +7,9 @@ package dev.glassworks.engine.vitro.cards
 import dev.glassworks.engine.vitro.data.EntityState
 import org.json.JSONObject
 
+/** `ha-control-circular-slider`'s modes: from the start, to the end, or the whole ring. */
+internal enum class SliderMode { START, END, FULL }
+
 /** One end of a heat/cool range: HA's `low` (`target_temp_low`) and `high` (`target_temp_high`) targets. */
 internal enum class ClimateHandle {
     LOW, HIGH;
@@ -131,8 +134,14 @@ internal data class ClimateTargets(val value: Double?, val low: Double?, val hig
             s?.copy(attributes = s.attributes + ("temperature" to value))
 
         /** The decimals [step] has (`0.125` → 3, `0.5` → 1, `1` → 0): HA's `step.toString().split(".")[1].length`. */
-        fun decimalsOf(step: Double): Int =
-            runCatching { java.math.BigDecimal(kotlin.math.abs(step).toString()).stripTrailingZeros().scale().coerceAtLeast(0) }.getOrDefault(1)
+        fun decimalsOf(step: Double): Int {
+            val a = kotlin.math.abs(step)
+            if (a == 1.0 || a == 2.0 || a == 5.0 || a == 10.0) return 0
+            if (a == 0.5 || a == 0.1 || a == 0.2) return 1
+            if (a == 0.25 || a == 0.05 || a == 0.01) return 2
+            if (a == 0.125 || a == 0.005 || a == 0.001) return 3
+            return runCatching { java.math.BigDecimal(a.toString()).stripTrailingZeros().scale().coerceAtLeast(0) }.getOrDefault(1)
+        }
 
         /**
          * [v] and a step, whole decimals added: 20.5 and a step of 1 are 21.5, as HA's `temp += step` sends, and 20.1 and
@@ -141,7 +150,48 @@ internal data class ClimateTargets(val value: Double?, val low: Double?, val hig
         fun plus(v: Double, delta: Double): Double = java.math.BigDecimal(v.toString()).add(java.math.BigDecimal(delta.toString())).toDouble()
 
         /** [v] rounded to [step]'s decimals, so float sums (20 + 0.1 + 0.1) don't send 20.200000000000003. */
-        fun roundToStep(v: Double, step: Double): Double =
-            java.math.BigDecimal(v).setScale(decimalsOf(step), java.math.RoundingMode.HALF_UP).toDouble()
+        fun roundToStep(v: Double, step: Double): Double {
+            if (v.isFinite() && kotlin.math.abs(v) < 1e9) {
+                val d = decimalsOf(step)
+                if (d == 0) {
+                    val r = Math.rint(v)
+                    if (kotlin.math.abs(v - r) < 1e-6) return r
+                } else if (d <= 3) {
+                    val scale = when (d) {
+                        1 -> 10.0
+                        2 -> 100.0
+                        else -> 1000.0
+                    }
+                    val s = v * scale
+                    val r = Math.rint(s)
+                    if (kotlin.math.abs(s - r) < 1e-6) return r / scale
+                }
+            }
+            return java.math.BigDecimal(v).setScale(decimalsOf(step), java.math.RoundingMode.HALF_UP).toDouble()
+        }
+
+        /** The slider's mode (`SLIDER_MODES`): heat fills from the start, cool to the end, the rest the whole ring. */
+        fun sliderMode(
+            waterHeater: Boolean, humidifier: Boolean, dehumidifier: Boolean, hvacModes: List<String>, mode: String,
+        ): SliderMode {
+            // The water heater's slider has no mode: ha-control-circular-slider fills from the start.
+            if (waterHeater) return SliderMode.START
+            if (humidifier) return if (dehumidifier) SliderMode.END else SliderMode.START
+            var only: String? = null
+            for (hm in hvacModes) {
+                if (hm != "heat" && hm != "cool" && hm != "heat_cool") continue
+                if (only != null) {
+                    only = null
+                    break
+                }
+                only = hm
+            }
+            val m = if (only != null && (mode == "off" || mode == "auto")) only else mode
+            return when (m) {
+                "heat" -> SliderMode.START
+                "cool" -> SliderMode.END
+                else -> SliderMode.FULL
+            }
+        }
     }
 }
