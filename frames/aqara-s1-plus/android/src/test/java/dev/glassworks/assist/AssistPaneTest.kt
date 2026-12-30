@@ -714,7 +714,7 @@ class AssistPaneTest {
         assertEquals(
             listOf<PanelEvent>(
                 PanelEvent.TimersChanged(listOf(PanelTimer("t1", "Pasta", 600, 600, true))),
-                PanelEvent.TimerFinished("Pasta"),
+                PanelEvent.TimerFinished("Pasta", "t1"),
                 PanelEvent.TimersChanged(emptyList()),
             ),
             events,

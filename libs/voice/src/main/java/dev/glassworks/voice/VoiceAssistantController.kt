@@ -48,7 +48,7 @@ public interface WakeWordCatalog {
  * @param wakeWords The words Home Assistant may pick from ([VoiceEngine]).
  * @param emit Every [VoiceEvent], for UI. On the caller's thread: post before touching views.
  * @param resolveUrl Makes a relative media URL from Home Assistant absolute.
- * @param onTimerFinished A voice timer rang, with its name.
+ * @param onTimerFinished A voice timer rang: the timer as Home Assistant reported it at its end.
  * @param onTimersChanged Called (off the lock) with a snapshot whenever the set of timers changes.
  * @param maxStreamMs Safety cap on how long one command is streamed.
  * @param clock Milliseconds on a monotonic clock; a test moves it.
@@ -60,7 +60,7 @@ public class VoiceAssistantController(
     private val wakeWords: WakeWordCatalog,
     private val emit: (VoiceEvent) -> Unit,
     private val resolveUrl: (String) -> String = { it },
-    private val onTimerFinished: (String) -> Unit = {},
+    private val onTimerFinished: (Timer) -> Unit = {},
     private val onTimersChanged: (List<Timer>) -> Unit = {},
     private val maxStreamMs: Long = 15_000L,
     private val clock: () -> Long = ::nowMs,
@@ -660,7 +660,7 @@ public class VoiceAssistantController(
                 TimerEventType.CANCELLED -> timers.remove(id)
                 TimerEventType.FINISHED -> {
                     timers.remove(id)
-                    add { onTimerFinished(name) }
+                    add { onTimerFinished(t) }
                 }
             }
             val snapshot = timers.values.toList()

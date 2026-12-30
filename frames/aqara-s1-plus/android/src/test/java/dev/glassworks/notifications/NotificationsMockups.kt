@@ -567,6 +567,20 @@ class NotificationsMockups {
         liveShot("notify-35-live-over-screensaver", listOf(cycle, car), behind = ::Photo)
     }
 
+    /** Another room's timers as the Timers in every room blueprint sends them (#5424), beside one of the panel's own. */
+    @Test
+    fun timersFromOtherRooms() {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
+        val pasta = live("Pasta\u00a0· Kitchen", leftS = 492, actions = listOf("+5 min", "Cancel"))
+        val rice = live("Rice\u00a0· Living room", "Paused", text = "4:33", actions = listOf("+5 min", "Cancel"))
+        liveShot("rooms-1-running", listOf(pasta))
+        liveShot("rooms-2-tapped", listOf(pasta), expand = "Pasta\u00a0· Kitchen")
+        liveShot("rooms-3-two-one-paused", listOf(pasta, rice), expand = "Rice\u00a0· Living room")
+        liveShot("rooms-4-beside-its-own", listOf(rice), timers = Anchor.TOP, theme = "glassworks/light")
+        val done = entry("Pasta\u00a0· Kitchen", "Timer done", Priority.NORMAL)
+        shot("rooms-5-quiet-panel", NotificationsHub.State(cards = listOf(done), list = listOf(done)))
+    }
+
     /** Beside a voice timer, which has the same pill (#3551), in a dark and a light theme, and over the screensaver. */
     @Test
     fun liveActivitiesBesideATimer() {

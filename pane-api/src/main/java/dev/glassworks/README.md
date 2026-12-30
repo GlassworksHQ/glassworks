@@ -106,6 +106,7 @@ setup.
   2026-11-13): a report whose name the automation chose, like a notification's button id, goes out
   as a bus event, `ctx.fireEvent(HomeAssistantEvent("esphome.<name>", data))`. HA refuses event types
   an event entity didn't list up front, and a bus event needs no option in HA either.
+  A report that has to say which one of several things it's about, like the id of a dismissed timer, may go out as a bus event too (approved 2026-12-30).
 
 Settings for the whole house are HA's job: a scene or a script sets the same entity on every panel.
 
@@ -223,11 +224,11 @@ class MusicPane(ctx: PaneContext) : Pane {
 
 `PanelEvent` is an open interface. A pane handles the events it cares about and ignores the rest:
 a `when` statement (not an expression) may simply leave out the events it does not use, as
-`SendspinPane` does. A new event does not touch the panes that do not use it. A pane does not have
-to add entities: [`TimersPane.kt`](../../../../../../panes/timers/src/main/java/dev/glassworks/timers/TimersPane.kt) has none and only
+`SendspinPane` does. A new event does not touch the panes that do not use it.
+[`TimersPane.kt`](../../../../../../panes/timers/src/main/java/dev/glassworks/timers/TimersPane.kt), for one,
 reacts to `TimersChanged` and `TimerFinished`. The voice assistant
 ([`AssistPane.kt`](../../../../../../panes/assist/src/main/java/dev/glassworks/assist/AssistPane.kt)) is the pane that raises those: it calls
-`ctx.emit(PanelEvent.TimerFinished(name))`, and `SpeakerClaimed` while it listens and talks.
+`ctx.emit(PanelEvent.TimerFinished(name, id))`, and `SpeakerClaimed` while it listens and talks.
 
 **Who builds the pane.** The app does, once per device run. The panel's device (`PanelDevice`) hands the
 app a `DeviceHost`: the pane context, the device's thread, the speaker's players and chime player, the
@@ -286,7 +287,7 @@ Assistant, which reconnects and lists the entities again. `entities()` must retu
 then on.
 
 To fire an ESPHome event, a pane calls `ctx.sendEvent(entity, type)` with an `EventEntity` from its
-current list. For an event whose name isn't known up front, `ctx.fireEvent(HomeAssistantEvent(...))`
+current list. For an event whose name isn't known up front, or one that has to carry an id, `ctx.fireEvent(HomeAssistantEvent(...))`
 fires it on HA's bus instead ([the exception above](#2-it-works-through-esphome-alone)). Keep the instances: the server only fires events for the entity objects it was given,
 so build the list once per state, not on every `entities()` call. A pane does not hold the API
 server for this. The core owns it, including its restarts.

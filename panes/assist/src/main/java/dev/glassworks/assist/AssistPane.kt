@@ -384,7 +384,7 @@ class AssistPane(
             wakeWords = engine,
             emit = ::dispatch,
             resolveUrl = resolveUrl,
-            onTimerFinished = { name -> ctx.emit(PanelEvent.TimerFinished(name)) },
+            onTimerFinished = { ctx.emit(PanelEvent.TimerFinished(it.name, it.id)) },
             onTimersChanged = { list ->
                 ctx.emit(PanelEvent.TimersChanged(list.map { PanelTimer(it.id, it.name, it.totalSeconds, it.secondsLeft, it.active) }))
             },

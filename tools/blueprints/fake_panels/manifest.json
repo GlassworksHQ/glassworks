@@ -1,0 +1,1 @@
+{"domain": "fake_panels", "name": "Fake panels", "codeowners": [], "config_flow": true, "dependencies": ["timer_list"], "documentation": "https://www.glassworks.dev", "iot_class": "calculated", "requirements": [], "version": "0.0.1"}

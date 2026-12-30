@@ -176,6 +176,21 @@ class TimerMockups {
         save("t9-voice-speaking", s.root)
     }
 
+    /** Another room's timer rings as one of the panel's own (#5424), alone and beside one of its own that still runs. */
+    @Test
+    fun aTimerFromAnotherRoom() {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", dir != null)
+        for ((name, own) in listOf("rooms-6-ringing" to emptyList(), "rooms-7-ringing-own-running" to listOf(Entry("e", "Eggs", 420, 220, true)))) {
+            TimerBoard.reset()
+            val s = scene()
+            TimerBoard.update(own + Entry("p", "Pasta\u00a0· Kitchen", 600, 600, true))
+            TimerBoard.finished("Pasta\u00a0· Kitchen", id = "p")
+            TimerBoard.update(own)
+            s.timers.refresh(); bakeWait(); idle(1200)
+            save(name, s.root)
+        }
+    }
+
     /** A stand-in for a busy dashboard: cards, amber tiles and a white button, so the halos show. */
     private class FakeDashboard(context: Context) : View(context) {
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)

@@ -4,7 +4,12 @@
 
 package dev.glassworks.pane
 
+import dev.glassworks.i18n.Languages
+import dev.glassworks.notifications.ActionReport
+import dev.glassworks.notifications.NotificationEntities
 import dev.glassworks.testing.RepoFiles
+import dev.glassworks.timers.TimerChimes
+import dev.glassworks.timers.TimersPane
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -149,6 +154,34 @@ class BlueprintCatalogTest {
             val used = Regex("""!input ([a-z0-9_]+)""").findAll(l.yaml.readText()).map { it.groupValues[1] }.toSet()
             assertEquals("$where: inputs declared vs used", inputs.keys, used)
         }
+    }
+
+    /**
+     * Timers in every room (#5424) names the panel's actions and event, knows Do not disturb and Timer sound by their icons
+     * when somebody renamed them, and offers the panel's languages. Changing one here without the blueprint breaks it silently.
+     */
+    @Test
+    @Suppress("UNCHECKED_CAST")
+    fun timersInEveryRoomUsesWhatThePanelHas() {
+        val l = listed.single { it.yaml.name == "timers-in-every-room.yaml" }
+        assertEquals("the page the card is on", "assist", l.pane)
+        val text = l.yaml.readText()
+        val none: () -> Nothing = { error("not called") }
+        val timers = TimersPane(
+            TimerChimes({ _, _ -> none() }, none, none), ui = {}, wakeScreen = none, screenChanged = none, screenUsed = none, screenOn = none,
+        )
+        for (action in timers.entities()) assertTrue(action.objectId, "origin.node }}_${action.objectId}\"" in text || "item.node }}_${action.objectId}\"" in text)
+        assertTrue("event_type: ${TimersPane.DISMISSED}\n" in text)
+        assertTrue("event_type: ${ActionReport.EVENT}\n" in text)
+        val dnd = NotificationEntities({ _, _, _ -> }, { false }, {}).doNotDisturb
+        assertTrue("'_${dnd.objectId}') or state_attr(s, 'icon') == '${dnd.icon}'" in text)
+        val assist = RepoFiles.file("panes/assist/src/main/java/dev/glassworks/assist/AssistPane.kt").readText()
+        val sound = checkNotNull(Regex("\"timer_sound\", name = \"Timer sound\", \"([^\"]+)\"").find(assist)).groupValues[1]
+        assertTrue("'_timer_sound') or state_attr(s, 'icon') == '$sound'" in text)
+        val inputs = blueprintBlock(l.yaml)["input"] as Map<String, Map<String, Any?>>
+        val options = ((inputs.getValue("language")["selector"] as Map<String, Any?>)["select"] as Map<String, Any?>)["options"] as List<Map<String, String>>
+        assertEquals(Languages.all.keys, options.map { it.getValue("value") }.toSet())
+        for (o in options) assertTrue("words in ${o["label"]}", "'${o["value"]}': {'timer': " in text)
     }
 
     @Test

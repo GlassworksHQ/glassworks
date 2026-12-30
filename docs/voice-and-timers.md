@@ -102,6 +102,32 @@ Timers use Home Assistant's colors unless you pick another **Theme** (light or d
 - **Screensaver:** Running timers stay on screen over it, and you can tap or drag them there without closing it. The same goes for the badges of [live activities](notifications.md#live-activities). Touching anywhere else brings the dashboard back, and so does a timer that finishes.
 - **When a timer finishes:** The screen wakes up and fades in over your dashboard with a soft light along the bottom edge (or a thin accent line on light themes), showing the timer's name, length, any timers still running, and a **Stop** button, while playing a chime three times about 3 seconds apart (further apart for [your own sound](#using-your-own-sounds) if it is longer than 2 seconds), unless **Timer sound** is off. Tap **Stop** (or anywhere on the screen), or say the wake word, to dismiss and silence remaining chimes, or let it close automatically after 60 seconds. That wake word only stops the timer and the panel doesn't listen for a command. Say it again a few seconds later to talk to Assist. On screens without touch, such as the Mirror, it notes that it closes on its own after a minute.
 
+## Timers in every room
+
+Start a pasta timer in the kitchen, walk into the living room, and it's there too. The **Timers in every room** [blueprint](blueprints.md) does this in Home Assistant 2026.12 or newer. Without it, every timer stays on the panel you started it on.
+
+> [!NOTE]
+> **Feature status:** Experimental. It has run in a test Home Assistant with simulated panels, but not on real ones yet.
+
+1. Open **Settings → Panes → Assist** on a panel or the [Manage page](manage.md) and add **Timers in every room** from **Blueprints for Home Assistant**.
+2. Create one automation from it. Pick your panels, and add each panel's notify action, which you'll find in its settings under **Panes → Notifications → Action**. The order doesn't matter. If you forget one, Home Assistant shows a notification that names the panel.
+3. Add your presence sensors, if you have any. A sensor counts for the panel it belongs to and for every panel in the same area.
+4. Pick the language for the few words the automation shows.
+
+What happens then:
+
+- **While it runs,** the other panels show it as a [live activity](notifications.md#live-activities) with its name, the room and the countdown, such as *Pasta · Kitchen*. Tap it to add 5 minutes or cancel it. Pausing or adding time by voice shows everywhere too. A panel that was off or restarting catches up within a minute.
+- **When it ends,** it rings on every panel where someone is. If nobody is at the panel you started it on, that one goes quiet as soon as another panel rings, but keeps the timer on screen. With nobody around, only the panel you started it on rings. If that one is offline, every panel that can be reached rings.
+- **When you stop it** on one panel, by touch or with the wake word, it ends on all of them. Otherwise each panel stops by itself after a minute, as always.
+
+Good to know:
+
+- **Quiet panels:** A panel doesn't ring for other rooms while its **Do not disturb** is on, its volume is 0 or it is muted. If someone is there, it gets a silent notification instead. The same goes for a panel whose **Timer sound** is off, but only if you've enabled that switch in Home Assistant. Otherwise the panel shows the finished timer without a sound. A quiet panel still rings for its own timers, and for others if it's the only panel that can be reached.
+- **Panels without a presence sensor** show the timers of other rooms but only ring for their own.
+- **Older panels:** Panels before Glassworks 1.4 ring, but don't show running timers from other rooms and don't stop with the others.
+- **Your own automations:** To ring in another room, Home Assistant adds a finished timer to that panel's timer list for a moment. An automation of yours that starts when a timer finishes there will see it. To skip those, add this template condition. The name of such a timer has a no-break space before the dot: `{{ '\u00a0· ' not in (trigger.timer.name or '') }}`.
+- **If Home Assistant restarts,** it forgets running timers. That's true with or without this blueprint.
+
 ## Announcements across panels
 
 Because every panel with Voice enabled is a Home Assistant Assist satellite, you can broadcast spoken announcements such as *"Dinner is ready"* to one or more panels using Home Assistant's `assist_satellite.announce` action. Each panel plays a pre-announce chime, wakes the screen, displays the message on the voice overlay, speaks the text using its Assist pipeline voice, and resumes any paused music afterward.

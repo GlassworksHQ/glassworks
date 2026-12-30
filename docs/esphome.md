@@ -144,6 +144,7 @@ To enable any disabled entity in Home Assistant: open **Settings → Devices & s
 | Do not disturb | `do_not_disturb` | Notifications | Config | Yes | Bedtime / quiet-hours automations |
 | Notifications (pane switch) | `notifications` | Notifications | Config | No | Pane on/off (on by default) |
 | `notify` action (`esphome.<panel>_notify`) | `notify` | Notifications | Action | Listed | Always listed when connected ([Notifications](notifications.md)) |
+| `dismiss_timer`, `silence_timer` actions | `dismiss_timer`, `silence_timer` | Timers | Action | Listed | End a finished timer, or only its ringing ([Timers on screen](#timers-on-screen)) |
 | Bluetooth proxy, Bluetooth advertisements, Bluetooth proxy status | `bluetooth_proxy`, `bluetooth_advertisements`, `bluetooth_proxy_status` | Bluetooth proxy | Config / Diagnostic | No | Pane on/off (off by default) and stats |
 | Camera, Camera presence, Camera privacy | `camera`, `camera_presence`, `camera_privacy` | Camera | None | Yes | Camera-equipped devices only ([Camera entities](#camera-entities)) |
 | Camera use, ONVIF stream, Camera sensitivity, Camera pane | `camera_use`, `onvif_stream`, `camera_sensitivity`, `camera_pane` | Camera | Config | No | Camera-equipped devices only |
@@ -474,6 +475,16 @@ Home Assistant owns all timer state, and the panel renders active timers nativel
 - **Drag to reposition:** Drag timers to any of the eight edge/corner anchor positions; saved in preferences.
 - **Hide & restore:** Tap a timer → **Hide timers** to tuck them into a compact edge chip; tap to restore. Automatically reappears for the final 10 seconds or when a new timer starts.
 - **Completion screen:** Wakes the display and fades in over the dashboard with a soft light along the bottom edge (or a thin accent line on light themes), groups simultaneous finishes, shows a **Stop** button (or a self-closing note on screens without touch), and chimes three times (~3 seconds apart). Tap **Stop** or anywhere on the screen to dismiss, or it closes automatically after 60 seconds.
+
+Home Assistant can also end a finished timer, which is how [Timers in every room](voice-and-timers.md#timers-in-every-room) stops one on all panels:
+
+| Name | Carries | What it does |
+|---|---|---|
+| `esphome.<panel>_dismiss_timer` (action) | `timer_id` | Takes the finished timer off the screen. The chimes stop unless another finished timer is still ringing. |
+| `esphome.<panel>_silence_timer` (action) | `timer_id` | Stops its chimes and leaves it on screen. |
+| `esphome.timer_dismissed` (event) | `timer_ids`, `device_id` | Someone stopped the finished timers on this panel, by touch or with the wake word. `timer_ids` lists all that were on screen, separated by commas. It isn't sent when the minute runs out or after `dismiss_timer`. |
+
+The ids are the ones in Home Assistant's timer list. Both actions accept an id the panel doesn't show and then do nothing. They work on encrypted connections only.
 
 ### Announce on every panel
 

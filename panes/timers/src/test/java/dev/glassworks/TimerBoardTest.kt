@@ -66,6 +66,54 @@ class TimerBoardTest {
         assertEquals(listOf(TimerBoard.Done("Pasta", 600, t0), TimerBoard.Done("Rice", 0, t0 + 5)), TimerBoard.done)
     }
 
+    /** #5424: ended early by Home Assistant, the one that finished needn't be the one closest to its end. */
+    @Test
+    fun finishedGoesByItsIdWhenItHasOne() {
+        TimerBoard.update(listOf(Entry("a", "", 600, 500, true), Entry("b", "", 300, 100, true)), t0)
+        TimerBoard.finished("", t0, "a")
+        TimerBoard.finished("", t0, "unknown")
+        assertEquals(listOf(TimerBoard.Done("", 600, t0, "a"), TimerBoard.Done("", 0, t0, "unknown")), TimerBoard.done)
+    }
+
+    @Test
+    fun homeAssistantDismissesOneAndTheOthersStay() {
+        var calls = 0
+        TimerBoard.onDismissed = { calls++ }
+        TimerBoard.finished("Eggs", t0, "e")
+        TimerBoard.finished("Pasta", t0, "p")
+        TimerBoard.finished("Rice", t0)
+        assertFalse(TimerBoard.dismiss("x"))
+        assertFalse("no id is nobody's id", TimerBoard.dismiss(""))
+        assertTrue(TimerBoard.dismiss("e"))
+        assertFalse("only once", TimerBoard.dismiss("e"))
+        assertEquals(listOf("Pasta", "Rice"), TimerBoard.done.map { it.name })
+        assertEquals("nobody dismissed it here", 0, calls)
+    }
+
+    @Test
+    fun aSilencedTimerStaysOnScreen() {
+        TimerBoard.finished("Eggs", t0, "e")
+        assertFalse(TimerBoard.silence("x"))
+        assertFalse(TimerBoard.silence(""))
+        assertTrue(TimerBoard.silence("e"))
+        assertFalse("silent already", TimerBoard.silence("e"))
+        assertEquals(listOf(true), TimerBoard.done.map { it.silenced })
+    }
+
+    @Test
+    fun aDismissalNamesItsTimersAndWhetherAPersonDidIt() {
+        val seen = ArrayList<Pair<List<String>, Boolean>>()
+        TimerBoard.onDismissed = { d -> seen += d.timers.map { it.id } to d.byPerson }
+        TimerBoard.finished("Eggs", t0, "e")
+        TimerBoard.finished("Pasta", t0, "p")
+        TimerBoard.dismissFinished()
+        TimerBoard.finished("Rice", t0, "r")
+        TimerBoard.dismissInTime(t0)
+        TimerBoard.finished("Tea", t0, "t")
+        TimerBoard.expire(t0 + TimerBoard.DONE_HOLD_MS)
+        assertEquals(listOf(listOf("e", "p") to true, listOf("r") to true, listOf("t") to false), seen)
+    }
+
     @Test
     fun dismissClearsAndTellsOnlyWhenSomethingWasShown() {
         var calls = 0

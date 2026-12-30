@@ -19,6 +19,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import dev.glassworks.TimerBoard
+import dev.glassworks.esphome.ActionCall
+import dev.glassworks.esphome.ActionResponse
+import dev.glassworks.esphome.ApiAction
+import dev.glassworks.esphome.HomeAssistantEvent
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Future
 
@@ -44,7 +48,15 @@ class TimersPaneTest {
         screenChanged = { changed++ },
         screenUsed = { used++ },
         screenOn = { lit },
+        report = { events += it },
     )
+    private val events = ArrayList<HomeAssistantEvent>()
+
+    /** Home Assistant calls the pane's action [name]. */
+    private fun call(name: String, id: String) {
+        val action = pane.entities().single { it.objectId == name } as ApiAction
+        assertNull(action.invoke(ActionCall(action, mapOf("timer_id" to id), false)))
+    }
 
     @Before fun setUp() = TimerBoard.reset()
     @After fun tearDown() = TimerBoard.reset()
@@ -144,5 +156,87 @@ class TimersPaneTest {
         pane.stop() // the chimes are over
         assertFalse(pane.dismissByWakeWord())
         assertEquals(listOf("Eggs"), TimerBoard.done.map { it.name })
+    }
+
+    // ---- Home Assistant ends one, and hears of one that ended here (#5424)
+
+    /** The names and argument the blueprint calls, for Home Assistant alone, which waits for the answer. */
+    @Test
+    fun theActionsAreTheOnesTheBlueprintCalls() {
+        val actions = pane.entities().map { it as ApiAction }
+        assertEquals(listOf("dismiss_timer", "silence_timer"), actions.map { it.objectId })
+        for (a in actions) {
+            assertEquals(listOf("timer_id"), a.args.map { it.name })
+            assertEquals(ActionResponse.STATUS, a.supportsResponse)
+            assertTrue("${a.objectId} takes the API key only", a.authOnly)
+        }
+    }
+
+    @Test
+    fun aTapAndTheWakeWordTellHomeAssistantOnceWithEveryTimerOnTheScreen() {
+        pane.start()
+        pane.onEvent(PanelEvent.TimerFinished("Pasta", "p"))
+        pane.onEvent(PanelEvent.TimerFinished("Eggs", "e"))
+        TimerBoard.dismissFinished()
+        pane.onEvent(PanelEvent.TimerFinished("Rice", "r"))
+        assertTrue(pane.dismissByWakeWord())
+        assertEquals(listOf("esphome.timer_dismissed", "esphome.timer_dismissed"), events.map { it.event })
+        assertEquals(listOf(mapOf("timer_ids" to "p,e"), mapOf("timer_ids" to "r")), events.map { it.data })
+    }
+
+    /** Otherwise the first panel whose minute is over would end the timer on one that rang later. */
+    @Test
+    fun itsMinuteRunningOutAndHomeAssistantsOwnDismissalAreNotReported() {
+        pane.start()
+        pane.onEvent(PanelEvent.TimerFinished("Pasta", "p"))
+        assertTrue(TimerBoard.expire(TimerBoard.done.single().at + TimerBoard.DONE_HOLD_MS))
+        pane.onEvent(PanelEvent.TimerFinished("Eggs", "e"))
+        call("dismiss_timer", "e")
+        pane.onEvent(PanelEvent.TimerFinished("Rice")) // no id: nothing Home Assistant could look up
+        TimerBoard.dismissFinished()
+        assertEquals(emptyList<HomeAssistantEvent>(), events)
+    }
+
+    @Test
+    fun homeAssistantDismissesATimerAndTheChimesStopWithTheLastOne() {
+        pane.onEvent(PanelEvent.TimerFinished("Pasta", "p"))
+        pane.onEvent(PanelEvent.TimerFinished("Eggs", "e"))
+        val before = changed
+        call("dismiss_timer", "e")
+        assertEquals(listOf("Pasta"), TimerBoard.done.map { it.name })
+        assertEquals("Pasta still rings", 0, silenced)
+        assertFalse(jobs.last().isCancelled)
+        assertEquals("the screen hears of it", before + 1, changed)
+        call("dismiss_timer", "p")
+        assertTrue(TimerBoard.done.isEmpty())
+        assertEquals(1, silenced)
+        assertTrue(jobs.all { it.isCancelled })
+    }
+
+    @Test
+    fun aSilencedTimerStaysOnScreenAndTheNextOneRingsAgain() {
+        pane.onEvent(PanelEvent.TimerFinished("Pasta", "p"))
+        call("silence_timer", "p")
+        assertEquals(listOf("Pasta"), TimerBoard.done.map { it.name })
+        assertEquals(1, silenced)
+        assertTrue(jobs.all { it.isCancelled })
+        pane.onEvent(PanelEvent.TimerFinished("Eggs", "e"))
+        assertEquals(2, played)
+        assertFalse(jobs.last().isCancelled)
+        call("silence_timer", "p")
+        assertFalse("Eggs still rings", jobs.last().isCancelled)
+    }
+
+    /** Somebody was faster, or its minute is over. A failed call would stop the blueprint before the next panel. */
+    @Test
+    fun aTimerThatIsGoneIsNoMistakeAndChangesNothing() {
+        pane.onEvent(PanelEvent.TimerFinished("Pasta", "p"))
+        val before = changed
+        call("dismiss_timer", "gone")
+        call("silence_timer", "gone")
+        call("dismiss_timer", "")
+        assertEquals(1, TimerBoard.done.size)
+        assertEquals(0, silenced)
+        assertEquals(before, changed)
     }
 }
