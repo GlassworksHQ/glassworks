@@ -556,6 +556,9 @@ class MoreInfoCoverTest {
     }
 
     private fun key(v: View, code: Int) {
+        // Keys go to what has the focus.
+        v.isFocusableInTouchMode = true
+        assertTrue(v.requestFocus())
         v.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
         v.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
     }
