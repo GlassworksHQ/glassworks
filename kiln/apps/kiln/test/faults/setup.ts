@@ -12,10 +12,13 @@ import { check } from './recorder';
 /**
  * `cable`: this step and everything after it on this connection fails. `lost`: it happens, and nothing answers.
  * `late`: it answers after 40 s. `reload`: it happens, and the tab starts over. `swap`: as `cable`, and another frame's
- * device is plugged in instead.
+ * device is plugged in instead. `twin`: as `swap`, with another panel of the same model. Both take a while to connect.
  */
-export type SetupFault = 'cable' | 'lost' | 'late' | 'reload' | 'swap';
-export const SETUP_FAULTS: readonly SetupFault[] = ['cable', 'lost', 'late', 'reload', 'swap'];
+export type SetupFault = 'cable' | 'lost' | 'late' | 'reload' | 'swap' | 'twin';
+export const SETUP_FAULTS: readonly SetupFault[] = ['cable', 'lost', 'late', 'reload', 'swap', 'twin'];
+const PULLED: readonly SetupFault[] = ['cable', 'swap', 'twin'];
+/** How long a device that was just plugged in takes to answer. */
+const SLOW_MS = 6000;
 export interface SetupCut { at: number; fault: SetupFault }
 
 const HOME = 'Home Net', OLD = 'Old Net', IP = '192.0.2.50', URL = 'http://192.0.2.20:8123';
@@ -45,8 +48,8 @@ export class SetupRun {
   private hit = false;
   private plugged = true;
   private session: StandardSession;
-  /** Another frame's device is on the cable. */
-  private swapped = false;
+  /** Another device is on the cable: another frame's, or another panel of this model. */
+  private swapped?: 'swap' | 'twin';
   readonly strangerAsked: string[] = [];
 
   constructor(readonly frame: StandardFrame, private readonly o: { joined: boolean; cut?: SetupCut }) {
@@ -59,7 +62,10 @@ export class SetupRun {
     const session = new StandardSession({
       standard: this.frame,
       devices: {
-        knownAdb: async () => (this.plugged ? this.connection() : undefined),
+        knownAdb: async () => {
+          if (this.replugged) await new Promise((r) => { setTimeout(r, SLOW_MS); });
+          return this.plugged ? this.connection() : undefined;
+        },
         requestAdb: async () => { if (!this.plugged) throw new DOMException('No device selected.', 'NotFoundError'); return this.connection(); },
       },
       loadKey: async () => ({ publicKey: 'QAAA kiln@test' }) as never,
@@ -71,8 +77,10 @@ export class SetupRun {
   }
 
   /** One USB connection. Unplugged, it never works again; plugging in gives a new one. */
+  private replugged = false;
+
   private connection(): PanelShell {
-    if (this.swapped) return this.stranger();
+    if (this.swapped) return this.stranger(this.swapped);
     const link = { gone: false };
     const lost = () => new DOMException('The device was disconnected.', 'NetworkError');
     /** Numbers one step and applies its cut. `undefined`: it goes on. */
@@ -81,10 +89,11 @@ export class SetupRun {
       this.trace.push(name);
       if (this.trace.length !== this.o.cut?.at) return undefined;
       this.hit = true;
-      if (this.o.cut.fault === 'cable' || this.o.cut.fault === 'swap') {
+      if (PULLED.includes(this.o.cut.fault)) {
         link.gone = true;
         this.plugged = false;
-        this.swapped = this.o.cut.fault === 'swap';
+        this.replugged = true;
+        this.swapped = this.o.cut.fault === 'swap' || this.o.cut.fault === 'twin' ? this.o.cut.fault : undefined;
         throw lost();
       }
       if (this.o.cut.fault === 'reload') this.reload = true;
@@ -115,6 +124,7 @@ export class SetupRun {
       });
     };
     return {
+      ...{ serial: 'first-panel' },
       run: (cmd, signal) => answer(`adb ${cmd.split(' ').slice(0, 3).join(' ')}`, () => ({ out: this.shell(cmd), code: 0 }), signal),
       push: async () => { await answer('adb push', () => undefined); },
       openStream: (service) => answer(`open ${service.replace('localabstract:', '')}`, () => (service === IMPROV_SOCKET ? stream('Improv', (d, send) => this.improv(d, send))
@@ -122,10 +132,11 @@ export class SetupRun {
     };
   }
 
-  /** A panel of another frame: it only ever gets asked what it is. */
-  private stranger(): PanelShell {
-    const id = this.frame.id === 'aqara-s1-plus' ? 'lululemon-mirror' : 'aqara-s1-plus';
+  /** Another panel: it only ever gets asked what it is. */
+  private stranger(kind: 'swap' | 'twin'): PanelShell {
+    const id = kind === 'twin' ? this.frame.id : this.frame.id === 'aqara-s1-plus' ? 'lululemon-mirror' : 'aqara-s1-plus';
     return {
+      ...{ serial: 'other-panel' },
       run: async (cmd) => { this.strangerAsked.push(cmd); return { out: cmd === 'getprop ro.glassworks.frame.id' ? id : '', code: 0 }; },
       push: async () => { this.strangerAsked.push('push'); },
       openStream: async (service) => { this.strangerAsked.push(service); throw new Error('not here'); },
@@ -173,7 +184,7 @@ export class SetupRun {
   }
 
   /** The next step is the one the cable is pulled at: the panel never got it. */
-  private beforeApply(): boolean { return (this.o.cut?.fault === 'cable' || this.o.cut?.fault === 'swap') && this.trace.length + 1 === this.o.cut.at; }
+  private beforeApply(): boolean { return !!this.o.cut && PULLED.includes(this.o.cut.fault) && this.trace.length + 1 === this.o.cut.at; }
 
   // ---- the person --------------------------------------------------------------------------------
 
@@ -223,12 +234,15 @@ export class SetupRun {
             void s.route('resume');
             continue;
           }
-          if (s.store.state.wrongFrame) {
-            // Kiln says which device it is and stops. Back to the right one.
+          const { wrongFrame, samePanel } = s.store.state;
+          if (wrongFrame || samePanel) {
+            // Kiln says that it is another device and stops. Back to the right one.
+            check(wrongFrame ? this.swapped === 'swap' : this.swapped === 'twin' && samePanel === 'other', `asked ${samePanel} for ${this.swapped}`);
             check(this.strangerAsked.every((c) => /^(getprop|pm list packages)/.test(c)), `asked another device: ${this.strangerAsked.join(', ')}`);
-            this.swapped = false;
+            this.swapped = undefined;
             this.screens.push('another device');
-            s.dismissWrongFrame();
+            if (wrongFrame) s.dismissWrongFrame();
+            else s.answerSamePanel('again');
           }
           const p = s.store.state.setup;
           if (p.phase === 'ha' && p.signingIn && this.device.st.ha.url) this.device.st.ha.signedIn = true; // signed in on the panel's page
@@ -253,9 +267,11 @@ export class SetupRun {
 
   /** Done has to be true. */
   private finished() {
+    check(!JSON.stringify(this.session.store.state).includes('-panel"'), 'a serial is in the state');
     const { device: { ssid, st }, frame: { steps } } = this;
     const said = this.screens.join(' > ');
     if (this.o.cut) check(this.hit, 'replay missed cut');
+    if (this.o.cut?.fault === 'swap' || this.o.cut?.fault === 'twin') check(this.strangerAsked.every((c) => /^(getprop|pm list packages)/.test(c)), `wrote to another device: ${this.strangerAsked.join(', ')}`);
     if (steps.includes('wifi')) check(ssid === HOME, `Done on ${ssid ?? 'no Wi-Fi'}: ${said}`);
     if (steps.includes('home-assistant')) {
       check(st.ha.url === URL && st.ha.signedIn, `Done without a sign-in: ${said}`);

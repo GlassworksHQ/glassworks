@@ -78,7 +78,8 @@ export class AdbSetUp implements SetupSteps, WifiSteps {
 
   constructor(private readonly d: AdbSetUpDeps) {
     this.steps = new ChannelSetup({
-      open: (tries) => this.openSetup(tries),
+      open: (tries, wanted) => this.openSetup(tries, wanted),
+      note: d.note,
       phase: d.phase,
       show: d.show,
       offered: d.offered,
@@ -96,8 +97,18 @@ export class AdbSetUp implements SetupSteps, WifiSteps {
   /** Whether the device has a touchscreen: the steps offer "do it on the panel" only then. */
   get touch(): boolean { return this.d.touch !== false; }
 
+  /** Counts close()s: what a closed set-up was still trying stops. */
+  private closes = 0;
+
+  /** Still on this device, and not closed since. */
+  private still(): () => boolean {
+    const n = this.closes, p = this.d.panel();
+    return () => n === this.closes && !!p && p === this.d.panel();
+  }
+
   /** Lets go of the setup channel and the Improv client. */
   close(): void {
+    this.closes++;
     this.steps.close();
     void this.improv?.close().catch(() => {});
     this.improv = undefined;
@@ -108,27 +119,30 @@ export class AdbSetUp implements SetupSteps, WifiSteps {
     if (this.d.simulated) return true;
     const name = socket.replace(/^localabstract:/, '@');
     const until = Date.now() + timeoutMs;
-    while (Date.now() < until) {
+    const p = this.d.panel();
+    const still = this.still();
+    while (p && still() && Date.now() < until) {
       // each read on a lid: a stalled USB transfer counts as not yet, and the deadline still holds
-      const r = await this.d.panel()!.run(`grep -c ' ${name}$' /proc/net/unix`, this.d.lid(5000)).catch(() => ({ out: '0', code: 1 }));
-      if (Number.parseInt(r.out.trim(), 10) > 0) return true;
+      const r = await p.run(`grep -c ' ${name}$' /proc/net/unix`, this.d.lid(5000)).catch(() => ({ out: '0', code: 1 }));
+      if (Number.parseInt(r.out.trim(), 10) > 0) return still();
       await this.d.sleep(1500);
     }
-    this.d.note(`${name} never started listening on the panel`);
+    if (still()) this.d.note(`${name} never started listening on the panel`);
     return false;
   }
 
   /** The device went off USB, which no try on this connection can mend: says so, with Try again. */
-  private async gone(e: unknown): Promise<boolean> {
+  private async gone(e: unknown, still: () => boolean): Promise<boolean> {
     if (this.d.simulated || await this.d.panel()?.run('true', this.d.lid(5000)).then(() => true, () => false)) return false;
-    this.d.unreachable(e);
+    if (still()) this.d.unreachable(e);
     return true;
   }
 
   private async openImprov(): Promise<ImprovSerialClient | undefined> {
     const open = this.d.panel()?.openStream?.bind(this.d.panel());
     if (!open || !(await this.waitForSocket(IMPROV_SOCKET))) return undefined;
-    for (let i = 0; i < 5; i++) {
+    const still = this.still();
+    for (let i = 0; i < 5 && still(); i++) {
       try {
         const c = new ImprovSerialClient(await openWithin(() => open(IMPROV_SOCKET), SOCKET_OPEN_MS), { deviceLabel: 'panel' });
         // a try that doesn't answer lets go of its stream: one Improv connection at a time
@@ -149,7 +163,9 @@ export class AdbSetUp implements SetupSteps, WifiSteps {
   async wifi(): Promise<void> {
     this.d.show({ phase: 'wifi', status: t('wifi.usb.starting', { app: this.d.appName }), hint: this.wifiHint });
     void this.improv?.close().catch(() => {}); // back on this step: one Improv connection at a time
+    const still = this.still();
     this.improv = await this.openImprov();
+    if (!still()) return;
     if (!this.improv) {
       this.d.show({ phase: 'wifi', networks: [], unreachable: true, status: t('wifi.usb.unreachable', { app: this.d.appName }) });
       return;
@@ -326,9 +342,11 @@ export class AdbSetUp implements SetupSteps, WifiSteps {
       // before the result arrives. Reconnect and ask: Provisioned means it's on Wi-Fi.
       if (e instanceof ImprovRefused) { step('err', e.message); return; }
       this.d.note(`Wi-Fi: ${(e as Error).message}; asking the panel again`);
-      if (await this.gone(e)) return;
+      const still = this.still();
+      if (await this.gone(e, still)) return;
       void this.improv?.close().catch(() => {}); // one Improv connection at a time
       this.improv = await this.openImprov();
+      if (!still()) return;
       const state = await this.improv?.requestState().catch(() => 0);
       if (state === ImprovState.Provisioned && (!had || await this.isOn(ssid))) { succeeded(); return; }
       step('err', t('setup.noAnswer'));
@@ -341,10 +359,12 @@ export class AdbSetUp implements SetupSteps, WifiSteps {
     return !!p && (await this.d.wifiName(p, this.d.lid()).catch(() => undefined))?.ssid === ssid;
   }
 
-  private async openSetup(tries = 5): Promise<SetupChannel | undefined> {
+  private async openSetup(tries = 5, wanted: () => boolean = () => true): Promise<SetupChannel | undefined> {
     const open = this.d.panel()?.openStream?.bind(this.d.panel());
     if (!open) return undefined;
-    for (let i = 0; i < tries; i++) {
+    const here = this.still();
+    const still = () => here() && wanted();
+    for (let i = 0; i < tries && still(); i++) {
       let c: SetupChannel | undefined;
       try {
         c = new SetupChannel(await openWithin(() => open(SETUP_SOCKET), SOCKET_OPEN_MS));
@@ -352,7 +372,7 @@ export class AdbSetUp implements SetupSteps, WifiSteps {
         return c;
       } catch (e) {
         void c?.close().catch(() => {});
-        if (i % 5 === 4 && await this.gone(e)) return undefined;
+        if (i % 5 === 4 && await this.gone(e, still)) return undefined;
         await this.d.sleep(1000);
       }
     }

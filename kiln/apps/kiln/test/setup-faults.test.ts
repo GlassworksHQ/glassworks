@@ -34,6 +34,8 @@ for (const [key, frame] of frames) {
       const bad: string[] = [];
       for (const [i, name] of clean.trace.entries()) {
         for (const fault of SETUP_FAULTS) {
+          // before set-up has taken any device, another panel of this model is simply the one it starts on
+          if (fault === 'twin' && i < clean.trace.findIndex((n) => n.startsWith('adb pm path'))) continue;
           try { await new SetupRun(frame, { joined, cut: { at: i + 1, fault } }).complete(); }
           catch (e) { bad.push(`${i + 1} ${name} [${fault}]: ${(e as Error).message}`); }
         }

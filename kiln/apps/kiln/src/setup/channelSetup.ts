@@ -7,8 +7,10 @@ import { setupText as t } from '../i18n/setup';
 import { radioPlan, type PanelApp } from './radioPlan';
 
 export interface ChannelSetupDeps {
-  /** Opens the app's setup channel, trying `tries` times; undefined when the panel has none (an older app). */
-  open(tries: number): Promise<SetupChannel | undefined>;
+  /** Opens the app's setup channel, trying `tries` times while `wanted`; undefined when the panel has none (an older app). */
+  open(tries: number, wanted: () => boolean): Promise<SetupChannel | undefined>;
+  /** A line for the technical log: what the screen says in other words. */
+  note?(line: string): void;
   /** The step on screen now. */
   phase(): Setup;
   show(setup: Setup): void;
@@ -139,11 +141,18 @@ export class ChannelSetup {
 
   constructor(private readonly d: ChannelSetupDeps) {}
 
+  /** [why], with what it leaves out in the log. */
+  private why(e: unknown): string {
+    const said = why(e);
+    if (e instanceof Error && said !== e.message) this.d.note?.(`Set-up: ${e.message}`);
+    return said;
+  }
+
   /** The open channel, opened now if it isn't; undefined when the panel has none. */
   async connect(tries = 5): Promise<SetupChannel | undefined> {
     if (this.channel) return this.channel;
     const g = this.gen;
-    const c = await this.d.open(tries);
+    const c = await this.d.open(tries, () => g === this.gen);
     if (g !== this.gen) { void c?.close().catch(() => {}); return undefined; }
     this.channel ??= c;
     return this.channel;
@@ -165,7 +174,7 @@ export class ChannelSetup {
     } catch (first) {
       if (first instanceof Refused || g !== this.gen || !wanted()) throw first;
       const old = this.channel;
-      const again = await this.d.open(15);
+      const again = await this.d.open(15, () => g === this.gen);
       if (g !== this.gen) { void again?.close().catch(() => {}); throw first; }
       if (!again) throw first;
       if (old?.onState) again.onState = old.onState;
@@ -401,7 +410,7 @@ export class ChannelSetup {
       } catch (e) {
         tab?.close();
         const cur = this.d.phase();
-        if (still() && cur.phase === 'ha') this.d.show({ ...cur, ha: this.channel?.state?.ha ?? cur.ha, note: undefined, signingIn: false, error: why(e) });
+        if (still() && cur.phase === 'ha') this.d.show({ ...cur, ha: this.channel?.state?.ha ?? cur.ha, note: undefined, signingIn: false, error: this.why(e) });
       }
     })();
   }
@@ -424,7 +433,7 @@ export class ChannelSetup {
           ...s, ha: this.channel?.state?.ha ?? s.ha, signingIn: false, note: undefined, busy: false, error,
         });
       };
-      try { await this.setAddress(url, wanted); } catch (e) { failed(why(e)); return; }
+      try { await this.setAddress(url, wanted); } catch (e) { failed(this.why(e)); return; }
       if (stale()) return;
       // A new address starts on the default dashboard. Another one was picked since, somewhere else.
       const picked = this.channel?.state?.ha.dashboard ?? DEFAULT_DASHBOARD;
@@ -441,7 +450,7 @@ export class ChannelSetup {
         });
       } catch (e) {
         const now = this.d.phase();
-        if (!stale() && now.phase === 'ha') this.d.show({ ...now, ha: this.channel?.state?.ha ?? now.ha, busy: false, error: why(e) });
+        if (!stale() && now.phase === 'ha') this.d.show({ ...now, ha: this.channel?.state?.ha ?? now.ha, busy: false, error: this.why(e) });
         return;
       }
       this.dashboardDraft = undefined;
@@ -538,7 +547,7 @@ export class ChannelSetup {
         this.offers(st);
       }
     } catch (e) {
-      if (!stale()) this.d.show({ phase: 'shards', shards, busy: false, error: why(e) });
+      if (!stale()) this.d.show({ phase: 'shards', shards, busy: false, error: this.why(e) });
       return;
     }
     await this.panes();
@@ -586,7 +595,7 @@ export class ChannelSetup {
         return t('setup.dropped');
       });
     } catch (e) {
-      if (!stale()) this.d.show({ ...s, panes: this.channel?.state?.panes ?? s.panes, busy: false, error: why(e) });
+      if (!stale()) this.d.show({ ...s, panes: this.channel?.state?.panes ?? s.panes, busy: false, error: this.why(e) });
       return;
     }
     if (stale()) return;
@@ -647,7 +656,7 @@ export class ChannelSetup {
         this.d.show({ ...s, radio: now.radio, busy: false, note: now.radio.status });
       } catch (e) {
         if (stale()) return;
-        this.d.show({ ...s, radio: this.channel?.state?.radio ?? s.radio, busy: false, error: why(e) });
+        this.d.show({ ...s, radio: this.channel?.state?.radio ?? s.radio, busy: false, error: this.why(e) });
         return;
       }
     }

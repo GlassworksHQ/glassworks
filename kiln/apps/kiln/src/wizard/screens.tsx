@@ -392,6 +392,28 @@ export function WrongFrameScreen({
   );
 }
 
+/** A device came back that isn't the one set-up started on, or may not be. Nothing goes to it before the answer. */
+export function SamePanelScreen({ ask, session }: { ask: 'other' | 'unsure'; session: StandardSession }) {
+  const t = useKilnT();
+  const again = () => { session.answerSamePanel('again'); };
+  return (
+    <section className="card" aria-labelledby="h" role="alert">
+      <p className={x.eyebrow}><i className={`${x.dot} ${x.dotWarn}`} aria-hidden="true" />{t('wizard.yourTurn')}</p>
+      <h2 id="h">{ask === 'other' ? t('samePanel.other.title') : t('samePanel.unsure.title')}</h2>
+      <p className="lede">{ask === 'other' ? t('samePanel.other.body') : t('samePanel.unsure.body')}</p>
+      <div className={x.connectActs}>
+        {ask === 'other'
+          ? <button type="button" className="btn ember" onClick={again}>{t('common.tryAgain')}</button>
+          : <button type="button" className="btn ember" onClick={() => { session.answerSamePanel('same'); }}>{t('samePanel.same')}</button>}
+        {ask === 'other'
+          // a fresh page knows nothing of the first device: no Wi-Fi password, address or choice of it goes along
+          ? <button type="button" className="btn ghost" onClick={() => { session.close(); window.location.reload(); }}>{t('samePanel.new')}</button>
+          : <button type="button" className="btn ghost" onClick={again}>{t('samePanel.another')}</button>}
+      </div>
+    </section>
+  );
+}
+
 /** 3 · Your turn: a sheet over the step when the browser needs a click. */
 export function YourTurn({ s, session, asks, the = 'the panel' }: { s: WizardState; session: StandardSession; asks: Partial<Record<AskKind, AskCopy>>; the?: string }) {
   const t = useKilnT();

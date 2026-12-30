@@ -11,7 +11,7 @@ import { DevicePreviewStage, PanelStage, RecoveryStage, StackStage } from '../co
 import type { KilnFrame } from '@glassworks/kiln-core';
 import { useText } from '../i18n/I18n';
 import { useKilnT } from '../i18n/kiln';
-import { Browser, Connect, Done, Failure, Firing, SetUp, Undo, UndoRemove, WrongFrameScreen, YourTurn, isFoundState } from './screens';
+import { Browser, Connect, Done, Failure, Firing, SetUp, Undo, UndoRemove, SamePanelScreen, WrongFrameScreen, YourTurn, isFoundState } from './screens';
 import { backupTruth, canProveOriginal, detectClientOs, doneTitle, failureAdvice, isIdentifying, showsPanelWelcome, undoTruth, type TruthFrame } from './truth';
 import type { Session } from './session';
 import { ROUTES, status } from './routes';
@@ -265,6 +265,7 @@ export function Wizard({ session, frame: source, base }: { session: Session; fra
             onHome={() => { session.dismissWrongFrame(); }}
           />
         )
+        : s.samePanel ? <SamePanelScreen ask={s.samePanel} session={session} />
         : s.screen === 'connect' ? <Connect {...p} onShowRecovery={setConnectShowsRecovery} />
         : s.screen === 'firing' ? <Firing {...p} />
         : s.screen === 'setup' ? <SetUp {...sp} />

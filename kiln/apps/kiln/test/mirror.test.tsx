@@ -11,6 +11,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string; children: ReactNode }) => <a href={href} {...p}>{children}</a> }));
 
 import { APP_DEMOS, appDemo, type AppDemo } from '../src/device/demo';
+import { KeyStorageError } from '@glassworks/adb';
 import { DevicePage, AppFlow, keyedConnect } from '../src/device/DevicePage';
 import { AppSession, deviceMode, deviceOpen } from '../src/device/appSession';
 import { registry } from '../src/wizard/registry';
@@ -156,7 +157,7 @@ describe('the test install', () => {
     const connect = vi.fn(() => new Promise<never>(() => {}));
     const go = keyedConnect(async () => ({}) as never, connect);
     await expect(go()).rejects.toThrow(/finishing its one-time browser setup/); // clicked before the key was ready: says so
-    const broken = keyedConnect(async () => { throw new Error('indexedDB is not defined'); }, connect);
+    const broken = keyedConnect(async () => { throw new KeyStorageError(new Error('indexedDB is not defined')); }, connect);
     await new Promise((r) => setTimeout(r, 0)); // no unhandled rejection while nobody has clicked
     await expect(broken()).rejects.toThrow(/^Allow this site.*won't let Kiln save its USB key\.$/);
     void go();

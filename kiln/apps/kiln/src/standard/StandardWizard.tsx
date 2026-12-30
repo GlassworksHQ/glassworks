@@ -13,7 +13,7 @@ import { useKilnT } from '../i18n/kiln';
 import { announce, benchOf } from '../wizard/Wizard';
 import type { Entry } from '../wizard/registry';
 import { ROUTES, status } from '../wizard/routes';
-import { Browser, Done, Failure, SetUp, Waiting, WrongFrameScreen, YourTurn } from '../wizard/screens';
+import { Browser, Done, Failure, SetUp, Waiting, SamePanelScreen, WrongFrameScreen, YourTurn } from '../wizard/screens';
 import { stackLevel, standardRail } from '../wizard/state';
 import { useRouteSync } from '../wizard/useRouteSync';
 import type { StandardSession } from './session';
@@ -76,6 +76,7 @@ export function StandardWizard({ session, base, before, outcome }: { session: St
             onHome={() => { session.dismissWrongFrame(); }}
           />
         )
+        : s.samePanel ? <SamePanelScreen ask={s.samePanel} session={session} />
         : s.screen === 'setup' ? <SetUp {...sp} />
         : s.screen === 'done' ? <Done {...sp}>{outcome}</Done>
         : s.screen === 'error' ? <Failure s={s} session={session} />
