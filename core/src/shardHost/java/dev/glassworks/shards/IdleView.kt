@@ -31,8 +31,8 @@ internal class IdleView(private val prefs: KioskPrefs, private val page: PanelEx
     /** Opens the view over what's in [layer], until what this returns is closed; null when none is set. */
     fun open(layer: FrameLayout): AutoCloseable? {
         val dp = layer.resources.displayMetrics.density
-        val screen = (layer.rootView.width.takeIf { it > 0 } ?: layer.resources.displayMetrics.widthPixels) / dp
-        val block = SaverView.block(prefs, screen.toInt())?.copy(taps = ViewBlock.Taps { layer.performClick() }) ?: return null
+        val screen = layer.rootView.width.takeIf { it > 0 } ?: layer.resources.displayMetrics.widthPixels
+        val block = SaverView.block(prefs, screen, dp)?.copy(taps = ViewBlock.Taps { layer.performClick() }) ?: return null
         val at = prefs.saverViewAt
         return object : AutoCloseable {
             private var closed = false
@@ -71,7 +71,7 @@ internal class IdleView(private val prefs: KioskPrefs, private val page: PanelEx
                         // TalkBack stops at the view too, and its double tap closes the screensaver there as anywhere.
                         view.setOnClickListener { layer.performClick() }
                         // The block has room of its own round the cards.
-                        val width = if (at == SaverView.At.FULL) -1 else ((block.widthDp + 2 * INSET_DP) * dp).toInt()
+                        val width = if (at == SaverView.At.FULL) -1 else block.widthPx + 2 * (INSET_DP * dp).toInt()
                         layer.addView(view, FrameLayout.LayoutParams(width, WRAP_CONTENT, at.gravity))
                         move()
                     } else if (problem == ViewProblem.OFFLINE) {

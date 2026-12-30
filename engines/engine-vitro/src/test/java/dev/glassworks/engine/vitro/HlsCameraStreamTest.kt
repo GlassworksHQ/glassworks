@@ -8,6 +8,7 @@ import android.app.Activity
 import android.graphics.SurfaceTexture
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Surface
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -27,15 +28,18 @@ import androidx.media3.test.utils.FakeMediaSource
 import androidx.media3.test.utils.FakeTimeline
 import androidx.media3.test.utils.TestExoPlayerBuilder
 import androidx.media3.test.utils.robolectric.RobolectricUtil
+import dev.glassworks.OpenDecoders
 import dev.glassworks.engine.vitro.camera.CameraStream
 import dev.glassworks.engine.vitro.camera.HlsCameraStream
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
@@ -103,6 +107,50 @@ class HlsCameraStreamTest {
         detachOutput = { p, _ -> outputs += "detach"; p.clearVideoSurface() },
         hasSurface = { surface() },
     )
+
+    @After fun forgetDecoders() = OpenDecoders.forgetForTests()
+
+    /**
+     * Before the app ends itself ([OpenDecoders]): it answers, and once closed it isn't asked any more. On Robolectric's own
+     * clock, which stands still: FakeClock's would run into the 500 ms limit, which ends the app without an answer too.
+     */
+    @Test fun itLetsItsDecoderGoWhenTheAppEnds() {
+        val s = stream(playerClock = Clock.DEFAULT)
+        assertFalse("nothing open before it starts", OpenDecoders.any)
+        s.start()
+        shadowOf(Looper.getMainLooper()).idle() // Home Assistant's answer, with the address
+        assertTrue(OpenDecoders.any)
+        val since = SystemClock.uptimeMillis()
+        var ended = false
+        OpenDecoders.releaseThen { ended = true }
+        assertFalse("it waits for the player", ended)
+        soon("the player's answer") { ended }
+        assertEquals("the limit can't have ended it", since, SystemClock.uptimeMillis())
+        s.close()
+        assertFalse(OpenDecoders.any)
+    }
+
+    /** Media3's release() gives up after 500 ms without a word: the decoder counts until it's really free. */
+    @Test fun aReleaseThatTimesOutKeepsItOnTheList() {
+        val s = stream(playerClock = Clock.DEFAULT)
+        s.start()
+        shadowOf(Looper.getMainLooper()).idle()
+        val stuck = java.util.concurrent.CountDownLatch(1)
+        android.os.Handler(players.single().playbackLooper).post { stuck.await() }
+        val returned = java.util.concurrent.atomic.AtomicBoolean()
+        val time = kotlin.concurrent.thread { while (!returned.get()) { Thread.sleep(20); org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(100)) } }
+        s.close()
+        returned.set(true)
+        time.join()
+        assertTrue("its thread still has it", OpenDecoders.any)
+        stuck.countDown()
+        soon("the decoder's end") { !OpenDecoders.any }
+    }
+
+    private fun soon(what: String, yes: () -> Boolean) {
+        repeat(2_000) { if (yes()) return; shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(5) }
+        throw AssertionError("$what never came")
+    }
 
     @Test
     fun itAsksHaForTheStreamPlaysItMutedAndReportsItsFrames() {

@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -30,6 +31,8 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.dashboardContext
+import kotlin.math.roundToInt
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -373,6 +376,7 @@ class WeatherCardTest {
         now: () -> Long = { FIXED_NOW },
         fontScale: Float = 1f,
         haVersion: String = "2026.12.0",
+        context: Context = activity,
     ): Pair<WeatherCardView, Pair<MutableList<String>, ((List<ForecastDay>) -> Unit)?>> {
         val store = EntityStore()
         store.putLocal(
@@ -399,7 +403,7 @@ class WeatherCardTest {
         val subscribedTypes = ArrayList<String>()
         var push: ((List<ForecastDay>) -> Unit)? = null
         val ctx = VitroCardContext(
-            context = activity, haBase = FakeHaServer.BASE, store = store,
+            context = context, haBase = FakeHaServer.BASE, store = store,
             theme = ThemeResolver.resolve(ThemeCatalog(), true).copy(fontScale = fontScale), resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, now = now,
@@ -440,6 +444,31 @@ class WeatherCardTest {
         if (isDaytime != null) o.put("is_daytime", isDaytime)
         return ForecastDay.parse(o)
     }
+
+    /** 172 CSS px inside its border: 16, a 48 px icon, 12, then 12, 4, 40, 4, 16 and 4 for an hour, and 16. Cut one by one they were 4 px short at 2.625x. */
+    private fun anHourlyCardsSizesAddUp() {
+        val page = dashboardContext(activity, null)
+        val dp = page.resources.displayMetrics.density
+        val (card, sub) = cardWithSub(JSONObject("""{"type": "weather-forecast", "entity": "weather.home", "forecast_type": "hourly"}"""), context = page)
+        sub.second!!((13..17).map { parseFc(isoAt(0, it), "sunny", 15.4) })
+        ShadowLooper.idleMainLooper()
+        val free = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        card.measure(View.MeasureSpec.makeMeasureSpec((324 * dp).roundToInt(), View.MeasureSpec.EXACTLY), free)
+        card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+        assertEquals("$dp", (172 * dp).roundToInt() + card.paddingTop + card.paddingBottom, card.height)
+        // The hours end where the card's padding starts, and nothing in them is cut.
+        val hour = forecastRowOf(card).getChildAt(0) as ViewGroup
+        val top = GeckoSnap.topIn(hour, card)
+        assertEquals("$dp, an hour's top", card.paddingTop + 76 * dp, top.toFloat(), 1f)
+        assertEquals("$dp, an hour's icon", card.paddingTop + 96 * dp, top + hour.getChildAt(1).top.toFloat(), 1f)
+        assertEquals("$dp, its temperature", card.paddingTop + 136 * dp, top + hour.getChildAt(2).top.toFloat(), 1f)
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-mdpi") fun anHourlyCardsSizesAddUpAtOne() = anHourlyCardsSizesAddUp()
+    @Test @Config(qualifiers = "w1280dp-h800dp-tvdpi") fun anHourlyCardsSizesAddUpAtOneAndAThird() = anHourlyCardsSizesAddUp()
+    @Test @Config(qualifiers = "w1280dp-h800dp-hdpi") fun anHourlyCardsSizesAddUpAtOneAndAHalf() = anHourlyCardsSizesAddUp()
+    @Test @Config(qualifiers = "w1280dp-h800dp-xhdpi") fun anHourlyCardsSizesAddUpAtTwo() = anHourlyCardsSizesAddUp()
+    @Test @Config(qualifiers = "w1280dp-h800dp-420dpi") fun anHourlyCardsSizesAddUpAtTwoAndFiveEighths() = anHourlyCardsSizesAddUp()
 
     @Test
     fun hourlyForecastUsesNormalSpaceTimeLabelsNightIconsAndOmitsMissingLow() {

@@ -88,11 +88,11 @@ class DashboardZoomTest {
     @Test fun whatAsksForTheDisplayGetsItAtTheZoom() {
         val zoomed = at(2f).resources
         assertEquals(1920, zoomed.displayWidthPx)
-        assertEquals(960, zoomed.displayWidthDp)
-        assertEquals(600, zoomed.displayHeightDp)
-        assertEquals("the app's own screens stay as they are", 1280, activity.resources.displayWidthDp)
+        assertEquals(960f, zoomed.displayWidthDp, 0f)
+        assertEquals(600f, zoomed.displayHeightDp, 0f)
+        assertEquals("the app's own screens stay as they are", 1280f, activity.resources.displayWidthDp, 0f)
         at(0f)
-        assertEquals(1280, activity.resources.displayWidthDp)
+        assertEquals(1280f, activity.resources.displayWidthDp, 0f)
     }
 
     @Test fun aTurnReachesIt() {
@@ -101,7 +101,7 @@ class DashboardZoomTest {
         controller.configurationChange()
         assertEquals(320, zoomed.resources.displayMetrics.densityDpi)
         assertEquals(activity.resources.configuration.orientation, zoomed.resources.configuration.orientation)
-        assertEquals(600 to 960, zoomed.resources.let { it.displayWidthDp to it.displayHeightDp })
+        assertEquals(600f to 960f, zoomed.resources.let { it.displayWidthDp to it.displayHeightDp })
     }
 
     /** Text keeps Android's own font size beside the Zoom, and what else the panel is set to. */

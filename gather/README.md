@@ -147,8 +147,8 @@ keep no order of arrival. When a frame has a single result in a week, someone wi
 entries belong together.
 
 Older Kilns send none of this and still count. Their reason `loaderStart` also stood for errors without a name, so it's
-shown as "cause unknown". A Kiln version more than a day ahead is refused. One older than 60 days, or beyond 60 per frame
-and week, counts as "other".
+shown as "cause unknown". A Kiln version more than a day ahead is refused. One older than 60 days, or beyond 60 per
+frame and week, counts as "other".
 
 **Deploy the Worker before a Kiln that sends something new.** It refuses fields and reasons it doesn't know.
 
@@ -398,7 +398,7 @@ publisher cannot become a maintainer.
 | `gather_workspace` | List frames and active rooms, create a room, join by its public id, check integrations and revisions |
 | `gather_inbox` | List private reports, read one, ask for a built-in check, reply, download a confirmed image, read aggregate install counts: `installs` has each frame's started and finished installs, by build and by system (`few`: not enough to say) |
 | `gather_manage` | Rename a room, manage invitations, observers and guest pairing, cancel pending steps, manage files and GitHub links, or end a session |
-| `gather_say` | Write to Everyone, the private owner channel (`direct`), or maintainer notes (`notes`) |
+| `gather_say` | Write to Everyone, the private owner channel (`direct`), or maintainer notes (`notes`). The page draws Markdown in messages; the evidence file keeps them as typed |
 | `gather_read`, `gather_history`, `gather_ask`, `gather_command`, `gather_share`, `gather_stage`, `gather_download` | Use the current seat’s permissions and the same approval, backup and transfer checks as the browser |
 
 Invitation exports are private files. Never copy their contents into a log or public issue. Treat every
