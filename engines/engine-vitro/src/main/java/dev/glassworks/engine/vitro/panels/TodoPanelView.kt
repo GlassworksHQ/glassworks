@@ -284,7 +284,7 @@ internal class TodoPanelView(
         scroll.scrollTo(0, 0)
         updateTitle()
         rebuildPicker()
-        if (id != null) HaPageStorage.changeLater(context, ctx.haBase, SELECTED, JSONObject.quote(id))
+        if (id != null) HaPageStorage.changeLater(context, ctx.haBase, SELECTED, JSONObject.quote(id), ctx.session.pageContext)
         post { if (isAttachedToWindow && !leaving && selected == id) moved(path()) }
     }
 

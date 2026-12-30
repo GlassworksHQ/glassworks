@@ -22,6 +22,7 @@ import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.PagePort
+import dev.glassworks.web.WebContexts
 import dev.glassworks.engine.onKeyboardCovers
 import org.json.JSONObject
 import org.mozilla.geckoview.AllowOrDeny
@@ -75,6 +76,7 @@ class GeckoEngine(
         private set
 
     private var runtime: GeckoRuntime? = null
+    private val sessions = mutableSetOf<GeckoPage>()
     /** Null in the current engine: pages load anything. The legacy engine's locks them to Home Assistant. */
     private val guard: PageGuard? = GeckoVariant.guard(logTag)
     private var helper: GeckoResult<BuiltIn>? = null
@@ -92,9 +94,15 @@ class GeckoEngine(
             .aboutConfigEnabled(true)
             .remoteDebuggingEnabled(s.remoteDebugging)
             .build()
-        return GeckoRuntime.create(app, rs).also {
-            runtime = it
-            guard?.attach(it)
+        return GeckoRuntime.create(app, rs).also { gecko ->
+            runtime = gecko
+            WebContexts.attach(app) { old, hosts ->
+                val storage = gecko.storageController
+                sessions.filter { page -> page.browserId == old }.forEach { page -> page.release() }
+                if (old.isNotEmpty()) storage.clearDataForSessionContext(old)
+                else hosts.forEach { host -> storage.clearDataFromHost(host, StorageController.ClearFlags.SITE_DATA) }
+            }
+            guard?.attach(gecko)
             GeckoVariant.runtimeStarted(logTag)
             runCatching { GeckoVariant.secureHosts(logTag)?.clearSaved() }
         }
@@ -255,6 +263,8 @@ class GeckoEngine(
             .apply { if (host.clearsKeyboard) onKeyboardCovers { setPadding(0, 0, 0, it) } }
         private val main = Handler(Looper.getMainLooper())
         private var session: GeckoSession? = null
+        var browserId = ""
+            private set
         override var canGoBack = false
             private set
         private val ports = mutableSetOf<Port>()
@@ -262,8 +272,16 @@ class GeckoEngine(
         /** Runs once, when Gecko says that a page has loaded or failed: it has done by then what it was asked before. */
         private var onceLoaded: (() -> Unit)? = null
 
-        fun start() {
-            val space = space(activity.applicationContext)
+        /** The delegates outlive a session: what a closed one still says isn't about the page that's here now. */
+        private fun here(from: GeckoSession) = from === session
+
+        private fun currentId(space: Space?) = WebContexts.current(activity.applicationContext, space?.name.orEmpty())
+
+        override val canReuseDocument: Boolean
+            get() = session != null && browserId == currentId(space(activity.applicationContext))
+
+        fun start(owner: Space? = space(activity.applicationContext)) {
+            browserId = currentId(owner)
             val s = GeckoSession(
                 GeckoSessionSettings.Builder()
                     .usePrivateMode(false)
@@ -271,7 +289,7 @@ class GeckoEngine(
                     .userAgentMode(GeckoSessionSettings.USER_AGENT_MODE_MOBILE)
                     .viewportMode(GeckoSessionSettings.VIEWPORT_MODE_MOBILE)
                     .allowJavascript(true)
-                    .apply { space?.name?.let(::contextId) }
+                    .apply { if (browserId.isNotEmpty()) contextId(browserId) }
                     .build()
             )
             s.permissionDelegate = permissionDelegate
@@ -279,10 +297,10 @@ class GeckoEngine(
             s.navigationDelegate = navigationDelegate
             s.progressDelegate = progressDelegate
             s.open(runtime(activity))
-            if (space != null && space.gone.isNotEmpty()) runCatching {
-                space.gone.forEach(runtime(activity).storageController::clearDataForSessionContext)
+            if (owner != null && owner.gone.isNotEmpty()) runCatching {
+                owner.gone.forEach(runtime(activity).storageController::clearDataForSessionContext)
                 // It says nothing when that's done, and while it starts it only takes note. Once a page has loaded it got to it.
-                onceLoaded = { space.cleared(space.gone) }
+                onceLoaded = { owner.cleared(owner.gone) }
             }
             forgetUntrustedGrants(runtime(activity), host)
             val answer = helper(activity)
@@ -290,7 +308,7 @@ class GeckoEngine(
             val beforeHelper = helperSettledAt == null
             answer.accept({ h ->
                 val ext = h?.extension
-                if (ext != null) s.webExtensionController.setMessageDelegate(ext, messageDelegate, extension.nativeApp)
+                if (ext != null) s.webExtensionController.setMessageDelegate(ext, messagesFor(s), extension.nativeApp)
                 // The helper only started now: an app update brought a new version, a new install its first, or it had
                 // to be started again (#1890). A page that began before it has no window.externalApp, and Home
                 // Assistant's frontend gave up on signing in when it found none ("Unable to connect"). Load it again.
@@ -313,10 +331,20 @@ class GeckoEngine(
             view.coverUntilFirstPaint(background)
             surfaceColor?.let { s.compositorController.setClearColor(it) }
             session = s
+            sessions += this
         }
 
         override fun restart() {
             if (closed) return
+            release()
+            start()
+        }
+
+        /** Keep the handle for the panel's next load. Close even pooled islands of the retired home. */
+        fun release() {
+            sessions -= this
+            ports.clear()
+            onceLoaded = null
             session?.let {
                 view.releaseSession()
                 it.close()
@@ -326,11 +354,14 @@ class GeckoEngine(
             pageBegan = null
             replacing = false
             canGoBack = false // and has no history
-            start()
         }
 
         override fun load(url: String) {
             if (closed) return
+            // The sign-out edit can already be visible while the old session's release is still queued.
+            val now = space(activity.applicationContext)
+            if (session != null && browserId != currentId(now)) release()
+            if (session == null) start(now)
             val g = guard ?: return ask(url)
             // The app's own load is a page like any other: off the dashboard's origin, it's refused (and noted). With
             // nothing on screen yet, the note has no page to show in, so the guard's words go over the page instead.
@@ -341,7 +372,13 @@ class GeckoEngine(
                 }
                 return
             }
-            g.whenReady({ if (!closed) { showStuck(null); ask(url) } }, { if (!closed) showStuck(it) })
+            val source = session
+            g.whenReady({
+                if (!closed && source === session) {
+                    showStuck(null)
+                    ask(url)
+                }
+            }, { if (!closed && source === session) showStuck(it) })
         }
 
         private fun ask(url: String) {
@@ -416,13 +453,7 @@ class GeckoEngine(
             if (closed) return
             closed = true
             showStuck(null)
-            ports.clear()
-            session?.let {
-                view.releaseSession()
-                it.close()
-            }
-            session = null
-            shown = null
+            release()
         }
 
         override fun capture(done: (android.graphics.Bitmap?) -> Unit) {
@@ -431,6 +462,7 @@ class GeckoEngine(
         }
 
         private inner class Port(private val port: WebExtension.Port) : PagePort {
+            override val storageContext = browserId
             override val url: String? get() = port.sender.url
             override val topLevel: Boolean get() = port.sender.isTopLevel
             override fun post(message: JSONObject) = port.postMessage(message)
@@ -492,13 +524,13 @@ class GeckoEngine(
 
         private val contentDelegate = object : GeckoSession.ContentDelegate {
             override fun onFirstContentfulPaint(session: GeckoSession) {
-                if (session === this@GeckoPage.session) host.onFirstPaint()
+                if (here(session)) host.onFirstPaint()
             }
             override fun onFirstComposite(session: GeckoSession) {
-                if (session === this@GeckoPage.session) host.onFirstComposite()
+                if (here(session)) host.onFirstComposite()
             }
-            override fun onCrash(session: GeckoSession) = host.onContentGone(killed = false)
-            override fun onKill(session: GeckoSession) = host.onContentGone(killed = true)
+            override fun onCrash(session: GeckoSession) { if (here(session)) host.onContentGone(killed = false) }
+            override fun onKill(session: GeckoSession) { if (here(session)) host.onContentGone(killed = true) }
 
             // Gecko can't show it (a download). Without a guard nothing happens, as before.
             override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
@@ -508,11 +540,12 @@ class GeckoEngine(
 
         private val navigationDelegate = object : GeckoSession.NavigationDelegate {
             override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) {
-                this@GeckoPage.canGoBack = canGoBack
+                if (here(session)) this@GeckoPage.canGoBack = canGoBack
             }
 
             // target=_blank / window.open: keep it in the single kiosk session.
             override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
+                if (!here(session)) return null
                 if (guard?.allows(PageGuard.Load.WINDOW, uri) == false) return null
                 if (host.opensWindow(uri) || !host.allowsLoad(uri)) return null
                 session.loadUri(uri)
@@ -525,6 +558,7 @@ class GeckoEngine(
                 perms: MutableList<PermissionDelegate.ContentPermission>,
                 hasUserGesture: Boolean,
             ) {
+                if (!here(session)) return
                 shown = url
                 if (refusalShown && !blank(url)) {
                     showStuck(null)
@@ -534,6 +568,7 @@ class GeckoEngine(
             }
 
             override fun onLoadRequest(session: GeckoSession, request: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny>? {
+                if (!here(session)) return GeckoResult.fromValue(AllowOrDeny.DENY)
                 val current = request.target == GeckoSession.NavigationDelegate.TARGET_WINDOW_CURRENT
                 if (guard?.allows(if (current) PageGuard.Load.PAGE else PageGuard.Load.WINDOW, request.uri) == false) {
                     return GeckoResult.fromValue(AllowOrDeny.DENY)
@@ -543,7 +578,7 @@ class GeckoEngine(
                 if (!current) return null
                 val target = host.redirect(request.uri) ?: return null
                 // Like the activity's handler before: a redirect still queued when the activity is destroyed is dropped.
-                main.post { if (!activity.isDestroyed) session.loadUri(target) }
+                main.post { if (!activity.isDestroyed && here(session)) session.loadUri(target) }
                 return GeckoResult.fromValue(AllowOrDeny.DENY)
             }
 
@@ -553,23 +588,27 @@ class GeckoEngine(
 
         private val progressDelegate = object : GeckoSession.ProgressDelegate {
             override fun onPageStart(session: GeckoSession, url: String) {
+                if (!here(session)) return
                 replacing = false
                 if (url.startsWith("http://") || url.startsWith("https://")) pageBegan = url
                 host.onPageStart(url)
             }
             override fun onPageStop(session: GeckoSession, success: Boolean) {
+                if (!here(session)) return
                 onceLoaded?.let { onceLoaded = null; it() }
                 if (success || !replacing) host.onPageStop(success)
             }
         }
 
-        private val messageDelegate = object : WebExtension.MessageDelegate {
+        private fun messagesFor(source: GeckoSession) = object : WebExtension.MessageDelegate {
             override fun onConnect(port: WebExtension.Port) {
+                if (closed || session !== source) return
                 val p = Port(port)
                 ports += p
                 port.setDelegate(object : WebExtension.PortDelegate {
                     override fun onDisconnect(port: WebExtension.Port) { ports -= p }
                     override fun onPortMessage(message: Any, port: WebExtension.Port) {
+                        if (session !== source || p !in ports) return
                         (message as? JSONObject)?.let { host.onPortMessage(p, it) }
                     }
                 })

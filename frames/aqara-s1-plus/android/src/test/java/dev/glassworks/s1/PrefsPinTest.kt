@@ -123,6 +123,7 @@ class PrefsPinTest {
         kiosk.auth
         kiosk.carryOverRefreshToken("pin-token") // a switch's hand-over (#584): the same file and keys as the sign-in
         kiosk.auth = null
+        exerciseSignOut(ctx)
         kiosk.noiseKeyStore.save(ByteArray(32))
         kiosk.noiseKeyStore.save(null)
         kiosk.carryOverApiKey(ByteArray(32) { 1 })
@@ -178,6 +179,19 @@ class PrefsPinTest {
         ss.putRecord(SsPairingRecord("pin-server", ByteArray(32), 1L), emptySet())
         ss.touchRecord("pin-server", 2L)
         ss.removeRecord("pin-server")
+    }
+
+    /**
+     * A deliberate sign-out gives the home another browser context (#4803). Once: the next one would name its key after this
+     * one's random id. The copy of the page's storage goes on a thread of its own, at any time, so it isn't recorded.
+     */
+    private fun exerciseSignOut(ctx: Context) {
+        val app = RuntimeEnvironment.getApplication()
+        KioskPrefs(object : ContextWrapper(ctx) {
+            override fun getApplicationContext(): Context = this
+            override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
+                (if (name == "ha_page_storage") app else ctx).getSharedPreferences(name, mode)
+        }).storeAuth(null, retire = true)
     }
 
     /** Prefs that live in a view or a driver rather than in a prefs class. */
@@ -291,7 +305,7 @@ class PrefsPinTest {
 
         /** Methods with arguments that [exerciseComposite] calls by hand, by class suffix and name. */
         val COMPOSITE = setOf(
-            "KioskPrefs.setHaUrl", "KioskPrefs.setUpdateChannel", "KioskPrefs.setScreenRotation", "KioskPrefs.setSaverViewAt", "KioskPrefs.setSaverViewWidth", "KioskPrefs.shownHost", "KioskPrefs.route", "KioskPrefs.baseOf", "KioskPrefs.wouldUse", "KioskPrefs.setAuth", "KioskPrefs.remoteDebugging", "PanePrefs.paneFile", "KioskPrefs.registerListener", "KioskPrefs.unregisterListener",
+            "KioskPrefs.setHaUrl", "KioskPrefs.setUpdateChannel", "KioskPrefs.setScreenRotation", "KioskPrefs.setSaverViewAt", "KioskPrefs.setSaverViewWidth", "KioskPrefs.shownHost", "KioskPrefs.route", "KioskPrefs.baseOf", "KioskPrefs.wouldUse", "KioskPrefs.setAuth", "KioskPrefs.storeAuth", "KioskPrefs.remoteDebugging", "PanePrefs.paneFile", "KioskPrefs.registerListener", "KioskPrefs.unregisterListener",
             ".save", "PrefsSsStore.putRecord", "PrefsSsStore.touchRecord", "PrefsSsStore.removeRecord",
             "CameraPrefs.setUse", "CameraPrefs.setSignIn", "CameraPrefs.onPrivacyChanged", "KioskPrefs.carryOverRefreshToken", "KioskPrefs.carryOverApiKey", "KioskPrefs.markSetupUpAtRestart", "SetupPrefs.markOpening",
             "KioskPrefs.checkCornerHint", "KioskPrefs.setClockSeenAt",
