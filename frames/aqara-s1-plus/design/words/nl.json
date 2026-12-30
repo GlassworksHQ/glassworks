@@ -58,7 +58,7 @@
       "keep": {
         "title": "Mijn instellingen bewaren",
         "detail": "Zet de originele software en apps van Aqara terug en bewaart je wifi en de instellingen van het paneel.",
-        "restored": "Je paneel start opnieuw op met de originele software en apps van Aqara. Je wifi en instellingen zijn bewaard. Wil je later opnieuw beginnen, gebruik dan Fabrieksinstellingen in de geavanceerde instellingen van Aqara."
+        "restored": "Je paneel start opnieuw op met de originele software en apps van Aqara. Je wifi en instellingen zijn bewaard. Wil je later opnieuw beginnen, gebruik dan Fabrieksinstellingen in de geavanceerde instellingen van Aqara. USB-foutopsporing staat nog aan. Die Fabrieksinstellingen zetten het uit, of voer op een computer met adb “adb shell settings put global adb_enabled 0” uit."
       },
       "giveBack": {
         "lede": "Laat je paneel aan staan en aangesloten. Kiln verwijdert Glassworks en zet de Aqara-apps weer aan voordat je back-up wordt teruggezet.",

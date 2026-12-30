@@ -1439,6 +1439,8 @@
   "undo.done.radioNext": "O rádio ainda pode estar usando o firmware Thread ou do roteador Zigbee. Quando o Android iniciar, reinstale o Glassworks e desfaça a instalação de novo sem pular a remoção do app para restaurar o firmware Zigbee original.",
   "undo.done.launcherOff": "Não está vendo a tela inicial da {maker}?",
   "undo.done.launcherOffBody": "Instale o {app} novamente e depois use Desfazer sem pular nenhuma etapa. Isso ativa de novo a tela inicial da {maker}.",
+  "undo.done.leftNetworkCheck": "O Kiln não conseguiu confirmar se a verificação de rede do Android voltou a ficar ativa. Sem ela, o painel não percebe quando uma rede Wi-Fi exige login.",
+  "undo.done.leftKeyTimeout": "O Kiln não conseguiu confirmar se o limite de 7 dias do Android para computadores permitidos por USB voltou a valer.",
   "undo.done.installAgain": "Instalar o Glassworks novamente",
   "wizard.log.undo.restoringNeutral": "Restaurando seu backup",
   "wizard.firing.undo.restoreNeutral": "Restaurar seu backup e conferir cada parte",

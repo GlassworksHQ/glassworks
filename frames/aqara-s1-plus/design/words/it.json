@@ -58,7 +58,7 @@
       "keep": {
         "title": "Mantieni le tue impostazioni",
         "detail": "Ripristina il software e le app originali di Aqara e conserva le impostazioni Wi-Fi e del pannello.",
-        "restored": "Il pannello si sta riavviando con il software e le app originali di Aqara. Il Wi-Fi e le impostazioni sono stati conservati. Per ripartire da zero in seguito, scegli Ripristino delle impostazioni di fabbrica nelle impostazioni avanzate di Aqara."
+        "restored": "Il pannello si sta riavviando con il software e le app originali di Aqara. Il Wi-Fi e le impostazioni sono stati conservati. Per ripartire da zero in seguito, scegli Ripristino delle impostazioni di fabbrica nelle impostazioni avanzate di Aqara. Il debug USB è ancora attivo. Quel ripristino lo disattiva, oppure esegui “adb shell settings put global adb_enabled 0” su un computer con adb."
       },
       "giveBack": {
         "lede": "Tieni acceso e collegato il tuo pannello. Kiln rimuove Glassworks e riattiva le app di Aqara prima di ripristinare il tuo backup.",

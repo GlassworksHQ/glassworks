@@ -1649,6 +1649,8 @@
   "undo.done.radioNext": "Thread or Zigbee router firmware may still be on the radio. Once Android starts, reinstall Glassworks and run Undo again without skipping app removal to restore the original Zigbee firmware.",
   "undo.done.launcherOff": "Don’t see {maker}’s home screen?",
   "undo.done.launcherOffBody": "Install {app} again, then run Undo without skipping a step. That turns {maker}’s home screen back on.",
+  "undo.done.leftNetworkCheck": "Kiln couldn’t confirm that Android’s network check is back on. Without it, your panel won’t notice when a Wi-Fi network needs you to sign in.",
+  "undo.done.leftKeyTimeout": "Kiln couldn’t confirm that Android’s 7-day limit for computers allowed over USB is back.",
   "undo.done.installAgain": "Install Glassworks again",
   "wizard.log.undo.restoringNeutral": "Restoring your backup",
   "wizard.firing.undo.restoreNeutral": "Restore your backup and check every part",

@@ -1439,6 +1439,8 @@
   "undo.done.radioNext": "La radio potrebbe ancora usare il firmware Thread o del router Zigbee. Quando Android si avvia, reinstalla Glassworks e annulla di nuovo l’installazione senza saltare la rimozione dell’app per ripristinare il firmware Zigbee originale.",
   "undo.done.launcherOff": "Non vedi la schermata Home di {maker}?",
   "undo.done.launcherOffBody": "Installa di nuovo {app}, poi usa Annulla senza saltare nessun passaggio. Così si riattiva la schermata Home di {maker}.",
+  "undo.done.leftNetworkCheck": "Kiln non ha potuto confermare che il controllo della rete di Android sia di nuovo attivo. Senza, il pannello non si accorge quando una rete Wi-Fi richiede l’accesso.",
+  "undo.done.leftKeyTimeout": "Kiln non ha potuto confermare che il limite di 7 giorni di Android per i computer autorizzati via USB sia di nuovo attivo.",
   "undo.done.installAgain": "Installa di nuovo Glassworks",
   "wizard.log.undo.restoringNeutral": "Ripristino del tuo backup",
   "wizard.firing.undo.restoreNeutral": "Ripristina il tuo backup e controlla ogni parte",

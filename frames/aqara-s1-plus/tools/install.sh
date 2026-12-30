@@ -113,6 +113,8 @@ panel_wifi() {
   if [[ $WIFI_OWNER == unknown ]] && ! adb shell ip -4 -o addr show wlan0 2>/dev/null | grep -q 'inet '; then WIFI_OWNER=none; fi
   return 0
 }
+global() { adb shell settings get global "$1" | tr -d '\r' || true; }
+aqara_block() { adb shell getprop sys.glassworks.aqara.block | tr -d '\r' || true; } # the frame agent's word on it
 # Glassworks is gone, by a package listing that worked (a failed listing says nothing).
 absent() { local l; l=$(adb shell pm list packages "$PKG") || return 1; ! tr -d '\r' <<<"$l" | grep -qx "package:$PKG"; }
 wifi_at_risk() { [[ $WIFI_OWNER == kiosk || $WIFI_OWNER == unknown ]]; }
@@ -490,6 +492,14 @@ if [[ $UNDO -eq 1 ]]; then
   try adb shell service call A_device_control 7 i32 1 i32 0
   try adb shell pm enable com.baidu.input_auto
   try adb shell ime set com.baidu.input_auto/.ImeService
+  # "Block Aqara cloud" turned Android's network check off, and only the frame agent knows its old value: with the
+  # block off it puts that back. 20 s at most; never a reason to stop.
+  if [[ $DRY -eq 1 ]]; then echo "  + adb shell setprop persist.glassworks.aqara_block off   # if the frame agent's block is on"
+  elif [[ $(global captive_portal_mode) == 0 && -n $(aqara_block) && $(aqara_block) != off ]]; then
+    adb shell setprop persist.glassworks.aqara_block off || true
+    for _ in $(seq 1 20); do [[ $(aqara_block) == off ]] && break; sleep 1; done
+    [[ $(aqara_block) == off ]] || echo "  WARNING: could not confirm that Android's network check is back (adb shell settings get global captive_portal_mode)" >&2
+  fi
   # Remove the kiosk (it restarts itself as a foreground service, so stopping it is not enough);
   # fall back to disabling it. Reinstall with this script.
   try adb shell am force-stop "$PKG"

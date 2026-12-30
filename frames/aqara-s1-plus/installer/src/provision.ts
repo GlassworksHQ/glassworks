@@ -3,7 +3,8 @@
 // their license (CC BY-NC-SA) keeps them out of our hosting and GitHub sends no CORS headers, so the
 // kiosk app downloads them on the panel itself.
 import type { PanelShell } from '@glassworks/adb';
-import { RADIO_FW_MS, RADIO_OFF_MS, RADIO_POLL_MS, Steps, compileInBackground, deviceInfo, dropAdmin, grantPermissions, kioskVersion as appVersion, q, restoreRadioOff, startApp, type StepFn } from '@glassworks/app-adb';
+import { RADIO_FW_MS, RADIO_OFF_MS, RADIO_POLL_MS, Steps, answer, compileInBackground, deviceInfo, dropAdmin, grantPermissions, kioskVersion as appVersion, q, restoreRadioOff, startApp, type StepFn } from '@glassworks/app-adb';
+import type { UsbUndoLeft } from '@glassworks/kiln-core';
 import { ACT, PKG, S1_KIOSK } from './app';
 import {
   type Carried, type SwitchOutcome, type SwitchPlan, handBackSecrets, isDowngrade, isKeyMismatch, openApiPort, panelWifi, planSwitch, resendWifi, switchSigningKey, wifiAtRisk,
@@ -266,6 +267,50 @@ export interface UndoResult {
   app: 'removed' | 'disabled' | 'running';
   /** One plain sentence for the user. */
   note: string;
+  /** Android settings the frame agent had changed that Undo couldn't confirm are back: Done names them. */
+  left?: UsbUndoLeft[];
+}
+
+/** Android's network check ("Block Aqara cloud" turns it off) and its 7-day adb key limit: glassworks_agent.sh, 0 for both. */
+const NETWORK_CHECK = 'captive_portal_mode';
+const KEY_LIMIT = 'adb_allowed_connection_time';
+const BLOCK_STATUS = 'sys.glassworks.aqara.block';
+/** How often Undo looks, a second apart, whether the agent has put the network check back (its loop takes 3 s or more). */
+const BLOCK_TRIES = 20;
+
+const readGlobal = async (p: PanelShell, key: string) => {
+  const r = await p.run(`settings get global ${key}`);
+  if (r.code !== 0) throw new Error(`could not read ${key}`);
+  return answer(r.out);
+};
+
+/**
+ * The network check as it was before the agent's block: turns the block off and waits for the agent, which alone knows
+ * the old value, to say so. A check that isn't 0, or is without the block, isn't ours and stays. False: not confirmed.
+ */
+async function networkCheckBack(p: PanelShell, sleep: (ms: number) => Promise<void>, tries: number): Promise<boolean> {
+  try {
+    if (await readGlobal(p, NETWORK_CHECK) !== '0') return true;
+    const status = async () => answer((await p.run(`getprop ${BLOCK_STATUS}`)).out);
+    if (['', 'off'].includes(await status())) return true;
+    if ((await p.run('setprop persist.glassworks.aqara_block off')).code !== 0) return false;
+    for (let i = 0; i < tries; i++) {
+      await sleep(1000);
+      if (await status() === 'off') return true;
+    }
+  } catch { /* not confirmed */ }
+  return false;
+}
+
+/** Android's own limit again (unset), as install.sh --undo does. Any other value than the agent's 0 stays. False: not confirmed. */
+async function keyLimitBack(p: PanelShell): Promise<boolean> {
+  try {
+    if (await readGlobal(p, KEY_LIMIT) !== '0') return true;
+    await p.run(`settings delete global ${KEY_LIMIT}`);
+    return await readGlobal(p, KEY_LIMIT) !== '0';
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -305,6 +350,9 @@ export async function unprovision(
   await r.try(`pm enable ${BAIDU_IME}`);
   await r.try(`ime set ${BAIDU_IME}/.ImeService`);
 
+  r.step('Putting back Android\'s network check');
+  const checkBack = await networkCheckBack(p, sleep, BLOCK_TRIES);
+
   r.step('Removing Glassworks');
   await r.try(`am force-stop ${PKG}`);
   // Android 10 forgets every Wi-Fi network an app saved when the app is uninstalled, and Glassworks
@@ -343,6 +391,13 @@ export async function unprovision(
   if ((await r.try(`pm list packages ${KEYBOARD_PKG}`)).includes(`package:${KEYBOARD_PKG}`)) {
     await r.try(`pm uninstall ${KEYBOARD_PKG}`);
   }
+  // Glassworks sets the block itself when it starts, so it can be on again until the app is gone: look once more. The key
+  // limit last: the agent sets it whenever it starts, and Undo may have restarted it for the radio.
+  const left: UsbUndoLeft[] = [];
+  if (!(await networkCheckBack(p, sleep, checkBack ? BLOCK_TRIES : 1))) left.push({ what: 'network-check', why: 'unconfirmed' });
+  if (!(await keyLimitBack(p))) left.push({ what: 'adb-key-timeout', why: 'unconfirmed' });
+  for (const x of left) r.detail(`not confirmed: ${x.what}`);
+  if (left.length) result = { ...result, left };
   // ha_master is Aqara's cloud link, which the kiosk blocked; the radio services it kept stopped
   for (const svc of AQARA_SERVICES) await r.try(`setprop ctl.start ${svc}`);
 

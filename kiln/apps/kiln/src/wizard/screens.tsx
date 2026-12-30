@@ -829,6 +829,12 @@ export function Done({ s, session, frame, children, proveOriginal = true }: SP &
           </div>
         </div>
       )}
+      {isUndo && !!d.left?.length && (
+        <Note tone="info">
+          {d.left.some((l) => l.what === 'network-check') && <span>{t('undo.done.leftNetworkCheck')} </span>}
+          {d.left.some((l) => l.what === 'adb-key-timeout') && <span>{t('undo.done.leftKeyTimeout')}</span>}
+        </Note>
+      )}
       {isUndo && d.launcherOff && (
         <Note tone="info" title={t('undo.done.launcherOff', { maker: d.launcherOff })}>
           {t('undo.done.launcherOffBody', { maker: d.launcherOff, app: frame.app })}

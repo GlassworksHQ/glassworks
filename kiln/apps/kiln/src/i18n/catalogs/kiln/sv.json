@@ -1439,6 +1439,8 @@
   "undo.done.radioNext": "Radion kan fortfarande använda fast programvara för Thread eller Zigbee-routern. När Android startar installerar du Glassworks igen och ångrar installationen på nytt utan att hoppa över att ta bort appen. Då återställs den ursprungliga fasta programvaran för Zigbee.",
   "undo.done.launcherOff": "Ser du inte {maker}s startskärm?",
   "undo.done.launcherOffBody": "Installera {app} igen och kör sedan Ångra utan att hoppa över något steg. Då slås {maker}s startskärm på igen.",
+  "undo.done.leftNetworkCheck": "Kiln kunde inte bekräfta att Androids nätverkskontroll är på igen. Utan den märker panelen inte när ett wifi kräver inloggning.",
+  "undo.done.leftKeyTimeout": "Kiln kunde inte bekräfta att Androids gräns på 7 dagar för datorer som tillåtits via USB gäller igen.",
   "undo.done.installAgain": "Installera Glassworks igen",
   "wizard.log.undo.restoringNeutral": "Återställer din säkerhetskopia",
   "wizard.firing.undo.restoreNeutral": "Återställ din säkerhetskopia och kontrollera varje del",

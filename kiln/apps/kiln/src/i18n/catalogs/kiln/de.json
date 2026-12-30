@@ -1439,6 +1439,8 @@
   "undo.done.radioNext": "Auf dem Funkchip läuft möglicherweise noch die Firmware für Thread oder Zigbee-Router. Sobald Android startet, installiere Glassworks erneut und mache die Installation rückgängig, ohne das Entfernen der App zu überspringen. So stellst du die ursprüngliche Zigbee-Firmware wieder her.",
   "undo.done.launcherOff": "Du siehst den Startbildschirm von {maker} nicht?",
   "undo.done.launcherOffBody": "Installiere {app} noch einmal und mache die Installation dann rückgängig, ohne einen Schritt zu überspringen. Damit schaltest du den Startbildschirm von {maker} wieder ein.",
+  "undo.done.leftNetworkCheck": "Kiln konnte nicht bestätigen, dass die Netzwerkprüfung von Android wieder an ist. Ohne sie merkt dein Panel nicht, wenn du dich in einem WLAN erst anmelden musst.",
+  "undo.done.leftKeyTimeout": "Kiln konnte nicht bestätigen, dass die 7-Tage-Frist von Android für über USB zugelassene Computer wieder gilt.",
   "undo.done.installAgain": "Glassworks erneut installieren",
   "wizard.log.undo.restoringNeutral": "Backup wird wiederhergestellt",
   "wizard.firing.undo.restoreNeutral": "Dein Backup wiederherstellen und jeden Teil prüfen",

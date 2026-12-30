@@ -1439,6 +1439,8 @@
   "undo.done.radioNext": "De radio gebruikt mogelijk nog de firmware voor Thread of de Zigbee-router. Zodra Android start, installeer je Glassworks opnieuw en maak je de installatie weer ongedaan. Sla het verwijderen van de app niet over om de oorspronkelijke Zigbee-firmware te herstellen.",
   "undo.done.launcherOff": "Zie je het startscherm van {maker} niet?",
   "undo.done.launcherOffBody": "Installeer {app} opnieuw en maak de installatie daarna ongedaan zonder een stap over te slaan. Daarmee zet je het startscherm van {maker} weer aan.",
+  "undo.done.leftNetworkCheck": "Kiln kon niet bevestigen dat de netwerkcontrole van Android weer aanstaat. Zonder die controle merkt je paneel niet wanneer je bij een wifi-netwerk moet inloggen.",
+  "undo.done.leftKeyTimeout": "Kiln kon niet bevestigen dat de limiet van 7 dagen van Android voor via USB toegestane computers weer geldt.",
   "undo.done.installAgain": "Glassworks opnieuw installeren",
   "wizard.log.undo.restoringNeutral": "Je back-up wordt teruggezet",
   "wizard.firing.undo.restoreNeutral": "Je back-up terugzetten en elk deel controleren",
