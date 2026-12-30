@@ -829,6 +829,11 @@ export function Done({ s, session, frame, children, proveOriginal = true }: SP &
           </div>
         </div>
       )}
+      {isUndo && d.launcherOff && (
+        <Note tone="info" title={t('undo.done.launcherOff', { maker: d.launcherOff })}>
+          {t('undo.done.launcherOffBody', { maker: d.launcherOff, app: frame.app })}
+        </Note>
+      )}
       {d.updates && <SilentUpdates words={shownUpdates(d, frame.silent) ?? null} />}
       {!!d.otherLaunchers?.length && (
         <Note tone="turn" title={t('done.launchers.title', { app: frame.app })}>
@@ -1198,7 +1203,9 @@ export function UndoRemove({ s, session, frame }: P) {
         </div>
       )}
       {!canGoOn && canSkip && (
-        <p className="small">{wipes ? t('undo.remove.skipWipes', { the, app: frame.app }) : t('undo.remove.skip', { the, app: frame.app })}</p>
+        <p className="small">{wipes ? t('undo.remove.skipWipes', { the, app: frame.app })
+          : frame.launcherOffIfSkipped ? t('undo.remove.skipLauncher', { maker: frame.launcherOffIfSkipped, app: frame.app })
+          : t('undo.remove.skip', { the, app: frame.app })}</p>
       )}
       <div className={x.undoActs}>
         {canGoOn ? (

@@ -86,7 +86,7 @@
         "lede": "Keep your panel powered on and plugged into Micro-USB. Kiln removes Glassworks, turns Dahua's apps back on, and restarts straight into recovery mode without needing TP1–TP2.",
         "giving": "Removing Glassworks",
         "back": "Glassworks is removed and Dahua's apps are back on",
-        "stillOn": "Dahua's apps are back on, but Glassworks is still active"
+        "stillOn": "Glassworks is still active"
       }
     },
     "silent": {
