@@ -300,7 +300,7 @@ class S1Panes : AppParts {
                 paneContext,
                 screen,
                 schedule = { ms, action -> exec.schedule({ action() }, ms, TimeUnit.MILLISECONDS) },
-                play = { assistPane.timerChime(chimes.timer) },
+                play = { heard -> assistPane.timerChime(chimes.timer, heard) },
                 silence = chimes.timer::cancel,
             ).also { assistPane.wakeWordTaken = it::dismissByWakeWord },
             NotificationsPane(

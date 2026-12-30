@@ -149,7 +149,7 @@ Badges look like [voice timers](voice-and-timers.md#voice-timers): the same glas
 | Hold | Opens More Info for its `entity_id`, or expands it if there is none | – |
 | Swipe up or sideways | Hides the badge | Collapses it back to the badge |
 
-The card opens below its badge. Tap **×** or beside the card to collapse it. To hide the badge, swipe it up or sideways, or use the **Dismiss** action in TalkBack. The card also collapses 15 seconds after you last touched it. Up to three badges fit at once, and a **+2** badge opens the list with the rest. If a notification card leaves too little room, as on a portrait screen, the badges wait until the card is gone. They also wait when a long list of timers fills the screen.
+The card opens below its badge. Tap **×** or beside the card to collapse it. To hide the badge, swipe it up or sideways, or use the **Dismiss** action in TalkBack. The card also collapses 15 seconds after you last touched it. Up to three badges fit at once, and a **+2** badge opens the list with the rest. Small square panels show two at once, one above the other when their names are long, and with more than that one badge and the count. If a notification card leaves too little room, as on a portrait screen, the badges wait until the card is gone. They also wait when a long list of timers fills the screen.
 
 A badge you hide stays hidden through later updates. It stays in the notification list for as long as the activity runs, and tapping it there brings it back as the first badge. That is also how you bring one out from behind the **+2**. **Clear all**, which appears when the list also has ordinary notifications, hides the badges in the same way.
 
