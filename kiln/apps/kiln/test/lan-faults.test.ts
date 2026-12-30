@@ -30,9 +30,9 @@ async function replay(cut: Cut) {
     expect(run.saves).toEqual(clean.saves.slice(0, clean.savedAt[cut.at - 1]));
     return run.reopen();
   }
-  // Panes: the person presses Continue again. The dashboard is there already by then.
+  // Panes and the radio: the person presses again. The dashboard is there already by then.
   const lost = clean.trace[cut.at - 1]!.split(' / ')[1]!;
-  expect(run.saves).toEqual(clean.saves.flatMap(op => op === lost && op === 'panes.set' ? [op, op] : [op]));
+  expect(run.saves).toEqual(clean.saves.flatMap(op => op === lost && ['panes.set', 'set_radio'].includes(op) ? [op, op] : [op]));
 }
 
 for (const [i, step] of clean.trace.entries()) {
@@ -54,7 +54,7 @@ it.each([
 ])('#5290 signed in without a dashboard or panes choice, radio $mode answered $answered', async ({ answered, mode, phase }) => {
   const p = fakePanel({ online: true });
   Object.assign(p.st.ha, { url: address, signedIn: true });
-  Object.assign(p.st.radio, { answered, mode, status: mode === 'off' ? 'Off: radio idle' : `ok ${mode}` });
+  Object.assign(p.st.radio, { answered, mode, status: mode === 'off' ? 'Off: radio idle' : 'ok Zigbee coordinator (TCP): listening' });
   const page = new LanSession(p);
   await page.start();
   expect(page.state.view.at).toBe('pair');

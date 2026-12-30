@@ -137,7 +137,7 @@ describe('the setup steps over the LAN', () => {
     const c = controller(panel);
     await c.steps.homeAssistant();
     await c.steps.saveHa('');
-    (c.steps as unknown as { channel: SetupChannel }).channel.state!.radio = { ...panelState.radio, mode: 'thread_router', status: 'ok Thread router: router', answered: true };
+    (c.steps as unknown as { channel: SetupChannel }).channel.state!.radio = { ...panelState.radio, mode: 'thread_router', status: 'ok Thread router: router', answered: true, options: [{ id: 'thread_router', label: 'Thread router', detail: '' }] };
     expect(c.phase()).toMatchObject({ phase: 'radio' });
     await c.steps.applyRadio('thread_router');
     expect(panel.asked).not.toContain('set_radio');

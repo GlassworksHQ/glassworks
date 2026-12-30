@@ -47,6 +47,7 @@
   "lan.error.notClosed": "Suas configurações foram salvas. Não foi possível confirmar se este navegador se desconectou do painel. Tente novamente para concluir.",
   "lan.alreadySignedIn": "O painel já está conectado à sua conta do Home Assistant. Confira cada etapa ao continuar.",
   "setup.dropped": "A conexão caiu. Isto é o que o painel tem agora. Confira e tente de novo.",
+  "setup.droppedRadio": "A conexão caiu. Este é o modo que o painel tem agora. Confira e tente de novo. Status do rádio: {status}",
   "setup.droppedAddress": "A conexão caiu. O painel agora usa {address}. Confira o endereço acima e tente de novo.",
   "setup.droppedNoAddress": "A conexão caiu e o painel ainda não tem um endereço. Confira o endereço acima e tente de novo.",
   "wifi.lan.joinNote": "O painel está mudando para a rede {ssid}. Esta página não consegue acompanhar a troca de rede. Continue na tela do painel e reconecte este dispositivo ao Wi-Fi de sempre.",

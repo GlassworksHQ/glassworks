@@ -99,28 +99,14 @@ function serverError(url: string): string | undefined {
   if (!validHaUrl(url) || !parts || url.includes('\\')) return t('ha.error.notAnAddress');
   if (parts[1] && parts[1] !== '/') return t('ha.error.serverAddress', { address: new URL(url).origin });
 }
-/** The panel's label for a page that isn't one of the dashboards (DashboardOptions.CUSTOM). */
-const OWN_PAGE = 'Custom';
 const hasDashboardChoice = (ha: SetupState['ha']) => !!ha.engine || (ha.dashboards?.length ?? 0) > 1;
 // The panel returns haBase (an origin), even if the saved dashboard URL had a path.
 const homeOrigin = (url?: string) => url && validHaUrl(url) ? new URL(url).origin : url;
 
 // The radio's status text, as the app reads it (RadioStep.classify). Neither: it is still starting, or doesn't say.
 const radioFailed = (r: SetupState['radio']) => /^\s*error|needs the root helper/.test(r.status);
-const radioWorks = (r: SetupState['radio']) => !radioFailed(r) && (r.mode === 'off' ? /^\s*(Off|ok (?!.*\(wanted))/ : /^\s*ok (?!.*\(wanted)/).test(r.status);
-
-/** A choice to save, and what to do when the connection drops before the panel answers (ChannelSetup.save). */
-interface Save {
-  write: (c: SetupChannel) => Promise<SetupState>;
-  /** Still the last thing the person asked for on its step. */
-  wanted: () => boolean;
-  /** The panel says that this step is done with these values, and nothing else can mean the same. */
-  done?: (s: SetupState) => boolean;
-  /** What the write replaces, or undefined when the panel doesn't say. Without it, Kiln never sends the write again. */
-  replaces?: (s: SetupState) => string | undefined;
-  /** What to say instead of going on. */
-  ask?: (s: SetupState) => string;
-}
+const radioWorks = (r: SetupState['radio']) => !radioFailed(r) && ((r.mode === 'off' && /^\s*Off/.test(r.status)) ||
+  (/^\s*ok (?!.*\(wanted)/.test(r.status) && r.options.some(o => o.id === r.mode && r.status.includes(o.label))));
 
 export class ChannelSetup {
   private typed?: string;
@@ -143,6 +129,8 @@ export class ChannelSetup {
   private gen = 0;
   /** Counts the times a dropped connection sent the person back to what the panel has: the step starts over from there. */
   fresh = 0;
+  /** The last radio request got no answer. */
+  private radioDropped = false;
   /** Counts what the person asked for: a step opened, or a choice made. A write from an earlier turn is abandoned. */
   private turn = 0;
 
@@ -193,38 +181,24 @@ export class ChannelSetup {
   }
 
   /**
-   * Saves a choice. When the connection drops first, Kiln doesn't guess whether the panel got it. It goes on only if the
-   * panel says the step is done. It sends the write once more only if it surely never left and what it replaces is still
-   * there. Otherwise the step shows what the panel has now, and pressing the button again is a new request.
+   * Saves a choice. When the connection drops first, Kiln neither guesses whether the panel got it nor sends it again:
+   * the step stays, with what the panel has now, and pressing its button is a new request. `asks` says so. Undefined:
+   * the panel shows beyond doubt that this step is done.
    */
-  private save({ write, wanted, done, replaces, ask }: Save): Promise<SetupState> {
-    const before = replaces?.(this.channel!.state!);
+  private save(write: (c: SetupChannel) => Promise<SetupState>, wanted: () => boolean, asks: (now: SetupState) => string | undefined): Promise<SetupState> {
     return this.request(write, async (again, first) => {
       const now = again.state ?? await again.getState(); // both openers read the state before they return
       if (!wanted()) throw first;
-      if (done?.(now)) return now;
-      if (first instanceof NotSent && before !== undefined && replaces?.(now) === before) return this.save({ write, wanted, done, ask });
-      this.fresh++;
-      this.panesDraft = undefined;
-      this.dashboardDraft = undefined;
-      throw new Error(ask?.(now) ?? t('setup.dropped'));
+      const ask = asks(now);
+      if (ask === undefined) return now;
+      throw new Error(ask);
     }, wanted);
   }
 
-  /** The address and the dashboard are one setting on the panel. Signed out, or on a page of its own, it doesn't say which. */
-  private static home({ ha }: SetupState): string | undefined {
-    return ha.signedIn && ha.dashboard && ha.dashboard !== OWN_PAGE ? JSON.stringify([homeOrigin(ha.url), ha.dashboard, ha.engine]) : undefined;
-  }
-
   private setAddress(url: string, wanted: () => boolean) {
-    return this.save({
-      write: c => c.setHa(url),
-      wanted,
-      done: s => homeOrigin(s.ha.url) === homeOrigin(url),
-      replaces: ChannelSetup.home,
-      // The address typed stays in its field, so the message has the panel's.
-      ask: s => s.ha.url ? t('setup.droppedAddress', { address: s.ha.url }) : t('setup.droppedNoAddress'),
-    });
+    // The address typed stays in its field, so the message has the panel's.
+    return this.save(c => c.setHa(url), wanted, ({ ha }) => homeOrigin(ha.url) === homeOrigin(url) ? undefined
+      : ha.url ? t('setup.droppedAddress', { address: ha.url }) : t('setup.droppedNoAddress'));
   }
 
   /** The panel's setup state now, or undefined when it can't say. Keeps its address. */
@@ -434,7 +408,7 @@ export class ChannelSetup {
     const stale = () => !wanted();
     const urlChanged = !!url && url !== this.channel?.state?.ha.url;
     const currentDashboard = this.channel?.state?.ha.dashboard ?? 'Default';
-    const saveDashboard = !!dashboard && (!!engine || (dashboard !== currentDashboard && dashboard !== OWN_PAGE));
+    const saveDashboard = !!dashboard && (!!engine || (dashboard !== currentDashboard && dashboard !== 'Custom'));
     if (urlChanged) {
       const error = serverError(url);
       if (error) { this.d.show({ ...s, error }); return; }
@@ -455,8 +429,11 @@ export class ChannelSetup {
       const cur = this.d.phase();
       if (cur.phase === 'ha') this.d.show({ ...cur, busy: true, error: undefined });
       try {
-        // Never `done`: the panel says its dashboard, not whether this step is answered.
-        await this.save({ write: c => c.setDashboard(dashboard, engine), wanted, replaces: ChannelSetup.home });
+        await this.save(c => c.setDashboard(dashboard, engine), wanted, () => {
+          this.fresh++;
+          this.dashboardDraft = undefined;
+          return t('setup.dropped');
+        });
       } catch (e) {
         const now = this.d.phase();
         if (!stale() && now.phase === 'ha') this.d.show({ ...now, ha: this.channel?.state?.ha ?? now.ha, busy: false, error: (e as Error).message });
@@ -598,8 +575,11 @@ export class ChannelSetup {
     this.d.show({ ...s, busy: true, error: undefined });
     let st: SetupState;
     try {
-      // Never sent again, nor taken as done: it can switch the radio, and a card that failed may look switched.
-      st = await this.save({ write: c => c.setPanes(on), wanted });
+      st = await this.save(c => c.setPanes(on), wanted, () => {
+        this.fresh++;
+        this.panesDraft = undefined;
+        return t('setup.dropped');
+      });
     } catch (e) {
       if (!stale()) this.d.show({ ...s, panes: this.channel?.state?.panes ?? s.panes, busy: false, error: (e as Error).message });
       return;
@@ -646,16 +626,16 @@ export class ChannelSetup {
     // keeping the mode still answers the panel's radio step (a fresh panel left on Off); an app that
     // doesn't say whether it's answered restarts the radio on a same-mode request, so it's left alone. A mode that
     // doesn't work is asked for again: the panel stored it, and calls that answered.
-    if (mode !== was.mode || (was.answered === undefined ? radioFailed(was) : !was.answered || !radioWorks(was))) {
+    // After a dropped connection the state doesn't say whether this step is done, so the person's press always counts.
+    if (this.radioDropped || mode !== was.mode || (was.answered === undefined ? radioFailed(was) : !was.answered || !radioWorks(was))) {
       this.d.show({ ...s, busy: true, note: mode !== was.mode ? t('radio.switching') : s.note, error: undefined });
       try {
-        const r = await this.save({
-          write: c => c.setRadio(mode),
-          wanted,
-          // The panel stores a mode before it applies it, and calls it answered: only one that works is done.
-          done: ({ radio }) => radio?.mode === mode && radio.answered === true && radioWorks(radio),
-          ask: ({ radio }) => radio && radioFailed(radio) ? radio.status : t('setup.dropped'),
+        const r = await this.save(c => c.setRadio(mode), wanted, ({ radio }) => {
+          this.fresh++;
+          this.radioDropped = true;
+          return t('setup.droppedRadio', { status: radio?.status ?? '' });
         });
+        this.radioDropped = false;
         if (stale()) return;
         this.d.show({ ...s, radio: r.radio, busy: false, note: r.radio.status });
       } catch (e) {

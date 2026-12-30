@@ -114,7 +114,7 @@ export function fakePanel({ open = true, online = undefined as boolean | undefin
                 // RadioController stores the mode, then applies it. A stored mode counts as answered, also one that failed.
                 st.radio.mode = m.mode;
                 st.radio.answered = true;
-                st.radio.status = panel.radioError ?? (m.mode === 'off' ? 'Off: radio idle' : `ok ${m.mode}`);
+                st.radio.status = panel.radioError ?? (m.mode === 'off' ? 'Off: radio idle' : `ok ${st.radio.options.find(o => o.id === m.mode)?.label ?? m.mode}`);
                 if (panel.radioError) r = { id: m.id, ok: false, error: panel.radioError };
               }
             }

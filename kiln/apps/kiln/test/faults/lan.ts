@@ -107,7 +107,7 @@ export class LanRun {
     await work;
     const v = this.page?.state.view;
     // Only the panel knows whether it answered this step: the page asks, and the person presses again.
-    if (this.hit && this.cut?.fault === 'lose reply' && ['dashboard', 'panes'].includes(name) &&
+    if (this.hit && this.cut?.fault === 'lose reply' && ['dashboard', 'panes', 'radio'].includes(name) &&
       v?.at === 'setup' && 'error' in v.setup && v.setup.error?.startsWith('The connection dropped')) await this.page.click(name, action);
     if (!this.hit) this.step('screen');
     return !this.hit || this.cut?.fault === 'lose reply';

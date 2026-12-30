@@ -47,6 +47,7 @@
   "lan.error.notClosed": "Ustawienia zostały zapisane. Nie udało się potwierdzić, czy ta przeglądarka rozłączyła się z panelem. Spróbuj ponownie, aby zakończyć.",
   "lan.alreadySignedIn": "Panel jest już zalogowany do Home Assistant. Sprawdź każdy kolejny krok.",
   "setup.dropped": "Połączenie zostało przerwane. Widzisz teraz to, co ma panel. Sprawdź to i spróbuj ponownie.",
+  "setup.droppedRadio": "Połączenie zostało przerwane. To tryb, który ma teraz panel. Sprawdź go i spróbuj ponownie. Stan radia: {status}",
   "setup.droppedAddress": "Połączenie zostało przerwane. Panel używa teraz adresu {address}. Sprawdź adres powyżej i spróbuj ponownie.",
   "setup.droppedNoAddress": "Połączenie zostało przerwane, a panel nie ma jeszcze adresu. Sprawdź adres powyżej i spróbuj ponownie.",
   "wifi.lan.joinNote": "Panel przełącza się teraz na {ssid}. Ta strona nie może za nim podążyć do innej sieci, więc kontynuuj na ekranie panelu i połącz to urządzenie z powrotem ze swoim zwykłym Wi-Fi.",
