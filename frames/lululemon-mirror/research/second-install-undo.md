@@ -54,8 +54,9 @@ hotspot stayed off, for one. How does Kiln tell the right one, also when the lat
    is refused: at 8 places in the jar (code, zip directory, another file, padding), and at 4 in the unpacked code, packed again with
    every checksum right.
 
-   On the stock file the comparison takes about 3 seconds, so it runs in a worker: in Chromium the page never stood still for
-   more than 28 ms, against 1.3 s without the worker.
+   On the stock file the comparison takes about 3 seconds, and the patch itself about 1, so both run in a worker. In Chromium
+   the page then never stood still for more than 28 ms, against 1.3 s for the comparison and 0.7 s for the patch without it.
+   The worker's patched file was the same as the page's, byte for byte, in 8 of 8 runs.
 2. **The boot animation** (2026-12-30, verified on a copy of the stock file, which stays out of this repo too). The original is told
    from ours, and one cut short at any of its five block boundaries, either way round, is taken for neither.
 3. **A patch from a later Kiln, which this one doesn't know** (2026-12-30, verified on the simulated Mirror): refused with nothing
