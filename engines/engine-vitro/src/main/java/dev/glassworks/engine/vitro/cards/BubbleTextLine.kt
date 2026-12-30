@@ -136,11 +136,11 @@ internal class BubbleTextLine(
     private fun settle() {
         measureTexts()
         if (width <= 0) return
-        // A template can replace the text between layout and the next draw. Bubble measures both
-        // together in requestAnimationFrame. Starting with the previous width would keep the doubled
-        // marquee (and its extra separator) even after the new text fits.
-        if (availableCss != null && measuredTextCss != contentPx / ctx.dp) return
         val box = availableCss ?: ((width - paddingLeft - paddingRight) / ctx.dp)
+        // A template can widen a label between layout and draw. Bubble measures the two together in
+        // requestAnimationFrame. Don't start scrolling against a box sized to the previous text:
+        // the extra separator would keep it scrolling after layout. A running timer still settles.
+        if (!animated && availableCss != null && measuredTextCss <= box + 0.5f && contentPx / ctx.dp > measuredTextCss) return
         if (!dirty && abs(box - boxCss) < 0.01f) return
         dirty = false
         boxCss = box
