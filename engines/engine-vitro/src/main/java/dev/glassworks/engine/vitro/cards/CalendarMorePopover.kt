@@ -288,7 +288,7 @@ internal class CalendarMorePopover(
         val isStart = e.startMs >= dayMs
         val isEnd = e.endMs <= next
         val time = CalendarCardView.timeText(e.startMs, tz).takeIf { !e.allDay && isStart }
-        val fg = if (e.tentative) ctx.theme.primaryTextColor else CalendarCardView.contrast(color)
+        val fg = if (e.tentative) ctx.theme.primaryTextColor else CalendarCardView.contrast(ctx, color)
         fun part(words: String, weight: Int) = textLabel(12f, fg, weight, clip = true).apply {
             text = words
             maxLines = 1

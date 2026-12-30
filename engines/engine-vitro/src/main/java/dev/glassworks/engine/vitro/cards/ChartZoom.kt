@@ -8,6 +8,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import dev.glassworks.engine.vitro.data.HaChange
 import kotlin.math.abs
 import kotlin.math.hypot
 
@@ -34,24 +35,32 @@ data class ChartZoom(val start: Double, val end: Double) {
         return ChartZoom(from.coerceIn(0.0, 100.0), (from + TAP_SPAN).coerceIn(0.0, 100.0))
     }
 
-    /** Two fingers [scale] times as far apart, around [x] of the plot: the time under it stays there. */
-    fun pinched(scale: Double, x: Double): ChartZoom {
+    /** Two fingers [scale] times as far apart, around [x] of the plot: the time under it stays there. [least]: ECharts' `minSpan`. */
+    fun pinched(scale: Double, x: Double, least: Double = 0.0): ChartZoom {
         if (!(scale > 0.0) || scale.isInfinite()) return this
         val at = start + x * span
+        if (least > 0) return ChartZoom((at + (start - at) / scale).coerceIn(0.0, 100.0), (at + (end - at) / scale).coerceIn(0.0, 100.0)).widened(least)
         // Never narrower than [MIN_PINCH], which the point it's around keeps.
         val by = (1 / scale).coerceAtLeast(minOf(MIN_PINCH, span) / span)
         return ChartZoom((at + (start - at) * by).coerceIn(0.0, 100.0), (at + (end - at) * by).coerceIn(0.0, 100.0))
     }
 
+    /** This, or [least] from its start on when it's narrower (ECharts' `sliderMove`). */
+    fun widened(least: Double): ChartZoom {
+        if (span >= least) return this
+        val from = start.coerceIn(0.0, 100 - least)
+        return ChartZoom(from, maxOf(end, from + least))
+    }
+
     /** The plot dragged by [dx] of its width (ECharts' `pan`): the same span, kept within the axis. */
     fun panned(dx: Double): ChartZoom = moved(Part.RANGE, -dx * span)
 
-    /** A part of the zoom bar moved by [shift] percent (`ha-chart-zoom-slider`'s `_move`). */
-    fun moved(part: Part, shift: Double): ChartZoom = when (part) {
+    /** A part of the zoom bar moved by [shift] percent (`ha-chart-zoom-slider`'s `_move`), the ends [least] apart (`minRange`). */
+    fun moved(part: Part, shift: Double, least: Double = MIN_RANGE): ChartZoom = when (part) {
         Part.RANGE -> shift.coerceIn(-start, 100 - end).let { ChartZoom(start + it, end + it) }
-        // A window a pinch made narrower than [MIN_RANGE] is never widened by the end that isn't held.
-        Part.START -> copy(start = minOf(maxOf(start + shift, 0.0), maxOf(end - MIN_RANGE, start)))
-        Part.END -> copy(end = maxOf(minOf(end + shift, 100.0), minOf(start + MIN_RANGE, end)))
+        // A window a pinch made narrower than [least] is never widened by the end that isn't held.
+        Part.START -> copy(start = minOf(maxOf(start + shift, 0.0), maxOf(end - least, start)))
+        Part.END -> copy(end = maxOf(minOf(end + shift, 100.0), minOf(start + least, end)))
     }
 
     /** A press on the bar's track at [percent], beside the range: the range centers there. */
@@ -77,6 +86,9 @@ data class ChartZoom(val start: Double, val end: Double) {
 
         /** The least the bar's ends can be dragged to, percent. */
         const val MIN_RANGE = 1.0
+
+        /** The least of a bar chart that shows, percent (`BAR_MIN_ZOOM_SPAN`, [HaChange.CHART_BAR_ZOOM]). */
+        const val MIN_BARS = 25.0
 
         /** The least a pinch leaves, percent. ECharts knows no end, and gets to a window of nothing. */
         const val MIN_PINCH = 0.05

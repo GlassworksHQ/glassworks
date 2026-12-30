@@ -35,6 +35,8 @@ internal class ChartZoomTouch(
     private val taps: Taps = Taps(),
     private val place: Int = 0,
     private val drag: ChartDrag? = null,
+    /** The least a pinch leaves, percent. */
+    private val least: () -> Double = { 0.0 },
     /** A tap that isn't the second of two, at once. */
     private val onTap: (Float, Float) -> Unit = { _, _ -> },
 ) {
@@ -142,7 +144,7 @@ internal class ChartZoomTouch(
                 // Fingers on top of each other say nothing of a scale.
                 if (now > slop && distance > slop && width > 0f) {
                     val middle = (ev.getX(0) + ev.getX(1)) / 2
-                    change(zoom().pinched((now / distance).toDouble(), ((middle - left) / width).toDouble().coerceIn(0.0, 1.0)))
+                    change(zoom().pinched((now / distance).toDouble(), ((middle - left) / width).toDouble().coerceIn(0.0, 1.0), least()))
                 }
                 distance = now
             }

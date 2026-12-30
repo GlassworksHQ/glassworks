@@ -39,7 +39,7 @@ class LogbookDetailWordsTest {
         states[id] = EntityState(id, "off", mapOf("friendly_name" to name, *more))
     }
 
-    private fun words(e: LogbookEntry) = LogbookDetailWords(e, states::get) { d, s -> "$d/$s" }
+    private fun words(e: LogbookEntry, logged: Boolean = false) = LogbookDetailWords(e, states::get, { d, s -> "$d/$s" }, logged)
 
     private fun chain(e: LogbookEntry, users: HaLogbook.Users = HaLogbook.Users.NONE, rows: (LogbookQuery) -> List<LogbookEntry> = { emptyList() }): LogbookChain {
         lateinit var out: LogbookChain
@@ -64,6 +64,23 @@ class LogbookDetailWordsTest {
         val f = words(light.copy(name = "Old lamp")).facts("off")
         assertEquals(listOf("Old lamp", null, "off", "on"), listOf(f.name, f.entityId, f.before, f.state))
         assertEquals("light.ceiling", words(light).facts(null).name)
+    }
+
+    /** An entry written with `logbook.log` for an entity: from 2027.1 it's called what it was logged as. */
+    @Test
+    fun aLoggedEntryKeepsItsNameFromJanuary() {
+        has("light.ceiling", "Ceiling")
+        has("automation.wake_up", "Wake up")
+        fun name(e: LogbookEntry, logged: Boolean) = words(e, logged).facts(null).name
+        val note = LogbookEntry("light.ceiling", "Party lights", "are on", null, 5.0, domain = "homekit")
+        assertEquals("Ceiling" to "Party lights", name(note, false) to name(note, true))
+        assertEquals("no name of its own", "Ceiling", name(note.copy(name = ""), true))
+        assertEquals("a change is the entity's", "Ceiling", name(light.copy(name = "Lamp"), true))
+        // Core writes a run's row with the automation's name of then.
+        assertEquals("Wake up", name(run.copy(name = "Old alias", message = "triggered by state of binary_sensor.motion"), true))
+        assertEquals("Old alias", name(run.copy(name = "Old alias", message = "skipped"), true))
+        // An entity Home Assistant doesn't have has the entry's name either way.
+        for (logged in listOf(false, true)) assertEquals("Party lights", name(note.copy(entityId = "light.gone"), logged))
     }
 
     @Test

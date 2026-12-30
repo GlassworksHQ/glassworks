@@ -74,6 +74,18 @@ class PageIconTest {
         assertEquals("Glassworks Panel · Glassworks", ManagePages().tab(f.status.copy(frame = "")))
     }
 
+    /** What Home Assistant calls the panel (#5463), as text: it's somebody's words. */
+    @Test fun aNamedPanelGoesByItsNameOnceSignedIn() {
+        val f = ManageFixture().apply { status = status.copy(name = "Kitchen <b>") }
+        val b = f.Browser()
+        b.signInWithHa()
+        assertEquals("Kitchen &lt;b&gt; · Log", title(b.get("/log")))
+        val page = b.get("/").text()
+        assertTrue("the sidebar's name, and its model", page.contains("<b>Kitchen &lt;b&gt;</b><small>${f.status.frame}</small>"))
+        assertFalse(page.contains("Kitchen <b>"))
+        for (path in listOf("/", "/log", "/manage/code")) assertFalse(path, f.Browser().get(path).text().contains("Kitchen"))
+    }
+
     @Test fun signedOutItNamesNoPanel() {
         val f = ManageFixture()
         for (path in listOf("/", "/log", "/manage/code", "/manage/ha/callback?state=no&code=no")) {
