@@ -19,10 +19,12 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.ScrollView
 import dev.glassworks.engine.vitro.cards.PictureCardView
+import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.SectionsViewLayout
 import dev.glassworks.engine.vitro.ui.ViewportCull
 import dev.glassworks.engine.vitro.ui.VitroView
@@ -55,7 +57,7 @@ class OffscreenMeasureTest {
         "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
     }
 
-    private inner class Page(private val activity: Activity, dock: String, rtl: Boolean = false, picture: Boolean = false) {
+    private inner class Page(private val activity: Activity, dock: String, rtl: Boolean = false, picture: Boolean = false, late: String? = null) {
         val store = EntityStore()
         private val density = activity.resources.displayMetrics.density
         private val width = Math.round(1280 * density)
@@ -77,7 +79,7 @@ class OffscreenMeasureTest {
                 val cards = JSONArray().put(JSONObject().put("type", "heading").put("heading", "Room $i"))
                 repeat(12) { j ->
                     val id = "light.room_${i}_$j"
-                    store.putLocal(EntityState(id, if (j % 2 == 0) "on" else "off", mapOf("friendly_name" to "A lamp with a long name $j")))
+                    if (id != late) store.putLocal(EntityState(id, if (j % 2 == 0) "on" else "off", mapOf("friendly_name" to "A lamp with a long name $j")))
                     val rows: Any = if (j == 3) 1.3 else if (j == 7) 2 else 1
                     cards.put(JSONObject().put("type", "tile").put("entity", id).put("grid_options", JSONObject().put("columns", if (j % 5 == 0) 12 else 6).put("rows", rows)))
                 }
@@ -89,8 +91,9 @@ class OffscreenMeasureTest {
             if (rtl) activity.applicationInfo.flags = activity.applicationInfo.flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
             owner = VitroView(activity, store, 0xFF111111.toInt()).apply {
                 if (rtl) layoutDirection = View.LAYOUT_DIRECTION_RTL
-                useTestSession(testSession(store = store, pageStorage = { JSONObject().put("dockedSidebar", JSONObject.quote(dock)) }))
+                useTestSession(testSession(store = store, haConfig = { JSONObject().put("version", "2027.1.0") }, pageStorage = { JSONObject().put("dockedSidebar", JSONObject.quote(dock)) }))
                 applyKiosk(JSONObject().put("hideHeader", true).put("hideSidebar", false))
+                if (late != null) holdFirstBuildForStatesMs = 1_000
             }
             window.addView(owner, ViewGroup.LayoutParams(width, height))
             activity.setContentView(window, ViewGroup.LayoutParams(width, height))
@@ -132,10 +135,10 @@ class OffscreenMeasureTest {
         fun picture(): Bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { owner.draw(Canvas(it)) }
     }
 
-    private fun pages(from: String, rtl: Boolean = false, picture: Boolean = false, check: (Page, Page) -> Unit) {
+    private fun pages(from: String, rtl: Boolean = false, picture: Boolean = false, late: String? = null, check: (Page, Page) -> Unit) {
         Robolectric.buildActivity(Activity::class.java).setup().use { a ->
             Robolectric.buildActivity(Activity::class.java).setup().use { b ->
-                check(Page(a.get(), from, rtl, picture), Page(b.get(), if (from == "auto") "docked" else "auto", rtl, picture))
+                check(Page(a.get(), from, rtl, picture, late), Page(b.get(), if (from == "auto") "docked" else "auto", rtl, picture, late))
             }
         }
     }
@@ -241,4 +244,45 @@ class OffscreenMeasureTest {
         }
         for (i in page.cards.indices) assertEquals("card $i", fresh.at(fresh.cards[i]), page.at(page.cards[i]))
     }
+
+    /** A held-back card isn't drawn, and nothing lays the page out as it's let go ([HaGridLayout.holdBack]). */
+    private fun heldBack(rest: Boolean) = pages("docked") { page, fresh ->
+        page.toggle()
+        val card = page.cards.last()
+        val grid = generateSequence<View>(card) { it.parent as? View }.filterIsInstance<HaGridLayout>().first()
+        val cell = generateSequence<View>(card) { it.parent as? View }.first { it.parent === grid }
+        assertTrue("it waits", (cell.layoutParams as HaGridLayout.LayoutParams).waitingSpec != null)
+        grid.holdBack(cell, true)
+        if (rest) ShadowLooper.idleMainLooper(ViewportCull.WAIT_MS + 300, TimeUnit.MILLISECONDS)
+        for (p in listOf(page, fresh)) p.scroll.scrollTo(0, 100_000)
+        page.picture()
+        page.asked = 0
+        grid.holdBack(cell, false)
+        assertTrue("held back till now, rest=$rest", fresh.picture().sameAs(page.picture()))
+        assertEquals("rest=$rest", fresh.places(fresh.cards.last()), page.places(card))
+        assertEquals("no layout was needed", 0, page.asked)
+    }
+
+    @Test fun aHeldBackCardIsRightAsItsLetGoAtOnce() = heldBack(rest = false)
+    @Test fun aHeldBackCardIsRightAsItsLetGoLater() = heldBack(rest = true)
+
+    /** Home Assistant 2027.1's loading slot: the card's first state comes while it waits, or after. */
+    private fun loadingSlot(rest: Boolean) = pages("docked", late = "light.room_8_4") { page, fresh ->
+        fun Page.slow() = cards.first { (it as TileCardView).config.entity == "light.room_8_4" }
+        page.toggle()
+        assertTrue("its place is kept", page.slow().loadingSlot != null && fresh.slow().loadingSlot != null)
+        if (rest) ShadowLooper.idleMainLooper(ViewportCull.WAIT_MS + 300, TimeUnit.MILLISECONDS)
+        for (p in listOf(page, fresh)) {
+            p.store.putLocal(EntityState("light.room_8_4", "on", mapOf("friendly_name" to "A lamp that came late")))
+            p.scroll.scrollTo(0, 100_000)
+            ShadowLooper.idleMainLooper()
+        }
+        assertTrue(page.slow().loadingSlot == null)
+        assertTrue("as it came, rest=$rest", fresh.picture().sameAs(page.picture()))
+        for (p in listOf(page, fresh)) p.settle()
+        for (i in page.cards.indices) assertEquals("card $i, rest=$rest", fresh.places(fresh.cards[i]), page.places(page.cards[i]))
+    }
+
+    @Test fun aCardWhoseFirstStateComesWhileItWaits() = loadingSlot(rest = false)
+    @Test fun aCardWhoseFirstStateComesAfterItWaited() = loadingSlot(rest = true)
 }
