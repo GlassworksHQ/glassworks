@@ -236,7 +236,7 @@ class TextShadowTest {
             return (0 until bitmap.height).sumOf { y -> (0 until bitmap.width).count { x -> bitmap.getPixel(x, y).let { Color.alpha(it) > 60 && Color.red(it) > 200 && Color.green(it) < 60 } } }
         }
         assertTrue("letters", red("HHHH") > 50)
-        assertEquals("a checkbox", 0, red("- [x] "))
+        assertEquals("a checkbox", 0, red("- [x] *H*"))
         assertEquals("a background", 0, red("*HHHH*"))
     }
 
