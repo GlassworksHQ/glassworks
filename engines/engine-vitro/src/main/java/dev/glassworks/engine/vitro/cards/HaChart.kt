@@ -464,6 +464,9 @@ class ChartView(context: Context, private val density: Float) : View(context) {
     /** Filtered: a label lands on whole device px at the identity, but a matrix a float off it shouldn't snap it sharp. */
     private val labelPaint = Paint(Paint.FILTER_BITMAP_FLAG)
 
+    /** Repaint an unzoomed chart with the same data and size, including blank axes. */
+    internal fun redraw() { build?.let(::setSizedScene) }
+
     fun setScene(builder: (widthCss: Float) -> ChartScene) = setSizedScene { w, _ -> builder(w) }
 
     /** A scene drawn for the chart's width and height (CSS px). */

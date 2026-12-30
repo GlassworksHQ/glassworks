@@ -17,7 +17,6 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
-import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -66,7 +65,8 @@ private class DeviceText(private val density: Float, size: Float = 12f, private 
  */
 internal object DeviceBars {
     fun scene(devices: List<DeviceSlice>, compared: Boolean, widthCss: Float, heightCss: Float, mobile: Boolean, ctx: VitroCardContext, unit: String = "kWh", rows: Int? = null): DeviceScene {
-        val t = ctx.theme
+        val primary = ctx.primaryInk
+        val divider = ctx.liveColor("divider-color")
         val s = ChartScene()
         // A name is cut at `measureTextWidth(name, 12) + 5`, at most 100 px on a phone and 200 elsewhere, but takes only its own
         // width from the grid, and 3 px beside it (`labelLayout`'s margin).
@@ -94,7 +94,7 @@ internal object DeviceBars {
         shown = numbersShown(numbers, span, grid.width(), if (rows != null) null else shown)
         fun x(v: Double) = (grid.left + fraction(v) * grid.width()).toFloat()
         fun snap(at: Float) = ECharts.subPixel(at.toDouble(), 1f)
-        fun line(x0: Float, y0: Float, x1: Float, y1: Float) = s.stroke(ChartScene.Stroke(Path().apply { moveTo(x0, y0); lineTo(x1, y1) }, t.dividerColor, 1f, null))
+        fun line(x0: Float, y0: Float, x1: Float, y1: Float) = s.stroke(ChartScene.Stroke(Path().apply { moveTo(x0, y0); lineTo(x1, y1) }, divider, 1f, null))
         // One by one, as ECharts draws them: on a grid without room they're all in one place, and darker for it.
         for (v in scale.ticks) snap(x(v)).let { line(it, grid.top, it, grid.bottom) }
         snap(grid.bottom).let { line(grid.left, it, grid.right, it) }
@@ -120,11 +120,11 @@ internal object DeviceBars {
         devices.forEachIndexed { i, d -> bars += bar(d, middle(i), first, d.value, 0x7F, 0xFF) to DeviceScene.Hit(d, false) }
         if (compared) devices.forEachIndexed { i, d -> d.compared?.let { bars += bar(d, middle(i), bar * 0.05f, it, 0x32, 0x7F) to DeviceScene.Hit(d, true) } }
         if (rows == null) devices.forEachIndexed { i, d ->
-            s.text(ChartScene.Text(written[i], grid.left - NAME_GAP, middle(i), Paint.Align.RIGHT, t.primaryTextColor, false, rtl = pageRtl()))
+            s.text(ChartScene.Text(written[i], grid.left - NAME_GAP, middle(i), Paint.Align.RIGHT, primary, false, rtl = pageRtl()))
             if (d.opens != null) hits += RectF(EDGE, middle(i) - place / 2, grid.left - NAME_GAP, middle(i) + place / 2) to d.opens
         }
-        for ((v, _) in shown) s.text(ChartScene.Text(plain(v), x(v), grid.bottom + 8f + ChartText.X_LABEL_H / 2, Paint.Align.CENTER, t.primaryTextColor, false))
-        s.text(ChartScene.Text(unit, grid.right + 15f, grid.bottom, Paint.Align.LEFT, t.primaryTextColor, false))
+        for ((v, _) in shown) s.text(ChartScene.Text(plain(v), x(v), grid.bottom + 8f + ChartText.X_LABEL_H / 2, Paint.Align.CENTER, primary, false))
+        s.text(ChartScene.Text(unit, grid.right + 15f, grid.bottom, Paint.Align.LEFT, primary, false))
         return DeviceScene(s, hits) { px, py -> bars.firstOrNull { it.first.contains(px, py) }?.second }
     }
 
@@ -181,8 +181,9 @@ internal class DevicePie(private val devices: List<DeviceSlice>, private val com
         var top = 0.0
     }
 
-    fun scene(widthCss: Float, heightCss: Float, ctx: VitroCardContext): DeviceScene {
-        val t = ctx.theme
+    fun scene(widthCss: Float, heightCss: Float, ctx: VitroCardContext, totalColor: Int = ctx.secondaryInk): DeviceScene {
+        val primary = ctx.primaryInk
+        val fill = ctx.chartTextBorder(ctx.theme.cardBackgroundColor)
         val s = ChartScene()
         val size = min(widthCss, heightCss) / 2.0
         val cx = widthCss / 2.0
@@ -224,12 +225,12 @@ internal class DevicePie(private val devices: List<DeviceSlice>, private val com
             val first = l.y - (l.lines.size - 1) * ChartText.LABEL_H / 2
             val left = if (l.right) l.x else l.x - l.width
             for ((i, line) in l.lines.withIndex()) {
-                bordered(s, t, ChartScene.Text(line, l.x.toFloat(), (first + i * ChartText.LABEL_H).toFloat(), if (l.right) Paint.Align.LEFT else Paint.Align.RIGHT, t.primaryTextColor, false, rtl = pageRtl()))
+                bordered(s, fill, ChartScene.Text(line, l.x.toFloat(), (first + i * ChartText.LABEL_H).toFloat(), if (l.right) Paint.Align.LEFT else Paint.Align.RIGHT, primary, false, rtl = pageRtl()))
             }
             l.slice.opens?.let { hits += RectF(left.toFloat(), (l.y - l.height / 2 - 8).toFloat(), (left + l.width).toFloat(), (l.y + l.height / 2 + 8).toFloat()) to it }
         }
         if (middle != null && middle in shown) for ((i, line) in total.withIndex()) {
-            bordered(s, t, ChartScene.Text(line, cx.toFloat(), (cy + (i - (total.size - 1) / 2.0) * TOTAL_LINE).toFloat(), Paint.Align.CENTER, t.secondaryTextColor, true, size = TOTAL, rtl = pageRtl()))
+            bordered(s, fill, ChartScene.Text(line, cx.toFloat(), (cy + (i - (total.size - 1) / 2.0) * TOTAL_LINE).toFloat(), Paint.Align.CENTER, totalColor, true, size = TOTAL, rtl = pageRtl()))
         }
         return DeviceScene(s, hits) { px, py ->
             val away = sqrt((px - cx) * (px - cx) + (py - cy) * (py - cy))
@@ -240,8 +241,8 @@ internal class DevicePie(private val devices: List<DeviceSlice>, private val com
     }
 
     /** The pie's texts have 2 px of the card's color round them. */
-    private fun bordered(s: ChartScene, theme: ResolvedTheme, t: ChartScene.Text) {
-        s.halo(ChartScene.Text(t.text, t.x, t.cy, t.align, theme.cardBackgroundColor, t.bold, t.size, rtl = t.rtl, border = BORDER.toFloat()))
+    private fun bordered(s: ChartScene, fill: Int, t: ChartScene.Text) {
+        s.halo(ChartScene.Text(t.text, t.x, t.cy, t.align, fill, t.bold, t.size, rtl = t.rtl, border = BORDER.toFloat()))
         s.text(t)
     }
 

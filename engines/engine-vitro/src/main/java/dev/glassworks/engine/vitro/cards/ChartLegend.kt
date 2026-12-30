@@ -10,11 +10,11 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
-import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.LaysOutFromOriginY
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
+import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.cssNoOptionalLigatures
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
@@ -151,7 +151,7 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
     private var fit = 0
 
     // ha-assist-chip's `.label`: `overflow: hidden; text-overflow: ellipsis; white-space: nowrap` (ha-chip-base.ts:403-407).
-    private val chipLabel = cssText(ctx, CHIP_TEXT, ctx.theme.primaryTextColor, 500).apply {
+    private val chipLabel = cssText(ctx, CHIP_TEXT, ctx.primaryInk, 500).apply {
         // The page's paragraph in a right-to-left language, as HA's chip label takes it (#3027).
         (this as? dev.glassworks.engine.vitro.ui.GeckoCutText)?.pageParagraph = true
         maxLines = 1
@@ -171,9 +171,18 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(Math.round(8f * ctx.dp), 0, Math.round(8f * ctx.dp), 0)
-            background = android.graphics.drawable.GradientDrawable().apply {
+            // The default comes from --rgb-primary-text-color at the root, before a card sets its text.
+            fun fill() = ctx.componentInk("ha-assist-chip-filled-container-color")
+                ?: CardSurface.withAlpha(ctx.theme.primaryTextColor, 0.15f)
+            val pillFill = android.graphics.drawable.GradientDrawable().apply {
                 cornerRadius = 12f * ctx.dp
-                setColor(CardSurface.withAlpha(ctx.theme.primaryTextColor, 0.15f))
+                setColor(fill())
+            }
+            background = pillFill
+            ctx.onColors(this) {
+                chipLabel.setTextColor(ctx.primaryInk)
+                chipIcon.tintColor = ctx.primaryInk
+                pillFill.setColor(fill())
             }
             isClickable = true
             setGuardedClickListener {
@@ -312,12 +321,15 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
                 li.setOnLongClickListener { _ -> toggle(it.id, true); true }
                 VitroAccess.role(li, A11yRole.TOGGLE_BUTTON, said(it), checked = { !off })
             }
-            li.addView(MdiIconView(ctx.context).apply { if (off) setIcon("mdi:circle-outline", ctx.theme.secondaryTextColor) else setIcon("mdi:check-circle", it.color) },
+            val marker = MdiIconView(ctx.context).apply {
+                if (off) setIcon("mdi:circle-outline", ctx.secondaryInk) else setIcon("mdi:check-circle", it.color)
+            }
+            li.addView(marker,
                 LinearLayout.LayoutParams(Math.round(18f * ctx.dp), Math.round(18f * ctx.dp)).apply {
                     if (touch) marginStart = Math.round(11f * ctx.dp)
                     marginEnd = Math.round(4f * ctx.dp)
                 })
-            val label = cssText(ctx, 12f, if (off) ctx.theme.secondaryTextColor else ctx.theme.primaryTextColor).apply {
+            val label = cssText(ctx, 12f, if (off) ctx.secondaryInk else ctx.primaryInk).apply {
                 (this as? dev.glassworks.engine.vitro.ui.GeckoCutText)?.pageParagraph = true
                 cssNoOptionalLigatures()
                 text = it.name
@@ -332,7 +344,7 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
             }
             lineBox(ctx, label, 12f, 1.2f)
             val value = it.value?.takeIf { v -> v.isNotEmpty() }?.let { v ->
-                cssText(ctx, 12f, ctx.theme.secondaryTextColor).apply {
+                cssText(ctx, 12f, ctx.secondaryInk).apply {
                     (this as? dev.glassworks.engine.vitro.ui.GeckoCutText)?.pageParagraph = true
                     text = v
                     maxLines = 1
@@ -340,6 +352,11 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
             }
             li.addView(label, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             if (value != null) li.addView(value)
+            ctx.onColors(li) {
+                if (off) marker.tintColor = ctx.secondaryInk
+                label.setTextColor(if (off) ctx.secondaryInk else ctx.primaryInk)
+                value?.setTextColor(ctx.secondaryInk)
+            }
             shrinks += Shrink(label, value).also { sh -> room(sh, it) }
             entries += li
             addView(li)
@@ -359,7 +376,7 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
     private fun updateChip() {
         val text = chipText(fit)
         if (chipLabel.text.toString() != text) chipLabel.text = text
-        chipIcon.setIcon(if (expanded) "mdi:chevron-up" else "mdi:chevron-down", ctx.theme.primaryTextColor)
+        chipIcon.setIcon(if (expanded) "mdi:chevron-up" else "mdi:chevron-down", ctx.primaryInk)
     }
 
     /**

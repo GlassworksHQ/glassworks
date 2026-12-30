@@ -91,7 +91,7 @@ class EnergyDeviceBarsTest {
     private fun draw(card: View) = card.draw(Canvas(Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888)))
 
     private fun show(widthCss: Float = 480f, resource: String = "water", modes: String = """["bar"]"""): EnergyDevicesGraphCardView {
-        val card = EnergyDevicesGraphCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"$resource-devices-graph","modes":$modes}""")), resource)
+        val card = EnergyDevicesGraphCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"$resource-devices-graph","modes":$modes}""")), resource = resource)
         activity.setContentView(LinearLayout(activity).apply { addView(card, ctx.px(widthCss), ViewGroup.LayoutParams.WRAP_CONTENT) })
         idle()
         draw(card)
@@ -298,7 +298,7 @@ class EnergyDeviceBarsTest {
     }
 
     @Test fun theDonutKeepsItsLegendBelow() {
-        val donut = EnergyDevicesGraphCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"water-devices-graph","modes":["pie"]}""")), "water")
+        val donut = EnergyDevicesGraphCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"water-devices-graph","modes":["pie"]}""")), resource = "water")
         activity.setContentView(LinearLayout(activity).apply { addView(donut, ctx.px(480f), ViewGroup.LayoutParams.WRAP_CONTENT) })
         idle()
         assertNull(names(donut).beside)
