@@ -23,15 +23,20 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.plainCardColor
 import dev.glassworks.engine.vitro.ui.rtlByHand
 
-/** `ha-input-search` (outlined, 40 px): a magnifier, the text, and a clear button while there is any. */
+/**
+ * `ha-input-search` (outlined, 40 px): a magnifier, the text, and a clear button while there is any. [leftToRight]: in any
+ * language, as everything in Home Assistant's media browser but its rows.
+ */
 @SuppressLint("ViewConstructor")
 internal class SearchField(
-    private val ctx: VitroCardContext, hint: String, initial: String = "", private val typed: (Editable) -> Unit,
+    private val ctx: VitroCardContext, hint: String, initial: String = "", private val leftToRight: Boolean = false, private val typed: (Editable) -> Unit,
 ) : MirrorLinearLayout(ctx.context) {
     private val theme = ctx.theme
+    override val mirrors get() = !leftToRight
     val input = TypingField(context)
 
     init {
@@ -71,7 +76,7 @@ internal class SearchField(
             setPadding(0, 0, 0, 0)
             isSingleLine = true
             // Align the hint and typed value without adding direction marks to the query.
-            if (rtlByHand(this)) gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
+            if (!leftToRight && rtlByHand(this)) gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
             // Center the input line and its placeholder without Android's outer font padding.
             includeFontPadding = false
             setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.pageCssPx(PageSize.M))
@@ -82,7 +87,7 @@ internal class SearchField(
             }
             setHintTextColor(theme.color("ha-color-neutral-60"))
             setTextColor(theme.primaryTextColor)
-            this.hint = hint
+            this.hint = if (leftToRight && pageRtl(this)) "\u200E$hint" else hint
             setText(initial)
             setSelection(length())
             addTextChangedListener(object : TextWatcher {

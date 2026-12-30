@@ -441,6 +441,16 @@ class MediaPanelTest {
         assertTrue("Nothing playing" in words())
     }
 
+    @Test fun theFilterRunsLeftToRightInAnyLanguage() {
+        for (lang in listOf("en", "he")) {
+            HaLocale.set(FrontendLocale(language = lang), notify = false)
+            show()
+            answer(folder(List(10) { item("Album $it") }))
+            val input = all().filterIsInstance<EditText>().single()
+            assertTrue(lang, (input.parent as ViewGroup).getChildAt(0).left < input.left)
+        }
+    }
+
     /** An open popup's content, laid out over the whole window. */
     private fun popup(): View = shadowOf(RuntimeEnvironment.getApplication()).latestPopupWindow.contentView.also {
         val root = panel.rootView

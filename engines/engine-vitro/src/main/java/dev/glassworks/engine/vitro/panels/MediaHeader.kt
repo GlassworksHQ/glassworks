@@ -72,8 +72,8 @@ internal class MediaHeader(
         val name = mapOf("name" to item.title)
         field = when (find) {
             MediaFind.NONE -> null
-            MediaFind.FILTER -> SearchField(ctx, HaText.ui("ui.components.media-browser.filter.filter_placeholder", name)) { filter(it.toString()) }
-            else -> SearchField(ctx, HaText.ui("ui.components.media-browser.search.search_placeholder", name)) {}
+            MediaFind.FILTER -> SearchField(ctx, HaText.ui("ui.components.media-browser.filter.filter_placeholder", name), leftToRight = true) { filter(it.toString()) }
+            else -> SearchField(ctx, HaText.ui("ui.components.media-browser.search.search_placeholder", name), leftToRight = true) {}
         }?.let { put(it) }
         val asks = find == MediaFind.SEARCH || find == MediaFind.SEARCH_CLASSES
         classes = if (find != MediaFind.SEARCH_CLASSES) null else put(iconBox("mdi:filter-variant", theme.secondaryTextColor))
