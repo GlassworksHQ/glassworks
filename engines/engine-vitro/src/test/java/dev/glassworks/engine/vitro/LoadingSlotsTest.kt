@@ -459,6 +459,39 @@ class LoadingSlotsTest {
         assertOpen(later)
     }
 
+    @Test fun aCardWithAMarginOfItsOwnWaitsLikeAnyOther() {
+        put(level, "12")
+        start(view = """{"cards":[{"type":"tile","entity":"light.room","card_mod":{"style":"ha-card { margin: 8px; }"}},{"type":"tile","entity":"sensor.level"}]}""")
+        val card = tile(room)
+        assertTrue(card.loadingSlot != null)
+        assertFalse(card.performClick())
+        put(room, "on")
+        draw()
+        assertOpen(card)
+    }
+
+    @Test fun aWaitingPageSaysSoWhenItIsOpenedAgain() {
+        val manager = shadowOf(activity.getSystemService(AccessibilityManager::class.java))
+        manager.setEnabled(true)
+        fun announced() = manager.sentAccessibilityEvents.count { it.eventType == AccessibilityEvent.TYPE_ANNOUNCEMENT }
+        fun frame() {
+            draw()
+            root.draw(Canvas(Bitmap.createBitmap(400, 800, Bitmap.Config.ARGB_8888)))
+        }
+        put(level, "22")
+        start(view = """{"path":"living","cards":$tiles},{"path":"other","cards":[{"type":"tile","entity":"sensor.level"}]}""")
+        advance(300)
+        page.navigateToView("other")
+        frame()
+        advance(700)
+        frame()
+        assertEquals("not while another page is open", 0, announced())
+        page.navigateToView("living")
+        frame()
+        frame()
+        assertEquals(1, announced())
+    }
+
     @Test fun olderReleasesKeepTheOriginalWait() {
         put(level, "12")
         start("2026.12.0")
