@@ -170,7 +170,6 @@ class HaConfigErrorsTest {
         }
         val january = JSONObject().put("version", "2027.1.0")
         for (type in listOf(
-            "energy-resource-sankey", "heat-sankey", "energy-resource-flow-sankey",
             "water-devices-graph", "water-devices-detail-graph", "gas-devices-graph", "gas-devices-detail-graph",
             "heat-devices-graph", "heat-devices-detail-graph",
         )) {

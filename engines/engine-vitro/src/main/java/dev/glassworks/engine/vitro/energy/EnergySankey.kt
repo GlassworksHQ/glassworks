@@ -88,11 +88,11 @@ class EnergySankey(private val input: SankeyInput) {
 
     private fun node(type: String, name: String, value: Double, index: Int) = SankeyNode(type, kind(name), value, EnergyColor(COLORS.getValue(type), css = true), index)
 
-    // ------------------------------------------------------------------ water and gas
+    // ------------------------------------------------------------------ water, gas and heat
 
-    /** The water or gas ([type]) that went through its meters over the period of [data]. */
+    /** The water, gas or heat ([type]) that went through its meters over the period of [data]. */
     fun metered(type: String, data: EnergyData): Sankey {
-        val all = devicesOf(type)
+        val all = prefs.devicesOf(type)
         val own = sources[type].orEmpty()
         fun used(id: String?) = id?.takeIf { it in data.stats }?.let { EnergySums.sumGrowth(data.stats, listOf(it)) } ?: 0.0
         val behind = behind(all) { used(it.statConsumption) > 0 }
@@ -121,14 +121,14 @@ class EnergySankey(private val input: SankeyInput) {
     }
 
     /**
-     * The water or gas ([type]) that flows right now, by what each sensor reads in [rate] (null: nothing). One meter is where it
+     * The water, gas or heat ([type]) that flows right now, by what each sensor reads in [rate] (null: nothing). One meter is where it
      * all comes from, with no home after it; so are several drawn as one. With no meter the home has what its devices take.
      */
     fun flowing(type: String, rate: (String) -> Double?): Sankey {
-        val all = devicesOf(type)
+        val all = prefs.devicesOf(type)
         fun EnergyPrefs.DeviceConsumption.sensor() = statRate?.ifEmpty { null }
         fun now(id: String?) = id?.let(rate) ?: 0.0
-        val own = sources[type].orEmpty().mapNotNull { s -> s.id("stat_rate")?.takeIf { rate(it) != null } }
+        val own = sources[type].orEmpty().mapNotNull { s -> s.id("stat_rate")?.takeIf { id -> rate(id)?.let { type != "heat" || it > 0 } == true } }
         val behind = behind(all) { now(it.sensor()) > 0 }
         val total = if (own.isNotEmpty()) own.fold(0.0) { s, id -> s + maxOf(0.0, now(id)) }
             else all.filter { behind[it] == null }.fold(0.0) { s, d -> s + maxOf(0.0, now(d.sensor())) }
@@ -153,9 +153,6 @@ class EnergySankey(private val input: SankeyInput) {
         devices(least, untrackedFloor = if (type == "water") 1.0 else least, roundOther = type == "water", total, { it.sensor() }, ::now, { labels[it]?.ifEmpty { null } ?: named(it) }, { it }, all, { behind[it] })
         return Sankey(nodes, links)
     }
-
-    /** `getWaterGasDevices`. */
-    private fun devicesOf(type: String) = if (type == "gas") prefs.deviceConsumptionGas else prefs.deviceConsumptionWater
 
     /** `resolveSankeyParents`: what each device is behind, the nearest one with something to show ([usable]); null for none. */
     private fun behind(devices: List<EnergyPrefs.DeviceConsumption>, usable: (EnergyPrefs.DeviceConsumption) -> Boolean): Map<EnergyPrefs.DeviceConsumption, String?> {
@@ -595,6 +592,7 @@ class EnergySankey(private val input: SankeyInput) {
         private val COLORS = mapOf(
             "battery" to "--energy-battery-out-color", "battery_in" to "--energy-battery-in-color", "grid" to "--energy-grid-consumption-color",
             "solar" to "--energy-solar-color", "grid_return" to "--energy-grid-return-color", "water" to "--energy-water-color", "gas" to "--energy-gas-color",
+            "heat" to "--energy-heat-color",
         )
 
         /** Each flow's series, and the one a battery measured by direction has for it. */

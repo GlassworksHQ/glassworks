@@ -51,12 +51,24 @@ import org.json.JSONObject
  */
 class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private val config: CardConfig, private val kind: Kind) :
     EnergyCardView(ctx, config, kind.parts) {
-    /** What flows: [now], what the sensors read, else over a period; [meter], a source's type, for water and gas. */
+    /** What flows: [now], what the sensors read, else over a period; [meter], a source's type, for water, gas and heat. */
     internal enum class Kind(val now: Boolean, val meter: String?, statistics: EnergyPart? = null) {
         ENERGY(false, null), POWER(true, null), WATER(false, "water", EnergyPart.WATER), GAS(false, "gas", EnergyPart.GAS),
-        WATER_FLOW(true, "water"), GAS_FLOW(true, "gas");
+        HEAT(false, "heat"), WATER_FLOW(true, "water"), GAS_FLOW(true, "gas"), HEAT_FLOW(true, "heat");
 
         val parts: Set<EnergyPart> = setOfNotNull(EnergyPart.NAMES, statistics)
+
+        /** What the sensors say is power, not how fast something flows. */
+        val power: Boolean get() = meter == null || meter == "heat"
+
+        companion object {
+            /** The flow of the resource [config] names, else of the card's [own]. Before 2027.1 HA doesn't read `resource`. */
+            fun metered(config: CardConfig, haConfig: JSONObject, own: String?, now: Boolean): Kind {
+                val named = (config.raw.opt("resource") as? String)?.takeIf { own == null || HaRelease.hasReported(HaChange.ENERGY_RESOURCES, haConfig) }
+                val kinds = values().filter { it.meter != null && it.now == now }
+                return kinds.firstOrNull { it.meter == named } ?: kinds.first { it.meter == (own ?: "water") }
+            }
+        }
     }
 
     private val now = kind.now
@@ -199,11 +211,11 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
         val out = LinkedHashSet<String>()
         if (kind.meter != null) {
             d.prefs.sources.filter { it.type == kind.meter }.mapNotNullTo(out) { it.stat("stat_rate") }
-            metered(d).mapNotNullTo(out) { it.statRate }
+            d.prefs.devicesOf(kind.meter).mapNotNullTo(out) { it.statRate }
             return out.filterTo(LinkedHashSet()) { it.isNotEmpty() }
         }
         for (s in d.prefs.sources) {
-            if (s.type == "gas" || s.type == "water") continue
+            if (s.type == "gas" || s.type == "water" || s.type == "heat") continue
             val by = if (s.type == "battery") EnergyStatIds.batteryFlowPowerIds(s) else null
             if (by == null) out += listOfNotNull(s.stat("stat_rate"))
             else {
@@ -224,9 +236,6 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
         return SankeyPlace(area, a.name, floor?.first, floor?.second?.name, floor?.second?.level)
     }
 
-    /** The devices of the card's meter. */
-    private fun metered(d: EnergyData) = if (kind.meter == "gas") d.prefs.deviceConsumptionGas else d.prefs.deviceConsumptionWater
-
     private fun unit(id: String) = ctx.store[id]?.attributes?.get("unit_of_measurement") as? String
 
     /** `getFlowRateUnit`: gas is written in its first sensor's unit; water always in liters or gallons a minute (null). */
@@ -234,7 +243,7 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
 
     /** What the sensor [id] reads: watts, or how fast it flows in the card's unit. */
     private fun reading(id: String): Double? = ctx.store[id]?.let {
-        if (kind.meter == null) EnergyPowerGraph.watts(it.state, unit(id)) else FlowRates.rate(it.state, unit(id), rateUnit)
+        if (kind.power) EnergyPowerGraph.watts(it.state, unit(id)) else FlowRates.rate(it.state, unit(id), rateUnit)
     }
 
     /** What the sensors say now, each with its name and unit: what a flow of now is drawn from. */
@@ -322,8 +331,8 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
 
     private fun written(v: Double): String {
         val unit = when (kind) {
-            Kind.POWER -> return EnergyPowerGraph.short(v, HaLocale.current)
-            Kind.ENERGY -> "kWh"
+            Kind.POWER, Kind.HEAT_FLOW -> return EnergyPowerGraph.short(v, HaLocale.current)
+            Kind.ENERGY, Kind.HEAT -> "kWh"
             Kind.WATER -> data?.waterUnit
             Kind.GAS -> data?.gasUnit
             Kind.WATER_FLOW, Kind.GAS_FLOW -> rateUnit ?: return FlowRates.short(v, ctx.haConfig().optJSONObject("unit_system")?.optString("length") == "km", HaLocale.current)
@@ -371,7 +380,7 @@ internal object PowerSankeyCardSpec : CardSpec(
 
 internal object WaterSankeyCardSpec : CardSpec(
     type = "water-sankey",
-    build = { EnergySankeyCardView(ctx, card, EnergySankeyCardView.Kind.WATER) },
+    build = { EnergySankeyCardView(ctx, card, EnergySankeyCardView.Kind.metered(card, ctx.haConfig(), "water", now = false)) },
     masonry = MasonrySize.Static { 5 },
     gridDefaults = { HaGridSize(12, 6) },
     gridMinimums = { HaGridSize(6, 2) },
@@ -379,7 +388,7 @@ internal object WaterSankeyCardSpec : CardSpec(
 
 internal object GasSankeyCardSpec : CardSpec(
     type = "gas-sankey",
-    build = { EnergySankeyCardView(ctx, card, EnergySankeyCardView.Kind.GAS) },
+    build = { EnergySankeyCardView(ctx, card, EnergySankeyCardView.Kind.metered(card, ctx.haConfig(), "gas", now = false)) },
     masonry = MasonrySize.Static { 5 },
     gridDefaults = { HaGridSize(12, 6) },
     gridMinimums = { HaGridSize(6, 2) },
@@ -387,7 +396,7 @@ internal object GasSankeyCardSpec : CardSpec(
 
 internal object WaterFlowSankeyCardSpec : CardSpec(
     type = "water-flow-sankey",
-    build = { EnergySankeyCardView(ctx, card, EnergySankeyCardView.Kind.WATER_FLOW) },
+    build = { EnergySankeyCardView(ctx, card, EnergySankeyCardView.Kind.metered(card, ctx.haConfig(), "water", now = true)) },
     masonry = MasonrySize.Static { 5 },
     gridDefaults = { HaGridSize(12, 6) },
     gridMinimums = { HaGridSize(6, 2) },
@@ -395,7 +404,32 @@ internal object WaterFlowSankeyCardSpec : CardSpec(
 
 internal object GasFlowSankeyCardSpec : CardSpec(
     type = "gas-flow-sankey",
-    build = { EnergySankeyCardView(ctx, card, EnergySankeyCardView.Kind.GAS_FLOW) },
+    build = { EnergySankeyCardView(ctx, card, EnergySankeyCardView.Kind.metered(card, ctx.haConfig(), "gas", now = true)) },
+    masonry = MasonrySize.Static { 5 },
+    gridDefaults = { HaGridSize(12, 6) },
+    gridMinimums = { HaGridSize(6, 2) },
+)
+
+/** 2027.1's, like the next two: an earlier Home Assistant's page says it has no such card ([dev.glassworks.engine.vitro.compat.NewerCards]). */
+internal object HeatSankeyCardSpec : CardSpec(
+    type = "heat-sankey",
+    build = { EnergySankeyCardView(ctx, card, EnergySankeyCardView.Kind.metered(card, ctx.haConfig(), "heat", now = false)) },
+    masonry = MasonrySize.Static { 5 },
+    gridDefaults = { HaGridSize(12, 6) },
+    gridMinimums = { HaGridSize(6, 2) },
+)
+
+internal object EnergyResourceSankeyCardSpec : CardSpec(
+    type = "energy-resource-sankey",
+    build = { EnergySankeyCardView(ctx, card, EnergySankeyCardView.Kind.metered(card, ctx.haConfig(), null, now = false)) },
+    masonry = MasonrySize.Static { 5 },
+    gridDefaults = { HaGridSize(12, 6) },
+    gridMinimums = { HaGridSize(6, 2) },
+)
+
+internal object EnergyResourceFlowSankeyCardSpec : CardSpec(
+    type = "energy-resource-flow-sankey",
+    build = { EnergySankeyCardView(ctx, card, EnergySankeyCardView.Kind.metered(card, ctx.haConfig(), null, now = true)) },
     masonry = MasonrySize.Static { 5 },
     gridDefaults = { HaGridSize(12, 6) },
     gridMinimums = { HaGridSize(6, 2) },

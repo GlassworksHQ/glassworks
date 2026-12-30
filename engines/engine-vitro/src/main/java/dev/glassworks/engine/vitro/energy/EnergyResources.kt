@@ -27,7 +27,7 @@ internal class EnergyResources(prefs: EnergyPrefs) {
     companion object {
         private val otherCards = setOf(
             "power-sources-graph", "power-total", "gas-total", "water-total",
-            "power-sankey", "gas-sankey", "water-sankey", "gas-flow-sankey", "water-flow-sankey",
+            "power-sankey", "gas-sankey", "water-sankey", "heat-sankey", "gas-flow-sankey", "water-flow-sankey",
         )
         fun check(config: JSONObject, prefs: EnergyPrefs): EnergyResources? =
             if (HaRelease.hasReported(HaChange.ENERGY_RESOURCES, config)) prefs.resources.takeIf { it.needsPanel } else null
