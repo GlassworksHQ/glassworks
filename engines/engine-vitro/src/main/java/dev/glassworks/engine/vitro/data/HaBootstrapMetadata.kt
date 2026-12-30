@@ -576,10 +576,10 @@ internal class HaBootstrapMetadata(
     )
 
     private fun applyRegistryDisplay(kind: HassRegistries.Kind, gen: Int, res: JSONObject) {
-        if (res.optBoolean("success", false)) applyDisplay {
+        if (res.optBoolean("success", false) && !res.isNull("result")) applyDisplay {
             when (kind) {
                 HassRegistries.Kind.ENTITIES -> res.optJSONObject("result")?.let(HaDisplay::applyRegistry)
-                HassRegistries.Kind.DEVICES -> res.optJSONArray("result")?.let(HaDisplay::applyDevices)
+                HassRegistries.Kind.DEVICES -> res.optJSONArray("result")?.let { HaDisplay.applyDevices(it); listener.onDevices(it) }
                 HassRegistries.Kind.AREAS -> res.optJSONArray("result")?.let(HaDisplay::applyAreas)
                 HassRegistries.Kind.FLOORS -> res.optJSONArray("result")?.let(HaDisplay::applyFloors)
             }
@@ -898,20 +898,15 @@ internal class HaBootstrapMetadata(
         // Sent as one batch: the first answer can't re-render before the other requests are counted.
         displayBatch { gen ->
             registryLock.locked { registryReads.fetch(HassRegistries.Kind.ENTITIES, gen, -1, display = true, initial = true) }
-            // Device names, for HA's default tile names ("<device> <entity>").
-            displayCount.count(gen)
-            transport.request(JSONObject().put("type", "config/device_registry/list")) { res ->
-                if (gen != transport.generation) return@request
-                if (res.optBoolean("success", false)) res.optJSONArray("result")?.let { r -> applyDisplay { HaDisplay.applyDevices(r) } }
-                settleDisplay(gen)
-            }
-            // Areas, for the area card (its name, icon, picture and sensors).
-            displayCount.count(gen)
-            transport.request(JSONObject().put("type", "config/area_registry/list")) { res ->
-                if (gen != transport.generation) return@request
-                if (res.optBoolean("success", false)) res.optJSONArray("result")?.let { r -> applyDisplay { HaDisplay.applyAreas(r) } }
-                followFloorsIfNeeded(gen)
-                settleDisplay(gen)
+            // Device names, for HA's default tile names ("<device> <entity>"), then areas, for the area card (its name, icon,
+            // picture and sensors).
+            for (kind in listOf(HassRegistries.Kind.DEVICES, HassRegistries.Kind.AREAS)) {
+                displayCount.count(gen)
+                transport.request(JSONObject().put("type", kind.command)) { res ->
+                    if (gen != transport.generation) return@request
+                    applyRegistryDisplay(kind, gen, res)
+                    settleDisplay(gen)
+                }
             }
         }
         // Follow devices and areas too. The entity subscription already precedes its first read.
