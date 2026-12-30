@@ -546,7 +546,10 @@ export async function otherEnabledHome(p: PanelShell, ours: ReadonlySet<string>)
   if (res.code !== 0) return 'error';
   let listed = false;
   for (const line of answerLines(res.out)) {
-    const [, pkg, cls] = /^([\w.]+)\/([\w.$]+)$/.exec(line) ?? [];
+    const m = /^([\w.]+)\/([\w.$]+)$/.exec(line);
+    if (!m) continue;
+    const pkg = m.at(1);
+    const cls = m.at(2);
     if (pkg === undefined || cls === undefined) continue;
     if (ours.has(pkg)) listed = true;
     else if (pkg !== 'com.android.settings' || !/(?:^|\.)FallbackHome$/.test(cls)) return 'yes';
