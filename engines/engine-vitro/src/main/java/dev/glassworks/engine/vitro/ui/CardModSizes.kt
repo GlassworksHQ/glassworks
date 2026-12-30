@@ -37,8 +37,8 @@ internal class CardModSizes {
     /** The page whose views are built again, or null without one (tests, More Info). */
     internal var page: VitroView? = null
 
-    /** Per view: the templates it was built with another answer of. */
-    private val changed = HashMap<Int, MutableSet<Key>>()
+    /** Per view: its cards built with another size than their template answers now. Another card with the same template says nothing about them. */
+    private val changed = HashMap<Int, MutableSet<Card>>()
     private val builtAt = HashMap<Int, Long>()
     private var dashboard: DashboardConfig? = null
     private val look = Runnable { look() }
@@ -47,7 +47,6 @@ internal class CardModSizes {
         val asks = CardModTemplate.named(template).isNotEmpty()
         val view = ctx.scope.build.viewIndex
         val key = Key(template, if (asks) card.source.toString() else "", if (asks) view else -1)
-        changed[view]?.remove(key)
         return Card(key, ctx, kept[key].orEmpty())
     }
 
@@ -62,9 +61,9 @@ internal class CardModSizes {
             // A view over the screensaver is built each time it opens.
             if (view < 0 || around.scope.beside != null) return
             val names = vars.keys + sizes.keys
-            if (names.isEmpty() || drawn(within(vars), names) == drawn(now, names)) changed[view]?.remove(key) else {
+            if (names.isEmpty() || drawn(within(vars), names) == drawn(now, names)) changed[view]?.remove(this) else {
                 if (dashboard !== page?.dashboard) forget()
-                changed.getOrPut(view) { HashSet() }.add(key)
+                changed.getOrPut(view) { HashSet() }.add(this)
                 lookIn(SETTLE_MS)
             }
         }
@@ -74,6 +73,11 @@ internal class CardModSizes {
         /** The sizes and weights as cards read them: 14px over a page of 14 px is no change. */
         private fun drawn(ctx: VitroCardContext, names: Set<String>): List<Any?> =
             PageSize.entries.map(ctx::pageCssPx) + PageWeight.entries.map(ctx::pageWeight) + (names - PAGE_NAMES).sorted().map { ctx.cssVar(it) }
+    }
+
+    /** All of view [index] is being built, with the last answers: its cards of before are gone. */
+    fun buildStarted(index: Int) {
+        changed.remove(index)
     }
 
     /** Another dashboard has other views. */
@@ -102,6 +106,7 @@ internal class CardModSizes {
         // A template that answers another size all the time doesn't build its view all the time.
         val (due, later) = changed.keys.partition { now - (builtAt[it] ?: -APART_MS) >= APART_MS }
         due.firstOrNull()?.let { index ->
+            // Off the screen it's only dropped.
             changed.remove(index)
             builtAt[index] = now
             page.keptViews.remember(index)

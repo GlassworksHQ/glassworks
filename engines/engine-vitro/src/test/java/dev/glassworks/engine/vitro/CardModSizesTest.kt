@@ -137,6 +137,26 @@ class CardModSizesTest {
         assertNotSame(first, vv.viewCache[0])
     }
 
+    /** The card that comes is built with the new size. The one that was there still has the old. */
+    @Test fun anotherCardWithTheTemplateLeavesTheFirstOneWaiting() {
+        val filter = """{"type":"entity-filter","entities":["sensor.late"],"state_filter":["on"],"show_empty":false,"card":{"type":"vertical-stack","cards":[$tile]}}"""
+        val vv = page("$tile,$filter")
+        fun names() = all(vv.viewCache[0]!!).filterIsInstance<TextView>().filter { it.text.toString() == "Hall" }.map { it.textSize }
+        vv.answer("20px")
+        assertEquals(listOf(20f), names())
+        // The view was just built: the next size waits.
+        vv.answer("24px")
+        val before = asked
+        store.putLocal(EntityState("sensor.late", "on", emptyMap()))
+        settle(vv, 1_000)
+        assertEquals("the second card is there", listOf(20f, 24f), names())
+        assertEquals("and asks for itself", before + 1, asked)
+        vv.answer("24px")
+        assertEquals(listOf(20f, 24f), names())
+        settle(vv, 40_000)
+        assertEquals(listOf(24f, 24f), names())
+    }
+
     /** A stack has no `ha-card`: only a rule for `:host` is about it, as in Home Assistant. */
     @Test fun aStacksTemplateReachesTheCardsInIt() {
         val vv = page("""{"type":"vertical-stack",$mod,"cards":[{"type":"tile","entity":"sensor.hall"}]}""")
