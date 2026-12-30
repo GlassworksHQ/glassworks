@@ -9,6 +9,7 @@ import android.app.Application
 import android.graphics.Paint
 import android.view.View
 import android.view.ViewGroup
+import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.cards.PictureElementsCardView
 import dev.glassworks.engine.vitro.cards.PictureStateBadge
 import dev.glassworks.engine.vitro.compat.WebFallback
@@ -113,7 +114,10 @@ class PictureStateBadgeTest {
                     val lines = badge.nameLines.size
                     assertEquals(at, if (id == "sensor.long") 2 else 1, lines)
                     val name = badge.nameLayout!!
-                    assertEquals("$at: the ring, 1em and the name's lines", (56.7f + 12.6f) * em * ctx.dp + name.height, badge.height.toFloat(), 3f)
+                    assertEquals("$at: the name's text", 12.6f * em * ctx.dp, name.paint.textSize, 0.05f)
+                    // The browser's `line-height: normal`, which is taller than Android's line.
+                    val line = name.paint.let { p -> p.fontMetrics.let { CssLineBoxSpan.normalLine(-it.ascent, it.descent, p.textSize, p.typeface) } }[0]
+                    assertEquals("$at: the ring, 1em and the name's lines", (56.7f + 12.6f) * em * ctx.dp + lines * line, badge.height.toFloat(), 1.01f)
                 }
             }
         }
