@@ -317,7 +317,8 @@ private class BarsBesideNames(private val ctx: VitroCardContext, private val nam
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
-        val height = MeasureSpec.makeMeasureSpec((chart.heightCss * ctx.dp).roundToInt(), MeasureSpec.EXACTLY)
+        names.besidePx = chart.heightCss * ctx.dp
+        val height = MeasureSpec.makeMeasureSpec(names.besidePx.roundToInt(), MeasureSpec.EXACTLY)
         if (names.visibility != GONE) names.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST), height)
         chart.measure(MeasureSpec.makeMeasureSpec(max(0, width - besides), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         setMeasuredDimension(width, chart.measuredHeight)

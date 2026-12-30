@@ -96,11 +96,14 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
     internal var beside: Beside? = null
         set(v) { field = v; requestLayout() }
 
-    private fun rowHeight(b: Beside, height: Int): Float = (height - (b.top + b.bottom) * ctx.dp) / max(1, entries.size)
+    /** The chart's height before it's cut to whole px, which its bars are placed by. */
+    internal var besidePx = 0f
+
+    private fun rowHeight(b: Beside): Float = (besidePx - (b.top + b.bottom) * ctx.dp) / max(1, entries.size)
 
     private fun measureBeside(b: Beside, room: Int, height: Int) {
         val cap = min(200f * ctx.dp, room * 0.4f)
-        val row = MeasureSpec.makeMeasureSpec(max(0f, rowHeight(b, height)).toInt(), MeasureSpec.EXACTLY)
+        val row = MeasureSpec.makeMeasureSpec(max(0f, rowHeight(b)).toInt(), MeasureSpec.EXACTLY)
         var widest = 0f
         for ((sh, li) in shrinks.zip(entries)) {
             val most = floor(max(0f, cap - sh.around)).toInt()
@@ -112,11 +115,12 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
         setMeasuredDimension(Math.round(widest), height)
     }
 
-    private fun layOutBeside(b: Beside, width: Int, height: Int) {
-        val rowH = rowHeight(b, height)
+    private fun layOutBeside(b: Beside, width: Int) {
+        val rowH = rowHeight(b)
         val rtl = dev.glassworks.engine.vitro.ui.pageRtl(this)
         entries.forEachIndexed { i, c ->
-            val exact = origin() + b.top * ctx.dp + i * rowH
+            // In the middle of its row: its own height is cut to whole px.
+            val exact = origin() + b.top * ctx.dp + i * rowH + (rowH - c.measuredHeight) / 2f
             val top = ExactOrigin.roundHalfUp(exact.toDouble())
             val x = if (rtl) width - exactWidth(c) else 0f
             c.layout(Math.round(x), top, Math.round(x) + c.measuredWidth, top + c.measuredHeight)
@@ -437,7 +441,7 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
                 c.layout(0, 0, 0, 0)
             }
         }
-        beside?.let { return layOutBeside(it, r - l, b - t) }
+        beside?.let { return layOutBeside(it, r - l) }
         var y = topPad.toFloat()
         val w = r - l
         // The `ul` wraps from the inline start: from the right in a right-to-left page (#3027). The rows are placed by hand,
