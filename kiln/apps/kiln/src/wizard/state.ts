@@ -170,7 +170,9 @@ export interface DoneState {
   radioSkipped?: boolean;
   /** Remove Glassworks was skipped on a frame whose own launcher only that step turns back on: the maker's name. Done then says how to get it back, whether it is off or not. */
   launcherOff?: string;
-  /** A request for recovery was waiting before Undo started (BackupPlan.bootMessage), and Undo only reads it. */
+  /** The partition whose bootloader message Undo read (BackupPlan.bootMessage): the log says what it found. */
+  readMessage?: string;
+  /** The request for recovery that was waiting there before Undo started. Undo only reads it. */
   waiting?: BootMessage;
   /** Settings Undo couldn't confirm are back as they were: named here. */
   left?: readonly UsbUndoLeft[];

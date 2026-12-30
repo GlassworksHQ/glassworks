@@ -11,6 +11,7 @@ import { I18nProvider } from '../src/i18n/I18n';
 import { demoSession, enterDemo, type Demo } from '../src/wizard/demo';
 import { explain } from '../src/wizard/explain';
 import { undoDone } from '../src/wizard/state';
+import { EMPTY_PROBLEM, cleanProblem } from '../src/report/problem';
 import { Wizard } from '../src/wizard/Wizard';
 
 beforeAll(() => {
@@ -91,17 +92,37 @@ describe('Mirror 1.1 Undo', () => {
     const s = await show('undo-connect', lang);
     await act(async () => {
       s.store.dispatch({ type: 'start', flow: 'undo', now: Date.now() });
-      s.store.dispatch({ type: 'done', done: { ...undoDone(s.store.state.undo, frame), waiting: { command: 'boot-recovery', args: ['--prompt_and_wipe_data'] } } });
+      s.store.dispatch({ type: 'done', done: { ...undoDone(s.store.state.undo, frame), readMessage: 'misc', waiting: { command: 'boot-recovery', args: ['--prompt_and_wipe_data'] } } });
     });
     expect(text()).toContain('boot-recovery --prompt_and_wipe_data');
-    expect(text()).toContain(catalog(lang ?? 'en')['undo.done.waiting']!);
+    const say = catalog(lang ?? 'en');
+    expect(text()).toContain(say['undo.done.waiting']!);
+    // what to do comes first, with the way to do it: a report already filled in
+    fireEvent.click(screen.getByRole('button', { name: say['undo.done.waitingSend']! }));
+    const what = document.querySelector<HTMLTextAreaElement>('.report-form textarea');
+    expect(what?.value).toBe(say['undo.done.waitingReport']!.replace('{device}', 'Mirror 1.1').replace('{part}', 'misc').replace('{request}', 'boot-recovery --prompt_and_wipe_data'));
+    expect(cleanProblem({ ...EMPTY_PROBLEM, what: what!.value }).what).toBe(what!.value); // the privacy pass leaves the request whole
+    s.close();
+  });
+
+  it('Done has the log with what Undo read, without the parts\' hashes', async () => {
+    const s = await show('undo-connect');
+    await act(async () => {
+      s.store.dispatch({ type: 'start', flow: 'undo', now: Date.now() });
+      s.store.dispatch({ type: 'partition', part: 'vbmeta_a', state: 'done', info: { size: 4096, sha256: 'ab'.repeat(32) } });
+      s.store.dispatch({ type: 'log', line: 'misc: no request is waiting' });
+      s.store.dispatch({ type: 'done', done: { ...undoDone(s.store.state.undo, frame), readMessage: 'misc' } });
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Technical log' }));
+    expect(text()).toContain('misc: no request is waiting');
+    expect(text()).not.toMatch(/abab|vbmeta_a/);
     s.close();
   });
 
   it('Done says nothing of it when none was', async () => {
     const s = await show('undo-done');
     expect(text()).toContain('Its app storage was erased');
-    expect(text()).not.toContain('recovery');
+    expect(text()).not.toContain('recovery mode');
     s.close();
   });
 });

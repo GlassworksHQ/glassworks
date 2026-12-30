@@ -13,7 +13,7 @@ import { SilentUpdates } from '../components/SilentUpdates';
 import { StarOnGitHub } from '../components/StarOnGitHub';
 import { LastRun } from '../components/LastRun';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { AppPhase, AskCopy, AskKind, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
+import type { AppPhase, AskCopy, AskKind, BootMessage, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
 import type { StandardFrame } from '../standard/frame';
 import { describeBackup, type StandardSession } from '../standard/session';
 import type { Session } from './session';
@@ -22,6 +22,8 @@ import { HomeAssistant, Panes, Radio, RadioNext, Wifi } from '../setup/steps';
 import { eta, firingSteps, shownUpdates, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoDepths, undoGivenBack, type Setup, type WizardState, type DoneState } from './state';
 import x from './screens.module.css';
 import { CheckDetails } from '../report/CheckDetails';
+import { ReportProblem } from '../report/ProblemDialog';
+import { browserLine, whereLine } from '../report/problem';
 import type { StartupScreen } from './diagnosis';
 import { BackButton, Foot, TroubleReport } from '../components/Nav';
 import { BrowserAsk, DriverNote, Hands, Instructions, Note, Progress, Usually, Wait, clock, type ProgressRow } from '../components/Kit';
@@ -420,14 +422,15 @@ export function YourTurn({ s, session, asks, the = 'the panel' }: { s: WizardSta
   );
 }
 
-function TechLog({ s }: { s: WizardState }) {
+/** `lines`: only the log's own lines, without the table of parts and their hashes (for a page people send a picture of). */
+function TechLog({ s, lines = false }: { s: WizardState; lines?: boolean }) {
   const t = useKilnT();
   const [open, setOpen] = useState(false);
   return (
     <Collapsible.Root open={open} onOpenChange={setOpen} className="tech">
       <Collapsible.Trigger className="link">{open ? t('log.hide') : t('log.show')}</Collapsible.Trigger>
       <Collapsible.Content className="tech">
-        {s.parts.length > 0 && (
+        {!lines && s.parts.length > 0 && (
           <div className="parts">
             {s.parts.map(([p, info]) => (
               <span key={p} style={{ display: 'contents' }}>
@@ -786,6 +789,8 @@ function BackupDownload({ backup, session, stopped = false, proveOriginal = true
   );
 }
 
+const waitingRequest = (m: BootMessage) => [m.command, ...m.args].join(' ');
+
 /**
  * 7 · Done: calm Uplight completion with cool sky-to-violet light on the panel stage.
  * Backup download remains the single ember action when present; otherwise Back to Kiln leads.
@@ -837,7 +842,10 @@ export function Done({ s, session, frame, children, proveOriginal = true }: SP &
       )}
       {isUndo && d.waiting && (
         <Note tone="turn" title={t('undo.done.waiting')}>
-          {rich(t, 'undo.done.waitingBody', { request: <code>{[d.waiting.command, ...d.waiting.args].join(' ')}</code> })}
+          {rich(t, 'undo.done.waitingBody', { request: <code>{waitingRequest(d.waiting)}</code> })}{' '}
+          <ReportProblem label={t('undo.done.waitingSend')} demos={false} browser={() => browserLine()}
+            where={() => whereLine(document.title, t('done.undo'))}
+            what={t('undo.done.waitingReport', { device: frame.short, part: d.readMessage ?? '', request: waitingRequest(d.waiting) })} />
         </Note>
       )}
       {isUndo && d.launcherOff && (
@@ -868,6 +876,8 @@ export function Done({ s, session, frame, children, proveOriginal = true }: SP &
           {s.flow === 'install' && session.canUndo && <button type="button" className="btn ghost" onClick={() => { void session.undo(); }}>{t('done.undo')}</button>}
         </Foot>
       )}
+      {/* what Undo read there is only in the log: a waiting request, or none */}
+      {isUndo && d.readMessage && <TechLog s={s} lines />}
     </section>
   );
 }

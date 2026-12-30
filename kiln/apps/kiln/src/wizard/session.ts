@@ -345,7 +345,8 @@ export class Session extends StandardSession {
     const doneUndo = resetWaitingAtStart && !this.s.undo.resetWaiting
       ? { ...this.s.undo, resetWaiting: true as const }
       : this.s.undo;
-    this.dispatch({ type: 'done', done: { ...undoDone(doneUndo, this.d.frame), ...(waiting ? { waiting } : {}) } });
+    const readMessage = this.d.recipe.backup.bootMessage;
+    this.dispatch({ type: 'done', done: { ...undoDone(doneUndo, this.d.frame), ...(readMessage ? { readMessage } : {}), ...(waiting ? { waiting } : {}) } });
   }
 
   // ---- the app on the panel: this frame's App step installs it ------------------------------------
