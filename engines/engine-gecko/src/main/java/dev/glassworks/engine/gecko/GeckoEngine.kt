@@ -272,6 +272,9 @@ class GeckoEngine(
         /** Runs once, when Gecko says that a page has loaded or failed: it has done by then what it was asked before. */
         private var onceLoaded: (() -> Unit)? = null
 
+        /** The delegates outlive a session: what a closed one still says isn't about the page that's here now. */
+        private fun here(from: GeckoSession) = from === session
+
         private fun currentId(space: Space?) = WebContexts.current(activity.applicationContext, space?.name.orEmpty())
 
         override val canReuseDocument: Boolean
@@ -521,13 +524,13 @@ class GeckoEngine(
 
         private val contentDelegate = object : GeckoSession.ContentDelegate {
             override fun onFirstContentfulPaint(session: GeckoSession) {
-                if (session === this@GeckoPage.session) host.onFirstPaint()
+                if (here(session)) host.onFirstPaint()
             }
             override fun onFirstComposite(session: GeckoSession) {
-                if (session === this@GeckoPage.session) host.onFirstComposite()
+                if (here(session)) host.onFirstComposite()
             }
-            override fun onCrash(session: GeckoSession) = host.onContentGone(killed = false)
-            override fun onKill(session: GeckoSession) = host.onContentGone(killed = true)
+            override fun onCrash(session: GeckoSession) { if (here(session)) host.onContentGone(killed = false) }
+            override fun onKill(session: GeckoSession) { if (here(session)) host.onContentGone(killed = true) }
 
             // Gecko can't show it (a download). Without a guard nothing happens, as before.
             override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
@@ -537,11 +540,12 @@ class GeckoEngine(
 
         private val navigationDelegate = object : GeckoSession.NavigationDelegate {
             override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) {
-                this@GeckoPage.canGoBack = canGoBack
+                if (here(session)) this@GeckoPage.canGoBack = canGoBack
             }
 
             // target=_blank / window.open: keep it in the single kiosk session.
             override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
+                if (!here(session)) return null
                 if (guard?.allows(PageGuard.Load.WINDOW, uri) == false) return null
                 if (host.opensWindow(uri) || !host.allowsLoad(uri)) return null
                 session.loadUri(uri)
@@ -554,6 +558,7 @@ class GeckoEngine(
                 perms: MutableList<PermissionDelegate.ContentPermission>,
                 hasUserGesture: Boolean,
             ) {
+                if (!here(session)) return
                 shown = url
                 if (refusalShown && !blank(url)) {
                     showStuck(null)
@@ -563,6 +568,7 @@ class GeckoEngine(
             }
 
             override fun onLoadRequest(session: GeckoSession, request: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny>? {
+                if (!here(session)) return GeckoResult.fromValue(AllowOrDeny.DENY)
                 val current = request.target == GeckoSession.NavigationDelegate.TARGET_WINDOW_CURRENT
                 if (guard?.allows(if (current) PageGuard.Load.PAGE else PageGuard.Load.WINDOW, request.uri) == false) {
                     return GeckoResult.fromValue(AllowOrDeny.DENY)
@@ -572,7 +578,7 @@ class GeckoEngine(
                 if (!current) return null
                 val target = host.redirect(request.uri) ?: return null
                 // Like the activity's handler before: a redirect still queued when the activity is destroyed is dropped.
-                main.post { if (!activity.isDestroyed) session.loadUri(target) }
+                main.post { if (!activity.isDestroyed && here(session)) session.loadUri(target) }
                 return GeckoResult.fromValue(AllowOrDeny.DENY)
             }
 
@@ -582,11 +588,13 @@ class GeckoEngine(
 
         private val progressDelegate = object : GeckoSession.ProgressDelegate {
             override fun onPageStart(session: GeckoSession, url: String) {
+                if (!here(session)) return
                 replacing = false
                 if (url.startsWith("http://") || url.startsWith("https://")) pageBegan = url
                 host.onPageStart(url)
             }
             override fun onPageStop(session: GeckoSession, success: Boolean) {
+                if (!here(session)) return
                 onceLoaded?.let { onceLoaded = null; it() }
                 if (success || !replacing) host.onPageStop(success)
             }

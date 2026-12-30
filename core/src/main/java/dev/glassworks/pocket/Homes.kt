@@ -434,9 +434,19 @@ class Homes internal constructor(
 
     /** Every home, sign-in and cache, for a factory reset. False when something couldn't be removed. */
     internal fun clear(): Boolean = synchronized(lock) {
-        val spaces = all.map { it.space }.filter { it.isNotEmpty() }
+        val s = state()
+        val kept = signIns()
+        val spaces = s.homes.map { it.space }.filter { it.isNotEmpty() }
+        // After a sign-out a home's pages aren't under its space any more, and the next first home gets the app's own place again.
+        val resets = s.homes.filter { it.used }.map {
+            WebContexts.Rotation(app, sp.raw, it.space, kept?.get(it.id)?.haBase ?: it.base, s.homes.size == 1)
+        }
+        val e = sp.edit().remove(KEY_HOMES).remove(KEY_SIGN_INS).putGone(gone + spaces)
+        resets.forEach { it.save(e) }
+        if (!stored(e, resets)) return false
+        resets.forEach { it.saved() }
         spaces.forEach { HaPageData.forgetSpace(app, it) }
-        stored(sp.edit().remove(KEY_HOMES).remove(KEY_SIGN_INS).putGone(gone + spaces))
+        true
     }
 
     // ---- on disk
@@ -462,12 +472,12 @@ class Homes internal constructor(
      * Commits [e]. When that couldn't be written, nothing has changed: Android keeps it in memory all the same, where the next
      * look would find a home open, or a sign-in moved or gone, that is still as it was on disk.
      */
-    private fun stored(e: SharedPreferences.Editor, reset: WebContexts.Rotation? = null): Boolean {
+    private fun stored(e: SharedPreferences.Editor, resets: List<WebContexts.Rotation> = emptyList()): Boolean {
         val before = sp.raw.all
         if (e.commit()) return true
         val back = sp.raw.edit()
         for (key in listOf(KEY_HOMES, KEY_SIGN_INS, KEY_GONE)) (before[key] as String?).let { if (it == null) back.remove(key) else back.putString(key, it) }
-        reset?.rollback(back)
+        resets.forEach { it.rollback(back) }
         back.commit()
         return false
     }
@@ -487,7 +497,7 @@ class Homes internal constructor(
                 for ((id, a) in signIns) put(id, JSONObject().put("ha_base", a.haBase).put("client_id", a.clientId).put("refresh_token", a.refreshToken))
             }.toString())
         }
-        if (!stored(e, reset)) return false
+        if (!stored(e, listOfNotNull(reset))) return false
         reset?.saved()
         // Later, and on the main thread: here the store is locked, and a listener that waits for another thread would hang.
         if (listeners.isNotEmpty()) main.post { listeners.forEach { runCatching(it) } }

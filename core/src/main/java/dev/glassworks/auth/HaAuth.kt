@@ -217,6 +217,7 @@ object HaAuth {
         val changed: Boolean,
         val cleared: Boolean,
         val forgetWarm: Boolean = false,
+        val notSaved: Boolean = false,
     )
 
     /**
@@ -238,8 +239,8 @@ object HaAuth {
         val read = runCatching { target.authState() }.getOrElse { AuthRead.Unavailable }
         val prev = (read as? AuthRead.Present)?.auth
         val epoch = cache.generation()
-        fun unchanged() = AuthChange(
-            prev, prev, epoch, null, reload = false, wasRefused = false, wasDenied = false, changed = false, cleared = false,
+        fun unchanged(notSaved: Boolean = false) = AuthChange(
+            prev, prev, epoch, null, reload = false, wasRefused = false, wasDenied = false, changed = false, cleared = false, notSaved = notSaved,
         )
         if (expectedEpoch != null && epoch != expectedEpoch) return unchanged()
         if (restored && next != null && knownRefreshToken == next.refreshToken) return unchanged()
@@ -282,7 +283,7 @@ object HaAuth {
             refused = refusedBefore
             accessDenied = deniedBefore
             AuthLog.w("${e.message}; the sign-in stays")
-            return unchanged()
+            return unchanged(notSaved = true)
         }
         clearBackoffLocked()
         target.dashboardsJson = ""
@@ -1232,7 +1233,7 @@ object HaAuth {
             if (!homeRefused) return@apart
             val homes = prefs.homes
             val auth = homes?.signIn(home)
-            if (!(if (auth == null) homes?.signInsReadable == true else clearHome(home, auth))) main.post(failed)
+            if (!(if (auth == null) homes?.signInsReadable == true else clearHome(home, auth) == true)) main.post(failed)
         }
     }
 
@@ -1729,7 +1730,7 @@ object HaAuth {
                 c to (runCatching { prefs.authState() }.getOrElse { AuthRead.Unavailable } is AuthRead.Absent)
             }
             afterAuthChange(change)
-            done(change.cleared || (!change.changed && noAuthLeft))
+            done(change.cleared || (!change.changed && !change.notSaved && noAuthLeft))
         }
     }
 
@@ -1753,10 +1754,11 @@ object HaAuth {
                 toRevoke(homes, was)
             }
             // An expired sign-in still has a page. Use the same release and notification order.
-            val cleared = was != null && (auth != null || requestedToken == null) &&
-                clearHome(home, auth, asked = true, expectedEpoch = requestedEpoch)
+            val answer = if (was == null || auth == null && requestedToken != null) false
+                else clearHome(home, auth, asked = true, expectedEpoch = requestedEpoch)
+            val cleared = answer == true
             val noSignInLeft = synchronized(homeLock) { homes?.let { it.signIn(home) == null && it.signInsReadable } == true }
-            done(cleared || noSignInLeft)
+            done(cleared || answer != null && noSignInLeft)
             if (cleared && auth != null && was != null) revokeApart(auth, on, was, reason)
         }
     }
@@ -1799,9 +1801,9 @@ object HaAuth {
 
     /**
      * Deletes [ended], the sign-in of the home [home], unless it has another one by now. The open home's goes through
-     * [changeAuthLocked]; another home's alone, and no screen hears of it.
+     * [changeAuthLocked]; another home's alone, and no screen hears of it. Null when that couldn't be saved.
      */
-    private fun clearHome(home: String, ended: StoredAuth?, asked: Boolean = false, expectedEpoch: Long? = null): Boolean {
+    private fun clearHome(home: String, ended: StoredAuth?, asked: Boolean = false, expectedEpoch: Long? = null): Boolean? {
         var openChange: AuthChange? = null
         val cleared = synchronized(homeLock) {
             val homes = prefs.homes ?: return false
@@ -1814,7 +1816,7 @@ object HaAuth {
                 val change = changeAuthLocked(next = null, expectedEpoch = expectedEpoch, deliberate = asked)
                 if (!change.cleared) leftHome = leftBefore
                 openChange = change
-                return@synchronized change.cleared
+                return@synchronized change.cleared.takeUnless { change.notSaved }
             }
             try {
                 homes.keepSignIn(home, null, retire = asked)
@@ -1822,7 +1824,7 @@ object HaAuth {
                 true
             } catch (e: SignInNotStored) {
                 AuthLog.w("${e.message}; it stays until the key store is back")
-                false
+                null
             }
         }
         openChange?.let { afterAuthChange(it) }
