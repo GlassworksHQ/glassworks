@@ -528,6 +528,105 @@ class MoreInfoCoverTest {
         assertTrue(ws.isEmpty())
     }
 
+    private class CoverSwitch(val view: dev.glassworks.engine.vitro.cards.HaControlSwitchView) {
+        /** Where the switch is drawn: its button in the upper half. */
+        val up: Boolean get() {
+            view.measure(View.MeasureSpec.makeMeasureSpec(130, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY))
+            view.layout(0, 0, 130, 320)
+            return view.getChildAt(0).top < 100
+        }
+        /** What TalkBack reads. */
+        val spoken: Pair<Boolean, String> get() = view.createAccessibilityNodeInfo().isChecked to view.contentDescription.toString()
+    }
+
+    private fun coverSwitch(state: String) =
+        CoverSwitch(all(sheet(cover(state, 3), ctx("2026.11.3"))).filterIsInstance<dev.glassworks.engine.vitro.cards.HaControlSwitchView>().single())
+
+    private fun report(state: String) {
+        store.putLocal(cover(state, 3))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+    }
+
+    private fun swipe(v: View, from: Float, to: Float) {
+        for ((i, step) in listOf(android.view.MotionEvent.ACTION_DOWN to from, android.view.MotionEvent.ACTION_MOVE to to, android.view.MotionEvent.ACTION_UP to to).withIndex()) {
+            val e = android.view.MotionEvent.obtain(0L, 20L * i, step.first, 60f, step.second, 0)
+            v.dispatchTouchEvent(e)
+            e.recycle()
+        }
+    }
+
+    private fun key(v: View, code: Int) {
+        v.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+        v.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+    }
+
+    @Test fun legacySwitchFollowsTheFingerAndTheNextOneTurnsItAround() {
+        val ways = listOf<Triple<String, (View) -> Unit, (View) -> Unit>>(
+            Triple("tap", { v -> v.performClick() }, { v -> v.performClick() }),
+            Triple("swipe", { v -> swipe(v, 60f, 200f) }, { v -> swipe(v, 200f, 60f) }),
+            Triple("arrow key", { v -> key(v, KeyEvent.KEYCODE_DPAD_DOWN) }, { v -> key(v, KeyEvent.KEYCODE_DPAD_UP) }),
+            Triple("Enter", { v -> key(v, KeyEvent.KEYCODE_ENTER) }, { v -> key(v, KeyEvent.KEYCODE_ENTER) }),
+        )
+        for ((way, down, up) in ways) {
+            calls.clear()
+            val s = coverSwitch("open")
+            assertTrue(way, s.up)
+            assertEquals(way, true to "Close cover", s.spoken)
+            down(s.view)
+            assertFalse("$way: down at once", s.up)
+            assertEquals(way, false to "Open cover", s.spoken)
+            report("closing")
+            assertFalse("$way: still down while it closes", s.up)
+            up(s.view)
+            assertTrue("$way: up again", s.up)
+            assertEquals(way, listOf("cover.close_cover", "cover.open_cover"), calls.map { it.first })
+            report("opening")
+            report("open")
+            assertTrue("$way: open", s.up)
+        }
+    }
+
+    @Test fun legacySwitchGivesWayToWhatHaReports() {
+        val s = coverSwitch("open")
+        s.view.performClick()
+        report("closing")
+        report("closed")
+        assertFalse(s.up)
+        // Someone else opens it: the old request is over.
+        report("opening")
+        assertTrue(s.up)
+        report("closing")
+        assertTrue("nobody asked here, so HA's own rule: up until it's closed", s.up)
+        report("closed")
+        assertFalse(s.up)
+        s.view.performClick()
+        assertTrue("up at once", s.up)
+        report("opening")
+        report("open")
+        assertTrue(s.up)
+        assertEquals(true to "Close cover", s.spoken)
+    }
+
+    @Test fun legacySwitchGoesBackWhenItsCommandIsRefused() {
+        replies.clear()
+        val s = coverSwitch("open")
+        s.view.performClick()
+        assertFalse(s.up)
+        replies.single()(false)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue("back up", s.up)
+        assertEquals(true to "Close cover", s.spoken)
+        // An older refusal must not undo a newer request, and an accepted one stays.
+        replies.clear()
+        s.view.performClick()
+        s.view.performClick()
+        s.view.performClick()
+        replies.first()(false)
+        replies.last()(true)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertFalse(s.up)
+    }
+
     @Test fun legacyPositionOnlyHasFavoritesAndNoModeSwitcher() {
         val s = sheet(cover("open", 4, "current_position" to 30), ctx("2026.11.3", favorites(15)))
         assertTrue(all(s).filterIsInstance<VerticalCoverSliderView>().single().isShown)
