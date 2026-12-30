@@ -12,6 +12,7 @@ import android.graphics.Paint
 import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.cards.BubbleCardView
+import dev.glassworks.engine.vitro.cards.BubbleSubLayout
 import dev.glassworks.engine.vitro.cards.BubbleTextLine
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -63,6 +64,43 @@ class BubbleMarqueeTest {
         fetchHistory = { _, _, _ -> },
         subscribeTemplate = { _, _ -> {} },
     )
+
+    @Test @Config(qualifiers = "mdpi") fun shortRowsAtMdpi() = shortRows()
+    @Test @Config(qualifiers = "tvdpi") fun shortRowsAtTvdpi() = shortRows()
+    @Test @Config(qualifiers = "hdpi") fun shortRowsAtHdpi() = shortRows()
+    @Test @Config(qualifiers = "xhdpi") fun shortRowsAtXhdpi() = shortRows()
+    @Test @Config(qualifiers = "420dpi") fun shortRowsAt420dpi() = shortRows()
+
+    private fun shortRows() {
+        val ctx = context(EntityStore())
+        val json = """{"type":"custom:bubble-card","card_type":"button","card_layout":"large-2-rows","entity":"light.desk",
+            "sub_button":[{"name":"Fan","show_name":true,"icon":"mdi:fan"},{"name":"Pump","show_name":true,"icon":"mdi:pump"},
+                {"name":"21.4 °C","show_name":true,"icon":"mdi:thermometer"}]}"""
+        val card = BubbleCardView(ctx, LovelaceParser.parseCard(JSONObject(json)))
+        ShadowLooper.idleMainLooper()
+        fun exact(px: Float) = View.MeasureSpec.makeMeasureSpec(kotlin.math.round(px).toInt(), View.MeasureSpec.EXACTLY)
+        card.measure(exact(324 * ctx.dp), exact(56 * ctx.dp))
+        card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+        val labels = card.subLayer!!.views.values.map { sub ->
+            val line = (0 until sub.childCount).map { sub.getChildAt(it) }.filterIsInstance<BubbleTextLine>().single()
+            line.holdStillAt(500L)
+            assertNull(line.line, line.midScrollPieces())
+            // The same label close to the half-CSS-pixel threshold on either side, even if both
+            // boxes round to the same number of device pixels.
+            fun shrink(by: Float) {
+                val width = sub.naturalWidth() - by
+                sub.exact(BubbleSubLayout.Box(0.87f, 0f, width, 20f))
+                sub.measure(exact(width * ctx.dp), exact(20 * ctx.dp))
+                sub.layout(0, 0, sub.measuredWidth, sub.measuredHeight)
+            }
+            shrink(0.45f)
+            assertNull(line.line, line.midScrollPieces())
+            shrink(0.55f)
+            assertTrue(line.line, line.midScrollPieces() != null)
+            line.line
+        }
+        assertEquals(listOf("Fan", "Pump", "21.4 °C"), labels)
+    }
 
     /** m-bubble-state-light-off's card at [cssWidth] CSS px, laid out, and its name line: large, as Bubble lays it out in a sections view. */
     private fun nameAt(cssWidth: Int, name: String = "Kitchen Pendant"): Pair<BubbleCardView, BubbleTextLine> {

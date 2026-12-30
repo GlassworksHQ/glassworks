@@ -136,7 +136,7 @@ internal class BubbleTextLine(
     private fun settle() {
         measureTexts()
         if (width <= 0) return
-        val box = (width - paddingLeft - paddingRight) / ctx.dp
+        val box = availableCss ?: ((width - paddingLeft - paddingRight) / ctx.dp)
         if (!dirty && abs(box - boxCss) < 0.01f) return
         dirty = false
         boxCss = box
@@ -147,6 +147,9 @@ internal class BubbleTextLine(
         animated = true
         durationMs = (max(1f, (if (refits) half else content) / 16f) * 100f).roundToInt() * 10L
     }
+
+    /** A sub-button measures its flex item before snapping the two edges, like getBoundingClientRect(). */
+    var availableCss: Float? = null
 
     /** Whether its box gets another width once it scrolls: a sub-button's, which shares the room with an arrow. */
     var refits = false
