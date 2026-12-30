@@ -760,9 +760,9 @@ class CalendarPanelTest {
         panel.draw(Canvas(bitmap))
         assertEquals("drawing moves nothing", before, grid.getChildAt(0).top)
         bitmap.recycle()
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+        val tops = (1..25).map { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(80)); grid.getChildAt(0).top }
         assertTrue("$moved, $drawn", grid.getChildAt(0).top > drawn)
-        assertFalse("a hard fling reaches the first week", grid.canScrollVertically(-1))
+        assertFalse("a hard fling reaches the first week: from $moved, let go at $drawn, then $before, $tops, shown ${grid.isAttachedToWindow}", grid.canScrollVertically(-1))
     }
 
     /** FullCalendar's prev and next go from the start of the week shown (buildPrev, buildNext), in 6.1.21 and in 7. */
