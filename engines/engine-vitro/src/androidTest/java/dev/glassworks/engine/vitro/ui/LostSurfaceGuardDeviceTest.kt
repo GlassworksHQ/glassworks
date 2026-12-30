@@ -8,8 +8,6 @@ import android.app.Activity
 import android.content.Intent
 import android.graphics.PixelFormat
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import android.os.SystemClock
 import android.view.Choreographer
 import android.view.Surface
@@ -29,8 +27,9 @@ import java.util.concurrent.TimeUnit
 /**
  * The window loses its surface [LOSSES] times while web views move in it, and the app lives (#4949), on an API 29
  * emulator. Each loss is HWUI's own: the window's buffer producer is disconnected, so a frame's buffer request fails, it
- * falls back to its scratch buffer, and the next frame gives the surface up. A real one waits 500 ms first; here the main
- * thread sleeps that long, so the frame reports as late as a stalled one does. After each loss a frame has to come again.
+ * falls back to its scratch buffer, and the next frame gives the surface up. A real one waits 500 ms first. Here that same
+ * frame's report waits instead: this test's callback comes before the guards' and sleeps. After each loss a frame has to
+ * come again. It shows that the guard acts on a late frame and that its wait works, not that a buffer stalls. Run by hand.
  *
  * With `-e plain true` the views are GeckoView's own, without the guard: the process dies in `hwuiTask` within a few losses.
  */
@@ -60,7 +59,6 @@ class LostSurfaceGuardDeviceTest {
         val done = CountDownLatch(1)
         @Volatile var losses = 0
         @Volatile var failure: Throwable? = null
-        private val main = Handler(Looper.getMainLooper())
         private val box = FrameLayout(activity)
         private var frames = 0
         private var drawn = 0
@@ -106,7 +104,7 @@ class LostSurfaceGuardDeviceTest {
             if (drawn < FRAMES_BETWEEN) return
             broken = true
             Surface::class.java.getDeclaredMethod("forceScopedDisconnect").apply { isAccessible = true }.invoke(window)
-            main.postAtFrontOfQueue { SystemClock.sleep(STALL_MS) }
+            box.viewTreeObserver.registerFrameCommitCallback { SystemClock.sleep(STALL_MS) }
         }
 
         fun stop() { stopped = true }
