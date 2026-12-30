@@ -63,7 +63,7 @@
       "keep": {
         "title": "Meine Einstellungen behalten",
         "detail": "Die Originalsoftware und die Apps von Aqara werden wiederhergestellt. WLAN und Einstellungen bleiben erhalten.",
-        "restored": "Das Panel startet mit der Originalsoftware und den Apps von Aqara neu. WLAN und Einstellungen bleiben erhalten. Später kannst du es in den erweiterten Einstellungen von Aqara auf die Werkseinstellungen zurücksetzen."
+        "restored": "Das Panel startet mit der Originalsoftware und den Apps von Aqara neu. WLAN und Einstellungen bleiben erhalten. Später kannst du es in den erweiterten Einstellungen von Aqara auf die Werkseinstellungen zurücksetzen. USB-Debugging ist noch an; das Zurücksetzen schaltet es mit aus."
       },
       "giveBack": {
         "lede": "Lass dein Panel eingeschaltet und angeschlossen. Kiln entfernt Glassworks und schaltet die Aqara-Apps wieder ein, bevor dein Backup wiederhergestellt wird.",

@@ -26,6 +26,8 @@
   "vitro.handoff.pop_up": "um pop-up do Bubble Card",
   "vitro.handoff.script_fields": "o formulário de um script com campos de entrada",
   "vitro.handoff.slow": "Está demorando mais que o normal",
+  "vitro.more_info.enable_refused": "O Home Assistant não conseguiu habilitar esta entidade.",
+  "vitro.more_info.enable_unknown": "O Home Assistant não respondeu.",
   "vitro.note.namedIcon": "O ícone faz parte de outro conjunto. Se o Vitro não conseguir encontrá-lo ou lê-lo no painel, a visualização será aberta na interface do Home Assistant.",
   "vitro.styles.at_rule": "uma regra `@`",
   "vitro.styles.character": "um caractere não reconhecido",
