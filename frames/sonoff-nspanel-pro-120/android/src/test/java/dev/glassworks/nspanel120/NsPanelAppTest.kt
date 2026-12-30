@@ -244,6 +244,7 @@ class NsPanelAppTest {
             device.startInternal()
             val timers = runtime.panes.single { it.id == "timers" }
             val assist = runtime.panes.filterIsInstance<dev.glassworks.assist.AssistPane>().single()
+            assertEquals("one wake word until a second is measured here (#5422)", 1, assist.maxWakeWords)
             dev.glassworks.TimerBoard.reset()
             try {
                 timers.onEvent(dev.glassworks.pane.PanelEvent.TimerFinished("Pasta"))
