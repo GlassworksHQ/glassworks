@@ -70,6 +70,7 @@
   "manage.api.serviceMismatch": "Het token van deze client is niet geldig voor deze dienst.",
   "manage.api.tokenExpired": "Het token van deze client is verlopen. Registreer de client opnieuw.",
   "manage.api.tokenRevoked": "Het token van deze client is ingetrokken.",
+  "manage.api.unauthorized": "Hiervoor is een toegangstoken nodig dat de eigenaar van het paneel heeft goedgekeurd.",
   "manage.auth.adminRequired": "Alleen Home Assistant-beheerders beheren panelen.",
   "manage.auth.again": "Begin opnieuw vanaf de beheerpagina.",
   "manage.auth.back": "Terug naar aanmelden",

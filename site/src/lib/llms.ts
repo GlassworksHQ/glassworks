@@ -1,4 +1,5 @@
 import { STAGE_TEXT } from "@glassworks/frame-card";
+import { agentGuides } from "./agentGuides";
 import { clarityFor, vitroFor } from "./clarity";
 import { SOURCES } from "./docs/sources";
 import { KILN, frames, installLink } from "./frames";
@@ -51,6 +52,17 @@ export function buildLlmsTxt(): string {
 - Google Play closed beta (Android 8+): https://groups.google.com/g/glassworks-testers (opt-in: https://play.google.com/apps/testing/dev.glassworks.play, store: https://play.google.com/store/apps/details?id=dev.glassworks.play)
 - GitHub repository: ${links.s1}
 - Discord: ${links.discord}
+
+## For AI agents
+
+Guides to read when you need them. Each is one Markdown file that works by itself, with nothing to install and no clone of the repository.
+
+${agentGuides.map((g) => `- [${g.title}](${SITE}${g.url}): ${g.about}`).join("\n")}
+
+In short, for a panel: \`GET http://<panel>:8099/manage/api/hello\` needs no token and answers \`"glassworks": true\`. For the rest, \`POST http://<panel>:8099/manage/api/clients/enroll\` asks the owner for a token. They approve your code at \`http://<panel>:8099/security\`, and you collect the token from \`POST http://<panel>:8099/manage/api/clients/enroll/poll\`. Newer app versions explain this in an \`enroll\` object, in \`hello\` and in a \`401\`. Older ones don't, and the steps are the same.
+
+- [Manage API](${SITE}/docs/manage-api): Every endpoint, scope and error code.
+- [MCP Server](${SITE}/docs/mcp): If the owner turned on the panel's MCP Server shard, connect an MCP client to \`http://<panel>:8100/mcp\`. It has its own sign-in, and a Manage API token doesn't work there.
 
 ## Why Glassworks (Architecture & Engineering)
 
