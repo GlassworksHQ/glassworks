@@ -1523,6 +1523,7 @@ class VitroEngine(
                 isNative = { nativeActive && !disposed },
                 openInFrontend = ::openLinkInFrontend,
             ) { currentUrl?.let { assist.open(it, false, "last_used", client) } }
+            if (nativeActive && !disposed && entities.saysEarlyLoss()) reportConnection(false)
         }
 
         /** The listener of the client of [generation]; once that client is replaced or closed, its calls do nothing. */
@@ -1834,9 +1835,9 @@ class VitroEngine(
                 connectionIs(false, generation)
                 post {
                     pendingHome = null
+                    entities.onDisconnected(drawn = firstPaintReported)
                     if (firstPaintReported) {
                         if (nativeActive) reportConnection(false)
-                        entities.onDisconnected()
                     } else if (nativeActive) {
                         // Only the native dashboard's own load fails: the host is shared with the fallback page,
                         // which may have loaded (or be loading) normally.

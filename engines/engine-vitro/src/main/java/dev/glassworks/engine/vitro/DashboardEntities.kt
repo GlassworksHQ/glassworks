@@ -137,7 +137,15 @@ internal class DashboardEntities(
     }
     private val dismissTimeout: Runnable = Runnable { dismiss() }
 
-    fun onDisconnected() {
+    /** The connection went before the page had [drawn] anything, and isn't back. */
+    private var lostEarly = false
+
+    /** The dashboard is on screen: a loss from before that is shown now. True if there was one. */
+    fun saysEarlyLoss(): Boolean = lostEarly.also { if (it) onDisconnected() }
+
+    fun onDisconnected(drawn: Boolean = true) {
+        lostEarly = !drawn
+        if (!drawn) return
         main.removeCallbacks(dismissTimeout)
         reconnect = Reconnect.OFFLINE
         connectionBanner("Connection lost. Reconnecting…")
@@ -152,6 +160,7 @@ internal class DashboardEntities(
 
     /** Called on `main` when the current client authenticates (`WsListener.onConnected`). */
     fun onConnected(currentViewIndex: Int, currentViewBuilt: Boolean) {
+        lostEarly = false
         if (disposed()) return
         if (reconnect == Reconnect.OFFLINE) {
             reconnect = Reconnect.WAITING
@@ -415,6 +424,7 @@ internal class DashboardEntities(
     /** New client or server: cancel pending work and drop the previous server's dashboard scope. */
     fun reset() {
         cancel()
+        lostEarly = false
         selectedIndex = -1
         selectedRefs = emptySet()
         selectedFollowsAll = false
