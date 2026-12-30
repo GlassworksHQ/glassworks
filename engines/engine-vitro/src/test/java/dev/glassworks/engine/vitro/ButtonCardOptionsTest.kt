@@ -93,7 +93,7 @@ class ButtonCardOptionsTest {
     private fun rows(room: Int, rows: String, f: String, n: String = ""): List<Rect> {
         val card = button(""""name": "N", "custom_fields": {"f": "F"}, "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "${room}px"}],
             "grid": [{"grid-template-areas": "\"f\" \"n\""}, {"grid-template-columns": "1fr"}, {"grid-template-rows": "$rows"}],
-            "name": [$n], "custom_fields": {"f": [{"line-height": "22px"}$f]}}""")
+            "name": [$n], "custom_fields": {"f": [$f]}}""")
         return listOf(box(card, text(card, "F")), box(card, text(card, "N")))
     }
 
@@ -103,7 +103,7 @@ class ButtonCardOptionsTest {
     }
 
     @Test fun autoRowsWithoutRoomShareIt() {
-        val pad = """, {"padding": "6px"}"""
+        val pad = """{"padding": "6px"}"""
         middles("two of 21 px", 10.5, 31.5, rows(42, "auto auto", pad))
         middles("the name's is full at 22 px, the field's takes the rest", 17.25, 45.75, rows(57, "auto auto", pad))
         middles("with room, each is as tall as its text", 17.0, 45.0, rows(56, "auto auto", pad))
