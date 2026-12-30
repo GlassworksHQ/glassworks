@@ -123,22 +123,34 @@ class RestartFromIntentTest {
     }
 
     /**
-     * The screen is off, so the alarm opens the app. It's set only as this process ends: one set before could come while
-     * the process still runs, when the device sleeps in between.
+     * The screen is off, so an alarm opens the app, set only as this process ends. While it waits for the video another one
+     * stands by, for a process that hangs or crashes there: RestartActivity, which ends a hanging one ([RestartActivity]'s
+     * own test). There is never more than one of them.
      */
-    @Test fun withTheScreenOffTheAlarmIsSetOnceTheVideoIsGone() {
+    @Test fun withTheScreenOffOneAlarmTakesTheOthersPlace() {
         for (broken in listOf(false, true)) harness().use { h ->
             playing(broken)
             shadowOf(h.app.getSystemService(android.os.PowerManager::class.java)).turnScreenOn(false)
             h.controller.pause().stop()
-            fun alarms() = shadowOf(h.app.getSystemService(AlarmManager::class.java)).scheduledAlarms.filter { it.operation != null && shadowOf(it.operation).isActivityIntent }
-            val before = alarms().map { it.triggerAtMs }
+            val alarms = h.app.getSystemService(AlarmManager::class.java)
+            fun set() = shadowOf(alarms).scheduledAlarms.filter { it.operation != null && shadowOf(it.operation).isActivityIntent }
+            set().forEach { alarms.cancel(it.operation!!) } // the last round's
+            val asked = System.currentTimeMillis()
             h.controller.newIntent(Intent().putExtra("restart", true).setClass(h.app, h.activity.javaClass))
-            assertEquals("not while the video is still there", before, alarms().map { it.triggerAtMs })
+
+            val standby = set().single()
+            val start = shadowOf(standby.operation).savedIntent
+            assertEquals("dev.glassworks.RestartActivity", start.component?.className)
+            assertEquals("it ends this process, if that still runs", android.os.Process.myPid(), start.getIntExtra("dev.glassworks.restart.PID", 0))
+            assertEquals(h.activity.javaClass.name, start.getStringExtra("dev.glassworks.restart.ACTIVITY"))
+            assertTrue("well after the longest wait", standby.triggerAtMs >= asked + 5_000)
             assertEquals(0, exits)
+
             h.advance(OpenDecoders.LIMIT_MS)
             assertEquals(1, exits)
-            assertTrue("the app comes back", alarms().last().triggerAtMs >= System.currentTimeMillis() + 1)
+            val last = set().single()
+            assertEquals("the app itself, in place of the one that stood by", h.activity.javaClass.name, shadowOf(last.operation).savedIntent.component?.className)
+            assertTrue(last.triggerAtMs < System.currentTimeMillis() + 1_000)
         }
     }
 

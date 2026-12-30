@@ -2531,27 +2531,36 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             OpenDecoders.releaseThen { if (stopped) endProcess() }
             return
         }
-        endProcess(reopenByAlarm = if (onScreen) null else main)
+        endProcess(atTheEnd = if (onScreen) ({}) else reopenByAlarm(main))
     }
 
     /**
-     * Ends the process once its videos are gone. On screen, RestartActivity is on its way already: the new process starts
-     * meanwhile, and it ends this one if this hangs. The alarm is set last, so it can't come while this process still runs,
-     * also when the device sleeps in between.
+     * Ends the process once its videos are gone, with [atTheEnd] as its last step. On screen, RestartActivity is on its way
+     * already: the new process starts meanwhile, and it ends this one if this hangs.
      */
-    private fun endProcess(reopenByAlarm: Class<out Activity>? = null) = OpenDecoders.releaseThen {
-        if (reopenByAlarm != null) {
-            val pi = PendingIntent.getActivity(
-                this, 0,
-                Intent(this, reopenByAlarm).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-                Platform.backgroundStartOptions(),
-            )
-            (getSystemService(ALARM_SERVICE) as AlarmManager)
-                .set(AlarmManager.RTC, System.currentTimeMillis() + 600, pi)
-        }
+    private fun endProcess(atTheEnd: () -> Unit = {}) = OpenDecoders.releaseThen {
+        atTheEnd()
         finishAffinity()
         RestartActivity.exit()
+    }
+
+    /**
+     * An alarm opens [activity], where nothing of ours is on screen to do it. It's set by what this returns, as the process'
+     * last step, so it can't come while this one still runs. Until then another one stands by, in case this process hangs or
+     * crashes: RestartActivity, whose own process ends one that hangs before it opens the app. One takes the other's place.
+     */
+    private fun reopenByAlarm(activity: Class<out Activity>): () -> Unit {
+        val alarms = getSystemService(ALARM_SERVICE) as AlarmManager
+        fun setFor(inMs: Long, start: Intent) = PendingIntent.getActivity(
+            this, 0, start.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            Platform.backgroundStartOptions(),
+        ).also { alarms.set(AlarmManager.RTC, System.currentTimeMillis() + inMs, it) }
+        val standby = setFor(5_000, RestartActivity.intent(this, activity.name, android.os.Process.myPid(), requestedOrientation))
+        return {
+            alarms.cancel(standby)
+            setFor(600, Intent(this, activity))
+        }
     }
 
     private var exitWhenCovered = false
