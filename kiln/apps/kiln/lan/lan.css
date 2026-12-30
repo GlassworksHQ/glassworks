@@ -8,94 +8,124 @@
   font-weight: 100 900;
   font-display: swap;
 }
-:root { --font-inter: 'Inter'; --font-mono: ui-monospace; }
 
 /*
- * The panel's look, not Kiln's: this page is the panel's own, so it looks like the panel's setup screen
- * (#63, SetupOverlay). Always night, sky and violet glows, glass cards, one white button, sky to violet
- * for "on". Ember is Kiln's colour only (docs/branding.md), so the tokens Kiln's steps read for it point
- * at sky and violet here; Kiln's wizard never loads this file. Colours only from the brand's tokens.
+ * The panel's look on Kiln's Uplight frame (#5425; the rules: #4449). This page is the panel's own, so what Kiln's
+ * steps draw in ember is sky to violet here, and the one main button is white (ink by day). Ember is Kiln's colour
+ * only (docs/branding.md); Kiln's wizard never loads this file. Colours only from the brand's tokens.
  */
 :root {
-  --bg: var(--night);
-  --bg-2: color-mix(in srgb, var(--s-fg) 3%, var(--night));
-  --glass: color-mix(in srgb, var(--s-fg) 4.5%, transparent);
-  --edge: color-mix(in srgb, var(--s-fg) 8%, transparent);
-  --raised: color-mix(in srgb, var(--s-fg) 8%, transparent);
-  --fg: var(--s-fg);
-  --muted: var(--s-mu);
-  --faint: var(--s-fa);
-  --ink-sky: color-mix(in srgb, var(--sky) 65%, var(--s-fg));
-  --ok-ink: var(--green);
-  --work-ink: var(--amber);
-  --track: color-mix(in srgb, var(--fg) 8%, transparent);
-  --glow-a: 14%;
+  --font-inter: 'Inter';
+  --font-mono: ui-monospace;
   --ember-a: var(--sky);
   --ember-b: var(--violet);
-  color-scheme: dark;
+  --lamp-a: var(--sky);
+  --lamp-b: var(--violet);
+  --lamp-pa: color-mix(in srgb, var(--sky) 60%, var(--s-fg));
+  --lamp-pb: color-mix(in srgb, var(--violet) 55%, var(--s-fg));
+  --lamp-core: color-mix(in srgb, var(--s-fg) 94%, var(--sky));
+  color-scheme: light dark;
 }
 
-/* keep the panel's own setup page identical to main: sky/violet room light, classic header, chip, button, and card washes */
-body { overflow-x: visible; }
-body::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background:
-    radial-gradient(55vw 55vh at 0% 0%, color-mix(in srgb, var(--sky) var(--glow-a), transparent), transparent 70%),
-    radial-gradient(50vw 55vh at 100% 100%, color-mix(in srgb, var(--ember-b) var(--glow-a), transparent), transparent 70%);
-}
-:focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
-.top { min-height: 0; padding: 18px 0 14px; }
-.brand { gap: 10px; font-weight: 300; font-size: 17px; color: var(--fg); }
-.chip { gap: 7px; font-size: 12.5px; border: 1px solid var(--edge); border-radius: 999px; padding: 5px 11px; background: var(--glass); }
-.chip .dot, .chip.work .dot, .chip.bad .dot, .chip.stopped .dot { width: 7px; height: 7px; box-shadow: none; }
-.top-end { gap: 8px; }
-.lang-pick { font-size: 12.5px; border: 1px solid var(--edge); padding: 4px 10px; background: var(--glass); }
-.card {
-  border-radius: 24px;
-  background:
-    radial-gradient(90% 225px at 0% 0%, color-mix(in srgb, var(--sky) 7%, transparent), transparent),
-    radial-gradient(65% 210px at 100% 100%, color-mix(in srgb, var(--ember-b) 10%, transparent), transparent),
-    var(--glass);
-}
-.btn { min-height: auto; padding: 11px 20px; }
-.btn.sm { padding: 7px 14px; }
-.btn.back { padding-left: 12px; }
-.btn.flow-action { padding: 9px 14px; }
-@media (max-width: 760px) {
-  .brand { font-size: 16px; }
-  .top { padding: 14px 0 8px; }
-  .app .top { padding: 9px 0 6px; }
-  .card { border-radius: 18px; }
-}
+/* ---- the frame: steps along the top, words on the left, the panel in the light on the right ---- */
+.app { max-width: 1280px; padding: 0 36px; }
+.top { display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr); gap: 16px; }
+.brand { gap: 9px; color: var(--fg); font-weight: 300; font-size: 18px; letter-spacing: -0.02em; }
+.top .chip { justify-self: end; font-size: 13.5px; }
+.steps { display: flex; flex-wrap: wrap; gap: 4px 8px; font-size: 14px; }
+.steps li { gap: 8px; padding: 0; border: 0; color: var(--muted); white-space: nowrap; }
+.steps li:is(.now, .bad) { color: var(--fg); background: none; font-weight: 500; }
+.steps li + li::before { content: ""; width: 18px; height: 1px; background: var(--track); }
+.steps li.done + li::before { background: var(--muted); }
 
-.lockup { display: block; height: 28px; width: auto; }
+.body { grid-template-columns: minmax(0, 500px) minmax(0, 1fr); gap: 0 clamp(32px, 5vw, 72px); }
+.main { display: flex; flex-direction: column; min-height: calc(100dvh - 68px); padding: 28px 0 20px; }
 
-/* the screen's one white button; every other button is a dark pill, or only its words */
-.btn.ember { background: var(--fg); color: var(--night); box-shadow: none; }
-.btn.ghost { background: var(--raised); }
-button.link { color: var(--muted); font-weight: 500; }
-button.link:hover { color: var(--fg); text-decoration: none; }
+/* a step stands on the ground, with no box around it; glass only around what you set */
+.main > .card { flex: 1; display: flex; flex-direction: column; gap: 18px; padding: 0; border: 0; border-radius: 0; background: none; backdrop-filter: none; }
+.main > .card h2 { margin: 0; font-size: clamp(32px, 3.6vw, 44px); font-weight: 500; line-height: 1.1; letter-spacing: -0.026em; text-wrap: balance; }
+.main h2:focus { outline: none; }
+:focus-visible { outline-color: var(--ink-sky); } /* the ring by day too: sky alone is under 2:1 on the ground */
+.main > .card > [role="status"]:has(h2) { display: grid; gap: inherit; }
+.main .lede { max-width: 30em; font-size: 17px; line-height: 1.45; text-wrap: pretty; }
+.main :is(.input, .select) { min-height: 46px; padding: 10px 14px; border-radius: 13px; background: var(--glass); }
+.main .digits { font-size: 22px; letter-spacing: 0.16em; font-variant-numeric: tabular-nums; }
+.main .list { border-radius: 16px; background: var(--glass); }
+.main .opt { padding: 13px 16px; }
+/* a long word or address at a large text size breaks instead of pushing past the edge */
+.main :is(.list, .next, .next > li) { grid-template-columns: minmax(0, 1fr); }
+.main .kv { grid-template-columns: auto minmax(0, 1fr); }
+.main { overflow-wrap: anywhere; }
+.main .panes { grid-template-columns: minmax(0, 1fr); }
+.main .pn { border-radius: 16px; padding: 12px 16px; background: var(--glass); }
+.main :is(.opt, .pn) .t small, .main .kv dt { color: var(--muted); }
+.main .pn:not(.on) .t { opacity: 1; }
+.main .bar.wait { height: 3px; }
+.main .tag { color: var(--muted); }
 
-/* "on": the current step and the chosen option, sky to violet */
-.now .mk { border: 0; background: color-mix(in srgb, var(--sky) 18%, transparent); box-shadow: none; }
-.now .mk::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--lit-gradient); box-shadow: 0 0 8px color-mix(in srgb, var(--violet) 60%, transparent); }
-.opt[data-state="checked"] { background: color-mix(in srgb, var(--sky) 6%, transparent); }
-.opt[data-state="checked"] .rd { border: 0; background: radial-gradient(circle, var(--night) 0 3px, transparent 3.5px), var(--lit-gradient); }
+/* "on" is the panel's light */
+.opt[data-state="checked"] { background: color-mix(in srgb, var(--sky) 7%, transparent); }
+.opt[data-state="checked"] .rd { border: 0; background: radial-gradient(circle, var(--bg) 0 3px, transparent 3.5px), var(--lit-gradient); }
 
-/* the stack (src/lan/PanelStack.tsx), drawn as the panel's StackView draws it */
-.ps-ghost, .ps-outline, .ps-bad { fill: none; stroke-linejoin: round; }
-.ps-ghost { stroke: var(--fg); stroke-opacity: 0.22; stroke-width: 4; stroke-dasharray: 7 6; }
-.ps-outline { stroke: var(--fg); stroke-width: 5; }
-.ps-bad { stroke: var(--rose); stroke-width: 4.5; stroke-dasharray: 7 6; }
-.ps-lit { fill: url(#gw-lit); }
-.rail-stack { margin: 26px 0 0 18px; }
+/* a status is a dot beside its words, and only the dot has a colour */
+.main .status { display: flex; align-items: baseline; gap: 9px; font-size: 15px; }
+.main .status:is(.ok, .err, .work) { color: var(--fg); }
+.main .status:is(.ok, .err, .work)::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--green); transform: translateY(-1px); }
+.main .status.err::before { background: var(--rose); }
+.main .status.work::before { background: var(--amber); }
 
-@media (max-width: 760px) {
-  .lockup { height: 26px; }
-}
+/* the main button first, the others quiet beside it */
+.main > .card > .foot { position: sticky; bottom: 0; z-index: 1; margin-top: 6px; padding: 14px 0 12px; justify-content: flex-start; border: 0; background: linear-gradient(to top, var(--bg) calc(100% - 14px), transparent); }
+.foot-main, .foot:not(:has(> .foot-main)) { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 10px 14px; }
+.foot-main > :last-child { margin-left: 0; }
+.btn { min-height: 46px; padding: 10px 24px; }
+.btn.ember { background: var(--fg); color: var(--bg); }
+button.link { color: var(--muted); }
+button.link:hover { color: var(--fg); }
 
+/* Report a problem, at the foot of the column */
+.main .report-under { justify-content: flex-start; margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--edge); }
 .local-report[data-state="open"] { display: grid; gap: 12px; margin-top: 14px; }
+.local-report .btn.ember { border-color: var(--edge); background: var(--glass); color: var(--fg); }
+
+/* ---- the panel on its lamp (src/lan/PanelStack.tsx) ---- */
+.stage { position: sticky; top: 68px; height: clamp(330px, calc(100dvh - 180px), 780px); display: flex; align-items: flex-end; justify-content: center; padding-bottom: 18px; }
+.stage .uplight-lamp { --gw: clamp(680px, 60vw, 1020px); --gh: clamp(380px, 46vh, 520px); --sl: clamp(240px, 24vw, 340px); }
+.panel { position: relative; display: grid; place-items: center; width: min(100%, 420px); aspect-ratio: 16 / 10; border-radius: 14px; background: var(--night); color: var(--s-fg); box-shadow: 0 0 0 1px color-mix(in srgb, var(--fg) 22%, transparent), inset 0 0 0 9px var(--night), inset 0 0 0 10px color-mix(in srgb, var(--s-fg) 9%, transparent); }
+.panel .stack { width: 30%; }
+.code { display: flex; gap: 10px; }
+.code i { width: 22px; height: 3px; border-radius: 3px; background: var(--s-fg); }
+.code i:nth-child(4) { margin-left: 14px; }
+.ps-ghost, .ps-outline { fill: none; stroke: var(--s-fg); stroke-linejoin: round; }
+.ps-ghost { stroke-opacity: 0.26; stroke-width: 3; stroke-dasharray: 6 6; }
+.ps-outline { stroke-width: 4; }
+.ps-lit { fill: url(#gw-lit); }
+
+/* narrower than the steps along the top need: they fold into "3 of 6" */
+@media (max-width: 1080px) {
+  .top { grid-template-columns: 1fr auto; }
+  .top nav { display: none; }
+  .top .narrow { display: inline; }
+  .top .chip { display: none; }
+}
+
+/* one column: the panel, smaller, then the step; the page scrolls */
+@media (max-width: 860px) {
+  .app { padding: 0 max(20px, env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); }
+  .top { min-height: 56px; padding: 8px 0; }
+  .body { display: flex; flex-direction: column; align-items: stretch; gap: 26px; }
+  .stage { order: -1; position: relative; top: 0; height: auto; padding: 10px 0 12px; border-bottom: 1px solid var(--edge); }
+  .stage .uplight-lamp { --gw: 520px; --gh: 180px; --sl: 146px; --u: 24px; }
+  .panel { width: 196px; border-radius: 10px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--fg) 22%, transparent); }
+  .code { gap: 5px; }
+  .code i { width: 13px; height: 2px; }
+  .code i:nth-child(4) { margin-left: 7px; }
+  .main { min-height: 0; padding: 0; }
+  .main > .card { gap: 16px; }
+  .main > .card h2 { font-size: clamp(25px, 6.8vw, 31px); }
+  .main .lede { font-size: 16px; }
+  .main > .card > .foot { position: static; margin: 4px 0 0; padding: 0; border-radius: 0; background: none; box-shadow: none; }
+  .foot-main, .foot:not(:has(> .foot-main)) { flex-direction: column; align-items: stretch; width: 100%; }
+  .main .foot :is(.btn, .link) { flex: none; width: 100%; min-height: 48px; }
+  .main .report-under { margin-top: 24px; }
+}
