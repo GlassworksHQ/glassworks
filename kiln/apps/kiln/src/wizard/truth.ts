@@ -348,7 +348,7 @@ export interface OnDeviceStageSpec {
 export function imageStageTruth(...a: Parameters<typeof imageStage>): DeviceStageSpec {
   const [s] = a;
   const spec = imageStage(...a);
-  if (!(s.screen === 'undo' ? s.undo?.own : s.restorePoint?.notOriginal) || (spec.kind !== 'stack' && spec.kind !== 'panel')) return spec;
+  if (!(s.screen === 'undo' ? s.undo?.kind === 'changed' : s.restorePoint?.notOriginal && s.restorePoint.notOriginal !== 'partly') || (spec.kind !== 'stack' && spec.kind !== 'panel')) return spec;
   return { ...spec, ...(spec.asideLabel === 'original' ? { asideLabel: 'backup' as const } : {}), ...(spec.kind === 'stack' && spec.undoReturn ? { undoLabel: 'backup' as const } : {}) };
 }
 
@@ -463,7 +463,7 @@ function imageStage(
         ember: [0, 0, 0],
         off: false,
         coolTop: true,
-        aside: u.error || u.checking || u.needs ? 'none' : u.source ? 'kept' : 'missing',
+        aside: u.error || u.checking || u.needs || (u.options && !u.source) ? 'none' : u.source ? 'kept' : 'missing',
         asideLabel: 'original',
       };
     }

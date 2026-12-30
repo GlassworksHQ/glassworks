@@ -20,7 +20,7 @@ export const IMAGE_DEMOS = ['flash-image', 'flash-release', 'flash-release-downl
   'image-wifi', 'image-wifi-writing', 'image-adb', 'image-done-wifi', 'image-done-wifi-unconfirmed',
   ...['place-choose', 'place-start', 'place-fastboot', 'place-confirm', 'place-stage', 'place-join-wifi', 'place-joined', 'place-wifi-unreachable', 'place-receive-lan', 'place-receive-ble', 'place-lna-denied', 'place-receive-file', 'place-restore-point', 'place-restore-offered', 'place-restore-copied',
     'place-fastboot-again', 'place-working', 'place-connect', 'place-first-start', 'place-installing', 'place-done', 'place-error-bundle', 'place-error-lost', 'place-error-not-taken', 'place-error-write',
-    'place-undo', 'place-undo-fastboot', 'place-undo-working', 'place-undo-error', 'place-undo-restart-error', 'place-undo-startup', 'place-undo-done', 'place-undo-refused', 'place-restore-not-original', 'place-undo-not-original', 'place-undo-own', 'place-run', 'place-resume', 'place-resume-staged',
+    'place-undo', 'place-undo-fastboot', 'place-undo-working', 'place-undo-error', 'place-undo-restart-error', 'place-undo-startup', 'place-undo-done', 'place-undo-refused', 'place-restore-not-original', 'place-undo-not-original', 'place-undo-own', 'place-undo-partly', 'place-undo-blocked', 'place-undo-choice', 'place-run', 'place-resume', 'place-resume-staged',
     'place-reinstall-no-bluetooth', 'place-reinstall-no-address'] as const] as const;
 export type ImageDemo = (typeof IMAGE_DEMOS)[number];
 
@@ -233,6 +233,8 @@ async function placeDemo({ frame, sim }: Pick<DeviceEntry, 'frame' | 'sim'>, nam
     systemNotTaken: name === 'place-error-not-taken',
     // another computer's Glassworks on it, and this browser without that install's restore point
     already: name.endsWith('-not-original') || name === 'place-undo-own',
+    // an earlier install's boot animation beside the maker's own system
+    ...(name === 'place-undo-partly' ? { animation: 'ours' as const } : {}),
     tick: (ms) => tick(ms),
     ...(fast ? {} : { bleFrameDelayMs: 120 }),
   });
@@ -272,6 +274,7 @@ async function placeDemo({ frame, sim }: Pick<DeviceEntry, 'frame' | 'sim'>, nam
       if (name === 'place-first-start') return held<PanelShell>();
       if (name === 'place-installing') return { run: () => held(), push: async () => {} } as PanelShell;
       const a = device.adb();
+      if (name === 'place-undo-refused' && undoing) a.pull = async () => new Uint8Array(16384);
       return Object.assign(withAppStreams(a, { online: true, radio: false }), a.rebootToBootloader ? { rebootToBootloader: () => a.rebootToBootloader!() } : {});
     },
     adbKey: () => 'QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= kiln@glassworks',
@@ -336,14 +339,23 @@ async function placeDemo({ frame, sim }: Pick<DeviceEntry, 'frame' | 'sim'>, nam
   if (name === 'place-undo-own') { await image.restoreAfterError(); return done; }
   if (name === 'place-connect') return done;
   if (name.startsWith('place-undo')) {
-    // place-undo-refused: a restore point whose original file changed in this browser since it was saved; the check
-    // before the first write refuses it, and nothing is written
-    if (name === 'place-undo-refused') {
-      const read = store.getRestore;
-      store.getRestore = async (...key) => (await read(...key))?.map((f) => (f.filename.endsWith('.orig') ? { ...f, data: f.data.map((x, i) => (i === 0 ? x ^ 1 : x)) } : f));
+    const [kept] = await store.restores();
+    // place-undo-blocked: another restore point of this device that isn't whole; place-undo-choice: one with the same
+    // files in other places, as after the maker's system was put back and Glassworks installed again
+    if (name === 'place-undo-blocked') await store.putRestore(kept!.serial, 'broken', [{ filename: 'manifest.json', data: new Uint8Array([1]) }]);
+    if (name === 'place-undo-choice') {
+      await store.putRestore(kept!.serial, 'moved', (await store.getRestore(kept!.serial, kept!.digest))!.map((f) => {
+        if (f.filename !== 'manifest.json') return f;
+        const m = JSON.parse(new TextDecoder().decode(f.data)) as { createdAt: string; servicesJar: { extents: { physical: number }[] } };
+        m.servicesJar.extents = m.servicesJar.extents.map((e) => ({ ...e, physical: e.physical + 4096 * 1000 }));
+        m.createdAt = '2026-11-28T18:20:00.000Z';
+        return { ...f, data: new TextEncoder().encode(JSON.stringify(m)) };
+      }));
     }
     await image.startUndo();
-    if (name === 'place-undo' || name === 'place-undo-not-original') return done;
+    if (['place-undo', 'place-undo-not-original', 'place-undo-partly', 'place-undo-blocked', 'place-undo-choice'].includes(name)) return done;
+    // place-undo-refused: something other than Glassworks changed the device's files since; over USB Kiln sees that, and nothing is written
+    if (name === 'place-undo-refused') { undoing = true; await image.undoRestart(); return done; }
     undoing = true;
     image.undoByHand();
     if (name === 'place-undo-fastboot') return done;

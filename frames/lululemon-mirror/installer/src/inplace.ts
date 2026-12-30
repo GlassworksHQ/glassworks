@@ -25,7 +25,7 @@ import {
   type FiemapExtent,
 } from './stock';
 import { describeMirrorUpdates, readMirrorUpdates } from './updates';
-import { BOOT_ANIMATION_ASSET, ORIGINAL_BOOT, STOCK_BOOT_ANIMATION_PATH, bootInPlaceZip } from './bootstill';
+import { BOOT_ANIMATION_ASSET, ORIGINAL_BOOT, STOCK_BOOT_ANIMATION_PATH, bootInPlaceZip, bootAnimationOrigin } from './bootstill';
 
 /** The probe app's HTTP server (ProbeServerService.PORT) and bundle path. */
 export const STOCK_PROBE_LAN = {
@@ -419,10 +419,10 @@ export function mirrorInPlace(words: Record<string, unknown>, patchedFrom: typeo
     },
     keptMatches: keptBundleFits,
     restored: restoredFiles,
-    // services.jar decides: every install changes it, and it is the file that keeps lululemon's setup Wi-Fi off
-    async restoreOrigin(originals) {
-      const jar = originals.get(STOCK_SERVICES_JAR_PATH);
-      return jar ? servicesJarOrigin(jar) : 'unknown';
+    // services.jar says which system it is: every install changes it, and it is the file that keeps lululemon's setup Wi-Fi off
+    restoreOrigin: {
+      files: [STOCK_SERVICES_JAR_PATH, STOCK_BOOT_ANIMATION_PATH],
+      of: async (path, data) => (path === STOCK_SERVICES_JAR_PATH ? servicesJarOrigin(data) : path === STOCK_BOOT_ANIMATION_PATH ? bootAnimationOrigin(data) : 'unknown'),
     },
     changedByInstall: async (path, original, got) => path === STOCK_SERVICES_JAR_PATH && patchedFrom(original, got),
     appInstall: (p, o) => installInPlace(p, o),
@@ -464,12 +464,15 @@ export async function wifiAddress(p: PanelShell): Promise<string | undefined> {
 }
 
 /**
- * Whether Glassworks is installed on the running Mirror: its install comes after the services.jar write that turns
- * stock's hotspot off, so with it there, that hotspot is gone. Anything Kiln can't read counts as no.
+ * Whether stock's hotspot is off on the running Mirror: Glassworks is installed (its install comes after the
+ * services.jar write that turns the hotspot off), or services.jar still has that change without the app, as after going
+ * back only to an earlier install's system. Anything Kiln can't read counts as no.
  */
 export async function glassworksInPlace(p: PanelShell): Promise<boolean> {
   const r = await p.run(`pm list packages ${GLASSWORKS.package}`).catch(() => undefined);
-  return !!r && r.code === 0 && r.out.split(/\r?\n/).some((l) => l.trim() === `package:${GLASSWORKS.package}`);
+  if (r && r.code === 0 && r.out.split(/\r?\n/).some((l) => l.trim() === `package:${GLASSWORKS.package}`)) return true;
+  const jar = await p.pull?.(STOCK_SERVICES_JAR_PATH).catch(() => undefined);
+  return !!jar && await servicesJarOrigin(jar) === 'changed';
 }
 
 /**

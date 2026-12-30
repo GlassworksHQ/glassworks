@@ -18,7 +18,7 @@ import { hostOs, usbRefusal, usbRefusalText } from '../wizard/explain';
 import {
   ProxyError, RestoreRefused, WrongImage, adbKeyStep, cap, checkInPlace, checkRestorePoint, defaultImage, deviceFileState, fileStateAmong, imageFromLink, parseSparseWrites, plan, readNamedBackupZip, recordRestoreFiles, sha256Hex, sourceFile, systemKeyStep, wifiStep,
   type DeviceFrame, type FastbootLike, type FastbootReport, type FirstStart, type ImageFile, type ImageMaker, type ImageRecipe, type InPlaceCode, type NamedPart, type ReadBackFile,
-  originalRestorePoint, readRestorePoint, restoreMisfit, type KeptRestorePoint,
+  fittingOptions, optionsDiffer, readRestorePoint, restoreOptions, type KeptRestorePoint, type RestoreOption,
   type PlannedStep, type PrepareStep, type RestoredFile,
 } from '@glassworks/kiln-core';
 import { buildAgentPageUrl, type BluetoothLike } from './channels';
@@ -139,7 +139,7 @@ export interface ImageDeps {
  * never with the install it is undoing.
  */
 export type ProgressMark = { at: 'written' | 'flashed' | 'staged' | 'received' | 'undo'; image?: string; secret?: string; serial?: string; digest?: string; bundle?: string;
-  wrote?: string[]; began?: string[]; restore?: { serial: string; digest: string }; own?: boolean; readBack?: ReadBackFile[];
+  wrote?: string[]; began?: string[]; restore?: { serial: string; digest: string }; readBack?: ReadBackFile[];
   /** `staged`: the device's own Wi-Fi was gone (the frame's `ownWifiGone`), so its agent got the person's network. */
   noOwnWifi?: boolean;
   /** `staged`, with `noOwnWifi`: the device's address on that network before the restart (the frame's `lanAddress`). */
@@ -202,10 +202,11 @@ export interface RestoreView {
    * It doesn't hold the original system: Glassworks was on the device already. `kept`: this browser has the original's
    * restore point too, and the way back uses that one; `missing`: it doesn't.
    */
-  notOriginal?: 'kept' | 'missing';
+  notOriginal?: 'kept' | 'missing' | 'partly';
 }
 
 /** A restore point as the way back knows it: `key`, where this browser keeps it (none for a zip the person picked). */
+type BadRestore = { why: string; sums?: Record<string, string> };
 type KnownRestore = KeptRestorePoint & { key?: { serial: string; digest: string }; device?: string };
 
 /** The way back from an in-place install (installer.json `wayBack.how` restore-blocks). */
@@ -217,17 +218,28 @@ export interface UndoView {
   /** Kiln restarted the device into fastboot over adb. */
   restarted?: boolean;
   error?: string;
-  /**
-   * This browser's restore points can't put the original system back by themselves, so the person picks a zip: the
-   * first install's (`first`), or a later install's, by which Kiln recognizes the device's files (`later`).
-   */
-  needs?: 'first' | 'later';
+  /** Nothing here Kiln can go back with: the person picks a zip. */
+  needs?: 'first';
+  /** What the device has after it, when that isn't its whole original system: all but another file of it (`partly`), or an earlier install's system (`changed`). */
+  kind?: 'partly' | 'changed';
+  /** Several restore points Kiln could write, which differ (`differ`, optionsDiffer): the device's files decide over USB, or the person does. `chosen`: which one. */
+  options?: readonly { made: string; kind: 'original' | 'partly' | 'changed' }[];
+  differ?: ReturnType<typeof optionsDiffer>;
+  chosen?: number;
+  /** The device's files fit every one of the options, so only the person can choose. */
+  fitAll?: boolean;
+  /** Another restore point of this device can't be read or isn't whole: it could say that the system was replaced, so Kiln goes on only where it can compare the device's files. */
+  blocked?: boolean;
+  /** It goes on with a stopped run's own restore point's system: that one recorded the device right before the write. */
+  run?: boolean;
+  /** Kiln compared the device's files with the restore point, over adb. */
+  compared?: boolean;
+  /** `changed`: the person said they know that it isn't the original system. */
+  understood?: boolean;
   /** Kiln is still reading this browser's restore points or the zip just picked, or comparing them with the device's files. */
   checking?: boolean;
   /** The zip the person picked is a later install's: Kiln recognizes the device's files by it, and restores the original. */
   helped?: boolean;
-  /** This run's own restore point after a stopped install, with no original one: back to before this install, no further. */
-  own?: boolean;
   /** This browser couldn't keep the picked zip (no room, say): the person holds the only copy, so the page says to keep it. */
   notKept?: boolean;
   /** A check before the first write found the restore point doesn't fit: why. Nothing was written (restore.ts). */
@@ -370,6 +382,7 @@ function bounded(p: PanelShell, f: DeviceFrame): PanelShell {
     run: (cmd, signal) => (signal ? p.run(cmd, signal) : within(p, cmd, f.timings.readMs, f.the)),
     push: (path, data, mode) => p.push(path, data, mode),
     ...(p.openStream ? { openStream: (service: string) => p.openStream!(service) } : {}),
+    ...(p.pull ? { pull: (path: string, o?: { maxBytes?: number }) => pullWithin(p, path, o?.maxBytes, READ_BACK_MS) } : {}),
   };
 }
 
@@ -423,11 +436,11 @@ export class ImageSession {
   private storeMemo?: InPlaceStore;
   /** The way back's restore point: the restore image, its partition and manifest. */
   private undoFiles?: { files: NamedPart[]; sparse: NamedPart; manifest?: Record<string, unknown> };
-  /** The way back's writes done so far, on the device with this serial, for the restore image with this SHA-256 (also in the `undo` mark). */
-  private undoWrote?: { serial: string; digest: string };
-  /** The way back's restore point among the device's others, which say what a later install wrote (restore.ts). */
-  private undoPoint?: KnownRestore;
-  private undoPoints: readonly KnownRestore[] = [];
+  /** What the way back could write (restore.ts restoreOptions), and the one it goes on with. */
+  private undoOptions: readonly RestoreOption<KnownRestore>[] = [];
+  private undoPoint?: RestoreOption<KnownRestore>;
+  /** Which look at the restore points is the last one asked for: one still reading then changes nothing. */
+  private undoTurn = 0;
   /** The restore point zips picked while this page is open: one can explain what another doesn't record. */
   private pickedRestores: KnownRestore[] = [];
   /** Where this browser keeps this run's restore point: its digest there. */
@@ -497,7 +510,7 @@ export class ImageSession {
       this.state = { ...this.state, screen: 'undo', picked: wrote.id, files: waiting(wrote), changed: true, undo: { at: 'start', ...(mark.restore ? { checking: true } : {}) } };
       // that way back's own restore point, never another one this browser kept (another device's, say); gone, the
       // person picks its download
-      if (mark.restore) void this.loadRestore(mark.restore, mark.own === true);
+      if (mark.restore) void this.loadRestore(mark.restore);
     // the image whose write didn't finish, picked again (not the one the choice starts on)
     } else if (mark) this.state = { ...this.state, changed: true, resumed: 'written', ...(wrote ? { picked: wrote.id, open: wrote.community, files: waiting(wrote) } : {}) };
   }
@@ -1419,7 +1432,8 @@ export class ImageSession {
       const notOriginal = await this.notOriginal(rp.files, { serial, digest: at });
       if (stale()) return;
       this.restoreAt = at;
-      if (notOriginal) this.log('', `restore point: not the original system, an earlier install had changed it already${notOriginal === 'kept' ? '; the original\'s restore point is in this browser too, and stays the one the way back uses' : '; keep the first install\'s restore point (ZIP) for the original'}`);
+      if (notOriginal === 'partly') this.log('', 'restore point: the original system, but not all of its files: an earlier install had left one of its own');
+      else if (notOriginal) this.log('', `restore point: not the original system, an earlier install had changed it already${notOriginal === 'kept' ? '; the one from before is in this browser too, and stays the one the way back uses' : '; keep the restore point (ZIP) from before that for the original'}`);
       if (copied) this.log('', 'a copy of it was saved from this browser before');
       this.savedFor = run;
       this.set({ restorePoint: { ...this.state.restorePoint!, status: 'ready', digest: sum, error: null, downloaded: copied || this.state.restorePoint!.downloaded, ...(notOriginal ? { notOriginal } : {}) } });
@@ -1431,13 +1445,13 @@ export class ImageSession {
     }
   }
 
-  /** Whether a restore point doesn't hold the original system, and if this browser has the one that does. */
+  /** Whether this run's restore point doesn't hold the original system, and if this browser has one that does. */
   private async notOriginal(files: readonly NamedPart[], key: { serial: string; digest: string }): Promise<RestoreView['notOriginal']> {
     const own = await this.readRestore(files, key);
-    if (own.origin === 'original') return undefined;
     const { points } = await this.keptRestores(key.serial);
-    const first = originalRestorePoint([...points.filter((x) => x.key?.digest !== key.digest), own]);
-    return first?.origin === 'original' && !(await restoreMisfit(first, [...points, own], this.changedByInstall())) ? 'kept' : 'missing';
+    const [best] = await restoreOptions([...points.filter((x) => x.key?.digest !== key.digest), own], { run: own, changed: this.changedByInstall() });
+    if (best?.point === own) return best.as === 'original' ? undefined : best.as === 'partly' ? 'partly' : 'missing';
+    return best && best.as !== 'changed' ? 'kept' : 'missing';
   }
 
   /** The restore point screen's Try again. */
@@ -1494,51 +1508,101 @@ export class ImageSession {
   /** A restore point's files, read for choosing among several (restore.ts readRestorePoint). */
   private async readRestore(files: readonly NamedPart[], key?: { serial: string; digest: string }): Promise<KnownRestore> {
     const code = this.d.frame.imageFlow.inPlace;
-    const { manifest, ...p } = await readRestorePoint(files, { ...(code?.restored ? { restored: code.restored } : {}), ...(code?.restoreOrigin ? { origin: code.restoreOrigin } : {}) });
+    const { manifest, ...p } = await readRestorePoint(files, { ...(code?.restored ? { restored: code.restored } : {}), ...(code?.restoreOrigin ? { origins: code.restoreOrigin } : {}) });
     const device = typeof manifest?.deviceIdHash === 'string' ? manifest.deviceIdHash.toLowerCase() : undefined;
     return { ...p, ...(key ? { key } : {}), ...(device ? { device } : {}) };
   }
 
-  /** The restore points this browser keeps for one device: `serial`'s, or by default the one with the last made. `unread`: why one of them can't be read. */
-  private async keptRestores(serial?: string): Promise<{ points: KnownRestore[]; unread?: string }> {
+  /**
+   * The restore points this browser keeps for one device: `serial`'s, or by default the one with the last made. `bad`:
+   * the ones that can't be read, aren't whole, or hold something Kiln can't tell, each with why.
+   */
+  private async keptRestores(serial?: string): Promise<{ points: KnownRestore[]; bad: BadRestore[] }> {
     const keys = await this.store().restores();
     const of = serial ?? keys[0]?.serial;
-    const points: KnownRestore[] = [];
-    let unread: string | undefined;
+    const points: KnownRestore[] = [], bad: BadRestore[] = [];
     for (const key of keys.filter((k) => k.serial === of)) {
+      let why: string | undefined, more: string | undefined;
       try {
         const files = await this.store().getRestore(key.serial, key.digest);
-        if (files) points.push(await this.readRestore(files, key));
-      } catch (e) {
-        unread = (e as Error).message;
-        this.log('', `a restore point in this browser can't be read: ${unread}`);
-      }
+        if (!files) continue;
+        const p = await this.readRestore(files, key);
+        more = p.why;
+        why = p.origin === 'damaged' ? t('image.restorePoint.damaged') : p.origin === 'unknown' ? t('image.restorePoint.unknown', { the: this.d.frame.the }) : undefined;
+        if (!why) points.push(p);
+      } catch (e) { why = (e as Error).message; }
+      if (why === undefined) continue;
+      const sums = await this.store().restoreSums(key.serial, key.digest).catch(() => undefined);
+      bad.push({ why, ...(sums ? { sums } : {}) });
+      this.log('', `a restore point in this browser can't be used: ${more ?? why}`);
     }
-    return { points, ...(unread ? { unread } : {}) };
+    return { points, bad };
   }
 
-  /** Every restore point of the device a picked zip names, by the SHA-256 of its serial: this browser's, then the zips picked. */
-  private async restoresOf(device: string | undefined): Promise<KnownRestore[]> {
-    if (!device) return [];
-    const serials = [...new Set((await this.store().restores()).map((k) => k.serial))];
-    for (const s of serials) if (await sha256Hex(new TextEncoder().encode(s)) === device) return [...(await this.keptRestores(s)).points, ...this.pickedRestores.filter((p) => p.device === device)];
-    return this.pickedRestores.filter((p) => p.device === device);
+  /**
+   * One device's restore points, by the SHA-256 of its serial: this browser's, then the zips picked. A zip that is a bad
+   * one's own copy (the same files, by their SHA-256) stands in for it.
+   */
+  private async restoresOf(device: string): Promise<{ points: KnownRestore[]; bad: BadRestore[] }> {
+    const picked = this.pickedRestores.filter((p) => p.device === device);
+    let kept: { points: KnownRestore[]; bad: BadRestore[] } = { points: [], bad: [] };
+    for (const s of new Set((await this.store().restores()).map((k) => k.serial))) if (await sha256Hex(new TextEncoder().encode(s)) === device) kept = await this.keptRestores(s);
+    const have = await Promise.all(picked.map(async (p) => new Map(await Promise.all(p.files.map(async (f) => [f.filename, await sha256Hex(f.data)] as const)))));
+    const copied = (b: BadRestore) => !!b.sums && Object.keys(b.sums).length > 0 && have.some((h) => Object.entries(b.sums!).every(([name, sum]) => h.get(name) === sum));
+    return { points: [...kept.points, ...picked], bad: kept.bad.filter((b) => !copied(b)) };
   }
 
-  /** The way back goes on with `p`, one of `points`. */
-  private takePoint(p: KnownRestore, points: readonly KnownRestore[]) {
-    this.takeRestore([...p.files], p.key);
-    this.undoPoint = p;
-    this.undoPoints = points;
+  /**
+   * What the way back can go on with, of one device's restore points (restore.ts restoreOptions), as its page shows it:
+   * the one taken, several to choose from, or none. `run`: a stopped install's own, or the one a way back had begun to write.
+   */
+  private async openRestore({ points, bad }: { points: readonly KnownRestore[]; bad: readonly BadRestore[] }, o: { run?: KnownRestore; picked?: KnownRestore } = {}): Promise<Partial<UndoView>> {
+    const run = o.run && points.includes(o.run) ? o.run : undefined;
+    const turn = this.undoTurn;
+    const options = await restoreOptions(points, { ...o, run, changed: this.changedByInstall() });
+    if (turn !== this.undoTurn) return {}; // another one was asked for meanwhile
+    // the originals first, then by date: an order to read them in, not a choice
+    const rank = { original: 0, partly: 1, changed: 2 };
+    options.sort((x, y) => rank[x.as] - rank[y.as] || (x.point.made < y.point.made ? -1 : 1));
+    this.undoOptions = options;
+    this.undoFiles = undefined;
+    this.undoPoint = undefined;
+    if (!options.length) return points.length || bad.length ? { needs: 'first', ...(bad[0] ? { error: bad[0].why } : {}) } : {};
+    const view = { ...(run ? { run: true } : bad.length ? { blocked: true } : {}) };
+    if (options.length > 1) return { ...view, ...this.optionsView(options) };
+    return { ...view, ...this.takeOption(options[0]!) };
   }
 
-  /** Why `p` doesn't fit the device any more, by its other restore points: in words, or undefined. */
-  private async misfit(p: KnownRestore, points: readonly KnownRestore[]): Promise<string | undefined> {
-    const x = await restoreMisfit(p, points, this.changedByInstall());
-    if (!x) return undefined;
-    const name = x.path.slice(x.path.lastIndexOf('/') + 1) || x.path;
-    const the = this.d.frame.the;
-    return x.why === 'moved' ? t('image.restorePoint.moved', { name, the }) : t('image.restorePoint.changed', { name, the });
+  private optionsView(options: readonly RestoreOption<KnownRestore>[]): Partial<UndoView> {
+    return { options: options.map((x) => ({ made: x.point.made, kind: x.as })), differ: optionsDiffer(options) };
+  }
+
+  /** The way back goes on with this one. */
+  private takeOption(x: RestoreOption<KnownRestore>): Pick<UndoView, 'source' | 'kind'> {
+    this.takeRestore([...x.point.files], x.point.key);
+    this.undoPoint = x;
+    return { source: x.point.key ? 'browser' : 'file', kind: x.as === 'original' ? undefined : x.as };
+  }
+
+  /** The person says which of several restore points it is. */
+  chooseRestore(i: number) {
+    const x = this.undoOptions[i], u = this.state.undo;
+    if (!x || !u?.options || u.at !== 'start' || this.state.connecting) return;
+    try { this.set({ undo: { ...u, ...this.takeOption(x), chosen: i, error: undefined } }); } catch (e) { this.set({ undo: { ...u, error: (e as Error).message } }); }
+  }
+
+  /** The person knows that this restore point isn't the original system. */
+  understandRestore(yes: boolean) { if (this.state.undo?.kind === 'changed') this.set({ undo: { ...this.state.undo, understood: yes } }); }
+
+  /** The install that needs no restore point and starts from fastboot: Glassworks' own full image, when the frame has one. */
+  get fullImage(): ImageRecipe | undefined { return this.recipes.find((r) => r.mode !== 'in-place' && !r.community); }
+
+  /** From the way back to that install's first screen. */
+  toFullImage() {
+    const r = this.fullImage;
+    if (!r || this.busy()) return;
+    this.backToChoice();
+    this.pick(r.id);
   }
 
   /** `key`: where this browser keeps it (none for a zip the person picked, until the way back saves it). */
@@ -1552,7 +1616,6 @@ export class ImageSession {
     this.undoFiles = { files, sparse, ...(manifest ? { manifest } : {}) };
     this.undoKey = key;
     this.undoPoint = undefined;
-    this.undoPoints = [];
     this.undoDeviceChecked = false;
     return 'browser';
   }
@@ -1571,116 +1634,94 @@ export class ImageSession {
     const in_ = this.recipes.find((r) => r.mode === 'in-place');
     // the in-place install's own files (none), not the image picked before: an install after the way back asks for no system.img
     if (in_ && in_.id !== this.state.picked) { void this.forget(); this.set({ picked: in_.id, files: waiting(in_) }); }
+    this.undoOptions = [];
     this.undoFiles = undefined;
     this.undoKey = undefined;
     this.set({ screen: 'undo', undo: { at: 'start', checking: true }, error: undefined, bundleLost: undefined, notTaken: undefined });
     await this.loadKeptRestore();
   }
 
-  /** This browser's restore point with the original system, for the way back's first screen: never a changed one, however new. */
+  /** What this browser has for the way back's first screen. */
   private async loadKeptRestore(): Promise<void> {
+    const turn = ++this.undoTurn;
+    let view: Partial<UndoView>;
     try {
-      const { points, unread } = await this.keptRestores();
-      const all = points.length || unread ? points : this.pickedRestores.filter((p) => p.device === this.pickedRestores.at(-1)?.device);
-      if (!all.length && !unread) { this.set({ undo: { at: 'start' } }); return; }
-      const p = originalRestorePoint(all);
-      if (!p) { this.set({ undo: { at: 'start', needs: 'first', ...(unread ? { error: unread } : {}) } }); return; }
-      const why = await this.misfit(p, all);
-      if (why) { this.set({ undo: { at: 'start', needs: 'later', error: why } }); return; }
-      this.takePoint(p, all);
-      this.set({ undo: { at: 'start', source: p.key ? 'browser' : 'file' } });
-    } catch (e) {
-      this.set({ undo: { at: 'start', error: (e as Error).message } });
-    }
+      const kept = await this.keptRestores();
+      const last = this.pickedRestores.at(-1)?.device;
+      const all = kept.points.length || kept.bad.length || !last ? kept : await this.restoresOf(last);
+      if (turn !== this.undoTurn) return;
+      view = await this.openRestore(all);
+    } catch (e) { view = { error: (e as Error).message }; }
+    if (turn === this.undoTurn) this.set({ undo: { at: 'start', ...view } });
   }
 
-  /** One restore point this browser kept (by its key), for the way back's first screen; none there, its zip is picked. */
-  private async loadRestore(key: { serial: string; digest: string }, own = false): Promise<boolean> {
+  /** The restore point a way back had begun to write, after a reload; not here any more, its zip is picked. */
+  private async loadRestore(key: { serial: string; digest: string }): Promise<void> {
+    const turn = ++this.undoTurn;
+    let view: Partial<UndoView>;
     try {
-      const files = await this.store().getRestore(key.serial, key.digest);
-      if (!files) { this.set({ undo: { at: 'start' } }); return false; }
-      this.takePoint(await this.readRestore(files, key), (await this.keptRestores(key.serial)).points);
-      this.set({ undo: { at: 'start', source: 'browser', ...(own ? { own } : {}) } });
-      return true;
-    } catch (e) {
-      this.set({ undo: { at: 'start', error: (e as Error).message } });
-      return false;
-    }
+      const kept = await this.keptRestores(key.serial);
+      const run = kept.points.find((p) => p.key?.digest === key.digest);
+      if (turn !== this.undoTurn) return;
+      view = run ? await this.openRestore(kept, { run }) : { ...(kept.bad[0] ? { error: kept.bad[0].why } : {}) };
+    } catch (e) { view = { error: (e as Error).message }; }
+    if (turn === this.undoTurn) this.set({ undo: { at: 'start', ...view } });
   }
 
   /**
-   * The way back from a stop in the second fastboot session (a write that failed, a restart that didn't happen): the
-   * original's restore point when this browser has it and it fits, else this run's own, saved and checked already,
-   * written from fastboot, where the device still is. This run's own can hold a system an earlier install had changed:
-   * only here is that one written, as what it is (`own`), since nothing else undoes a half-done write.
+   * The way back from a stop in the second fastboot session (a write that failed, a restart that didn't happen), from
+   * fastboot, where the device still is: this run's own restore point when it holds the original system, else the
+   * original of the same system when this browser has it, else this run's own as what it is.
    */
   async restoreAfterError(): Promise<void> {
     if (this.state.screen !== 'error' || !this.inPlace) return;
-    const rp = this.restore;
-    if (rp && this.state.restorePoint?.status === 'ready') {
-      this.set({ screen: 'undo', undo: { at: 'start', checking: true }, error: undefined, connectError: undefined, bundleLost: undefined, notTaken: undefined });
-      try {
-        const key = this.serial && this.restoreAt ? { serial: this.serial, digest: this.restoreAt } : undefined;
-        const own = await this.afterError(await this.readRestore(rp.files, key));
-        this.set({ screen: 'undo', undo: { at: 'fastboot', source: 'browser', restarted: false, ...(own ? { own } : {}) }, error: undefined, connectError: undefined, bundleLost: undefined, notTaken: undefined });
-      } catch (e) {
-        this.set({ screen: 'undo', undo: { at: 'start', error: (e as Error).message } });
-      }
-      return;
-    }
-    // the run's restore point is no longer in memory (the device restarted and the app's install stopped, after a
-    // reload too, or a reload lost the bundle after a write): the way back opens on this run's copy in this browser
-    // (its serial and bundle), never another restore point kept here; gone, the person picks the zip they downloaded
+    const rp = this.state.restorePoint?.status === 'ready' ? this.restore : undefined;
+    // without it in memory (the device restarted and the app's install stopped, after a reload too, or a reload lost the
+    // bundle after a write), this run's copy in this browser (its serial and bundle); gone, the person picks its zip
     const step = this.state.work?.step;
-    if (this.state.restorePoint?.status !== 'ready' && this.state.bundleLost !== 'restore' && !(this.state.round === 2 && step === 'app-install')) return;
-    const inFastboot = step !== 'app-install' && step !== 'first-boot' && step !== 'hand-back';
+    if (!rp && this.state.restorePoint?.status !== 'ready' && this.state.bundleLost !== 'restore' && !(this.state.round === 2 && step === 'app-install')) return;
+    const inFastboot = !!rp || (step !== 'app-install' && step !== 'first-boot' && step !== 'hand-back');
+    const turn = ++this.undoTurn;
     this.undoFiles = undefined;
     this.undoKey = undefined;
     this.set({ screen: 'undo', undo: { at: 'start', checking: true }, error: undefined, connectError: undefined, bundleLost: undefined, notTaken: undefined });
-    const digest = this.bundle?.digest;
-    if (!this.serial || !digest) { this.set({ undo: { at: 'start' } }); return; }
+    let view: Partial<UndoView>;
     try {
+      const kept = this.serial ? await this.keptRestores(this.serial) : { points: [], bad: [] };
+      const digest = this.bundle?.digest;
       // the last made of this bundle's: an earlier run's can sit beside it (InPlaceStore putRestore)
-      const { points, unread } = await this.keptRestores(this.serial);
-      const run = points.find((p) => p.key?.digest === digest || p.key?.digest.startsWith(`${digest}.`));
-      if (!run) { this.set({ undo: { at: 'start', ...(unread ? { error: unread } : {}) } }); return; }
-      const own = await this.afterError(run);
-      // still in fastboot (a stop before the restart): no restart over adb to ask for
-      this.set({ undo: { at: inFastboot ? 'fastboot' : 'start', source: 'browser', ...(inFastboot ? { restarted: false } : {}), ...(own ? { own } : {}) } });
-    } catch (e) {
-      this.set({ undo: { at: 'start', error: (e as Error).message } });
-    }
-  }
-
-  /** Takes the restore point for a stopped install (restoreAfterError); true when it is this run's own and not the original. */
-  private async afterError(run: KnownRestore): Promise<boolean> {
-    const kept = this.serial ? (await this.keptRestores(this.serial)).points : [];
-    const all = [...kept.filter((p) => p.key?.digest !== run.key?.digest), run];
-    const first = originalRestorePoint(all);
-    if (first?.origin === 'original' && !(await this.misfit(first, all))) { this.takePoint(first, all); return false; }
-    this.takePoint(run, all);
-    return run.origin === 'changed' || run.origin === 'unknown';
+      const run = rp ? await this.readRestore(rp.files, this.serial && this.restoreAt ? { serial: this.serial, digest: this.restoreAt } : undefined)
+        : digest ? kept.points.find((p) => p.key?.digest === digest || p.key?.digest.startsWith(`${digest}.`)) : undefined;
+      if (turn !== this.undoTurn) return;
+      view = run ? await this.openRestore({ points: [...kept.points.filter((p) => p !== run && (!run.key || p.key?.digest !== run.key.digest)), run], bad: kept.bad }, { run })
+        : { ...(kept.bad[0] ? { error: kept.bad[0].why } : {}) };
+    } catch (e) { view = { error: (e as Error).message }; }
+    if (turn !== this.undoTurn) return;
+    // still in fastboot (a stop before the restart): no restart over adb to ask for
+    this.set({ undo: { ...(inFastboot && view.source ? { at: 'fastboot', restarted: false } : { at: 'start' }), ...view } });
   }
 
   /** A restore point zip the person picked (the copy they downloaded), checked against its SHA256SUMS. */
   async pickRestoreZip(file: File | Blob, name = (file as File).name ?? 'restore point'): Promise<void> {
-    const was = this.state.undo ?? { at: 'start' as const };
+    const { checking: _, ...was } = this.state.undo ?? { at: 'start' as const };
+    const turn = ++this.undoTurn;
+    const before = [this.undoOptions, this.undoFiles, this.undoKey, this.undoPoint] as const;
     this.set({ undo: { at: 'start', checking: true } });
     try {
       const { files } = await readNamedBackupZip(file);
       const picked = await this.readRestore(files);
-      if (picked.origin === 'unknown') throw new Error(t('image.restorePoint.unknown'));
-      if (picked.device && picked.origin !== 'damaged') this.pickedRestores.push(picked);
-      const all = await this.restoresOf(picked.device);
-      // a later install's zip says what that install wrote: the original's restore point, here or picked before, goes on with it
-      const p = picked.origin === 'changed' ? originalRestorePoint(all) : picked;
-      if (p?.origin !== 'original' && p !== picked) throw new Error(t('image.restorePoint.later', { the: this.d.frame.the }));
-      const why = p.origin === 'original' ? await this.misfit(p, all) : undefined;
-      if (why) { this.set({ undo: { at: 'start', needs: 'later', error: why } }); return; }
-      this.takePoint(p, all); // a zip is kept by the way back before its first write
-      this.set({ undo: { at: 'start', source: p.key ? 'browser' : 'file', fileName: name, ...(p !== picked ? { helped: true } : {}) } });
+      if (picked.origin === 'damaged') throw new Error(t('image.restorePoint.damaged'));
+      if (picked.origin === 'unknown') throw new Error(t('image.restorePoint.unknown', { the: this.d.frame.the }));
+      if (picked.device) this.pickedRestores.push(picked);
+      const all = picked.device ? await this.restoresOf(picked.device) : { points: [picked], bad: [] };
+      if (turn !== this.undoTurn) return;
+      const view = await this.openRestore(all, { picked }); // a zip is kept by the way back before its first write
+      const helped = picked.origin === 'changed' && this.undoOptions.some((x) => x.as !== 'changed' && x.system.includes(picked));
+      if (turn === this.undoTurn) this.set({ undo: { at: 'start', ...view, fileName: name, ...(helped ? { helped: true } : {}) } });
     } catch (e) {
-      this.set({ undo: { ...was, error: (e as Error).message } });
+      if (turn !== this.undoTurn) return;
+      [this.undoOptions, this.undoFiles, this.undoKey, this.undoPoint] = [...before];
+      this.set({ undo: { ...was, at: 'start', error: (e as Error).message } });
     }
   }
 
@@ -1695,17 +1736,17 @@ export class ImageSession {
       await checkBoard(p, this.d.frame);
       // the frame's undo over adb runs only on the device this restore point was made on: its serial, hashed, against
       // the restore point's. Another device is refused outright; one Kiln can't tell gets nothing changed over adb
-      const want = this.undoFiles?.manifest?.deviceIdHash;
       const serial = (await bounded(p, this.d.frame).run('getprop ro.serialno').catch(() => ({ out: '' }))).out.trim();
-      const same = typeof want === 'string' && !!serial && await sha256Hex(new TextEncoder().encode(serial)) === want.toLowerCase();
-      if (typeof want === 'string' && serial && !same) throw new Error(t('image.restorePoint.otherDevice'));
+      const id = serial ? await sha256Hex(new TextEncoder().encode(serial)) : undefined;
       this.set({ undo: { ...this.state.undo!, checking: true } }); // comparing whole files takes a few seconds
-      await this.checkUndoDevice(p);
+      if (id && this.otherDevice(id) && !await this.openDevice(serial)) throw new Error(t('image.restorePoint.otherDevice'));
+      const same = !!id && this.undoOptions.some((x) => x.point.device === id);
+      if (!await this.fitDevice(p)) { void p.close?.().catch(() => {}); return; }
       const before = this.d.frame.imageFlow.inPlace?.beforeRestore;
       if (before && same) await before(bounded(p, this.d.frame), { onStep: this.log }).catch((e: Error) => this.log('', `undoing the app's changes: ${e.message}`));
       else if (before) this.log('', 'Kiln couldn\'t tell over adb that this is the device the restore point was made on, so it changed nothing over adb');
       await this.restart(p);
-      this.set({ connecting: false, undo: { ...this.state.undo!, at: 'fastboot', restarted: true, error: undefined, checking: undefined } });
+      this.set({ connecting: false, undo: { ...this.state.undo!, at: 'fastboot', restarted: true, compared: this.undoDeviceChecked, error: undefined, checking: undefined } });
     } catch (e) {
       void p?.close?.().catch(() => {});
       if (e instanceof RestoreRefused) { this.log('Stopped', e.message); this.set({ connecting: false, undo: { ...this.state.undo!, refused: e.message, checking: undefined } }); return; }
@@ -1714,7 +1755,11 @@ export class ImageSession {
   }
 
   /** Fastboot by hand on the way back (the button inside the case). */
-  undoByHand() { if (this.state.undo) this.set({ undo: { ...this.state.undo, at: 'fastboot', restarted: false }, connectError: undefined }); }
+  undoByHand() {
+    const u = this.state.undo;
+    if (!u?.source || u.blocked || u.checking || this.state.connecting) return;
+    this.set({ undo: { ...this.state.undo, at: 'fastboot', restarted: false }, connectError: undefined });
+  }
 
   /**
    * Inside the click: the device's fastboot, its partition and serial checked against the restore point's manifest, then
@@ -1722,7 +1767,7 @@ export class ImageSession {
    */
   async undoFlash(): Promise<void> {
     const u = this.undoFiles;
-    if (!u || this.state.connecting) return;
+    if (!u || this.state.connecting || (this.state.undo?.kind === 'changed' && !this.state.undo.understood)) return;
     const req = this.d.requestFastboot();
     this.set({ connecting: true, connectError: undefined });
     let fb: FastbootLike;
@@ -1733,20 +1778,18 @@ export class ImageSession {
       // every check Kiln can make before the first write (restore.ts): nothing of the restore can be read back after it
       const bytes = await fb.partitionSize(partition);
       const serial = (await fb.getvar('serialno').catch(() => '')).trim();
+      // another device than the restore point's: its own one, when this browser has it, and the person looks at that first
+      if (serial && this.otherDevice(await sha256Hex(new TextEncoder().encode(serial))) && await this.openDevice(serial)) { this.letGo(fb); this.set({ connecting: false, undo: { ...this.state.undo!, checking: undefined } }); return; }
       const restored = this.restoredFiles(u.manifest);
       this.log('Checking the restore point before writing it');
-      const checked = await checkRestorePoint({ files: u.files, sparse: u.sparse.filename, ...(u.manifest ? { manifest: u.manifest } : {}), ...(restored ? { restored } : {}), partitionBytes: bytes, partition, serial });
+      const checked = await checkRestorePoint({ files: u.files, sparse: u.sparse.filename, ...(u.manifest ? { manifest: u.manifest } : {}), ...(restored ? { restored } : {}), partitionBytes: bytes, partition, serial, left: this.undoPoint?.point.left ?? [] });
       checked.forEach((x) => this.log('', x));
       if (!restored) this.log('', `the frame doesn't say which files the restore image puts back, so Kiln checked the restore point's own record only`);
-      this.log('', this.undoDeviceChecked ? `${this.d.frame.the}'s files were checked over adb before the restart (above)`
-        : `not checked: ${this.d.frame.the}'s files as they are now (Kiln didn't reach it over adb before this restart)`);
+      this.log('', this.undoDeviceChecked ? `${this.d.frame.the}'s files were compared over adb before the restart (above), but not where they lie on the partition: adb can't see that`
+        : `not compared: ${this.d.frame.the}'s files as they are now, and where they lie on the partition (Kiln didn't reach it over adb before this restart)`);
       const sparse = parseSparseWrites(u.sparse.data);
       const digest = await sha256Hex(u.sparse.data);
-      const mark = this.d.progress?.get();
-      // a way back that began writing this restore point here goes on: what else this browser knows of the device was
-      // checked before its first write, and a zip that helped then may be gone with the page
-      const began = (this.undoWrote?.digest === digest && this.undoWrote.serial === serial) || (mark?.at === 'undo' && mark.digest === digest && mark.serial === serial);
-      await this.checkOriginal(began);
+      this.checkChosen();
       // what the install changed outside those blocks (the frame's way back: a fresh userdata, say), built before any write
       const wayBack = this.d.frame.imageFlow.inPlace?.wayBack;
       let after: { writes: Record<string, Blob>; what: string } | undefined;
@@ -1769,8 +1812,7 @@ export class ImageSession {
       }
       // the way back's checkpoint, before its first write: a reload opens the way back again, never the install it
       // undoes. A retry writes everything again: the device may have started, or another computer installed on it, since
-      this.undoWrote = { serial, digest };
-      this.d.progress?.set({ at: 'undo', image: this.recipe.id, serial, digest, ...(this.undoKey ? { restore: this.undoKey } : {}), ...(this.state.undo?.own ? { own: true } : {}) });
+      this.d.progress?.set({ at: 'undo', image: this.recipe.id, serial, digest, ...(this.undoKey ? { restore: this.undoKey } : {}) });
       this.set({ connecting: false, undo: { ...this.state.undo!, at: 'working', x: 0, notKept: notKept || undefined, checking: undefined } });
       const parts = 1 + (wayBack?.partitions.length ?? 0);
       const write = async (what: string, n: number, blob: () => Blob, first: () => void) => {
@@ -1802,8 +1844,7 @@ export class ImageSession {
         return;
       }
       this.d.progress?.set(undefined);
-      this.undoWrote = undefined;
-      this.log('', 'restart requested, waiting for the original start screen');
+      this.log('', this.state.undo?.kind === 'changed' ? 'restart requested, waiting for a start screen' : 'restart requested, waiting for the original start screen');
       this.set({ undo: { ...this.state.undo!, at: 'startup', x: 1, error: undefined } });
     } catch (e) {
       // a refusal or a failed write: nothing goes on with this connection (Try again and another restore point connect
@@ -1815,23 +1856,32 @@ export class ImageSession {
     }
   }
 
-  /**
-   * The last look before the first write: the restore point holds the original system (or is this run's own after a
-   * stopped install), and the device's other restore points don't say its system was replaced since.
-   */
-  private async checkOriginal(began: boolean): Promise<void> {
-    const p = this.undoPoint, the = this.d.frame.the;
-    if (!p) throw new RestoreRefused(t('image.restorePoint.unknown'));
-    if (this.state.undo?.own) { this.log('', 'restore point: this run\'s own, from before this install. Not the original system: an earlier install had changed it already'); return; }
-    if (p.origin !== 'original') throw new RestoreRefused(p.origin === 'changed' ? t('image.restorePoint.later', { the }) : t('image.restorePoint.unknown'));
-    this.log('', 'restore point: holds the original system, from before any install changed it');
-    const why = began ? undefined : await this.misfit(p, this.undoPoints);
-    if (why) throw new RestoreRefused(why);
-    // an earlier Kiln's install left alone a file a later one changed: this restore point has no copy of it
-    const left = new Set(this.undoPoints.flatMap((x) => x.restored.map((f) => f.path)).filter((path) => !p.restored.some((f) => f.path === path)));
-    for (const path of left) this.log('', `not put back: ${path}. This restore point doesn't hold it; a later install changed it`);
-    const others = this.undoPoints.filter((x) => x !== p).length;
-    if (others && !began) this.log('', `restore point: fits what the ${others} other${others === 1 ? '' : 's'} of this device recorded`);
+  /** The last look before the first write: what the restore point holds, and that the page said so. */
+  private checkChosen(): void {
+    const x = this.undoPoint, u = this.state.undo, the = this.d.frame.the;
+    if (!x || !u || (u.kind ?? 'original') !== x.as || (x.as === 'changed' && !u.understood)) throw new RestoreRefused(t('image.restorePoint.unknown', { the }));
+    if (u.blocked && !this.undoDeviceChecked) throw new RestoreRefused(t('image.undo.blocked.body', { the }));
+    this.log('', x.as === 'original' ? 'restore point: holds the original system, from before any install changed it'
+      : x.as === 'partly' ? 'restore point: holds the original system, but not all of its files' : 'restore point: not the original system. An earlier install had changed it already');
+    for (const path of x.left.filter((y) => !x.point.left.includes(y))) this.log('', `not put back: ${path}. This restore point doesn't hold it, and an install changed it`);
+    if (u.run) this.log('', 'restore point: its system is the one this device had right before the write that stopped');
+    const others = x.system.length - 1;
+    if (others) this.log('', `restore point: fits what the ${others} other${others === 1 ? '' : 's'} of this system recorded`);
+  }
+
+  /** Whether the way back's restore points are another device's than `id` (the SHA-256 of a serial). */
+  private otherDevice(id: string): boolean {
+    const devices = this.undoOptions.map((x) => x.point.device).filter((x) => !!x);
+    return devices.length > 0 && !devices.includes(id);
+  }
+
+  /** The connected device isn't the one the page was about: goes on with its own restore points, when this browser has any. */
+  private async openDevice(serial: string): Promise<boolean> {
+    const own = await this.restoresOf(await sha256Hex(new TextEncoder().encode(serial)));
+    if (!own.points.length) return false;
+    this.log('', 'this is another device than the restore point\'s: Kiln goes on with its own');
+    this.set({ undo: { at: 'start', ...await this.openRestore(own), checking: true } });
+    return true;
   }
 
   /** The restored system no longer trusts this browser. Only the owner can see it start. */
@@ -1840,9 +1890,8 @@ export class ImageSession {
     if (this.state.screen !== 'undo' || this.state.connecting || (u?.at !== 'startup' && u?.at !== 'restart-error')) return;
     if (u.at === 'restart-error') {
       this.d.progress?.set(undefined);
-      this.undoWrote = undefined;
     }
-    this.log('', 'owner confirmed the original start screen');
+    this.log('', u.kind === 'changed' ? 'owner confirmed that it started' : 'owner confirmed the original start screen');
     this.set({ undo: { ...u, at: 'done', error: undefined }, connectError: undefined });
   }
 
@@ -1854,39 +1903,71 @@ export class ImageSession {
     try { return read(manifest); } catch (e) { throw new RestoreRefused(t('image.restorePoint.refused', { reason: (e as Error).message })); }
   }
 
+  /** One of the system's files over adb. Undefined: Kiln couldn't read it, which says nothing about the device. One that's gone is a refusal. */
+  private async systemFile(p: PanelShell, path: string, size: number): Promise<Uint8Array | undefined> {
+    const name = path.slice(path.lastIndexOf('/') + 1) || path;
+    try {
+      if (!p.pull) throw new Error('this connection can\'t read files');
+      return await pullWithin(p, path, size, READ_BACK_MS);
+    } catch (e) {
+      // the path comes from the restore point's manifest: one quoted argument, never shell syntax
+      const gone = await bounded(p, this.d.frame).run(`ls ${q(path)}`).then((r) => /no such file/i.test(r.out)).catch(() => false);
+      if (gone) throw new RestoreRefused(t('image.restorePoint.gone', { name, the: this.d.frame.the }));
+      this.log('', `not checked: ${name} (Kiln couldn't read it: ${(e as Error).message})`);
+      return undefined;
+    }
+  }
+
   /**
-   * Before the restart into fastboot, while the device still lets this browser in: each file the restore image puts
-   * back, read over adb's sync and compared with the restore point. What the install wrote, or still the original, is
-   * what the restore expects; anything else, or a file that's gone, means something else changed the system since, and
-   * the old blocks may no longer belong to that file, so nothing is written. A file Kiln can't read is logged as
-   * unchecked: a failed read says nothing about the device.
+   * Before the restart into fastboot, while the device still lets this browser in: which restore point fits it, by its
+   * files read over adb's sync. What an install wrote, or still the original, is what a restore expects; anything else,
+   * or a file that's gone, means something else changed the system since, and the old blocks may no longer belong to
+   * that file, so nothing is written. An install no restore point here records is recognized, but not where its file
+   * lies: refused too, and that install's zip is the way on. False: the page asks the person first.
    */
-  private async checkUndoDevice(p: PanelShell): Promise<void> {
-    const u = this.undoFiles;
-    const the = this.d.frame.the;
-    const files = this.restoredFiles(u?.manifest);
-    if (!files?.length) return;
+  private async fitDevice(p: PanelShell): Promise<boolean> {
+    const the = this.d.frame.the, u = this.state.undo!, options = this.undoOptions;
+    const ask = (view: Partial<UndoView>) => { this.set({ connecting: false, undo: { ...this.state.undo!, checking: undefined, ...view } }); return false; };
+    if (!options.length) return ask({});
+    if (options.every((x) => x.as === 'changed')) return ask({});
+    const files = options.flatMap((x) => x.point.restored);
+    const first = files[0];
+    if (!first) return true; // a frame that doesn't say which files: the checks in fastboot are all there are
     this.log(`Checking ${the}'s files against the restore point`);
+    const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1) || path;
+    const most = (path: string) => Math.max(0, ...options.flatMap((x) => x.system.flatMap((y) => y.restored.filter((f) => f.path === path).flatMap((f) => [f.size, f.written?.size ?? 0]))));
+    const got = await this.systemFile(p, first.path, most(first.path));
+    let x = u.chosen !== undefined ? options[u.chosen] : options.length === 1 ? options[0] : undefined;
+    if (got) {
+      const { fit, unplaced } = await fittingOptions(options, first.path, got, this.changedByInstall());
+      if (!fit.length) throw new RestoreRefused(unplaced ? t('image.restorePoint.elsewhere', { name: nameOf(first.path), the }) : t('image.restorePoint.changed', { name: nameOf(first.path), the }));
+      if (!x || !fit.includes(x)) x = fit.length === 1 ? fit[0] : undefined;
+      if (!x) { this.undoOptions = fit; return ask({ ...this.optionsView(fit), source: undefined, kind: undefined, chosen: undefined, fitAll: true }); }
+    }
+    if (!x) return ask({ fitAll: true });
+    if (x.as === 'changed') throw new RestoreRefused(t('image.restorePoint.later', { the }));
+    const view = this.takeOption(x);
     let all = true;
-    for (const f of files) {
-      const name = f.path.slice(f.path.lastIndexOf('/') + 1) || f.path;
-      let got: Uint8Array;
-      try {
-        if (!p.pull) throw new Error('this connection can\'t read files');
-        got = await pullWithin(p, f.path, Math.max(f.size, f.written?.size ?? 0), READ_BACK_MS);
-      } catch (e) {
-        // the path comes from the restore point's manifest: one quoted argument, never shell syntax
-        const gone = await bounded(p, this.d.frame).run(`ls ${q(f.path)}`).then((r) => /no such file/i.test(r.out)).catch(() => false);
-        if (gone) throw new RestoreRefused(t('image.restorePoint.gone', { name, the }));
-        this.log('', `not checked: ${name} (Kiln couldn't read it: ${(e as Error).message})`);
-        all = false;
-        continue;
-      }
-      const state = this.undoPoint ? await fileStateAmong(this.undoPoint, f, got, this.undoPoints, this.changedByInstall()) : await deviceFileState(f, got);
+    for (const f of x.point.restored) {
+      const name = nameOf(f.path);
+      const now = f.path === first.path ? got : await this.systemFile(p, f.path, most(f.path));
+      if (!now) { all = false; continue; }
+      const state = await fileStateAmong(x.point, f, now, x.system, this.changedByInstall());
+      if (state === 'unplaced') throw new RestoreRefused(t('image.restorePoint.elsewhere', { name, the }));
       if (state === 'other') throw new RestoreRefused(t('image.restorePoint.changed', { name, the }));
-      this.log('', state === 'written' ? (await deviceFileState(f, got)) === 'written' ? `${name} on ${the} is what the install wrote: the restore point fits` : `${name} on ${the} is what a later install wrote over the same original: the restore point fits` : `${name} on ${the} is still the original: the restore writes the same bytes back`);
+      this.log('', state === 'written' ? `${name} on ${the} is what an install wrote over the file this restore point holds` : `${name} on ${the} is the file this restore point holds: the restore writes the same bytes back`);
+    }
+    if (u.blocked && !all) throw new RestoreRefused(t('image.restorePoint.unchecked', { the }));
+    // a file this restore point doesn't hold can still be an install's: read, so the page says what stays
+    const origins = this.d.frame.imageFlow.inPlace?.restoreOrigin;
+    const left = x.left;
+    for (const path of x.point.lacks.filter((y) => !left.includes(y))) {
+      const now = await this.systemFile(p, path, 64 * 1024 * 1024).catch(() => undefined);
+      if (now && await origins?.of(path, now) !== 'original') { this.undoPoint = { ...this.undoPoint!, as: 'partly', left: [...this.undoPoint!.left, path] }; view.kind = 'partly'; }
     }
     this.undoDeviceChecked = all;
+    this.set({ undo: { ...this.state.undo!, ...view, options: undefined, differ: undefined, chosen: undefined, fitAll: undefined } });
+    return true;
   }
 
   private async restart(p: PanelShell) {

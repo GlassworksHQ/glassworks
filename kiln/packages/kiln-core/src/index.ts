@@ -27,8 +27,8 @@ export {
 export { checkInPlace, mergeRanges, parseSparseWriteRanges, parseSparseWrites, type ByteRange, type InPlaceCheckInput, type SparseWrites } from './inplace';
 export { BCB_BYTES, PendingReset, StorageNotErased, WipeFailed, WipeRefused, assertNoPendingReset, checkNoPendingReset, checkWipe, queueWipe, readBootMessage, wipeMessage, type BootMessage, type PendingResetKind } from './wipe';
 export {
-  RestoreRefused, checkRestorePoint, deviceFileState, fileStateAmong, originalRestorePoint, readRestorePoint, recordRestoreFiles, restoreFileRecord, restoreMisfit,
-  type ChangedByInstall, type DeviceFileState, type RestoreCheckInput, type RestoreFileRecord, type RestoreMisfit, type RestoreOrigin, type KeptRestorePoint, type RestoredFile,
+  RestoreRefused, checkRestorePoint, deviceFileState, fileStateAmong, fittingOptions, optionsDiffer, readRestorePoint, recordRestoreFiles, restoreFileRecord, restoreOptions,
+  type ChangedByInstall, type DeviceFileState, type FileOrigin, type FileOrigins, type KeptRestorePoint, type RestoreCheckInput, type RestoreFileRecord, type RestoreOption, type RestoreOrigin, type RestoredFile,
 } from './restore';
 export {
   BundleSignatureError, IdbBundleCache, hmacSha256Hex, memoryBundleCache, parseGwsbBundle, sha256Hex, verifyGwsbBundle,

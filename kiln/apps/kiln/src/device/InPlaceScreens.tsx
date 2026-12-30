@@ -445,7 +445,7 @@ export interface RestorePointScreenProps {
   /** The browser has no room for it. */
   full?: boolean;
   /** It holds a system an earlier install had changed: whether this browser has the original's too. */
-  notOriginal?: 'kept' | 'missing';
+  notOriginal?: 'kept' | 'missing' | 'partly';
   words: InPlaceWords;
   onDownload(): void;
   /** The person says the copy is saved: a browser can't tell the page whether a download landed. */
@@ -497,7 +497,8 @@ export function RestorePointScreen(p: RestorePointScreenProps) {
       {ready && <Note tone="ok" title={t('restorePoint.saved.title')} role="status">
         {t('restorePoint.saved.body')}{digest && <> {rich(t, 'keep.fingerprint', { fingerprint: <code title={digest}>{digest.slice(0, 12)}</code> })}</>}
       </Note>}
-      {ready && p.notOriginal && <Note tone="info" title={t('restorePoint.notOriginal.title')}>{p.notOriginal === 'kept' ? t('restorePoint.notOriginal.kept', { the }) : t('restorePoint.notOriginal.missing', { the })}</Note>}
+      {ready && p.notOriginal === 'partly' && <Note tone="info" title={t('image.undo.partly.title')}>{t('restorePoint.notOriginal.partly', { the })}</Note>}
+      {ready && p.notOriginal && p.notOriginal !== 'partly' && <Note tone="info" title={t('restorePoint.notOriginal.title')}>{p.notOriginal === 'kept' ? t('restorePoint.notOriginal.kept', { the }) : t('restorePoint.notOriginal.missing', { the })}</Note>}
       {ready && (
         <div className={`keep${p.downloaded ? ' kept' : ''}`}>
           <span className="ico"><DownloadGlyph /></span>

@@ -480,7 +480,7 @@ interface ZipEntryMeta {
   cdLen: number;
 }
 
-function parseZipEntries(jar: Uint8Array): { list: ZipEntryMeta[]; eocd: number } {
+export function parseZipEntries(jar: Uint8Array): { list: ZipEntryMeta[]; eocd: number } {
   const dv = new DataView(jar.buffer, jar.byteOffset, jar.byteLength);
   let eocd = -1;
   for (let i = jar.length - 22; i >= Math.max(0, jar.length - 22 - 0xffff); i--) {

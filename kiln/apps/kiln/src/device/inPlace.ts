@@ -26,6 +26,8 @@ export interface InPlaceStore {
    */
   putRestore(serial: string, digest: string, files: readonly NamedPart[]): Promise<string>;
   getRestore(serial: string, digest: string): Promise<NamedPart[] | undefined>;
+  /** The SHA-256 of each file of a kept restore point, as recorded when it was saved: known also when the files can't be read. */
+  restoreSums(serial: string, digest: string): Promise<Record<string, string> | undefined>;
   /** Every restore point kept, the last one made first. */
   restores(): Promise<{ serial: string; digest: string }[]>;
   /**
@@ -81,6 +83,10 @@ export function memoryInPlaceStore(): InPlaceStore {
     putRestore: (s, d, files) => keepRestore(d, files, async (x) => kept.get(`${s}\n${x}`)?.restore,
       async (x) => { if (at(s, x).restore) return false; Object.assign(at(s, x), { restore: files.map((f) => ({ filename: f.filename, data: f.data.slice() })), at: ++tick }); return true; }),
     async getRestore(s, d) { return kept.get(`${s}\n${d}`)?.restore?.map((f) => ({ ...f, data: f.data.slice() })); },
+    async restoreSums(s, d) {
+      const files = kept.get(`${s}\n${d}`)?.restore;
+      return files && Object.fromEntries(await Promise.all(files.map(async (f) => [f.filename, await sha256Hex(f.data)])));
+    },
     async restores() { return [...kept.values()].filter((x) => x.restore).sort((a, b) => b.at - a.at).map(({ serial, digest }) => ({ serial, digest })); },
     async markCopied(s, d, sum) { at(s, d).copied = sum; },
     async copied(s, d, sum) { return kept.get(`${s}\n${d}`)?.copied === sum; },
@@ -122,6 +128,10 @@ export function idbInPlaceStore(db: string): InPlaceStore {
       }
     }),
     getRestore,
+    async restoreSums(s, d) {
+      const parts = (await find(s, d))?.files.filter((f) => f.part.startsWith('restore/'));
+      return parts?.length ? Object.fromEntries(parts.map((f) => [f.part.slice('restore/'.length), f.sha256])) : undefined;
+    },
     // by when each was made, as its manifest says: the record's own date moves when a bundle or a copy's mark joins it
     async restores() {
       const kept = (await store.list()).filter((m) => m.files.some((f) => f.part.startsWith('restore/')));
