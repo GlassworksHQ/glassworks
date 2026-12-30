@@ -514,4 +514,30 @@ describe('undo', () => {
     expect((await undoGeneric(nonFireRestricted, { sleep: noSleep })).removed).toEqual([GENERIC]);
     expect(nonFireRestricted.installed).toBeUndefined();
   });
+
+  const NOISE = 'WARNING: linker: libexample.so has text relocations. This is wasting memory and prevents security hardening. Please fix.\n';
+  it.each<[string, string, 'removes' | RegExp]>([
+    ['null', 'null\n', 'removes'],
+    ['enabled', 'enabled\n', /Kiln disabled Amazon Fire Launcher/],
+    ['another value', 'disabled\n', /Unexpected saved Amazon Fire Launcher state \(disabled\)/],
+    ['nothing', '', /Unexpected saved Amazon Fire Launcher state \(empty\)/],
+    ['null and something else', 'null\nError: busy\n', /Unexpected saved Amazon Fire Launcher state/],
+    ['enabled among other lines', 'null\nenabled\n', /Kiln disabled Amazon Fire Launcher/],
+    ['another warning', 'WARNING: something else\nnull\n', /Unexpected saved Amazon Fire Launcher state \(WARNING: something else, null\)/],
+  ])('reads the saved Fire Launcher state past adb\'s linker warnings: %s', async (_, answer, want) => {
+    for (const out of [answer, NOISE + answer, answer + NOISE, NOISE + NOISE + answer + NOISE, (NOISE + answer).replace(/\n/g, '\r\n')]) {
+      const p = new FakeAndroid({ installed: 700 });
+      const run = p.run.bind(p);
+      p.run = async (cmd) => cmd === 'settings get secure glassworks_prev_firelauncher_state' ? { code: 0, out } : run(cmd);
+      if (want === 'removes') {
+        await undoGeneric(p, { sleep: noSleep });
+        expect(p.installed).toBeUndefined();
+      } else {
+        const err: unknown = await undoGeneric(p, { sleep: noSleep }).catch((e: unknown) => e);
+        expect(err).toBeInstanceOf(Refused);
+        expect((err as Error).message).toMatch(want);
+        expect(p.installed).toBe(700);
+      }
+    }
+  });
 });
