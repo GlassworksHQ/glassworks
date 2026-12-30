@@ -222,7 +222,7 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
     private fun text14(): TextView = cssText(ctx, 14f, textColor).apply { cssNoOptionalLigatures() }
 
     /** `bar-card-min`, `bar-card-max`, `bar-card-divider`: 10 px at 50 % opacity. */
-    private fun text10(): TextView = cssText(ctx, 10f, textColor).apply {
+    private fun text10(): TextView = cssText(ctx, ctx.fixedTextSize(10f), textColor).apply {
         alpha = 0.5f
         cssNoOptionalLigatures()
     }
@@ -325,7 +325,7 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
         val minView = text10().takeIf { showMinMax }
         val dividerView = text10().takeIf { showMinMax }?.apply {
             text = "/"
-            lineBox(ctx, this, 10f, 1.6f)
+            lineBox(ctx, this, ctx.fixedTextSize(10f), 1.6f)
         }
         val maxView = text10().takeIf { showMinMax }
         // `backgroundMargin`: 0 for `direction: up`; else 13 px to the left only with icon outside, name not outside and value shown.
@@ -458,8 +458,8 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
         r.fill.update(out.percent, color, animDir, r.animSpeedMs, ctx.now())
         r.nameView?.let { (it as BarNameView).full = out.name }
         r.valueView?.let { it.text = out.valueText; lineBox(ctx, it, 14f, 1.6f) }
-        r.minView?.let { it.text = out.minText; lineBox(ctx, it, 10f, 1.6f) }
-        r.maxView?.let { it.text = out.maxText; lineBox(ctx, it, 10f, 1.6f) }
+        r.minView?.let { it.text = out.minText; lineBox(ctx, it, ctx.fixedTextSize(10f), 1.6f) }
+        r.maxView?.let { it.text = out.maxText; lineBox(ctx, it, ctx.fixedTextSize(10f), 1.6f) }
         r.indicatorView?.let {
             it.text = out.indicator
             it.setTextColor(brightness(color ?: textColor, 0.75f))
