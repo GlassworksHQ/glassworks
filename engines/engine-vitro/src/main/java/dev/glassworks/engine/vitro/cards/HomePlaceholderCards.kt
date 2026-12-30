@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
@@ -44,7 +45,7 @@ class EmptyStateCardView(ctx: VitroCardContext, private val config: CardConfig) 
 
     /** The title's and the content's lines are 1.6 of their size, unrounded (#3469): 22.4 CSS px for the content. */
     override val exactHeightPx: Float
-        get() = paddingTop + paddingBottom + column.exactColumnPx { (it as? TextView)?.let { tv -> tv.exactTextPx(1.6f * tv.textSize) } }
+        get() = paddingTop + paddingBottom + column.exactColumnPx { (it as? TextView)?.let { tv -> tv.exactTextPx(LINE * tv.textSize) } }
 
     init {
         // The pinned December ha-reads.json strips January's new key from raw. Read the original until the pin moves.
@@ -80,6 +81,8 @@ class EmptyStateCardView(ctx: VitroCardContext, private val config: CardConfig) 
                 }
                 super.onMeasure(capped, heightMeasureSpec)
             }
+
+            override fun exactOf(c: View): Double = if (c is TextView) c.exactTextPx(LINE * c.textSize).toDouble() else super.exactOf(c)
         }.apply {
             gravity = Gravity.CENTER
             val vertical = if (placeholder) 24f else 32f
@@ -101,7 +104,7 @@ class EmptyStateCardView(ctx: VitroCardContext, private val config: CardConfig) 
                 gravity = Gravity.CENTER
                 cssWrap()
                 // No `line-height` of its own: the page's `--ha-line-height-normal`, 1.6.
-                lineBox(ctx, this, xl, 1.6f, cumulative = true)
+                lineBox(ctx, this, xl, LINE, cumulative = true)
             }, ctx.cssRow(WRAP_CONTENT, top = gapBefore()))
         }
         raw.truthyText("content")?.let { content ->
@@ -109,7 +112,7 @@ class EmptyStateCardView(ctx: VitroCardContext, private val config: CardConfig) 
                 text = content
                 gravity = Gravity.CENTER
                 cssWrap()
-                lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.6f, cumulative = true)
+                lineBox(ctx, this, ctx.pageSize(PageSize.M), LINE, cumulative = true)
             }, ctx.cssRow(WRAP_CONTENT, top = gapBefore()))
         }
         val buttons = raw.optJSONArray("buttons")
@@ -153,6 +156,11 @@ class EmptyStateCardView(ctx: VitroCardContext, private val config: CardConfig) 
             column.addView(row, ctx.cssRow(MATCH_PARENT, 40f, top = gapBefore(), least = true))
         }
         addView(column, LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER))
+    }
+
+    private companion object {
+        /** `--ha-line-height-normal`. */
+        const val LINE = 1.6f
     }
 }
 
