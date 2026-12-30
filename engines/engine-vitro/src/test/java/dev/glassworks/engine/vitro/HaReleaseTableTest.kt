@@ -137,6 +137,7 @@ class HaReleaseTableTest {
             "COVER_TILT_ZERO" to "2027.1",
             "COVER_SWIPE_PREVIEW" to "2027.1",
             "CARD_PLACEHOLDERS" to "2027.1",
+            "SUMMARY_PANEL_EDITORS" to "2027.1",
             "MORE_INFO_DIRECTIONS" to "2027.1",
             "MORE_INFO_CAMERA_EDGES" to "2027.1",
             "MORE_INFO_WEATHER_UNIT" to "2027.1",

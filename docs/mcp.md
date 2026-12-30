@@ -10,6 +10,7 @@ The MCP Server shard runs a local [Model Context Protocol (MCP)](https://modelco
 - **Authorization stays 100% in Core:** The shard never receives Home Assistant admin tokens, never exposes the panel's Home Assistant sign-in, and never reads other shards' private settings. Every request forwards the caller's `Authorization: Bearer gwc_...` token to Core's loopback [Local Manage API](manage-api.md) (`127.0.0.1:8099/manage/api/*`) with `X-Glassworks-Service: mcp`.
 - **Service-bound tokens:** Core enforces `service = "mcp"` on loopback shard calls and `service = "manage-api"` on LAN `/manage/api/*` calls (ignoring `X-Glassworks-Service` from non-loopback addresses). A `manage-api` token cannot be used on MCP, and an `mcp` token cannot be used directly on the LAN Manage API.
 - **No HA admin passthrough:** Both the MCP shard and Core reject non-`gwc_` bearer tokens (including Home Assistant access tokens) on the MCP path.
+- **Sign-in in Core:** Core is the OAuth authorization server for the shard. An administrator approves each app in the browser, checked with Home Assistant at that moment.
 - **Stateless JSON-RPC over Streamable HTTP:** `POST /mcp` returns `application/json` (`202 Accepted` for notifications), `DELETE /mcp` tears down the session, and `GET /mcp` returns `405 Method Not Allowed` (no long-lived SSE streams).
 - **DNS rebinding and cross-origin protection:** Strict `Host` validation allows only the panel's own IP addresses, loopback, and `.local` hostname. `Origin` is optional for native CLI/desktop MCP clients; when present, only local-network origins are accepted.
 - **Instant cutoff:** Disabling or stopping the shard closes the TCP listener and drops every active `MCP-Session-Id` immediately. Pressing **Disconnect all** in the shard's settings drops active sessions without restarting the app. Revoking a client token in **Manage → Security** takes effect on the very next request.
@@ -29,35 +30,51 @@ Discovery is Home Assistant only (no separate mDNS/DNS-SD discovery beyond Home 
 2. On Google Play builds, turn on **MCP Server**. On other shard-capable builds, install and enable it. Glassworks restarts when you turn it on.
 3. Open **MCP Server** settings to see the listening endpoint (`http://192.0.2.40:8100/mcp`), adjust the port if needed (port `8099` is reserved for Manage), and monitor or disconnect active sessions.
 
-### 3. Enroll a scoped MCP client token
+### 3. Connect an app
 
-**Direct enrollment with a Home Assistant admin token** (no extra on-panel confirmation):
+Add `http://192.0.2.40:8100/mcp` to your MCP client as a Streamable HTTP server. The client finds the sign-in by itself and opens your browser:
 
-```sh
-curl -sS -X POST http://192.0.2.40:8099/manage/api/clients \
-  -H "Authorization: Bearer <ha-admin-access-token>" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "name": "Local MCP Assistant",
-    "service": "mcp",
-    "scopes": ["diagnostics"],
-    "expires_in": 604800
-  }'
-```
+1. Sign in to Manage with Home Assistant as an administrator, if you aren't already.
+2. Check the app's name and where it goes back to, and pick what it may do. Only reading is ticked at first.
+3. Click **Connect**.
 
-The response includes the one-shot `gwc_...` token (stored only as a SHA-256 hash on the panel). Start with `["diagnostics"]` for read-only troubleshooting, and add `"settings"`, `"actions"`, `"software"`, or `"screen"` only when needed.
+The app stays connected for as long as you use it. If it's unused for 90 days, it signs in again.
 
-**Owner-approved enrollment without an HA token on the client:** Send `POST http://192.0.2.40:8099/manage/api/clients/enroll` with `"service": "mcp"` and approve the verification code in **Manage → Security** (see [Local Manage API](manage-api.md#enrollment-inspection-and-revocation)).
+> [!NOTE]
+> The panel uses plain HTTP on your network, and some apps only sign in over HTTPS. **Claude Code and T3 Code are among them**, so use [a token](#5-use-a-token-instead) there. Claude Code does open the browser, but then refuses to finish.
 
-### 4. Connect your MCP client
+**How it works:** without a token, the shard answers `401` and points to `/.well-known/oauth-protected-resource/mcp` ([RFC 9728](https://www.rfc-editor.org/rfc/rfc9728)). That names Core, on the Manage port, as the authorization server. Core serves its metadata ([RFC 8414](https://www.rfc-editor.org/rfc/rfc8414)), takes registrations ([RFC 7591](https://www.rfc-editor.org/rfc/rfc7591)), and requires PKCE with `S256`. Access tokens last an hour. Each renewal replaces the refresh token, and using an old one again after a minute revokes the app. No Home Assistant token is ever given to the app or the shard.
 
-Point any Streamable HTTP MCP client at `http://192.0.2.40:8100/mcp` with:
+### 4. Add the panel to Home Assistant
+
+Home Assistant's [Model Context Protocol Client](https://www.home-assistant.io/integrations/mcp) integration can give Assist this panel's tools:
+
+1. Open **MCP Server** on Manage and find **Add to Home Assistant**. It shows the address, client ID and client secret.
+2. Click **Open Home Assistant** and enter the address, then the client ID and secret when it asks. **Name** can be anything.
+3. Home Assistant asks for the address once more. Enter it again and choose **Use existing credentials**.
+4. On the panel's page, pick what Home Assistant may do and click **Connect**.
+5. If My Home Assistant asks for your Home Assistant's address, enter it and click **Save**. Then click **Link account**.
+6. In your conversation agent's settings, select the panel under **AI tools**.
+
+Home Assistant doesn't discover MCP servers on the network yet, so the address has to be typed in.
+
+### 5. Use a token instead
+
+For a script, or a client that can't sign in by itself, open **MCP Server** on Manage and choose **Create a token**. It's shown once and lasts 30 days. **Security** has the same form, and can also make one for the Manage API. Send it with every request:
 
 ```http
 Authorization: Bearer gwc_...
 Content-Type: application/json
 Accept: application/json
 ```
+
+For Claude Code:
+
+```sh
+claude mcp add --transport http kitchen-panel http://192.0.2.40:8100/mcp --header "Authorization: Bearer gwc_..."
+```
+
+Automated tools can also enroll without the page: `POST /manage/api/clients` with a Home Assistant administrator's token, or `POST /manage/api/clients/enroll` and an approval in **Manage → Security**, both with `"service": "mcp"` (see [Local Manage API](manage-api.md#enrollment-inspection-and-revocation)).
 
 Protocol versions `2025-06-18` and `2025-03-26` are supported. Standard flow: `initialize` (returns `MCP-Session-Id`) → `notifications/initialized` → `tools/list` → `tools/call` → `DELETE /mcp` on shutdown.
 
