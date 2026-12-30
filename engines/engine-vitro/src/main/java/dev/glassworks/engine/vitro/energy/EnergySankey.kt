@@ -40,6 +40,8 @@ class SankeyInput(
     val homeName: String,
     /** Several sources of a kind as one node. */
     val combine: Boolean, val byFloor: Boolean, val byArea: Boolean, val maxDevices: Double,
+    /** 2027.1's flows: what a device leaves is called after it and stands right behind it, and [untracked] can hide it. */
+    val january: Boolean = false, val untracked: Boolean = true,
 )
 
 /**
@@ -476,16 +478,16 @@ class EnergySankey(private val input: SankeyInput) {
         for (parent in parents.values.toSet()) {
             val node = out.firstOrNull { it.id == parent } ?: continue
             val rest = node.value - out.fold(0.0) { s, n -> if (parents[n.id] == parent) s + n.value else s }
-            if (rest > untrackedFloor) {
-                out += SankeyNode("untracked_$parent", input.say(UNTRACKED, emptyMap()), rest, EnergyColor(NONE, css = true), 4)
+            if (input.untracked && rest > untrackedFloor) {
+                out += SankeyNode("untracked_$parent", leftBy(node), rest, EnergyColor(NONE, css = true), 4)
                 parents["untracked_$parent"] = parent
                 links += SankeyLink(parent, "untracked_$parent", rest)
             }
         }
         rooms(out.filter { it.id !in parents })
-        val sections = sections(parents, out)
+        val sections = if (input.january) sectionsBehind(parents, out) else sections(parents, out)
         sections.forEachIndexed { i, section -> section.forEach { nodes += SankeyNode(it.id, it.label, it.value, it.color, 4 + i, it.opens) } }
-        if (untracked > untrackedFloor) {
+        if (input.untracked && untracked > untrackedFloor) {
             nodes += SankeyNode("untracked", input.say(UNTRACKED, emptyMap()), untracked, EnergyColor(NONE, css = true), 3 + sections.size)
             links += SankeyLink(root, "untracked", untracked)
         }
@@ -547,6 +549,24 @@ class EnergySankey(private val input: SankeyInput) {
                 area.inside.forEach { links += SankeyLink(to, it.id, it.value) }
             }
         }
+    }
+
+    /** The name of what [parent]'s own devices don't take. */
+    private fun leftBy(parent: SankeyNode): String =
+        if (input.january && parent.label.isNotEmpty()) "${parent.label} (${input.say("energy_devices_detail_graph.untracked", emptyMap())})"
+        else input.say(UNTRACKED, emptyMap())
+
+    /** `getSankeyDeviceSections` since 2027.1: what a device leaves is in the section right after the device's own. */
+    private fun sectionsBehind(parents: Map<String, String>, devices: List<SankeyNode>): List<List<SankeyNode>> {
+        val (left, drawn) = devices.partition { it.id == "untracked_${parents[it.id]}" }
+        val gone = left.mapTo(HashSet()) { it.id }
+        val out = sections(parents.filterKeys { it !in gone }, drawn).mapTo(ArrayList()) { it.toMutableList() }
+        for (node in left) {
+            val at = out.indexOfFirst { section -> section.any { it.id == parents[node.id] } } + 1
+            if (at >= out.size) out += ArrayList<SankeyNode>()
+            out[at] += node
+        }
+        return out
     }
 
     /** `getSankeyDeviceSections`: the devices others are behind, then those, and so on. */

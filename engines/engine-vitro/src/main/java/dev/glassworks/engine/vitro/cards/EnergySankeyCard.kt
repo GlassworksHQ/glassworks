@@ -67,6 +67,7 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
     private var data: EnergyData? = null
     private var drawn: SankeyChart? = null
     private val zoom = SankeyZoom()
+    private val january get() = HaRelease.has(HaChange.ENERGY_RESOURCES, ctx.haConfig())
     private val modern get() = HaRelease.has(HaChange.SANKEY_ZOOM_LABELS, ctx.haConfig())
     private val touch = SankeyTouch(chart, ctx.dp, zoom, { modern }, ::toggleZoom, ::moved) { x, y ->
         guarded("energy") { tapped(x, y) }
@@ -215,7 +216,8 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
     }
 
     private fun place(id: String): SankeyPlace? {
-        if (ctx.store[id] == null) return null
+        // The registry places a device without a state too since 2027.1.
+        if (!january && ctx.store[id] == null) return null
         val area = HaDisplay.areaOf(id) ?: return null
         val a = HaDisplay.areas[area] ?: return null
         val floor = a.floorId?.let { f -> HaDisplay.floorEntries[f]?.let { f to it } }
@@ -286,6 +288,7 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
             byFloor = on("group_by_floor", true), byArea = on("group_by_area", true),
             // HA's Number.isFinite rejects numeric text here, which disables the cap.
             maxDevices = if (raw.isNull("max_devices")) EnergySankey.MOST_DEVICES.toDouble() else (raw.opt("max_devices") as? Number)?.toDouble() ?: Double.NaN,
+            january = january, untracked = !january || raw.opt("show_untracked") != false,
         )
         val sankey = EnergySankey(input).let {
             when {

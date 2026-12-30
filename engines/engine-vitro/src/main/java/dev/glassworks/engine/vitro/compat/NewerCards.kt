@@ -25,9 +25,7 @@ internal object NewerCards {
      */
     private class Option(val since: HaChange, val type: String, val key: String, val active: (Any) -> Boolean = { true })
 
-    private val pending = listOf("energy-sankey", "power-sankey", "gas-sankey", "water-sankey", "gas-flow-sankey", "water-flow-sankey").map {
-        Option(HaChange.ENERGY_RESOURCES, it, "show_untracked") { value -> value == false }
-    } + mapOf(
+    private val pending = mapOf(
         "gas" to listOf("gas-sankey", "gas-flow-sankey", "gas-total"),
         "water" to listOf("water-sankey", "water-flow-sankey", "water-total"),
         "electricity" to listOf("energy-devices-graph", "energy-devices-detail-graph"),

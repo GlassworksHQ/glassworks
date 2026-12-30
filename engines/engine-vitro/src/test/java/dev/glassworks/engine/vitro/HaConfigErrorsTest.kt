@@ -164,7 +164,6 @@ class HaConfigErrorsTest {
         // The existing schema checks nested keys even before the server reports its version.
         for ((key, json) in listOf(
             "resource" to """{"type":"energy-devices-graph","resource":"water"}""",
-            "show_untracked" to """{"type":"energy-sankey","show_untracked":false}""",
         )) {
             val reason = view(json).webFallback?.reason
             assertTrue("$key $reason", reason?.contains(key) == true)

@@ -159,13 +159,12 @@ class JanuaryEnergyTest {
         for (card in listOf(
             """{"type":"energy-devices-graph","resource":"water"}""",
             """{"type":"energy-devices-detail-graph","resource":"heat"}""",
-            """{"type":"gas-flow-sankey","show_untracked":false}""",
         )) {
             assertNotNull(card, reason(card))
             for (version in listOf("2026.10.1", "2026.11.2", "2026.12.3")) assertNull(reason(card, version = version))
         }
         assertNull(reason("""{"type":"energy-devices-graph","resource":"electricity"}"""))
-        assertNull(reason("""{"type":"energy-sankey","show_untracked":true}"""))
+        for (shown in listOf(true, false)) assertNull(reason("""{"type":"energy-sankey","show_untracked":$shown}"""))
     }
 
     @Test fun rateBadgesUseTheirOwnResourceOnlyUntilJanuary() {
