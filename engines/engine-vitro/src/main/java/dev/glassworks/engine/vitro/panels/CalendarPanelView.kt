@@ -30,6 +30,7 @@ import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.data.subscriptionDisconnected
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.BottomCover
@@ -186,7 +187,14 @@ internal class CalendarPanelView(
         super.onAttachedToWindow()
         val store = ctx.store
         val states = store.subscribeAny { ids -> if (ids.any { it.startsWith("calendar.") }) ctx.main.post(refresh) }
-        val display = store.subscribe(EntityStore.DISPLAY_KEY) { ctx.main.post(refresh) }
+        var registered = registeredCalendars()
+        val display = store.subscribe(EntityStore.DISPLAY_KEY) {
+            ctx.main.post {
+                val now = registeredCalendars()
+                if (now != registered) { registered = now; discover() }
+            }
+            ctx.main.post(refresh)
+        }
         val snapshot = store.subscribeSnapshot { ctx.main.post(refresh) }
         val connection = ctx.watchConnection { up -> if (up) ctx.main.post(::discover) }
         // hass.states grows while Home Assistant starts. A calendar without a registry entry is only there.
@@ -202,6 +210,8 @@ internal class CalendarPanelView(
         update()
     }
 
+    private fun registeredCalendars() = HaDisplay.registry.keys.filterTo(mutableSetOf()) { it.startsWith("calendar.") }
+
     /** Asks which calendars there are, when the store follows only some entities. The newest answer counts. */
     private fun discover() {
         val store = ctx.store
@@ -209,15 +219,16 @@ internal class CalendarPanelView(
         val gen = ++generation
         // As it was when asked: what another subscription brings before the answer is newer than the answer.
         val had = store.orderedIds().filter { it.startsWith("calendar.") }.mapNotNull { store[it] }
-        ctx.callWs(JSONObject().put("type", "get_states")) { ok, result, _ ->
+        ctx.callWs(JSONObject().put("type", "get_states")) { ok, result, error ->
             val ids = if (ok && result is JSONArray) calendarStateIds(result) else null
+            val lost = !ok && (subscriptionDisconnected(error) || !ctx.haConnected())
             ctx.main.post {
                 if (gen != generation || leaving || store.answeredAll) return@post
                 if (ids != null) {
                     discovered = ids
                     gone = had.filter { it.entityId !in ids }.associateBy { it.entityId }
                     update()
-                } else if (discovered == null) handOff()
+                } else if (discovered == null && !lost) handOff() // One lost with the connection is asked again, until [timeout].
             }
         }
     }
@@ -264,7 +275,7 @@ internal class CalendarPanelView(
     private fun update() {
         val ids = if (ctx.store.answeredAll) emptySet() else {
             val states = discovered ?: return
-            HaDisplay.registry.keys.filterTo(states.toMutableSet()) { it.startsWith("calendar.") }
+            states + registeredCalendars()
         }
         if (ids != followed) {
             val before = release

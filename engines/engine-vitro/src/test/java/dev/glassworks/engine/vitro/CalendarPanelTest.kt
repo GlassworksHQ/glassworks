@@ -75,6 +75,7 @@ class CalendarPanelTest {
     private var answerStates = true
     private var states = listOf("calendar.guest")
     private var lateStates: (() -> Unit)? = null
+    private var refuseStates: String? = null
     private val connections = mutableListOf<(Boolean) -> Unit>()
     private fun connection(up: Boolean) = connections.toList().forEach { it(up) }
     private var config: ((JSONObject) -> Unit)? = null
@@ -130,7 +131,8 @@ class CalendarPanelTest {
                 "get_states" -> {
                     stateReads++
                     val answer = { done(true, JSONArray((states + "sensor.outside").map { JSONObject().put("entity_id", it) }), null) }
-                    if (answerStates) answer() else lateStates = answer
+                    val failure = refuseStates
+                    if (failure != null) done(false, null, JSONObject().put("code", failure)) else if (answerStates) answer() else lateStates = answer
                 }
                 "config/entity_registry/get_entries" ->
                     done(true, JSONObject("""{"calendar.family":{"options":{"calendar":{"color":"$color"}}}}"""), null)
@@ -651,6 +653,50 @@ class CalendarPanelTest {
             assertTrue("Bins" in texts())
             assertTrue(web.isEmpty())
             answerStates = true
+        }
+    }
+
+    /** Its entry names it. Asked again then, not on a timer. */
+    @Test fun aCalendarRegisteredLaterComesWithoutOpeningThePageAgain() {
+        store.clear()
+        store.markSnapshot(setOf("light.kitchen"))
+        show()
+        val asked = stateReads
+        store.renotifyAll()
+        idle()
+        assertEquals("nothing new in the registry", asked, stateReads)
+        states = listOf("calendar.guest", "calendar.yaml")
+        HaDisplay.applyRegistry(JSONObject("""{"entities":[{"ei":"calendar.guest"}]}"""))
+        store.renotifyAll()
+        idle()
+        assertEquals(asked + 1, stateReads)
+        assertTrue(texts().toString(), "Bins" in texts())
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(60))
+        assertEquals("no polling", asked + 1, stateReads)
+    }
+
+    @Test fun aQuestionLostWithTheConnectionWaitsForItAndARefusedOneDoesNot() {
+        store.clear()
+        store.markSnapshot(setOf("light.kitchen"))
+        refuseStates = "disconnected"
+        show()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(4))
+        assertTrue("it waits", web.isEmpty())
+        refuseStates = null
+        connection(true)
+        idle()
+        assertTrue("Guest" in texts())
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
+        assertTrue(web.isEmpty())
+
+        for ((why, wait) in listOf("disconnected" to 5L, "unknown_error" to 0L)) {
+            web.clear()
+            store.clear()
+            store.markSnapshot(setOf("light.kitchen"))
+            refuseStates = why
+            show()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(wait))
+            assertEquals(why, listOf("/calendar"), web)
         }
     }
 
