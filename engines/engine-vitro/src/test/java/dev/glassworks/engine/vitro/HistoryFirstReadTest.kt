@@ -195,6 +195,21 @@ class HistoryFirstReadTest {
         assertEquals(1, p.places.size)
     }
 
+    @Test fun aHiddenGraphUsesTheChartKindWhenItFirstAsks() {
+        val ids = listOf("sensor.office")
+        val p = page(ids, more = ""","visibility":[{"condition":"state","entity":"input_boolean.gate","state":"on"}]""")
+        assertTrue(p.card.willBeExact)
+        p.store.putLocal(EntityState("sensor.office", "warm", mapOf("friendly_name" to "Office")))
+        p.idle()
+        assertTrue(p.streams.isEmpty())
+        p.store.putLocal(EntityState("input_boolean.gate", "on", emptyMap()))
+        p.idle(600)
+        val at = p.below()
+        p.answer(history(ids, mapOf("sensor.office" to listOf("cool", "warm"))))
+        assertFalse(p.waits)
+        assertEquals(at, p.below())
+    }
+
     @Test fun aHiddenCardAsksNothingAndHoldsNoTimer() {
         val p = page(sets[0], more = ""","visibility":[{"condition":"state","entity":"input_boolean.gate","state":"on"}]""")
         p.idle(20_000)
