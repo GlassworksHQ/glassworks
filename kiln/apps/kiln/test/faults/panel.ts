@@ -10,6 +10,8 @@ export interface Fixture {
   asset?(name: string): Uint8Array;
   patched: Uint8Array;
   copy?: string;
+  /** Why the device wouldn't start with these partitions, if it wouldn't: checked wherever a run stops. */
+  wontStart?(parts: Parts): string | undefined;
 }
 
 export function clone(parts: Parts): Parts {
@@ -113,6 +115,8 @@ export class Panel {
 
   assertState(success: boolean, expected?: Parts) {
     const { disk, plan, flow } = this;
+    const stuck = this.fixture.wontStart?.(disk.parts);
+    check(!stuck, stuck ?? '');
     if (flow !== 'factory') check(!disk.resets, 'settings erased');
     if (this.wipe) check(equal(this.bytes(this.wipe).subarray(2048), this.stock(this.wipe).subarray(2048)), 'changed misc outside reset request');
     for (const [part, data] of this.fixture.stock) {

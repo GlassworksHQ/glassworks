@@ -1,9 +1,14 @@
 import { patchBootImage } from '@glassworks/bootpatch';
 import { ARM64_BUSYBOX, ARM64_MAGISK, ARM64_VERIFY, BUNDLE_KEYS, arm64Boot } from '@glassworks/sonoff-nspanel-pro-gen2-installer/fakes';
-import { MIRROR11_GPT_NAMES, blankUbootEnv, mirror11Recipe, type Mirror11Loader } from '@glassworks/lululemon-mirror-1.1-installer';
+import { MIRROR11_GPT_NAMES, blankUbootEnv, mirror11Recipe, parseUbootEnvImage, type Mirror11Loader } from '@glassworks/lululemon-mirror-1.1-installer';
 import { Mirror11AdbInstallerLink } from '../../../../../frames/lululemon-mirror-1.1/installer/src/usb';
 import type { Fixture, Panel } from './panel';
-import { check } from './recorder';
+import { check, equal } from './recorder';
+
+/** Whose keys made the app storage: a stock Mirror's hardware ones, Glassworks' software ones, or nobody's yet. */
+const STORAGE = 'storage';
+const KEYS = { empty: new Uint8Array([0]), hardware: new Uint8Array([1]), software: new Uint8Array([2]) };
+const ours = (parts: ReadonlyMap<string, Uint8Array>) => !!parts.get('uboot_env')!.some((b) => b !== 0) && !!parseUbootEnvImage(parts.get('uboot_env')!);
 
 function connect(p: Panel) {
   const { rec } = p;
@@ -31,18 +36,25 @@ function connect(p: Panel) {
       if (cmd.includes('sizes.txt')) return rec.command('read sizes', async () =>
         ok([...p.disk.parts].map(([n, b]) => `${n}=${b.length}`).join('\n')));
       if (cmd.startsWith('cat ')) return rec.command('read op.done', async () => ok());
-      const op = /'(write-boot-b|write-uboot-env|format-userdata|reboot)'/.exec(cmd)?.[1];
+      const op = /'(write-boot-b|write-uboot-env|format-userdata|erase-userdata|reboot)'/.exec(cmd)?.[1];
       check(op, 'unexpected RAM helper command');
       if (op.startsWith('write-')) {
         const name = op.slice(6).replace('-', '_');
         const data = ram.get(`/data/local/tmp/kiln/write-${name}.img`)!;
         return rec.command(op, async () => { p.write(name, data, false); return ok(); }, async () => p.write(name, data, true));
       }
-      return rec.command(op, async () => {
-        if (op === 'reboot') p.restart();
-        else rec.require(p.flow === 'install' && p.verified.has('boot_b'), 'unexpected userdata format');
+      if (op === 'reboot') return rec.command(op, async () => {
+        p.restart();
+        p.disk.parts.set(STORAGE, ours(p.disk.parts) ? KEYS.software : KEYS.hardware);
         return ok();
       });
+      const empty = () => {
+        if (op === 'format-userdata') rec.require(p.flow === 'install' && p.verified.has('boot_b'), 'unexpected userdata format');
+        else rec.require(p.flow === 'keep' && !p.writes, 'the app storage was not erased first');
+        p.disk.parts.set(STORAGE, KEYS.empty);
+      };
+      // its first 4 KiB is flushed on its own, so stopping partway leaves storage Android sets up fresh too
+      return rec.command(op, async () => { empty(); return ok(); }, async () => { empty(); });
     },
   });
   return { loader, installer: async () => link };
@@ -67,6 +79,12 @@ export async function slots(): Promise<Fixture> {
   };
   return {
     stock, patched: patch.image, connect,
+    wontStart(parts) {
+      const keys = parts.get(STORAGE) ?? KEYS.hardware;
+      if (ours(parts) && !equal(parts.get('boot_b')!, patch.image)) return 'U-Boot starts a boot_b that is not Glassworks\'';
+      if (equal(keys, KEYS.empty) || equal(keys, ours(parts) ? KEYS.software : KEYS.hardware)) return undefined;
+      return 'the app storage is the other system\'s: it waits in recovery';
+    },
     recipe: () => mirror11Recipe({ parts, busybox: async () => ARM64_BUSYBOX, patch: async () => patch }),
     asset: name => name.endsWith('bootanimation') ? new Uint8Array() : assets[name] ?? enc.encode('#!/system/bin/sh\n'),
   };

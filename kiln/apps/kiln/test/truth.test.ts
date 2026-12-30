@@ -294,7 +294,8 @@ describe('truth.ts: failureAdvice across loader writes, serial refusals, and mac
       const recipe = join(frames, id, 'installer', 'src', 'recipe.ts');
       return existsSync(recipe) ? said(readFileSync(recipe, 'utf8')).filter((x) => x.endsWith('Nothing was written.')) : [];
     });
-    expect([...new Set(sentences)].sort()).toEqual([LOADER_COPY_REASONS[3], CHOSEN_LOADER_REFUSED].sort());
+    const mirror11 = ['this backup is from a Mirror with other firmware. Nothing was written.', 'this backup\'s ${part} is ${have} bytes, not ${want}. Nothing was written.'];
+    expect([...new Set(sentences)].sort()).toEqual([LOADER_COPY_REASONS[3], CHOSEN_LOADER_REFUSED, ...mirror11].sort());
   });
 
   it('a chosen backup whose loader the panel does not hold is refused as that backup, never retried, and offers Choose another backup first', () => {

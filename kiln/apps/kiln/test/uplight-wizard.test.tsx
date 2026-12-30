@@ -885,7 +885,7 @@ describe('Part 2a: Mirror choice and Uplight Undo & Remove screens', () => {
 
     await show('undo', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
     expect(screen.getByRole('heading', { name: 'Go back to your saved backup' })).toBeTruthy();
-    expect(document.body.textContent).toContain('Turns the Mirror\'s own apps back on, removes Glassworks, and puts the start-up software from your backup back.');
+    expect(document.body.textContent).toContain('Erases the Mirror\'s app storage with everything saved in it, removes Glassworks, and puts the start-up software from your backup back.');
     expect(document.body.textContent).not.toContain('0x400000');
     expect(document.body.textContent).not.toContain('boot_b');
     expect(document.body.textContent).not.toContain('Your original');
@@ -904,7 +904,7 @@ describe('Part 2a: Mirror choice and Uplight Undo & Remove screens', () => {
 
     await show('undo-done', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
     expect(screen.getByRole('heading', { name: 'Your backup is restored' })).toBeTruthy();
-    expect(document.body.textContent).toContain('Your mirror is restarting into its own system with its apps enabled.');
+    expect(document.body.textContent).toContain('Your mirror is restarting into its own system. Its app storage was erased, so its apps start fresh.');
     expect(document.body.textContent).not.toMatch(/stock Mirror OS|boot_a/i);
     expect(document.body.textContent).toContain('Every part checked');
     expect(document.body.textContent).not.toContain('Your original software is back');
