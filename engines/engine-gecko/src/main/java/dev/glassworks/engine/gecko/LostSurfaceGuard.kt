@@ -7,11 +7,9 @@ package dev.glassworks.engine.gecko
 import android.annotation.TargetApi
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Matrix
 import android.os.Build
 import android.os.SystemClock
 import android.view.View
-import android.view.ViewGroup
 import android.view.ViewTreeObserver
 
 /**
@@ -25,49 +23,33 @@ import android.view.ViewTreeObserver
  *
  * HWUI does wait for its workers first when a frame holds a mutable bitmap it can't keep as a texture
  * (`TreeInfo.prepareTextures`, `DrawFrameTask::run`). So a frame that may be the one after a stall draws such a bitmap,
- * clipped away: one wider than any GPU's textures.
+ * clipped away: one wider than any GPU's textures. It is in [view]'s own drawing, so it's there exactly when the
+ * `SurfaceView` is.
  *
- * The wait costs the UI thread that frame's drawing time: used in every scroll, frames took up to twice as long on an
- * emulator. So only frames that may crash have it ([Frames]): the web view moves in them, and the frame before stalled, or
- * isn't through yet in the first [Frames.SETTLE_MS] after the screen or the page came up. That is when a panel really stalls: the S1 lost its surface
- * only while its display powered on, which took up to 736 ms (#3917). A first stall later on, in the middle of a scroll,
- * isn't covered.
- *
- * The bitmap is in [view]'s own drawing, so it's there exactly when the `SurfaceView` is.
+ * The wait costs the UI thread that frame's drawing time, so [Frames] says when: after a frame that stalled, and in the
+ * first [Frames.SETTLE_MS] after the screen or the page came up once a frame isn't through before the next one starts. That
+ * is when a panel really stalls: the S1 lost its surface only while its display powered on, which took up to 736 ms
+ * (#3917). A first stall later on, in the middle of a scroll, isn't covered. Whether the web view moves isn't asked: a
+ * scroll takes its step while the page is drawn, too late to see here.
  *
  * What the window shows is unchanged, and the surface is still lost: Vitro's `SurfaceRecovery` brings it back.
  */
 @TargetApi(Build.VERSION_CODES.Q)
-internal class LostSurfaceGuard(private val view: ViewGroup, clock: () -> Long = SystemClock::uptimeMillis) {
+internal class LostSurfaceGuard(private val view: View, clock: () -> Long = SystemClock::uptimeMillis) {
     private val frames = Frames(clock)
     private var observer: ViewTreeObserver? = null
-    private var committed: Runnable? = null
+    private var asked: Runnable? = null
     private var on = true
 
-    // Where the SurfaceView was in the last frame, in the window. HWUI tells its worker only of a change.
-    private val place = Matrix()
-    private val placeNow = Matrix()
-    private var size = 0L
-    private var shown = false
-
-    private fun moved(): Boolean {
-        val surface = view.getChildAt(0) ?: view
-        placeNow.reset()
-        surface.transformMatrixToGlobal(placeNow)
-        val sizeNow = surface.width.toLong() shl 32 or surface.height.toLong()
-        val shownNow = surface.isShown
-        if (placeNow == place && sizeNow == size && shownNow == shown) return false
-        place.set(placeNow)
-        size = sizeNow
-        shown = shownNow
-        return true
-    }
-
     private val preDraw = ViewTreeObserver.OnPreDrawListener {
-        val wait = frames.next(moved())
-        committed?.let { view.viewTreeObserver.registerFrameCommitCallback(it) }
-        if (wait != on) {
-            on = wait
+        val frame = frames.next()
+        val report = Runnable { frames.through(frame) }
+        // One at a time: with the display off Android runs this without drawing, and would keep every one of them.
+        asked?.let(view.viewTreeObserver::unregisterFrameCommitCallback)
+        view.viewTreeObserver.registerFrameCommitCallback(report)
+        asked = report
+        if (frame.waits != on) {
+            on = frame.waits
             view.invalidate()
         }
         true
@@ -76,10 +58,6 @@ internal class LostSurfaceGuard(private val view: ViewGroup, clock: () -> Long =
     fun attach() {
         detach()
         frames.reset()
-        // A new one each time: a frame from before the last detach says nothing about this window.
-        lateinit var mine: Runnable
-        mine = Runnable { if (mine === committed) frames.committed() }
-        committed = mine
         observer = view.viewTreeObserver.also { it.addOnPreDrawListener(preDraw) }
     }
 
@@ -87,9 +65,12 @@ internal class LostSurfaceGuard(private val view: ViewGroup, clock: () -> Long =
     fun cameUp() = frames.unsettle()
 
     fun detach() {
-        observer?.takeIf { it.isAlive }?.removeOnPreDrawListener(preDraw)
+        observer?.takeIf { it.isAlive }?.let { o ->
+            o.removeOnPreDrawListener(preDraw)
+            asked?.let(o::unregisterFrameCommitCallback)
+        }
         observer = null
-        committed = null
+        asked = null
     }
 
     fun draw(canvas: Canvas) {
@@ -100,43 +81,48 @@ internal class LostSurfaceGuard(private val view: ViewGroup, clock: () -> Long =
         canvas.restoreToCount(save)
     }
 
-    /** Whether the next frame may crash: the web view moves in it, and the frame before stalled, or isn't through yet and the window came up just now. */
+    /**
+     * Which frames may be the one that loses the surface. Android 10 reports a frame that came through, but not every one
+     * that was announced: a traversal with nothing to draw takes its callback along, and the next frame's replaces it. So
+     * each has a number and its own start, and one that reports settles those before it too.
+     */
     internal class Frames(private val clock: () -> Long) {
-        private var started = 0L
-        private var waiting = 0
+        /** An announced frame. It [waits] for HWUI's workers when it may lose the surface. */
+        class Frame(val number: Long, val start: Long, val waits: Boolean)
+
+        private var announced = 0L
+        private var through = 0L
         private var stalled = true
-        private var moving = true
         private var cameUp = 0L
+        private var overlapped = false
 
-        /** A frame is about to be drawn, in which the web view [moved]. True when it could be the one that loses the surface. */
-        fun next(moved: Boolean): Boolean {
-            if (moved) moving = true
-            val risky = moving && (stalled || waiting > 0 && clock() - cameUp < SETTLE_MS)
-            waiting++
-            started = clock()
-            return risky
+        /** A traversal is about to draw. */
+        fun next(): Frame {
+            // Stays until the window has settled: switching it off redraws the web view, which would start another frame.
+            overlapped = clock() - cameUp < SETTLE_MS && (overlapped || announced > through)
+            return Frame(++announced, clock(), waits = stalled || overlapped)
         }
 
-        /** A frame came through. One that took the scratch buffer comes through too, but late. */
-        fun committed() {
-            if (waiting > 0) waiting--
-            stalled = clock() - started >= STALL_MS
+        /** [frame] came through. One that took the scratch buffer comes through too, but late. */
+        fun through(frame: Frame) {
+            // Several can report at once, the newest first.
+            if (frame.number <= through) return
+            through = frame.number
+            stalled = clock() - frame.start >= STALL_MS
             if (stalled) unsettle()
-            // Until then: a frame can be called off after it was announced, and the move is in the next one.
-            if (waiting == 0) moving = false
         }
 
-        /** For [SETTLE_MS] from now, a frame that isn't through yet may be a stalled one. */
+        /** For [SETTLE_MS] from now, a frame that isn't through before the next one may be a stalled one. */
         fun unsettle() {
             cameUp = clock()
         }
 
-        /** Nothing is known of the window's last frame: the next one counts as risky. */
+        /** Another window, or the same one again: nothing is known of its last frame, and what is still out doesn't count. */
         fun reset() {
-            unsettle()
-            waiting = 0
+            through = announced
+            overlapped = false
             stalled = true
-            moving = true
+            unsettle()
         }
 
         companion object {

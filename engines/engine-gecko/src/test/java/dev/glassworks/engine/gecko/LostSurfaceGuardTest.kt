@@ -15,97 +15,95 @@ class LostSurfaceGuardTest {
     private var now = 0L
     private val frames = LostSurfaceGuard.Frames { now }
 
-    private fun frame(ms: Long, moved: Boolean = true): Boolean = frames.next(moved).also { now += ms; frames.committed() }
+    /** One frame from start to end; whether it waited. */
+    private fun frame(ms: Long): Boolean = frames.next().also { now += ms; frames.through(it) }.waits
+
+    /** The window has been up long enough. */
+    private fun settled() = repeat(170) { frame(12) }
 
     @Test fun onlyTheFirstOfAnOrdinaryRunWaits() {
         assertTrue("nothing is known before the first", frame(12))
-        repeat(100) { assertFalse(frame(12)) }
+        repeat(300) { assertFalse(frame(12)) }
     }
 
     @Test fun theFrameAfterAStallWaitsAndTheOnesAfterItDoNot() {
-        frame(12)
+        settled()
         assertFalse(frame(505))
         assertTrue("this one gives the surface up", frame(12))
         assertFalse(frame(12))
     }
 
-    @Test fun aFrameWhoseStallIsNotOverYetMakesTheNextWait() {
+    /** #4949 review: a layout that changes nothing runs the pre-draw, draws nothing and never reports. */
+    @Test fun aTraversalThatDrewNothingDoesNotHideAStall() {
+        settled()
+        val stalled = frames.next()
+        now += 200
+        frames.next() // nothing drawn
+        now += 310
+        frames.through(stalled)
+        assertTrue("the web view moves in this one", frames.next().waits)
+    }
+
+    /** They don't add up either: the next frame that comes through settles them. */
+    @Test fun traversalsThatDrewNothingAreForgotten() {
         frame(12)
-        assertFalse(frames.next(true))
-        now += 16
-        assertTrue("the one before is still out", frames.next(true))
-        now += 500
-        frames.committed()
-        frames.committed()
-        assertTrue(frame(12))
+        repeat(20) { now += 5; frames.next() }
+        frame(12)
+        repeat(170) { frame(12) }
+        repeat(20) { assertFalse(frame(12)) }
+    }
+
+    /** A lost frame reports with the one after it, and Android runs the newer one's report first. */
+    @Test fun anOlderFramesLateReportSaysNothing() {
+        settled()
+        frame(505)
+        val lost = frames.next()
+        now += 700
+        val next = frames.next()
+        now += 12
+        frames.through(next)
+        frames.through(lost)
         assertFalse(frame(12))
+    }
+
+    /** The stall came 0.6 s after the display was on, some 50 frames later, in an emulator's wakes. */
+    @Test fun justAfterTheScreenCameOnAFrameThatIsStillOutMakesTheNextOnesWait() {
+        for (cause in listOf<() -> Unit>({ frames.unsettle() }, { frame(505); frame(12) })) {
+            settled()
+            cause()
+            repeat(50) { assertFalse(frame(12)) }
+            val out = frames.next()
+            now += 16
+            assertTrue("it may be stuck", frames.next().waits)
+            frames.through(out)
+            assertTrue("no back and forth", frame(12))
+            now += 2_000
+            assertFalse("the window has settled", frame(12))
+        }
     }
 
     /** A slow page scrolls with its frames overlapping all the time: that must not cost it anything. */
     @Test fun inASettledWindowAFrameThatIsStillOutIsOrdinary() {
-        repeat(170) { frame(12) }
+        settled()
         repeat(100) {
-            assertFalse(frames.next(true))
+            val a = frames.next()
             now += 16
-            assertFalse("the one before is still out", frames.next(true))
+            val b = frames.next()
             now += 16
-            frames.committed()
-            frames.committed()
+            assertFalse(a.waits || b.waits)
+            frames.through(a)
+            frames.through(b)
         }
-    }
-
-    /** The stall came 0.6 s after the display was on, some 50 frames later, in an emulator's wakes. */
-    @Test fun forTwoSecondsAfterTheScreenCameOnOrAStallItIsNot() {
-        for (cause in listOf<() -> Unit>({ frames.unsettle() }, { frame(505); frame(12) })) {
-            repeat(170) { frame(12) }
-            cause()
-            for (out in listOf(true, false)) {
-                assertFalse(frames.next(true))
-                assertEquals(out, frames.next(true))
-                frames.committed()
-                frames.committed()
-                if (out) { repeat(100) { frame(16) }; assertFalse(frames.next(true)); assertTrue(frames.next(true)); frames.committed(); frames.committed(); now += 400 }
-            }
-        }
-    }
-
-    /** HWUI hands its worker only a change of place: a card that stands still can't be in the crash. */
-    @Test fun aWebViewThatStandsStillNeverWaits() {
-        frame(12)
-        assertFalse(frame(505, moved = false))
-        assertFalse(frame(505, moved = false))
-        assertFalse(frames.next(false))
-        assertFalse("nor while one is out", frames.next(false))
-        assertTrue("until it moves", frames.next(true))
-    }
-
-    /** The move was announced, then something held that frame back: it is in the next one. */
-    @Test fun aMoveInAFrameThatWasCalledOffStillCounts() {
-        frame(12)
-        frame(505, moved = false)
-        assertTrue(frames.next(true))
-        assertTrue(frames.next(false))
-    }
-
-    /** A frame that lost the surface reports only once another one is through, with it. */
-    @Test fun untilALostFrameReportsEveryFrameWaits() {
-        frame(12)
-        frame(505)
-        assertTrue(frames.next(true))
-        now += 100
-        assertTrue(frames.next(true))
-        now += 12
-        frames.committed()
-        frames.committed()
-        assertFalse(frame(12))
     }
 
     @Test fun backInAWindowNothingIsKnownAgain() {
-        frame(12)
-        frames.next(true)
+        settled()
+        val before = frames.next()
         frames.reset()
         assertTrue(frame(12))
-        assertFalse(frame(12))
+        now += 505
+        frames.through(before)
+        assertFalse("a frame of the window before says nothing", frame(12))
     }
 
     @Test fun onlyAndroid10() {
