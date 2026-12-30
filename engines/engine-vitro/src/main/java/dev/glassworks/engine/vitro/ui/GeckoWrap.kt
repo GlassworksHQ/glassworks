@@ -371,7 +371,11 @@ open class GeckoWrapText(context: Context) : TextView(context), PicksLigatures {
         } else if ((!gecko || android) && shownLines != null) {
             restoreWhole()
         }
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        // An alert's flex item hugs a short message. Once it wraps, its right edge is the
+        // available edge, even when the longest broken line leaves room for part of a word.
+        val fill = alignLtrRight && MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.AT_MOST && (shownLines?.size ?: 0) > 1
+        val width = if (fill) MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY) else widthMeasureSpec
+        super.onMeasure(width, heightMeasureSpec)
     }
 
     /** The widest the text may lay out: the parent's width when exact or at most, else [getMaxWidth]; null when unbounded. */

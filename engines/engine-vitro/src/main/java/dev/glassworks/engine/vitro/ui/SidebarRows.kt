@@ -321,6 +321,15 @@ internal class SidebarRows(
         }
     }
 
+    // The drawer has eight more pixels beyond its rows than the dock. Android still places a
+    // vertical LinearLayout's children on the left when the page language alone is RTL.
+    private fun LinearLayout.LayoutParams.rowInset() {
+        if (drawer && rtlByHand(owner)) {
+            gravity = Gravity.RIGHT
+            rightMargin = px(ROW_INSET)
+        } else marginStart = px(ROW_INSET)
+    }
+
     private fun LinearLayout.row(topAu: Int, path: String?, name: String, icon: String?, count: Int = 0, user: JSONObject? = null) {
         val center = topAu - snap(topAu) * perPx + 20 * 60
         val active = path == currentSelected
@@ -365,7 +374,7 @@ internal class SidebarRows(
         // `:host([narrow][expanded]) ha-list-item-button { width: calc(240px - var(--safe-area-inset-left)) }` (#2208),
         // at 0 where CSS clamps it: a layout width under 0 would be MATCH_PARENT (-1) or WRAP_CONTENT (-2).
         addView(item, LinearLayout.LayoutParams(rowWidthPx(currentExpanded), px(40)).apply {
-            marginStart = px(ROW_INSET)
+            rowInset()
             bottomMargin = snap(topAu + ROW_STEP) - snap(topAu) - height
         })
     }
@@ -424,7 +433,9 @@ internal class SidebarRows(
             group.addView(item, LinearLayout.LayoutParams(MATCH_PARENT, px(44)))
         }
         addView(group, LinearLayout.LayoutParams(rowWidthPx(currentExpanded), WRAP_CONTENT).apply {
-            marginStart = px(ROW_INSET); topMargin = px(4); bottomMargin = px(8)
+            rowInset()
+            topMargin = px(4)
+            bottomMargin = px(8)
         })
     }
 
@@ -455,8 +466,15 @@ internal class SidebarRows(
         // badge switches to --ha-line-height-expanded and has no block padding.
         val height = ((if (expanded) size * 4f / 3f + 4f else size * 2f) * owner.dp).roundToInt()
         badge.layoutParams = if (expanded) frame(WRAP_CONTENT, height, 0, Gravity.END).apply { marginEnd = px(12) }
-            else FrameLayout.LayoutParams(WRAP_CONTENT, height, Gravity.TOP or Gravity.LEFT).apply {
-                leftMargin = px(26)
+            // ha-sidebar's collapsed badge uses physical left:26px. Account for the row's mirror.
+            else FrameLayout.LayoutParams(WRAP_CONTENT, height, Gravity.TOP).apply {
+                if (rtlByHand(badge)) {
+                    gravity = gravity or Gravity.RIGHT
+                    rightMargin = px(26)
+                } else {
+                    gravity = gravity or Gravity.LEFT
+                    leftMargin = px(26)
+                }
                 topMargin = px(4)
             }
     }

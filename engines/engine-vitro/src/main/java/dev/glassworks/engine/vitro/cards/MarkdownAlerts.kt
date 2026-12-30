@@ -68,7 +68,26 @@ internal object MarkdownAlerts {
     }
 
     // estimate-direction.ts: a non-RTL or empty title forces LTR. An RTL title inherits the page direction.
-    private val rtlTitle = Regex("""^[^A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u02B8\u0300-\u0590\u0800-\u1FFF\u200E\u2C00-\uFB1C\uFE00-\uFE6F\uFEFD-\uFFFF]*[\u0591-\u07FF\uFB1D-\uFDFD\uFE70-\uFEFC]""")
+    private const val LTR = """A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u02B8\u0300-\u0590\u0800-\u1FFF\u200E\u2C00-\uFB1C\uFE00-\uFE6F\uFEFD-\uFFFF"""
+    private val rtlTitle = Regex("""^[^$LTR]*[\u0591-\u07FF\uFB1D-\uFDFD\uFE70-\uFEFC]""")
 
     fun inheritsDirection(title: String) = rtlTitle.containsMatchIn(title)
+
+    // 20261223.0's estimate-direction.ts ignores Arabic numerals. The first directional word
+    // wins if RTL, otherwise a strict majority of RTL words is required.
+    private val digits = Regex("""[\u0660-\u066C\u06F0-\u06F9]""")
+    private val space = Regex("""[\s\p{Z}\uFEFF]+""")
+    private val ltr = Regex("[$LTR]")
+
+    fun messageRtl(message: String): Boolean {
+        var right = 0
+        var left = 0
+        for (word in space.splitToSequence(digits.replace(message, ""))) {
+            if (inheritsDirection(word)) {
+                if (left == 0) return true
+                right++
+            } else if (ltr.containsMatchIn(word)) left++
+        }
+        return right > left
+    }
 }

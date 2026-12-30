@@ -439,6 +439,7 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `TILE_CONTENT` | 2027.1 | Tiles and entity rows read composed text, names, states and attributes. A tile’s `primary` and `secondary` and a row’s `secondary` override the old options | `cards/EntityContent.kt`, `cards/ContentLine.kt` |
 | `MASONRY_SIZE_ESTIMATES` | 2027.1 | Square grids count the final partial row, titled history graphs add the series and iframes use the parsed aspect ratio | `cards/CardStates.kt`, `StackCards.kt`, `HistoryGraphCard.kt`, `IframeCard.kt` |
 | `EMPTY_STATE_PLACEHOLDER` | 2027.1 | An empty state can show a dashed outline and less vertical padding | `cards/HomePlaceholderCards.kt` |
+| `ALERT_MESSAGE_DIRECTION` | 2027.1 | Untitled alerts use the message to decide which side gets the icon | `cards/HaAlert.kt` |
 | `ALERT_GRID_AND_WARNING` | 2027.1 | Alerts warn for a missing entity and fill fixed grid rows with a consistent vertical layout | `cards/AlertCard.kt` |
 | `ROOM_LIGHT_TARGETS` | 2027.1 | Home and Lights switch only the listed lights in a room. Older versions target the area. | `model/RoomLights.kt` |
 | `HOME_SUMMARY_FILTERS` | 2027.1 | Home honors hidden lists and empty summaries, includes zero in temperature ranges, separates warnings and filters batteries. | `model/HomeSummaries.kt`, `model/HomeOverviewStrategy.kt`, `cards/HomeSummaryCard.kt` |

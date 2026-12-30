@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.ActionConfirmation
 import dev.glassworks.engine.vitro.ui.followPageParagraph
+import dev.glassworks.engine.vitro.ui.GeckoWrap
 import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -442,7 +443,8 @@ internal class ConfirmView(
     }
     val textView: TextView = cssText(ctx, 14f, theme.primaryTextColor).apply {
         followPageParagraph()
-        text = words.text
+        // The plain confirmation is one HTML paragraph with normal whitespace.
+        text = GeckoWrap.collapse(words.text, preLine = false)
         cssWrap()
     }
     val dismissButton = HaButton(ctx, accent = false).apply { setFooterLabel(words.dismiss) }

@@ -4,9 +4,11 @@
 
 package dev.glassworks.engine.vitro.ui
 
+import android.content.Context
 import android.graphics.Rect
 import android.text.SpannableStringBuilder
 import android.text.Spanned
+import android.text.TextDirectionHeuristic
 import android.text.TextDirectionHeuristics
 import android.text.method.TransformationMethod
 import android.view.Gravity
@@ -14,6 +16,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.TextView
+import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.vitro.data.HaFrontend
 import dev.glassworks.engine.vitro.data.HaLocale
 
@@ -87,6 +90,17 @@ internal fun TextView.followPageParagraph() {
     if (this is GeckoCutText) pageParagraph = true
     else if (rtlByHand(this)) transformationMethod = PageParagraph
 }
+
+/**
+ * Override the layout's paragraph direction, never the editable or password transformation. A
+ * direction mark would become part of the search query or code. Android 6 consults getTextDirection
+ * directly for ordinary text, later versions also let us direct the masked line.
+ */
+internal fun pageTypingField(context: Context): TypingField =
+    if (!pageRtl()) TypingField(context) else object : TypingField(context) {
+        override fun getTextDirection(): Int = TEXT_DIRECTION_RTL
+        override fun getTextDirectionHeuristic(): TextDirectionHeuristic = TextDirectionHeuristics.RTL
+    }
 
 /** ha-input aligns to the page. Leave the editable, selection and password transformation alone. */
 internal fun EditText.alignPageStart() {

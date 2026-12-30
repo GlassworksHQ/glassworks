@@ -14,11 +14,16 @@ import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.TextView
+import dev.glassworks.engine.SidebarRow
+import dev.glassworks.engine.vitro.camera.CameraStreamKind
 import dev.glassworks.engine.vitro.cards.AlarmCodeField
+import dev.glassworks.engine.vitro.cards.CameraStatus
+import dev.glassworks.engine.vitro.cards.CameraStreamInfo
 import dev.glassworks.engine.vitro.cards.ConfirmView
 import dev.glassworks.engine.vitro.cards.EnterCodeView
 import dev.glassworks.engine.vitro.cards.HaAlert
 import dev.glassworks.engine.vitro.cards.HaConfirmDialog
+import dev.glassworks.engine.vitro.cards.MarkdownRenderer
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.VacuumCleanAreasButton
 import dev.glassworks.engine.vitro.cards.WeatherCardView
@@ -29,11 +34,14 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.SidebarPanel
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.GeckoWrapText
 import dev.glassworks.engine.vitro.ui.HaToast
 import dev.glassworks.engine.vitro.ui.HaToastHost
 import dev.glassworks.engine.vitro.ui.SidebarRows
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.alignPageStart
+import dev.glassworks.engine.vitro.ui.pageTypingField
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -94,6 +102,48 @@ class PageParagraphTest {
         assertEquals(words.text, dialog.textView.text.toString())
     }
 
+    @Test fun confirmationIsOneHtmlParagraph() = pages { ctx, rtl ->
+        val words = HaConfirmDialog.Words("Kitchen", "Turn off\r\n  the lights?", "Cancel", "OK")
+        val dialog = ConfirmView(ctx, words, {}, {})
+        show(dialog, ctx.px(720f))
+        assertEquals("Turn off the lights?", dialog.textView.text.toString())
+        startsAtPageEdge(dialog.textView, rtl)
+    }
+
+    private fun versioned(version: String) = testContext(activity, session = testSession(haConfig = { JSONObject().put("version", version) }))
+
+    @Test fun untitledAlertCanChangeDirectionOnRebindOnlyFromJanuary() = pages { _, rtl ->
+        for (version in listOf("2026.10", "2026.11", "2026.12", "2027.1")) {
+            val ctx = versioned(version)
+            val alert = HaAlert(ctx)
+            for ((message, inherits) in listOf("Kitchen שלום עולם" to true, "Kitchen שלום" to false, "שלום a b" to true, "١٢ OK" to false)) {
+                val right = rtl && version == "2027.1" && inherits
+                alert.bind(message)
+                show(alert, ctx.px(290f))
+                assertEquals("$version $message", right, alert.getChildAt(0).left > alert.width / 2)
+                if (rtl) startsAtPageEdge(alert.getChildAt(1) as TextView, right)
+                (alert.parent as ViewGroup).removeView(alert)
+            }
+        }
+    }
+
+    @Test fun refreshingAnAlertKeepsItsUnwrappedWords() = pages { ctx, _ ->
+        val message = "שלום Kitchen lights in the hallway"
+        val alert = HaAlert(ctx).apply { bind(message) }
+        show(alert, ctx.px(140f))
+        alert.refreshLines()
+        assertEquals(message, (alert.getChildAt(1) as GeckoWrapText).wholeText.toString())
+    }
+
+    @Test fun releaseNotesKeepTheirIconOnTheLeft() = pages { _, _ ->
+        for (version in listOf("2026.12", "2027.1")) {
+            val ctx = versioned(version)
+            val alert = HaAlert(ctx).apply { bindMarkdown("שלום", MarkdownRenderer(ctx)) }
+            show(alert, ctx.px(290f))
+            assertEquals(version, alert.paddingLeft, alert.getChildAt(0).left)
+        }
+    }
+
     @Test fun everyWrappedLineOfAnAlertFollowsThePage() = pages { ctx, rtl ->
         val alert = HaAlert(ctx).apply { bind("Unable to load history for the kitchen lights") }
         show(alert, ctx.px(196f))
@@ -103,7 +153,7 @@ class PageParagraphTest {
         val line = label.layout
         for (i in 0 until line.lineCount) {
             assertEquals(Layout.DIR_LEFT_TO_RIGHT, line.getParagraphDirection(i))
-            val gap = if (rtl) label.width - line.getLineRight(i) else line.getLineLeft(i)
+            val gap = if (rtl) alert.width - alert.paddingRight - ctx.px(8f) - label.left - line.getLineRight(i) else line.getLineLeft(i)
             assertEquals("alert line $i", 0f, gap, 1f)
         }
     }
@@ -138,6 +188,44 @@ class PageParagraphTest {
         }
     }
 
+    @Test fun collapsedBadgeKeepsItsPhysicalLeftOffset() = pages { ctx, _ ->
+        val owner = VitroView(activity, EntityStore(), 0)
+        val dock = SidebarRows(owner, owner.headerTheme(), false, false, "lights").build(emptyList(), null, 3, 0)
+        show(dock, ctx.px(56f))
+        val badge = all(dock).filterIsInstance<TextView>().single { it.text.toString() == "3" }
+        assertEquals(26f * ctx.dp, badge.left.toFloat(), 0.51f)
+    }
+
+    @Test fun drawerRowsStartFourPixelsInsideTheDrawer() = pages { ctx, rtl ->
+        val owner = VitroView(activity, EntityStore(), 0)
+        val app = SidebarRow("sample", "Sample", "M0 0H12V12Z") {}
+        val dock = SidebarRows(owner, owner.headerTheme(), true, true, "lights").build(emptyList(), null, 0, 0, listOf(app))
+        show(dock, ctx.px(256f))
+        for (row in listOf(all(dock).single { it.tag == "notifications" }, all(dock).single { it.tag == "app:sample" }.parent as View)) {
+            val inset = if (rtl) (row.parent as View).width - row.right else row.left
+            assertEquals(4f * ctx.dp, inset.toFloat(), 0.51f)
+        }
+    }
+
+    @Test fun webRtcStartsBesideTheIconAndEndsWithTheStatus() = pages { ctx, rtl ->
+        val kind = CameraStreamKind.WEB_RTC
+        val dialog = CameraStreamInfo(ctx, CameraStatus(kind, false), listOf(kind)).show()
+        try {
+            val root = dialog.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup
+            fun exact(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
+            root.measure(exact(ctx.px(960f)), exact(ctx.px(480f)))
+            root.layout(0, 0, root.measuredWidth, root.measuredHeight)
+            val title = all(root).filterIsInstance<TextView>().single { it.text.toString() == "WebRTC" }
+            val heading = title.parent as View
+            val row = heading.parent.parent as ViewGroup
+            assertEquals(0, if (rtl) heading.width - title.right else title.left)
+            assertEquals(0, if (rtl) row.width - row.getChildAt(0).right else row.getChildAt(0).left)
+            assertEquals(0, if (rtl) row.getChildAt(2).left else row.width - row.getChildAt(2).right)
+        } finally {
+            dialog.dismiss()
+        }
+    }
+
     @Test fun numericCodeKeepsTheEyeAtTheOppositeEdge() = pages { ctx, rtl ->
         val dialog = EnterCodeView(ctx, true, "Home", null, {}, {})
         show(dialog, ctx.px(520f))
@@ -146,6 +234,7 @@ class PageParagraphTest {
         val eye = box.getChildAt(box.childCount - 1)
         if (rtl) assertTrue(eye.right <= input.paddingLeft) else assertTrue(eye.left >= input.width - input.paddingRight)
         type(input, rtl, "1234")
+        if (rtl) assertEquals(input.layout.getLineLeft(0), input.layout.getPrimaryHorizontal(input.length()), 1f)
         eye.performClick()
         assertEquals("1234", dialog.code)
         assertEquals(4, input.selectionEnd)
@@ -164,18 +253,38 @@ class PageParagraphTest {
         assertEquals("typed text inset from start", 0f, gap, 1f)
     }
 
-    @Test fun passwordStaysMaskedAndSubmitsOnlyWhatWasTyped() = pages { ctx, rtl ->
+    @Test @Config(sdk = [28, 34]) fun passwordStaysMaskedAndSubmitsOnlyWhatWasTyped() = pages { ctx, rtl ->
         var sent = ""
         val dialog = EnterCodeView(ctx, false, "Home", null, { sent = it }, {})
         show(dialog, ctx.px(520f))
         val input = dialog.codeInput
         type(input, rtl, "Milk")
         assertTrue(input.transformationMethod is PasswordTransformationMethod)
+        if (rtl) assertEquals(input.layout.getLineLeft(0), input.layout.getPrimaryHorizontal(input.length()), 1f)
         input.onEditorAction(EditorInfo.IME_ACTION_DONE)
         assertEquals("Milk", sent)
     }
 
-    @Test fun mediaSearchAndMatchingOptionFollowThePage() = pages { ctx, rtl ->
+    // Android 6 hard-codes LTR for password lines. Its Robolectric text layout also reports
+    // LTR for a forced Hebrew paragraph. Test the request and editing here, drawn runs above.
+    @Test @Config(sdk = [23]) fun marshmallowKeepsTheOriginalEditableAndMask() = pages { ctx, rtl ->
+        val search = pageTypingField(activity).apply {
+            setSingleLine()
+            alignPageStart()
+        }
+        show(search, ctx.px(240f))
+        type(search, rtl, "Movie?")
+        if (rtl) assertEquals(View.TEXT_DIRECTION_RTL, search.textDirection)
+        var sent = ""
+        val dialog = EnterCodeView(ctx, false, "Home", null, { sent = it }, {})
+        show(dialog, ctx.px(520f))
+        type(dialog.codeInput, rtl, "Milk")
+        assertTrue(dialog.codeInput.transformationMethod is PasswordTransformationMethod)
+        dialog.codeInput.onEditorAction(EditorInfo.IME_ACTION_DONE)
+        assertEquals("Milk", sent)
+    }
+
+    @Test @Config(sdk = [28, 34]) fun mediaSearchAndMatchingOptionFollowThePage() = pages { ctx, rtl ->
         val id = "media_player.room"
         val modes = listOf("Music", "Hall", "Movie", "Game", "Stereo")
         ctx.store.putLocal(EntityState(id, "playing", mapOf("supported_features" to 65536, "sound_mode_list" to modes)))
@@ -185,7 +294,10 @@ class PageParagraphTest {
         ShadowLooper.idleMainLooper()
         all(sheet).single { it.isShown && it.contentDescription == HaText.ui("ui.card.media_player.sound_mode") }.performClick()
         ShadowLooper.idleMainLooper()
-        type(all(sheet).filterIsInstance<EditText>().single { it.isShown }, rtl, "Mus")
+        val filter = all(sheet).filterIsInstance<EditText>().single { it.isShown }
+        type(filter, rtl, "Movie?")
+        startsAtPageEdge(filter, rtl)
+        type(filter, rtl, "Mus")
         val options = all(sheet).filterIsInstance<TextView>().filter { it.isShown && it.text.toString() in modes }
         assertEquals("Music", options.single().text.toString())
         startsAtPageEdge(options.single(), rtl)
@@ -215,5 +327,6 @@ class PageParagraphTest {
         show(field, ctx.px(150f))
         type(field.input, rtl, "Milk")
         assertTrue(field.input.transformationMethod is PasswordTransformationMethod)
+        if (rtl) assertEquals(field.input.layout.getLineLeft(0), field.input.layout.getPrimaryHorizontal(field.input.length()), 1f)
     }
 }

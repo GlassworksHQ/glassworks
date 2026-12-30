@@ -31,11 +31,11 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
-import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.drawsBehindKeyboard
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
 import dev.glassworks.engine.vitro.ui.alignPageStart
+import dev.glassworks.engine.vitro.ui.pageTypingField
 import dev.glassworks.engine.vitro.ui.followPageParagraph
 import dev.glassworks.engine.vitro.ui.rtlByHand
 import dev.glassworks.engine.vitro.ui.ExactOrigin
@@ -215,7 +215,7 @@ internal class EnterCodeView(
     private val keypadTop = hintEnd + 12f
 
     /** The masked field, as typed or keyed. */
-    val codeInput: EditText = TypingField(ctx.context)
+    val codeInput: EditText = pageTypingField(ctx.context)
     private val codeLabel = HaText.ui("ui.dialogs.enter_code.input_label").ifEmpty { "Code" }
     private val label = cssText(14f, labelColor())
     private var raisedLabel: Boolean? = null

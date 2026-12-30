@@ -12,13 +12,13 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.TextView
-import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.panels.search.FuseIndex
 import dev.glassworks.engine.vitro.panels.search.FuseKey
 import dev.glassworks.engine.vitro.panels.search.MultiTermSearch
 import dev.glassworks.engine.vitro.ui.alignPageStart
+import dev.glassworks.engine.vitro.ui.pageTypingField
 import dev.glassworks.engine.vitro.ui.followPageParagraph
 import dev.glassworks.engine.vitro.ui.HaDropdown
 import org.json.JSONObject
@@ -61,7 +61,7 @@ internal class MediaChoices(private val host: MoreInfoHost, private val id: Stri
             orientation = LinearLayout.VERTICAL
             setPadding(ctx.px(24f), 0, ctx.px(24f), ctx.px(24f))
         }
-        val filter = TypingField(ctx.context).apply {
+        val filter = pageTypingField(ctx.context).apply {
             pageFont(ctx, dev.glassworks.ui.Inter.REGULAR)
             hint = HaText.ui("ui.common.search")
             setTextColor(ctx.theme.primaryTextColor)
