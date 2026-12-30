@@ -490,15 +490,16 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         val cacheable = snapshot == null && !LIVE_PARAM.containsMatchIn(fullUrl)
         // Public and signed-in fetches never share a response. Learn the source shape once per access mode.
         val accessKey = VitroImageCache.accessKey(fullUrl, public)
+        val again = { body: ByteArray? -> fetchImage(rawUrl, public, fullColor, done, maxDim = maxDim, box = box, choose = choose, shared = body, stop = stop) }
         val shape = if (box != null && cacheable) ShapeFirst(this, accessKey, accessKey, fullUrl) else null
-        if (shape?.waits(again = { fetchImage(rawUrl, public, fullColor, done, maxDim = maxDim, box = box, choose = choose, shared = it, stop = stop) }, none = done, full = fullColor) == true) return
+        if (shape?.waits(again = again, none = done, full = fullColor) == true) return
         val known = if (choose != null) VitroImageCache.dimensions(accessKey) else null
         val full = known?.let { choose!!(it.first, it.second) } ?: fullColor
         val card = if (shape != null && box?.small == false) CardRead(full, choose.takeIf { known == null }) else null
         fun depth(color: Boolean) = if (color || box?.small == true) "$accessKey#argb8888" else accessKey
         val depthKey = depth(full)
         val cacheKey = depthKey + VitroImageCache.sizeKey(accessKey, maxDim) + VitroImageCache.boxKey(accessKey, box, fullColor = full)
-        val deliver = PictureDelivery(main, fullUrl, shape, snapshot, done)
+        val deliver = PictureDelivery(main, fullUrl, shape, snapshot, done, stop) { again(null) }
         // The cache generation this load started under: a clear while it was in flight (another sign-in) keeps its
         // image out of the cache and off the card; a critical memory trim keeps it out of the cache while delivering.
         val generation = deliver.generation
@@ -522,7 +523,8 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         val finish = { got: Bitmap?, refused: Boolean ->
             val color = card?.full ?: full
             // Even a partial JPEG can decode. All depths must wait for the connection in that case.
-            val end = if (!answered) LoadedPicture(null, answered = false)
+            val end = if (got == null && stop?.cancelled == true) LoadedPicture(null, answered = false, stopped = true)
+            else if (!answered) LoadedPicture(null, answered = false)
             else LoadedPicture(got, refused = refused, body = card?.bytes, failedDepth = color.takeIf { got == null && card?.received == true })
             if (cacheable) {
                 // The cache is filled under the same lock a new request checks it under: none starts a second fetch
