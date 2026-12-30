@@ -12,6 +12,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.AlertCardView
+import dev.glassworks.engine.vitro.cards.EnergyGraphCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaLocale
@@ -159,6 +160,18 @@ class JanuaryLateAnswersTest {
                 assertEquals(version, leaves, left)
             }
         }
+    }
+
+    /** The chart picks its resource as it's made, and only a known release reads `resource`: the card must be made again. */
+    @Test fun aMeterChartReadsItsResourceOnceTheReleaseIsKnown() {
+        fun kind(page: Drawn): Any? = page.cards().filterIsInstance<EnergyGraphCardView>().single().let { card ->
+            EnergyGraphCardView::class.java.getDeclaredField("kind").apply { isAccessible = true }.get(card)
+        }
+        val card = """{"type":"energy-gas-graph","resource":"water"}"""
+        val late = Drawn(null, card, null)
+        late.cards()
+        late.says("2027.1.0")
+        assertEquals(kind(Drawn(null, card, "2027.1.0")), kind(late))
     }
 
     /** `withStates` (the energy badges, the Logbook's details) waits three seconds for a state that's only late. */
