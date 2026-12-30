@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaOversize
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.panels.MediaCell
 import dev.glassworks.engine.vitro.panels.MediaClass
@@ -45,6 +46,7 @@ import dev.glassworks.engine.vitro.panels.canBrowse
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.HaDropdown
+import dev.glassworks.engine.vitro.ui.ImagePool
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
@@ -106,7 +108,7 @@ class MediaPanelTest {
     }
 
     private fun context() = VitroCardContext(
-        context = activity, store = store, haBase = base, theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(), accessToken = { null },
+        context = activity, store = store, haBase = base, theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(), accessToken = { TOKEN },
         haConfig = { JSONObject().put("version", version) }, haUser = { JSONObject().put("is_admin", admin) },
         callService = { domain, service, data, _ -> services += "$domain.$service $data" },
         callWs = { msg, done -> if (msg.getString("type") == "media_player/browse_media") asked += msg to done else done(true, JSONObject().put("token", "t"), null) },
@@ -282,6 +284,7 @@ class MediaPanelTest {
         handsOff("search") { answer(folder(listOf(item("a"))).put("can_search", true)); click("Search Library") }
         handsOff("files") { answer(folder(listOf(item("a"))).put("media_content_id", "media-source://media_source/local/.")); all().first { it.contentDescription == "Manage" }.performClick() }
         handsOff("a folder too large to keep") { answer(folder(List(MediaFolder.MOST + 1) { item("$it") })) }
+        handsOff("an answer the socket reads past") { asked.last().second(false, null, JSONObject().put("code", HaOversize.CODE).put("message", "too large")) }
         handsOff("no media folder yet", MediaRoute(PLAYER, listOf(MediaId("", "media-source://media_source/local/.")))) { asked.last().second(false, null, JSONObject().put("message", "Media directory does not exist.")) }
         handsOff("no longer allowed") { answer(songs); panel.accessChanged(false); panel.accessChanged(false) }
         admin = true
@@ -346,44 +349,95 @@ class MediaPanelTest {
         assertTrue("Album 3250" in words())
     }
 
-    /** ha-media-browser-thumbnail: four at a time, none for a row that's gone, and the panel's token only for Home Assistant. */
-    @Test fun picturesComeFourAtATimeAndOnlyHomeAssistantGetsTheToken() {
-        val hold = CountDownLatch(1)
-        val before = VitroCardContext.pendingImageLoads.get() // Another class can leave one behind.
-        val busy = AtomicInteger()
-        val most = AtomicInteger()
-        val seen = CopyOnWriteArrayList<String>()
-        val png = java.io.ByteArrayOutputStream().also { Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+    /** Waits on the main thread until [cond]. */
+    private fun awaitMain(message: String, cond: () -> Boolean) = awaitCondition(message, tick = { idle() }, cond = cond)
+
+    /** Answers every picture asked for with [body], once [hold] lets it. [seen]: each address with the sign-in it came with. */
+    private fun pictures(type: String, body: ByteArray, hold: CountDownLatch, seen: MutableList<Pair<String, String?>>, use: (port: Int) -> Unit) {
         val workers = Executors.newCachedThreadPool()
-        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+        val server = HttpServer.create(InetSocketAddress(0), 0).apply {
             executor = workers
             createContext("/") { ex ->
-                seen += ex.requestURI.toString()
-                most.accumulateAndGet(busy.incrementAndGet(), ::maxOf)
-                hold.await(10, TimeUnit.SECONDS)
-                busy.decrementAndGet()
-                ex.sendResponseHeaders(200, png.size.toLong())
-                ex.responseBody.use { it.write(png) }
+                seen += ex.requestURI.toString() to ex.requestHeaders.getFirst("Authorization")
+                hold.await(20, TimeUnit.SECONDS)
+                ex.responseHeaders.add("Content-Type", type)
+                runCatching { ex.sendResponseHeaders(200, body.size.toLong()); ex.responseBody.use { it.write(body) } }
             }
             start()
         }
-        fun awaitMain(message: String, cond: () -> Boolean) = awaitCondition(message, tick = { idle() }, cond = cond)
         try {
             base = "http://127.0.0.1:${server.address.port}"
-            show()
-            answer(folder(List(10) { item("Album $it", thumbnail = "/api/thumb/$it") }))
-            awaitMain("the first pictures") { seen.isNotEmpty() }
-            assertTrue("${busy.get()}", most.get() <= MediaPictures.AT_ONCE)
-            panel.open(MediaRoute(PLAYER, listOf(MediaId("kind", "x"))))
-            layout(960)
-            hold.countDown()
-            awaitMain("what was on its way") { busy.get() == 0 && VitroCardContext.pendingImageLoads.get() <= before }
-            assertTrue("$seen", seen.size <= MediaPictures.AT_ONCE)
+            use(server.address.port)
         } finally {
             hold.countDown()
             server.stop(0)
             workers.shutdown()
         }
+    }
+
+    /**
+     * Two at a time, as large pictures: the pool's third thread stays free for the dashboard's own. None for a row that's gone, the
+     * panel's token only for Home Assistant, and those on their way end with the page.
+     */
+    @Test fun picturesComeTwoAtATimeAndOnlyHomeAssistantGetsTheToken() {
+        val hold = CountDownLatch(1)
+        val before = VitroCardContext.pendingImageLoads.get() // Another class can leave one behind.
+        val seen = CopyOnWriteArrayList<Pair<String, String?>>()
+        val png = java.io.ByteArrayOutputStream().also { Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        pictures("image/png", png, hold, seen) { port ->
+            show()
+            answer(folder(List(10) { item("Album $it", thumbnail = if (it == 1) "http://localhost:$port/cover.png" else "/api/thumb/$it") }))
+            awaitMain("the first pictures") { seen.size == MediaPictures.AT_ONCE }
+            val large = AtomicInteger()
+            val small = AtomicInteger()
+            ImagePool.executeLarge { large.incrementAndGet() }
+            ImagePool.executor.execute { small.incrementAndGet() }
+            awaitMain("a small picture") { small.get() == 1 }
+            Thread.sleep(200)
+            idle()
+            assertEquals("they take the large pictures' places", 0, large.get())
+            assertEquals(mapOf("/api/thumb/0" to "Bearer $TOKEN", "/cover.png" to null), seen.toMap())
+            assertEquals(2, seen.size)
+            panel.open(MediaRoute(PLAYER, listOf(MediaId("kind", "x"))))
+            layout(960)
+            (panel.parent as ViewGroup).removeView(panel)
+            awaitMain("the end of what was on its way") { VitroCardContext.pendingImageLoads.get() <= before && large.get() == 1 }
+            assertEquals("nothing for a row that's gone", 2, seen.size)
+        }
+    }
+
+    /** An SVG only a browser can draw leaves no empty card: its class's icon stands there. */
+    @Test fun aPictureVitroCannotDrawGivesWayToTheIcon() {
+        val svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><foreignObject width="10" height="10"/></svg>"""
+        pictures("image/svg+xml", svg.toByteArray(), CountDownLatch(0), CopyOnWriteArrayList()) {
+            show()
+            answer(folder(listOf(item("Album", thumbnail = "/api/cover.svg"))))
+            awaitMain("the icon") { all().filterIsInstance<MediaCell>().first().let(::all).any { it is MdiIconView && it.isShown } }
+        }
+    }
+
+    /** Home Assistant's page goes over to this device. A panel is no player, so the page says so, and goes on when the player is back. */
+    @Test fun aPlayerThatIsRemovedLeavesAMessageAndComesBack() {
+        val says = "The selected media player is unavailable."
+        show()
+        answer(folder(listOf(item("Album"))))
+        store.markSnapshot(setOf(PLAYER))
+        layout(960)
+        assertTrue(all().any { it.isShown && it.contentDescription == says })
+        assertFalse(all().any { it.isShown && it.contentDescription == "Pause" })
+        assertFalse("Album" in words())
+        assertFalse(panel.isLoading)
+        store.putLocal(EntityState(PLAYER, "playing", mapOf("supported_features" to EVERYTHING)))
+        layout(960)
+        assertEquals(2, asked.size)
+        answer(folder(listOf(item("Album"))))
+        assertTrue("Album" in words())
+        assertFalse(all().any { it.contentDescription == says })
+        assertTrue(all().any { it.isShown && it.contentDescription == "Pause" })
+        assertTrue(web.isEmpty())
+    }
+
+    @Test fun anIntegrationsPictureIsKnownByItsAddress() {
         assertEquals("cast", MediaPictures.brandOf("https://brands.home-assistant.io/_/cast/logo.png"))
         assertEquals("cast", MediaPictures.brandOf("/api/brands/integration/cast/icon.png?token=x"))
         assertNull(MediaPictures.brandOf("/api/image/serve/1"))
@@ -568,6 +622,7 @@ class MediaPanelTest {
 
     private companion object {
         const val PLAYER = "media_player.kitchen"
+        const val TOKEN = "secret"
         const val EVERYTHING = 1 or 2 or 4 or 8 or 16 or 32 or 128 or 256 or 512 or 4096 or 16384 or 32768 or 131072 or 262144
     }
 }

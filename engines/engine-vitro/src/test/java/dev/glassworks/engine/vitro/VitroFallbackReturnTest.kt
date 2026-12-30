@@ -886,6 +886,38 @@ class VitroFallbackReturnTest {
         assertNull(owner.overlayPanel)
     }
 
+    /** A tap that opens Home Assistant's page, and another folder tapped before that page is there or gone back to after it. */
+    @Test fun aMediaFolderIsStillVitrosAfterATapOpenedHomeAssistants() {
+        val player = "media_player.lounge"
+        fun folder(id: String, child: String) = JSONObject("""{"title":"$id","media_class":"directory","media_content_type":"dir",
+            "media_content_id":"$id","can_play":false,"can_expand":true,"children_media_class":"album","children":[
+            {"title":"$child","media_class":"album","media_content_type":"dir","media_content_id":"$child","can_play":false,"can_expand":true},
+            {"title":"Song","media_class":"track","media_content_type":"song","media_content_id":"song","can_play":true,"can_expand":false}]}""")
+        server.otherPanels = mapOf("media-browser" to "media-browser")
+        server.initialEntities.put(player, JSONObject("""{"s":"idle","a":{"friendly_name":"Lounge","supported_features":147456}}"""))
+        server.dashboardConfig = JSONObject(FakeHaServer.DASHBOARD_JSON.replaceFirst("""{"type": "tile", "entity": "light.lounge_lamp"}""", """{"type": "media-control", "entity": "$player"}"""))
+        server.mediaFolders = mapOf("" to folder("Lounge", "inside"), "inside" to folder("inside", "deeper"))
+        val fb = RecordingEngine()
+        val page = warmPage(fb)
+        val owner = vitroView(page)
+        val root = "$base/media-browser/$player"
+        fun tap(name: String) = ParityViews.all(owner.overlayPanel!!).first { it.isShown && it.contentDescription == name }.performClick()
+        ParityViews.all(owner).first { it.contentDescription == "Browse media" }.performClick()
+        awaitMain("the first folder") { owner.overlayPanel?.isLoading == false }
+        tap("Song")
+        assertEquals(root, fb.pages.single().loads.last())
+        tap("inside")
+        awaitMain("the folder tapped while Home Assistant's page was opening") { owner.overlayPanel?.isLoading == false }
+        assertEquals("$root/dir%2Cinside", host.locations.last())
+        assertTrue(ParityViews.all(owner.overlayPanel!!).any { it.isShown && it.contentDescription == "deeper" })
+        tap("Song")
+        idle()
+        page.goBack()
+        awaitMain("the folder above, not the dashboard") { owner.overlayPanel?.isLoading == false }
+        assertEquals(root, host.locations.last())
+        assertTrue(server.commands("call_service").isEmpty())
+    }
+
     @Test fun anUnlistedTodoPanelStaysInHomeAssistant() {
         val fb = RecordingEngine()
         val page = warmPage(fb)
