@@ -4,8 +4,9 @@
 // the DOM.
 import type { AdbKey, PanelShell } from '@glassworks/adb';
 import {
+  APP_STORAGE, STORAGE_COPY, StorageNotErased,
   BackupIntegrityError, BackupRefused, BootMismatchError, BootUnreadableError, INTERRUPTED_BLOCK_BYTES, InstallFlow, LauncherError, StaleInterruptedRecordError, WipeFailed, WipeRefused, backupContentKey, backupFile, backupZip, blockHashes, checkRestorable,
-  compareBackupsNewestFirst, isInterruptedRestore, namedBackupZip, readAllFirmwareVersions, readBackupZip, readFirmwareVersion, restoreFromBackup,
+  backupId, compareBackupsNewestFirst, isBackupIdTaken, isInterruptedRestore, namedBackupZip, readAllFirmwareVersions, readBackupZip, readFirmwareVersion, restoreFromBackup,
   type BackupFile, type BackupMeta, type BackupStore, type BootOverride, type Devices, type InstallerLink, type InstallStop, type InterruptedRestoreRecord, type LoaderDevice, type Recipe,
 } from '@glassworks/kiln-core';
 import type { AppPhase, AppResult, AppSettings, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
@@ -39,6 +40,8 @@ export interface SessionDeps {
     list?: BackupStore['list'];
     originals?: BackupStore['originals'];
     setFirmware?: BackupStore['setFirmware'];
+    storageCopies?: BackupStore['storageCopies'];
+    deleteStorageCopies?: BackupStore['deleteStorageCopies'];
   };
   loadKey(): Promise<AdbKey>;
   sleep?: (ms: number) => Promise<void>;
@@ -238,7 +241,7 @@ export class Session extends StandardSession {
     const hadOpenLink = Boolean(this.openLink);
     void this.dropOpenLink();
     const stayInRecovery = Boolean(
-      this.s.undo.bootWriteStarted || this.s.undo.resumingInterrupted || undoGivenBack(this.s.undo, this.d.frame),
+      !this.undoRemovesFirst || this.s.undo.bootWriteStarted || this.s.undo.resumingInterrupted || undoGivenBack(this.s.undo, this.d.frame),
     );
     if (this.s.flow === 'undo' && !hadOpenLink && !stayInRecovery) {
       this.rawDump = undefined;
@@ -716,6 +719,15 @@ export class Session extends StandardSession {
       if (depth !== 'factory' && this.s.undo.resetWaiting) {
         this.dispatch({ type: 'undo', patch: { resetWaiting: undefined } });
       }
+      if (part === APP_STORAGE) { // before the first part, so the bars start after it
+        // its copy is only a read: nothing counts as written until the erase begins
+        const keeping = phase === 'read';
+        this.ui.progress({
+          overall: 0.05, phase: keeping ? 'backup' : 'flash', phasePct: 0, title: t('undo.restoring.title'),
+          sub: keeping ? t('undo.restoring.keeping') : t('undo.restoring.erasing'), bars: { flash: 0, verify: 0 },
+        });
+        return;
+      }
       const at = before(part);
       const write = (at + (phase === 'write' ? done : size)) / total;
       const verify = (at + (phase === 'verify' ? done : 0)) / total;
@@ -725,6 +737,7 @@ export class Session extends StandardSession {
         sub: phase === 'write' ? t('undo.restoring.writing', { part }) : t('undo.restoring.verifying', { part }), bars: { flash: write, verify },
       });
     }, this.d.recipe.restoreLoader, wipe, pendingResetPart, {
+      keepStorage: (start) => this.keepStorage(start),
       backupId: confirmed.id,
       bootOverride,
       hadTemporaryLoader,
@@ -769,6 +782,9 @@ export class Session extends StandardSession {
         installedSha256,
       ),
       onLoaderUnconfirmed,
+    }).catch((e: unknown) => {
+      if (e instanceof StorageNotErased && !e.started) this.dispatch({ type: 'nothing-written' });
+      throw e;
     });
     this.result = undefined;
     this.confirmedUndo = undefined;
@@ -786,8 +802,42 @@ export class Session extends StandardSession {
     const doneUndo = resetWaitingAtStart && !this.s.undo.resetWaiting
       ? { ...this.s.undo, resetWaiting: true as const }
       : this.s.undo;
-    this.dispatch({ type: 'done', done: undoDone(doneUndo, this.d.frame) });
+    this.dispatch({ type: 'done', done: { ...undoDone(doneUndo, this.d.frame), ...(this.d.recipe.backup.erasesStorage ? { showLog: true as const } : {}) } });
   }
+
+  /**
+   * What Undo is about to erase (BackupPlan.erasesStorage), kept next to the backups in this browser and read back. It
+   * takes the place of earlier copies only when it is whole itself, so an erase that stopped partway and is run again right
+   * away doesn't cost the one from before it. If Android started in between and set up new storage, that is whole too, and
+   * its copy does replace the first one. Never offered as a backup, sent or put in a report: it can hold personal data.
+   */
+  private async keepStorage(start: Uint8Array): Promise<void> {
+    const file = await backupFile(STORAGE_COPY, start);
+    for (let at = Date.now(), tries = 0; ; at += 1000, tries++) {
+      const when = new Date(at);
+      const meta: BackupMeta = {
+        id: backupId(`${this.d.recipe.backup.idPrefix}-before-undo`, when), created: when.toISOString(), checkpoint: true, bootWasPatched: false,
+        files: [{ part: file.part, size: start.length, sha256: file.sha256 }],
+      };
+      try {
+        await this.d.backups.save(meta, [file]);
+      } catch (e) {
+        if (isBackupIdTaken(e) && tries < 60) continue; // one from this same second
+        throw e;
+      }
+      await this.d.backups.files(meta);
+      // Android's file systems start their own header 1 KiB in; the erase zeroes it first. An older copy that can't be
+      // deleted now stays until the next Undo or the person's own Delete.
+      const whole = start.subarray(1024, 1536).some((b) => b !== 0);
+      if (whole) await this.d.backups.deleteStorageCopies?.(meta.id).catch(() => {});
+      return;
+    }
+  }
+
+  /** What Undo kept of the app storage in this browser, newest first: one copy, or more after an erase that stopped partway. */
+  async storageCopies(): Promise<BackupMeta[]> { return (await this.d.backups.storageCopies?.()) ?? []; }
+  /** Deletes them all. The backups stay. */
+  async deleteStorageCopies(): Promise<void> { await this.d.backups.deleteStorageCopies?.(); }
 
   // ---- the app on the panel: this frame's App step installs it ------------------------------------
 
@@ -800,6 +850,9 @@ export class Session extends StandardSession {
       default: return super.route(r);
     }
   }
+
+  /** Whether Undo takes the app off with its own step first, or its erase takes it along (BackupPlan.erasesStorage). */
+  get undoRemovesFirst(): boolean { return !this.d.recipe.backup.erasesStorage; }
 
   /** Undo with the backup, from Done or an error. Unlocks backup selection after a boot mismatch so another backup can be picked. */
   override get canUndo(): boolean { return true; }
@@ -831,7 +884,7 @@ export class Session extends StandardSession {
     };
     this.dispatch({ type: 'undo', patch: { note: undefined } });
     if (this.openLink) return this.continueOnOpenLink();
-    const next = this.s.undo.bootWriteStarted || this.s.undo.resumingInterrupted || undoGivenBack(this.s.undo, this.d.frame) ? 'connect' : 'undo-remove';
+    const next = !this.undoRemovesFirst || this.s.undo.bootWriteStarted || this.s.undo.resumingInterrupted || undoGivenBack(this.s.undo, this.d.frame) ? 'connect' : 'undo-remove';
     this.dispatch({ type: 'go', screen: next, flow: 'undo' });
     return Promise.resolve();
   }
@@ -1837,7 +1890,7 @@ export class Session extends StandardSession {
       await this.continueOnOpenLink();
       return;
     }
-    this.dispatch({ type: 'go', screen: undoGivenBack(this.s.undo, this.d.frame) ? 'connect' : 'undo-remove', flow: 'undo' });
+    this.dispatch({ type: 'go', screen: undoGivenBack(this.s.undo, this.d.frame) || !this.undoRemovesFirst ? 'connect' : 'undo-remove', flow: 'undo' });
   }
 
   /**
