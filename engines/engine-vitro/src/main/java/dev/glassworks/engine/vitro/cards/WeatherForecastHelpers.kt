@@ -481,7 +481,7 @@ internal object WeatherForecastHelpers {
                 text = label
                 maxLines = 1
                 gravity = Gravity.CENTER
-                openLineBox(ctx, this, 12f, 1f)
+                openLineBox(ctx, this, ctx.pageSize(PageSize.S), 1f)
             },
             LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT),
         )
@@ -523,7 +523,7 @@ internal object WeatherForecastHelpers {
                         text = dayHeader
                         maxLines = 1
                         gravity = Gravity.CENTER
-                        openLineBox(ctx, this, 12f, 1f)
+                        openLineBox(ctx, this, ctx.pageSize(PageSize.S), 1f)
                     },
                     FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER_HORIZONTAL or Gravity.TOP).apply {
                         bottomMargin = ctx.px(4f)
@@ -542,7 +542,7 @@ internal object WeatherForecastHelpers {
                 text = labelText
                 maxLines = 1
                 gravity = Gravity.CENTER
-                openLineBox(ctx, this, 12f, 1f)
+                openLineBox(ctx, this, ctx.pageSize(PageSize.S), 1f)
             },
             LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { if (showDayHeader) topMargin = gap },
         )

@@ -433,7 +433,7 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
             // .select-anchor sets text-align: left even when the option inherits RTL direction.
             gravity = Gravity.CENTER_VERTICAL or Gravity.LEFT
             if (this is GeckoCutText) pageParagraph = true
-            setCssLetterSpacing(0.25f / 14f)
+            setCssLetterSpacing(ctx.spacingEm(0.25f, ctx.pageSize(PageSize.M)))
         }
         private val arrow = MdiIconView(ctx.context)
         private var options: List<Pair<String, String>> = emptyList()

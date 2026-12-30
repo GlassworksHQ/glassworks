@@ -603,7 +603,7 @@ internal class Chips(private val ctx: VitroCardContext) : ViewGroup(ctx.context)
     }
 
     /** A chip's height as a page has it, unrounded: its lines, 4 px over and under them, and its border. */
-    private fun tall(v: TextView) = v.lineCount * 1.2f * 14f * ctx.theme.fontScale * ctx.dp + 8f * ctx.dp + 2 * dev.glassworks.engine.vitro.ui.CardSurface.borderPx(1f, ctx.dp)
+    private fun tall(v: TextView) = v.lineCount * 1.2f * ctx.pageSize(PageSize.M) * ctx.theme.fontScale * ctx.dp + 8f * ctx.dp + 2 * dev.glassworks.engine.vitro.ui.CardSurface.borderPx(1f, ctx.dp)
 
     /** Where each of [rows] starts, and at the end where the last one ends: only the sums are rounded, as on a page. */
     private fun tops(rows: List<List<TextView>>): List<Float> {
@@ -633,7 +633,8 @@ internal class Chips(private val ctx: VitroCardContext) : ViewGroup(ctx.context)
 internal fun energyChip(ctx: VitroCardContext, words: String, said: String): TextView = cssBlockText(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
     text = words
     tag = words
-    setCssLetterSpacing(HEADER_SPACING * 24f / 14f)
+    // The header's, in px.
+    setCssLetterSpacing(HEADER_SPACING * ctx.titleSize() / ctx.pageSize(PageSize.M))
     // The header's line height.
     lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.2f, cumulative = true, gecko = true)
     val line = dev.glassworks.engine.vitro.ui.CardSurface.borderPx(1f, ctx.dp)

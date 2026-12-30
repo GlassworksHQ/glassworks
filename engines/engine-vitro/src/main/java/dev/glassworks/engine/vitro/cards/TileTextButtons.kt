@@ -189,7 +189,7 @@ internal class FeatureTextButton(private val ctx: VitroCardContext) : FrameLayou
         if (b.text == said) return
         said = b.text
         label.text = b.text
-        lineBox(ctx, label, 14f, 1.6f, cumulative = true, gecko = true)
+        lineBox(ctx, label, ctx.pageSize(PageSize.M), 1.6f, cumulative = true, gecko = true)
     }
 
     /** The text as tall as its lines, and as wide as its longest word where a button's rounded width is a fraction less. */

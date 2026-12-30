@@ -434,7 +434,7 @@ internal class TargetPickerView(
     private fun firstItem(): Int = if (search.text.isNullOrEmpty()) -1 else rows.indexOfFirst { it is TargetPickerItems.Row.Item }
 
     /** `ha-section-title`: 4 px 16 px inside, bold, secondary, on the neutral quiet fill. */
-    private fun titleView(text: String): View = recorderText(ctx, 14f, theme.secondaryTextColor, 700).apply {
+    private fun titleView(text: String): View = recorderText(ctx, ctx.pageSize(PageSize.M), theme.secondaryTextColor, 700).apply {
         this.text = text
         lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.6f)
         setPadding(ctx.px(16f), ctx.px(4f), ctx.px(16f), ctx.px(4f))
@@ -455,7 +455,7 @@ internal class TargetPickerView(
             LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginEnd = ctx.px(16f) })
         val words = if (term.isEmpty()) HaText.ui("ui.components.target-picker.no_targets") else notFound(term)
         contentDescription = words.toString()
-        addView(recorderText(ctx, 14f, theme.primaryTextColor).apply {
+        addView(recorderText(ctx, ctx.pageSize(PageSize.M), theme.primaryTextColor).apply {
             text = words
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
@@ -505,14 +505,14 @@ internal class TargetPickerView(
             }, LinearLayout.LayoutParams(size, size).apply { marginEnd = ctx.px(16f) })
         }
         val texts = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
-        val primaryH = 14f * 1.6f * ctx.dp * theme.fontScale
-        texts.addView(recorderText(ctx, 14f, theme.primaryTextColor).apply {
+        val primaryH = ctx.pageSize(PageSize.M) * 1.6f * ctx.dp * theme.fontScale
+        texts.addView(recorderText(ctx, ctx.pageSize(PageSize.M), theme.primaryTextColor).apply {
             text = r.primary
             maxLines = 1
             lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.6f, gecko = true)
         })
         r.secondary?.takeIf { it.isNotEmpty() }?.let { s ->
-            texts.addView(recorderText(ctx, 12f, theme.secondaryTextColor).apply {
+            texts.addView(recorderText(ctx, ctx.pageSize(PageSize.S), theme.secondaryTextColor).apply {
                 text = s
                 maxLines = 1
                 // Stack from primary's exact bottom (22.4 px at 1x, 33.6 at 1.5x) so both baseline and combined height match GeckoView (#4908).
@@ -521,12 +521,12 @@ internal class TargetPickerView(
         }
         row.addView(texts, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         r.domainName?.takeIf { it.isNotEmpty() }?.let { d ->
-            row.addView(recorderText(ctx, 12f, theme.secondaryTextColor).apply {
+            row.addView(recorderText(ctx, ctx.pageSize(PageSize.S), theme.secondaryTextColor).apply {
                 text = d
                 maxLines = 1
                 // Center the domain's single line inside its own bottom-aligned slot.
                 gravity = Gravity.CENTER_VERTICAL
-                height = (12f * 1.6f * ctx.dp * theme.fontScale).roundToInt()
+                height = (ctx.pageSize(PageSize.S) * 1.6f * ctx.dp * theme.fontScale).roundToInt()
             }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = Gravity.BOTTOM; marginStart = ctx.px(16f) })
         }
         return row

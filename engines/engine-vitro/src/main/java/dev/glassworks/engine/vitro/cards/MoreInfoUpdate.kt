@@ -473,8 +473,8 @@ internal class MoreInfoStateRow(private val ctx: VitroCardContext, private val e
         for (line in listOf(name, time, value)) (line as? GeckoCutText)?.pageParagraph = true
         addView(badge, LayoutParams(ctx.px(40f), ctx.px(40f)))
         val labels = LinearLayout(ctx.context).apply { orientation = VERTICAL }
-        labels.addView(name, LayoutParams(MATCH_PARENT, Math.round(16.8f * ctx.dp)))
-        labels.addView(time, LayoutParams(MATCH_PARENT, Math.round(22.4f * ctx.dp)))
+        labels.addView(name, LayoutParams(MATCH_PARENT, Math.round(16.8f * (ctx.pageCssPx(PageSize.M) / 14f) * ctx.dp)))
+        labels.addView(time, LayoutParams(MATCH_PARENT, Math.round(22.4f * (ctx.pageCssPx(PageSize.M) / 14f) * ctx.dp)))
         addView(labels, LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = ctx.px(8f) })
         addView(value, LayoutParams(WRAP_CONTENT, ctx.px(40f)).apply { marginStart = ctx.px(8f) })
     }

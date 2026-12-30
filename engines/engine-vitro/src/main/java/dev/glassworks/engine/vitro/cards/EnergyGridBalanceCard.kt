@@ -149,7 +149,7 @@ class EnergyGridBalanceCardView internal constructor(ctx: VitroCardContext, conf
             (this as? GeckoCutText)?.pageParagraph = true
             text = words
             maxLines = 1
-            setCssLetterSpacing(SPACING)
+            setCssLetterSpacing(ctx.spacingEm(0.4f, ctx.pageSize(PageSize.S)))
             lineBox(ctx, this, ctx.pageSize(PageSize.S), 1.2f, gecko = true)
             if (tip != null) {
                 VitroAccess.role(this, A11yRole.BUTTON, tip)
@@ -321,7 +321,6 @@ class EnergyGridBalanceCardView internal constructor(ctx: VitroCardContext, conf
         const val OUT = 6f
 
         /** ha-tile-info's secondary line. */
-        const val SPACING = 0.4f / 12f
 
         /** Roboto's em, where its advances are whole numbers. */
         const val EM = 2048f

@@ -205,7 +205,7 @@ internal class EnterCodeView(
     val columns = if (screen.displayHeightDp <= 450) 6 else 3
 
     // Keep the title's extra height in CSS pixels until each edge is rounded.
-    private val headerHeight = 20f + maxOf(48f, 24f * theme.fontScale)
+    private val headerHeight = 20f + maxOf(48f, 1.2f * ctx.pageCssPx(PageSize.XL))
     private val fieldEnd = headerHeight + FIELD
     private val hintEnd = fieldEnd + 8f
     private val keypadTop = hintEnd + 12f

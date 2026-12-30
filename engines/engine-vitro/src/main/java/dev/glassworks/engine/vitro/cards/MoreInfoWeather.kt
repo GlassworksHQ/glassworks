@@ -159,6 +159,9 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
      */
     private fun ltr(tv: TextView, text: String): String = directionMark(tv, rtl = false, text = text)?.let { "$it$text" } ?: text
 
+    /** The state's and the temperature's line, 1.2 times `--ha-font-size-3xl`: 33.6 px by default. */
+    private val bigLine get() = 33.6f * (ctx.pageCssPx(PageSize.XXXL) / 28f)
+
     private fun lineHeight(tv: TextView, css: Float) {
         tv.minHeight = (css * ctx.dp).roundToInt()
         tv.gravity = tv.gravity or Gravity.CENTER_VERTICAL
@@ -364,9 +367,9 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
             addView(icon)
             addView(stateIcon)
             listOf(stateText, timeAgo, temp, tempUnit, attrIcon, attrText).forEach { addView(it) }
-            lineHeight(stateText, 33.6f)
-            lineHeight(temp, 33.6f)
-            lineHeight(attrText, 14f)
+            lineHeight(stateText, bigLine)
+            lineHeight(temp, bigLine)
+            lineHeight(attrText, ctx.pageCssPx(PageSize.M))
         }
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -440,7 +443,7 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
      * larger font (the theme's font scale) makes a line above it taller than its 33.6 px, and this one follows it.
      */
     private fun attributeTop(h: Int, tallest: Int): Int {
-        fun line(v: View) = max(33.6f * ctx.dp, v.measuredHeight.toFloat())
+        fun line(v: View) = max(bigLine * ctx.dp, v.measuredHeight.toFloat())
         val column = tallest + line(stateText) - stateText.measuredHeight
         val above = if (temp.visibility == VISIBLE) line(temp) else 0f
         return ((h - column) / 2 + above - (attrText.measuredHeight - attrText.textSize) / 2).roundToInt()

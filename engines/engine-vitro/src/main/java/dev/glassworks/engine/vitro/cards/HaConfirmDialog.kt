@@ -489,7 +489,7 @@ internal class ConfirmView(
         // dialog-box.ts sets only margin and color on <p>. Use the browser's normal line height.
         val fm = textView.paint.fontMetrics
         val normal = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, textView.textSize)[0]
-        lineBox(ctx, textView, 14f, normal / textView.textSize, gecko = true)
+        lineBox(ctx, textView, ctx.pageSize(PageSize.M), normal / textView.textSize, gecko = true)
 
         // ha-dialog-header: `.header-bar` (4 px sides, 8 on a window at least 450 × 500), the empty navigation slot and
         // action items (8 px each), `.header-content` (10 px × 4 px, at least 48 px tall) and the alert title's own

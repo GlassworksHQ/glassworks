@@ -408,7 +408,7 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
     protected inner class CurrentValue {
         val label = (cssLine(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor) as GeckoCutText).apply {
             alpha = 0.8f
-            setCssLetterSpacing(0.4f / 14f)
+            setCssLetterSpacing(ctx.spacingEm(0.4f, ctx.pageSize(PageSize.M)))
             gravity = Gravity.CENTER
             centreExactly = true
         }

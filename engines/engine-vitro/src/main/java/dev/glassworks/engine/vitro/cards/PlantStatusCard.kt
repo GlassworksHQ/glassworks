@@ -178,7 +178,7 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
         // (1.6) box at 24 px, or 16 px lines on a picture. An empty one (`name: ""`, `" "`) leaves no line box, only the
         // header's padding.
         val name = (config.name(s) ?: s.displayName).orNoLine()
-        val headerSize = if (hasPicture) ctx.pageSize(PageSize.L) else 24f
+        val headerSize = ctx.pageSize(if (hasPicture) PageSize.L else PageSize.XXL)
         // lineBox applies the font scale. The picture's 16 CSS px stay fixed even when the name wraps.
         val headerLine = if (hasPicture) 16f / ctx.theme.fontScale else 1.6f * headerSize
         // Its words stay whole: one wider than the card runs past it, as the card clips nothing (#4123).
@@ -236,7 +236,7 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
             banner.paddingTop + text + if (hasPicture) 0.3f * inside else 0f
         }
         root.addView(banner, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        val content = PlantReadingsRow(ctx.context, 1.6f * 14f * ctx.dp * ctx.theme.fontScale).apply {
+        val content = PlantReadingsRow(ctx.context, 1.6f * ctx.pageSize(PageSize.M) * ctx.dp * ctx.theme.fontScale).apply {
             setPadding(ctx.px(32f), ctx.px(16f), ctx.px(32f), ctx.px(if (hasPicture) 16f else 24f))
         }
         val shown = ATTRIBUTES.filter { it in s.attributes }
@@ -306,7 +306,7 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
             value.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
             if (value.text.toString() != text) {
                 value.text = text
-                lineBox(ctx, value, 14f, 1.6f, cumulative = true)
+                lineBox(ctx, value, ctx.pageSize(PageSize.M), 1.6f, cumulative = true)
             }
         }
     }

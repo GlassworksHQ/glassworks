@@ -93,7 +93,7 @@ class EmptyStateCardView(ctx: VitroCardContext, private val config: CardConfig) 
         }
         raw.truthyText("title")?.let { title ->
             // `font-size: var(--ha-font-size-xl)`: 20 px in HA's theme.
-            val xl = dev.glassworks.engine.vitro.theme.ThemeResolver.parseDimensionDp(ctx.theme.vars["ha-font-size-xl"], 20f)
+            val xl = ctx.pageSize(PageSize.XL)
             column.addView(cssText(ctx, xl, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
                 text = title
                 gravity = Gravity.CENTER

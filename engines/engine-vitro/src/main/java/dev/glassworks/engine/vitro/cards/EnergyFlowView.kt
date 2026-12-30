@@ -194,7 +194,7 @@ internal class EnergyFlowStill(private val ctx: VitroCardContext) : ViewGroup(ct
         }
         // A 24 px icon's words (the charge) are 1.2 times their size tall in the middle of its 26; the others 12, a hair under their row's top.
         val grown = ctx.pageSize(PageSize.S) / 12f
-        return if (iconCss == 24f) Part(image, 24f, text, top, top + 5.8f - 7.2f * (grown * ctx.theme.fontScale - 1f), 14.4f * grown) else Part(image, 12f, text, top, if (icon == null) top else top + 0.167f, 12f)
+        return if (iconCss == 24f) Part(image, 24f, text, top, top + 5.8f - 7.2f * (grown * ctx.theme.fontScale - 1f), 14.4f * grown) else Part(image, 12f, text, top, if (icon == null) top else top + 0.167f, ctx.fixedTextSize(12f))
     }
 
     private fun circle(color: Int, parts: List<Part>, label: String?, above: Boolean, said: String, tap: Boolean = false): Circle {

@@ -43,14 +43,14 @@ internal class VacuumCleanAreasButton(private val ctx: VitroCardContext) : HaSel
     private val label = cssText(ctx, ctx.pageSize(PageSize.S), ctx.theme.primaryTextColor).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
-        setCssLetterSpacing(0.4f / 12f)
+        setCssLetterSpacing(ctx.spacingEm(0.4f, ctx.pageSize(PageSize.S)))
         text = HaText.ui("ui.dialogs.more_info_control.vacuum.cleaning")
         gravity = Gravity.CENTER_VERTICAL
     }
     private val value = cssText(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
-        setCssLetterSpacing(VALUE_LETTER_SPACING_EM)
+        setCssLetterSpacing(ctx.spacingEm(0.25f, ctx.pageSize(PageSize.M)))
         text = HaText.ui("ui.dialogs.more_info_control.vacuum.by_area")
         gravity = Gravity.CENTER_VERTICAL
     }
@@ -273,7 +273,7 @@ internal class VacuumCleanAreasView(
             gravity = Gravity.CENTER_HORIZONTAL
             text = HaText.ui("ui.dialogs.more_info_control.vacuum.clean_areas_order_hint")
             // The hint has a normal line box on every line, including a translated hint that wraps.
-            normalLines(this, 12f)
+            normalLines(this, ctx.pageSize(PageSize.S))
         }
         content.addView(hint, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(16f) })
         addView(content, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -354,13 +354,13 @@ internal class VacuumCleanAreasView(
             gravity = Gravity.CENTER_HORIZONTAL
             text = HaText.ui("ui.dialogs.more_info_control.vacuum.no_areas_header")
             // HA's `<p class="empty-title">` and `<p>`: `line-height: normal` lines (#2908).
-            normalLines(this, 16f)
+            normalLines(this, ctx.pageSize(PageSize.L))
         }
         empty.addView(title, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(12f); bottomMargin = ctx.px(8f) })
         val text = cssBlockText(ctx, ctx.pageSize(PageSize.M), theme.secondaryTextColor).apply {
             gravity = Gravity.CENTER_HORIZONTAL
             text = HaText.ui(if (admin) "ui.dialogs.more_info_control.vacuum.no_areas_text" else "ui.dialogs.more_info_control.vacuum.no_areas_text_non_admin")
-            normalLines(this, 14f)
+            normalLines(this, ctx.pageSize(PageSize.M))
         }
         empty.addView(text, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = ctx.px(16f) })
         if (admin) {
