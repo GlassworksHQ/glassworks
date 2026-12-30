@@ -472,6 +472,7 @@
   "handoff.send": "Send privately to Gather",
   "handoff.sending": "Sending…",
   "handoff.audience": "You, signed-in Glassworks maintainers and their authorized coding agents can open this report. Sharing won’t start a live session or open a public issue.",
+  "handoff.english": "The report is in English so the maintainers can read it. It says what stopped and, if Kiln knows them, which try it was, your computer’s system and Kiln’s version.",
   "handoff.privacy": "Gather receives only the details shown above. No files, checksums or technical logs are included. The report expires 24 hours after delivery.",
   "handoff.log.review": "Review log excerpt",
   "handoff.log.title": "Technical log excerpt",

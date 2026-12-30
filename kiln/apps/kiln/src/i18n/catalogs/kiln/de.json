@@ -434,6 +434,7 @@
   "handoff.send": "Privat an Gather senden",
   "handoff.sending": "Wird gesendet…",
   "handoff.audience": "Du, angemeldete Glassworks-Maintainer und ihre autorisierten Coding-Agenten können diesen Bericht öffnen. Das Teilen startet keine Live-Sitzung und eröffnet kein öffentliches Issue.",
+  "handoff.english": "Der Bericht ist auf Englisch, damit die Maintainer ihn lesen können. Darin steht, was gestoppt hat, und, wenn Kiln es weiß, der wievielte Versuch es war, das System deines Computers und die Version von Kiln.",
   "handoff.privacy": "Gather erhält nur die oben gezeigten Angaben. Es sind keine Dateien, Prüfsummen oder technischen Logs enthalten. Der Bericht läuft 24 Stunden nach der Zustellung ab.",
   "handoff.log.review": "Log-Auszug prüfen",
   "handoff.log.title": "Technischer Log-Auszug",

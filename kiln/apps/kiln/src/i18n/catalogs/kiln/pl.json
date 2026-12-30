@@ -434,6 +434,7 @@
   "handoff.send": "Wyślij prywatnie do Gather",
   "handoff.sending": "Wysyłanie…",
   "handoff.audience": "Ten raport możecie otworzyć Ty, zalogowani opiekunowie Glassworks oraz ich autoryzowani agenci programistyczni. Udostępnienie nie uruchamia sesji na żywo ani nie otwiera publicznego zgłoszenia.",
+  "handoff.english": "Raport jest po angielsku, aby opiekunowie mogli go przeczytać. Zawiera informację, co się zatrzymało, oraz, jeśli Kiln je zna, która to była próba, system Twojego komputera i wersję Kiln.",
   "handoff.privacy": "Gather otrzymuje tylko szczegóły pokazane powyżej. Nie zawiera plików, sum kontrolnych ani logów technicznych. Raport wygasa po 24 godzinach od dostarczenia.",
   "handoff.log.review": "Przejrzyj fragment logu",
   "handoff.log.title": "Fragment logu technicznego",

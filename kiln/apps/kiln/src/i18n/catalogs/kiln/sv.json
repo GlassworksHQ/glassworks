@@ -434,6 +434,7 @@
   "handoff.send": "Skicka privat till Gather",
   "handoff.sending": "Skickar…",
   "handoff.audience": "Du, inloggade projektansvariga för Glassworks och deras behöriga kodagenter kan öppna den här rapporten. Delning startar ingen livesession och öppnar inget offentligt ärende.",
+  "handoff.english": "Rapporten är på engelska så att de projektansvariga kan läsa den. Den säger vad som stannade och, om Kiln vet det, vilket försök det var, datorns system och Kilns version.",
   "handoff.privacy": "Gather får bara uppgifterna som visas ovan. Inga filer, kontrollsummor eller tekniska loggar ingår. Rapporten går ut 24 timmar efter leverans.",
   "handoff.log.review": "Granska loggutdrag",
   "handoff.log.title": "Tekniskt loggutdrag",

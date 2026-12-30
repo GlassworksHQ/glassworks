@@ -434,6 +434,7 @@
   "handoff.send": "Privé naar Gather sturen",
   "handoff.sending": "Versturen…",
   "handoff.audience": "Jij, aangemelde Glassworks-beheerders en hun geautoriseerde codeeragenten kunnen dit rapport openen. Delen start geen livesessie en opent geen openbaar issue.",
+  "handoff.english": "Het rapport is in het Engels, zodat de beheerders het kunnen lezen. Er staat in wat er stopte en, als Kiln het weet, de hoeveelste poging het was, het systeem van je computer en de versie van Kiln.",
   "handoff.privacy": "Gather ontvangt alleen de gegevens die hierboven staan. Er worden geen bestanden, checksums of technische logs meegestuurd. Het rapport verloopt 24 uur na bezorging.",
   "handoff.log.review": "Logfragment bekijken",
   "handoff.log.title": "Technisch logfragment",

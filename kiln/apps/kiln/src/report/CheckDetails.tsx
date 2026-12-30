@@ -149,6 +149,7 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, includeEv
         <ReceiptPanel ticket={delivery.ticket} initial={delivery.receipt} local={source} />
       ) : (
         <>
+          {preview && stop && <p className="small">{t('handoff.english')}</p>}
           <ReportPreview title={report.title} body={report.body} />
           {preview && (
             <>
