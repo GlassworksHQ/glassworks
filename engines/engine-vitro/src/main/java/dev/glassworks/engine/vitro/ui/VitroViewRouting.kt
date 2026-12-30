@@ -547,7 +547,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     if (!scrollBg) applyBackdrop(theme)
     val iconWebChanged = !previousIcons.sameCards(iconWeb)
     val inputs = viewCache.preparedNative[index]
-    val outdated = inputs?.matches(store, isAdminForBuild()) == false || inputs?.partial?.stillFits?.invoke() == false
+    val outdated = inputs?.matches(store, isAdminForBuild()) == false || inputs?.stillFits?.invoke() == false
     // Nobody has seen it. If it's built now anyway, it waits for its states as a page opened for the first time does.
     if (inputs != null && (outdated || inputs.partial != null) && scheduler.wouldHoldForStates(index, viewCfg)) {
         dropView(index, keepIslands = false)
