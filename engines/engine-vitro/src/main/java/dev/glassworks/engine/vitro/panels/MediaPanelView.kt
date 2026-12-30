@@ -74,7 +74,7 @@ internal class MediaPanelView(
     private var asked = 0
     private val again = AskWhenBack(ctx)
 
-    private val pictures: MediaPictures = MediaPictures(ctx) { list.askAgain() }
+    private val pictures: MediaPictures = MediaPictures(ctx, ::askAgain)
     private val popup = HaDropdownPopup()
     private val bar = TopBar(ctx)
     private val lead = icon(bar) { leave() }
@@ -317,6 +317,11 @@ internal class MediaPanelView(
         }
     })
 
+    private fun askAgain() {
+        list.askAgain()
+        header?.askAgain()
+    }
+
     private fun store(key: String, value: String) =
         HaPageStorage.changeLater(context, ctx.haBase, key, JSONObject.quote(value), ctx.session.pageContext)
 
@@ -349,7 +354,7 @@ internal class MediaPanelView(
         super.onAttachedToWindow()
         val release = ctx.session.followWhile(setOf(player))
         val states = ctx.store.subscribe(player) { ctx.main.post(refresh) }
-        val back = ctx.watchConnection { up -> if (up) ctx.main.post { if (isAttachedToWindow) list.askAgain() } }
+        val back = ctx.watchConnection { up -> if (up) ctx.main.post { if (isAttachedToWindow) askAgain() } }
         stopWatching = { states(); back(); release() }
         // The page remembers the player it showed last, for when it's opened with none.
         store("mediaBrowseEntityId", player)

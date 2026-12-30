@@ -131,6 +131,9 @@ internal class MediaHeader(
         addView(MdiIconView(context).apply { setIcon(name, ink) }, FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
     }
 
+    /** As [MediaList.askAgain]. */
+    fun askAgain() = picture?.bind(item.thumbnail, true)
+
     /** Its height without the fraction, as the page moves the list down by (`offsetHeight`), CSS px. */
     fun offsetHeight(width: Float): Int = Math.round(arrange(width))
 
