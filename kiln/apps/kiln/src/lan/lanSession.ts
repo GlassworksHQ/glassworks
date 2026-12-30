@@ -24,6 +24,19 @@ export interface LanState {
   busy?: string;
   /** The steps this panel has, from what it reports: a frame without a radio has no radio step. */
   rail: readonly RailStep[];
+  /** The step before this view: where a page that lost the panel, or is connecting to it again, still stands. */
+  last?: RailStep;
+}
+
+/** The rail's step for a view; [last] while the view has none of its own. */
+export function stepOf(v: LanView, last?: RailStep): RailStep {
+  if (v.at === 'done' || (v.at === 'lost' && v.again === 'done')) return 'done'; // only the last request got lost
+  if (v.at === 'pair') return 'pair';
+  if (v.at !== 'setup') return last ?? 'pair';
+  const { phase } = v.setup;
+  if (phase === 'wifi' || phase === 'panes') return phase;
+  if (phase === 'radio' || phase === 'radio-next') return 'radio';
+  return phase === 'waiting' && last && last !== 'pair' ? last : 'ha'; // opening the channel again, after a loss
 }
 
 /** The rail before the panel has said whether it has a radio, and for one that has. */
@@ -38,7 +51,7 @@ export type ChannelStream = ConstructorParameters<typeof SetupChannel>[0];
 
 export interface LanDeps {
   /** The panel's HTTP endpoints, on this page's origin. */
-  fetch(path: string, init?: { method: 'POST'; body?: string }): Promise<{ status: number; json(): Promise<Record<string, unknown>> }>;
+  fetch(path: string, init?: { method: 'POST'; body?: string; signal?: AbortSignal }): Promise<{ status: number; json(): Promise<Record<string, unknown>> }>;
   /** Opens the panel's setup channel WebSocket. */
   openStream(): Promise<ChannelStream>;
   openTab?: (url: string) => Window | null;
@@ -52,6 +65,8 @@ export interface LanDeps {
 
 export const PAIR = '/setup/pair';
 export const DONE = '/setup/done';
+/** How long one Done request may take, its body included. The panel only drops the session, so a slow answer is a lost one. */
+export const DONE_MS = 8_000;
 /**
  * The panel's sign-in, started by this page in its own tab (issue 453). The panel binds it to this browser and, once
  * signed in, loads this page again with [BACK_FROM_SIGN_IN]. A path on this page's own host, so the pairing's
@@ -82,7 +97,10 @@ export class LanSession implements SetupSteps, WifiSteps {
   private resume?: 'wifi' | 'ha' | 'panes' | 'radio' | 'signed-in';
 
   constructor(private readonly d: LanDeps) {
-    if (d.backFromSignIn) this.resume = 'signed-in';
+    if (d.backFromSignIn) {
+      this.resume = 'signed-in';
+      this.state = { ...this.state, last: 'ha' };
+    }
     this.steps = new ChannelSetup({
       // This page comes from the app, so it always has a channel: running out of tries is an error here,
       // never the wizard's "older app without one" (which would show Done).
@@ -118,7 +136,8 @@ export class LanSession implements SetupSteps, WifiSteps {
   subscribe = (l: () => void) => { this.listeners.add(l); return () => { this.listeners.delete(l); }; };
   get = () => this.state;
   private set(patch: Partial<LanState>) {
-    this.state = { ...this.state, ...patch };
+    const { view, last } = this.state;
+    this.state = { ...this.state, ...patch, last: patch.view ? stepOf(view, last) : last };
     for (const l of this.listeners) l();
   }
 
@@ -260,13 +279,22 @@ export class LanSession implements SetupSteps, WifiSteps {
   /** Setup is over: the panel ends this browser's session, and only then does the page say Done. */
   private async done(): Promise<void> {
     this.steps.close();
-    // The panel acknowledges an already ended session too. Retry a missing
-    // or unreadable reply once. An explicit refusal goes straight to Try again.
+    // The panel acknowledges an already ended session too. Retry a missing,
+    // unreadable or stalled reply once. An explicit refusal goes straight to Try again.
     // If another tab of this browser paired in between, the retry ends that newer pairing: both send one cookie. Rare,
     // nothing saved is lost, and that tab only has to pair again.
-    const end = async () => {
-      const res = await this.d.fetch(DONE, { method: 'POST' });
+    const ask = async (signal: AbortSignal) => {
+      const res = await this.d.fetch(DONE, { method: 'POST', signal });
       return res.status === 200 && (await res.json()).ok === true;
+    };
+    // Up to DONE_MS for the reply and its body, then the request is aborted: the page never stays busy on a panel gone quiet
+    const end = async () => {
+      const stop = new AbortController();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => { reject(new Error('no answer to Done')); stop.abort(); }, DONE_MS);
+      });
+      try { return await Promise.race([ask(stop.signal), late]); } finally { clearTimeout(timer); }
     };
     const confirmed = await end().catch(end).catch(() => false);
     if (confirmed) this.set({ view: { at: 'done' } });

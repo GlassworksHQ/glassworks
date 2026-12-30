@@ -57,7 +57,7 @@ export function fakePanel({ open = true, online = undefined as boolean | undefin
     asked: [] as string[],
     /** At the panel end, after applying the request. False loses only its reply. */
     deliver: (_op: string, _ok: boolean) => true,
-    async fetch(path: string, init?: { method: 'POST'; body?: string }) {
+    async fetch(path: string, init?: { method: 'POST'; body?: string; signal?: AbortSignal }) {
       panel.calls.push(`${init?.method ?? 'GET'} ${path}${init?.body ? ` ${init.body}` : ''}`);
       const reply = (status: number, body: Record<string, unknown>) => ({ status, json: async () => body });
       if (path === '/setup/done') {
