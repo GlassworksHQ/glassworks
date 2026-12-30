@@ -62,12 +62,13 @@ export function page(usb: Usb): Session {
 }
 
 /** A session whose panel was just written and restarts. `on`: what else is plugged in. */
-export async function installed(o: { on?: Device[]; restarted?: string; count?: () => Promise<number> } = {}) {
+export async function installed(o: { on?: Device[]; restarted?: string; count?: () => Promise<number>; counted?: boolean } = {}) {
   const usb: Usb = { on: o.on ?? [], count: o.count };
   const s = page(usb);
   const inside = s as unknown as { keyReady: Promise<never>; getFlow(k: never): unknown; waitForPanel(flow: unknown): Promise<void>; restarted?: string; panel?: Link };
   const flow = inside.getFlow(await inside.keyReady);
   inside.restarted = o.restarted;
+  if (o.counted) s.store.dispatch({ type: 'start', flow: 'install', now: Date.now() }); // the install's own screen starts the count
   const wait = inside.waitForPanel(flow);
   return {
     s, usb, wait,

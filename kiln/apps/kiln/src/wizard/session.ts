@@ -12,9 +12,9 @@ import type { AppPhase, AppResult, AppSettings, KilnFrame, UndoDepth } from '@gl
 import { kilnText as t } from '../i18n/kiln';
 import { standardOf } from '../standard/frame';
 import { identifyFrame } from '../standard/detectFrame';
-import { PICK_AUTH_MS, StandardSession, usbSerial } from '../standard/session';
+import { OtherFrame, PICK_AUTH_MS, StandardSession, usbSerial } from '../standard/session';
 import { evidence, originalRef, type BootEvidence } from '../report/bootEvidence';
-import { appFailure, failureFacts, InstallMeasurement } from '../report/installs';
+import { appFailure, failureFacts, InstallMeasurement, type WizardBootStage } from '../report/installs';
 import { firstStart, initial, removalNote, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoDone, undoGivenBack, type Flow, type UndoBackupOption, type WizardState } from './state';
 
 export { Store } from '../standard/session';
@@ -73,6 +73,7 @@ export class Session extends StandardSession {
   private undoBackup?: { meta: BackupMeta; files: BackupFile[] };
   private betaChecked = false;
   private readonly measurement = new InstallMeasurement();
+  private bootStage?: WizardBootStage;
   /**
    * Metadata-only groups of candidate browser backups (newest first), grouped by `plan.restore` content key.
    * Each group stores no image bytes; older identical-restore-parts duplicates stay only as fallback if the newest copy is damaged.
@@ -88,13 +89,42 @@ export class Session extends StandardSession {
       const { screen, flow } = this.s;
       const entering = screen !== previous;
       previous = screen;
-      if (!entering || this.closed || flow !== 'install') return;
-      if (screen === 'firing') this.measurement.begin(this.d.frame.id, this.simulated);
-      if (screen === 'error' && !this.s.failure?.pendingReset) {
-        const { phase, code, last } = failureFacts(this.s);
-        this.measurement.fail(phase, code, last);
+      if (this.closed || flow !== 'install') return;
+      if (entering) {
+        if (screen === 'firing') {
+          this.bootStage = undefined;
+          this.lastError = undefined;
+          this.measurement.begin(this.d.frame.id, this.simulated, 'boot', 'connected');
+        }
+        if (screen === 'error') {
+          if (this.s.failure?.pendingReset) {
+            this.measurement.discard();
+          } else if (!(this.lastError instanceof OtherFrame)) { // a refused device says nothing about this install, which can still go on
+            const { phase, code, last } = failureFacts(this.s, this.lastError, this.bootStage);
+            this.measurement.fail(phase, code, last);
+          }
+        }
+        if (screen === 'done') this.measurement.success();
       }
-      if (screen === 'done') this.measurement.success();
+      if (!this.measurement.active) return;
+      if (screen === 'firing') {
+        const last = this.s.wrote ? 'written' : this.s.backupSavedThisRun ? 'backup' : 'connected';
+        this.measurement.progress(this.s.progress.phase, last);
+      } else if (screen === 'setup') {
+        if (this.s.setup.phase === 'waiting') {
+          this.measurement.progress('startup', this.s.wrote ? 'written' : 'connected');
+        } else if (this.s.setup.phase === 'settings') {
+          const steps = this.s.setup.installing ?? [];
+          if (steps.length > 0) {
+            const { phase, last } = appFailure(steps);
+            this.measurement.progress(phase, last === 'connected' ? 'android' : last);
+          } else {
+            this.measurement.progress('app', 'android');
+          }
+        } else {
+          this.measurement.progress('setup', 'installed');
+        }
+      }
     });
   }
 
@@ -200,6 +230,7 @@ export class Session extends StandardSession {
   }
 
   override close(): void {
+    this.measurement.abandonCurrent('leftFlow');
     super.close();
     ++this.choice;
     this.waitingPick?.();
@@ -233,9 +264,12 @@ export class Session extends StandardSession {
     let stop: InstallStop | undefined;
     try {
       const flow = this.getFlow(await this.keyReady);
+      this.bootStage = 'boot';
       await flow.bootFromFel(fel, { forUndo: flowKind === 'undo' });
       if (this.loader === fel) this.loader = undefined;
+      this.bootStage = 'reconnect';
       const fb = await flow.connectFastboot();
+      this.bootStage = undefined;
       if (flowKind === 'undo') return await this.restore(fb);
       this.result = await flow.install(fb, {
         checkPendingReset: this.d.frame.wayBack?.wipe?.part,
@@ -266,6 +300,7 @@ export class Session extends StandardSession {
     this.held = { from: 'install' };
     const { restarted } = this;
     this.restarted = undefined;
+    this.bootStage = 'waitAdb';
     this.setupPhase(firstStart(this.d.frame));
     let w: Session['waiting'];
     try {
@@ -276,6 +311,7 @@ export class Session extends StandardSession {
       this.waiting = w = { others };
       const panel = await flow.connectAdb();
       if (this.closed) return;
+      this.bootStage = undefined;
       w.open = undefined;
       this.panel = panel;
       if (this.result && !this.result.meta.checkpoint && others === 0) {
@@ -476,10 +512,16 @@ export class Session extends StandardSession {
       this.measurement.success();
       return result;
     } catch (e) {
-      const { phase, code, last } = appFailure(this.s.setup.phase === 'settings' ? this.s.setup.installing ?? [] : []);
-      this.measurement.fail(phase, code, last);
+      this.onAppInstallError(e);
       throw e;
     }
+  }
+
+  protected override onAppInstallError(e: unknown): void {
+    if (!this.measurement.active) return;
+    const steps = this.s.setup.phase === 'settings' ? this.s.setup.installing ?? [] : [];
+    const { phase, code, last } = appFailure(steps, e);
+    this.measurement.fail(phase, code, last === 'connected' ? 'android' : last);
   }
 
   override get reportEvidence(): BootEvidence | undefined {
@@ -769,6 +811,7 @@ export class Session extends StandardSession {
   }
 
   async openUndo(initialDepth?: UndoDepth): Promise<void> {
+    this.measurement.abandonCurrent('leftFlow');
     const mine = ++this.choice;
     this.confirmedUndo = undefined;
     const u = this.s.undo;
