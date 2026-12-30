@@ -201,6 +201,16 @@ internal object HaLogbook {
     private fun isRunMessage(domain: String, message: String?): Boolean =
         message == null || if (domain == "script") message == "started" else message == "triggered" || message.startsWith("triggered by ")
 
+    /**
+     * `computeLogbookItem`'s name, [primary] being the entity's own. [logged] ([HaChange.LOGBOOK_LOGGED_NAME]): an entry without a
+     * state has the name it was written with, unless it's a run Core wrote.
+     */
+    fun nameOf(e: LogbookEntry, primary: String?, logged: Boolean): String? {
+        val domain = e.entityId?.substringBefore('.') ?: e.domain
+        val keeps = logged && e.state == null && !(category(e) == "automation" && isRunMessage(domain.orEmpty(), e.message))
+        return if (keeps) e.name?.ifEmpty { null } ?: primary else primary ?: e.name
+    }
+
     private fun hasContext(e: LogbookEntry): Boolean = e.contextEventType != null || e.contextState != null || e.contextMessage != null
 
     /**
