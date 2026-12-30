@@ -74,8 +74,14 @@ internal class HaClient(port: Int) : AutoCloseable {
     override fun close() = socket.close()
 }
 
-/** A panel with nothing but its voice assistant, for [HaClient] to connect to. */
-internal class VoicePanel : AutoCloseable {
+/** A panel with nothing but its voice assistant, for [HaClient] to connect to. [words]: none, unless the test has some. */
+internal class VoicePanel(words: WakeWordCatalog = NoWords) : AutoCloseable {
+    private object NoWords : WakeWordCatalog {
+        override fun available() = emptyList<WakeWordInfo>()
+        override fun activeIds() = emptyList<String>()
+        override fun setActive(ids: List<String>) = Unit
+    }
+
     val events = java.util.Collections.synchronizedList(ArrayList<VoiceEvent>())
     val played = java.util.Collections.synchronizedList(ArrayList<List<String>>())
     @Volatile var finishPlayback: ((Boolean) -> Unit)? = null
@@ -88,11 +94,7 @@ internal class VoicePanel : AutoCloseable {
             override fun play(urls: List<String>, onDone: (Boolean) -> Unit) { played += urls; finishPlayback = onDone }
             override fun stop() = Unit
         },
-        wakeWords = object : WakeWordCatalog {
-            override fun available() = emptyList<WakeWordInfo>()
-            override fun activeIds() = emptyList<String>()
-            override fun setActive(ids: List<String>) = Unit
-        },
+        wakeWords = words,
         emit = { events += it },
         clock = { now },
     )

@@ -58,6 +58,7 @@
   "assist.listen": "Escutando",
   "assist.listening": "Escutando",
   "assist.listeningFor": "Aguardando a palavra “{word}”",
+  "assist.listeningForTwo": "Aguardando “{first}” e “{second}”",
   "assist.micFailure": "O microfone não está funcionando",
   "assist.micUnavailable": "O microfone não funciona. Talvez o painel não tenha microfone, outro app esteja usando o microfone ou haja uma falha na captura de áudio. O painel tenta novamente a cada poucos segundos.",
   "assist.microphone": "Microfone",
@@ -83,6 +84,7 @@
   "assist.paused": " (pausado)",
   "assist.permission": "O módulo de voz não tem acesso ao microfone. Nas configurações de apps do Android, conceda a permissão Microfone a este app.",
   "assist.preparing": "Preparando “{word}”",
+  "assist.preparingTwo": "Preparando “{first}” e “{second}”",
   "assist.processing": "Processando",
   "assist.prompt": "Como posso ajudar?",
   "assist.quote": "“{words}”",
@@ -91,6 +93,11 @@
   "assist.retry": "Tentar novamente",
   "assist.retryNow": "Tentando novamente agora.",
   "assist.satellite": "Satélite do Assist",
+  "assist.second.none": "Nenhuma. Para adicionar uma com um assistente próprio, abra a página do dispositivo deste painel no Home Assistant e escolha “Palavra de ativação 2” e “Assistente 2”.",
+  "assist.second.picked": "“{word}”. Com duas palavras de ativação, você escolhe as duas na página do dispositivo deste painel no Home Assistant, ao lado dos assistentes delas.",
+  "assist.second.threshold": "Isto vale para “{first}”. “{second}” usa o limiar do próprio modelo.",
+  "assist.second.title": "Segunda palavra de ativação",
+  "assist.second.unchecked": "A segunda verificação de palavras de ativação do Home Assistant está desativada para as duas, porque ele não consegue verificar “{word}”.",
   "assist.seconds": "Tentando novamente em {s} s.",
   "assist.secureConnection": "O modelo da palavra de ativação não pôde ser baixado: a conexão segura com o GitHub falhou.",
   "assist.sound": "Som de ativação",
@@ -123,5 +130,6 @@
   "assist.unavailable": "Microfone indisponível",
   "assist.unreachable": "Não é possível acessar o Home Assistant",
   "assist.wakeWord": "Palavra de ativação",
-  "assist.word": "Palavra de ativação “{word}” · Assist"
+  "assist.word": "Palavra de ativação “{word}” · Assist",
+  "assist.wordTwo": "Palavras de ativação “{first}” e “{second}” · Assist"
 }

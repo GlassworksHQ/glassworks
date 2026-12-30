@@ -58,6 +58,7 @@
   "assist.listen": "Listening",
   "assist.listening": "Listening",
   "assist.listeningFor": "Listening for “{word}”",
+  "assist.listeningForTwo": "Listening for “{first}” and “{second}”",
   "assist.micFailure": "The microphone isn't working",
   "assist.micUnavailable": "The microphone doesn't work: the panel has none, another app is using it, or its reads fail. Trying again every few seconds.",
   "assist.microphone": "Microphone",
@@ -83,6 +84,7 @@
   "assist.paused": " (paused)",
   "assist.permission": "Voice isn't allowed to use the microphone. Allow Microphone for this app in Android's app settings.",
   "assist.preparing": "Getting “{word}” ready",
+  "assist.preparingTwo": "Getting “{first}” and “{second}” ready",
   "assist.processing": "Processing",
   "assist.prompt": "How can I help?",
   "assist.quote": "“{words}”",
@@ -91,6 +93,11 @@
   "assist.retry": "Try again",
   "assist.retryNow": "Trying again now.",
   "assist.satellite": "Assist satellite",
+  "assist.second.none": "None. To add one with its own assistant, open this panel's device page in Home Assistant and pick Wake word 2 and Assistant 2.",
+  "assist.second.picked": "“{word}”. With two wake words, you pick both on this panel's device page in Home Assistant, next to their assistants.",
+  "assist.second.threshold": "This is for “{first}”. “{second}” uses its model's own threshold.",
+  "assist.second.title": "Second wake word",
+  "assist.second.unchecked": "Home Assistant's second check of wake words is off for both of them, because it can't check “{word}”.",
   "assist.seconds": "Trying again in {s} s.",
   "assist.secureConnection": "The wake word model couldn't be downloaded: the secure connection to GitHub failed.",
   "assist.sound": "Wake sound",
@@ -123,5 +130,6 @@
   "assist.unavailable": "Microphone unavailable",
   "assist.unreachable": "Can't reach Home Assistant",
   "assist.wakeWord": "Wake word",
-  "assist.word": "Wake word “{word}” · Assist"
+  "assist.word": "Wake word “{word}” · Assist",
+  "assist.wordTwo": "Wake words “{first}” and “{second}” · Assist"
 }

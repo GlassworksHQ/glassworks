@@ -27,7 +27,7 @@ public interface VoiceInput : WakeWordCatalog {
     /** Where a detection starts a run, and where the run's audio goes. Set before [start]. */
     public var controller: VoiceAssistantController?
 
-    /** The wake word score (0 to 1) that counts as a detection. */
+    /** The wake word score (0 to 1) that counts as a detection of the first word; the second uses its model's own. */
     public var threshold: Float
 
     /** Local failures (models missing, microphone), on a background thread. */

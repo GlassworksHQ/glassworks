@@ -209,7 +209,7 @@ Home Assistant applies `disabled_by_default` only when an entity is registered f
 | `switch` **Wake sound** | `wake_sound` | Plays a short two-tone chime when the wake word fires (default on). |
 | `switch` **Voice overlay** | `voice_overlay` | Displays the full-screen Assist overlay during voice interactions; tap anywhere to cancel (default on). |
 | `number` **Mic gain** | `mic_gain` | Scales microphone input gain from `0.5` to `4.0×`. |
-| `number` **Wake word threshold** | `wake_word_threshold` | Detection cutoff (`0.10`–`0.99`; lower = more sensitive). Resets to each microWakeWord model's default cutoff when switching wake words (`0.97` for Okay Nabu and Hey Jarvis, `0.95` for Hey Mycroft, `0.90` for Alexa; `0.50` for legacy openWakeWord). |
+| `number` **Wake word threshold** | `wake_word_threshold` | Detection cutoff (`0.10`–`0.99`; lower = more sensitive). Resets to each microWakeWord model's default cutoff when switching wake words, and is for the first of two; the second uses its own (`0.97` for Okay Nabu and Hey Jarvis, `0.95` for Hey Mycroft, `0.90` for Alexa; `0.50` for legacy openWakeWord). |
 | `text` **Custom wake word URL** | `custom_wake_word_url` | Address of a microWakeWord manifest (`.json`, as ESPHome's `micro_wake_word` takes). Setting it downloads the model in the background, checks it, and offers the word in Home Assistant's wake word select; clearing it removes the word. Shows the address being added, or the last one that failed, or the word's own. Progress and failures are on the Manage page ([Voice and timers](voice-and-timers.md#adding-your-own-wake-word)). 255 characters at most; longer addresses are added on the Manage page. |
 | `switch` **Timer sound** | `timer_sound` | Plays a chime when a timer finishes (default on). |
 | `text` **Wake sound URL**, **Timer sound URL** | `wake_sound_url`, `timer_sound_url` | Address of a sound file (WAV, MP3 or FLAC, up to 10 seconds and 4 MB) to play in place of the built-in chime. Setting it downloads and keeps the sound; clearing it brings the chime back. Shows the address of the sound in use, so one that fails goes back to the last that worked; the reason is on the Manage page ([Voice and timers](voice-and-timers.md#using-your-own-sounds)). 255 characters at most; longer addresses are added on the Manage page. |
@@ -423,9 +423,9 @@ Under the hood, Glassworks implements the ESPHome voice assistant protocol ident
 | Direction | ESPHome message | Panel behavior |
 |---|---|---|
 | HA → panel | `SubscribeVoiceAssistantRequest` | Registers this connection for voice traffic. Flag 8 (`WAKE_WORD_AUDIO`) asks for the wake word's audio; Home Assistant subscribes again when that changes |
-| HA → panel | `VoiceAssistantConfigurationRequest` | Lists the four microWakeWord models, the custom word if one was added, plus any legacy openWakeWord models on disk (max 1 active) |
-| HA → panel | `VoiceAssistantSetConfiguration` | Switches the active wake word live and persists `wake_word` |
-| panel → HA | `VoiceAssistantRequest` (`USE_VAD`) | Fired on local wake word detection (HA starts directly at STT) |
+| HA → panel | `VoiceAssistantConfigurationRequest` | Lists the four microWakeWord models, the custom word if one was added, plus any legacy openWakeWord models on disk, the active ones, and how many can be (`max_active_wake_words`: 2, or 1 on the frames that say so in `Frame.maxWakeWords`). A second word without a first is listed twice ([why](research/two-wake-words.md)) |
+| HA → panel | `VoiceAssistantSetConfiguration` | Switches the active wake words live and persists `wake_word` and `wake_word_2` |
+| panel → HA | `VoiceAssistantRequest` (`USE_VAD`) | Fired on local wake word detection (HA starts directly at STT). HA picks the assistant by its phrase, so with two words active a follow-up question repeats it |
 | panel → HA | `VoiceAssistantRequest` fields 6 to 9 | With flag 8 and an official wake word: its id, the bytes of audio up to the detection (at most 48,000, 1.5 s), its score and the threshold. That audio follows at once, then the live audio, without waiting for the response |
 | HA → panel | `WAKE_WORD_END` (10), `WAKE_WORD_REJECTED` (13) | The verdict on that audio. Until 10 the panel shows, plays and pauses nothing. 13, an error, a lost connection or 6 seconds without an answer end the run silently |
 | HA → panel | `VoiceAssistantResponse{port=0}` | Begins streaming microphone audio over the API |
@@ -535,7 +535,7 @@ Retained temporarily as a fallback for existing custom or pre-downloaded openWak
 - **Framing & Noise:** Unprovisioned sockets inspect byte 0 (`0x00` plaintext varint framing, `0x01` Noise with zero-PSK hand-off). Provisioned Noise uses `0x01` + 16-bit length, `ClientHello` → `ServerHello` → `NNpsk0` (`NoiseAPIInit\0\0` prologue) via BouncyCastle lightweight API.
 - **Protobuf & entities:** Hand-written encoders (`Proto.kt`, `Entities.kt`, `ApiServer.kt`) aligned with `aioesphomeapi` `api.proto`, including event entities (`107`/`108`), update entities (`116`/`117`/`118`), and dynamic entity rebuilds via `DisconnectRequest`.
 - **Home Assistant time zone lookup:** After state subscription on encrypted sessions, sends `GetTimeRequest` (36) and matches Home Assistant's POSIX `TZ` string in `GetTimeResponse` (37) against IANA time zones (`PosixTimeZone`) to offer a one-click *Use it* hint on the Time zone settings page.
-- **Syncing panel-selected wake words back to HA:** Because Home Assistant only re-reads `VoiceAssistantConfigurationRequest` on reconnect and clears stale selections on the first read, picking a wake word on the panel requests two brief reconnects (~2 seconds apart) so Home Assistant's wake word selector immediately reflects the new choice.
+- **Syncing panel-selected wake words back to HA:** Because Home Assistant only re-reads `VoiceAssistantConfigurationRequest` on reconnect and clears stale selections on the first read, picking a wake word on the panel requests two brief reconnects (~2 seconds apart) so Home Assistant's wake word selector immediately reflects the new choice. That works only while one word is active, so with two the panel sends you to Home Assistant instead.
 
 ## Tests (host)
 
@@ -560,7 +560,7 @@ The test suite exercises `EspHomeApiTest` (end-to-end against real `aioesphomeap
 
 - **mDNS hostname target:** mDNS advertises Android's hostname rather than `<node name>.local`; Home Assistant connects via the advertised IP and adopts `DeviceInfoResponse.name` automatically. Until the panel is added, Home Assistant's Discovered list shows that hostname in parentheses after the panel's name. Most Android devices use the fixed name `Android`, or `Android_` and random characters on newer versions, and apps can't change it. Shelly Wall Displays without a hostname get their node name.
 - **URL-based TTS:** Speech responses stream from Home Assistant URLs via ExoPlayer rather than raw PCM API audio (`SPEAKER` flag is not advertised).
-- **One active wake word:** `max_active_wake_words = 1`; custom wake word downloads pushed from Home Assistant are not supported (use the four built-in microWakeWord models).
+- **Wake words from Home Assistant:** custom wake word downloads pushed from Home Assistant are not supported (use the four built-in microWakeWord models).
 - **No acoustic echo cancellation / barge-in:** Wake word detections are paused while listening or speaking; tap the overlay to interrupt.
 - **Shared microphone with GeckoView:** Running in-browser Assist inside the dashboard competes with the on-device wake word engine; toggle **Mute microphone** if using in-browser Assist.
 - **No Chromecast:** Google Cast receivers require Google device certification; use native [Sendspin](sendspin.md) for synced audio instead.

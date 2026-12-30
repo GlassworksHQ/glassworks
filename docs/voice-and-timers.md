@@ -38,7 +38,23 @@ Glassworks supports the four official ESPHome microWakeWord v2 models:
 - **Alexa**
 - **Hey Mycroft**
 
-One wake word can be active at a time. Panels upgrading from older openWakeWord installs automatically migrate to the matching microWakeWord model; any legacy openWakeWord models already stored on the panel remain selectable with an `(openWakeWord)` label for compatibility.
+Panels upgrading from older openWakeWord installs automatically migrate to the matching microWakeWord model; any legacy openWakeWord models already stored on the panel remain selectable with an `(openWakeWord)` label for compatibility.
+
+### Two wake words, each with its own assistant
+
+You can use two wake words at once, for example "Okay Nabu" for quick local commands and "Hey Jarvis" for a conversation, or one for each language.
+
+1. Open the panel's device page in Home Assistant.
+2. Pick your second word under **Wake word 2** and its assistant under **Assistant 2**.
+
+The panel answers each word with its own assistant, and a follow-up question stays with the assistant that asked it. The panel's Assist page and the Manage page show both words.
+
+- **You pick the second word in Home Assistant,** and the first one there too while you use two. Home Assistant doesn't take a second word from the panel, so a pick on the panel would get the wrong assistant.
+- **Tapping to talk uses the first assistant.**
+- **Your own wake word can be either of the two.** If you remove it or replace it with another phrase, a second word is cleared, and you pick again in Home Assistant.
+- **Wake word threshold is for the first word.** The second uses its model's own.
+- **The second check of wake words (below) needs both words to be ones Home Assistant can check.** With your own word as one of them, it is off for both.
+- **Some panels listen for one word for now:** the Aqara S1 Plus, SONOFF NSPanel Pro 120 and NSPanel Pro (Gen 2), Dahua VTH5341G-W, and Shelly Wall Display X1i and X2i. We want to [measure what a second one costs](research/two-wake-words.md) on them first. Home Assistant shows the second select there too, but it goes back to **No wake word**.
 
 ### Fewer false wake-ups (Home Assistant 2026.12)
 
@@ -52,7 +68,7 @@ What changes while it's on:
 - **The panel waits for the answer.** The screen stays as it is, and music keeps playing, until Home Assistant says it heard the wake word too, usually well under a second. You can keep talking without a pause: your command is already on its way. If Home Assistant says no, or doesn't answer within 6 seconds, nothing happens at all. If your wake word seems to do nothing while the preview is on, tap **Start listening** once: that shows you if something is wrong with the pipeline.
 - **No wake sound.** The chime would end up in what you say, so the panel skips it for these wake-ups.
 - **Home Assistant also hears the wake word.** After the panel hears the wake word, it sends the 1.5 seconds of sound up to that moment, then your command. To have them ready, the panel keeps the last 1.5 seconds in memory. They are never stored or logged, are overwritten all the time, and are erased when you mute the microphone, turn Voice off, or turn the preview off in Home Assistant. Without the preview the panel keeps nothing and sends only your command.
-- **Only official wake words are checked,** and only those the Voice Support app has a model for. In December 2026 those are Okay Nabu, Hey Jarvis and Hey Mycroft. Alexa works as before. [Your own wake word](#adding-your-own-wake-word) and the older `(openWakeWord)` ones skip the check and work as before.
+- **Only official wake words are checked,** and only those the Voice Support app has a model for. In December 2026 those are Okay Nabu, Hey Jarvis and Hey Mycroft. Alexa works as before. [Your own wake word](#adding-your-own-wake-word) and the older `(openWakeWord)` ones skip the check and work as before. With [two wake words](#two-wake-words-each-with-its-own-assistant), Home Assistant checks them only if it can check both.
 
 To find out what woke the panel, open **Settings → Apps → Voice Support → Open Web UI → Debug** and turn on **Keep wake word audio**. Home Assistant then keeps those clips, so you can play them and see their scores.
 
@@ -122,7 +138,7 @@ Home Assistant creates the standard Assist entities on your panel's device page 
 | **Wake sound URL**, **Timer sound URL** (`text`) | No | The address of [your own sound](#using-your-own-sounds) for each. Setting it downloads the sound; clearing it brings the built-in chime back. |
 | **Voice overlay** (`switch`) | No | Shows the full-screen voice overlay while listening, thinking, and speaking (on by default). |
 | **Mic gain** (`number`, 0.5–4x) | No | Adjusts microphone gain before wake word detection and speech streaming. |
-| **Wake word threshold** (`number`, 0.10–0.99) | No | Sets detection sensitivity for the active wake word. Lower values make the panel more sensitive; switching wake words resets this to the new model's default cutoff. |
+| **Wake word threshold** (`number`, 0.10–0.99) | No | Sets detection sensitivity for the active wake word, or the first of two. Lower values make the panel more sensitive; switching wake words resets this to the new model's default cutoff. |
 | **Custom wake word URL** (`text`) | No | The address of your own [microWakeWord manifest](#adding-your-own-wake-word). Setting it downloads and adds the word; clearing it removes the word. |
 
 To enable any disabled entity, open the panel's device page in Home Assistant, expand the hidden entities list, select the entity, and turn on **Enabled**. All of these settings can also be adjusted directly in **Settings → Panes → Assist** on the panel or on the [Manage page](manage.md).

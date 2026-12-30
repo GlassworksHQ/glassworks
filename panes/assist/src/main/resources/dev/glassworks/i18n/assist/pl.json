@@ -58,6 +58,7 @@
   "assist.listen": "Nasłuchuje",
   "assist.listening": "Słucham",
   "assist.listeningFor": "Nasłuchuje „{word}”",
+  "assist.listeningForTwo": "Nasłuchuje „{first}” i „{second}”",
   "assist.micFailure": "Mikrofon nie działa",
   "assist.micUnavailable": "Mikrofon nie działa: panel go nie ma, używa go inna aplikacja albo odczyty się nie udają. Ponowna próba co kilka sekund.",
   "assist.microphone": "Mikrofon",
@@ -83,6 +84,7 @@
   "assist.paused": " (wstrzymany)",
   "assist.permission": "Głos nie ma dostępu do mikrofonu. Zezwól tej aplikacji na Mikrofon w ustawieniach aplikacji Androida.",
   "assist.preparing": "Przygotowywanie „{word}”",
+  "assist.preparingTwo": "Przygotowywanie „{first}” i „{second}”",
   "assist.processing": "Przetwarzanie",
   "assist.prompt": "W czym mogę pomóc?",
   "assist.quote": "„{words}”",
@@ -91,6 +93,11 @@
   "assist.retry": "Spróbuj ponownie",
   "assist.retryNow": "Ponowna próba teraz.",
   "assist.satellite": "Satelita Assist",
+  "assist.second.none": "Brak. Aby dodać słowo z własnym asystentem, otwórz stronę urządzenia tego panelu w Home Assistant i wybierz „Słowo wybudzające 2” i „Asystent 2”.",
+  "assist.second.picked": "„{word}”. Gdy słowa wybudzające są dwa, oba wybierasz na stronie urządzenia tego panelu w Home Assistant, obok ich asystentów.",
+  "assist.second.threshold": "Dotyczy „{first}”. „{second}” używa progu swojego modelu.",
+  "assist.second.title": "Drugie słowo wybudzające",
+  "assist.second.unchecked": "Druga kontrola słów wybudzających w Home Assistant jest wyłączona dla obu, bo nie może on sprawdzić „{word}”.",
   "assist.seconds": "Ponowna próba za {s} s.",
   "assist.secureConnection": "Nie udało się pobrać modelu słowa wybudzającego: bezpieczne połączenie z GitHubem nie powiodło się.",
   "assist.sound": "Dźwięk wybudzenia",
@@ -123,5 +130,6 @@
   "assist.unavailable": "Mikrofon niedostępny",
   "assist.unreachable": "Brak połączenia z Home Assistant",
   "assist.wakeWord": "Słowo wybudzające",
-  "assist.word": "Słowo wybudzające „{word}” · Assist"
+  "assist.word": "Słowo wybudzające „{word}” · Assist",
+  "assist.wordTwo": "Słowa wybudzające „{first}” i „{second}” · Assist"
 }

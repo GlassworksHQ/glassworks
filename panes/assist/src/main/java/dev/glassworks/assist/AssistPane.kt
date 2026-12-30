@@ -58,8 +58,8 @@ interface SpeakerMedia {
  * The core keeps the speaker. It hands over [player] (the voice channel, shared with announcements),
  * [speaker] (the music to pause), [resolveUrl] and [wakeChime] (the chime player is shared with timers), which plays
  * the sound it is given, or the built-in chime for null.
- * [createInput] makes the microphone and wake word engine from the config, the stored wake word id and
- * a callback that stores the word the user picks. [onVoiceEvent] is how the voice overlay hears about
+ * [createInput] makes the microphone and wake word engine from the config, the stored wake word ids (the first and the
+ * second, "" for none) and a callback that stores the ones the user picks. [maxWakeWords] is the frame's. [onVoiceEvent] is how the voice overlay hears about
  * every event.
  */
 class AssistPane(
@@ -69,7 +69,8 @@ class AssistPane(
     private val resolveUrl: (String) -> String,
     private val wakeChime: (ChimeSound?) -> Unit,
     private val onVoiceEvent: (VoiceEvent) -> Unit,
-    private val createInput: (VoiceConfig, String, (String) -> Unit) -> VoiceInput,
+    private val createInput: (VoiceConfig, List<String>, (List<String>) -> Unit) -> VoiceInput,
+    val maxWakeWords: Int = 2,
 ) : Pane, dev.glassworks.pane.VoiceMicrophone, AssistLauncher {
     // A claim can span the owner switching Assist off and on. Keep it across engine instances.
     private var microphoneLent = false
@@ -249,24 +250,30 @@ class AssistPane(
 
     /**
      * The download moved, or the word changed (any thread). A new word, or one gone, makes Home Assistant read the wake words
-     * again, as [useWakeWord] does. The word in use that was replaced or removed follows: another model under the same id
-     * loads at once; a new phrase takes over from the old; with none left the panel goes back to [WakeWords.DEFAULT], so
-     * the select never holds a word the panel can't offer.
+     * again, as [useWakeWord] does. The word in use that was replaced or removed follows ([afterCustomWord]); another
+     * model under the same id loads at once.
      */
     private fun customWordChanged(wordChanged: Boolean) {
         ctx.publishStates()
         if (!wordChanged) return
-        val word = customWords.word
-        val active = prefs.wakeWord
-        val custom = followsCustomWord(active)
-        when {
-            custom && word == null -> useWakeWord(WakeWords.DEFAULT)
-            custom && word != null && word.model.id != active -> useWakeWord(word.model.id)
-            else -> {
-                if (custom) { input?.retryNow(); input?.threshold = prefs.threshold }
-                ctx.entitiesChanged()
-            }
-        }
+        val next = afterCustomWord()
+        if (next != null) return pickOnPanel(next.first, next.second)
+        if (wakeWords.any(::followsCustomWord)) { input?.retryNow(); input?.threshold = prefs.threshold }
+        ctx.entitiesChanged()
+    }
+
+    /**
+     * The first and second word when one in use was the custom word and that is another one now, or gone; null when they
+     * stay. The first goes to the new phrase, and with none left back to [WakeWords.DEFAULT], so the select never holds a
+     * word the panel can't offer. The second is cleared: Home Assistant's second select never takes a word from the
+     * panel (esphome/select.py async_satellite_config_updated), so another one here would get the first assistant.
+     */
+    private fun afterCustomWord(): Pair<String, String>? {
+        val now = customWords.word?.model?.id
+        val (first, second) = prefs.wakeWord to prefs.secondWakeWord
+        val keptSecond = if (followsCustomWord(second) && second != now) "" else second
+        val newFirst = if (followsCustomWord(first) && first != now) now ?: WakeWords.DEFAULT.takeIf { it != keptSecond }.orEmpty() else first
+        return (newFirst to keptSecond).takeIf { it != first to second }
     }
 
     /** Whether the wake word can listen, and if not why, as the engine last said; null while voice is off. */
@@ -304,13 +311,25 @@ class AssistPane(
      */
     fun useWakeWord(id: String) {
         if (id == prefs.wakeWord) return
-        prefs.wakeWord = id
+        pickOnPanel(id, prefs.secondWakeWord.takeIf { it != id }.orEmpty())
+    }
+
+    /**
+     * With two words Home Assistant's first select never takes the panel's, only while one is active, so a second read
+     * buys nothing. That is why the settings page offers no choice then; a custom word that went away can still end up
+     * here. The first word keeps the first assistant: Home Assistant gives it every word its selects don't have.
+     */
+    private fun pickOnPanel(first: String, second: String) {
+        prefs.setWakeWords(first, second)
         synchronized(rereadLock) {
             rereadUntil = clock() + REREAD_WINDOW_MS
-            rereads = 2
+            rereads = if (second.isEmpty()) 2 else 0
         }
         ctx.entitiesChanged()
     }
+
+    /** The first word and, where the panel can listen for one, the second; "" for none. */
+    val wakeWords: List<String> get() = listOf(prefs.wakeWord, if (maxWakeWords > 1) prefs.secondWakeWord else "")
 
     /** Guards [rereads] and [rereadUntil] together: a late read must not clear a newer pick's count (CodeRabbit on #249). */
     private val rereadLock = Any()
@@ -360,14 +379,11 @@ class AssistPane(
     @Synchronized override fun start() {
         // The panel stopped between the word's record and its selection (#3217): the selection follows the record as
         // [customWordChanged] would have, to the new phrase's id, or to the default when no word is left.
-        if (followsCustomWord(prefs.wakeWord)) {
-            val now = customWords.word?.model?.id ?: WakeWords.DEFAULT
-            if (now != prefs.wakeWord) prefs.wakeWord = now
-        }
+        afterCustomWord()?.let { (first, second) -> prefs.setWakeWords(first, second) }
         wakeSound.load()
         timerSound.load()
-        val cfg = VoiceConfig(threshold = prefs.threshold, micGain = prefs.micGain, customWords = customWords)
-        val engine = createInput(cfg, prefs.wakeWord) { id -> prefs.wakeWord = id }
+        val cfg = VoiceConfig(threshold = prefs.threshold, micGain = prefs.micGain, customWords = customWords, maxActiveWords = maxWakeWords)
+        val engine = createInput(cfg, wakeWords) { ids -> prefs.setWakeWords(ids[0], ids.getOrElse(1) { "" }) }
         engine.onError = { msg -> dispatch(VoiceEvent.Error(msg, local = true)) }
         engine.onMicLevel = { VoiceLevels.mic = it }
         readiness = engine.readiness
@@ -443,8 +459,8 @@ class AssistPane(
             }
             VoicePrefs.KEY_MIC_GAIN -> engine.setGain(prefs.micGain)
             VoicePrefs.KEY_WAKE_THRESHOLD, VoicePrefs.KEY_WAKE_CUTOFF -> engine.threshold = prefs.threshold
-            VoicePrefs.KEY_WAKE_WORD -> {
-                engine.setActive(listOfNotNull(prefs.wakeWord.ifEmpty { null }))
+            VoicePrefs.KEY_WAKE_WORD, VoicePrefs.KEY_WAKE_WORD_2 -> {
+                engine.setActive(wakeWords.filter { it.isNotEmpty() })
                 engine.threshold = prefs.threshold
             }
         }

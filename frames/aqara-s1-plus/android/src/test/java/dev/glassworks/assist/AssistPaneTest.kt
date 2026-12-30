@@ -47,7 +47,7 @@ class AssistPaneTest {
     private var playerStops = 0
     private val speaker = FakeSpeaker()
     private val input = FakeInput()
-    private var created: Triple<VoiceConfig, String, (String) -> Unit>? = null
+    private var created: Triple<VoiceConfig, List<String>, (List<String>) -> Unit>? = null
 
     private fun pane(onVoiceEvent: (VoiceEvent) -> Unit = { heard += it }) = AssistPane(
         ctx = PaneContext(
@@ -67,8 +67,10 @@ class AssistPaneTest {
         resolveUrl = { it },
         wakeChime = { chimes++; wakeSounds += it },
         onVoiceEvent = onVoiceEvent,
-        createInput = { cfg, model, onModel -> created = Triple(cfg, model, onModel); input },
+        createInput = { cfg, words, onWords -> created = Triple(cfg, words, onWords); input },
+        maxWakeWords = maxWakeWords,
     )
+    private var maxWakeWords = 2
 
     private var reconnects = 0
     private val panes = ArrayList<AssistPane>()
@@ -412,6 +414,50 @@ class AssistPaneTest {
         assertTrue(input.muted.isEmpty() && input.gains.isEmpty() && input.active.isEmpty())
     }
 
+    // ---- two wake words (#5422)
+
+    @Test
+    fun anUpdatedPanelReportsItsOneWordAndStoresNothingNew() {
+        prefs.wakeWord = "alexa"
+        prefs.wakeCutoff = 0.7f
+        val before = app.getSharedPreferences("kiosk", 0).all.toMap()
+        val p = started()
+        assertEquals(listOf("alexa", ""), created!!.second)
+        assertEquals(2, created!!.first.maxActiveWords)
+        assertEquals("nothing written, nothing asked of Home Assistant", before to 0, app.getSharedPreferences("kiosk", 0).all.toMap() to reconnects)
+        assertEquals("Listening for “Alexa”", AssistDefinition.status(false, p.wakeWords[0], null, p.wakeWords[1]))
+    }
+
+    @Test
+    fun aSecondWordFromHomeAssistantIsStoredAndTheFirstKeepsItsThreshold() {
+        val p = started()
+        prefs.wakeCutoff = 0.8f
+        created!!.third(listOf("hey_jarvis", "okay_nabu"))
+        assertEquals(listOf("hey_jarvis", "okay_nabu"), p.wakeWords)
+        assertEquals(0.8f, prefs.threshold)
+        p.onEvent(PanelEvent.SettingChanged("wake_word_2"))
+        assertEquals(listOf("hey_jarvis", "okay_nabu"), input.active.last())
+        p.stop()
+        started()
+        assertEquals("and it's there after a restart", listOf("hey_jarvis", "okay_nabu"), created!!.second)
+        created!!.third(listOf("", "okay_nabu"))
+        p.onEvent(PanelEvent.SettingChanged("wake_word"))
+        assertEquals(listOf("", "okay_nabu"), p.wakeWords)
+        created!!.third(listOf("hey_jarvis", ""))
+        assertFalse("none leaves no trace", app.getSharedPreferences("kiosk", 0).contains("wake_word_2"))
+    }
+
+    @Test
+    fun aPanelThatListensForOneNeverGivesTheEngineTwo() {
+        maxWakeWords = 1
+        prefs.setWakeWords("hey_jarvis", "okay_nabu") // settings from a panel that can
+        val p = started()
+        assertEquals(1, created!!.first.maxActiveWords)
+        assertEquals(listOf("hey_jarvis", ""), created!!.second)
+        p.onEvent(PanelEvent.SettingChanged("wake_word"))
+        assertEquals(listOf("hey_jarvis"), input.active.last())
+    }
+
     // ---- lifecycle
 
     @Test
@@ -424,7 +470,7 @@ class AssistPaneTest {
         val (cfg, word, _) = created!!
         assertEquals(1.5f, cfg.micGain)
         assertEquals(0.85f, cfg.threshold)
-        assertEquals("alexa", word)
+        assertEquals(listOf("alexa", ""), word)
         assertEquals(listOf(true), input.starts)
         assertNotNull(input.controller)
     }
@@ -432,7 +478,7 @@ class AssistPaneTest {
     @Test
     fun thePickedWakeWordIsStored() {
         started()
-        created!!.third("okay_nabu")
+        created!!.third(listOf("okay_nabu", ""))
         assertEquals("okay_nabu", prefs.wakeWord)
     }
 
@@ -456,7 +502,7 @@ class AssistPaneTest {
             savedBy04(saved, 0.6f)
             created = null
             started()
-            assertEquals(saved, id, created!!.second)
+            assertEquals(saved, listOf(id, ""), created!!.second)
             assertEquals("the 0.4 threshold was on openWakeWord's scale", cutoff, created!!.first.threshold)
             assertEquals(saved, saved, app.getSharedPreferences("kiosk", 0).getString("wake_model", null))
         }
@@ -465,7 +511,7 @@ class AssistPaneTest {
     @Test
     fun aNewPanelListensForHeyJarvis() {
         started()
-        assertEquals("hey_jarvis", created!!.second)
+        assertEquals(listOf("hey_jarvis", ""), created!!.second)
         assertEquals(0.97f, created!!.first.threshold)
     }
 
@@ -473,7 +519,7 @@ class AssistPaneTest {
     fun aCustomOpenWakeWordModelSavedBy04StaysOnOpenWakeWord() {
         savedBy04("my_word_v2.tflite", 0.6f)
         started()
-        assertEquals("my_word_v2", created!!.second)
+        assertEquals(listOf("my_word_v2", ""), created!!.second)
         assertEquals(0.6f, created!!.first.threshold)
     }
 
@@ -481,7 +527,7 @@ class AssistPaneTest {
     fun noWakeWordSavedBy04StaysOff() {
         savedBy04("", null)
         started()
-        assertEquals("", created!!.second)
+        assertEquals(listOf("", ""), created!!.second)
     }
 
     @Test

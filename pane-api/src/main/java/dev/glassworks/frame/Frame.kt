@@ -87,6 +87,12 @@ interface Frame {
     val wakeNeedsNotifications: Boolean get() = false
 
     /**
+     * How many wake words the panel listens for at once: 2 (the default) for Home Assistant's second wake word and assistant,
+     * or 1. The slow panels say 1 until a second word is measured on them (#5422, docs/research/two-wake-words.md).
+     */
+    val maxWakeWords: Int get() = 2
+
+    /**
      * The most pixels the camera and its stream may run at (frame.json's `camera.maxPixels`), for a device whose memory
      * can't hold more next to the page; null (the default) for the camera pane's own limit, 1080p.
      */

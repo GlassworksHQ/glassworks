@@ -26,6 +26,14 @@ public sealed interface WakeWord {
     /** The phrase sent to Home Assistant with a detection. */
     public val phrase: String
 
+    /** The threshold it starts with: its model's cutoff, or 0.5 for an openWakeWord one. */
+    public val defaultThreshold: Float
+        get() = when (this) {
+            is Micro -> model.cutoff
+            is Custom -> word.model.cutoff
+            is Legacy -> 0.5f
+        }
+
     /** A microWakeWord word, from one of the official [model]s. */
     public data class Micro(
         /** Its model. */
@@ -56,6 +64,29 @@ public sealed interface WakeWord {
             get() = id.replace(Regex("_v\\d+(\\.\\d+)*$"), "").split('_').filter { it.isNotEmpty() }
                 .joinToString(" ") { w -> w.replaceFirstChar { it.uppercaseChar() } }
     }
+}
+
+/**
+ * Where the words Home Assistant sent ([ids]) go: the first word and the second, "" for none. It sends the picks of its
+ * two selects as a list, in any order and without saying which is whose (esphome/entry_data.py
+ * async_assist_satellite_set_wake_word, 2026.12.4), so a word that is in [current] keeps its place. The same id twice is
+ * one word picked in both selects, which Home Assistant gives to the first assistant. With [max] 1 the word in use stays
+ * if it is still among them.
+ */
+internal fun placeWakeWords(current: List<String>, ids: List<String>, max: Int): List<String> {
+    val first = current.getOrElse(0) { "" }
+    val second = current.getOrElse(1) { "" }
+    val words = ids.distinct()
+    if (max < 2) return listOf(if (first in words) first else words.firstOrNull().orEmpty())
+    if (words.isEmpty()) return listOf("", "")
+    if (words.size == 1) {
+        val word = words[0]
+        // One id can be either select's. It's the second's if that is where the word is, or if only the second had one.
+        val isSecond = ids.size == 1 && second.isNotEmpty() && (word == second || first.isEmpty())
+        return if (isSecond) listOf("", word) else listOf(word, "")
+    }
+    val (a, b) = words
+    return if (a == second || b == first) listOf(b, a) else listOf(a, b)
 }
 
 /** The wake words the library knows: the official microWakeWord models, and how stored ids read. */

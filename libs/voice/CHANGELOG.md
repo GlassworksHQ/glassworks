@@ -8,6 +8,11 @@ publish the matching section below as the release notes.
 ## [Unreleased]
 
 ### Added
+- **Two wake words at once, each with its own assistant.** Set `VoiceConfig.maxActiveWords` to 2 and give `VoiceEngine` a list
+  of words: Home Assistant's second wake word and assistant selects then work. The second model is loaded only while a
+  word is picked there, uses its own threshold (`WakeWord.defaultThreshold`), and shares the feature front end with the
+  first. A follow-up question goes to the assistant that asked. `WakeWordCatalog.maxActive` tells Home Assistant how many a
+  catalog of your own takes. The default is one word, and nothing changes for it.
 - **An app can use a wake word for something of its own.** `VoiceAssistantController.wakeWordTaken` is asked before a
   wake word starts a run. Return true, for example after stopping a ringing timer, and no run starts and nothing is
   sent to Home Assistant.

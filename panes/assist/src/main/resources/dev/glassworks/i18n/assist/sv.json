@@ -58,6 +58,7 @@
   "assist.listen": "Lyssnar",
   "assist.listening": "Lyssnar",
   "assist.listeningFor": "Lyssnar efter ”{word}”",
+  "assist.listeningForTwo": "Lyssnar efter ”{first}” och ”{second}”",
   "assist.micFailure": "Mikrofonen fungerar inte",
   "assist.micUnavailable": "Mikrofonen fungerar inte: panelen har ingen, en annan app använder den, eller så misslyckas läsningen. Försöker igen med några sekunders mellanrum.",
   "assist.microphone": "Mikrofon",
@@ -83,6 +84,7 @@
   "assist.paused": " (pausad)",
   "assist.permission": "Röst får inte använda mikrofonen. Tillåt Mikrofon för den här appen i Androids appinställningar.",
   "assist.preparing": "Förbereder ”{word}”",
+  "assist.preparingTwo": "Förbereder ”{first}” och ”{second}”",
   "assist.processing": "Bearbetar",
   "assist.prompt": "Hur kan jag hjälpa till?",
   "assist.quote": "”{words}”",
@@ -91,6 +93,11 @@
   "assist.retry": "Försök igen",
   "assist.retryNow": "Försöker igen nu.",
   "assist.satellite": "Assist-satellit",
+  "assist.second.none": "Inget. Vill du ha ett med en egen assistent? Öppna panelens enhetssida i Home Assistant och välj Väckningsord 2 och Assistent 2.",
+  "assist.second.picked": "”{word}”. Med två väckningsord väljer du båda på panelens enhetssida i Home Assistant, bredvid deras assistenter.",
+  "assist.second.threshold": "Det här gäller ”{first}”. ”{second}” använder sin egen modells tröskel.",
+  "assist.second.title": "Andra väckningsord",
+  "assist.second.unchecked": "Home Assistants andra kontroll av väckningsord är av för båda, eftersom den inte kan kontrollera ”{word}”.",
   "assist.seconds": "Försöker igen om {s} s.",
   "assist.secureConnection": "Modellen för väckningsordet kunde inte laddas ner: den säkra anslutningen till GitHub misslyckades.",
   "assist.sound": "Väckningsljud",
@@ -123,5 +130,6 @@
   "assist.unavailable": "Mikrofonen är inte tillgänglig",
   "assist.unreachable": "Kan inte nå Home Assistant",
   "assist.wakeWord": "Väckningsord",
-  "assist.word": "Väckningsord ”{word}” · Assist"
+  "assist.word": "Väckningsord ”{word}” · Assist",
+  "assist.wordTwo": "Väckningsord ”{first}” och ”{second}” · Assist"
 }

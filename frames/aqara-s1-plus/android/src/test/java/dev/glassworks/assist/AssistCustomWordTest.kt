@@ -83,30 +83,33 @@ class AssistCustomWordTest {
             }
             start()
         }
-        pane = AssistPane(
-            ctx = PaneContext(
-                app, PanePrefs(app)::paneFile,
-                DeviceIdentity(
-                    name = "test", friendlyName = "Test", macAddress = "02:00:00:00:00:01", esphomeVersion = "x",
-                    compilationTime = "x", manufacturer = "x", model = "x", voiceFeatures = 0,
-                ),
-                publishStates = { published++ }, emit = {}, entitiesChanged = { reconnects++ }, sendEvent = { _, _ -> },
-                build = AppBuild("1.0.0", 10000, debug = false),
-            ),
-            player = object : UrlPlayer {
-                override fun play(urls: List<String>, onDone: (Boolean) -> Unit) {}
-                override fun stop() {}
-            },
-            speaker = object : SpeakerMedia {
-                override val playing = false
-                override val announcing = false
-                override fun pause() {}
-                override fun resume() {}
-            },
-            resolveUrl = { it }, wakeChime = {}, onVoiceEvent = {},
-            createInput = { cfg, _, _ -> created = cfg; input },
-        )
+        pane = pane()
     }
+
+    private fun pane(maxWakeWords: Int = 2) = AssistPane(
+        ctx = PaneContext(
+            app, PanePrefs(app)::paneFile,
+            DeviceIdentity(
+                name = "test", friendlyName = "Test", macAddress = "02:00:00:00:00:01", esphomeVersion = "x",
+                compilationTime = "x", manufacturer = "x", model = "x", voiceFeatures = 0,
+            ),
+            publishStates = { published++ }, emit = {}, entitiesChanged = { reconnects++ }, sendEvent = { _, _ -> },
+            build = AppBuild("1.0.0", 10000, debug = false),
+        ),
+        player = object : UrlPlayer {
+            override fun play(urls: List<String>, onDone: (Boolean) -> Unit) {}
+            override fun stop() {}
+        },
+        speaker = object : SpeakerMedia {
+            override val playing = false
+            override val announcing = false
+            override fun pause() {}
+            override fun resume() {}
+        },
+        resolveUrl = { it }, wakeChime = {}, onVoiceEvent = {},
+        createInput = { cfg, _, _ -> created = cfg; input },
+        maxWakeWords = maxWakeWords,
+    )
 
     @After fun tearDown() {
         gate.countDown()
@@ -298,6 +301,93 @@ class AssistCustomWordTest {
         prefs.wakeWord = "custom_hey_computer"
         pane.start()
         assertEquals("hey_jarvis", prefs.wakeWord)
+    }
+
+    // ---- the second word (#5422)
+
+    private fun words() = prefs.wakeWord to prefs.secondWakeWord
+
+    @Test fun aSecondWordThatWasTheCustomOneIsClearedWhenItGoesOrChanges() {
+        // Home Assistant's second select wouldn't follow the panel to another word: that one would get the first assistant.
+        for (gone in listOf(true, false)) {
+            val word = installed()
+            prefs.setWakeWords("okay_nabu", word.model.id)
+            if (gone) pane.removeCustomWord() else {
+                val other = word.copy(model = word.model.copy(id = "custom_hallo_welt", phrase = "Hallo Welt"))
+                file.edit().putString(CustomWords.KEY, other.toJson()).commit()
+                pane.customWords.onChanged!!.invoke(true)
+            }
+            assertEquals("okay_nabu" to "", words())
+        }
+        // Stopped before it was cleared: the next start does it.
+        prefs.setWakeWords("okay_nabu", "custom_hey_computer")
+        val before = reconnects
+        pane.start()
+        assertEquals("okay_nabu" to "", words())
+        assertEquals("starting asks Home Assistant for nothing", before, reconnects)
+    }
+
+    @Test fun aSecondWordWithANewModelUnderTheSameNameStays() {
+        val word = installed()
+        prefs.setWakeWords("okay_nabu", word.model.id)
+        pane.start()
+        input.retries = 0
+        pane.customWords.onChanged!!.invoke(true)
+        assertEquals("okay_nabu" to word.model.id, words())
+        assertEquals("the engine loads the new model", 1, input.retries)
+    }
+
+    @Test fun aFirstWordThatWasTheCustomOneNeverBecomesTheSecondOnesDouble() {
+        installed().let { prefs.setWakeWords(it.model.id, "alexa") }
+        pane.removeCustomWord()
+        assertEquals("hey_jarvis" to "alexa", words())
+        installed().let { prefs.setWakeWords(it.model.id, "hey_jarvis") }
+        pane.removeCustomWord()
+        assertEquals("the default is taken: the other word goes on alone", "" to "hey_jarvis", words())
+    }
+
+    @Test fun theManagePageShowsTheSecondWordAndWhereToPickIt() {
+        fun page() = manage().get("/assist").text().replace("&#39;", "'")
+        val pick = "open this panel's device page in Home Assistant and pick Wake word 2 and Assistant 2"
+        page().let {
+            assertTrue(it, "Second wake word" in it && pick in it)
+            assertTrue("one word is still picked here", "Listening%2FWake+word" in it)
+        }
+        prefs.setWakeWords("okay_nabu", "hey_jarvis")
+        page().let {
+            assertTrue(it, "Listening for “Okay Nabu” and “Hey Jarvis”" in it)
+            assertTrue("why there is no choice here", "“Hey Jarvis”. With two wake words, you pick both on this panel's device page in Home Assistant" in it)
+            assertFalse("a pick here wouldn't reach Home Assistant's selects", "Listening%2FWake+word" in it)
+            assertTrue(it, "“Hey Jarvis” uses its model's own threshold." in it)
+            assertFalse("both can be checked", "second check" in it)
+        }
+        val word = installed()
+        prefs.setWakeWords("okay_nabu", word.model.id)
+        page().let {
+            assertTrue(it, "“Hey Computer”. With two wake words" in it)
+            assertTrue(it, "Home Assistant's second check of wake words is off for both of them, because it can't check “Hey Computer”." in it)
+        }
+        prefs.setWakeWords("", "hey_jarvis")
+        assertTrue("alone in the second place", "Listening for “Hey Jarvis”" in page())
+    }
+
+    @Test fun aPanelThatListensForOneSaysNothingOfASecond() {
+        pane = pane(maxWakeWords = 1)
+        val page = manage().get("/assist").text()
+        assertFalse(page, "Second wake word" in page)
+        assertTrue(page, "Listening%2FWake+word" in page)
+    }
+
+    @Test fun theCheckIsOnlyMentionedWhenTheOtherWordLosesIt() {
+        val custom = CustomWord(url, MicroModel("custom_hey_computer", "Hey Computer", "ab".repeat(32), 0.9f, 5))
+        fun lost(first: String, second: String) = "second check" in AssistDefinition.secondLine(first, second, custom)
+        assertTrue(lost("okay_nabu", "custom_hey_computer"))
+        assertTrue(lost("custom_hey_computer", "okay_nabu"))
+        assertTrue("Voice Support has no model for it", lost("okay_nabu", "alexa"))
+        assertFalse(lost("okay_nabu", "hey_mycroft"))
+        assertFalse("neither had it", lost("alexa", "custom_hey_computer"))
+        assertFalse(lost("", "custom_hey_computer"))
+        assertFalse(lost("custom_hey_computer", ""))
     }
 
     private class FakeInput : VoiceInput {
