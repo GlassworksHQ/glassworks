@@ -189,7 +189,7 @@ class HaDashboardClient(
      */
     private val displayPending = AtomicInteger(0)
 
-    private val core = HaCoreConfig(onRunning = ::resendHeld, onLoaded = { component -> resendWaiting { it == component } })
+    private val core = HaCoreConfig(onRunning = ::resendHeld, onLoaded = { component -> resendWaiting { it.needs == component } })
 
     /**
      * What HA tells once per connection and on change ([HaBootstrapMetadata]): its version and config, the user and
@@ -224,7 +224,9 @@ class HaDashboardClient(
         onSnapshot = { ids -> metadata.loadDisplayFor(ids) },
         onEveryEntityTooLarge = { listener.onEveryEntityTooLarge() },
         onSnapshotsSettled = { onEntitySnapshotsSettled?.invoke() },
-        onStates = { resendWaiting { id -> store.delivered(id)?.let { it.state != "unavailable" } == true } },
+        onStates = {
+            resendWaiting { h -> store.deliveredVersion(h.needs) > h.seen && store.delivered(h.needs)?.let { it.state != "unavailable" } == true }
+        },
         viewSnapshots = listener as? ViewSnapshotListener,
     )
 
@@ -546,6 +548,9 @@ class HaDashboardClient(
 
         /** The entity it's about, whose state comes once its integration is set up, or its command's integration. */
         var needs = ""
+
+        /** That entity's newest state when it was sent ([EntityStore.deliveredVersion]): an older connection's may still be there. */
+        var seen = 0L
     }
 
     /** Every held subscription not ended yet, sent or waiting for a connection. */
@@ -570,6 +575,8 @@ class HaDashboardClient(
             val gen = transport.generation
             if (h.wireId > 0 && h.gen == gen) return
             val msg = runCatching { h.message() }.getOrElse { return }
+            val need = msg.optString("entity_id").ifEmpty { msg.optString("type").substringBefore('/') }
+            val seen = store.deliveredVersion(need)
             val first = AtomicBoolean(true)
             // Sent only on connection [gen], checked under the lock a dropped connection takes to end (expectedGen):
             // [h] is on the connection it names, or on none.
@@ -578,7 +585,8 @@ class HaDashboardClient(
             }
             if (id > 0) {
                 // Refused again on this connection, it waits until Home Assistant runs.
-                h.needs = if (h.gen == gen) "" else msg.optString("entity_id").ifEmpty { msg.optString("type").substringBefore('/') }
+                h.needs = if (h.gen == gen) "" else need
+                h.seen = seen
                 h.wireId = id
                 h.gen = gen
             }
@@ -614,10 +622,10 @@ class HaDashboardClient(
         wire?.let(transport::unsubscribe)
     }
 
-    /** While Home Assistant starts: the held subscriptions it didn't know whose need is [there] by now go out again. */
-    private fun resendWaiting(there: (need: String) -> Boolean) {
+    /** While Home Assistant starts: the held subscriptions it didn't know whose need is [there] since they were sent go out again. */
+    private fun resendWaiting(there: (Held) -> Boolean) {
         if (!core.starting) return
-        for (h in ArrayList(held)) if (h.monitor.locked { h.needs.takeIf { h.wireId < 0 } }?.let(there) == true) sendHeld(h)
+        for (h in ArrayList(held)) if (h.monitor.locked { h.wireId < 0 && h.needs.isNotEmpty() && there(h) }) sendHeld(h)
     }
 
     /** A new connection, or Home Assistant runs: every held subscription that isn't on the connection goes out on it. */
