@@ -100,6 +100,8 @@ export class SimPanel implements PanelShell {
   apk = testApk();
   /** The installed APK, while it is another build than `apk`. An update replaces it and keeps the app's data. */
   other?: { apk: Uint8Array; name: string; code: number };
+  /** The installed app's key, as `dumpsys package` prints it: the certificate's hash. */
+  signature = '';
   /** Why Android refuses `pm install -r` of `apk` (INSTALL_FAILED_…). */
   installRefusal?: string;
   calls: string[] = [];
@@ -156,7 +158,7 @@ export class SimPanel implements PanelShell {
     if (cmd === `pm path ${a.package}` && this.installed) return ok(`package:/data/app/${a.package}-demo/base.apk`);
     if (cmd.startsWith('sha256sum ')) return ok(await sha256Hex(this.other?.apk ?? this.apk));
     if (cmd === `dumpsys package ${a.package}` && this.installed)
-      return ok(`versionName=${this.other?.name ?? '0.1.0'}\nversionCode=${this.other?.code ?? 1}\nandroid.permission.RECORD_AUDIO: granted=true\nandroid.permission.ACCESS_FINE_LOCATION: granted=true`);
+      return ok(`  Package [${a.package}] (5a1b2c):\nversionName=${this.other?.name ?? '0.1.0'}\nversionCode=${this.other?.code ?? 1}\nandroid.permission.RECORD_AUDIO: granted=true\nandroid.permission.ACCESS_FINE_LOCATION: granted=true\n    signatures=PackageSignatures{8f2a1c0 [${this.signature}]}`);
     if (cmd === 'settings get secure location_providers_allowed') return ok(this.providers);
     const provider = /^settings put secure location_providers_allowed ([+-])(\w+)$/.exec(cmd);
     if (provider) {
