@@ -16,9 +16,6 @@ import dev.glassworks.engine.vitro.ui.LayerPool.CardLayerBudget
 /** Refreshes deferred slots against the state at opening. A sidebar keeps its own first-screen choices. */
 internal typealias FirstScreenPlan = () -> Map<CardConfig, Boolean>
 
-internal fun CardConfig.canChangeVisibility(): Boolean =
-    visibility.isNotEmpty() || type == "conditional" || childCards.any(CardConfig::canChangeVisibility)
-
 /**
  * A card of a masonry or sections view still to be added ([SlicedBuild]): [make] builds it, [place] puts it in its
  * column or grid section in place of the slot that held its place there. A card is placed in the chunk that makes it,

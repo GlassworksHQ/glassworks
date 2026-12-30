@@ -7,6 +7,8 @@ package dev.glassworks.engine.vitro.ui
 import android.os.Handler
 import android.view.View
 import android.view.ViewGroup
+import dev.glassworks.engine.vitro.R
+import dev.glassworks.engine.vitro.VitroFailures
 import dev.glassworks.engine.vitro.data.EntityStore
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -21,19 +23,32 @@ internal interface WaitsWithPage {
     fun setPageHidden(hidden: Boolean)
 }
 
-/** Everything in [view] waits, or goes on: cards ([CardSurface.setViewHidden]), headings, badges and chips. */
+/**
+ * Everything in [view] waits, or goes on: cards ([CardSurface.setViewHidden]), headings, badges and chips, and what follows
+ * states for one of them ([pageStates]). Those come last: conditions open a card's gate only once the cards in it go on.
+ */
 internal fun setWaiting(view: View, hidden: Boolean) {
     if (view is CardSurface) view.setViewHidden(hidden)
     if (view is WaitsWithPage) view.setPageHidden(hidden)
     if (view is ViewGroup) for (i in 0 until view.childCount) view.getChildAt(i)?.let { setWaiting(it, hidden) }
+    (view.getTag(R.id.vitro_page_states) as? PageStates)?.let { if (hidden) it.hide() else it.show() }
 }
+
+/** [view] was made for the view being built, on a frame of its own: when that page already waits, [view] does too. */
+internal fun VitroView.waitAsPageDoes(view: View) {
+    if (viewCache.cardsHidden[viewCache[scheduler.buildingIndex] ?: return] == true) setWaiting(view, true)
+}
+
+/** What follows states for [this] from outside it, such as its conditions, and waits with its page ([setWaiting]). */
+internal fun View.pageStates(ctx: VitroCardContext): PageStates =
+    getTag(R.id.vitro_page_states) as? PageStates ?: PageStates(ctx.store, ctx.main).also { setTag(R.id.vitro_page_states, it) }
 
 /**
  * The states a heading or a badge follows. While its page waits ([waits]) a change only leaves a note, with nothing
  * posted, and [show] draws what changed. One that comes just then is either seen by [show] or posted, never lost.
  */
 internal class PageStates(private val store: EntityStore, private val main: Handler) {
-    private class Followed(val draw: () -> Unit) {
+    private class Followed(val draw: () -> Unit, val catchUp: () -> Unit) {
         @Volatile var late = false
         val posted = AtomicBoolean()
     }
@@ -46,10 +61,14 @@ internal class PageStates(private val store: EntityStore, private val main: Hand
 
     /**
      * Runs [draw] on the main thread as one of [ids] changes, or once the page shows, until the handle this returns is
-     * called. Changes that come together are drawn once.
+     * called. Changes that come together are drawn once. [catchUp]: what runs as the page shows instead, with no fade.
      */
-    fun follow(ids: Collection<String>, draw: () -> Unit): () -> Unit {
-        val mine = Followed(draw)
+    fun follow(ids: Collection<String>, draw: () -> Unit, catchUp: () -> Unit = draw): () -> Unit =
+        followIn({ changed -> ids.map { id -> store.subscribe(id) { changed() } } }, draw, catchUp)
+
+    /** [follow] for listeners of another kind: [listen] adds them and returns what ends each. */
+    fun followIn(listen: (changed: () -> Unit) -> List<() -> Unit>, draw: () -> Unit, catchUp: () -> Unit = draw): () -> Unit {
+        val mine = Followed(draw, catchUp)
         followed += mine
         val changed = {
             if (waits) mine.late = true
@@ -59,7 +78,7 @@ internal class PageStates(private val store: EntityStore, private val main: Hand
                 mine.draw()
             }
         }
-        val ends = ids.map { id -> store.subscribe(id) { changed() } }
+        val ends = listen(changed)
         return {
             ends.forEach { it() }
             followed -= mine
@@ -72,9 +91,14 @@ internal class PageStates(private val store: EntityStore, private val main: Hand
 
     fun show() {
         waits = false
-        for (one in followed.toList()) if (one.late) {
+        for (one in followed.toList()) if (one.late && one in followed) {
             one.late = false
-            one.draw()
+            // As [main] does with a posted one: a card that throws doesn't keep the page, or the others, from showing.
+            try {
+                one.catchUp()
+            } catch (e: Exception) {
+                VitroFailures.report("update", null, e)
+            }
         }
     }
 }

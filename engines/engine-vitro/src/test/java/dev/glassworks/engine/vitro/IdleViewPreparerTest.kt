@@ -48,6 +48,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -396,7 +397,7 @@ class IdleViewPreparerTest {
         vv.setDashboard(dashboard(views), null)
 
         val hi = vv.idlePreparer.currentBudget()
-        assertEquals(4, hi.maxViews)
+        assertEquals(6, hi.maxViews)
         assertEquals(90L shl 20, hi.maxBytes)
 
         snap = IdleViewPreparer.MemorySnapshot(512L shl 20, 64L shl 20, 1_024L shl 20, lowMemory = false)
@@ -407,7 +408,7 @@ class IdleViewPreparerTest {
         // The 2 GB class includes the S1 Plus.
         snap = IdleViewPreparer.MemorySnapshot(800L shl 20, 128L shl 20, 2_048L shl 20, lowMemory = false)
         val mid = vv.idlePreparer.currentBudget()
-        assertEquals(3, mid.maxViews)
+        assertEquals(6, mid.maxViews)
         assertEquals(64L shl 20, mid.maxBytes)
 
         // Tight headroom: quarter < MIN_VIEW_BYTES -> 0 views.
@@ -429,7 +430,7 @@ class IdleViewPreparerTest {
         snap = IdleViewPreparer.MemorySnapshot(2_048L shl 20, 256L shl 20, 4_096L shl 20, lowMemory = false)
         vv.idlePreparer.onUserActivity()
         idleMs(6_000)
-        assertEquals(setOf(1, 2, 3, 4), vv.viewCache.preparedViews)
+        assertEquals(setOf(1, 2, 3, 4, 5, 6), vv.viewCache.preparedViews)
         assertSame(first, vv.viewCache[1])
 
         // Less: the least likely views go first.
@@ -690,7 +691,7 @@ class IdleViewPreparerTest {
         vv.setDashboard(dashboard(views), null)
 
         idleMs(IdleViewPreparer.IDLE_DELAY_MS + 1_500L)
-        assertEquals(setOf(1, 2, 3, 4), vv.viewCache.preparedViews)
+        assertEquals(setOf(1, 2, 3, 4, 5, 6), vv.viewCache.preparedViews)
         val buildsAfterFill = vv.idlePreparer.planBuilds
         assertEquals("Plan should be computed once before touches", 1, buildsAfterFill)
 
@@ -1877,6 +1878,53 @@ class IdleViewPreparerTest {
         assertFalse(texts.any { it.contains("Later 29") })
     }
 
+    /** The first screen goes by the height there is as the page opens, on a page that keeps its tree: the keyboard, a bar. */
+    private fun anotherHeightWhileHalfPrepared(from: Int, to: Int, sections: Boolean) {
+        val vv = makeVitro(EntityStore())
+        fun height(px: Int) {
+            vv.layoutParams.height = px
+            vv.measure(View.MeasureSpec.makeMeasureSpec(1024, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY))
+            vv.layout(0, 0, 1024, px)
+        }
+        height(from)
+        val cards = List(60) { markdownCard("Card $it") }
+        val next = if (!sections) masonryView("next", "Next", cards) else {
+            JSONObject().put("path", "next").put("type", "sections").put("max_columns", 1)
+                .put("sections", JSONArray().put(JSONObject().put("type", "grid").put("cards", JSONArray(cards))))
+        }
+        val dash = dashboard(listOf(masonryView("home", "Home", listOf(markdownCard("Home"))), next))
+        var clock = 0L
+        vv.scheduler.sliceClock = { clock += 20L; clock }
+        val frames = collectFrames(vv)
+        vv.setDashboard(dash, null)
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 50)
+        vv.buildHiddenForTest(1)
+        while (frames.isNotEmpty() && vv.viewCache.unfinished[1]?.prepSteps?.isEmpty() != true) frames.removeFirst().run()
+        val tree = vv.viewCache.getValue(1)
+        val planned = vv.viewCache.unfinished.getValue(1).steps.count { it.firstScreen }
+        height(to)
+        vv.navigateToView("next")
+        assertTrue("the page isn't thrown away for it", tree === vv.viewCache[1])
+        val shown = collectTexts(tree).count { it.startsWith("Card ") }
+
+        val fresh = makeVitro(EntityStore())
+        fresh.layoutParams.height = to
+        fresh.measure(View.MeasureSpec.makeMeasureSpec(1024, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(to, View.MeasureSpec.EXACTLY))
+        fresh.layout(0, 0, 1024, to)
+        fresh.scheduler.sliceClock = { clock += 20L; clock }
+        collectFrames(fresh)
+        fresh.setDashboard(dash, null)
+        fresh.idlePreparer.stop()
+        fresh.navigateToView("next")
+        val expected = collectTexts(fresh.viewCache.getValue(1)).count { it.startsWith("Card ") }
+        assertNotEquals("the heights make a difference", planned, expected)
+        assertEquals(expected, shown)
+    }
+
+    @Test fun aTallerScreenOpensAHalfPreparedMasonryPageWhole() = anotherHeightWhileHalfPrepared(from = 300, to = 1_000, sections = false)
+    @Test fun aLowerScreenBuildsNoMoreOfAMasonryPageThanItShows() = anotherHeightWhileHalfPrepared(from = 1_000, to = 300, sections = false)
+    @Test fun aTallerScreenOpensAHalfPreparedSectionsPageWhole() = anotherHeightWhileHalfPrepared(from = 300, to = 1_000, sections = true)
+
     @Test fun aHiddenSectionMakesRoomForTheNextSectionBeforeOpening() {
         val store = EntityStore()
         store.putLocal(EntityState("light.switch", "on", emptyMap()))
@@ -2181,7 +2229,7 @@ class IdleViewPreparerTest {
         assertEquals(links.size, vv.linkedViewIndices(dash, dash.views.first()).size)
         assertEquals((1..7).toList(), vv.idlePreparer.rankedCandidates(dash))
         idleMs(6_000)
-        assertEquals(setOf(1, 2, 3, 4), vv.viewCache.preparedViews)
+        assertEquals(setOf(1, 2, 3, 4, 5, 6), vv.viewCache.preparedViews)
     }
 
     @Test fun aChangeOfRoleDropsTheUnvisitedTreeEvenWhenTheIdIsUnchanged() {

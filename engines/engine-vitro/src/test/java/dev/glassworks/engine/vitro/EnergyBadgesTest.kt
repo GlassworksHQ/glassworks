@@ -23,12 +23,14 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.buildBadge
 import dev.glassworks.engine.vitro.ui.buildBadgeBar
+import dev.glassworks.engine.vitro.ui.setWaiting
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -113,6 +115,28 @@ class EnergyBadgesTest {
         assertEquals(listOf("sensor.sun", "sensor.grid"), watched.distinct())
         assertEquals("a title of its own", listOf("Gas now", "1.2 m³/h"), texts(badge("""{"type": "gas-total", "title": "Gas now"}""")))
         assertEquals("no sensor", listOf("Water flow rate", "0"), texts(badge("""{"type": "water-total"}""")))
+    }
+
+    /** Under the screensaver, or on a hidden page: no message for a changed sensor, and the number is right as it shows again. */
+    @Test fun aBadgeThatWaitsDoesNothingAndIsRightAsItShows() {
+        home()
+        val power = badge("""{"type": "power-total"}""")
+        assertEquals(listOf("Power usage", "1 kW"), texts(power))
+        val asks = asked.size
+        setWaiting(power, true)
+        for (watts in 1..20) {
+            put("sensor.grid", "$watts", "W")
+            assertTrue("a message for $watts W", shadowOf(Looper.getMainLooper()).isIdle)
+        }
+        put("sensor.sun", "0", "kW")
+        idle(60_000)
+        assertEquals(listOf("Power usage", "1 kW"), texts(power))
+        setWaiting(power, false)
+        assertEquals("before anything else runs", listOf("Power usage", "20 W"), texts(power))
+        assertEquals("nothing is asked again", asks, asked.size)
+        put("sensor.grid", "30", "W")
+        idle()
+        assertEquals(listOf("Power usage", "30 W"), texts(power))
     }
 
     @Test fun thePowerBadgeAddsGridSolarAndBatteryInThatOrderBeforeRounding() {

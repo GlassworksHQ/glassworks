@@ -173,7 +173,9 @@ class PreparedCardsTest {
             val images = ArrayList<String>()
             ImageLoads.onStartForTests = { images += "picture" }
             idle(6_000)
-            if (!waited.prepared) return null
+            if (!waited.prepared) {
+                return if (type in ON_OPENING) null else "$type (${case.id}) is ready ahead, but its page isn't prepared"
+            }
             checked[type] = (checked[type] ?: 0) + 1
             val hidden = (waited.asked + images).distinct()
             ImageLoads.onStartForTests = null
@@ -206,13 +208,20 @@ class PreparedCardsTest {
                 .onSuccess { if (it != null) problems += it }
                 .onFailure { problems += "$type (${case.id}) threw $it" }
         }
-        println("Prepared cards checked: $checked")
+        println("Prepared cards checked: ${checked.size} $checked")
         println("Prepared card problems: ${problems.size}\n${problems.joinToString("\n")}")
         assertEquals("", problems.joinToString("\n"))
+        assertEquals("every other type was prepared and compared", ON_OPENING, casesByType().keys - checked.keys)
     }
 
     private companion object {
         const val PER_TYPE = 3
+
+        /** The types that are only made as their page opens. A new type belongs here only on purpose. */
+        val ON_OPENING = setOf(
+            "calendar", "custom:auto-entities", "discovered-devices", "entity-filter", "history-graph", "iframe",
+            "logbook", "repairs", "statistics-graph", "updates", "weather-forecast",
+        )
 
         /** Read the entity registry before their page opened, found with all of the corpus. */
         val ASKED = setOf("t-feature-valve-position-favorite-available-to-unavailable", "tile-light-features-light-theme", "tile-timer-features-light-theme")
