@@ -30,9 +30,8 @@ import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
 import dev.glassworks.engine.vitro.ui.PageHorizontalScrollView
-import dev.glassworks.engine.vitro.ui.StandsIn
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.beginInitialRead
+import dev.glassworks.engine.vitro.ui.WaitingRoom
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.bindHaActions
 import dev.glassworks.engine.vitro.ui.cssTypeface
@@ -45,7 +44,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /** Native HA `weather-forecast` (`hui-weather-forecast-card`, 20261125.1). */
-class WeatherCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), StandsIn {
+class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx) {
     /**
      * `.forecast`: a row of `.forecast-item`s (or `.forecast-day` groups for tall `twice_daily`), spread
      * `space-around` while they fit and scrolling sideways when they don't, 16 px in from the card's edges and faded
@@ -106,13 +105,8 @@ class WeatherCardView(ctx: VitroCardContext, private val config: CardConfig) : C
      * in the row meanwhile. An empty answer or a refusal ends it too, where earlier releases keep waiting.
      */
     private var firstRead = false
-    private var firstDone: (() -> Unit)? = null
-    override val standIn: View get() = forecastScroll
-
-    private fun endFirstRead() {
-        firstDone?.invoke()
-        firstDone = null
-    }
+    internal val standIn: View get() = forecastScroll
+    internal val room = WaitingRoom(this) { forecastScroll }
 
     /** The sliced forecast currently shown (empty without one, or with `show_forecast: false`). */
     private var forecast: List<ForecastDay> = emptyList()
@@ -270,7 +264,7 @@ class WeatherCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             isClickable = true
             bindHaActions(ctx, config.raw, eid, defaultTap = "more-info", defaultHold = "none")
             observe(eid) { s ->
-                if (showEntityNotFound(eid, s)) return@observe endFirstRead()
+                if (showEntityNotFound(eid, s)) return@observe room.end()
                 currentState = s
                 val state = s?.state.orEmpty()
                 setUnavailable(isHaWeatherCard && state == "unavailable")
@@ -280,7 +274,7 @@ class WeatherCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                         "entity" to "${config.name(s) ?: s?.displayName ?: eid} ($eid)",
                     )
                     lineBox(ctx, unavailableText, largeCss, 1.6f)
-                    endFirstRead()
+                    room.end()
                 }
                 headerIcon.setCondition(state)
                 condition.text = s?.let { HaDisplay.stateLabel(it) }?.takeIf { it.isNotEmpty() && it != state } ?: conditionLabel(state)
@@ -343,11 +337,11 @@ class WeatherCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                         socketForecastType = type ?: WeatherForecastHelpers.ForecastType.DAILY
                     }
                     refreshForecast()
-                    endFirstRead()
+                    room.end()
                 }
             }
         }
-        val holds = ctx.whileShown.eachTime { if (firstRead && currentState != null && !unavailable) firstDone = beginInitialRead(config) }
+        val holds = room.follow { firstRead && currentState != null && !unavailable }
         val message = JSONObject().put("type", "weather/subscribe_forecast").put("entity_id", eid).put("forecast_type", wire)
         val follows = ctx.whileShown.subscribeWs(message, { take(ForecastDay.parseList(it.optJSONArray("forecast"))) }, { take(null) })
         return {
@@ -420,12 +414,12 @@ class WeatherCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             else -> {
                 val now = ctx.now()
                 val first = forecast.firstOrNull()
-                if (januaryForecast && forecastType == WeatherForecastHelpers.ForecastType.DAILY && first?.temperature != null &&
+                // Which line it is, if any, goes by the forecast: none until then, rather than one that's replaced.
+                if (firstRead) WeatherForecastHelpers.SecondaryInfo(null, "")
+                else if (januaryForecast && forecastType == WeatherForecastHelpers.ForecastType.DAILY && first?.temperature != null &&
                     WeatherForecastHelpers.parseIsoMs(first.datetime)?.let { WeatherForecastHelpers.dayKey(it) } == WeatherForecastHelpers.dayKey(now)
                 ) WeatherForecastHelpers.SecondaryInfo(null, "")
                 else WeatherForecastHelpers.defaultSecondaryInfo(ctx.haConfig(), s, forecast, now, roundTemperature)
-                    // HA's stand-ins have a high and low here, which has no icon: that's 20 px, higher than the line, and would go again.
-                    .let { if (firstRead) it.copy(icon = null) else it }
             }
         }
         metric.text = info.text

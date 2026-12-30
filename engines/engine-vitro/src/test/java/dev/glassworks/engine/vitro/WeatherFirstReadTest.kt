@@ -15,8 +15,6 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -52,6 +50,7 @@ class WeatherFirstReadTest {
     })
 
     private val FirstReadPage.card get() = all().filterIsInstance<WeatherCardView>().single()
+    private val FirstReadPage.waits get() = card.standIn.visibility == View.INVISIBLE
     private val FirstReadPage.reads get() = subscriptions("weather/subscribe_forecast")
     private fun FirstReadPage.answer(event: JSONObject) { reads.last { !it.ended }.event(event); idle() }
     private fun FirstReadPage.shows(text: String) = all(card).any { it is TextView && it.isShown && it.text.toString() == text }
@@ -65,7 +64,7 @@ class WeatherFirstReadTest {
                 p.idle(100)
                 p.answer(forecast(type))
                 assertEquals("$type$more at $density, sections $sections: ${p.places}", 1, p.places.size)
-                assertNull(p.card.loadingSlot)
+                assertFalse(p.waits)
                 assertTrue(p.shows("15°"))
             }
         }
@@ -81,15 +80,16 @@ class WeatherFirstReadTest {
 
     @Test fun aForecastAloneNeverShowsTheConditionsFirst() {
         val p = page(more = ""","show_current":false""")
-        p.idle(10_100)
-        assertNull(p.card.loadingSlot)
+        assertFalse(p.shows("Home"))
+        p.idle(600)
+        assertTrue(p.waits && p.card.room.shows)
         assertFalse(p.shows("Home"))
         assertEquals(View.INVISIBLE, p.card.standIn.visibility)
         p.answer(forecast("daily"))
         assertFalse(p.shows("Home"))
         assertEquals(View.VISIBLE, p.card.standIn.visibility)
         assertEquals("one request", 1, p.reads.size)
-        assertTrue(p.watchers.isEmpty())
+        assertFalse(p.card.room.shows)
     }
 
     @Test fun anEmptyOrRefusedForecastMovesOnceToTheConditions() {
@@ -97,7 +97,7 @@ class WeatherFirstReadTest {
             val p = page(more = ""","show_current":false""")
             if (refused) { p.reads.single().failed(JSONObject().put("code", "forecast_not_supported")); p.idle() }
             else p.answer(forecast("daily", 0))
-            assertNull(p.card.loadingSlot)
+            assertFalse(p.waits)
             assertTrue(p.shows("Home"))
             assertEquals(2, p.places.size)
         }
@@ -116,28 +116,30 @@ class WeatherFirstReadTest {
         p.root.addView(p.page)
         p.idle()
         assertTrue("its last forecast, until the next", p.shows("15°"))
-        assertNull(p.card.loadingSlot)
+        assertFalse(p.waits)
         assertEquals(1, p.places.size)
     }
 
     @Test fun anUnavailableEntityWaitsForNothing() {
         val p = page(state = "unavailable")
-        assertNull(p.card.loadingSlot)
+        p.idle(600)
+        assertFalse(p.card.room.shows)
         p.store.putLocal(weather())
         p.idle()
         p.answer(forecast("daily"))
         assertEquals("once, as it's back", 2, p.places.size)
         val gone = page()
-        assertNotNull(gone.card.loadingSlot)
+        gone.idle(600)
+        assertTrue(gone.card.room.shows)
         gone.store.putLocal(weather("unavailable"))
         gone.idle()
-        assertNull(gone.card.loadingSlot)
+        assertFalse(gone.card.room.shows)
     }
 
     @Test fun withoutARequestNothingIsHeld() {
         for (p in listOf<() -> FirstReadPage>({ page("legacy") }, { page(more = ""","show_forecast":false""") })) {
             val it = p()
-            assertNull(it.card.loadingSlot)
+            assertFalse(it.waits)
             assertTrue(it.reads.isEmpty())
             assertTrue(it.shows("Home"))
         }
@@ -147,10 +149,10 @@ class WeatherFirstReadTest {
         val p = page(more = ""","visibility":[{"condition":"state","entity":"input_boolean.gate","state":"on"}]""")
         p.idle(20_000)
         assertTrue(p.reads.isEmpty())
-        assertTrue(p.watchers.isEmpty())
+        assertFalse(p.card.room.shows)
         p.store.putLocal(EntityState("input_boolean.gate", "on", emptyMap()))
         p.idle()
-        assertNotNull(p.card.loadingSlot)
+        assertTrue(p.waits)
         val at = p.below()
         p.answer(forecast("daily"))
         assertEquals(at, p.below())
@@ -159,7 +161,7 @@ class WeatherFirstReadTest {
     @Test fun earlierReleasesAndAnUnknownOneAreAsBefore() {
         for (version in listOf("2026.10.0", "2026.11.3", "2026.12.4", null)) {
             val p = page(version = version)
-            assertNull(p.card.loadingSlot)
+            assertFalse(p.waits)
             assertTrue(p.shows("Home"))
             assertEquals(View.VISIBLE, p.card.standIn.visibility)
             assertEquals(1, p.subscriptions("forecast").size)

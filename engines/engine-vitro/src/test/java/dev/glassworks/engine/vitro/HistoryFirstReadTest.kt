@@ -13,8 +13,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -58,6 +57,7 @@ class HistoryFirstReadTest {
     })
 
     private val FirstReadPage.card get() = all().filterIsInstance<HistoryGraphCardView>().single()
+    private val FirstReadPage.waits get() = card.standIn.visibility == View.INVISIBLE
     private val FirstReadPage.streams get() = subscriptions("history/stream")
     private fun FirstReadPage.answer(history: JSONObject, statistics: Boolean = true) {
         if (statistics) subscriptions("recorder/statistics_during_period").last().event(JSONObject())
@@ -83,7 +83,7 @@ class HistoryFirstReadTest {
                 p.idle(100)
                 p.answer(history(ids))
                 assertEquals("$ids$more at $density, sections $sections: ${p.places}", 1, p.places.size)
-                assertNull(p.card.loadingSlot)
+                assertFalse(p.waits)
                 assertEquals(View.VISIBLE, p.card.standIn.visibility)
             }
         }
@@ -100,14 +100,14 @@ class HistoryFirstReadTest {
     @Test fun theChartsThatHeldTheRoomTakeTheHistory() {
         val ids = sets[0]
         val p = page(ids)
-        assertNotNull(p.card.loadingSlot)
+        assertTrue(p.waits)
         assertEquals(View.INVISIBLE, p.card.standIn.visibility)
         val charts = p.all(p.card).filterIsInstance<dev.glassworks.engine.vitro.cards.ChartView>().toList()
         p.answer(history(ids, mapOf(ids[0] to listOf("17", "23"))))
         assertEquals(charts, p.all(p.card).filterIsInstance<dev.glassworks.engine.vitro.cards.ChartView>().toList())
         assertEquals("one stream", 1, p.streams.size)
         assertEquals("one question", 1, p.subscriptions("recorder/statistics_during_period").size)
-        assertTrue(p.watchers.isEmpty())
+        assertFalse(p.card.room.shows)
     }
 
     @Test fun aStateThatChangesMeanwhileMovesNothing() {
@@ -132,9 +132,9 @@ class HistoryFirstReadTest {
         val ids = sets[0]
         val p = page(ids)
         p.answer(history(ids), statistics = false)
-        assertNotNull("both draw together", p.card.loadingSlot)
+        assertTrue("both draw together", p.waits)
         p.idle(600)
-        assertNull(p.card.loadingSlot)
+        assertFalse(p.waits)
         p.subscriptions("recorder/statistics_during_period").last().event(JSONObject())
         p.idle()
         assertEquals(1, p.places.size)
@@ -144,7 +144,7 @@ class HistoryFirstReadTest {
         val p = page(listOf("sensor.office"))
         p.streams.single().failed(JSONObject().put("message", "Busy"))
         p.idle(600)
-        assertNull(p.card.loadingSlot)
+        assertFalse(p.waits)
         assertEquals(2, p.places.size)
         assertEquals(View.VISIBLE, p.card.standIn.visibility)
         assertTrue(p.all(p.card).filterIsInstance<TextView>().any { it.isShown && "Busy" in it.text })
@@ -156,7 +156,7 @@ class HistoryFirstReadTest {
         p.idle()
         p.answer(JSONObject().put("states", JSONObject()))
         p.idle(600)
-        assertNull(p.card.loadingSlot)
+        assertFalse(p.waits)
         assertEquals(1, p.places.size)
         assertTrue(p.all(p.card).filterIsInstance<TextView>().any { it.isShown && it.text.isNotEmpty() })
     }
@@ -165,16 +165,15 @@ class HistoryFirstReadTest {
         val ids = sets[0]
         val p = page(ids)
         p.watchers.toList().forEach { it(false) }
-        p.idle()
-        assertNull(p.card.loadingSlot)
+        p.idle(20_000)
+        assertTrue(p.waits && p.card.room.shows)
         assertEquals(1, p.places.size)
-        assertTrue("it says it's loading", p.all(p.card).filterIsInstance<TextView>().any { it.isShown && it.text.isNotEmpty() })
         p.answer(history(ids))
         p.root.removeView(p.page)
         p.idle()
         p.root.addView(p.page)
         p.idle()
-        assertNull(p.card.loadingSlot)
+        assertFalse(p.waits)
         assertEquals(View.VISIBLE, p.card.standIn.visibility)
         assertEquals(1, p.places.size)
     }
@@ -189,10 +188,10 @@ class HistoryFirstReadTest {
         val p = page(sets[0], more = ""","visibility":[{"condition":"state","entity":"input_boolean.gate","state":"on"}]""")
         p.idle(20_000)
         assertTrue(p.streams.isEmpty())
-        assertTrue(p.watchers.isEmpty())
+        assertFalse(p.card.room.shows)
         p.store.putLocal(EntityState("input_boolean.gate", "on", emptyMap()))
         p.idle()
-        assertNotNull(p.card.loadingSlot)
+        assertTrue(p.waits)
         val at = p.below()
         p.answer(history(sets[0]))
         assertEquals(at, p.below())
@@ -201,7 +200,7 @@ class HistoryFirstReadTest {
     @Test fun earlierReleasesAndAnUnknownOneAreAsBefore() {
         for (version in listOf("2026.10.0", "2026.11.3", "2026.12.4", null)) {
             val p = page(sets[0], version)
-            assertNull(p.card.loadingSlot)
+            assertFalse(p.waits)
             assertEquals(View.VISIBLE, p.card.standIn.visibility)
             assertEquals(0, p.all(p.card).filterIsInstance<dev.glassworks.engine.vitro.cards.ChartView>().count())
             p.answer(history(sets[0]))

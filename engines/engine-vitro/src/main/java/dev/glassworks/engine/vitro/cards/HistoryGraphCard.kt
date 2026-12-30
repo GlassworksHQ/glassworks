@@ -21,9 +21,8 @@ import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.MeasuresFromOriginY
 import dev.glassworks.engine.vitro.ui.PausableTimer
-import dev.glassworks.engine.vitro.ui.StandsIn
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.beginInitialRead
+import dev.glassworks.engine.vitro.ui.WaitingRoom
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
@@ -40,7 +39,7 @@ import dev.glassworks.engine.vitro.ui.whileShown
  * hourly statistics before it, as HA does), drawn as HA's charts stack them (`state-history-charts`): one timeline
  * for the entities without a unit, then one line chart per unit with its legend. The charts share the y-axis width.
  */
-class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight, StandsIn {
+class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
     private val entities = config.entities().filter { it.isEntity }
     private val entityIds = entities.map { it.entity }
     /**
@@ -141,12 +140,12 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
      * then take the history in, so what's under the card moves only if the history holds something else.
      */
     private var firstRead = HaRelease.hasReported(HaChange.CARD_READ_SPACE, ctx.haConfig())
-    private var firstDone: (() -> Unit)? = null
     private var expectedHistory: HistoryResult? = null
 
     /** The width the room was last laid out for, px. */
     private var heldWidth = 0
-    override val standIn: View get() = charts
+    internal val standIn: View get() = charts
+    internal val room = WaitingRoom(this) { charts }
 
     /** What `expectedHistoryCharts` counts, once Home Assistant has said every entity's state. Kept: a state that changes meanwhile moves nothing. */
     private fun expected(): HistoryResult? {
@@ -169,9 +168,6 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
             stateHistoryLineSpec(ctx, it, start, end, chartWidthCss(width), names, colors, showNames, unit, null, null, false, end)
         }, names, start, end))
         charts.visibility = INVISIBLE
-        // "Loading state history…" stands over the first chart, for a card whose slot is no longer held (no connection).
-        info.visibility = VISIBLE
-        (info.layoutParams as LinearLayout.LayoutParams).bottomMargin = -Math.round(60f * ctx.dp)
     }
 
     /** The first history is drawn, empty or refused. */
@@ -180,9 +176,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         firstRead = false
         expectedHistory = null
         charts.visibility = VISIBLE
-        (info.layoutParams as LinearLayout.LayoutParams).bottomMargin = 0
-        firstDone?.invoke()
-        firstDone = null
+        room.end()
     }
 
     /**
@@ -376,7 +370,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         val s = HaGraph.Stream(hours)
         stream = s
         // Built again for each connection: a reconnect asks for the window as it is then, and the stream starts over.
-        val holds = ctx.whileShown.eachTime { if (firstRead) firstDone = beginInitialRead(config) }
+        val holds = room.follow { firstRead }
         val follows = ctx.whileShown.subscribeWsFresh({
             HaGraph.historyStreamMessage(entityIds, hours, ctx.now()) { ctx.store[it] != null }
         }, { ev, first ->

@@ -14,8 +14,6 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -46,6 +44,7 @@ class TodoFirstReadTest {
     })
 
     private val FirstReadPage.card get() = all().filterIsInstance<TodoListCardView>().single()
+    private val FirstReadPage.waits get() = card.standIn.visibility == View.INVISIBLE
     private val FirstReadPage.reads get() = subscriptions("todo/item/subscribe")
     private fun FirstReadPage.answer(list: JSONObject) { reads.last { !it.ended }.event(list); idle() }
     private fun FirstReadPage.shows(text: String) = all(card).any { it is TextView && it.isShown && it.text.toString() == text }
@@ -75,15 +74,20 @@ class TodoFirstReadTest {
 
     private fun all(p: FirstReadPage) = p.all(p.card).filter { it is TextView && it.isShown }.map { (it as TextView).text.toString() }.filter { it.isNotEmpty() }.toList()
 
-    @Test fun theSlotEndsWithTheAnswerAndNothingInItCanBeReached() {
-        val p = page("3")
-        assertNotNull(p.card.loadingSlot)
-        assertEquals(View.INVISIBLE, p.card.standIn.visibility)
+    @Test fun theRestWorksFromTheFirstFrameAndTheListWithTheAnswer() {
+        val p = page("3", more = ""","title":"Shopping"""")
+        assertTrue(p.shows("Shopping"))
+        val field = p.all(p.card).filterIsInstance<android.widget.EditText>().single()
+        assertTrue(field.isShown && field.isEnabled && field.requestFocus())
+        assertFalse(p.card.actionsBlocked)
+        assertTrue(p.waits)
+        assertFalse("the menu of a list that isn't in", p.all(p.card.standIn).any { it.isShown || it.isImportantForAccessibility && it.isShown })
+        p.idle(600)
+        assertTrue(p.card.room.shows)
         p.answer(items(3))
-        assertNull(p.card.loadingSlot)
-        assertEquals(View.VISIBLE, p.card.standIn.visibility)
+        assertFalse(p.waits || p.card.room.shows)
         assertEquals("one request", 1, p.reads.size)
-        assertTrue("no connection watch left", p.watchers.isEmpty())
+        assertEquals(1, p.places.size)
     }
 
     @Test fun aWrongCountMovesOnce() {
@@ -106,8 +110,9 @@ class TodoFirstReadTest {
     @Test fun anUnavailableListWaitsForNothing() {
         for (state in listOf("unavailable", "unknown")) {
             val p = page(state)
-            assertNull(state, p.card.loadingSlot)
-            assertTrue(all(p).isEmpty() || all(p) == listOf(empty).minus(empty))
+            p.idle(600)
+            assertFalse(state, p.card.room.shows)
+            assertTrue(all(p).isEmpty())
             p.store.putLocal(list("2"))
             p.idle()
             p.answer(items(2))
@@ -115,11 +120,12 @@ class TodoFirstReadTest {
         }
     }
 
-    @Test fun aListThatGoesAwayMeanwhileShowsTheCard() {
+    @Test fun aListThatGoesAwayMeanwhileWaitsNoLonger() {
         val p = page("3")
+        p.idle(600)
         p.store.putLocal(list("unavailable"))
-        p.idle()
-        assertNull(p.card.loadingSlot)
+        p.idle(600)
+        assertFalse(p.card.room.shows)
         assertEquals(1, p.places.size)
     }
 
@@ -127,11 +133,11 @@ class TodoFirstReadTest {
         val p = page("3")
         p.reads[0].failed(JSONObject().put("code", "not_found"))
         p.idle()
-        assertNotNull("the read after it may still answer", p.card.loadingSlot)
+        assertTrue("the read after it may still answer", p.waits)
         assertEquals(1, p.places.size)
         p.reads[1].failed(JSONObject().put("code", "not_found"))
         p.idle()
-        assertNull(p.card.loadingSlot)
+        assertFalse(p.waits)
         assertEquals(2, p.places.size)
         assertEquals("nothing that says it's empty", emptyList<String>(), all(p))
         p.idle(31_000)
@@ -145,14 +151,14 @@ class TodoFirstReadTest {
         p.idle()
         p.answer(items(3))
         assertEquals(1, p.places.size)
-        assertNull(p.card.loadingSlot)
+        assertFalse(p.waits)
     }
 
     @Test fun aLostConnectionKeepsTheRoomAndLaterTheList() {
         val p = page("3")
         p.watchers.toList().forEach { it(false) }
-        p.idle()
-        assertNull(p.card.loadingSlot)
+        p.idle(20_000)
+        assertTrue(p.waits)
         assertEquals(1, p.places.size)
         p.watchers.toList().forEach { it(true) }
         p.answer(items(3))
@@ -162,46 +168,71 @@ class TodoFirstReadTest {
         p.idle()
         p.root.addView(p.page)
         p.idle()
+        p.idle(600)
         assertTrue(p.shows("Item 0"))
-        assertNull(p.card.loadingSlot)
+        assertFalse(p.waits || p.card.room.shows)
         assertEquals(1, p.places.distinct().size)
     }
 
-    @Test fun afterTenSecondsTheCardShowsWithoutItsList() {
+    @Test fun aLateListStillFindsItsRoom() {
         val p = page("3")
-        p.idle(9_900)
-        assertNotNull(p.card.loadingSlot)
-        p.idle(200)
-        assertNull(p.card.loadingSlot)
+        p.idle(60_000)
+        assertTrue(p.waits && p.card.room.shows)
         p.answer(items(3))
         assertEquals(1, p.places.size)
     }
 
+    private fun FirstReadPage.add(text: String) {
+        card.draft = text
+        all(card).filterIsInstance<android.widget.EditText>().single().onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_DONE)
+        idle()
+    }
+
     @Test fun anItemAddedBeforeTheListIsInArrivesWithIt() {
+        for (wait in listOf(0L, 600L)) {
+            val p = page("2")
+            p.idle(wait)
+            p.add("Milk")
+            assertEquals(listOf("add_item"), p.services.map { it.first })
+            assertEquals("sent, and nothing moved for it", 1, p.places.size)
+            assertTrue(p.waits)
+            // Refused: the text is back for another try.
+            p.services.single().second(false)
+            p.idle()
+            assertEquals("Milk", p.card.draft)
+            p.answer(items(2))
+            assertEquals(1, p.places.size)
+        }
+    }
+
+    @Test fun anItemAddedDuringTheReadAfterARefusalAsksAgain() {
         val p = page("2")
-        p.idle(10_100)
-        p.card.draft = "Milk"
-        p.all(p.card).filterIsInstance<TextView>().first { it is android.widget.EditText }.onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_DONE)
+        p.reads[0].failed(JSONObject().put("code", "timeout"))
         p.idle()
-        assertEquals(listOf("add_item"), p.services.map { it.first })
-        assertEquals("sent, and nothing moved for it", 1, p.places.size)
-        // Refused: the text is back for another try.
-        p.services.single().second(false)
+        p.add("Milk")
+        // The read under way is from before the change: its answer no longer counts.
+        p.reads[1].event(items(2))
         p.idle()
-        assertEquals("Milk", p.card.draft)
-        p.answer(items(2))
-        assertEquals(1, p.places.size)
+        assertTrue(p.waits)
+        p.services.single().second(true)
+        p.idle()
+        assertEquals(3, p.reads.size)
+        p.answer(items(3))
+        assertTrue(p.shows("Item 2"))
+        assertFalse(p.waits)
     }
 
     @Test fun aHiddenCardAsksNothingAndHoldsNoTimer() {
         val p = page("3", more = ""","visibility":[{"condition":"state","entity":"input_boolean.gate","state":"on"}]""")
         p.idle(20_000)
         assertTrue(p.reads.isEmpty())
-        assertTrue(p.watchers.isEmpty())
+        assertFalse(p.card.room.shows)
         p.store.putLocal(EntityState("input_boolean.gate", "on", emptyMap()))
         p.idle()
         assertEquals(1, p.reads.size)
-        assertNotNull(p.card.loadingSlot)
+        assertFalse(p.card.room.shows)
+        p.idle(600)
+        assertTrue(p.card.room.shows)
         val at = p.below()
         p.answer(items(3))
         assertEquals(at, p.below())
@@ -210,7 +241,8 @@ class TodoFirstReadTest {
     @Test fun earlierReleasesAndAnUnknownOneAreAsBefore() {
         for (version in listOf("2026.10.0", "2026.11.3", "2026.12.4", null)) {
             val p = page("3", version)
-            assertNull(p.card.loadingSlot)
+            p.idle(600)
+            assertFalse(p.card.room.shows)
             assertEquals(View.VISIBLE, p.card.standIn.visibility)
             assertEquals("$version says it's empty meanwhile", 1, all(p).size)
             p.answer(items(3))

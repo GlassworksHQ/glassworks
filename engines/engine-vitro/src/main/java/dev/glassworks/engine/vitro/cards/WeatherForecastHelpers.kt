@@ -123,7 +123,6 @@ internal object WeatherForecastHelpers {
         }
     }
 
-    /** JavaScript `items.slice(0, slots)`: negative [slots] drops the last `|slots|` entries. */
     /**
      * `_placeholderForecast`: the days that stand in for a [type] forecast until its first answer, drawn hidden. HA makes up
      * to 72. More than [MAX_STAND_INS] only add to a row that's as high with one.
@@ -142,6 +141,7 @@ internal object WeatherForecastHelpers {
 
     private const val MAX_STAND_INS = 8
 
+    /** JavaScript `items.slice(0, slots)`: negative [slots] drops the last `|slots|` entries. */
     fun sliceForecast(items: List<ForecastDay>, slots: Int): List<ForecastDay> {
         val end = when {
             slots < 0 -> if (slots <= -items.size) 0 else items.size + slots
