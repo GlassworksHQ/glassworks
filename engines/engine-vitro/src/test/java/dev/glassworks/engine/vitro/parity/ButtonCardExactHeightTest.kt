@@ -98,6 +98,19 @@ class ButtonCardExactHeightTest {
         assertEquals(35.0, exact(one), 0.01)
     }
 
+    /** Lines of 1.5 x 16.8 px are 37.8 device px, stacked unrounded: three are 113.4. */
+    @Test fun aLineHeightOfItsOwnIsExact() {
+        fun card(name: String, more: String) = button("""{"show_icon":false,"name":"$name","styles":{"card":[{"padding":"0"}],"name":[{"line-height":"1.5"}$more]}}""").inCell(120)
+        val one = card("Lamp", "")
+        assertEquals(40, one.measuredHeight)
+        assertEquals(39.8, exact(one), 0.02)
+        assertEquals("with paddings of 3.1 px", 49.1, exact(card("Lamp", """,{"padding":"3.1px 0"}""")), 0.02)
+        val three = card("Living Room Lamp", """,{"white-space":"normal"}""")
+        assertEquals(3, text(three, "Living Room Lamp").lineCount)
+        assertEquals(115.4, exact(three), 0.02)
+        assertEquals(115, three.measuredHeight)
+    }
+
     /** The paddings over and under a cell are rounded together: 7.5 and 7.5 device px are 15, not 8 and 8. */
     @Test fun aCellsPaddingsAreRoundedOnce() {
         for (cell in listOf("""{"height":"30px"}""", """{"height":"60px"},{"max-height":"30px"}""", """{"height":"30px"},{"max-height":"100%"}""")) {

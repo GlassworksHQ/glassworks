@@ -113,6 +113,119 @@ class ButtonCardOptionsTest {
         assertEquals("the field stays as tall as its text", 34, rows(42, "auto auto", pad)[0].height())
     }
 
+    private val long = "A name that is far too long"
+    private val middling = "Quite a long field"
+
+    /** The left edges and widths of field [f] beside name [n], in [cols] of a grid of 200 px. [middling] is 126 px, [long] 196, "On" 22. */
+    private fun cols(cols: String, f: String, n: String, field: String = "", grid: String = ""): List<Rect> {
+        val card = button(""""name": "$n", "custom_fields": {"f": "$f"}, "styles": {"card": [{"padding": "0"}, {"border": "none"}],
+            "grid": [{"grid-template-areas": "\"f n\""}, {"grid-template-columns": "$cols"}, {"grid-template-rows": "auto"}$grid], "name": [{"justify-self": "stretch"}], "custom_fields": {"f": [$field]}}""")
+        return all(card).filterIsInstance<TextView>().filter { it.visibility == View.VISIBLE }.map { box(card, it) }.sortedBy { it.left }
+    }
+
+    private fun widths(what: String, f: Int, n: Int, at: List<Rect>) {
+        near("$what: the field", f, at[0].width())
+        near("$what: the name", n, at[1].width())
+        assertTrue("$what: the name ends in the card, ${at[1]}", at[1].right <= 200)
+    }
+
+    @Test fun autoColumnsWithoutRoomShareIt() {
+        widths("two long texts", 100, 100, cols("auto auto", middling, long))
+        widths("a short one is full", 22, 178, cols("auto auto", "On", long))
+        widths("only an auto column gives", 74, 126, cols("auto min-content", long, middling))
+        widths("beside a fixed one", 80, 120, cols("40% auto", middling, long))
+        widths("beside a fixed one of 100 px", 100, 100, cols("100px auto", middling, long))
+        widths("beside an fr one", 126, 74, cols("auto 1fr", middling, long))
+        widths("a gap", 95, 95, cols("auto auto", middling, long, grid = """, {"column-gap": "10px"}"""))
+        widths("with room, what's left goes to both", 100, 100, cols("auto auto", "On", "On"))
+    }
+
+    @Test fun aColumnKeepsAFieldsOwnWidthAndWhatShowsOutsideIt() {
+        widths("its paddings give", 100, 100, cols("auto auto", middling, long, """{"padding": "0 20px"}"""))
+        widths("a text that shows outside its box", 126, 74, cols("auto auto", middling, long, """{"overflow": "visible"}"""))
+        widths("one that wraps, its longest word", 120, 80, cols("auto auto", middling, long, """{"overflow": "visible"}, {"white-space": "normal"}"""))
+        widths("one in an fr column", 126, 74, cols("1fr 1fr", middling, long, """{"overflow": "visible"}"""))
+        widths("a width", 150, 50, cols("auto auto", middling, long, """{"width": "150px"}"""))
+        widths("a width and paddings", 170, 30, cols("auto auto", middling, long, """{"width": "150px"}, {"padding": "0 10px"}"""))
+        widths("a min-width", 150, 50, cols("auto auto", middling, long, """{"min-width": "150px"}"""))
+        widths("a max-width", 50, 150, cols("auto auto", middling, long, """{"max-width": "50px"}"""))
+        widths("a max-width and paddings", 70, 130, cols("auto auto", middling, long, """{"max-width": "50px"}, {"padding": "0 10px"}"""))
+        widths("a width over its max-width", 80, 120, cols("auto auto", middling, long, """{"width": "150px"}, {"max-width": "80px"}"""))
+        widths("a min-width with room", 119, 81, cols("auto auto", "On", "On", """{"min-width": "60px"}"""))
+    }
+
+    @Test fun threeAutoColumnsShareAndTheShortOneIsFull() {
+        val card = button(""""name": "$long", "label": "On", "show_label": true, "custom_fields": {"f": "$middling"}, "styles": {"card": [{"padding": "0"}, {"border": "none"}],
+            "grid": [{"grid-template-areas": "\"f n l\""}, {"grid-template-columns": "auto auto auto"}, {"grid-template-rows": "auto"}]}""")
+        near("the name after 88.8 px", 89, box(card, text(card, long)).left)
+        near("the label after 177.6 px", 178, box(card, text(card, "On")).left)
+    }
+
+    @Test fun aCutTextStartsAtItsBoxsStart() {
+        // The browser has the whole line there, from the box's start and over its end, whatever its `text-align`.
+        fun side(v: TextView) = v.gravity and Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK
+        for (align in listOf("center", "right")) {
+            val card = button(""""name": "$long $long", "custom_fields": {"f": "On"}, "styles": {"grid": [{"grid-template-areas": "\"f\" \"n\""}, {"grid-template-columns": "1fr"}, {"text-align": "$align"}],
+                "custom_fields": {"f": [{"width": "100%"}]}}""")
+            val name = text(card, "$long $long")
+            val whole = side(text(card, "On"))
+            assertEquals("$align: cut", Gravity.START, side(name))
+            assertEquals("$align: whole", if (align == "right") Gravity.END else Gravity.CENTER_HORIZONTAL, whole)
+            val page = card.parent as ViewGroup
+            fun wide(w: Int) {
+                card.layoutParams = FrameLayout.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT)
+                page.measure(View.MeasureSpec.makeMeasureSpec(w + 80, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
+                page.layout(0, 0, w + 80, 600)
+            }
+            wide(600)
+            assertEquals("$align: whole once there's room", whole, side(name))
+            wide(200)
+            assertEquals("$align: cut again", Gravity.START, side(name))
+        }
+        val placed = button(field(""""position": "absolute"""", """"width": "10px"""").replace("\"F\"", "\"$long\""))
+        assertEquals("a field placed by itself", Gravity.START, side(text(placed, long)))
+    }
+
+    @Test fun aTextInTheMiddleOfHalfAPxIsOnTheNextOne() {
+        // 22 px in 45 is 11.5 px down, and the browser draws the text on the px after that.
+        for ((room, top) in listOf(44 to 11, 45 to 12, 46 to 12, 47 to 13)) {
+            val card = button(""""name": "N", "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "${room}px"}]}""")
+            assertEquals("$room px", top, box(card, text(card, "N")).top)
+        }
+    }
+
+    // --- line-height, the same in Firefox: a line is exactly that tall, its text in the middle ---
+
+    /** The name's height with [style], and how far the middle of its first line's text is under its top. */
+    private fun line(style: String, name: String = "Name", card: String = ""): Pair<Int, Float> {
+        val v = button(""""name": "$name", "styles": {"card": [{"padding": "0"}, {"border": "none"}$card], "name": [$style]}""")
+        val tv = text(v, name)
+        val fm = tv.paint.fontMetrics
+        return tv.height to tv.totalPaddingTop + tv.layout.getLineBaseline(0) + (fm.ascent + fm.descent) / 2f
+    }
+
+    @Test fun aLineIsAsTallAsItsLineHeight() {
+        for ((css, height) in listOf("30px" to 30, "10px" to 10, "1" to 17, "1.5" to 25, "150%" to 25, "2em" to 34, "25.3px" to 25)) {
+            val (h, middle) = line("""{"line-height": "$css"}""")
+            near("$css: the name", height, h, 0)
+            assertEquals("$css: its text is in the middle", height / 2f, middle, 1.1f)
+        }
+        val (padded, middle) = line("""{"line-height": "30px"}, {"padding": "5px 0"}""")
+        near("30px and paddings of 5", 40, padded, 0)
+        assertEquals(20f, middle, 1.1f)
+        near("the card's own line-height", 40, line("", card = """, {"line-height": "40px"}""").first, 0)
+        near("normal over the card's", 22, line("""{"line-height": "normal"}""", card = """, {"line-height": "40px"}""").first, 1)
+    }
+
+    @Test fun everyWrappedLineIsAsTallAsItsLineHeight() {
+        val twice = "$long $long"
+        for ((css, height) in listOf("30px" to 60, "10px" to 20, "25.3px" to 51)) {
+            val (h, middle) = line("""{"line-height": "$css"}, {"white-space": "normal"}""", twice)
+            near("$css: two lines", height, h, 0)
+            assertEquals("$css: the first line's text is in its middle", height / 4f, middle, 1.1f)
+        }
+    }
+
     @Test fun aRowOrColumnIsNeverSmallerThanAnImageCellsOwnSize() {
         store.putLocal(EntityState("light.a", "on", emptyMap()))
         fun card(height: Int, cell: String, grid: String = "") = button(""""entity": "light.a", "name": "N", "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "${height}px"}],
