@@ -30,6 +30,7 @@ import dev.glassworks.TimerBoard.Entry
 import dev.glassworks.TimerOverlay
 import dev.glassworks.VoiceOverlay
 import dev.glassworks.ui.LightInPlace
+import dev.glassworks.i18n.Language
 import dev.glassworks.ui.Mockup
 import dev.glassworks.assist.VoiceUi
 import org.junit.Rule
@@ -67,21 +68,21 @@ class TimerMockups {
 
     private fun bakeWait() = idle(200)
 
-    private fun layout(v: View) {
-        v.measure(View.MeasureSpec.makeMeasureSpec(W, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(H, View.MeasureSpec.EXACTLY))
-        v.layout(0, 0, W, H)
+    private fun layout(v: View, w: Int = W, h: Int = H) {
+        v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        v.layout(0, 0, w, h)
     }
 
     /** Draw-and-idle a few times: Robolectric starts view animations only once a frame has been drawn. */
-    private fun settle(v: View) {
-        val scratch = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
-        repeat(3) { layout(v); v.draw(Canvas(scratch)); idle(300) }
+    private fun settle(v: View, w: Int = W, h: Int = H) {
+        val scratch = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        repeat(3) { layout(v, w, h); v.draw(Canvas(scratch)); idle(300) }
     }
 
-    private fun save(name: String, v: View) {
-        settle(v)
-        layout(v)
-        val b = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
+    private fun save(name: String, v: View, w: Int = W, h: Int = H) {
+        settle(v, w, h)
+        layout(v, w, h)
+        val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         v.draw(Canvas(b))
         val out = File(dir!!).apply { mkdirs() }
         File(out, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -89,7 +90,7 @@ class TimerMockups {
 
     private class Scene(val root: FrameLayout, val timers: TimerOverlay, val voice: VoiceOverlay)
 
-    private fun scene(): Scene {
+    private fun scene(w: Int = W, h: Int = H): Scene {
         val a = Robolectric.buildActivity(Activity::class.java).setup().get()
         a.getSharedPreferences("timers", Context.MODE_PRIVATE).edit().clear().commit()
         val root = FrameLayout(a)
@@ -99,7 +100,7 @@ class TimerMockups {
         root.addView(timers, timers.layoutParams())
         root.addView(voice, FrameLayout.LayoutParams(-1, -1))
         a.setContentView(root, ViewGroup.LayoutParams(-1, -1))
-        layout(root)
+        layout(root, w, h)
         idle()
         return Scene(root, timers, voice)
     }
@@ -189,6 +190,37 @@ class TimerMockups {
             s.timers.refresh(); bakeWait(); idle(1200)
             save(name, s.root)
         }
+    }
+
+    /** The same with a long German timer and room name, on the S1 and on a small square panel (#5424). */
+    @Test
+    fun aLongNamedTimerFromAnotherRoom() = longNamed("rooms-8-long-ringing", W, H)
+
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi")
+    fun aTimerFromAnotherRoomOnASquarePanel() {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", dir != null)
+        ringing("rooms-9-square-ringing", "Pasta\u00a0· Kitchen", 600, 480, 480)
+        longNamed("rooms-9-square-long-ringing", 480, 480)
+    }
+
+    private fun longNamed(name: String, w: Int, h: Int) {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", dir != null)
+        try {
+            Language.setProfile("de")
+            ringing(name, "Kartoffelgratin mit Bergkäse\u00a0· Arbeitszimmer im Dachgeschoss", 4500, w, h)
+        } finally {
+            Language.reset()
+        }
+    }
+
+    private fun ringing(name: String, timer: String, seconds: Int, w: Int, h: Int) {
+        TimerBoard.reset()
+        val s = scene(w, h)
+        TimerBoard.update(listOf(Entry("p", timer, seconds, seconds, true)))
+        TimerBoard.finished(timer, id = "p")
+        TimerBoard.update(emptyList())
+        s.timers.refresh(); bakeWait(); idle(1200)
+        save(name, s.root, w, h)
     }
 
     /** A stand-in for a busy dashboard: cards, amber tiles and a white button, so the halos show. */

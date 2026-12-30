@@ -116,7 +116,7 @@ Start a pasta timer in the kitchen, walk into the living room, and it's there to
 
 What happens then:
 
-- **While it runs,** the other panels show it as a [live activity](notifications.md#live-activities) with its name, the room and the countdown, such as *Pasta · Kitchen*. Tap it to add 5 minutes or cancel it. Pausing or adding time by voice shows everywhere too. A panel that was off or restarting catches up within a minute.
+- **While it runs,** the other panels show it as a [live activity](notifications.md#live-activities) with its name, the room and the countdown, such as *Pasta · Kitchen*. Tap it to add 5 minutes or cancel it. Pausing or adding time by voice shows everywhere too. A paused timer says so, as *Paused · Pasta*, and names the room when you tap it. A panel that was off or restarting catches up within a minute.
 - **When it ends,** it rings on every panel where someone is. If nobody is at the panel you started it on, that one goes quiet as soon as another panel rings, but keeps the timer on screen. With nobody around, only the panel you started it on rings. If that one is offline, every panel that can be reached rings.
 - **When you stop it** on one panel, by touch or with the wake word, it ends on all of them. Otherwise each panel stops by itself after a minute, as always.
 

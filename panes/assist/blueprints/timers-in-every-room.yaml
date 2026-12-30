@@ -250,8 +250,9 @@ actions:
                           - action: "{{ repeat.item.notify }}"
                             continue_on_error: true
                             data:
-                              title: "{{ title }}"
-                              message: "{{ words.paused if timer.status == 'paused' else '' }}"
+                              # A badge cuts long text at its end, so "Paused" goes first. The room is on the opened card.
+                              title: "{{ words.paused ~ ' · ' ~ (trigger.timer.name or words.timer) if timer.status == 'paused' else title }}"
+                              message: "{{ origin.room if timer.status == 'paused' else '' }}"
                               data: >-
                                 {% set left = timer.remaining | round(0, 'ceil') | int %}
                                 {% set clock = '%d:%02d:%02d' % (left // 3600, left // 60 % 60, left % 60) if left >= 3600
