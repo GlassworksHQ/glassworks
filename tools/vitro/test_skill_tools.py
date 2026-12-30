@@ -491,7 +491,7 @@ class HaSnapshotTest(unittest.TestCase):
     def test_redacts_by_any_spelling_of_a_secrets_name_and_all_that_is_in_it(self):
         secret = {"apiKey": "x1", "accessToken": "x2", "wifi-passphrase": "x3", "credentials": {"user": "x4", "more": ["x5", {"n": 6}]},
                   "webhook": "x7", "pins": [1234], "APIKey": "x8", "webhookId": "x9"}
-        kept = {"key": "a", "keys": ["b"], "shopping_list": "c", "mapping": {"d": 1}, "spin": 2, "encoder": "e", "show_password": True}
+        kept = {"key": "a", "keys": ["b"], "shopping_list": "c", "mapping": {"d": 1}, "spin": 2, "encoder": "e", "show_code": True}
         clean = ha_snapshot.sanitize_dashboard({**secret, **kept})
         self.assertEqual(kept, {k: clean[k] for k in kept})
         self.assertEqual({"user": "REDACTED", "more": ["REDACTED", {"n": "REDACTED"}]}, clean["credentials"])
