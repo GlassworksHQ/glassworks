@@ -312,6 +312,9 @@ class FakeHaServer {
     /** Commands of integrations Home Assistant hasn't loaded yet: `unknown_command`, as while it starts. */
     @Volatile var notLoaded: Set<String> = emptySet()
 
+    /** Commands whose integration is loaded and whose entity isn't set up yet, or gone: `invalid_entity_id`. */
+    @Volatile var noEntity: Set<String> = emptySet()
+
     /** `history/stream`'s first event; null: `unknown_command`. */
     @Volatile var historyStream: JSONObject? = null
 
@@ -702,6 +705,7 @@ class FakeHaServer {
         answered += m.optString("type")
         val id = m.optInt("id", -1)
         if (m.optString("type") in notLoaded) return fail(sock, id, "unknown_command")
+        if (m.optString("type") in noEntity) return fail(sock, id, "invalid_entity_id")
         when (m.optString("type")) {
             "auth" ->
                 if (m.optString("access_token") in acceptedTokens) {

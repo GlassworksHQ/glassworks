@@ -5976,8 +5976,10 @@ class HaDashboardClientTest {
         assertEquals(emptyList<String?>(), heard.errors.toList())
     }
 
-    private fun todoState(state: String) = server.pushEvent(server.lastId("subscribe_entities")!!,
-        JSONObject().put("a", JSONObject().put("todo.shopping", JSONObject().put("s", state).put("a", JSONObject()))))
+    private fun todoState(state: String) = entityState("todo.shopping", state)
+
+    private fun entityState(id: String, state: String) = server.pushEvent(server.lastId("subscribe_entities")!!,
+        JSONObject().put("a", JSONObject().put(id, JSONObject().put("s", state).put("a", JSONObject()))))
 
     /** `todo` loads a moment before its lists: asked for in between, Home Assistant knows no such entity. */
     @Test
@@ -6078,6 +6080,59 @@ class HaDashboardClientTest {
         server.release("get_config")
         awaitCondition("heard again") { heard.events.get() == 2 }
         assertEquals(sent + 1, server.commands(todoFeed).size)
+    }
+
+    /**
+     * `weather` is loaded and its entity not set up yet: `invalid_entity_id` (weather/websocket_api.py). Tiles and More Info
+     * wouldn't ask again; HA's weather card does, after two seconds.
+     */
+    @Test
+    fun aHeldForecastRefusedBeforeItsEntityIsSetUpGoesOutOnceItHasAState() {
+        val feed = "weather/subscribe_forecast"
+        val c = connected()
+        val heard = AtomicInteger()
+        c.subscribeForecast("weather.home", "daily") { heard.incrementAndGet() }
+        awaitCondition("the first answer") { heard.get() == 1 }
+        haStarts("NOT_RUNNING", "weather")
+        server.noEntity = setOf(feed)
+        server.dropConnection()
+        awaitConnection(2, "asked too early") { server.commands(feed).size == 2 }
+        c.roundTrip()
+        entityState("light.lounge_lamp", "on")
+        c.roundTrip()
+        c.roundTrip()
+        assertEquals("not for another entity", 2, server.commands(feed).size)
+        server.noEntity = emptySet()
+        entityState("weather.home", "sunny")
+        awaitCondition("heard again while the rest still loads") { heard.get() == 2 }
+        haStarts("RUNNING", "weather")
+        c.configUpdated()
+        assertEquals("sent once", 3, server.commands(feed).size)
+        assertEquals(1, c.heldCount())
+    }
+
+    /** A list deleted during the restart: its card hears so once Home Assistant runs, and at once from then on. */
+    @Test
+    fun aHeldListWhoseEntityIsGoneIsReportedOnceHomeAssistantRuns() {
+        val c = connected()
+        val heard = c.followTodo()
+        awaitCondition("the first answer") { heard.events.get() == 1 }
+        haStarts("STARTING", "todo")
+        server.noEntity = setOf(todoFeed)
+        server.dropConnection()
+        awaitConnection(2, "asked too early") { server.commands(todoFeed).size == 2 }
+        c.roundTrip()
+        assertEquals("it may still come", emptyList<String?>(), heard.errors.toList())
+        haStarts("RUNNING", "todo")
+        c.configUpdated()
+        awaitCondition("gone for good") { heard.errors.isNotEmpty() }
+        c.configUpdated()
+        assertEquals(listOf<String?>("invalid_entity_id"), heard.errors.toList())
+        assertEquals(3, server.commands(todoFeed).size)
+        val again = c.followTodo()
+        awaitCondition("a running Home Assistant's answer is final") { again.errors.isNotEmpty() }
+        assertEquals(4, server.commands(todoFeed).size)
+        assertEquals(0, c.heldCount())
     }
 
     /** Any other refusal is an answer, while it starts too. */
