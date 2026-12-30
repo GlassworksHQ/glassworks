@@ -76,6 +76,18 @@ class OwnTextSizesTest {
         }
     }
 
+    /** Its two lines are Home Assistant's `ha-tile-info`, not Mushroom's own. */
+    @Test fun mushroomsTemplateCardFollowsThePage() {
+        val config = """{"type":"custom:mushroom-template-card","entity":"light.hall","primary":"Hall","secondary":"Bright","icon":"mdi:lamp"}"""
+        for ((vars, lines) in listOf(
+            ("a" to "b") to listOf("Hall" to 14f, "Bright" to 12f),
+            ("ha-font-size-m" to "20px") to listOf("Hall" to 20f, "Bright" to 12f),
+            ("ha-font-size-scale" to "1.25") to listOf("Hall" to 17.5f, "Bright" to 15f),
+        )) assertEquals("$vars", lines, sizes(config, vars))
+        val page = theme("ha-font-size-m" to "20px")
+        assertSame(page, page.sizedFor("custom:mushroom-template-card"))
+    }
+
     /** A Bubble Card pop-up has other cards in it. */
     @Test fun aCardInsideOneFollowsThePageAgain() {
         for ((vars, scale) in listOf(("ha-font-size-m" to "20px") to 20f / 14f, ("ha-font-size-scale" to "1.25") to 1.25f)) {

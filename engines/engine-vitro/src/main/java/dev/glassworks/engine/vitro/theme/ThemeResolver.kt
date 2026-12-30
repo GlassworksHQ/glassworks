@@ -45,9 +45,13 @@ data class EdgeInsetsDp(
 /**
  * Custom cards that give their texts sizes in `px` or `rem`, which no text size of Home Assistant's changes: Bubble Card
  * 3.4.3 (`base-card/styles.css`), button-card (`styles.ts`, 1.2rem), clock-weather-card (`styles.ts`) and Mushroom 5.3.0
- * (`utils/theme.ts`).
+ * (`utils/theme.ts`). Not Mushroom's template card: its texts are an `ha-tile-info`, its features Home Assistant's
+ * (`template-card.ts`).
  */
-private val OWN_SIZES = listOf("custom:bubble-card", "custom:button-card", "custom:clock-weather-card", "custom:mushroom-")
+private val OWN_SIZES = setOf("custom:bubble-card", "custom:button-card", "custom:clock-weather-card") + listOf(
+    "alarm-control-panel", "chips", "climate", "cover", "entity", "fan", "humidifier", "light", "lock", "media-player",
+    "number", "person", "select", "title", "update", "vacuum",
+).map { "custom:mushroom-$it-card" }
 
 /** Parsed container-level `card-mod` styles that Vitro can apply natively without a browser. */
 data class CardModStyle(
@@ -268,7 +272,7 @@ data class ResolvedTheme(
     private fun scaled(scale: Float) = if (scale == fontScale) this else copy(fontScale = scale)
 
     /** This theme for a card of [type]: one with text sizes of its own ([OWN_SIZES]) doesn't follow the page's, a card in it does again. */
-    internal fun sizedFor(type: String): ResolvedTheme = if (OWN_SIZES.any(type::startsWith)) withOwnSizes else withPageSizes
+    internal fun sizedFor(type: String): ResolvedTheme = if (type in OWN_SIZES) withOwnSizes else withPageSizes
 
     /** This theme with each shape its cards asked for ([cardShape]), the last 32: a template can go through any number of them. */
     internal val shapes: LinkedHashMap<Map<String, String>, ResolvedTheme> by lazy {
