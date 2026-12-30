@@ -16,6 +16,8 @@ const enc = new TextEncoder();
 export const fill = (n: number, v: number) => new Uint8Array(n).fill(v);
 export const STOCK = { boot_a: fill(65536, 0xa1), boot_b: fill(65536, 0xb1), vbmeta_a: fill(4096, 0x5b), misc: new Uint8Array(4096), dtbo_a: fill(4096, 0xd1), uboot_env: blankUbootEnv() };
 export const PATCHED = fill(65536, 0xee);
+/** The patched image of an older Glassworks. */
+export const OLDER = (() => { const b = fill(65536, 0xe0); b[0] = 0xee; return b; })();
 export const GW_ENV = buildUbootEnvImage({ glassworks_frame: 'lululemon-mirror-1.1', bootcmd: 'booti' });
 export const plan = { ...mirror11Recipe().backup, isPatched: async (b: Uint8Array) => b[0] === 0xee };
 export const backup = (): Map<string, Uint8Array> => new Map(Object.entries({ ...STOCK, boot: STOCK.boot_a }).map(([k, v]) => [k, v.slice()]));
@@ -203,7 +205,8 @@ export class Mirror {
    */
   async start(): Promise<Started> {
     const ours = await isGlassworksUbootEnv(this.env());
-    if (ours && this.bytes('boot_b')[0] !== 0xee) return 'nothing';
+    // a stock image doesn't start with Glassworks' environment, and half of one image over another starts with none
+    if (ours && ![PATCHED, OLDER].some((x) => Buffer.compare(x, this.bytes('boot_b')) === 0)) return 'nothing';
     if (!ours && this.bytes('misc').subarray(0, 13).every((b, i) => b === TO_RECOVERY[i])) return 'recovery';
     const s = this.storage();
     if (s === 'empty') { this.put('userdata', storage(ours ? 'software' : 'hardware')); return ours ? 'launcher' : 'stock'; }

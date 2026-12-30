@@ -52,7 +52,7 @@ describe('a failure, in words', () => {
   it.each([[undefined, /^Unplug your panel, and plug it in only when the page says so.*ask for help and include the technical log\.$/], ['flush', /^Another try would stop at the same place/]] as const)(
     'an install stopped by its last look before the first write (%s): nothing was written, and what to do', (why, fix) => {
       const e = new WritesRefused('RAM helper op "check-install" failed: err: not started', why);
-      const f = explain(e, 2, 'none', false, undefined, { check: 'writePlan' } as never);
+      const f = explain(e, 2, 'none', false, undefined, 1, { check: 'writePlan' });
       expect(f.title).toBe('Kiln stopped before writing anything');
       expect(f.happened).toBe('Don\'t worry, nothing was written to your panel.');
       expect(f.fix).toMatch(fix);
@@ -60,8 +60,23 @@ describe('a failure, in words', () => {
       // on a retry after a try that wrote, that one still counts, and the way on stays the same
       const after = explain(e, 2, 'none', false, 'written');
       expect(after.happened).toBe('This try wrote nothing, though an earlier try did write to your panel.');
+      expect(after.title).toBe('Kiln stopped before the install was finished');
       expect(after.fix).toMatch(fix);
       expect(after.wrote).toBe(true);
+      for (const earlier of ['apps', 'unknown'] as const) expect(explain(e, 2, 'none', false, earlier).title).toBe('Kiln stopped before the install was finished');
+    });
+
+  it.each([[undefined, /^Unplug your panel, and plug it in only when the page says so.*Then install again\..*ask for help and include the technical log\.$/], ['flush', /^Another try would stop at the same place.*ask for help and include the technical log\.$/i]] as const)(
+    'an install refused before a later write (%s): what to do, and never that nothing was written', (why, fix) => {
+      const e = new WritesRefused('The app storage wasn\'t emptied: err: not started', why, true);
+      for (const [written, said] of [['maybe', /may/], ['verified', /^Part of the new software was written/]] as const) {
+        const f = explain(e, 2, written, false, undefined, 1, { check: 'verify' });
+        expect(f.title).toBe('Kiln stopped before the install was finished');
+        expect(f.happened).toMatch(said);
+        expect(f.fix).toMatch(fix);
+        expect(f.wrote).toBe(true);
+        expect(`${f.title} ${f.body}`).not.toMatch(/nothing|as it did before/i);
+      }
     });
 
   it('Undo refused before its erase, on a retry after a try that wrote: it doesn\'t say that nothing changed', () => {

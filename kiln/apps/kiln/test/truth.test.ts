@@ -422,6 +422,8 @@ describe('truth.ts: exhaustive rule table across every failure × flow × writte
     { id: 'storageFlush', error: () => new StorageNotErased('RAM helper op "erase-userdata" failed: err: not started: dd can\'t flush here', false, 'flush') },
     { id: 'writesRefused', error: () => new WritesRefused('RAM helper op "check-install" failed: err: not started: userdata is in use') },
     { id: 'writesFlush', error: () => new WritesRefused('RAM helper op "check-install" failed: err: not started: dd can\'t flush here', 'flush') },
+    { id: 'writesStopped', error: () => new WritesRefused('The app storage wasn\'t emptied: err: not started: userdata is in use', undefined, true) },
+    { id: 'writesStoppedFlush', error: () => new WritesRefused('The app storage wasn\'t emptied: err: not started: dd can\'t flush here', 'flush', true) },
     { id: 'wipeRefused', error: () => new WipeRefused('boot-recovery') },
     { id: 'wipeFailed', error: () => new WipeFailed('transfer error') },
     { id: 'backupRefused', error: () => new BackupRefused('missing boot') },
@@ -523,15 +525,15 @@ describe('truth.ts: exhaustive rule table across every failure × flow × writte
                     }
                   }
                   // Rule: where the same try stops at the same place, trying again is never offered
-                  if (fc.id === 'pendingResetAsk' || fc.id === 'storageCopy' || fc.id === 'storageFlush' || fc.id === 'writesFlush') {
+                  if (fc.id === 'pendingResetAsk' || fc.id === 'storageCopy' || fc.id === 'storageFlush' || fc.id === 'writesFlush' || fc.id === 'writesStoppedFlush') {
                     const want = fc.id === 'storageCopy' ? ['undo', enCat['explain.storageCopy.fix']]
-                      : ['help', enCat[fc.id === 'storageFlush' || fc.id === 'writesFlush' ? 'explain.storageRefused.fixFlush' : 'explain.pendingReset.ask.fix']];
+                      : ['help', enCat[fc.id === 'storageFlush' || fc.id === 'writesFlush' ? 'explain.storageRefused.fixFlush' : fc.id === 'writesStoppedFlush' ? 'explain.writesStopped.fixFlush' : 'explain.pendingReset.ask.fix']];
                     if (enFirst.primaryAction !== want[0] || enFirst.fix !== want[1] || enFirst.secondaryRetry || enFirst.secondaryUndo || enFirst.secondaryByHand) {
                       violations.push(`[same-stop-again] ${ctx}: action=${enFirst.primaryAction} fix=${enFirst.fix}`);
                     }
                   }
                   // Rule: refused before its first write, the install says to install again, and offers just that first
-                  if (fc.id === 'writesRefused' && (enFirst.primaryAction !== 'retry' || enFirst.fix !== enCat['explain.writesRefused.fix'])) {
+                  if ((fc.id === 'writesRefused' || fc.id === 'writesStopped') && (enFirst.primaryAction !== 'retry' || enFirst.fix !== enCat['explain.writesRefused.fix'])) {
                     violations.push(`[writes-refused] ${ctx}: action=${enFirst.primaryAction} fix=${enFirst.fix}`);
                   }
                   if (fc.id === 'pendingResetOwn' || fc.id === 'pendingResetOther') {

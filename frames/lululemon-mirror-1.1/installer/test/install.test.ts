@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { AdbKey } from '@glassworks/adb';
 import { InstallFlow, WritesRefused } from '@glassworks/kiln-core';
 import { RAMHELPER_OPS_SH, blankUbootEnv, mirror11Recipe } from '../src/index';
-import { ENV_AT, GW_ENV, KEPT, Mirror, PATCHED, START, STOCK, after, same, storage, type Cut, type Kept, type Started, type State } from './mirror';
+import { ENV_AT, GW_ENV, KEPT, Mirror, OLDER, PATCHED, START, STOCK, after, same, storage, type Cut, type Kept, type Started, type State } from './mirror';
 
 vi.mock('@glassworks/bootpatch', async (real) => ({ ...await real<object>(), isMagiskPatched: async (b: Uint8Array) => b[0] === 0xee }));
 
@@ -44,8 +44,10 @@ describe.each<[string, string | undefined]>([
     return m;
   };
   const again = (from?: State) => new Mirror(toybox, from);
+  /** One with an older Glassworks: its environment starts boot_b already, and the install writes another image there. */
+  const update = (from?: State) => { const m = new Mirror(toybox, from); if (!from) m.put('boot_b', OLDER); return m; };
 
-  it.each([['its own system', stock, 'stock'], ['Glassworks already', again, 'glassworks']] as const)('on a Mirror with %s: checks first, then writes boot_b, erases the app storage, writes the U-Boot environment, and nothing else', async (_what, mirror, was) => {
+  it.each([['its own system', stock, 'stock'], ['Glassworks already', again, 'glassworks'], ['an older Glassworks', update, 'glassworks']] as const)('on a Mirror with %s: checks first, then writes boot_b, erases the app storage, writes the U-Boot environment, and nothing else', async (_what, mirror, was) => {
     const m = mirror();
     expect(await m.start()).toBe(was);
     const log: string[] = [];
@@ -86,13 +88,20 @@ describe.each<[string, string | undefined]>([
     return { events: whole.events, seen };
   }
 
-  it.each([['its own system', stock, ['stock', 'launcher'], 'recovery'], ['Glassworks already', again, ['glassworks', 'launcher'], 'restart loop']] as const)(
-    'on a Mirror with %s, the power goes at any moment: a system starts, and installing again finishes', async (_what, mirror, fine, torn) => {
+  it.each([
+    ['its own system', stock, ['stock', 'launcher'], ['recovery']],
+    ['Glassworks already', again, ['glassworks', 'launcher'], ['restart loop']],
+    // its environment starts boot_b while the install writes it: half of the new image is the second moment
+    ['an older Glassworks', update, ['glassworks', 'launcher'], ['nothing', 'restart loop']],
+  ] as const)(
+    'on a Mirror with %s, the power goes at any moment: a system starts, but for the moments named here, and installing again finishes from every one', async (_what, mirror, fine, torn) => {
       const { events, seen } = await sweep(mirror);
       expect(events).toBeGreaterThan(12);
       // half of the very first 4 KiB of the app storage is the one moment that leaves storage no system can open, as for Undo
       const bad = seen.filter((x) => !(fine as readonly Started[]).includes(x.started));
-      expect(bad).toEqual([{ event: expect.any(Number), kept: 'half of the last', started: torn }]);
+      expect(bad.every((x) => x.kept === 'half of the last')).toBe(true);
+      expect([...new Set(bad.map((x) => x.started))]).toEqual(torn);
+      expect(bad.filter((x) => x.started === torn.at(-1))).toHaveLength(1); // the 4 KiB: one write, flushed by itself
       // and once the restart is asked for, Glassworks' own Android always starts
       expect(seen.filter((x) => x.event === events).every((x) => x.started === 'launcher')).toBe(true);
     }, 120_000);
@@ -129,18 +138,26 @@ describe.each<[string, string | undefined]>([
     expect(m.script).not.toBe(RAMHELPER_OPS_SH);
     await expect(install(m)).rejects.toThrow(/did not confirm the write/);
     expect(m.restarted).toBe(false);
+    expect(m.writes).toEqual(['boot_b 0 65536']);
+    expect(m.bytes('userdata')).toEqual(storage('hardware'));
     expect(await m.start()).toBe('stock');
     m.script = RAMHELPER_OPS_SH;
     await install(m);
     isInstalled(m);
   });
 
-  it('an app storage that can\'t be erased any more after boot_b is written: never called "nothing written"', async () => {
+  it.each<[string, string, string | undefined]>([
+    ['in use by then', 'echo "$(readlink -f /dev/block/by-name/userdata) /mnt/x f2fs rw 0 0" >> /proc/mounts', undefined],
+    ['dd that can\'t flush any more', 'dd() { case "$*" in *flush.probe*) return 1 ;; esac; command dd "$@"; }', 'flush'],
+  ])('an app storage that can\'t be erased any more after boot_b is written (%s): refused, and never called "nothing written"', async (_what, first, why) => {
     const m = stock();
-    // free at the check, in use by the time of the erase
-    m.script = RAMHELPER_OPS_SH.replace('erase-userdata)\n', 'erase-userdata)\n        echo "$(readlink -f /dev/block/by-name/userdata) /mnt/x f2fs rw 0 0" >> /proc/mounts\n');
+    // free at the check, refused by the time of the erase
+    m.script = RAMHELPER_OPS_SH.replace('erase-userdata)\n', `erase-userdata)\n        ${first}\n`);
     const err = await install(m).catch((e: unknown) => e);
-    expect(err).toMatchObject({ name: 'Error', message: expect.stringContaining('The app storage wasn\'t emptied') });
+    expect(err).toBeInstanceOf(WritesRefused);
+    expect(err).toMatchObject({ wrote: true, why, message: expect.stringContaining('The app storage wasn\'t emptied') });
+    expect(m.writes).toEqual(['boot_b 0 65536']);
+    expect(m.bytes('userdata')).toEqual(storage('hardware'));
     expect(await m.start()).toBe('stock');
   });
 });
