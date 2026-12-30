@@ -3461,6 +3461,30 @@ class VitroFallbackReturnTest {
         assertNull(view.session!!.energyCollection("energy_dashboard").prefs?.resourceDevices)
     }
 
+    /** 2027.1's Home names what its summaries leave out, which December's cards don't take: that's Vitro's own config, not one of theirs. */
+    @Test fun homeStaysNativeWhenHomeAssistantGoesBackToDecember() {
+        january()
+        server.systemData["security"] = JSONObject().put("alert_entities", org.json.JSONArray().put(JSONObject().put("entity", "binary_sensor.smoke")))
+        server.initialEntities.put("binary_sensor.smoke", JSONObject("""{"s":"on","a":{"device_class":"smoke"}}"""))
+        val fb = RecordingEngine()
+        val page = homePanel(fb, summaryPanels + ("home" to "home"))
+        val view = vitroView(page)
+        fun january() = "hide_empty" in view.dashboard!!.views[view.currentViewIndex].raw.toString().substringAfter("\"alerts\"", "").take(400)
+        awaitMain("January's alerts summary") { january() }
+        after(500)
+        server.haVersion = "2026.12.4"
+        server.haConfig.put("version", "2026.12.4")
+        val asked = server.commands("get_config").size
+        server.dropConnection()
+        server.awaitReconnect("back as December", tick = { after(50) }) { server.commands("get_config").size > asked }
+        awaitMain("December's config") { view.session!!.haConfig().optString("version") == "2026.12.4" }
+        after(2_000)
+        assertTrue("nothing went to Home Assistant's page", fb.opens.isEmpty())
+        assertEquals("$base/home/overview", host.locations.last())
+        awaitMain("December's Home") { !january() }
+        assertTrue(fb.opens.isEmpty())
+    }
+
     @Test fun theSignInSaysTheNewReleaseBeforeTheConfigDoes() {
         decemberEnergy()
         val page = readyPage(RecordingEngine())
