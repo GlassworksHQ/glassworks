@@ -24,6 +24,9 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.MdiIcons
+import java.io.File
+import java.io.FileOutputStream
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assume.assumeTrue
@@ -34,8 +37,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
-import java.io.File
-import java.io.FileOutputStream
 
 /** Cards and More Info's top at `--ha-font-size-scale` 1 and 1.25 (#4804), for a PR's pictures. Only with `-PvitroMockupDir=<dir>`. */
 @RunWith(RobolectricTestRunner::class)
@@ -56,6 +57,8 @@ class FontSizeMockups {
 
     private fun sheet(scale: String): Bitmap = Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
         val activity = controller.get()
+        MdiIcons.init(activity)
+        MdiIcons.catalogSize() // every icon is in before a picture
         val vars = JSONObject().put("ha-font-size-scale", scale)
         val theme = ThemeResolver.resolve(ThemeCatalog.parse(JSONObject().put("themes", JSONObject().put("T", vars)).put("default_theme", "T").put("default_dark_theme", "T")), dark = true, overrideTheme = "T")
         val session = testSession(

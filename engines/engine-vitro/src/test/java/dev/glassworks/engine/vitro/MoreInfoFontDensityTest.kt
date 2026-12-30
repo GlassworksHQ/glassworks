@@ -89,7 +89,7 @@ class MoreInfoFontDensityTest {
                         val row = rows.row(entry, true, true, HaLogbook.NameDetail.NONE) as ViewGroup
                         place(row, ctx.px(740f))
                         val time = (0 until row.childCount).map(row::getChildAt).filterIsInstance<TextView>().first()
-                        assertEquals(at, ctx.px(72f), time.width)
+                        assertEquals(at, 72f * ctx.dp, time.width.toFloat(), 1f) // its edges are on whole px
                         val cut = time.layout.getEllipsisCount(0) > 0
                         seen += cut
                         val atLeft = time.layout.getLineLeft(0) < 1f
