@@ -1264,6 +1264,24 @@ class WarmStartTest {
         assertEquals("and nothing ran", 0, ran)
     }
 
+    /** The disk answers a client that's gone: that says nothing about what the page's client still has to ask. */
+    @Test
+    fun aClientThatsGoneLeavesTheWelcomesQuestionToTheNextOne() {
+        val view = vitroView(open(engine(warm = false)))
+        val disk = ArrayList<Runnable>()
+        val cache = WarmDashboardCache(warmDir, io = { disk += it })
+        cache.putHomeWelcome(WarmDashboardCache.Key.of(base, dev.glassworks.engine.vitro.ui.VitroCardContext.tokenSignIn(TOKEN))!!,
+            JSONObject().put("home", JSONObject().put("welcome_banner_dismissed", false)).put("core", JSONObject().put("onboarded_version", "2025.12.1")))
+        val gone = WarmStart(
+            cache = cache, origin = base, firstPath = "home", view = view, current = { false }, client = { null }, post = { },
+            viewPath = { null }, follow = { _, _ -> }, show = { _, _ -> },
+        )
+        gone.token(TOKEN)
+        while (disk.isNotEmpty()) disk.removeAt(0).run()
+        idle()
+        assertTrue(view.header.welcome.versionWanted)
+    }
+
     /** The panel signed out, and the page hasn't let go of its client yet: an answer whose wait ends now isn't shown. */
     @Test
     fun aHeldAnswerIsNotShownAfterASignOut() {

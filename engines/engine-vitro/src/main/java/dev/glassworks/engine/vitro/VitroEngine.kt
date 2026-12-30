@@ -1779,7 +1779,7 @@ class VitroEngine(
 
             override fun onDashboardEdited(urlPath: String?) = answer { edited.updated(urlPath) }
             override fun onHomeSettings(settings: JSONObject, version: HomeWelcomeRead.Answer?) = answer { warm.homeWelcome(vitroView.header.welcome.homeSettings(settings, version)) }
-            override fun homeVersionWanted() = vitroView.header.welcome.versionWanted
+            override fun homeVersionWanted() = !warm.homeVersionKept && vitroView.header.welcome.versionWanted
             override fun onEnergyPrefs(prefs: EnergyPrefs) = answer { if (currentDashboardPath == EnergyPanel.PANEL) vitroView.session?.updateEnergyPrefs(prefs, entities::retainRuntime) }
 
             override fun onDashboardRefused(urlPath: String?) {

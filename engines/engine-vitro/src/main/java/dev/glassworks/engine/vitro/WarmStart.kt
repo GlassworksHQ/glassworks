@@ -186,6 +186,10 @@ internal class WarmStart(
         keep { putResources(it, resources) }
     }
 
+    /** The last start kept the version the home was set up with, which is on its way to Home's welcome: nobody has to ask for it. */
+    @Volatile var homeVersionKept = false
+        private set
+
     /** What Home's welcome needs to know before Home Assistant answers ([dev.glassworks.engine.vitro.ui.HomeWelcome]). */
     fun homeWelcome(known: JSONObject) = keep { putHomeWelcome(it, known) }
 
@@ -225,8 +229,8 @@ internal class WarmStart(
 
     /** The cache's thread: the kept look goes on screen; the kept config waits for HA's access check ([take]). */
     private fun loaded(bundle: WarmDashboardCache.Bundle) {
-        view.header.welcome.versionKept = bundle.homeWelcome?.has("core") == true
         val usable = !bundle.isEmpty && current() && stillSignedIn()
+        homeVersionKept = usable && bundle.homeWelcome?.has("core") == true
         if (usable) bundle.resources?.extraModules?.takeIf { it.isNotEmpty() }?.let { client()?.seedExtraModules(it) }
         post {
             if (usable && stillSignedIn()) applyLook(bundle)

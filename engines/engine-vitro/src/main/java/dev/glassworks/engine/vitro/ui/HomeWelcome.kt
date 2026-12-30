@@ -42,10 +42,10 @@ internal class HomeWelcome(private val owner: VitroView) : ViewTreeObserver.OnPr
     private var session: VitroSession? = null
     @Volatile private var home: JSONObject? = null
     @Volatile private var core: JSONObject? = null
-    /** Home Assistant doesn't say the version. It goes on without it, as for a home that has none. */
+    /** Home Assistant doesn't say the version, now or at the last start. It goes on without it, as for a home that has none. */
     @Volatile private var refused = false
     /** [home] is from this connection. [fresh]: and Home hasn't opened since. */
-    private var live = false
+    @Volatile private var live = false
     private var fresh = false
     private var open = false
     /** Home's cards have been on screen since it opened. */
@@ -59,11 +59,8 @@ internal class HomeWelcome(private val owner: VitroView) : ViewTreeObserver.OnPr
 
     private val dismissed get() = HomeWelcomeRead.dismissed(home)
 
-    /** The last start kept the version, which is on its way here ([kept]). */
-    @Volatile var versionKept = false
-
     /** Whether a home whose welcome isn't dismissed is still to be asked for the version it was set up with. Any thread. */
-    val versionWanted get() = core == null && !refused && !versionKept && !oldOverview
+    val versionWanted get() = core == null && !(refused && live) && !oldOverview
 
     private val oldOverview get() = panels()?.any { it.path == "lovelace" && it.configured } == true
 
@@ -79,18 +76,20 @@ internal class HomeWelcome(private val owner: VitroView) : ViewTreeObserver.OnPr
         home = settings
         live = true
         fresh = true
-        if (version is Answer.Settings) core = version.value else if (version == Answer.Refused) refused = true
+        if (version is Answer.Settings) { core = version.value; refused = false } else if (version == Answer.Refused) refused = true
         sync()
         return JSONObject().put("home", JSONObject().put(HomeWelcomeRead.DISMISSED, dismissed))
-            .putOpt("core", core?.let { JSONObject().putOpt(VERSION, it.opt(VERSION)) })
+            .putOpt("core", core?.let { JSONObject().putOpt(VERSION, it.opt(VERSION)) }).putOpt("refused", refused.takeIf { it })
     }
 
-    /** What the last start kept ([homeSettings]), until Home Assistant answers. */
+    /** What the last start kept ([homeSettings]), for what Home Assistant hasn't answered yet. */
     fun kept(saved: JSONObject) {
         followSession()
-        if (live) return
-        home = saved.optJSONObject("home")
-        core = saved.optJSONObject("core")
+        if (!live) home = saved.optJSONObject("home")
+        if (core == null && !refused) {
+            core = saved.optJSONObject("core")
+            refused = saved.optBoolean("refused")
+        }
         sync()
     }
 
@@ -232,12 +231,21 @@ internal class HomeWelcomeBanner(context: Context, private val owner: VitroView,
     /** Full screen hides the header: the bar is the first thing below the screen's top edge then. */
     private val insetTop get() = if (!inSubview && owner.header.visibility != VISIBLE) owner.contentHost.safe.top else 0
 
+    /** The screen's edges at the sides, where the page's own content starts and ends too. A room's page has them around it. */
+    private val insetLeft get() = if (!inSubview && owner.sidebar.inset == 0) owner.contentHost.safe.left else 0
+    private val insetRight get() = if (inSubview) 0 else owner.contentHost.safe.right
+
+    override fun onApplyWindowInsets(insets: android.view.WindowInsets): android.view.WindowInsets {
+        requestLayout()
+        return super.onApplyWindowInsets(insets)
+    }
+
     /** A CSS length from the bar's edge, on the device pixel Gecko puts it on. */
     private fun at(css: Float) = (css * owner.dp).roundToInt()
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
-        val inner = (width - 2 * at(16f)).coerceAtLeast(0)
+        val inner = (width - insetLeft - insetRight - 2 * at(16f)).coerceAtLeast(0)
         fun exactly(px: Int) = MeasureSpec.makeMeasureSpec(px, MeasureSpec.EXACTLY)
         button.measure(MeasureSpec.makeMeasureSpec(inner, MeasureSpec.AT_MOST), exactly(at(32f)))
         wraps = at(208f) + button.measuredWidth > inner
@@ -253,15 +261,16 @@ internal class HomeWelcomeBanner(context: Context, private val owner: VitroView,
         if (childCount == 0) return
         val rtl = pageRtl(this)
         val top = insetTop + at(8f)
+        val room = width - insetLeft - insetRight
         fun place(v: View, start: Int, y: Int) {
-            val x = if (rtl) width - start - v.measuredWidth else start
+            val x = insetLeft + if (rtl) room - start - v.measuredWidth else start
             v.layout(x, y, x + v.measuredWidth, y + v.measuredHeight)
         }
         val line = maxOf(icon.measuredHeight, text.measuredHeight)
         val row = if (wraps) line else maxOf(line, button.measuredHeight)
         place(icon, at(16f), top + (row - icon.measuredHeight) / 2)
         place(text, at(48f), top + (row - text.measuredHeight) / 2)
-        place(button, width - at(16f) - button.measuredWidth, if (wraps) top + line + at(8f) else top + (row - button.measuredHeight) / 2)
+        place(button, room - at(16f) - button.measuredWidth, if (wraps) top + line + at(8f) else top + (row - button.measuredHeight) / 2)
     }
 
     /** The engine hides the whole page while Home Assistant's own covers it. */

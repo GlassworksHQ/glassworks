@@ -1529,6 +1529,20 @@ test("an error that kept the page after Done lets it go once it's dismissed or i
   assert.equal(s.closes(), 0);
 });
 
+test("a second try after a failed save has the message's whole second again", () => {
+  const s = securityFrom2027();
+  s.p.send({ type: "headerAction", key: "ui.common.edit" });
+  s.toast(); s.edit(false);
+  s.p.advance(500); s.frames();
+  s.edit(true);
+  s.p.advance(100);
+  s.toast(); s.edit(false);
+  s.p.advance(200); s.frames(); // the first try's second is over
+  assert.equal(s.closes(), 0, "this one's message may still come");
+  s.p.advance(900); s.frames();
+  assert.deepEqual(s.unsaved(), ["Failed"]);
+});
+
 test("a panel somebody moved on to while the pencil was awaited is left alone", () => {
   for (const [from, to] of [["light", "climate"], ["security", "light"]]) {
     const s = securityFrom2027(to); // the panel that's there in the end, its pencil ready

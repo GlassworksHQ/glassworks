@@ -245,6 +245,47 @@ class HomeWelcomeTest {
             .open { assertEquals(0, banners().size) }
     }
 
+    /** It didn't say the version, and the bar was there: it is after a restart too. The question is asked again. */
+    @Test fun aRestartGoesByARefusalToo() {
+        lateinit var saved: JSONObject
+        Home().apply { data["core"] = null }.open { assertEquals(1, banners().size); saved = made()!! }
+        Home().apply { kept = saved; data["core"] = JSONObject().put("onboarded_version", "2026.4.0") }.open {
+            assertEquals("with the first cards", 1, banners().size)
+            made()
+            assertEquals(listOf("core"), asked)
+            leave(); comeBack()
+            assertEquals("Home Assistant says it now: too new", 0, banners().size)
+        }
+    }
+
+    /** The disk was slow and Home Assistant quicker: only what it didn't say is taken from the last start. */
+    @Test fun aLateDiskStillGivesTheVersion() = Home().apply { data["core"] = HaDashboardClient.DISCONNECTED }.open {
+        assertEquals(0, banners().size)
+        view.header.welcome.kept(JSONObject().put("home", JSONObject().put("welcome_banner_dismissed", true)).put("core", JSONObject().put("onboarded_version", "2025.12.1")))
+        settle()
+        assertEquals("nothing moves", 0, banners().size)
+        leave(); comeBack()
+        assertEquals("not dismissed, as Home Assistant said", 1, banners().size)
+    }
+
+    /** Beside a cutout, or a bar at the side: the color goes under it, the text and the button don't (HA's `--safe-area-inset-*`). */
+    @Test fun itsContentKeepsClearOfTheScreensEdges() {
+        val before = HaLocale.current
+        try {
+            for (language in listOf("en", "he")) for (path in listOf(null, "areas-lounge")) {
+                HaLocale.set(before.copy(language = language))
+                Home().open(path) {
+                    val bars = android.view.WindowInsets.Builder().setInsets(android.view.WindowInsets.Type.systemBars(), android.graphics.Insets.of(40, 24, 60, 0)).build()
+                    view.dispatchApplyWindowInsets(bars); settle()
+                    val (icon, _, button) = (0..2).map(banner()::getChildAt)
+                    val (left, right) = if (language == "he") button to icon else icon to button
+                    assertEquals("$language, $path", 40 + 16, leftIn(left, view))
+                    assertEquals("$language, $path", view.width - 60 - 16, leftIn(right, view) + right.width)
+                }
+            }
+        } finally { HaLocale.set(before) }
+    }
+
     /** Home Assistant's page doesn't follow `home`'s settings: dismissed on a phone, it stays until the page loads again. */
     @Test fun dismissedElsewhereItGoesWhenHomeOpensAgain() = Home().open {
         data["home"] = JSONObject().put("welcome_banner_dismissed", true)

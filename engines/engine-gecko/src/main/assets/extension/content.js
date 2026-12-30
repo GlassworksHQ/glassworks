@@ -532,7 +532,8 @@
         // The page stays for an error somebody can read there. Home Assistant (20260930.5 to 20261223.0) sends the ones about
         // saving with `duration: 0`, which its notification-manager takes for "close the last message", so it shows nothing:
         // without a trace of the message on the page there's nothing to stay for, and Vitro says it instead.
-        const keep = () => { failed = true; setTimeout(unseen, SHOWN_MS); };
+        let kept = 0; // each one has its own second: a second try's isn't cut short by the first one's
+        const keep = () => { failed = true; const mine = ++kept; setTimeout(() => { if (mine === kept) unseen(); }, SHOWN_MS); };
         const unseen = () => {
           if (finished || !update() || !failed || toasts().some((toast) => typeof error?.text !== "string" || textOf(toast) === error.text)) return;
           failed = false;
