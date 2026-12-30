@@ -212,11 +212,15 @@ internal class TypedFields(private val owner: VitroView) {
         focused.forEach { it.at.field.handOver() }
         val keyboard = if (focused.isEmpty()) null else (owner.findFocus() as? EditText)?.let(::KeyboardHold)
         keyboard?.let { owner.addView(it, 1, 1); if (it.requestFocus()) it.takesKeyboard() }
-        val to = fieldsIn(make())
-        for (k in typed) (to.firstOrNull(k.at::same) ?: if (k.only) to.filter(k.at::equal).singleOrNull() else null)?.field?.putBack(k.typed)
-        if (keyboard == null) return
-        owner.findFocus()?.takeIf { it !== keyboard }?.takesKeyboard()
-        owner.removeView(keyboard)
+        try {
+            val to = fieldsIn(make())
+            for (k in typed) (to.firstOrNull(k.at::same) ?: if (k.only) to.filter(k.at::equal).singleOrNull() else null)?.field?.putBack(k.typed)
+        } finally {
+            if (keyboard != null) {
+                owner.findFocus()?.takeIf { it !== keyboard }?.takesKeyboard()
+                owner.removeView(keyboard)
+            }
+        }
     }
 
     /** Whether a card still to come is, or has in it, the one the focus waits for: a dashboard read again has none. */

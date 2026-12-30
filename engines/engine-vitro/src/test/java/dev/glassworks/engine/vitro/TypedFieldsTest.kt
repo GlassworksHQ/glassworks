@@ -365,6 +365,17 @@ class TypedFieldsTest {
         assertEquals("the view's own text stays", "Milk", vv.fields.single().text.toString())
     }
 
+    /** What holds the keyboard goes, whatever happens to the cards that were to take its place. */
+    @Test
+    fun aPopUpThatCannotBeBuiltLeavesNothingBehind() {
+        val vv = page(TODO)
+        vv.fields.single().type("Milk")
+        val before = vv.childCount
+        val failed = runCatching { vv.typedFields.across(vv.viewCache[0]!!) { assertEquals("the keyboard is held", before + 1, vv.childCount); error("made up") } }
+        assertEquals("made up", failed.exceptionOrNull()?.message)
+        assertEquals(before, vv.childCount)
+    }
+
     /** The panel's Android turns dark as somebody types, and the dashboard follows two minutes after the last letter (#1878). */
     @Test
     fun androidsDarkModeLeavesTheTextAlone() {
