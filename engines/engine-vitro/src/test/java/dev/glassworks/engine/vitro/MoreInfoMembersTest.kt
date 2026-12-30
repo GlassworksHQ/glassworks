@@ -171,6 +171,17 @@ class MoreInfoMembersTest {
         sheet.dismiss()
     }
 
+    @Test @Config(qualifiers = "w900dp-h900dp-213dpi")
+    fun memberTilesKeepTheSectionsGapAtFourThirds() {
+        put("light.group", "on", "entity_id" to listOf("light.a", "light.b"))
+        light("light.a", "brightness")
+        light("light.b", "brightness")
+        val sheet = open("light.group")
+        val cards = all(sheet).filterIsInstance<TileCardView>().filter { it.isShown }
+        assertEquals(2, cards.size)
+        assertEquals(11, (cards.last().layoutParams as ViewGroup.MarginLayoutParams).topMargin)
+    }
+
     @Test
     fun aLightGroupsMembersFollowItsMainControl() {
         put("light.group", "on", "friendly_name" to "Group", "supported_color_modes" to listOf("hs", "color_temp"), "brightness" to 200,
