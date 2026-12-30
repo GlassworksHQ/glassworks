@@ -117,6 +117,14 @@ internal fun VitroView.attachSectionsReflow(
 }
 
 /**
+ * The sections view on screen takes the column count for the sidebar's new width before it's laid out at it. One that
+ * can't change in place stays as it is: its first layout then asks for the rebuild ([attachSectionsReflow]).
+ */
+internal fun VitroView.reflowShownSections() {
+    viewCache[currentViewIndex]?.let(::sectionsIn)?.prepareToShow?.invoke()
+}
+
+/**
  * The sections view [index] laid out at a width with another column count ([buildSectionsView]): built again, the one
  * on screen now, one kept aside (the cache) when it's shown next.
  */
