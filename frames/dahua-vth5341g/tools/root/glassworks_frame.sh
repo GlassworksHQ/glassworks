@@ -1,7 +1,7 @@
 # shellcheck shell=sh disable=SC2034
 # Frame configuration and hooks for Dahua VTH5341G-W (Rockchip PX30, Android 8.1), sourced by frame-agent scripts.
 FRAME_ID=dahua-vth5341g
-BOOT_FRAME_VERSION=1.0.0
+BOOT_FRAME_VERSION=1.0.1
 PKG=dev.glassworks.dahua_vth5341g
 ACTIVITY=$PKG/dev.glassworks.dahuavth.Launcher
 ANIM_DEFAULT=/system/media/bootanimation.zip
@@ -104,6 +104,8 @@ dahua_export_gpios() {
   # suspend notifier registered, and the kernel panics calling it when the panel next suspends (screen off, app
   # stopped by an update), so a kernel wake lock keeps this mains-powered panel from ever suspending. Taken first.
   _dahua_sys_write glassworks_frame "$DAHUA_SYS_ROOT/power/wake_lock"
+  grep -qw glassworks_frame "$DAHUA_SYS_ROOT/power/wake_lock" 2>/dev/null ||
+    log -t glassworks_frame "no kernel wake lock: a suspend would restart the panel" 2>/dev/null || true
   rmmod lamydriver 2>/dev/null || true
   for g in $DAHUA_OUTPUT_GPIOS; do
     [ -d "$DAHUA_GPIO_ROOT/gpio$g" ] || echo "$g" > "$DAHUA_GPIO_ROOT/export" 2>/dev/null || true
