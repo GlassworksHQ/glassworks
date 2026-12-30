@@ -1,7 +1,7 @@
 // Apolosign Digital Calendar installer recipe: thin wrapper around @glassworks/generic-android-installer
 // for the 15.6", 21.5", and 27" RK3576 wall calendars (Android 15-16, no root, no camera).
 import type { PanelShell } from '@glassworks/adb';
-import { answer, answerLines, firstLine, installGeneric, isInstalled, planInstall, undoGeneric } from '@glassworks/generic-android-installer';
+import { ReadTimeout, answer, answerLines, firstLine, installGeneric, isInstalled, limitReads, planInstall, undoGeneric } from '@glassworks/generic-android-installer';
 import type { UsbDebugSteps, UsbIdentified, UsbInstallOptions, UsbInstalled, UsbPlan, UsbUndoLeft, UsbUndoResult } from '@glassworks/kiln-core';
 
 const ANDROID_DOCS = {
@@ -334,6 +334,7 @@ async function disableVendorScreensaver(shell: PanelShell, onStep?: (step: strin
   } catch (e) {
     const msg = e instanceof Error ? e.message : 'unexpected error';
     onStep?.(`Leaving ${SCREENSAVER_SPEC.label} as it is`, `skipped (${msg})`);
+    if (e instanceof ReadTimeout) return; // it stopped answering: the overlay stays as it is too
   }
   try {
     const pkg = await hasVendorScreensaver(shell);
@@ -363,6 +364,11 @@ async function restoreVendorScreensaver(shell: PanelShell, onStep?: (step: strin
     const msg = e instanceof Error ? e.message : 'unexpected error';
     onStep?.(`Could not confirm restoring ${SCREENSAVER_SPEC.label}`, `${msg}; kept saved value`);
     left.push({ what: SCREENSAVER_SPEC.what, why: 'unconfirmed' });
+    if (e instanceof ReadTimeout) {
+      // it stopped answering: nothing more is sent, and both saved values stay for another Undo
+      left.push({ what: OVERLAY_SPEC.what, why: 'unconfirmed' });
+      return left;
+    }
   }
   try {
     const pkg = await hasVendorScreensaver(shell);
@@ -397,7 +403,8 @@ async function restoreVendorScreensaver(shell: PanelShell, onStep?: (step: strin
  * reported grants because the Digital Calendar models have no built-in camera, and reversibly disabling
  * Android's screensaver and Apolosign's screensaver overlay.
  */
-export async function installApolosign(shell: PanelShell, o: UsbInstallOptions): Promise<UsbInstalled> {
+export async function installApolosign(p: PanelShell, o: UsbInstallOptions): Promise<UsbInstalled> {
+  const shell = limitReads(p);
   const { onPhase } = o;
   const installed = await installGeneric(shell, {
     ...o,
@@ -415,9 +422,10 @@ export async function installApolosign(shell: PanelShell, o: UsbInstallOptions):
 
 /** Removes Glassworks and restores any screensaver settings changed during install. */
 export async function undoApolosign(
-  shell: PanelShell,
+  p: PanelShell,
   o?: { onStep?: (step: string, detail?: string) => void; sleep?: (ms: number) => Promise<void> },
 ): Promise<UsbUndoResult> {
+  const shell = limitReads(p);
   const result = await undoGeneric(shell, { ...o, moreToRestore: true });
   const left = await restoreVendorScreensaver(shell, o?.onStep);
   return left.length > 0 ? { ...result, left: [...(result.left ?? []), ...left] } : result;

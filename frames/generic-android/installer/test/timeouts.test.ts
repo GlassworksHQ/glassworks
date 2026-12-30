@@ -1,0 +1,45 @@
+// Every read of an install and an Undo, its answer lost, one at a time: nothing waits for ever, and nothing that changes the
+// device rests on an answer Kiln never got.
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { LEGACY, installGeneric, isRead, undoGeneric } from '../src';
+import { FakeAndroid, fakeGenericApk, loseEach } from './fakes';
+
+beforeEach(() => { vi.useFakeTimers(); });
+afterEach(() => { vi.useRealTimers(); });
+const advance = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+const writes = (cmds: string[]) => cmds.filter((c) => !isRead(c));
+
+it('Undo: a lost read before the app is removed stops it, one after it is only reported', async () => {
+  const lost = await loseEach(() => new FakeAndroid({ installed: 700 }), (p) => undoGeneric(p), isRead, advance);
+  expect(lost.length).toBeGreaterThan(5);
+  for (const x of lost) {
+    const removed = x.before.some((c) => c.startsWith('pm uninstall'));
+    expect(writes(x.after), x.cmd).toEqual([]);
+    if (!removed) expect(x.error?.message, x.cmd).toMatch(/^Check the cable, then run Undo again\..*so Glassworks is still installed\.$/);
+    else expect(x.value, x.cmd).toMatchObject({ removed: [expect.anything()], left: [expect.objectContaining({ why: 'unknown' })] });
+  }
+});
+
+it('Undo with settings to restore says that the app is gone and to finish', async () => {
+  const lost = await loseEach(() => new FakeAndroid({ installed: 700 }), (p) => undoGeneric(p, { moreToRestore: true }), (c) => c === `dumpsys package ${LEGACY.package}`, advance);
+  expect(lost.at(-1)?.error?.message).toMatch(/^Check the cable, then run Undo again to finish\. Glassworks was removed/);
+});
+
+it.each([['Android 14', {}, fakeGenericApk()], ['Android 6, with its chooser', { sdk: 23, release: '6.0.1' }, fakeGenericApk({ app: LEGACY })]])('install, %s: stops, or goes on where nothing depends on the answer', async (_, o, apk) => {
+  const lost = await loseEach(() => new FakeAndroid(o), (p) => installGeneric(p, { apk, handoff: false }), isRead, advance);
+  expect(lost.length).toBeGreaterThan(8);
+  for (const x of lost) {
+    const goesOn = /REQUEST_INSTALL_PACKAGES|get-current-user|lock_settings/.test(x.cmd) || (x.cmd === 'getprop ro.build.version.sdk' && x.before.includes('dumpsys lock_settings')) // the background compile
+      || (x.cmd === 'dumpsys package preferred-activities' && x.before.some((c) => c.startsWith('am start -a '))); // the person may still be at the chooser
+    if (goesOn) { expect(x.error, x.cmd).toBeUndefined(); expect(x.value, x.cmd).toBeDefined(); continue; }
+    expect(x.error?.message, x.cmd).toMatch(/^Check the cable, then try again\./);
+    expect(x.after, x.cmd).toEqual([]);
+  }
+});
+
+it('a write is never cut off: the run waits for its answer, and sends nothing meanwhile', async () => {
+  const undo = await loseEach(() => new FakeAndroid({ installed: 700 }), (p) => undoGeneric(p), (c) => !isRead(c), advance);
+  const install = await loseEach(() => new FakeAndroid(), (p) => installGeneric(p, { apk: fakeGenericApk(), handoff: false }), (c) => !isRead(c) && !c.startsWith('push '), advance);
+  expect(undo.length + install.length).toBeGreaterThan(8);
+  for (const x of [...undo, ...install]) expect(x, x.cmd).toEqual({ cmd: x.cmd, before: x.before, after: [] });
+});

@@ -917,6 +917,7 @@
   "usb.deviceLine": "{name}, Android {release}",
   "usb.deviceLine.bits": "{name}, Android {release}, {bits}-bitars",
   "usb.working.undoLede": "Kiln tar bort Glassworks behörighet för skärmlåset och avinstallerar appen.",
+  "usb.working.slow": "Kontrollera kabeln och om surfplattan visar en fråga. Kiln väntar fortfarande på svar.",
   "usb.working.nothingElse": "Inget annat på {the} ändras.",
   "usb.home.title": "Ett tryck på {the}",
   "usb.home.lede": "Android frågar vilken app som ska användas som startskärm. Välj {pick} och sedan {always}.",

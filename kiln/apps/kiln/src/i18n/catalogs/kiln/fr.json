@@ -917,6 +917,7 @@
   "usb.deviceLine": "{name}, Android {release}",
   "usb.deviceLine.bits": "{name}, Android {release}, {bits} bits",
   "usb.working.undoLede": "Kiln retire à Glassworks l’autorisation de verrouiller l’écran, puis désinstalle l’application.",
+  "usb.working.slow": "Vérifie le câble et regarde si la tablette affiche une question. Kiln attend toujours une réponse.",
   "usb.working.nothingElse": "Rien d’autre sur {the} ne change.",
   "usb.home.title": "Un appui sur {the}",
   "usb.home.lede": "Android te demande quelle application utiliser comme écran d’accueil. Choisis {pick}, puis {always}.",

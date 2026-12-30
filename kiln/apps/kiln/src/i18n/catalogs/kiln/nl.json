@@ -917,6 +917,7 @@
   "usb.deviceLine": "{name}, Android {release}",
   "usb.deviceLine.bits": "{name}, Android {release}, {bits}-bit",
   "usb.working.undoLede": "Kiln haalt de schermvergrendelingsmachtiging van Glassworks weg en verwijdert de app.",
+  "usb.working.slow": "Controleer de kabel en kijk of er een vraag op het scherm van de tablet staat. Kiln wacht nog op antwoord.",
   "usb.working.nothingElse": "Verder verandert er niets op {the}.",
   "usb.home.title": "Eén tik op {the}",
   "usb.home.lede": "Android vraagt welke app je als startscherm wilt gebruiken. Kies {pick} en dan {always}.",

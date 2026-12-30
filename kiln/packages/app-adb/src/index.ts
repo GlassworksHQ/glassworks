@@ -179,7 +179,7 @@ const COMPILE_MIN_KB = 300 * 1024;
  * Android 6 compiles the whole app as it installs it, so it is skipped there. The result is in logcat, tag `Kiln`.
  */
 export async function compileInBackground(r: Steps, app: AppId): Promise<void> {
-  const sdk = Number((await r.try('getprop ro.build.version.sdk')).trim());
+  const sdk = Number((await r.try('getprop ro.build.version.sdk').catch(() => '')).trim());
   if (!(sdk >= 24)) return;
   const job = [
     'i=0',
@@ -463,6 +463,8 @@ async function keyRequest(p: PanelShell, line: string, timeoutMs = 10_000): Prom
 export async function apiKeySocketUp(p: PanelShell): Promise<boolean> {
   return Number.parseInt((await p.run(`grep -c ' @glassworks_api_key$' /proc/net/unix`)).out.trim(), 10) > 0;
 }
+
+export { READ_MS, ReadTimeout, SLOW_MS, isRead, limitReads, type Limits } from './limits';
 
 /** What the running app can hand over. */
 export interface Carries { apiKey: boolean; signIn: boolean }

@@ -10,7 +10,7 @@
 // line's default ABI (`device.apk.abi`) before Kiln can read the device; once it can, a device that runs another of the
 // frame's ABIs (frame.json `abis`) gets that build from the same release, before anything is written (issue 700).
 import type { PanelShell } from '@glassworks/adb';
-import { apkPackage } from '@glassworks/app-adb';
+import { apkPackage, limitReads } from '@glassworks/app-adb';
 import { OwnFrameRefused, Refused, cap, type OwnFrame, type UsbApp, type UsbFrame, type UsbIdentified, type UsbInstalled, type UsbPhase, type UsbGrant, type UsbPlan, type UsbSilentUpdates, type UsbUndoLeft } from '@glassworks/kiln-core';
 import { FRAMES } from '../frames/catalog';
 import { askAdb, nothingPicked } from './adbAsk';
@@ -70,6 +70,8 @@ export interface UsbState {
   /** each grant, read back from the device, once the recipe has them */
   granted?: { grants: UsbGrant[]; silentUpdates: UsbSilentUpdates };
   result?: UsbResult;
+  /** a command that changes the device has had no answer for a while: it may ask something, or the cable may be out */
+  slow?: boolean;
   error?: string;
   /** the device has a frame of its own: the error screen sends the person to its page */
   own?: OwnFrame;
@@ -106,6 +108,8 @@ export interface UsbDeps {
   progress?: DeviceProgress;
   /** How long one read over adb may stay silent (USB_READ_MS) */
   readMs?: number;
+  /** How long a command that changes the device goes without an answer before the page says so (app-adb SLOW_MS) */
+  slowMs?: number;
 }
 
 /** Whether the page is on and where its APK comes from (release/apk.ts `apkMode`). */
@@ -310,12 +314,13 @@ export class UsbSession {
       const apk = this.apk;
       if (!apk || device !== this.device) throw new Error(t('usb.error.interrupted'));
       setStage('plan');
-      const plan = await this.d.frame.plan(device, apk);
+      const shell = this.limited(device);
+      const plan = await this.d.frame.plan(shell, apk);
       if (device !== this.device) throw new Error(t('usb.error.disconnected'));
       stats.usbDevice(plan.device);
       this.set({ plan, identified: plan.identified });
       setStage('install');
-      const installed = await this.d.frame.install(device, {
+      const installed = await this.d.frame.install(shell, {
         apk, onStep: this.log, sleep: this.d.sleep, homeTimeoutMs: this.d.homeTimeoutMs, setupTries: this.d.setupTries,
         // the standard flow sets it up next, over this USB: no hand-over to its setup page
         ...(this.d.handOver ? { handoff: false } : {}),
@@ -354,9 +359,14 @@ export class UsbSession {
     this.releaseAbi = abi;
   }
 
+  /** The device for one run: its reads can't wait for ever, and a write that takes long says so on screen. */
+  private limited(p: Device): PanelShell {
+    return limitReads(p, { readMs: this.d.readMs ?? USB_READ_MS, slowMs: this.d.slowMs, onSlow: (slow) => { if (this.device === p) this.set({ slow }); } });
+  }
+
   private async undo(): Promise<void> {
     await this.work(async () => {
-      const { removed, left } = await this.d.frame.undo(await this.checkedDevice(), { onStep: this.log, sleep: this.d.sleep });
+      const { removed, left } = await this.d.frame.undo(this.limited(await this.checkedDevice()), { onStep: this.log, sleep: this.d.sleep });
       return { flow: 'undo', removed, ...(left && left.length > 0 ? { left } : {}) };
     });
   }
@@ -368,7 +378,7 @@ export class UsbSession {
     const stats = new InstallMeasurement();
     let stage: UsbInstallStage = 'check';
     if (this.state.flow === 'install') stats.begin(this.frame.id);
-    this.set({ screen: 'working', phases: [], granted: undefined, result: undefined, error: undefined, own: undefined });
+    this.set({ screen: 'working', slow: undefined, phases: [], granted: undefined, result: undefined, error: undefined, own: undefined });
     this.d.progress?.set({ at: 'written' });
     try {
       const result = await run(stats, (next) => { stage = next; });

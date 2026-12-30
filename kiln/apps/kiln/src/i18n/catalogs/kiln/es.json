@@ -917,6 +917,7 @@
   "usb.deviceLine": "{name}, Android {release}",
   "usb.deviceLine.bits": "{name}, Android {release}, {bits} bits",
   "usb.working.undoLede": "Kiln quita el permiso de bloqueo de pantalla de Glassworks y desinstala la aplicación.",
+  "usb.working.slow": "Revisa el cable y si hay alguna pregunta en la pantalla de la tableta. Kiln sigue esperando una respuesta.",
   "usb.working.nothingElse": "No se cambia nada más en {the}.",
   "usb.home.title": "Un toque en {the}",
   "usb.home.lede": "Android pregunta qué aplicación usar como pantalla de inicio. Elige {pick}, luego {always}.",

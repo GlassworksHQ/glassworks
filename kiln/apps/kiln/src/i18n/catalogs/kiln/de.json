@@ -917,6 +917,7 @@
   "usb.deviceLine": "{name}, Android {release}",
   "usb.deviceLine.bits": "{name}, Android {release}, {bits} Bit",
   "usb.working.undoLede": "Kiln entfernt die Bildschirmsperre-Berechtigung von Glassworks und deinstalliert die App.",
+  "usb.working.slow": "Prüfe das Kabel und ob auf dem Tablet eine Frage steht. Kiln wartet noch auf eine Antwort.",
   "usb.working.nothingElse": "Sonst ändert sich nichts auf {the.dat}.",
   "usb.home.title": "Ein Tippen auf {the.dat}",
   "usb.home.lede": "Android fragt, welche App als Startbildschirm dienen soll. Wähle {pick} und dann {always}.",

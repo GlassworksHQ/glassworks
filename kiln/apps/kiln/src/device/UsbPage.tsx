@@ -446,6 +446,12 @@ function deviceLine(dev: UsbFrame, s: UsbState): string {
   return abi ? t('usb.deviceLine.bits', { ...args, bits: abi.includes('64') ? '64' : '32' }) : t('usb.deviceLine', args);
 }
 
+/** Kiln never cuts off a command that changes the device, so this is all it can say while one gets no answer. */
+function StillWaiting({ s }: { s: UsbState }) {
+  const t = useKilnT();
+  return s.slow ? <Note tone="turn" role="status">{t('usb.working.slow')}</Note> : null;
+}
+
 function Working({ s }: { s: UsbState }) {
   const t = useKilnT();
   const tx = useText();
@@ -458,6 +464,7 @@ function Working({ s }: { s: UsbState }) {
         <p className="lede">{t('usb.working.undoLede')}</p>
         <Hands the={dev.the} />
         <div className="bar wait"><i /></div>
+        <StillWaiting s={s} />
         <p className="small">{t('usb.working.nothingElse', { the: dev.the })}</p>
         <Log s={s} />
       </section>
@@ -484,6 +491,7 @@ function Working({ s }: { s: UsbState }) {
           state: i < at ? 'done' : i === at ? 'now' : 'next',
         }))} />
       </>}
+      <StillWaiting s={s} />
       {grants && <GrantList grants={grants} updates={s.granted?.silentUpdates} />}
       {grants && <Refusals grants={grants} updates={s.granted?.silentUpdates} />}
       {pick ? <span className="chip inline"><span className="pulse" />{t('usb.home.waiting')}</span> : <p className="small">{t('usb.working.nothingElse', { the: dev.the })}</p>}

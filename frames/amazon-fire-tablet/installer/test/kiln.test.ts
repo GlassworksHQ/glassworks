@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { undoGeneric } from '@glassworks/generic-android-installer';
-import { FakeAndroid, fakeGenericApk, type FakeAndroidOptions } from '@glassworks/generic-android-installer/fakes';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { isRead, undoGeneric } from '@glassworks/generic-android-installer';
+import { FakeAndroid, fakeGenericApk, loseEach, type FakeAndroidOptions } from '@glassworks/generic-android-installer/fakes';
 import {
   AMAZON_USB_VID,
   FIRE_KSO_PKG,
@@ -682,5 +682,64 @@ describe('amazon-fire-tablet installer', () => {
 
     const undoLeft = kilnSim.demo('undo-done-left', { fast: true });
     expect((await kilnFrame.undo(undoLeft.device, {})).left).toEqual([{ what: 'lockscreen-ads', why: 'unknown' }]);
+  });
+});
+
+describe('answers that get lost', () => {
+  /** Nothing rests on these: the background compile is skipped, the Play version isn't known. What follows asks for itself. */
+  const ASIDE = ['getprop ro.build.version.sdk', 'pm list packages dev.glassworks.play'];
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+  const advance = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+  const LAUNCHER_OFF = `pm disable-user --user 0 ${FIRE_LAUNCHER_PKG}`;
+  const make = () => { const p = new FakeFireTablet(); p.fireLauncherBlocksHome = true; return p; };
+  const install = (p: FakeAndroid) => installFireTablet(p, { apk: fakeGenericApk(), handoff: false });
+
+  it('install: Amazon\'s launcher is never turned off after a read that got no answer', async () => {
+    const lost = await loseEach(make, install, isRead, advance);
+    expect(lost.some((x) => x.before.includes(LAUNCHER_OFF))).toBe(true);
+    for (const x of lost) {
+      expect(x.error ?? x.value, x.cmd).toBeDefined();
+      if (x.after.includes(LAUNCHER_OFF)) expect(x.cmd, 'nothing depends on it').toMatch(/REQUEST_INSTALL_PACKAGES/);
+      // the settings: the one it asked about and every one after it stay as they are
+      if (x.before.includes('dumpsys lock_settings') && !ASIDE.includes(x.cmd)) expect(x.after.filter((c) => !isRead(c)), x.cmd).toEqual([]);
+    }
+  });
+
+  it.each([['an error', { out: 'Error: closed', code: 1 }], ['nothing', { out: '', code: 0 }], ['no exit code', { out: '', code: -1 }]])('install: nor when the home screen can\'t be read (%s)', async (_, answer) => {
+    vi.useRealTimers();
+    const p = make();
+    const run = p.run.bind(p);
+    p.run = async (cmd) => { const r = await run(cmd); return cmd.startsWith('cmd package resolve-activity ') ? answer : r; };
+    await expect(install(p)).rejects.toThrow(/^Check the cable, then try again\. Kiln couldn't read which home screen/);
+    expect(p.cmds).not.toContain(LAUNCHER_OFF);
+    expect(p.packages.get(FIRE_LAUNCHER_PKG)).toBe('enabled');
+  });
+
+  it.each([['Amazon\'s launcher off', 'disabled'], ['Amazon\'s launcher on', 'enabled']] as const)('Undo, %s: the app stays until every answer is there, and afterwards nothing more is sent', async (_, state) => {
+    const installed = () => {
+      const p = new FakeFireTablet({ installed: 700 });
+      p.packages.set(FIRE_LAUNCHER_PKG, state);
+      p.packages.set(FIRE_KSO_PKG, 'disabled');
+      p.otherHomeActivities = ['com.example.home/.Home'];
+      if (state === 'disabled') p.secure.set(PREV_FIRE_LAUNCHER_KEY, 'enabled');
+      for (const [k, v] of [[PREV_KSO_KEY, 'enabled'], [PREV_SCREENSAVER_KEY, '1'], [PREV_LOCKSCREEN_AD_KEY, '1'], [PREV_STAY_AWAKE_KEY, '0']] as const) p.secure.set(k, v);
+      p.secure.set('screensaver_enabled', '0');
+      p.global.set('LOCKSCREEN_AD_ENABLED', '0');
+      p.global.set('stay_on_while_plugged_in', STAY_AWAKE_TARGET);
+      return p;
+    };
+    const lost = await loseEach(installed, (p) => undoFireTablet(p), isRead, advance);
+    expect(lost.length).toBeGreaterThan(20);
+    for (const x of lost) {
+      if (!x.before.some((c) => c.startsWith('pm uninstall'))) {
+        expect(x.error?.message, x.cmd).toMatch(/^Check the cable, then run Undo again\..*still installed/);
+        expect(x.after, x.cmd).toEqual([]);
+      } else {
+        if (!ASIDE.includes(x.cmd)) expect(x.after, x.cmd).toEqual([]);
+        if (x.error) expect(x.error.message, x.cmd).toMatch(/run Undo again to finish\. Glassworks was removed/);
+        else expect(x.value, x.cmd).toMatchObject({ left: expect.arrayContaining([expect.objectContaining({ why: ASIDE.includes(x.cmd) ? 'unknown' : 'unconfirmed' })]) });
+      }
+    }
   });
 });

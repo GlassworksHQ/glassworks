@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { FakeAndroid, fakeGenericApk, type FakeAndroidOptions } from '@glassworks/generic-android-installer/fakes';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { isRead } from '@glassworks/generic-android-installer';
+import { loseEach, FakeAndroid, fakeGenericApk, type FakeAndroidOptions } from '@glassworks/generic-android-installer/fakes';
 import {
   PREV_OVERLAY_KEY,
   PREV_SCREENSAVER_KEY,
@@ -908,5 +909,38 @@ describe('apolosign-calendar installer', () => {
     const leftUndo = await undoApolosign(kilnSim.demo('undo-done-left', { fast: true }).device);
     expect(leftUndo.removed.map((a) => a.package)).toEqual(['dev.glassworks.generic_android']);
     expect(leftUndo.left).toEqual([{ what: 'screensaver-overlay', why: 'unknown' }]);
+  });
+});
+
+describe('answers that get lost', () => {
+  /** Nothing rests on these: the background compile is skipped, the Play version isn't known. What follows asks for itself. */
+  const ASIDE = ['getprop ro.build.version.sdk', 'pm list packages dev.glassworks.play'];
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+  const advance = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+  const writes = (cmds: string[]) => cmds.filter((c) => !isRead(c));
+
+  it('install: a setting Kiln got no answer about stays, and so does the one after it', async () => {
+    const lost = await loseEach(() => new FakeApolosign(), (p) => installApolosign(p, { apk: fakeGenericApk(), handoff: false }), isRead, advance);
+    const settings = lost.filter((x) => x.before.includes('dumpsys lock_settings') && !ASIDE.includes(x.cmd));
+    expect(settings.length).toBeGreaterThan(5);
+    for (const x of settings) { expect(x.error, x.cmd).toBeUndefined(); expect(writes(x.after), x.cmd).toEqual([]); }
+  });
+
+  it('Undo: the app stays until every answer is there, and afterwards nothing more is changed', async () => {
+    const installed = () => {
+      const p = new FakeApolosign({ installed: 700 });
+      p.secure.set('screensaver_enabled', '0');
+      p.secure.set(PREV_SCREENSAVER_KEY, '1');
+      p.secure.set(PREV_OVERLAY_KEY, 'allow');
+      p.screensaverOverlay = 'deny';
+      return p;
+    };
+    const lost = await loseEach(installed, (p) => undoApolosign(p), isRead, advance);
+    for (const x of lost) {
+      if (!ASIDE.includes(x.cmd)) expect(writes(x.after), x.cmd).toEqual([]);
+      if (!x.before.some((c) => c.startsWith('pm uninstall'))) expect(x.error?.message, x.cmd).toMatch(/^Check the cable, then run Undo again\..*still installed/);
+      else expect(x.error?.message ?? JSON.stringify(x.value), x.cmd).toMatch(/run Undo again to finish|unconfirmed|unknown/);
+    }
   });
 });

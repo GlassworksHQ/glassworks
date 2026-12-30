@@ -11,7 +11,7 @@
 // - Undo re-enables and verifies com.amazon.firelauncher BEFORE uninstalling Glassworks when Kiln
 //   disabled it, refusing to uninstall Glassworks if the stock launcher cannot be confirmed enabled.
 import type { PanelShell } from '@glassworks/adb';
-import { answer, answerLines, firstLine, installGeneric, otherEnabledHome, planInstall, undoGeneric } from '@glassworks/generic-android-installer';
+import { ReadTimeout, answer, answerLines, firstLine, installGeneric, limitReads, otherEnabledHome, planInstall, undoGeneric, whereUndoStopped } from '@glassworks/generic-android-installer';
 import { Refused, type StepCredits, type UsbDebugSteps, type UsbIdentified, type UsbInstallOptions, type UsbInstalled, type UsbPlan, type UsbUndoLeft, type UsbUndoResult } from '@glassworks/kiln-core';
 
 const AMAZON_ADB_DOCS = {
@@ -599,22 +599,25 @@ export async function planFireTablet(shell: PanelShell, apk: Uint8Array): Promis
 /**
  * Applies reversible post-install Fire OS tweaks (screensaver, stay-awake on power/dock only when
  * Device Admin was granted, lockscreen ad flag, and KSO package disable where unprotected).
- * Each item is independent and never throws.
+ * Each item is independent and never throws. Once a read has timed out, the rest is left as it is.
  */
 async function applyFireOsTweaks(
   shell: PanelShell,
   opts: { allowStayAwake: boolean; onStep?: (step: string, detail?: string) => void },
 ): Promise<void> {
+  let late = false;
   const apply = async <T extends string>(spec: SettingSpec<T>) => {
+    if (late) { opts.onStep?.(`Leaving ${spec.label} as it is`, 'skipped (the tablet stopped answering)'); return; }
     try {
       await saveAndApplySetting(shell, spec, opts.onStep);
     } catch (e) {
+      late = e instanceof ReadTimeout;
       const msg = e instanceof Error ? e.message : 'unexpected error';
       opts.onStep?.(`Leaving ${spec.label} as it is`, `skipped (${msg})`);
     }
   };
   await apply(SCREENSAVER_SPEC);
-  if (opts.allowStayAwake) {
+  if (opts.allowStayAwake || late) {
     await apply(STAY_AWAKE_SPEC);
   } else {
     try {
@@ -625,11 +628,13 @@ async function applyFireOsTweaks(
         opts.onStep?.(`Leaving ${STAY_AWAKE_SPEC.label} as it is`, 'skipped (Device Admin was not granted; Android screen timeout stays active)');
       }
     } catch (e) {
+      late = e instanceof ReadTimeout;
       const msg = e instanceof Error ? e.message : 'unexpected error';
       opts.onStep?.(`Leaving ${STAY_AWAKE_SPEC.label} as it is`, `skipped (${msg})`);
     }
   }
   await apply(LOCKSCREEN_AD_SPEC);
+  if (late) { opts.onStep?.(`Leaving ${FIRE_KSO_SPEC.label} as it is`, 'skipped (the tablet stopped answering)'); return; }
   try {
     await saveAndDisablePackage(shell, FIRE_KSO_SPEC, opts.onStep);
   } catch (e) {
@@ -640,23 +645,32 @@ async function applyFireOsTweaks(
 
 /**
  * Restores all post-install Fire OS tweaks during Undo (KSO package + screensaver + stay-awake +
- * lockscreen ads flag). Never throws; returns any settings left untouched so Kiln can report them.
+ * lockscreen ads flag). Never throws; returns any settings left untouched so Kiln can report them. Once a read has timed
+ * out, nothing more is sent: what is left counts as unconfirmed, and its saved value stays for another Undo.
  */
 async function restoreFireOsTweaks(shell: PanelShell, onStep?: (step: string, detail?: string) => void): Promise<UsbUndoLeft[]> {
   const left: UsbUndoLeft[] = [];
+  let late = false;
   try {
     const res = await restorePackage(shell, FIRE_KSO_SPEC, onStep);
     if (res) left.push(res);
   } catch (e) {
+    late = e instanceof ReadTimeout;
     const msg = e instanceof Error ? e.message : 'unexpected error';
     onStep?.(`Could not confirm restoring ${FIRE_KSO_SPEC.label}`, `${msg}; kept saved record`);
     left.push({ what: FIRE_KSO_SPEC.what, why: 'unconfirmed' });
   }
   const restore = async <T extends string>(spec: SettingSpec<T>) => {
+    if (late) {
+      onStep?.(`Could not confirm restoring ${spec.label}`, 'the tablet stopped answering; kept saved value');
+      left.push({ what: spec.what, why: 'unconfirmed' });
+      return;
+    }
     try {
       const res = await restoreSetting(shell, spec, onStep);
       if (res) left.push(res);
     } catch (e) {
+      late = e instanceof ReadTimeout;
       const msg = e instanceof Error ? e.message : 'unexpected error';
       onStep?.(`Could not confirm restoring ${spec.label}`, `${msg}; kept saved value`);
       left.push({ what: spec.what, why: 'unconfirmed' });
@@ -676,7 +690,8 @@ async function restoreFireOsTweaks(shell: PanelShell, onStep?: (step: string, de
  *    gracefully skipped when Fire OS protects the launcher).
  * 3. Applies reversible Fire OS tweaks (screensaver, stay-awake on power/dock, lockscreen ad flag, KSO).
  */
-export async function installFireTablet(shell: PanelShell, o: UsbInstallOptions): Promise<UsbInstalled> {
+export async function installFireTablet(p: PanelShell, o: UsbInstallOptions): Promise<UsbInstalled> {
+  const shell = limitReads(p);
   // Refuse non-Amazon devices before generic install writes anything.
   await planFireTablet(shell, o.apk);
   const installed = await installGeneric(shell, {
@@ -686,6 +701,7 @@ export async function installFireTablet(shell: PanelShell, o: UsbInstallOptions)
         const outcome = await saveAndDisablePackage(shell, FIRE_LAUNCHER_SPEC, o.onStep);
         return outcome === 'disabled' ? 'retry' : 'skip-chooser';
       } catch (e) {
+        if (e instanceof ReadTimeout) throw e; // its state is unknown: stop, and Try again reads it anew
         const msg = e instanceof Error ? e.message : 'unexpected error';
         o.onStep?.(`Leaving ${FIRE_LAUNCHER_SPEC.label} enabled`, `skipped (${msg})`);
         return 'skip-chooser';
@@ -708,10 +724,11 @@ export async function installFireTablet(shell: PanelShell, o: UsbInstallOptions)
  *    `screensaver_enabled`, reporting any unknown or unconfirmed items cleanly on the Done screen.
  */
 export async function undoFireTablet(
-  shell: PanelShell,
+  p: PanelShell,
   o?: { onStep?: (step: string, detail?: string) => void; sleep?: (ms: number) => Promise<void> },
 ): Promise<UsbUndoResult> {
-  const preLeft = await ensureFireLauncherBeforeUninstall(shell, o?.onStep);
+  const shell = limitReads(p);
+  const preLeft = await ensureFireLauncherBeforeUninstall(shell, o?.onStep).catch((e: unknown) => { throw whereUndoStopped(e, false); });
   const result = await undoGeneric(shell, { ...o, allowDisabledVendorLauncher: true, moreToRestore: true });
   const postLeft = await restoreFireOsTweaks(shell, o?.onStep);
   const allLeft = [...(result.left ?? []), ...(preLeft ? [preLeft] : []), ...postLeft];

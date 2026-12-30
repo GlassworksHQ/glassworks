@@ -955,6 +955,7 @@
   "usb.deviceLine": "{name}, Android {release}",
   "usb.deviceLine.bits": "{name}, Android {release}, {bits}-bit",
   "usb.working.undoLede": "Kiln removes Glassworks' screen-lock permission and uninstalls the app.",
+  "usb.working.slow": "Check the cable, and the tablet's screen for a question. Kiln is still waiting for an answer.",
   "usb.working.nothingElse": "Nothing else on {the} changes.",
   "usb.home.title": "One tap on {the}",
   "usb.home.lede": "Android asks which app to use as the home screen. Pick {pick}, then {always}.",
