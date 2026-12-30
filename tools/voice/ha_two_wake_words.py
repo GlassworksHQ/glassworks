@@ -3,7 +3,8 @@
 
 For docs/research/two-wake-words.md (#5422). It takes the methods below out of Home Assistant's own source, unchanged, and
 runs them on small stand-ins for the entity classes around them. Then it makes every sequence of four picks with [Picks], a
-copy of libs/voice SelectPicks.kt, on the other end. Reads files only.
+copy of libs/voice SelectPicks.kt, on the other end, also with restarts, a panel that is removed and added again, and a
+second Home Assistant in between. Reads files only.
 
   tools/voice/ha_two_wake_words.py <homeassistant/components directory of a core checkout or an unpacked wheel>
 
@@ -85,9 +86,21 @@ class HomeAssistant:
 class Picks:
     """What the panel makes of Home Assistant's lists: libs/voice SelectPicks.kt, line for line."""
 
-    def __init__(self, first, most):
-        self.most, self.places = most, [first, ""]
-        self.possible = [((0, first),)]
+    def __init__(self, places, most):
+        """The panel starts with what it stored."""
+        self.most, self.places = most, list(places)
+        first, second = places
+        if first and first == second:
+            ways = [((0, first),), ((1, first),), ((0, first), (1, first))]
+        elif first and second:
+            ways = [((0, first), (1, second)), ((1, first), (0, second))]
+        else:
+            ways = [tuple((s, w) for s, w in enumerate(places) if w)]
+        self.possible = self.with_other_order(ways)
+
+    @staticmethod
+    def with_other_order(ways):
+        return list(dict.fromkeys(ways + [w[::-1] for w in ways if len(w) == 2]))
 
     def after(self, way, ids):
         had = [w for _, w in way]
@@ -107,7 +120,7 @@ class Picks:
 
     def accept(self, ids):
         ways = list(dict.fromkeys(w for way in self.possible for w in self.after(way, ids))) or self.fresh(ids)
-        ways = list(dict.fromkeys(ways + [w[::-1] for w in ways if len(w) == 2]))
+        ways = self.with_other_order(ways)
         if self.most < 2 and len(set(ids)) > 1:
             now = self.places[0]
             keep = now if now in ids and not self.places[1] else next(i for i in ids if i != now)
@@ -128,28 +141,49 @@ class Picks:
         return [i for i in (first or second, second) if i]
 
 
-def every_pick(root, most, length=4):
-    """Every sequence of [length] picks: how many, how many the selects didn't keep, and how many the panel labels the other way round."""
+PANEL, RESTART, ADDED, OTHER = "panel restarts", "Home Assistant restarts", "panel added again", "the other Home Assistant"
+
+
+def every_pick(root, most, between=(), length=4):
+    """
+    Every sequence of [length] picks and what happens [between] them, from a panel with one word and from one with none:
+    how many picks, how many the selects didn't keep, how many of those only because the first select shows the word picked
+    in the second too, and how many the panel labels the other way round.
+    """
     ids = {w.wake_word: w.id for w in WORDS} | {NONE: ""}
-    picks = [(s, w) for s in (0, 1) for w in ids]
-    count = lost = swapped = 0
-    for sequence in itertools.product(picks, repeat=length):
-        ha, panel = HomeAssistant(root, [NONE, NONE]), Picks("okay_nabu", most)
-        shown = list(ha.read(panel.active(), most))
-        for select, word in sequence:
+    steps = [(s, w) for s in (0, 1) for w in ids] + list(between)
+    count = lost = both = swapped = 0
+    for start, sequence in itertools.product(("okay_nabu", ""), itertools.product(steps, repeat=length)):
+        homes = [HomeAssistant(root, [NONE, NONE]), HomeAssistant(root, [NONE, NONE])]
+        panel = Picks([start, ""], most)
+        shown = list(homes[0].read(panel.active(), most))
+        for step in sequence:
+            if step == PANEL:
+                panel = Picks(panel.places, most)
+            elif step == RESTART:
+                homes[0] = HomeAssistant(root, shown)  # the selects remember what they showed, the list starts over
+            elif step == ADDED:
+                homes[0] = HomeAssistant(root, [NONE, NONE])
+            elif step == OTHER:
+                homes.reverse()
+            if step in between:
+                shown = list(homes[0].read(panel.active(), most))  # it connects again
+                continue
+            select, word = step
             if shown[select] == word:
                 continue
             want = list(shown)
             want[select] = word
-            panel.accept(list(ha.pick(select, word)))
-            shown = list(ha.read(panel.active(), most))
+            panel.accept(list(homes[0].pick(select, word)))
+            shown = list(homes[0].read(panel.active(), most))
             count += 1
             if most > 1:
                 lost += shown != want
+                both += shown != want and select == 1 and want == [NONE, word] and shown == [word, word]
                 swapped += "" not in panel.places and len(set(panel.places)) == 2 and panel.places != [ids[w] for w in want]
             else:
                 lost += (select == 0 and shown[0] != word) or any(ids[w] not in panel.active() for w in shown if w != NONE)
-    return count, lost, swapped
+    return count, lost, both, swapped
 
 
 def names(root):
@@ -165,8 +199,9 @@ def names(root):
         own = theirs / file.name
         select = json.loads(own.read_text()).get("entity", {}).get("select", {}) if own.is_file() else {}
         word, assistant = ((select.get(k, {}).get("name") or english[k]["name"]).replace("{index}", "2") for k in ("wake_word_n", "pipeline_n"))
-        for key, name in (("none", word), ("none", assistant), ("one", word)):
-            if name not in texts[f"assist.second.{key}"]:
+        first = (select.get("wake_word", {}).get("name") or english["wake_word"]["name"]).replace("'", "’")
+        for key, name in (("none", word), ("none", assistant), ("one", word), ("one", first)):
+            if name not in texts[f"assist.second.{key}"].replace(word if name == first else "\0", ""):
                 wrong.append(f"{file.stem} {key}: {name}")
     return wrong
 
@@ -223,10 +258,12 @@ def main(root):
 
     # The panel's own bookkeeping on the other end.
     for most in (2, 1):
-        count, lost, swapped = every_pick(root, most)
-        ok &= check(f"{count} picks, {most} word{'s' * (most > 1)}, picks lost", lost, 0)
-        if most > 1:
-            print(f"--   of them labeled the other way round on the panel: {swapped}")
+        for name, between in (("", ()), (" with restarts", (PANEL, RESTART)), (" with a panel added again", (PANEL, ADDED)),
+                              (" with two Home Assistants", (PANEL, OTHER))):
+            count, lost, both, swapped = every_pick(root, most, between)
+            ok &= check(f"{count} picks{name}, {most} word{'s' * (most > 1)}, picks lost", lost - both, 0)
+            if most > 1:
+                print(f"--   the second select's word shows in the first too: {both}; labeled the other way round on the panel: {swapped}")
 
     wrong = names(root)
     if wrong is None:

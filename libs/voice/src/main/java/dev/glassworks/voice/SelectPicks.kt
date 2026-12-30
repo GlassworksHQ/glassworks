@@ -10,7 +10,8 @@ package dev.glassworks.voice
  * [places] is what the panel stores: the first select's word and the second's, "" for none. **The same word in both** is one
  * word that Home Assistant has in both selects, or in one the panel can't tell.
  *
- * Every sequence of four picks was run against Home Assistant's own code: docs/research/two-wake-words.md. Not thread-safe.
+ * Every sequence of four picks, restarts and changes of Home Assistant was run against its own code:
+ * docs/research/two-wake-words.md. Not thread-safe.
  */
 internal class SelectPicks(places: List<String>, private val max: Int) {
     /** A select, 0 or 1, and the word it has. */
@@ -24,13 +25,20 @@ internal class SelectPicks(places: List<String>, private val max: Int) {
 
     init { set(places) }
 
-    /** The panel's own words, from its settings or picked on it. */
+    /**
+     * The panel's own words, from its settings or picked on it. Two words may be stored the other way round: the likeliest
+     * order was a guess when both selects were empty before, and the settings don't say so.
+     */
     fun set(places: List<String>) {
         val first = places.getOrElse(0) { "" }
         val second = places.getOrElse(1) { "" }
+        val asStored = listOf(Pick(0, first), Pick(1, second)).filter { it.word.isNotEmpty() }
         possible = withOtherOrder(
-            if (first.isNotEmpty() && first == second) listOf(listOf(Pick(0, first)), listOf(Pick(1, first)), listOf(Pick(0, first), Pick(1, first)))
-            else listOf(listOf(Pick(0, first), Pick(1, second)).filter { it.word.isNotEmpty() }),
+            when {
+                asStored.size < 2 -> listOf(asStored)
+                first == second -> listOf(listOf(Pick(0, first)), listOf(Pick(1, first)), asStored)
+                else -> listOf(asStored, listOf(Pick(1, first), Pick(0, second)))
+            },
         )
         this.places = listOf(first, second)
     }

@@ -80,7 +80,11 @@ class AssistDefinition(file: SharedPreferences) : PaneDefinition {
                 // Home Assistant shows its second select on every panel, whatever the panel says it can do (docs/research/two-wake-words.md).
                 SettingsItem.Info(title = { assistText("assist.second.title") }, detail = {
                     (if (p.maxWakeWords < 2) assistText("assist.second.one") else secondLine(p.wakeWords[0], p.wakeWords[1], prefs.customWord)) +
-                        (p.wordToPickAgain?.let { " " + assistText("assist.second.again", "word" to phrase(it).orEmpty()) } ?: "")
+                        when (p.wordsToPickAgain.size) {
+                            0 -> ""
+                            1 -> " " + assistText("assist.second.again", "word" to phrase(p.wordsToPickAgain[0]).orEmpty())
+                            else -> " " + assistText("assist.second.againBoth")
+                        }
                 }).keyed("second-wake-word"),
                 SettingsItem.Slider(assistText("assist.threshold"), { prefs.threshold }, 0.1f, 0.99f, 0.01f, { v ->
                     String.format(Locale.ROOT, "%.2f", v) + if (kotlin.math.abs(v - prefs.defaultThreshold) < 0.005f) assistText("assist.default") else ""

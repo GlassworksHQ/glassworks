@@ -265,15 +265,17 @@ class AssistPane(
     /**
      * The first and second word when one in use was the custom word and that is another one now, or gone; null when they
      * stay. The first goes to the new phrase, and with none left back to [WakeWords.DEFAULT], so the select never holds a
-     * word the panel can't offer. The second is cleared: Home Assistant's second select never takes a word from the
-     * panel (esphome/select.py async_satellite_config_updated), so another one here would get the first assistant.
+     * word the panel can't offer. The second goes: Home Assistant's second select never takes a word from the
+     * panel (esphome/select.py async_satellite_config_updated), so another one here would get the first assistant. The word
+     * that stays takes both places, because it may be the second select's: the panel can have two words the other way
+     * round ([VoicePrefs.wakeWordPlaces]).
      */
     private fun afterCustomWord(): Pair<String, String>? {
         val now = customWords.word?.model?.id
         val (first, second) = prefs.wakeWord to prefs.secondWakeWord
-        val keptSecond = if (followsCustomWord(second) && second != now) "" else second
-        val newFirst = if (followsCustomWord(first) && first != now) now ?: WakeWords.DEFAULT.takeIf { it != keptSecond }.orEmpty() else first
-        return (newFirst to keptSecond).takeIf { it != first to second }
+        val secondGone = followsCustomWord(second) && second != now
+        val newFirst = if (followsCustomWord(first) && first != now) now ?: WakeWords.DEFAULT.takeIf { it != second }.orEmpty() else first
+        return (newFirst to if (secondGone) newFirst else second).takeIf { it != first to second }
     }
 
     /** Whether the wake word can listen, and if not why, as the engine last said; null while voice is off. */
@@ -335,10 +337,10 @@ class AssistPane(
     private val places: List<String> get() = prefs.wakeWordPlaces.takeIf { it[0] == it[1] } ?: wakeWords
 
     /**
-     * The one word the panel listens for, if Home Assistant's first select won't take it by itself: it is the second
-     * select's, or might be. A Home Assistant the panel was just added to then shows no wake word for it.
+     * The words a Home Assistant the panel was just added to won't show by itself. Its first select takes the panel's word only
+     * if that is the only one, and surely the first select's: so all of them, but for that one.
      */
-    val wordToPickAgain: String? get() = places.let { (first, second) -> second.takeIf { it.isNotEmpty() && (first.isEmpty() || first == it) } }
+    val wordsToPickAgain: List<String> get() = if (places[1].isEmpty()) emptyList() else places.filter { it.isNotEmpty() }.distinct()
 
     /** Guards [rereads] and [rereadUntil] together: a late read must not clear a newer pick's count (CodeRabbit on #249). */
     private val rereadLock = Any()

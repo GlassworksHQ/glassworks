@@ -215,7 +215,7 @@ class TwoWakeWordsTest {
         ha.options[0] = "Okay Nabu"
         ha.read()
         pick(1, none)
-        assertEquals(listOf("", "hey_jarvis"), stored.last())
+        assertEquals("two stored words may be the other way round", listOf("hey_jarvis", "hey_jarvis"), stored.last())
         assertTrue("the first model is let go", detectors.getValue("okay_nabu").closed)
         repeat(2) {
             reconnect()
@@ -224,7 +224,8 @@ class TwoWakeWordsTest {
         }
         // Another word there stays the second one's, and the first select can be set again.
         pick(2, "Alexa")
-        assertEquals(listOf("", "alexa"), stored.last())
+        assertEquals(listOf("alexa", "alexa"), stored.last())
+        assertEquals(listOf(none, "Alexa"), ha.options)
         pick(1, "Okay Nabu")
         assertEquals(listOf("okay_nabu", "alexa"), stored.last())
         assertEquals(listOf("Okay Nabu", "Alexa"), ha.options)
@@ -399,24 +400,35 @@ class TwoWakeWordsTest {
         assertEquals("after another Home Assistant's order too", listOf("a", "b"), place("a", "", "b", "a"))
         assertEquals(listOf("a", "b"), place("", "b", "b", "a"))
         assertEquals("nothing known of either", listOf("c", "d"), place("a", "b", "c", "d"))
-        assertEquals("the second was cleared", listOf("a", ""), place("a", "b", "a"))
-        assertEquals("the first was cleared", listOf("", "b"), place("a", "b", "b"))
+        val sure = SelectPicks(listOf("a", ""), 2).apply { accept(listOf("a", "b")) }
+        assertEquals("the second was cleared", listOf("a", ""), sure.apply { accept(listOf("a")) }.places)
+        sure.accept(listOf("a", "b"))
+        assertEquals("the first was cleared", listOf("", "b"), sure.apply { accept(listOf("b")) }.places)
         assertEquals(listOf("c", ""), place("a", "", "c"))
         assertEquals(listOf("", "c"), place("", "b", "c"))
         assertEquals(listOf("", ""), place("a", ""))
         // One word in both, or in one that can't be told.
-        for (it in listOf(place("", "", "a"), place("a", "a", "a"), place("a", "b", "a", "a"), place("a", "", "a"))) assertEquals(listOf("a", "a"), it)
+        for (it in listOf(place("", "", "a"), place("a", "a", "a"), place("a", "b", "a", "a"), place("a", "", "a"), place("a", "b", "a"), place("b", "a", "a")))
+            assertEquals(listOf("a", "a"), it)
     }
 
     /** One step on: what the person sees in the selects, by themselves, and what the panel says it has. */
-    private class Selects(val max: Int, val picks: SelectPicks = SelectPicks(listOf("a", ""), max)) {
-        val shown = mutableListOf("a", "")
-        private val shared = linkedMapOf(0 to "a")
+    private class Selects(val max: Int, first: String) {
+        private var picks = SelectPicks(listOf(first, ""), max)
+        val shown = mutableListOf(first, "")
+        private val shared = linkedMapOf(0 to first).apply { if (first.isEmpty()) clear() }
         fun reported() = picks.places.let { (first, second) -> listOf(first.ifEmpty { second }, second).filter { it.isNotEmpty() } }
         fun pick(select: Int, word: String) {
             shown[select] = word
             if (word.isEmpty()) shared.remove(select) else shared[select] = word
             picks.accept(shared.values.toList())
+            read()
+        }
+        /** The panel starts with what it stored. */
+        fun restartPanel() { picks = SelectPicks(picks.places, max); read() }
+        /** Home Assistant's selects remember their words, and its list starts over in their order. */
+        fun restartHomeAssistant() { shared.clear(); read() }
+        private fun read() {
             val active = reported()
             for (i in 0..1) {
                 if (i == 0 && active.size == 1 && shown[i].isEmpty()) shown[i] = active[0]
@@ -426,14 +438,23 @@ class TwoWakeWordsTest {
         }
     }
 
+    /** Every sequence of four picks and restarts, from a panel with one word and from one with none. */
     private fun everyFourPicks(max: Int, check: (Selects, Int, String, List<String>) -> Unit) {
-        val picks = listOf(0, 1).flatMap { s -> listOf("", "a", "b", "c").map { s to it } }
-        for (n in 0 until picks.size * picks.size * picks.size * picks.size) {
-            val ha = Selects(max)
+        val restarts = listOf(-1 to "the panel", -1 to "Home Assistant")
+        val picks = listOf(0, 1).flatMap { s -> listOf("", "a", "b", "c").map { s to it } } + restarts
+        for (first in listOf("a", "")) for (n in 0 until picks.size * picks.size * picks.size * picks.size) {
+            val ha = Selects(max, first)
             var rest = n
             repeat(4) {
-                val (select, word) = picks[rest % picks.size]
+                val step = picks[rest % picks.size]
                 rest /= picks.size
+                if (step in restarts) {
+                    val before = ha.shown.toList()
+                    if (step == restarts[0]) ha.restartPanel() else ha.restartHomeAssistant()
+                    assertEquals("a restart changes nothing", before, ha.shown)
+                    return@repeat
+                }
+                val (select, word) = step
                 if (ha.shown[select] == word) return@repeat // no pick
                 val want = ha.shown.toMutableList().also { it[select] = word }
                 ha.pick(select, word)
@@ -495,6 +516,56 @@ class TwoWakeWordsTest {
             stop()
             loads.clear()
         }
+    }
+
+    /** Which select had which of the two was a guess, and it still is after a restart. */
+    @Test fun twoWordsStoredTheOtherWayRoundKeepTheirAssistantsAfterARestart() {
+        start(first = "")
+        pick(2, "Okay Nabu")
+        pick(1, "Hey Jarvis")
+        assertEquals("the panel has them the other way round", listOf("okay_nabu", "hey_jarvis"), stored.last())
+        val options = ha.options
+        stop()
+        start(first = "okay_nabu", second = "hey_jarvis", options = options)
+        assertEquals(1, assistantFor("hey_jarvis"))
+        assertEquals(2, assistantFor("okay_nabu"))
+        pick(1, none)
+        assertEquals("the first select doesn't take it", listOf(none, "Okay Nabu"), ha.options)
+        assertEquals(2, assistantFor("okay_nabu"))
+    }
+
+    /** AssistPane.afterCustomWord stores the word that stays in both places. */
+    @Test fun aWordStaysInItsSelectWhenTheOtherOneIsGone() {
+        prefs.edit().putString(CustomWords.KEY, custom.toJson()).commit()
+        start(first = "")
+        pick(2, "Okay Nabu")
+        pick(1, "Hey Computer")
+        prefs.edit().remove(CustomWords.KEY).commit()
+        engine.setWords(listOf("okay_nabu", "okay_nabu"))
+        settled()
+        reconnect()
+        assertEquals(listOf(none, "Okay Nabu"), ha.options)
+        assertEquals(2, assistantFor("okay_nabu"))
+    }
+
+    /** An app from before two words: it stores Home Assistant's pick, sends it back, and later one of its own. */
+    @Test fun anAppWithOneWordThatSendsItsStoredWordBackIsReportedOnce() {
+        val words = CopyOnWriteArrayList<String>()
+        val config = VoiceConfig(threshold = 0.97f, refractoryMs = 0, modelsDir = dir)
+        engine = VoiceEngine(RuntimeEnvironment.getApplication(), config, "okay_nabu", { words += it }, launchMicrophone = {}) { Scripted(it.id) }
+        panel = VoicePanel(engine)
+        engine.controller = panel.controller
+        engine.start(muted = false)
+        connect()
+        pick(1, "Hey Jarvis")
+        assertEquals(listOf("hey_jarvis"), words.toList())
+        engine.setActive(listOf("hey_jarvis"))
+        assertEquals(listOf("hey_jarvis"), engine.activeIds())
+        engine.setActive(listOf("alexa"))
+        assertEquals(listOf("alexa"), engine.activeIds())
+        ha.read().read() // it connects twice, as after a pick on our panels
+        assertEquals(listOf("Alexa", none), ha.options)
+        assertEquals(listOf("hey_jarvis", "alexa"), words.toList())
     }
 
     @Test fun aNewHomeAssistantShowsTheWordOrTakesItAgain() {

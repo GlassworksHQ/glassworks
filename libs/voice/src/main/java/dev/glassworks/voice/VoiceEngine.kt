@@ -269,6 +269,8 @@ public class VoiceEngine internal constructor(
         if (offered.isEmpty() && unknown.isNotEmpty()) return
         val places = synchronized(picks) {
             val before = picks.places
+            // An app with one word may send back what it stored after Home Assistant's pick. That isn't another pick.
+            if (onActiveWordsChanged is OneWord && before == listOf(offered.singleOrNull(), "")) return
             picks.accept(offered.take(2)) // it has two selects
             picks.places.takeIf { it != before }
         } ?: return

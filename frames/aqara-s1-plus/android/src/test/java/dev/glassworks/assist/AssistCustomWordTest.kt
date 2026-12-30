@@ -318,6 +318,8 @@ class AssistCustomWordTest {
                 pane.customWords.onChanged!!.invoke(true)
             }
             assertEquals("okay_nabu" to "", words())
+            // The two may have been the other way round: once, Home Assistant's first select would take the one that stays.
+            assertEquals("it stays in its select", listOf("okay_nabu", "okay_nabu"), prefs.wakeWordPlaces)
         }
         // Stopped before it was cleared: the next start does it.
         prefs.setWakeWords("okay_nabu", "custom_hey_computer")
@@ -360,6 +362,7 @@ class AssistCustomWordTest {
             assertFalse("a pick here wouldn't reach Home Assistant's selects", "Listening%2FWake+word" in it)
             assertTrue(it, "“Hey Jarvis” uses its model's own threshold." in it)
             assertFalse("both can be checked", "second check" in it)
+            assertTrue(it, "If Home Assistant shows no wake word for this panel, pick both there again." in it)
         }
         val word = installed()
         prefs.setWakeWords("okay_nabu", word.model.id)
@@ -374,7 +377,7 @@ class AssistCustomWordTest {
             assertTrue(it, "If Home Assistant shows no wake word for this panel, pick “Hey Jarvis” there again." in it)
         }
         prefs.setWakeWords("okay_nabu", "")
-        assertFalse("Home Assistant takes this one by itself", "pick “Okay Nabu” there again" in page())
+        assertFalse("Home Assistant takes this one by itself", "for this panel, pick" in page())
     }
 
     @Test fun oneWordInBothPlacesIsOneWord() {
@@ -409,13 +412,16 @@ class AssistCustomWordTest {
             val texts = org.json.JSONObject(AssistDefinition::class.java.getResource("/dev/glassworks/i18n/assist/$language.json")!!.readText())
             for (key in listOf("assist.second.none", "assist.second.one")) assertTrue("$language $key", name.first in texts.getString(key))
             assertTrue(language, name.second in texts.getString("assist.second.none"))
+            // The first select has no number, and French another word.
+            val first = if (language == "fr") "Mot d’activation" else name.first.removeSuffix(" 2")
+            assertTrue("$language, the first select", first in texts.getString("assist.second.one").replace(name.first, ""))
         }
     }
 
     @Test fun aPanelThatListensForOneSaysWhyHomeAssistantsSecondPickJumpsBack() {
         pane = pane(maxWakeWords = 1)
         val page = manage().get("/assist").text()
-        assertTrue(page, "This panel listens for one wake word. Home Assistant shows Wake word 2 for every panel, but a pick there jumps back." in page)
+        assertTrue(page, "This panel listens for one wake word. Home Assistant shows Wake word 2 for every panel, but a pick there jumps back while Wake word is set." in page)
         assertFalse("nothing to add here", "Assistant 2" in page)
         assertTrue(page, "Listening%2FWake+word" in page)
     }
