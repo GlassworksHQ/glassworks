@@ -56,7 +56,8 @@ internal class GeneratedDashboards(
     private val panels: () -> Map<String, String>?,
     /** Whether this connection's `get_panels` has answered: until then [panels] says nothing (null is no list yet). */
     private val panelsKnown: () -> Boolean,
-    private val loadEnergyWords: (() -> Unit) -> Unit,
+    /** Reads HA's strings again, and says whether HA gave them all. */
+    private val loadEnergyWords: ((Boolean) -> Unit) -> Unit,
     private val onEnergyPrefs: (EnergyPrefs) -> Unit = {},
 ) {
     /** The registries the feed gave last ([watchRegistries]): the Home overview reads the entities and devices from them. */
@@ -337,6 +338,7 @@ internal class GeneratedDashboards(
             liveRun = run
             security = HomeSecurityData()
             homeRead = null
+            wordRetries = 0
             generatedPaths += urlPath
             // Home and its summary panels also follow Home Assistant's config and panels (its start:
             // [configChanged]); the Home panel its `security` system data too.
@@ -541,6 +543,7 @@ internal class GeneratedDashboards(
     private fun readPanel(panel: String, mine: Int, settings: HomePanelSettings, done: (JSONObject?, String?) -> Unit) {
         if (!panelListed(panel, mine, panels(), done)) return
         val reg = registries ?: return done(null, null)
+        val connection = transport.generation
         val isEnergy = panel == EnergyPanel.PANEL
         if (settings.refused != null && access()?.admin == true) return done(null, settings.refused)
         if (isEnergy && !EnergyPanelRead.available(core.answer)) return done(null, HaDashboardClient.CONFIG_NOT_FOUND)
@@ -561,7 +564,18 @@ internal class GeneratedDashboards(
                 val more = commands(config) - all.keys
                 if (more.isNotEmpty()) return@settle ask(more)
                 lock.locked { if (epoch == mine) homeRead = readNow(config, panelsNow) }
-                if (isEnergy) return@settle EnergyPanelRead.finish(config, all, reg, { if (lock.locked { epoch == mine }) onEnergyPrefs(it) }, loadEnergyWords, done)
+                if (isEnergy) return@settle EnergyPanelRead.finish(config, all, reg, { if (lock.locked { epoch == mine }) onEnergyPrefs(it) }, { ready ->
+                    loadEnergyWords { read ->
+                        // What was read on a connection that's gone since is the last Home Assistant's: the next one asks again.
+                        val words = if (connection != transport.generation) EnergyPanelRead.Words.LOST else if (read) EnergyPanelRead.Words.READ else EnergyPanelRead.Words.UNREAD
+                        if (words == EnergyPanelRead.Words.UNREAD) retryWords(mine, connection)
+                        ready(words)
+                    }
+                }) { made, error ->
+                    // A panel on screen stays as it is until the words come. Without one, Home Assistant's page is better than none.
+                    val stays = error == EnergyPanelRead.WORDS_UNREAD && lock.locked { epoch == mine && shownPanel.showing(panel) }
+                    done(made, error.takeUnless { stays })
+                }
                 fun ok(r: JSONObject?) = r?.optBoolean("success", false) == true
                 fun noFloors(r: JSONObject?) = r === all["floors"] && r?.optJSONObject("error")?.optString("code") == "unknown_command"
                 // An older Home Assistant without floors answers `unknown_command`: no floors, as `hass.floors` is then.
@@ -597,6 +611,17 @@ internal class GeneratedDashboards(
             panelRequests.send(reg, commands, settle)
         }
         ask(commands(core.current))
+    }
+
+    /** How often the words were asked for again since [start] ([WORDS_RETRY_MS]); under [lock]. */
+    private var wordRetries = 0
+
+    /** Home Assistant is up before its files are, after an update: the panel is generated again a little later, a few times. */
+    private fun retryWords(mine: Int, connection: Int) {
+        val delay = lock.locked { if (epoch != mine) null else WORDS_RETRY_MS.getOrNull(wordRetries++) } ?: return
+        transport.schedule(delay) {
+            if (connection == transport.generation) lock.locked { liveRun.takeIf { epoch == mine } }?.invoke()
+        }
     }
 
     /**
@@ -690,6 +715,9 @@ internal class GeneratedDashboards(
     }
 
     companion object {
+        /** The waits before the Energy panel's words are asked for again. */
+        private val WORDS_RETRY_MS = longArrayOf(5_000L, 30_000L, 120_000L)
+
         /**
          * The strategy's inputs from Home Assistant's own answers: `get_states`, `list_for_display`'s compressed
          * entities, the device and area lists, and the `title` translations. Lists keep Home Assistant's order, which

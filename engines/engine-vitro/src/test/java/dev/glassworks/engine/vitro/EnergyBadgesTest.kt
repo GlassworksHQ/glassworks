@@ -260,6 +260,22 @@ class EnergyBadgesTest {
         assertEquals("a title of its own", "Boiler", texts(badge("""{"type": "energy-rate-total", "resource": "heat", "title": "Boiler"}""")).first())
     }
 
+    /** `getPowerFromState` takes a unit it doesn't know as watts, and a sensor that isn't there as nothing. */
+    @Test fun aHeatBadgeWithAnUnknownUnitOrWithoutItsSensorStillHasANumber() {
+        januaryWords()
+        version = "2027.1.0"
+        january = JSONObject("""{"devices":[],"fixed_costs":[],"sources":[{"resource":"heat","type":"meter","stat_energy_from":"sensor.a","stat_rate":"sensor.boiler"}]}""")
+        val heat = badge("""{"type": "energy-rate-total", "resource": "heat"}""")
+        idle(4_000)
+        assertEquals(listOf("Heat power", "0 W"), texts(heat))
+        put("sensor.boiler", "12", "zz")
+        idle()
+        assertEquals(listOf("Heat power", "12 W"), texts(heat))
+        put("sensor.boiler", "unknown", null)
+        idle()
+        assertEquals(listOf("Heat power", "0 W"), texts(heat))
+    }
+
     @Test fun aViewWithThemIsNative() {
         fun reason(badge: String) = WebFallback.viewReason(LovelaceParser.parseView(0, JSONObject("""{"badges": ["switch.fan", $badge], "cards": [{"type": "tile", "entity": "switch.fan"}]}""")))
         for (b in listOf("power-total", "gas-total", "water-total")) assertNull(b, reason("""{"type": "$b"}"""))

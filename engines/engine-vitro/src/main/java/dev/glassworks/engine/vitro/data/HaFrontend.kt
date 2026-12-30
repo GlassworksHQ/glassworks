@@ -60,6 +60,9 @@ object HaFrontend {
     /** Reconnects can replace a queued request in place, up to the moment the worker takes it under [lock]. */
     private class Read(val key: Pair<String, String>, var epoch: Long, var done: () -> Unit) {
         var started = false
+
+        /** Who waits for this read, told whether Home Assistant gave all the words ([ensure]). Under [lock]. */
+        val waiting = ArrayList<(Boolean) -> Unit>()
     }
 
     /** The (origin, language) last installed into [HaText], the outstanding read, and the key asked for last. */
@@ -134,6 +137,10 @@ object HaFrontend {
      * [done] runs after they are installed. Asking again for what is installed or on its way does nothing, unless
      * [revalidate] requests a fresh index after a reconnect. Keep at most one follow-up for the same language
      * behind a slow read. The newest epoch supplies its callback and receives the start-page result.
+     *
+     * [settled], with [revalidate], runs once Home Assistant's files have been read for it, after the install: true when they were all there, false
+     * when they couldn't be read (what [HaText] holds then is from before) or nobody asks for them any more. One read serves all
+     * who wait on the same connection.
      */
     fun ensure(
         requester: Any,
@@ -141,43 +148,56 @@ object HaFrontend {
         language: String,
         revalidate: Boolean = false,
         readEpoch: Long = 0L,
+        settled: ((Boolean) -> Unit)? = null,
         done: () -> Unit,
     ) {
         val key = origin to language
         synchronized(lock) {
-            if (owner !== requester) return
+            if (owner !== requester) return@synchronized
             latest = key
             val pending = wanted
+            if (settled != null && pending != null && pending.key == key && pending.epoch == readEpoch) {
+                pending.waiting += settled
+                return
+            }
             if (!revalidate && (installed == key || pending?.key == key)) return
             if (pending != null && pending.key == key && !pending.started) {
-                // A reconnect replaces the queued read in place so afterRead still waits for it.
+                // A reconnect replaces the queued read in place, with those who wait for it.
                 if (readEpoch >= pending.epoch) {
                     pending.epoch = readEpoch
                     pending.done = done
                 }
+                settled?.let(pending.waiting::add)
                 return
             }
             val mine = Read(key, readEpoch, done)
+            settled?.let(mine.waiting::add)
             wanted = mine
-            executor.execute {
-                synchronized(lock) {
-                    if (wanted !== mine) return@execute
-                    if (owner !== requester || latest != key) {
-                        wanted = null
-                        return@execute
-                    }
-                    mine.started = true
-                }
-                val r = runCatching { read(requester, origin, language, mine.epoch) }.getOrNull()
-                    ?: runCatching { readCached(origin, language) }.getOrNull()
-                synchronized(lock) { if (wanted === mine) wanted = null }
-                if (r != null && install(requester, key, r)) mine.done()
-            }
+            executor.execute { runCatching { run(mine, requester, origin, language) }.getOrDefault(false).let { ok -> mine.settle(ok) } }
+            return
         }
+        settled?.invoke(false)
     }
 
-    /** Run after the queued language fetch, even if it failed or installed the same table. */
-    internal fun afterRead(ready: () -> Unit) = executor.execute(ready)
+    /** Reads and installs [mine]'s words. True when Home Assistant gave them all. */
+    private fun run(mine: Read, requester: Any, origin: String, language: String): Boolean {
+        synchronized(lock) {
+            if (wanted !== mine) return false
+            if (owner !== requester || latest != mine.key) {
+                wanted = null
+                return false
+            }
+            mine.started = true
+        }
+        val fresh = runCatching { read(requester, origin, language, mine.epoch) }.getOrNull()
+        val r = fresh ?: runCatching { readCached(origin, language) }.getOrNull()
+        synchronized(lock) { if (wanted === mine) wanted = null }
+        if (r != null && install(requester, mine.key, r)) mine.done()
+        return fresh?.complete == true
+    }
+
+    /** Once it's no longer [wanted], nobody joins it any more. */
+    private fun Read.settle(ok: Boolean) = synchronized(lock) { waiting.toList().also { waiting.clear() } }.forEach { it(ok) }
 
     /** The cached strings for [language] from the last complete read at [origin], without the network. */
     fun ensureCached(requester: Any, origin: String, language: String, done: () -> Unit) {

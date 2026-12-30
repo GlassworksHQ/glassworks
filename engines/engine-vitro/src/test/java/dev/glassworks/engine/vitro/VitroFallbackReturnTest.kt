@@ -3239,6 +3239,53 @@ class VitroFallbackReturnTest {
 
     @Test fun anOpenEnergyTabThatIsGoneAfterTheUpdateToJanuaryGivesWayToTheFirst() = updateWithThePanelOpenOn("water", then = "overview")
 
+    /** Home Assistant's files can't be read yet after the update: the panel stays as it was, and gets its Heat tab with the words. */
+    @Test fun anOpenEnergyPanelStaysWhileJanuarysWordsAreMissing() {
+        gridMeter()
+        server.haVersion = "2026.12.2"
+        server.otherPanels = summaryPanels + ("home" to "home")
+        val fb = RecordingEngine()
+        val page = readyPage(fb, "$base/energy/electricity?historyBack=1&backPath=/home")
+        val view = vitroView(page)
+        after(500)
+        updateToJanuary(page, januaryWithHeat())
+        after(2_000)
+        assertTrue("nothing went to Home Assistant's page", fb.opens.isEmpty())
+        assertFalse("no connecting screen", view.statusShowing)
+        assertEquals(listOf("electricity"), view.dashboard!!.views.map { it.path })
+        januaryWords()
+        server.pushEvent(server.eventSubscriptionId("entity_registry_updated")!!, JSONObject().put("event_type", "entity_registry_updated"))
+        awaitMain("the Heat tab") { "heat" in view.dashboard!!.views.map { it.path } }
+        assertEquals("electricity", view.dashboard!!.views[view.currentViewIndex].path)
+        assertTrue(fb.opens.isEmpty())
+    }
+
+    @Test fun goingBackToDecemberWithTheHeatTabOpenGivesWayToTheFirstTab() {
+        server.haVersion = "2027.1.0"
+        server.haConfig.put("version", "2027.1.0").put("components", org.json.JSONArray().put("energy"))
+        server.energyPrefs = januaryWithHeat()
+        val fb = RecordingEngine()
+        val page = homePanel(fb, summaryPanels + ("home" to "home"))
+        val view = vitroView(page)
+        januaryWords()
+        page.load("$base/energy/heat?historyBack=1&backPath=/home")
+        awaitMain("the Heat tab") { view.dashboard?.views?.getOrNull(view.currentViewIndex)?.path == "heat" }
+        after(500)
+        server.holdTypes += "energy/get_prefs"
+        server.haVersion = "2026.12.4"
+        server.haConfig.put("version", "2026.12.4")
+        server.energyPrefs = JSONObject("""{"energy_sources":[{"type":"grid","stat_energy_from":"sensor.grid"},{"type":"gas","stat_energy_from":"sensor.gas"}],"device_consumption":[]}""")
+        val asked = server.commands("get_config").size
+        server.dropConnection()
+        server.awaitReconnect("back as December", tick = { after(50) }) { server.commands("get_config").size > asked }
+        server.release("energy/get_prefs")
+        awaitMain("December's tabs") { view.dashboard!!.views.map { it.path } == listOf("overview", "electricity", "gas") }
+        after(1_000)
+        assertEquals("$base/energy/overview?historyBack=1&backPath=/home", host.locations.last())
+        assertTrue(fb.opens.isEmpty())
+        assertNull(view.session!!.energyCollection("energy_dashboard").prefs?.resourceDevices)
+    }
+
     @Test fun theSignInSaysTheNewReleaseBeforeTheConfigDoes() {
         decemberEnergy()
         val page = readyPage(RecordingEngine())

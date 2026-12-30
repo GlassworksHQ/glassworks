@@ -318,10 +318,7 @@ internal class HaBootstrapMetadata(
     /** The dashboards HA's frontend makes up itself (no config, `original-states`, the Home panel), made here instead. */
     private val generated = GeneratedDashboards(
         transport, ::watchRegistries, PanelRequests(transport, ::panelLists), core,
-        { account }, { panels?.components }, { panelsAnswered }, { ready ->
-            ensureStrings()
-            HaFrontend.afterRead(ready)
-        },
+        { account }, { panels?.components }, { panelsAnswered }, ::readWords,
     ) { listener.onEnergyPrefs(it) }
 
     /** A socket can already accept commands before its `auth_ok` reaches this client. A null list targets the area. */
@@ -749,14 +746,22 @@ internal class HaBootstrapMetadata(
     }
 
     /** HA's strings for the user's language ([HaFrontend]), then the view draws again; a language HA matched anew too. */
-    private fun ensureStrings(revalidate: Boolean = false) {
-        val o = origin ?: return
+    private fun ensureStrings(revalidate: Boolean = false, settled: ((Boolean) -> Unit)? = null) {
+        val o = origin ?: return settled?.invoke(false) ?: Unit
         val language = HaLocale.current.language
         val readEpoch = resources.currentStartPageEpoch()
-        HaFrontend.ensure(requester, o, language, revalidate, readEpoch) {
+        HaFrontend.ensure(requester, o, language, revalidate, readEpoch, settled) {
             if (closed.get()) return@ensure
             if (HaLocale.current.language != language) languageChanged()
             localeChanged()
+        }
+    }
+
+    /** Reads HA's strings again; [ready] is told whether they were all there. A language picked meanwhile is waited for too. */
+    private fun readWords(ready: (Boolean) -> Unit) {
+        val language = HaLocale.current.language
+        ensureStrings(revalidate = true) { read ->
+            if (!read && !closed.get() && HaLocale.current.language != language) readWords(ready) else ready(read)
         }
     }
 

@@ -23,26 +23,53 @@ internal object EnergyPanelRead {
     fun available(config: JSONObject?) =
         config != null && StrategyPanels.energySupported(config) && HomeOverviewRead.loaded(config, EnergyPanel.PANEL)
 
+    /** How a read of Home Assistant's words ended. */
+    enum class Words {
+        READ,
+
+        /** Home Assistant's files couldn't be read, or not all of them. */
+        UNREAD,
+
+        /** The connection the settings came on is gone. */
+        LOST,
+    }
+
+    /** The code of a panel whose words couldn't be read: Home Assistant's page has it until the next connection or Reload. */
+    const val WORDS_UNREAD = "words_unread"
+
+    /** A word 2027.1 added for this panel. Every language has it: Home Assistant fills what isn't translated yet with English. */
+    private const val JANUARY_WORD = "ui.panel.energy.title." + "heat"
+
     /**
      * A dropped connection is retried by the next generation. A refused or incomplete setup belongs to HA. After an update of
-     * Home Assistant the words can still be the last frontend's, without a new tab's: [loadWords] waits for the new ones, once.
+     * Home Assistant the words can still be the last frontend's: [loadWords] reads them again first. A home that needs none of the
+     * new ones is drawn even when they can't be read, and says them once they come.
      */
     fun finish(
         config: JSONObject,
         answers: Map<String, JSONObject?>,
         registries: JSONObject,
         onPrefs: (EnergyPrefs) -> Unit = {},
-        loadWords: ((() -> Unit) -> Unit)? = null,
+        loadWords: (((Words) -> Unit) -> Unit)? = null,
         done: (JSONObject?, String?) -> Unit,
     ) {
         if (answers.values.any { it == null || HaDashboardClient.isTransportError(it) }) return done(null, null)
         var wordless = false
-        val built = if (!available(config)) null else build(answers.getValue("preferences")!!, answers.getValue("settings")!!, registries, config) { key ->
-            HaText.ui(key).also { if (it.isEmpty()) wordless = true }
+        fun build(): Pair<JSONObject, EnergyPrefs>? {
+            wordless = false
+            if (!available(config)) return null
+            return build(answers.getValue("preferences")!!, answers.getValue("settings")!!, registries, config) { key ->
+                HaText.ui(key).also { if (it.isEmpty()) wordless = true }
+            }
         }
-        if (built == null && wordless && loadWords != null) return loadWords { finish(config, answers, registries, onPrefs, null, done) }
-        if (built != null) onPrefs(built.second)
-        done(built?.first, if (built == null) HaDashboardClient.CONFIG_NOT_FOUND else null)
+        fun deliver(built: Pair<JSONObject, EnergyPrefs>?, words: Words) {
+            if (built != null) onPrefs(built.second)
+            done(built?.first, if (built != null) null else if (wordless && words == Words.UNREAD) WORDS_UNREAD else HaDashboardClient.CONFIG_NOT_FOUND)
+        }
+        val built = build()
+        val old = HaRelease.has(HaChange.ENERGY_RESOURCES, config) && HaText.ui(JANUARY_WORD).isEmpty()
+        if (loadWords == null || !wordless && !(old && built != null)) return deliver(built, Words.READ)
+        loadWords { words -> if (words == Words.LOST) done(null, null) else deliver(build(), words) }
     }
 
     // The panel feed already has every registry. The separate display cache can still be waiting for its first reply.
