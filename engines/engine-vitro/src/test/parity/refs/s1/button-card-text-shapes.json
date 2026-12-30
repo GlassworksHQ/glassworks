@@ -1,0 +1,309 @@
+{
+ "case": "button-card-text-shapes",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "3fd036cb5f8bbf912b6849eab0a7656c18f9906031d575304544e7af07d27a11",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.4",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 944
+ },
+ "docSize": {
+  "width": 960,
+  "height": 976
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 928,
+   "type": "hui-vertical-stack-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Name",
+   "x": 227.64,
+   "y": 54.5,
+   "w": 44.7,
+   "h": 20,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Field",
+   "x": 232.11,
+   "y": 27.5,
+   "w": 35.78,
+   "h": 20,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(16, 36, 58)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Name",
+   "x": 227.64,
+   "y": 158.5,
+   "w": 44.7,
+   "h": 20,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Field",
+   "x": 232.11,
+   "y": 131.5,
+   "w": 35.78,
+   "h": 20,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(16, 36, 58)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Name",
+   "x": 227.64,
+   "y": 261.5,
+   "w": 44.7,
+   "h": 20,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Field",
+   "x": 50.8,
+   "y": 234.5,
+   "w": 35.78,
+   "h": 20,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(16, 36, 58)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Name",
+   "x": 227.64,
+   "y": 363.5,
+   "w": 44.7,
+   "h": 20,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Field",
+   "x": 463.22,
+   "y": 336.5,
+   "w": 35.78,
+   "h": 20,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(16, 36, 58)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Name",
+   "x": 227.64,
+   "y": 467.5,
+   "w": 44.7,
+   "h": 20,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Field",
+   "x": 232.11,
+   "y": 440.5,
+   "w": 35.78,
+   "h": 20,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(16, 36, 58)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Name",
+   "x": 227.64,
+   "y": 571.5,
+   "w": 44.7,
+   "h": 20,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Field",
+   "x": 1,
+   "y": 544.5,
+   "w": 35.78,
+   "h": 20,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(16, 36, 58)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Name",
+   "x": 227.64,
+   "y": 675.5,
+   "w": 44.7,
+   "h": 20,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Field",
+   "x": 1,
+   "y": 648.5,
+   "w": 35.78,
+   "h": 20,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(16, 36, 58)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Name",
+   "x": 227.64,
+   "y": 779.5,
+   "w": 44.7,
+   "h": 20,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Field",
+   "x": 1,
+   "y": 752.5,
+   "w": 35.78,
+   "h": 20,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(16, 36, 58)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Name",
+   "x": 227.64,
+   "y": 883.5,
+   "w": 44.7,
+   "h": 20,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": true,
+   "text": "A long text in a narrow field",
+   "x": 1,
+   "y": 856.5,
+   "w": 202.31,
+   "h": 20,
+   "size": 16.8,
+   "weight": 400,
+   "color": "rgb(16, 36, 58)",
+   "transform": "none"
+  }
+ ],
+ "states": {},
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {},
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {},
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

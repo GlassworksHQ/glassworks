@@ -233,7 +233,7 @@ internal fun VitroCardContext.pageWeight(weight: PageWeight): Int {
  */
 internal fun VitroCardContext.cssVarSize(name: String): Float? {
     val value = cssVar(name) ?: return null
-    val reader = CssRadiusReader(value, CssLength.HA_ROOT_FONT_PX * theme.fontScale)
+    val reader = CssRadiusReader(value, theme.em)
     val size = reader.read()?.singleOrNull()?.takeIf { !reader.unread && !it.isPercent }?.amount?.coerceAtMost(LARGEST)
     if (size == null) UnreadCss.note(name, value)
     return size

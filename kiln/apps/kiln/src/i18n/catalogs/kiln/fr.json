@@ -491,6 +491,8 @@
   "handoff.deleteNow": "Supprimer maintenant",
   "handoff.gone": "Ce rapport a expiré ou a été supprimé. Ta sauvegarde locale est intacte.",
   "handoff.error": "Gather n’a pas pu confirmer la remise. Vérifie ta connexion et réessaie. Rien n’est publié publiquement.",
+  "handoff.badContact": "Retire les emojis ou caractères spéciaux de tes coordonnées et renvoie.",
+  "handoff.badNote": "Retire les emojis ou caractères spéciaux de ta note et renvoie.",
   "handoff.changed": "La copie n’a pas pu être vérifiée. Aucun fichier n’a été ajouté. Garde ta sauvegarde privée.",
   "handoff.later": "Gather est occupé. Réessaie plus tard.",
   "handoff.show": "Ce que tu as partagé",

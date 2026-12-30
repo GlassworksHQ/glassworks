@@ -130,5 +130,5 @@ internal class CssCorners private constructor(
  */
 internal fun ResolvedTheme.evenCorners(name: String): Float? {
     val value = vars[name] ?: return null
-    return CssCorners.parse(value, CssLength.HA_ROOT_FONT_PX * fontScale)?.even.also { if (it == null) UnreadCss.note(name, value) }
+    return CssCorners.parse(value, em)?.even.also { if (it == null) UnreadCss.note(name, value) }
 }

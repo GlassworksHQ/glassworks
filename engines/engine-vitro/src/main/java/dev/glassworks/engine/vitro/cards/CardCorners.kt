@@ -12,7 +12,6 @@ import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
-import dev.glassworks.engine.vitro.theme.CssLength
 import dev.glassworks.engine.vitro.theme.UnreadCss
 import dev.glassworks.engine.vitro.ui.CardScope
 import dev.glassworks.engine.vitro.ui.CardShape
@@ -43,7 +42,7 @@ internal class CardCorners {
 
     private fun read(ctx: VitroCardContext, i: Int): Read {
         val value = value(ctx, i) ?: return Read(null, null)
-        val corners = CssCorners.parse(value, CssLength.HA_ROOT_FONT_PX * ctx.theme.fontScale)
+        val corners = CssCorners.parse(value, ctx.theme.em)
         if (corners == null) UnreadCss.note(NAMES[i], value)
         return Read(value, corners)
     }

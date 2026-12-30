@@ -109,11 +109,55 @@ web card.
 - **A `--bubble-*` on `ha-card` reaches everything below it**, the sub-buttons too. The same name in the theme loses to it.
 - **`.bubble-icon` is not a sub-button's icon** (`.bubble-sub-button-icon`), nor is `.bubble-name` its name.
 
+## Backgrounds, sizes and scrolling
+
+Bubble sets the button's background to 100% of the content box. With a 4 px border inside a 324 × 50 px button,
+Gecko measures a 332 × 58 px layer. It starts at x = 0 in LTR and x = −8 in RTL, with y = −4 in both.
+Bubble also writes `background: none` and a 16 px radius inline on `ha-card` (`tools/init.js`). A color behind
+the button needs `!important` to show in the corners.
+
+The parent still clips the layer. The layer's own radius shapes its fill and border. Its text color has no
+visible effect because the text lives in a sibling. The container's color reaches the name and state by inheritance.
+
+A main icon inherits `--mdc-icon-size` from its circle unless the icon sets its own size. The large layout gives
+the circle a more specific 24 px rule. A sub-button icon has its own 16 or 20 px rule. Explicit `inherit` on it
+leaves HA's 24 px default in the absence of an inherited size. Pictures keep their own geometry.
+
+Sub-button dimensions are border-box sizes. A width in CSS still has a 36 px minimum. A width written inline
+by `applyWidthStyles` and the two-row layout's 20 px height both need `!important` to override. An inline slider
+replaces the sub-button element and keeps the slider's own geometry.
+
+The marquee compares the text width to the fractional width from `getBoundingClientRect()` with a tolerance of
+half a CSS pixel (`tools/text-scrolling.js`). Snapping both edges first could turn a fitting 19.6 px “Fan” into
+a scrolling label inside 19 device pixels. The tests cover both sides of the threshold at five densities (#5032).
+
+## Templates
+
+Bubble 3.4.3 detects `{{` or `{%` in a name, icon or state item (`tools/jinja.js`). Vitro asks Home Assistant
+to render each distinct template and variable combination once per card. A reference to `entity` or `config`
+adds both `entity` and `config.entity`, using the sub-button's own entity when present. Only references to
+`user` add the signed-in name. Answers are plain text. An empty templated name stays empty, and a state item
+that renders the word `state` displays that word. Pending items still follow Bubble's state-line fallback.
+
+A button can also use Jinja to choose fixed colors on `ha-card`, `.bubble-button-background`, `.bubble-icon`,
+`.bubble-name` and `.bubble-state`. Write each `if`, `elif`, `else`, `endif` or assignment with `set` on its own
+line. The engine, site and audit script check all branches together against `bubbleButtonColors`. HA renders the
+whole stylesheet and the existing controls repaint in place. Vitro checks each answer against the same color rules
+and resolves its variables in the current theme. If the answer falls outside those rules or a color resolves to a
+gradient, the web card takes over until the view is rebuilt. A theme change builds the card again.
+Substitutions that can generate arbitrary properties,
+values or selectors still need the web card.
+
+Bubble's JavaScript interpolation in `styles` uses `${…}` and can read HA state, call helpers, update icons and
+mutate the DOM (`tools/style-processor.js`). Vitro leaves those cards on the web. A plain name containing a dollar
+expression displays it literally (`getName` in `tools/utils.js`). Bubble does not interpret button-card's triple
+brackets as its JavaScript syntax.
+
 ## What Vitro takes
 
-One selector, property or value outside `native-options.json`'s `bubbleStyles` sends the whole card to a web card. That
+A selector, property or value outside the style rules in `native-options.json` sends the whole card to a web card. That
 includes a state class or a pseudo-class (`.is-on .bubble-icon`, `.bubble-icon:hover`), a combinator, a list with one
-selector it doesn't know, an `@` rule, a template, and an escape. A comment is taken out and leaves no space, as Bubble does it
+selector it doesn't know, an `@` rule, a template outside the subset above, and an escape. A comment is taken out and leaves no space, as Bubble does it
 (`cleanCSS`, `tools/clean-css.js`): `.bubble-/**/icon` is `.bubble-icon`.
 
 The limits: 4,000 characters, 200 declarations (one in a rule with three selectors counts three times), 200 characters in a
