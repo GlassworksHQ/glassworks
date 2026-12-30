@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.cards.AreaCamera
 import dev.glassworks.engine.vitro.cards.AreaCardView
 import dev.glassworks.engine.vitro.cards.LiveCameraFeed
 import dev.glassworks.engine.vitro.cards.PictureCardView
+import dev.glassworks.engine.vitro.cards.PictureImageElement
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
@@ -83,7 +84,7 @@ class AreaCameraTest {
         createContext("/") { ex ->
             targets += ex.requestURI.toString()
             requests += ex.requestURI.path
-            if (ex.requestURI.path.endsWith(".held") && "width=320" in ex.requestURI.rawQuery) {
+            if (ex.requestURI.path.endsWith(".held") && targets.size == 1) {
                 releaseNextPicture.await(10, TimeUnit.SECONDS)
             }
             if (ex.requestURI.path == "/drip") {
@@ -100,15 +101,21 @@ class AreaCameraTest {
             }
             if (ex.requestURI.path.startsWith("/late")) releaseLatePicture.await(10, TimeUnit.SECONDS)
             if (ex.requestURI.path == "/next-held") releaseNextPicture.await(10, TimeUnit.SECONDS)
-            val body = if (ex.requestURI.path.endsWith(".wide")) ByteArrayOutputStream().apply {
-                ImageIO.write(BufferedImage(960, 512, BufferedImage.TYPE_INT_RGB), "png", this)
-            }.toByteArray() else png
+            val body = when {
+                ex.requestURI.path.endsWith(".wide") -> photo(960, 512)
+                ex.requestURI.path.endsWith(".landscape") -> photo(400, 300)
+                else -> png
+            }
             ex.sendResponseHeaders(if (ex.requestURI.path.endsWith("broken")) 404 else 200, body.size.toLong())
             ex.responseBody.use { it.write(body) }
         }
         start()
     }
     private val pending = VitroCardContext.pendingImageLoads.get()
+
+    private fun photo(width: Int, height: Int) = ByteArrayOutputStream().apply {
+        ImageIO.write(BufferedImage(width, height, BufferedImage.TYPE_INT_RGB), "png", this)
+    }.toByteArray()
 
     @After
     fun close() {
@@ -183,7 +190,7 @@ class AreaCameraTest {
     @Test
     fun cameraProxyUsesPhysicalPixelsOnlyOnceSizedAndWhileShown() {
         val image = ImageView(activity)
-        val path = "/api/camera_proxy/camera.porch?arg=a%2Fb&width=1&height=2"
+        val path = "/api/camera_proxy/camera.porch?authSig=a%2Fb%3D&arg=a%2Fb&width=1&height=2"
         val feed = LiveCameraFeed(cameraContext(), "camera.porch", { path }, stream = false, still = image) {}
         try {
             feed.start()
@@ -191,8 +198,8 @@ class AreaCameraTest {
             assertTrue(targets.isEmpty())
             image.layout(0, 0, 300, 170)
             settle()
-            assertEquals("/api/camera_proxy/camera.porch?arg=a%2Fb&width=320&height=192", targets.single().substringBefore("&t="))
-            image.layout(0, 0, 304, 171)
+            assertEquals("/api/camera_proxy/camera.porch?authSig=a%2Fb%3D&arg=a%2Fb&width=300&height=170", targets.single().substringBefore("&t="))
+            image.layout(0, 0, 321, 181)
             settle()
             assertEquals(1, targets.size)
             feed.setActive(false)
@@ -201,7 +208,7 @@ class AreaCameraTest {
             assertEquals(1, targets.size)
             feed.setActive(true)
             settle()
-            assertTrue(targets.last().contains("&width=960&height=512&t="))
+            assertTrue(targets.last().contains("&width=900&height=480&t="))
         } finally {
             feed.stop()
         }
@@ -220,7 +227,7 @@ class AreaCameraTest {
             image.layout(0, 0, 600, 320)
             awaitCondition("new poster delivered", tick = { main.idle() }) { delivered == 1 }
             val sizes = targets.map { it.substringAfter('?').substringBefore("&t=") }
-            assertEquals(listOf("width=320&height=192", "width=640&height=320"), sizes)
+            assertEquals(listOf("width=300&height=160", "width=600&height=320"), sizes)
             releaseNextPicture.countDown()
             settle()
             assertEquals(1, delivered)
@@ -263,10 +270,99 @@ class AreaCameraTest {
         page.visibility = View.VISIBLE
         main.idle()
         settle()
-        assertEquals("/api/camera_proxy/camera.porch?width=320&height=192", targets.single().substringBefore("&t="))
+        val image = card.getChildAt(0) as ImageView
+        assertEquals("/api/camera_proxy/camera.porch?width=${image.width}&height=${image.height}", targets.single().substringBefore("&t="))
         page.visibility = View.GONE
         advance(20_000)
         assertEquals(1, targets.size)
+    }
+
+    @Test
+    @Config(qualifiers = "xhdpi")
+    fun intrinsicCameraElementWithoutWidthBootstrapsFromTheFallback() = intrinsicElement(null, "2560&height=1440")
+
+    @Test
+    @Config(qualifiers = "xhdpi")
+    fun ratioCameraElementWithoutWidthAsksEvenWhenItsBoxStaysEmpty() = intrinsicElement("16:9", "1280&height=720")
+
+    @Test
+    @Config(qualifiers = "xhdpi")
+    fun liveCameraElementWithoutWidthGetsAPosterBeforeOpeningAPlayer() = intrinsicElement(null, "2560&height=1440", live = true)
+
+    private fun intrinsicElement(ratio: String?, size: String, live: Boolean = false) {
+        camera("idle", "/api/camera_proxy/camera.porch")
+        val config = JSONObject().put("camera_image", "camera.porch").put("aspect_ratio", ratio)
+        if (live) config.put("camera_view", "live")
+        val element = PictureImageElement(cameraContext(), config, { id, listen -> listen(store[id]) }) {}
+        val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
+        activity.setContentView(element, FrameLayout.LayoutParams(wrap, wrap))
+        showWindow(activity.window.decorView)
+        main.idle()
+        settle()
+        main.idle()
+        settle()
+        assertEquals("/api/camera_proxy/camera.porch?width=$size", targets.singleOrNull()?.substringBefore("&t="))
+        if (ratio == null) assertTrue(element.width > 0)
+    }
+
+    @Test
+    fun hiddenBeforeItsFirstPosterAnIntrinsicLiveElementCanStillAcquireAWidth() {
+        camera("idle", "/api/camera_proxy/camera.held")
+        val config = JSONObject("""{"camera_image":"camera.porch","camera_view":"live"}""")
+        val element = PictureImageElement(cameraContext(), config, { id, listen -> listen(store[id]) }) {}
+        val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
+        val page = FrameLayout(activity).apply { addView(element, FrameLayout.LayoutParams(wrap, wrap)) }
+        activity.setContentView(page)
+        showWindow(activity.window.decorView)
+        main.idle()
+        awaitCondition("intrinsic poster in flight") { targets.isNotEmpty() }
+        page.visibility = View.GONE
+        releaseNextPicture.countDown()
+        settle()
+        assertEquals(0, element.width)
+        page.visibility = View.VISIBLE
+        main.idle()
+        settle()
+        main.idle()
+        assertEquals(2, targets.size)
+        assertTrue(element.width > 0)
+    }
+
+    @Test
+    @Config(qualifiers = "w550dp-h800dp-mdpi")
+    fun naturalCameraAsksOnceThenUsesItsActualShapeOnRefresh() {
+        camera("idle", "/api/camera_proxy/camera.landscape")
+        val config = JSONObject("""{"type":"picture-entity","entity":"camera.porch"}""")
+        val card = PictureCardView(cameraContext(), LovelaceParser.parseCard(config))
+        activity.setContentView(card, FrameLayout.LayoutParams(400, ViewGroup.LayoutParams.WRAP_CONTENT))
+        showWindow(activity.window.decorView)
+        main.idle()
+        settle()
+        main.idle()
+        settle()
+        val image = card.getChildAt(0) as ImageView
+        val width = image.width
+        assertTrue(width > 350)
+        assertEquals((width * 0.75f).roundToInt(), image.height)
+        val initialHeight = kotlin.math.ceil(width * 2 * 9.0 / 16).toInt()
+        assertEquals("/api/camera_proxy/camera.landscape?width=${width * 2}&height=$initialHeight", targets.single().substringBefore("&t="))
+        advance(10_000)
+        assertEquals(2, targets.size)
+        assertTrue(targets.last().contains("?width=$width&height=${image.height}&t="))
+    }
+
+    @Test
+    fun otherCameraUrlsKeepTheirOwnQueryAndOnlyGetTheUsualTimestamp() {
+        val path = "/api/camera_proxy_stream/camera.porch?width=41&arg=a%2Fb"
+        val image = ImageView(activity).apply { layout(0, 0, 300, 170) }
+        val feed = LiveCameraFeed(cameraContext(), "camera.porch", { path }, stream = false, still = image) {}
+        try {
+            feed.start()
+            settle()
+            assertEquals(path, targets.single().substringBefore("&t="))
+        } finally {
+            feed.stop()
+        }
     }
 
     @Test

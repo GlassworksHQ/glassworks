@@ -13,6 +13,7 @@ import dev.glassworks.engine.vitro.ui.SnapshotFetch
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroImageCache
 import dev.glassworks.engine.vitro.ui.displayLongerPx
+import kotlin.math.ceil
 
 /** Only the current request can deliver a still or end the wait for it. All callbacks run on the main thread. */
 internal class CameraSnapshots(
@@ -21,6 +22,7 @@ internal class CameraSnapshots(
     private val streamFrames: () -> Int,
     private val target: View?,
     private val fills: Boolean,
+    private val initialAspect: Float?,
     private val onBitmap: (Bitmap) -> Unit,
     private val onError: () -> Unit,
 ) {
@@ -32,18 +34,39 @@ internal class CameraSnapshots(
 
     private var pending: Request? = null
 
-    private var box: PictureBox? = null
     private var posterFrame: Int? = null
+    private var requestedWidth = -1
+    private var requestedHeight = -1
+    private var received = false
+    private var intrinsicPoster: String? = null
     private val resize = View.OnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
-        if (posterFrame != streamFrames()) invalidate()
-        else if (view.snapshotBox() != box) currentPicture()?.let(::load)
+        when {
+            posterFrame != streamFrames() -> invalidate()
+            // The first picture can give a widthless element its width, and a natural card its height.
+            requestedWidth == 0 && received -> remember(view)
+            requestedWidth < 0 || view.width - requestedWidth > PictureBox.STEP ||
+                (initialAspect != null && view.height - requestedHeight > PictureBox.STEP) ->
+                currentPicture()?.let { load(it, fromLayout = true) }
+        }
     }
 
-    // hui-image uses CSS pixels times devicePixelRatio. Android already laid the image out in physical pixels.
-    private fun View.snapshotBox(): PictureBox? {
-        if (width <= 0 || height <= 0) return null
-        fun bucket(px: Int) = ((px - 1) / PictureBox.STEP + 1) * PictureBox.STEP
-        return PictureBox(bucket(width), bucket(height), fills, resources.displayLongerPx)
+    private fun remember(view: View) {
+        requestedWidth = view.width
+        requestedHeight = view.height
+    }
+
+    // hui-image uses CSS pixels times devicePixelRatio. Android already laid out the image in physical pixels.
+    // Only the fallback width is in CSS pixels. PictureBox.longSide rounds the decode, never the proxy URL.
+    private fun View.snapshotBox(): PictureBox {
+        val across = width.takeIf { it > 0 } ?: ceil(640 * ctx.dp).toInt()
+        val unknown = initialAspect == null && (!received || height == 0)
+        val w = if (unknown) across * 2 else across
+        val h = when {
+            unknown -> ceil(w * 9.0 / 16).toInt()
+            height > 0 -> height
+            else -> ceil(w / (initialAspect ?: PictureAspect.DEFAULT)).toInt()
+        }
+        return PictureBox(w, h, fills, resources.displayLongerPx)
     }
 
     // Keep signed parameters byte for byte. A repeated width or height could make HA use the old size.
@@ -62,7 +85,8 @@ internal class CameraSnapshots(
     fun invalidate() {
         target?.removeOnLayoutChangeListener(resize)
         posterFrame = null
-        box = null
+        requestedWidth = -1
+        intrinsicPoster = null
         pending?.fetch?.cancel()
         pending = null
     }
@@ -77,18 +101,23 @@ internal class CameraSnapshots(
         return 0L
     }
 
-    fun load(picture: String) {
+    /** An intrinsic live element can wake as soon as its own poster gives it a width. */
+    fun hasIntrinsicPoster() = intrinsicPoster != null && intrinsicPoster == currentPicture()
+
+    fun load(picture: String, fromLayout: Boolean = false) {
         val uri = Uri.parse(picture)
         val proxy = uri.encodedPath?.startsWith("/api/camera_proxy/") == true &&
             VitroCardContext.sameOrigin(ctx.absoluteUrl(picture), ctx.haBase)
-        val size = if (proxy) target?.snapshotBox() else null
-        if (size != box || (!proxy && posterFrame != null)) invalidate()
+        if (fromLayout || (!proxy && posterFrame != null)) invalidate()
         if (pending != null) return
-        if (proxy) {
-            if (posterFrame == null) target?.addOnLayoutChangeListener(resize)
+        val size = if (proxy && target != null) {
+            if (posterFrame == null) target.addOnLayoutChangeListener(resize)
             posterFrame = streamFrames()
-            box = size ?: return
-        }
+            // OnLayoutChange runs before isLaidOut becomes true on the first pass, even for a 0 x 0 child.
+            if (!fromLayout && !target.isLaidOut) return
+            remember(target)
+            target.snapshotBox()
+        } else null
         val request = Request(streamFrames(), picture)
         pending = request
         val url = if (size == null) picture else uri.sized(size)
@@ -108,7 +137,13 @@ internal class CameraSnapshots(
             if (latest != request.picture) {
                 bitmap?.recycle()
                 if (latest != null) load(latest)
-            } else if (bitmap != null) onBitmap(bitmap) else onError()
+            } else if (bitmap == null) {
+                onError()
+            } else {
+                received = true
+                intrinsicPoster = picture.takeIf { requestedWidth == 0 }
+                onBitmap(bitmap)
+            }
         }
     }
 }
