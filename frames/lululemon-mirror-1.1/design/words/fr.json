@@ -42,7 +42,7 @@
     "recoverySteps": [
       "**Ouvre le capot arrière** et branche un **adaptateur USB-TTL 1,8 V** (115200 8N1) sur `A53_UART` (TX, RX, GND).",
       "**Branche le câble de données USB** du port USB du Mirror à cet ordinateur.",
-      "**Clique sur Se connecter ci-dessous** et choisis ton port série USB-TTL.",
+      "**Clique sur Se connecter** et choisis ton port série USB-TTL.",
       "**Allume le Mirror** : Kiln envoie Entrée pour interrompre l’autoboot et attraper `u-boot=>`. (S’il dépasse U-Boot, éteins-le et rallume-le encore une fois, ou attrape `u-boot=>` dans un terminal et ferme-le avant de cliquer sur Se connecter.)"
     ],
     "drivers": {
