@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { standardOfDevice, type StandardFrame } from '../src/standard/frame';
 import { StandardSession } from '../src/standard/session';
 import { withAppStreams } from '../src/wizard/demo';
+import { Session } from '../src/wizard/session';
 import { mirrorFrame } from './mirror-frame';
 
 const on = (f: StandardFrame, p: PanelShell) => new StandardSession({
@@ -72,7 +73,7 @@ describe('the App step on an app already on', () => {
     });
     await s.handOver(stuck);
     await s.installApp({ clock24: true, keyboard: false });
-    expect(s.store.state.setup).toMatchObject({ phase: 'settings', error: 'the panel did not answer in time' });
+    expect(s.store.state.setup).toMatchObject({ phase: 'settings', error: 'Try again: the Mirror didn\'t answer in time.' });
   });
 
   it('reconnects via knownAdb if the held handle died while on the Settings screen (e.g. adbd restarted)', async () => {
@@ -92,6 +93,118 @@ describe('the App step on an app already on', () => {
     await s.installApp({ clock24: true, keyboard: false });
     expect(close).toHaveBeenCalled();
     expect(s.store.state.setup.phase).toBe('ha');
+  });
+});
+
+describe('the App step after the device went away', () => {
+  type Device = PanelShell & { close(): Promise<void>; serial?: string };
+  const FIRST = 'serial-of-the-first', OTHER = 'serial-of-the-other';
+
+  /** The device stops answering on the App step, and `back` answers next. */
+  async function reconnects(back: PanelShell, o: { frameId?: string; serial?: string; fails?: boolean; held?: string } = {}) {
+    const held: Device = { run: async () => { throw new Error('the device was disconnected'); }, push: async () => {}, close: async () => {}, serial: 'held' in o ? o.held : FIRST };
+    const asked: string[] = [];
+    const wrap = (p: PanelShell, x: typeof o): Device => ({
+      ...p,
+      serial: x.serial,
+      close: vi.fn(async () => {}),
+      push: async (...a) => { asked.push('push'); return p.push(...a); },
+      run: async (cmd, signal) => {
+        asked.push(cmd);
+        if (x.fails) throw new Error('closed');
+        return x.frameId && cmd === 'getprop ro.glassworks.frame.id' ? { out: x.frameId, code: 0 } : p.run(cmd, signal);
+      },
+    });
+    const first = wrap(back, o);
+    let known = first;
+    const s = new StandardSession({
+      standard: { ...standardOfDevice(mirrorFrame), steps: ['set-up', 'home-assistant'] as StandardFrame['steps'] },
+      devices: { knownAdb: async () => known, requestAdb: async () => known },
+      loadKey: async () => ({ publicKey: 'QAAA kiln@test' }) as never, sleep: async () => {}, simulated: true,
+    });
+    await s.handOver(held);
+    const apply = () => s.installApp({ clock24: true, keyboard: false });
+    await apply();
+    return { s, asked, first, again: async (x: typeof o) => { known = wrap(mirror(), x); await apply(); } };
+  }
+  const reads = /^(getprop |pm list packages$|true$)/;
+
+  it('another frame gets nothing but the question what it is, and the wrong-device message shows', async () => {
+    const { s, asked, first } = await reconnects(mirror(), { frameId: 'aqara-s1-plus' });
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.filter((c) => !reads.test(c))).toEqual([]);
+    expect(first.close).toHaveBeenCalled();
+    expect(s.store.state.wrongFrame).toMatchObject({ id: 'aqara-s1-plus' });
+    s.dismissWrongFrame();
+    expect(s.store.state).toMatchObject({ screen: 'error', failure: { wrote: false } });
+  });
+
+  it('the installer\'s App step, which puts the app in, never starts on another device', async () => {
+    // wizard/session.ts replaces only appStep
+    const appStep = vi.fn(async () => ({}));
+    class Installing extends StandardSession { protected override appStep = appStep; }
+    expect(Object.getOwnPropertyNames(Session.prototype)).toContain('appStep');
+    expect(Object.getOwnPropertyNames(Session.prototype)).not.toContain('installApp');
+    const other = { ...mirror(), serial: OTHER, close: async () => {} };
+    const s = new Installing({
+      standard: standardOfDevice(mirrorFrame), devices: { knownAdb: async () => other, requestAdb: async () => other },
+      loadKey: async () => ({ publicKey: 'QAAA kiln@test' }) as never, sleep: async () => {}, simulated: true,
+    });
+    await s.handOver({ run: async () => { throw new Error('gone'); }, push: async () => {}, serial: FIRST } as PanelShell);
+    await s.installApp({ clock24: true, keyboard: false });
+    expect(appStep).not.toHaveBeenCalled();
+  });
+
+  it('another panel of the same model gets nothing, and its serial goes nowhere', async () => {
+    const { s, asked, first, again } = await reconnects(mirror(), { serial: OTHER });
+    expect(asked).toEqual([]);
+    expect(first.close).toHaveBeenCalled();
+    expect(s.store.state.setup).toMatchObject({ phase: 'settings', error: expect.stringMatching(/^Connect the panel you started with/) });
+    await again({ serial: OTHER }); // still the wrong one
+    expect(s.store.state.setup).toMatchObject({ error: expect.stringMatching(/^Connect the panel you started with/) });
+    expect(JSON.stringify(s.store.state)).not.toMatch(/serial-of-the/);
+    await again({ serial: FIRST });
+    expect(s.store.state.setup.phase).toBe('ha');
+    expect(JSON.stringify(s.store.state)).not.toMatch(/serial-of-the/);
+  });
+
+  it('one that can\'t be checked gets nothing, and Try again is there', async () => {
+    const { s, asked, first } = await reconnects(mirror(), { serial: FIRST, fails: true });
+    expect(asked.filter((c) => !reads.test(c))).toEqual([]);
+    expect(first.close).toHaveBeenCalled();
+    expect(s.store.state.setup).toMatchObject({ phase: 'settings', error: expect.stringMatching(/^Check the cable.*couldn't check which panel/) });
+  });
+
+  it.each([
+    ['reports none now', FIRST, undefined],
+    ['reported none before', undefined, FIRST],
+    // the adb library's stand-in, vendor and product id: the same device in another USB mode has another one
+    ['never reports one, and changed its USB mode', '18d1x4ee7', '18d1x4ee2'],
+    ['only has a stand-in now', FIRST, '2207x0006'],
+  ])('the same panel goes on when it %s', async (_, held, serial) => {
+    const { s } = await reconnects(mirror(), { held, serial });
+    expect(s.store.state.setup.phase).toBe('ha');
+  });
+
+  it('a new install in this session is compared with its own connection, not with an older one', async () => {
+    const { s, again } = await reconnects(mirror(), { serial: OTHER });
+    expect(s.store.state.setup).toMatchObject({ error: expect.stringMatching(/^Connect the panel you started with/) });
+    // reinstalled: Android came back without a serial, then went away once more
+    await s.handOver({ run: async () => { throw new Error('gone'); }, push: async () => {} });
+    await again({ serial: OTHER });
+    expect(s.store.state.setup.phase).toBe('ha');
+  });
+});
+
+describe('a browser that won\'t keep the adb key', () => {
+  it('says so, not that the USB port refused', async () => {
+    const s = new StandardSession({
+      standard: standardOfDevice(mirrorFrame), devices: { knownAdb: async () => mirror(), requestAdb: async () => mirror() },
+      loadKey: async () => { throw new DOMException('Access is denied for this document.', 'SecurityError'); }, sleep: async () => {}, simulated: true,
+    });
+    await s.route('wifi');
+    expect(s.store.state).toMatchObject({ screen: 'error', failure: { title: 'This browser won\'t let Kiln save its USB key', fix: expect.stringMatching(/store data/) } });
+    expect(s.store.state.failure?.connectHelp).toBeFalsy();
   });
 });
 

@@ -2,6 +2,7 @@
 // the one most likely fix. Prefer the failed check to a guess based on an error's wording.
 import { BackupRefused, PendingReset, WipeFailed, WipeRefused, type InstallStop } from '@glassworks/kiln-core';
 import { kilnText as t } from '../i18n/kiln';
+import { KeyBlocked } from '../device/usbKey';
 import { diagnose, diagnosisAdvice } from './diagnosis';
 import type { Changed, Failure } from './state';
 
@@ -48,6 +49,7 @@ export function usbRefusalText(r: UsbRefusal, the: string, shown = false): strin
 
 // built when asked for, so each text is made (made.ts) when a screen may show it
 const rules = (): Rule[] => [
+  { test: (e) => e instanceof KeyBlocked, title: t('explain.keyBlocked.title'), fix: t('explain.keyBlocked.fix') },
   // undo's factory reset (kiln-core wipe.ts), first: their messages carry the device's own words, which other rules match
   { test: (e) => e instanceof WipeRefused, title: t('explain.wipeRefused.title'), fix: t('explain.wipeRefused.fix') },
   { test: (e) => e instanceof WipeFailed, title: t('explain.wipeFailed.title'), fix: t('explain.wipeFailed.fix') },
@@ -107,7 +109,11 @@ export function explain(e: unknown, at: number, written: Written, installed = fa
   if (e instanceof PendingReset) {
     const own = e.kind === 'own-wipe';
     const title = own ? t('explain.pendingReset.own.title') : t('explain.pendingReset.other.title');
-    const said = own ? t('explain.pendingReset.own.said') : t('explain.pendingReset.other.said');
+    // what this try wrote is nothing: Kiln looks for a waiting request first. An earlier step may have changed something.
+    const so = !known && !unsure ? t('explain.said.unchanged') : unsure ? t('explain.said.unsure')
+      : earlier === 'written' ? t('explain.said.earlierWrote') : t('explain.said.earlierApps');
+    const waiting = own ? t('explain.pendingReset.own.said') : t('explain.pendingReset.other.said');
+    const said = t('explain.pendingReset.said', { so, waiting }, ['so', 'waiting']);
     const fix = own ? t('explain.pendingReset.own.fix') : t('explain.pendingReset.other.fix');
     const tips: [string, string][] = own
       ? [[t('explain.tips.pendingReset.own.title'), t('explain.tips.pendingReset.own.body')]]

@@ -45,6 +45,7 @@ import type { ImageState } from './imageSession';
 import { rich as frameRich } from './rich';
 import { cap, useText } from '../i18n/I18n';
 import { kilnText as t, useKilnT } from '../i18n/kiln';
+import { usbKey } from './usbKey';
 import { rich } from '../i18n/rich';
 import { pickingThenAllow } from './say';
 
@@ -57,7 +58,7 @@ const DEMO_ON = process.env.NODE_ENV === 'development' || process.env.NEXT_PUBLI
  */
 export function adbKeyHolder(loadKey: () => Promise<AdbKey>) {
   let key: AdbKey | undefined;
-  const ready = loadKey().then((k) => { key = k; });
+  const ready = usbKey(loadKey).then((k) => { key = k; });
   ready.catch(() => {}); // a click reports it (connectWith)
   return {
     key: () => key,

@@ -50,6 +50,8 @@
   "setup.droppedRadio": "La connessione si è interrotta. Questa è la modalità che ha ora il pannello. Controllala e riprova. Stato della radio: {status}",
   "setup.droppedAddress": "La connessione si è interrotta. Ora il pannello usa {address}. Controlla l’indirizzo qui sopra e riprova.",
   "setup.droppedNoAddress": "La connessione si è interrotta e il pannello non ha ancora un indirizzo. Controlla quello qui sopra e riprova.",
+  "setup.noAnswer": "Controlla la connessione e riprova. Il pannello non ha risposto, quindi non sappiamo cosa ha salvato.",
+  "setup.otherDashboard": "Controlla la plancia e riprova. Nel frattempo ne è stata scelta un’altra.",
   "wifi.lan.joinNote": "Il pannello sta passando a {ssid}. Questa pagina non può seguirlo su un’altra rete. Prosegui sullo schermo del pannello e ricollega questo dispositivo al Wi-Fi abituale.",
   "wifi.lan.stillOnHotspot": "Il pannello ha ancora attivo il Wi-Fi di configurazione, quindi non si è connesso a {ssid}. Controlla la rete e la password, e riprova.",
   "ha.error.serverAddress": "Inserisci solo {address}. Scegli la tua plancia dopo l’accesso. I server che richiedono un percorso non sono supportati.",

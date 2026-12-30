@@ -1,7 +1,7 @@
 // The setup steps that run over the app's setup channel: Home Assistant (the address, sign-in on the
 // panel's own page) and the radio role. The same code whether the channel comes over USB (Kiln's wizard,
 // through adb) or the LAN (the panel's own page, #34): only `open` differs.
-import { DEFAULT_DASHBOARD, type DashboardEngine, kilnSignInUrl, NOT_PAIRED, NotSent, openSignInWindow, Refused, validHaUrl, type SetupChannel, type SetupState, type WifiNetwork } from '@glassworks/setup-channel';
+import { DEFAULT_DASHBOARD, type DashboardEngine, kilnSignInUrl, NoAnswer, NOT_PAIRED, NotSent, openSignInWindow, Refused, validHaUrl, type SetupChannel, type SetupState, type WifiNetwork } from '@glassworks/setup-channel';
 import type { Setup, SetupOffers } from '../wizard/state';
 import { setupText as t } from '../i18n/setup';
 import { radioPlan, type PanelApp } from './radioPlan';
@@ -107,6 +107,9 @@ const homeOrigin = (url?: string) => url && validHaUrl(url) ? new URL(url).origi
 const radioFailed = (r: SetupState['radio']) => /^\s*error|needs the root helper/.test(r.status);
 const radioWorks = (r: SetupState['radio']) => !radioFailed(r) && ((r.mode === 'off' && /^\s*Off/.test(r.status)) ||
   (/^\s*ok (?!.*\(wanted)/.test(r.status) && r.options.some(o => o.id === r.mode && r.status.includes(o.label))));
+
+/** Why something failed, for the screen: the panel's own words, or that it didn't answer. */
+export const why = (e: unknown) => e instanceof NoAnswer || e instanceof NotSent ? t('setup.noAnswer') : (e as Error).message;
 
 export class ChannelSetup {
   private typed?: string;
@@ -252,9 +255,8 @@ export class ChannelSetup {
     const g = this.gen;
     const c = await this.connect();
     if (g !== this.gen) return;
-    if (!c) return await this.d.done(); // older app: the panel's own setup does the rest
-    const now = c.state;
-    if (!now) { this.d.unreachable(); return; }
+    const now = c?.state;
+    if (!c || !now) { this.d.unreachable(); return; } // not Done: nothing says the panel is set up
     c.onState = (s) => {
       const cur = this.d.phase();
       // a state that comes once set-up is over (Done, another screen) changes nothing
@@ -399,7 +401,7 @@ export class ChannelSetup {
       } catch (e) {
         tab?.close();
         const cur = this.d.phase();
-        if (still() && cur.phase === 'ha') this.d.show({ ...cur, ha: this.channel?.state?.ha ?? cur.ha, note: undefined, signingIn: false, error: (e as Error).message });
+        if (still() && cur.phase === 'ha') this.d.show({ ...cur, ha: this.channel?.state?.ha ?? cur.ha, note: undefined, signingIn: false, error: why(e) });
       }
     })();
   }
@@ -422,11 +424,11 @@ export class ChannelSetup {
           ...s, ha: this.channel?.state?.ha ?? s.ha, signingIn: false, note: undefined, busy: false, error,
         });
       };
-      try { await this.setAddress(url, wanted); } catch (e) { failed((e as Error).message); return; }
+      try { await this.setAddress(url, wanted); } catch (e) { failed(why(e)); return; }
       if (stale()) return;
       // A new address starts on the default dashboard. Another one was picked since, somewhere else.
       const picked = this.channel?.state?.ha.dashboard ?? DEFAULT_DASHBOARD;
-      if (saveDashboard && ![DEFAULT_DASHBOARD, dashboard].includes(picked)) { this.fresh++; failed(t('setup.dropped')); return; }
+      if (saveDashboard && ![DEFAULT_DASHBOARD, dashboard].includes(picked)) { this.fresh++; failed(t('setup.otherDashboard')); return; }
     }
     if (saveDashboard && (!urlChanged || this.channel?.state?.ha.dashboards?.includes(dashboard))) {
       const cur = this.d.phase();
@@ -439,7 +441,7 @@ export class ChannelSetup {
         });
       } catch (e) {
         const now = this.d.phase();
-        if (!stale() && now.phase === 'ha') this.d.show({ ...now, ha: this.channel?.state?.ha ?? now.ha, busy: false, error: (e as Error).message });
+        if (!stale() && now.phase === 'ha') this.d.show({ ...now, ha: this.channel?.state?.ha ?? now.ha, busy: false, error: why(e) });
         return;
       }
       this.dashboardDraft = undefined;
@@ -536,7 +538,7 @@ export class ChannelSetup {
         this.offers(st);
       }
     } catch (e) {
-      if (!stale()) this.d.show({ phase: 'shards', shards, busy: false, error: (e as Error).message });
+      if (!stale()) this.d.show({ phase: 'shards', shards, busy: false, error: why(e) });
       return;
     }
     await this.panes();
@@ -584,7 +586,7 @@ export class ChannelSetup {
         return t('setup.dropped');
       });
     } catch (e) {
-      if (!stale()) this.d.show({ ...s, panes: this.channel?.state?.panes ?? s.panes, busy: false, error: (e as Error).message });
+      if (!stale()) this.d.show({ ...s, panes: this.channel?.state?.panes ?? s.panes, busy: false, error: why(e) });
       return;
     }
     if (stale()) return;
@@ -645,7 +647,7 @@ export class ChannelSetup {
         this.d.show({ ...s, radio: now.radio, busy: false, note: now.radio.status });
       } catch (e) {
         if (stale()) return;
-        this.d.show({ ...s, radio: this.channel?.state?.radio ?? s.radio, busy: false, error: (e as Error).message });
+        this.d.show({ ...s, radio: this.channel?.state?.radio ?? s.radio, busy: false, error: why(e) });
         return;
       }
     }

@@ -50,6 +50,8 @@
   "setup.droppedRadio": "De verbinding viel weg. Dit is de modus die het paneel nu heeft. Controleer die en probeer het opnieuw. Radiostatus: {status}",
   "setup.droppedAddress": "De verbinding viel weg. Het paneel gebruikt nu {address}. Controleer het adres hierboven en probeer het opnieuw.",
   "setup.droppedNoAddress": "De verbinding viel weg en het paneel heeft nog geen adres. Controleer het adres hierboven en probeer het opnieuw.",
+  "setup.noAnswer": "Controleer de verbinding en probeer het opnieuw. Het paneel antwoordde niet, dus we weten niet wat het heeft opgeslagen.",
+  "setup.otherDashboard": "Controleer het dashboard en probeer het opnieuw. Intussen is een ander gekozen.",
   "wifi.lan.joinNote": "Het paneel schakelt nu over naar {ssid}. Deze pagina kan het niet volgen naar een ander netwerk, dus ga verder op het scherm van het paneel en verbind dit apparaat weer met je gewone wifi.",
   "wifi.lan.stillOnHotspot": "Het paneel heeft zijn installatiewifi nog aan, dus het heeft geen verbinding gemaakt met {ssid}. Controleer het netwerk en het wachtwoord en probeer het opnieuw.",
   "ha.error.serverAddress": "Vul alleen {address} in. Kies je dashboard na het inloggen. Servers die een pad vereisen worden niet ondersteund.",

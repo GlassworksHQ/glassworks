@@ -158,7 +158,7 @@ describe('the test install', () => {
     await expect(go()).rejects.toThrow(/finishing its one-time browser setup/); // clicked before the key was ready: says so
     const broken = keyedConnect(async () => { throw new Error('indexedDB is not defined'); }, connect);
     await new Promise((r) => setTimeout(r, 0)); // no unhandled rejection while nobody has clicked
-    await expect(broken()).rejects.toThrow(/indexedDB is not defined/);
+    await expect(broken()).rejects.toThrow(/^Allow this site.*won't let Kiln save its USB key\.$/);
     void go();
     expect(connect).toHaveBeenCalledTimes(1); // no await in front of the device request
   });

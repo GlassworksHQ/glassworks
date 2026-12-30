@@ -50,6 +50,8 @@
   "setup.droppedRadio": "The connection dropped. This is the mode the panel has now. Check it, then try again. Radio status: {status}",
   "setup.droppedAddress": "The connection dropped. The panel now uses {address}. Check the address above, then try again.",
   "setup.droppedNoAddress": "The connection dropped, and the panel has no address yet. Check the one above, then try again.",
+  "setup.noAnswer": "Check the connection, then try again. The panel didn't answer, so we can't tell what it saved.",
+  "setup.otherDashboard": "Check the dashboard, then try again. Someone picked another one in the meantime.",
   "wifi.lan.joinNote": "The panel is switching to {ssid} now. This page can't follow it across networks, so continue on the panel's screen and reconnect this device to your regular Wi-Fi.",
   "wifi.lan.stillOnHotspot": "The panel still has its setup Wi-Fi up, so it didn't join {ssid}. Check the network and password, and try again.",
   "ha.error.serverAddress": "Use just {address}. Choose your dashboard after sign-in. Servers that require a path aren't supported.",

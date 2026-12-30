@@ -647,7 +647,7 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       other.set(new TextEncoder().encode('bootonce-bootloader'));
       let err: unknown;
       try { assertNoPendingReset(other, 'misc'); } catch (e) { err = e; }
-      dispatch({ type: 'fail', failure: explain(err, 3, 'none', false, undefined, 2) });
+      dispatch({ type: 'fail', failure: explain(err, 3, 'none', false, 'apps', 2) });
       return;
     }
     case 'error-undo-denied':

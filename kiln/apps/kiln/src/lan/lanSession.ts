@@ -3,7 +3,7 @@
 // request goes to its own origin.
 import { type DashboardEngine, NOT_PAIRED, SetupChannel, type SetupState } from '@glassworks/setup-channel';
 import { setupText as t } from '../i18n/setup';
-import { ChannelSetup, type SetupSteps, type WifiSteps } from '../setup/channelSetup';
+import { ChannelSetup, type SetupSteps, type WifiSteps, why } from '../setup/channelSetup';
 import { THREAD_FROM_HA } from '../setup/radioPlan';
 import type { Setup } from '../wizard/state';
 
@@ -106,7 +106,7 @@ export class LanSession implements SetupSteps, WifiSteps {
       show: (setup) => this.showStep(setup),
       here: () => this.state.view.at === 'setup',
       done: () => this.done(),
-      unreachable: (e) => this.set({ view: { at: 'lost', error: e instanceof Error ? e.message : t('lan.error.lost') } }),
+      unreachable: (e) => this.set({ view: { at: 'lost', error: e instanceof Error ? why(e) : t('lan.error.lost') } }),
       // this page comes from the app on the panel, which has everything the Thread step can ask for
       app: async () => ({ code: THREAD_FROM_HA }),
       openTab: d.openTab,

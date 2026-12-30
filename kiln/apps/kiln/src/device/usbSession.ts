@@ -315,6 +315,7 @@ export class UsbSession {
       stats.usbDevice(plan.device);
       this.set({ plan, identified: plan.identified });
       setStage('install');
+      this.d.progress?.set({ at: 'written' }); // from here on: the checks before it wrote nothing
       const installed = await this.d.frame.install(device, {
         apk, onStep: this.log, sleep: this.d.sleep, homeTimeoutMs: this.d.homeTimeoutMs, setupTries: this.d.setupTries,
         // the standard flow sets it up next, over this USB: no hand-over to its setup page
@@ -356,7 +357,9 @@ export class UsbSession {
 
   private async undo(): Promise<void> {
     await this.work(async () => {
-      const { removed, left } = await this.d.frame.undo(await this.checkedDevice(), { onStep: this.log, sleep: this.d.sleep });
+      const device = await this.checkedDevice();
+      this.d.progress?.set({ at: 'written' });
+      const { removed, left } = await this.d.frame.undo(device, { onStep: this.log, sleep: this.d.sleep });
       return { flow: 'undo', removed, ...(left && left.length > 0 ? { left } : {}) };
     });
   }
@@ -369,7 +372,6 @@ export class UsbSession {
     let stage: UsbInstallStage = 'check';
     if (this.state.flow === 'install') stats.begin(this.frame.id);
     this.set({ screen: 'working', phases: [], granted: undefined, result: undefined, error: undefined, own: undefined });
-    this.d.progress?.set({ at: 'written' });
     try {
       const result = await run(stats, (next) => { stage = next; });
       if (result.flow === 'install') stats.success();

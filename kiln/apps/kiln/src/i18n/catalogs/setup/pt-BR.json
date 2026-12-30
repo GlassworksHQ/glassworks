@@ -50,6 +50,8 @@
   "setup.droppedRadio": "A conexão caiu. Este é o modo que o painel tem agora. Confira e tente de novo. Status do rádio: {status}",
   "setup.droppedAddress": "A conexão caiu. O painel agora usa {address}. Confira o endereço acima e tente de novo.",
   "setup.droppedNoAddress": "A conexão caiu e o painel ainda não tem um endereço. Confira o endereço acima e tente de novo.",
+  "setup.noAnswer": "Confira a conexão e tente de novo. O painel não respondeu, então não sabemos o que ele salvou.",
+  "setup.otherDashboard": "Confira o dashboard e tente de novo. Outro foi escolhido nesse meio-tempo.",
   "wifi.lan.joinNote": "O painel está mudando para a rede {ssid}. Esta página não consegue acompanhar a troca de rede. Continue na tela do painel e reconecte este dispositivo ao Wi-Fi de sempre.",
   "wifi.lan.stillOnHotspot": "O Wi-Fi de configuração do painel continua ativo, então o painel não se conectou à rede {ssid}. Confira a rede e a senha e tente novamente.",
   "ha.error.serverAddress": "Digite apenas {address}. Escolha seu dashboard depois de entrar. Servidores que exigem um caminho não são compatíveis.",

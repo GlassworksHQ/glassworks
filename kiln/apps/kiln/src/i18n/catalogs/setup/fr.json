@@ -50,6 +50,8 @@
   "setup.droppedRadio": "La connexion a été coupée. Voici le mode que le panneau a maintenant. Vérifie-le, puis réessaie. État de la radio : {status}",
   "setup.droppedAddress": "La connexion a été coupée. Le panneau utilise maintenant {address}. Vérifie l’adresse ci-dessus, puis réessaie.",
   "setup.droppedNoAddress": "La connexion a été coupée et le panneau n’a pas encore d’adresse. Vérifie celle ci-dessus, puis réessaie.",
+  "setup.noAnswer": "Vérifie la connexion, puis réessaie. Le panneau n’a pas répondu, donc on ne sait pas ce qu’il a enregistré.",
+  "setup.otherDashboard": "Vérifie le tableau de bord, puis réessaie. Un autre a été choisi entre-temps.",
   "wifi.lan.joinNote": "Le panneau passe sur le réseau {ssid}. Cette page ne peut pas le suivre sur un autre réseau. Continue sur l’écran du panneau et reconnecte cet appareil à ton Wi-Fi habituel.",
   "wifi.lan.stillOnHotspot": "Le panneau a toujours son Wi-Fi de configuration activé, donc il n’a pas rejoint {ssid}. Vérifie le réseau et le mot de passe, puis réessaie.",
   "ha.error.serverAddress": "Saisis seulement {address}. Choisis ton tableau de bord après la connexion. Les serveurs qui exigent un chemin ne sont pas pris en charge.",

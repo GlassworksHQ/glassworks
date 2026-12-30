@@ -4,14 +4,14 @@
 import type { PanelShell } from '@glassworks/adb';
 import { IMPROV_SOCKET } from '@glassworks/app-adb';
 import { type DashboardEngine, SETUP_SOCKET, SetupChannel } from '@glassworks/setup-channel';
-import { ImprovSerialClient, State as ImprovState, type ByteStream } from '@glassworks/improv-serial';
+import { ImprovRefused, ImprovSerialClient, State as ImprovState, type ByteStream } from '@glassworks/improv-serial';
 import { setupText as t } from '../i18n/setup';
 import type { Setup } from '../wizard/state';
 import { ChannelSetup, type ChannelSetupDeps, type SetupSteps, type WifiSteps } from './channelSetup';
 import type { PanelApp } from './radioPlan';
 
-/** How long one open of the app's Improv socket may take: a stalled one counts as a failed try. */
-export const IMPROV_OPEN_MS = 5000;
+/** How long one open of a socket of the app may take: a stalled one counts as a failed try. */
+export const SOCKET_OPEN_MS = 5000;
 
 /**
  * The socket, or a rejection after `ms`: adb's stream open has no deadline of its own. One that opens after it is
@@ -118,12 +118,19 @@ export class AdbSetUp implements SetupSteps, WifiSteps {
     return false;
   }
 
+  /** The device went off USB, which no try on this connection can mend: says so, with Try again. */
+  private async gone(e: unknown): Promise<boolean> {
+    if (this.d.simulated || await this.d.panel()?.run('true', this.d.lid(5000)).then(() => true, () => false)) return false;
+    this.d.unreachable(e);
+    return true;
+  }
+
   private async openImprov(): Promise<ImprovSerialClient | undefined> {
     const open = this.d.panel()?.openStream?.bind(this.d.panel());
     if (!open || !(await this.waitForSocket(IMPROV_SOCKET))) return undefined;
     for (let i = 0; i < 5; i++) {
       try {
-        const c = new ImprovSerialClient(await openWithin(() => open(IMPROV_SOCKET), IMPROV_OPEN_MS), { deviceLabel: 'panel' });
+        const c = new ImprovSerialClient(await openWithin(() => open(IMPROV_SOCKET), SOCKET_OPEN_MS), { deviceLabel: 'panel' });
         // a try that doesn't answer lets go of its stream: one Improv connection at a time
         try { await c.requestState(5000); } catch (e) { void c.close().catch(() => {}); throw e; }
         return c;
@@ -149,6 +156,7 @@ export class AdbSetUp implements SetupSteps, WifiSteps {
     }
     if (!this.touch) await this.repairRuntimeGrants();
     const on = await this.panelOnWifi();
+    if (!this.d.here()) return; // the device went away meanwhile
     if (on) { this.d.show({ phase: 'wifi', on, status: '' }); return; }
     await this.scanWifi();
   }
@@ -302,6 +310,7 @@ export class AdbSetUp implements SetupSteps, WifiSteps {
     const step = (st: 'sent' | 'join' | 'ok' | 'err', error?: string) => this.d.show({ ...base, joining: { ssid, step: st, error } });
     if (!ssid) { step('err', t('wifi.error.noNetwork')); return; }
     step('sent');
+    const had = !!cur && cur.phase === 'wifi' && !!cur.on || this.improv?.state === ImprovState.Provisioned;
     const succeeded = () => {
       this.d.note(`panel connected to Wi-Fi ${ssid}`);
       void this.improv?.close();
@@ -309,28 +318,43 @@ export class AdbSetUp implements SetupSteps, WifiSteps {
       step('ok');
     };
     try {
-      await this.improv!.provision(ssid, psk, () => step('join'));
+      if (!this.improv) throw new Error('no Improv connection');
+      await this.improv.provision(ssid, psk, () => step('join'));
       succeeded();
     } catch (e) {
       // The app can restart right after joining (it found Home Assistant), which cuts this connection
       // before the result arrives. Reconnect and ask: Provisioned means it's on Wi-Fi.
+      if (e instanceof ImprovRefused) { step('err', e.message); return; }
       this.d.note(`Wi-Fi: ${(e as Error).message}; asking the panel again`);
-      const again = await this.openImprov();
-      const state = again ? await again.requestState().catch(() => 0) : 0;
-      if (again && state === ImprovState.Provisioned) { this.improv = again; succeeded(); return; }
-      step('err', (e as Error).message);
+      if (await this.gone(e)) return;
+      void this.improv?.close().catch(() => {}); // one Improv connection at a time
+      this.improv = await this.openImprov();
+      const state = await this.improv?.requestState().catch(() => 0);
+      if (state === ImprovState.Provisioned && (!had || await this.isOn(ssid))) { succeeded(); return; }
+      step('err', t('setup.noAnswer'));
     }
+  }
+
+  /** The panel had a network before this join, so "connected" may still mean that one: Android's name for it decides. */
+  private async isOn(ssid: string): Promise<boolean> {
+    const p = this.d.panel();
+    return !!p && (await this.d.wifiName(p, this.d.lid()).catch(() => undefined))?.ssid === ssid;
   }
 
   private async openSetup(tries = 5): Promise<SetupChannel | undefined> {
     const open = this.d.panel()?.openStream?.bind(this.d.panel());
     if (!open) return undefined;
     for (let i = 0; i < tries; i++) {
+      let c: SetupChannel | undefined;
       try {
-        const c = new SetupChannel(await open(SETUP_SOCKET));
+        c = new SetupChannel(await openWithin(() => open(SETUP_SOCKET), SOCKET_OPEN_MS));
         await c.getState();
         return c;
-      } catch { await this.d.sleep(1000); }
+      } catch (e) {
+        void c?.close().catch(() => {});
+        if (i % 5 === 4 && await this.gone(e)) return undefined;
+        await this.d.sleep(1000);
+      }
     }
     return undefined;
   }
