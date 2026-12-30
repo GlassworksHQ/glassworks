@@ -414,6 +414,51 @@ class LoadingSlotsTest {
         checkStopped { page.useTestSession(haConfig = { JSONObject().put("version", "2027.1.0") }) }
     }
 
+    private fun assertOpen(card: TileCardView) {
+        assertTrue(card.loadingSlot == null)
+        assertTrue(card.importantForAccessibility != View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS)
+        assertTrue(card.descendantFocusability != ViewGroup.FOCUS_BLOCK_DESCENDANTS)
+    }
+
+    @Test fun aCardThatFailsWhileItWaitsShowsItsErrorToEveryone() {
+        put(level, "12")
+        start()
+        advance(600)
+        val card = tile(room)
+        assertTrue(card.loadingSlot != null)
+        card.fail("test", IllegalStateException("made up"))
+        draw()
+        assertOpen(card)
+        assertTrue(pixels(card).size > 1)
+    }
+
+    @Test fun aCardThatFailedAsItWasMadeGetsNoSlot() {
+        put(level, "12")
+        start()
+        val original = tile(room)
+        val card = TileCardView(original.surfaceContext, original.config)
+        card.fail("test", IllegalStateException("made up"))
+        page.scheduler.loading.bind(0, card.config, card)
+        assertOpen(card)
+        card.beginInitialRead(card.config)
+        assertOpen(card)
+    }
+
+    @Test fun stoppingTheWaitNeverLeavesABlankCard() {
+        put(level, "12")
+        start()
+        advance(300)
+        val shown = tile(room)
+        val later = TileCardView(shown.surfaceContext, shown.config)
+        page.scheduler.loading.bind(0, later.config, later)
+        assertTrue(shown.loadingSlot != null && later.loadingSlot != null)
+        page.scheduler.forgetWaits()
+        assertOpen(shown)
+        assertTrue(pixels(shown).size > 1)
+        root.addView(later)
+        assertOpen(later)
+    }
+
     @Test fun olderReleasesKeepTheOriginalWait() {
         put(level, "12")
         start("2026.12.0")
