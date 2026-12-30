@@ -381,6 +381,11 @@ describe('optional install counts', () => {
       code: 'backupSave',
       last: 'connected',
     });
+    expect(bootState(new Error('Could not save the loader in browser storage. Nothing was written.'), 'boot')).toEqual({
+      phase: 'boot',
+      code: 'backupSave',
+      last: 'connected',
+    });
     expect(bootState(new Error('The saved loader does not match the panel. Nothing was written.'), 'boot')).toEqual({
       phase: 'boot',
       code: 'backupVerify',

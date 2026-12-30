@@ -33,8 +33,9 @@ import dev.glassworks.engine.vitro.ui.plainCardColor
 internal class ZoomableChart(
     private val ctx: VitroCardContext, private val grows: Boolean = false, zoom: ChartZoom = ChartZoom.WHOLE,
     private val onZoomed: (ChartZoom) -> Unit = {}, private val onSettled: () -> Unit = {},
+    private val chartDp: Float = ctx.dp,
 ) : FrameLayout(ctx.context) {
-    val chart = ChartView(ctx.context, ctx.dp)
+    val chart = ChartView(ctx.context, chartDp)
 
     var zoom: ChartZoom = zoom
         private set
@@ -126,7 +127,7 @@ internal class ZoomableChart(
         listens = true
         val touch = ChartZoomTouch(chart, pansNow = { !hasSlider }, plot = {
             val p = chart.builtScene?.plot
-            if (p == null) 0f to 0f else p.left * ctx.dp to p.width() * ctx.dp
+            if (p == null) 0f to 0f else p.left * chartDp to p.width() * chartDp
         }, zoom = { zoom }, onZoom = {
             held = false
             change(it)
@@ -188,7 +189,7 @@ internal class ZoomableChart(
     private fun move(z: ChartZoom, anew: Boolean) {
         val parts = apart ?: return
         val below = below
-        val over = stretch ?: ChartStretch(ctx, chart::widestLayer).also {
+        val over = stretch ?: ChartStretch(context, chartDp, chart::widestLayer).also {
             stretch = it
             addView(it, 1, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }

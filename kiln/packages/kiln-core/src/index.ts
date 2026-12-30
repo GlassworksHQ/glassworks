@@ -3,14 +3,18 @@ export { webUsbDevices } from './devices';
 export { MAX_RETRY_AFTER_MS, REFRACT, downloadWhole, releaseFileUrl, resumableBody, retryAfterMs, type ResumeOptions } from './download';
 export {
   BackupIntegrityError, BackupStore, backupContentKey, backupFile, backupId, backupZip, compareBackupsNewestFirst,
-  isBackupIdTaken, namedBackupZip, parseBackupDate, readBackupZip, readFirmwareVersion, readNamedBackupZip,
-  sha256sums, toHex, verifyStoredFile, type BackupFile, type BackupMeta, type NamedPart,
+  isBackupIdTaken, namedBackupZip, parseBackupDate, readAllFirmwareVersions, readBackupZip, readFirmwareVersion,
+  readNamedBackupZip, sha256sums, toHex, verifyStoredFile, type BackupFile, type BackupMeta, type NamedPart,
 } from './backup';
 export {
-  BackupRefused, InstallFlow, LOADER_PUT_BACK, StartupUnconfirmed, checkRestorable, fmtSize, restoreFromBackup,
-  type AskKind, type Bar, type Devices, type FlowDeps, type FlowUi, type InstallStop, type PartState, type Phase, type Progress,
+  BackupRefused, BootMismatchError, BootUnreadableError, InstallFlow, LOADER_KEPT, LOADER_PUT_BACK, LOADER_STORAGE_ERROR, SessionClosedError, StaleInterruptedRecordError, StartupUnconfirmed, checkRestorable, fmtSize, restoreFromBackup,
+  type AskKind, type Bar, type BootOverride, type Devices, type FlowDeps, type FlowUi, type InstallStop, type PartState, type Phase, type Progress, type RestoreOptions,
 } from './flow';
-export type { BackupPlan, BootWrites, FlashStep, InstallerLink, LoaderDevice, PatchContext, Recipe, SetUpContext, StepCredits } from './recipe';
+export {
+  INTERRUPTED_BLOCK_BYTES, INTERRUPTED_HASH_BYTES, INTERRUPTED_MAX_TORN_BLOCKS, blockHashes, isInterruptedRestore,
+  type InterruptedRestoreRecord,
+} from './interrupted';
+export type { BackupPlan, BootCompareResult, BootWrites, FlashStep, InstallerLink, LoaderDevice, PatchContext, Recipe, SetUpContext, StepCredits } from './recipe';
 export {
   BUNDLE_CHANNELS, SAFETY_STEPS, STEP_LIBRARY, adbKeyStep, assertImages, defaultImage, imageFromLink, plan, sourceFile, systemKeyStep, validateImage, wifiStep, writtenAsIs,
   type FrameAccess, type ImageFile, type ImageLink, type ImageRecipe, type ImageStep, type PlannedStep, type RestorePoint, type SafetyStep, type StepKind,

@@ -124,7 +124,9 @@ export function classifyError(error?: unknown, raw?: string): string | undefined
   ) {
     return 'loaderCheck';
   }
-  if (/Cannot verify browser storage|Empty loader backup/i.test(msg)) return 'backupSave';
+  if (/Cannot verify browser storage|Empty loader backup|Could not save the loader in browser storage/i.test(msg)) {
+    return 'backupSave';
+  }
   if (/saved loader does not match/i.test(msg)) return 'backupVerify';
   if (/the chip says |does not look like|ro\.board\.platform/i.test(msg)) return 'wrongPanel';
   if (/partition table|not the layout Kiln expects|can\x27t hold two /i.test(msg)) return 'layout';
