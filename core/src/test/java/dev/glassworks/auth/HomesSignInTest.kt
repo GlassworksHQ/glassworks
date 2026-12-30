@@ -1395,6 +1395,65 @@ class HomesSignInTest {
         HaAuth.accessDenied = null
     }
 
+    @Test fun aSignOutAfterExpiryThatWasNotSavedSaysSo() {
+        fun signOut() = LinkedBlockingQueue<Boolean>().also { done -> HaAuth.signOut("test") { done += it } }.poll(10, TimeUnit.SECONDS)
+        val (a, _) = two()
+        homes.keepSignIn(a, null)
+        failCommit(homesFile()) { assertEquals("Pocket", false, signOut()) }
+        assertEquals("", WebContexts.current(app, ""))
+        assertEquals(true, signOut())
+        assertNotEquals("", WebContexts.current(app, ""))
+        app.getSharedPreferences("kiosk", 0).edit().clear().commit()
+        try {
+            prefs.setHaUrl(x.base, "manual")
+            assertNull(prefs.auth)
+            val before = WebContexts.current(app, prefs.homeSpace)
+            failCommit(prefs.signInFile) { assertEquals("a panel", false, signOut()) }
+            assertEquals(before, WebContexts.current(app, prefs.homeSpace))
+            assertEquals(true, signOut())
+        } finally {
+            app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket", true).commit()
+        }
+    }
+
+    @Test fun afterAResetTheNextFirstHomeSeesNothingOfTheHomesBefore() {
+        val (a, b) = two()
+        HaPageStorage.of(app).put(x.base, """{"tab":"first"}""")
+        assertTrue(HaAuth.openHome(b))
+        HaAuth.storeSignIn(x.signIn("other"), "test", b, notify = false)
+        HaPageStorage.of(app).put(x.base, """{"tab":"second"}""")
+        val rotated = WebContexts.current(app, b)
+        assertNotEquals(b, rotated)
+        finishPageWrites()
+        val copies = app.getSharedPreferences("ha_page_storage", 0)
+        val file = app.getSharedPreferences("homes", 0)
+        val (kept, before) = copies.all.toMap() to file.all.toMap()
+
+        failCommit(homesFile()) { assertFalse(homes.clear()) }
+        finishPageWrites()
+        assertEquals("nothing changed", before, file.all)
+        assertEquals(kept, copies.all)
+        assertEquals(listOf(a, b), homes.all.map { it.id })
+
+        assertTrue(homes.clear())
+        assertCopyRemoved("")
+        assertCopyRemoved(rotated)
+        assertTrue("for the browser to clear", file.contains("retired_web_context:") && file.contains("retired_web_context:$rotated"))
+        val next = homes.add(x.base, "manual", signIn = x.signIn("three"))!!
+        assertTrue(HaAuth.openHome(next.id))
+        assertEquals("the app's own place again", "", prefs.homeSpace)
+        assertTrue(WebContexts.current(app, "").isNotEmpty())
+        assertNull(HaPageStorage.of(app).items(x.base))
+    }
+
+    @Test fun startingOverWithNoHomeYetChangesNoContext() {
+        val file = app.getSharedPreferences("homes", 0)
+        val before = file.all.toMap()
+        assertTrue(homes.clear())
+        assertEquals(before, file.all)
+        assertEquals("", WebContexts.current(app, ""))
+    }
+
     @Test fun failedHomeMoveKeepsTheAccountAddressAndPage() {
         val (id, _) = two()
         val old = homes.get(id)
@@ -2435,7 +2494,7 @@ class HomesSignInTest {
         val auth = PageAuth(prefs, around).apply { pageOpened() }
         val messages = PageMessages(app, prefs, auth, around)
         messages.onMessage(JSONObject().put("type", "pageStorage").put("json", """{"tab":"late"}"""), port)
-        finishPageWrites()
+        assertCopyRemoved("") // where the port's own report would go
         assertNull(HaPageStorage.of(app).items(x.base))
     }
 

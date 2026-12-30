@@ -98,12 +98,16 @@ class WebContextsTest {
 
     @Test fun theNextAccountCannotSeeTheOldCopyEvenWhileTheWriterIsBlocked() {
         HaPageStorage.of(app).put(origin, """{"tab":"first"}""")
+        val copies = app.getSharedPreferences("ha_page_storage", 0)
+        val old = WebContexts.current(app, "")
         val resume = CountDownLatch(1)
         val paused = pageWriter.submit<Boolean> { resume.await(10, TimeUnit.SECONDS) }
         try {
             HaPageStorage.putLater(app, origin, """{"tab":"late"}""")
             rotate("")
+            assertTrue("the old copy is still there", copies.contains("copy"))
             assertNull(HaPageStorage.of(app).items(origin))
+            HaPageStorage.putLater(app, origin, """{"tab":"later"}""", source = old)
             HaPageStorage.putLater(app, origin, """{"tab":"second"}""")
         } finally {
             resume.countDown()
@@ -111,6 +115,30 @@ class WebContextsTest {
         finishPageWrites()
         assertTrue(paused.get())
         assertEquals("second", HaPageStorage.of(app).items(origin)?.getString("tab"))
-        assertNull(app.getSharedPreferences("ha_page_storage", 0).getString("copy", null))
+        assertNull(copies.getString("copy", null))
+    }
+
+    private fun reset(count: Int) {
+        dev.glassworks.testing.FakeAndroidKeyStore.install()
+        try {
+            val homes = dev.glassworks.KioskPrefs(app).homesFile
+            repeat(count) { checkNotNull(homes.add(origin, "manual", signIn = dev.glassworks.auth.StoredAuth(origin, "$origin/", "made-up-$it"))) }
+            attach()
+            assertTrue(homes.clear())
+            shadowOf(Looper.getMainLooper()).idle()
+        } finally {
+            dev.glassworks.testing.FakeAndroidKeyStore.uninstall()
+        }
+    }
+
+    @Test fun aResetOfTheOnlyHomeClearsItsHosts() {
+        reset(1)
+        assertEquals(listOf("" to setOf("127.0.0.1", "homeassistant.local")), clears)
+    }
+
+    @Test fun aResetOfTwoHomesClearsNoHosts() {
+        reset(2)
+        assertEquals(2, clears.size)
+        assertTrue(clears.all { it.second.isEmpty() })
     }
 }
