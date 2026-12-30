@@ -61,7 +61,8 @@ interface SpeakerMedia {
  * the sound it is given, or the built-in chime for null.
  * [createInput] makes the microphone and wake word engine from the config, the stored wake word ids (the first and the
  * second, "" for none) and a callback that stores the ones the user picks. [maxWakeWords] is the frame's. [onVoiceEvent] is how the voice overlay hears about
- * every event. [homeAssistant] is the way to a speaker of Home Assistant's that says the replies ([ReplySpeaker]).
+ * every event. [homeAssistant] is the way to a speaker of Home Assistant's that says the replies ([ReplySpeaker]), and [ownPlayers] what the panel's own
+ * players are called there, next to its MAC.
  */
 class AssistPane(
     private val ctx: PaneContext,
@@ -73,6 +74,7 @@ class AssistPane(
     private val createInput: (VoiceConfig, List<String>, (List<String>) -> Unit) -> VoiceInput,
     val maxWakeWords: Int = 2,
     homeAssistant: HomeAssistantLink = HomeAssistantLink.None,
+    ownPlayers: () -> Set<String> = { emptySet() },
 ) : Pane, dev.glassworks.pane.VoiceMicrophone, AssistLauncher {
     // A claim can span the owner switching Assist off and on. Keep it across engine instances.
     private var microphoneLent = false
@@ -149,7 +151,7 @@ class AssistPane(
 
     /** Where the assistant's replies are said: on the panel, or on a speaker of Home Assistant's. */
     internal val replies = ReplySpeaker(
-        homeAssistant, player, prefs, ctx.device.macAddress, load = { ReplyFiles.load(it, replyFiles) }, changed = { ctx.publishStates() },
+        homeAssistant, player, prefs, own = { ownPlayers() + ctx.device.macAddress }, load = { ReplyDownload(it, replyFiles) }, changed = { ctx.publishStates() },
     )
 
     @Volatile private var input: VoiceInput? = null
@@ -200,13 +202,12 @@ class AssistPane(
         ),
         soundUrl("wake_sound_url", name = "Wake sound URL", wakeSound),
         soundUrl("timer_sound_url", name = "Timer sound URL", timerSound),
-    ) + listOfNotNull(
-        // The media player that says the replies, by its entity ID; empty for this panel. Not listed while no kind is tested.
+        // The media player that says the replies, by its entity ID; empty for this panel.
         TextEntity(
             "reply_speaker", name = "Play replies on", icon = "mdi:speaker-wireless", category = EntityCategory.CONFIG,
             disabledByDefault = true, maxLength = 255,
             get = { prefs.replySpeaker }, set = { playRepliesOn(it) },
-        ).takeIf { TestedSpeakers.any },
+        ),
     )
 
     /** Has the media player [entityId] say the replies, or this panel for an empty one. Anything else changes nothing. */

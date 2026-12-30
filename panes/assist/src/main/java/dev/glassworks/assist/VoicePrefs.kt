@@ -99,10 +99,13 @@ class VoicePrefs(private val sp: SharedPreferences) {
         get() = sp.getString(KEY_REPLY_SPEAKER, null).orEmpty()
         set(v) = sp.edit().putString(KEY_REPLY_SPEAKER, v).remove(KEY_ANSWERS_FIRST).apply()
 
-    /** [replySpeaker] answers before its sound is over, so a missing answer shows sooner ([SpeakerReply]). */
-    var speakerAnswersFirst: Boolean
-        get() = sp.getBoolean(KEY_ANSWERS_FIRST, false)
-        set(v) = sp.edit().putBoolean(KEY_ANSWERS_FIRST, v).apply()
+    /**
+     * The speaker known to answer before its sound is over, so a missing answer shows sooner ([SpeakerReply]); "" for none. By
+     * its name, as another one may have been picked by the time it answers.
+     */
+    var answersFirst: String
+        get() = sp.getString(KEY_ANSWERS_FIRST, null).orEmpty()
+        set(v) = sp.edit().putString(KEY_ANSWERS_FIRST, v).apply()
 
     /** Play a short chime when the wake word is detected. */
     var wakeSound: Boolean

@@ -11,29 +11,54 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.util.concurrent.CancellationException
 
-/** A reply on the panel's disk: how long it is, and the file to play if the panel has to say it. Delete it after. */
+/** A reply on the panel's disk: how long it is, and the file to play if the panel has to say it, until its [ReplyLoad] closes. */
 internal class LoadedReply(val file: File, val millis: Long)
 
-/** Downloads a reply from Home Assistant and measures it. */
-internal object ReplyFiles {
-    /** Ten minutes at Home Assistant's highest rate for speech stay under it. */
-    private const val MAX_BYTES = 16L * 1024 * 1024
+/** One reply on its way to the panel's disk. It owns its file. */
+internal interface ReplyLoad {
+    /** The reply, or null when it can't be had or measured, or after [close]. Blocks. Called once. */
+    fun get(): LoadedReply?
 
-    /** The reply at [url] in [dir], or null when it can't be had or measured. Blocks. Its address is never logged. */
-    fun load(url: String, dir: File): LoadedReply? {
-        dir.mkdirs()
-        val file = File.createTempFile("reply", null, dir)
+    /** Stops a download that still runs and deletes the file. Any thread, more than once. */
+    fun close()
+}
+
+/** Downloads the reply at [url] from Home Assistant into [dir] and measures it. Its address is never logged. */
+internal class ReplyDownload(url: String, private val dir: File) : ReplyLoad {
+    private val download = AddressDownload(url, MAX_BYTES)
+    private var file: File? = null
+    private var closed = false
+
+    @Suppress("TooGenericExceptionCaught") // whatever a download or Android's extractor throws, the panel says the reply another way
+    override fun get(): LoadedReply? {
         val millis = try {
-            if (AddressDownload(url, MAX_BYTES).to(file) == null) length(file) else null
+            dir.mkdirs()
+            val into = File.createTempFile("reply", null, dir)
+            // Closed in the meantime: nobody else deletes it.
+            synchronized(this) { file = into; if (closed) { into.delete(); return null } }
+            if (download.to(into) == null) length(into) else null
         } catch (_: CancellationException) {
             null
-        } catch (e: Exception) {
-            VoiceLog.w("Could not measure the reply (${e.javaClass.simpleName})")
+        } catch (e: Exception) { // a full disk too
+            VoiceLog.w("Could not load the reply (${e.javaClass.simpleName})")
             null
         }
-        if (millis != null && millis > 0) return LoadedReply(file, millis)
-        file.delete()
-        return null
+        synchronized(this) {
+            val got = file
+            if (!closed && got != null && millis != null && millis > 0) return LoadedReply(got, millis)
+            got?.delete()
+            return null
+        }
+    }
+
+    override fun close() {
+        download.stop()
+        synchronized(this) { closed = true; file?.delete() }
+    }
+
+    private companion object {
+        /** Ten minutes at Home Assistant's highest rate for speech stay under it. */
+        const val MAX_BYTES = 16L * 1024 * 1024
     }
 
     /**

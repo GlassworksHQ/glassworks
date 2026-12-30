@@ -69,8 +69,17 @@ class AssistPaneTest {
         onVoiceEvent = onVoiceEvent,
         createInput = { cfg, words, onWords -> created = Triple(cfg, words, onWords); input },
         maxWakeWords = maxWakeWords,
+        homeAssistant = link,
     )
     private var maxWakeWords = 2
+
+    /** Whose state the replies follow in Home Assistant. */
+    private class Link : dev.glassworks.device.HomeAssistantLink by dev.glassworks.device.HomeAssistantLink.None {
+        override var listener: dev.glassworks.device.HomeAssistantLink.Listener? = null
+        @Volatile var followed = ""
+        override fun follow(ids: Set<dev.glassworks.esphome.HomeAssistantStateId>) { followed = ids.map { it.entityId }.distinct().joinToString() }
+    }
+    private val link = Link()
 
     private var reconnects = 0
     private val panes = ArrayList<AssistPane>()
@@ -254,13 +263,23 @@ class AssistPaneTest {
         val p = pane()
         val e = p.entities().single { it.objectId == "reply_speaker" }
         assertEquals("", prefs.replySpeaker)
-        fun say(id: String) = e.command(ProtoMessage(ProtoWriter().string(2, id).toByteArray()))
-        say(" media_player.kitchen ")
+        p.start()
+        /** Sets the text, and tells the pane as the device does. The replies' own thread follows. */
+        fun say(id: String, follows: String) {
+            e.command(ProtoMessage(ProtoWriter().string(2, id).toByteArray()))
+            p.onEvent(PanelEvent.SettingChanged(VoicePrefs.KEY_REPLY_SPEAKER))
+            val until = System.currentTimeMillis() + 5_000
+            while (link.followed != follows && System.currentTimeMillis() < until) Thread.sleep(5)
+            assertEquals(id, follows, link.followed)
+        }
+        say(" media_player.kitchen ", follows = "media_player.kitchen")
         assertEquals("media_player.kitchen", prefs.replySpeaker)
-        say("light.kitchen")
-        assertEquals("not a media player: nothing changes", "media_player.kitchen", prefs.replySpeaker)
-        say("")
+        say("light.kitchen", follows = "media_player.kitchen") // not a media player: nothing changes
+        say("media_player.den", follows = "media_player.den")
+        say("", follows = "")
         assertEquals("", prefs.replySpeaker)
+        p.stop()
+        p.close()
     }
 
     @Test

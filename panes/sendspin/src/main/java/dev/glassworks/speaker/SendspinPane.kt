@@ -74,6 +74,9 @@ class SendspinPane(ctx: PaneContext, haBase: () -> String?, private val hub: Mus
         onNowPlaying = hub::changed,
     )
 
+    /** What this panel's players are called elsewhere, next to its MAC: Music Assistant's ID for it, and AirPlay's. */
+    val playerIds: Set<String> get() = setOf(player.clientId, prefs.airplayId().joinToString("") { "%02x".format(it) })
+
     /**
      * Music Assistant's volume for this player, which the halo's slider moves while Music Assistant plays. A drag sends
      * only the latest level: each send writes the server's socket, on [work].

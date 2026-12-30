@@ -30,8 +30,9 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /**
- * **Replies** on the Assist page (#5423), on the panel and as the Manage page's HTML: no speaker, the kitchen's panel, and Home Assistant
- * not letting this panel use it. Illustrative values only.
+ * **Replies** on the Assist page (#5423), on the panel and as the Manage page's HTML, in a home with many players: no speaker, a Sonos,
+ * another panel, one that takes no media, and Home Assistant not letting this panel use any. Also the list to pick from. Illustrative
+ * values only.
  *   ./gradlew :kiosk:testDebugUnitTest --tests '*ReplySpeakerMockups*' -Ps1MockupDir=<dir>
  */
 @RunWith(RobolectricTestRunner::class)
@@ -50,14 +51,16 @@ class ReplySpeakerMockups {
 
     private val states: Map<String, () -> AssistPane> = mapOf(
         "panel" to { panes.voice().also { it.playRepliesOn("") } },
-        "speaker" to { speaking(allowed = true, "“Kitchen”") },
-        "not-allowed" to { speaking(allowed = false, "Allow the device") },
+        "speaker" to { speaking(SONOS, "“Living room”") },
+        "another-panel" to { speaking(KITCHEN, "may wait") },
+        "cannot-play" to { speaking(TV, "Pick another") },
+        "not-allowed" to { speaking(KITCHEN, "Allow the device", allowed = false) },
     )
 
-    /** The pane with the kitchen's panel picked, once its line has [says]. */
-    private fun speaking(allowed: Boolean, says: String): AssistPane {
+    /** The pane with [speaker] picked, once its line has [says]. */
+    private fun speaking(speaker: String, says: String, allowed: Boolean = true): AssistPane {
         val pane = panes.voice(homeAssistant = Ha(allowed), input = { NoInput() })
-        pane.playRepliesOn(KITCHEN)
+        pane.playRepliesOn(speaker)
         started += pane
         pane.start()
         val until = System.currentTimeMillis() + 10_000
@@ -75,18 +78,43 @@ class ReplySpeakerMockups {
         return all(section(pane).items).filterIsInstance<SettingsItem.Info>().single { it.copyKey == "replies-status" }.detail()
     }
 
-    /** Home Assistant with one other panel, idle. When it doesn't allow actions it never answers, as the real one. */
+    /** Home Assistant with a big home's players, all idle. When it doesn't allow actions it never answers, as the real one. */
     private class Ha(private val allowed: Boolean) : HomeAssistantLink {
         override var listener: HomeAssistantLink.Listener? = null
             set(value) { field = value; value?.available(true) }
         override fun follow(ids: Set<HomeAssistantStateId>) = tell(ids)
         override fun request(ids: List<HomeAssistantStateId>): Boolean { tell(ids); return true }
         private fun tell(ids: Collection<HomeAssistantStateId>) =
-            ids.forEach { listener?.state(HomeAssistantState(it, if (it.attribute == "supported_features") "1048576" else "idle")) }
+            ids.forEach { listener?.state(HomeAssistantState(it, when (it.attribute) {
+                null -> "idle"
+                "supported_features" -> if (it.entityId == TV) "1" else "$PLAYS"
+                else -> return@forEach
+            })) }
         override fun call(action: HomeAssistantAction, onResult: (HomeAssistantActionResult) -> Unit): Boolean {
-            if (allowed) onResult(HomeAssistantActionResult(true, "", """{"response": [["$KITCHEN", "Kitchen", "Wall panel (Glassworks)", ["02:00:00:00:00:02"]]]}"""))
+            if (allowed) onResult(HomeAssistantActionResult(true, "", """{"response": [${players().joinToString()}]}"""))
             return true
         }
+    }
+
+    private companion object {
+        const val KITCHEN = "media_player.kitchen"
+        const val SONOS = "media_player.living_room"
+        const val TV = "media_player.old_tv"
+        const val PLAYS = 512 or (1 shl 20)
+
+        fun player(id: String, name: String, area: String, panel: Boolean = false, plays: Int = PLAYS) =
+            """["$id", "$name", "$area", $panel, "${if (panel) "Wall panel (Glassworks)" else "One"}", [], $plays, []]"""
+
+        /** Two panels, two TVs that share a name, and what else a big home has. */
+        fun players() = listOf(
+            player(KITCHEN, "Kitchen", "Kitchen", panel = true), player("media_player.hallway", "Hallway", "Hallway", panel = true),
+            player(SONOS, "Living room", "Living room"), player(TV, "Old TV", "Attic", plays = 1),
+            player("media_player.tv", "TV", "Living room"), player("media_player.tv_2", "TV", "Bedroom"),
+        ) + listOf(
+            "Attic", "Balcony", "Basement", "Bathroom", "Bathroom mirror", "Bedroom", "Bedroom HomePod", "Bookshelf speakers", "Conservatory", "Dining room", "Downstairs",
+            "Everywhere", "Garage", "Garden", "Guest room", "Gym", "Hi-fi", "Kids' room", "Laundry", "Library", "Loft", "Office", "Office HomePod mini",
+            "Patio", "Playroom", "Projector", "Soundbar", "Studio", "Sunroom", "Workshop",
+        ).mapIndexed { i, name -> player("media_player.room_$i", name, name) }
     }
 
     private class NoInput : VoiceInput {
@@ -115,6 +143,11 @@ class ReplySpeakerMockups {
             o.previewSection("assist")
             Mockup.idle()
             Mockup.save("replies-$state-$size", o, w, h)
+            if (state == "speaker") {
+                o.previewEdit("Play replies on")
+                Mockup.idle()
+                Mockup.save("replies-list-$size", o, w, minOf(h, w * 16 / 9))
+            }
             o.hide()
             Mockup.idle()
         }
@@ -127,8 +160,10 @@ class ReplySpeakerMockups {
             val f = ManageFixture()
             f.statusFn = { f.status.copy(panes = listOf(paneRow("assist", section)), sections = listOf(section)) }
             File(File(Mockup.dir!!).apply { mkdirs() }, "manage-replies-$state.html").writeBytes(f.Browser().also { it.signInWithHa() }.get("/assist").body)
+            if (state != "speaker") continue
+            val b = f.Browser().also { it.signInWithHa() }
+            val row = Regex("/assist\\?edit=[^\"]*reply-speaker[^\"]*").find(String(b.get("/assist").body))!!.value
+            File(Mockup.dir!!, "manage-replies-list.html").writeBytes(b.get(row).body)
         }
     }
-
-    private companion object { const val KITCHEN = "media_player.kitchen" }
 }

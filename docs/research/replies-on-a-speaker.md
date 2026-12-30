@@ -7,7 +7,8 @@ evidence: verified
 
 **Status (2026-12-30): working between two emulated panels; not measured on a real one.** One panel's assistant speaks from the
 other. In 60 quiet runs the speaking panel never said "finished" more than 0.05 s before the sound ended, and the asking one
-never listened sooner than 0.96 s after it. The emulator can't show how much delay a real panel's sound hardware adds.
+never listened sooner than 0.96 s after it. After a reply on any other kind of player it never listened by itself. The emulator can't
+show how much delay a real panel's sound hardware adds.
 
 Device: none. Two emulated panels (Android 11, x86_64, Android Emulator 37.3.10) with this branch's generic Android build, and Home
 Assistant 2026.12.4 in a throwaway container. Everything on one Linux computer.
@@ -91,6 +92,36 @@ from the music. The reply's sound started 450 / 586 / 968 ms after the call.
 
 Each was run twice, with two builds.
 
+### Other kinds of players
+
+Any media player can be picked, so the same two panels ran again with one of each kind that behaves differently. Each reply is a
+question of 2 s, and A may open its microphone by itself only after panel B or after its own voice.
+
+| Play replies on | Runs | Who spoke | Did A listen by itself? |
+|---|---|---|---|
+| Panel B | 3 | B | Yes, 1.10 to 1.22 s after the sound |
+| A group with only B in it | 3 | B | No |
+| The same group, a reply of 8 s | 1 | B | No |
+| A universal player that uses B | 1 | B | No |
+| A player that says "ok" and stays silent | 1 | Nobody. The text is on the screen | No |
+| A player that answers with an error | 1 | A | No, as the player may still start |
+| An entity that doesn't exist, about 17 s after that error | 1 | A | No, still because of the error: that lasts 60 s |
+| A group with A in it | 1 | A. Nothing is called | Yes, 0.26 s after its own voice |
+| A player that takes no media | 1 | A. Nothing is called | Yes, 0.26 s |
+| A player with music on that can't announce | 1 | A. Nothing is called | Yes, 0.39 s |
+
+The group and the universal player pass the reply on to B, whose "finished" is trusted when it is picked itself. Through them it
+isn't: that is the rule for every kind without a test, and it held.
+
+**Tap to answer** (the group with B, 3 runs): it stayed on the screen for over 5 s after the sound with the microphone closed. A
+listened 0.30 to 0.47 s after the tap was sent.
+
+**Another speaker picked while B talks** (a reply of 8 s, 3 runs): B went silent 0.15 to 0.17 s after the pick. A didn't repeat the reply
+and didn't listen, and the new speaker got nothing.
+
+The players are Home Assistant's own group, universal and demo players, and three from the test integration. **No real speaker of
+another make was used.** This shows what the panel does with an untested kind, not how a Sonos or a HomePod behaves.
+
 ## What this decides
 
 - **Another Glassworks panel may play and listen** (`TestedSpeakers`). It never said "finished" more than 43 ms early here, or 74 ms after the
@@ -102,7 +133,8 @@ Each was run twice, with two builds.
 **What it doesn't show:** a real panel's sound hardware adds a delay after the app is done, and Android may not know all of it. If that is
 over 1 s, A would hear the end of the reply. The 1 s stays an assumption until two real panels have been measured.
 
-It says nothing about other ESPHome speakers. They share the integration, not the player.
+It says nothing about when other speakers are quiet, ESPHome's others included: those share the integration, not the player. They get the
+replies, and after a question the person taps.
 
 ## How to reproduce
 

@@ -272,6 +272,7 @@ class GenericParts(pocketOffered: Boolean = true) : AppParts {
         val main = Handler(Looper.getMainLooper())
         val ui = { block: () -> Unit -> main.post(block); Unit }
         host.onVoicePlaying = { VoiceLevels.ttsPlaying = it }
+        val speakerPane = SendspinPane(paneContext, haBase = { prefs.haBase }, hub = music)
         val assist = AssistPane(
             paneContext,
             player = host.voicePlayer,
@@ -287,11 +288,12 @@ class GenericParts(pocketOffered: Boolean = true) : AppParts {
             createInput = { cfg, words, onWordsChanged -> VoiceEngine(ctx, cfg, words, onWordsChanged) },
             maxWakeWords = runtime.frame.maxWakeWords,
             homeAssistant = host.homeAssistant,
+            ownPlayers = { speakerPane.playerIds },
         )
         answerVoice = { exec.execute { assist.answer() } }
         host.onStop { answerVoice = null; assist.close() }
         val panes = listOf(
-            SendspinPane(paneContext, haBase = { prefs.haBase }, hub = music),
+            speakerPane,
             assist,
             TimersPane(
                 paneContext,

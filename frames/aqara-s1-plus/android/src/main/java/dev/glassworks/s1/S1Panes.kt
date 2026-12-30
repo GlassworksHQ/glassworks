@@ -274,6 +274,7 @@ class S1Panes : AppParts {
         val ui = { block: () -> Unit -> main.post(block); Unit }
         // The assistant's speaking pulse on the voice overlay follows the voice player.
         host.onVoicePlaying = { VoiceLevels.ttsPlaying = it }
+        val speakerPane = SendspinPane(paneContext, haBase = { prefs.haBase }, hub = music)
         val assistPane = AssistPane(
             paneContext,
             player = host.voicePlayer,
@@ -289,11 +290,12 @@ class S1Panes : AppParts {
             createInput = { cfg, words, onWordsChanged -> VoiceEngine(ctx, cfg, words, onWordsChanged) },
             maxWakeWords = runtime.frame.maxWakeWords,
             homeAssistant = host.homeAssistant,
+            ownPlayers = { speakerPane.playerIds },
         )
         answerVoice = { exec.execute { assistPane.answer() } }
         host.onStop { answerVoice = null; assistPane.close() }
         var panes = listOf(
-            SendspinPane(paneContext, haBase = { prefs.haBase }, hub = music),
+            speakerPane,
             assistPane,
             // Timers only come from the voice assistant: without it the pane has nothing to do.
             TimersPane(

@@ -1,7 +1,7 @@
 # Replies on a Home Assistant speaker
 
-**Status: built for one kind of speaker, another Glassworks panel
-([#5423](https://github.com/GlassworksHQ/glassworks/issues/5423)).** That one is
+**Status: built ([#5423](https://github.com/GlassworksHQ/glassworks/issues/5423)).** Any media player in Home Assistant can say
+the replies. After a question the panel listens by itself with one kind only, another Glassworks panel, which is
 [measured between two emulated panels](../../research/replies-on-a-speaker.md). The rest is read in Home Assistant
 2026.12.4's source. No real speaker has been tried yet, so the timings are starting values.
 
@@ -10,7 +10,8 @@ panel (default), or one media player from Home Assistant. Only Assist's replies 
 on the panel.
 
 **The rule everything follows: the panel never opens the microphone for an answer while a speaker may still be talking.**
-If the panel doesn't know that the speaker is quiet, it doesn't listen by itself.
+If the panel doesn't know that the speaker is quiet, it doesn't listen by itself. For a kind of speaker nobody has tested, it
+never knows.
 
 ## How
 
@@ -32,6 +33,7 @@ length, and to speak it itself if it has to.
 | The player | The reply |
 |---|---|
 | `unavailable`, or no such entity, or no connection to Home Assistant | The panel speaks |
+| It takes no media (no `PLAY_MEDIA` in `supported_features`), or it is this panel | The panel speaks, and the setting says so |
 | `playing` or `buffering`, and it can't announce | The panel speaks. The reply would replace the music, and it doesn't come back |
 | Anything else, also `off`, `standby` and `unknown` | The speaker |
 
@@ -41,32 +43,30 @@ length, and to speak it itself if it has to.
 
 When the panel speaks because of this table, the speaker was never asked. So it's a normal reply, follow-up question included.
 
-### Only speakers we have tested
+### Any player plays, only a tested kind opens the microphone
 
-A kind of speaker nobody has tested yet gets no replies: the panel speaks. The kind is the integration the player comes from
-(`sonos`, `cast`, `esphome`). One table in the code says what each may do, one line per kind, and a line is added only with
-its numbers in `docs/research/`:
+Playing a reply needs nothing from a speaker that we'd have to test first: if it fails, the panel speaks, and after a question the
+person taps. Listening by itself does. So one table in the code (`TestedSpeakers`) says which kinds may, and a line is added
+only with its numbers in `docs/research/`:
 
-| In the table | What happens |
+| The kind | What happens |
 |---|---|
-| Not there, or the panel can't tell the kind | The panel speaks. A normal reply, follow-up question included |
-| *Plays* | The speaker gets the reply. After a question: **Tap to answer** |
-| *Plays and listens* | The same, and the panel listens by itself once it knows the speaker is quiet |
+| Not in the table, which is every kind but one | *Plays*. The speaker gets the reply. After a question: **Tap to answer**, or the wake word. Nothing the player says opens the microphone |
+| In the table | *Plays and listens*. The same, and the panel listens by itself once it knows the speaker is quiet |
 
-A group is its own kind (`group`), whatever is in it. **`esphome` is two kinds:** Glassworks panels, and everything else.
-They share the integration but not the player, and only the panels can be tested without a real speaker (below). A panel is
-an `esphome` device whose model names our app, as `PanelDevice` sends it.
+The kind is the integration the player comes from. **`esphome` is two kinds:** Glassworks panels, and everything else. They share the
+integration but not the player. A panel is an `esphome` player whose device's model names our app, as `PanelDevice` sends it. The same
+panel's player in Music Assistant has that model too and isn't the player that was tested, so the integration has to match as well.
+A group is its own kind, whatever is in it.
 
-While the table is empty, the setting isn't shown: it would do nothing. Another Glassworks panel is the first line.
-
-The settings offer only players of a kind in the table. An ID set from Home Assistant can be any player. If it isn't of
-such a kind, the setting says that we haven't tested it and that replies stay on this panel.
+An untested kind that says it stopped may say so too early. So its reply counts as one that may still sound: for 60 s, a reply the
+panel says itself doesn't open the microphone either ("When the speaker doesn't answer").
 
 How the panel learns the kind: the ESPHome link can ask for an action's response and have Home Assistant render a template
 with it (`wants_response`, `response_template`). The action is `recorder.get_statistics` for a statistic that doesn't exist,
-which changes nothing. The template (`speakers.jinja`) lists ESPHome's media players with their name, their device's model
-and its MAC addresses. No entity ID goes into it. A player that isn't on the list is of a kind we don't know, and the panel
-speaks.
+which changes nothing. The template (`speakers.jinja`) lists all media players (up to 250) with their name, area, features, their
+device's model and IDs, and the players in them. If Home Assistant can't answer it, for example without its Recorder, nobody knows
+whose player it is, and replies stay on the panel.
 
 ## Two different ends
 
@@ -140,16 +140,18 @@ start late, the answer is heard twice. That's better than not at all.
 
 **The next runs don't listen by themselves either, for 60 s.** It counts after every reply the speaker was asked for that
 didn't end in "quiet": no answer, a stop, a lost connection. A late one could otherwise start while the panel listens for the
-answer to another question. It ends sooner if the speaker is seen to play and stop. The 60 s is a guess, as nothing tells when
-the reply can't come anymore.
+answer to another question. It ends sooner if a speaker of a tested kind is seen to play and stop. The 60 s is a guess, as nothing
+tells when the reply can't come anymore.
 
 | What happens | What the panel does |
 |---|---|
 | No answer and no `playing` in time | Speaks itself, as above. Doesn't listen |
 | Home Assistant says the action failed | The same. A player can fail after it started |
+| Another speaker is picked while one talks | The one that talks is stopped, as below, and nothing the new one says counts for it. If the reply was still loading, the panel says it |
+| The reply can't be loaded, or takes over 15 s | The speaker isn't asked. The panel plays it from its address |
 | "Stop", a tap or a mute | Sends `media_stop`, unless something was playing before the call. The panel doesn't speak or listen. The speaker may finish its sentence (below) |
 | The connection drops after the call | Waits for the length, then ends. Doesn't repeat it, doesn't listen |
-| Accepted, but the speaker stays silent (the Apple TV integration does that while it is disconnected) | Can't know. The text is on the screen |
+| Accepted, but the speaker stays silent (the Apple TV integration does that while it is disconnected) | Can't know. The text is on the screen, and nothing listens by itself |
 
 `media_stop` is sent only if nothing was playing before the call, or it would stop somebody's music. It doesn't stop a Sonos
 clip: there the sentence plays on. After three failures in a row the panel speaks for itself until the player's state
@@ -157,19 +159,25 @@ changes, and the Assist page says why.
 
 ## Which players to offer
 
-The answer to that same question is the list, so every panel can offer speakers by name, also without a sign-in. The panel
-asks when somebody taps **Find speakers**, and on each new connection while a speaker is picked. In Home Assistant there is
-also a `text` entity for the ID, disabled by default, as with the custom wake word.
+**All that take media.** The answer to that same question is the list, so every panel can offer speakers by name, also without
+a sign-in. They come by name; two that share one also say their area, or their entity ID if that is the same. The panel
+asks when somebody taps **Find speakers**, on each new connection while a speaker is picked, and when the picked one is new since
+the last list. In Home Assistant there is also a `text` entity for the ID, disabled by default, as with the custom wake word. It
+takes any media player.
 
-**The panel's own player is left out.** A reply sent there would come back to the panel in the middle of its own run, which
-holds the speaker and pauses the music. The panel knows its own player by its MAC address, also if somebody sets its ID
-from Home Assistant. Then the setting says that this is the panel itself, and the panel speaks.
+**The panel itself is left out.** A reply sent there would come back to the panel in the middle of its own run, which holds
+the speaker and pauses the music. It isn't offered, and if somebody sets it anyway the setting says so and the panel speaks. A
+player is this panel if its device has:
 
-**Before groups or Music Assistant get a line in the table,** more is needed, because this panel can hide behind them. It can
-be a player there too (Sendspin, AirPlay), or a member of a group that changes later. Then a second guard has to come first:
-if one of the panel's own players is told to play between the call and the end of the run, that was us. The panel refuses
-it, speaks the reply itself and says why. An address with the reply's token is certain. Without one (Music Assistant and
-AirPlay send sound, not an address), a start within the wait counts.
+- the panel's MAC address, as in ESPHome;
+- or an ID with that MAC, the panel's Sendspin ID or its AirPlay ID in it, as Music Assistant uses them;
+- or a player like that among its members (`group_members`, a Home Assistant group's `entity_id`, a universal player's
+  `active_child`), at any depth. The picked player's members are followed, so a group that the panel joins later counts from then on.
+
+**Where Home Assistant can't tell, a reply can still come back:** a universal player lists only the child it uses now, and a group
+its integration doesn't describe, or whose members it leaves out while it's off, looks like any other speaker. The same goes for
+a program that sends to the panel over AirPlay under an ID of its own. The panel's music is silent while the assistant speaks, so
+the reply then isn't heard; its text is on the screen, and the microphone stays closed. Pick another speaker there.
 
 ## "Allow the device to perform Home Assistant actions"
 
@@ -195,8 +203,8 @@ reply to find out:
 
 ## What the tests have to show
 
-One kind at a time, in January or sooner, with the speakers the maintainer has: Sonos, Cast, Music Assistant, Apple TV or
-HomePod, ESPHome. Each kind that passes gets its line in the table, without waiting for the others. A test sentence of 2 s,
+This is for listening by itself ([#5544](https://github.com/GlassworksHQ/glassworks/issues/5544)). One kind at a time, with the speakers
+the maintainer has: Sonos, Cast, Music Assistant, Apple TV or HomePod, ESPHome. Each kind that passes gets its line in the table, without waiting for the others. A test sentence of 2 s,
 8 s and 25 s, ten times each, quiet and with music on. A microphone next to the speaker takes the real start and end of the
 sound. Only the test sentences are recorded, with nobody in the room.
 
@@ -235,8 +243,7 @@ So a passed test with two panels says nothing about these.
 
 ### What a kind needs
 
-*Plays* needs the first, third and fourth rows. *Plays and listens* also needs the second. No kind skips the four steps for
-"quiet", tested or not.
+*Plays* needs none of this. *Plays and listens* needs all of it, and no kind skips the four steps for "quiet", tested or not.
 
 ## Still open
 

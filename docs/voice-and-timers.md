@@ -11,7 +11,7 @@ When you say the wake word:
 1. The panel plays a soft wake chime (if **Wake sound** is enabled) and wakes the screen.
 2. Any music playing on the panel pauses automatically, and Music Assistant (Sendspin) mutes locally while staying synchronized with your speaker group.
 3. If **Voice overlay** is enabled, Assist fades in over your dashboard with a light along the bottom edge that moves with your voice (or a thin accent line on light themes), showing what you said and the assistant's reply. Tap anywhere on the screen to cancel or close at any time. Overlays use your Home Assistant dashboard's colors by default; you can pick another theme (light or dark, or a Custom theme in your own colors) on the **Appearance** page, in the panel's settings or on the Manage page. Turn on **Follow Home Assistant's dark mode** there and a picked theme switches between light and dark along with your dashboard.
-4. Your voice streams to your chosen Home Assistant Assist pipeline, and the reply plays through the panel's speaker, or [another panel's](#hearing-replies-on-another-speaker).
+4. Your voice streams to your chosen Home Assistant Assist pipeline, and the reply plays through the panel's speaker, or [another one](#hearing-replies-on-another-speaker).
 5. If your pipeline asks a follow-up question, the panel keeps listening for your answer without requiring the wake word again.
 6. Once the reply finishes, your music resumes automatically.
 
@@ -109,7 +109,7 @@ Things to know:
 
 ### Hearing replies on another speaker
 
-You can ask one panel and hear the answer from another. For now this works with other Glassworks panels only: other speakers follow as we test them, and until then their replies stay on the panel you asked.
+You can ask the panel and hear the answer from any speaker in Home Assistant: a Sonos, a HomePod, a player in Music Assistant, or another Glassworks panel. The difference comes after a question. With another Glassworks panel, this one can listen for your answer by itself. With any other speaker, you tap the panel or say the wake word.
 
 1. **Let the panel use the speaker.** In Home Assistant, open **Settings → Devices & services → ESPHome**, choose the panel's options, and turn on **Allow the device to perform Home Assistant actions**. This covers every action, not only speakers.
 2. **Tap Find** on the panel under **Settings → Panes → Assist**, or on the [Manage page](manage.md) under **Voice**. It's next to **Find speakers**.
@@ -119,8 +119,11 @@ Things to know:
 
 - **Only the assistant's replies move.** The wake sound, timers and announcements stay on the panel you talk to.
 - **A reply starts a little later,** as the panel first gets all of it to know how long it is.
-- **When the assistant asks you something,** the panel listens by itself only once it knows the speaker is quiet. When it can't tell, for example because music was playing there, the question stays on the screen for 30 seconds. **Tap to answer,** or say the same wake word again, which is how it works on screens without touch, such as the Mirror.
+- **When the assistant asks you something,** the question stays on the screen for 30 seconds. **Tap to answer,** or say the same wake word again, which is how it works on screens without touch, such as the Mirror. The panel must not hear the speaker and take it for you, so it listens by itself only with another Glassworks panel, and only once that one is quiet. If music was playing there, you tap as well.
+- **If music is playing there,** speakers that can play a message over it do, such as Sonos and Music Assistant. With one that can't, such as Google Cast or a HomePod, the panel says the reply itself, as the music wouldn't come back.
 - **If the speaker doesn't play it,** the panel says the reply itself after a few seconds, and after a question it waits for a tap or the wake word. After three in a row, replies stay on the panel until the speaker's state in Home Assistant changes.
+- **If you hear nothing at all,** the speaker said yes and stayed silent, which the panel can't notice. The answer is on the screen. Pick another speaker.
+- **The panel leaves itself out of the list,** and groups it plays in. Home Assistant can't always tell who is in a group, so if replies go missing, pick a single speaker.
 - **Everyone in that room hears the answer.**
 - **To set it from Home Assistant**, enable the **Play replies on** (`text`) entity. It takes the media player's entity ID.
 

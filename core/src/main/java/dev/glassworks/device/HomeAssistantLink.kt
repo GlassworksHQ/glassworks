@@ -74,6 +74,7 @@ internal class DeviceHomeAssistant {
     }
 
     /** One reader that fails doesn't keep the news from the next. */
+    @Suppress("TooGenericExceptionCaught") // a reader is another pane's code
     private fun tell(news: Reader.() -> Unit) = readers.forEach { reader ->
         try { reader.news() } catch (t: Throwable) { EspHomeLog.w("a reader of Home Assistant's states failed", t) }
     }

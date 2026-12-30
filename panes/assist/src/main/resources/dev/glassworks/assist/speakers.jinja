@@ -1,5 +1,10 @@
 {% set ns = namespace(found=[]) %}
-{% for e in integration_entities('esphome') if e.startswith('media_player.') and states[e] %}
-{% set ns.found = ns.found + [[e, states[e].name, device_attr(e, 'model') or '', device_attr(e, 'connections') | map('last') | list]] %}
+{% set panels = integration_entities('esphome') %}
+{% for s in (states.media_player | list)[:250] %}
+{% set e = s.entity_id %}
+{% set of = state_attr(e, 'entity_id') %}
+{% set ids = (device_attr(e, 'connections') or []) | map('last') | map('string') | list + (device_attr(e, 'identifiers') or []) | map('last') | map('string') | list %}
+{% set members = (state_attr(e, 'group_members') or []) | list + ([] if of is none or of is string else of | list) + [state_attr(e, 'active_child')] %}
+{% set ns.found = ns.found + [[e, s.name | string, (area_name(e) or '') | string, e in panels, (device_attr(e, 'model') or '') | string, ids, (state_attr(e, 'supported_features') or 0) | int(0), members | select('string') | map('string') | list]] %}
 {% endfor %}
 {{ ns.found }}
