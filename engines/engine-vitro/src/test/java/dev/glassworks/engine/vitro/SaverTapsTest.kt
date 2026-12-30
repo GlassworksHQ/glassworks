@@ -324,20 +324,28 @@ class SaverTapsTest {
         assertFalse("a day", takes(corner))
 
         // And if a finger got to the weeks all the same: a tap turns to the day, a drag does nothing.
-        val now = android.os.SystemClock.uptimeMillis()
-        fun finger(vararg ys: Float) = ys.forEachIndexed { i, y ->
-            val action = if (i == 0) MotionEvent.ACTION_DOWN else if (i == ys.lastIndex) MotionEvent.ACTION_UP else MotionEvent.ACTION_MOVE
-            MotionEvent.obtain(now, now + i * 20L, action, 4f, y, 0).let { weeks.dispatchTouchEvent(it); it.recycle() }
+        fun finger(vararg ys: Float) {
+            val now = android.os.SystemClock.uptimeMillis()
+            ys.forEachIndexed { i, y ->
+                val action = if (i == 0) MotionEvent.ACTION_DOWN else if (i == ys.lastIndex) MotionEvent.ACTION_UP else MotionEvent.ACTION_MOVE
+                MotionEvent.obtain(now, now + i * 20L, action, 4f, y, 0).let { weeks.dispatchTouchEvent(it); it.recycle() }
+            }
         }
         weeks = month()
         finger(weeks.height - 4f, weeks.height - 60f, weeks.height - 120f)
         later(1_000)
         quiet("a drag on the weeks", 0)
         assertTrue("still the month", weeks.isAttachedToWindow)
+        // The month stays until Home Assistant has sent the day's events, so a slow answer may not look like a lost tap (#5487).
+        server.answerDelayMs = { if (it == "calendar/event/subscribe") 150L else 0L }
+        val asked = server.commands("calendar/event/subscribe").size
         finger(weeks.height - 4f, weeks.height - 4f)
+        awaitCondition("the day", tick = { later(20) }) { !weeks.isAttachedToWindow }
+        val day = server.commands("calendar/event/subscribe").drop(asked).single()
+        val hours = Duration.between(java.time.Instant.parse(day.getString("start")), java.time.Instant.parse(day.getString("end"))).toHours()
+        assertTrue("one day, not $hours h", hours in 23..25) // The clocks may change on it.
         later(1_000)
         quiet("a tap on the weeks", 0)
-        assertFalse("the day", weeks.isAttachedToWindow)
     }
 
     /** Any view of a card that takes a finger by itself says what it does there, or is known to change nothing in Home Assistant. */

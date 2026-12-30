@@ -31,6 +31,13 @@ function makeBoot(versionByte: number): Uint8Array {
   return b;
 }
 
+function makePatchedOf(stock: Uint8Array): Uint8Array {
+  const b = stock.slice();
+  // Real Magisk patching leaves header/cmdline/kernel intact and changes only the ramdisk + id digest.
+  b[576] = (b.at(576) ?? 0) ^ 0x55;
+  return b;
+}
+
 function makeVbmeta(seed: number, flags = 0): Uint8Array {
   const v = new Uint8Array(4096);
   v.set(new TextEncoder().encode('AVB0'), 0);
@@ -219,10 +226,10 @@ describe('Aqara S1 half-finished install backup preference (#5146 round 3 point 
       boot: boot1, vbmeta: vb0, bootloader: stockSplash,
     }, { firmware: '4.6.20' });
 
-    // Panel was running Glassworks (modified boot, flags-3 vbmeta, stock splash when branding was off).
+    // Panel was running Glassworks (modified boot from boot1, flags-3 vbmeta, stock splash when branding was off).
     // Real restoreFromBackup writes boot first, then disconnects on vbmeta.
     const panelState = new Map<string, Uint8Array>([
-      ['boot', makeBoot(0x99)],
+      ['boot', makePatchedOf(boot1)],
       ['vbmeta', vb3],
       ['bootloader', stockSplash],
     ]);
@@ -283,7 +290,7 @@ describe('Aqara S1 half-finished install backup preference (#5146 round 3 point 
     });
 
     const fb = makeFakeFastboot(new Map([
-      ['boot', makeBoot(0x99)],
+      ['boot', makePatchedOf(boot1)],
       ['vbmeta', vb3],
       ['bootloader', brandedSplash],
     ]));

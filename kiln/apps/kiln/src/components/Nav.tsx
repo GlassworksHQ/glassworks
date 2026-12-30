@@ -18,7 +18,7 @@ export interface NavValue {
   back?: Go;
   /** No way back, and why (something is written to the device). */
   lock?: string;
-  /** True inside Kiln's Uplight shell so footers put ember first, secondary second, Back last in DOM order. */
+  /** True inside Kiln's Uplight shell and on the panel's own setup page, so footers put ember first, secondary second, Back last in DOM order. */
   uplight?: boolean;
   /** Localized default eyebrows for Uplight Outcome headings (supplied by Kiln's Shell without pulling kiln i18n into LAN setup). */
   outcomeLabels?: { complete: string; stopped: string };
@@ -88,7 +88,7 @@ function flattenFootNodes(nodes: ReactNode): ReactNode[] {
 /**
  * Every screen's foot. `back`: this screen's own way back (inside its step), in place of the rail's; `null`: none here,
  * even if the rail has one. `children`: the other actions, the ember one last (on Uplight, ember leads on the left,
- * secondary sits beside it, and Back sits on its own row below; LAN /setup keeps its original order).
+ * secondary sits beside it, and Back sits on its own row below; the same on the panel's own setup page).
  */
 export function Foot({ back, backLabel, children, busy, keepOrder = false }: { back?: Go | null; backLabel?: string; children?: ReactNode; busy?: boolean; keepOrder?: boolean }) {
   const nav = useContext(NavContext);
@@ -100,7 +100,7 @@ export function Foot({ back, backLabel, children, busy, keepOrder = false }: { b
     : null;
 
   // On Uplight (desktop and phone), keep DOM and visual order identical to Connect/Choice/Undo: ember first, secondary
-  // beside it, then Back on its own row below. LAN /setup has uplight=false and keeps its existing layout untouched.
+  // beside it, then Back on its own row below.
   if (nav.uplight && !keepOrder) {
     const flat = flattenFootNodes(children);
     const primary = flat.filter(isEmberNode);
