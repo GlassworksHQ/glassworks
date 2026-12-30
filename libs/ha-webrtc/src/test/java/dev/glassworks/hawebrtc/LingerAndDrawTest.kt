@@ -92,6 +92,42 @@ class LingeringTest {
 /** The picture's view: opaque once a frame covers it, and not drawing off screen once it has drawn. */
 @RunWith(RobolectricTestRunner::class)
 class VideoTextureViewDrawTest {
+    @Test
+    fun trialKeepsTheOpaqueTextureBehindTheSurfaceAndResumesItOnLoss() {
+        val options = HaWebRtcPlayer.Options()
+        assertTrue(options.forSurfaceTrial().trialOutput)
+        assertFalse(options.trialOutput)
+        val trial = TrialVideoOutput(context, VideoScaling.STRETCH)
+        val texture = trial.view.getChildAt(0) as VideoTextureView
+        val surface = trial.view.getChildAt(1) as VideoSurfaceView
+        val callbacks = ArrayList<Boolean>()
+        trial.onSurfacePicture = { callbacks += it }
+        var frames = 0
+        trial.onDrawn = FrameDrawn { _, _ -> frames++ }
+        assertFalse(trial.switchToSurface(true))
+        // No native EGL on the JVM. Simulate successful renderer setup, then the real update callbacks.
+        org.robolectric.util.ReflectionHelpers.setField(trial, "initialized", true)
+        assertFalse(trial.switchToSurface(true))
+        val image = SurfaceTexture(0)
+        texture.layout(0, 0, 400, 225)
+        texture.frameSize(1280, 720)
+        shadowOf(Looper.getMainLooper()).idle()
+        texture.onSurfaceTextureUpdated(image)
+        assertTrue(trial.switchToSurface(true))
+        assertEquals(0f, surface.alpha, 0f)
+        assertEquals(android.view.View.VISIBLE, texture.visibility)
+        texture.onDrawn?.onDrawn(1280, 720)
+        surface.onDrawn?.onDrawn(1280, 720)
+        assertEquals(2, frames)
+        surface.onSurface?.invoke(false)
+        assertEquals(android.view.View.GONE, surface.visibility)
+        surface.onDrawn?.onDrawn(1280, 720)
+        texture.onDrawn?.onDrawn(1280, 720)
+        assertEquals(3, frames)
+        assertEquals(listOf(true, false), callbacks)
+        image.release()
+    }
+
     private val context = RuntimeEnvironment.getApplication()
     private val noRelease = Executor { }
 

@@ -53,6 +53,15 @@ internal class ClarityCameras(private val now: () -> Double) {
 
     private val recs = IdentityHashMap<CameraStream, Rec>()
     private val order = ArrayList<Rec>()
+    @Volatile var trial: MirrorCameraTrial? = null
+    fun endTrial() {
+        trial?.close()
+        trial = null
+    }
+    fun trialPlayer(index: Int): Rec? = order.singleOrNull {
+        it.closedAt == null && (viewOf(it) == index || it.stream.view.isShown)
+    }
+        ?.takeIf { viewOf(it) == index && it.kind == CameraStreamKind.WEB_RTC && it.frames.isNotEmpty() }
 
     /**
      * The view a top-level card belongs to (its index), of any view built now ([VitroClarity]'s registry); null for any
@@ -394,7 +403,7 @@ internal class ClarityCameras(private val now: () -> Double) {
  * stream never changes how its card fits the video.
  */
 internal class MeasuredCameraStream(
-    private val inner: CameraStream,
+    val inner: CameraStream,
     val entityId: String,
     val kind: CameraStreamKind,
 ) : CameraStream, CameraStreamVideoSize {

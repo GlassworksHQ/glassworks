@@ -176,6 +176,8 @@ def measurements(rep, report_url="report.json"):
     """report.json (glassworks.perf/4) -> the summary: measurements and facts, no grade."""
     if not str(rep.get("schema", "")).startswith("glassworks.perf/"):
         raise Refused(f"not a perf report (schema {rep.get('schema')!r})")
+    if (rep.get("detail") or {}).get("mirror_camera") is not None or (rep["frame"].get("device") or {}).get("mirror_camera"):
+        raise Refused("private Mirror camera diagnostic")
     g = rep["grade"]
     ref = (rep.get("graded") or {}).get("reference") or {}
     tiers = ref.get("tiers") or {}

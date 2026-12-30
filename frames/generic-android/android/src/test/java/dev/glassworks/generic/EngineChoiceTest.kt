@@ -28,6 +28,14 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = GenericApp::class)
 class EngineChoiceTest {
+    @Test fun cameraTrialIsPrivateToMirrorRevisionOnePointOne() {
+        for (frame in dev.glassworks.frame.DeviceFrame.ALL) {
+            assertFalse(mirrorTrialAllowed("", frame))
+            assertSame(frame === dev.glassworks.frame.DeviceFrame.LULULEMON_MIRROR_1_1, mirrorTrialAllowed("test", frame))
+        }
+        assertFalse(mirrorTrialAllowed("test", null))
+    }
+
     private val app get() = RuntimeEnvironment.getApplication() as GenericApp
 
     @Test fun vitroOffRunsOnGeckoAlone() {

@@ -60,6 +60,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import clock as C  # noqa: E402
 import opensplit as S  # noqa: E402
+import mirror_camera as M  # noqa: E402
 import perflib as P  # noqa: E402
 
 FRAMES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "frames")
@@ -478,6 +479,7 @@ def cmd_device(dev, a):
         except (OSError, subprocess.TimeoutExpired, UnicodeError):
             pass  # Optional. Keep neither the dump nor any of its layer names.
     write_json(os.path.join(a.out, "device.json"), {
+        **({"mirror_camera": M.requested()} if M.requested() else {}),
         **({"graphics": graphics} if graphics else {}),
         "frame": a.frame, "frame_name": a.name or a.frame,
         # From the frame's data (design/installer.json `touch`): without touch nobody scrolls it, so the runner sends
@@ -1143,6 +1145,12 @@ def cmd_coldstart(dev, a):
     tiers = base[turn:] + base[:turn]
     # The HLS fallback views (#202; detail, not graded) come after the graded ones, in a fixed order.
     fallback = [t for t in a.fallback.split(",") if t] if ref else []
+    arm = M.requested() if ref else None
+    layer = M.LayerReads(arm) if arm else None
+    if arm:
+        if a.frame != "lululemon-mirror-1.1" or dev.engine != "vitro":
+            sys.exit("Mirror diagnostic requires Mirror 1.1 and Vitro")
+        tiers, fallback = ["typical"], []
     slots = (["warmup"] if ref and a.warmup_tier else []) + tiers + fallback
     lc = dev.logcat()
     lines = queue.Queue()
@@ -1156,6 +1164,8 @@ def cmd_coldstart(dev, a):
             # a second loses the frames the open and the restart are timed to.
             due, k = C.mono(), 0
             while not stop.is_set():
+                if layer:
+                    layer.sample(dev)
                 if not paused.is_set():
                     p, ts = sf_poll_read(dev, k)
                     k += 1
@@ -1166,6 +1176,8 @@ def cmd_coldstart(dev, a):
                 stop.wait(C.real(max(0.0, due - C.mono())))
             return
         while not stop.is_set():
+            if layer:
+                layer.sample(dev)
             if not paused.is_set():
                 p, ts = dev.sf()
                 if p:
@@ -1334,6 +1346,9 @@ def cmd_coldstart(dev, a):
         else:
             tier, extra = slot, dict({"taps": a.taps}, **({} if touch else {"swipes": 0}))
             res["tiers"][tier] = {"nonce": nonce, "swipes": []}
+            if arm:
+                extra["mirror_camera"] = arm
+                res["mirror_camera"] = arm
         # Protocol 4: the frontend is already loaded on the start view. The fake Home Assistant hands
         # this command to the harness, which opens the view with HA's own navigation (no page load).
         q = urllib.parse.urlencode(dict({"view": tier, "nonce": nonce, "run": a.run, "vsync": a.vsync}, **extra))
@@ -1930,6 +1945,8 @@ def cmd_coldstart(dev, a):
     stop.set()
     kick.set()
     poller.join()
+    if layer:
+        res["mirror_layer"] = layer.result(res["tiers"].get("typical", {}))
     res["sf_period_ms"] = period[0]
     res["presents_mono_ms"] = sorted(t / 1e6 for t in presents)
     res.update(dev.clock_note())

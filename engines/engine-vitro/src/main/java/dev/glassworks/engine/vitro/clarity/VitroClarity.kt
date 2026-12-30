@@ -22,8 +22,6 @@ import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 import java.net.URLEncoder
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.FutureTask
@@ -170,6 +168,7 @@ class VitroClarity internal constructor(
         main.post {
             ticking = false
             view.buildSplit = null
+            cameras.endTrial()
             cameraCheck = null
             steps.clear()
             live.watch.clear()
@@ -1053,6 +1052,17 @@ class VitroClarity internal constructor(
     // ---- one reference view, as the runner asked
 
     private fun openView(cmd: JSONObject) {
+        val trial = MirrorCameraTrial.create(cmd)
+        if (trial == null) return measureView(cmd)
+        onMain { cameras.trial = trial }
+        try {
+            measureView(cmd)
+        } finally {
+            main.post { cameras.endTrial() }
+        }
+    }
+
+    private fun measureView(cmd: JSONObject) {
         val ph = c.getJSONObject("PHASES")
         v = Cmd(
             nonce = cmd.getString("nonce"), run = cmd.optString("run", "0").toDoubleOrNull()?.toInt() ?: 0,
@@ -1183,9 +1193,16 @@ class VitroClarity internal constructor(
                 if (!visible(player)) occluded += id
             }
         }
+        cameras.trial?.let { trial ->
+            onMain { trial.square(currentCards().values) }
+            sleep(350.0)
+            onMain { trial.arm(view, cameras) }
+            sleep(800.0)
+        }
         val duration = cam.getDouble("windowMs")
         val t0 = onMain {
             val start = now()
+            cameras.trial?.start(view, duration)
             cameraCheck = { if (now() <= start + duration) checkVisibility() else cameraCheck = null }
             checkVisibility()
             start
@@ -1194,12 +1211,14 @@ class VitroClarity internal constructor(
         if (!separate) interact()
         val fps = cam.getDouble("fps")
         // Taps may outlast the camera window. Count and check only its own frames.
-        sleep(t1 - now())
+        // Leave the layer alive for a final history read spanning the end of the diagnostic.
+        sleep(t1 - now() + if (cameras.trial == null) 0.0 else 1800.0)
         val w = onMain {
             if (cameraCheck != null) checkVisibility()
             cameraCheck = null
             val active = cameras.players(index, kind, p.nav)
             val result = cameras.window(index, p.cameras, p.expected, kind, p.nav, t0, t1, fps, p.deferred, scrollAts)
+            cameras.trial?.let { result.put("mirror_trial", it.finish()); cameras.endTrial() }
             val streams = result.getJSONArray("streams")
             for ((i, id) in p.cameras.withIndex()) {
                 val stream = streams.getJSONObject(i)
@@ -1211,7 +1230,7 @@ class VitroClarity internal constructor(
         line(JSONObject().put("t", "camera").put("stage", v.tier).put("path", p.path).put("window_ms", (t1 - t0).roundToInt())
             .put("t0_ms", ClarityStats.round1(t0)).put("nav_ms", ClarityStats.round1(p.nav)).put("fps", fps)
             .put("expected", p.expected).put("found", w.getInt("found")).put("streams", w.getJSONArray("streams"))
-            .put("fetches", JSONObject.NULL))
+            .put("mirror_trial", w.optJSONObject("mirror_trial")).put("fetches", JSONObject.NULL))
     }
 
     /** harness.js roomToFlick: every view leaves `scrollRoomScreens` screens of scrolling below its top. */
@@ -1324,30 +1343,5 @@ class VitroClarity internal constructor(
 
         /** For the followed entities' states to land (the page batches its resubscription for 150 ms). */
         private const val FOLLOW_MS = 1_000.0
-    }
-}
-
-/** How Clarity's harness reaches the fake Home Assistant: a GET, its status and (on 200) its body. */
-fun interface ClarityHttp {
-    fun get(url: String, timeoutMs: Int): Pair<Int, String?>
-
-    companion object {
-        /**
-         * HTTP to the fake on the loopback. No redirect is followed (CWE-918): whatever else answered on the port can't
-         * send the harness, its nonce or its reads to another host; a 3xx is any other non-200, with no body read.
-         */
-        val Loopback = ClarityHttp { url, timeoutMs ->
-            val conn = URL(url).openConnection() as HttpURLConnection
-            try {
-                conn.connectTimeout = timeoutMs
-                conn.readTimeout = timeoutMs
-                conn.useCaches = false
-                conn.instanceFollowRedirects = false
-                val code = conn.responseCode
-                code to (if (code == 200) conn.inputStream.bufferedReader().readText() else null)
-            } finally {
-                conn.disconnect()
-            }
-        }
     }
 }

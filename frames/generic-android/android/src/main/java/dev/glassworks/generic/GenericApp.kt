@@ -14,6 +14,7 @@ import dev.glassworks.engine.gecko.GeckoEngine
 import dev.glassworks.engine.vitro.VitroCompatibility
 import dev.glassworks.engine.vitro.VitroEngine
 import dev.glassworks.engine.vitro.data.HaToken
+import dev.glassworks.engine.vitro.clarity.MirrorCameraTrial
 import dev.glassworks.engine.vitro.webrtc.VitroWebRtc
 import dev.glassworks.frame.DeviceFrame
 import dev.glassworks.frame.Frame
@@ -157,6 +158,9 @@ class GenericApp : Application(), GlassworksApp {
             )
             if (!vitro) return gecko
             // Its cameras play over WebRTC first, as HA's frontend does, then HLS and MJPEG.
+            if (BuildConfig.TEST_BUILD.isNotBlank()) {
+                MirrorCameraTrial.supported = mirrorTrialAllowed(BuildConfig.TEST_BUILD, DeviceFrame.of(DeviceFrame::systemProperty))
+            }
             VitroWebRtc.register()
             return VitroEngine(
                 fallback = gecko,
@@ -166,3 +170,6 @@ class GenericApp : Application(), GlassworksApp {
         }
     }
 }
+
+internal fun mirrorTrialAllowed(testBuild: String, frame: DeviceFrame?): Boolean =
+    testBuild.isNotBlank() && frame === DeviceFrame.LULULEMON_MIRROR_1_1

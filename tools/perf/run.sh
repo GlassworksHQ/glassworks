@@ -232,6 +232,13 @@ if [ -n "$ENGINE" ] && [ "$ENGINE" != "${SAID_ENGINE:-web}" ]; then
   python3 -c 'import json,sys; sys.exit(0 if json.loads(sys.argv[1])["changed"] else 1)' "$ENG_OUT" || ENGINE_WAS=""
 fi
 ENGINE="${ENGINE:-${SAID_ENGINE:-web}}"
+if [ -n "${GW_PERF_MIRROR_CAMERA:-}" ]; then
+  case "$GW_PERF_MIRROR_CAMERA:$FRAME:$ENGINE:$REF:$IDLE_ONLY" in
+    texture:lululemon-mirror-1.1:vitro:1:|surface:lululemon-mirror-1.1:vitro:1:)
+      log "Mirror 1.1 camera diagnostic ($GW_PERF_MIRROR_CAMERA), typical only, no grade" ;;
+    *) echo "Mirror camera diagnostic requires texture or surface, Mirror 1.1 and a Vitro reference run" >&2; exit 2 ;;
+  esac
+fi
 export GW_PERF_ENGINE="$ENGINE"
 if [ "$ENGINE" = vitro ]; then
   # Vitro draws no web page: the animation test page and your own dashboard's restart time GeckoView's page loads.

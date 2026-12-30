@@ -39,7 +39,13 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
         public val scaling: VideoScaling = VideoScaling.FIT,
         /** The view the picture draws into: a TextureView unless asked ([VideoViewKind]). */
         public val view: VideoViewKind = VideoViewKind.TEXTURE_VIEW,
-    )
+    ) {
+        internal var trialOutput = false
+            private set
+
+        /** Private A/B harness only. Keep the regular options and constructor intact. */
+        public fun forSurfaceTrial(): Options = Options(stream, scaling, view).also { it.trialOutput = true }
+    }
 
     /** What the player reports, on the main thread. */
     public interface Listener {
@@ -72,8 +78,16 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
     private val main = Handler(Looper.getMainLooper())
     private val video: VideoOutput = when (options.view.resolved()) {
         VideoViewKind.SURFACE_VIEW -> VideoSurfaceView(context, options.scaling)
-        else -> VideoTextureView(context, options.scaling)
+        else -> if (options.trialOutput) TrialVideoOutput(context, options.scaling) else VideoTextureView(context, options.scaling)
     }
+
+    /** Main thread. Disable synchronously before leaving the measured window. */
+    public fun trialSurface(enabled: Boolean, onPicture: ((Boolean) -> Unit)?): Boolean {
+        val output = video as? TrialVideoOutput ?: return false
+        output.onSurfacePicture = onPicture
+        return output.switchToSurface(enabled && active && !closed)
+    }
+
     private var thread: HandlerThread? = null
     private var worker: Handler? = null
     private var preparation: StreamScheduler.Cancellable? = null
@@ -293,6 +307,7 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
     @MainThread
     public fun setActive(active: Boolean) {
         if (closed || this.active == active) return
+        if (!active) (video as? TrialVideoOutput)?.fallBack()
         this.active = active
         // A frame report the player's thread posts before it applies this belongs to the run that just ended: the
         // new run reaches that thread with the change itself.
@@ -312,6 +327,7 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
     @MainThread
     public fun setRendering(rendering: Boolean) {
         if (closed) return
+        if (!rendering) (video as? TrialVideoOutput)?.fallBack()
         video.rendering = rendering
     }
 

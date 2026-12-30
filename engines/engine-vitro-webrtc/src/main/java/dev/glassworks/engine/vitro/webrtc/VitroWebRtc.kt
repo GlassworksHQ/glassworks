@@ -5,19 +5,21 @@
 package dev.glassworks.engine.vitro.webrtc
 
 import android.view.View
-import dev.glassworks.engine.vitro.camera.CameraStream
 import dev.glassworks.engine.vitro.camera.CameraMicrophone
 import dev.glassworks.engine.vitro.camera.CameraSound
-import dev.glassworks.hawebrtc.MicrophoneState
+import dev.glassworks.engine.vitro.camera.CameraStream
 import dev.glassworks.engine.vitro.camera.CameraStreamFactories
 import dev.glassworks.engine.vitro.camera.CameraStreamFactory
 import dev.glassworks.engine.vitro.camera.CameraStreamHost
 import dev.glassworks.engine.vitro.camera.CameraStreamKind
 import dev.glassworks.engine.vitro.camera.CameraStreamVideoSize
+import dev.glassworks.engine.vitro.clarity.MirrorCameraOutput
+import dev.glassworks.engine.vitro.clarity.MirrorCameraTrial
 import dev.glassworks.hawebrtc.HaCommandChannel
 import dev.glassworks.hawebrtc.HaError
 import dev.glassworks.hawebrtc.HaWebRtcPlayer
 import dev.glassworks.hawebrtc.HaWebRtcStream
+import dev.glassworks.hawebrtc.MicrophoneState
 import dev.glassworks.hawebrtc.VideoScaling
 import dev.glassworks.hawebrtc.VideoViewKind
 import org.json.JSONObject
@@ -65,7 +67,10 @@ object VitroWebRtc {
         }
 
         override fun create(entityId: String, kind: CameraStreamKind): CameraStream? =
-            if (kind == CameraStreamKind.WEB_RTC) WebRtcCameraStream(HaWebRtcPlayer(host.context, HostChannel(host), entityId, OPTIONS)) else null
+            if (kind == CameraStreamKind.WEB_RTC) {
+                val options = if (MirrorCameraTrial.creating) OPTIONS.forSurfaceTrial() else OPTIONS
+                WebRtcCameraStream(HaWebRtcPlayer(host.context, HostChannel(host), entityId, options))
+            } else null
 
         /** libwebrtc's factory and EGL get made off the main thread while the view builds. */
         override fun prewarm() = HaWebRtcPlayer.prewarm(host.context)
@@ -112,7 +117,10 @@ internal class WebRtcCameraStream(
     override val sound: CameraSound? = null,
     /** The picture's size now, (width, height): the player's, as it reports a frame (tests give their own). */
     private val size: () -> Pair<Int, Int> = { player.videoWidth to player.videoHeight },
-) : CameraStream, CameraStreamVideoSize {
+) : CameraStream, CameraStreamVideoSize, MirrorCameraOutput {
+    override fun trialSurface(enabled: Boolean, onPicture: ((Boolean) -> Unit)?): Boolean =
+        player.trialSurface(enabled, onPicture)
+
     override val view: View get() = player.view
     override var listener: CameraStream.Listener? = null
     override val videoWidth: Int get() = player.videoWidth

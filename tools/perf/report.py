@@ -26,6 +26,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import grade as G  # noqa: E402
 import notes as N  # noqa: E402
 import opensplit as S  # noqa: E402
+import mirror_camera as M  # noqa: E402
 import perflib as P  # noqa: E402
 
 SCHEMA = "glassworks.perf/4"
@@ -1846,6 +1847,8 @@ def grade_part(device, refs, attempted, fake_log, transport_of, net_of):
         grade["provisional"] = True
         grade["provisional_reasons"] = reasons
     name = device.get("frame_name") or device["frame"]
+    if device.get("mirror_camera"):
+        grade.update(grade=None, meaning=None, refused="private Mirror camera diagnostic")
     grade["headline"] = headline(name, grade, graded["reference"])
     if grade["grade"] and ref and ref["protocols"] and not is_current(ref, measured_on):
         # The report still gives the letter (for the record); the site won't, for these pages.
@@ -1860,6 +1863,10 @@ def build(run_dir, apks=(), budgets=None):
     files = lambda pat: sorted(glob.glob(os.path.join(run_dir, pat)))  # noqa: E731
     syn = [synthetic_run(read_jsonl(p)) for p in files("synthetic-*.jsonl")]
     raw_refs = [read_json(p) for p in files("refstart-*.json")]
+    for run in raw_refs:
+        camera = ((run.get("tiers") or {}).get("typical") or {}).get("camera") or {}
+        if run.get("mirror_camera") or camera.get("mirror_trial"):
+            device.setdefault("mirror_camera", run.get("mirror_camera") or camera["mirror_trial"].get("arm") or "unknown")
     refs = [reference_run(c) for c in raw_refs]
     plan = read_json(os.path.join(run_dir, "plan.json")) if os.path.exists(os.path.join(run_dir, "plan.json")) else {}
     attempted = max(len(refs), plan.get("runs") or 0) if refs or plan.get("runs") else 0
@@ -1883,6 +1890,12 @@ def build(run_dir, apks=(), budgets=None):
     med = lambda x: x and x["median"]  # noqa: E731
     detail = {"synthetic": s and dict(s, js_band=G.band(med(s["js_burst_ms"]), G.JS_BURST), per_run=syn)}
     # Where each view's open went (the kiosk's frame split, Vitro's build split): diagnostics, never graded.
+    if device.get("mirror_camera"):
+        detail["mirror_camera"] = []
+        for run in raw_refs:
+            path = os.path.join(run_dir, f"mirror-visible-{run.get('run')}.json")
+            sample = read_json(path) if os.path.isfile(path) else None
+            detail["mirror_camera"].append(M.row(device["mirror_camera"], run, sample))
     split = S.open_split(raw_refs)
     if waits := S.wait_details(raw_refs):
         detail["vitro_waits"] = waits
@@ -2460,7 +2473,8 @@ def markdown(rep):
            # Which compile state was graded, and an app ART didn't compile (measured slower than it is) said loudly.
            *([compiled, ""] if compiled else []),
            *([f"**Warning: {warning}.**", ""] if warning else []),
-           f"**{g['headline']}**", "", notes_md(rep.get("notes") or N.notes(rep)), "",
+           f"**{g['headline']}**", "", *M.markdown((rep.get("detail") or {}).get("mirror_camera")),
+           notes_md(rep.get("notes") or N.notes(rep)), "",
            # Rubric 2: a frame without touch isn't graded on scrolling, and says so plainly.
            *[x for task, why in na.items() for x in (f"{NA_WORDS.get(task, task)}: not applicable, {why}.", "")],
            # A measurement missing that can't change the letter: why it is missing (the headline says it can't).

@@ -138,6 +138,19 @@ class ClarityCamerasTest {
         return s
     }
 
+    @Test fun mirrorTrialRequiresExactlyOnePlayingWebRtcCameraInThisView() {
+        val one = open("camera.one", WEB_RTC, 10.0)
+        assertNull(cams.trialPlayer(VIEW))
+        play(one, 20.0, 40.0)
+        assertSame(one, cams.trialPlayer(VIEW)?.stream)
+        assertNull(cams.trialPlayer(VIEW + 1))
+        val two = open("camera.two", HLS, 50.0)
+        assertNull(cams.trialPlayer(VIEW))
+        one.close()
+        play(two, 60.0, 80.0)
+        assertNull(cams.trialPlayer(VIEW))
+    }
+
     private fun inner(s: CameraStream) = made.last { it.view === s.view }
 
     /** Pictures at [fps] from [from] to [to] (ms), the first one a first frame. */
