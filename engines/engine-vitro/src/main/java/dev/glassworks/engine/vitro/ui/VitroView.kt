@@ -1191,6 +1191,16 @@ class VitroView(
     /** Asks for the window's surface again when Android dropped it and the screen stopped changing (#1318). */
     private val surfaceRecovery = SurfaceRecovery(this)
 
+    override fun onScreenStateChanged(screenState: Int) {
+        super.onScreenStateChanged(screenState)
+        if (screenState == SCREEN_STATE_ON) surfaceRecovery.cameUp()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility == VISIBLE) surfaceRecovery.cameUp()
+    }
+
     /**
      * Numbers that wait go with whatever frame comes next ([StateDraws.frame]). One that needs a new layout holds the frame
      * back until it's laid out, so no frame shows a text in the place of the one before.
