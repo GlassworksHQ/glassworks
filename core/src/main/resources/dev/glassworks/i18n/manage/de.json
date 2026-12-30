@@ -70,6 +70,7 @@
   "manage.api.serviceMismatch": "Dieses Client-Token gilt nicht für diesen Dienst.",
   "manage.api.tokenExpired": "Dieses Client-Token ist abgelaufen. Registriere den Client erneut.",
   "manage.api.tokenRevoked": "Dieses Client-Token wurde widerrufen.",
+  "manage.api.unauthorized": "Dafür ist ein Zugriffstoken nötig, das der Eigentümer des Panels genehmigt hat.",
   "manage.auth.adminRequired": "Nur Administratoren von Home Assistant können Panels verwalten.",
   "manage.auth.again": "Beginne auf der Verwaltungsseite von vorn.",
   "manage.auth.back": "Zurück zur Anmeldung",
