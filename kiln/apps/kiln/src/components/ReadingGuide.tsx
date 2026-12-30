@@ -412,8 +412,8 @@ export function WizardReadingGuide({
   const [manualOpen, setManualOpen] = useState(false);
   const std = useMemo(() => standardData(frame.id), [frame.id]);
 
-  // Compatible with issue 5467: when Undo erases app storage directly, the Remove Glassworks step is omitted automatically.
-  const skipsRemove = Boolean((frame.recipe.backup as { erasesStorage?: boolean }).erasesStorage);
+  // When Undo erases app storage directly (BackupPlan.erasesStorage), the Remove Glassworks step is omitted automatically.
+  const skipsRemove = Boolean(frame.recipe.backup.erasesStorage);
   const autoRecoveryOnUndo = Boolean(undo && frame.rebootsToRecoveryOnRemoval && !skipsRemove);
   const proveOrig = canProveOriginal(frame);
   const backupLabel = proveOrig ? t('stage.yourOriginal') : t('stage.yourBackup');
@@ -619,11 +619,11 @@ export function WizardReadingGuide({
     );
   };
 
-  const renderRecoverySection = (sectionId: string, heading: string, lede: string) => (
+  const renderRecoverySection = (sectionId: string, heading: string, lede?: string) => (
     <section id={sectionId} className={g.section} aria-labelledby={`${sectionId}-h`}>
       <div className={g.sectionHead}>
         <h2 id={`${sectionId}-h`} tabIndex={-1}>{heading}</h2>
-        <p>{lede}</p>
+        {lede && <p>{lede}</p>}
       </div>
 
       {autoRecoveryOnUndo ? (
@@ -737,6 +737,9 @@ export function WizardReadingGuide({
                   </div>
                 )}
               </div>
+              {skipsRemove && (
+                <p className="small">{forReader(t('undo.copy.ahead'), info.handheld)}</p>
+              )}
             </section>
 
             {!skipsRemove && (
@@ -761,7 +764,7 @@ export function WizardReadingGuide({
             {renderRecoverySection(
               'guide-recovery',
               `${undoStepNumbers.recovery}. ${t('wizard.rail.recovery')}`,
-              undoDepths.includes('factory') ? t('connect.undo.keep') : primaryUndoDetail,
+              proveOrig ? t('connect.undo.keep') : undefined,
             )}
 
             <section id="guide-restore" className={g.section} aria-labelledby="guide-restore-h">
@@ -781,19 +784,23 @@ export function WizardReadingGuide({
               ) : (
                 <p className="small">{frame.undo[undoDepths[0] ?? 'keep'].restored}</p>
               )}
-              {(frame.help.undoCli || frame.help.undo) && (
+              {frame.help.undoCli ? (
                 <Collapsible.Root open={cliOpen} onOpenChange={setCliOpen} className={g.disclosure}>
                   <Collapsible.Trigger className={g.quietLink}>{t('undo.cli.toggle')}</Collapsible.Trigger>
                   <Collapsible.Content className={g.cliBox}>
-                    {frame.help.undoCli && <p>{rich(t, 'undo.cli', { cli: <code>{frame.help.undoCli}</code> })}</p>}
+                    <p>{rich(t, 'undo.cli', { cli: <code>{frame.help.undoCli}</code> })}</p>
                     {frame.help.undo && (
-                      <p style={frame.help.undoCli ? { marginTop: 8 } : undefined}>
+                      <p style={{ marginTop: 8 }}>
                         <a className="link" href={frame.help.undo} target="_blank" rel="noopener">{t('undo.check.guide')} ↗</a>
                       </p>
                     )}
                   </Collapsible.Content>
                 </Collapsible.Root>
-              )}
+              ) : frame.help.undo ? (
+                <p className="small">
+                  <a className="link" href={frame.help.undo} target="_blank" rel="noopener">{t('undo.check.guide')} ↗</a>
+                </p>
+              ) : null}
             </section>
           </>
         ) : (
@@ -1052,7 +1059,7 @@ export function DeviceReadingGuide({
                 <h2 id="guide-restore-h" tabIndex={-1}>{`3. ${t('wizard.rail.restore')}`}</h2>
                 <p>{inPlaceWayBack}</p>
               </div>
-              <p className="small">{t('image.undo.done.unreadable', { the: frame.the })}</p>
+              <p className="small">{cap(t('image.undo.done.unreadable', { the: frame.the }))}</p>
             </section>
           </>
         ) : (

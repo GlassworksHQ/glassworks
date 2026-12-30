@@ -4,7 +4,6 @@
 // announcements, adapts phrasing across all 9 languages on handhelds, and leaves capable browsers untouched.
 import { ENGINE, INSTALLERS } from '@glassworks/frames/catalog';
 import { KILN } from '@glassworks/frames/kiln';
-import type { KilnFrame } from '@glassworks/kiln-core';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -513,18 +512,19 @@ describe('review findings: targeted regressions', () => {
     expect(onSetup.missingSerial).toBe(false);
   });
 
-  it('#5467 compatibility: recipe.backup.erasesStorage omits Remove Glassworks and renumbers Undo 1-3', () => {
-    const erasingFrame: KilnFrame = {
-      ...s1Frame,
-      recipe: {
-        ...s1Frame.recipe,
-        backup: { ...s1Frame.recipe.backup, erasesStorage: true } as KilnFrame['recipe']['backup'],
-      },
-    };
-    const { container } = render(<WizardReadingGuide frame={erasingFrame} base="/aqara-s1-plus" pathname="/aqara-s1-plus/undo" undo />);
+  it('#5467: Mirror 1.1 Undo (erasesStorage) omits Remove Glassworks, numbers 1-3, shows undo.copy.ahead, and links manual restore directly', async () => {
+    const mirror11 = await KILN['lululemon-mirror-1.1']!();
+    if (mirror11.kind !== 'wizard') throw new Error('expected wizard');
+    expect(mirror11.frame.recipe.backup.erasesStorage).toBe(true);
+    const { container } = render(
+      <WizardReadingGuide frame={mirror11.frame} base="/lululemon-mirror-1.1" pathname="/lululemon-mirror-1.1/undo" undo />,
+    );
     expect(container.querySelector('#guide-remove')).toBeNull();
     const h2s = [...container.querySelectorAll('article section h2')].map((el) => el.textContent);
     expect(h2s).toEqual(['1. Backup', '2. Recovery', '3. Restore']);
+    expect(container.textContent).toMatch(/Before it erases anything, Kiln saves a copy/i);
+    expect(screen.queryByRole('button', { name: /Prefer the command line/i })).toBeNull();
+    expect(screen.getByRole('link', { name: /Manual restore guide/i })).toBeTruthy();
   });
 });
 
