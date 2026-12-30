@@ -776,3 +776,142 @@ describe('patchStockServicesJar + runStockSurgicalAdb', () => {
     ]);
   });
 });
+
+/**
+ * A services.jar with nothing in it but a classes.dex that holds `strings`: all the check of whose jar it is reads. Needs
+ * no Android SDK, so these run everywhere.
+ */
+function jarWithStrings(strings: string[]): Uint8Array {
+  const te = new TextEncoder();
+  const dex = new Uint8Array(0x70 + strings.length * 4 + strings.reduce((n, x) => n + x.length + 2, 0));
+  const dv = new DataView(dex.buffer);
+  dex.set(te.encode('dex\n035\0'));
+  dv.setUint32(0x38, strings.length, true);
+  dv.setUint32(0x3c, 0x70, true);
+  let at = 0x70 + strings.length * 4;
+  strings.forEach((x, i) => {
+    dv.setUint32(0x70 + i * 4, at, true);
+    dex[at] = x.length; // ULEB128 of a length below 128
+    dex.set(te.encode(x), at + 1);
+    at += x.length + 2;
+  });
+  const dir = mkdtempSync(join(tmpdir(), 'gw-undo-jar-'));
+  try {
+    writeFileSync(join(dir, 'classes.dex'), dex);
+    execFileSync('python3', ['-I', '-c', 'import sys, zipfile\nwith zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z: z.write(sys.argv[2], "classes.dex")',
+      join(dir, 'services.jar'), join(dir, 'classes.dex')]);
+    return new Uint8Array(readFileSync(join(dir, 'services.jar')));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
+describe('--undo looks at whose services.jar the backup holds', () => {
+  const FINGERPRINT = Array.from({ length: 16 }, (_, i) => (i * 17).toString(16).toUpperCase().padStart(2, '0')).join(':');
+  const ORIGINAL = jarWithStrings(['android', START_CONFIRMATION_LOG_STRING]);
+  const CHANGED = jarWithStrings(['android', `unable to start ${FINGERPRINT}`.padEnd(START_CONFIRMATION_LOG_STRING.length)]);
+  const UNKNOWN = jarWithStrings(['android', 'another version of this system']);
+
+  /** Runs --undo with a backup whose restore-services.sparse holds `jar` (and services.jar.orig `copy`), and says all it did. */
+  async function undo(jar: Uint8Array, o: { copy?: Uint8Array; dpmd?: boolean; eraseUserdata?: boolean; extents?: FiemapExtent[] } = {}) {
+    const extent = (block: number, size: number): FiemapExtent => {
+      const blocks = Math.ceil(size / 4096);
+      return { logical: 0, physical: block * 4096, block, length: blocks * 4096, blocks, flags: 1 };
+    };
+    const lib = new Uint8Array(5000).fill(7);
+    const part = (path: string, block: number, data: Uint8Array, origFile: string, restoreSparse: string) =>
+      ({ path, size: data.length, originalSha256: createHash('sha256').update(data).digest('hex'), extents: [extent(block, data.length)], origFile, restoreSparse });
+    const sparse = (block: number, data: Uint8Array) => buildSurgicalSparseImage(STOCK_SYSTEM_PARTITION_BYTES, [extent(block, data.length)], data);
+    const files = new Map<string, Uint8Array>([
+      ['manifest.json', new TextEncoder().encode(JSON.stringify({
+        version: 1, createdAt: '2026-11-23T06:00:00.000Z', systemBytes: STOCK_SYSTEM_PARTITION_BYTES, userdataBytes: USERDATA_BYTES,
+        servicesJar: { ...part(STOCK_SERVICES_JAR_PATH, 40597, jar, 'services.jar.orig', 'restore-services.sparse'), ...(o.extents ? { extents: o.extents } : {}) },
+        ...(o.dpmd ? {
+          dpmdLib: part(STOCK_DPMD_LIB_PATH, 18000, lib, 'libdpmframework.so.orig', 'restore-dpmd.sparse'),
+          postBoot: part(STOCK_POST_BOOT_PATH, 22517, lib, 'init.qcom.post_boot.sh.orig', 'restore-post-boot.sparse'),
+        } : {}),
+      }))],
+      ['services.jar.orig', o.copy ?? jar],
+      ['restore-services.sparse', sparse(40597, jar)],
+      ['restore-dpmd.sparse', sparse(18000, lib)],
+      ['restore-post-boot.sparse', sparse(22517, lib)],
+    ]);
+    const did: string[] = [], log: string[] = [];
+    let reportFile = '';
+    const deps: SurgicalAdbDeps = {
+      now: () => new Date('2026-11-23T06:00:00.000Z'),
+      sleep: async () => {},
+      log: (line) => { log.push(line); },
+      confirm: async () => { did.push('asked'); return true; },
+      connectHttp: () => { throw new Error('--undo never uses the Wi-Fi probe'); },
+      waitForFastboot: async () => ({
+        serial: 'FAKE1234',
+        async oemDeviceInfo() { return []; },
+        async getvar(name: string) {
+          return name === 'product' ? 'MSM8916' : name === 'partition-size:system' ? `0x${STOCK_SYSTEM_PARTITION_BYTES.toString(16)}` : undefined;
+        },
+        async flashPartition(part, path) { did.push(`${part}:${path}`); },
+        async erasePartition(part) { did.push(`erase:${part}`); },
+        async reboot() { did.push('reboot'); },
+      }),
+      checkAdb: async () => ({ usb: 'not-seen' }),
+      loadProbeApp: async () => undefined,
+      writeFile: async (rel, data) => { if (rel === 'report.md') reportFile = String(data); return `/tmp/out/${rel}`; },
+      readHostFile: async (path) => {
+        const f = files.get(path.replace('/tmp/later/backup/', ''));
+        if (!f) throw new Error(`missing ${path}`);
+        return f;
+      },
+    };
+    const { ok, report } = await runStockSurgicalAdb({
+      mode: 'undo', probeHost: '192.0.2.1', probeHttpPort: 18765, backupDir: '/tmp/later/backup', eraseUserdataOnUndo: o.eraseUserdata,
+      waitSeconds: 1, outDir: '/tmp/out',
+    }, deps);
+    return { ok, report, did, log: log.join('\n'), reportFile };
+  }
+
+  it('an original goes back as before, every part in its order', async () => {
+    const r = await undo(ORIGINAL, { dpmd: true, eraseUserdata: true });
+    expect(r.report.stopReason).toBeUndefined();
+    expect(r.ok).toBe(true);
+    expect(r.did).toEqual(['asked', 'system:/tmp/later/backup/restore-dpmd.sparse', 'system:/tmp/later/backup/restore-post-boot.sparse',
+      'system:/tmp/later/backup/restore-services.sparse', 'erase:userdata', 'reboot']);
+  });
+
+  it('one that already has Glassworks\' changes is refused before anything is asked or written, and the way on is named', async () => {
+    const r = await undo(CHANGED, { eraseUserdata: true });
+    expect(r.ok).toBe(false);
+    expect(r.did).toEqual([]);
+    expect(r.report.stopReason).toMatch(/^refusing --undo: .*already has Glassworks' changes.*Nothing was written\./);
+    expect(r.report.stopReason).toContain('made while this Mirror still had lululemon\'s own system');
+    expect(r.report.stopReason).toContain('.zip');
+    expect(r.report.stopReason).toContain('fastboot flash system /tmp/later/backup/restore-services.sparse');
+    // on the screen too, not only in the report
+    expect(r.log).toContain(r.report.stopReason);
+    expect(r.reportFile).toContain(r.report.stopReason);
+  });
+
+  it('one it can\'t tell is refused too, and isn\'t called changed', async () => {
+    const r = await undo(UNKNOWN);
+    expect(r.ok).toBe(false);
+    expect(r.did).toEqual([]);
+    expect(r.report.stopReason).toMatch(/^refusing --undo: .*can't tell whether.*Nothing was written\./);
+    expect(r.report.stopReason).not.toContain('already has');
+    // the same for an original whose manifest has no list of blocks, or one past the partition's end
+    for (const extents of [[], [{ logical: 0, physical: 0, block: STOCK_SYSTEM_PARTITION_BYTES / 4096, length: 4096, blocks: 1, flags: 1 }]]) {
+      const broken = await undo(ORIGINAL, { extents });
+      expect(broken.did).toEqual([]);
+      expect(broken.report.stopReason).toMatch(/^refusing --undo: .*can't tell whether/);
+    }
+  });
+
+  it('what would be written decides, not the copy beside it', async () => {
+    expect((await undo(CHANGED, { copy: ORIGINAL })).did).toEqual([]);
+    expect((await undo(ORIGINAL, { copy: CHANGED })).ok).toBe(true);
+  });
+
+  it('the other parts of a refused backup are named as well, in the order --undo writes them', async () => {
+    const { stopReason } = (await undo(CHANGED, { dpmd: true })).report;
+    const at = ['restore-dpmd.sparse', 'restore-post-boot.sparse', 'restore-services.sparse'].map((f) => stopReason!.indexOf(`fastboot flash system /tmp/later/backup/${f}`));
+    expect(at.every((x) => x > 0)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+  });
+});
