@@ -103,26 +103,34 @@ describe.each([{ frame: xlFrame, sim: xlSim }, { frame: x1iFrame, sim: x1iSim },
   };
   const text = () => document.body.textContent ?? '';
 
-  it('the step says, before it is skipped, that Shelly\'s launcher stays off and what to try first', async () => {
+  it('the step says when to skip it, and what it does', async () => {
     const s = await show('undo-remove');
     expect(link(/Skip/)).toBeTruthy();
-    expect(text()).toContain('If you skip, Shelly’s own launcher stays off');
-    expect(text()).toContain('try removing Glassworks here first');
+    expect(text()).toContain('Only skip this step if your panel won’t start');
+    expect(text()).toContain('turns Shelly’s home screen back on');
+    expect(text()).not.toContain('stays off');
     s.close();
   });
 
-  it('Done says it is still off and what to do, without promising that it works', async () => {
+  it('Done says what brings Shelly\'s home screen back, true whether it is off or not, with the way to the install', async () => {
     const s = await show('undo-done-skipped');
-    expect(text()).toContain('Shelly’s own launcher is still off');
-    expect(text()).toContain('start Undo again');
-    expect(text()).toContain('We haven’t tried this on a panel that’s already restored');
+    expect(text()).toContain('Don’t see Shelly’s home screen?');
+    expect(text()).toContain('Install Glassworks again, then run Undo without skipping a step');
+    expect(text()).not.toMatch(/still off|recovery menu/);
+    expect(screen.getAllByRole('button', { name: 'Install Glassworks again' })).toHaveLength(1);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Install Glassworks again' })); });
+    expect(s.store.state).toMatchObject({ screen: 'connect', flow: 'install' });
     s.close();
   });
 
   it('Done says nothing of it when Glassworks was removed', async () => {
     const s = await show('undo-done');
-    expect(text()).not.toContain('still off');
+    expect(text()).not.toContain('Don’t see');
     s.close();
+  });
+
+  it('a Remove Glassworks that stopped never says the launcher is back on: it comes after Glassworks', () => {
+    expect(demo.frame.undo.giveBack.stillOn).toBe('Glassworks is still active');
   });
 
   it.each(['de', 'es', 'fr', 'it', 'nl', 'pl', 'pt-BR', 'sv'])('both pages say it in %s', async (lang) => {
@@ -141,7 +149,7 @@ describe.each([{ frame: xlFrame, sim: xlSim }, { frame: x1iFrame, sim: x1iSim },
 it('skipping removal on other frames leaves out radio recovery and Shelly\'s launcher', async () => {
   const s = await undo('undo-done-skipped');
   expect(document.body.textContent).not.toContain('radio recovery');
-  expect(document.body.textContent).not.toContain('launcher is still off');
+  expect(document.body.textContent).not.toContain('home screen?');
   s.close();
 });
 
@@ -303,10 +311,9 @@ describe('the Undo screens on a non-wiping single-depth frame (Shelly Wall Displ
     s.close();
   });
 
-  it('Step 2 (Remove Glassworks): Skip explains what recovery leaves alone and what a previous attempt may have removed', async () => {
+  it('Step 2 (Remove Glassworks): Skip says when to use it, and Recovery what it leaves alone and what a previous attempt may have removed', async () => {
     const s = await undoXl('undo-remove');
-    expect(screen.getByText(/skip this step and restore the system software anyway/i)).toBeTruthy();
-    expect(screen.getByText(/The restore won’t touch app data or remove Glassworks/i)).toBeTruthy();
+    expect(screen.getByText(/Only skip this step if your panel won’t start\. It removes Glassworks/)).toBeTruthy();
     fireEvent.click(link(/Panel won't start\? Skip this/));
     await vi.waitFor(() => expect(s.store.state.screen).toBe('connect'));
     expect(s.store.state.undo).toMatchObject({ skipped: true, tried: true, appsBack: false });

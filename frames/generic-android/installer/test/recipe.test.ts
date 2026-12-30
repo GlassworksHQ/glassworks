@@ -477,6 +477,21 @@ describe('undo', () => {
     expect(p.installed).toBe(600);
   });
 
+  it('once one app is removed, a connection lost while Kiln looks for the other keeps that, and says it couldn\'t check', async () => {
+    const p = new FakeAndroid({ installed: 700 });
+    const run = p.run.bind(p);
+    let lost = false;
+    p.run = async (cmd) => {
+      if (lost) throw new Error('disconnected');
+      if (cmd === `dumpsys package ${LEGACY.package}`) { lost = true; return { out: '', code: -1 }; }
+      return run(cmd);
+    };
+    expect(await undoGeneric(p, { sleep: noSleep })).toEqual({
+      removed: [GENERIC], left: [{ what: 'glassworks-apk', why: 'unknown' }, { what: 'google-play', why: 'unknown' }],
+    });
+    expect(p.installed).toBeUndefined();
+  });
+
   it('with nothing installed, removes nothing', async () => {
     const p = new FakeAndroid({});
     expect((await undoGeneric(p, { sleep: noSleep })).removed).toEqual([]);

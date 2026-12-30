@@ -36,6 +36,19 @@ describe('X1i provision & unprovision', () => {
     expect(panel.disabled.size).toBe(0);
   });
 
+  it('after a restore that skipped Remove Glassworks, installing again and a full Undo bring Stargate back', async () => {
+    const panel = new FakeX1iAndroid({ stargateKillsAdb: true });
+    await provision(panel, { apk: new Uint8Array([1, 2, 3]) });
+    // the restore put stock boot back and nothing else: Stargate stays off, Glassworks stays installed and Device Owner
+    expect(panel.disabled.has('cloud.shelly.stargate')).toBe(true);
+    await provision(panel, { apk: new Uint8Array([1, 2, 3]) });
+    expect(panel.home).toBe(HOME);
+    expect(await code.giveBack(panel, () => {})).toMatchObject({ app: 'removed', inRecovery: true });
+    expect(panel.disabled.size).toBe(0);
+    expect(panel.vendorDeviceOwner).toBe(true);
+    expect(panel.installed.has(PKG)).toBe(false);
+  });
+
   it('retrying Undo after a partial failure (app already uninstalled, enable disconnected) reaches Loader', async () => {
     const base = new FakeX1iAndroid();
     await provision(base, { apk: new Uint8Array([1, 2, 3]) });

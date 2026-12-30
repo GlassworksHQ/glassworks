@@ -105,6 +105,19 @@ describe('unprovision (undo, keep its settings)', () => {
     expect(a.home).toBeUndefined();
   });
 
+  it('after a restore that skipped Remove Glassworks, installing again and a full Undo bring Stargate back', async () => {
+    const panel = new FakeXlAndroid({ stargateKillsAdb: true });
+    await provision(panel, { apk: apk });
+    // the restore put stock boot back and nothing else: Stargate stays off, Glassworks stays installed and Device Owner
+    expect(panel.disabled.has('cloud.shelly.stargate')).toBe(true);
+    await provision(panel, { apk: apk });
+    expect(panel.home).toBe(HOME);
+    expect(await kilnFrame.giveBack(panel, () => {})).toMatchObject({ app: 'removed', inRecovery: true });
+    expect(panel.disabled.size).toBe(0);
+    expect(panel.vendorDeviceOwner).toBe(true);
+    expect(panel.installed.has(PKG)).toBe(false);
+  });
+
   it('succeeds cleanly on older Shelly firmware without ShellyDeviceAdminReceiver', async () => {
     const a = new FakeXlAndroid({ vendorOwnerFails: 'java.lang.IllegalArgumentException: Unknown admin\n' });
     await provision(a, { apk });
