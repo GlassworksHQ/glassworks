@@ -1,11 +1,11 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import Dashboard, { generateMetadata } from "../app/(site)/dashboards/[slug]/page";
 import { PanesPage } from "../app/(site)/panes/PanesPage";
 import { SiteFooter } from "../components/SiteFooter";
-import { dashboards } from "./dashboards";
+import { dashboardPrompt, dashboards, skillUrl } from "./dashboards";
 import { auditDashboard } from "./vitroCompat";
 
 it.each(dashboards)("offers one prompt, the original $title YAML and a manual setup option", async d => {
@@ -28,6 +28,30 @@ it.each(dashboards)("offers one prompt, the original $title YAML and a manual se
   // a theme file does nothing until Home Assistant loads the folder: said in the prompt and in the manual steps
   for (const text of [prompt, html.replace(prompt, "")]) expect(text).toContain("themes: !include_dir_merge_named themes");
   expect(prompt).toContain(d.slug === "rooms" ? "view_columns" : "custom:grid-layout");
+});
+
+it.each(dashboards)("gives an assistant with tools the skill and everything its audit reads, for $title", async d => {
+  const prompt = dashboardPrompt(d);
+  const repo = join(__dirname, "../../..");
+  const paths = prompt.match(/sparse-checkout set --no-cone (.+)/)?.[1].replaceAll('"', "").split(" ") ?? [];
+  const fetched = (file: string) => paths.some(p => file.startsWith(p.replace(/\*$/, "")));
+  const skill = ".agents/skills/vitro-native-dashboard";
+  const auditor = `${skill}/scripts/audit_vitro_dashboard.py`;
+  // what the audit opens in a checkout: a rules file that moves or joins them must be fetched too
+  const rules = [...readFileSync(join(repo, auditor), "utf8").matchAll(/parents\[4\] \/ "([^"]+)"/g)].map(m => m[1]);
+  expect(rules.length).toBeGreaterThanOrEqual(3);
+  for (const file of [`${skill}/SKILL.md`, auditor, ...rules]) {
+    expect(existsSync(join(repo, file)), file).toBe(true);
+    expect(fetched(file), file).toBe(true);
+  }
+  for (const [script] of prompt.matchAll(/\w+\.py/g)) expect(existsSync(join(repo, skill, "scripts", script)), script).toBe(true);
+  expect(prompt).toContain("If you can’t run commands, skip to step 2.");
+  expect(prompt).toContain("Never ask me to paste a password or token here.");
+  expect(prompt).toContain("Always ask first before you enroll, reload a panel or save a dashboard.");
+
+  const stream = await renderToReadableStream(<Dashboard params={Promise.resolve({ slug: d.slug })} />);
+  await stream.allReady;
+  expect(await new Response(stream).text()).toContain(`href="${skillUrl}"`);
 });
 
 it("links all four Lake House dependencies to their repositories", async () => {
