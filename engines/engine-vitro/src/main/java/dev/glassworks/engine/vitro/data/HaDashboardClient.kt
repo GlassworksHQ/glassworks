@@ -261,10 +261,29 @@ class HaDashboardClient(
     /** The connection of now: each new one has another number. Null while there's none to send on. */
     val connection: Int? get() = transport.generation.takeIf { transport.isAuthenticated }
 
+    internal data class Connection(val client: HaDashboardClient, val generation: Int) : RegistryConnection {
+        override val verifiedAdmin get() = client.connection == generation && client.metadata.adminOn(generation)
+
+        override fun update(message: JSONObject, done: (ServiceCallOutcome, JSONObject?) -> Unit) {
+            if (!verifiedAdmin) return done(ServiceCallOutcome.REFUSED, null)
+            client.callWs(message, generation) { ok, result, error ->
+                val outcome = when {
+                    ok -> ServiceCallOutcome.ACCEPTED
+                    error == null || error.optString("code") in setOf(DISCONNECTED, SEND_FAILED) -> ServiceCallOutcome.UNKNOWN
+                    else -> ServiceCallOutcome.REFUSED
+                }
+                done(outcome, result as? JSONObject)
+            }
+        }
+    }
+
     /** Sends an arbitrary HA WebSocket command (used by Tier 3 custom card `hass.callWS` bridge). */
-    fun callWs(msg: JSONObject, done: (success: Boolean, result: Any?, error: JSONObject?) -> Unit) {
+    fun callWs(msg: JSONObject, done: (success: Boolean, result: Any?, error: JSONObject?) -> Unit) =
+        callWs(msg, null, done)
+
+    private fun callWs(msg: JSONObject, generation: Int?, done: (Boolean, Any?, JSONObject?) -> Unit) {
         val copy = JSONObject(msg.toString())
-        val sent = transport.request(copy) { res ->
+        val sent = transport.request(copy, generation) { res ->
             if (res.optBoolean("success", false)) {
                 done(true, res.opt("result"), null)
             } else {

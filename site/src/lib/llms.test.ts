@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { agentGuides } from "./agentGuides";
 import { SOURCES } from "./docs/sources";
 import libraries from "./libraries.json";
 import { buildLlmsTxt } from "./llms";
@@ -37,4 +38,16 @@ it("links a library only to a docs page that exists, and still lists it", () => 
   }
   for (const lib of libraries) expect(txt).toContain(`${lib.name}`);
   expect(txt).toContain("https://www.glassworks.dev/docs/libraries/urlcast"); // its README is here now
+});
+
+it("points an agent with only a panel's address at the guides, and never at an install", () => {
+  const txt = buildLlmsTxt();
+  for (const g of agentGuides) expect(txt).toContain(`(https://www.glassworks.dev${g.url})`);
+  for (const path of ["/manage/api/hello", "/manage/api/clients/enroll", "/manage/api/clients/enroll/poll", "/security"]) expect(txt).toContain(`http://<panel>:8099${path}\``);
+  const pages = new Set(SOURCES.map((s) => s.url));
+  for (const page of ["/docs/manage-api", "/docs/mcp"]) {
+    expect(txt).toContain(`(https://www.glassworks.dev${page})`);
+    expect(pages.has(page), page).toBe(true);
+  }
+  expect(txt).not.toContain("skills add");
 });

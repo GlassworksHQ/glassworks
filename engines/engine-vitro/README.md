@@ -441,6 +441,7 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `TILE_CONTENT` | 2027.1 | Tiles and entity rows read composed text, names, states and attributes. A tile’s `primary` and `secondary` and a row’s `secondary` override the old options | `cards/EntityContent.kt`, `cards/ContentLine.kt` |
 | `MASONRY_SIZE_ESTIMATES` | 2027.1 | Square grids count the final partial row, titled history graphs add the series and iframes use the parsed aspect ratio | `cards/CardStates.kt`, `StackCards.kt`, `HistoryGraphCard.kt`, `IframeCard.kt` |
 | `EMPTY_STATE_PLACEHOLDER` | 2027.1 | An empty state can show a dashed outline and less vertical padding | `cards/HomePlaceholderCards.kt` |
+| `ALERT_MESSAGE_DIRECTION` | 2027.1 | Untitled alerts use the message to decide which side gets the icon | `cards/HaAlert.kt` |
 | `ALERT_GRID_AND_WARNING` | 2027.1 | Alerts warn for a missing entity and fill fixed grid rows with a consistent vertical layout | `cards/AlertCard.kt` |
 | `ROOM_LIGHT_TARGETS` | 2027.1 | Home and Lights switch only the listed lights in a room. Older versions target the area. | `model/RoomLights.kt` |
 | `HOME_SUMMARY_FILTERS` | 2027.1 | Home honors hidden lists and empty summaries, includes zero in temperature ranges, separates warnings and filters batteries. | `model/HomeSummaries.kt`, `model/HomeOverviewStrategy.kt`, `cards/HomeSummaryCard.kt`, `data/SummaryPanelRead.kt` |
@@ -463,6 +464,11 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `COVER_TILT_ZERO` | 2027.1 | An open cover's More Info shows a tilt of 0% after its state. Earlier versions leave 0% out | `cards/MoreInfoCover.kt` |
 | `COVER_SWIPE_PREVIEW` | 2027.1 | After a swipe, the cover drawing waits up to a second for the new state. Earlier versions spring back at once | `cards/MoreInfoCover.kt` |
 | `SUMMARY_PANEL_EDITORS` | 2027.1 | Lights, Climate and Maintenance have a pencil for administrators, which opens Home Assistant's own editor on its page. Security has one on every release | `ui/HeaderActions.kt` |
+| `MORE_INFO_DIRECTIONS` | 2027.1 | More Info offers Directions for a location in Pocket. A title tap keeps the dialog at its current width. | `cards/MoreInfoActions.kt`, `cards/MoreInfoSheet.kt` |
+| `MORE_INFO_CAMERA_EDGES` | 2027.1 | Mobile camera controls and the header respect the safe area while the picture fills the sheet. | `cards/MoreInfoCamera.kt` |
+| `MORE_INFO_WEATHER_UNIT` | 2027.1 | The temperature unit takes its own width in the weather dialog. | `cards/MoreInfoWeather.kt` |
+| `MORE_INFO_UPDATE_ICON` | 2027.1 | A custom registry icon takes precedence over the update picture in More Info. | `cards/MoreInfoBadge.kt` |
+| `MORE_INFO_UNAVAILABLE` | 2027.1 | More Info explains why an entity is missing or restored and shows its last known state when available. | `cards/MoreInfoUnavailable.kt` |
 
 Some changes need no gate, because an older Home Assistant never sends what they read: the new release-notes answer, and the `timer_list` domain's colors and dialog.
 

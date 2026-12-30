@@ -119,6 +119,7 @@ class HaReleaseTableTest {
             "MASONRY_SIZE_ESTIMATES" to "2027.1",
             "EMPTY_STATE_PLACEHOLDER" to "2027.1",
             "ALERT_GRID_AND_WARNING" to "2027.1",
+            "ALERT_MESSAGE_DIRECTION" to "2027.1",
             "ROOM_LIGHT_TARGETS" to "2027.1",
             "HOME_SUMMARY_FILTERS" to "2027.1",
             "TILE_TIMER_PROGRESS" to "2027.1",
@@ -140,6 +141,11 @@ class HaReleaseTableTest {
             "CARD_PLACEHOLDERS" to "2027.1",
             "MEDIA_PAGE_ROOT_SEARCH" to "2027.1",
             "SUMMARY_PANEL_EDITORS" to "2027.1",
+            "MORE_INFO_DIRECTIONS" to "2027.1",
+            "MORE_INFO_CAMERA_EDGES" to "2027.1",
+            "MORE_INFO_WEATHER_UNIT" to "2027.1",
+            "MORE_INFO_UPDATE_ICON" to "2027.1",
+            "MORE_INFO_UNAVAILABLE" to "2027.1",
         )
         val expected = HaChange.values().associate { it.name to (exceptions[it.name] ?: "2026.12") }
         assertEquals(expected, table)

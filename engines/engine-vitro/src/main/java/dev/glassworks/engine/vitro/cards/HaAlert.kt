@@ -14,6 +14,8 @@ import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoWrapText
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -178,13 +180,27 @@ internal class HaAlert(private val ctx: VitroCardContext, private val type: Stri
 
     fun bind(message: String) {
         fittedFor = null
+        if (pageRtl(this)) {
+            // .ltr moves the icon, but --float-start still comes from the page. Before 2027.1
+            // the empty title alone decided. Re-evaluate both sides when this view is reused.
+            forceLtr = !HaRelease.has(HaChange.ALERT_MESSAGE_DIRECTION, ctx.haConfig()) ||
+                !MarkdownAlerts.messageRtl(message)
+            layoutDirection = if (forceLtr) LAYOUT_DIRECTION_LTR else LAYOUT_DIRECTION_INHERIT
+            text.alignLtrRight = forceLtr
+            text.pageParagraph = !forceLtr
+            text.gravity = Gravity.RIGHT
+            (text.layoutParams as LayoutParams).apply {
+                width = if (forceLtr) WRAP_CONTENT else 0
+                weight = if (forceLtr) 0f else 1f
+            }
+        }
         write(message)
         contentDescription = message
     }
 
     internal fun refreshLines() {
         fittedFor = null
-        if (text.parent != null) write(text.text.toString())
+        if (text.parent != null) write(text.wholeText.toString())
     }
 
     private fun write(message: String) {
@@ -251,7 +267,9 @@ internal class HaAlert(private val ctx: VitroCardContext, private val type: Stri
     /** The alert's slot as Markdown (`<ha-markdown>` inside the alert), in place of its plain text. */
     fun bindMarkdown(markdown: String, renderer: MarkdownRenderer) {
         val body = LinearLayout(ctx.context).apply { orientation = VERTICAL }
-        bindSlot(body, titled = false, ltr = false)
+        // Release notes set ha-markdown.content. Its shadow text is absent from the alert slot's
+        // node.textContent, so even January sees a neutral slot. Markdown has its own direction.
+        bindSlot(body, titled = false, ltr = true)
         val root = renderer.defaultRootStyle().apply {
             lineHeight = -1f
             lineHeightFactor = -1f

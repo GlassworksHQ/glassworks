@@ -1,9 +1,26 @@
 # Local Manage API
 
-Every Glassworks panel serves a local management HTTP API under `http://<panel-ip>:8099/manage/api/`. It powers [All panels](manage.md#other-panels-through-home-assistant) and lets authorized local tools discover a panel, inspect capabilities and redacted diagnostics, preview and apply allowed settings changes, and verify state across disconnects and restarts without parsing HTML or using ADB.
+Every Glassworks panel serves a local management HTTP API under `http://<panel-ip>:8099/manage/api/`. It powers [All panels](manage.md#other-panels-through-home-assistant) and lets authorized local tools discover a panel, inspect capabilities and redacted diagnostics, preview and apply allowed settings changes, and verify state across disconnects and restarts without parsing HTML or using ADB. If you use an AI agent, give it <https://www.glassworks.dev/agents/panel.md>, which has everything it needs.
 
 > [!NOTE]
 > Normal home control stays in Home Assistant over ESPHome ([Principles](principles.md)). The Manage API is for local panel administration and diagnostics only—nothing gets installed in Home Assistant, and there is no cloud service or fleet-wide secret.
+
+## Get access
+
+You need the panel's address and a yes from its owner. Nothing else, and no code from this repo. An AI agent or script does this:
+
+1. **Check that it's a panel.** `GET http://192.0.2.40:8099/manage/api/hello` answers `"glassworks": true`.
+2. **Ask for a token.** Ask only for the [scopes](#scopes) you need. `expires_in` is in seconds.
+   ```sh
+   curl -s http://192.0.2.40:8099/manage/api/clients/enroll -H 'Content-Type: application/json' \
+     -d '{"name":"My AI agent","scopes":["diagnostics"],"expires_in":604800,"service":"manage-api"}'
+   ```
+   The answer has a `request_id`, a `poll_token` (keep it private) and a `verification_code`.
+3. **Ask the owner to approve.** Give them the `verification_code` and `http://192.0.2.40:8099/security`. They sign in as a Home Assistant administrator, check that the code matches, and approve or deny. They have 10 minutes.
+4. **Collect the token.** Send `{"request_id":"...","poll_token":"..."}` to `POST /manage/api/clients/enroll/poll` every 2 seconds. `202` means the owner hasn't answered yet. `200` has the `token`, once: save it in a file only you can read. `403` means no, and `410` means the request ran out.
+5. **Use it.** Send `Authorization: Bearer gwc_...` with every request, such as `GET /manage/api/health`.
+
+The panel says this too. `hello`, and a `401` for a request with no token or with a `gwc_...` token that no longer works, carry an `enroll` object with the paths, an example body, the scopes, what each poll status means and, in `docs`, the address of a guide an AI agent can read. App versions released before it don't have `enroll`, but the steps are the same.
 
 ## Compatibility policy
 
@@ -76,7 +93,7 @@ Both `application/x-www-form-urlencoded` and `application/json` request bodies a
 
 | Method & Path | Scope | Purpose |
 |---|---|---|
-| `GET /manage/api/hello` | Public | Minimal panel identity (`api`, `glassworks`, `model`) |
+| `GET /manage/api/hello` | Public | Minimal panel identity (`api`, `glassworks`, `model`) and how to [get access](#get-access) (`enroll`) |
 | `GET /manage/api/capabilities` | `diagnostics` | Panel metadata (including `git_commit` and `display` pixels/density when available), caller auth/scopes, feature flags, operation matrix, all panes, installed & offered shards |
 | `GET /manage/api/settings` | `diagnostics` | Settings sections and items with types, allowed values, `writable`, `write_only`, `local_only`. Optional `?section=<id>&key=<key>` filters |
 | `POST /manage/api/settings/preview` | `diagnostics` | Non-mutating validation & preview through Core's `SettingsChange.validate`. Reports `current`, `proposed`, `changed`, `restarts`, `requires_confirmation`, `panel_step_required`, `reason_code` |
@@ -125,7 +142,7 @@ Both `application/x-www-form-urlencoded` and `application/json` request bodies a
 
 Every JSON error includes a stable `code` alongside the localized `problem` string so clients never parse translated UI copy:
 
-- **Auth:** `unauthorized`, `token_refused`, `token_expired`, `token_revoked`, `not_admin`, `ha_admin_required`, `ha_not_configured`, `ha_address_changed`, `ha_busy`, `insufficient_scope`, `service_mismatch`, `rate_limited`
+- **Auth:** `unauthorized` (no token, or a wrong `poll_token`), `token_refused` (Home Assistant didn't confirm the token, or the panel doesn't know this `gwc_...` token), `token_expired`, `token_revoked`, `not_admin`, `ha_admin_required`, `ha_not_configured`, `ha_address_changed`, `ha_busy`, `insufficient_scope`, `service_mismatch`, `rate_limited`
 - **Routing & storage:** `not_found`, `method_not_allowed`, `persistence_failed`
 - **Validation & policy:** `invalid_json`, `invalid_request`, `setting_missing`, `too_long`, `invalid_characters`, `not_available`, `invalid_number`, `invalid_color`, `invalid_decimal`, `invalid_boolean`, `out_of_range`, `invalid_option`, `invalid_time_range`, `unsupported_item`, `per_panel_protected`, `write_only_credential`, `physical_approval_required`, `local_only`, `confirmation_required`, `approval_expired`, `approval_mismatch`, `idempotency_conflict`, `apply_failed`
 - **Enrollment:** `enrollment_pending`, `enrollment_denied`, `enrollment_expired`, `client_not_found`, `invalid_client_name`, `invalid_scope`, `invalid_service`, `invalid_ttl`

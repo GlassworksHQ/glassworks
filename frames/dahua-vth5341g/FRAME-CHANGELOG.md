@@ -9,6 +9,12 @@ bundle ([docs/releasing.md](../../docs/releasing.md)).
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-30
+
+**The panel no longer restarts by itself when Glassworks stops or updates while the screen is off.**
+
+- With the screen off, stopping or updating the app could let the panel fall asleep, and it crashed on the way and restarted. The panel now stays awake underneath, so it keeps running. The screen still turns off as before.
+
 ## [1.0.0] - 2026-12-27
 
 **First signed beta frame bundle for the Dahua VTH5341G-W.**
