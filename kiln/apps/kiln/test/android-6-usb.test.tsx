@@ -115,6 +115,44 @@ describe('Android 6 and 7 over USB', () => {
     }
   });
 
+  it('nor does a newer tablet whose build is missing, or a stop before Kiln has read the device again', async () => {
+    const r = releases();
+    const get = (async (u: RequestInfo | URL, init?: RequestInit) => {
+      const res = await r.get(u, init);
+      if (!String(u).endsWith('/generic-android/latest')) return res;
+      const { release } = await res.json() as { release: { assets: string[] } };
+      return Response.json({ release: { ...release, assets: release.assets.filter((a) => !a.includes('armeabi-v7a')) } });
+    }) as typeof fetch;
+    const { s } = await run(new FakeAndroid({ abilist: 'armeabi-v7a,armeabi' }), { ...r, get });
+    expect(s.state.error).toMatch(/has no armeabi-v7a build/);
+    render(<Screens session={s} base={ANDROID_BASE} />);
+    expect(screen.queryByRole('link', { name: 'See the steps' })).toBeNull();
+    cleanup();
+    const gone = old();
+    const again = (await run([old(), gone], releases('none'))).s;
+    expect(again.state.older).toBe(true);
+    gone.run = async () => { throw new DOMException('The device was disconnected.', 'NetworkError'); };
+    again.restart();
+    await again.find();
+    again.toSteps();
+    await again.connect();
+    expect(again.state.screen).toBe('error');
+    render(<Screens session={again} base={ANDROID_BASE} />);
+    expect(screen.queryByRole('link', { name: 'See the steps' })).toBeNull();
+  });
+
+  it('a second older tablet, with another processor, gets its build from the release already looked up', async () => {
+    const r = releases();
+    const fails = { installFails: 'Failure [INSTALL_FAILED_USER_RESTRICTED]' };
+    const { s } = await run([old({ ...fails, abilist: 'armeabi-v7a,armeabi' }), old({ abilist: 'arm64-v8a,armeabi-v7a' })], r);
+    s.restart();
+    await s.find();
+    s.toSteps();
+    await s.connect();
+    expect(s.state).toMatchObject({ screen: 'done', plan: { app: LEGACY, abi: 'arm64-v8a' } });
+    expect(r.asked.filter((u) => u.endsWith('/latest'))).toHaveLength(2);
+  });
+
   it('the first screen says Android 6, with the release\'s APK too', () => {
     expect(android.needs).toEqual({ release: 'Android 6', local: 'Android 6' });
   });
