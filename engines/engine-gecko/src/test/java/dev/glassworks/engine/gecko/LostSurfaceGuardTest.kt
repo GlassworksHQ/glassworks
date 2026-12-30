@@ -44,6 +44,20 @@ class LostSurfaceGuardTest {
         assertTrue("the web view moves in this one", frames.next().waits)
     }
 
+    /** Android's message that a frame came through waits behind a traversal that's already scheduled. */
+    @Test fun aStallWhoseReportIsHeldBackCountsAnyway() {
+        settled()
+        val stalled = frames.next()
+        now += 505
+        val next = frames.next()
+        assertTrue("the web view moves in this one, before the report", next.waits)
+        frames.through(stalled)
+        now += 12
+        frames.through(next)
+        now += 2_000
+        assertFalse(frame(12))
+    }
+
     /** They don't add up either: the next frame that comes through settles them. */
     @Test fun traversalsThatDrewNothingAreForgotten() {
         frame(12)

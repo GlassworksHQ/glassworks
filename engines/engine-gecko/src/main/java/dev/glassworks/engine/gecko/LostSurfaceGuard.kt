@@ -84,7 +84,8 @@ internal class LostSurfaceGuard(private val view: View, clock: () -> Long = Syst
     /**
      * Which frames may be the one that loses the surface. Android 10 reports a frame that came through, but not every one
      * that was announced: a traversal with nothing to draw takes its callback along, and the next frame's replaces it. So
-     * each has a number and its own start, and one that reports settles those before it too.
+     * each has a number and its own start, and one that reports settles those before it too. A report can also come late: a
+     * traversal that is already scheduled holds it back, so a frame that has been out for too long counts as stalled.
      */
     internal class Frames(private val clock: () -> Long) {
         /** An announced frame. It [waits] for HWUI's workers when it may lose the surface. */
@@ -96,11 +97,17 @@ internal class LostSurfaceGuard(private val view: View, clock: () -> Long = Syst
         private var cameUp = 0L
         private var overlapped = false
 
+        /** Since when a frame has been out, the oldest one that is. */
+        private var outSince = 0L
+
         /** A traversal is about to draw. */
         fun next(): Frame {
+            val now = clock()
+            val out = announced > through
+            if (!out) outSince = now
             // Stays until the window has settled: switching it off redraws the web view, which would start another frame.
-            overlapped = clock() - cameUp < SETTLE_MS && (overlapped || announced > through)
-            return Frame(++announced, clock(), waits = stalled || overlapped)
+            overlapped = now - cameUp < SETTLE_MS && (overlapped || out)
+            return Frame(++announced, now, waits = stalled || overlapped || out && now - outSince >= STALL_MS)
         }
 
         /** [frame] came through. One that took the scratch buffer comes through too, but late. */
@@ -108,6 +115,7 @@ internal class LostSurfaceGuard(private val view: View, clock: () -> Long = Syst
             // Several can report at once, the newest first.
             if (frame.number <= through) return
             through = frame.number
+            outSince = clock() // of one that's still out: it waited for this one
             stalled = clock() - frame.start >= STALL_MS
             if (stalled) unsettle()
         }
