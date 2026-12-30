@@ -144,6 +144,18 @@ class ButtonCardOptionsTest {
         near("width", 50, text(card, "F").width)
     }
 
+    @Test fun aRelativeFieldIsMovedByItsInsets() {
+        val plain = button(field(""""position": "relative""""))
+        val moved = button(field(""""position": "relative"""", """"top": "-6px"""", """"left": "10px""""))
+        near("top", box(plain, text(plain, "F")).top - 6, box(moved, text(moved, "F")).top, 0)
+        near("left", box(plain, text(plain, "F")).left + 10, box(moved, text(moved, "F")).left, 0)
+    }
+
+    @Test fun aFieldsPaddingIsOutsideItsWidth() {
+        // Only ha-card is `box-sizing: border-box` in src/styles.ts.
+        near("width", 70, text(button(field(""""width": "50px"""", """"padding": "0 10px"""")), "F").width)
+    }
+
     @Test fun aFieldKeepsItsOwnGridArea() {
         // `{...styles, 'grid-area': key}`: the field's name goes over a `grid-area` of its styles.
         val card = button(field(""""grid-area": "n""""))
