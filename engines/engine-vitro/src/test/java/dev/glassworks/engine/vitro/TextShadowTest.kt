@@ -195,4 +195,20 @@ class TextShadowTest {
             screen.pause().stop().destroy()
         }
     }
+
+    /** `currentcolor`, sharp and blurred: each text's shadow is in that text's color, and follows it. */
+    @Test
+    fun aShadowWithoutAColorTakesItsTexts() {
+        for (css in listOf("0 60px", "0 60px 4px currentcolor")) {
+            val c = config(JSONObject().put("type", "markdown").put("text_only", true).put("content", "HHHH"), "ha-card { color: #00f; text-shadow: $css; }")
+            val card = show(MarkdownCardView(testContext(activity, store), c), c)
+            fun strongest(): Int {
+                val bitmap = Bitmap.createBitmap(card.width, card.height + 150, Bitmap.Config.ARGB_8888).also { card.draw(Canvas(it)) }
+                return (card.height until bitmap.height).flatMap { y -> (0 until bitmap.width).map { x -> bitmap.getPixel(x, y) } }.maxBy { Color.alpha(it) }
+            }
+            strongest().let { assertTrue("$css: blue", Color.blue(it) > 200 && Color.red(it) < 40) }
+            texts(card).forEach { it.setTextColor(Color.RED) }
+            strongest().let { assertTrue("$css: red", Color.red(it) > 200 && Color.blue(it) < 40) }
+        }
+    }
 }

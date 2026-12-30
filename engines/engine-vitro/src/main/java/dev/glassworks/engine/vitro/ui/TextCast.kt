@@ -29,6 +29,12 @@ open class CastingText(context: Context) : TextView(context) {
     var cast: TextCast? = null
         internal set
 
+    override fun setTextColor(color: Int) {
+        super.setTextColor(color)
+        // A shadow without a color of its own is in the text's. (Null too while TextView's constructor runs.)
+        cast?.let { if (it.shadow.color == null) it.on(this) }
+    }
+
     override fun draw(canvas: Canvas) = cast?.draw(canvas, this) { super.draw(canvas) } ?: super.draw(canvas)
 }
 
@@ -58,8 +64,16 @@ class TextCast(val shadow: CssTextShadow, private val dp: Float, /** The text's 
     /** How far the shadow reaches past the text, device px. */
     val reach: Float = (max(abs(shadow.dx), abs(shadow.dy)) + shadow.blur) * dp
 
-    private val sharp: Paint? =
-        if (shadow.blur > 0f) null else Paint().apply { colorFilter = PorterDuffColorFilter(shadow.color ?: Color.BLACK, PorterDuff.Mode.SRC_IN) }
+    /** A sharp shadow's layer, which turns all in it to the shadow's color. Without one of its own, each text keeps its. */
+    private val sharp: Paint? = if (shadow.blur > 0f) null else Paint().apply { colorFilter = shadow.color?.let(::only) }
+
+    /**
+     * The same for the letters themselves: Android draws dark letters thinner than light ones, by the color its paint ends
+     * up with, so a black shadow made from white letters came out too heavy. Opaque, as the layer has the shadow's alpha.
+     */
+    private val letters = shadow.color?.let { only(it or (255 shl 24)) }
+
+    private fun only(color: Int) = PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN)
 
     fun on(view: TextView) {
         if (shadow.blur <= 0f) return
@@ -90,8 +104,14 @@ class TextCast(val shadow: CssTextShadow, private val dp: Float, /** The text's 
         sharp?.let { under ->
             canvas.saveLayer(left, top, right, bottom, under)
             canvas.translate(shadow.dx * dp, shadow.dy * dp)
+            val paint = (view as? TextView)?.paint
+            val was = paint?.colorFilter
+            paint?.colorFilter = letters
             shadowPass = true
-            try { text() } finally { shadowPass = false }
+            try { text() } finally {
+                shadowPass = false
+                paint?.colorFilter = was
+            }
             canvas.restore()
         }
         text()

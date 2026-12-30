@@ -1231,4 +1231,26 @@ class CardTextColorsTest {
         assertEquals("lock icon restores theme primary-text-color", ctx.theme.primaryTextColor, lockIcon.tintColor)
         assertEquals("ripple restores theme secondary-text-color", dev.glassworks.engine.vitro.cards.cardRipple(ctx.theme.secondaryTextColor), pressColor())
     }
+
+    @Test fun theClockWeatherCardTakesItsOwnColorsAndFollowsATemplate() {
+        store.putLocal(EntityState("weather.home", "sunny", mapOf("temperature" to 14.2, "temperature_unit" to "°C", "supported_features" to 3)))
+        store.putLocal(EntityState("sun.sun", "above_horizon", emptyMap()))
+        fun weather(style: String) = card("""{"type":"custom:clock-weather-card","entity":"weather.home","title":"Out","card_mod":{"style":"$style"}}""")
+        fun check(root: View, ink: Int, line: Int) {
+            val texts = root.all<TextView>().filter { it.text.isNotEmpty() }
+            assertTrue("${texts.size} texts", texts.size >= 5)
+            assertEquals(listOf(ink), texts.map { it.currentTextColor }.distinct())
+            assertEquals(listOf(ink), root.all<MdiIconView>().map { it.tintColor }.distinct())
+            val lines = root.all<View>().mapNotNull { (it.background as? android.graphics.drawable.ColorDrawable)?.color }
+            assertTrue("$lines", lines.size >= 2 && lines.all { it == line })
+        }
+        check(weather("ha-card { --primary-text-color: #fff; --divider-color: red; }"), Color.WHITE, Color.RED)
+        check(weather("ha-card { --ha-card-border-radius: 4px; }"), ctx.theme.primaryTextColor, ctx.theme.dividerColor)
+        val live = weather("ha-card { --primary-text-color: {{ sky }}; --divider-color: {{ sky }}; }")
+        answer("sky", "ha-card { --primary-text-color: blue; --divider-color: lime; }")
+        check(live, Color.BLUE, Color.GREEN)
+        answer("sky", "")
+        check(live, ctx.theme.primaryTextColor, ctx.theme.dividerColor)
+        releaseBuildListeners(live)
+    }
 }

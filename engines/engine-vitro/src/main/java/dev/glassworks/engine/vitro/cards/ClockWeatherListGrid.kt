@@ -36,7 +36,6 @@ import kotlin.math.roundToInt
 internal class ListGrid(private val card: ClockWeatherCardView, private val bars: List<ClockWeatherCardModel.ListBar>?) : ViewGroup(card.context) {
     private val ctx = card.cardCtx
     private val model = card.model
-    private val text = card.text
     private val rem = card.rem
     private val exacts = card.exacts
     private fun em(css: Float) = card.em(css)
@@ -163,8 +162,22 @@ internal class ListGrid(private val card: ClockWeatherCardView, private val bars
     }
 
     private fun themeColor(name: String): Int? = ctx.theme.vars[name]?.let { ButtonCardCss.color(it, ctx.theme.vars) }
-    private val track = themeColor("clock-weather-card-bar-track-color") ?: withAlpha(ctx.theme.secondaryTextColor, 0.1f)
-    private val dotColor = themeColor("card-background-color") ?: ctx.theme.plainCardColor
+    private var track = 0
+    private var dotColor = 0
+    private var ring = 0
+
+    /** The bars' colors, the card's own if its card_mod sets them. */
+    private fun paintBars() {
+        track = ctx.localFill("clock-weather-card-bar-track-color", themeColor("clock-weather-card-bar-track-color") ?: withAlpha(ctx.secondaryInk, 0.1f))
+        dotColor = ctx.localFill("card-background-color", themeColor("card-background-color") ?: ctx.theme.plainCardColor)
+        ring = card.text
+        invalidate()
+    }
+
+    init {
+        paintBars()
+        ctx.onColors(this, ::paintBars)
+    }
 
     private fun drawBars(canvas: Canvas) {
         // `--cwc-list-bar-thickness`: 60 % of the 28 px row height (the configured one, not the grown row).
@@ -213,7 +226,7 @@ internal class ListGrid(private val card: ClockWeatherCardView, private val bars
             canvas.drawOval(rect, paint)
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = 2f * ctx.dp
-            paint.color = text
+            paint.color = ring
             rect.inset(ctx.dp, ctx.dp)
             canvas.drawOval(rect, paint)
         }
