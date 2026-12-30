@@ -285,6 +285,61 @@ describe('BOT serialization, CSW residue, and transport timeout safety', () => {
   });
 });
 
+describe('answers an earlier session left', () => {
+  /** A device with `queued` answers waiting, which it keeps over a close; a read of nothing waits until the next close. */
+  function left(queued: Uint8Array[]) {
+    const log: string[] = [];
+    let cancel: (() => void)[] = [];
+    const alternate = { alternateSetting: 0, interfaceClass: 0xff, endpoints: [{ type: 'bulk', direction: 'in', endpointNumber: 1 }, { type: 'bulk', direction: 'out', endpointNumber: 2 }] };
+    const device = {
+      opened: false, configuration: { interfaces: [{ interfaceNumber: 0, claimed: false, alternate, alternates: [alternate] }] },
+      open: async () => { log.push('open'); }, claimInterface: async () => {}, releaseInterface: async () => {},
+      close: async () => { log.push('close'); for (const c of cancel.splice(0)) c(); },
+      transferOut: async () => { log.push('out'); return { status: 'ok', bytesWritten: 31 }; },
+      transferIn: (_ep: number, length: number) => {
+        log.push('in');
+        const next = queued.shift();
+        if (next) return Promise.resolve({ status: 'ok', data: new DataView(next.slice(0, length).buffer) });
+        return new Promise((_r, reject) => { cancel = [...cancel, () => reject(new DOMException('The transfer was cancelled.', 'AbortError'))]; });
+      },
+    };
+    return { device: device as unknown as USBDevice, log, waiting: () => cancel.length };
+  }
+
+  it('are read until it is quiet, and nothing is sent', async () => {
+    const d = left([new Uint8Array(65536), new Uint8Array(13)]);
+    const t = await WebUsbRockUsb.open(d.device);
+    expect(await t.drain(20)).toBe(65549);
+    expect(d.log).not.toContain('out');
+    // no read of its own stays behind to take the next answer
+    expect(d.waiting()).toBe(0);
+    expect(d.log.at(-1)).toBe('open');
+  });
+
+  it('frees a session that timed out, and gives up on a device that never stops', async () => {
+    const quiet = left([]);
+    const t = await WebUsbRockUsb.open(quiet.device);
+    await expect(t.bulkIn(13, 5)).rejects.toThrow(/timed out/);
+    expect(await t.drain(5)).toBe(0);
+    await expect(t.bulkOut(new Uint8Array(31), 25)).resolves.toBeUndefined();
+    const endless = left(Array.from({ length: 5000 }, () => new Uint8Array(65536)));
+    const e = await WebUsbRockUsb.open(endless.device);
+    await e.drain(20);
+    expect(endless.log.filter((x) => x === 'in').length).toBeLessThan(300);
+  });
+
+  it('are never taken for this session\'s: each starts at its own tag', async () => {
+    const tags = await Promise.all(Array.from({ length: 8 }, async () => {
+      const sent: Uint8Array[] = [];
+      const d = new RockUsbDevice({ bulkOut: async (b) => { sent.push(b); }, bulkIn: async () => { throw new Error('stop'); }, close: async () => {} });
+      await d.testUnitReady().catch(() => {});
+      return new DataView(sent[0]!.buffer).getUint32(4, true);
+    }));
+    expect(new Set(tags).size).toBe(8);
+    expect(tags).not.toContain(0);
+  });
+});
+
 describe('a full GPT read through the device', () => {
   it('reads the first sectors and the partition table is parseable', async () => {
     const gpt = buildGpt([{ name: 'uboot', startLba: 0x4000, sectors: 0x2000 }]);

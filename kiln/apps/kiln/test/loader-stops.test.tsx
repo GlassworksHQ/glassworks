@@ -127,6 +127,32 @@ describe('Connect stops while it only reads the Loader', () => {
     expect(counted).toEqual([]);
   });
 
+  it.each<[string, LoaderFaults]>([['came too late', { late: 20 }], ['broke off', { breaks: 20 }]])('an answer that %s doesn\'t stop the next try, without unplugging', async (_name, faults) => {
+    const b = await bench({ faults });
+    expect(await b.connect()).toBe('stopped');
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(await b.connect()).toBe('about to write');
+    expect(b.session.store.state.log.join('\n')).toMatch(/read away \d+ bytes an earlier try had left/);
+  });
+
+  it('a healthy panel gets not one transfer more, and is opened once', async () => {
+    const b = await bench();
+    expect(await b.connect()).toBe('about to write');
+    expect(b.at.panel.opens).toBe(1);
+    const { transfers } = b.at.panel;
+    // one command, its data and its status each: chip info, the partition table, both 2 MiB loader copies in 64 KiB reads
+    expect(transfers.filter((x) => x === 'out')).toHaveLength(1 + 1 + 2 * 32);
+    expect(transfers.filter((x) => x === 'in')).toHaveLength(2 * (1 + 1 + 2 * 32));
+  });
+
+  it.each(['silent', 'maskrom'] as const)('nothing left to read (%s): it stops as before, half a second later at most', async (how) => {
+    const b = await bench(how === 'maskrom' ? { as: 'maskrom' } : { faults: { silentFrom: 1 } });
+    const from = Date.now();
+    expect(await b.connect()).toBe('stopped');
+    expect(Date.now() - from).toBeLessThan(11_500);
+    expect(counted[0]?.reason).toBe(how === 'maskrom' ? 'maskrom' : 'usbSilent');
+  });
+
   it('a browser that has no key for the panel is counted as that, whatever it says', async () => {
     const b = await bench({ noKey: true });
     expect(await b.connect()).toBe('stopped');
