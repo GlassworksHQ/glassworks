@@ -306,6 +306,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      */
     internal fun showErrorTile() {
         errorTileShown = true
+        loadingSlot?.release()
         for (s in subscriptions) s.handle?.let { runCatching { it() } }
         subscriptions.clear()
         // What the card runs on its own (a WebSocket stream, a refresh timer) ends too.

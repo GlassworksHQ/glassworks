@@ -13,7 +13,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
  * A replacement inherits the original deadline. Later refreshes leave the usable card alone.
  */
 internal fun CardSurface.beginInitialRead(config: CardConfig): () -> Unit {
-    if (loadingClosed) return {}
+    if (loadingClosed || failure != null) return {}
     val slot = loadingSlot ?: surfaceContext.session.loadingSlots?.forRead(this, config) ?: return {}
     return slot.beginRead()
 }
