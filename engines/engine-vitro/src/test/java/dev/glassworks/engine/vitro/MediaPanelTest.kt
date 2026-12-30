@@ -662,11 +662,15 @@ class MediaPanelTest {
         show(inside)
         answer(songs)
         click("Song")
-        (panel.parent as ViewGroup).removeView(panel)
+        val root = panel.parent as ViewGroup
+        root.removeView(panel)
         answers.last()(false)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
         assertEquals(1, services.size)
         assertTrue(web.isEmpty())
+        root.addView(panel)
+        layout(960)
+        assertTrue("the player is there when the page comes back", inBar().any { it.contentDescription == "Pause" })
     }
 
     @Test fun noReleaseShowsStopBesidePause() {

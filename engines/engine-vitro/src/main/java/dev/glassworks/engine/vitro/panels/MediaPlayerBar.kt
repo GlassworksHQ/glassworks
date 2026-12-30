@@ -276,8 +276,7 @@ internal class MediaPlayerBar(
     }
 
     fun stop() {
-        ctx.main.removeCallbacks(spin)
-        ctx.main.removeCallbacks(arrive)
+        arrived()
         clock.stop()
         slider.cancelEdit()
         popup.dismiss()
