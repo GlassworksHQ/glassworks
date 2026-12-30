@@ -7,7 +7,8 @@ or without www., which the site redirects to https://www.) and
 asks the site for it (HEAD, read-only). Exits 1 and lists every image that is missing (HTTP 404/410)
 with the files that use it: a README must not point at a banner or badge that isn't deployed yet
 (docs/branding.md, "Adding a library"). With --added-since (CI, on a pull request), only an image on
-a line that was added or changed since COMMIT fails; any other missing one is a warning, because it's
+a line that was added or changed since COMMIT fails, unless its file in site/public/brand/ was added
+or updated in the same change (pending deployment); any other missing one is a warning, because it's
 missing for everyone and main's own run fails for it. If the site can't be reached at all, it
 warns and exits 0, so an outage there doesn't fail every pull request.
 """
@@ -37,6 +38,22 @@ def markdown_diff(commit):
     """What changed in the Markdown since [commit]; an error if git can't tell, so that the check never passes unread."""
     return subprocess.run(['git', 'diff', '--unified=0', '--no-color', '--no-ext-diff', commit, '--', '*.md'],
                           cwd=ROOT, capture_output=True, encoding='utf-8', check=True).stdout
+
+
+def brand_diff(commit):
+    """Relative paths under site/public/brand/ added or updated since [commit]."""
+    out = subprocess.run(['git', 'diff', '--name-only', '--diff-filter=AM', commit, '--', 'site/public/brand/'],
+                         cwd=ROOT, capture_output=True, encoding='utf-8', check=True).stdout
+    return {line.strip() for line in out.splitlines() if line.strip()}
+
+
+def pending_deploy(url, changed_brand):
+    """True when [url]'s brand file was added or updated in this change and exists in site/public/brand/."""
+    name = url.rsplit('/brand/', 1)[1]
+    if '/' in name or name in ('', '.', '..'):
+        return False
+    rel = f'site/public/brand/{name}'
+    return rel in changed_brand and (ROOT / rel).is_file()
 
 
 def added_images(diff):
@@ -75,14 +92,25 @@ def main(args):
         results = dict(zip(used, pool.map(status, used)))
     missing = sorted(u for u, (s, _) in results.items() if s in MISSING)
     unreachable = sorted(u for u, (s, _) in results.items() if s is None)
-    fails = missing if since is None else sorted(set(missing) & added_images(markdown_diff(since)))
+    if since is None:
+        pending = set()
+        fails = missing
+    else:
+        changed_brand = brand_diff(since)
+        pending = {u for u in missing if pending_deploy(u, changed_brand)}
+        fails = sorted((set(missing) - pending) & added_images(markdown_diff(since)))
     for u in missing:
+        if u in pending:
+            name = u.rsplit('/brand/', 1)[1]
+            print(f'{u}: pending deploy (added in site/public/brand/{name}); used in {", ".join(sorted(used[u]))}')
+            continue
         known = '' if u in fails else "::warning::Not this change's: "
         print(f'{known}{u}: not on glassworks.dev ({results[u][0]}); used in {", ".join(sorted(used[u]))}')
     if unreachable:
         why = results[unreachable[0]][1]
         print(f'::warning::glassworks.dev unreachable for {len(unreachable)} of {len(used)} brand images ({why}); those not checked')
-    print(f'{len(used)} brand images, {len(missing)} missing')
+    note = f' ({len(pending)} pending deploy)' if pending else ''
+    print(f'{len(used)} brand images, {len(missing)} missing{note}')
     return 1 if fails else 0
 
 
