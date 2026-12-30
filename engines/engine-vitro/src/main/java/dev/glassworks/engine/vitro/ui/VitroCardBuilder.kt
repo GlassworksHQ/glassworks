@@ -511,7 +511,7 @@ internal fun VitroView.buildCardWithVars(
                 (view.unwrapMarginFrame() as? LogbookCardView)?.withoutLayout()
                 if (child.visibility.isEmpty() && child.conditionalConditions().isEmpty()) return view
                 // Its inner hui-card hides by the inner card's own conditions while the conditional stays, empty (#3785).
-                return ExactStackColumn(context).apply { addView(wrapVisibility(child, view, ctx), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f)) }
+                return ConditionalColumn(context).apply { addView(wrapVisibility(child, view, ctx), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f)) }
             }
         }
         val b = CardBuild(ctx, card, context, fillViewport, islandGrid, childBuilder, host)

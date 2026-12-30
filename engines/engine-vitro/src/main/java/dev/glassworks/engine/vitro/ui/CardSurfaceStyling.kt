@@ -153,11 +153,17 @@ internal open class MarginCardFrame(context: android.content.Context, val inner:
 
 /**
  * [MarginCardFrame] for a card with `height: 100%` in a slot whose height is definite: it's as tall as the slot, margin
- * included, so the margin moves it down and it runs past the slot. A stack in a section (`:host { height: 100% }`) has its
- * padding and border, [chrome] px, on top. [inStacks]: the slot is only definite in some stacks ([definiteInItsStack]).
+ * included, so the margin moves it down and it runs past the slot ([RunsPastSlot]). A stack in a section (`:host { height:
+ * 100% }`) has its padding and border, [chrome] px, on top. [anywhere]: a card that isn't only in such slots, so the frame
+ * asks as it measures ([HaStack.holdsInDefiniteHeight]).
  */
-internal class SlotHeightFrame(context: android.content.Context, inner: View, private val chrome: Int, private val inStacks: Boolean = false) :
-    MarginCardFrame(context, inner), SpillsPastEdges {
+internal class SlotHeightFrame(context: android.content.Context, inner: View, private val chrome: Int, private val anywhere: Boolean = false) :
+    MarginCardFrame(context, inner), SpillsPastEdges, RunsPastSlot {
+    private val overrun = SlotOverrun(this)
+
+    override var runsPastSlotPx = 0
+        private set
+
     init {
         clipChildren = false
         clipToPadding = false
@@ -165,24 +171,33 @@ internal class SlotHeightFrame(context: android.content.Context, inner: View, pr
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        if (inStacks && !definiteInItsStack()) return
-        val width = (measuredWidth - paddingLeft - paddingRight).coerceAtLeast(0)
-        if (childCount > 0) getChildAt(0).measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(measuredHeight + chrome, MeasureSpec.EXACTLY))
+        runsPastSlotPx = 0
+        if (!anywhere || HaStack.holdsInDefiniteHeight(this)) fillSlot()
+        overrun.measured()
     }
 
-    /**
-     * A horizontal stack and a grid card stretch their cards, which makes their height definite in every view. In a vertical
-     * stack it's definite where the stack's own height is ([HaStack]): in masonry the card is as tall as what's in it.
-     */
-    private fun definiteInItsStack(): Boolean {
-        var p = parent
-        while (p is android.view.ViewGroup) {
-            if (p is HorizontalStackRow || p is GridCardLayout) return true
-            if (p is HaStack) return p.heightIsDefinite
-            if (p is HaGridLayout || p is CardSurface) return false
-            p = p.parent
-        }
-        return false
+    private fun fillSlot() {
+        val width = (measuredWidth - paddingLeft - paddingRight).coerceAtLeast(0)
+        if (childCount == 0) return
+        val card = getChildAt(0)
+        card.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(measuredHeight + chrome, MeasureSpec.EXACTLY))
+        // A margin below the card moves nothing, and HA's page doesn't scroll on for it.
+        runsPastSlotPx = (paddingTop + card.measuredHeight - measuredHeight).coerceAtLeast(0)
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        overrun.tell()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        overrun.attached()
+    }
+
+    override fun onDetachedFromWindow() {
+        overrun.detached()
+        super.onDetachedFromWindow()
     }
 }
 
@@ -196,7 +211,7 @@ internal fun marginFrame(context: android.content.Context, card: dev.glassworks.
         // The clock's `ha-card { height: 100% }` (#5378), which only an `!important` height of card-mod's own replaces.
         val ownHeight = mod.heightImportant && mod.fixedHeight != null && mod.fixedHeight != "100%"
         return if (card.type != "clock" || ownHeight || mod.positionFixed) MarginCardFrame(context, inner)
-        else SlotHeightFrame(context, inner, 0, inStacks = ctx.cardLayout != "grid")
+        else SlotHeightFrame(context, inner, 0, anywhere = true)
     }
     val pad = mod.paddingInsets?.let { ctx.px(it.top) + ctx.px(it.bottom) } ?: 0
     val border = stackBorders(mod, ctx)

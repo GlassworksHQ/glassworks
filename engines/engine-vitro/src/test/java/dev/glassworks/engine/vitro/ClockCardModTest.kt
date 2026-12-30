@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.cards.ClockCardView
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.MarginCardFrame
+import dev.glassworks.engine.vitro.ui.ReachingScrollView
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
 import org.junit.After
@@ -126,12 +127,16 @@ class ClockCardModTest {
         val v = VitroView(activity, EntityStore(), 0xFF000000.toInt()).apply { holdFirstBuildForStatesMs = 0; useTestSession() }
         v.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [$view]}""")), null)
         ShadowLooper.idleMainLooper()
-        val m = activity.resources.displayMetrics
-        repeat(2) {
-            v.measure(MeasureSpec.makeMeasureSpec(m.widthPixels, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(m.heightPixels, MeasureSpec.EXACTLY))
-            v.layout(0, 0, v.measuredWidth, v.measuredHeight)
-        }
+        activity.setContentView(v)
+        ShadowLooper.idleMainLooper()
+        repeat(2) { layOut(v) }
         return v
+    }
+
+    private fun layOut(v: View) {
+        val m = v.resources.displayMetrics
+        v.measure(MeasureSpec.makeMeasureSpec(m.widthPixels, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(m.heightPixels, MeasureSpec.EXACTLY))
+        v.layout(0, 0, v.measuredWidth, v.measuredHeight)
     }
 
     private fun clock(size: String, margin: String, more: String = "") =
@@ -163,28 +168,63 @@ class ClockCardModTest {
         }
     }
 
+    /** Each of these was drawn on Home Assistant's own page in GeckoView, frontend 20261125.7 (#5378). */
     @Test
-    fun aStackThatStretchesItsCardsDoesTheSame() = densities { activity ->
+    fun theCardKeepsItsSlotsHeightOnlyWhereHomeAssistantHasOne() = densities { activity ->
         val m = clock("medium", "24px 0 0")
         val tall = """{"type": "clock", "clock_size": "large", "title": "Hall"}"""
+        val always = """[{"condition": "screen", "media_query": "(min-width: 1px)"}]"""
+        val hides = m.dropLast(1) + """, "visibility": $always}"""
+        fun conditional(card: String) = """{"type": "conditional", "conditions": $always, "card": $card}"""
+        fun stack(type: String, vararg cards: String) = """{"type": "$type-stack", "cards": [${cards.joinToString()}]}"""
+        fun grid(vararg cards: String) = """{"type": "grid", "columns": 2, "square": false, "cards": [${cards.joinToString()}]}"""
+        val everywhere = listOf(
+            stack("horizontal", m, tall), stack("horizontal", m), grid(m, tall), """{"type": "grid", "columns": 3, "cards": [$m]}""",
+            stack("horizontal", conditional(m), tall), stack("horizontal", conditional(hides), tall), stack("horizontal", stack("horizontal", m), tall),
+            stack("vertical", stack("horizontal", m, tall)), grid(stack("vertical", m), tall), grid(stack("vertical", conditional(hides)), tall),
+            """{"type": "horizontal-stack", "title": "Hall", "cards": [$m, $tall]}""",
+        )
+        // In masonry these have no height but their cards'. A vertical stack's own `height: 100%` keeps a row from stretching it.
+        val inSections = listOf(
+            conditional(m), conditional(hides), stack("vertical", m, tall), stack("vertical", conditional(m), tall), stack("vertical", conditional(hides), tall),
+            stack("vertical", stack("vertical", m), tall), stack("horizontal", stack("vertical", m), tall), stack("horizontal", stack("vertical", conditional(m)), tall),
+            """{"type": "vertical-stack", "title": "Hall", "cards": [$m]}""",
+        )
         val top = (24 * activity.resources.displayMetrics.density).roundToInt()
-        fun slot(card: String, inSection: Boolean) = slots(dashboard(activity, if (inSection) section(card) else """{"cards": [$card]}""")).single()
-        for (inSection in listOf(true, false)) {
-            for (stack in listOf(
-                """{"type": "horizontal-stack", "cards": [$m, $tall]}""",
-                """{"type": "horizontal-stack", "cards": [$m]}""",
-                """{"type": "grid", "columns": 2, "square": false, "cards": [$m, $tall]}""",
-                """{"type": "grid", "columns": 3, "cards": [$m]}""",
-            ) + if (inSection) listOf("""{"type": "vertical-stack", "cards": [$m, $tall]}""") else emptyList()) {
-                val (cell, y, height) = slot(stack, inSection)
-                assertEquals("$stack, in a section $inSection", listOf(top, cell), listOf(y, height))
-            }
+        fun check(card: String, inSection: Boolean, whole: Boolean) {
+            val (slot, y, height) = slots(dashboard(activity, if (inSection) section(card) else """{"cards": [$card]}""")).single()
+            assertEquals("${activity.resources.displayMetrics.densityDpi} dpi, in a section $inSection: $card", listOf(top, if (whole) slot else slot - top), listOf(y, height))
         }
-        // Nothing gives these a height: the card is as tall as what's in it.
-        for (card in listOf(m, """{"type": "vertical-stack", "cards": [$m, $tall]}""")) {
-            val (cell, y, height) = slot(card, false)
-            assertEquals("$card, in masonry", listOf(top, cell - top), listOf(y, height))
+        for (card in everywhere) for (inSection in listOf(true, false)) check(card, inSection, whole = true)
+        for (card in inSections) for (inSection in listOf(true, false)) check(card, inSection, whole = inSection)
+        check(m, inSection = false, whole = false)
+    }
+
+    /** Home Assistant's page: 1512 px with 24 px of padding at its end, 1512 with a 24 px margin over the last card, 1568 with 80. */
+    @Test
+    fun thePageScrollsOnToTheEndOfAClockPushedPastIt() = densities { activity ->
+        val dp = activity.resources.displayMetrics.density
+        val filler = """{"type": "clock", "clock_size": "large", "grid_options": {"rows": 4}}"""
+        fun page(margin: String): Pair<Int, Int> {
+            val last = clock("medium", margin, ", \"grid_options\": {\"rows\": 3}")
+            val v = dashboard(activity, section(filler, filler, filler, filler, last))
+            ShadowLooper.idleMainLooper()
+            layOut(v)
+            val content = views(v).filterIsInstance<ReachingScrollView>().single { it.isShown }.getChildAt(0)
+            val card = views(v).filterIsInstance<ClockCardView>().last()
+            var end = card.height
+            var p: View = card
+            while (p !== content) { end += p.top; p = p.parent as View }
+            return content.height to end
         }
+        val (plain, slotEnd) = page("0")
+        val padding = plain - slotEnd
+        for (margin in listOf(8, 24, 80, 160)) {
+            val (height, end) = page("${margin}px 0 0")
+            assertEquals("$margin px", slotEnd + (margin * dp).roundToInt(), end)
+            assertEquals("$margin px over $padding px of padding", maxOf(plain, end), height)
+        }
+        assertEquals("a margin below the card moves nothing", plain, page("0 0 80px").first)
     }
 
     @Test
