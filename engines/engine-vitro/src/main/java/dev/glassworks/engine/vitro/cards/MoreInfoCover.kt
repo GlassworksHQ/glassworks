@@ -47,7 +47,7 @@ import dev.glassworks.engine.vitro.ui.displayWidthDp
 
 /**
  * A cover's More Info: HA 2026.12's dialog ([MoreInfoCoverView]) on that release and later, in HA's `.content`, and
- * the older lift controls before it ([MoreInfoSheet.Presenters.COVER]). On older versions [MoreInfoRoute] leaves
+ * the older lift controls before it ([LegacyCoverDialog]). On older versions [MoreInfoRoute] leaves
  * covers with tilt to HA so both sets of controls and favorites are available.
  */
 internal object MoreInfoCoverPresenter : MoreInfoPresenter {
@@ -60,9 +60,7 @@ internal object MoreInfoCoverPresenter : MoreInfoPresenter {
     override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding {
         val ctx = host.ctx
         if (!MoreInfoCoverView.redesigned(ctx)) {
-            // The sheet set HA's `.content` (this presenter's padding); the older dialog keeps its control layout's.
-            host.pad(MoreInfoPadding.CONTROL)
-            return MoreInfoSheet.Presenters.COVER.mount(host, entityId, initial)
+            return LegacyCoverDialog(host, entityId, initial).also { MoreInfoFlex.mount(host, it) }
         }
         val view = MoreInfoCoverView(ctx, entityId, wide = !host.bottomSheet) { host.inFrontend(entityId, MoreInfoKind.EDIT_POSITIONS.key, EDITS_FAVORITES) }
         MoreInfoFlex.mount(host, view)

@@ -442,7 +442,7 @@ class MoreInfoCoverTest {
     private fun legacyTaps(s: EntityState, version: String = "2026.11.3"): List<String> {
         val sheet = sheet(s, ctx(version))
         // The buttons' mode, where the slider shows first.
-        all(sheet).firstOrNull { it.contentDescription == "Buttons" }?.performClick()
+        all(sheet).firstOrNull { it.contentDescription == "Switch to button mode" }?.performClick()
         calls.clear()
         for (icon in listOf("mdi:arrow-up", "mdi:stop", "mdi:arrow-down")) {
             val button = sheet.legacyButton(icon)
@@ -492,6 +492,39 @@ class MoreInfoCoverTest {
         val s = sheet(cover("open", 11), ctx("2026.11.3", favorites(50)))
         assertTrue(ws.isEmpty())
         assertTrue(all(s).none { it is CoverFavoritesView })
+    }
+
+    @Test fun legacyOpenCloseOnlyUsesACoverSwitchAndOffersBothCommandsWhenUncertain() {
+        val s = sheet(cover("closed", 3), ctx("2026.10.4"))
+        val toggle = all(s).filterIsInstance<dev.glassworks.engine.vitro.cards.HaControlSwitchView>().single()
+        assertTrue(toggle.isShown)
+        toggle.performClick()
+        store.putLocal(cover("opening", 3))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        toggle.performClick()
+        store.putLocal(cover("unknown", 3))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertFalse(toggle.isShown)
+        val buttons = all(s).filterIsInstance<dev.glassworks.engine.vitro.cards.HaControlButton>().filter { it.isShown }
+        assertEquals(listOf("Open cover", "Close cover"), buttons.map { it.contentDescription })
+        buttons.forEach { it.performClick() }
+        assertEquals(listOf("cover.open_cover", "cover.close_cover", "cover.open_cover", "cover.close_cover"), calls.map { it.first })
+        assertTrue(ws.isEmpty())
+    }
+
+    @Test fun legacyPositionOnlyHasFavoritesAndNoModeSwitcher() {
+        val s = sheet(cover("open", 4, "current_position" to 30), ctx("2026.11.3", favorites(15)))
+        assertTrue(all(s).filterIsInstance<VerticalCoverSliderView>().single().isShown)
+        assertTrue(all(s).none { it is dev.glassworks.engine.vitro.cards.HaIconToggleGroup<*> })
+        assertTrue("15%" in s.texts())
+    }
+
+    @Test fun legacyHorizontalCoversKeepTheSidewaysArrowsUntilDecember() {
+        for (kind in listOf("awning", "door", "gate", "curtain")) {
+            val s = sheet(cover("open", 11, "device_class" to kind), ctx("2026.11.3"))
+            assertTrue(s.legacyButton("mdi:arrow-expand-horizontal").isShown)
+            assertTrue(s.legacyButton("mdi:arrow-collapse-horizontal").isShown)
+        }
     }
 
     @Test

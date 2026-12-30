@@ -749,15 +749,15 @@ internal data class LightCaps(val brightness: Boolean, val color: Boolean, val c
 }
 
 /**
- * HA 2026's cover position slider: a purple 36 dp pill that fills from the top down as the cover closes (70 %
- * open fills the top 30 %), with a white 44×4 dp handle 14 dp above the bottom of the fill. Dragging up opens.
+ * HA 2026.10 and 2026.11's vertical end slider. Dragging up opens the cover. The bar moves up between
+ * the handle's endpoints while a touch maps to the full height of the slider.
  */
 internal class VerticalCoverSliderView(context: Context) : View(context) {
     private val dp = resources.displayMetrics.density
     private val rect = RectF()
     private val clip = Path()
     private val handleRect = RectF()
-    private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CardSurface.withAlpha(PURPLE, 0.18f) }
+    private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CardSurface.withAlpha(PURPLE, 0.2f) }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = PURPLE }
     private val handle = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
     private var pct = 0
@@ -843,7 +843,13 @@ internal class VerticalCoverSliderView(context: Context) : View(context) {
         if (!gainFocus) access.cancel()
     }
 
-    /** Moves the fill to [value] % open: animated over 180 ms on screen, snapped before attach. Ignored mid-drag. */
+    fun setColor(color: Int) {
+        if (fill.color == color) return
+        fill.color = color
+        track.color = CardSurface.withAlpha(color, 0.2f)
+        invalidate()
+    }
+
     /** The position bound last, kept during a drag so a cancelled one goes back to it. */
     private var bound: Int? = null
 
@@ -885,14 +891,13 @@ internal class VerticalCoverSliderView(context: Context) : View(context) {
         canvas.save()
         canvas.clipPath(clip)
         canvas.drawRect(rect, track)
-        val bottom = (1f - shown.coerceIn(0f, 100f) / 100f) * h
-        if (bottom > 0f) {
-            canvas.drawRect(0f, 0f, w, bottom, fill)
-            val y = (bottom - 14f * dp).coerceAtLeast(10f * dp)
-            val hw = 22f * dp
-            handleRect.set(w / 2f - hw, y - 2f * dp, w / 2f + hw, y + 2f * dp)
-            canvas.drawRoundRect(handleRect, 2f * dp, 2f * dp, handle)
-        }
+        // ha-control-slider.end moves the whole bar, leaving both handle margins even at 100% open.
+        val bottom = fillBottom(shown, h, dp)
+        handleRect.set(0f, bottom - h, w, bottom)
+        canvas.drawRoundRect(handleRect, 8f * dp, 8f * dp, fill)
+        val y = bottom - HANDLE_MARGIN * dp
+        handleRect.set(w / 4f, y - HANDLE_SIZE * dp, 3f * w / 4f, y)
+        canvas.drawRoundRect(handleRect, 2f * dp, 2f * dp, handle)
         canvas.restore()
     }
 
@@ -938,7 +943,10 @@ internal class VerticalCoverSliderView(context: Context) : View(context) {
 
     companion object {
         private const val MOTION_MS = 180L
-        const val PURPLE = 0xFF8E63C9.toInt()
+        private const val PURPLE = 0xFF926BC7.toInt()
+        const val THICKNESS = 130f
+        private const val HANDLE_MARGIN = THICKNESS / 8f
+        private const val HANDLE_SIZE = 4f
 
         /** The cover header for a position: "Closed", "Open · 70%", "Open". */
         fun stateText(value: Number): String {
@@ -953,7 +961,8 @@ internal class VerticalCoverSliderView(context: Context) : View(context) {
         }
 
         /** The bottom edge of the purple fill for a cover [pct] open on a pill [height] tall. */
-        fun fillBottom(pct: Int, height: Float): Float = (1f - pct.coerceIn(0, 100) / 100f) * height
+        fun fillBottom(pct: Float, height: Float, dp: Float): Float =
+            height - pct.coerceIn(0f, 100f) / 100f * (height - (2 * HANDLE_MARGIN + HANDLE_SIZE) * dp)
 
         /** The position a finger at [y] asks for: the top is fully open, the bottom closed. */
         fun positionAt(y: Float, height: Float): Int =
