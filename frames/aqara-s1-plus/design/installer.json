@@ -73,7 +73,7 @@
       "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/aqara-s1-plus/docs/install.md#troubleshooting",
       "pendingReset": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/aqara-s1-plus/docs/install.md#a-factory-reset-is-still-waiting",
       "undo": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/aqara-s1-plus/docs/install.md#undo",
-      "undoCli": "frames/aqara-s1-plus/tools/install/fel-install.sh --undo ~/s1-backup",
+      "undoCli": "frames/aqara-s1-plus/tools/install.sh --undo && frames/aqara-s1-plus/tools/install/fel-install.sh --undo ~/s1-backup",
       "drivers": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/aqara-s1-plus/docs/install.md#1--check-this-browser",
       "learn": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/aqara-s1-plus/docs/install.md"
     },
