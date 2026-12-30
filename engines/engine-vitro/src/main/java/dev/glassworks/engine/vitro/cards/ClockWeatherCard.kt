@@ -707,7 +707,11 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
     // --- The strip row ----------------------------------------------------------------------------------------------
 
     /** `.strip { display: flex; justify-content: space-between }`: spread over the width, or side by side to scroll. */
-    private inner class SpaceBetween : ViewGroup(ctx.context) {
+    private inner class SpaceBetween : ViewGroup(ctx.context), ExactHeight {
+        /** Its tallest item's: their sizes in CSS px aren't cut ([CssColumn], #3493). */
+        override var exactHeightPx = Float.NaN
+            private set
+
         private fun exactWidth(i: Int): Float {
             val v = getChildAt(i)
             if (v !is ViewGroup) return v.measuredWidth.toFloat()
@@ -736,6 +740,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
                 exactTotal += exactWidth(i)
                 h = max(h, c.measuredHeight)
             }
+            exactHeightPx = (0 until childCount).maxOfOrNull { (getChildAt(it) as? CssColumn)?.exactHeightPx ?: getChildAt(it).measuredHeight.toFloat() } ?: 0f
             val total = exactTotal.roundToInt()
             // The items' own width, unless asked EXACTLY: the scroll view filling its viewport (`isFillViewport`) measures
             // again at its width when the items are narrower. Its parent's width is the last layout's, stale while a card resizes.

@@ -1190,6 +1190,25 @@ class ClockWeatherCardTest {
         assertNull(ClockWeatherCardModel.gradientKey("\u001F20"))
     }
 
+    /** The card is as high as its sizes add up to, give or take the px its edge rounds to: the strip's own were cut, 1.4 px at 2.625x (#3493). */
+    @Test
+    @Config(qualifiers = "420dpi")
+    fun theStripsSizesAddUpUncut() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val store = EntityStore()
+        store.putLocal(EntityState("weather.home", "partlycloudy", mapOf("temperature" to 12.2, "temperature_unit" to "\u00b0C", "supported_features" to 3)))
+        val pushes = ArrayList<(JSONObject) -> Unit>()
+        val session = testSession(store = store, now = { now }, subscribeWs = { _, onEvent, _ -> pushes += onEvent; {} })
+        val page = dev.glassworks.engine.vitro.ui.dashboardContext(activity, null)
+        val view = ClockWeatherCardView(testContext(page, store, session = session), CardConfig("custom:clock-weather-card", JSONObject(base).put("time_zone", "UTC")))
+        activity.setContentView(FrameLayout(activity).apply { addView(view, FrameLayout.LayoutParams(850, FrameLayout.LayoutParams.WRAP_CONTENT)) })
+        val days = org.json.JSONArray()
+        for (d in 12..16) days.put(JSONObject().put("datetime", "2026-11-${d}T12:00:00+00:00").put("condition", "sunny").put("temperature", 14.7).put("templow", 9.1))
+        pushes.forEach { it(JSONObject().put("forecast", days)) }
+        ShadowLooper.idleMainLooper()
+        assertEquals(view.exactHeightPx, view.height.toFloat(), 0.99f)
+    }
+
     /** `grid-auto-rows: minmax(28px, auto)`: 73.5 device px a row at 2.625x, five of them 367.5 and not 365 (#3493). */
     @Test
     @Config(qualifiers = "420dpi")
