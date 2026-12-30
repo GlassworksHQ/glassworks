@@ -126,13 +126,13 @@ internal fun TileCardView.buildMediaPlayerDropdownFeature(
         )
     }
 
-    val labelView = cutTextView(ctx, 12f, ctx.primaryInk, Inter.REGULAR).apply {
+    val labelView = cutTextView(ctx, ctx.pageSize(PageSize.S), ctx.primaryInk, Inter.REGULAR).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
-        setCssLetterSpacing(0.4f / 12f)
+        setCssLetterSpacing(ctx.spacingEm(0.4f, ctx.pageSize(PageSize.S)))
         gravity = (if (rtlByHand(this)) Gravity.LEFT else Gravity.START) or Gravity.CENTER_VERTICAL
     }
-    val valueView = cutTextView(ctx, 14f, ctx.primaryInk, Inter.REGULAR).apply {
+    val valueView = cutTextView(ctx, ctx.pageSize(PageSize.M), ctx.primaryInk, Inter.REGULAR).apply {
         pageTextSize(ctx, ctx.pageSize(PageSize.M))
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
@@ -205,9 +205,9 @@ internal fun TileCardView.buildMediaPlayerDropdownFeature(
             labelView.setTextColor(fg)
             // .select-no-value .label inherits <button class="select-anchor">'s UA font-size (13.3333px = 40/3 px)
             // and 0.25px letter-spacing when no matching option is selected.
-            val labelSizeCss = if (hasValue) 12f else 40f / 3f
+            val labelSizeCss = if (hasValue) ctx.pageSize(PageSize.S) else ctx.fixedTextSize(40f / 3f)
             labelView.pageTextSize(ctx, labelSizeCss)
-            labelView.setCssLetterSpacing(if (hasValue) 0.4f / 12f else 0.25f / labelSizeCss)
+            labelView.setCssLetterSpacing(ctx.spacingEm(if (hasValue) 0.4f else 0.25f, labelSizeCss))
             takeButtonLine(labelView)
             (labelView as? GeckoCutText)?.rtlEllipsis = pageRtl(box)
             (valueView as? GeckoCutText)?.rtlEllipsis = pageRtl(box)

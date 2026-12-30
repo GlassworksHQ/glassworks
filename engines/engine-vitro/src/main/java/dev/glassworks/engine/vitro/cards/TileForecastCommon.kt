@@ -381,7 +381,7 @@ internal abstract class ForecastFeatureView(
     protected val labelsRow = ForecastLabelsRow(ctx).apply {
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
     }
-    private val infoView = textView(ctx, 12f, ctx.theme.secondaryTextColor, Inter.REGULAR).apply {
+    private val infoView = textView(ctx, ctx.pageSize(PageSize.S), ctx.theme.secondaryTextColor, Inter.REGULAR).apply {
         gravity = Gravity.START or Gravity.CENTER_VERTICAL
         visibility = GONE
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES

@@ -149,7 +149,7 @@ internal open class HaDialogView(
 
     /** 14 px on the font's own line height (`line-height: normal`). */
     protected fun line(s: String, color: Int = theme.primaryTextColor): TextView = CssWrapText(ctx.context).apply {
-        setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14f * theme.fontScale)
+        setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, ctx.pageCssPx(PageSize.M))
         setTextColor(color)
         cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f)
         includeFontPadding = false

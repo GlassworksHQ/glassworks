@@ -60,7 +60,7 @@ internal object EnergyTip {
         if (shown?.isShowing == true) return close()
         if (!OpenWindows.canOpen(ctx.context, from)) return
         val text = TextView(ctx.context).apply {
-            setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14f * ctx.theme.fontScale)
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, ctx.pageCssPx(PageSize.M))
             setTextColor(ctx.theme.primaryTextColor)
             cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f)
             includeFontPadding = false

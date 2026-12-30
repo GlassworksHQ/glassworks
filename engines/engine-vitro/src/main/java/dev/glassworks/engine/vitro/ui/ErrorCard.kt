@@ -81,8 +81,8 @@ internal fun showsErrorTitle(ctx: VitroCardContext): Boolean =
  */
 internal class ErrorCardRow(private val ctx: VitroCardContext) : LinearLayout(ctx.context), ExactHeight {
     override val exactHeightPx: Float = 32f * ctx.dp + TextView(ctx.context).run {
-        setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(FONT))
-        cssTypeface = VitroFonts.typeface(ctx.context, 400, ctx.scaledSp(FONT))
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(ctx.pageSize(PageSize.M)))
+        cssTypeface = VitroFonts.typeface(ctx.context, 400, ctx.scaledSp(ctx.pageSize(PageSize.M)))
         iconLinePx(this, LINE * textSize, 24f * ctx.dp)
     }
 
@@ -131,8 +131,7 @@ internal class ErrorCardRow(private val ctx: VitroCardContext) : LinearLayout(ct
     }
 
     private companion object {
-        /** HA's `--ha-font-size-m` and `--ha-line-height-normal`. */
-        const val FONT = 14f
+        /** HA's `--ha-line-height-normal`. */
         const val LINE = 1.6f
     }
 }
