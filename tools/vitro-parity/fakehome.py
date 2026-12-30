@@ -1110,20 +1110,24 @@ class _MissingEntity(ValueError):
 
 def _condition_group(kind, items, check):
     """As helpers/condition/conditions.py: a decisive sibling wins, otherwise propagate the error."""
-    missing = None
+    missing = []
+    matched = False
     for item in items:
         try:
             result = check(item)
         except _MissingEntity as error:
-            missing = error
+            missing.append(str(error))
             continue
-        if kind == "and" and not result:
+        if kind == "and" and result is False:
             return False
         if kind in ("or", "not") and result:
             return kind == "or"
+        if kind == "any" and result:
+            # Core's state match:any checks every entity for errors even after a match.
+            matched = True
     if missing:
-        raise missing
-    return kind != "or"
+        raise _MissingEntity("\n".join(missing))
+    return matched if kind == "any" else kind != "or"
 
 
 def check_condition(cond, sts=None):
@@ -1132,6 +1136,8 @@ def check_condition(cond, sts=None):
     sts = states() if sts is None else sts
     if isinstance(cond, list):
         cond = {"condition": "and", "conditions": cond}
+    if cond.get("enabled") is False:
+        return None  # Core's DisabledConditionChecker decides neither an AND nor an OR/NOT.
     kind = cond.get("condition")
     if kind in ("and", "or", "not"):
         return _condition_group(kind, cond.get("conditions") or [], lambda c: check_condition(c, sts))
@@ -1156,10 +1162,8 @@ def check_condition(cond, sts=None):
             above, below = cond.get("above"), cond.get("below")
             return (above is None or v > float(above)) and (below is None or v < float(below))
         raise ValueError(f"condition {kind} isn't in the fake")
-    if kind == "state" and cond.get("match") == "any":
-        # Core's state_from_config checks every entity for errors even after a match.
-        return any([one(e) for e in ids])
-    return _condition_group("and", ids, one)
+    match_any = kind == "state" and cond.get("match") == "any"
+    return _condition_group("any" if match_any else "and", ids, one)
 
 
 def _served(c):

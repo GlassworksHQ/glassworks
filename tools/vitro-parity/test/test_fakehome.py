@@ -849,6 +849,29 @@ class Conditions(unittest.TestCase):
         self.assertIn("unknown entity light.lamp", missing[1]["error"])
         self.assertEqual(back, first)
 
+    def test_disabled_checks_are_skipped_even_inside_not(self):
+        disabled = {"condition": "state", "entity_id": "light.gone", "state": "on", "enabled": False}
+        self.subscribe(1, {"condition": "not", "conditions": [disabled]})
+        self.subscribe(2, {"condition": "or", "conditions": [disabled]})
+        H.transition({"light.gone": {"state": "on"}}, self.hub)
+        self.subscribe(1, {"condition": "and", "conditions": [disabled]})
+        self.subscribe(2, disabled)
+        self.assertEqual(self.conditions(), [(1, {"result": True}), (2, {"result": False}),
+                                             (1, {"result": True}), (2, {"result": None})])
+
+    def test_a_group_reports_each_change_to_its_missing_entities(self):
+        checks = [{"condition": "state", "entity_id": name, "state": "on"} for name in ("light.a", "light.b")]
+        self.subscribe(1, {"condition": "and", "conditions": checks})
+        H.transition({"light.a": {"state": "on"}}, self.hub)
+        H.transition({"light.lamp": {"state": "off"}}, self.hub)
+        H.transition({"light.b": {"state": "on"}}, self.hub)
+        both, remaining, done = self.conditions()
+        self.assertIn("unknown entity light.a", both[1]["error"])
+        self.assertIn("unknown entity light.b", both[1]["error"])
+        self.assertNotIn("light.a", remaining[1]["error"])
+        self.assertIn("unknown entity light.b", remaining[1]["error"])
+        self.assertEqual(done, (1, {"result": True}))
+
     def test_missing_entity_in_a_group_only_matters_if_no_other_check_decides_it(self):
         missing = {"condition": "numeric_state", "entity_id": "sensor.gone", "above": 20}
         yes = {"condition": "state", "entity_id": "light.lamp", "state": "on"}
@@ -875,6 +898,15 @@ class Conditions(unittest.TestCase):
         decided, unresolved = self.conditions()
         self.assertEqual(decided, (1, {"result": False}))
         self.assertIn("unknown entity light.gone", unresolved[1]["error"])
+
+    def test_any_match_does_not_hide_other_missing_entities(self):
+        self.subscribe(1, {"condition": "state", "entity_id": ["light.lamp", "light.a", "light.b"],
+                           "match": "any", "state": "on"})
+        H.transition({"light.a": {"state": "off"}, "light.b": {"state": "on"}}, self.hub)
+        missing, back = self.conditions()
+        self.assertIn("unknown entity light.a", missing[1]["error"])
+        self.assertIn("unknown entity light.b", missing[1]["error"])
+        self.assertEqual(back, (1, {"result": True}))
 
     def test_an_unsubscribed_condition_is_not_checked_again(self):
         self.subscribe(1, {"condition": "state", "entity_id": "light.lamp", "state": "on"})
