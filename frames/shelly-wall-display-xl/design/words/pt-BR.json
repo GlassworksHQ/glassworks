@@ -71,7 +71,7 @@
         "lede": "Mantenha o painel ligado e conectado. O Kiln remove o Glassworks e reativa a tela inicial da Shelly antes de restaurar seu backup.",
         "giving": "Removendo o Glassworks",
         "back": "O Glassworks foi removido e o iniciador da Shelly foi reativado",
-        "stillOn": "O iniciador da Shelly foi reativado, mas o Glassworks continua ativo"
+        "stillOn": "O Glassworks continua ativo"
       }
     },
     "silent": {

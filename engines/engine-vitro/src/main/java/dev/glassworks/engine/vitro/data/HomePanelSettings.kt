@@ -18,6 +18,8 @@ import org.json.JSONObject
 internal data class HomePanelSettings(
     val lights: RoomLights = RoomLights.WholeArea,
     val hidden: Map<String, Set<String>>? = null,
+    /** The code Home Assistant refused a panel's settings with. Its page tells an administrator, so theirs is that one. */
+    val refused: String? = null,
 ) {
     fun withSecurity(security: JSONObject?): HomePanelSettings {
         val lists = hidden ?: return this
@@ -44,13 +46,14 @@ internal data class HomePanelSettings(
                 val hidden = HomeSummaries.ids(event?.optJSONObject("value")?.optJSONArray("hidden"))
                 latest.copy(hidden = latest.hidden.orEmpty() + (key to hidden))
             }
+            event?.optString(REFUSED)?.ifEmpty { null }?.let { latest = latest.copy(refused = it) }
             return ready
         }
 
         fun subscribe(transport: HaWsTransport, changed: (String, JSONObject?) -> Unit): () -> Unit {
             val ids = keys.map { key ->
                 val msg = JSONObject().put("type", "frontend/subscribe_system_data").put("key", key)
-                transport.subscribeWithId(msg, onError = { changed(key, null) }) { _, event -> changed(key, event) }
+                transport.subscribeWithId(msg, onError = { changed(key, refusal(it)) }) { _, event -> changed(key, event) }
                     .also { if (it < 0) changed(key, null) }
             }
             return { for (id in ids) if (id >= 0) transport.unsubscribe(id) }
@@ -63,6 +66,14 @@ internal data class HomePanelSettings(
                 val lights = (home || panel == LightPanel.PANEL) && HaRelease.has(HaChange.ROOM_LIGHT_TARGETS, haVersion)
                 val panels = if (home) HIDING else HIDING.intersect(setOfNotNull(panel))
                 return Feed(lights, panels.takeIf { it.isNotEmpty() && HaRelease.has(HaChange.HOME_SUMMARY_FILTERS, haVersion) })
+            }
+
+            private const val REFUSED = "refused"
+
+            /** A refusal in an event's place, which has no `value`. Null when it's only the connection that went. */
+            private fun refusal(error: JSONObject?): JSONObject? {
+                val answer = JSONObject().put("success", false).put("error", error ?: return null)
+                return if (HaDashboardClient.isTransportError(answer)) null else JSONObject().put(REFUSED, errorCode(answer))
             }
 
             private val HIDING = setOf(ClimatePanel.PANEL, MaintenancePanel.PANEL, SecurityPanel.PANEL)

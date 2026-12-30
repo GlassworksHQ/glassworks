@@ -712,7 +712,7 @@ export async function undoFireTablet(
   o?: { onStep?: (step: string, detail?: string) => void; sleep?: (ms: number) => Promise<void> },
 ): Promise<UsbUndoResult> {
   const preLeft = await ensureFireLauncherBeforeUninstall(shell, o?.onStep);
-  const result = await undoGeneric(shell, { ...o, allowDisabledVendorLauncher: true });
+  const result = await undoGeneric(shell, { ...o, allowDisabledVendorLauncher: true, moreToRestore: true });
   const postLeft = await restoreFireOsTweaks(shell, o?.onStep);
   const allLeft = [...(result.left ?? []), ...(preLeft ? [preLeft] : []), ...postLeft];
   return allLeft.length > 0 ? { ...result, left: allLeft } : result;

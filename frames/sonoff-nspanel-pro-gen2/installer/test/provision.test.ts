@@ -127,6 +127,33 @@ describe('Gen 2 provision & unprovision', () => {
     await expect(unprovision(panel)).rejects.toThrow('USB disconnected');
   });
 
+  it('a second try finishes after USB dropped between removing Glassworks and enabling eWeLink', async () => {
+    const panel = new FakeGen2Android();
+    await provision(panel, { apk: new Uint8Array([1, 2, 3]) });
+    const run = panel.run.bind(panel);
+    panel.run = async (cmd) => { if (cmd.startsWith('pm enable ')) throw new Error('USB disconnected'); return run(cmd); };
+    await expect(unprovision(panel, () => {}, async () => {})).rejects.toMatchObject({ app: 'removed' }); // Kiln: "Reconnect and try again"
+    expect(panel.installed.has(PKG)).toBe(false);
+    expect(panel.disabled.has(VENDOR_APPS[0])).toBe(true);
+
+    // reconnected. Android says no to turning off an app that isn't there
+    panel.run = async (cmd) => (cmd === `pm disable-user --user 0 ${PKG}`
+      ? { out: `Error: java.lang.IllegalArgumentException: Unknown package: ${PKG}\n`, code: 255 } : run(cmd));
+    const again = await unprovision(panel, () => {}, async () => {});
+    expect(again).toMatchObject({ app: 'removed', launcher: 'enabled' });
+    expect(panel.disabled.has(VENDOR_APPS[0])).toBe(false);
+  });
+
+  it('a connection lost while Kiln looks for Glassworks is an error, never "removed"', async () => {
+    const panel = new FakeGen2Android();
+    await provision(panel, { apk: new Uint8Array([1, 2, 3]) });
+    const run = panel.run.bind(panel);
+    // adb's stream ends without an exit code: kiln/packages/adb/src/run.ts answers -1
+    panel.run = async (cmd) => (/^pm (uninstall|path) /.test(cmd) ? { out: '', code: -1 } : run(cmd));
+    await expect(unprovision(panel, () => {}, async () => {})).rejects.toThrow(/Could not check whether .* is still installed/);
+    expect(panel.disabled.has(VENDOR_APPS[0])).toBe(true);
+  });
+
   it('unprovision restores Zigbee NCP firmware before removing Glassworks when radio is in Thread or Router mode', async () => {
     const panel = new FakeGen2Android({ radioMode: 'thread', radioStatus: 'ok thread: REST :8081 (leader)', radioRestorePolls: 2 });
     await provision(panel, { apk: new Uint8Array([1, 2, 3]) });
