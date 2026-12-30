@@ -491,6 +491,8 @@
   "handoff.deleteNow": "Excluir agora",
   "handoff.gone": "Este relatório expirou ou foi excluído. Seu backup local não mudou.",
   "handoff.error": "O Gather não conseguiu confirmar a entrega. Verifique sua conexão e tente de novo. Nada é publicado publicamente.",
+  "handoff.badContact": "Remova emojis ou caracteres especiais dos seus dados de contato e envie de novo.",
+  "handoff.badNote": "Remova emojis ou caracteres especiais da sua nota e envie de novo.",
   "handoff.changed": "Não foi possível verificar a cópia. Nenhum arquivo foi adicionado. Mantenha seu backup em sigilo.",
   "handoff.later": "O Gather está ocupado. Tente novamente mais tarde.",
   "handoff.show": "O que você compartilhou",

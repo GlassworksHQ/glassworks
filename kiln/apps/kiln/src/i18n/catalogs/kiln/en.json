@@ -529,6 +529,8 @@
   "handoff.deleteNow": "Delete now",
   "handoff.gone": "This report has expired or was deleted. Your local backup is unchanged.",
   "handoff.error": "Gather couldn’t confirm the delivery. Check your connection and try again. Nothing is posted publicly.",
+  "handoff.badContact": "Remove any emoji or special characters from your contact info and send again.",
+  "handoff.badNote": "Remove any emoji or special characters from your note and send again.",
   "handoff.changed": "The copy couldn’t be verified. No file was added. Keep your backup private.",
   "handoff.later": "Gather is busy. Please try again later.",
   "handoff.show": "What you shared",

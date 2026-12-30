@@ -491,6 +491,8 @@
   "handoff.deleteNow": "Nu verwijderen",
   "handoff.gone": "Dit rapport is verlopen of verwijderd. Je lokale back-up is ongewijzigd.",
   "handoff.error": "Gather kon de bezorging niet bevestigen. Controleer je verbinding en probeer het opnieuw. Er wordt niets openbaar geplaatst.",
+  "handoff.badContact": "Verwijder emoji’s of speciale tekens uit je contactgegevens en verstuur opnieuw.",
+  "handoff.badNote": "Verwijder emoji’s of speciale tekens uit je notitie en verstuur opnieuw.",
   "handoff.changed": "De kopie kon niet worden gecontroleerd. Er is geen bestand toegevoegd. Houd je back-up privé.",
   "handoff.later": "Gather is druk. Probeer het later opnieuw.",
   "handoff.show": "Wat je hebt gedeeld",
