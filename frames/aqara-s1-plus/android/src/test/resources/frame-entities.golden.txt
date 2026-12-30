@@ -5,6 +5,7 @@ presence
 illuminance
 screen_mode
 idle_timeout
+dim_to
 max_brightness
 presence_range
 screen_rotation
@@ -96,6 +97,7 @@ thermal_status
 screen
 screen_mode
 idle_timeout
+dim_to
 screen_rotation
 dashboard_url
 zoom
@@ -163,6 +165,7 @@ auto_brightness
 illuminance
 screen_mode
 idle_timeout
+dim_to
 max_brightness
 screen_rotation
 dashboard_url
@@ -232,6 +235,7 @@ presence
 illuminance
 screen_mode
 idle_timeout
+dim_to
 max_brightness
 screen_rotation
 dashboard_url
@@ -298,6 +302,7 @@ thermal_status
 screen
 screen_mode
 idle_timeout
+dim_to
 screen_rotation
 dashboard_url
 zoom
@@ -365,6 +370,7 @@ auto_brightness
 illuminance
 screen_mode
 idle_timeout
+dim_to
 max_brightness
 screen_rotation
 dashboard_url
@@ -438,6 +444,7 @@ thermal_status
 screen
 screen_mode
 idle_timeout
+dim_to
 screen_rotation
 dashboard_url
 zoom

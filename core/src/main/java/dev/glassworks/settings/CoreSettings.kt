@@ -10,6 +10,7 @@ import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsItem.TextKind
 import dev.glassworks.pane.SettingsPlace
 import dev.glassworks.pane.SettingsSection
+import dev.glassworks.screen.DimLevel
 import dev.glassworks.screen.ScreenHardware
 import dev.glassworks.screen.ScreenRotation
 import dev.glassworks.theme.Themes
@@ -94,6 +95,8 @@ class CoreSettings(
         val brightness: () -> Unit = {},
         /** Manual screen brightness set to [level] (0.01..1). */
         val manualBrightness: (level: Float) -> Unit = {},
+        /** How dark Dim gets changed ([KioskPrefs.dimBrightness]): a dimmed screen follows at once. */
+        val dimLevel: () -> Unit = {},
         /** Screen rotation changed ([KioskPrefs.screenRotation]): apply the new orientation live. */
         val rotation: () -> Unit = {},
         /** Wakes a sleeping screen when a setting asks for it to stay on ("always" / Never). */
@@ -275,15 +278,14 @@ class CoreSettings(
         }.keyed(SLEEP_KEY)
     }
 
-    private fun dimsToBlack() = dimFloor == null && prefs.dimBrightness <= 0f
+    private fun dimsToBlack() = dimLevel.percent <= 0f
 
-    /**
-     * How dark Dim gets. In steps of 5%, the least the screen's brightness is ever limited to, so nothing between black and
-     * there leaves it dark by accident.
-     */
+    private val dimLevel = DimLevel(prefs, dimFloor)
+
+    /** How dark Dim gets: Home Assistant's *Dim to*, on the same scale ([DimLevel]). */
     private fun dimTo() = SettingsItem.Slider(
-        settingsText("settings.sleep.dimTo"), value = { (maxOf(prefs.dimBrightness, dimFloor ?: 0f) * 100f).roundToInt().toFloat() },
-        min = (dimFloor ?: 0f) * 100f, max = DIM_MAX, step = 5f,
+        settingsText("settings.sleep.dimTo"), value = { dimLevel.percent },
+        min = dimLevel.min, max = DimLevel.MAX, step = DimLevel.STEP,
         shown = { v ->
             when {
                 v > 0f -> "${v.roundToInt()} %"
@@ -292,7 +294,8 @@ class CoreSettings(
             }
         },
     ) { v, done ->
-        prefs.dimBrightness = v / 100f
+        dimLevel.percent = v
+        live.dimLevel()
         done(null)
     }.keyed("dim_brightness")
 
@@ -841,7 +844,6 @@ class CoreSettings(
         internal const val OFF = "off"
         private const val DIM = "dim"
         internal const val NONE = "none"
-        private const val DIM_MAX = 50f
         /** The idle timeout until someone picks one ([KioskPrefs.idleOffSec]). */
         private const val IDLE_DEFAULT = 120
         /** API v1's names for these two, from their titles before Sleep mode. */

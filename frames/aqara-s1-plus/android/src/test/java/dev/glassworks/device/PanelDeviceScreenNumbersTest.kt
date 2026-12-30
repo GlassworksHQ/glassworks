@@ -10,6 +10,10 @@ import dev.glassworks.esphome.DeviceIdentity
 import dev.glassworks.esphome.ProtoMessage
 import dev.glassworks.esphome.ProtoWriter
 import dev.glassworks.platform.AppBuild
+import dev.glassworks.pane.SettingsItem
+import dev.glassworks.pane.copyKey
+import dev.glassworks.settings.S1Settings
+import java.time.Duration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -28,8 +32,8 @@ import dev.glassworks.KioskPrefs
 import dev.glassworks.s1.frame.AqaraS1Plus
 
 /**
- * The two numbers Home Assistant's night mode sets (#473), driven through their entities as HA does: Idle timeout
- * and Max auto brightness.
+ * The two numbers Home Assistant's night mode sets (#473), Idle timeout and Max auto brightness, and Dim to (#5399),
+ * driven through their entities as HA does.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -148,5 +152,63 @@ class PanelDeviceScreenNumbersTest {
         assertEquals(20f, state("max_brightness"), 0f)
         set("max_brightness", 1f) // below the entity's 5 %: HA can't send it, and the panel clamps it anyway
         assertEquals(0.05f, prefs.maxBrightness, 1e-6f)
+    }
+
+    /** The Screen page's *Dim to*, whose changes the panel and Manage save. */
+    private fun dimRow() = S1Settings.model(runtime, prefs, emptyList(), deviceSettings = false, fullScreen = {}, context = app)
+        .sections.single { it.id == "screen" }.items.filterIsInstance<SettingsItem.Slider>().single { it.copyKey == "dim_brightness" }
+
+    /** #5399: one level, whoever sets it, and only that: a panel that isn't on Dim stays as it is. */
+    @Test fun dimToIsThePanelsOwnBothWaysAndLastsBeyondARestart() {
+        withDevice { set, state ->
+            assertEquals("until someone picks one", 5f, state("dim_to"), 0f)
+            set("dim_to", 30f)
+            assertEquals("always", prefs.screenMode)
+            prefs.screenMode = "dim"
+            assertEquals(30f, dimRow().value(), 0f)
+            dimRow().save(15f) {}
+            assertEquals(15f, state("dim_to"), 0f)
+            set("dim_to", 0f)
+            assertEquals("Black screen", dimRow().run { shown(value()) })
+            set("dim_to", 20f)
+        }
+        withDevice { _, state -> assertEquals("saved", 20f, state("dim_to"), 0f) }
+    }
+
+    /** A script can send any number: past the ends it's the end, between two steps the nearest, and only 0 is black. */
+    @Test fun dimToStaysOnThePanelsScale() = withDevice { set, state ->
+        for ((sent, kept) in listOf(80f to 50f, -5f to 0f, 12f to 10f, 13f to 15f, 1f to 5f, 0f to 0f)) {
+            set("dim_to", sent)
+            assertEquals("$sent", kept, state("dim_to"), 0f)
+            assertEquals("$sent", kept / 100f, prefs.dimBrightness, 0f)
+        }
+    }
+
+    /** From Home Assistant to the window: at once on a dimmed screen, and nothing but saved on one that's black or bright. */
+    @Test fun dimToReachesADimmedScreenAtOnceAndLightsNoneUp() = withDevice { set, _ ->
+        prefs.screenMode = "dim"
+        prefs.idleOffSec = 5
+        shadowOf(app.getSystemService(PowerManager::class.java)).setIsInteractive(true)
+        val screen = runtime.screen
+        val lit = mutableListOf<Float>()
+        screen.start(app)
+        screen.setManualBrightness(0.6f)
+        screen.onBrightness = { lit += it }
+        lit.clear()
+        set("dim_to", 40f)
+        assertEquals("bright: saved only", emptyList<Float>(), lit)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(7))
+        assertTrue(screen.dimmed)
+        set("dim_to", 20f)
+        dimRow().save(10f) {}
+        assertEquals("from Home Assistant, and from Manage", listOf(0.4f, 0.2f, 0.1f), lit)
+        set("dim_to", 0f)
+        assertTrue(screen.blackout)
+        lit.clear()
+        set("dim_to", 50f)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(7))
+        assertTrue("black stays black", screen.blackout && !screen.screenOn && lit.isEmpty())
+        screen.wake("touch")
+        assertEquals(0.6f, lit.last(), 0f)
     }
 }

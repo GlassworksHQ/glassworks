@@ -487,6 +487,40 @@ class ScreenPolicyTest {
         } finally { screen.stop() }
     }
 
+    /** Another level (Home Assistant's *Dim to*): a dimmed screen has it at once, any other only from its next dim on. */
+    @Test fun aNewDimLevelReachesOnlyADimmedScreen() {
+        val settings = dims()
+        val screen = policy(settings = settings)
+        val lit = mutableListOf<Float>()
+        fun level(v: Float) { settings.dimBrightness = v; lit.clear(); screen.refreshDim() }
+        screen.start(context)
+        screen.onBrightness = { lit += it }
+        try {
+            level(0.3f)
+            assertEquals("bright", emptyList<Float>(), lit)
+            advance(6_000)
+            assertTrue(screen.dimmed)
+            level(0.2f)
+            assertEquals(listOf(0.2f), lit)
+            level(0.2f)
+            assertEquals("the same again", emptyList<Float>(), lit)
+            level(0f)
+            assertTrue("its lowest step", screen.blackout && !screen.dimmed)
+            level(0.4f)
+            advance(6_000)
+            assertTrue("black is off: nothing lights it up", screen.blackout && !screen.screenOn && lit.isEmpty())
+            screen.wake("touch")
+            assertEquals(0.6f, lit.last(), 0f)
+            advance(6_000)
+            assertEquals("the next dim", 0.4f, lit.last(), 0f)
+            screen.sleep("home assistant")
+            power(false)
+            level(0.1f)
+            advance(6_000)
+            assertFalse("off stays off", screen.screenOn || screen.dimmed)
+        } finally { power(true); screen.stop() }
+    }
+
     /** The Mirror's Off is its backlight, so its Dim stops where the screen can still be seen. */
     @Test fun onAScreenThatSleepsByItsBacklightDimStaysVisible() {
         val settings = dims().apply { dimBrightness = 0f }

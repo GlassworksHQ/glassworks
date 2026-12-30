@@ -101,7 +101,7 @@ class BlueprintCatalogTest {
         assertEquals("screen", l.pane)
         val inputs = blueprintBlock(l.yaml)["input"] as Map<String, Map<String, Any?>>
         // Only the panel's Idle timeout is a duration. Max auto brightness has no device class to filter on: the
-        // body skips any number not in %, which only it is, so Presence range or Mic gain are never rewritten.
+        // body skips any number not in %, so Presence range or Mic gain are never rewritten. Dim to is the other one in %, off by default.
         val filters = mapOf(
             "idle_timeouts" to mapOf("integration" to "esphome", "domain" to "number", "device_class" to "duration"),
             "max_brightness" to mapOf("integration" to "esphome", "domain" to "number"),

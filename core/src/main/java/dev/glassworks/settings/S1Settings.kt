@@ -84,6 +84,10 @@ object S1Settings {
                     val apply = { runtime.screen.setManualBrightness(level) }
                     if (Looper.myLooper() == Looper.getMainLooper()) apply() else Handler(Looper.getMainLooper()).post(apply)
                 },
+                dimLevel = {
+                    val apply = { runtime.screen.refreshDim() }
+                    if (Looper.myLooper() == Looper.getMainLooper()) apply() else Handler(Looper.getMainLooper()).post(apply)
+                },
                 rotation = {
                     val i = Intent().putExtra("screen_rotation", prefs.screenRotation.id)
                     if (Looper.myLooper() == Looper.getMainLooper()) runtime.commandSink?.invoke(i)

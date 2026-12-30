@@ -552,6 +552,14 @@ class ScreenPolicy(
         if (windowBrightness != sentBrightness) sendBrightness()
     }
 
+    /**
+     * Another level for [dim] (main thread): a dimmed screen takes it at once. A bright one, one that's off and one that's
+     * black only have it saved, so a new level never lights the screen up.
+     */
+    fun refreshDim() {
+        if (dimmed && !sleepAsked) dim()
+    }
+
     /** Back from a [blackout]: the page shows again, at the brightness the policy says now. */
     private fun endBlackout() {
         blackout = false

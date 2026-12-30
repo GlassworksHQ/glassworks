@@ -31,6 +31,7 @@ import dev.glassworks.pane.PanelSignals
 import dev.glassworks.pane.VoiceMicrophone
 import dev.glassworks.pane.forEachPane
 import dev.glassworks.pane.stopAll
+import dev.glassworks.screen.DimLevel
 import dev.glassworks.screen.ScreenHardware
 import dev.glassworks.screen.ScreenRotation
 import dev.glassworks.secrets.SecretPrefs
@@ -784,6 +785,14 @@ class PanelDevice(
             get = { prefs.idleOffSec.toFloat() },
             set = { prefs.idleOffSec = it.toInt(); if (prefs.idleOffSec > 0 && prefs.screenMode != "dim") prefs.screenMode = "presence" },
         ),
+        // *Dim to* on the Screen page, 0 as black there too. Off by default: it does something only on a panel that dims (#5399).
+        DimLevel(prefs, screen.visibleFloor).let { dim ->
+            NumberEntity(
+                "dim_to", name = "Dim to", icon = "mdi:brightness-4", disabledByDefault = true,
+                min = dim.min, max = DimLevel.MAX, step = DimLevel.STEP, unit = "%", mode = 2,
+                get = { dim.percent }, set = { dim.percent = it; ui { screen.refreshDim() } },
+            )
+        },
         NumberEntity(
             "max_brightness", "Max auto brightness", "mdi:brightness-percent", min = 5f, max = 100f, step = 5f,
             unit = "%", mode = 1,

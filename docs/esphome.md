@@ -112,6 +112,7 @@ To enable any disabled entity in Home Assistant: open **Settings → Devices & s
 | Screen mode | `screen_mode` | Core | Config | Yes | Switch between `presence`, `dim` and `always` |
 | Idle timeout | `idle_timeout` | Core | Config | Yes | Used by [Panel night mode](blueprints.md) |
 | Max auto brightness | `max_brightness` | Core | Config | Yes | Used by [Panel night mode](blueprints.md) |
+| Dim to | `dim_to` | Core | Config | No | Does something only with **Screen mode** `dim` |
 | App update | `app_update` | Core | Config | Yes | Surfaces Glassworks releases in HA Updates |
 | {Shard} update | `update_shard_<id>` | Core | Config | Yes | One for each installed shard from Glassworks ([Shard updates](#shard-updates)) |
 | Frame update | `frame_update` | Core | Config | Yes | Devices with a Glassworks frame release ([Frame updates](#frame-updates)) |
@@ -186,6 +187,7 @@ Home Assistant applies `disabled_by_default` only when an entity is registered f
 | `binary_sensor` **Docked** (`plug`) | `docked` | Reports whether a docking tablet is sitting on its charging dock ([Docked](#docked)). |
 | `select` **Screen mode** | `screen_mode` | What the screen does when nobody's there: **Sleep mode** on the panel and in Manage, where `presence` is **Off**, `dim` is **Dim** and `always` is **None**. `presence` wakes on approach and turns the screen off after the idle timeout. `dim` follows the same rules, but lowers the screen to the brightness set under **Dim to** instead. While it's dimmed, **Screen** stays on and keeps its normal brightness. Dimmed all the way to black, it reads off. Switching to `always` wakes the panel and keeps it awake. Turning the screen off explicitly keeps it off even if someone approaches or Home Assistant sends `always` again. Presence still reports in every mode. |
 | `number` **Idle timeout** (`s`) | `idle_timeout` | Seconds of inactivity before the screen turns off or dims (`0` = never). Setting a value above 0 switches **Screen mode** from `always` to `presence`, and leaves `dim` as it is. By default, the panel returns to its saved dashboard when the timeout expires. To keep the last view, turn off **Screen → Return to dashboard when idle** on the panel or in Manage. Automated by [Panel night mode](blueprints.md). |
+| `number` **Dim to** (`%`, 0–50, step 5) | `dim_to` | How dark `dim` gets: **Dim to** on the panel and in Manage, on the same scale (5% by default). `0` makes the screen black, which the panel shows as **Black screen**, or **Backlight off** where that's certain. On the lululemon Mirror it starts at 10. A screen that's dimmed right now follows at once. Otherwise the level is only saved: it never wakes the screen, and one that's already black stays black until it wakes. |
 | `number` **Max auto brightness** (`%`, 5–100, step 5) | `max_brightness` | Caps the maximum brightness that **Auto brightness** can reach (default 100%). Manual brightness and high/critical notifications are not capped. |
 | `number` **Presence range** (`m`, 0–2.5, step 0.1) | `presence_range` | Adjusts VI5300 detection distance on the S1 Plus (`0` = firmware default; requires `WRITE_SECURE_SETTINGS`). |
 | `select` **Screen rotation** | `screen_rotation` | Overrides the frame's orientation live (`Default`, `Landscape`, `Landscape (flipped)`, `Portrait`, `Portrait (flipped)`, plus `Auto` on devices with a working accelerometer). |
@@ -238,7 +240,7 @@ Screen and sensor entities adapt automatically to each device's hardware so Home
 
 | Entities | Hardware required | Aqara S1 Plus | Pixel Tablet | lululemon Mirror | Other Android |
 |---|---|---|---|---|---|
-| `screen`, `screen_mode`, `idle_timeout`, `screen_rotation` | None | Yes | Yes | Yes | Yes |
+| `screen`, `screen_mode`, `idle_timeout`, `dim_to`, `screen_rotation` | None | Yes | Yes | Yes | Yes |
 | `presence` | Built-in presence/proximity sensor | Yes (VI5300) | No | No | If proximity sensor exists |
 | `presence_range` | Adjustable-range presence sensor | Yes | No | No | No |
 | `auto_brightness`, `illuminance`, `max_brightness` | Ambient light sensor | Yes (MK6212) | Yes | No | If light sensor exists |
