@@ -13,15 +13,16 @@ of either gives another hash. [`toolchain.sh`](toolchain.sh) gets both and check
   pulled through Google's Docker Hub mirror, then from Docker Hub.
 - **The 12 LLVM packages** in [`packages.lock`](packages.lock) come from Alpine 3.22, pinned by version and SHA-256.
 
-The other tools (Git, CMake, Ninja, Python, `file` and the kernel headers) aren't pinned. The hashes of the finished files check
+The other tools (Bash, Git, CMake, Ninja, Python, `file` and the kernel headers) aren't pinned. The hashes of the finished files check
 those.
 
 ## When the check is red
 
 - **"SHA-256 mismatch"**, from `pins.py`: a file came out different. If nothing here changed, look for a new version of a tool
   that isn't pinned.
-- **"The radio build's toolchain can't be had"**, from `toolchain.sh`: Alpine replaced a package, or the image is gone. Nothing
-  is wrong with the radio files. Alpine deletes a package as soon as it has a newer one.
+- **"The radio build's toolchain can't be had"**, from `toolchain.sh`: Alpine replaced a package, the image is gone, or the
+  network failed. Nothing is wrong with the radio files. The message names the cause: after a network error, run it again. Alpine
+  deletes a package as soon as it has a newer one.
 
 A new hash means that a new file would run on the panel. It needs a test on a real NSPanel Pro 120 first.
 
@@ -43,5 +44,18 @@ DISTFILES_MIRROR=https://distfiles.alpinelinux.org/distfiles/v3.22 REPODEST=/out
 ```
 
 The files in `out/main/aarch64/musl-dev-1.2.5-r13.apk` are then byte for byte those of Alpine's package. The package itself has
-another hash, because it's signed with a throwaway key. GCC and binutils still come from Alpine 3.22, unpinned, so check the
-three hashes after building with it.
+another hash, because it's signed with a throwaway key.
+
+Make an image with it, and build with that one:
+
+```sh
+docker build --platform linux/arm64 -t radio-base -f - out <<'EOF'
+FROM alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
+COPY main/aarch64/musl-dev-1.2.5-r13.apk /tmp/
+RUN apk add --no-cache --allow-untrusted gcc binutils /tmp/musl-dev-1.2.5-r13.apk
+EOF
+RADIO_IMAGE=radio-base ./build.sh OUT
+python3 pins.py OUT
+```
+
+GCC and binutils still come from Alpine 3.22, unpinned, so `pins.py` has the last word.

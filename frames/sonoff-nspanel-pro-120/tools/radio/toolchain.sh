@@ -14,7 +14,7 @@ gone() {
 
 mkdir -p "$dir"
 sha() { shasum -a 256 "$1" | cut -d' ' -f1; }
-while read -r want name; do
+while read -r want name || [ -n "${want:-}" ]; do
   case $want in '' | '#'*) continue ;; esac
   if [ -f "$dir/$name" ] && [ "$(sha "$dir/$name")" = "$want" ]; then continue; fi
   code=$(curl -sSL --retry 3 -o "$dir/$name.part" -w '%{http_code}' "https://dl-cdn.alpinelinux.org/alpine/v3.22/main/aarch64/$name") || code="no answer"
@@ -27,8 +27,17 @@ while read -r want name; do
   [ "$got" = "$want" ] || gone "Alpine's $name is another file now: its SHA-256 is $got, not $want."
   mv "$dir/$name.part" "$dir/$name"
 done <"$here/packages.lock"
+# The build installs all that's in DIR.
+listed=$(grep -cE '^[0-9a-f]{64} ' "$here/packages.lock") || true
+got=$(find "$dir" -name '*.apk' | wc -l)
+[ "$got" -eq "$listed" ] && [ "$listed" -gt 0 ] || gone "there are $((got)) packages in $dir, and packages.lock names $listed."
 
+if [ -n "${RADIO_IMAGE:-}" ]; then
+  echo "Building with RADIO_IMAGE=$RADIO_IMAGE instead of the pinned image." >&2
+  echo "$RADIO_IMAGE"
+  exit
+fi
 for image in "mirror.gcr.io/alpinelinux/build-base@$digest" "docker.io/alpinelinux/build-base@$digest"; do
-  if docker pull -q --platform linux/arm64 "$image" >&2; then echo "$image"; exit; fi
+  if docker image inspect "$image" >/dev/null 2>&1 || docker pull -q --platform linux/arm64 "$image" >&2; then echo "$image"; exit; fi
 done
 gone "neither Google's mirror nor Docker Hub gave the image alpinelinux/build-base@$digest."

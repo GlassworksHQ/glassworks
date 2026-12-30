@@ -5,7 +5,11 @@ here=$(cd "$(dirname "$0")" && pwd)
 out=${1:?output directory}
 mkdir -p "$out"
 # build.sh has the packages already.
-packages=${2:-$(mktemp -d)}
+packages=${2:-}
+if [ -z "$packages" ]; then
+  packages=$(mktemp -d)
+  trap 'rm -rf "$packages"' EXIT
+fi
 image=$("$here/toolchain.sh" "$packages")
 docker run --rm -i --user root --platform linux/arm64 -v "$(cd "$packages" && pwd):/packages:ro" -v "$(cd "$out" && pwd):/out" "$image" sh -eu <<'BUILD'
 # musl, GCC and binutils are the image's own.
