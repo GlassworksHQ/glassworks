@@ -251,15 +251,20 @@ class TextLineGeometryTest {
         else assertEquals("$at: its lines", 2.8f * sizes.m * ctx.dp, row.height.toFloat(), 1f)
     }
 
-    /** The picker's chips and the count of a group's speakers are fixed sizes of Vitro's own: no variable of HA's moves them. */
-    @Test fun aFixedSizeStaysAsItIs() = each { ctx, _, at ->
+    /** The picker's chips are a fixed size: no variable of HA's moves them. */
+    @Test fun aPickersChipsStayAsTheyAre() = each { ctx, _, at ->
         val picker = ctx.show(TargetPickerView(ctx, sheet = true, anchor = null, inputs = { NOTHING }, onPick = { _, _ -> }, onClose = {}), 600f, 600f)
         val chips = texts(picker).filter { it.isClickable && it.height == ctx.px(32f) }
         assertEquals("$at: a chip for each kind", 4, chips.size)
         for (chip in chips) assertEquals("$at: ${chip.text}", 12.25f * ctx.dp, chip.textSize, 0.05f)
+    }
+
+    /** The count of a group's speakers follows `--ha-font-size-xs`, and its 16 px badge grows with its line of 1.6. */
+    @Test fun aGroupsCountIsInItsBadge() = each { ctx, sizes, at ->
+        val xs = if (sizes.name == "scale 1.25") 12.5f else 10f
         val count = texts(ctx.show(MediaControlCardView(ctx, card("""{"type":"media-control","entity":"media_player.den"}""")), 400f)).single { it.text.toString() == "2" }
-        assertEquals("$at: the speakers", 12f * ctx.dp, count.textSize, 0.05f)
-        assertEquals("$at: their badge", ctx.px(16f), count.height)
+        assertEquals("$at: the speakers", xs * ctx.dp, count.textSize, 0.05f)
+        assertEquals("$at: their badge", ctx.px(maxOf(16f, 1.6f * xs)), count.height)
         assertTrue("$at: the count is in it", count.paint.fontMetrics.let { it.descent - it.ascent } <= count.height + 1)
     }
 
