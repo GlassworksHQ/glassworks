@@ -24,6 +24,7 @@ internal class IslandLateScripts(
     private val tellPage: (JSONObject) -> Unit,
 ) : LateScriptCard {
     override val view: View get() = card
+    override val viewIndex: Int get() = ctx.scope.build.viewIndex
     override val key: String get() = card.islandConfig.raw.toString()
 
     /** What the page said is missing while it waits, for the error it becomes if the script never comes. */
@@ -81,7 +82,7 @@ internal class IslandLateScripts(
     /** The page failed on a file it was given: a page of the legacy engine won't ask for it again, so the card gets a new one. */
     private fun renewIfLost() {
         if (lost.isEmpty() || !card.waitingForScript) return
-        ctx.session.lateScripts.renew(this, lost)
+        ctx.session.lateScripts.renew(this)
         given -= lost
         lost = emptySet()
     }
@@ -96,7 +97,7 @@ internal class IslandLateScripts(
     fun setShown(now: Boolean) {
         val opened = now && !shown
         shown = now
-        if (opened && files.isNotEmpty()) ctx.session.lateScripts.shown()
+        if (opened && files.isNotEmpty()) ctx.session.lateScripts.shown(this)
     }
 
     override fun addScript(file: String): Boolean {

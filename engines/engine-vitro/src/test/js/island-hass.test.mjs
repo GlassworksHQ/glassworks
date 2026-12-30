@@ -50,7 +50,7 @@ async function settle() { for (let i = 0; i < 5; i++) await tick(); }
  * One island page: the module run in its own context, with [card] as the custom element (a class-like factory:
  * (el) => void sets up el). Returns the bridge and the page's globals.
  */
-async function openPage({ card, strings = STRINGS, height = 40, mountHeight, minContent = 0, overflow = () => 0, overflowBelow = () => 0, dir, snapshot = LAMP, source = SOURCE, epoch = () => 1, connected = () => true, defineLater = false, hidden = false, watchFrontend, initialPathname = '/', initialSearch = '', missing } = {}) {
+async function openPage({ card, strings = STRINGS, height = 40, mountHeight, minContent = 0, overflow = () => 0, overflowBelow = () => 0, dir, snapshot = LAMP, source = SOURCE, epoch = () => 1, connected = () => true, defineLater = false, hidden = false, watchFrontend, initialPathname = '/', initialSearch = '', missing, documentScripts } = {}) {
   const listeners = {};
   // The document's own listeners (visibilitychange), and whether it's hidden (its browser inactive).
   const docListeners = {};
@@ -143,6 +143,7 @@ async function openPage({ card, strings = STRINGS, height = 40, mountHeight, min
     document: {
       dir,
       head: { appendChild(el) { scripts.push(el); } },
+      get scripts() { return documentScripts; },
       get visibilityState() { return docHidden ? 'hidden' : 'visible'; },
       addEventListener(type, fn) { (docListeners[type] = docListeners[type] || []).push(fn); },
       removeEventListener(type, fn) { docListeners[type] = (docListeners[type] || []).filter((f) => f !== fn); },
@@ -1073,23 +1074,26 @@ test('a card whose script is late shows HA\'s error while the page waits, and is
 });
 
 // The page's scripts, for the shims' note of the ones that didn't load: a document that hears their errors.
+const FULL = 'http://127.0.0.1:5';
+const noScripts = () => ({ files: new Map(), loaded: new Set(), ended: new WeakSet(), changed: null });
 function scriptsPage() {
   const heard = [];
   const sandbox = {
     Map, console,
     customElements: { get: () => function () {}, define() {}, whenDefined: () => new Promise(() => {}) },
     HTMLElement: class {},
-    document: { addEventListener: (type, fn, capture) => { if (type === 'error') heard.push([fn, capture]); } },
+    document: { addEventListener: (type, fn, capture) => heard.push([type, fn, capture]) },
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
   // Only the note at the top of the shims: the elements below it have tests of their own.
   vm.runInContext(SHIMS.slice(SHIMS.indexOf('window.vitroMissingScripts'), SHIMS.indexOf('// Minimal HA custom-element shims')), sandbox);
-  const script = (src, type) => ({ localName: 'script', type, getAttribute: (k) => (k === 'src' ? src : null) });
   return {
     missing: sandbox.vitroMissingScripts,
-    fails: (src, type = 'module') => heard.forEach(([fn, capture]) => { assert.equal(capture, true, 'a script\'s error doesn\'t bubble'); fn({ target: script(src, type) }); }),
-    other: (target) => heard.forEach(([fn]) => fn({ target })),
+    // What the browser says about a script element.
+    script: (src, type = 'module') => ({ localName: 'script', type, src: src && new URL(src, FULL).href, getAttribute: (k) => (k === 'src' ? src : null) }),
+    says(what, target) { for (const [type, fn, capture] of heard) if (type === what) { assert.equal(capture, true, 'it doesn\'t bubble'); fn({ target }); } },
+    fails(src, type) { this.says('error', this.script(src, type)); },
   };
 }
 
@@ -1097,15 +1101,56 @@ test('the page notes the script files that failed to load, and nothing else', ()
   const page = scriptsPage();
   page.fails('/cap/hacsfiles/acme/acme-card.js');
   page.fails('/cap/local/old.js', 'text/javascript');
-  page.other({ localName: 'img', getAttribute: () => '/cap/local/none.png' });
-  page.other({ localName: 'script', type: 'module', getAttribute: () => null });
-  page.other(undefined);
-  assert.deepEqual([...page.missing.files], [['/cap/hacsfiles/acme/acme-card.js', 'module'], ['/cap/local/old.js', 'text/javascript']]);
+  page.says('error', { localName: 'img', getAttribute: () => '/cap/local/none.png' });
+  page.says('error', page.script(null));
+  page.says('error', undefined);
+  page.says('load', page.script('/cap/hacsfiles/fine.js'));
+  assert.deepEqual([...page.missing.files.values()].map((f) => [f.src, f.type]), [['/cap/hacsfiles/acme/acme-card.js', 'module'], ['/cap/local/old.js', 'text/javascript']]);
+});
+
+test('a missing script file that another script on the page loads later is missing no more', () => {
+  const page = scriptsPage();
+  const heard = [];
+  page.missing.changed = () => heard.push([...page.missing.files.values()].map((f) => f.src));
+  page.fails('/cap/local/old.js', '');
+  page.fails('/cap/hacsfiles/acme/acme-card.js');
+  // Whatever its address is written like.
+  page.says('load', page.script(FULL + '/cap/local/old.js', ''));
+  assert.deepEqual(heard, [['/cap/local/old.js'], ['/cap/local/old.js', '/cap/hacsfiles/acme/acme-card.js'], ['/cap/hacsfiles/acme/acme-card.js']]);
+  // It ran. A later failure for the same address doesn't put it back.
+  page.fails('/cap/local/old.js', '');
+  assert.equal(page.missing.files.size, 1);
+  assert.equal(heard.length, 3);
+});
+
+test('a script file that has loaded, or that another script is loading, is never added', async () => {
+  const OLD = '/local/old.js';
+  const missing = noScripts();
+  const lack = () => missing.files.set(FULL + OLD, { src: OLD, type: '' });
+  const elements = [];
+  const page = await openPage({ card: plainCard, missing, documentScripts: elements });
+  const push = () => page.ws().push({ type: 'addScript', file: OLD });
+  const failed = { src: FULL + OLD }, loading = { src: FULL + OLD };
+  missing.ended.add(failed);
+  elements.push(failed, loading);
+  lack(); push();
+  assert.equal(page.scripts.length, 0, 'another one is on its way');
+  missing.ended.add(loading); // and failed as well
+  lack(); push();
+  assert.equal(page.scripts.length, 1, 'both ended: it is added');
+  // The panel's word comes late: the file has run by then.
+  lack(); missing.loaded.add(FULL + OLD); push();
+  assert.equal(page.scripts.length, 1);
+  // Nothing is missing any more: the panel hears that.
+  missing.files.clear(); missing.changed();
+  assert.deepEqual(page.ws().sent.filter((m) => m.type === 'scriptsMissing').at(-1), { type: 'scriptsMissing', files: [], again: [] });
 });
 
 test('a script file that failed is reported, and added again once, as it was, when the panel says it is there', async () => {
   const HACS = '/hacsfiles/acme/acme-card.js?hacstag=1';
-  const missing = { files: new Map([[HACS, 'module'], ['/local/old.js', '']]), changed: null };
+  const missing = noScripts();
+  missing.files.set(FULL + HACS, { src: HACS, type: 'module' });
+  missing.files.set(FULL + '/local/old.js', { src: '/local/old.js', type: '' });
   const page = await openPage({ card: plainCard, defineLater: true, missing });
   const said = () => page.ws().sent.filter((m) => m.type === 'scriptsMissing');
   assert.deepEqual(said(), [{ type: 'scriptsMissing', files: [HACS, '/local/old.js'], again: [] }], 'what failed before the bridge opened');
@@ -1127,7 +1172,7 @@ test('a script file that failed is reported, and added again once, as it was, wh
   assert.deepEqual(said(), []);
 
   // One that fails once more is said as such, and again on the next bridge.
-  missing.files.set(HACS, 'module');
+  missing.files.set(FULL + HACS, { src: HACS, type: 'module' });
   missing.changed();
   assert.deepEqual(said(), [{ type: 'scriptsMissing', files: [HACS], again: [HACS] }]);
   await reconnect(page);
@@ -1135,7 +1180,7 @@ test('a script file that failed is reported, and added again once, as it was, wh
 });
 
 test('a page whose scripts all loaded says nothing about them', async () => {
-  const page = await openPage({ card: plainCard, missing: { files: new Map(), changed: null } });
+  const page = await openPage({ card: plainCard, missing: noScripts() });
   assert.deepEqual(page.sent('scriptsMissing'), []);
 });
 

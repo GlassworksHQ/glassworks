@@ -43,6 +43,7 @@ class LateScriptsTest {
     private var config = JSONObject().put("state", "RUNNING")
     private var epoch = 1L
     private var cards = 0
+    private val any by lazy { Card() }
     private val late by lazy {
         LateScripts(
             testSession(
@@ -52,7 +53,7 @@ class LateScriptsTest {
         ).also { it.there = { file -> asked += file; file in served } }
     }
 
-    private inner class Card(private val page: Boolean = true, override val key: String = "card ${cards++}") : LateScriptCard {
+    private inner class Card(private val page: Boolean = true, override val key: String = "card ${cards++}", override val viewIndex: Int = 0) : LateScriptCard {
         val got = ArrayList<String>()
         override val view = View(activity)
         override fun addScript(file: String): Boolean { if (page) got += file; return page }
@@ -106,7 +107,7 @@ class LateScriptsTest {
         pass(50_000); assertEquals("60 s", 3, asked.size)
         pass(24 * 3_600_000L); assertEquals("and no more", 3, asked.size)
 
-        late.shown(); late.shown(); settle()
+        late.shown(any); late.shown(any); settle()
         pass(3_600_000); assertEquals("once per opening, however many cards it shows", 4, asked.size)
 
         heard("RUNNING")
@@ -130,14 +131,14 @@ class LateScriptsTest {
         late.wait(card, setOf(MUSHROOM), again = emptySet())
         pass(2_000); pass(8_000); pass(5_000)
         assertEquals(2, asked.size)
-        late.shown(); late.shown(); settle()
+        late.shown(any); late.shown(any); settle()
         assertEquals("one now", 3, asked.size)
         pass(49_999); assertEquals(3, asked.size)
         pass(1); assertEquals("the round's last one still comes", 4, asked.size)
         pass(3_600_000); assertEquals(4, asked.size)
 
         served += MUSHROOM
-        late.shown(); settle()
+        late.shown(any); settle()
         assertEquals(listOf(MUSHROOM), card.got)
     }
 
@@ -176,7 +177,7 @@ class LateScriptsTest {
         }
         assertEquals(3, asked.size)
         assertEquals(3, card.got.size)
-        late.shown(); settle()
+        late.shown(any); settle()
         assertEquals(4, card.got.size)
     }
 
@@ -195,7 +196,7 @@ class LateScriptsTest {
         late.wait(stays, setOf(GONE), again = emptySet())
         late.leave(stays)
         pass(3_600_000)
-        heard("STARTING"); heard("RUNNING"); late.shown(); settle()
+        heard("STARTING"); heard("RUNNING"); late.shown(any); settle()
         assertEquals(emptyList<String>(), asked)
         assertTrue(watchers.isEmpty())
         val gone = Card()
@@ -234,11 +235,39 @@ class LateScriptsTest {
         assertEquals(listOf(3, 3), listOf(GONE, MUSHROOM).map { f -> asked.count { it == f } })
         // And with a card that's built again for it each time, saying nothing of what the one before it had.
         val built = Card(key = card.key)
-        late.renew(card, setOf(MUSHROOM)); late.leave(card)
+        late.renew(card); late.leave(card)
         late.wait(built, setOf(MUSHROOM, GONE), again = emptySet())
         pass(3_600_000)
-        assertEquals("one more for the file it didn't come for", 7, asked.size)
-        assertEquals(3, asked.count { it == MUSHROOM })
+        assertEquals("no more", 6, asked.size)
+    }
+
+    /** What a page says can't start tries: not even one that takes it back and says it again for as long as it lives. */
+    @Test fun aPageThatChangesItsMindGetsNoMoreTries() {
+        val card = Card()
+        repeat(400) {
+            late.wait(card, setOf(GONE), again = emptySet())
+            pass(2_000)
+            late.wait(card, emptySet(), again = emptySet())
+        }
+        assertEquals(3, asked.size)
+    }
+
+    /** The same card on two views: what one of them had is none of the other's. */
+    @Test fun aTwinOnAnotherViewHasItsOwnFirstTry() {
+        served += MUSHROOM
+        val one = Card(key = "twin")
+        late.wait(one, setOf(MUSHROOM), again = emptySet())
+        repeat(4) { val had = one.got.size; pass(60_000); if (one.got.size > had) late.wait(one, setOf(MUSHROOM), again = setOf(MUSHROOM)) }
+        assertEquals(3, asked.size)
+        late.renew(one); late.leave(one)
+        late.wait(Card(key = "twin"), setOf(MUSHROOM), again = emptySet())
+        pass(3_600_000)
+        assertEquals("built again on its own view, it's the same card", 3, asked.size)
+        val twin = Card(key = "twin", viewIndex = 1)
+        late.wait(twin, setOf(MUSHROOM), again = emptySet())
+        pass(3_600_000)
+        assertEquals(4, asked.size)
+        assertEquals(listOf(MUSHROOM), twin.got)
     }
 
     /** One request at a time, and none of them on the threads the pictures load on. */
@@ -266,7 +295,7 @@ class LateScriptsTest {
         served += MUSHROOM
         pass(2_000); pass(8_000); pass(50_000); pass(3_600_000)
         assertEquals("bounded, like any other", 3, asked.size)
-        late.shown(); settle()
+        late.shown(any); settle()
         assertEquals(4, asked.size)
     }
 

@@ -217,7 +217,7 @@ class IslandLateScriptsTest {
         idle()
         val before = asked.size
         served += HACS
-        late.shown()
+        late.shown(lateOf(one))
         pass(3_600_000)
         assertEquals(before, asked.size)
     }
@@ -253,7 +253,7 @@ class IslandLateScriptsTest {
     @Test fun aCardGivesUpAtItsLatestEndHoweverOftenItsFileComes() {
         val one = cards().first()
         misses(one, HACS)
-        val late = one.javaClass.getDeclaredField("lateScripts").apply { isAccessible = true }.get(one) as dev.glassworks.engine.vitro.ui.LateScriptCard
+        val late = lateOf(one)
         repeat(17) { pass(10_000); assertTrue("given at ${(it + 1) * 10} s", late.addScript(HACS)) }
         assertNull(one.failure)
         pass(9_000)
@@ -303,6 +303,40 @@ class IslandLateScriptsTest {
 
     private val seen = HashSet<WebIslandCardView>()
 
+    private fun lateOf(card: WebIslandCardView) =
+        card.javaClass.getDeclaredField("lateScripts").apply { isAccessible = true }.get(card) as dev.glassworks.engine.vitro.ui.LateScriptCard
+
+    /** A view that's built again shows its cards anew, which is no opening. Another view somebody opens right after it is one. */
+    @Test fun aViewBuiltAgainDoesNotSwallowTheOpeningOfAnother() {
+        server.dashboardConfig = JSONObject("""{"views": [
+          {"path": "a", "cards": [{"type": "custom:acme-card", "entity": "light.lounge_lamp", "n": 1}]},
+          {"path": "b", "cards": [{"type": "custom:old-card", "entity": "light.lounge_lamp", "n": 2}]}]}""")
+        server.pushEvent(server.eventSubscriptionId("lovelace_updated")!!, JSONObject().put("event_type", "lovelace_updated"))
+        fun card(n: Int) = cards().single { it.islandConfig.raw.optInt("n") == n }
+        awaitMain("the edit is built") { cards().size == 1 && cards().single().islandConfig.raw.optInt("n") == 1 }
+        page.load("$base/wall-test/b")
+        awaitMain("both views are there") { cards().size == 2 }
+        fun lacks(n: Int, file: String) {
+            slots().getValue(card(n).islandSlotId!!).onConnected {}
+            misses(card(n), file)
+        }
+        lacks(2, "/local/legacy.js")
+        page.load("$base/wall-test/a"); idle()
+        lacks(1, HACS)
+        repeat(20) { pass(10_000); awaitIdle() }
+        val gaveUp = card(1)
+        assertNotNull(gaveUp.failure)
+
+        served += HACS
+        view().session!!.lateScripts.shown(lateOf(gaveUp))
+        pass(1); awaitIdle()
+        awaitMain("built again") { card(1) !== gaveUp }
+        val before = asked.count { it == "/local/legacy.js" }
+        page.load("$base/wall-test/b"); idle()
+        pass(1); awaitIdle()
+        assertEquals("asked for at once", before + 1, asked.count { it == "/local/legacy.js" })
+    }
+
     /** Built again below the first screen: the page stays where somebody scrolled it, now or when they come back to it. */
     @Test fun buildingACardAgainKeepsTheScrollPosition() {
         val lamps = (1..90).joinToString(",") { """{"type": "tile", "entity": "light.lounge_lamp"}""" }
@@ -327,7 +361,7 @@ class IslandLateScriptsTest {
             served += HACS
             if (hidden) { page.load("$base/wall-test/b"); idle() }
             val before = asked.size
-            view().session!!.lateScripts.shown()
+            view().session!!.lateScripts.shown(lateOf(card))
             pass(6_000); awaitIdle()
             assertEquals("the opening's one try", before + 1, asked.size)
             if (hidden) page.load("$base/wall-test/a")

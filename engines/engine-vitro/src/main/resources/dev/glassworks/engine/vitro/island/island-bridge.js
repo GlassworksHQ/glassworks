@@ -784,24 +784,32 @@ function vitroReannounce() {
 // for all its cards, and says which one is there now (`addScript`). The page adds that one again, as it was; the browser
 // asks for a file that failed afresh (GeckoView 144 doesn't for a module: the panel opens a new page there). The ones that
 // were added again and failed once more are named in `again` too: the panel starts no new tries for them.
-const vitroScripts = window.vitroMissingScripts || { files: new Map() };
+// Files are told apart by their whole address (`script.src`). A file never runs twice in the page: one that has loaded, or that
+// another script on the page is loading right now, isn't added.
+const vitroScripts = window.vitroMissingScripts || { files: new Map(), loaded: new Set(), ended: new WeakSet() };
 const vitroAddedAgain = new Set();
 function vitroMissing() {
-  const files = [...vitroScripts.files.keys()];
-  return files.length ? { type: 'scriptsMissing', files: files.map(vitroHaPath), again: files.filter((f) => vitroAddedAgain.has(f)).map(vitroHaPath) } : null;
+  const files = [...vitroScripts.files];
+  return files.length
+    ? { type: 'scriptsMissing', files: files.map(([, f]) => vitroHaPath(f.src)), again: files.filter(([url]) => vitroAddedAgain.has(url)).map(([, f]) => vitroHaPath(f.src)) }
+    : null;
 }
 function vitroAddScript(file) {
-  const src = [...vitroScripts.files.keys()].find((f) => vitroHaPath(f) === file);
-  if (!src) return;
-  const script = document.createElement('script');
-  if (vitroScripts.files.get(src)) script.type = vitroScripts.files.get(src);
-  script.setAttribute('src', src);
-  vitroScripts.files.delete(src);
-  vitroAddedAgain.add(src);
+  const [url, missing] = [...vitroScripts.files].find(([, f]) => vitroHaPath(f.src) === file) || [];
+  if (!url) return;
+  vitroScripts.files.delete(url);
+  vitroAddedAgain.add(url);
   vitroMissingSaid = vitroMissing();
+  if (vitroScripts.loaded.has(url) || [...(document.scripts || [])].some((s) => s.src === url && !vitroScripts.ended.has(s))) return;
+  const script = document.createElement('script');
+  if (missing.type) script.type = missing.type;
+  script.setAttribute('src', missing.src);
   document.head.appendChild(script);
 }
-vitroScripts.changed = () => vitroSay(vitroMissing());
+vitroScripts.changed = () => {
+  vitroSay(vitroMissing() || { type: 'scriptsMissing', files: [], again: [] });
+  vitroMissingSaid = vitroMissing();
+};
 vitroMissingSaid = vitroMissing();
 function subscribeLine(sid, entry) { return { type: 'subscribe', sid, msg: entry.msg, resubscribe: entry.resubscribe }; }
 async function vitroSubscribeMessage(callback, message, options) {

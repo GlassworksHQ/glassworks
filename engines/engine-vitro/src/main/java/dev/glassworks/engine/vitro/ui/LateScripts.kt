@@ -16,7 +16,8 @@ import org.json.JSONObject
 internal interface LateScriptCard {
     val view: View
 
-    /** The same for the card that's built in this one's place. */
+    /** The view it's on, and what it is there: the same for the card that's built in its place. */
+    val viewIndex: Int
     val key: String
 
     /** The card's page adds [file] again. False without a page (the card gave up its wait): it needs a new one. */
@@ -30,9 +31,9 @@ internal interface LateScriptCard {
  *
  * Each missing file has its own count of tries, however many cards miss it: after each of [GAPS_MS], then again from the start
  * when Home Assistant has started (or the connection is a new one). When they're used up, only two things ask once more: a
- * dashboard that comes back on screen ([shown]), and a card that never had the file. What a page says about a file it was given
- * already starts nothing, nor does a card built again for one, so a file that's there and never loads ends like one that's
- * never there.
+ * dashboard that comes back on screen ([shown]), and a card that misses the file for the first time. That's once for a card and
+ * a file, whatever its page says after it and however often it's built again, so a file that's there and never loads ends
+ * like one that's never there.
  *
  * A file that's there now goes back to the cards: their pages add it again, and a card that gave up its wait is built again in its
  * place. So is one whose page fails on it once more ([renew]). A page never lists a script that ran, or ran half and threw, so
@@ -47,8 +48,8 @@ internal class LateScripts(private val session: VitroSession) {
         var left = GAPS_MS.size
         /** When it's asked for next ([SystemClock.uptimeMillis]), or [NEVER]. */
         var due = NEVER
-        /** The cards built again for it ([LateScriptCard.key]). */
-        val renewed = HashSet<String>()
+        /** Every card that missed it so far ([id]). */
+        val known = HashSet<String>()
     }
 
     private val missing = LinkedHashMap<String, Missing>()
@@ -58,10 +59,12 @@ internal class LateScripts(private val session: VitroSession) {
     private var epoch = 0L
     private var running = false
 
-    /** Cards that wait to be built again together ([renew]), and the time up to which that shows them, which is no opening. */
+    /** Cards that wait to be built again together ([renew]). */
     private val renewing = LinkedHashSet<LateScriptCard>()
     private val buildRenewed = Runnable { buildAgain(renewing.toList()).also { renewing.clear() } }
-    private var quietUntil = 0L
+
+    /** The views built again, and the time up to which that shows their cards, which is no opening. */
+    private val quietUntil = HashMap<Int, Long>()
 
     private val now get() = SystemClock.uptimeMillis()
 
@@ -81,7 +84,8 @@ internal class LateScripts(private val session: VitroSession) {
         }
         for (file in files) {
             val m = missing.getOrPut(file, ::Missing)
-            val first = m.cards.add(card) && file !in again && card.key !in m.renewed
+            m.cards += card
+            val first = m.known.add(id(card)) && file !in again
             if (m.due != NEVER || file in asking) continue
             if (m.left > 0) plan(m) else if (first) m.due = now + GAPS_MS[0]
         }
@@ -96,9 +100,9 @@ internal class LateScripts(private val session: VitroSession) {
         follow()
     }
 
-    /** A card is on screen again (its dashboard or its view was opened): one try now for each file, ahead of the ones to come. */
-    fun shown() {
-        if (now < quietUntil) return
+    /** [card] is on screen again (its dashboard or its view was opened): one try now for each file, ahead of the ones to come. */
+    fun shown(card: LateScriptCard) {
+        if (now < (quietUntil[card.viewIndex] ?: 0L)) return
         for ((file, m) in missing) {
             if (m.cards.isEmpty() || file in asking || m.due <= now) continue
             if (m.due != NEVER) m.left++ // it still comes, after this one
@@ -112,8 +116,7 @@ internal class LateScripts(private val session: VitroSession) {
      * page. GeckoView 144 (the legacy build) keeps a module that failed, or whose import did, for as long as its document lasts,
      * and never asks for it again. Cards that say so together are built together.
      */
-    fun renew(card: LateScriptCard, files: Set<String>) {
-        for (file in files) missing[file]?.renewed?.add(card.key)
+    fun renew(card: LateScriptCard) {
         if (renewing.isEmpty()) session.main.postDelayed(buildRenewed, TOGETHER_MS)
         renewing += card
     }
@@ -121,8 +124,10 @@ internal class LateScripts(private val session: VitroSession) {
     private fun startOver(m: Missing) {
         m.left = GAPS_MS.size
         m.due = NEVER
-        m.renewed.clear()
+        m.known.clear()
     }
+
+    private fun id(card: LateScriptCard) = "${card.viewIndex} ${card.key}"
 
     private fun plan(m: Missing) {
         m.due = now + GAPS_MS[GAPS_MS.size - m.left]
@@ -188,7 +193,6 @@ internal class LateScripts(private val session: VitroSession) {
         m.cards.clear()
         val closed = cards.filterNot { it.addScript(file) }
         val built = buildAgain(closed)
-        m.renewed += built.map { it.key }
         // Not on a page now (a view prepared ahead): built again when it's shown and the file asked for once more.
         m.cards += closed - built
     }
@@ -199,7 +203,7 @@ internal class LateScripts(private val session: VitroSession) {
         for ((page, theirs) in cards.groupBy { c -> generateSequence(c.view.parent) { it.parent }.firstOrNull { it is VitroView } as VitroView? }) {
             if (page == null) continue
             theirs.forEach { card -> missing.values.forEach { it.cards -= card } }
-            quietUntil = now + QUIET_MS
+            theirs.forEach { quietUntil[it.viewIndex] = now + QUIET_MS }
             page.buildAgainWith(theirs.map { it.view })
             done += theirs
         }
