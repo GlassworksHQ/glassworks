@@ -657,7 +657,7 @@ export function InPlaceRestorePoint({ f, s, d = f.frame }: P) {
   const [failed, setFailed] = useState<string | null>(null);
   return (
     <>
-      <RestorePointScreen log={<Log s={s} />} status={r.status} verifiedDigest={r.digest} downloaded={r.downloaded} offered={r.offered} restoreFilename={r.filename} errorMessage={r.error}
+      <RestorePointScreen log={<Log s={s} />} status={r.status} verifiedDigest={r.digest} downloaded={r.downloaded} offered={r.offered} restoreFilename={r.filename} errorMessage={r.error} full={r.full} notOriginal={r.notOriginal}
         words={inPlaceWordsOf(d)} downloadError={failed}
         onDownload={() => { setFailed(null); void f.restoreZip().then(({ blob, name }) => saveFile(blob, name)).catch((e: Error) => setFailed(e.message)); }}
         onConfirmCopy={() => void f.confirmCopy()}
@@ -672,6 +672,7 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
   const tx = useText();
   const u = s.undo ?? { at: 'start' };
   const words = d.imageFlow.inPlace?.words;
+  const own = u.own && <Note tone="info" title={t('image.undo.own.title')}>{t('image.undo.own.body', { the: d.the })}</Note>;
   if (u.at === 'startup' || u.at === 'restart-error') {
     const failed = u.at === 'restart-error';
     return (
@@ -679,6 +680,7 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
         <h2 id="h">{failed ? t('image.undo.startup.failed') : t('image.undo.startup.check')}</h2>
         <p className="lede">{cap(t('image.undo.startup.written', { the: d.the }))} {failed ? t('image.undo.startup.retry') : t('image.undo.done.lede', { the: d.the })}</p>
         <p className="small">{t('image.undo.done.checked')} {cap(t('image.undo.done.unreadable', { the: d.the }))}</p>
+        {own}
         {s.connectError && <Note tone="bad">{tx(s.connectError)}</Note>}
         <Foot back={null} busy={s.connecting}>
           {failed ? <button type="button" className="btn ghost" disabled={s.connecting} onClick={() => { void f.undoFlash(); }}>{t('common.tryAgain')}</button>
@@ -696,6 +698,7 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
         <p className="lede">{t('image.undo.startup.seen')}</p>
         {/* the restore's exception to read-back (AGENTS.md hard rule 1): checked before the write, not after it */}
         <p className="small">{t('image.undo.done.checked')} {cap(t('image.undo.done.unreadable', { the: d.the }))}</p>
+        {own}
         <Foot back={null}>
           <button type="button" className="btn ghost" onClick={() => f.backToChoice()}>{t('image.undo.installAgain')}</button>
           <Link className="btn ember" href="/">{t('done.backToKiln')}</Link>
@@ -735,6 +738,7 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
       <section className="card" aria-labelledby="h">
         <h2 id="h">{t('image.undo.working.title')}</h2>
         <Hands the={d.the} />
+        {own}
         <Progress rows={rows} label={t('image.undo.working.progress')} />
         <Log s={s} />
       </section>
@@ -751,6 +755,7 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
           <UsbSetup d={d} />
           <ByHandFastboot d={d} />
         </>}
+        {own}
         {u.error && <Note tone="bad">{tx(u.error)}</Note>}
         {!s.connecting && <BrowserAsk listed={d.listed} short={d.short} the={d.the} />}
         {s.connectError && <Note tone="bad">{tx(s.connectError)}</Note>}
@@ -764,9 +769,11 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
     <section className="card" aria-labelledby="h">
       <h2 id="h">{t('image.restoreOriginal')}</h2>
       <p className="lede">{words?.['inPlace.wayBack']}</p>
-      {u.source === 'browser' && <Note tone="ok" title={t('image.undo.found.title')}>{t('image.undo.found.body')}</Note>}
+      {u.source && own}
+      {u.source && u.helped && <Note tone="info">{t('image.undo.file.helped', { the: d.the })}</Note>}
+      {u.source === 'browser' && !u.own && <Note tone="ok" title={t('image.undo.found.title')}>{t('image.undo.found.body')}</Note>}
       {u.source === 'file' && <Note tone="ok" title={t('image.undo.file.title')}>{u.fileName ?? t('image.undo.file.picked')}</Note>}
-      {!u.source && <Note tone="turn" title={t('image.undo.pick.title')}>{t('image.undo.pick.body')}</Note>}
+      {!u.source && <Note tone="turn" title={t('image.undo.pick.title')}>{u.needs === 'later' && u.error ? tx(u.error) : u.needs ? t('image.undo.pick.first') : t('image.undo.pick.body')}</Note>}
       <div className="fields">
         <FilePick
           label={u.source ? t('image.undo.field.another') : t('image.undo.field')}
@@ -775,7 +782,7 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
           onFile={(x) => { void f.pickRestoreZip(x); }}
         />
       </div>
-      {u.error && <Note tone="bad">{tx(u.error)}</Note>}
+      {u.error && u.needs !== 'later' && <Note tone="bad">{tx(u.error)}</Note>}
       {s.connecting && <p className="status work" role="status">{tx(picking(d))}</p>}
       {s.connectError && <Note tone="bad">{tx(s.connectError)}</Note>}
       <p className="small">{t('image.undo.restartNote', { the: d.the })}</p>

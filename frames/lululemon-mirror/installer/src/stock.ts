@@ -700,6 +700,40 @@ export function patchedKeyFingerprint(dex: Uint8Array): string | undefined {
   return ours.length === 1 ? PATCHED_FP_STRING.exec(ours[0]!)![1] : undefined;
 }
 
+/**
+ * Whose services.jar this is, by what is in it: `original` still has the log line every install replaces, `changed` has a
+ * key fingerprint in its place (`patchedKeyFingerprint`). Neither, both, or a jar that can't be read is `unknown`.
+ */
+export async function servicesJarOrigin(jar: Uint8Array): Promise<'original' | 'changed' | 'unknown'> {
+  try {
+    const dex = await zipEntry(jar, 'classes.dex');
+    if (!dex) return 'unknown';
+    const strings = readDexStrings(dex);
+    const stock = strings.includes(START_CONFIRMATION_LOG_STRING);
+    const ours = strings.filter((x) => x.length === START_CONFIRMATION_LOG_STRING.length && PATCHED_FP_STRING.test(x)).length;
+    return stock && !ours ? 'original' : !stock && ours === 1 ? 'changed' : 'unknown';
+  } catch { return 'unknown'; }
+}
+
+/** An adb key of no computer: its fingerprint only stands in for the unknown one while two jars are compared, and is never written. */
+const COMPARE_KEY = `${btoa(String.fromCharCode(64, 0, 0, 0, ...new Uint8Array(520)))} kiln-compare`;
+
+/**
+ * Whether `got` is `original` as an install changes it, whatever computer's key it trusts and whichever earlier version of
+ * this patch wrote it: both are patched for the same key, and must then be the same bytes, and what the patch leaves out
+ * of that, the padding at the end, must be the patch's own. A jar this patch refuses, or one a later version changed in
+ * a way this one doesn't know, is not.
+ */
+export async function isPatchedFrom(original: Uint8Array, got: Uint8Array): Promise<boolean> {
+  if (got.length !== original.length || await servicesJarOrigin(got) !== 'changed' || await servicesJarOrigin(original) !== 'original') return false;
+  try {
+    const { eocd } = parseZipEntries(got);
+    if (got.subarray(eocd + 22).some((x) => x !== 0x20)) return false;
+    const [a, b] = [(await patchStockServicesJar(original, COMPARE_KEY)).patched, (await patchStockServicesJar(got, COMPARE_KEY)).patched];
+    return a.length === b.length && a.every((x, i) => x === b[i]);
+  } catch { return false; }
+}
+
 export interface PatchStockServicesJarOptions {
   /**
    * Also apply the two verified Device Owner fixes in `classes.dex`, so stock lets

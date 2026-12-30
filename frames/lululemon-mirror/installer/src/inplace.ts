@@ -21,7 +21,7 @@ import { makeOnlyHome, setPortrait } from './flash';
 import { AID, LABELS, buildUserdata, macFromSerial } from './image';
 import { DEFAULT_WIFI_TEMPLATE, STOCK_PROBE_ASSETS, STOCK_PROBE_LABELS, buildStageUserdata } from './stage';
 import {
-  SPARSE_BLOCK_SIZE, STOCK_SERVICES_JAR_PATH, STOCK_SYSTEM_PARTITION_BYTES, USB_ALLOW_PERMISSION, buildSurgicalSparseImage, buildSurgicalSparseImageFiles, hideStockBloat, patchStockServicesJar, patchedKeyFingerprint,
+  SPARSE_BLOCK_SIZE, STOCK_SERVICES_JAR_PATH, STOCK_SYSTEM_PARTITION_BYTES, USB_ALLOW_PERMISSION, buildSurgicalSparseImage, buildSurgicalSparseImageFiles, hideStockBloat, isPatchedFrom, patchStockServicesJar, patchedKeyFingerprint, servicesJarOrigin,
   type FiemapExtent,
 } from './stock';
 import { describeMirrorUpdates, readMirrorUpdates } from './updates';
@@ -416,6 +416,12 @@ export function mirrorInPlace(words: Record<string, unknown>): InPlaceCode {
     },
     keptMatches: keptBundleFits,
     restored: restoredFiles,
+    // services.jar decides: every install changes it, and it is the file that keeps lululemon's setup Wi-Fi off
+    async restoreOrigin(originals) {
+      const jar = originals.get(STOCK_SERVICES_JAR_PATH);
+      return jar ? servicesJarOrigin(jar) : 'unknown';
+    },
+    changedByInstall: async (path, original, got) => path === STOCK_SERVICES_JAR_PATH && isPatchedFrom(original, got),
     appInstall: (p, o) => installInPlace(p, o),
     // no beforeRestore: everything app-install changed is in userdata, which the way back writes fresh (below), so
     // there is nothing to undo over adb first, and the way back works the same when Kiln can't reach adb at all

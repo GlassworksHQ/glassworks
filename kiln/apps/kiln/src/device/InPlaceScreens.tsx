@@ -442,6 +442,10 @@ export interface RestorePointScreenProps {
   offered?: boolean;
   restoreFilename: string;
   errorMessage: string | null;
+  /** The browser has no room for it. */
+  full?: boolean;
+  /** It holds a system an earlier install had changed: whether this browser has the original's too. */
+  notOriginal?: 'kept' | 'missing';
   words: InPlaceWords;
   onDownload(): void;
   /** The person says the copy is saved: a browser can't tell the page whether a download landed. */
@@ -467,7 +471,7 @@ export function RestorePointScreen(p: RestorePointScreenProps) {
   if (status === 'error') {
     return (
       <Problem title={t('restorePoint.error.title')} safe={t('restorePoint.error.safe', { the })}
-        fix={t('restorePoint.error.fix')}
+        fix={p.full ? t('restorePoint.error.full') : t('restorePoint.error.fix')}
         details={(p.errorMessage || p.log) && <>{p.errorMessage && <pre className="raw">{p.errorMessage}</pre>}{p.log}</>}>
         <Foot>
           {p.onRetry && <button type="button" className="btn ember" onClick={p.onRetry}>{t('common.tryAgain')}</button>}
@@ -493,6 +497,7 @@ export function RestorePointScreen(p: RestorePointScreenProps) {
       {ready && <Note tone="ok" title={t('restorePoint.saved.title')} role="status">
         {t('restorePoint.saved.body')}{digest && <> {rich(t, 'keep.fingerprint', { fingerprint: <code title={digest}>{digest.slice(0, 12)}</code> })}</>}
       </Note>}
+      {ready && p.notOriginal && <Note tone="info" title={t('restorePoint.notOriginal.title')}>{p.notOriginal === 'kept' ? t('restorePoint.notOriginal.kept', { the }) : t('restorePoint.notOriginal.missing', { the })}</Note>}
       {ready && (
         <div className={`keep${p.downloaded ? ' kept' : ''}`}>
           <span className="ico"><DownloadGlyph /></span>

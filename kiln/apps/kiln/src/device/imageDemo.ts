@@ -20,7 +20,7 @@ export const IMAGE_DEMOS = ['flash-image', 'flash-release', 'flash-release-downl
   'image-wifi', 'image-wifi-writing', 'image-adb', 'image-done-wifi', 'image-done-wifi-unconfirmed',
   ...['place-choose', 'place-start', 'place-fastboot', 'place-confirm', 'place-stage', 'place-join-wifi', 'place-joined', 'place-wifi-unreachable', 'place-receive-lan', 'place-receive-ble', 'place-lna-denied', 'place-receive-file', 'place-restore-point', 'place-restore-offered', 'place-restore-copied',
     'place-fastboot-again', 'place-working', 'place-connect', 'place-first-start', 'place-installing', 'place-done', 'place-error-bundle', 'place-error-lost', 'place-error-not-taken', 'place-error-write',
-    'place-undo', 'place-undo-fastboot', 'place-undo-working', 'place-undo-error', 'place-undo-restart-error', 'place-undo-startup', 'place-undo-done', 'place-undo-refused', 'place-run', 'place-resume', 'place-resume-staged',
+    'place-undo', 'place-undo-fastboot', 'place-undo-working', 'place-undo-error', 'place-undo-restart-error', 'place-undo-startup', 'place-undo-done', 'place-undo-refused', 'place-restore-not-original', 'place-undo-not-original', 'place-undo-own', 'place-run', 'place-resume', 'place-resume-staged',
     'place-reinstall-no-bluetooth', 'place-reinstall-no-address'] as const] as const;
 export type ImageDemo = (typeof IMAGE_DEMOS)[number];
 
@@ -231,6 +231,8 @@ async function placeDemo({ frame, sim }: Pick<DeviceEntry, 'frame' | 'sim'>, nam
     tampered: name === 'place-error-bundle',
     // place-error-not-taken: fastboot takes the system write, but the started system still has the old file
     systemNotTaken: name === 'place-error-not-taken',
+    // another computer's Glassworks on it, and this browser without that install's restore point
+    already: name.endsWith('-not-original') || name === 'place-undo-own',
     tick: (ms) => tick(ms),
     ...(fast ? {} : { bleFrameDelayMs: 120 }),
   });
@@ -243,7 +245,7 @@ async function placeDemo({ frame, sim }: Pick<DeviceEntry, 'frame' | 'sim'>, nam
     // place-working: the second session's system write, held at half way; place-error-write: it fails there
     // place-undo-working / -error: the way back's write, held at 40 %, or failing
     if (name === 'place-working' || name === 'place-undo-working') return { ...fb, flashBlob: async (p: string, b: Blob, on?: (x: number) => void) => { if (p === 'system' && (name === 'place-working' || undoing)) { on?.(name === 'place-working' ? 0.5 : 0.4); return held<void>(); } return fb.flashBlob(p, b, on); } };
-    if (name === 'place-error-write' || name === 'place-undo-error') return { ...fb, flashBlob: async (p: string, b: Blob, on?: (x: number) => void) => { if (p === 'system' && (name === 'place-error-write' || undoing)) { on?.(0.3); throw new Error('transferOut: the device was disconnected'); } return fb.flashBlob(p, b, on); } };
+    if (name === 'place-error-write' || name === 'place-undo-error' || name === 'place-undo-own') return { ...fb, flashBlob: async (p: string, b: Blob, on?: (x: number) => void) => { if (p === 'system' && (name !== 'place-undo-error' || undoing)) { on?.(0.3); throw new Error('transferOut: the device was disconnected'); } return fb.flashBlob(p, b, on); } };
     // place-error-lost: the second session's userdata write (after the stage's) stops, once the system is written
     if (name === 'place-error-lost') return { ...fb, flashBlob: async (p: string, b: Blob, on?: (x: number) => void) => { if (p === 'userdata' && userdataWrites++ === 1) throw new Error('the bootloader stopped answering'); return fb.flashBlob(p, b, on); } };
     return fb;
@@ -320,7 +322,7 @@ async function placeDemo({ frame, sim }: Pick<DeviceEntry, 'frame' | 'sim'>, nam
   const second = image.connectFastboot();
   await waitFor(() => image.state.screen === 'restore-point' && image.state.restorePoint?.status === 'ready');
   await second;
-  if (name === 'place-restore-point') return done; // Continue waits for the copy
+  if (name === 'place-restore-point' || name === 'place-restore-not-original') return done; // Continue waits for the copy
   // the person downloads the copy and says it's saved: Continue opens
   await image.restoreZip();
   if (name === 'place-restore-offered') return done;
@@ -331,16 +333,17 @@ async function placeDemo({ frame, sim }: Pick<DeviceEntry, 'frame' | 'sim'>, nam
     return done;
   }
   await image.continueInstall();
+  if (name === 'place-undo-own') { await image.restoreAfterError(); return done; }
   if (name === 'place-connect') return done;
   if (name.startsWith('place-undo')) {
     // place-undo-refused: a restore point whose original file changed in this browser since it was saved; the check
     // before the first write refuses it, and nothing is written
     if (name === 'place-undo-refused') {
-      const kept = (await store.latestRestore())!;
-      await store.putRestore(kept.serial, kept.digest, kept.files.map((f) => (f.filename.endsWith('.orig') ? { ...f, data: f.data.map((x, i) => (i === 0 ? x ^ 1 : x)) } : f)));
+      const read = store.getRestore;
+      store.getRestore = async (...key) => (await read(...key))?.map((f) => (f.filename.endsWith('.orig') ? { ...f, data: f.data.map((x, i) => (i === 0 ? x ^ 1 : x)) } : f));
     }
     await image.startUndo();
-    if (name === 'place-undo') return done;
+    if (name === 'place-undo' || name === 'place-undo-not-original') return done;
     undoing = true;
     image.undoByHand();
     if (name === 'place-undo-fastboot') return done;

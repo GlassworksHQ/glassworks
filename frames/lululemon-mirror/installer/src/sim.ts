@@ -5,7 +5,7 @@ import type { PanelShell } from '@glassworks/adb';
 import { FakeKeySocket, fakeApk } from '@glassworks/app-adb/fakes';
 import { sha256Hex, type DeviceSim, type FastbootLike, type InPlaceCode, type InPlaceSim } from '@glassworks/kiln-core';
 import {
-  FAKE_SERIAL, FakeMirror, FakeStockAgent, FakeTwoStageFastboot, FirstBootMirror, MIRROR_KIOSK, buildFakeGwsbBundle, fakeMirrorApk,
+  FAKE_SERIAL, FakeMirror, FakeStockAgent, FakeTwoStageFastboot, FirstBootMirror, MIRROR_KIOSK, buildFakeGwsbBundle, fakeJarBytes, fakeMirrorApk,
   type FakeMirrorOptions,
 } from '../test/fakes';
 import design from '../../design/installer.json';
@@ -63,6 +63,22 @@ function writeSparseOverFile(sparse: Uint8Array, extents: readonly { logical: nu
   return out;
 }
 
+/** The made-up jar's first bytes: a ZIP's as lululemon's own, the second one changed as an install's. */
+const STOCK_FIRST = 0x50, CHANGED_FIRST = 0xaf, SECOND = 0x4b;
+const isOriginal = (jar: Uint8Array) => jar[0] === STOCK_FIRST && jar[1] === SECOND;
+
+/**
+ * The stand-in for the services.jar patch: one byte says the jar is changed, the next whose key it trusts (a key whose
+ * comment says `other` is another computer's). A key that says `newer` patches as a later Kiln might: a byte more.
+ */
+export function simPatchedJar(jar: Uint8Array, adbKey: string): Uint8Array {
+  const out = jar.slice();
+  out[0] = CHANGED_FIRST;
+  out[1] = /other/.test(adbKey) ? SECOND ^ 1 : SECOND;
+  if (/newer/.test(adbKey)) out[2] = out[2]! ^ 1;
+  return out;
+}
+
 /**
  * The Mirror's real in-place code with stand-ins where it needs the device's own files: the stage is a marker and the
  * secret (no ext4 to build), and the build patches nothing (the bundle's jar is made up) but lays the same surgical
@@ -78,8 +94,7 @@ export const simInPlaceCode: InPlaceCode = {
     const meta = JSON.parse(new TextDecoder().decode(bundle.subarray(12, 12 + metaLen))) as Parameters<typeof bundleExtents>[0];
     const jar = bundle.slice(12 + metaLen);
     const extents = bundleExtents(meta, jar.length);
-    const patched = jar.slice();
-    patched[0] = patched[0]! ^ 0xff; // a stand-in change, inside the file's own blocks
+    const patched = simPatchedJar(jar, o.adbKey); // a stand-in change, inside the file's own blocks
     const systemBytes = o.partitionBytes.system ?? SYSTEM_BYTES;
     const sparse = (b: Uint8Array) => new Blob([buildSurgicalSparseImage(systemBytes, extents, b) as Uint8Array<ArrayBuffer>]);
     const patchedSha256 = await sha256Hex(patched);
@@ -87,11 +102,19 @@ export const simInPlaceCode: InPlaceCode = {
       writes: { 'system-in-place': sparse(patched), userdata: new Blob([new Uint8Array(4096)]) },
       restore: sparse(jar),
       // the real build's manifest shape (servicesJar, its original kept as a file): the way back checks the restore against it
-      manifest: { version: 1, systemBytes, servicesJar: { path: STOCK_SERVICES_JAR_PATH, size: jar.length, originalSha256: await sha256Hex(jar), patchedSha256, extents,
+      manifest: { version: 1, createdAt: new Date().toISOString(), systemBytes, servicesJar: { path: STOCK_SERVICES_JAR_PATH, size: jar.length, originalSha256: await sha256Hex(jar), patchedSha256, extents,
         origFile: ORIGINAL_JAR, restoreSparse: 'restore-services.sparse' } },
       files: { [ORIGINAL_JAR]: jar },
       readBack: [{ path: STOCK_SERVICES_JAR_PATH, sha256: patchedSha256, size: patched.length }],
     };
+  },
+  async restoreOrigin(originals) {
+    const jar = originals.get(STOCK_SERVICES_JAR_PATH);
+    return !jar ? 'unknown' : isOriginal(jar) ? 'original' : jar[0] === CHANGED_FIRST ? 'changed' : 'unknown';
+  },
+  async changedByInstall(path, original, got) {
+    const want = simPatchedJar(original, '');
+    return path === STOCK_SERVICES_JAR_PATH && isOriginal(original) && got.length === want.length && got.every((x, i) => i === 1 || x === want[i]);
   },
   // the way back's fresh userdata, as a stand-in of one block (the real one is a whole empty filesystem)
   wayBack: {
@@ -145,26 +168,27 @@ export const simInPlace: InPlaceSim = {
         getvar: (n) => fb.getvar(n),
         partitionSize: (n) => fb.partitionSize(n),
         async flashBlob(partition, blob, onProgress) {
-          const session = fb.session;
           await tick(150);
           await fb.flashBlob(partition, blob, onProgress);
-          if (partition === 'userdata' && session === 1) secret = await stageSecret(blob);
-          if (partition === 'userdata' && session >= 2) mirror = fresh();
-          if (session >= 2 && partition === 'system') {
+          if (partition === 'userdata') {
+            secret = await stageSecret(blob); // a stage, in the first install or a later one; any other is a fresh one
+            if (!secret) mirror = fresh();
+          }
+          if (partition === 'system') {
             installed = true;
             if (jar && !o.systemNotTaken) jar = { ...jar, bytes: writeSparseOverFile(await bytesOf(blob), jar.extents, jar.bytes) };
           }
         },
         async reboot() {
-          const session = fb.session;
           await fb.reboot();
           // the stage's restart: the agent comes up, signing with the secret it found on userdata
-          if (session === 1 && secret) {
-            const b = await buildFakeGwsbBundle({ secret, corruptHmac: o.tampered, ...(o.refusedBuild ? { servicesOdexFound: true } : {}) });
+          if (secret) {
+            const now = jar?.bytes ?? (o.already ? simPatchedJar(fakeJarBytes(), 'other') : undefined);
+            const b = await buildFakeGwsbBundle({ secret, corruptHmac: o.tampered, ...(now ? { jarBytes: now } : {}), ...(o.refusedBuild ? { servicesOdexFound: true } : {}) });
             jar ??= { bytes: b.jarBytes.slice(), extents: (b.meta.fiemap as { extents: { logical: number; physical: number; length: number }[] }).extents };
             agent = new FakeStockAgent(b, { lanMode, bleUnavailable: o.bluetooth === false, ...(o.bleFrameDelayMs ? { bleFrameDelayMs: o.bleFrameDelayMs } : {}) });
           }
-          if (session >= 2 && installed) agent = undefined;
+          else if (installed) agent = undefined;
         },
       };
     };

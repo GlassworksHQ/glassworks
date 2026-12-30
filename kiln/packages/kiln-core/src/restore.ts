@@ -165,6 +165,111 @@ export async function deviceFileState(f: RestoredFile, got: Uint8Array): Promise
   return 'other';
 }
 
+/**
+ * What a restore point holds: the device's own files (`original`), files an earlier install of ours had changed already
+ * (`changed`: written back, the device wouldn't have its original system), or something Kiln can't tell (`unknown`).
+ */
+export type RestoreOrigin = 'original' | 'changed' | 'unknown';
+
+/** Whether `got` is `original` as an install of ours changes it, byte for byte (InPlaceCode `changedByInstall`). */
+export type ChangedByInstall = (path: string, original: Uint8Array, got: Uint8Array) => Promise<boolean>;
+
+/** A restore point next to the others of the same device. */
+export interface KeptRestorePoint {
+  files: readonly NamedPart[];
+  /** The files it puts back, as the frame reads them from its manifest. */
+  restored: readonly RestoredFile[];
+  /** When it was made (ISO). */
+  made: string;
+  /** `damaged`: not the files it records, or a manifest nobody can read. The checks before the write say which, and refuse it. */
+  origin: RestoreOrigin | 'damaged';
+}
+
+/** Reads a restore point's files for choosing among several: nothing here lets one be written (checkRestorePoint does). */
+export async function readRestorePoint(files: readonly NamedPart[], o: {
+  restored?: (manifest: Record<string, unknown>) => readonly RestoredFile[];
+  origin?: (originals: ReadonlyMap<string, Uint8Array>) => Promise<RestoreOrigin>;
+}): Promise<KeptRestorePoint & { manifest?: Record<string, unknown> }> {
+  const byName = new Map(files.map((f) => [f.filename, f.data] as const));
+  let manifest: Record<string, unknown> | undefined;
+  try { manifest = JSON.parse(new TextDecoder().decode(byName.get('manifest.json'))) as Record<string, unknown>; } catch { /* none, or not one: damaged below */ }
+  const made = typeof manifest?.createdAt === 'string' ? manifest.createdAt : '';
+  const as = (origin: KeptRestorePoint['origin'], restored: readonly RestoredFile[] = []) => ({ files, made, origin, restored, ...(manifest ? { manifest } : {}) });
+  let restored: readonly RestoredFile[] = [];
+  if (o.restored) {
+    if (!manifest) return as('damaged');
+    try { restored = o.restored(manifest); } catch { return as('damaged'); }
+  }
+  for (const [name, want] of Object.entries(restoreFileRecord(manifest) ?? {})) {
+    const got = byName.get(name);
+    if (!got || got.length !== want.size || await sha256Hex(got) !== want.sha256) return as('damaged', restored);
+  }
+  const originals = new Map<string, Uint8Array>();
+  for (const f of restored) {
+    const got = byName.get(f.file);
+    if (!got || got.length !== f.size || await sha256Hex(got) !== f.sha256.toLowerCase()) return as('damaged', restored);
+    originals.set(f.path, got);
+  }
+  return as(o.origin ? await o.origin(originals) : 'original', restored);
+}
+
+/** Whether two restore points describe the same file in the same blocks. */
+function samePlace(a: RestoredFile, b: RestoredFile): boolean {
+  const at = (f: RestoredFile) => JSON.stringify([...f.extents].sort((x, y) => x.logical - y.logical).map((e) => [e.logical, e.physical, e.length]));
+  return a.path === b.path && a.size === b.size && at(a) === at(b);
+}
+
+const originalOf = (p: Pick<KeptRestorePoint, 'files'>, f: RestoredFile) => p.files.find((x) => x.filename === f.file)?.data;
+
+/**
+ * What a file is against restore point `p`, knowing the device's other restore points too: a later install, from another
+ * computer say, writes a file `p` doesn't record. It counts as `written` when another point records that write to the
+ * same blocks, or when it is `p`'s original as an install of ours changes it, byte for byte.
+ */
+export async function fileStateAmong(p: Pick<KeptRestorePoint, 'files'>, f: RestoredFile, got: Uint8Array, others: readonly KeptRestorePoint[], changed?: ChangedByInstall): Promise<DeviceFileState> {
+  const own = await deviceFileState(f, got);
+  if (own !== 'other') return own;
+  const sha = await sha256Hex(got);
+  if (got.length === f.size && others.some((o) => o.restored.some((g) => samePlace(f, g) && g.written?.sha256.toLowerCase() === sha))) return 'written';
+  const original = originalOf(p, f);
+  return original && await changed?.(f.path, original, got) ? 'written' : 'other';
+}
+
+/** Why a restore point doesn't fit the device as a later one of the same device found it: the file that says so. */
+export interface RestoreMisfit { path: string; why: 'moved' | 'changed' }
+
+/**
+ * Whether `p` still fits, by the device's later restore points: each kept the files as it found them, so they must be
+ * what `p` knows (fileStateAmong), in the same blocks. Otherwise the system was replaced in between, and `p`'s files
+ * belong to the one before.
+ */
+export async function restoreMisfit(p: KeptRestorePoint, points: readonly KeptRestorePoint[], changed?: ChangedByInstall): Promise<RestoreMisfit | undefined> {
+  for (const later of points) {
+    if (later === p || later.origin === 'damaged' || (later.made && later.made < p.made)) continue; // one that doesn't say when it was made is looked at too
+    for (const f of p.restored) {
+      const g = later.restored.find((x) => x.path === f.path);
+      if (!g) continue;
+      if (!samePlace(f, g)) return { path: f.path, why: 'moved' };
+      const found = originalOf(later, g);
+      if (!found || await fileStateAmong(p, f, found, points.filter((x) => x !== p && x !== later), changed) === 'other') return { path: f.path, why: 'changed' };
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Of one device's restore points, the one that holds its original system: by the files inside, never by date or name.
+ * Of several, the newest; one that holds a file another point records as our own write comes after the rest. With none, a
+ * damaged one, so its own check can say what's wrong with it. A changed or unknown one is never the answer.
+ */
+export function originalRestorePoint<P extends KeptRestorePoint>(points: readonly P[]): P | undefined {
+  const newest = [...points].sort((a, b) => (a.made < b.made ? 1 : a.made > b.made ? -1 : 0));
+  const ours = (p: P) => p.restored.some((f) => points.some((o) => o !== p && o.restored.some((g) => g.path === f.path
+    && g.written?.sha256.toLowerCase() === f.sha256.toLowerCase() && g.sha256.toLowerCase() !== f.sha256.toLowerCase())));
+  const originals = newest.filter((p) => p.origin === 'original');
+  return originals.find((p) => !ours(p)) ?? originals[0] ?? newest.find((p) => p.origin === 'damaged');
+}
+
 /** A RAW chunk of a sparse image: the partition byte offset it starts at, and its bytes. */
 interface RawChunk { start: number; bytes: Uint8Array }
 
