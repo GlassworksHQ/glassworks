@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import dev.glassworks.auth.HaSocket
 import dev.glassworks.engine.vitro.data.ClientRequests
+import dev.glassworks.engine.vitro.data.EnergyPanelRead
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.ViewSnapshotListener
