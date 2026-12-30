@@ -10,7 +10,7 @@
 // Glassworks is the only one, and checks what HOME opens (Mirror run, 2026-11-19). Undo unhides the one
 // the Mirror had.
 import type { PanelShell } from '@glassworks/adb';
-import { Steps, dropAdmin, grantPermissions, kioskVersion, q, startApp, type StepFn } from '@glassworks/app-adb';
+import { Steps, dropAdmin, grantPermissions, isDowngrade, kioskVersion, q, startApp, type StepFn } from '@glassworks/app-adb';
 import { GLASSWORKS, type MirrorApp } from './app';
 import { OTHER_HOMES, focusedActivity, makeOnlyHome, setPortrait, type HomeCheck } from './flash';
 import { checkMirrorApk } from './image';
@@ -74,8 +74,9 @@ export interface MirrorOptions extends HomeWait {
  * `hidden`: the home apps hidden for it. `adminHomes`: home apps left alone because they hold an active device admin,
  * which Android 6 won't hide (the community kiosk on a Mirror still on the Glass Panes image's own userdata). `rotation`: the display's, after the portrait step (always MIRROR_ROTATION).
  * `updates`: whether its updates install by themselves, read back (a normal app here, unless it updated the image's copy).
+ * `keptNewer`: the Mirror had this newer version of the app, which stayed.
  */
-export interface Installed { app: AppVersion; home: 'set' | 'unconfirmed'; homeCheck: HomeCheck; hidden: string[]; adminHomes: string[]; rotation: number;
+export interface Installed { app: AppVersion; keptNewer?: string; home: 'set' | 'unconfirmed'; homeCheck: HomeCheck; hidden: string[]; adminHomes: string[]; rotation: number;
   previousHome?: string; updates: MirrorUpdates }
 /** `focused`: what HOME opened after the undo. */
 export interface Removed { removed: boolean; home: 'set' | 'unconfirmed'; previousHome?: string; focused?: string }
@@ -212,10 +213,12 @@ export async function installMirror(p: PanelShell, o: MirrorOptions): Promise<In
   r.step(report.app ? `Update ${ours.name} (${report.app.name ?? report.app.code})` : `Install ${ours.name}`);
   phase({ step: 'apk', stage: 'copy' });
   const out = await r.tryInstall('mirror-app', o.apk, true, () => phase({ step: 'apk', stage: 'install' }));
-  if (!/Success/.test(out)) throw installError(out, ours);
+  const keptNewer = isDowngrade(out) ? await r.keepNewer(o.apk, ours) : undefined;
+  if (!keptNewer && !/Success/.test(out)) throw installError(out, ours);
+  await r.ensureOn(ours, 'the Mirror');
   const app = await kioskVersion(p, undefined, ours);
   if (!app) throw new Error(`Android says it installed the APK, but ${ours.name} (${ours.package}) isn't there.`);
-  r.detail(`${ours.name} ${app.name ?? ''} (${app.code}) installed`);
+  r.detail(`${ours.name} ${app.name ?? ''} (${app.code}) ${keptNewer ? 'kept' : 'installed'}`);
   const previousHome = recorded ?? candidate;
   if (candidate) {
     await r.run(`echo ${q(candidate)} > ${PREVIOUS_HOME}`);
@@ -250,7 +253,7 @@ export async function installMirror(p: PanelShell, o: MirrorOptions): Promise<In
   const beforeHide = async (pkg: string) => { if (!record.includes(pkg)) { record = [...record, pkg]; await keepHidden(r, record); } };
   const { hidden, home: homeCheck } = await makeOnlyHome(p, o.onStep, sleep, ours, candidates.filter((x) => !adminHomes.includes(x)), beforeHide);
   const home = homeCheck.result === 'set' ? 'set' : 'unconfirmed';
-  return { app, home, homeCheck, hidden, adminHomes, rotation, updates, ...(previousHome ? { previousHome } : {}) };
+  return { app, ...(keptNewer ? { keptNewer } : {}), home, homeCheck, hidden, adminHomes, rotation, updates, ...(previousHome ? { previousHome } : {}) };
 }
 
 /**

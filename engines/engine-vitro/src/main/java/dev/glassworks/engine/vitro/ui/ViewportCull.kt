@@ -119,6 +119,8 @@ internal class ViewportCull(private val scroll: ScrollView) {
     fun finishWaiting() {
         waiting = true
         queue = null
+        // The layout after the cards before these follows these too.
+        scroll.removeCallbacks(stillTask)
         post()
     }
 
@@ -148,12 +150,14 @@ internal class ViewportCull(private val scroll: ScrollView) {
         scroll.postOnAnimation(workTask)
     }
 
+    private val sliding get() = scroll.findVitroView()?.sidebar?.motion?.running == true
+
     private fun work() {
         val content = scroll.getChildAt(0) ?: return
         // It goes on as it's laid out to be shown ([beforeDraw]).
         if (!scroll.isAttachedToWindow || !scroll.isShown) return
         // The slide's frames have no time to spare.
-        if (scroll.findVitroView()?.sidebar?.motion?.running == true) {
+        if (sliding) {
             spent = 0
             return post()
         }
@@ -203,6 +207,8 @@ internal class ViewportCull(private val scroll: ScrollView) {
     private fun closingLayout() {
         if (!finished || hidden) return
         scroll.removeCallbacks(stillTask)
+        // An opening sidebar's new width comes after its slide: this follows the cards that wait then.
+        if (sliding) return post()
         val left = scrolledAt + WAIT_MS - SystemClock.uptimeMillis()
         if (left > 0) {
             scroll.postDelayed(stillTask, left)
