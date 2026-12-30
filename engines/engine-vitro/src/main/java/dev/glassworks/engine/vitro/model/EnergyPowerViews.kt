@@ -43,7 +43,7 @@ internal object EnergyPowerViews {
     private fun metered(prefs: EnergyPrefs, resource: String, key: String, collection: String): JSONObject {
         if (!prefs.byResource) return item(key, collection)
         val type = when (key) {
-            "energy-$resource-graph" -> "energy-resource-graph"
+            EnergyPanel.graphOf(resource) -> "energy-resource-graph"
             "$resource-sankey" -> "energy-resource-sankey"
             "$resource-flow-sankey" -> "energy-resource-flow-sankey"
             "$resource-devices-graph" -> "energy-devices-graph"
@@ -63,7 +63,7 @@ internal object EnergyPowerViews {
         val compare = item("energy-compare", EnergyPanel.DATED).put("grid_options", JSONObject().put("columns", "full"))
         val sections = JSONArray().put(grid(JSONArray().put(compare)).put("column_span", 3))
         for (type in cards) {
-            val resource = EnergyPanel.METERED.firstOrNull { type == "energy-$it-graph" }
+            val resource = EnergyPanel.METERED.firstOrNull { type == EnergyPanel.graphOf(it) }
             val graph = resource == null || prefs.sources.any { it.type == resource }
             val actual = if (graph) type else "$resource-sankey"
             val label = text(titleOf(actual) ?: return null).ifEmpty { return null }
@@ -89,7 +89,7 @@ internal object EnergyPowerViews {
             val shared = cardType == "energy-sources-table"
             val card = (if (shared) item(cardType, EnergyPanel.DATED) else metered(prefs, type, cardType, EnergyPanel.DATED)).put("title", label)
             when (cardType) {
-                "energy-$type-graph" -> card.put("grid_options", width(24))
+                EnergyPanel.graphOf(type) -> card.put("grid_options", width(24))
                 "$type-devices-detail-graph" -> card.put("grid_options", width(36))
                 "$type-devices-graph" -> card.put("grid_options", width(12))
                 "energy-sources-table" -> card.put("types", JSONArray(listOf(type))).put("grid_options", width(12))

@@ -49,7 +49,7 @@ internal object EnergyPanel {
                 if (sources.isNotEmpty()) add("energy-sources-table")
                 if (power) add("power-sources-graph")
                 if (usage) add("energy-usage-graph")
-                for (resource in metered) add("energy-$resource-graph")
+                for (resource in metered) add(graphOf(resource))
             })
             if (electricity || devices.isNotEmpty()) put("electricity", buildList {
                 if (distribution) add("energy-distribution")
@@ -80,7 +80,7 @@ internal object EnergyPanel {
 
         private fun utility(type: String, devices: List<EnergyPrefs.DeviceConsumption>) = buildList {
             if (has(type)) {
-                add("energy-$type-graph")
+                add(graphOf(type))
                 add("energy-sources-table")
             }
             if (devices.isNotEmpty()) {
@@ -100,6 +100,9 @@ internal object EnergyPanel {
 
     /** `METERED_RESOURCES`. Only settings from 2027.1 on have heat. */
     val METERED = listOf("gas", "water", "heat")
+
+    /** The key of [resource]'s usage graph, a card type and a `hidden_cards` token. */
+    fun graphOf(resource: String) = "energy-" + resource + "-graph"
 
     private val ENTITY_ID = Regex("[a-z0-9_]+\\.[a-z0-9_]+")
 
