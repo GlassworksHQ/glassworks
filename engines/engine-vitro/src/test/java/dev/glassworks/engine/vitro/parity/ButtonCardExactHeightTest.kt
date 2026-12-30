@@ -197,7 +197,7 @@ class ButtonCardExactHeightTest {
     @Test fun aPictureInACellOfUnknownWidthIsNotExact() {
         val card = button("""{"show_name":false,"show_entity_picture":true,"entity_picture":"/local/none.png","size":"100%","styles":{"card":[{"padding":"0"}],"img_cell":[{"max-width":"50.5px"}]}}""").inCell(486)
         val cell = ParityViews.all(card).first { it is dev.glassworks.engine.vitro.cards.ButtonGridLayout.NaturalHeight } as dev.glassworks.engine.vitro.cards.ButtonGridLayout.NaturalHeight
-        assertTrue("its cell's: ${cell.exactNaturalHeight(Float.NaN)}", cell.exactNaturalHeight(Float.NaN).isNaN())
+        assertTrue("its cell's: ${cell.exactNaturalHeight(Float.NaN, Float.NaN)}", cell.exactNaturalHeight(Float.NaN, Float.NaN).isNaN())
         assertTrue(exact(card).isNaN())
     }
 
