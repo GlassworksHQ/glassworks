@@ -46,7 +46,7 @@
   "lan.error.codeRefused": "Den koden stämde inte. Titta på panelen och försök igen.",
   "lan.connectingNote": "Ansluter till panelen.",
   "lan.error.notClosed": "Dina inställningar är sparade. Vi kunde inte bekräfta att webbläsaren kopplades från panelen. Försök igen för att slutföra.",
-  "lan.alreadySignedIn": "Den här panelen har konfigurerats tidigare. Kontrollera varje steg när du fortsätter.",
+  "lan.alreadySignedIn": "Din panel har sparat det du har ställt in hittills. Kontrollera varje steg när du fortsätter.",
   "setup.dropped": "Anslutningen bröts. Nu ser du vad panelen har. Kontrollera det och försök igen.",
   "setup.droppedRadio": "Anslutningen bröts. Det här läget har panelen nu. Kontrollera det och försök igen. Radiostatus: {status}",
   "setup.droppedAddress": "Anslutningen bröts. Panelen använder nu {address}. Kontrollera adressen ovan och försök igen.",

@@ -46,7 +46,7 @@
   "lan.error.codeRefused": "Quel codice non corrisponde. Controlla sul pannello e riprova.",
   "lan.connectingNote": "Connessione al pannello.",
   "lan.error.notClosed": "Le impostazioni sono salvate. Non è stato possibile confermare la disconnessione di questo browser dal pannello. Riprova per terminare.",
-  "lan.alreadySignedIn": "Questo pannello è già stato configurato. Controlla ogni passaggio mentre prosegui.",
+  "lan.alreadySignedIn": "Il tuo pannello ha conservato ciò che hai impostato finora. Controlla ogni passaggio mentre prosegui.",
   "setup.dropped": "La connessione si è interrotta. Ecco cosa ha ora il pannello. Controlla e riprova.",
   "setup.droppedRadio": "La connessione si è interrotta. Questa è la modalità che ha ora il pannello. Controllala e riprova. Stato della radio: {status}",
   "setup.droppedAddress": "La connessione si è interrotta. Ora il pannello usa {address}. Controlla l’indirizzo qui sopra e riprova.",

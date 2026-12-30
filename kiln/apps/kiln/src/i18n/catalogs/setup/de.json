@@ -46,7 +46,7 @@
   "lan.error.codeRefused": "Dieser Code hat nicht gepasst. Schau auf dein Panel und versuch es noch mal.",
   "lan.connectingNote": "Verbindung zum Panel wird hergestellt.",
   "lan.error.notClosed": "Deine Einstellungen sind gespeichert. Wir konnten nicht bestätigen, dass die Verbindung zum Panel getrennt wurde. Versuche es erneut, um die Einrichtung abzuschließen.",
-  "lan.alreadySignedIn": "Dieses Panel wurde schon einmal eingerichtet. Prüfe jeden Schritt, bevor du weitergehst.",
+  "lan.alreadySignedIn": "Dein Panel hat behalten, was du bisher eingestellt hast. Prüfe jeden Schritt, bevor du weitergehst.",
   "setup.dropped": "Die Verbindung wurde unterbrochen. Du siehst jetzt, was das Panel gespeichert hat. Prüfe es und versuche es noch einmal.",
   "setup.droppedRadio": "Die Verbindung wurde unterbrochen. Diesen Modus hat das Panel jetzt. Prüfe ihn und versuche es noch einmal. Funkstatus: {status}",
   "setup.droppedAddress": "Die Verbindung wurde unterbrochen. Das Panel verwendet jetzt {address}. Prüfe die Adresse oben und versuche es noch einmal.",

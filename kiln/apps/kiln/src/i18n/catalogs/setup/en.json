@@ -46,7 +46,7 @@
   "lan.error.codeRefused": "That code didn't match. Check your panel and try again.",
   "lan.connectingNote": "Connecting to the panel.",
   "lan.error.notClosed": "Your settings are saved. We couldn't confirm that this browser disconnected from the panel. Try again to finish.",
-  "lan.alreadySignedIn": "This panel has been set up before. Check each step as you go on.",
+  "lan.alreadySignedIn": "Your panel kept what you've set so far. Check each step as you go on.",
   "setup.dropped": "The connection dropped. You're looking at what the panel has now. Check it, then try again.",
   "setup.droppedRadio": "The connection dropped. This is the mode the panel has now. Check it, then try again. Radio status: {status}",
   "setup.droppedAddress": "The connection dropped. The panel now uses {address}. Check the address above, then try again.",

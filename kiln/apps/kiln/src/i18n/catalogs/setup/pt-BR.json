@@ -46,7 +46,7 @@
   "lan.error.codeRefused": "Esse código não bateu. Olhe no painel e tente de novo.",
   "lan.connectingNote": "Conectando ao painel.",
   "lan.error.notClosed": "Suas configurações foram salvas. Não foi possível confirmar se este navegador se desconectou do painel. Tente novamente para concluir.",
-  "lan.alreadySignedIn": "Este painel já foi configurado antes. Confira cada etapa ao continuar.",
+  "lan.alreadySignedIn": "Seu painel guardou o que você já configurou. Confira cada etapa ao continuar.",
   "setup.dropped": "A conexão caiu. Isto é o que o painel tem agora. Confira e tente de novo.",
   "setup.droppedRadio": "A conexão caiu. Este é o modo que o painel tem agora. Confira e tente de novo. Status do rádio: {status}",
   "setup.droppedAddress": "A conexão caiu. O painel agora usa {address}. Confira o endereço acima e tente de novo.",

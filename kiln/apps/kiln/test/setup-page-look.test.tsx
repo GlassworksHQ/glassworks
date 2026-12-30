@@ -4,7 +4,8 @@
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { LanPage } from '../src/lan/LanPage';
-import { FULL_RAIL, type LanSession, type LanView, type RailStep } from '../src/lan/lanSession';
+import { FULL_RAIL, LanSession, stepOf, type LanView, type RailStep } from '../src/lan/lanSession';
+import { CODE, fakePanel } from './faults/lanPanel';
 
 afterEach(cleanup);
 
@@ -105,6 +106,40 @@ describe('the rail is the panel\'s own steps (#453)', () => {
     expect(steps(c)).toEqual(['Pair with the panel done', 'Wi-Fi done', 'Home Assistant done', 'Done bad']);
     expect(plates(c)).toEqual(['ps-outline', 'ps-outline', 'ps-outline']);
     expect(c.querySelector('.uplight-lamp')!.className).toContain('off');
+  });
+
+  it('a panel lost on a later step stays on it, also while the page connects again', async () => {
+    const panel = fakePanel({ online: true });
+    const lan = new LanSession(panel);
+    await lan.start();
+    const c = render(<LanPage lan={lan} />).container;
+    await act(async () => { await lan.showCode(); await lan.enterCode(CODE); });
+    await act(() => lan.radio());
+    expect(counter(c)).toBe('4 of 5');
+    const connecting: RailStep[] = [];
+    lan.subscribe(() => { const { view, last } = lan.get(); if (view.at === 'connecting') connecting.push(stepOf(view, last)); });
+    panel.channelDead = true;
+    for (let i = 0; i < 2; i++) { // lost, and lost again after Try again
+      await act(() => lan.click('again', () => (i ? lan.retry() : lan.radio())));
+      expect(c.querySelector('main h2')!.textContent).toBe('Lost connection to the panel');
+      expect(counter(c)).toBe('4 of 5');
+      expect(steps(c)).toEqual(['Pair with the panel done', 'Wi-Fi done', 'Home Assistant done', 'Radio bad', 'Done todo']);
+      expect(plates(c)).toEqual(['ps-ghost', 'ps-outline', 'ps-outline']);
+    }
+    expect(connecting.length).toBeGreaterThan(0);
+    expect(connecting.every((s) => s === 'radio')).toBe(true);
+  });
+
+  it('a panel that never answered is lost at the first step, and one lost on the way back from the sign-in at Home Assistant', async () => {
+    const at = async (backFromSignIn: boolean) => {
+      const panel = fakePanel();
+      panel.fetch = async () => { throw new TypeError('Failed to fetch'); };
+      const lan = new LanSession({ ...panel, backFromSignIn });
+      await lan.start();
+      return counter(render(<LanPage lan={lan} />).container);
+    };
+    expect(await at(false)).toBe('1 of 5');
+    expect(await at(true)).toBe('3 of 5');
   });
 
   it('a panel with a radio lists it', () => {

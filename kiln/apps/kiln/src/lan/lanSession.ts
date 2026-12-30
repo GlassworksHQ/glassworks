@@ -24,6 +24,19 @@ export interface LanState {
   busy?: string;
   /** The steps this panel has, from what it reports: a frame without a radio has no radio step. */
   rail: readonly RailStep[];
+  /** The step before this view: where a page that lost the panel, or is connecting to it again, still stands. */
+  last?: RailStep;
+}
+
+/** The rail's step for a view; [last] while the view has none of its own. */
+export function stepOf(v: LanView, last?: RailStep): RailStep {
+  if (v.at === 'done' || (v.at === 'lost' && v.again === 'done')) return 'done'; // only the last request got lost
+  if (v.at === 'pair') return 'pair';
+  if (v.at !== 'setup') return last ?? 'pair';
+  const { phase } = v.setup;
+  if (phase === 'wifi' || phase === 'panes') return phase;
+  if (phase === 'radio' || phase === 'radio-next') return 'radio';
+  return phase === 'waiting' && last && last !== 'pair' ? last : 'ha'; // opening the channel again, after a loss
 }
 
 /** The rail before the panel has said whether it has a radio, and for one that has. */
@@ -84,7 +97,10 @@ export class LanSession implements SetupSteps, WifiSteps {
   private resume?: 'wifi' | 'ha' | 'panes' | 'radio' | 'signed-in';
 
   constructor(private readonly d: LanDeps) {
-    if (d.backFromSignIn) this.resume = 'signed-in';
+    if (d.backFromSignIn) {
+      this.resume = 'signed-in';
+      this.state = { ...this.state, last: 'ha' };
+    }
     this.steps = new ChannelSetup({
       // This page comes from the app, so it always has a channel: running out of tries is an error here,
       // never the wizard's "older app without one" (which would show Done).
@@ -119,7 +135,8 @@ export class LanSession implements SetupSteps, WifiSteps {
   subscribe = (l: () => void) => { this.listeners.add(l); return () => { this.listeners.delete(l); }; };
   get = () => this.state;
   private set(patch: Partial<LanState>) {
-    this.state = { ...this.state, ...patch };
+    const { view, last } = this.state;
+    this.state = { ...this.state, ...patch, last: patch.view ? stepOf(view, last) : last };
     for (const l of this.listeners) l();
   }
 

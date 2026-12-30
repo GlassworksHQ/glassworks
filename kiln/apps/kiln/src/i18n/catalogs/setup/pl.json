@@ -46,7 +46,7 @@
   "lan.error.codeRefused": "Ten kod nie pasuje. Sprawdź na panelu i spróbuj ponownie.",
   "lan.connectingNote": "Łączenie z panelem.",
   "lan.error.notClosed": "Ustawienia zostały zapisane. Nie udało się potwierdzić, czy ta przeglądarka rozłączyła się z panelem. Spróbuj ponownie, aby zakończyć.",
-  "lan.alreadySignedIn": "Ten panel był już konfigurowany. Sprawdź każdy kolejny krok.",
+  "lan.alreadySignedIn": "Twój panel zachował dotychczasowe ustawienia. Sprawdź każdy kolejny krok.",
   "setup.dropped": "Połączenie zostało przerwane. Widzisz teraz to, co ma panel. Sprawdź to i spróbuj ponownie.",
   "setup.droppedRadio": "Połączenie zostało przerwane. To tryb, który ma teraz panel. Sprawdź go i spróbuj ponownie. Stan radia: {status}",
   "setup.droppedAddress": "Połączenie zostało przerwane. Panel używa teraz adresu {address}. Sprawdź adres powyżej i spróbuj ponownie.",

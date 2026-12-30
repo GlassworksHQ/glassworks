@@ -6,7 +6,7 @@ import { useText } from '../i18n/I18n';
 import { rich } from '../i18n/rich';
 import { useSetupT } from '../i18n/setup';
 import { HomeAssistant, Panes, Radio, RadioNext, Wifi } from '../setup/steps';
-import { FULL_RAIL, type LanSession, type LanView, type RailStep } from './lanSession';
+import { FULL_RAIL, stepOf, type LanSession, type LanView } from './lanSession';
 import { GlassworksMark } from '../components/Mark';
 import { NavContext } from '../components/Nav';
 import { LocalReport } from './LocalReport';
@@ -15,14 +15,6 @@ import { StarOnGitHub } from '../components/StarOnGitHub';
 
 /** Every step's foot in the Uplight order: the one main button first. */
 const NAV = { uplight: true };
-
-function stepOf(v: LanView): RailStep {
-  if (v.at === 'done' || (v.at === 'lost' && v.again === 'done')) return 'done'; // only the last request got lost
-  if (v.at !== 'setup') return 'pair';
-  if (v.setup.phase === 'wifi') return 'wifi';
-  if (v.setup.phase === 'panes') return 'panes';
-  return v.setup.phase === 'radio' || v.setup.phase === 'radio-next' ? 'radio' : 'ha';
-}
 
 /**
  * The stack as the panel's setup screen draws it: the plates set one per step, none on the first and all
@@ -113,7 +105,7 @@ export function LanPage({ lan }: { lan: LanSession }) {
   useEffect(() => { document.title = t('lan.page.title'); }, [t]);
   const st = useSyncExternalStore(lan.subscribe, lan.get, lan.get);
   const v = st.view;
-  const step = stepOf(v);
+  const step = stepOf(v, st.last);
   // On a step the rail doesn't list, the rail is out of date (the panel showed a radio step after all): list them all
   const rail = st.rail.includes(step) ? st.rail : FULL_RAIL;
   const at = rail.indexOf(step);

@@ -46,7 +46,7 @@
   "lan.error.codeRefused": "Die code klopte niet. Kijk op je paneel en probeer het nog eens.",
   "lan.connectingNote": "Verbinden met het paneel.",
   "lan.error.notClosed": "Je instellingen zijn opgeslagen. We konden niet bevestigen dat deze browser de verbinding met het paneel heeft verbroken. Probeer het opnieuw om af te ronden.",
-  "lan.alreadySignedIn": "Dit paneel is al eens ingesteld. Controleer elke stap terwijl je verdergaat.",
+  "lan.alreadySignedIn": "Je paneel heeft bewaard wat je tot nu toe hebt ingesteld. Controleer elke stap terwijl je verdergaat.",
   "setup.dropped": "De verbinding viel weg. Je ziet wat het paneel nu heeft. Controleer het en probeer het opnieuw.",
   "setup.droppedRadio": "De verbinding viel weg. Dit is de modus die het paneel nu heeft. Controleer die en probeer het opnieuw. Radiostatus: {status}",
   "setup.droppedAddress": "De verbinding viel weg. Het paneel gebruikt nu {address}. Controleer het adres hierboven en probeer het opnieuw.",
