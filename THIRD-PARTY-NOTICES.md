@@ -1019,6 +1019,8 @@ These two are examples for shard authors, and aren't in the app or in a release 
   not committed, not in an APK, the bundle or a web page.
 - **Jinja2** (BSD-3-Clause, Copyright Pallets, host only): the parity harness's fake HA renders templates with
   the jinja2 already installed on the computer that captures the references. Nothing of it is in the repo.
+- **PyYAML** (MIT, Copyright Kirill Simonov, Ingy döt Net, host only): the dashboard skill's scripts and their tests read
+  YAML with the PyYAML installed on the computer that runs them. Nothing of it is in the repo.
 - **Home Assistant core's icon data** (the `icons.json` of the integrations Clarity's fake Home
   Assistant loads, from `home-assistant/core` 2026.11.0, commit `74cf5a49…`): Apache-2.0
   ([`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt)), Copyright Home Assistant contributors,

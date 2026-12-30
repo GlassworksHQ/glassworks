@@ -1688,17 +1688,121 @@ def mini_graph_card_reasons(card: dict) -> list[str]:
     return out
 
 
+# A dashboard for lovelace_gen: template code outside a value, which is filled in before Home Assistant reads the YAML.
+# Run on the open dashboard, this prints the config Home Assistant sends its frontend.
+EXPORT_COMMAND = (
+    'document.querySelector("home-assistant").hass.callWS({type: "lovelace/config", '
+    'url_path: location.pathname.split("/")[1]}).then(c => console.log(JSON.stringify(c, null, 2)))'
+)
+_KEY = re.compile(r"[^\s#{\[%].*?:(?=\s|$)", re.ASCII)
+_ITEM = re.compile(r"-\s+", re.ASCII)
+_BLOCK = re.compile(r"([&!]\S+\s+)*[|>][-+0-9]*(\s+#.*)?", re.ASCII)
+_GENERATED = re.compile(r"#\s*lovelace_gen\b", re.ASCII | re.IGNORECASE)
+
+
+def template_error(line: int) -> str:
+    """What the audit says about such a dashboard, before the ways to get the finished one."""
+    return (f"Line {line} is template code, such as lovelace_gen's. Home Assistant gets this dashboard with its templates already "
+            "filled in, and this check can't do that. Check the finished dashboard instead.")
+
+
+def _quote_end(text: str, quote: str, start: int) -> int:
+    """Where `quote` closes in `text`, from `start` on, or -1."""
+    i = start
+    while i < len(text):
+        if quote == '"' and text[i] == "\\":
+            i += 1
+        elif text[i] == quote:
+            if quote == "'" and text[i + 1:i + 2] == "'":
+                i += 1
+            else:
+                return i
+        i += 1
+    return -1
+
+
+def template_line(source: str) -> int:
+    """The first line of template code that isn't in a value, or 0 (vitroTemplateCases.json)."""
+    col_of = -1  # the key's column of the value the lines below may carry on, or -1
+    block = False
+    quote = ""
+    for no, line in enumerate(re.split(r"\r?\n", source.removeprefix("\ufeff")), 1):
+        text = line.strip()
+        if not text:
+            continue
+        col = len(line) - len(line.lstrip())
+        if quote:
+            if _quote_end(text, quote, 0) >= 0:
+                block, quote = True, ""
+            continue
+        if col_of >= 0 and (col > col_of or (block and text != "-" and not _ITEM.match(text) and not _KEY.match(text))):
+            continue
+        col_of = -1
+        if text.startswith("{%") or (col == 0 and _GENERATED.match(text)):
+            return no
+        if text[0] == "#":
+            continue
+        rest, dash = text, col
+        while item := _ITEM.match(rest):
+            dash = col
+            col += item.end()
+            rest = rest[item.end():]
+        key = _KEY.match(rest)
+        if key:
+            rest = rest[key.end():].strip()
+        else:
+            col = dash
+        if rest in ("", "-"):
+            continue
+        col_of, block = col, bool(_BLOCK.fullmatch(rest))
+        quote = rest[0] if rest[0] in "\"'" and _quote_end(rest, rest[0], 1) < 0 else ""
+    return 0
+
+
+def read_yaml(raw: str):
+    """The YAML as data, or SystemExit(2) with the reason. Home Assistant's own tags read as text, as in the site checker."""
+    try:
+        import yaml
+    except ImportError:
+        sys.stderr.write("error: input is not JSON and PyYAML is not installed (pip install pyyaml)\n")
+        sys.exit(2)
+
+    class Loader(yaml.SafeLoader):
+        pass
+
+    def tagged(loader, suffix, node):
+        if suffix.startswith("include"):
+            raise yaml.constructor.ConstructorError(
+                None, None, f"!{suffix} adds another file, which this check can't see. Check the dashboard with it filled in", node.start_mark)
+        if not isinstance(node, yaml.ScalarNode):
+            raise yaml.constructor.ConstructorError(None, None, f"unknown tag !{suffix}", node.start_mark)
+        return f"!{suffix} {node.value}".strip()
+
+    Loader.add_multi_constructor("!", tagged)
+    try:
+        return yaml.load(raw, Loader=Loader)  # nosec B506: a SafeLoader
+    except yaml.YAMLError as err:
+        line = template_line(raw)
+        if line:
+            sys.stderr.write(
+                f"error: {template_error(line)}\n"
+                "  1. Open the dashboard in Home Assistant in a desktop browser.\n"
+                "  2. Open the browser's console: press F12 and choose Console.\n"
+                f"  3. Paste this line and press Enter:\n     {EXPORT_COMMAND}\n"
+                "  4. Save the output, from the first { to the last }, as a .json file and check that file.\n"
+                "  Or save it with ha_snapshot.py --dashboard (read-only, needs a token file).\n"
+                "  The output can hold private details, such as links and values from secrets.yaml. Keep it on your computer.\n")
+        else:
+            sys.stderr.write(f"error: can't read this as YAML: {err}\n")
+        sys.exit(2)
+
+
 def load_dashboard(path: str):
     raw = sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf-8")
     try:
         data = json.loads(raw)
     except json.JSONDecodeError:
-        try:
-            import yaml
-        except ImportError:
-            sys.stderr.write("error: input is not JSON and PyYAML is not installed (pip install pyyaml)\n")
-            sys.exit(2)
-        data = yaml.safe_load(raw)
+        data = read_yaml(raw)
     if isinstance(data, dict) and "data" in data and isinstance(data["data"], dict) and "config" in data["data"]:
         data = data["data"]["config"]
     if isinstance(data, dict) and "config" in data and isinstance(data["config"], dict) and "views" in data["config"]:
