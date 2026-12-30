@@ -113,6 +113,7 @@ export class RockUsbDevice {
     tolerateNoStatus = false,
     allowResidue = false,
   ): Promise<Uint8Array | undefined> {
+    const opcode = new DataView(cdb.buffer, cdb.byteOffset, cdb.byteLength).getUint8(0);
     return this.enqueue(async () => {
       const tag = this.nextTag();
       await this.transport.bulkOut(buildCbw(tag, dataLength, flags, this.lun, cdb));
@@ -132,11 +133,11 @@ export class RockUsbDevice {
       try {
         csw = parseCsw(status);
       } catch (e) {
-        if (cdb[0] !== Opcode.ResetDevice || !(e instanceof Error)) throw e;
+        if (opcode !== Opcode.ResetDevice || !(e instanceof Error)) throw e;
         throw new MalformedResetStatus(e.message, { cause: e });
       }
       if (csw.tag !== tag) throw new UnexpectedAnswer(`CSW tag ${csw.tag} does not match CBW tag ${tag}`);
-      const name = `0x${(cdb[0] ?? 0).toString(16).padStart(2, '0')}`;
+      const name = `0x${opcode.toString(16).padStart(2, '0')}`;
       if (csw.status !== 0) {
         throw new CommandRefused(`RockUSB command ${name} failed (CSW status ${csw.status})`);
       }
