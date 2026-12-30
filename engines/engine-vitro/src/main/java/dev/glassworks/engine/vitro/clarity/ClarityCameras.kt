@@ -134,6 +134,18 @@ internal class ClarityCameras(private val now: () -> Double) {
     private fun ofView(viewIndex: Int, nav: Double, end: Double): List<Rec> =
         order.filter { it.openedAt <= end && (it.closedAt == null || it.closedAt!! >= nav) && viewOf(it) == viewIndex }
 
+    /** While waiting for usable, count unclosed players and those reporting pictures in the last second. */
+    fun streamCounts(viewIndex: Int, at: Double): Pair<Int, Int> {
+        var open = 0
+        var live = 0
+        for (r in order) {
+            if (r.closedAt != null || viewOf(r) != viewIndex) continue
+            open++
+            if ((r.frames.lastOrNull() ?: continue) >= at - 1000) live++
+        }
+        return open to live
+    }
+
     /** Only the requested transport, never the temporary player behind it. Main thread. */
     fun players(viewIndex: Int, kind: CameraStreamKind, nav: Double): Map<String, View> =
         ofView(viewIndex, nav, now()).filter { it.kind == kind && it.closedAt == null }

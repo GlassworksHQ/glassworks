@@ -124,7 +124,7 @@ class PanelCodeStaysOnTest {
         assertTrue(screen.blackout)
     }
 
-    @Test fun settingIdleTimeoutToNeverWakesABlackedOutMirror() {
+    @Test fun settingSleepModeToNoneWakesABlackedOutMirror() {
         service = Robolectric.buildService(KioskService::class.java).create()
         val runtime = app.glassworksRuntime
         val screen = runtime.screen
@@ -134,19 +134,19 @@ class PanelCodeStaysOnTest {
         assertTrue("Mirror entered blackout sleep", screen.blackout)
         assertFalse("screen is off before changing settings", screen.screenOn)
 
-        // Setting "Turn off when idle" to Never (0) via S1Settings wakes the Mirror immediately.
+        // Setting Sleep mode to None via S1Settings wakes the Mirror immediately.
         val model = S1Settings.model(runtime, KioskPrefs(app), runtime.paneDefinitions(app), deviceSettings = false, fullScreen = {}, context = app)
-        val idle = model.sections.first { it.id == CoreSettings.SCREEN }.items
-            .filterIsInstance<SettingsItem.Duration>()
-            .single { it.title == "Turn off when idle" }
-        idle.save(0) {}
+        val sleep = model.sections.first { it.id == CoreSettings.SCREEN }.items
+            .filterIsInstance<SettingsItem.Choice>()
+            .single { it.title == "Sleep mode" }
+        sleep.save("none") {}
         advance(100)
-        assertTrue("screen wakes when idle timeout is set to Never", screen.screenOn)
-        assertFalse("blackout lifted when idle timeout is set to Never", screen.blackout)
+        assertTrue("screen wakes when Sleep mode is None", screen.screenOn)
+        assertFalse("blackout lifted when Sleep mode is None", screen.blackout)
 
         // And it stays awake past the old 20 s timeout.
         advance(60_000)
-        assertTrue("screen stays awake with Never", screen.screenOn)
-        assertFalse("no blackout with Never", screen.blackout)
+        assertTrue("screen stays awake with None", screen.screenOn)
+        assertFalse("no blackout with None", screen.blackout)
     }
 }

@@ -3,7 +3,7 @@
 // has no `cmd`, its shell can't disable apps, and it keeps the home app the way Android 6 does: an
 // "Always" pick holds until the set of home apps changes, and the next HOME then shows the chooser.
 import type { PanelShell } from '@glassworks/adb';
-import { FakeKeySocket, fakeApk, filter, type FakeEl } from '@glassworks/app-adb/fakes';
+import { FakeKeySocket, fakeApk, filter, type FakeEl, appIsOn } from '@glassworks/app-adb/fakes';
 import { GLASSWORKS, PRIVILEGED, type MirrorApp } from '../src/app';
 import { IMAGE_OWNER_FINGERPRINT } from '../src/services';
 
@@ -266,6 +266,8 @@ export class FakeMirror implements PanelShell {
       if (m[1] === 'hide') this.hidden.add(m[2]!); else this.hidden.delete(m[2]!);
       return ok(`Package ${m[2]} new hidden state: ${m[1] === 'hide'}\n`);
     }
+    const on = appIsOn(cmd, this.app.package);
+    if (on) return on;
     if ((m = /^pm list packages (\S+)$/.exec(cmd))) {
       const present = this.present().map((c) => c.split('/')[0]!);
       return ok(present.includes(m[1]!) && !this.hidden.has(m[1]!) ? `package:${m[1]}\n` : '');

@@ -109,9 +109,10 @@ To enable any disabled entity in Home Assistant: open **Settings → Devices & s
 | Speaker | `speaker` | Core | None | Yes | TTS, announcements, HA media |
 | Reload dashboard | `reload_dashboard` | Core | None | Yes | Quick refresh action |
 | Restart app | `restart_app` | Core | Config | Yes | Quick recovery action |
-| Screen mode | `screen_mode` | Core | Config | Yes | Switch between `presence` and `always` |
+| Screen mode | `screen_mode` | Core | Config | Yes | Switch between `presence`, `dim` and `always` |
 | Idle timeout | `idle_timeout` | Core | Config | Yes | Used by [Panel night mode](blueprints.md) |
 | Max auto brightness | `max_brightness` | Core | Config | Yes | Used by [Panel night mode](blueprints.md) |
+| Dim to | `dim_to` | Core | Config | No | Does something only with **Screen mode** `dim` |
 | App update | `app_update` | Core | Config | Yes | Surfaces Glassworks releases in HA Updates |
 | {Shard} update | `update_shard_<id>` | Core | Config | Yes | One for each installed shard from Glassworks ([Shard updates](#shard-updates)) |
 | Frame update | `frame_update` | Core | Config | Yes | Devices with a Glassworks frame release ([Frame updates](#frame-updates)) |
@@ -144,6 +145,7 @@ To enable any disabled entity in Home Assistant: open **Settings → Devices & s
 | Do not disturb | `do_not_disturb` | Notifications | Config | Yes | Bedtime / quiet-hours automations |
 | Notifications (pane switch) | `notifications` | Notifications | Config | No | Pane on/off (on by default) |
 | `notify` action (`esphome.<panel>_notify`) | `notify` | Notifications | Action | Listed | Always listed when connected ([Notifications](notifications.md)) |
+| `dismiss_timer`, `silence_timer` actions | `dismiss_timer`, `silence_timer` | Timers | Action | Listed | End a finished timer, or only its ringing ([Timers on screen](#timers-on-screen)) |
 | Bluetooth proxy, Bluetooth advertisements, Bluetooth proxy status | `bluetooth_proxy`, `bluetooth_advertisements`, `bluetooth_proxy_status` | Bluetooth proxy | Config / Diagnostic | No | Pane on/off (off by default) and stats |
 | Camera, Camera presence, Camera privacy | `camera`, `camera_presence`, `camera_privacy` | Camera | None | Yes | Camera-equipped devices only ([Camera entities](#camera-entities)) |
 | Camera use, ONVIF stream, Camera sensitivity, Camera pane | `camera_use`, `onvif_stream`, `camera_sensitivity`, `camera_pane` | Camera | Config | No | Camera-equipped devices only |
@@ -184,8 +186,9 @@ Home Assistant applies `disabled_by_default` only when an entity is registered f
 | `binary_sensor` **Presence** (`occupancy`) | `presence` | Reports `on` when someone is within range of the panel's presence/proximity sensor (VI5300 ToF on S1 Plus). Camera-based presence uses `camera_presence` instead. |
 | `sensor` **Illuminance** (`lx`) | `illuminance` | Ambient light reading in lux (MK6212 on S1 Plus). |
 | `binary_sensor` **Docked** (`plug`) | `docked` | Reports whether a docking tablet is sitting on its charging dock ([Docked](#docked)). |
-| `select` **Screen mode** | `screen_mode` | `presence` wakes on approach and sleeps after the idle timeout. Switching to `always` wakes the panel and keeps it awake. Turning the screen off explicitly keeps it off even if someone approaches or Home Assistant sends `always` again. Presence still reports in both modes. |
-| `number` **Idle timeout** (`s`) | `idle_timeout` | Seconds of inactivity before turning the screen off (`0` = never). Setting a value above 0 switches **Screen mode** to `presence`. By default, the panel returns to its saved dashboard when the timeout expires. To keep the last view, turn off **Screen → Return to dashboard when idle** on the panel or in Manage. Automated by [Panel night mode](blueprints.md). |
+| `select` **Screen mode** | `screen_mode` | What the screen does when nobody's there: **Sleep mode** on the panel and in Manage, where `presence` is **Off**, `dim` is **Dim** and `always` is **None**. `presence` wakes on approach and turns the screen off after the idle timeout. `dim` follows the same rules, but lowers the screen to the brightness set under **Dim to** instead. While it's dimmed, **Screen** stays on and keeps its normal brightness. Dimmed all the way to black, it reads off. Switching to `always` wakes the panel and keeps it awake. Turning the screen off explicitly keeps it off even if someone approaches or Home Assistant sends `always` again. Presence still reports in every mode. |
+| `number` **Idle timeout** (`s`) | `idle_timeout` | Seconds of inactivity before the screen turns off or dims (`0` = never). Setting a value above 0 switches **Screen mode** from `always` to `presence`, and leaves `dim` as it is. By default, the panel returns to its saved dashboard when the timeout expires. To keep the last view, turn off **Screen → Return to dashboard when idle** on the panel or in Manage. Automated by [Panel night mode](blueprints.md). |
+| `number` **Dim to** (`%`, 0–50, step 5) | `dim_to` | How dark `dim` gets: **Dim to** on the panel and in Manage, on the same scale (5% by default). `0` makes the screen black, which the panel shows as **Black screen**, or **Backlight off** where that's certain. On the lululemon Mirror it starts at 10. A screen that's dimmed right now follows at once. Otherwise the level is only saved: it never wakes the screen, and one that's already black stays black until it wakes. |
 | `number` **Max auto brightness** (`%`, 5–100, step 5) | `max_brightness` | Caps the maximum brightness that **Auto brightness** can reach (default 100%). Manual brightness and high/critical notifications are not capped. |
 | `number` **Presence range** (`m`, 0–2.5, step 0.1) | `presence_range` | Adjusts VI5300 detection distance on the S1 Plus (`0` = firmware default; requires `WRITE_SECURE_SETTINGS`). |
 | `select` **Screen rotation** | `screen_rotation` | Overrides the frame's orientation live (`Default`, `Landscape`, `Landscape (flipped)`, `Portrait`, `Portrait (flipped)`, plus `Auto` on devices with a working accelerometer). |
@@ -238,7 +241,7 @@ Screen and sensor entities adapt automatically to each device's hardware so Home
 
 | Entities | Hardware required | Aqara S1 Plus | Pixel Tablet | lululemon Mirror | Other Android |
 |---|---|---|---|---|---|
-| `screen`, `screen_mode`, `idle_timeout`, `screen_rotation` | None | Yes | Yes | Yes | Yes |
+| `screen`, `screen_mode`, `idle_timeout`, `dim_to`, `screen_rotation` | None | Yes | Yes | Yes | Yes |
 | `presence` | Built-in presence/proximity sensor | Yes (VI5300) | No | No | If proximity sensor exists |
 | `presence_range` | Adjustable-range presence sensor | Yes | No | No | No |
 | `auto_brightness`, `illuminance`, `max_brightness` | Ambient light sensor | Yes (MK6212) | Yes | No | If light sensor exists |
@@ -474,6 +477,17 @@ Home Assistant owns all timer state, and the panel renders active timers nativel
 - **Drag to reposition:** Drag timers to any of the eight edge/corner anchor positions; saved in preferences.
 - **Hide & restore:** Tap a timer → **Hide timers** to tuck them into a compact edge chip; tap to restore. Automatically reappears for the final 10 seconds or when a new timer starts.
 - **Completion screen:** Wakes the display and fades in over the dashboard with a soft light along the bottom edge (or a thin accent line on light themes), groups simultaneous finishes, shows a **Stop** button (or a self-closing note on screens without touch), and chimes three times (~3 seconds apart). Tap **Stop** or anywhere on the screen to dismiss, or it closes automatically after 60 seconds.
+
+Home Assistant can also end a finished timer, which is how [Timers in every room](voice-and-timers.md#timers-in-every-room) stops one on all panels:
+
+| Name | Carries | What it does |
+|---|---|---|
+| `esphome.<panel>_dismiss_timer` (action) | `timer_id` | Takes the finished timer off the screen. The chimes stop unless another finished timer is still ringing. |
+| `esphome.<panel>_silence_timer` (action) | `timer_id` | Stops its chimes and leaves it on screen. |
+| `esphome.timer_ringing` (event) | `timer_ids`, `device_id` | A chime can really be heard on this panel. It comes with each of the three chimes, and never when the sound is off, the volume is below 10% or the speaker is busy with a notification. `timer_ids` lists the timers it rings for. |
+| `esphome.timer_dismissed` (event) | `timer_ids`, `device_id` | Someone stopped the finished timers on this panel, by touch or with the wake word. `timer_ids` lists all that were on screen, separated by commas. It isn't sent when the minute runs out or after `dismiss_timer`. |
+
+The ids are the ones in Home Assistant's timer list. Both actions accept an id the panel doesn't show and then do nothing. They work on encrypted connections only.
 
 ### Announce on every panel
 

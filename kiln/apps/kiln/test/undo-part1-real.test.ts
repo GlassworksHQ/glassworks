@@ -156,7 +156,7 @@ describe('Real-engine Part 1 checks (#5146 fix round 1)', () => {
     expect(await isMagiskPatched(patchedBoot)).toBe(true);
   });
 
-  it('Point 14 (real Gen 2 recipe with loader write, Copy B check, and put-back): after Copy B refuses wrong panel backup, user picks right backup, keeps appsBack, and restores', async () => {
+  it('Point 14 (real Gen 2 recipe with loader write, Copy B check, and put-back): after Copy B refuses wrong panel backup and restarts, user picks right backup, re-runs Remove Glassworks, and restores', async () => {
     const idb = installFakeIdb(); restoreIdb = idb.restore;
     const store = new BackupStore('gen2-point14-db');
     const panel = await fakeGen2({ layout: SIM_LAYOUT });
@@ -180,9 +180,8 @@ describe('Real-engine Part 1 checks (#5146 fix round 1)', () => {
       uboot_a: wrongUbootA,
     });
 
-    const { session, frame } = makeGen2Harness(panel, store, {
-      giveBack: async () => ({ app: 'removed', note: 'Glassworks is removed.', inRecovery: true }),
-    });
+    const giveBack = vi.fn(async () => ({ app: 'removed' as const, note: 'Glassworks is removed.', inRecovery: true }));
+    const { session, frame } = makeGen2Harness(panel, store, { giveBack });
     await session.openUndo();
     await new Promise((r) => setTimeout(r)); // adb key loads
     expect(session.store.state.undo.selectedId).toBe(wrongBackup.meta.id);
@@ -193,25 +192,30 @@ describe('Real-engine Part 1 checks (#5146 fix round 1)', () => {
     expect(session.store.state.undo.appsBack).toBe(true);
     expect(session.store.state.screen).toBe('connect');
 
-    // Connect with wrongBackup -> real Gen 2 Copy B check refuses it and puts stock loader back!
+    // Connect with wrongBackup -> real Gen 2 Copy B check refuses it, puts stock loader back, and restarts into Android!
     await session.connectFel();
     expect(session.store.state.screen).toBe('error');
     expect(session.store.state.failure?.raw).toContain('Copy B');
     // Stock loader was put back and boot was NOT written
     expect(Buffer.from(panel.copyA()).equals(stockUbootA)).toBe(true);
     expect(Buffer.from(panel.part('boot')).equals(patchedBoot)).toBe(true);
+    // Restarting into the installed boot clears appsBack and inRecovery so unprovision runs again before writing boot!
+    expect(session.store.state.undo.appsBack).toBe(false);
+    expect(session.store.state.undo.inRecovery).toBe(false);
     // Error advice offers Choose another backup first, Restore by hand second
     const adv = failureAdvice(session.store.state, 'win', frame, englishKilnT, (x) => x, true);
     expect(adv.primaryAction).toBe('choose-backup');
     expect(adv.secondaryByHand).toBe(true);
 
-    // Click Choose another backup -> appsBack stays true, switch to rightBackup, Continue goes straight to Recovery!
+    // Click Choose another backup -> switch to rightBackup -> Continue goes through Remove Glassworks again!
     await session.openUndo();
-    expect(session.store.state.undo.appsBack).toBe(true);
+    expect(session.store.state.undo.appsBack).toBe(false);
     await session.undoSelectBrowser(rightBackup.meta.id);
     expect(session.store.state.undo.selectedId).toBe(rightBackup.meta.id);
-    expect(session.store.state.undo.appsBack).toBe(true);
     await session.undoContinue();
+    expect(session.store.state.screen).toBe('undo-remove');
+    await session.undoRemove();
+    expect(giveBack).toHaveBeenCalledTimes(2);
     expect(session.store.state.screen).toBe('connect');
 
     // Connect and restore rightBackup -> succeeds and puts stockBoot back!
@@ -374,6 +378,7 @@ describe('Real-engine Part 1 checks (#5146 fix round 1)', () => {
     const setFwSkip = vi.spyOn(store3, 'setFirmware');
     const panel3 = await fakeGen2({ layout: SIM_LAYOUT });
     const h3 = makeGen2Harness(panel3, store3, { adbPanel, knownAdbCount: adbCounts(0, 2) });
+    h3.session.asks.open = (_, action) => action(); // Kiln can't tell which of the two it is: the person picks
     await h3.session.connectFel();
     await vi.waitFor(() => expect(h3.session.store.state.setup.phase).toBe('settings'), { timeout: 5_000 });
     expect(setFwSkip).not.toHaveBeenCalled();
@@ -387,6 +392,7 @@ describe('Real-engine Part 1 checks (#5146 fix round 1)', () => {
     const setFwOther = vi.spyOn(store4, 'setFirmware');
     const panel4 = await fakeGen2({ layout: SIM_LAYOUT });
     const h4 = makeGen2Harness(panel4, store4, { adbPanel, knownAdbCount: adbCounts(1, 1) });
+    h4.session.asks.open = (_, action) => action();
     await h4.session.connectFel();
     await vi.waitFor(() => expect(h4.session.store.state.setup.phase).toBe('settings'), { timeout: 5_000 });
     expect(setFwOther).not.toHaveBeenCalled();

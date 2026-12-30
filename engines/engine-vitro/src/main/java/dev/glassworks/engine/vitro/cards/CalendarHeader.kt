@@ -83,8 +83,12 @@ internal class CalendarHeader(
         return heightCss
     }
 
-    /** The title's line, device px: 24 px on `--ha-line-height-condensed` (1.2). */
-    private val titleLine get() = 24f * 1.2f * dp * ctx.theme.fontScale
+    /** `--ha-font-size-2xl` over its 24 px: the h1's lines and its `0.67em` margins follow it. */
+    private val h1Scale = ctx.pageCssPx(PageSize.XXL) / 24f
+    private val h1Margin = H1_MARGIN * h1Scale
+
+    /** The title's line, device px: its size on `--ha-line-height-condensed` (1.2), 28.8 px by default. */
+    private val titleLine = 24f * 1.2f * dp * h1Scale
 
     /**
      * How many lines the title wraps to at its last measure, read from its measured height (whole lines of [titleLine],
@@ -113,7 +117,7 @@ internal class CalendarHeader(
         if (titleOnly) {
             titleW = kotlin.math.min(a, maxContent)
             title.measure(MeasureSpec.makeMeasureSpec(kotlin.math.ceil(titleW).toInt(), MeasureSpec.EXACTLY), unspecified)
-            controlsH = titleLines() * titleLine + 2 * H1_MARGIN * dp
+            controlsH = titleLines() * titleLine + 2 * h1Margin * dp
             exactHeight = controlsH
             measuredAt = MeasureSpec.getSize(widthMeasureSpec)
             return setMeasuredDimension(a.toInt(), exactHeight.roundToInt())
@@ -129,7 +133,7 @@ internal class CalendarHeader(
             val rest = navWidth() + group.measuredWidth
             titleW = (a - rest).coerceIn(minContent, kotlin.math.max(minContent, maxContent))
             title.measure(MeasureSpec.makeMeasureSpec(kotlin.math.ceil(titleW).toInt(), MeasureSpec.EXACTLY), unspecified)
-            controlsH = kotlin.math.max(titleLines() * titleLine + 2 * H1_MARGIN * dp, 32f * dp)
+            controlsH = kotlin.math.max(titleLines() * titleLine + 2 * h1Margin * dp, 32f * dp)
             exactHeight = controlsH
         } else {
             measureNarrow(a, maxContent, minContent, unspecified)
@@ -161,7 +165,7 @@ internal class CalendarHeader(
         title.measure(MeasureSpec.makeMeasureSpec(kotlin.math.ceil(tw).toInt(), MeasureSpec.EXACTLY), unspecified)
         // The title's lines as GeckoView stacks them, 28.8 px each, unrounded; the buttons 32 px (64 stacked).
         val titleH = titleLines() * titleLine
-        controlsH = kotlin.math.max(titleH + 2 * H1_MARGIN * dp, (if (stacked) 2 * 32f else 32f) * dp)
+        controlsH = kotlin.math.max(titleH + 2 * h1Margin * dp, (if (stacked) 2 * 32f else 32f) * dp)
         wrapped = today.measuredWidth + 20f * dp + group.measuredWidth > a
         val rowH = 37f * dp
         exactHeight = controlsH + (if (wrapped) 2 * rowH else rowH)
@@ -195,7 +199,7 @@ internal class CalendarHeader(
             val ww = paint.measureText(word) / dp
             if (i > 0 && line + space + ww > h1 + 0.01f) { lines++; line = ww } else line += (if (i > 0) space else 0f) + ww
         }
-        return lines * 28.8f + 2 * H1_MARGIN + 8f
+        return lines * 28.8f * h1Scale + 2 * h1Margin + 8f
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {

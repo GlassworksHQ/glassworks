@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.ui
 
 import android.view.SurfaceView
 import android.view.TextureView
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ScrollView
@@ -28,6 +29,12 @@ internal interface CullableContainer {
 
     /** Whether its children are culled one by one; false: the walk looks for containers inside it. */
     val cullsChildren: Boolean get() = true
+
+    /** Whether [child], left out of the drawing, still has to be laid out at its new width ([finish]). */
+    fun waits(child: View): Boolean = false
+
+    /** Lays [child] out now if that waits. Whether it did. */
+    fun finish(child: View): Boolean = false
 }
 
 /**
@@ -82,11 +89,147 @@ internal class ViewportCull(private val scroll: ScrollView) {
     private val updateTask = Runnable { updatePosted = false; update() }
     private var updatePosted = false
 
+    /**
+     * Cards nobody sees wait for their layout at a new width ([HaGridLayout], #4784). They get it from the frame after the sidebar's
+     * slide on, the nearest first, for [REST_NS] a frame or, while the page scrolls, [SCROLL_NS]. One that comes on screen before its
+     * turn gets it at once ([Column.update]). Nothing is done for a page nobody sees ([follow]).
+     */
+    private val workTask = Runnable { posted = false; work() }
+    private val stillTask = Runnable { closingLayout() }
+    private var posted = false
+    private var hidden = false
+
+    /** Cards wait, as far as known; and one got its layout outside a layout of the page. */
+    private var waiting = false
+    private var finished = false
+
+    /** Those that wait, the nearest first, for the place [queuedAt] was scrolled to. */
+    private var queue: ArrayDeque<View>? = null
+    private var queuedAt = 0
+    private var scrolledAt = -WAIT_MS
+    private var scrolledDown = true
+
+    /** What cards that came on screen took since the last frame, ns: it counts for the next [work]. */
+    private var spent = 0L
+
+    /** Tests replace it. */
+    internal var nanos: () -> Long = System::nanoTime
+
+    /** The page was laid out and cards wait: from the start, with a new width too. */
+    fun finishWaiting() {
+        waiting = true
+        queue = null
+        // The layout after the cards before these follows these too.
+        scroll.removeCallbacks(stillTask)
+        post()
+    }
+
+    /** A card got its layout outside a layout of the page: one follows for all of them, once none waits and the page is still. */
+    fun cardFinished() {
+        finished = true
+        post()
+    }
+
+    /** The page is seen, or isn't any more: another one shows, something covers it or the screen is off ([followWaitingLayouts]). */
+    fun follow(hidden: Boolean) {
+        if (this.hidden == hidden) return
+        this.hidden = hidden
+        if (hidden) {
+            posted = false
+            scroll.removeCallbacks(workTask)
+            scroll.removeCallbacks(stillTask)
+        } else if (waiting || finished) {
+            spent = 0
+            post()
+        }
+    }
+
+    private fun post() {
+        if (posted || hidden) return
+        posted = true
+        scroll.postOnAnimation(workTask)
+    }
+
+    private val sliding get() = scroll.findVitroView()?.sidebar?.motion?.running == true
+
+    private fun work() {
+        val content = scroll.getChildAt(0) ?: return
+        // It goes on as it's laid out to be shown ([beforeDraw]).
+        if (!scroll.isAttachedToWindow || !scroll.isShown) return
+        // The slide's frames have no time to spare.
+        if (sliding) {
+            spent = 0
+            return post()
+        }
+        val scrolling = SystemClock.uptimeMillis() - scrolledAt < SCROLLING_MS
+        val end = nanos() + (if (scrolling) SCROLL_NS else REST_NS) - spent
+        // One a frame at least, so that it ends.
+        var done = spent > 0
+        spent = 0
+        val queue = queued(content, scrolling)
+        while (queue.isNotEmpty() && (!done || nanos() < end)) {
+            val card = queue.removeFirst()
+            val grid = card.parent as? CullableContainer ?: continue
+            if (!grid.finish(card)) continue
+            done = true
+            grid.cull?.reset()
+        }
+        // Those that came near meanwhile are drawn now that they have their layout.
+        if (done) update()
+        if (queue.isNotEmpty()) return post()
+        waiting = false
+        closingLayout()
+    }
+
+    private fun queued(content: View, scrolling: Boolean): ArrayDeque<View> {
+        val at = scroll.scrollY
+        queue?.let { if (queuedAt == at) return it }
+        val h = scroll.height
+        val found = ArrayList<Pair<Int, View>>()
+        for (column in columns(content)) {
+            val y = offsetIn(column.view, content)
+            for (i in 0 until column.view.childCount) {
+                val card = column.view.getChildAt(i)
+                if (y == DETACHED || !(column.view as CullableContainer).waits(card)) continue
+                val under = y + card.top - (at + h)
+                val over = at - (y + card.bottom)
+                // While the page scrolls, those it comes to go before those it left.
+                val behind = scrolling && (if (scrolledDown) over else under) > 0
+                found += maxOf(under, over, 0) + (if (behind) h else 0) to card
+            }
+        }
+        found.sortBy { it.first }
+        queuedAt = at
+        return ArrayDeque(found.map { it.second }).also { queue = it }
+    }
+
+    /** What follows the cards' sizes, as their shadows and what TalkBack reads, looks at them after a layout. Not while the page scrolls. */
+    private fun closingLayout() {
+        if (!finished || hidden) return
+        scroll.removeCallbacks(stillTask)
+        // An opening sidebar's new width comes after its slide: this follows the cards that wait then.
+        if (sliding) return post()
+        val left = scrolledAt + WAIT_MS - SystemClock.uptimeMillis()
+        if (left > 0) {
+            scroll.postDelayed(stillTask, left)
+            return
+        }
+        finished = false
+        scroll.requestLayout()
+    }
+
     /** Whether the column leaves [child] out of its drawing. */
     fun skips(child: View): Boolean = child.getTag(R.id.vitro_cull_state) === Drawing.SKIP
 
     /** The view scrolled: the band moved. */
-    fun onScrolled() = update()
+    fun onScrolled() {
+        scrolledAt = SystemClock.uptimeMillis()
+        if (waiting) scrolledDown = scroll.scrollY >= lastY
+        lastY = scroll.scrollY
+        update()
+    }
+
+    private var lastY = 0
 
     /** Something under the view was laid out: the columns and the cards' places may have changed. */
     fun onLayout() {
@@ -105,6 +248,7 @@ internal class ViewportCull(private val scroll: ScrollView) {
      * while waiting for the posted update. Cards moved into view must also wake up in this frame.
      */
     private fun beforeDraw() {
+        if (waiting) finishWaiting()
         columns = null
         update(warm = true)
     }
@@ -167,17 +311,26 @@ internal class ViewportCull(private val scroll: ScrollView) {
             var changed = false
             var all = true
             val returnInset = owner.scroll.height / 8
+            val margin = (bandHeight - owner.scroll.height) / 2
+            val grid = view as CullableContainer
+            var later = false
             for (i in 0 until view.childCount) {
                 val child = view.getChildAt(i)
                 val before = child.getTag(R.id.vitro_cull_state) as? Drawing
                 val inset = if (before == Drawing.SKIP) returnInset else -extra
                 val outside = child.visibility != View.GONE && outside(child, top, bandHeight, inset)
+                val waits = !outside && grid.waits(child)
+                // Near the screen, and not on it yet: it's drawn once it had its turn ([work]).
+                val waitsOn = waits && before == Drawing.SKIP &&
+                    (child.bottom <= top + margin - returnInset || child.top >= top + bandHeight - margin + returnInset)
                 val after = when {
+                    waitsOn -> Drawing.SKIP
                     !outside -> if (before == Drawing.SKIP) Drawing.DRAW else before
                     before == Drawing.KEEP || (before == null && mustDraw(child)) -> Drawing.KEEP
                     else -> Drawing.SKIP
                 }
                 if (after != Drawing.SKIP) all = false
+                if (waitsOn) later = true else if (waits) owner.finishNow(grid, child)
                 if (before != after) child.setTag(R.id.vitro_cull_state, after)
                 if ((before == Drawing.SKIP) != (after == Drawing.SKIP)) {
                     owner.setCulled(child, after == Drawing.SKIP)
@@ -185,7 +338,8 @@ internal class ViewportCull(private val scroll: ScrollView) {
                 }
             }
             allSkipped = all && height != 0
-            if (extra != 0) height = 0 // The posted pass uses the normal band.
+            // The posted pass uses the normal band. One that waits is looked at again with each scroll.
+            if (extra != 0 || later) height = 0
             if (changed) {
                 android.os.Trace.beginSection("Vitro cull column")
                 view.invalidate()
@@ -207,6 +361,11 @@ internal class ViewportCull(private val scroll: ScrollView) {
             }
             return true
         }
+    }
+
+    private fun finishNow(grid: CullableContainer, child: View) {
+        val from = nanos()
+        if (grid.finish(child)) spent += nanos() - from
     }
 
     private fun clear(child: View) {
@@ -303,6 +462,14 @@ internal class ViewportCull(private val scroll: ScrollView) {
 
     companion object {
         private const val DETACHED = Int.MIN_VALUE
+
+        /** How long a page is still before the layout that ends the work. */
+        internal const val WAIT_MS = 500L
+
+        /** A page scrolls if it did this long ago. */
+        private const val SCROLLING_MS = 100L
+        internal const val REST_NS = 4_000_000L
+        internal const val SCROLL_NS = 3_000_000L
 
         /** True when [v] or a descendant holds a live surface, camera, web island or iframe that must always draw. */
         internal fun mustDraw(v: View): Boolean {

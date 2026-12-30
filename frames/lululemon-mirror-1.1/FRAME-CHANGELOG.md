@@ -9,6 +9,20 @@ Assistant's Frame update card shows. Boot images from frame 0.1.0 on carry the v
 
 ## [Unreleased]
 
+## [1.1.8] - 2026-12-30
+
+**Glassworks lets go of the Mirror's storage before a restart, and its startup text shows in every language.**
+
+### Changed
+- **Restarts should be faster.** On the Shelly Wall Display XL, the same change cut about 4 seconds from shutting down.
+  We haven't measured it on the Mirror yet. (#4805)
+- **The frame agent also checks Android's ADB key folder** each time it starts and each time it saves an approval, and
+  repairs its permissions if they're wrong. (#2336)
+
+### Fixed
+- **"Glassworks is starting…" now shows in every language.** Mirrors set to a language other than English still showed
+  Android's own text. It changes from the second restart after this update. (#3329)
+
 ## [1.1.7] - 2026-12-15
 
 **Stops stock `co.mirror.elevator` from crash-looping after Glassworks disables it, eliminating idle `logd` CPU burn on Mirror 1.1.**

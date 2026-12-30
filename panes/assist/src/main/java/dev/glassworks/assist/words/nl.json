@@ -1,4 +1,10 @@
 {
   "name": "Assist",
-  "does": "Activeringswoord en een overlay voor spraakbediening."
+  "does": "Activeringswoord en een overlay voor spraakbediening.",
+  "blueprints": [
+    {
+      "file": "blueprints/timers-in-every-room.yaml",
+      "summary": "Een timer staat op al je panelen, gaat af waar iemand is en stopt overal tegelijk."
+    }
+  ]
 }

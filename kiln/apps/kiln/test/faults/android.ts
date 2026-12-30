@@ -1,3 +1,4 @@
+import { appIsOn } from '@glassworks/app-adb/fakes';
 import type { PanelShell } from '@glassworks/adb';
 import type { KilnEntry } from '@glassworks/kiln-core';
 import { FakePanel, UndoPanel } from '../../../../../frames/aqara-s1-plus/installer/test/fakes';
@@ -17,6 +18,8 @@ async function android(entry: Wizard, undo: boolean): Promise<PanelShell> {
     let home = '';
     return { ...sim, async run(cmd, signal) {
       if (/^pm (un)?install /.test(cmd)) return { out: 'Success', code: 0 };
+      const on = appIsOn(cmd, entry.frame.appId.package);
+      if (on) return on;
       if (cmd.startsWith('cmd package set-home-activity ')) home = cmd.split(' ').at(-1)!;
       if (cmd.startsWith('cmd package resolve-activity ')) return { out: home, code: 0 };
       return sim.run(cmd, signal);

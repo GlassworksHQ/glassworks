@@ -3,6 +3,7 @@ package dev.glassworks.notifications
 import dev.glassworks.TimerBoard
 import dev.glassworks.TimerOverlay
 import dev.glassworks.theme.Themes
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.i18n.Language
 import dev.glassworks.timers.Anchor
 import dev.glassworks.s1.frame.TestFrames
@@ -302,7 +303,7 @@ class NotificationsMockups {
             val found = ArrayList<View>()
             o.findViewsWithText(found, expand, View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
             found.single().performClick()
-            o.findViewsWithText(found.apply { clear() }, "Collapse", View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
+            o.findViewsWithText(found.apply { clear() }, Catalog("notifications")("notifications.collapse"), View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
             assertTrue("$name: the card is open", found.isNotEmpty())
         }
         // A picture comes from a worker thread. Each idle is 2 s of the looper's time, and the card collapses after 15.
@@ -565,6 +566,57 @@ class NotificationsMockups {
         liveShot("notify-33-live-expanded-picture", listOf(camera), expand = "Groceries")
         liveShot("notify-34-live-beside-a-card", listOf(cycle, car, delivery), cards = listOf(parcel))
         liveShot("notify-35-live-over-screensaver", listOf(cycle, car), behind = ::Photo)
+    }
+
+    /** Another room's timers as the Timers in every room blueprint sends them (#5424), beside one of the panel's own. */
+    @Test
+    fun timersFromOtherRooms() {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
+        val pasta = live("Pasta\u00a0· Kitchen", leftS = 492, actions = listOf("+5 min", "Cancel"))
+        val rice = live("Paused · Rice", "Living room", text = "4:33", actions = listOf("+5 min", "Cancel"))
+        liveShot("rooms-1-running", listOf(pasta))
+        liveShot("rooms-2-tapped", listOf(pasta), expand = "Pasta\u00a0· Kitchen")
+        liveShot("rooms-3-two-one-paused", listOf(pasta, rice))
+        liveShot("rooms-3b-paused-tapped", listOf(pasta, rice), expand = "Paused · Rice")
+        liveShot("rooms-4-beside-its-own", listOf(rice), timers = Anchor.TOP, theme = "glassworks/light")
+        val done = entry("Pasta\u00a0· Kitchen", "Timer done", Priority.NORMAL)
+        shot("rooms-5-quiet-panel", NotificationsHub.State(cards = listOf(done), list = listOf(done)))
+    }
+
+    /** The same with a long German timer and room name, on the S1 and on a small square panel (#5424). */
+    @Test
+    fun timersFromOtherRoomsWithLongNames() = longNames("rooms-8-long", Mockup.W, Mockup.H)
+
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi")
+    fun timersFromOtherRoomsOnASquarePanel() {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
+        val pasta = live("Pasta\u00a0· Kitchen", leftS = 492, actions = listOf("+5 min", "Cancel"))
+        val rice = live("Paused · Rice", "Living room", text = "4:33", actions = listOf("+5 min", "Cancel"))
+        liveShot("rooms-9-square", listOf(pasta, rice), w = 480, h = 480) { Ha(it, Ha.HOME) }
+        liveShot("rooms-9-square-tapped", listOf(pasta, rice), expand = "Pasta\u00a0· Kitchen", w = 480, h = 480) { Ha(it, Ha.HOME) }
+        liveShot("rooms-9-square-own", listOf(pasta), w = 480, h = 480, timers = Anchor.TOP) { Ha(it, Ha.HOME) }
+        longNames("rooms-9-square-long", 480, 480)
+    }
+
+    private fun longNames(name: String, w: Int, h: Int) {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
+        try {
+            Language.setProfile("de")
+            val timer = "Kartoffelgratin mit Bergkäse"
+            val room = "Arbeitszimmer im Dachgeschoss"
+            val buttons = listOf("+5 min", "Abbrechen")
+            val running = live("$timer\u00a0· $room", leftS = 4353, actions = buttons)
+            val paused = live("Pausiert · $timer", room, text = "1:12:33", actions = buttons)
+            val behind: (Context) -> View = { if (w == h) Ha(it, Ha.HOME) else Dashboard(it, false) }
+            liveShot(name, listOf(running), w = w, h = h, behind = behind)
+            liveShot("$name-tapped", listOf(running), expand = running.notification.title, w = w, h = h, behind = behind)
+            liveShot("$name-paused", listOf(paused), w = w, h = h, behind = behind)
+            liveShot("$name-paused-tapped", listOf(paused), expand = paused.notification.title, w = w, h = h, behind = behind)
+            liveShot("$name-two", listOf(running, paused), w = w, h = h, behind = behind)
+            liveShot("$name-two-tapped", listOf(running, paused), expand = paused.notification.title, w = w, h = h, behind = behind)
+        } finally {
+            Language.reset()
+        }
     }
 
     /** Beside a voice timer, which has the same pill (#3551), in a dark and a light theme, and over the screensaver. */

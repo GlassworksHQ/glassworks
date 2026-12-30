@@ -37,6 +37,7 @@ kiosk|custom_word|String|null
 kiosk|dashboards|String|""
 kiosk|device_mac|String|""
 kiosk|diagnostics_enabled|Boolean|true
+kiosk|dim_brightness|Float|0.05
 kiosk|dock_seen|Boolean|false
 kiosk|ha_seen|Boolean|false
 kiosk|ha_url|String|""
@@ -61,6 +62,8 @@ kiosk|min_brightness|Float|0.1
 kiosk|music_airplay|Boolean|false
 kiosk|music_card|Boolean|false
 kiosk|music_sendspin|Boolean|true
+kiosk|name_in_home|String|null
+kiosk|name_in_home_base|String|null
 kiosk|notifications_dnd|Boolean|false
 kiosk|notifications_enabled|Boolean|true
 kiosk|onvif_stream|Boolean|false

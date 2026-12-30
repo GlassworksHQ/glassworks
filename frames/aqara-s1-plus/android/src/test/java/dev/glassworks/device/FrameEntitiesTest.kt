@@ -15,8 +15,14 @@ import dev.glassworks.platform.AppBuild
 import dev.glassworks.screen.AmbientLight
 import dev.glassworks.screen.ProximityPresence
 import dev.glassworks.testing.RepoFiles
+import dev.glassworks.KioskPrefs
+import dev.glassworks.esphome.ProtoMessage
+import dev.glassworks.pane.SettingsItem
+import dev.glassworks.pane.copyKey
+import dev.glassworks.settings.S1Settings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -48,7 +54,7 @@ class FrameEntitiesTest {
 
     /** The core's screen entities and the camera's presence, in the order the S1 lists them. */
     private val screenIds = listOf(
-        "screen", "auto_brightness", "presence", "illuminance", "screen_mode", "idle_timeout", "max_brightness",
+        "screen", "auto_brightness", "presence", "illuminance", "screen_mode", "idle_timeout", "dim_to", "max_brightness",
         "presence_range", "screen_rotation", "camera_presence",
     )
 
@@ -56,26 +62,26 @@ class FrameEntitiesTest {
 
     private val cases = listOf(
         Case("aqara-s1-plus", ::AqaraS1Plus, screenIds - "camera_presence"),
-        Case("generic, no sensors, no camera", { generic() }, listOf("screen", "screen_mode", "idle_timeout", "screen_rotation")),
+        Case("generic, no sensors, no camera", { generic() }, listOf("screen", "screen_mode", "idle_timeout", "dim_to", "screen_rotation")),
         Case(
             "generic, light sensor", { generic() },
-            listOf("screen", "auto_brightness", "illuminance", "screen_mode", "idle_timeout", "max_brightness", "screen_rotation"),
+            listOf("screen", "auto_brightness", "illuminance", "screen_mode", "idle_timeout", "dim_to", "max_brightness", "screen_rotation"),
         ) { sensor(Sensor.TYPE_LIGHT) },
         Case(
             "generic, proximity and light sensors", { generic() },
-            listOf("screen", "auto_brightness", "presence", "illuminance", "screen_mode", "idle_timeout", "max_brightness", "screen_rotation"),
+            listOf("screen", "auto_brightness", "presence", "illuminance", "screen_mode", "idle_timeout", "dim_to", "max_brightness", "screen_rotation"),
         ) { sensor(Sensor.TYPE_PROXIMITY); sensor(Sensor.TYPE_LIGHT) },
         Case(
             "generic, a stub proximity sensor (range 0)", { generic() },
-            listOf("screen", "screen_mode", "idle_timeout", "screen_rotation"),
+            listOf("screen", "screen_mode", "idle_timeout", "dim_to", "screen_rotation"),
         ) { sensor(Sensor.TYPE_PROXIMITY, maxRange = 0f) },
         Case(
             "google-pixel-tablet: a light sensor and a camera", { generic() },
-            listOf("screen", "auto_brightness", "illuminance", "screen_mode", "idle_timeout", "max_brightness", "screen_rotation", "camera_presence"),
+            listOf("screen", "auto_brightness", "illuminance", "screen_mode", "idle_timeout", "dim_to", "max_brightness", "screen_rotation", "camera_presence"),
         ) { sensor(Sensor.TYPE_LIGHT); camera() },
         Case(
             "lululemon-mirror: a camera, no sensors, no touch", { generic(dev.glassworks.s1.frame.TestFrames.MIRROR_PROPS) },
-            listOf("screen", "screen_mode", "idle_timeout", "screen_rotation", "camera_presence"),
+            listOf("screen", "screen_mode", "idle_timeout", "dim_to", "screen_rotation", "camera_presence"),
         ) { camera(); keysOnly() },
     )
 
@@ -92,6 +98,22 @@ class FrameEntitiesTest {
         for (c in cases) {
             val screen = entities(c).single { it is BrightnessLightEntity }
             assertEquals(c.name, "screen|1438993425|Screen|CONFIG", "${screen.objectId}|${screen.key}|${screen.name}|${screen.category}")
+        }
+    }
+
+    /** #5399: *Dim to* has the scale of the row by that name on the same panel, and is off until someone wants it. */
+    @Test fun dimToGoesAsFarAsThePanelsOwn() {
+        KioskPrefs(app).screenMode = "dim"
+        for (c in cases) {
+            val number = entities(c).single { it.objectId == "dim_to" }
+            val row = S1Settings.model(runtime(c.frame()), KioskPrefs(app), emptyList(), deviceSettings = false, fullScreen = {}, context = app)
+                .sections.single { it.id == "screen" }.items.filterIsInstance<SettingsItem.Slider>().single { it.copyKey == "dim_brightness" }
+            val info = ProtoMessage(number.info().toByteArray())
+            assertEquals(c.name, listOf(row.min, row.max, row.step), listOf(info.float(6), info.float(7), info.float(8)))
+            assertEquals(c.name, if (c.name.startsWith("lululemon-mirror")) 10f else 0f, info.float(6), 0f)
+            assertEquals(c.name, row.value(), ProtoMessage(number.state()!!.toByteArray()).float(2), 0f)
+            assertEquals("${c.name}: the row's own name, in English on every panel", row.title, number.name)
+            assertTrue(c.name, number.disabledByDefault)
         }
     }
 
@@ -135,12 +157,14 @@ class FrameEntitiesTest {
 
     private fun entityIds(c: Case): List<String> = entities(c).map { it.objectId }
 
+    private fun runtime(frame: Frame) = KioskApp.runtime(frame, build = AppBuild("1.0.0", 10000, debug = false))
+
     private fun entities(c: Case): List<ApiEntity> {
         reset()
         c.setup()
         val frame = c.frame()
         if (c.name.startsWith("lululemon-mirror")) assertEquals(Input.NONE, frame.input)
-        val runtime = KioskApp.runtime(frame, build = AppBuild("1.0.0", 10000, debug = false))
+        val runtime = runtime(frame)
         val device = PanelDevice(app, runtime, runtime::devicePanes)
         try {
             device.initEntities(

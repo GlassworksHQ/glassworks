@@ -33,14 +33,25 @@ import dev.glassworks.engine.vitro.ui.plainCardColor
 internal class ZoomableChart(
     private val ctx: VitroCardContext, private val grows: Boolean = false, zoom: ChartZoom = ChartZoom.WHOLE,
     private val onZoomed: (ChartZoom) -> Unit = {}, private val onSettled: () -> Unit = {},
+    private val chartDp: Float = ctx.dp,
 ) : FrameLayout(ctx.context) {
-    val chart = ChartView(ctx.context, ctx.dp)
+    val chart = ChartView(ctx.context, chartDp)
 
     var zoom: ChartZoom = zoom
         private set
 
     /** Asked each time: the chart may be there before Home Assistant has said its release. */
     private val hasSlider get() = HaRelease.has(HaChange.HISTORY_ZOOM_BAR, ctx.haConfig())
+
+    /** It draws bars: Home Assistant 2027.1 shows at least a quarter of them (`_hasBarSeries`). */
+    var bars = false
+        set(value) {
+            field = value
+            slider?.minRange = minRange
+            zoom = zoom.widened(least)
+        }
+    private val least get() = if (bars && HaRelease.has(HaChange.CHART_BAR_ZOOM, ctx.haConfig())) ChartZoom.MIN_BARS else 0.0
+    private val minRange get() = maxOf(least, ChartZoom.MIN_RANGE)
     private var naturalCss = 0f
     private var scene: ((ChartZoom, Float, Float) -> ChartScene)? = null
     private var slider: ChartZoomSlider? = null
@@ -126,11 +137,11 @@ internal class ZoomableChart(
         listens = true
         val touch = ChartZoomTouch(chart, pansNow = { !hasSlider }, plot = {
             val p = chart.builtScene?.plot
-            if (p == null) 0f to 0f else p.left * ctx.dp to p.width() * ctx.dp
+            if (p == null) 0f to 0f else p.left * chartDp to p.width() * chartDp
         }, zoom = { zoom }, onZoom = {
             held = false
             change(it)
-        }, onEnd = { touched = false; settleLater() }, drag = drag, onTap = { x, y -> onTap(x / ctx.dp, y / ctx.dp) })
+        }, onEnd = { touched = false; settleLater() }, drag = drag, least = { least }, onTap = { x, y -> onTap(x / ctx.dp, y / ctx.dp) })
         chart.setOnTouchListener { _, ev ->
             if (ev.actionMasked == MotionEvent.ACTION_DOWN) touched = true
             touch.onTouch(ev)
@@ -188,7 +199,7 @@ internal class ZoomableChart(
     private fun move(z: ChartZoom, anew: Boolean) {
         val parts = apart ?: return
         val below = below
-        val over = stretch ?: ChartStretch(ctx, chart::widestLayer).also {
+        val over = stretch ?: ChartStretch(context, chartDp, chart::widestLayer).also {
             stretch = it
             addView(it, 1, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
@@ -287,6 +298,7 @@ internal class ZoomableChart(
         button?.visibility = if (zoom.isZoomed) VISIBLE else GONE
         if (shows && slider == null) slider = ChartZoomSlider(ctx, ::change, { held = false; change(ChartZoom.WHOLE) }, ::hold).also {
             it.visibility = GONE
+            it.minRange = minRange
             addView(it, LayoutParams(MATCH_PARENT, ctx.px(ChartZoomSlider.HEIGHT), Gravity.BOTTOM or Gravity.LEFT).apply { leftMargin = ctx.px(RESET + 4f); bottomMargin = ctx.px(BOTTOM) })
         }
         slider?.zoom = zoom

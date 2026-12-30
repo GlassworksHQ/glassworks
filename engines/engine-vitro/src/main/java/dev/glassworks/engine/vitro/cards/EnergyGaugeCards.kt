@@ -207,7 +207,7 @@ class EnergyGaugeCardView internal constructor(ctx: VitroCardContext, config: Ca
         for (v in listOf(dial, name, info)) v.visibility = View.GONE
         message.visibility = View.VISIBLE
         message.text = words
-        lineBox(ctx, message, 14f, 1.6f, gecko = true)
+        lineBox(ctx, message, ctx.pageSize(PageSize.M), 1.6f, gecko = true)
     }
 }
 

@@ -446,6 +446,12 @@ function deviceLine(dev: UsbFrame, s: UsbState): string {
   return abi ? t('usb.deviceLine.bits', { ...args, bits: abi.includes('64') ? '64' : '32' }) : t('usb.deviceLine', args);
 }
 
+/** Kiln never cuts off a command that changes the device, so this is all it can say while one gets no answer. */
+function StillWaiting({ s }: { s: UsbState }) {
+  const t = useKilnT();
+  return s.slow ? <Note tone="turn" role="status">{t('usb.working.slow')}</Note> : null;
+}
+
 function Working({ s }: { s: UsbState }) {
   const t = useKilnT();
   const tx = useText();
@@ -458,6 +464,7 @@ function Working({ s }: { s: UsbState }) {
         <p className="lede">{t('usb.working.undoLede')}</p>
         <Hands the={dev.the} />
         <div className="bar wait"><i /></div>
+        <StillWaiting s={s} />
         <p className="small">{t('usb.working.nothingElse', { the: dev.the })}</p>
         <Log s={s} />
       </section>
@@ -468,7 +475,8 @@ function Working({ s }: { s: UsbState }) {
   const grants = s.granted?.grants;
   const now = ROWS[at]!;
   const doing = last?.step === 'apk' && last.stage === 'copy' ? t('usb.row.copying', { the: dev.the }) : now.id === 'read' ? t('usb.row.reading', { the: dev.the }) : now.doing();
-  const done = (r: (typeof ROWS)[number]) => (r.id === 'read' && s.plan ? tx(deviceLine(dev, s)) : r.id === 'apk' && s.plan?.installed ? t('usb.row.apk.updated') : r.done());
+  const kept = s.phases.find((p) => p.step === 'grant')?.kept;
+  const done = (r: (typeof ROWS)[number]) => (r.id === 'read' && s.plan ? tx(deviceLine(dev, s)) : r.id === 'apk' && kept && s.plan ? t('done.keptNewer.title', { app: s.plan.app.name, version: kept }) : r.id === 'apk' && s.plan?.installed ? t('usb.row.apk.updated') : r.done());
   return (
     <section className={`card${pick ? ' turn' : ''}`} aria-labelledby="h">
       {pick ? <>
@@ -484,6 +492,7 @@ function Working({ s }: { s: UsbState }) {
           state: i < at ? 'done' : i === at ? 'now' : 'next',
         }))} />
       </>}
+      <StillWaiting s={s} />
       {grants && <GrantList grants={grants} updates={s.granted?.silentUpdates} />}
       {grants && <Refusals grants={grants} updates={s.granted?.silentUpdates} />}
       {pick ? <span className="chip inline"><span className="pulse" />{t('usb.home.waiting')}</span> : <p className="small">{t('usb.working.nothingElse', { the: dev.the })}</p>}
@@ -830,7 +839,7 @@ export function UsbPage({ frame: dev, demo: sim, base }: { frame: UsbFrame; demo
     try { sessionStorage.setItem(appKey(base), installed.plan.app.package); } catch { /* storage off: a reload talks to the frame's first app */ }
     const e = registry.set(standardEntry(usbStandard(dev, installed.plan.app, installed, installed.plan.device.model), base, { demo: start.demo, device: start.demo ? p : undefined }));
     e.handed = true;
-    void e.session.handOver(p);
+    void e.session.handOver(p, { keptNewer: installed.keptNewer });
     return e.session;
   };
   const [demo, setDemo] = useState<UsbSession>();

@@ -19,8 +19,10 @@ import dev.glassworks.engine.vitro.cards.LogbookEntry
 import dev.glassworks.engine.vitro.cards.LogbookRows
 import dev.glassworks.engine.vitro.cards.LogbookTimeline
 import dev.glassworks.engine.vitro.cards.LogbookUsersFeed
+import dev.glassworks.engine.vitro.cards.PageSize
 import dev.glassworks.engine.vitro.cards.cssText
 import dev.glassworks.engine.vitro.cards.lineBox
+import dev.glassworks.engine.vitro.cards.pageSize
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
@@ -182,12 +184,12 @@ internal class LogbookPanelView(
 
     private fun message(label: String) {
         results.removeAllViews()
-        results.addView(cssText(ctx, 14f, theme.secondaryTextColor).apply {
+        results.addView(cssText(ctx, ctx.pageSize(PageSize.M), theme.secondaryTextColor).apply {
             text = label
             gravity = Gravity.CENTER
             val pad = ctx.px(16f)
             setPadding(pad, pad, pad, pad)
-            lineBox(ctx, this, 14f, 1.6f)
+            lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.6f)
         }, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
 

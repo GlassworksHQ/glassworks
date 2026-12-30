@@ -847,6 +847,94 @@ log shows "its surface is gone: asking for a new one" and the screen is framed. 
 `am instrument -w -e class dev.glassworks.engine.vitro.ui.SurfaceRecoveryDeviceTest
 dev.glassworks.engine.vitro.test/androidx.test.runner.AndroidJUnitRunner`.
 
+## A crash while a web view moves and the surface goes (2026-12-30, #4949)
+
+On CI's Android 10 emulator the app once crashed with a null pointer in `hwuiTask1`, right where the window lost its
+surface. Read in Android's source (`android-10.0.0_r41`, verified on an API 29 emulator):
+
+1. A buffer takes longer than HWUI waits for it, and HWUI draws that frame into a scratch buffer (`ReliableSurface`). The
+   limit (`CanvasContext::setSurface`) is 500 ms in r1, r2, r17 and r47, and 4 s in r30 and r41. The emulator and the S1
+   have 500 ms.
+2. The next frame's `prepareTree` queues "the `SurfaceView` moved" for a worker, then `reserveNext` fails.
+3. `DrawFrameTask::run` lets the UI thread go before it waits for the workers. `ThreadedRenderer.draw` releases the
+   window's `Surface`.
+4. The worker calls `deferTransactionUntilSurface` with that `Surface`, whose native pointer is now 0: fault address `0xd0`.
+
+It is Android's own bug, with any `SurfaceView`. Android 9 has no step 2, and Android 11 keeps the surface in step 3 (read).
+`SurfaceRecovery` runs after all of it and can't help.
+
+**The fix** (`LostSurfaceGuard`, engine-gecko): HWUI waits for its workers before it lets the UI thread go if the frame
+holds a mutable bitmap it can't keep as a texture. A frame that may crash draws one, 65,536 pixels wide and clipped away.
+
+| On an API 29 emulator | Without | With |
+|---|---|---|
+| A test app, 12 moving `SurfaceView`s, producer disconnected | crashed at the 1st or 2nd loss, 3 of 3 runs | 34 losses, no crash |
+| The same with one `SurfaceView` | 60 losses, no crash: the race is rare | 40 losses, no crash |
+| `LostSurfaceGuardDeviceTest`, 12 of our web views | crashed at the 2nd loss | 60 losses in 3 runs, no crash |
+| 12 of our web views, SurfaceFlinger's thread held up for 0.9 s just after the screen came on | crashed at the 1st loss, 3 of 3 runs | 48 wakes, 17 losses, no crash |
+
+The first two rows had the bitmap in every frame: they show that the wait works. `LostSurfaceGuardDeviceTest` shows it
+with our own view, after a frame that reports late. It doesn't stall a buffer: that frame's report waits instead. It is
+run by hand, not in CI. In the last row the buffers do stall (`dequeueBuffer failed, error = -110`), as on a panel.
+
+**When a frame waits.** In every moving frame, the wait made frames up to twice as long. So a frame has it only after one
+that stalled, or in the first 2 s after the screen or the page came up once frames overlap. A stall starts another 2 s,
+and so does each web view that joins the window. One guarded view makes the whole window's frame wait. A limit of 30
+frames instead of 2 s was too short: those wakes crashed.
+
+**Not covered:** after those 2 s, any frame that starts before a stalled one has reported. That can be a step of a scroll
+(seen in a test that forces it), or a single card's update on a still page.
+
+**On a build that waits 4 s** a buffer that is late by less costs a pause, not the surface. A frame counts as stalled from
+400 ms there too, so the next one waits without need. A guarded frame that stalls itself holds the UI thread until its
+buffer comes, up to 4 s instead of 500 ms.
+
+On a page with 5 web views, no frame waited outside those 2 s: a fling, a slow drag, and an animation that asks for its
+next frame while it draws, 13,505 decisions of the 5 views, about 2,700 frames. An idle page draws no frames. In the 2 s, with a page heavy enough to
+overlap its frames, a frame took about 25% longer (48.7 instead of 38.6 ms, a noisy shared emulator).
+
+Android 10 doesn't report every frame a pre-draw announces: a traversal with nothing to draw takes its commit callback
+along, and the next frame's replaces it. So the guard numbers its frames, and `SurfaceRecovery` asks again at every
+traversal of a round.
+
+**On an S1** (verified 2026-12-30, a test app with made-up data, three web cards in view that move while the page comes
+up): asleep for 5.3 to 5.8 s each time, 9 of 15 wakes lost the surface to a real buffer timeout (`error = -110`). The app
+lived through all 9, `SurfaceRecovery` repaired each, and the screenshots taken after them show the page complete with its
+web cards. Not tried there: the same without the guard, scrolling, and the full web page.
+
+To run it: `am instrument -w -e class dev.glassworks.engine.vitro.ui.LostSurfaceGuardDeviceTest
+dev.glassworks.engine.vitro.test/androidx.test.runner.AndroidJUnitRunner`, with `-e plain true` to see the crash.
+
+## A frame that never reached the screen reports as committed (2026-12-30, #5481)
+
+The first step above has a second effect, also without web views. On Android 10, HWUI reports the frame in the scratch
+buffer as committed, and drops the surface only when the next frame starts (read in `android-10.0.0_r41`, verified on an API
+29 emulator). `SurfaceRecovery` took that report at its word:
+
+- **A still page** has no next frame. The change that was in the lost frame stays off the screen until something else changes.
+- **A recovery** ended its round with such a frame, so a stuck buffer queue took longer to get its new surface.
+
+**The fix**, on Android 10 only: a frame that reports 400 ms or more after its start gets one more frame. If the surface is
+gone, that one finds out, and the recovery starts. At most three in a row, until a frame is on time again, so a page
+whose every frame is slow doesn't redraw itself forever. In a recovery, only a round's second frame ends it. Nothing is asked for while
+the window is hidden, asleep or detached, and a round without a second frame ends there.
+
+Frames are asked for their report only during a recovery and for 10 s after the screen came on, the window showed or the
+view was attached, which is when a panel's display stalls. After that a healthy window's frames register nothing.
+
+| API 29 emulator | Before | After |
+|---|---|---|
+| The only frame of a still page fails | the old picture stayed (10 s watched), 3 of 3 runs | the change shows after 1.0 to 1.3 s, 4 of 4 runs |
+| A stuck queue under a changing page | the picture was back after 0.7 to 9.2 s, 7 runs | after 0.7 to 4.1 s, 8 runs |
+
+The frames fail there because the test takes the producer away, which is quick; for the still page the test holds back that
+frame's report for 520 ms, as a real wait for a buffer does. That row is `SurfaceRecoveryDeviceTest`, run by hand. The
+stuck queue was measured before the 10 s limit. It isn't kept as a device test, since every run passed without the fix
+too; `SurfaceRecoveryReportsTest` covers it.
+
+**Not covered**, on a page that then stands still: a frame that fails at once instead of after HWUI's wait, as its report is
+as quick as a real one's, and one that fails later than those 10 s.
+
 ## Islands captured before their icons (2026-12-01)
 
 ### Question

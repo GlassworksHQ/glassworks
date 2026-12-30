@@ -21,6 +21,7 @@ import {
 } from "./vitroCompat";
 import { kotlin, kotlinCardModSheets, kotlinSet, kotlinSetMap, kotlinStringMap } from "./vitroSupportSource";
 import { shadowKind } from "./vitroCssShadow";
+import { clockDatePart, clockDateUndrawn, clockMarginUndrawn } from "./vitroClockDate";
 import { renderTemplate } from "./vitroTemplate";
 import { cssPaint } from "./vitroCssPaint";
 import { cssCustomPropertyName, cssVarNames, findCssVarClose, findCssVarComma, hasCssVar } from "./vitroCss";
@@ -131,6 +132,7 @@ describe("the published compatibility manifest", () => {
     expect(published.cardVariables).toEqual(kotlinSet("CARD_VARIABLES"));
     expect(published.cardVariableReaders).toEqual(kotlinSetMap("CARD_VARIABLE_READERS"));
     expect(published.cascadeProperties).toEqual(kotlinSet("CASCADE_PROPERTIES"));
+    expect(published.clockDateUndrawn).toEqual(kotlinSetMap("CLOCK_DATE_UNDRAWN"));
     expect(published.markdownDisplay).toEqual(kotlinSet("MARKDOWN_DISPLAY"));
     expect(published.pseudoClasses).toEqual(kotlinSet("PSEUDO_CLASSES"));
     expect(published.benignPseudoClasses).toEqual(kotlinStringMap("BENIGN_PSEUDO_CLASSES"));
@@ -1161,6 +1163,36 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(notes).toMatch(/white-space: nowrap[^|]*known gap/);
     // The engine's island reason; the clock is built in, so here it is a note.
     noted(digital("div.time-parts { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1 }"), "`-webkit-line-clamp: 1` isn't drawn natively");
+  });
+
+  // CompatCheckerTest.whatTheClocksDateDoesntDrawIsNamed: the same cases.
+  it("names what the clock doesn't draw on its date", () => {
+    const { cases, margins } = JSON.parse(readFileSync(join(repo, "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/clock-date-style-cases.json"), "utf8")) as {
+      cases: { what: string; css: string; undrawn: string[] }[];
+      margins: { css: string; drawn: boolean }[];
+    };
+    for (const { css, drawn } of margins) expect(native({ type: "clock", card_mod: { style: css } }).length === 0, css).toBe(drawn);
+    for (const { what, css, undrawn } of cases) {
+      const notes = native({ type: "clock", date_format: "long", card_mod: { style: { "hui-clock-card-digital$": css } } });
+      const named = notes.flatMap((n) => [...n.matchAll(/`(\S+) \{ ([\w-]+): [^`]*` isn't drawn natively/g)].map((m) => `${m[1]} ${m[2]}`));
+      expect([...new Set(named)], what).toEqual(undrawn);
+      if (undrawn.length === 0) expect(notes, what).toEqual([]);
+    }
+  });
+
+  // CompatCheckerTest.aLongClockSelectorTakesNoMoreThanItsLength.
+  it("reads a long selector and value of the clock's date once", () => {
+    const n = 400_000;
+    const started = performance.now();
+    expect(clockDatePart(".date".repeat(n / 5))).toBe(".date");
+    expect(clockDatePart(`${".date-line".repeat(n / 10)} x`)).toBeUndefined();
+    expect(clockDatePart(`${"(".repeat(n / 2)}${")".repeat(n / 2)}.date`)).toBe(".date");
+    expect(clockDatePart("[".repeat(n))).toBeUndefined();
+    for (const value of ["1".repeat(n), "a-".repeat(n / 2), "1.1.".repeat(n / 4), "-".repeat(n), "10px ".repeat(n / 5)]) {
+      clockMarginUndrawn(value);
+      clockDateUndrawn(".date-container", "margin-top", value, true);
+    }
+    expect(performance.now() - started).toBeLessThan(4000);
   });
 
   // CompatCheckerTest.aQuotedCommentOpenerDoesNotHideTheRulesAfterIt and ThemeResolverTest.aQuotedCommentOpenerIsTextNotAComment.

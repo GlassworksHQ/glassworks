@@ -233,10 +233,12 @@ class FakeHaServer {
 
     /** Tokens `auth` accepts. Empty means every token is `auth_invalid`. */
     @Volatile var acceptedTokens: Set<String> = setOf(TOKEN)
+    /** The release `auth_ok` names, unless [haConfig] has one: Home Assistant gives the same in both ([release]). */
     @Volatile var haVersion: String = "2026.11.0"
+    private val release get() = haConfig.optString("version").ifEmpty { haVersion }
 
     /** What a new connection hears first. Null sends nothing (the client waits for a greeting). */
-    @Volatile var greeting: () -> JSONObject? = { JSONObject().put("type", "auth_required").put("ha_version", haVersion) }
+    @Volatile var greeting: () -> JSONObject? = { JSONObject().put("type", "auth_required").put("ha_version", release) }
 
     /** Makes [connect] throw, like an unreachable host. */
     @Volatile var refuseConnections: Boolean = false
@@ -472,6 +474,8 @@ class FakeHaServer {
 
     /** `config/area_registry/list` and `get_config` fail (`unknown_error`) while set. */
     @Volatile var failAreaRegistry: Boolean = false
+    /** `config/device_registry/list` answers with success and no list. */
+    @Volatile var nullDeviceRegistry: Boolean = false
     @Volatile var failGetConfig: Boolean = false
 
     /** `get_states` fails (`unknown_error`) while set. */
@@ -689,7 +693,7 @@ class FakeHaServer {
             "auth" ->
                 if (m.optString("access_token") in acceptedTokens) {
                     mark("socket ${sock.n} auth_ok")
-                    sock.push(JSONObject().put("type", "auth_ok").put("ha_version", haVersion))
+                    sock.push(JSONObject().put("type", "auth_ok").put("ha_version", release))
                 } else {
                     sock.push(JSONObject().put("type", "auth_invalid").put("message", "Invalid access token or password"))
                 }
@@ -804,7 +808,7 @@ class FakeHaServer {
                 assistDevices?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
             }
             "assist_pipeline/pipeline/list" -> assistPipelines?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
-            "config/device_registry/list" -> deviceRegistry?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
+            "config/device_registry/list" -> if (nullDeviceRegistry) ok(sock, id, JSONObject.NULL) else deviceRegistry?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
             "config/floor_registry/list" -> floorRegistry?.let { ok(sock, id, it) } ?: fail(sock, id, floorRegistryError)
             "config/entity_registry/get" -> if (services != null) fail(sock, id, "not_found") else fail(sock, id, "unknown_command")
             "get_services" -> services?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
@@ -845,6 +849,9 @@ class RecordingHost : PageHost {
     }
     override var hasAssistPane = false
     override fun isAssistDevice(device: JSONObject) = device.optString("id") == "panel"
+    /** Each name with the origin it came from. */
+    val ownDeviceNames = CopyOnWriteArrayList<Pair<String?, String>>()
+    override fun onOwnDevice(name: String?, home: String) { ownDeviceNames += name to home }
     var typeInstead: (() -> Unit)? = null
     override fun openAssist(startListening: Boolean, typeInstead: () -> Unit): Boolean {
         this.typeInstead = typeInstead

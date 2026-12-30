@@ -279,6 +279,61 @@ def view_split(entries):
     return out
 
 
+def graphics(dump):
+    """SurfaceFlinger's renderer and advertised EGL capabilities. No extension list means unknown."""
+    result = {}
+    renderer = re.search(r"(?m)^\s*GLES:\s*[^,\n]+,\s*([\w .()+/-]{1,96}),", dump)
+    if renderer:
+        result["gpu"] = renderer[1].strip()
+    extensions = set(re.findall(r"\bEGL_[A-Z0-9]+_[a-z]\w*\b", dump))
+    if extensions:
+        result["buffer_age"] = "EGL_EXT_buffer_age" in extensions
+        result["swap_damage"] = bool(extensions & {"EGL_KHR_swap_buffers_with_damage", "EGL_EXT_swap_buffers_with_damage"})
+    return result
+
+
+def attach_wait(line, entry):
+    """Keep only cumulative numeric samples, including the last one before a timeout."""
+    waits = line.get("waits")
+    if not (isinstance(waits, list) and len(waits) == 5 and all(type(n) is int and n >= 0 for n in waits)):
+        return
+    fields = ("elapsed_ms", "max_wait_ms", "best_streak_ms", "last_probe_ms", "last_draw_ms", "sample_ms", "open", "live")
+    sample = {k: line[k] for k in fields if type(line.get(k)) in (int, float) and 0 <= line[k] < 1e9}
+    if all(k in sample for k in fields[:3]):
+        sample.update({k: line[k] for k in ("buffer_age", "swap_damage") if isinstance(line.get(k), bool)})
+        series = entry.setdefault("vitro_waits", [])
+        series.append(dict(sample, waits=waits))
+        del series[:-64]  # Five minutes at five-second intervals plus the final sample.
+
+
+def wait_details(raw_refs):
+    runs = []
+    for r in raw_refs:
+        entries = {"restart": r, "warmup": r.get("warmup") or {}, **(r.get("tiers") or {}), **(r.get("fallback") or {})}
+        views = {k: e["vitro_waits"] for k, e in entries.items() if e and e.get("vitro_waits")}
+        if views:
+            late = [k for k in views if entries[k].get("timed_out_after") == "usable"]
+            runs.append({"run": r["run"], "views": views, "timed_out": late})
+    return runs
+
+
+def wait_markdown(rep):
+    runs = rep["detail"].get("vitro_waits")
+    if not runs:
+        return []
+    samples = ((k in r["timed_out"], r["run"], k, v[-1]) for r in runs for k, v in r["views"].items())
+    late, run, tier, s = max(samples, key=lambda x: (x[0], x[3]["elapsed_ms"]))
+    g = {**rep["frame"]["device"].get("graphics", {}), **s}
+    flags = {True: "yes", False: "no", None: "unknown"}
+    return [f"Vitro run {run}, {tier}{' (timed out)' if late else ''} at {s['elapsed_ms']} ms. "
+            f"Longest wait {s['max_wait_ms']} ms, longest good streak {s['best_streak_ms']} ms, "
+            f"wait counts (≤8/16/50/100/>100 ms) {'/'.join(map(str, s['waits']))}, "
+            f"last draw {_ms(s.get('last_draw_ms'))}, last probe {_ms(s.get('last_probe_ms'))}, "
+            f"live/open streams {s.get('live', '?')}/{s.get('open', '?')} at {_ms(s.get('sample_ms'))}. "
+            f"GPU {g.get('gpu', 'unknown')}, buffer age {flags[g.get('buffer_age')]}, "
+            f"swap with damage {flags[g.get('swap_damage')]}.", ""]
+
+
 def open_split(raw_refs):
     """report.json's `detail.open_split`: view_split for each view the graded runs opened (refstart-*.json)."""
     views = {}
