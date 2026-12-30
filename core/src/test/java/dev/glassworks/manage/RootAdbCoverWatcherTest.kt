@@ -24,6 +24,8 @@ class RootAdbCoverWatcherTest {
         val count = AtomicInteger(0)
         val first = CountDownLatch(1)
         val second = CountDownLatch(2)
+        val cleared = CountDownLatch(1)
+        val clearCount = AtomicInteger(0)
         val watcher = RootAdbCoverWatcher(
             askingToken = { token.get() },
             onAsked = {
@@ -31,10 +33,19 @@ class RootAdbCoverWatcherTest {
                 first.countDown()
                 second.countDown()
             },
+            onCleared = {
+                clearCount.incrementAndGet()
+                cleared.countDown()
+            },
             pollMs = 15L,
         )
         watcher.start()
         try {
+            // Stays silent while no computer is asking
+            Thread.sleep(45)
+            assertEquals(0, count.get())
+            assertEquals(0, clearCount.get())
+
             // Same token fires only once
             token.set("1000 AA:BB:CC")
             assertTrue(first.await(2, TimeUnit.SECONDS))
@@ -45,6 +56,12 @@ class RootAdbCoverWatcherTest {
             token.set("1005 AA:BB:CC")
             assertTrue(second.await(2, TimeUnit.SECONDS))
             assertEquals(2, count.get())
+
+            // Clearing the pending request fires onCleared once
+            token.set(null)
+            assertTrue(cleared.await(2, TimeUnit.SECONDS))
+            Thread.sleep(60)
+            assertEquals(1, clearCount.get())
         } finally {
             watcher.stop()
         }
