@@ -2128,4 +2128,10 @@ test('visible text: one that an opaque shape hides whole is marked, one that sho
   assert.equal(await covered('background:#00f;opacity:.5'), false, 'faded');
   assert.equal(await covered('background:linear-gradient(90deg,#00f,transparent)'), false, 'a gradient');
   assert.equal(await covered('background:#00f;visibility:hidden'), false, 'hidden');
+  // Its box covers the text, its paint may not.
+  assert.equal(await covered('background:#00f;background-clip:content-box;padding:8px;box-sizing:border-box'), false, 'only its content is filled');
+  assert.equal(await covered('background:#00f;background-clip:padding-box;border:6px solid transparent;box-sizing:border-box'), false, 'its border is clear');
+  assert.equal(await covered('background:#00f;clip:rect(0 80px 48px 0)'), false, 'clipped');
+  assert.equal(await covered('background:#00f;rotate:2deg'), false, 'turned');
+  assert.equal(await covered('background:#00f;scale:1.2'), false, 'scaled');
 });

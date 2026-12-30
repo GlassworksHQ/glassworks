@@ -8,10 +8,13 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Rect
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CalendarCardView
 import dev.glassworks.engine.vitro.cards.CalendarWeeksView
@@ -21,6 +24,7 @@ import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaPanels
+import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.panels.CalendarPanelView
 import dev.glassworks.engine.vitro.panels.calendarChoices
 import dev.glassworks.engine.vitro.panels.calendarExclusions
@@ -594,6 +598,207 @@ class CalendarPanelTest {
             assertTrue("$release: ${texts()}", week in texts())
             click("Day")
             assertTrue("$release: ${texts()}", day in texts())
+        }
+    }
+
+    @Test fun aCalendarDeletedSinceAnEarlierDashboardIsNotAChoice() {
+        store.clear()
+        calendar("old", "Old club")
+        // The registry can still name it: Home Assistant lists states (data/calendar.ts, getCalendars).
+        HaDisplay.applyRegistry(JSONObject("""{"entities":[{"ei":"calendar.old"}]}"""))
+        store.markSnapshot(setOf("light.kitchen"))
+        show()
+        assertEquals(setOf("calendar.guest"), active.keys)
+        assertFalse("Old club" in texts())
+        // Back in Home Assistant while the page is open.
+        calendar("old", "Old club")
+        idle()
+        assertTrue("Old club" in texts())
+    }
+
+    /** FullCalendar's prev and next go from the start of the week shown (buildPrev, buildNext), in 6.1.21 and in 7. */
+    @Test fun anotherWeekOpensOnItsFirstDay() {
+        for (release in listOf("2026.10.4", "2026.12.0")) {
+            version = release
+            show()
+            fun startsAt(day: String) = assertEquals(release, "${day}T00:00:00.000Z", family.request.getString("start"))
+            click("Week")
+            click("Next")
+            click("Day")
+            startsAt("2026-11-16")
+            click("Week")
+            click("Previous")
+            click("Previous")
+            click("Day")
+            startsAt("2026-11-02")
+            click("Today")
+            click("Week")
+            click("Day")
+            startsAt("2026-11-12")
+        }
+    }
+
+    @Test fun aTimeWithoutAnOffsetIsTheCalendarsOwn() {
+        val chicago = TimeZone.getTimeZone("America/Chicago")
+        fun parsed(start: String, end: String) = CalendarCardView.parseEvents(
+            JSONArray().put(JSONObject().put("summary", "Late").put("start", start).put("end", JSONObject().put("dateTime", end))), "calendar.family", chicago,
+        ).single().let { listOf(it.startMs, it.endMs).map { ms -> Instant.ofEpochMilli(ms).toString() } }
+        assertEquals(listOf("2026-11-13T05:30:00Z", "2026-11-13T05:45:30.250Z"), parsed("2026-11-12T23:30:00", "2026-11-12T23:45:30.25"))
+        assertEquals(listOf("2026-07-02T04:30:00Z", "2026-07-02T04:45:00Z"), parsed("2026-07-01 23:30", "2026-07-01T23:45"))
+        assertEquals("with an offset, as before", listOf("2026-11-12T23:30:00Z", "2026-11-12T23:45:00Z"), parsed("2026-11-12T23:30:00Z", "2026-11-12T17:45:00-06:00"))
+    }
+
+    @Test fun anEventWithoutAnEndIsLeftOut() {
+        events = JSONArray("""[{"summary":"Endless","start":"2026-11-12T10:00:00Z","end":""},{"summary":"Open","start":"2026-11-12"},
+            {"summary":"Fine","start":"2026-11-12","end":"2026-11-13"}]""")
+        show()
+        click("Day")
+        assertTrue("Fine" in texts())
+        assertFalse(texts().toString(), "Endless" in texts() || "Open" in texts())
+    }
+
+    @Test fun anEventWithoutATitleSortsFirstAndHasAWordInTheUsersLanguage() {
+        events = JSONArray("""[{"summary":"Alpha","start":"2026-11-12","end":"2026-11-13"},{"summary":" ","start":"2026-11-12","end":"2026-11-13"}]""")
+        for ((language, word) in listOf("en" to "Untitled event", "de" to "Termin ohne Titel")) {
+            HaLocale.set(FrontendLocale(language = language, firstWeekday = "monday", timeFormat = "24"), notify = false)
+            show(360)
+            assertEquals(language, listOf(word, "Alpha"), texts().filter { it == word || it == "Alpha" })
+            all(panel).first { it.isClickable && it.contentDescription?.contains(word) == true }.performClick()
+            idle()
+            assertTrue(language, word in texts(ShadowDialog.getLatestDialog().window!!.decorView))
+        }
+    }
+
+    private fun crowd() {
+        events = JSONArray()
+        for (day in 1..28) repeat(6) { i ->
+            events.put(JSONObject().put("summary", "Event $i").put("start", "2026-11-%02d".format(day)).put("end", "2026-11-%02d".format(day + 1)))
+        }
+    }
+
+    private fun drag(root: View, x: Float, from: Float, to: Float) {
+        val at = android.os.SystemClock.uptimeMillis()
+        fun send(action: Int, y: Float, after: Long) {
+            val e = android.view.MotionEvent.obtain(at, at + after, action, x, y, 0)
+            root.dispatchTouchEvent(e)
+            e.recycle()
+        }
+        send(android.view.MotionEvent.ACTION_DOWN, from, 0)
+        for (i in 1..20) send(android.view.MotionEvent.ACTION_MOVE, from + (to - from) * i / 20, i * 100L)
+        // Held still before the finger lifts: no fling.
+        send(android.view.MotionEvent.ACTION_MOVE, to, 2500)
+        send(android.view.MotionEvent.ACTION_UP, to, 2600)
+        idle()
+    }
+
+    private fun numbers(grid: View) = all(grid).filterIsInstance<TextView>().filter { it.text.isNotEmpty() && it.text.all(Char::isDigit) }
+
+    @Test fun aLowMonthScrollsToItsLastWeekAndBack() {
+        crowd()
+        for ((w, h) in listOf(480 to 480, 320 to 320, 640 to 320, 960 to 300)) {
+            show(w, h)
+            click("Month")
+            val month = family.request.getString("start")
+            val grid = all(panel).filterIsInstance<CalendarWeeksView>().single()
+            fun whole(v: View) = v.top >= 0 && v.bottom <= grid.height
+            val place = Rect().also { grid.getDrawingRect(it); panel.offsetDescendantRectToMyCoords(grid, it) }
+            val far = 600f * activity.resources.displayMetrics.density
+            // From the middle of the grid, where the events are: none of them opens.
+            drag(panel, place.exactCenterX(), place.exactCenterY(), place.exactCenterY() - far)
+            assertTrue("the last week at $w by $h", whole(numbers(grid).last()))
+            assertEquals("still the month", month, family.request.getString("start"))
+            assertFalse(ShadowDialog.getLatestDialog()?.isShowing == true)
+            // New events leave it where it is.
+            val top = numbers(grid).last().top
+            family.event(JSONObject().put("events", events))
+            idle()
+            val again = all(panel).filterIsInstance<CalendarWeeksView>().single()
+            assertEquals("kept at $w by $h", top, numbers(again).last().top)
+            drag(panel, place.exactCenterX(), place.exactCenterY(), place.exactCenterY() + far)
+            assertTrue("the first week at $w by $h", again.getChildAt(0).top >= 0)
+        }
+    }
+
+    @Test fun aTapAfterScrollingOpensTheDayUnderTheFinger() {
+        show(320, 320)
+        click("Month")
+        val grid = all(panel).filterIsInstance<CalendarWeeksView>().single()
+        val place = Rect().also { grid.getDrawingRect(it); panel.offsetDescendantRectToMyCoords(grid, it) }
+        assertTrue("it scrolls", grid.canScrollVertically(1))
+        drag(panel, place.left + 40f, place.exactCenterY(), place.exactCenterY() - 900f)
+        assertFalse(grid.canScrollVertically(1))
+        val monday = numbers(grid).last { it.text == "30" }
+        for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
+            val e = android.view.MotionEvent.obtain(100, 120, action, place.left + monday.left + 1f, place.top + monday.bottom - 2f, 0)
+            panel.dispatchTouchEvent(e)
+            e.recycle()
+        }
+        idle()
+        assertEquals("2026-11-30T00:00:00.000Z", family.request.getString("start"))
+    }
+
+    /** As the entities card's rows: past the month's end the page moves on in the same drag. */
+    @Test fun aLowCalendarCardScrollsItsMonthAndThenThePage() {
+        val ctx = context()
+        val card = CalendarCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"calendar","entities":["calendar.family"]}""")))
+        val page = ScrollView(activity).apply {
+            addView(LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(card, LinearLayout.LayoutParams(ctx.px(324f), ctx.px(300f)))
+                addView(View(activity), LinearLayout.LayoutParams(10, 5000))
+            })
+        }
+        activity.setContentView(page)
+        idle()
+        val grid = all(card).filterIsInstance<CalendarWeeksView>().single()
+        assertTrue(grid.canScrollVertically(1))
+        val y = ctx.px(220f).toFloat()
+        drag(page, ctx.px(160f).toFloat(), y, y - ctx.px(30f))
+        assertEquals("the month first", 0, page.scrollY)
+        drag(page, ctx.px(160f).toFloat(), y, y - ctx.px(210f))
+        assertFalse(grid.canScrollVertically(1))
+        assertTrue("then the page", page.scrollY > 0)
+    }
+
+    @Test fun talkBackAndKeysReachTheWeeksOutOfSight() {
+        show(320, 320)
+        click("Month")
+        val grid = all(panel).filterIsInstance<CalendarWeeksView>().single()
+        val forward = android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+        assertTrue(grid.accessibilityNodeProvider.performAction(-1, forward, null))
+        repeat(9) { grid.accessibilityNodeProvider.performAction(-1, forward, null) }
+        assertFalse(grid.canScrollVertically(1))
+        repeat(9) { grid.accessibilityNodeProvider.performAction(-1, android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD, null) }
+        assertFalse(grid.canScrollVertically(-1))
+        grid.isFocusableInTouchMode = true
+        assertTrue(grid.requestFocus())
+        repeat(30) { grid.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_DPAD_DOWN)) }
+        assertFalse("the last week", grid.canScrollVertically(1))
+    }
+
+    @Test fun moreInAWeekOpensAtItsDay() {
+        crowd()
+        for (language in listOf("en", "he")) {
+            HaLocale.set(FrontendLocale(language = language, firstWeekday = "monday", timeFormat = "24"), notify = false)
+            show(960, 260)
+            all(panel).filter { it.isClickable && it.contentDescription != null && it.parent is dev.glassworks.engine.vitro.cards.CalendarToggleGroup }[1].performClick()
+            idle()
+            val grid = all(panel).filterIsInstance<CalendarWeeksView>().single()
+            val links = all(grid).filterIsInstance<TextView>().filter { it.isClickable && it.text.contains("+") }
+            assertEquals(language, 7, links.size)
+            val link = links[3]
+            link.performClick()
+            idle()
+            val popup = shadowOf(activity.application).latestPopupWindow
+            val place = (popup.contentView as ViewGroup).getChildAt(0).layoutParams as FrameLayout.LayoutParams
+            val at = IntArray(2).also(link::getLocationInWindow)
+            val (side, day) = if (language == "he") place.leftMargin + place.width to at[0] + link.width else place.leftMargin to at[0]
+            assertTrue("$language: $side by $day", kotlin.math.abs(side - day) <= context().px(6f))
+            // Its top is the view's, over the weekday names (alignParentTop, alignGridTop).
+            val top = IntArray(2).also((grid.parent as View)::getLocationInWindow)[1]
+            assertTrue("$language: ${place.topMargin} by $top", kotlin.math.abs(place.topMargin - top) <= context().px(2f))
+            popup.dismiss()
+            idle()
         }
     }
 }
