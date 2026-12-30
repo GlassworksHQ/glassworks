@@ -61,6 +61,7 @@ class IslandActionsTest {
     private val calls = mutableListOf<String>()
     private val replies = mutableListOf<JSONObject>()
     private var lookOnly = false
+    private var version: String? = null
     private val toasts = mutableListOf<HaToast>()
     private val island by lazy {
         val ctx = VitroCardContext(
@@ -74,6 +75,7 @@ class IslandActionsTest {
             },
             pageUrl = { "${FakeHaServer.BASE}/home" }, navigate = { calls += it }, openMoreInfo = { calls += it },
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            haConfig = { JSONObject().put("version", version) },
         )
         ctx.session.page = PageControls(back = { calls += "back" }, toggleMenu = { calls += "menu" })
         val cardContext = if (lookOnly) VitroCardContext(ctx.session, ctx.scope.copy(beside = CardScope.Beside(null, null))) else ctx
@@ -120,6 +122,24 @@ class IslandActionsTest {
         assertTrue(!front.last && !side.last && back.last)
         call("""{"type":"call_service","domain":"lock","service":"lock","target":{"area_id":"hall"}}""")
         assertTrue(!back.last)
+    }
+
+    /** Frontend 20261223.0, toggle-entity.ts: from 2027.1 a moving cover stops on a toggle, as on a native card. */
+    @Test fun aToggleUsesCoresOwnServiceFromJanuary() {
+        store.putLocal(EntityState("cover.shade", "opening", emptyMap()))
+        store.putLocal(EntityState("light.desk", "on", emptyMap()))
+        store.putLocal(EntityState("lock.front", "locked", emptyMap()))
+        store.putLocal(EntityState("group.room", "off", emptyMap()))
+        val entities = listOf("cover.shade", "light.desk", "lock.front", "group.room")
+        version = "2026.12.4"
+        entities.forEach { send("""{"action":"toggle"}""", it) }
+        assertEquals(listOf("cover.close_cover cover.shade", "light.turn_off light.desk", "lock.unlock lock.front",
+            "homeassistant.turn_on group.room"), calls)
+        calls.clear()
+        version = "2027.1.0"
+        entities.forEach { send("""{"action":"toggle"}""", it) }
+        assertEquals(listOf("cover.toggle cover.shade", "light.toggle light.desk", "lock.unlock lock.front",
+            "homeassistant.turn_on group.room"), calls)
     }
 
     @Test fun togglesKeepUsingTheDisplayedStateUntilItChanges() {
