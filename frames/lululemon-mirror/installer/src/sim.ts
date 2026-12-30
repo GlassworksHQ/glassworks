@@ -3,16 +3,18 @@
 // demos click through its sessions, and this is the device behind them. The frame Kiln installs never carries it.
 import type { PanelShell } from '@glassworks/adb';
 import { FakeKeySocket, fakeApk } from '@glassworks/app-adb/fakes';
-import { sha256Hex, type DeviceSim, type FastbootLike, type InPlaceCode, type InPlaceSim } from '@glassworks/kiln-core';
+import { sha256Hex, type DeviceSim, type FastbootLike, type FileOrigin, type InPlaceCode, type InPlaceSim } from '@glassworks/kiln-core';
 import {
   FAKE_SERIAL, FakeMirror, FakeStockAgent, FakeTwoStageFastboot, FirstBootMirror, MIRROR_KIOSK, buildFakeGwsbBundle, fakeJarBytes, fakeMirrorApk,
   type FakeMirrorOptions,
 } from '../test/fakes';
 import design from '../../design/installer.json';
 import { SYSTEM_BYTES, USERDATA_BYTES } from './flash';
-import { ORIGINAL_JAR, bundleExtents, mirrorInPlace } from './inplace';
+import { GLASSWORKS } from './app';
+import { ORIGINAL_BOOT, STOCK_BOOT_ANIMATION_PATH } from './bootstill';
+import { ORIGINAL_JAR, bundleBoot, bundleExtents, mirrorInPlace } from './inplace';
 import { HIDDEN_HOMES, PREVIOUS_HOME } from './recipe';
-import { STOCK_SERVICES_JAR_PATH, buildSurgicalSparseImage } from './stock';
+import { STOCK_SERVICES_JAR_PATH, buildSurgicalSparseImageFiles } from './stock';
 
 const never = <T>() => new Promise<T>(() => {});
 
@@ -36,6 +38,12 @@ async function stageSecret(blob: Blob): Promise<Uint8Array | undefined> {
   if (b.length !== STAGE_MARK.length + 32 || STAGE_MARK.some((x, i) => b[i] !== x)) return undefined;
   return b.slice(STAGE_MARK.length);
 }
+
+/** The made-up boot animation: two blocks, each saying whose it is, so one cut short between them shows. */
+const LULULEMONS = 0x4c, OURS = 0x47;
+const animation = (first: number, second = first) => { const b = new Uint8Array(8192); b.fill(first, 0, 4096); b.fill(second, 4096); return b; };
+const SIM_ANIMATION = { original: animation(LULULEMONS), ours: animation(OURS), torn: animation(OURS, LULULEMONS) };
+const animationOrigin = (b: Uint8Array): FileOrigin => (b.length !== 8192 || b[0] !== b[4096] ? 'unknown' : b[0] === LULULEMONS ? 'original' : b[0] === OURS ? 'changed' : 'unknown');
 
 /**
  * A file on the simulated system partition after a sparse image is written over it: each RAW or FILL chunk's bytes that
@@ -66,10 +74,12 @@ function writeSparseOverFile(sparse: Uint8Array, extents: readonly { logical: nu
 /** The made-up jar's first bytes: a ZIP's as lululemon's own, the second one changed as an install's. */
 const STOCK_FIRST = 0x50, CHANGED_FIRST = 0xaf, SECOND = 0x4b;
 const isOriginal = (jar: Uint8Array) => jar[0] === STOCK_FIRST && jar[1] === SECOND;
+const jarOrigin = (jar: Uint8Array): FileOrigin => (isOriginal(jar) ? 'original' : jar[0] === CHANGED_FIRST ? 'changed' : 'unknown');
 
 /**
  * The stand-in for the services.jar patch: one byte says the jar is changed, the next whose key it trusts (a key whose
- * comment says `other` is another computer's). A key that says `newer` patches as a later Kiln might: a byte more.
+ * comment says `other` is another computer's). A key that says `newer` patches as a later Kiln might: a byte more. One
+ * that says `leave` leaves the boot animation alone, as an install without Kiln's own does.
  */
 export function simPatchedJar(jar: Uint8Array, adbKey: string): Uint8Array {
   const out = jar.slice();
@@ -95,23 +105,28 @@ export const simInPlaceCode: InPlaceCode = {
     const jar = bundle.slice(12 + metaLen);
     const extents = bundleExtents(meta, jar.length);
     const patched = simPatchedJar(jar, o.adbKey); // a stand-in change, inside the file's own blocks
+    const stock = await bundleBoot(meta);
+    const boot = 'skip' in stock || /leave/.test(o.adbKey) ? undefined : stock;
+    const ours = SIM_ANIMATION.ours;
     const systemBytes = o.partitionBytes.system ?? SYSTEM_BYTES;
-    const sparse = (b: Uint8Array) => new Blob([buildSurgicalSparseImage(systemBytes, extents, b) as Uint8Array<ArrayBuffer>]);
+    const sparse = (b: Uint8Array, anim?: Uint8Array) => new Blob([buildSurgicalSparseImageFiles(systemBytes, [{ extents, data: b }, ...(boot && anim ? [{ extents: boot.extents, data: anim }] : [])]) as Uint8Array<ArrayBuffer>]);
     const patchedSha256 = await sha256Hex(patched);
     return {
-      writes: { 'system-in-place': sparse(patched), userdata: new Blob([new Uint8Array(4096)]) },
-      restore: sparse(jar),
+      writes: { 'system-in-place': sparse(patched, ours), userdata: new Blob([new Uint8Array(4096)]) },
+      restore: sparse(jar, boot?.data),
       // the real build's manifest shape (servicesJar, its original kept as a file): the way back checks the restore against it
       manifest: { version: 1, createdAt: new Date().toISOString(), systemBytes, servicesJar: { path: STOCK_SERVICES_JAR_PATH, size: jar.length, originalSha256: await sha256Hex(jar), patchedSha256, extents,
-        origFile: ORIGINAL_JAR, restoreSparse: 'restore-services.sparse' } },
-      files: { [ORIGINAL_JAR]: jar },
-      readBack: [{ path: STOCK_SERVICES_JAR_PATH, sha256: patchedSha256, size: patched.length }],
+        origFile: ORIGINAL_JAR, restoreSparse: 'restore-services.sparse' },
+        ...(boot ? { bootAnimation: { path: STOCK_BOOT_ANIMATION_PATH, size: boot.data.length, originalSha256: boot.sha256, patchedSha256: await sha256Hex(ours), extents: boot.extents, origFile: ORIGINAL_BOOT } } : {}) },
+      files: { [ORIGINAL_JAR]: jar, ...(boot ? { [ORIGINAL_BOOT]: boot.data } : {}) },
+      readBack: [{ path: STOCK_SERVICES_JAR_PATH, sha256: patchedSha256, size: patched.length }, ...(boot ? [{ path: STOCK_BOOT_ANIMATION_PATH, sha256: await sha256Hex(ours), size: ours.length }] : [])],
     };
   },
-  async restoreOrigin(originals) {
-    const jar = originals.get(STOCK_SERVICES_JAR_PATH);
-    return !jar ? 'unknown' : isOriginal(jar) ? 'original' : jar[0] === CHANGED_FIRST ? 'changed' : 'unknown';
+  restoreOrigin: {
+    files: [STOCK_SERVICES_JAR_PATH, STOCK_BOOT_ANIMATION_PATH],
+    of: async (path, b) => (path === STOCK_BOOT_ANIMATION_PATH ? animationOrigin(b) : jarOrigin(b)),
   },
+  ownWifiGone: async (p) => (await p.run(`pm list packages ${GLASSWORKS.package}`)).out.includes(GLASSWORKS.package) || await p.pull!(STOCK_SERVICES_JAR_PATH).then((x) => jarOrigin(x) === 'changed', () => false),
   async changedByInstall(path, original, got) {
     const want = simPatchedJar(original, '');
     return path === STOCK_SERVICES_JAR_PATH && isOriginal(original) && got.length === want.length && got.every((x, i) => i === 1 || x === want[i]);
@@ -139,8 +154,11 @@ export const simInPlace: InPlaceSim = {
     let stageWritten = false; // since the last restart, in the first install or a later one
     let agent: FakeStockAgent | undefined;
     let installed = false;
-    // services.jar as the running system shows it (from the agent's bundle on), and where it sits on the partition
-    let jar: { bytes: Uint8Array; extents: { logical: number; physical: number; length: number }[] } | undefined;
+    // the system's files as the running system shows them (from the agent's bundle on), and where they sit on the partition
+    type Shown = { bytes: Uint8Array; extents: { logical: number; physical: number; length: number }[] };
+    let jar: Shown | undefined;
+    let anim: Shown = { bytes: SIM_ANIMATION[o.animation ?? 'original'], extents: [{ logical: 0, physical: 4096 * 200, length: 8192 }] };
+    const shown = (path: string) => (path === STOCK_SERVICES_JAR_PATH ? jar : path === STOCK_BOOT_ANIMATION_PATH ? anim : undefined);
     const tick = o.tick ?? (async () => {});
     // after the install, adb with this browser's key; it can restart into fastboot (the way back's restart). A fresh
     // userdata written in the second session or later (the install's, or the way back's) is a device with no app data:
@@ -151,14 +169,15 @@ export const simInPlace: InPlaceSim = {
       async run(this: FakeMirror, cmd: string) {
         // Kiln quotes the path (one shell argument): `ls '<path>'`
         const ls = /^ls '([^']*)'$/.exec(cmd);
-        if (ls) return ls[1] === STOCK_SERVICES_JAR_PATH && jar ? { out: `${ls[1]}\n`, code: 0 } : { out: `ls: ${ls[1]}: No such file or directory\n`, code: 1 };
+        if (ls) return shown(ls[1]!) ? { out: `${ls[1]}\n`, code: 0 } : { out: `ls: ${ls[1]}: No such file or directory\n`, code: 1 };
         return FakeMirror.prototype.run.call(this, cmd);
       },
       // adb's sync: the system's files as the last write left them
       async pull(path: string) {
         if (o.unreadable) throw new Error(`${path}: Permission denied`);
-        if (path !== STOCK_SERVICES_JAR_PATH || !jar) throw new Error(`${path}: No such file or directory`);
-        return jar.bytes.slice();
+        const f = shown(path);
+        if (!f) throw new Error(`${path}: No such file or directory`);
+        return f.bytes.slice();
       },
     });
     let mirror = fresh();
@@ -178,7 +197,12 @@ export const simInPlace: InPlaceSim = {
           }
           if (partition === 'system') {
             installed = true;
-            if (jar && !o.systemNotTaken) jar = { ...jar, bytes: writeSparseOverFile(await bytesOf(blob), jar.extents, jar.bytes) };
+            if (!o.systemNotTaken) {
+              const image = await bytesOf(blob);
+              const over = (f: Shown): Shown => ({ ...f, bytes: writeSparseOverFile(image, f.extents, f.bytes) });
+              if (jar) jar = over(jar);
+              anim = over(anim);
+            }
           }
         },
         async reboot() {
@@ -187,7 +211,7 @@ export const simInPlace: InPlaceSim = {
           if (secret && stageWritten) {
             stageWritten = false;
             const now = jar?.bytes ?? (o.already ? simPatchedJar(fakeJarBytes(), 'other') : undefined);
-            const b = await buildFakeGwsbBundle({ secret, corruptHmac: o.tampered, ...(now ? { jarBytes: now } : {}), ...(o.refusedBuild ? { servicesOdexFound: true } : {}) });
+            const b = await buildFakeGwsbBundle({ secret, corruptHmac: o.tampered, bootAnimation: anim.bytes, ...(now ? { jarBytes: now } : {}), ...(o.refusedBuild ? { servicesOdexFound: true } : {}) });
             jar ??= { bytes: b.jarBytes.slice(), extents: (b.meta.fiemap as { extents: { logical: number; physical: number; length: number }[] }).extents };
             agent = new FakeStockAgent(b, { lanMode, bleUnavailable: o.bluetooth === false, ...(o.bleFrameDelayMs ? { bleFrameDelayMs: o.bleFrameDelayMs } : {}) });
           } else if (installed) agent = undefined;

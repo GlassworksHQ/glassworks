@@ -840,9 +840,11 @@ describe('truth.ts: undoTruth, doneTitle, Mirror 1.1 neutral undo steps, and cho
     for (const notOriginal of ['kept', 'missing']) expect(imageStageTruth(point({ notOriginal }), GLASSWORKS_IN_PLACE)).toMatchObject({ aside: 'kept', asideLabel: 'backup' });
     const undo = (u: object) => imageStageTruth(state({ screen: 'undo', undo: { at: 'start', ...u }, restorePoint: { status: 'ready', notOriginal: 'kept' } }), GLASSWORKS_IN_PLACE);
     expect(undo({ source: 'browser' })).toMatchObject({ aside: 'kept', asideLabel: 'original' });
-    expect(undo({ source: 'browser', own: true })).toMatchObject({ aside: 'kept', asideLabel: 'backup' });
-    expect(undo({ at: 'done', own: true })).toMatchObject({ undoReturn: 'done', undoLabel: 'backup' });
-    for (const u of [{ checking: true }, { needs: 'first' }]) expect(undo(u)).toMatchObject({ aside: 'none' });
+    expect(undo({ source: 'browser', kind: 'changed' })).toMatchObject({ aside: 'kept', asideLabel: 'backup' });
+    expect(undo({ at: 'done', kind: 'changed' })).toMatchObject({ undoReturn: 'done', undoLabel: 'backup' });
+    expect(imageStageTruth(point({ notOriginal: 'partly' }), GLASSWORKS_IN_PLACE)).toMatchObject({ asideLabel: 'original' });
+    expect(undo({ source: 'browser', kind: 'partly' })).toMatchObject({ aside: 'kept', asideLabel: 'original' });
+    for (const u of [{ options: [], differ: 'system' }, { checking: true }, { needs: 'first' }]) expect(undo(u)).toMatchObject({ aside: 'none' });
     expect(undo({})).toMatchObject({ aside: 'missing' });
   });
 

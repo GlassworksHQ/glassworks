@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { bootInPlaceZip } from '../src/bootstill';
+import { bootAnimationOrigin, bootInPlaceZip } from '../src/bootstill';
 import design from '../../design/installer.json';
 import {
   BundleRefused, DEFAULT_PROBE_APP_UID, STOCK_PROBE_ASSETS, STOCK_PROBE_LABELS, buildStageUserdata, installInPlace, mirrorInPlace, restoredFiles,
@@ -15,7 +15,7 @@ import {
 import { ADB_KEYS, AID, LABELS, WIFI_CONF, macFromSerial, wpaSupplicantConf } from '../src/image';
 import { DEFAULT_WIFI_TEMPLATE } from '../src/stage';
 import { INSTALLER_MAC_SETTING, USB_ALLOW_PERMISSION_SETTING, factoryUserdata, glassworksInPlace, keepWifiOn, keptBundleFits, wifiAddress } from '../src/inplace';
-import { USB_ALLOW_PERMISSION } from '../src/stock';
+import { USB_ALLOW_PERMISSION, crc32, patchStockServicesJar } from '../src/stock';
 import type { PanelShell } from '@glassworks/adb';
 import { GLASSWORKS } from '../src/app';
 import { simInPlace } from '../src/sim';
@@ -213,6 +213,33 @@ describe('the build', () => {
         fiemap: { size: STOCK_BOOT_SIZE, extents: bootExtents }, base64: Buffer.from(stockBoot).toString('base64'), ...patch };
       return buildFakeGwsbBundle({ secret: SECRET, jarBytes: jar, extents, metaPatch: { bootAnimation } });
     }
+    it('is told from lululemon\'s by what\'s in it, and one a stopped write cut short is neither', async () => {
+      const ours = bootInPlaceZip(compact, STOCK_BOOT_SIZE);
+      expect(await bootAnimationOrigin(ours)).toBe('changed');
+      // lululemon's is a ZIP of another animation that ends without padding: ours stands in for it, unpadded, with a byte
+      // of a file in it changed and its checksums made right
+      const other = compact.slice();
+      const at = Buffer.from(other).indexOf('desc.txt') + 'desc.txt'.length;
+      const dv = new DataView(other.buffer);
+      other[at]! ^= 1;
+      const sum = crc32(other.subarray(at, at + dv.getUint32(18, true)));
+      dv.setUint32(14, sum, true);
+      dv.setUint32(Buffer.from(other).lastIndexOf('desc.txt') - 46 + 16, sum, true);
+      expect(await bootAnimationOrigin(other)).toBe('original');
+      const theirs = new Uint8Array(STOCK_BOOT_SIZE);
+      theirs.set(other);
+      for (let k = 1; k < 3; k++) {
+        const torn = ours.slice();
+        torn.set(Uint8Array.from({ length: 4096 }, (_, i) => (i * 5) & 0xff), k * 4096); // a block of something else
+        expect(await bootAnimationOrigin(torn), `block ${k}`).toBe('unknown');
+      }
+      expect(await bootAnimationOrigin(theirs)).toBe('unknown'); // no end record where the file ends
+      const noted = ours.slice();
+      noted[noted.length - 1] = 1; // a comment that isn't our padding
+      expect(await bootAnimationOrigin(noted)).toBe('unknown');
+      expect(await bootAnimationOrigin(new Uint8Array(0))).toBe('unknown');
+    });
+
     async function blocks(sparse: Blob, at: number, n: number): Promise<Uint8Array> {
       const { disk } = await readSparse(sparse.stream(), (h) => new Disk(new MemoryStore(), h.blockSize, h.blocks, { zeroed: true }));
       return disk.read(at, n);
@@ -372,6 +399,14 @@ describe('a reinstall, and stock\'s hotspot', () => {
     expect(await glassworksInPlace(shell({ out: `package:${GLASSWORKS.package}.other\n`, code: 0 }))).toBe(false);
     expect(await glassworksInPlace(shell({ out: `package:${GLASSWORKS.package}\n`, code: 0 }))).toBe(true);
   });
+
+  it.skipIf(!HAS_D8)('without Glassworks, a services.jar an install changed still says that stock\'s hotspot is off', async () => {
+    const jar = buildSyntheticStockServicesJar();
+    const with_ = (pull: () => Promise<Uint8Array>) => ({ run: async () => ({ out: '', code: 0 }), pull }) as unknown as PanelShell;
+    expect(await glassworksInPlace(with_(async () => jar))).toBe(false);
+    expect(await glassworksInPlace(with_(async () => (await patchStockServicesJar(jar, fakeAdbKey(5))).patched))).toBe(true);
+    expect(await glassworksInPlace(with_(async () => { throw new Error('Permission denied'); }))).toBe(false);
+  }, 60_000);
 
   it('reads the Mirror\'s Wi-Fi address for the reinstall\'s download by hand, and nothing that isn\'t one', async () => {
     const shell = (answers: Record<string, { out: string; code: number } | Error>) => ({

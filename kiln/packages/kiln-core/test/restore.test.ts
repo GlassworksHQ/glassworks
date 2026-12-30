@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { sha256Hex } from '../src/bundle';
 import {
-  RestoreRefused, checkRestorePoint, deviceFileState, fileStateAmong, originalRestorePoint, readRestorePoint, recordRestoreFiles, restoreMisfit, restoreFileRecord, type KeptRestorePoint, type RestoreCheckInput, type RestoredFile,
+  RestoreRefused, checkRestorePoint, deviceFileState, fileStateAmong, fittingOptions, optionsDiffer, readRestorePoint, recordRestoreFiles, restoreFileRecord, restoreOptions, type KeptRestorePoint, type RestoreOption, type RestoreCheckInput, type RestoredFile,
 } from '../src/restore';
 import type { NamedPart } from '../src/backup';
 
@@ -199,63 +199,133 @@ describe('several restore points of one device', () => {
   const A = '/system/a.jar', B = '/system/b.zip';
   const b = (...x: number[]) => Uint8Array.from(x);
   const at = (block: number) => [{ logical: 0, physical: block * BS, length: BS }];
+  const STOCK = b(1, 0), OURS = b(9, 1), OURS2 = b(9, 2), NEWER = b(9, 7), UPDATED = b(2, 0), UPDATED_OURS = b(8, 1), ANIM = b(5, 5), OUR_ANIM = b(6, 6), TORN = b(5, 6);
+  const whose = (path: string, x: Uint8Array) => (path === B ? (x[0] === 6 ? 'changed' : x[1] === 5 ? 'original' : 'unknown') : x[0]! < 3 ? 'original' : 'changed') as 'original' | 'changed' | 'unknown';
   /** Made `day`: for each file, what it was, what the install wrote, and its block. */
-  async function made(day: string, origin: KeptRestorePoint['origin'], ...files: [string, Uint8Array, Uint8Array, number][]): Promise<KeptRestorePoint> {
-    return { made: day, origin, files: files.map(([p, was]) => ({ filename: `${p}.orig`, data: was })),
+  async function made(day: string, ...files: [string, Uint8Array, Uint8Array, number][]): Promise<KeptRestorePoint> {
+    const left = files.filter(([p, was]) => whose(p, was) !== 'original').map(([p]) => p);
+    return { made: day, origin: left.includes(A) ? 'changed' : left.length ? 'partly' : 'original', left, lacks: [A, B].filter((p) => !files.some((f) => f[0] === p)),
+      files: files.map(([p, was]) => ({ filename: `${p}.orig`, data: was })),
       restored: await Promise.all(files.map(async ([p, was, wrote, block]) => ({ path: p, file: `${p}.orig`, size: was.length, sha256: await sha256Hex(was), extents: at(block), written: { sha256: await sha256Hex(wrote) } }))) };
   }
-  const STOCK = b(1, 0), OURS = b(9, 1), OURS2 = b(9, 2), UPDATED = b(2, 0), ANIM = b(5, 5), OUR_ANIM = b(6, 6);
+  /** Proves OURS and OURS2 made from STOCK, not what a later version writes (NEWER). */
   const changed = async (_: string, original: Uint8Array, got: Uint8Array) => original[0] === 1 && got[0] === 9 && got[1]! < 5;
+  const say = (l: RestoreOption[]) => l.map((x) => [x.point.made, x.as, ...x.left]);
 
-  it('the original one, however old; of two, the newest; never a changed or unknown one; a damaged one only to say so', async () => {
-    const first = await made('2026-01', 'original', [A, STOCK, OURS, 1]), second = await made('2026-02', 'changed', [A, OURS, OURS2, 1]);
-    const updated = await made('2026-03', 'original', [A, UPDATED, OURS, 1]), damaged = await made('2026-04', 'damaged', [A, STOCK, OURS, 1]);
-    expect(originalRestorePoint([first, second])).toBe(first);
-    expect(originalRestorePoint([second, updated, first])).toBe(updated);
-    expect(originalRestorePoint([second, await made('2026-05', 'unknown', [A, STOCK, OURS, 1])])).toBeUndefined();
-    expect(originalRestorePoint([second, damaged])).toBe(damaged);
-    expect(originalRestorePoint([second, damaged, first])).toBe(first);
+  it('the original one, however old, and whatever the dates say', async () => {
+    for (const [first, second] of [['2026-01', '2026-02'], ['2026-02', '2026-01'], ['', '']] as const) {
+      const one = await made(first, [A, STOCK, OURS, 1]), two = await made(second, [A, OURS, OURS2, 1]);
+      expect((await restoreOptions([two, one])).map((x) => x.point)).toEqual([one]);
+      expect((await restoreOptions([one, two]))[0]).toMatchObject({ as: 'original', left: [], system: expect.arrayContaining([one, two]) });
+    }
   });
 
-  it('an older one with every original file goes before a newer one that holds a file we wrote', async () => {
-    const first = await made('2026-01', 'original', [A, STOCK, OURS, 1], [B, ANIM, OUR_ANIM, 2]);
-    const jarOnly = await made('2026-02', 'original', [A, STOCK, OURS, 1], [B, OUR_ANIM, OUR_ANIM, 2]);
-    expect(originalRestorePoint([jarOnly, first])).toBe(first);
-    expect(originalRestorePoint([jarOnly])).toBe(jarOnly);
+  it('nothing to choose where writing either puts back the same', async () => {
+    const one = await made('2026-01', [A, STOCK, OURS, 1]), again = await made('2026-03', [A, STOCK, OURS2, 1]);
+    expect(await restoreOptions([one, again])).toHaveLength(1);
   });
 
-  it('a file on the device: what another restore point records as written there, or proven changed from this original', async () => {
-    const first = await made('2026-01', 'original', [A, STOCK, OURS, 1]);
+  it('two originals that differ are both an option, by either date: an update, or the same files in other places', async () => {
+    const one = await made('2026-01', [A, STOCK, OURS, 1]), between = await made('2026-02', [A, OURS, OURS2, 1]);
+    for (const day of ['2026-03', '2025-01']) {
+      const updated = await made(day, [A, UPDATED, UPDATED_OURS, 1]), moved = await made(day, [A, STOCK, OURS, 4]);
+      const two = await restoreOptions([one, between, updated]);
+      expect(say(two)).toEqual([['2026-01', 'original'], [day, 'original']]);
+      expect(optionsDiffer(two)).toBe('system');
+      expect(optionsDiffer(await restoreOptions([one, moved]))).toBe('place');
+    }
+  });
+
+  it('the device\'s own file settles it, unless it says the same of both', async () => {
+    const one = await made('2026-01', [A, STOCK, OURS, 1]), updated = await made('2026-03', [A, UPDATED, UPDATED_OURS, 1]), moved = await made('2026-03', [A, STOCK, OURS, 4]);
+    const two = await restoreOptions([one, updated]);
+    expect(await fittingOptions(two, A, OURS, changed)).toEqual({ fit: [two[0]], unplaced: false });
+    expect(await fittingOptions(two, A, UPDATED_OURS, changed)).toEqual({ fit: [two[1]], unplaced: false });
+    expect(await fittingOptions(two, A, NEWER, changed)).toEqual({ fit: [], unplaced: false });
+    // an install no restore point here records: the file is recognized, its place isn't
+    expect(await fittingOptions(two, A, OURS2, changed)).toEqual({ fit: [], unplaced: true });
+    expect((await fittingOptions(await restoreOptions([one, moved]), A, OURS, changed)).fit).toHaveLength(2);
+  });
+
+  it('a later install this Kiln doesn\'t know, found by another install: not put together with the first, so both stay an option', async () => {
+    const one = await made('2026-01', [A, STOCK, OURS, 1]), later = await made('2026-03', [A, NEWER, OURS2, 1]);
+    expect(say(await restoreOptions([one, later], { changed }))).toEqual([['2026-01', 'original'], ['2026-03', 'changed', A]]);
+    // that install's own restore point puts them together
+    const theirs = await made('2026-02', [A, OURS, NEWER, 1]);
+    expect(say(await restoreOptions([one, later, theirs], { changed }))).toEqual([['2026-01', 'original']]);
+  });
+
+  it('an install from another computer is put with its original by comparing, and only when nothing else does it', async () => {
+    const one = await made('2026-01', [A, STOCK, OURS, 1]), mine = await made('2026-02', [A, OURS, OURS2, 1]), theirs = await made('2026-02', [A, OURS2, NEWER, 1]);
+    let asked = 0;
+    const count = async (...x: Parameters<typeof changed>) => { asked++; return changed(...x); };
+    expect(say(await restoreOptions([one, mine], { changed: count }))).toEqual([['2026-01', 'original']]);
+    expect(asked).toBe(0);
+    expect(say(await restoreOptions([one, theirs], { changed: count }))).toEqual([['2026-01', 'original']]);
+    expect(asked).toBeGreaterThan(0);
+  });
+
+  it('every file counts: our animation or a torn one beside the original first file is partly original, behind a whole original', async () => {
+    const first = await made('2026-01', [A, STOCK, OURS, 1], [B, ANIM, OUR_ANIM, 2]);
+    const left = await made('2026-02', [A, STOCK, OURS, 1], [B, OUR_ANIM, OUR_ANIM, 2]), torn = await made('2026-03', [A, STOCK, OURS, 1], [B, TORN, OUR_ANIM, 2]);
+    const bare = await made('2026-04', [A, STOCK, OURS, 1]);
+    expect(say(await restoreOptions([torn, left, bare, first]))).toEqual([['2026-01', 'original']]);
+    expect(say(await restoreOptions([left]))).toEqual([['2026-02', 'partly', B]]);
+    expect(say(await restoreOptions([torn]))).toEqual([['2026-03', 'partly', B]]);
+    // one that doesn't hold the animation is whole until another says that an install changed it since
+    expect(say(await restoreOptions([bare]))).toEqual([['2026-04', 'original']]);
+    expect(say(await restoreOptions([bare, await made('2026-05', [A, OURS, OURS2, 1], [B, ANIM, OUR_ANIM, 2])]))).toEqual([['2026-04', 'partly', B]]);
+  });
+
+  it('a stopped run\'s own point: it, when it is an original; else only what its system has', async () => {
+    const one = await made('2026-01', [A, STOCK, OURS, 1]), updated = await made('2025-01', [A, UPDATED, UPDATED_OURS, 1]);
+    expect((await restoreOptions([one, updated], { run: updated })).map((x) => x.point)).toEqual([updated]);
+    const run = await made('2025-02', [A, UPDATED_OURS, b(8, 2), 1]);
+    expect((await restoreOptions([one, updated, run], { run })).map((x) => x.point)).toEqual([updated]);
+    const other = await made('2026-02', [A, UPDATED_OURS, b(8, 3), 1]);
+    expect((await restoreOptions([one, other, run], { run })).map((x) => [x.point, x.as])).toEqual([[run, 'changed']]);
+  });
+
+  it('only changed ones: each is an option, and the zip the person picked is the one', async () => {
+    const two = await made('2026-02', [A, OURS, OURS2, 1]), three = await made('2026-03', [A, OURS2, NEWER, 1]);
+    const both = await restoreOptions([two, three]);
+    expect(say(both)).toEqual([['2026-02', 'changed', A], ['2026-03', 'changed', A]]);
+    expect(optionsDiffer(both)).toBe('install');
+    expect((await restoreOptions([two, three], { picked: three })).map((x) => x.point)).toEqual([three]);
+  });
+
+  it('a damaged or unknown one is never an option, and what it records isn\'t trusted', async () => {
+    const one = await made('2026-01', [A, STOCK, OURS, 1]), later = await made('2026-03', [A, NEWER, OURS2, 1]);
+    // it claims to have written NEWER over the first one's files: damaged, that claim puts nothing together
+    const claims = { ...await made('2026-02', [A, OURS, NEWER, 1]), origin: 'damaged' as const };
+    expect(await restoreOptions([one, later, claims], { changed })).toHaveLength(2);
+    expect(await restoreOptions([claims, { ...one, origin: 'unknown' }])).toEqual([]);
+  });
+
+  it('a file on the device: what another restore point of the same system records there, or recognized without its place', async () => {
+    const first = await made('2026-01', [A, STOCK, OURS, 1]);
     const f = first.restored[0]!;
-    const unproven = b(9, 7);
     expect(await fileStateAmong(first, f, OURS, [], undefined)).toBe('written');
     expect(await fileStateAmong(first, f, STOCK, [], undefined)).toBe('original');
     expect(await fileStateAmong(first, f, OURS2, [], undefined)).toBe('other');
-    expect(await fileStateAmong(first, f, OURS2, [], changed)).toBe('written');
-    expect(await fileStateAmong(first, f, unproven, [], changed)).toBe('other');
-    expect(await fileStateAmong(first, f, unproven, [await made('2026-02', 'changed', [A, OURS, unproven, 1])], changed)).toBe('written');
+    expect(await fileStateAmong(first, f, OURS2, [], changed)).toBe('unplaced');
+    expect(await fileStateAmong(first, f, NEWER, [], changed)).toBe('other');
+    expect(await fileStateAmong(first, f, OURS2, [await made('2026-02', [A, OURS, OURS2, 1])], changed)).toBe('written');
     // the same write in other blocks says nothing about these
-    expect(await fileStateAmong(first, f, unproven, [await made('2026-02', 'changed', [A, OURS, unproven, 3])], changed)).toBe('other');
+    expect(await fileStateAmong(first, f, OURS2, [await made('2026-02', [A, OURS, OURS2, 3])], changed)).toBe('unplaced');
   });
 
-  it('a later one that found other blocks or another file: the old one no longer fits', async () => {
-    const first = await made('2026-01', 'original', [A, STOCK, OURS, 1]);
-    const undated = { ...await made('', 'changed', [A, b(9, 7), OURS, 1]) };
-    expect(await restoreMisfit(first, [first, await made('2026-02', 'changed', [A, OURS2, OURS, 1])], changed)).toBeUndefined();
-    expect(await restoreMisfit(first, [first, await made('2026-02', 'changed', [A, OURS2, OURS, 4])], changed)).toEqual({ path: A, why: 'moved' });
-    expect(await restoreMisfit(first, [first, await made('2026-02', 'original', [A, UPDATED, OURS, 1])], changed)).toEqual({ path: A, why: 'changed' });
-    expect(await restoreMisfit(first, [first, undated], changed)).toEqual({ path: A, why: 'changed' });
-    // the updated system's own restore point isn't held against the one from before the update
-    const updated = await made('2026-03', 'original', [A, UPDATED, OURS, 4]);
-    expect(await restoreMisfit(updated, [first, updated], changed)).toBeUndefined();
-  });
-
-  it('reads one: its origin from the files inside, and damaged when they are not the ones it records', async () => {
+  it('reads one: what it holds from every file inside, and damaged when they are not the ones it records', async () => {
     const { files, manifest } = await point();
     const all = [...files, { filename: 'manifest.json', data: new TextEncoder().encode(JSON.stringify({ ...manifest, createdAt: '2026-01' })) }];
     const files_ = await restored();
-    const read = (x: NamedPart[]) => readRestorePoint(x, { restored: () => files_, origin: async (o) => (o.get('/system/framework/file.jar')?.length === ORIG.length ? 'original' : 'unknown') });
-    expect(await read(all)).toMatchObject({ origin: 'original', made: '2026-01' });
+    const FIRST = files_[0]!.path;
+    const origins = (x: 'original' | 'changed' | 'unknown', first = FIRST) => ({ files: [first, B], of: async () => x });
+    const read = (x: NamedPart[], o = origins('original')) => readRestorePoint(x, { restored: () => files_, origins: o });
+    expect(await read(all)).toMatchObject({ origin: 'original', made: '2026-01', left: [], lacks: [B] });
+    expect(await read(all, origins('changed'))).toMatchObject({ origin: 'changed', left: [FIRST] });
+    expect(await read(all, origins('unknown'))).toMatchObject({ origin: 'unknown' });
+    expect(await read(all, origins('original', '/system/not-in-it'))).toMatchObject({ origin: 'unknown' });
     expect(await read(all.map((f) => (f.filename === 'file.orig' ? { ...f, data: WRITTEN } : f)))).toMatchObject({ origin: 'damaged' });
     expect(await read(all.filter((f) => f.filename !== 'restore.sparse'))).toMatchObject({ origin: 'damaged' });
     expect(await read(files)).toMatchObject({ origin: 'damaged', made: '' });
