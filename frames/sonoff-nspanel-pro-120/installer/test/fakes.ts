@@ -4,7 +4,7 @@
 // v0 boot image, and a small adb shell that keeps what provisioning changes. Everything is made up here: no SONOFF
 // bytes.
 import type { PanelShell } from '@glassworks/adb';
-import { app as appManifest, fakeApk, HOME_ACTIVITY } from '@glassworks/app-adb/fakes';
+import { app as appManifest, fakeApk, HOME_ACTIVITY, appIsOn } from '@glassworks/app-adb/fakes';
 import { S_IFDIR, S_IFREG, bootImage, cpioNewc, elf, gzipStored, pattern } from '@glassworks/bootpatch/synth';
 import type { RockUsbLayout } from '@glassworks/kiln-core';
 import { sha256Hex } from '@glassworks/kiln-core';
@@ -105,6 +105,11 @@ export class SimPanel implements PanelShell {
   /** Why Android refuses `pm install -r` of `apk` (INSTALL_FAILED_…). */
   installRefusal?: string;
   calls: string[] = [];
+  /** The cable goes while the hold for eWeLink is set: the shell gets SIGHUP after its first step, unless `nohup` keeps it. */
+  cableGoesAtHold = false;
+  private unplugged = false;
+  /** Glassworks is still the home screen after this many tries to give it to eWeLink (the agent repaired it). */
+  keepsHome = 0;
   /** location_providers_allowed, comma-separated; stock off by default. */
   providers = '';
   /** Files under /data/local/tmp, by path. */
@@ -125,6 +130,7 @@ export class SimPanel implements PanelShell {
     this.apk = data;
   }
   async run(cmd: string) {
+    if (this.unplugged) throw new Error('unplugged');
     this.calls.push(cmd);
     const ok = (out = '') => ({ out, code: 0 });
     if (cmd === 'setprop persist.glassworks.radio_mode off') {
@@ -143,16 +149,22 @@ export class SimPanel implements PanelShell {
       return ok(this.props['sys.glassworks.radio.status'] ?? '');
     }
     // the hold and eWeLink in one command: the panel finishes it, whatever happens to the cable
-    const stock = /^(touch \S+); (cmd package set-home-activity \S+); if cmd package resolve-activity .* \| grep -q '\^([\w.]+)\/'; then (rm -f \S+); fi$/.exec(cmd);
+    const stock = /^(?:nohup sh -c ")?(touch \S+); (cmd package set-home-activity \S+); if cmd package resolve-activity .* \| grep -q '\^([\w.]+)\/'; then (rm -f \S+); fi(?:" <\/dev\/null >\/dev\/null 2>&1)?$/.exec(cmd);
     if (stock) {
       const [, touch, set, ours, rm] = stock as unknown as [string, string, string, string, string];
       await this.run(touch);
-      await this.run(set);
-      if (this.home.startsWith(`${ours}/`)) await this.run(rm);
-      return ok();
+      if (!this.cableGoesAtHold || cmd.startsWith('nohup ')) {
+        if (this.keepsHome > 0) this.keepsHome--; else await this.run(set);
+        if (this.home.startsWith(`${ours}/`)) await this.run(rm);
+      }
+      if (!this.cableGoesAtHold) return ok();
+      this.unplugged = true;
+      throw new Error('unplugged');
     }
     if (cmd.startsWith('getprop ')) return ok(this.props[cmd.slice(8)] ?? '');
     if (cmd === 'am get-current-user') return ok('0');
+    const on = appIsOn(cmd, a.package);
+    if (on) return on;
     if (cmd === 'pm list packages -e com.eWeLinkControlPanel') return ok('package:com.eWeLinkControlPanel');
     if (cmd === `pm list packages ${a.package}`) return ok(this.installed ? `package:${a.package}` : '');
     if (cmd === `cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME -p ${STOCK_PACKAGE}`) return ok(this.stockHome);

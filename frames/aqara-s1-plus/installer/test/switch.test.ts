@@ -5,7 +5,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { withNewer } from '@glassworks/app-adb/fakes';
+import { fakeApk, signedBy, withNewer } from '@glassworks/app-adb/fakes';
 import { describe, expect, it } from 'vitest';
 import type { PanelShell } from '@glassworks/adb';
 import { FakeKeySocket } from '@glassworks/app-adb/fakes';
@@ -140,6 +140,9 @@ class SwitchPanel implements PanelShell {
     }
     if (cmd === 'pm list packages sh.edm.s1kiosk') return ok(this.installed === 'none' ? '' : 'package:sh.edm.s1kiosk\n');
     if (cmd === 'pm enable sh.edm.s1kiosk') { this.disabled = false; return ok(); }
+    if (cmd === 'pm enable --user 0 sh.edm.s1kiosk') { this.disabled = false; return ok('Package sh.edm.s1kiosk new state: enabled\n'); }
+    if (cmd === 'pm list packages -e --user 0 sh.edm.s1kiosk') return ok(this.installed === 'none' || this.disabled ? '' : 'package:sh.edm.s1kiosk\n');
+    if (cmd === 'pm list packages --user 0 sh.edm.s1kiosk') return ok(this.installed === 'none' ? '' : 'package:sh.edm.s1kiosk\n');
     if (cmd === 'dumpsys package sh.edm.s1kiosk') return ok('Packages:\n  Package [sh.edm.s1kiosk] (1a2b):\n    versionName=0.1.0\n    pkgFlags=[ DEBUGGABLE HAS_CODE ALLOW_CLEAR_USER_DATA ]\n');
     if (cmd === `timeout 15 su -c 'id -u' 2>/dev/null`) return this.root ? ok('0\n') : { out: '', code: 1 };
     if (cmd === 'dumpsys wifi') return ok(this.wifiDump);
@@ -564,6 +567,39 @@ describe('switching a development build to this one', () => {
     expect(p.cmds.some((c) => c.startsWith('cmd package set-home-activity'))).toBe(true);
     expect(p.cmds.some((c) => c.startsWith('pm uninstall') || c.startsWith('su '))).toBe(false);
     expect(p.installed).toBe('debug');
+  });
+
+  it.each([['off', false], ['missing', false], ['off', true]] as const)('a Glassworks that is %s stays off with Aqara\'s launcher on when Android won\'t turn it on, and is on first when it does (APK taken: %s)', async (state, installs) => {
+    for (const stuck of [true, false]) {
+      const base = new SwitchPanel();
+      base.installed = 'release';
+      const p = withNewer(base, 'sh.edm.s1kiosk', { state, installs, stuck });
+      const work = provision(p, { kioskApk: new Uint8Array([1]) }, () => {}, noSleep);
+      if (stuck) await expect(work).rejects.toThrow(/^Restart the panel, then try again/); else await work;
+      const off = p.cmds.findIndex((c) => c.startsWith('pm disable-user'));
+      if (stuck) { expect(off).toBe(-1); expect(p.cmds.some((c) => c.includes('set-home-activity'))).toBe(false); }
+      else expect(off).toBeGreaterThan(p.cmds.lastIndexOf('pm list packages -e --user 0 sh.edm.s1kiosk'));
+    }
+  });
+
+  it('a newer build with another key: the advice doesn\'t lead back to itself through Undo, which leaves the app there for its Wi-Fi', async () => {
+    const p = new SwitchPanel();
+    const newer = withNewer(p, 'sh.edm.s1kiosk', { signature: 'dead' });
+    const apk = signedBy(fakeApk('sh.edm.s1kiosk'), new Uint8Array([1, 2, 3]));
+    const install = async () => provision(newer, { kioskApk: apk, confirmSwitch: async () => true }, () => {}, noSleep).then(() => '', (e: Error) => e.message);
+    const first = await install();
+    expect(first).toMatch(/^Install a build at least as new as the one on the panel \(Glassworks 9\.9\.9\): Kiln can switch to that one/);
+    expect(first).toMatch(/Or remove it by hand: run Undo, then "adb uninstall sh\.edm\.s1kiosk".*forgets its Wi-Fi, and your settings go too\.$/);
+    expect(newer.cmds.some((c) => /^pm (?:disable-user|enable|install-existing)|set-home-activity/.test(c))).toBe(false);
+    await unprovision(newer, () => {}, noSleep).catch(() => {});
+    expect(p.installed).toBe('debug'); // still there, turned off
+    expect(p.disabled).toBe(true);
+    expect(await install()).toBe(first);
+    expect(p.disabled).toBe(true); // and not turned on for a build it can't replace
+    // the way out it names
+    p.installed = 'none';
+    p.disabled = false;
+    expect(await provision(Object.assign(p, { run: SwitchPanel.prototype.run }), { kioskApk: apk }, () => {}, noSleep)).toBeDefined();
   });
 
   it('an ordinary install failure is not mistaken for a key mismatch', async () => {

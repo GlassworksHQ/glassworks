@@ -109,6 +109,7 @@ case "$1" in
   push) cp "$2" "$S/panel/$(basename "$3")"; exit 0 ;;
   forward) [ "$2" = tcp:0 ] && echo 41234; exit 0 ;;
   install)
+    case "$*" in *keyboard*) [ "$(st keyboard)" = newer ] && { echo "Failure [INSTALL_FAILED_VERSION_DOWNGRADE]"; exit 1; }; echo Success; exit 0 ;; esac
     # Android checks the version before the signing key
     [ "$(st downgrade)" = 1 ] && [ "$(st installed)" != none ] && { echo "adb: failed to install x.apk: Failure [INSTALL_FAILED_VERSION_DOWNGRADE]"; exit 1; }
     case "$(st installed)" in
@@ -149,7 +150,16 @@ case "$cmd" in
   "pm list packages sh.edm.s1kiosk")
     [ "$(st list)" = fail ] && { echo "cmd: Failure calling service package"; exit 1; }
     [ "$(st installed)" != none ] && echo "package:sh.edm.s1kiosk" ;;
+  # user=off, missing: turned off, or not there for the main user. stuck=1: stays that way. silent=1: no answer
+  "pm list packages -e --user 0 sh.edm.s1kiosk") [ "$(st silent)" = 1 ] && exit 1
+    echo "package:sh.edm.s1kiosk.other"; [ "$(st installed)" != none ] && [ "$(st disabled)" != 1 ] && [ -z "$(st user)" ] && echo "package:sh.edm.s1kiosk" ;;
+  "pm list packages --user 0 sh.edm.s1kiosk") echo "package:sh.edm.s1kiosk.other"
+    [ "$(st installed)" != none ] && [ "$(st user)" != missing ] && echo "package:sh.edm.s1kiosk" ;;
+  "ime list -a -s") printf 'com.baidu.input_auto/.ImeService\nrkr.simplekeyboard.inputmethod/.latin.LatinIME\n' ;;
+  "pm enable --user 0 sh.edm.s1kiosk") [ "$(st stuck)" = 1 ] || { [ "$(st user)" = missing ] || put user ""; put disabled 0; } ;;
+  "pm install-existing --user 0 sh.edm.s1kiosk") [ "$(st stuck)" = 1 ] || put user "" ;;
   "dumpsys package sh.edm.s1kiosk")
+    [ -n "$(st signature)" ] && printf 'Packages:\n  Package [sh.edm.s1kiosk] (1a2b):\n    signatures=PackageSignatures{8f2a1c0 [%s]}\n' "$(st signature)"
     if [ "$(st installed)" = release ]; then printf '    versionName=0.4.1\n    pkgFlags=[ HAS_CODE ALLOW_CLEAR_USER_DATA ]\n'
     else printf '    versionName=0.1.0\n    pkgFlags=[ DEBUGGABLE HAS_CODE ALLOW_CLEAR_USER_DATA ]\n'; fi ;;
   "timeout 15 su -c 'id -u' 2>/dev/null") [ "$(st root)" = 1 ] && echo 0 || exit 1 ;;
@@ -253,7 +263,7 @@ APK="$T/kiosk-release.apk"; echo apk > "$APK"
 
 # A debug build with its data, as HOME + device admin, on Wi-Fi it saved.
 panel() { # [wifi fixture]
-  rm -rf "${T:?}/panel" "${T:?}"/{adb.log,root-cmds,root.log,violations,unkeyed,fw.iptables,fw.ip6tables,fw-fail,stop-after,main.pid,improv.got,installed,disabled,root,admin,home,new-install,uninstall,restore,disable,old-install,list,chooser,handover.log,old-carries,down-after-admin,socket-down,handover.passing,downgrade,overlay,overlay-uid} "$T"/app.* "$T"/copy.*
+  rm -rf "${T:?}/panel" "${T:?}"/{adb.log,root-cmds,root.log,violations,unkeyed,fw.iptables,fw.ip6tables,fw-fail,stop-after,main.pid,improv.got,installed,disabled,root,admin,home,new-install,uninstall,restore,disable,old-install,list,chooser,handover.log,old-carries,down-after-admin,socket-down,handover.passing,downgrade,overlay,overlay-uid,user,stuck,silent,signature,keyboard} "$T"/app.* "$T"/copy.*
   mkdir -p "$T/panel"
   cp "$FIX/WifiConfigStore.xml" "$T/WifiConfigStore.xml"
   fresh_data 10071 debug
@@ -520,13 +530,61 @@ check "hands nothing to the fresh app" test "$(tr '\n' ' ' < "$T/handover.log")"
 check "port 6053 open again for the fresh app" port_open
 check "says the settings were reset" has "$out" "settings were reset"
 
-echo "== install.sh: an older build than the panel's (#608 panel run)"
+echo "== install.sh: an older build than the panel's: the newer one stays (#5442)"
+touches_aqara() { grep -qE "pm disable-user|set-home-activity|dpm set-active-admin|pm grant" "$T/adb.log"; }
 panel; printf 1 > "$T/downgrade"
 out=$(inst --switch); rc=$?
-check "stops" test $rc -ne 0
-check "says it's older, and how to build it" has "$out" "is an older version than the Glassworks on the panel (0.1.0"
+check "goes on" test $rc -eq 0
+check "says which one stays, and how to build a newer one" has "$out" "Glassworks 0.1.0 is already on the panel, newer than kiosk-release.apk: kept"
 check "...with the panel's version" has "$out" "-Ps1Version=0.1.0"
-check "...nothing changed" bash -c '[ "$(cat "$1/installed") $(cat "$1/disabled")" = "debug 0" ] && ! grep -q "pm uninstall" "$1/adb.log"' _ "$T"
+check "...and again at the end" has "$out" "- Glassworks 0.1.0 was already here"
+check "...the same app, nothing removed" bash -c '[ "$(cat "$1/installed") $(cat "$1/disabled")" = "debug 0" ] && ! grep -q "pm uninstall" "$1/adb.log"' _ "$T"
+check "...and it is the home screen" grep -q "cmd package set-home-activity sh.edm.s1kiosk/.MainActivity" "$T/adb.log"
+
+for how in off missing; do
+  panel; printf 1 > "$T/downgrade"; printf %s "$how" > "$T/user"
+  out=$(inst); rc=$?
+  check "$how: on again" bash -c '[ "$1" -eq 0 ] && [ -z "$(cat "$2/user")" ]' _ $rc "$T"
+  check "$how: before the home screen changes" before "$(cat "$T/adb.log")" "$([[ $how == off ]] && echo "pm enable --user 0" || echo "pm install-existing --user 0")" "set-home-activity"
+  panel; printf 1 > "$T/downgrade"; printf %s "$how" > "$T/user"; printf 1 > "$T/stuck"
+  out=$(inst); rc=$?
+  check "$how and it stays that way: stops" bash -c '[ "$1" -ne 0 ] && case "$2" in *"restart the panel, then try again"*) ;; *) exit 1 ;; esac' _ $rc "$out"
+  if touches_aqara; then no "$how and it stays that way: nothing else changed"; else ok "$how and it stays that way: nothing else changed"; fi
+done
+panel; printf release > "$T/installed"; printf off > "$T/user"
+out=$(inst); rc=$?
+check "a normal install over a Glassworks that is off: on again" bash -c '[ "$1" -eq 0 ] && [ -z "$(cat "$2/user")" ]' _ $rc "$T"
+panel; printf 1 > "$T/downgrade"; printf 1 > "$T/silent"
+out=$(inst); rc=$?
+check "no answer is never a yes" bash -c '[ "$1" -ne 0 ] && case "$2" in *"check the cable, then try again"*) ;; *) exit 1 ;; esac' _ $rc "$out"
+if touches_aqara; then no "no answer: nothing else changed"; else ok "no answer: nothing else changed"; fi
+
+SIGNED="$REPO/tools/mirror/stock-probe-app/prebuilt/stock-probe.apk"
+KEYHASH=$(python3 - "$REPO/tools/mirror/stock-probe-app/prebuilt/cert.hex" <<'PY'
+import sys
+h = 1
+for b in bytes.fromhex("".join(open(sys.argv[1]).read().split())):
+    h = (31 * h + (b - 256 if b > 127 else b)) & 0xFFFFFFFF
+print(format(h, "x"))
+PY
+)
+signer() { printf 'Packages:\n  Package [sh.edm.s1kiosk] (1a):\n    signatures=%s\n' "$1" | python3 "$REPO/frames/aqara-s1-plus/tools/install/signing-key.py" sh.edm.s1kiosk "${2:-$SIGNED}"; }
+check "signing-key.py: the same key" test "$(signer "PackageSignatures{8f2a1c0 version:2, signatures:[$KEYHASH], past signatures:[]}")" = same
+check "signing-key.py: another key" test "$(signer 'PackageSignatures{8f2a1c0 [dead]}')" = other
+check "signing-key.py: a hash that was cut off" test "$(signer "PackageSignatures{8f2a1c0 [${KEYHASH%?}")" = unknown
+check "signing-key.py: several keys" test "$(signer "PackageSignatures{8f2a1c0 [$KEYHASH, dead]}")" = unknown
+check "signing-key.py: an APK that doesn't say" test "$(signer "PackageSignatures{8f2a1c0 [$KEYHASH]}" "$APK")" = unknown
+
+panel; printf 1 > "$T/downgrade"; printf dead > "$T/signature"
+out=$(APK=$SIGNED inst); rc=$?
+check "a newer build with another key: stops" test $rc -ne 0
+check "...a newer build first, then by hand" before "$out" "use an APK at least as new" "adb uninstall sh.edm.s1kiosk"
+check "...and what goes with it" has "$out" "forgets its Wi-Fi, and your settings go too"
+if touches_aqara; then no "...nothing changed"; else ok "...nothing changed"; fi
+
+panel; printf release > "$T/installed"; printf newer > "$T/keyboard"
+out=$(inst --keyboard "$T/keyboard.apk"); rc=$?
+check "a newer keyboard stays too" bash -c '[ "$1" -eq 0 ] && case "$2" in *"A newer keyboard is already on the panel: kept."*) ;; *) exit 1 ;; esac' _ $rc "$out"
 
 echo "== install.sh: a network Glassworks didn't save"
 panel dumpsys-wifi-other.txt

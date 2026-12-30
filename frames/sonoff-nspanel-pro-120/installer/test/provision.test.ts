@@ -437,22 +437,26 @@ describe('Glassworks is the home screen already, and the update stops', () => {
     expect(q.files[hold]).toBeUndefined();
   });
 
-  it.each([['Android keeps Glassworks', false], ['eWeLink has the screen', true]])('the cable goes right after the rollback\'s hold, %s', async (_, taken) => {
+  it.each([['Android keeps Glassworks', false], ['eWeLink has the screen', true]])('the cable goes right after the rollback\'s hold, and the shell with it: %s', async (_, taken) => {
     const p = await withOther('0.0.9', 0);
     const run = p.run.bind(p);
-    let gone = false;
-    p.run = async (cmd) => {
-      if (gone) throw new Error('unplugged');
-      if (cmd === 'am start -W -a android.intent.action.MAIN -c android.intent.category.HOME') return { out: '', code: 1 }; // starting it fails
-      if (!cmd.startsWith(`touch ${hold};`)) return run(cmd);
-      if (taken) await run(cmd);
-      else await run(cmd.replace(STOCK_HOME, app.home)); // the panel finishes the command, and Glassworks stays
-      gone = true;
-      throw new Error('unplugged');
-    };
+    p.run = async (cmd) => (cmd === 'am start -W -a android.intent.action.MAIN -c android.intent.category.HOME' ? { out: '', code: 1 } : run(cmd)); // starting it fails
+    p.cableGoesAtHold = true;
+    p.keepsHome = taken ? 0 : 1;
     await expect(install(p)).rejects.toThrow(/^Reconnect and try again/);
     expect(p.home).toBe(taken ? STOCK_HOME : app.home);
-    expect(hold in p.files).toBe(taken);
+    expect(hold in p.files).toBe(taken); // never left behind with Glassworks as the home screen
+  });
+
+  it.each([[1, STOCK_HOME], [2, undefined]])('a rollback the agent undoes %s times sets the hold again for the next try, and leaves none with Glassworks', async (times, end) => {
+    const p = await withOther('0.0.9', 0);
+    const run = p.run.bind(p);
+    let failed = false;
+    p.run = async (cmd) => { if (cmd.startsWith('am start -W -a ') && !failed) { failed = true; return { out: '', code: 1 }; } return run(cmd); };
+    p.keepsHome = times;
+    await expect(install(p)).rejects.toThrow(end ? /eWeLink is back/ : /^Reconnect and try again/);
+    expect(p.home).toBe(end ?? app.home);
+    expect(hold in p.files).toBe(!!end);
   });
 
   it('a hold left by an earlier run goes at once, and a rollback to eWeLink sets it first', async () => {

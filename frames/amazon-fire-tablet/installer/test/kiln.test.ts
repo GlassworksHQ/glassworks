@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { withNewer } from '@glassworks/app-adb/fakes';
 import { isRead, undoGeneric } from '@glassworks/generic-android-installer';
 import { FakeAndroid, fakeGenericApk, loseEach, type Cut, type FakeAndroidOptions } from '@glassworks/generic-android-installer/fakes';
 import {
@@ -80,7 +81,7 @@ class FakeFireTablet extends FakeAndroid {
       this.cmds.push(cmd);
       return { out: 'Error: com.amazon.firelauncher holds HOME\n', code: 1 };
     }
-    if (this.fireLauncherBlocksHome && cmd.startsWith('cmd package resolve-activity ') && this.packages.get(FIRE_LAUNCHER_PKG) === 'enabled') {
+    if (this.fireLauncherBlocksHome && cmd.startsWith('cmd package resolve-activity ') && !cmd.includes(' -p ') && this.packages.get(FIRE_LAUNCHER_PKG) === 'enabled') {
       this.cmds.push(cmd);
       return { out: `priority=0\n${FIRE_LAUNCHER_PKG}/.Launcher\n`, code: 0 };
     }
@@ -909,5 +910,39 @@ describe('answers that get lost', () => {
         else expect(x.value, x.cmd).toMatchObject({ left: expect.arrayContaining([expect.objectContaining({ why: ASIDE.includes(x.cmd) ? 'unknown' : 'unconfirmed' })]) });
       }
     }
+  });
+});
+
+describe('a newer Glassworks on the Fire tablet', () => {
+  const APP = 'dev.glassworks.generic_android';
+  const OFF = `pm disable-user --user 0 ${FIRE_LAUNCHER_PKG}`;
+  const make = () => { const p = new FakeFireTablet({ installed: 700 }); p.home = `${FIRE_LAUNCHER_PKG}/.Launcher`; p.fireLauncherBlocksHome = true; return p; };
+  const install = (p: FakeAndroid) => installFireTablet(p, { apk: fakeGenericApk(), handoff: false, sleep: async () => {} });
+
+  it.each([undefined, 'off', 'missing'] as const)('stays, and has the screen (it was: %s)', async (state) => {
+    const p = withNewer(make(), APP, { version: '1.4.0', state });
+    expect(await install(p)).toMatchObject({ keptNewer: '1.4.0', updated: false, home: { state: 'set' } });
+    expect(p.cmds.indexOf(OFF)).toBeGreaterThan(p.cmds.lastIndexOf(`pm list packages -e --user 0 ${APP}`));
+  });
+
+  it.each(['off', 'missing'] as const)('%s, and Android keeps it that way: Amazon\'s launcher stays on, kept or installed', async (state) => {
+    for (const installs of [false, true]) {
+      const p = withNewer(make(), APP, { state, stuck: true, installs });
+      await expect(install(p)).rejects.toThrow(/^Restart the device, then try again/);
+      expect(p.cmds).not.toContain(OFF);
+      expect(p.packages.get(FIRE_LAUNCHER_PKG)).toBe('enabled');
+    }
+  });
+
+  it.each([
+    ['it goes off meanwhile', (c: string, n: number) => (c === `pm list packages -e --user 0 ${APP}` && n > 1 ? { out: '', code: 0 } : undefined), /^Restart the tablet, then try again.*it isn't turned on.*so it left Amazon's home screen on\.$/],
+    ['it isn\'t a home app', (c: string) => (c.endsWith(` -p ${APP}`) ? { out: 'No activity found\n', code: 0 } : undefined), /^Restart the tablet, then try again.*left Amazon's home screen on\.$/],
+    ['am start fails with exit 0', (c: string) => (c.startsWith('am start -W ') ? { out: 'Starting: Intent { }\nError: Activity class does not exist.\n', code: 0 } : undefined), /^Restart the tablet, then try again.*left Amazon's home screen on\.$/],
+    ['am start has no answer', (c: string) => (c.startsWith('am start -W ') ? { out: '', code: -1 } : undefined), /^Check the cable, then try again.*left Amazon's home screen on\.$/],
+  ] as const)('Amazon\'s launcher never goes off when Glassworks isn\'t proven to open: %s', async (_, answer, text) => {
+    const p = make(), run = p.run.bind(p), asked = new Map<string, number>();
+    p.run = async (c) => { const n = (asked.get(c) ?? 0) + 1; asked.set(c, n); const r = await run(c); return answer(c, n) ?? r; };
+    await expect(install(p)).rejects.toThrow(text);
+    expect(p.cmds).not.toContain(OFF);
   });
 });

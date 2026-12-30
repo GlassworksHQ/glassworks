@@ -515,6 +515,7 @@ export async function installGeneric(shell: PanelShell, o: GenericOptions): Prom
   const out = await r.tryInstall('glassworks', o.apk, true, () => phase({ step: 'apk', stage: 'install' }));
   const keptNewer = isDowngrade(out) ? await r.keepNewer(o.apk, app).catch((e: unknown) => { throw e instanceof OtherKey ? new Refused(e.message) : e; }) : undefined;
   if (!keptNewer && !/Success/.test(out)) throw installError(out, app);
+  await r.ensureOn(app, 'the device');
   const version = await kioskVersion(p, undefined, app);
   if (!version) throw new Error(`Android says it installed the APK, but ${app.name} (${app.package}) isn't there.`);
   r.detail(`${app.name} ${version.name ?? ''} (${version.code}) ${keptNewer ? 'kept' : plan.installed ? 'updated' : 'installed'}`);

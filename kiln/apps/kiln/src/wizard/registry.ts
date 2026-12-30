@@ -186,8 +186,9 @@ export const registry = {
    * while a component renders (FrameWizard's snapshot, on a frame's first visit), so the other listeners (LeaveGuard,
    * the picker) hear of it right after that render instead of during it, which React refuses ("Cannot update a
    * component while rendering a different component"). `underWay`: its install ended before a reload, set-up is next.
+   * `keptNewer`: the newer version of the app that install left there.
    */
-  set(e: Entry, o: { quiet?: boolean; underWay?: boolean } = {}): Entry {
+  set(e: Entry, o: { quiet?: boolean; underWay?: boolean; keptNewer?: string } = {}): Entry {
     if (current && current.session !== e.session) {
       keep(current, current.session.store.state);
       current.session.close();
@@ -197,6 +198,7 @@ export const registry = {
     const saved = recallBackup(e.base);
     const underWay = o.underWay || recallSetUp(e.base);
     // before it is watched: what the session finds itself replaces it
+    if (o.keptNewer !== undefined) rememberKeptNewer(e.base, o.keptNewer);
     if (underWay) e.session.keptNewer ??= recallKeptNewer(e.base);
     seen.add(e.base);
     watch(e); // first, so `history` keeps what the session starts from

@@ -701,6 +701,31 @@ async function restoreFireOsTweaks(shell: PanelShell, onStep?: (step: string, de
 }
 
 /**
+ * Before Amazon's launcher goes off: Glassworks is turned on, Android has it as a home app, and it opens. Read anew here,
+ * and `am start` alone doesn't say: it exits 0 even when Android couldn't start the app. Throws otherwise.
+ */
+async function opensAsHome(shell: PanelShell, app: { package: string; home: string }): Promise<void> {
+  const left = 'so it left Amazon\'s home screen on';
+  let missing: string | undefined;
+  try {
+    const on = await shell.run(`pm list packages -e --user 0 ${app.package}`);
+    if (on.code !== 0 || !hasPackageLine(on.out, app.package)) missing = 'it isn\'t turned on';
+    else {
+      const home = await shell.run(`cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME -p ${app.package}`);
+      if (home.code !== 0 || !answerLines(home.out).at(-1)?.startsWith(`${app.package}/`)) missing = 'Android doesn\'t have it as a home app';
+      else {
+        const start = await shell.run(`am start -W -n ${app.home}`);
+        if (start.code !== 0 || !answerLines(start.out).includes('Status: ok')) missing = firstLine(start.out) || 'no answer';
+      }
+    }
+  } catch (e) {
+    if (e instanceof ReadTimeout) throw e;
+    throw new Error(`Check the cable, then try again. Glassworks is installed, but Kiln couldn't tell whether it opens (${e instanceof Error ? e.message : String(e)}), ${left}.`, { cause: e });
+  }
+  if (missing) throw new Error(`Restart the tablet, then try again. Glassworks is installed, but Kiln couldn't confirm that it opens (${missing}), ${left}.`);
+}
+
+/**
  * Installs Glassworks for generic Android on an Amazon Fire Tablet over WebUSB ADB:
  * 1. Runs `installGeneric` (reads ABI dynamically, installs matching APK, grants permissions, starts app).
  * 2. Immediately before `setHome`, attempts to reversibly disable `com.amazon.firelauncher` ONLY if
@@ -714,7 +739,8 @@ export async function installFireTablet(p: PanelShell, o: UsbInstallOptions): Pr
   await planFireTablet(shell, o.apk);
   const installed = await installGeneric(shell, {
     ...o,
-    onSetHomeFailed: async () => {
+    onSetHomeFailed: async ({ plan }) => {
+      await opensAsHome(mustAnswer(shell), plan.app);
       try {
         const outcome = await saveAndDisablePackage(mustAnswer(shell), FIRE_LAUNCHER_SPEC, o.onStep);
         return outcome === 'disabled' ? { retry: 'Amazon\'s home screen is off' } : 'skip-chooser';

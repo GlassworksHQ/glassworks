@@ -13,7 +13,7 @@ export const SLOW_MS = 180_000;
 const READS = [
   /^getprop [\w.]+$/,
   /^dumpsys (?:package|device_policy|lock_settings|wifi)(?: [\w.-]+)?$/,
-  /^pm (?:path [\w.]+|list packages(?: -[edu3])*(?: [\w.]+)?)$/,
+  /^pm (?:path [\w.]+|list packages(?: -[edu3])*(?: --user 0)?(?: [\w.]+)?)$/,
   /^settings get (?:secure|global|system) \w+$/,
   /^appops get [\w.]+ \w+$/,
   /^am get-current-user$/,

@@ -175,13 +175,25 @@ async function home(p: PanelShell, to: 'stock' | 'glassworks', sleep: typeof wai
 }
 
 /**
- * The hold, then eWeLink as the home screen, in one command: when the cable goes in between, the panel still finishes it.
- * With Glassworks still the home screen after that, the hold goes again, so the agent goes on repairing it.
+ * The hold, then eWeLink as the home screen, in one command, and with Glassworks still the home screen after that, the hold
+ * goes again, so the agent goes on repairing it. `nohup`: Kiln's commands have a terminal on Android 8.1, and the shell on
+ * it gets SIGHUP when the cable goes (adbd, shell_service.cpp), which could stop it right after the hold. In the foreground
+ * it still gives the exit code. Read in Android's source, not tried on a panel.
  */
-async function holdForStock(p: PanelShell) {
+async function holdForStock(p: PanelShell, component: string) {
+  await read(p, `nohup sh -c "touch ${HOME_HOLD}; cmd package set-home-activity '${component}'; ` +
+    `if cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME | grep -q '^${pkg}/'; then rm -f ${HOME_HOLD}; fi" </dev/null >/dev/null 2>&1`);
+}
+
+/** Gives the screen back to eWeLink. The hold stays only when eWeLink has it: each try sets it and takes it away again otherwise. */
+async function backToStock(p: PanelShell, sleep: typeof wait) {
   const component = await stockHome(p);
-  await read(p, `touch ${HOME_HOLD}; cmd package set-home-activity '${component}'; ` +
-    `if cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME | grep -q '^${pkg}/'; then rm -f ${HOME_HOLD}; fi`);
+  await holdForStock(p, component);
+  // the agent may have been repairing the home screen just then: once more, with the hold in place
+  if ((await checkAndroid(p)).home !== 'stock') await holdForStock(p, component);
+  if ((await checkAndroid(p)).home !== 'stock') throw new Error('Android did not keep the selected home screen.');
+  await read(p, 'am start -W -a android.intent.action.MAIN -c android.intent.category.HOME');
+  await foreground(p, stock, sleep);
 }
 
 /**
@@ -191,7 +203,7 @@ async function holdForStock(p: PanelShell) {
  */
 async function putApp(p: PanelShell, steps: Steps, o: ProvisionOptions, phase: (p: AppPhase) => void, there?: { name?: string; code: number }): Promise<string | undefined> {
   const sha = await sha256Hex(o.apk);
-  if (there && await installedHash(p) === sha) return undefined;
+  if (there && await installedHash(p) === sha) { await steps.ensureOn(app); return undefined; }
   steps.step(there ? 'Update Glassworks' : 'Install Glassworks');
   phase({ step: 'apk', apk: 'kiosk', stage: 'copy' });
   let shown = -1;
@@ -260,8 +272,7 @@ export async function provision(p: PanelShell, o: ProvisionOptions): Promise<App
     await home(p, 'glassworks', sleep);
   } catch {
     try {
-      await holdForStock(p);
-      await home(p, 'stock', sleep);
+      await backToStock(p, sleep);
     } catch { throw new Error(`Reconnect and try again before you restart the panel. Kiln couldn't confirm either home screen. ${undo}`); }
     throw new Error(`Try again. Glassworks didn't stay the home screen, so eWeLink is back. ${undo}`);
   }

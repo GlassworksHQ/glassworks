@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { withNewer } from '@glassworks/app-adb/fakes';
 import { isRead } from '@glassworks/generic-android-installer';
 import { loseEach, FakeAndroid, fakeGenericApk, type Cut, type FakeAndroidOptions } from '@glassworks/generic-android-installer/fakes';
 import {
@@ -1014,4 +1015,10 @@ describe('answers that get lost', () => {
       else expect(x.error?.message ?? JSON.stringify(x.value), x.cmd).toMatch(/run Undo again to finish|unconfirmed|unknown/);
     }
   });
+});
+
+it.each([undefined, 'off'] as const)('a newer Glassworks stays on the calendar, with the vendor\'s screensaver off (it was: %s)', async (state) => {
+  const p = withNewer(new FakeApolosign({ installed: 700 }), 'dev.glassworks.generic_android', { version: '1.4.0', state });
+  expect(await installApolosign(p, { apk: fakeGenericApk(), handoff: false })).toMatchObject({ keptNewer: '1.4.0', updated: false, home: { state: 'set' } });
+  expect(p.secure.get('screensaver_enabled')).toBe('0');
 });

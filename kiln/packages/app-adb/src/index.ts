@@ -5,9 +5,9 @@
 // reference CLI's install.sh.
 import type { PanelShell } from '@glassworks/adb';
 import { ImprovSerialClient } from '@glassworks/improv-serial';
-import { answerLines } from './answer';
+import { answerLines, firstLine } from './answer';
 import { apkCertificates } from './apk';
-import { ConnectionEnded, mustAnswer } from './limits';
+import { ConnectionEnded, ReadTimeout, mustAnswer } from './limits';
 
 export { answer, answerLines, firstLine } from './answer';
 
@@ -34,7 +34,7 @@ export const isDowngrade = (pmOut: string): boolean => pmOut.includes('INSTALL_F
 
 /** The app on the device has another signing key than the APK, so Android will never update it from this one. */
 export class OtherKey extends Error {
-  constructor(there: string) {
+  constructor(readonly there: string) {
     super(`Install the build ${there} came from, or run Undo first and then install again. Android can't update it from this one, because it was signed with another key. Your settings are still there; Undo removes them.`);
   }
 }
@@ -60,8 +60,8 @@ export class Steps {
   }
   /**
    * Installs Glassworks over the one that is there, if any: `pm install -r` keeps its data and settings. When the one there
-   * is newer, Android refuses, and that one stays: its version is the answer. Nothing is ever uninstalled here. `the`:
-   * the device in the errors.
+   * is newer, Android refuses, and that one stays: its version is the answer. Nothing is ever uninstalled here. Either way
+   * Android can open the app when this returns ([ensureOn]). `the`: the device in the errors.
    */
   async installOrKeep(name: string, apk: Uint8Array, grant: boolean, app: AppId,
     o: { the?: string; pushed?: () => void; copying?: (done: number, total: number) => void } = {}): Promise<string | undefined> {
@@ -75,8 +75,11 @@ export class Steps {
     try { out = await this.tryInstall(name, apk, grant, o.pushed, o.copying); } catch (e) {
       throw e instanceof Error && /no space left|ENOSPC/i.test(e.message) ? await full(e.message) : e;
     }
-    if (/Success/.test(out)) return undefined;
-    if (isDowngrade(out)) return this.keepNewer(apk, app);
+    if (/Success/.test(out) || isDowngrade(out)) {
+      const kept = isDowngrade(out) ? await this.keepNewer(apk, app) : undefined;
+      await this.ensureOn(app, the);
+      return kept;
+    }
     const why = out.trim();
     if (/INSUFFICIENT_STORAGE/.test(out)) throw await full(why);
     const kept = await there();
@@ -100,6 +103,33 @@ export class Steps {
     if (alike === false) throw new OtherKey(`Glassworks ${version}`);
     this.detail(`Glassworks ${version} is already there, newer than this one: kept${alike ? '' : ' (its signing key could not be compared)'}`);
     return version;
+  }
+  /**
+   * Makes sure that Android can open the app, before anything of the maker's is turned off for it: installed and turned on
+   * for the main user, read as an exact line. Our own Undo turns the app off where it can't remove it, and neither a kept
+   * newer app nor, on Android 8.1 to 11, `pm install -r` turns it on again. Then Kiln does, for this package only, and
+   * reads it back. Throws unless Android says that it is on: a lost answer is never a yes.
+   */
+  async ensureOn(app: AppId, the = 'the panel'): Promise<void> {
+    const p = mustAnswer(this.p), pkg = app.package;
+    const listed = async (on: boolean) => {
+      const cmd = `pm list packages ${on ? '-e ' : ''}--user 0 ${pkg}`;
+      const r = await p.run(cmd);
+      if (r.code !== 0) throw new Error(`${cmd}: ${firstLine(r.out) || `exit ${r.code}`}`);
+      return answerLines(r.out).includes(`package:${pkg}`);
+    };
+    let said = '';
+    const ask = async (cmd: string) => { const r = await p.run(`${cmd} --user 0 ${pkg}`); said = firstLine(r.out) || `exit ${r.code}`; };
+    try {
+      if (await listed(true)) return;
+      if (!(await listed(false))) await ask('pm install-existing');
+      if (!(await listed(true))) await ask('pm enable');
+      if (await listed(true)) { this.detail('Glassworks was turned off: on again'); return; }
+    } catch (e) {
+      if (e instanceof ReadTimeout) throw e;
+      throw new Error(`Check the cable, then try again. Kiln couldn't tell whether Glassworks is turned on (${e instanceof Error ? e.message : String(e)}), so it stopped before changing any of ${the}'s own apps.`, { cause: e });
+    }
+    throw new Error(`Restart ${the}, then try again. Android keeps Glassworks turned off (${said}), so Kiln stopped before changing any of ${the}'s own apps. If that doesn't help, turn it on from a computer: adb shell pm enable --user 0 ${pkg}`);
   }
   /**
    * pm install -r; returns pm's output either way (the caller decides what a failure means), and throws without an exit

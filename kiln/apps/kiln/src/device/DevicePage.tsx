@@ -303,14 +303,21 @@ export const pageHandOver = (base: string): HandOver => (p, o) => {
   const page = HANDS.get(base);
   if (page) return page(p, o);
   PENDING.set(base, { panel: p, keptNewer: o?.keptNewer });
-  setUpPending(base, true); // a reload before the page opens still knows set-up is next (the device itself stays here)
+  setUpPending(base, true, o?.keptNewer); // a reload before the page opens still knows set-up is next (the device itself stays here)
   return undefined;
 };
 
-/** The tab's mark that a frame's install finished with set-up still to do: no device data, only that. */
+/** The tab's mark that a frame's install finished with set-up still to do: no device data, only that, and the newer version of the app that stayed. */
 const pendingKey = (base: string) => `kiln:standard:${base}:pending`;
-function setUpPending(base: string, on: boolean): void {
-  try { if (on) sessionStorage.setItem(pendingKey(base), '1'); else sessionStorage.removeItem(pendingKey(base)); } catch { /* storage off */ }
+const pendingKeptKey = (base: string) => `${pendingKey(base)}:kept-newer`;
+function setUpPending(base: string, on: boolean, keptNewer?: string): void {
+  try {
+    if (on) sessionStorage.setItem(pendingKey(base), '1'); else sessionStorage.removeItem(pendingKey(base));
+    if (on && keptNewer) sessionStorage.setItem(pendingKeptKey(base), keptNewer); else sessionStorage.removeItem(pendingKeptKey(base));
+  } catch { /* storage off */ }
+}
+function pendingKeptNewer(base: string): string | undefined {
+  try { return sessionStorage.getItem(pendingKeptKey(base)) ?? undefined; } catch { return undefined; }
 }
 function isSetUpPending(base: string): boolean {
   try { return sessionStorage.getItem(pendingKey(base)) === '1'; } catch { return false; }
@@ -634,7 +641,7 @@ export function DevicePage({ frame, demo: sim, base }: { frame: DeviceFrame; dem
     // longer held, so the page opens set-up, which connects to it again over adb
     const waiting = PENDING.get(base);
     if (waiting) { PENDING.delete(base); setUpPending(base, false); handRef.current?.(waiting.panel, waiting); }
-    else if (isSetUpPending(base)) { setUpPending(base, false); if (!current()) { const e = registry.set(standardEntry(frame, base, { wayBack: start.imageFirst ? undefined : wayBack }), { underWay: true }); e.handed = true; go(`${base}${ROUTES['set-up']}`); redraw(); } }
+    else if (isSetUpPending(base)) { const keptNewer = pendingKeptNewer(base); setUpPending(base, false); if (!current()) { const e = registry.set(standardEntry(frame, base, { wayBack: start.imageFirst ? undefined : wayBack }), { underWay: true, keptNewer }); e.handed = true; go(`${base}${ROUTES['set-up']}`); redraw(); } }
     return () => { if (HANDS.get(base) === mine.current) HANDS.delete(base); };
   }, [base]);
   handRef.current = (p, o) => {

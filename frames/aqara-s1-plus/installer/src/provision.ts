@@ -3,7 +3,7 @@
 // their license (CC BY-NC-SA) keeps them out of our hosting and GitHub sends no CORS headers, so the
 // kiosk app downloads them on the panel itself.
 import type { PanelShell } from '@glassworks/adb';
-import { RADIO_FW_MS, RADIO_OFF_MS, RADIO_POLL_MS, Steps, answer, compileInBackground, deviceInfo, dropAdmin, grantPermissions, isDowngrade, kioskVersion as appVersion, q, restoreRadioOff, startApp, type StepFn } from '@glassworks/app-adb';
+import { OtherKey, RADIO_FW_MS, RADIO_OFF_MS, RADIO_POLL_MS, Steps, answer, compileInBackground, deviceInfo, dropAdmin, grantPermissions, isDowngrade, kioskVersion as appVersion, q, restoreRadioOff, startApp, type StepFn } from '@glassworks/app-adb';
 import type { UsbUndoLeft } from '@glassworks/kiln-core';
 import { ACT, PKG, S1_KIOSK } from './app';
 import {
@@ -151,7 +151,10 @@ export async function provision(p: PanelShell, opts: ProvisionOptions, onStep: S
   const pmOut = await r.tryInstall('glassworks', opts.kioskApk, true, () => phase({ step: 'apk', apk: 'kiosk', stage: 'install' }));
   if (!/Success/.test(pmOut)) {
     if (isDowngrade(pmOut)) {
-      const keptNewer = await r.keepNewer(opts.kioskApk, S1_KIOSK);
+      const keptNewer = await r.keepNewer(opts.kioskApk, S1_KIOSK).catch((e: unknown) => {
+        // not the shared advice: Undo leaves the app there when it may have saved the Wi-Fi, and the next install would end here again
+        throw e instanceof OtherKey ? new Error(`Install a build at least as new as the one on the panel (${e.there}): Kiln can switch to that one. Android won't put this older one over it, and it was signed with another key. Or remove it by hand: run Undo, then "adb uninstall ${PKG}" on a computer, and install again. The panel then forgets its Wi-Fi, and your settings go too.`, { cause: e }) : e;
+      });
       return { ...await afterInstall(p, r, opts, phase, undefined, sleep), keptNewer };
     }
     if (!isKeyMismatch(pmOut)) throw new Error(`installing Glassworks failed: ${pmOut.trim()}`);
@@ -180,6 +183,7 @@ export async function provision(p: PanelShell, opts: ProvisionOptions, onStep: S
 /** Everything after the app is installed (or switched): permissions, HOME, preferences, the start, the hand-backs. */
 async function afterInstall(p: PanelShell, r: Steps, opts: ProvisionOptions, phase: (ph: AppPhase) => void,
   sw: SwitchOutcome | undefined, sleep: (ms: number) => Promise<void>): Promise<Provisioned> {
+  await r.ensureOn(S1_KIOSK); // before Aqara's launcher goes off
   phase({ step: 'home' });
   await grantPermissions(r, S1_KIOSK);
   // PackageInstaller fallback on Android 10 (without the root update service): Aqara's ROM ships no Android Settings

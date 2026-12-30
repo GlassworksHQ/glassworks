@@ -4,7 +4,7 @@
 // `resolve-activity`. Options make it a vendor build that refuses a grant or set-home-activity.
 // Its setup channel answers like the app's (core SetupChannel): line-delimited JSON on @s1kiosk_setup.
 import type { PanelShell } from '@glassworks/adb';
-import { fakeApk, filter, type FakeEl } from '@glassworks/app-adb/fakes';
+import { fakeApk, filter, type FakeEl, appIsOn } from '@glassworks/app-adb/fakes';
 import { GENERIC, LEGACY, type GenericApp } from '../src/app';
 
 type ByteStream = Awaited<ReturnType<NonNullable<PanelShell['openStream']>>>;
@@ -139,6 +139,10 @@ export class FakeAndroid implements PanelShell {
     if ((m = /^getprop (\S+)$/.exec(cmd))) return ok(`${props[m[1]!] ?? ''}\n`);
     if (cmd === 'settings get secure glassworks_prev_firelauncher_state') return ok('null\n');
     if (cmd.startsWith('cmd ') && sdk < 24) return { out: '/system/bin/sh: cmd: not found\n', code: 127 };
+    const on = appIsOn(cmd, PKG);
+    if (on) return on;
+    if (cmd === `am start -W -n ${this.app.home}`) return ok(`Starting: Intent { cmp=${this.app.home} }\nStatus: ok\nActivity: ${this.app.home}\nComplete\n`);
+    if (cmd === `cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME -p ${PKG}`) return ok(`priority=0\n${this.app.home}\n`);
     if (cmd === 'pm list packages dev.glassworks.play') return ok(o.play ? 'package:dev.glassworks.play\n' : '');
     if (cmd === `dumpsys package ${PKG}`) {
       if (!this.installed) return ok('');

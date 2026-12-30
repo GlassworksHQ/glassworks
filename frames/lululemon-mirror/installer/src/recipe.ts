@@ -215,6 +215,7 @@ export async function installMirror(p: PanelShell, o: MirrorOptions): Promise<In
   const out = await r.tryInstall('mirror-app', o.apk, true, () => phase({ step: 'apk', stage: 'install' }));
   const keptNewer = isDowngrade(out) ? await r.keepNewer(o.apk, ours) : undefined;
   if (!keptNewer && !/Success/.test(out)) throw installError(out, ours);
+  await r.ensureOn(ours, 'the Mirror');
   const app = await kioskVersion(p, undefined, ours);
   if (!app) throw new Error(`Android says it installed the APK, but ${ours.name} (${ours.package}) isn't there.`);
   r.detail(`${ours.name} ${app.name ?? ''} (${app.code}) ${keptNewer ? 'kept' : 'installed'}`);

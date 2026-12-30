@@ -256,15 +256,31 @@ export class FakeKeySocket {
 
 /**
  * [p] with a newer app on it: Android refuses the APK that comes, as a downgrade. `signature`: the installed app's key as
- * `dumpsys package` prints it (nothing: it doesn't say). `cmds`: everything that was asked.
+ * `dumpsys package` prints it (nothing: it doesn't say). `state`: it is turned off, or not installed for the main user;
+ * `stuck`: and stays that way, whatever is asked. `installs`: Android takes the APK after all, and `state` stays as it is. `cmds`: everything that was asked.
  */
-export function withNewer<T extends PanelShell>(p: T, pkg: string, o: { signature?: string; version?: string } = {}): T & { cmds: string[] } {
+export function withNewer<T extends PanelShell>(p: T, pkg: string, o: { signature?: string; version?: string; state?: 'off' | 'missing'; stuck?: boolean; installs?: boolean } = {}): T & { cmds: string[] } {
   const run = p.run.bind(p), cmds: string[] = [];
+  let { state } = o;
   return Object.assign(p, {
     cmds,
     run: async (cmd: string, signal?: AbortSignal) => {
       cmds.push(cmd);
-      if (cmd.startsWith('pm install ') && !cmd.includes('keyboard')) return { out: 'Failure [INSTALL_FAILED_VERSION_DOWNGRADE: Downgrade detected]\n', code: 1 };
+      if (cmd.startsWith('pm install ') && !cmd.includes('keyboard') && !o.installs) return { out: 'Failure [INSTALL_FAILED_VERSION_DOWNGRADE: Downgrade detected]\n', code: 1 };
+      if (cmd === `pm list packages -e --user 0 ${pkg}`) return { out: state ? '' : `package:${pkg}\n`, code: 0 };
+      // a filter matches any package that contains it
+      if (cmd === `pm list packages --user 0 ${pkg}`) return { out: state === 'missing' ? `package:${pkg}.other\n` : `package:${pkg}.other\npackage:${pkg}\n`, code: 0 };
+      if (cmd === `pm enable --user 0 ${pkg}`) {
+        if (state === 'missing' || o.stuck) return { out: 'Exception occurred while executing \'enable\':\n', code: 255 };
+        state = undefined;
+        return { out: `Package ${pkg} new state: enabled\n`, code: 0 };
+      }
+      if (cmd === `pm install-existing --user 0 ${pkg}`) {
+        if (o.stuck) return { out: 'Failure\n', code: 1 };
+        state = undefined;
+        return { out: `Package ${pkg} installed for user: 0\n`, code: 0 };
+      }
+      if (state && (cmd.startsWith('cmd package set-home-activity ') || cmd.startsWith('dpm set-')) && cmd.includes(`${pkg}/`)) return { out: 'Error: Component is disabled or unknown\n', code: 1 };
       if (cmd === `dumpsys package ${pkg}`) {
         const was = (await run(cmd, signal)).out.trimEnd().replaceAll(/^\s*(?:versionName|versionCode|signatures)=.*\n?/gm, '');
         return { out: `${was.includes(`Package [${pkg}]`) ? was : `Packages:\n  Package [${pkg}] (5a1b2c):`}\n    versionCode=99900 minSdk=23 targetSdk=33\n    versionName=${o.version ?? '9.9.9'}\n    signatures=PackageSignatures{8f2a1c0 [${o.signature ?? ''}]}\n`, code: 0 };
@@ -273,3 +289,7 @@ export function withNewer<T extends PanelShell>(p: T, pkg: string, o: { signatur
     },
   });
 }
+
+/** What `pm list packages` says of an app that is installed and turned on for the main user; undefined for any other command. */
+export const appIsOn = (cmd: string, pkg: string): { out: string; code: number } | undefined =>
+  (cmd === `pm list packages -e --user 0 ${pkg}` ? { out: `package:${pkg}\n`, code: 0 } : undefined);

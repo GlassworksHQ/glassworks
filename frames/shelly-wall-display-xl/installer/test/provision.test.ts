@@ -223,3 +223,30 @@ it('a newer Glassworks stays, with its settings, and set-up goes on with it', as
   expect(panel.home).toBe(HOME);
   expect(panel.cmds.filter((c) => /^pm (?:uninstall|clear)/.test(c))).toEqual([]);
 });
+
+describe('a Glassworks that is there but can\'t run (our own Undo turns it off where it can\'t remove it)', () => {
+  const apkOf = new Uint8Array([1, 2, 3]);
+  const vendorOff = (cmds: string[]) => cmds.findIndex((c) => VENDOR_APPS.some((v) => c === `pm disable-user --user 0 ${v}`));
+
+  it.each([['off', false], ['missing', false], ['off', true]] as const)('%s, Android takes the APK: %s: it is on again before Shelly\'s launcher goes off', async (state, installs) => {
+    const panel = withNewer(new FakeXlAndroid(), PKG, { state, installs });
+    panel.installed.add(PKG);
+    const res = await provision(panel, { apk: apkOf });
+    expect(res.keptNewer).toBe(installs ? undefined : '9.9.9');
+    const on = panel.cmds.lastIndexOf(`pm list packages -e --user 0 ${PKG}`);
+    expect(on).toBeGreaterThan(panel.cmds.findIndex((c) => /^pm (?:enable|install-existing) --user 0 /.test(c)));
+    expect(vendorOff(panel.cmds)).toBeGreaterThan(on);
+    expect(panel.home).toBe(HOME);
+  });
+
+  it.each(['stays off', 'has no answer'])('when it %s, nothing of Shelly\'s is touched', async (how) => {
+    const panel = withNewer(new FakeXlAndroid(), PKG, { state: 'off', stuck: how === 'stays off' }), run = panel.run;
+    panel.installed.add(PKG);
+    let asked = false;
+    panel.run = async (cmd: string) => { if (cmd.startsWith('pm enable ')) asked = true; return asked && how !== 'stays off' && cmd.startsWith('pm list ') ? { out: '', code: -1 } : run(cmd); };
+    await expect(provision(panel, { apk: apkOf })).rejects.toThrow(how === 'stays off' ? /^Restart the panel, then try again/ : /^Check the cable, then try again/);
+    expect(vendorOff(panel.cmds)).toBe(-1);
+    expect(panel.disabled.size).toBe(0);
+    expect(panel.cmds.filter((c) => /set-home-activity|^dpm |^pm grant/.test(c))).toEqual([]);
+  });
+});

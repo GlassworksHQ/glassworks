@@ -125,6 +125,20 @@ describe('a newer Glassworks on the original Mirror', () => {
   });
 });
 
+it('a kept newer version is still known when the page is reloaded before set-up opened', async () => {
+  const m = withNewer(new FakeMirror({ kiosk: 'app', installed: 600 }), GLASSWORKS.package, { version: '1.4.0' });
+  pageHandOver(MIRROR_BASE)(withAppStreams(m, { online: true, radio: false }), { keptNewer: '1.4.0' });
+  vi.resetModules(); // a reload: new modules, the same tab's storage
+  const page = await import('../src/device/DevicePage'), again = (await import('../src/wizard/registry')).registry;
+  at(MIRROR_BASE);
+  render(<page.DevicePage frame={mirrorFrame} demo={mirrorEntry} base={MIRROR_BASE} />);
+  await vi.waitFor(() => expect(again.get()?.standard).toBe(true));
+  expect(again.get()!.session.keptNewer).toBe('1.4.0');
+  expect(sessionStorage.getItem(`kiln:kept-newer:${MIRROR_BASE}`)).toBe('1.4.0'); // and over the next reload
+  expect(sessionStorage.getItem(`kiln:standard:${MIRROR_BASE}:pending:kept-newer`)).toBeNull();
+  again.clear();
+});
+
 describe('the credits on set-up\'s Done', () => {
   it('are the ones the install stood on: none after an in-place install, the frame\'s otherwise, and a reload keeps them', async () => {
     const credits = () => (registry.get()!.session as unknown as { standard: { credits: unknown } }).standard.credits;
