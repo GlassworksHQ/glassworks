@@ -271,14 +271,12 @@ class EnergyCollection(
         prefs = null
     }
 
-    /** Settings read for another release say little about this one: true when they, and the data made from them, are done with. */
-    private fun dropOutdated(): Boolean {
-        if (prefs?.fits(haConfig()) != false) return false
-        prefsStale = true
-        revision++
-        selectionRevision++
-        return true
-    }
+    /**
+     * Whether the settings are another release's, and nobody is reading them again yet. The numbers made from them stay up
+     * until there are new ones: the meters are the same.
+     */
+    private fun outdated(): Boolean =
+        prefs?.fits(haConfig()) == false && !(pendingRevision == revision && pendingParts == null)
 
     /** Fresh preferences read by the Energy panel: update open collections when settings changed. */
     fun applyPrefs(next: EnergyPrefs) {
@@ -319,7 +317,6 @@ class EnergyCollection(
             applyLiveDayPeriod(now())
             scheduleUpdatePeriod()
         }
-        dropOutdated()
         val cold = subscribers.isEmpty()
         subscribers += subscriber
         if (cold) {
@@ -346,7 +343,7 @@ class EnergyCollection(
                     }
                 }
                 // Without anyone subscribed the next one to come checks for itself.
-                configWatch = watchConfig { scheduler.schedule(0) { if (isActive && dropOutdated()) refresh() } }
+                configWatch = watchConfig { scheduler.schedule(0) { if (isActive && outdated()) refresh() } }
                 refresh()
             }
         }
@@ -358,7 +355,8 @@ class EnergyCollection(
         }
         val fits = state?.let { publishedSelectionRevision == selectionRevision && it.parts.containsAll(parts) } == true
         val coming = pendingRevision == revision && pendingParts?.containsAll(parts) != false
-        if (!fits && !coming) refresh()
+        // Refused settings are asked again after their wait, not by every card.
+        if (!fits && !coming || outdated() && retryTimeout == null) refresh()
         if (refreshTimeout == null) scheduleHourlyRefresh()
         return {
             if (!done) {
@@ -429,7 +427,7 @@ class EnergyCollection(
             if (requestRevision != revision) return
             // Without a connection nobody refused: the next one asks for all of it.
             if (data == null) return if (refused) retryLater(::refresh) else Unit
-            if (data.missing.isEmpty()) retries = 0
+            if (data.missing.isEmpty() && prefs?.fits(haConfig()) != false) retries = 0
             publishedSelectionRevision = requestSelection
             publish(data)
         }
@@ -450,7 +448,7 @@ class EnergyCollection(
             }
         }
         val known = prefs
-        if (known != null && !prefsStale) return withPrefs(known, false)
+        if (known != null && !prefsStale && known.fits(haConfig())) return withPrefs(known, false)
         val requestedPrefs = prefsGeneration
         callWs(EnergyRequests.prefs()) { ok, result, error ->
             scheduler.schedule(0) {
@@ -473,7 +471,10 @@ class EnergyCollection(
                         withPrefs(EnergyPrefs.EMPTY, true)
                     }
                     // Home Assistant is still starting, say: those it had, until a fetch can read them again.
-                    known != null -> withPrefs(known, false)
+                    known != null -> {
+                        withPrefs(known, false)
+                        if (!known.fits(haConfig())) retryLater(::refresh)
+                    }
                     // HA's refresh throws: nothing is handed out, and the next fetch tries again. A Home Assistant
                     // without energy settings doesn't know the question.
                     else -> {
@@ -642,7 +643,8 @@ class EnergyCollection(
                 if (!live() || EnergyPart.ENERGY in missing) return done(null)
                 if (failed.isNotEmpty() && refused) {
                     val again = failed.toList()
-                    retryLater { if (live()) send(again) }
+                    // Settings of another release are read again first: what's missing depends on them.
+                    if (fetch.prefs.fits(haConfig())) retryLater { if (live()) send(again) } else retryLater(::refresh)
                 }
                 // Refused once more: everyone has what there is.
                 if (before == 0 || failed.size < before) done(data(missing))
