@@ -200,10 +200,13 @@ class LateScriptsTest {
         assertEquals(emptyList<String>(), asked)
         assertTrue(watchers.isEmpty())
         val gone = Card()
-        late.there = { file -> asked += file; true }
+        val answer = java.util.concurrent.CountDownLatch(1)
+        late.there = { file -> asked += file; answer.await(10, java.util.concurrent.TimeUnit.SECONDS) }
         late.wait(gone, setOf("/local/other.js"), again = emptySet())
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(2_000))
+        awaitCondition("the request is under way", tick = { idle() }) { asked.isNotEmpty() }
         late.leave(gone)
+        answer.countDown() // and only now the answer
         settle()
         assertEquals("an answer after it left", emptyList<String>(), gone.got)
     }
