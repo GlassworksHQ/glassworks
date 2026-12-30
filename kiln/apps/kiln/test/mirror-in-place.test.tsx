@@ -1380,7 +1380,7 @@ describe('a second install keeps the way back to the original system', () => {
         values.push(value);
         const again = rig({ dev: one.dev, store, seen: sessionSeen('test:seen') }); // the page reloaded
         await again.image.startUndo();
-        expect(again.image.state.undo?.misfit).toEqual({ why: 'unknown', name: 'services.jar' });
+        expect(again.image.state.undo?.misfit).toEqual({ why: 'unknown', name: 'services.jar', ...(device ? {} : { elsewhere: true }) });
       }
       expect(values[0]).toBe(values[1]); // the same for any device: nothing in it comes from which one it was
       sessionStorage.clear();
@@ -1473,6 +1473,142 @@ describe('a second install keeps the way back to the original system', () => {
       const b2 = seen.get()[1]!;
       await install(rig({ dev: one.dev, store, seen }));
       expect(seen.get()).toEqual([b2]);
+    });
+
+    it.each([
+      ['fails', async () => { throw new Error('the cable said no'); }],
+      ['says nothing', async () => ({ out: '\n', code: 0 })],
+      ['ends with an error', async () => ({ out: 'getprop: inaccessible\n', code: 1 })],
+    ] as const)('the serial\'s read %s over USB: nothing is compared or saved, the first Mirror\'s refusal stays, and it asks to try again', async (_, no) => {
+      const { one, seen } = await refusedBesideAnother();
+      const before = structuredClone(seen.get());
+      await replaceSystem(one.dev, await stock()); // the Mirror on the cable now is one the restore point would fit
+      let unreadable = true;
+      const reads: string[] = [], restarts: string[] = [];
+      const adb = () => {
+        const x = one.adb(), run = x.run.bind(x), pull = x.pull!.bind(x), restart = x.rebootToBootloader!.bind(x);
+        return Object.assign(x, { run: async (c: string) => (unreadable && c === 'getprop ro.serialno' ? no() : run(c)),
+          pull: async (path: string) => { reads.push(path); return pull(path); }, rebootToBootloader: async () => { restarts.push('restart'); await restart(); } });
+      };
+      const r = rig({ dev: one.dev, store: one.store, seen, deps: { requestAdb: async () => adb() } });
+      await r.image.startUndo();
+      await r.image.undoRestart();
+      expect(r.image.state.connectError).toContain('couldn\'t read the Mirror\'s serial number over USB');
+      expect(r.image.state).toMatchObject({ connecting: false, undo: { at: 'start', misfit: { why: 'unknown' } } });
+      expect(r.image.state.undo?.checking).toBeUndefined();
+      expect([reads, restarts]).toEqual([[], []]);
+      expect(seen.get()).toEqual(before);
+      unreadable = false;
+      await r.image.undoRestart();
+      expect(r.image.state.connectError).toBeUndefined();
+      expect(r.image.state.undo).toMatchObject({ at: 'fastboot', compared: true });
+      expect(restarts).toEqual(['restart']);
+    });
+
+    describe('what USB showed, when nothing here says on which Mirror', () => {
+      const elsewhere = /services\.jar on a device (Kiln|it) looked at in this tab/;
+
+      it.each([['unknown', 'other newer', 'didn\'t match this restore point'], ['unplaced', 'other', 'as a later Glassworks install\'s']] as const)('%s: the page doesn\'t say that it was this one, until a restore point does', async (why, by, says) => {
+        const one = rig();
+        const first = await install(one);
+        await install(rig({ dev: one.dev, deps: key(by) }));
+        const seen = tabSeen();
+        const r = rig({ dev: one.dev, seen });
+        await r.image.startUndo();
+        await r.image.pickRestoreZip(await picked(first.zip), 'first.zip');
+        await r.image.undoRestart();
+        expect(r.image.state.undo?.refused).toBeTruthy();
+        const more = await asOf(one, FAKE_SERIAL, await sha256Hex(new TextEncoder().encode(FAKE_SERIAL)), '2025-05-05T00:00:00.000Z');
+        const again = rig({ dev: one.dev, seen });
+        await again.store.putRestore(more.serial, more.digest, more.files);
+        await again.image.startUndo();
+        expect(again.image.state.undo?.misfit).toEqual({ why, name: 'services.jar', elsewhere: true });
+        show(again);
+        expect(text()).toMatch(elsewhere);
+        expect(text()).toContain(says);
+        expect(text()).not.toContain('services.jar on the Mirror');
+        cleanup();
+        if (why === 'unknown') {
+          again.image.takeRisk(true);
+          again.image.undoByHand();
+          show(again);
+          expect(text()).toContain('services.jar on a device Kiln looked at in this tab didn\'t match this restore point. Kiln only writes it because you accepted the risk.');
+          expect(text()).not.toContain('services.jar on the Mirror');
+          cleanup();
+          await again.image.startUndo();
+        }
+        await again.image.pickRestoreZip(await picked(first.zip), 'first.zip'); // it says whose it was: this one's
+        expect(again.image.state.undo?.misfit).toEqual({ why, name: 'services.jar' });
+        show(again);
+        expect(text()).toContain('services.jar on the Mirror');
+        expect(text()).not.toMatch(elsewhere);
+      });
+
+      it('a restore point that names no device doesn\'t say it either', async () => {
+        const one = rig();
+        await install(one);
+        await install(rig({ dev: one.dev, deps: key('other newer') }));
+        const p = await asOf(one, '0000fake02');
+        const store = memoryInPlaceStore();
+        await store.putRestore(p.serial, p.digest, p.files);
+        const r = rig({ dev: one.dev, store, seen: tabSeen() });
+        await r.image.startUndo();
+        await r.image.undoRestart();
+        await r.image.startUndo();
+        expect(r.image.state.undo?.misfit).toEqual({ why: 'unknown', name: 'services.jar', elsewhere: true });
+      });
+
+      it('another of its files read on this Mirror doesn\'t make it this one\'s', async () => {
+        const one = rig();
+        await install(one);
+        const seen = tabSeen();
+        seen.set([{ points: ['0'.repeat(64)], files: [{ path: '/system/media/bootanimation.zip', sha256: 'ab'.repeat(32) }] }]);
+        const adb = () => { const x = one.adb(), pull = x.pull!.bind(x); return Object.assign(x, { pull: async (path: string) => { if (path !== JAR) throw new Error('the cable said no'); return pull(path); } }); };
+        const r = rig({ dev: one.dev, store: one.store, seen, deps: { requestAdb: async () => adb() } });
+        await r.image.startUndo();
+        await r.image.undoRestart();
+        expect(r.image.state.undo?.refused).toContain('may not fit the Mirror');
+        const again = rig({ dev: one.dev, store: one.store, seen });
+        await again.image.startUndo();
+        expect(again.image.state.undo?.misfit).toEqual({ why: 'unknown', name: 'bootanimation.zip', elsewhere: true });
+      });
+    });
+
+    it('two files are compared byte by byte once per visit, however often the page opens; a comparison that failed is made again', async () => {
+      const one = rig();
+      await install(one);
+      await install(rig({ dev: one.dev, store: one.store, deps: key('other') }));
+      await install(rig({ dev: one.dev, deps: key('other newer') })); // elsewhere: only the bytes can say what USB finds
+      const asked: string[] = [];
+      let fails = 0;
+      const changedByInstall: NonNullable<InPlaceCode['changedByInstall']> = async (path, a, b) => {
+        asked.push([path, await sha256Hex(a), await sha256Hex(b)].join(' '));
+        if (fails-- > 0) throw new Error('out of memory');
+        return sim.code.changedByInstall!(path, a, b);
+      };
+      const r = rig({ dev: one.dev, store: one.store, code: { changedByInstall } });
+      const points = (await one.store.restores()).length;
+      expect(points).toBeGreaterThan(1);
+      await r.image.startUndo();
+      await r.image.undoRestart();
+      const first = [...asked], refused = r.image.state.undo?.refused;
+      expect(refused).toBeTruthy();
+      expect(first.length).toBeGreaterThan(0);
+      expect(new Set(first).size).toBe(first.length); // no pair twice
+      for (let i = 0; i < 3; i++) { await r.image.startUndo(); await r.image.undoRestart(); expect(r.image.state.undo?.refused).toBe(refused); }
+      expect(asked).toEqual(first);
+      // another file on the Mirror is another question
+      const other = await stock();
+      other.fill(0x33, 100, 200);
+      await replaceSystem(one.dev, other);
+      fails = 1;
+      await r.image.startUndo();
+      await r.image.undoRestart();
+      const failed = asked.slice(first.length);
+      expect(failed).toHaveLength(1);
+      await r.image.startUndo();
+      await r.image.undoRestart();
+      expect(asked.slice(first.length + 1)).toContain(failed[0]);
     });
 
     it('a restore point of the same Mirror that wasn\'t there when USB looked doesn\'t get around it', async () => {
