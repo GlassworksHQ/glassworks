@@ -811,7 +811,7 @@ describe('--undo looks at whose services.jar the backup holds', () => {
   const UNKNOWN = jarWithStrings(['android', 'another version of this system']);
 
   /** Runs --undo with a backup whose restore-services.sparse holds `jar` (and services.jar.orig `copy`), and says all it did. */
-  async function undo(jar: Uint8Array, o: { copy?: Uint8Array; dpmd?: boolean; eraseUserdata?: boolean; extents?: FiemapExtent[] } = {}) {
+  async function undo(jar: Uint8Array, o: { copy?: Uint8Array; dpmd?: boolean; eraseUserdata?: boolean; extents?: FiemapExtent[]; recorded?: Uint8Array } = {}) {
     const extent = (block: number, size: number): FiemapExtent => {
       const blocks = Math.ceil(size / 4096);
       return { logical: 0, physical: block * 4096, block, length: blocks * 4096, blocks, flags: 1 };
@@ -823,7 +823,8 @@ describe('--undo looks at whose services.jar the backup holds', () => {
     const files = new Map<string, Uint8Array>([
       ['manifest.json', new TextEncoder().encode(JSON.stringify({
         version: 1, createdAt: '2026-11-23T06:00:00.000Z', systemBytes: STOCK_SYSTEM_PARTITION_BYTES, userdataBytes: USERDATA_BYTES,
-        servicesJar: { ...part(STOCK_SERVICES_JAR_PATH, 40597, jar, 'services.jar.orig', 'restore-services.sparse'), ...(o.extents ? { extents: o.extents } : {}) },
+        servicesJar: { ...part(STOCK_SERVICES_JAR_PATH, 40597, jar, 'services.jar.orig', 'restore-services.sparse'), ...(o.extents ? { extents: o.extents } : {}),
+          ...(o.recorded ? { originalSha256: createHash('sha256').update(o.recorded).digest('hex') } : {}) },
         ...(o.dpmd ? {
           dpmdLib: part(STOCK_DPMD_LIB_PATH, 18000, lib, 'libdpmframework.so.orig', 'restore-dpmd.sparse'),
           postBoot: part(STOCK_POST_BOOT_PATH, 22517, lib, 'init.qcom.post_boot.sh.orig', 'restore-post-boot.sparse'),
@@ -895,11 +896,25 @@ describe('--undo looks at whose services.jar the backup holds', () => {
     expect(r.did).toEqual([]);
     expect(r.report.stopReason).toMatch(/^refusing --undo: .*can't tell whether.*Nothing was written\./);
     expect(r.report.stopReason).not.toContain('already has');
+    // the backup is whole (its manifest's SHA-256), so what it holds can still be put back
+    expect(r.report.stopReason).toContain('fastboot flash system /tmp/later/backup/restore-services.sparse');
+  });
+
+  it('one that isn\'t what its manifest records names no command: nobody is told to flash a damaged file', async () => {
+    const noCommand = (reason?: string) => {
+      expect(reason).toMatch(/^refusing --undo: .*can't tell whether.*Nothing was written\./);
+      expect(reason).toContain('damaged');
+      expect(reason).not.toContain('fastboot flash');
+      expect(reason).toMatch(/Without another backup, ask for help first/);
+    };
+    const r = await undo(UNKNOWN, { recorded: ORIGINAL, dpmd: true });
+    expect(r.did).toEqual([]);
+    noCommand(r.report.stopReason);
     // the same for an original whose manifest has no list of blocks, or one past the partition's end
     for (const extents of [[], [{ logical: 0, physical: 0, block: STOCK_SYSTEM_PARTITION_BYTES / 4096, length: 4096, blocks: 1, flags: 1 }]]) {
       const broken = await undo(ORIGINAL, { extents });
       expect(broken.did).toEqual([]);
-      expect(broken.report.stopReason).toMatch(/^refusing --undo: .*can't tell whether/);
+      noCommand(broken.report.stopReason);
     }
   });
 
