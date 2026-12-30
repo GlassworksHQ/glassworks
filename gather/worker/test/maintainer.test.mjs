@@ -185,3 +185,42 @@ test(
     await assert.rejects(call('read'));
   },
 );
+
+test('multiple authorized agents stay active across separate environments and can be revoked individually', async (t) => {
+  const { s, call: first, authorize } = await setup(t);
+  const dirs = [];
+  const agents = [first];
+  const ids = [];
+  const initial = await (await fetch(s.origin + '/maintainer-access', { headers: { 'X-Gather': 'access' } })).json();
+  assert.equal(initial.agents.length, 1);
+  ids.push(initial.agents[0]);
+  for (let i = 0; i < 2; i++) {
+    const d = await mkdtemp(join(tmpdir(), 'gather-access-multi-'));
+    dirs.push(d);
+    const agent = tools(t, s, d);
+    const grant = await agent('access', { action: 'authorize' });
+    const id = new URL(grant.approvalUrl).hash.slice(1);
+    const res = await authorize({ op: 'authorize', id });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.agents.length, i + 2);
+    agents.push(agent);
+    ids.push(id);
+  }
+  t.after(async () => {
+    for (const d of dirs) await rm(d, { recursive: true, force: true });
+  });
+  for (const agent of agents) {
+    assert.equal((await agent('access', { action: 'status' })).authorized, true);
+  }
+  // Revoke only the second agent; first and third stay authorized
+  const revokedOne = await (await authorize({ op: 'revoke', id: ids[1] })).json();
+  assert.equal(revokedOne.agents.length, 2);
+  assert.equal((await agents[0]('access', { action: 'status' })).authorized, true);
+  assert.equal((await agents[1]('access', { action: 'status' })).authorized, false);
+  assert.equal((await agents[2]('access', { action: 'status' })).authorized, true);
+  // Revoke all remaining agents
+  await authorize({ op: 'revoke' });
+  assert.equal((await agents[0]('access', { action: 'status' })).authorized, false);
+  assert.equal((await agents[2]('access', { action: 'status' })).authorized, false);
+});

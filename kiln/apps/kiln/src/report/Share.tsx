@@ -1,8 +1,10 @@
 'use client';
-// Sharing this install's progress with a Gather room: asks first, every time a link opens it, then one line with Stop
-// sharing, always in view, until it's stopped or the room is gone. Progress only (progress-rules.mjs), one way
-// (gatherLink.ts): a room can't ask Kiln for anything.
+// Sharing this install's progress with a Gather room: asks first in a full-screen dialog so nobody misses it,
+// then keeps one slim line with Stop sharing always in view until stopped or the room ends. Progress only
+// (progress-rules.mjs), one way (gatherLink.ts): a room can't ask Kiln for anything.
+import * as Dialog from '@radix-ui/react-dialog';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import sheet from '../components/DialogSheet.module.css';
 import { useKilnT } from '../i18n/kiln';
 import type { Invite } from './GatherInvite';
 import { openGather, type GatherLink, type LinkState } from './gatherLink';
@@ -53,27 +55,58 @@ export default function Share({ invite }: { invite: Invite }) {
   }, [mode]);
   if (mode === 'off') return null;
   if (mode === 'checks') return Checks ? <Suspense fallback={null}><Checks credential={invite.key} /></Suspense> : null;
+  if (mode === 'ask') {
+    return (
+      <Dialog.Root open onOpenChange={() => {}}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="overlay gather-ask-overlay" />
+          <Dialog.Content
+            className={`sheet dialog ${sheet.sheet} gather-ask-sheet`}
+            onInteractOutside={(e) => {
+              e.preventDefault();
+            }}
+            onEscapeKeyDown={(e) => {
+              e.preventDefault();
+            }}
+          >
+            <p className="gather-ask-eyebrow">
+              <i className="gather-live" aria-hidden="true" />
+              {t('gather.eyebrow')}
+            </p>
+            <Dialog.Title asChild>
+              <h3>{t('gather.ask')}</h3>
+            </Dialog.Title>
+            <Dialog.Description>{t('gather.what')}</Dialog.Description>
+            <div className="gather-ask-foot">
+              <button type="button" className="btn ember" onClick={() => { setMode('progress'); }}>
+                {t('bench.shareProgress')}
+              </button>
+              {invite.demo && Checks && (
+                <button type="button" className="btn ghost" onClick={() => { setMode('checks'); }}>
+                  {t('bench.shareRequests')}
+                </button>
+              )}
+              <button type="button" className="btn ghost" onClick={() => { setMode('off'); }}>
+                {t('bench.noThanks')}
+              </button>
+            </div>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+    );
+  }
   const over = state === 'ended' || state === 'unreachable';
   return (
     <aside ref={strip} className="bench-sharing gather-sharing" aria-label={t('gather.name')}>
-      {mode === 'ask' ? <>
-        <span className="gather-ask"><b>{t('gather.ask')}</b> {t('gather.what')}</span>
-        <span className="gather-choices">
-          <button className="btn strong sm" onClick={() => { setMode('progress'); }}>{t('bench.shareProgress')}</button>
-          {invite.demo && Checks && <button className="btn ghost sm" onClick={() => { setMode('checks'); }}>{t('bench.shareRequests')}</button>}
-          <button className="btn ghost sm" onClick={() => { setMode('off'); }}>{t('bench.noThanks')}</button>
-        </span>
-      </> : <>
-        <span role="status">{
-          state === 'sharing' ? <><i className="gather-live" aria-hidden="true" />{t('gather.sharing')}</>
-            : state === 'paused' ? t('gather.paused')
-            : state === 'reconnecting' ? t('gather.reconnecting')
-            : state === 'ended' ? t('gather.ended')
-            : state === 'unreachable' ? t('gather.unreachable')
-            : t('gather.connecting')
-        }</span>
-        <button className="btn ghost sm" onClick={() => { setMode('off'); }}>{over ? t('shell.close') : t('bench.stop')}</button>
-      </>}
+      <span role="status">{
+        state === 'sharing' ? <><i className="gather-live" aria-hidden="true" />{t('gather.sharing')}</>
+          : state === 'paused' ? t('gather.paused')
+          : state === 'reconnecting' ? t('gather.reconnecting')
+          : state === 'ended' ? t('gather.ended')
+          : state === 'unreachable' ? t('gather.unreachable')
+          : t('gather.connecting')
+      }</span>
+      <button className="btn ghost sm" onClick={() => { setMode('off'); }}>{over ? t('shell.close') : t('bench.stop')}</button>
     </aside>
   );
 }

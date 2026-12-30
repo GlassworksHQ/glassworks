@@ -1,7 +1,6 @@
 {
   "beta.heading": "Kiln beta · PR #{pr} · {revision}",
   "beta.demo": "Demo",
-  "beta.notice": "Testversie. Tijden en bevestigde stappen blijven lokaal. Er wordt niets verzonden.",
   "beta.record": "Test opnemen",
   "beta.stop": "Stoppen en bekijken",
   "beta.report": "Testrapport opslaan",

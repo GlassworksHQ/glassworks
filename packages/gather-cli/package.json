@@ -11,6 +11,7 @@
   "bin": { "gather": "./src/cli.ts" },
   "exports": { ".": "./src/index.ts" },
   "bundle": {
+    "frames/amazon-fire-tablet/design/frame.json": "frames/amazon-fire-tablet/design/frame.json",
     "frames/apolosign-calendar/design/frame.json": "frames/apolosign-calendar/design/frame.json",
     "frames/aqara-s1-plus/design/frame.json": "frames/aqara-s1-plus/design/frame.json",
     "frames/dahua-vth5341g/design/frame.json": "frames/dahua-vth5341g/design/frame.json",

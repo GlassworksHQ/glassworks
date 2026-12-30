@@ -186,6 +186,8 @@ export interface UsbFrame {
   connect: AskCopy;
   /** Done's screen-lock block, for a device with a PIN, pattern or password: what it means, and where to change it. */
   screenLock: { line: string; help: string };
+  /** Optional Done wording when Kiln could not set the home screen automatically (for OSes without Default apps → Home app). */
+  noHome?: string;
   /** Done's Silent updates block for what the install read back; without one (a reload), what Kiln can say. Null: say nothing. */
   silent(u: UsbSilentUpdates | undefined, release: string): SilentWords | null;
   /** An API level's Android version, for a device that doesn't say its release. */

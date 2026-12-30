@@ -135,6 +135,7 @@ export class FakeAndroid implements PanelShell {
     let m: RegExpExecArray | null;
     if (cmd === 'getprop ro.hardware' && o.hardwareFails) return { out: '', code: 1 };
     if ((m = /^getprop (\S+)$/.exec(cmd))) return ok(`${props[m[1]!] ?? ''}\n`);
+    if (cmd === 'settings get secure glassworks_prev_firelauncher_state') return ok('null\n');
     if (cmd.startsWith('cmd ') && sdk < 24) return { out: '/system/bin/sh: cmd: not found\n', code: 127 };
     if (cmd === 'pm list packages dev.glassworks.play') return ok(o.play ? 'package:dev.glassworks.play\n' : '');
     if (cmd === `dumpsys package ${PKG}`) {

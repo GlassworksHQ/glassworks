@@ -1481,7 +1481,7 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
             ) : advice.primaryAction === 'continue-restore' && restoreAnyway ? (
               <button type="button" className="btn ember" disabled={!!s.busy} onClick={restoreAnyway}>{t('failure.continueRestore')}</button>
             ) : advice.primaryAction === 'review' && f.diagnosis ? (
-              <CheckDetails session={session} failure={f} log={s.log} localOnly={s.flow !== 'install'} primary />
+              <CheckDetails session={session} failure={f} log={s.log} flow={s.flow} includeEvidence={s.flow === 'install'} primary />
             ) : advice.primaryAction === 'undo' ? (
               <button type="button" className="btn ember" onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>
             ) : advice.primaryAction === 'choose-backup' ? (
@@ -1497,14 +1497,14 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
             {advice.secondaryByHand && <button type="button" className="btn ghost" onClick={showByHand}>{t('failure.byHand')}</button>}
             {advice.secondaryRetry && <button type="button" className="btn ghost" onClick={retry}>{t('common.tryAgain')}</button>}
             {advice.secondaryUndo && <button type="button" className="btn ghost" onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>}
-            {startup && answer && f.diagnosis && <CheckDetails session={session} failure={f} log={s.log} localOnly={s.flow !== 'install'} screen={answer} />}
+            {startup && answer && f.diagnosis && <CheckDetails session={session} failure={f} log={s.log} flow={s.flow} includeEvidence={s.flow === 'install'} screen={answer} />}
             <span className={x.helpActions}>
               <Collapsible.Trigger className="link">{open ? t('failure.lessHelp') : t('failure.moreHelp')}</Collapsible.Trigger>
             </span>
           </Foot>
         )}
         <Collapsible.Content className="more">
-          {!f.pendingReset && advice.primaryAction !== 'review' && !(startup && answer) && <CheckDetails session={session} failure={f} log={s.log} localOnly={s.flow !== 'install'} />}
+          {f.wrote && !f.pendingReset && advice.primaryAction !== 'review' && !startup && <CheckDetails session={session} failure={f} log={s.log} flow={s.flow} includeEvidence={s.flow === 'install'} />}
           {advice.tips.length > 0 && <ol className="tips">{advice.tips.map(([b, tip]) => <li key={b}><b>{b}</b> {tip}</li>)}</ol>}
           {f.raw && <pre className="raw">{f.raw}</pre>}
           {help && !f.wrote && !f.pendingReset && session.canUndo && advice.primaryAction !== 'by-hand' && advice.primaryAction !== 'choose-backup' && advice.primaryAction !== 'choose-undo' && advice.primaryAction !== 'continue-restore' && (
@@ -1532,6 +1532,7 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
       {f.backup?.diagnostic && saved}
       <div className={`${x.footRow} ${x.failureFootRow}`}>
         {!f.wrote && !f.loaderKept && !f.recoveryOpen && !f.bootCheckStop?.loaderKept && <BackButton go={{ href: '/' }} label={t('wrongFrame.chooseAnother')} />}
+        {!f.wrote && !f.pendingReset && advice.primaryAction !== 'review' && !startup && <CheckDetails session={session} failure={f} log={s.log} flow={s.flow} includeEvidence={s.flow === 'install'} />}
         <TroubleReport />
       </div>
     </section>

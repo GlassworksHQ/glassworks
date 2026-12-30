@@ -411,7 +411,7 @@ async function switchSteps(p: PanelShell, apk: Uint8Array, plan: SwitchPlan, log
         }
         if (psk !== undefined) { out.secret = new WifiSecret(net.ssid, psk); out.ssid = net.ssid; out.wifi = 'resend'; }
       }
-      log(out.wifi === 'resend' ? `Wi-Fi ${out.ssid}: read as root; sent to the new app after installing` : 'Wi-Fi: could not read it as root; the Wi-Fi step will ask for it');
+      log(out.wifi === 'resend' ? 'Wi-Fi: read as root; sent to the new app after installing' : 'Wi-Fi: could not read it as root; the Wi-Fi step will ask for it');
     }
   }
   const dropSecrets = () => { out.secrets?.forget(); out.secrets = undefined; };
@@ -551,7 +551,7 @@ export async function resendWifi(p: PanelShell, secret: WifiSecret, log: SwitchL
         c = new ImprovSerialClient(await p.openStream(IMPROV_SOCKET));
         await c.requestState(5000);
         await c.provision(secret.ssid, secret.psk);
-        log(`Wi-Fi ${secret.ssid}: sent to the new app, connected`);
+        log('Wi-Fi: sent to the new app, connected');
         return true;
       } catch (e) {
         // The app can restart right after joining and cut the connection: ask again.
@@ -559,9 +559,9 @@ export async function resendWifi(p: PanelShell, secret: WifiSecret, log: SwitchL
           const again = new ImprovSerialClient(await p.openStream(IMPROV_SOCKET));
           const s = await again.requestState(5000);
           await again.close();
-          if (s === 0x04) { log(`Wi-Fi ${secret.ssid}: connected`); return true; }
+          if (s === 0x04) { log('Wi-Fi: connected'); return true; }
         } catch { /* not up yet */ }
-        log(`Wi-Fi ${secret.ssid}: try ${i + 1}: ${(e as Error).message}`);
+        log(`Wi-Fi: try ${i + 1}: ${(e as Error).message}`);
         await sleep(3000);
       } finally {
         await c?.close().catch(() => {});

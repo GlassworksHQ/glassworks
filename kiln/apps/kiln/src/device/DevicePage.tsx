@@ -4,6 +4,7 @@
 // wizard's own screens and routes). Locked to the public (Off) until its frame.json makes it installable (deviceOpen);
 // until then ?apk=release (its newest release) and ?apk=local (a file from this computer) are test links, or a demo.
 // The screens follow Kiln's (docs/design/kiln): one idea each, one ember button, the log one click away.
+import { stripBase, withBase } from '../basePath';
 import { useDisplayFrame } from '../i18n/frameNames';
 import { StoppedInstall } from '../report/CheckDetails';
 import { Outcome } from '../components/Outcome';
@@ -143,7 +144,7 @@ function realSessions(frame: DeviceFrame, on: boolean, from: ApkFrom = 'local', 
     handOver: (p) => { handOver?.(p); },
     progress: sessionProgress(`kiln:device:${base}:app`),
   }, true);
-  const assets = new Assets<string>('/assets/');
+  const assets = new Assets<string>(withBase('/assets/'));
   /** a staged asset the frame names, checked by SHA-256, when Kiln has it */
   const staged = (name?: string) => async () => (name && (await assets.has(name)) ? assets.get(name) : undefined);
   // the first start's adb: asked again with no list while the device is still starting
@@ -275,7 +276,7 @@ const appStep = (s: AppState) => (s.screen === 'working' ? 'install' : 'connect'
 function useInstallRoute(base: string, route: string | undefined) {
   useEffect(() => {
     if (route === undefined || typeof window === 'undefined') return;
-    const want = `${base}${route ? `/${route}` : ''}`;
+    const want = withBase(`${base}${route ? `/${route}` : ''}`);
     if (window.location.pathname.replace(/\/+$/, '') !== want) window.history.replaceState(null, '', `${want}${window.location.search}`);
   }, [base, route]);
 }
@@ -572,7 +573,7 @@ export function DevicePage({ frame, demo: sim, base }: { frame: DeviceFrame; dem
     const m = deviceMode(location.search, DEMO_ON && !!sim, DEMOS, deviceOpen(frame));
     // an app flow's route (a reload there, a link) opens the app alone, as &mode=app does
     const routes = installRoutes(frame.id);
-    const sub = location.pathname.slice(base.length).replace(/^\/+|\/+$/g, '');
+    const sub = stripBase(location.pathname).slice(base.length).replace(/^\/+|\/+$/g, '');
     const appRoute = !!sub && Object.values(routes.app).includes(sub);
     // undo's routes, for a frame whose way back is its restore point: the image session's way back
     const undo = restoresBlocks(frame.id) && /^undo(\/|$)/.test(sub);
@@ -681,7 +682,7 @@ export function DevicePage({ frame, demo: sim, base }: { frame: DeviceFrame; dem
 }
 
 /** A step back to the install's screens: a history entry Next's router follows (usePathname), with no router needed here. */
-const go = (url: string) => window.history.pushState(null, '', url);
+const go = (url: string) => { window.history.pushState(null, '', withBase(url)); };
 
 const noSubscribe = () => () => {};
 const noState = () => undefined as never;
@@ -716,8 +717,9 @@ export function ImageFlow({ image, app, toApp, base }: { image: ImageSession; ap
   const stage = chip?.kind === 'bad'
     ? <StackStage lamp={{ off: true }} ember={[0, 0, 0]} />
     : <DeviceStage spec={spec} frameId={f.id} recovery={f.recovery} />;
+  const imgErr = s.undo?.refused ?? s.undo?.error ?? s.error ?? s.connectError;
   return (
-    <Shell bench={{ log: s.log, phase: s.work?.step ?? s.screen, fraction: s.work?.x }} diagnostic={imageDiagnostic(s)} steps={imageNav(image, s)} lock={imageLock(image)} actions={imageActions({ f: image, s })} level={imageLevel(s, image.recipe.community)} error={s.screen === 'error' || s.undo?.at === 'error' || s.undo?.at === 'restart-error'} chip={chip} stage={stage} howto={chip?.kind !== 'bad' && spec.kind === 'recovery'}>
+    <Shell bench={{ log: s.log, phase: s.work?.step ?? s.screen, fraction: s.work?.x, failure: imgErr ? { detail: imgErr } : undefined }} diagnostic={imageDiagnostic(s)} steps={imageNav(image, s)} lock={imageLock(image)} actions={imageActions({ f: image, s })} level={imageLevel(s, image.recipe.community)} error={s.screen === 'error' || s.undo?.at === 'error' || s.undo?.at === 'restart-error'} chip={chip} stage={stage} howto={chip?.kind !== 'bad' && spec.kind === 'recovery'}>
       {/* no WebUSB: stop on the first screen, before a download and a build that only fail at the first USB call */}
       {chip?.kind === 'bad' ? <Browser /> : <ImageScreens d={f} f={image} s={s} m={app} ms={ms} />}
       {toApp && community && chip?.kind !== 'bad' && s.screen === 'image' && !image.inPlace && <p className="small">{rich(t, 'image.toApp', { link: <button type="button" className="link" onClick={toApp}>{t('image.toApp.link')}</button> }, { name: community.name })}</p>}
@@ -741,8 +743,9 @@ export function AppFlow({ session, toImage, base }: { session: AppSession; toIma
   const appStage = chip?.kind === 'bad'
     ? <StackStage lamp={{ off: true }} ember={[0, 0, 0]} />
     : <DeviceStage spec={appSpec} frameId={f.id} />;
+  const appErr = s.error ?? s.connectError;
   return (
-    <Shell bench={{ log: s.log, phase: s.phases.at(-1)?.step ?? s.screen }} diagnostic={appDiagnostic(s)} steps={appNav(s)} level={level(s, f)} error={s.screen === 'error'} chip={chip} stage={appStage}>
+    <Shell bench={{ log: s.log, phase: s.phases.at(-1)?.step ?? s.screen, failure: appErr ? { detail: appErr } : undefined }} diagnostic={appDiagnostic(s)} steps={appNav(s)} level={level(s, f)} error={s.screen === 'error'} chip={chip} stage={appStage}>
       {chip?.kind === 'bad' ? <Browser />
         : s.screen === 'off' ? <Off f={f} />
         : s.screen === 'pick' ? <Pick {...p} />

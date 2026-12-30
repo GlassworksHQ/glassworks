@@ -70,8 +70,10 @@ async function arrive(at: At = {}, url = '/aqara-s1-plus#gather=' + link) {
   history.replaceState(null, '', url);
   const view = render(<Flow {...at} />);
   await tick();
-  // the module behind lazy() loads on real promises
-  for (let i = 0; i < 50 && !screen.queryByRole('complementary'); i++) await act(async () => { await vi.dynamicImportSettled(); });
+  // the module behind lazy() loads on real promises; initial consent is a full-screen dialog, resumed is a strip
+  for (let i = 0; i < 50 && !screen.queryByRole('dialog') && !screen.queryByRole('complementary'); i++) {
+    await act(async () => { await vi.dynamicImportSettled(); });
+  }
   return view;
 }
 async function sharing(at: At = {}) {

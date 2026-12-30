@@ -21,6 +21,8 @@ interface Props {
   screen?: StartupScreen;
   primary?: boolean;
   localOnly?: boolean;
+  includeEvidence?: boolean;
+  flow?: 'install' | 'undo';
   log?: readonly string[];
 }
 // The wizard, APK and image installers each own their failed attempt and dispose of it on retry.
@@ -31,12 +33,14 @@ interface ReviewProps {
   failure: object;
   diagnosis: Diagnosis;
   enabled: boolean;
+  includeEvidence?: boolean;
+  flow?: 'install' | 'undo';
   log?: readonly string[];
   session?: StandardSession;
   screen?: StartupScreen;
 }
 
-function Review({ frame, session, failure, screen, diagnosis, enabled, log }: ReviewProps) {
+function Review({ frame, session, failure, screen, diagnosis, enabled, includeEvidence = true, log }: ReviewProps) {
   const t = useKilnT();
   const [delivery, setDelivery] = useState<{ ticket: Ticket; confirmed?: boolean; receipt?: Receipt } | undefined>(() =>
     deliveries.get(failure),
@@ -46,7 +50,7 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, log }: Re
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<number>();
   const op = useRef<AbortController | null>(null);
-  const [source] = useState(() => (enabled ? session?.reportEvidence : undefined));
+  const [source] = useState(() => (enabled && includeEvidence ? session?.reportEvidence : undefined));
   const [excerpt, setExcerpt] = useState('');
   const preview = enabled ? previewFacts(frame, diagnosis, screen, source, note, contact, excerpt) : undefined;
   const report = preview ?? diagnosisReport(frame, diagnosis, screen);
@@ -159,10 +163,17 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, log }: Re
 }
 
 export function CheckDetails(props: Props) {
-  const { failure, session, localOnly } = props;
+  const { failure, session, localOnly, flow } = props;
   const service = gatherService();
   const enabled = !!service && !localOnly && (!session.simulated || service.startsWith('http://127.0.0.1:'));
-  const check = failure.at === 1 ? 'connectStopped' : failure.at === 2 ? 'installStopped' : 'setupStopped';
+  const check =
+    flow === 'undo'
+      ? 'undoStopped'
+      : failure.at === 1
+        ? 'connectStopped'
+        : failure.at === 2
+          ? 'installStopped'
+          : 'setupStopped';
   const diagnosis: Diagnosis = failure.diagnosis ?? { check };
   if (!enabled && !failure.diagnosis) return null;
   return <ReportButton {...props} frame={session.standard.id} diagnosis={diagnosis} enabled={enabled} />;
