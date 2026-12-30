@@ -1143,9 +1143,9 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      * The card is dropped without a detach (it was never attached: [releaseBuildListeners]): what it subscribed to in
      * its setup ends, as a detach would end it.
      */
-    internal fun endSubscriptions() {
+    internal fun endSubscriptions(renew: Boolean = true) {
         subscriptions.forEach { s -> s.handle?.let { runCatching { it() } }; s.handle = null }
-        subscriptions.removeAll { !it.renewable }
+        subscriptions.removeAll { !renew || !it.renewable }
         subscriptionsDropped = true
     }
 

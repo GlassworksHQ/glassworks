@@ -5,10 +5,11 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
-import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.compat.NativeOptions
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.releaseBuildListeners
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.whileShown
@@ -89,7 +90,8 @@ internal class BubbleTemplates {
                     generation++
                     cancel?.invoke()
                     cancel = null
-                    // render-template.js: ten seconds per refusal, up to one minute.
+                    // render-template.js adds ten seconds per refusal. Even a permanent refusal
+                    // retries once a minute after the sixth, only while the card is shown.
                     failures = minOf(failures + 1, 6)
                     retry = Runnable { open() }.also { ctx.main.postDelayed(it, 10_000L * failures) }
                 }
@@ -132,16 +134,37 @@ internal fun renderedBubbleColors(css: String, ctx: VitroCardContext, card: Card
         .takeUnless { it.unreadable }
 }
 
-/** Keep the slot the parent measured. The web card owns future updates until a rebuild
- * (including a theme change) tries the native card again. */
-internal fun CardBuild.conditionalBubble(look: BubbleLook): FrameLayout {
-    val slot = FrameLayout(ctx.context)
-    val button = BubbleCardView(ctx, card, look) {
-        val native = slot.getChildAt(0) as? BubbleCardView ?: return@BubbleCardView
-        slot.removeView(native)
-        releaseBuildListeners(native)
-        slot.addView(island())
+/** The parent keeps its child, layout params and visibility bindings when a later answer needs
+ * the web card. Until then the slot owns card_mod and lets the button paint past its edges. */
+internal class ConditionalBubble(build: CardBuild, look: BubbleLook) : CardSurface(build.ctx), ExactHeight {
+    override val contentInsideBorder: Boolean get() = false
+
+    override val exactHeightPx: Float get() {
+        val inside = getChildAt(0) as? ExactHeight ?: return Float.NaN
+        return inside.exactHeightPx + paddingTop + paddingBottom
     }
-    slot.addView(button, MATCH_PARENT, MATCH_PARENT)
-    return slot
+
+    init {
+        dropSurface()
+        val button = BubbleCardView(ctx, build.card, look) { replaceButton(build) }
+        contentSpills = button.contentSpills
+        addView(button, MATCH_PARENT, MATCH_PARENT)
+    }
+
+    private fun replaceButton(build: CardBuild) {
+        val button = getChildAt(0) as? BubbleCardView ?: return
+        val web = build.island()
+        // Transfer the frame to the island as in VitroCardBuilder. The page applies its own
+        // padding and opacity. Don't keep the old template subscription on reattach.
+        endSubscriptions(renew = false)
+        if (activeCardCss != null) applyStyleCss("")
+        removeView(button)
+        releaseBuildListeners(button)
+        contentSpills = false
+        if (web is WebIslandCardView) {
+            web.cardType = build.card.type
+            web.applyCardMod(build.card, surfaceOnly = WebIslandCardView.stylesOwnCardMod(ctx, build.card))
+        }
+        addView(web, MATCH_PARENT, MATCH_PARENT)
+    }
 }

@@ -112,9 +112,12 @@ class BubbleFrameTest {
             }
             val boxes = (0..2).map { i ->
                 val child = row.getChildAt(i)
-                val exact = ExactHeight.of(child, child.measuredHeight)
-                assertTrue("fraction lost on child $i", exact.isFinite())
-                listOf<Number>(child.top, child.bottom, child.measuredHeight, exact, ExactHeight.mainOf(child, child.measuredHeight))
+                // A grid can stretch its cards after recording their own heights.
+                val own = (child.layoutParams as? GridCardLayout.CellParams)?.own
+                val exact = own?.exact ?: ExactHeight.of(child, child.measuredHeight)
+                val main = own?.main ?: ExactHeight.mainOf(child, child.measuredHeight)
+                assertTrue("fraction lost on child $i: ${child.javaClass.simpleName} ($conditional, $mod)", exact.isFinite())
+                listOf<Number>(child.top, child.bottom, child.measuredHeight, exact, main)
             }
             val pixels = Bitmap.createBitmap(row.width, row.height, Bitmap.Config.ARGB_8888)
             row.draw(Canvas(pixels))

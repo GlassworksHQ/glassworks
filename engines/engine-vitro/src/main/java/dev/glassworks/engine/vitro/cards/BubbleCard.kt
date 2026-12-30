@@ -771,7 +771,7 @@ internal object BubbleCardSpec : CardSpec(
         val look = BubbleLook.of(ctx, card)
         when {
             look.unreadable || BubbleFrame.of(card, ctx.theme, ctx.cardVars).unreadable -> island()
-            card.raw.text("styles")?.contains("{%") == true -> conditionalBubble(look)
+            card.raw.text("styles")?.contains("{%") == true -> ConditionalBubble(this, look)
             else -> BubbleCardView(ctx, card, look)
         }
     },
