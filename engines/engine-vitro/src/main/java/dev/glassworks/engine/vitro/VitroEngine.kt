@@ -810,7 +810,7 @@ class VitroEngine(
                 showToast = { toast -> if (!disposed && sameSignIn(sessionSignIn)) vitroView.showToast(toast) },
                 openAssist = { listen, pipe -> if (sameSignIn(sessionSignIn)) vitroView.openAssist(listen, pipe) },
                 signIn = sessionSignIn,
-            ).also { it.cameraTalk = cameraTalk; it.page = vitroView.pageControls(); it.bindScriptForms(vitroView, { sameSignIn(sessionSignIn) }, ::fallbackInFront) }
+            ).also { it.cameraTalk = cameraTalk; it.page = vitroView.pageControls(host); it.bindScriptForms(vitroView, { sameSignIn(sessionSignIn) }, ::fallbackInFront) }
         }
 
         private val history = ArrayDeque<String>()
