@@ -284,6 +284,9 @@ internal class LoadingSlot(
 
     private fun answered() = ctx.store.isSettled(id)
 
+    /** Nothing of the card is drawn, not even its surface: the first half second, and after it on a page whose look has no placeholder. */
+    val blank: Boolean get() = !wait.elapsed || wait.stopped || answered() || !plain() || pieces.isNullOrEmpty()
+
     fun draw(canvas: Canvas) {
         if (!wait.elapsed || wait.stopped || answered()) return
         // The half second may have passed while another page was open.

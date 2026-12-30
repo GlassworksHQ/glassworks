@@ -271,6 +271,9 @@ internal class HaGridLayout(
         invalidate()
     }
 
+    /** Whether [child] isn't drawn yet ([holdBack]): what the page draws for it, its shadow and its glass, waits too. */
+    fun isHeldBack(child: View): Boolean = heldBack?.contains(child) == true
+
     private fun letGo(child: View) {
         val children = heldBack ?: return
         if (!children.remove(child)) return

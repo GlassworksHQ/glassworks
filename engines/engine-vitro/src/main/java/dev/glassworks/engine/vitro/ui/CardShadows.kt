@@ -223,12 +223,13 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
         /** As they were when the card was last followed: where only what holds it says it changed, they tell whether it did. */
         private var visibility = 0
         private var culled = false
+        private var blank = false
 
         /** The last look among the changed ones that picked it ([Ground.among]). */
         var look = 0
 
         /** Whether the card came, went, or is drawn again after it was too far off screen, when nothing it does is told. */
-        val cameOrWent: Boolean get() = card.visibility != visibility || card.culled != culled
+        val cameOrWent: Boolean get() = card.visibility != visibility || card.culled != culled || (card.loadingSlot?.blank == true) != blank
 
         /** The sheets are still without what [follow] found: it was out of sight. */
         var waits = false
@@ -257,6 +258,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             looked++
             visibility = card.visibility
             culled = card.culled
+            blank = card.loadingSlot?.blank == true
             before.set(box)
             val hadSurface = surface
             val hadShadows = shadows
@@ -322,14 +324,18 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             if (on.moved || !card.matrix.isIdentity) return placeMoved(ground)
             matrix = null
             alpha = on.alpha * card.alpha
-            shown = !box.isEmpty && on.shown && card.visibility == View.VISIBLE && (alpha != 0f || moves)
+            shown = !box.isEmpty && on.shown && card.visibility == View.VISIBLE && isDrawn(parent, card) && (alpha != 0f || moves)
             box.offset(on.x + card.left - parent.scrollX, on.y + card.top - parent.scrollY)
         }
+
+        /** False while the card keeps its place but nothing of it is drawn yet: it waits for its state, or for the cards before it. */
+        private fun isDrawn(parent: ViewGroup, card: CardSurface) =
+            card.loadingSlot?.blank != true && (parent as? HaGridLayout)?.isHeldBack(card) != true
 
         /** The same, one parent after the other, with how each is moved. */
         private fun placeMoved(ground: View) {
             alpha = 1f
-            shown = !box.isEmpty
+            shown = !box.isEmpty && card.loadingSlot?.blank != true
             matrix = null
             var x = 0f
             var y = 0f
@@ -339,6 +345,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
                 if (v.visibility != View.VISIBLE) shown = false
                 alpha *= v.alpha
                 val parent = v.parent as? ViewGroup ?: run { shown = false; return }
+                if (parent is HaGridLayout && parent.isHeldBack(v)) shown = false
                 val dx = (v.left - parent.scrollX).toFloat()
                 val dy = (v.top - parent.scrollY).toFloat()
                 if (matrix != null || !v.matrix.isIdentity) {
