@@ -10,6 +10,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.paintsPastEdges
 import dev.glassworks.engine.vitro.ui.releaseBuildListeners
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.whileShown
@@ -167,11 +168,11 @@ internal class ConditionalBubble(build: CardBuild, look: BubbleLook) : CardSurfa
         if (activeCardCss != null) applyStyleCss("")
         removeView(button)
         releaseBuildListeners(button)
-        contentSpills = false
         if (web is WebIslandCardView) {
             web.cardType = build.card.type
             web.applyCardMod(build.card, surfaceOnly = WebIslandCardView.stylesOwnCardMod(ctx, build.card))
         }
+        contentSpills = web is CardSurface && web.paintsPastEdges
         addView(web, MATCH_PARENT, MATCH_PARENT)
     }
 }
