@@ -23,17 +23,6 @@ internal object EnergyPanelRead {
     fun available(config: JSONObject?) =
         config != null && StrategyPanels.energySupported(config) && HomeOverviewRead.loaded(config, EnergyPanel.PANEL)
 
-    /** How a read of Home Assistant's words ended. */
-    enum class Words {
-        READ,
-
-        /** Home Assistant's files couldn't be read, or not all of them. */
-        UNREAD,
-
-        /** The connection the settings came on is gone. */
-        LOST,
-    }
-
     /** The code of a panel whose words couldn't be read: Home Assistant's page has it until the next connection or Reload. */
     const val WORDS_UNREAD = "words_unread"
 
@@ -50,7 +39,7 @@ internal object EnergyPanelRead {
         answers: Map<String, JSONObject?>,
         registries: JSONObject,
         onPrefs: (EnergyPrefs) -> Unit = {},
-        loadWords: (((Words) -> Unit) -> Unit)? = null,
+        loadWords: (((EnergyWords.Read) -> Unit) -> Unit)? = null,
         done: (JSONObject?, String?) -> Unit,
     ) {
         if (answers.values.any { it == null || HaDashboardClient.isTransportError(it) }) return done(null, null)
@@ -62,14 +51,14 @@ internal object EnergyPanelRead {
                 HaText.ui(key).also { if (it.isEmpty()) wordless = true }
             }
         }
-        fun deliver(built: Pair<JSONObject, EnergyPrefs>?, words: Words) {
+        fun deliver(built: Pair<JSONObject, EnergyPrefs>?, words: EnergyWords.Read) {
             if (built != null) onPrefs(built.second)
-            done(built?.first, if (built != null) null else if (wordless && words == Words.UNREAD) WORDS_UNREAD else HaDashboardClient.CONFIG_NOT_FOUND)
+            done(built?.first, if (built != null) null else if (wordless && words == EnergyWords.Read.FAILED) WORDS_UNREAD else HaDashboardClient.CONFIG_NOT_FOUND)
         }
         val built = build()
         val old = HaRelease.has(HaChange.ENERGY_RESOURCES, config) && HaText.ui(JANUARY_WORD).isEmpty()
-        if (loadWords == null || !wordless && !(old && built != null)) return deliver(built, Words.READ)
-        loadWords { words -> if (words == Words.LOST) done(null, null) else deliver(build(), words) }
+        if (loadWords == null || !wordless && !(old && built != null)) return deliver(built, EnergyWords.Read.ALL)
+        loadWords { words -> if (words == EnergyWords.Read.LOST) done(null, null) else deliver(build(), words) }
     }
 
     // The panel feed already has every registry. The separate display cache can still be waiting for its first reply.

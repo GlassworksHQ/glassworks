@@ -3974,8 +3974,8 @@ class HaDashboardClientTest {
     @Test fun coldEnergyWaitsForTheFragmentMissingFromAnOlderCache() = delayedEnergyWords(true)
     @Test fun coldEnergyHandsOverAfterTheFragmentFetchFails() = delayedEnergyWords(false)
 
-    private val DECEMBER = "december"
-    private val JANUARY = "january"
+    private val DECEMBER = "dec12026" // the build's hash, as HA's own are
+    private val JANUARY = "ada12027"
     private val NONE = "none"
 
     /** Home Assistant's frontend files: December's words, January's (which have heat's), or none while it's still starting. */

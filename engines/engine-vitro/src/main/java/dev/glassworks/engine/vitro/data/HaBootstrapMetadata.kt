@@ -318,7 +318,7 @@ internal class HaBootstrapMetadata(
     /** The dashboards HA's frontend makes up itself (no config, `original-states`, the Home panel), made here instead. */
     private val generated = GeneratedDashboards(
         transport, ::watchRegistries, PanelRequests(transport, ::panelLists), core,
-        { account }, { panels?.components }, { panelsAnswered }, ::readWords,
+        { account }, { panels?.components }, { panelsAnswered }, EnergyWords(transport, ::readWords),
     ) { listener.onEnergyPrefs(it) }
 
     /** A socket can already accept commands before its `auth_ok` reaches this client. A null list targets the area. */
