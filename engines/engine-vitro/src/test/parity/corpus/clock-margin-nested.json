@@ -1,0 +1,207 @@
+{
+ "title": "Clock: a card-mod margin in a conditional card and in stacks inside stacks, in a section: each keeps its slot's height (#5378)",
+ "frames": [],
+ "device_viewports": [
+  "narrow"
+ ],
+ "view_config": {
+  "type": "sections",
+  "max_columns": 1,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "conditional",
+      "conditions": [
+       {
+        "condition": "state",
+        "entity": "light.desk",
+        "state": "on"
+       }
+      ],
+      "card": {
+       "type": "clock",
+       "clock_size": "medium",
+       "time_format": "24",
+       "date_format": [
+        "weekday-long",
+        "month-long",
+        "day-numeric"
+       ],
+       "card_mod": {
+        "style": {
+         ".": "ha-card { margin-top: 24px; }"
+        }
+       }
+      },
+      "grid_options": {
+       "columns": 12,
+       "rows": 3
+      }
+     },
+     {
+      "type": "vertical-stack",
+      "cards": [
+       {
+        "type": "conditional",
+        "conditions": [
+         {
+          "condition": "state",
+          "entity": "light.desk",
+          "state": "on"
+         }
+        ],
+        "card": {
+         "type": "clock",
+         "clock_size": "medium",
+         "time_format": "24",
+         "date_format": [
+          "weekday-long",
+          "month-long",
+          "day-numeric"
+         ],
+         "card_mod": {
+          "style": {
+           ".": "ha-card { margin-top: 24px; }"
+          }
+         },
+         "visibility": [
+          {
+           "condition": "state",
+           "entity": "light.desk",
+           "state": "on"
+          }
+         ]
+        }
+       },
+       {
+        "type": "tile",
+        "entity": "light.desk"
+       }
+      ],
+      "grid_options": {
+       "columns": 12
+      }
+     },
+     {
+      "type": "horizontal-stack",
+      "cards": [
+       {
+        "type": "vertical-stack",
+        "cards": [
+         {
+          "type": "clock",
+          "clock_size": "medium",
+          "time_format": "24",
+          "date_format": [
+           "weekday-long",
+           "month-long",
+           "day-numeric"
+          ],
+          "card_mod": {
+           "style": {
+            ".": "ha-card { margin-top: 24px; }"
+           }
+          }
+         }
+        ]
+       },
+       {
+        "type": "clock",
+        "clock_size": "large",
+        "time_format": "24",
+        "date_format": [
+         "weekday-long",
+         "month-long",
+         "day-numeric"
+        ],
+        "title": "Hall"
+       }
+      ],
+      "grid_options": {
+       "columns": 12
+      }
+     },
+     {
+      "type": "grid",
+      "cards": [
+       {
+        "type": "vertical-stack",
+        "cards": [
+         {
+          "type": "conditional",
+          "conditions": [
+           {
+            "condition": "state",
+            "entity": "light.desk",
+            "state": "on"
+           }
+          ],
+          "card": {
+           "type": "clock",
+           "clock_size": "medium",
+           "time_format": "24",
+           "date_format": [
+            "weekday-long",
+            "month-long",
+            "day-numeric"
+           ],
+           "card_mod": {
+            "style": {
+             ".": "ha-card { margin-top: 24px; }"
+            }
+           }
+          }
+         }
+        ]
+       },
+       {
+        "type": "clock",
+        "clock_size": "large",
+        "time_format": "24",
+        "date_format": [
+         "weekday-long",
+         "month-long",
+         "day-numeric"
+        ],
+        "title": "Hall"
+       }
+      ],
+      "columns": 2,
+      "square": false,
+      "grid_options": {
+       "columns": 12
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Desk",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   },
+   "sensor.hall": {
+    "state": "21.4",
+    "last_changed": "-69m",
+    "attributes": {
+     "state_class": "measurement",
+     "device_class": "temperature",
+     "unit_of_measurement": "°C",
+     "friendly_name": "Hall"
+    }
+   }
+  },
+  "entities": []
+ }
+}
