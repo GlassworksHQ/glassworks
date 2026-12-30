@@ -381,6 +381,7 @@ def _svg_problem(xml: str, svg) -> str | None:
 
 
 CSS_SPACE = " \t\n\r\f"
+JINJA_CONTROL_LINE = re.compile(r"[\x20\t]*\{%[\x20\t]*(?:(?:if|elif)[\x20\t][^{}%\r\n]+|set[\x20\t]+[A-Za-z_][A-Za-z_0-9]*[\x20\t]*=[^{}%\r\n]+|(?:else|endif)[\x20\t]*)%\}[\x20\t]*\r?")
 CSS_NAME = re.compile(r"[.:]?[A-Za-z0-9_-]{1,64}")
 
 
@@ -647,6 +648,8 @@ class _Walk:
             if not isinstance(value, str) or not css_paint(value, spec["paint"]):
                 self.fail(path, why=why)
         elif "sheet" in spec:
+            if spec.get("controlLine") == "jinja" and isinstance(value, str) and len(value.encode("utf-16-le", "surrogatepass")) <= 8000:
+                value = "\n".join("" if JINJA_CONTROL_LINE.fullmatch(line) else line for line in value.split("\n"))
             problem = self.sheet_problem(value, spec["sheet"])
             if problem is not None:
                 self.fail(path, problem, why)
