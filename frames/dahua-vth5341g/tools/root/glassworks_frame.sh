@@ -100,7 +100,10 @@ dahua_chown_outputs() {
 }
 
 dahua_export_gpios() {
-  # Unload Dahua's lamydriver.ko so all 10 wired I/O pins are owned by standard Linux /sys/class/gpio.
+  # Unload Dahua's lamydriver.ko so all 10 wired I/O pins are owned by standard Linux /sys/class/gpio. It leaves its
+  # suspend notifier registered, and the kernel panics calling it when the panel next suspends (screen off, app
+  # stopped by an update), so a kernel wake lock keeps this mains-powered panel from ever suspending. Taken first.
+  _dahua_sys_write glassworks_frame "$DAHUA_SYS_ROOT/power/wake_lock"
   rmmod lamydriver 2>/dev/null || true
   for g in $DAHUA_OUTPUT_GPIOS; do
     [ -d "$DAHUA_GPIO_ROOT/gpio$g" ] || echo "$g" > "$DAHUA_GPIO_ROOT/export" 2>/dev/null || true

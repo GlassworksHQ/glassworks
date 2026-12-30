@@ -51,7 +51,9 @@ mkdir -p "$GPIO" "$BIN" "$(dirname "$TAMPER")" \
   "$SYS/class/devfreq/ff400000.gpu" \
   "$SYS/devices/platform/ff400000.gpu" \
   "$SYS/class/devfreq/dmc" \
-  "$SYS/module/8189es/parameters"
+  "$SYS/module/8189es/parameters" \
+  "$SYS/power"
+: > "$SYS/power/wake_lock"
 echo "1023" > "$TAMPER"
 for f in \
   "$SYS/devices/system/cpu/cpu0/cpufreq/scaling_governor" \
@@ -83,7 +85,7 @@ for g in 13 17 99 101 103 104 105 108 110 111; do
 done
 cat > "$BIN/rmmod" <<'EOF'
 #!/bin/sh
-echo "rmmod $*" >> "$MOCK_LOG"
+echo "rmmod $* held=$(cat "$GW_SYS_ROOT/power/wake_lock" 2>/dev/null)" >> "$MOCK_LOG"
 exit 0
 EOF
 chmod +x "$BIN/rmmod"
@@ -119,7 +121,7 @@ assert_eq "$(cat "$SYS/module/8189es/parameters/rtw_smart_ps")" "0" "Wi-Fi 8189e
 assert_eq "$(find "$MOD/system/app" -name .replace | wc -l | tr -d ' ')" "4" "4 /system/app .replace markers"
 assert_eq "$(find "$MOD/system/priv-app" -name .replace | wc -l | tr -d ' ')" "18" "18 /system/priv-app .replace markers"
 check "CustomerSettings kept unmasked" test ! -e "$MOD/system/priv-app/CustomerSettings"
-check "lamydriver unloaded via rmmod" grep -qx 'rmmod lamydriver' "$T/mock.log"
+check "lamydriver unloaded via rmmod, with the wake lock already held" grep -qx 'rmmod lamydriver held=glassworks_frame' "$T/mock.log"
 assert_eq "$(cat "$GPIO/gpio13/direction")" "out" "gpio13 configured as output"
 assert_eq "$(cat "$GPIO/gpio17/direction")" "out" "gpio17 configured as output"
 assert_eq "$(cat "$GPIO/gpio99/direction")" "in" "gpio99 configured as input"
