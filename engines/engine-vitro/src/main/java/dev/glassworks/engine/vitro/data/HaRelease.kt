@@ -342,4 +342,7 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** A custom registry icon takes precedence over the update picture in More Info. */
     MORE_INFO_UPDATE_ICON(2027, 1),
+
+    /** Explain confirmed missing and restored entities in place of their controls. */
+    MORE_INFO_UNAVAILABLE(2027, 1),
 }

@@ -54,7 +54,7 @@ internal class MoreInfoActions(
 
     // The user can arrive after open. Ask once, only if the script editor is within reach.
     private fun requestScriptId(entityId: String) {
-        if (!askedForId && entityId.startsWith("script.")) {
+        if (!askedForId && entityId.startsWith("script.") && !unavailableInfo(ctx, entityId, ctx.store[entityId])) {
             askedForId = true
             val asked = opened
             ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", entityId)) { ok, result, _ ->

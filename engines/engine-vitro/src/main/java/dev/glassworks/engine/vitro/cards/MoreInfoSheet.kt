@@ -275,6 +275,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     /** [details]: on Home Assistant's details view of [entityId], from which Back leads to its dialog. */
     fun show(entityId: String, details: Boolean = false) {
+        unavailable.clear()
         alarmRequests?.cancel()
         alarmRequests = null
         unsub?.invoke()
@@ -332,7 +333,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             return
         }
         val tab = historyLoaded() || HaLogbook.shows(id, ctx.store[id], ctx.haConfig())
-        header.setHistoryVisible(MoreInfoPresenters.forDomain(id.substringBefore('.')).hasHistoryTab && tab)
+        val own = MoreInfoPresenters.forDomain(id.substringBefore('.')).hasHistoryTab
+        header.setHistoryVisible(tab && (own || unavailableInfo(ctx, id, ctx.store[id])))
     }
 
     /**
@@ -351,8 +353,19 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private fun onState(id: String, s: EntityState?) {
         alarmRequests?.onState(s)
         actions.refresh()
-        // A child view stays as it is (its own view of the entity); only the header's name follows.
+        unavailable.discardIfChanged()
         if (child != null) return run { updater?.invoke(s) }
+        if (!showingHistory) {
+            val explanation = binding as? MoreInfoUnavailable
+            val needs = unavailableInfo(ctx, id, s)
+            if (needs && explanation?.matches(s) == true) return run { updater?.invoke(s) }
+            if (needs || explanation != null) {
+                if (!needs && s != null && handOffControls(id, s)) return
+                routed = !needs && s != null && !s.isUnavailable
+                showHistoryButton(id)
+                return buildBody()
+            }
+        }
         if (s != null && !showingHistory) {
             val domain = id.substringBefore('.')
             val shape = MoreInfoControlShape.of(domain, s)
@@ -580,6 +593,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     private fun release() {
+        unavailable.clear()
         alarmRequests?.cancel()
         alarmRequests = null
         fontRefresher.release()
@@ -652,22 +666,22 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         val presenter = MoreInfoPresenters.forDomain(id.substringBefore('.'))
         footerSlot.removeAllViews()
         footerSlot.visibility = GONE
-        // The History tab (8 px over, 24 under) and HA's default dialog (`.content`'s 24 px over and under) have their
-        // own sides; HA's `.content` (24 px all round) goes around the controls drawn as HA's newer dialogs are; an
-        // update's sides are its own (its state row and summary), and its sticky footer takes the bottom's place; every
-        // other domain keeps its control layout's.
-        if (presenter.padding != MoreInfoPadding.CAMERA || showingHistory) setDialogWidth(MoreInfoWidth.MEDIUM)
-        if (showingHistory) body.insets(0f, 8f, 24f)
-        else pad(presenter.padding)
+        val missing = !showingHistory && unavailableInfo(ctx, id, s)
+        if (presenter.padding != MoreInfoPadding.CAMERA || showingHistory || missing) setDialogWidth(MoreInfoWidth.MEDIUM)
         val bound: MoreInfoBinding = if (showingHistory) {
+            body.insets(0f, 8f, 24f)
             MoreInfoBinding(buildSensor(id, stateRow = false))
+        } else if (missing) {
+            body.insets(0f, 0f, 0f)
+            unavailable.mount(host, id, s)
         } else {
+            pad(presenter.padding)
             controlShape = MoreInfoControlShape.of(id.substringBefore('.'), s)
             val mounted = presenter.mount(host, id, s)
             canBindFirstState = mounted is LateStateBinding
             withWarnings(ctx, body, id, withMembersSection(ctx, body, id, follows, mounted) { members = it })
         }
-        if (!wide && presenter.padding == MoreInfoPadding.CAMERA && !showingHistory &&
+        if (!wide && presenter.padding == MoreInfoPadding.CAMERA && !showingHistory && !missing &&
             HaRelease.has(HaChange.MORE_INFO_CAMERA_EDGES, ctx.haConfig())) {
             edgeCamera = (body.getChildAt(0) as? CameraViewport)?.also(::applyCameraInsets)
             // The sheet can join a window that already received its insets.
@@ -687,7 +701,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         updater?.invoke(s)
     }
 
-    /** The dialog showing ([buildBody]), for [reconnected]. */
     private var binding: MoreInfoBinding? = null
 
     /** The members section under the dialog's control ([withMembersSection]), while the info view shows. */
@@ -894,6 +907,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     private val host = SheetHost()
+    private val unavailable = UnavailableDialog()
 
     /**
      * The domain views this sheet still builds itself, each as a [MoreInfoPresenter] over its build method, registered
