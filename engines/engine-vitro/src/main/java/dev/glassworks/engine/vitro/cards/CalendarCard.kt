@@ -792,7 +792,7 @@ class CalendarCardView internal constructor(
          * fc-classic-pKG`, theme.css; HA 20261125.1 pins fullcalendar 7.1.5, package.json:100, and adds nothing on the
          * title, ha-full-calendar.ts:835-842) ([GeckoCutText.clip]).
          */
-        private fun barView(e: CalendarEvent, words: String = e.title, weight: Int = Inter.REGULAR): TextView = calendarLabel(ctx, 12f, if (e.tentative) null else contrast(ctx, colorOf(e.calendarId)), weight, clip = true).apply {
+        private fun barView(e: CalendarEvent, words: String = e.title, weight: Int = Inter.REGULAR): TextView = calendarLabel(ctx, 12f, if (e.tentative) null else calendarContrast(ctx, colorOf(e.calendarId)), weight, clip = true).apply {
             text = words
             maxLines = 1
             setHorizontallyScrolling(true)
@@ -1316,13 +1316,6 @@ class CalendarCardView internal constructor(
             val fm = metrics?.also { link.paint.getFontMetrics(it) } ?: link.paint.fontMetrics
             val baseline = (lineTop + CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, link.textSize, lineHeight)).roundToInt()
             return baseline - link.baseline
-        }
-
-        /** The text color that shows on an event's color [bg] (HA's getContrastedColorHex, from 2027.1 with `MIN_WHITE_TEXT_CONTRAST`). */
-        internal fun contrast(ctx: VitroCardContext, bg: Int): Int {
-            val light = HaGraphColors.luminosity(bg)
-            val white = HaRelease.has(HaChange.CALENDAR_WHITE_TEXT, ctx.haConfig()) && 1.05 / (light + 0.05) >= 4
-            return if (white || light <= 0.179) Color.WHITE else Color.BLACK
         }
 
         const val MONTH = "dayGridMonth"
