@@ -33,5 +33,5 @@
     }
   },
   "use": "Send the token with every request: Authorization: Bearer <token>",
-  "docs": "https://www.glassworks.dev/docs/manage-api"
+  "docs": "https://www.glassworks.dev/agents/panel.md"
 }

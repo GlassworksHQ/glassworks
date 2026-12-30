@@ -20,7 +20,7 @@ You need the panel's address and a yes from its owner. Nothing else, and no code
 4. **Collect the token.** Send `{"request_id":"...","poll_token":"..."}` to `POST /manage/api/clients/enroll/poll` every 2 seconds. `202` means the owner hasn't answered yet. `200` has the `token`, once: save it in a file only you can read. `403` means no, and `410` means the request ran out.
 5. **Use it.** Send `Authorization: Bearer gwc_...` with every request, such as `GET /manage/api/health`.
 
-The panel says this too. `hello`, and a `401` for a request with no token or with a `gwc_...` token that no longer works, carry an `enroll` object with the paths, an example body, the scopes and what each poll status means. App versions released before it don't have `enroll`, but the steps are the same.
+The panel says this too. `hello`, and a `401` for a request with no token or with a `gwc_...` token that no longer works, carry an `enroll` object with the paths, an example body, the scopes, what each poll status means and, in `docs`, the address of a guide an AI agent can read. App versions released before it don't have `enroll`, but the steps are the same.
 
 ## Compatibility policy
 

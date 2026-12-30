@@ -354,7 +354,7 @@ class ManageApiExtendedTest {
         assertTrue("Home Assistant isn't asked about nothing", f.userChecks.isEmpty())
         val guide = json(refused).getJSONObject("enroll")
         assertEquals("hello says the same", guide.toString(), json(client().get(ManageApi.HELLO)).getJSONObject("enroll").toString())
-        assertEquals("https://www.glassworks.dev/docs/manage-api", guide.getString("docs"))
+        assertEquals("https://www.glassworks.dev/agents/panel.md", guide.getString("docs"))
         assertEquals("every scope is explained", ManageScope.ALL.map { it.wire }.toSet(), guide.getJSONObject("scopes").keys().asSequence().toSet())
         assertEquals("the example asks for reading only", "[\"diagnostics\"]", guide.getJSONObject("body").getJSONArray("scopes").toString())
 
