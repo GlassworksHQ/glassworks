@@ -666,16 +666,15 @@ object ParityViews {
         }.toList()
 
     /**
-     * [v]'s text as its layout holds it, when that's the text behind a direction mark
-     * ([dev.glassworks.engine.vitro.ui.GeckoCutText]'s, which its getText() leaves out); else its text. A reader's
-     * offsets then index the layout: a Hebrew title in a left-to-right page was matched a char early, without its last
-     * letter, the leftmost one, and read 15.7 px right (#3033).
+     * GeckoCutText adds a direction mark before a title (#3033), Markdown before each email.
+     * Keep those marks until we've mapped visible characters to offsets in the layout. Otherwise
+     * every run after an address is measured a character early.
      */
     fun laidOutText(v: TextView): CharSequence {
         val shown = v.layout?.text ?: return v.text
         val text = v.text
-        return if (shown.length == text.length + 1 && (shown[0] == '\u200e' || shown[0] == '\u200f') &&
-            shown.subSequence(1, shown.length).toString() == text.toString()) shown else text
+        return if (shown.length > text.length &&
+            shown.toString().filterNot { it.isBidiControl() } == text.toString().filterNot { it.isBidiControl() }) shown else text
     }
 
     /**
