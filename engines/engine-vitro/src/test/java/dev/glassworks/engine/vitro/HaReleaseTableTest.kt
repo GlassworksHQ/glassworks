@@ -106,6 +106,7 @@ class HaReleaseTableTest {
             "CHART_DRAG_BOX" to "2026.11",
             "DEFAULT_NAME_FROM_REGISTRY" to "2026.11",
             "CALENDAR_MONTH_ORDER" to "2026.11",
+            "CALENDAR_HEADER_DATES" to "2026.11",
             "HOME_AREA_NAMES" to "2026.11",
             "CONDITION_LIST_LEFTOVERS" to "2026.11",
             "MORE_INFO_CAMERA_SNAPSHOT" to "2026.11",

@@ -135,6 +135,8 @@ export function captureTable(tag) {
     weekdayDay: { weekday: 'long', day: 'numeric' },
     // And its week view's (createDayHeaderFormatter for several days): "12 Thu".
     weekdayShortDay: { weekday: 'short', day: 'numeric' },
+    // The week view's before Home Assistant 2026.11 (FullCalendar 6): "Thu, 11/12".
+    weekdayShortNumeric: { weekday: 'short', month: 'numeric', day: 'numeric' },
     // The clock card's date parts (clock-date-format.ts), each its own Intl.DateTimeFormat.
     day2: { day: '2-digit' },
     monthNumeric: { month: 'numeric' },

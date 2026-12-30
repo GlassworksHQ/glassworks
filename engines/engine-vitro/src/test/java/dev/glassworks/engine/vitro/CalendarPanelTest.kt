@@ -577,4 +577,23 @@ class CalendarPanelTest {
             }
         }
     }
+
+    @Test fun beforeNovemberTheHeadersAreFullCalendar6s() {
+        val thursday = Instant.parse("2026-11-12T12:00:00Z").toEpochMilli()
+        val utc = TimeZone.getTimeZone("UTC")
+        for ((language, day, week) in listOf(Triple("en", "Thursday", "Thu 11/12"), Triple("de", "Donnerstag", "Do. 12.11."), Triple("fr", "jeudi", "jeu. 12/11"))) {
+            HaLocale.set(FrontendLocale(language = language), notify = false)
+            assertEquals(language, day, CalendarCardView.dayHeader(thursday, utc, older = true))
+            assertEquals(language, week, CalendarCardView.dayHeader(thursday, utc, short = true, older = true))
+        }
+        HaLocale.set(FrontendLocale(firstWeekday = "monday", timeFormat = "24"), notify = false)
+        for ((release, day, week) in listOf(Triple("2026.10.4", "Thursday", "Thu 11/12"), Triple("2026.11.3", "Thursday 12", "Thu 12"))) {
+            version = release
+            show()
+            click("Week")
+            assertTrue("$release: ${texts()}", week in texts())
+            click("Day")
+            assertTrue("$release: ${texts()}", day in texts())
+        }
+    }
 }

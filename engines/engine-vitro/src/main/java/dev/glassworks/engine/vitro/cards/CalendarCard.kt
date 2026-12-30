@@ -826,11 +826,12 @@ class CalendarCardView internal constructor(
             shift = gridShift(w / dp)
             if (namesMicro != micro) {
                 namesMicro = micro
+                val older = !HaRelease.has(HaChange.CALENDAR_HEADER_DATES, ctx.haConfig())
                 names.forEachIndexed { c, v ->
                     val day = addDays(start, c, tz)
                     v.text = when {
-                        cols == 1 -> dayHeader(day, tz)
-                        rows == 1 && !micro -> dayHeader(day, tz, short = true)
+                        cols == 1 -> dayHeader(day, tz, older = older)
+                        rows == 1 && !micro -> dayHeader(day, tz, short = true, older = older)
                         micro -> HaIntl.of(HaLocale.current.language).dateFormat("weekdayNarrow")?.format(day, tz) ?: HaFormat.formatDateWeekdayShort(day).take(1)
                         else -> HaFormat.formatDateWeekdayShort(day)
                     }
@@ -1370,7 +1371,7 @@ class CalendarCardView internal constructor(
         fun title(view: String, anchorMs: Long, tz: TimeZone) = CalendarDates.title(view, anchorMs, tz)
         internal fun overlaps(e: CalendarEvent, dayStart: Long, dayEnd: Long) = CalendarDates.overlaps(e, dayStart, dayEnd)
         internal fun hours(e: CalendarEvent, from: Long, to: Long, tz: TimeZone, sliced: Boolean = true) = CalendarDates.hours(e, from, to, tz, sliced)
-        internal fun dayHeader(ms: Long, tz: TimeZone, short: Boolean = false) = CalendarDates.dayHeader(ms, tz, short)
+        internal fun dayHeader(ms: Long, tz: TimeZone, short: Boolean = false, older: Boolean = false) = CalendarDates.dayHeader(ms, tz, short, older)
         internal fun timeText(ms: Long, tz: TimeZone) = CalendarDates.timeText(ms, tz)
     }
 }

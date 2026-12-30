@@ -422,6 +422,7 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `MEDIA_MORE_INFO_STOP` | 2026.12 | A media player's More Info has a row of secondary controls with Stop | `cards/MoreInfoMedia.kt` |
 | `TIMER_FINISHES_AT` | 2026.12 | A timer's `finishes_at` in `state_content` shows as a date and time | `cards/HaStateDisplay.kt` |
 | `CALENDAR_MONTH_ORDER` | 2026.11 | A narrow Calendar panel puts bars before dots in its month grid | `cards/CalendarCard.kt` |
+| `CALENDAR_HEADER_DATES` | 2026.11 | A calendar's day and week headers read "Thursday 12" and "Thu 12". Before, "Thursday" and "Thu 11/12" | `cards/CalendarDates.kt` |
 | `CALENDAR_LIST_OPTIONS` | 2026.12 | The wide Calendar panel puts checkboxes at the end and uses a filled create button | `panels/CalendarPanelView.kt` |
 | `TODO_LIST_ROWS` | 2026.12 | The to-do list's rows are taller (12 px above and below, a 1.6 line height) and the list loses its 8 px padding | `cards/TodoListCard.kt` |
 | `FAN_SPEED_FIT` | 2026.12 | A fan's speed buttons give way to the slider when they don't fit at 24 px each | `cards/TileCardFeatures.kt` |

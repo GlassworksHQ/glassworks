@@ -141,6 +141,9 @@ enum class HaChange(val year: Int, val month: Int) {
     /** FullCalendar 7 places bars before dots in the panel's narrow month. */
     CALENDAR_MONTH_ORDER(2026, 11),
 
+    /** A calendar's day and week headers have the day of the month: "Thursday 12", "Thu 12". */
+    CALENDAR_HEADER_DATES(2026, 11),
+
     /** The calendar panel's wide picker uses end checkboxes and a filled create button. */
     CALENDAR_LIST_OPTIONS(2026, 12),
 
