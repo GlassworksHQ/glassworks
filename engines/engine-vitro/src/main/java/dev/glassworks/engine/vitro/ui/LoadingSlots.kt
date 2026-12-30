@@ -58,16 +58,6 @@ internal class LoadingSlots(private val page: VitroView) {
         FirstStates(page, page.viewCache.viewKey(config), pending, sizes,
             config.background == null && config.backgroundObject == null)
 
-    fun forRead(card: CardSurface, config: CardConfig): LoadingSlot? {
-        val index = card.cardScope.build.viewIndex
-        val view = page.dashboard?.views?.getOrNull(index) ?: return null
-        if (!enabled() || !opened(index)) return null
-        // An earlier visit's wait is over: this read has a half second of its own.
-        val wait = waits[index]?.takeUnless(FirstStates::over) ?: first(view, HashSet()).also { waits[index] = it }
-        val pending = config.entity?.takeIf { it in wait.pending && !page.store.isSettled(it) }
-        return LoadingSlot(wait, card, config, pending).also { card.loadingSlot = it }
-    }
-
     /** A page made while the panel rests has nobody waiting for it: its cards get no slot and no timer. */
     private fun opened(index: Int) = index == page.currentViewIndex
 
@@ -141,8 +131,6 @@ internal class FirstStates(
 ) {
     private val deadline = SystemClock.uptimeMillis() + 500L
     private val attached = LinkedHashSet<LoadingSlot>()
-    // A read can start in a constructor, before the view is attached.
-    val reads = mutableSetOf<LoadingSlot>()
     private var announced = false
     var stopped = false
         private set
@@ -152,9 +140,6 @@ internal class FirstStates(
         elapsed = true
         attached.forEach { it.reveal() }
     }
-
-    /** Nothing it waited for is left, so it only has an old deadline. */
-    fun over() = attached.isEmpty() && reads.isEmpty() && pending.all(page.store::isSettled)
 
     fun add(slot: LoadingSlot) {
         if (stopped || !attached.add(slot)) return
@@ -177,7 +162,7 @@ internal class FirstStates(
         stopped = true
         page.mainHandler.removeCallbacks(reveal)
         // A card whose view stays up shows what it has, rather than nothing.
-        (attached + reads).forEach { it.release() }
+        attached.toList().forEach { it.release() }
         attached.clear()
     }
 }
@@ -187,11 +172,8 @@ internal class LoadingSlot(
     private val wait: FirstStates,
     private val card: CardSurface,
     private val config: CardConfig,
-    private val id: String?,
+    private val id: String,
 ) : View.OnAttachStateChangeListener {
-    var read: InitialRead? = null
-        private set
-    private var stateReady = id == null
     private val focusable = card.isFocusable
     private val descendants = card.descendantFocusability
     private val ctx = card.surfaceContext
@@ -210,21 +192,12 @@ internal class LoadingSlot(
     override fun onViewAttachedToWindow(v: View) {
         if (wait.stopped) return release()
         wait.add(this)
-        if (id != null && ctx.store.isSettled(id)) updated(id)
+        if (ctx.store.isSettled(id)) updated(id)
     }
 
     override fun onViewDetachedFromWindow(v: View) {
         wait.remove(this)
-        cancelRead()
     }
-
-    fun beginRead(): () -> Unit {
-        if (wait.stopped) return {}
-        val current = read ?: InitialRead(ctx.session) { finish(it) }.also { read = it; wait.reads.add(this) }
-        return current.begin()
-    }
-
-    fun cancelRead() { if (read != null) finish() }
 
     /** Ends the wait for good, without keeping the card's shape: it failed, or nobody waits any longer. */
     fun release() = finish(learn = false)
@@ -232,14 +205,11 @@ internal class LoadingSlot(
     fun updated(entity: String) {
         if (entity != id || !ctx.store.isSettled(entity)) return
         wait.pending.remove(entity)
-        stateReady = true
-        if (read?.pending != true) finish()
+        finish()
     }
 
-    private fun finish(force: Boolean = true, learn: Boolean = true) {
-        if (card.loadingSlot !== this || !force && !stateReady) return
-        read?.close()
-        wait.reads.remove(this)
+    private fun finish(learn: Boolean = true) {
+        if (card.loadingSlot !== this) return
         wait.remove(this)
         card.removeOnAttachStateChangeListener(this)
         card.loadingSlot = null
@@ -248,7 +218,7 @@ internal class LoadingSlot(
         card.descendantFocusability = descendants
         card.isFocusable = focusable
         card.invalidate()
-        if (learn && id?.let { ctx.store[it] != null } != false && plain() && card.isAttachedToWindow) {
+        if (learn && ctx.store[id] != null && plain() && card.isAttachedToWindow) {
             if (!card.isLayoutRequested && card.isLaidOut) return remember()
             card.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
                 override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
@@ -279,7 +249,7 @@ internal class LoadingSlot(
         card.invalidate()
     }
 
-    private fun answered() = read?.pending != true && id != null && ctx.store.isSettled(id)
+    private fun answered() = ctx.store.isSettled(id)
 
     fun draw(canvas: Canvas) {
         if (!wait.elapsed || wait.stopped || answered()) return

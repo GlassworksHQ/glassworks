@@ -1142,7 +1142,6 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      * its setup ends, as a detach would end it.
      */
     internal fun endSubscriptions() {
-        loadingSlot?.cancelRead()
         subscriptions.forEach { s -> s.handle?.let { runCatching { it() } }; s.handle = null }
         subscriptions.removeAll { !it.renewable }
         subscriptionsDropped = true
