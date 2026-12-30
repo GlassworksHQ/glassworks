@@ -587,15 +587,15 @@ class HaDashboardClient(
 
     /**
      * Home Assistant turned [h] down: it ends, and its owner hears it once. A lost connection only sends it again. So does
-     * a command Home Assistant doesn't know while it starts: its integration may not be loaded yet. It goes out again once
-     * what it [Held.needs] is there ([resendWaiting]), and at the latest when Home Assistant runs.
+     * one refused as [NOT_THERE_YET] while Home Assistant starts: its integration may not be loaded yet, or its entity not set
+     * up. It goes out again once what it [Held.needs] is there ([resendWaiting]), and at the latest when Home Assistant runs.
      */
     private fun heldFailed(h: Held, error: JSONObject?) {
         val code = error?.optString("code")
         if (code in setOf(DISCONNECTED, SEND_FAILED)) return
         h.monitor.locked {
             if (h.ended) return
-            if (code == "unknown_command" && core.starting) {
+            if (code in NOT_THERE_YET && core.starting) {
                 h.wireId = -1
                 return
             }
@@ -717,6 +717,9 @@ class HaDashboardClient(
     companion object {
         /** Error codes this client makes up when the connection fails (HA never sent them). */
         const val DISCONNECTED = "disconnected"
+
+        /** What a command is refused with before its integration is loaded, and then before its entity is set up (forecasts, to-do lists). */
+        private val NOT_THERE_YET = setOf("unknown_command", "invalid_entity_id")
 
         /** `lovelace/config`'s answer for a dashboard with no saved config: HA's frontend generates one. */
         const val CONFIG_NOT_FOUND = "config_not_found"
