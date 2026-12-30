@@ -253,6 +253,7 @@ async function restoreSetting<T extends string>(
   shell: PanelShell,
   spec: SettingSpec<T>,
   onStep?: (step: string, detail?: string) => void,
+  restored?: string[],
 ): Promise<UsbUndoLeft | undefined> {
   const saved = await readSaved(shell, spec.backupKey, spec.allowed);
   if (!saved.ok) {
@@ -297,6 +298,7 @@ async function restoreSetting<T extends string>(
     onStep?.(`Could not confirm restoring ${spec.label}`, `${applied.reason}; kept saved value`);
     return { what: spec.what, why: 'unconfirmed' };
   }
+  restored?.push(spec.what);
   const cleaned = await removeSavedCopy(shell, spec.backupKey, spec.allowed);
   onStep?.(
     `Restoring ${spec.label}`,
@@ -405,6 +407,7 @@ async function restorePackage(
   shell: PanelShell,
   spec: PackageSpec,
   onStep?: (step: string, detail?: string) => void,
+  restored?: string[],
 ): Promise<UsbUndoLeft | undefined> {
   const saved = await readSaved(shell, spec.backupKey, PACKAGE_BACKUP_VALUES);
   if (!saved.ok) {
@@ -453,6 +456,7 @@ async function restorePackage(
     onStep?.(`Could not confirm restoring ${spec.label}`, `${reason}; kept saved record`);
     return { what: spec.what, why: 'unconfirmed' };
   }
+  restored?.push(spec.what);
   const cleaned = await removeSavedCopy(shell, spec.backupKey, PACKAGE_BACKUP_VALUES);
   onStep?.(
     `Restoring ${spec.label}`,
@@ -486,6 +490,7 @@ export function hasOtherEnabledHome(shell: PanelShell): Promise<'yes' | 'no' | '
 async function ensureFireLauncherBeforeUninstall(
   shell: PanelShell,
   onStep?: (step: string, detail?: string) => void,
+  restored?: string[],
 ): Promise<UsbUndoLeft | undefined> {
   const saved = await readSaved(shell, FIRE_LAUNCHER_SPEC.backupKey, PACKAGE_BACKUP_VALUES);
   const state = await readPackageState(shell, FIRE_LAUNCHER_SPEC.pkg);
@@ -503,6 +508,7 @@ async function ensureFireLauncherBeforeUninstall(
       const enabled = await shell.run(`pm enable ${FIRE_LAUNCHER_PKG}`);
       const after = await readPackageState(shell, FIRE_LAUNCHER_PKG);
       if (enabled.code === 0 && after.ok && after.value === 'enabled') {
+        restored?.push(FIRE_LAUNCHER_SPEC.what);
         const cleaned = await removeSavedCopy(shell, FIRE_LAUNCHER_SPEC.backupKey, PACKAGE_BACKUP_VALUES);
         onStep?.(
           `Restoring ${FIRE_LAUNCHER_SPEC.label}`,
@@ -642,10 +648,10 @@ async function applyFireOsTweaks(
  * Restores all post-install Fire OS tweaks during Undo (KSO package + screensaver + stay-awake +
  * lockscreen ads flag). Never throws; returns any settings left untouched so Kiln can report them.
  */
-async function restoreFireOsTweaks(shell: PanelShell, onStep?: (step: string, detail?: string) => void): Promise<UsbUndoLeft[]> {
+async function restoreFireOsTweaks(shell: PanelShell, onStep?: (step: string, detail?: string) => void, restored?: string[]): Promise<UsbUndoLeft[]> {
   const left: UsbUndoLeft[] = [];
   try {
-    const res = await restorePackage(shell, FIRE_KSO_SPEC, onStep);
+    const res = await restorePackage(shell, FIRE_KSO_SPEC, onStep, restored);
     if (res) left.push(res);
   } catch (e) {
     const msg = e instanceof Error ? e.message : 'unexpected error';
@@ -654,7 +660,7 @@ async function restoreFireOsTweaks(shell: PanelShell, onStep?: (step: string, de
   }
   const restore = async <T extends string>(spec: SettingSpec<T>) => {
     try {
-      const res = await restoreSetting(shell, spec, onStep);
+      const res = await restoreSetting(shell, spec, onStep, restored);
       if (res) left.push(res);
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'unexpected error';
@@ -711,11 +717,12 @@ export async function undoFireTablet(
   shell: PanelShell,
   o?: { onStep?: (step: string, detail?: string) => void; sleep?: (ms: number) => Promise<void> },
 ): Promise<UsbUndoResult> {
-  const preLeft = await ensureFireLauncherBeforeUninstall(shell, o?.onStep);
+  const restored: string[] = [];
+  const preLeft = await ensureFireLauncherBeforeUninstall(shell, o?.onStep, restored);
   const result = await undoGeneric(shell, { ...o, allowDisabledVendorLauncher: true, moreToRestore: true });
-  const postLeft = await restoreFireOsTweaks(shell, o?.onStep);
+  const postLeft = await restoreFireOsTweaks(shell, o?.onStep, restored);
   const allLeft = [...(result.left ?? []), ...(preLeft ? [preLeft] : []), ...postLeft];
-  return allLeft.length > 0 ? { ...result, left: allLeft } : result;
+  return { ...result, ...(restored.length > 0 ? { restored } : {}), ...(allLeft.length > 0 ? { left: allLeft } : {}) };
 }
 
 /** Outside community research this frame stands on (matches frames/amazon-fire-tablet/design/frame.json `credits`). */
