@@ -461,6 +461,11 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `COVER_TILT_ZERO` | 2027.1 | An open cover's More Info shows a tilt of 0% after its state. Earlier versions leave 0% out | `cards/MoreInfoCover.kt` |
 | `COVER_SWIPE_PREVIEW` | 2027.1 | After a swipe, the cover drawing waits up to a second for the new state. Earlier versions spring back at once | `cards/MoreInfoCover.kt` |
 | `SUMMARY_PANEL_EDITORS` | 2027.1 | Lights, Climate and Maintenance have a pencil for administrators, which opens Home Assistant's own editor on its page. Security has one on every release | `ui/HeaderActions.kt` |
+| `MORE_INFO_DIRECTIONS` | 2027.1 | More Info offers Directions for a location in Pocket. A title tap keeps the dialog at its current width. | `cards/MoreInfoActions.kt`, `cards/MoreInfoSheet.kt` |
+| `MORE_INFO_CAMERA_EDGES` | 2027.1 | Mobile camera controls and the header respect the safe area while the picture fills the sheet. | `cards/MoreInfoCamera.kt` |
+| `MORE_INFO_WEATHER_UNIT` | 2027.1 | The temperature unit takes its own width in the weather dialog. | `cards/MoreInfoWeather.kt` |
+| `MORE_INFO_UPDATE_ICON` | 2027.1 | A custom registry icon takes precedence over the update picture in More Info. | `cards/MoreInfoBadge.kt` |
+| `MORE_INFO_UNAVAILABLE` | 2027.1 | More Info explains why an entity is missing or restored and shows its last known state when available. | `cards/MoreInfoUnavailable.kt` |
 
 Some changes need no gate, because an older Home Assistant never sends what they read: the new release-notes answer, and the `timer_list` domain's colors and dialog.
 

@@ -395,12 +395,33 @@ class HaDashboardClientTest {
     }
 
     @Test
+    fun registryUpdateNeedsAnAdministratorOnTheSameConnection() {
+        val user = JSONObject().put("id", "demo").put("is_admin", true)
+        val c = connected(connect = userDataConnect(user, null))
+        awaitCondition("verified user") { c.knownUserId != null }
+        val connection = HaDashboardClient.Connection(c, requireNotNull(c.connection))
+        assertTrue(connection.verifiedAdmin)
+        val type = "config/entity_registry/update"
+        val message = JSONObject().put("type", type).put("entity_id", "sensor.cabin").put("disabled_by", JSONObject.NULL)
+        connection.update(message) { _, _ -> }
+        awaitCondition("one update") { server.commands(type).size == 1 }
+        server.dropConnection()
+        awaitConnection(2) { c.knownUserId != null }
+        assertFalse(connection.verifiedAdmin)
+        var refused = false
+        connection.update(message) { outcome, _ -> refused = outcome == ServiceCallOutcome.REFUSED }
+        assertTrue(refused)
+        assertEquals(1, server.commands(type).size)
+    }
+
+    @Test
     fun currentUserIsStoredFromAuthCurrentUser() {
         val user = JSONObject("""{"id": "u1", "name": "Wall Panel", "is_admin": false, "is_owner": false}""")
         val c = connected(connect = userDataConnect(user, null))
         // The last user request on the wire: its reply can't be read before the command is recorded.
         awaitCondition("user data subscribed") { server.commands("frontend/subscribe_user_data").isNotEmpty() }
         awaitCondition("currentUser") { c.currentUser.optString("id") == "u1" }
+        assertFalse(HaDashboardClient.Connection(c, requireNotNull(c.connection)).verifiedAdmin)
         assertEquals("Wall Panel", c.currentUser.getString("name"))
         assertFalse(c.currentUser.getBoolean("is_admin"))
         assertEquals(JSONObject().toString(), newClient().currentUser.toString()) // empty until it arrives
