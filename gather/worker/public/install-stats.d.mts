@@ -2,8 +2,12 @@ export type InstallPhase =
   'connect' | 'boot' | 'backup' | 'patch' | 'flash' | 'verify' | 'startup' | 'app' | 'setup' | 'download';
 export type Milestone =
   'none' | 'connected' | 'matched' | 'backup' | 'written' | 'restored' | 'android' | 'copied' | 'installed';
+export type ApkLine = 'generic' | 'legacy';
+export type ApkAbi = 'arm64-v8a' | 'armeabi-v7a';
 export type Outcome = { frame: string; firmware?: string; build?: string; android?: number } & (
-  { result: 'success'; duration: number } | { result: 'failure'; phase: InstallPhase; reason: string; last: Milestone }
+  | { result: 'success'; duration: number }
+  | { result: 'failure'; phase: InstallPhase; reason: string; last: Milestone }
+  | { result: 'download'; apkLine: ApkLine; abi: ApkAbi }
 );
 export declare function timeBucket(ms: number): number;
 export declare const examples: Record<'success' | 'failure' | 'tablet', Outcome>;

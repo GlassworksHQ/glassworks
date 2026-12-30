@@ -13,7 +13,7 @@ import { kilnText as t } from '../i18n/kiln';
 import { standardOf } from '../standard/frame';
 import { StandardSession } from '../standard/session';
 import { evidence, originalRef, type BootEvidence } from '../report/bootEvidence';
-import { appFailure, failureFacts, InstallMeasurement } from '../report/installs';
+import { appFailure, failureFacts, InstallMeasurement, type WizardBootStage } from '../report/installs';
 import { firstStart, initial, removalNote, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoDone, undoGivenBack, type Flow, type UndoBackupOption, type WizardState } from './state';
 
 export { Store } from '../standard/session';
@@ -69,6 +69,7 @@ export class Session extends StandardSession {
   private undoBackup?: { meta: BackupMeta; files: BackupFile[] };
   private betaChecked = false;
   private readonly measurement = new InstallMeasurement();
+  private bootStage?: WizardBootStage;
   /**
    * Metadata-only groups of candidate browser backups (newest first), grouped by `plan.restore` content key.
    * Each group stores no image bytes; older identical-restore-parts duplicates stay only as fallback if the newest copy is damaged.
@@ -85,9 +86,13 @@ export class Session extends StandardSession {
       const entering = screen !== previous;
       previous = screen;
       if (!entering || this.closed || flow !== 'install') return;
-      if (screen === 'firing') this.measurement.begin(this.d.frame.id, this.simulated);
+      if (screen === 'firing') {
+        this.bootStage = undefined;
+        this.lastError = undefined;
+        this.measurement.begin(this.d.frame.id, this.simulated);
+      }
       if (screen === 'error' && !this.s.failure?.pendingReset) {
-        const { phase, code, last } = failureFacts(this.s);
+        const { phase, code, last } = failureFacts(this.s, this.lastError, this.bootStage);
         this.measurement.fail(phase, code, last);
       }
       if (screen === 'done') this.measurement.success();
@@ -226,9 +231,12 @@ export class Session extends StandardSession {
     let stop: InstallStop | undefined;
     try {
       const flow = this.getFlow(await this.keyReady);
+      this.bootStage = 'boot';
       await flow.bootFromFel(fel, { forUndo: flowKind === 'undo' });
       if (this.loader === fel) this.loader = undefined;
+      this.bootStage = 'reconnect';
       const fb = await flow.connectFastboot();
+      this.bootStage = undefined;
       if (flowKind === 'undo') return await this.restore(fb);
       this.result = await flow.install(fb, {
         checkPendingReset: this.d.frame.wayBack?.wipe?.part,
@@ -244,11 +252,13 @@ export class Session extends StandardSession {
   }
 
   private async waitForPanel() {
+    this.bootStage = 'waitAdb';
     this.setupPhase(firstStart(this.d.frame));
     try {
       // This panel is still restarting, so a device that already answers over adb is another one.
       const others = await this.knownAdbCount(0);
       this.panel = await this.flow!.connectAdb();
+      this.bootStage = undefined;
       if (this.result && !this.result.meta.checkpoint && others === 0) {
         await this.recordFirmware(this.panel, this.result.meta);
       }
@@ -382,7 +392,7 @@ export class Session extends StandardSession {
       this.measurement.success();
       return result;
     } catch (e) {
-      const { phase, code, last } = appFailure(this.s.setup.phase === 'settings' ? this.s.setup.installing ?? [] : []);
+      const { phase, code, last } = appFailure(this.s.setup.phase === 'settings' ? this.s.setup.installing ?? [] : [], e);
       this.measurement.fail(phase, code, last);
       throw e;
     }

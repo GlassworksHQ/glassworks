@@ -306,6 +306,7 @@ export class UsbSession {
     await this.work(async (stats, setStage) => {
       setStage('check');
       const device = await this.checkedDevice();
+      if (stats.active && !stats.hasVersion) await stats.readUsbVersion(device);
       if (this.d.release) await this.releaseFor(device, () => { setStage('download'); });
       const apk = this.apk;
       if (!apk || device !== this.device) throw new Error(t('usb.error.interrupted'));

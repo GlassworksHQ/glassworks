@@ -13,6 +13,7 @@ import { readFacts } from '../device/onDevice/facts';
 import { abiFor, buildFor, download, loadRelease, type Release } from '../device/onDevice/model';
 import { FRAMES } from '../frames/catalog';
 import { useKilnT } from '../i18n/kiln';
+import { countApkDownload } from '../report/installs';
 import { useRunning } from '../wizard/useRunning';
 import { APK_BUILDS } from './ApkDownload';
 import { copy } from './copy';
@@ -66,6 +67,7 @@ export function AndroidLanding({
   const [buildIndex, setBuildIndex] = useState(0);
   const [detecting, setDetecting] = useState(true);
   const [abiSure, setAbiSure] = useState(false);
+  const [detectedRelease, setDetectedRelease] = useState<string>();
   const [tooOld, setTooOld] = useState<{ form: 'phone' | 'tablet'; release?: string } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ line: string; release: Release }>();
@@ -89,6 +91,7 @@ export function AndroidLanding({
         if (!live()) return;
         if (idFn) {
           const on = idFn(facts);
+          setDetectedRelease(on.release);
           const detected = buildIndexFromOnDevice(on, facts);
           if (detected.tooOld) {
             setTooOld({ form: on.form, release: on.release });
@@ -196,7 +199,12 @@ export function AndroidLanding({
                 <Link className={`btn ember ${s.ctaBtn}`} href={setupHref}>
                   {t('landing.android.setupSteps')}
                 </Link>
-                <a className={s.quietLink} href={file.href} download={file.name}>
+                <a
+                  className={s.quietLink}
+                  href={file.href}
+                  download={file.name}
+                  onClick={() => { countApkDownload(APP_ID, build.line, build.abi, detectedRelease); }}
+                >
                   {t('landing.android.downloadAgain')}
                 </a>
               </>
@@ -205,7 +213,10 @@ export function AndroidLanding({
                 className={`btn ember ${s.ctaBtn}`}
                 href={file.href}
                 download={file.name}
-                onClick={() => { setGot(true); }}
+                onClick={() => {
+                  countApkDownload(APP_ID, build.line, build.abi, detectedRelease);
+                  setGot(true);
+                }}
               >
                 {t('landing.android.get')}
               </a>

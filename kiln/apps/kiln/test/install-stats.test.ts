@@ -1,9 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { OwnFrameRefused, Refused } from '@glassworks/kiln-core';
+import { AdbAuthTimeout, AdbBusy } from '@glassworks/adb';
+import { AssetError, OwnFrameRefused, ProxyError, Refused, WrongImage } from '@glassworks/kiln-core';
 import {
   appFailure,
+  classifyError,
+  countApkDownload,
   failureFacts,
+  imageFailure,
   InstallMeasurement,
   shareInstalls,
   sharesInstalls,
@@ -212,6 +216,11 @@ describe('optional install counts', () => {
     });
     expect(usbFailure('check', [], new Error('USB disconnected'))).toEqual({
       phase: 'connect',
+      code: 'usbLost',
+      last: 'connected',
+    });
+    expect(usbFailure('check', [], new Error('unexpected property format'))).toEqual({
+      phase: 'connect',
       code: 'deviceCheck',
       last: 'connected',
     });
@@ -220,21 +229,54 @@ describe('optional install counts', () => {
       code: 'appDownload',
       last: 'connected',
     });
+    expect(usbFailure('download', [], new Error('SHA-256 mismatch'))).toEqual({
+      phase: 'download',
+      code: 'assetMismatch',
+      last: 'connected',
+    });
     expect(usbFailure('download', [], new Refused('none'), true)).toEqual({
       phase: 'download',
       code: 'noRelease',
       last: 'connected',
     });
     expect(appFailure([{ step: 'read' }])).toEqual({ phase: 'connect', code: 'deviceCheck', last: 'connected' });
+    expect(appFailure([{ step: 'read' }], new Refused('too old'))).toEqual({
+      phase: 'connect',
+      code: 'unsupportedDevice',
+      last: 'connected',
+    });
     expect(appFailure([{ step: 'apk', stage: 'copy' }])).toEqual({ phase: 'app', code: 'apkCopy', last: 'connected' });
     expect(appFailure([{ step: 'apk', stage: 'copy' }, { step: 'apk', stage: 'install' }])).toEqual({
       phase: 'app',
       code: 'apkInstall',
       last: 'copied',
     });
+    expect(
+      appFailure(
+        [{ step: 'apk', stage: 'copy' }, { step: 'apk', stage: 'install' }],
+        new Refused('INSTALL_FAILED_UPDATE_INCOMPATIBLE'),
+      ),
+    ).toEqual({ phase: 'app', code: 'apkConflict', last: 'copied' });
+    expect(
+      appFailure([{ step: 'apk', stage: 'install' }], new Refused('INSTALL_FAILED_USER_RESTRICTED')),
+    ).toEqual({ phase: 'app', code: 'apkRestricted', last: 'copied' });
+    expect(
+      appFailure([{ step: 'apk', stage: 'install' }], new Refused('INSTALL_FAILED_INSUFFICIENT_STORAGE')),
+    ).toEqual({ phase: 'app', code: 'storageFull', last: 'copied' });
+    expect(
+      appFailure([], new DOMException('A transfer error has occurred.', 'NetworkError')),
+    ).toEqual({ phase: 'app', code: 'usbLost', last: 'connected' });
+    expect(
+      appFailure([], new AssetError('failed', 'assetDownload')),
+    ).toEqual({ phase: 'download', code: 'assetDownload', last: 'connected' });
     expect(appFailure([{ step: 'apk', stage: 'install' }, { step: 'granted' }])).toEqual({
       phase: 'app',
       code: 'grants',
+      last: 'installed',
+    });
+    expect(appFailure([{ step: 'apk', stage: 'install' }, { step: 'portrait' }])).toEqual({
+      phase: 'setup',
+      code: 'prefs',
       last: 'installed',
     });
     expect(appFailure([{ step: 'apk', stage: 'install' }, { step: 'home' }])).toEqual({
@@ -258,6 +300,154 @@ describe('optional install counts', () => {
       last: 'installed',
     });
   });
+  it('classifies wizard boot, reconnect, startup, and setup failures instead of reporting other', () => {
+    const bootState = (err: unknown, stage?: 'boot' | 'reconnect' | 'waitAdb', at = 2) => {
+      const s = initial();
+      s.progress.phase = 'boot';
+      s.failure = explain(err, at, 'none');
+      return failureFacts(s, err, stage);
+    };
+    expect(bootState(new DOMException('Access denied.', 'SecurityError'), 'boot')).toEqual({
+      phase: 'boot',
+      code: 'usbDenied',
+      last: 'connected',
+    });
+    expect(bootState(new DOMException('Unable to claim interface.', 'NetworkError'), 'boot')).toEqual({
+      phase: 'boot',
+      code: 'usbClaimed',
+      last: 'connected',
+    });
+    expect(bootState(new DOMException('No device selected.', 'NotFoundError'), 'reconnect')).toEqual({
+      phase: 'boot',
+      code: 'usbNotPicked',
+      last: 'connected',
+    });
+    // Also classifies canceled picker when only Failure state (with cleared raw) is passed.
+    const canceled = initial();
+    canceled.progress.phase = 'boot';
+    canceled.failure = explain(new DOMException('No device selected.', 'NotFoundError'), 2, 'none');
+    expect(failureFacts(canceled)).toEqual({ phase: 'boot', code: 'usbNotPicked', last: 'connected' });
+
+    expect(bootState(new DOMException('Transfer failed', 'NetworkError'), 'boot')).toEqual({
+      phase: 'boot',
+      code: 'usbLost',
+      last: 'connected',
+    });
+    expect(
+      bootState(new Error("the chip says 330C, not 3566. This isn't the device Kiln expects; nothing was changed."), 'boot'),
+    ).toEqual({ phase: 'boot', code: 'wrongPanel', last: 'connected' });
+    expect(bootState(new Error("the partition table can't be read (bad header). Nothing was changed."), 'boot')).toEqual({
+      phase: 'boot',
+      code: 'layout',
+      last: 'connected',
+    });
+    expect(
+      bootState(new Error("the stock loader (Copy B) can't take Kiln's temporary change: signed. Nothing was changed."), 'boot'),
+    ).toEqual({ phase: 'boot', code: 'loaderCheck', last: 'connected' });
+    expect(
+      bootState(new Error("reads past LBA 65536 still come back filled (0xcc): the temporary loader isn't running."), 'reconnect'),
+    ).toEqual({ phase: 'boot', code: 'loaderStart', last: 'connected' });
+    expect(bootState(new Error('Copy A read back differs from the temporary loader at byte 0x10.'), 'boot')).toEqual({
+      phase: 'boot',
+      code: 'verify',
+      last: 'connected',
+    });
+    expect(bootState(new Error('secure boot is enabled on this device'), 'boot')).toEqual({
+      phase: 'boot',
+      code: 'secureBoot',
+      last: 'connected',
+    });
+    expect(bootState(new Error('Cannot verify browser storage. Nothing was written.'), 'boot')).toEqual({
+      phase: 'boot',
+      code: 'backupSave',
+      last: 'connected',
+    });
+    expect(bootState(new Error('The saved loader does not match the panel. Nothing was written.'), 'boot')).toEqual({
+      phase: 'boot',
+      code: 'backupVerify',
+      last: 'connected',
+    });
+    expect(bootState(new Error('unrecognized loader error'), 'boot')).toEqual({
+      phase: 'boot',
+      code: 'loaderStart',
+      last: 'connected',
+    });
+    expect(bootState(new Error('unrecognized reconnect error'), 'reconnect')).toEqual({
+      phase: 'boot',
+      code: 'loaderReconnect',
+      last: 'connected',
+    });
+
+    // Startup wait (at: 3, waiting for Android to boot)
+    const waiting = initial();
+    waiting.wrote = true;
+    waiting.setup = { phase: 'waiting', note: 'Waiting' };
+    waiting.failure = explain(new AdbAuthTimeout(), 3, 'verified', true);
+    expect(failureFacts(waiting, new AdbAuthTimeout(), 'waitAdb')).toEqual({
+      phase: 'startup',
+      code: 'adbAuth',
+      last: 'written',
+    });
+
+    // Setup step after Android started
+    const setupErr = initial();
+    setupErr.wrote = true;
+    setupErr.setup = { phase: 'wifi', status: 'Scanning' };
+    setupErr.failure = explain(new Error('Glassworks stopped responding'), 3, 'verified', true);
+    expect(failureFacts(setupErr)).toEqual({
+      phase: 'setup',
+      code: 'appUnreachable',
+      last: 'android',
+    });
+  });
+  it('classifies image-flow failures without falling back to other', () => {
+    expect(imageFailure('patch', {}, new WrongImage('bad sha'))).toEqual({
+      phase: 'patch',
+      code: 'assetMismatch',
+      last: 'connected',
+    });
+    expect(imageFailure('patch', {}, new ProxyError('502'))).toEqual({
+      phase: 'patch',
+      code: 'assetDownload',
+      last: 'connected',
+    });
+    expect(imageFailure('in-place', { bundleLost: true }, new Error('gone'))).toEqual({
+      phase: 'patch',
+      code: 'bundleLost',
+      last: 'connected',
+    });
+    expect(imageFailure('app-install', { notTaken: true }, new Error('mismatch'))).toEqual({
+      phase: 'verify',
+      code: 'verify',
+      last: 'written',
+    });
+    expect(imageFailure('wifi-on', { wifiOnFailed: true }, new Error('svc failed'))).toEqual({
+      phase: 'setup',
+      code: 'wifiSetup',
+      last: 'android',
+    });
+    expect(imageFailure('restart', {}, new Error('reboot unconfirmed'))).toEqual({
+      phase: 'verify',
+      code: 'restart',
+      last: 'written',
+    });
+    expect(imageFailure('first-boot', {}, new AdbBusy())).toEqual({
+      phase: 'startup',
+      code: 'usbClaimed',
+      last: 'written',
+    });
+    expect(imageFailure('flash-system', {}, new DOMException('Transfer error', 'NetworkError'))).toEqual({
+      phase: 'flash',
+      code: 'usbLost',
+      last: 'connected',
+    });
+    expect(imageFailure('stage', {}, new Error('build failed'))).toEqual({
+      phase: 'patch',
+      code: 'bootPrepare',
+      last: 'connected',
+    });
+    expect(classifyError(new Error('ordinary unrelated error'))).toBeUndefined();
+  });
   it('reads Android version or USB build on pre-plan failure without re-reading once known', async () => {
     const attempt = new InstallMeasurement();
     attempt.begin('generic-android');
@@ -277,5 +467,35 @@ describe('optional install counts', () => {
       reason: 'unsupportedDevice',
       last: 'connected',
     });
+  });
+  it('counts anonymous APK download clicks and respects opt-out and demo mode', async () => {
+    shareInstalls(true);
+    countApkDownload('generic-android', 'generic', 'arm64-v8a', '14.0.1');
+    countApkDownload('generic-android', 'legacy', 'armeabi-v7a');
+    await Promise.resolve();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(String(send.mock.calls[0]![1].body))).toEqual({
+      frame: 'generic-android',
+      result: 'download',
+      apkLine: 'generic',
+      abi: 'arm64-v8a',
+      android: 14,
+    });
+    expect(JSON.parse(String(send.mock.calls[1]![1].body))).toEqual({
+      frame: 'generic-android',
+      result: 'download',
+      apkLine: 'legacy',
+      abi: 'armeabi-v7a',
+    });
+    send.mockClear();
+    shareInstalls(false);
+    countApkDownload('generic-android', 'generic', 'arm64-v8a');
+    await Promise.resolve();
+    expect(send).not.toHaveBeenCalled();
+    shareInstalls(true);
+    vi.stubGlobal('location', { origin: 'https://kiln.glassworks.dev', search: '?demo=1' });
+    countApkDownload('generic-android', 'generic', 'arm64-v8a');
+    await Promise.resolve();
+    expect(send).not.toHaveBeenCalled();
   });
 });

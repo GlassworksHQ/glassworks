@@ -349,16 +349,18 @@ summary {
   text-overflow: ellipsis;
 }
 
-/* Two outcome colors, checked for contrast and color vision against each theme's panels. */
+/* Outcome colors, checked for contrast and color vision against each theme's panels. */
 .results {
   --done: #199e8c;
   --stopped: #d08700;
+  --download: #4c86e8;
   display: grid;
   gap: 18px;
 }
 [data-theme='light'] .results {
   --done: #0f8f7d;
   --stopped: #c2700a;
+  --download: #2563eb;
 }
 .results i.success,
 .results .success::before {
@@ -367,6 +369,10 @@ summary {
 .results i.failure,
 .results .failure::before {
   background: var(--stopped);
+}
+.results i.download,
+.results .download::before {
+  background: var(--download);
 }
 .results .zero {
   color: var(--muted);
@@ -393,6 +399,9 @@ summary {
 .stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.stats.with-downloads {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 .stat {
   display: grid;
@@ -537,6 +546,9 @@ summary {
   padding: 22px 0;
   border-top: 1px solid var(--edge);
 }
+.device.has-downloads {
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr);
+}
 .breakdown .head {
   margin-bottom: 14px;
 }
@@ -618,10 +630,11 @@ summary {
   background: var(--track);
 }
 @media (max-width: 860px) {
-  .stats {
+  .stats,
+  .stats.with-downloads {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .stat:nth-child(3) {
+  .stat:nth-child(odd) {
     border-left: 0;
   }
   .stat:nth-child(n + 3) {
@@ -630,7 +643,8 @@ summary {
   .panels {
     grid-template-columns: minmax(0, 1fr);
   }
-  .device {
+  .device,
+  .device.has-downloads {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .about {

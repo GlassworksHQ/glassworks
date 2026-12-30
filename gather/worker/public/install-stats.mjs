@@ -210,16 +210,41 @@ export const errors = {
   noRelease: 'No release available',
   startup: 'Startup unconfirmed',
   loaderRecovery: 'Loader restoration unconfirmed',
+  usbDenied: 'USB access denied',
+  usbClaimed: 'USB held by another program',
+  usbNotPicked: 'Device picker canceled',
+  usbLost: 'USB connection lost',
+  adbAuth: 'ADB authorization failed',
+  secureBoot: 'Secure boot enabled',
+  loaderCheck: 'Loader check failed',
+  loaderStart: 'Temporary loader did not start',
+  loaderReconnect: 'Installer did not reconnect',
+  wrongPanel: 'Unexpected device or chip',
   apkCopy: 'App copy',
   apkInstall: 'App installation',
+  apkConflict: 'App signature or version conflict',
+  apkRestricted: 'USB install blocked by device',
+  storageFull: 'Device out of space',
   grants: 'Permission setup',
   home: 'Home screen setup',
   prefs: 'App settings',
   launch: 'App startup',
+  appUnreachable: 'App setup channel unreachable',
+  wifiSetup: 'Wi-Fi setup',
+  bundleLost: 'Stored install bundle lost',
   wrongFrame: 'Different supported panel',
   unsupportedDevice: 'Unsupported device or ABI',
   deviceCheck: 'Device check',
   other: 'Unclassified stop',
+};
+
+export const apkLines = {
+  generic: 'Android 8+',
+  legacy: 'Android 6–7',
+};
+export const apkAbis = {
+  'arm64-v8a': '64-bit',
+  'armeabi-v7a': '32-bit',
 };
 
 const allowed = (list, key) => typeof key === 'string' && Object.hasOwn(list, key);
@@ -240,6 +265,13 @@ export function validOutcome(event, frames) {
       Number.isInteger(event.duration) &&
       event.duration >= 0 &&
       event.duration < times.length
+    );
+  }
+  if (event.result === 'download') {
+    return (
+      knownKeys(event, [...common, 'apkLine', 'abi']) &&
+      allowed(apkLines, event.apkLine) &&
+      allowed(apkAbis, event.abi)
     );
   }
   return (
