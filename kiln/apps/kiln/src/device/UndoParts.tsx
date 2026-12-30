@@ -21,7 +21,8 @@ export function UndoDoubts({ u, the }: { u: UndoView; the: string }) {
   const t = useKilnT();
   return (
     <>
-      {u.misfit?.why === 'unknown' && <Note tone="bad" title={t('image.undo.misfit.title')}>{t('image.undo.misfit.body', { name: u.misfit.name, the })}</Note>}
+      {u.misfit?.why === 'unknown' && u.at !== 'start' && u.risk && <Note tone="turn">{t('image.undo.misfit.risk', { name: u.misfit.name, the })}</Note>}
+      {u.misfit?.why === 'unknown' && (u.at === 'start' || !u.risk) && <Note tone="bad" title={t('image.undo.misfit.title')}>{t('image.undo.misfit.body', { name: u.misfit.name, the })}</Note>}
       {u.misfit?.why === 'unplaced' && <Note tone="turn">{t('image.undo.unplaced', { name: u.misfit.name, the })}</Note>}
       {u.bare && <Note tone="info">{t('image.undo.bare', { the })}</Note>}
     </>

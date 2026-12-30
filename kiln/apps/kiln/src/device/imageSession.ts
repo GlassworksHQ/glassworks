@@ -100,7 +100,7 @@ export interface ImageDeps {
    * None: a reload forgets.
    */
   progress?: DeviceProgress;
-  /** What a device was last seen to have when a way back didn't fit it, kept across a reload. None: only while the page is open. */
+  /** What Kiln last read of a device's files on its way back over USB, kept across a reload. None: only while the page is open. */
   seen?: Seen;
   /**
    * An in-place recipe's storage (the frame's `storage.inPlaceDb`): its bundles and restore points, kept across visits.
@@ -150,13 +150,23 @@ const MARKS: readonly ProgressMark['at'][] = ['written', 'flashed', 'staged', 'r
 export interface DeviceProgress { get(): ProgressMark | undefined; set(m: ProgressMark | undefined): void }
 
 /**
- * A file that stopped the way back over USB: `path` was `sha256` ('' when it was gone), which none of the restore points
- * it was compared with explains (`points`, each by restorePointId). `unplaced`: an install's all the same, only not where
- * it lies. Never the device's serial, nor its hash: which device it was, the restore points say when they are here.
+ * A file Kiln read over USB on the way back: `path` was `sha256` ('' when it was gone). `unplaced`: an install made it of
+ * one of these originals (their SHA-256), but no restore point here records where that install put it.
  */
-export interface SeenFile { points: string[]; path: string; sha256: string; unplaced?: boolean }
-export interface Seen { get(): SeenFile | undefined; set(f: SeenFile | undefined): void }
-const memorySeen = (): Seen => { let f: SeenFile | undefined; return { get: () => f, set: (x) => { f = x; } }; };
+export interface SeenFile { path: string; sha256: string; unplaced?: string[] }
+/**
+ * What was last read on one device. Which one, only its restore points say (`points`, each by restorePointId), when they
+ * are here: never its serial, nor its hash. No `files`: its system was written since, which outdates older ones that
+ * nothing told apart from it.
+ */
+export interface SeenDevice { points: string[]; files: SeenFile[] }
+export interface Seen { get(): readonly SeenDevice[]; set(l: readonly SeenDevice[]): void }
+const memorySeen = (): Seen => { let l: readonly SeenDevice[] = []; return { get: () => l, set: (x) => { l = x; } }; };
+const strings = (x: unknown): x is string[] => Array.isArray(x) && x.every((y) => typeof y === 'string');
+const isSeen = (x: unknown): x is SeenDevice => {
+  const { points, files } = (x ?? {}) as Partial<SeenDevice>;
+  return strings(points) && Array.isArray(files) && files.every((f) => typeof f?.path === 'string' && typeof f.sha256 === 'string' && (f.unplaced === undefined || strings(f.unplaced)));
+};
 
 /** Seen in the tab's sessionStorage under `key`, and in memory where a browser blocks it. */
 export function sessionSeen(key: string): Seen {
@@ -164,11 +174,11 @@ export function sessionSeen(key: string): Seen {
   return {
     get: () => {
       try {
-        const v = JSON.parse(sessionStorage.getItem(key) ?? 'null') as SeenFile | null;
-        return Array.isArray(v?.points) && typeof v.path === 'string' && typeof v.sha256 === 'string' ? v : here.get();
+        const v: unknown = JSON.parse(sessionStorage.getItem(key) ?? 'null');
+        return Array.isArray(v) && v.every(isSeen) ? v : here.get();
       } catch { return here.get(); }
     },
-    set: (f) => { here.set(f); try { if (f) sessionStorage.setItem(key, JSON.stringify(f)); else sessionStorage.removeItem(key); } catch { /* storage off */ } },
+    set: (l) => { here.set(l); try { if (l.length) sessionStorage.setItem(key, JSON.stringify(l)); else sessionStorage.removeItem(key); } catch { /* storage off */ } },
   };
 }
 
@@ -256,7 +266,7 @@ export interface UndoView {
   /** Another restore point of this device can't be read or isn't whole: it could say that the system was replaced, so Kiln goes on where it can compare the device's files, or once the person took the `risk`. */
   blocked?: boolean;
   risk?: boolean;
-  /** Read over USB, the device has a file no restore point here explains (`unknown`: not written, by the buttons either), or an install's whose place none records (`unplaced`). `name`: the file. */
+  /** Read over USB, the device has a file this restore point's system doesn't record (`unknown`: not written, by the buttons only once the person took the `risk`), or an install's whose place none records (`unplaced`). `name`: the file. */
   misfit?: { why: 'unknown' | 'unplaced'; name: string };
   /** It goes on with a stopped install's own restore point's system: that one recorded the device right before the write. */
   run?: boolean;
@@ -480,8 +490,9 @@ export class ImageSession {
   /** Which look at the restore points is the last one asked for: one still reading then changes nothing. */
   private undoTurn = 0;
   private readonly seenHere = memorySeen();
-  /** What was seen (`seen`) of the device whose restore points are open. */
-  private refusal?: SeenFile;
+  /** The restore points the way back is open with, all of one device, and what was read of its files (`seen`). */
+  private undoHere: readonly KnownRestore[] = [];
+  private undoSeen: readonly SeenFile[] = [];
   private get seen(): Seen { return this.d.seen ?? this.seenHere; }
   /** The restore point zips picked while this page is open: one can explain what another doesn't record. */
   private pickedRestores: KnownRestore[] = [];
@@ -1121,7 +1132,7 @@ export class ImageSession {
             // started, before the first byte: a write that stops partway may have changed the device already, so from
             // here on Start over isn't offered, after a reload too (the mark says so)
             if (checkpointed) { this.began.add(step.file); this.markReceived(); }
-            if (this.restore) await this.forgetSeen(); // its system changes now
+            if (this.restore) await this.outdateSeen(this.restore.files).catch(() => undefined); // its system changes now
             await fb.flashBlob(step.partition, blob, (x) => work(id, x));
             this.log('', `${step.partition}: ${(blob.size / 2 ** 20).toFixed(1)} MiB written`);
             if (checkpointed) { this.wrote.add(step.file); this.markReceived(); }
@@ -1604,13 +1615,14 @@ export class ImageSession {
     const run = o.run && points.includes(o.run) ? o.run : undefined;
     const turn = this.undoTurn;
     const options = await restoreOptions(points, { ...o, run, changed: this.changedByInstall() });
-    const refusal = await this.seenOf(points);
+    const seen = (await this.seenOf(points)).files;
     if (turn !== this.undoTurn) return {}; // another one was asked for meanwhile
     // the originals first, then by date: an order to read them in, not a choice
     const rank = { original: 0, partly: 1, changed: 2 };
     options.sort((x, y) => rank[x.as] - rank[y.as] || (x.point.made < y.point.made ? -1 : 1));
     this.undoOptions = options;
-    this.refusal = refusal;
+    this.undoHere = points;
+    this.undoSeen = seen;
     this.undoFiles = undefined;
     this.undoPoint = undefined;
     if (!options.length) return points.length || bad.length ? { needs: 'first', ...(bad[0] ? { error: bad[0].why } : {}) } : {};
@@ -1627,9 +1639,15 @@ export class ImageSession {
   private takeOption(x: RestoreOption<KnownRestore>): Pick<UndoView, 'source' | 'kind' | 'misfit' | 'bare' | 'risk' | 'understood'> {
     this.takeRestore([...x.point.files], x.point.key);
     this.undoPoint = x;
-    const seen = this.refusal;
-    const misfit = seen && !recorded(x, seen.path, seen.sha256) ? { why: seen.unplaced ? 'unplaced' as const : 'unknown' as const, name: nameOf(seen.path) } : undefined;
-    return { source: x.point.key ? 'browser' : 'file', kind: x.as === 'original' ? undefined : x.as, misfit, bare: x.as === 'original' && x.point.lacks.length ? true : undefined, risk: undefined, understood: undefined };
+    return { source: x.point.key ? 'browser' : 'file', kind: x.as === 'original' ? undefined : x.as, misfit: this.misfitOf(x), bare: x.as === 'original' && x.point.lacks.length ? true : undefined, risk: undefined, understood: undefined };
+  }
+
+  /** What Kiln read of the device's files over USB that speaks against this one: a file its system doesn't record. */
+  private misfitOf(x: RestoreOption<KnownRestore>): UndoView['misfit'] {
+    const no = this.undoSeen.filter((f) => !recorded(x, f.path, f.sha256));
+    const recognized = (f: SeenFile) => x.point.restored.some((y) => y.path === f.path && f.unplaced?.includes(y.sha256.toLowerCase()));
+    const worst = no.find((f) => !recognized(f)) ?? no[0];
+    return worst && { why: recognized(worst) ? 'unplaced' : 'unknown', name: nameOf(worst.path) };
   }
 
   /** The person says which of several restore points it is. */
@@ -1642,8 +1660,8 @@ export class ImageSession {
   /** The person knows that this restore point isn't the original system. */
   understandRestore(yes: boolean) { if (this.state.undo?.kind === 'changed') this.set({ undo: { ...this.state.undo, understood: yes } }); }
 
-  /** The person goes on by the buttons though another restore point here can't be used, knowing what that can do. */
-  takeRisk(yes: boolean) { if (this.state.undo?.blocked) this.set({ undo: { ...this.state.undo, risk: yes } }); }
+  /** The person goes on by the buttons though another restore point here can't be used, or this one didn't fit over USB, knowing what that can do. */
+  takeRisk(yes: boolean) { if (this.state.undo?.blocked || this.state.undo?.misfit?.why === 'unknown') this.set({ undo: { ...this.state.undo, risk: yes } }); }
 
   /** The install that needs no restore point and starts from fastboot: Glassworks' own full image, when the frame has one. */
   get fullImage(): ImageRecipe | undefined { return this.recipes.find((r) => r.mode !== 'in-place' && !r.community); }
@@ -1757,7 +1775,7 @@ export class ImageSession {
     if (this.state.connecting) return; // the restore point it would replace is being compared or written
     const { checking: _, ...was } = this.state.undo ?? { at: 'start' as const };
     const turn = ++this.undoTurn;
-    const before = [this.undoOptions, this.undoFiles, this.undoKey, this.undoPoint] as const;
+    const before = [this.undoOptions, this.undoFiles, this.undoKey, this.undoPoint, this.undoHere, this.undoSeen] as const;
     this.set({ undo: { at: 'start', checking: true } });
     try {
       const { files } = await readNamedBackupZip(file);
@@ -1772,7 +1790,7 @@ export class ImageSession {
       if (turn === this.undoTurn) this.set({ undo: { at: 'start', ...view, fileName: name, ...(helped ? { helped: true } : {}) } });
     } catch (e) {
       if (turn !== this.undoTurn) return;
-      [this.undoOptions, this.undoFiles, this.undoKey, this.undoPoint] = [...before];
+      [this.undoOptions, this.undoFiles, this.undoKey, this.undoPoint, this.undoHere, this.undoSeen] = [...before];
       this.set({ undo: { ...was, at: 'start', error: (e as Error).message } });
     }
   }
@@ -1809,7 +1827,7 @@ export class ImageSession {
   /** Fastboot by hand on the way back (the button inside the case). */
   undoByHand() {
     const u = this.state.undo;
-    if (!u?.source || (u.blocked && !u.risk) || u.misfit?.why === 'unknown' || u.checking || this.state.connecting) return;
+    if (!u?.source || ((u.blocked || u.misfit?.why === 'unknown') && !u.risk) || u.checking || this.state.connecting) return;
     this.set({ undo: { ...this.state.undo, at: 'fastboot', restarted: false, switched: undefined }, connectError: undefined });
   }
 
@@ -1867,7 +1885,7 @@ export class ImageSession {
       }
       // the way back's checkpoint, before its first write: a reload opens the way back again, never the install it
       // undoes. A retry writes everything again: the device may have started, or another computer installed on it, since
-      if (this.refusal) { this.refusal = undefined; this.seen.set(undefined); } // the system changes now
+      await this.outdateSeen().catch(() => undefined); // the system changes now
       this.d.progress?.set({ at: 'undo', image: this.recipe.id, serial, digest, ...(this.undoKey ? { restore: this.undoKey } : {}) });
       this.set({ connecting: false, undo: { ...this.state.undo!, at: 'working', x: 0, notKept: notKept || undefined, misfit: undefined, checking: undefined } });
       const parts = 1 + (wayBack?.partitions.length ?? 0);
@@ -1916,9 +1934,10 @@ export class ImageSession {
   private checkChosen(): void {
     const x = this.undoPoint, u = this.state.undo, the = this.d.frame.the;
     if (!x || !u || (u.kind ?? 'original') !== x.as || (x.as === 'changed' && !u.understood)) throw new RestoreRefused(t('image.restorePoint.unknown', { the }));
-    if ((u.blocked && !this.undoDeviceChecked && !u.risk) || u.misfit?.why === 'unknown') throw new RestoreRefused(t('image.restorePoint.unfit', { the }));
+    if (((u.blocked && !this.undoDeviceChecked) || u.misfit?.why === 'unknown') && !u.risk) throw new RestoreRefused(t('image.restorePoint.unfit', { the }));
     if (u.blocked && !this.undoDeviceChecked) this.log('', 'another restore point of this device can\'t be used: the person took the risk that its system was replaced since');
-    if (u.misfit) this.log('', `${u.misfit.name}: over adb it was a later install's, and no restore point here records where that install put it`);
+    if (u.misfit?.why === 'unknown') this.log('', `${u.misfit.name}: over adb it wasn't one this restore point's system records. The person took the risk that the system was replaced since`);
+    if (u.misfit?.why === 'unplaced') this.log('', `${u.misfit.name}: over adb it was a later install's, and no restore point here records where that install put it`);
     this.log('', x.as === 'original' ? 'restore point: holds the original system, from before any install changed it'
       : x.as === 'partly' ? 'restore point: holds the original system, but not all of its files' : 'restore point: not the original system. An earlier install had changed it already');
     for (const path of x.left.filter((y) => !x.point.left.includes(y))) this.log('', `not put back: ${path}. This restore point doesn't hold it, and an install changed it`);
@@ -1972,37 +1991,48 @@ export class ImageSession {
     try { return read(manifest); } catch (e) { throw new RestoreRefused(t('image.restorePoint.refused', { reason: (e as Error).message })); }
   }
 
-  /** The way back doesn't fit the device it was compared with: kept, so the buttons don't write what USB just refused. */
-  private async remember(path: string, sha256: string, unplaced = false) {
-    const points = await Promise.all([...new Set(this.undoOptions.flatMap((x) => x.system))].map(restorePointId));
-    this.refusal = { points, path, sha256, ...(unplaced ? { unplaced } : {}) };
-    this.seen.set(this.refusal);
-  }
-
   /**
-   * What was seen, when it was on the device of these restore points (or on `device`, the SHA-256 of a serial). The
-   * restore points it was compared with say which device that was; where none of them is here, or one doesn't say, it
-   * counts for every device until USB, or a restore point that explains the file, says otherwise.
+   * What was read (`seen`) on the device of these restore points, and the entries that aren't its own (`rest`). The
+   * restore points an entry was made with say which device that was. Where none of them is here, or one doesn't say,
+   * the entry counts for every device that has none of its own: until USB reads the files again, or its system is written.
    */
-  private async seenOf(points: readonly KnownRestore[], device = points.find((p) => p.device)?.device): Promise<SeenFile | undefined> {
-    const seen = this.seen.get();
-    if (!seen) return undefined;
-    const compared = async (p: KnownRestore) => seen.points.includes(await restorePointId(p));
-    for (const p of points) if (await compared(p)) return seen;
-    let other = false;
-    const say = async (p: KnownRestore) => { if (await compared(p)) { if (!device || !p.device || p.device === device) return true; other = true; } return false; };
-    for (const p of this.pickedRestores) if (await say(p)) return seen;
-    for (const k of await this.store().restores().catch(() => [])) {
+  private async seenOf(points: readonly KnownRestore[]): Promise<{ files: readonly SeenFile[]; own?: SeenDevice; rest: readonly SeenDevice[]; open: boolean }> {
+    const all = this.seen.get();
+    if (!all.length) return { files: [], rest: [], open: false };
+    const device = points.find((p) => p.device)?.device;
+    const known = new Map<KnownRestore, string>();
+    const know = async (l: readonly KnownRestore[]) => { for (const p of l) known.set(p, await restorePointId(p)); };
+    const knownOf = (x: SeenDevice) => [...known].filter(([, id]) => x.points.includes(id)).map(([p]) => p);
+    await know([...points, ...this.pickedRestores]);
+    // another device's in this browser: read only for an entry these don't place
+    if (all.some((x) => !knownOf(x).length)) for (const k of await this.store().restores().catch(() => [])) {
       const p = await this.store().getRestore(k.serial, k.digest).then((files) => files && this.readRestore(files, k)).catch(() => undefined);
-      if (p && await say(p)) return seen;
+      if (p) await know([p]);
     }
-    return other ? undefined : seen;
+    const whose = all.map((x) => {
+      const by = knownOf(x);
+      return !by.length ? 'open' : by.some((p) => points.includes(p) || !device || !p.device || p.device === device) ? 'own' : 'other';
+    });
+    // the last of its own: it took over what counted when it was made
+    const own = all.filter((_, i) => whose[i] === 'own').at(-1);
+    return { files: own ? own.files : all.filter((_, i) => whose[i] === 'open').flatMap((x) => x.files), ...(own ? { own } : {}),
+      rest: all.filter((_, i) => whose[i] !== 'own'), open: whose.includes('open') };
   }
 
-  /** The connected device's system changes now: what was seen on it says nothing any more. */
-  private async forgetSeen() {
-    if (!this.seen.get()) return;
-    if (await this.seenOf([], this.serial && await sha256Hex(new TextEncoder().encode(this.serial.trim())))) this.seen.set(undefined);
+  /** A file of the device's system as Kiln just read it: kept, so the buttons don't write what USB has ruled out. */
+  private async sawFile(path: string, sha256: string, unplaced: readonly string[] = []) {
+    const { files, own, rest } = await this.seenOf(this.undoHere);
+    this.undoSeen = [...files.filter((f) => f.path !== path), { path, sha256, ...(unplaced.length ? { unplaced: [...unplaced] } : {}) }];
+    this.seen.set([...rest, { points: [...new Set([...own?.points ?? [], ...await Promise.all(this.undoHere.map(restorePointId))])], files: [...this.undoSeen] }]);
+  }
+
+  /** The device's system changes now: what was read on it says nothing any more. `made`: the restore point an install just made of it. */
+  private async outdateSeen(made?: readonly NamedPart[]) {
+    this.undoSeen = [];
+    if (!this.seen.get().length) return;
+    const points = made ? [await this.readRestore(made)] : this.undoHere;
+    const { own, rest, open } = await this.seenOf(points);
+    this.seen.set(open ? [...rest, { points: [...new Set([...own?.points ?? [], ...await Promise.all(points.map(restorePointId))])], files: [] }] : rest);
   }
 
   /** One of the system's files over adb. Undefined: Kiln couldn't read it, which says nothing about the device. One that's gone is a refusal. */
@@ -2014,7 +2044,7 @@ export class ImageSession {
     } catch (e) {
       // the path comes from the restore point's manifest: one quoted argument, never shell syntax
       const gone = await bounded(p, this.d.frame).run(`ls ${q(path)}`).then((r) => /no such file/i.test(r.out)).catch(() => false);
-      if (gone) await this.remember(path, '');
+      if (gone) await this.sawFile(path, '');
       if (gone) throw new RestoreRefused(t('image.restorePoint.gone', { name, the: this.d.frame.the }));
       this.log('', `not checked: ${name} (Kiln couldn't read it: ${(e as Error).message})`);
       return undefined;
@@ -2026,7 +2056,9 @@ export class ImageSession {
    * files read over adb's sync. What an install wrote, or still the original, is what a restore expects; anything else,
    * or a file that's gone, means something else changed the system since, and the old blocks may no longer belong to
    * that file, so nothing is written. An install no restore point here records is recognized, but not where its file
-   * lies: refused too, and that install's zip is the way on. False: the page asks the person first.
+   * lies: refused too, and that install's zip is the way on. False: the page asks the person first. Whatever it reads is
+   * kept (sawFile), a file that fits too: it rules the other restore points out. One it can't read now stays as it was
+   * last read.
    */
   private async fitDevice(p: PanelShell): Promise<boolean> {
     const the = this.d.frame.the, u = this.state.undo!, options = this.undoOptions;
@@ -2042,10 +2074,10 @@ export class ImageSession {
     let x = u.chosen !== undefined ? options[u.chosen] : options.length === 1 ? options[0] : undefined;
     if (got) {
       const { fit, unplaced } = await fittingOptions(options, first.path, got, this.changedByInstall());
-      if (!fit.length) await this.remember(first.path, await sha256Hex(got), unplaced);
-      if (!fit.length) throw new RestoreRefused(unplaced ? t('image.restorePoint.elsewhere', { name: nameOf(first.path), the }) : t('image.restorePoint.changed', { name: nameOf(first.path), the }));
+      await this.sawFile(first.path, await sha256Hex(got), unplaced.flatMap((y) => y.point.restored.filter((f) => f.path === first.path).map((f) => f.sha256.toLowerCase())));
+      if (!fit.length) throw new RestoreRefused(unplaced.length ? t('image.restorePoint.elsewhere', { name: nameOf(first.path), the }) : t('image.restorePoint.changed', { name: nameOf(first.path), the }));
       if (!x || !fit.includes(x)) x = fit.length === 1 ? fit[0] : undefined;
-      if (!x) { this.undoOptions = fit; return ask({ ...this.optionsView(fit), source: undefined, kind: undefined, chosen: undefined, fitAll: true }); }
+      if (!x) { this.undoOptions = fit; return ask({ ...this.optionsView(fit), source: undefined, kind: undefined, misfit: undefined, risk: undefined, chosen: undefined, fitAll: true }); }
     }
     if (!x) return ask({ fitAll: true });
     if (x.as === 'changed') throw new RestoreRefused(t('image.restorePoint.later', { the }));
@@ -2056,13 +2088,14 @@ export class ImageSession {
       const now = f.path === first.path ? got : await this.systemFile(p, f.path, most(f.path));
       if (!now) { all = false; continue; }
       const state = await fileStateAmong(x.point, f, now, x.system, this.changedByInstall());
-      if (state === 'unplaced' || state === 'other') await this.remember(f.path, await sha256Hex(now), state === 'unplaced');
+      await this.sawFile(f.path, await sha256Hex(now), state === 'unplaced' ? [f.sha256.toLowerCase()] : []);
       if (state === 'unplaced') throw new RestoreRefused(t('image.restorePoint.elsewhere', { name, the }));
       if (state === 'other') throw new RestoreRefused(t('image.restorePoint.changed', { name, the }));
       this.log('', state === 'written' ? `${name} on ${the} is what an install wrote over the file this restore point holds` : `${name} on ${the} is the file this restore point holds: the restore writes the same bytes back`);
     }
     if (u.blocked && !all) throw new RestoreRefused(t('image.restorePoint.unchecked', { the }));
-    if (all && this.refusal) { this.refusal = undefined; this.seen.set(undefined); } // every file fits now
+    // a file that didn't fit when it was last read, and that couldn't be read now, still doesn't
+    if (this.misfitOf(x)) throw new RestoreRefused(t('image.restorePoint.unfit', { the }));
     // a file this restore point doesn't hold can still be an install's: read, so the page says what stays
     const origins = this.d.frame.imageFlow.inPlace?.restoreOrigin;
     const left = x.left;

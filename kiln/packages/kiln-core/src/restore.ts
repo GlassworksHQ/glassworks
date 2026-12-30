@@ -266,13 +266,16 @@ export interface RestoreOption<P extends KeptRestorePoint = KeptRestorePoint> {
   as: Exclude<RestoreOrigin, 'unknown'>;
   /** The files that aren't the device's own after it: ones it holds as an install had left them, and ones another install changed that it doesn't hold. */
   left: readonly string[];
-  /** Every restore point here of the same system, `point` too. */
+  /** Every restore point here that fits the same system, `point` too. */
   system: readonly P[];
 }
 
-/** Whether a point's files were found on the system another one knows: every file both hold in the same blocks, and the first one the same, or what an install made of it. */
+/**
+ * Whether a point's files were found on the system another one knows: every file both hold in the same blocks, and the
+ * first one the same, or what an install made of it. `changed` compares byte by byte, which takes seconds.
+ */
 async function sameSystem(p: KeptRestorePoint, q: KeptRestorePoint, changed?: ChangedByInstall): Promise<boolean> {
-  for (const f of p.restored) { const g = q.restored.find((x) => x.path === f.path); if (g && !samePlace(f, g)) return false; }
+  if (contradict(p, q)) return false;
   const f = p.restored[0], g = q.restored[0];
   if (!f || !g || f.path !== g.path) return false;
   const [a, aw, b, bw] = [lower(f.sha256), lower(f.written?.sha256), lower(g.sha256), lower(g.written?.sha256)];
@@ -282,29 +285,46 @@ async function sameSystem(p: KeptRestorePoint, q: KeptRestorePoint, changed?: Ch
   return !!was && !!now && (await changed(f.path, was, now) || await changed(f.path, now, was));
 }
 
-/** Whether a file two points of these groups hold lies in different places: then they aren't of one system, whatever a third one says that fits both. */
-const contradict = (a: readonly KeptRestorePoint[], b: readonly KeptRestorePoint[]) =>
-  a.some((p) => b.some((q) => p.restored.some((f) => q.restored.some((g) => g.path === f.path && !samePlace(f, g)))));
+/** Whether a file both points hold lies in different places: then they aren't of one system, whatever a third one says that fits both. */
+const contradict = (p: KeptRestorePoint, q: KeptRestorePoint) => p.restored.some((f) => q.restored.some((g) => g.path === f.path && !samePlace(f, g)));
 
-/** The restore points here by the system they belong to. The comparison byte by byte takes seconds: only for ones nothing else puts together. */
+/**
+ * The restore points here by the system they belong to. One that fits two systems which contradict each other belongs to
+ * both: it can't say which one it is from, so it speaks for neither against the other. In the order given, whatever that is.
+ */
 async function systems<P extends KeptRestorePoint>(points: readonly P[], changed?: ChangedByInstall): Promise<P[][]> {
-  let out: P[][] = [];
-  for (const how of [undefined, changed]) {
-    if (out.length === 1) break;
-    const from = out.length ? out : points.map((p) => [p]);
-    out = [];
-    for (const group of from) {
-      const joins: P[][] = [];
-      for (const s of out) {
-        if (contradict(s, [...joins.flat(), ...group])) continue;
-        let same = false;
-        for (const p of s) for (const q of group) same ||= await sameSystem(p, q, how);
-        if (same) joins.push(s);
+  const fits = new Set<string>();
+  const pair = (i: number, j: number) => (i < j ? `${i} ${j}` : `${j} ${i}`);
+  const compare = async (how?: ChangedByInstall) => {
+    for (let i = 0; i < points.length; i++) for (let j = i + 1; j < points.length; j++) if (!fits.has(pair(i, j)) && await sameSystem(points[i]!, points[j]!, how)) fits.add(pair(i, j));
+  };
+  const clash = (i: number, among: readonly number[]) => among.some((j) => contradict(points[i]!, points[j]!));
+  /** Every largest set of points that hang together without a contradiction. */
+  const groups = (): number[][] => {
+    const out = new Map<string, number[]>(), been = new Set<string>();
+    const grow = (from: readonly number[]) => {
+      let set = [...from];
+      for (;;) {
+        const key = set.sort((x, y) => x - y).join(' ');
+        if (been.has(key)) return;
+        been.add(key);
+        const open = points.map((_, i) => i).filter((i) => !set.includes(i) && !clash(i, set));
+        const next = open.filter((i) => set.some((j) => fits.has(pair(i, j))));
+        if (!next.length) { out.set(key, set); return; }
+        // the ones nothing left contradicts belong to it whichever way it goes on; the others each open a way of their own
+        const sure = next.filter((i) => !clash(i, open));
+        if (!sure.length) { for (const i of next) grow([...set, i]); return; }
+        set = [...set, ...sure];
       }
-      out = [...out.filter((s) => !joins.includes(s)), [...joins.flat(), ...group]];
-    }
-  }
-  return out;
+    };
+    points.forEach((_, i) => grow([i]));
+    return [...out.values()];
+  };
+  await compare();
+  let all = groups();
+  // byte by byte only when the hashes leave more than one
+  if (all.length > 1 && changed) { await compare(changed); all = groups(); }
+  return all.map((g) => g.map((i) => points[i]!));
 }
 
 /** Whether writing one or the other puts the same files in the same blocks. */
@@ -325,10 +345,8 @@ export async function restoreOptions<P extends KeptRestorePoint>(points: readonl
   const all = await systems(points.filter((p) => p.origin !== 'damaged' && p.origin !== 'unknown'), o.changed);
   const out: RestoreOption<P>[] = [];
   let run = all.filter((s) => o.run && s.includes(o.run));
-  if (o.run && run.length) {
-    // one that fits several systems says nothing about which of them it is: only its own files are sure to go where they were
-    for (const s of all) if (!run.includes(s)) for (const p of s) if (await sameSystem(p, o.run, o.changed)) { run = [[o.run]]; break; }
-  }
+  // one that fits several systems says nothing about which of them it is: only its own files are sure to go where they were
+  if (o.run && run.length > 1) run = [[o.run]];
   for (const system of run.length ? run : all) {
     // of ones that put back the same, the run's own or the picked one stands for them
     const order = [o.run, o.picked].filter((x): x is P => !!x && system.includes(x));
@@ -343,17 +361,23 @@ export async function restoreOptions<P extends KeptRestorePoint>(points: readonl
     const partly = of('partly').sort((x, y) => x.point.left.length - y.point.left.length).slice(0, 1);
     out.push(...(originals.length ? originals : partly.length ? partly : first(o.picked)(first(o.run)(of('changed')))));
   }
-  return out;
+  // one that stands for several systems is one choice, with what each of them knows
+  return out.filter((x, i) => out.findIndex((y) => y.point === x.point) === i).map((x) => {
+    const same = out.filter((y) => y.point === x.point);
+    if (same.length === 1) return x;
+    const left = [...new Set(same.flatMap((y) => y.left))];
+    return { ...x, left, system: [...new Set(same.flatMap((y) => y.system))], as: x.as === 'original' && left.length ? 'partly' : x.as };
+  });
 }
 
 /**
  * The options that fit the device, by its first file (`got`, at `path`): of a system some restore point records with
- * that very file, as the original or as an install's write. `unplaced`: none does, but it is an original here as an
+ * that very file, as the original or as an install's write. `unplaced`: none does, but it is these ones' original as an
  * install changes it (fileStateAmong). A file in the same state in two places leaves both options.
  */
-export async function fittingOptions<P extends KeptRestorePoint>(options: readonly RestoreOption<P>[], path: string, got: Uint8Array, changed?: ChangedByInstall): Promise<{ fit: RestoreOption<P>[]; unplaced: boolean }> {
+export async function fittingOptions<P extends KeptRestorePoint>(options: readonly RestoreOption<P>[], path: string, got: Uint8Array, changed?: ChangedByInstall): Promise<{ fit: RestoreOption<P>[]; unplaced: RestoreOption<P>[] }> {
   const fit: RestoreOption<P>[] = [];
-  let unplaced = false;
+  const unplaced: RestoreOption<P>[] = [];
   for (const x of options) {
     const states = await Promise.all(x.system.flatMap((p) => p.restored.filter((f) => f.path === path).map((f) => deviceFileState(f, got))));
     if (states.some((s) => s !== 'other')) fit.push(x);
@@ -361,7 +385,7 @@ export async function fittingOptions<P extends KeptRestorePoint>(options: readon
   if (!fit.length) {
     for (const x of options) {
       const f = x.point.restored.find((y) => y.path === path);
-      if (!unplaced && f && await fileStateAmong(x.point, f, got, [], changed) === 'unplaced') unplaced = true;
+      if (f && await fileStateAmong(x.point, f, got, [], changed) === 'unplaced') unplaced.push(x);
     }
   }
   return { fit, unplaced };
