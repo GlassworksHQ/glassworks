@@ -11,6 +11,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.view.View
+import android.view.ViewGroup
+import dev.glassworks.engine.vitro.cards.CardFeaturesBox
 import dev.glassworks.engine.vitro.cards.EmptyStateCardView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.GlanceCardView
@@ -55,6 +57,11 @@ class UncutCardSizesTest {
         card.at(324f)
         assertEquals("$dp", 270.4f * dp, card.exactHeightPx - card.paddingTop - card.paddingBottom, 0.05f)
         assertEquals("$dp", 270.4f * dp, (card.height - card.paddingTop - card.paddingBottom).toFloat(), 1f)
+        // In a cell of that height its rows, in the middle, are where they are without one.
+        val column = card.getChildAt(0) as ViewGroup
+        card.measure(View.MeasureSpec.makeMeasureSpec(card.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(card.height, View.MeasureSpec.EXACTLY))
+        card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+        for ((i, css) in listOf(32f, 112f, 160f, 198.4f).withIndex()) assertEquals("$dp, row $i", css * dp, column.getChildAt(i).top.toFloat(), 1f)
     }
 
     private class Fixed(context: Context, private val px: Float) : View(context), ExactHeight {
@@ -95,6 +102,15 @@ class UncutCardSizesTest {
         }
     }
 
+    /** Under a thermostat's dial: a 42 px row, a hidden one's gap, another row and 12 under it, 12 px apart. */
+    private fun features() {
+        val rows = List(3) { View(page) }
+        rows[1].visibility = View.GONE
+        val box = CardFeaturesBox(testContext(page), rows).at(324f)
+        assertEquals("$dp", (120 * dp).roundToInt(), box.height)
+        assertEquals("$dp", listOf(0f, 66f).map { (it * dp).roundToInt() to ((it + 42) * dp).roundToInt() }, listOf(rows[0], rows[2]).map { it.top to it.bottom })
+    }
+
     /** 16, a 22.4 px name, the 56 px badge, a 22.4 px state, 12 and 4. A stack keeps its fractions only past a card that reports its own. */
     private fun glance() {
         val store = EntityStore().apply { putLocal(EntityState("switch.a", "on", mapOf("friendly_name" to "Fan"))) }
@@ -121,6 +137,7 @@ class UncutCardSizesTest {
     private fun sizes() {
         titles()
         glance()
+        features()
         fieldLines()
         emptyState()
         gridRows()
