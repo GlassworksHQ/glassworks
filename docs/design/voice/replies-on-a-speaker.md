@@ -1,62 +1,134 @@
 # Replies on a Home Assistant speaker
 
 **Status: design, not built ([#5423](https://github.com/GlassworksHQ/glassworks/issues/5423)).** Read in Home Assistant
-2026.12.4's source. Nothing has been tried on a speaker yet.
+2026.12.4's source. Nothing has been tried on a speaker yet, so every timing below is a starting value.
 
 Ask the panel, hear the answer from the good speaker in the room. A setting on the Assist pane, **Play replies on**: this
 panel (default), or one media player from Home Assistant. Only Assist's replies move. Chimes, announcements and timers stay
 on the panel.
 
+**The rule everything follows: the panel never opens the microphone for an answer while a speaker may still be talking.**
+If the panel doesn't know that the speaker is quiet, it doesn't listen by itself.
+
 ## How
 
-The panel asks through its ESPHome device alone (`HomeAssistantLink.call`), never through its sign-in:
-
+The reply goes through the panel's ESPHome device alone (`HomeAssistantLink.call`), never through its sign-in:
 `media_player.play_media` with `entity_id`, `media_content_id` (the reply's URL from `TTS_END`), `media_content_type: music`
-and `announce: true`, so a player that can lowers its music and brings it back.
+and `announce: true`.
 
-The code sits behind the `UrlPlayer` that `AssistPane` gives the controller, so runs, follow-ups and the satellite's state
-don't change. It follows the player's state while a reply can come. `HomeAssistantLink` has one listener today
-(`HaMediaPlayers`, for shards), so Core first needs to share it between two. The panel waits for `TTS_END` instead of
-streaming, so long answers start later than on the panel. Replies are MP3 (what our media player asks for), which Sonos's
-clips take.
+The code sits behind the `UrlPlayer` that `AssistPane` gives the controller. Its `onDone(true)` means *finished, and it is
+quiet*; the controller listens for the answer only then. `onDone(false)` ends the run without listening, as it does today
+for a playback that failed. Home Assistant's satellite goes back to idle either way.
 
-## When is the reply over?
+`HomeAssistantLink` has one listener today (`HaMediaPlayers`, for shards), so Core first needs to share it between two. The
+panel waits for `TTS_END` instead of streaming, so long answers start later than on the panel. It downloads the reply too,
+as it does now: to know its length, and to speak it itself if it has to.
 
-No single signal works for every player, so the panel uses its own clock and lets the player correct it:
+## Before the call: where does the reply go?
 
-| Player | What Home Assistant tells us |
+| The player | The reply |
 |---|---|
-| Sonos | The action answers when the clip is accepted. The state doesn't change |
-| Music Assistant | The action goes to its server. Whether it answers before or after the sound: to test |
-| Apple TV, HomePod | The action answers after the sound (`stream_file`) for most files |
-| ESPHome, Cast and most others | The action answers at once. The state goes to `playing` and back |
+| `unavailable`, or no such entity, or no connection to Home Assistant | The panel speaks |
+| `playing` or `buffering`, and it can't announce | The panel speaks. The reply would replace the music, and it doesn't come back |
+| Anything else, also `off`, `standby` and `unknown` | The speaker |
 
-1. **How long it is.** The panel downloads the reply too, as it does now, and measures it. That is also the copy it needs to
-   speak itself.
-2. **When it started:** the state becomes `playing` after our call, or the action succeeds, whichever is first.
-3. **Over** is start + length + 0.7 s. A player seen `playing` that stops later moves it later, up to 5 s. One that stops
-   early ends it only after the full length: some report a pause while they load.
-4. If the action took at least the reply's length to answer, the answer itself is the end.
+- **`off` doesn't mean "speak here".** An idle Cast speaker is `off`: Home Assistant says so whenever no app runs on it.
+- "Can announce" is the `MEDIA_ANNOUNCE` flag in `supported_features`. In 2026.12.4 Sonos, Music Assistant, ESPHome,
+  Squeezebox, Bang & Olufsen, OwnTone and groups set it. Cast, Apple TV and HomePod don't.
 
-Then the panel sends `VoiceAssistantAnnounceFinished`, and listens again if the assistant asked something. Too late costs a
-short wait. Too early means that the panel hears the speaker and answers it, so every doubt goes to later.
+When the panel speaks because of this table, the speaker was never asked. So it's a normal reply, follow-up question included.
 
-## Every failure ends with the panel speaking
+## Two different ends
+
+**When the run is over** may be a guess. It only decides when the overlay goes away and the satellite is idle. **Whether the
+speaker is quiet** may not be a guess, because it opens the microphone.
+
+### Over
+
+An answer to the action means *accepted*, not *started*. So the clock starts at `playing` if the player shows it after our
+call, else at the answer, and starts again if `playing` comes later. Over is the clock's start + the reply's length + 1 s. A
+player that still says `playing` moves it, up to 5 s.
+
+If the answer itself came later than the reply is long, the player may have answered after the sound, or it was slow and
+only starts now. The panel can't tell, so the clock starts at that answer too, and the overlay stays too long rather than
+too short.
+
+### Quiet
+
+The panel calls the speaker quiet only if it saw all of this, in this order:
+
+1. Before the call the state was known, and neither `playing` nor `buffering`.
+2. After the call it became `playing`. If the player shows what it plays, that is our reply.
+3. It stayed `playing` for the reply's whole length.
+4. Then it stopped, and stayed stopped for 1 s.
+
+Anything else is "not known": no `playing`, a stop halfway, music before or after, a lost connection. The answer to the
+action never counts. What that means for each kind, as far as the source tells:
+
+| Player | What Home Assistant tells | Listens by itself after a question? |
+|---|---|---|
+| Cast | An answer once accepted, then `playing` and back | Yes, if nothing was playing |
+| ESPHome | An answer at once, then `playing` and back | Yes, if nothing was playing |
+| Sonos | An answer when the clip is accepted. The state doesn't change | **No**, until January shows a usable end |
+| Apple TV, HomePod | An answer after the sound (`stream_file`). `playing`: to test | Only if `playing` shows. The answer alone isn't enough |
+| Music Assistant | Its server decides both, perhaps an answer after the sound | Only if `playing` shows |
+| Any player with music on | `playing` before, during and after | No |
+
+### When the assistant asked something and the panel doesn't listen
+
+The overlay keeps the question on screen for 30 s with **Tap to answer**. A tap goes on with the same conversation and the
+same assistant, also when it was the second wake word's; the controller needs a way in for that, as a plain tap starts with
+the first assistant. A tap is the person's own choice, so it works while the speaker still talks. The wake word works
+too, as always.
+
+The setting says it up front: *"When the assistant asks you something, the panel may wait for a tap before it listens. Not
+every speaker says when it's done."*
+
+## When the speaker doesn't answer
+
+Home Assistant sends **no** answer when a player raises an error, so silence is the only sign of a failure. But some players
+answer only after the sound. A short wait would cut their good replies off.
+
+- **The wait** is the reply's length + 5 s from the call. Once a speaker has answered sooner than its reply was long, it is
+  known to answer first, and from then on the wait is 8 s. That is stored with the setting and forgotten with it.
+- **`playing` ends the wait,** if the player was quiet before.
+- **The overlay shows the reply's text from the start,** so nobody waits for the words.
+
+After the wait with neither, the panel sends `media_stop` and speaks itself. **It never listens after that,** whatever the
+assistant asked: the speaker may be late, and start at any moment. The question gets **Tap to answer**. If the speaker does
+start late, the answer is heard twice. That's better than not at all.
 
 | What happens | What the panel does |
 |---|---|
-| The player is `off`, `unavailable`, `unknown` or not there, or Home Assistant is gone | Speaks itself, without asking the player |
-| The action fails | Speaks itself |
-| No answer and no `playing` within 4 s | Sends `media_stop`, then speaks itself. Home Assistant sends **no** answer when a player raises an error, so silence has to count as a failure |
-| "Stop", a tap or a mute | Sends `media_stop`. Nobody speaks |
-| The connection drops after the start | Waits for the length, then ends. Doesn't repeat it |
+| No answer and no `playing` in time | Speaks itself, as above. Doesn't listen |
+| Home Assistant says the action failed | The same. A player can fail after it started |
+| "Stop", a tap or a mute | Sends `media_stop`. Nobody speaks, nobody listens |
+| The connection drops after the call | Waits for the length, then ends. Doesn't repeat it, doesn't listen |
+| Accepted, but the speaker stays silent (the Apple TV integration does that while it is disconnected) | Can't know. The text is on the screen |
 
-Two cases stay open. A player may start after the 4 s, and then the answer is heard twice: better than not at all. And a
-player may accept the reply and stay silent, as the Apple TV integration does while it is disconnected. The panel can't
-hear that. The voice overlay shows the reply's text for the whole time, so it can still be read. `media_stop` doesn't stop a Sonos clip: there, a
-tap ends the run on the panel and the sentence plays on.
+`media_stop` is sent only if nothing was playing before the call, or it would stop somebody's music. It doesn't stop a Sonos
+clip: there the sentence plays on. After three failures in a row the panel speaks for itself until the player's state
+changes, and the Assist page says why.
 
-After three failures in a row the panel speaks for itself until the player's state changes, and the Assist page says why.
+## Which players to offer
+
+- **Where Vitro is signed in,** the panel already has Home Assistant's states. Manage lists the players by name. The sign-in
+  is only used for the list.
+- **Everywhere else** it's a text field for the entity ID on Manage.
+- **In Home Assistant** a `text` entity, disabled by default, as with the custom wake word.
+
+**The panel's own player is left out.** A reply sent there would come back to the panel in the middle of its own run, which
+holds the speaker and pauses the music. The panel can be a player in Home Assistant several times: its ESPHome media player,
+its Music Assistant player, and AirPlay. The list leaves out:
+
+- every player on the panel's own device in Home Assistant, by the device ID the entity registry gives with each entity;
+- the Music Assistant player with this panel's Sendspin ID;
+- groups with one of them in `group_members` or `entity_id`.
+
+A typed ID, or a group that changes later, can't be checked that way. So there is a second guard: if one of the panel's own
+players is told to play between the call and the end of the run, that was us. The panel refuses it, speaks the reply itself,
+puts the setting back to **This panel**, and says why: *"That speaker is this panel."* An address with the reply's token
+is certain. Without one (Music Assistant and AirPlay send sound, not an address), a start within the wait counts.
 
 ## "Allow the device to perform Home Assistant actions"
 
@@ -65,8 +137,8 @@ notice and **writes the call with its data to its log**, which would include the
 reply to find out:
 
 - Picking a speaker, and each new connection after that, sends `homeassistant.update_entity` for that player: harmless, and
-  nothing private in it. An answer means allowed.
-- No answer in 5 s: replies stay on the panel, and the setting says *"Home Assistant doesn't let this panel play on other
+  nothing private in it. An answer means allowed. Until it comes, replies stay on the panel.
+- No answer in 5 s: they stay there, and the setting says *"Home Assistant doesn't let this panel play on other
   speakers yet. Open Settings → Devices & services → ESPHome, choose this panel's options, and allow it to perform
   Home Assistant actions."*
 - The setting also says what allowing means: it covers every action, not only speakers.
@@ -76,15 +148,32 @@ reply to find out:
 - The reply's address (`/api/tts_proxy/<token>`) needs no login: who has it can hear the reply. Home Assistant forgets it
   about 5 minutes after its last use.
 - Our log never has it: `HomeAssistantAction.toString` already leaves values out. Neither does an error we show, as Sonos's
-  message repeats the address.
+  message repeats the address. `media_content_id` is compared in memory and not kept.
 - In Home Assistant it passes through the `call_service` event, and some players show it as `media_content_id`, which the
   history keeps. By then it no longer works, but administrators and automations can see it for those minutes.
 - The bigger point is the room: others hear the answer. The setting is per panel, off by default, and names the speaker.
 - The panel sends the address and never the text, so the words themselves reach neither events nor history.
 
-## Decide before building
+## What January has to show
 
-1. **Which players to offer.** ESPHome can't list Home Assistant's entities. Proposal: a text field for the entity id on
-   Manage and a disabled-by-default `text` entity, as with the custom wake word.
-2. **What to test, in January:** Sonos, Music Assistant, Cast, HomePod and an ESPHome speaker. For each: the delay until the
-   sound, when the action answers, what the state does, and what `media_stop` does.
+With the speakers the maintainer has, at least one each of Sonos, Cast, Music Assistant, Apple TV or HomePod, and ESPHome. A
+test sentence of 2 s, 8 s and 25 s, ten times each, quiet and with music on. A microphone next to the speaker takes the real
+start and end of the sound. Only the test sentences are recorded, with nobody in the room.
+
+| Measure | What it decides |
+|---|---|
+| From the call to the sound, and to the answer | The two waits (length + 5 s, and 8 s) |
+| From the end of the sound to the end of `playing`. Earlier is the dangerous direction | The 1 s before the panel listens. A kind that says "stopped" more than 1 s early gets no automatic listening |
+| Which states show with an announcement, also with music on | Whether the four steps for "quiet" ever hold there |
+| What `media_stop` does during the reply | What a tap can promise |
+| Sonos: anything that marks the clip's end | Whether Sonos can listen by itself. Without it: Tap to answer |
+
+A kind of player that isn't measured follows the four steps like any other. No kind gets an exception without its numbers
+in `docs/research/`.
+
+## Still open
+
+- A follow-up after a tap uses the panel's own microphone in a room where the speaker may still talk. It's the person's
+  choice, but the assistant may hear the speaker's last words.
+- The wake word is on again once the run is over, which is a guess. A reply that says the wake word that late could start a
+  run, as a TV could.
