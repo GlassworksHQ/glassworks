@@ -184,6 +184,8 @@ class ScreenPolicy(
 
     /** Lit, but down to [ScreenSettings.dimBrightness] with nobody there. [screenOn] stays true. Main thread. */
     var dimmed = false; private set
+    /** The level [dim] took: another one saved since doesn't reach a screen that has stopped dimming. */
+    private var dimTo = 0f
     /** Only installed for a selected screensaver. Zero ends the current idle period. */
     internal var onIdle: ((Long) -> Unit)? = null
         set(v) {
@@ -339,7 +341,7 @@ class ScreenPolicy(
             else -> awakeBrightness(brightness, systemBrightness(), visibleFloor)
         }
         // Never brighter than it was: somebody's own setting can be lower.
-        val shown = if (dimmed) minOf(maxOf(prefs.dimBrightness, visibleFloor ?: 0f), if (b >= 0f) b else systemBrightness() ?: 1f) else b
+        val shown = if (dimmed) minOf(maxOf(dimTo, visibleFloor ?: 0f), if (b >= 0f) b else systemBrightness() ?: 1f) else b
         return if (shown >= 0f && ::ctx.isInitialized) maxOf(shown, leastBrightness) else shown
     }
 
@@ -549,6 +551,7 @@ class ScreenPolicy(
         }
         if (!dimmed) Log.i(logTag, "dim (idle)")
         dimmed = true
+        dimTo = prefs.dimBrightness
         if (windowBrightness != sentBrightness) sendBrightness()
     }
 
@@ -557,7 +560,8 @@ class ScreenPolicy(
      * black only have it saved, so a new level never lights the screen up.
      */
     fun refreshDim() {
-        if (dimmed && !sleepAsked) dim()
+        // Not once it's on its way off, or no longer on Dim: that's for the next [tick] to bring back, or Android to turn off.
+        if (dimmed && !sleepAsked && keepOn && prefs.screenMode == "dim" && prefs.idleOffSec > 0) dim()
     }
 
     /** Back from a [blackout]: the page shows again, at the brightness the policy says now. */

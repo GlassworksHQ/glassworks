@@ -770,10 +770,10 @@ class PanelDevice(
             set = { mode ->
                 val changed = prefs.screenMode != mode
                 prefs.screenMode = mode
-                // Only a transition wakes the panel, and only a screen that is off, as the panel's own switch does: a
+                // Only a transition wakes the panel, and only a screen that is off or dimmed, as the panel's own row does: a
                 // screensaver stays up (#2929). Replaying "always" must respect a later screen-off.
                 if (changed && mode == "always") ui {
-                    if (prefs.screenMode == "always" && !screen.screenOn) screen.wake("screen mode")
+                    if (prefs.screenMode == "always" && (!screen.screenOn || screen.dimmed)) screen.wake("screen mode")
                 }
             },
         ),

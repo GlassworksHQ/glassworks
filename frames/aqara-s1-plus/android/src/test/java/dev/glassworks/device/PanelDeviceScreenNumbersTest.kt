@@ -211,4 +211,26 @@ class PanelDeviceScreenNumbersTest {
         screen.wake("touch")
         assertEquals(0.6f, lit.last(), 0f)
     }
+
+    /** A scene that ends Dim: None lights a dimmed screen at once, and a level sent with it doesn't make it black. */
+    @Test fun alwaysWakesADimmedScreenWhateverLevelComesWithIt() = withDevice { set, _ ->
+        prefs.screenMode = "dim"
+        prefs.idleOffSec = 5
+        shadowOf(app.getSystemService(PowerManager::class.java)).setIsInteractive(true)
+        val screen = runtime.screen
+        screen.start(app)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(7))
+        assertTrue(screen.dimmed)
+        val mode = entityList().single { it.objectId == "screen_mode" }
+        mode.command(ProtoMessage(ProtoWriter().fixed32(1, mode.key, true).string(2, "always").toByteArray()))
+        set("dim_to", 0f)
+        assertTrue(screen.screenOn && !screen.dimmed && !screen.blackout)
+    }
+
+    @Test fun aLevelThatIsNoNumberChangesNothing() = withDevice { set, state ->
+        for (v in listOf(Float.NaN, Float.POSITIVE_INFINITY)) {
+            set("dim_to", v)
+            assertEquals("$v", 5f, state("dim_to"))
+        }
+    }
 }

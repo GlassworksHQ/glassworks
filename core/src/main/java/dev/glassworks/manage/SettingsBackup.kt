@@ -97,13 +97,13 @@ class SettingsBackup(val name: String, val version: String, val savedMs: Long?, 
     private fun screen(key: String) = entries.firstOrNull { it.section == CoreSettings.SCREEN && it.key == key }?.value
 
     /**
-     * The file's sleep mode (#5399). A panel from before it had only a time, and a switch for waking as someone's near: with
-     * both on its screen turned off, which on one that dims those two wouldn't bring back. Null when the file doesn't say.
+     * The file's sleep mode (#5399). On a panel from before it the time says it: above 0 the screen turned off, at 0 it
+     * stayed on, whatever its switch for waking as someone's near said. Null when the file doesn't say.
      */
     private fun sleepMode() = screen(CoreSettings.SLEEP_KEY)
-        ?: CoreSettings.OFF.takeIf { (screen(CoreSettings.IDLE_KEY)?.toIntOrNull() ?: 0) > 0 && screen(CoreSettings.WAKE_KEY) != "off" }
+        ?: screen(CoreSettings.IDLE_KEY)?.toIntOrNull()?.let { if (it > 0) CoreSettings.OFF else CoreSettings.NONE }
 
-    /** Whether [sleep] already says what [e] does: the old switch and Never, which would put the screen on None after it. */
+    /** Whether [sleep] already says what [e] does: the old switch and Never, which would change it again after it. */
     private fun saidBy(sleep: String, e: Entry) = e.section == CoreSettings.SCREEN &&
         (e.key == CoreSettings.WAKE_KEY || e.key == CoreSettings.IDLE_KEY && (sleep == CoreSettings.NONE || e.value == "0"))
 

@@ -124,12 +124,54 @@ test("a panel's sleep mode goes along without the old rows it replaced", () => {
   assert.equal(same, 0);
 });
 
-test('a panel from before Sleep mode means Off when its screen turns off', () => {
+test('a panel from before Sleep mode means Off when its screen turns off, None when it stays on', () => {
   const [row] = plan(sleeper(null, 300, 'on'), sleeper('dim', 300, 'on')).rows;
   assert.deepEqual([row.key, row.state, row.value, row.label, row.from], ['sleep_mode', 'send', 'off', 'Screen › Sleep mode', 'Off']);
   assert.deepEqual(sent(sleeper(null, 300, 'on'), sleeper('none', 0, 'off')), [['sleep_mode', 'off'], [IDLE, '300']]);
-  assert.deepEqual(sent(sleeper(null, 0, 'off'), sleeper('dim', 300, 'on')), [[IDLE, '0'], [WAKE, 'off']], 'one that stays on says so by itself');
+  assert.deepEqual(sent(sleeper(null, 0, 'off'), sleeper('dim', 300, 'on')), [['sleep_mode', 'none']], 'and None when it stays on');
   assert.deepEqual(sent(sleeper(null, 300, 'on'), sleeper(null, 0, 'off')), [[IDLE, '300'], [WAKE, 'on']]);
+});
+
+/** What a panel of each version makes of its Screen rows (CoreSettings.kt): the saved mode, seconds and switch for waking. */
+class Screen {
+  constructor(v, mode, idle, wake = true) { Object.assign(this, { v, mode, idle, wake }); }
+  get does() { return this.mode === 'always' || this.idle === 0 ? 'none' : this.mode === 'dim' ? 'dim' : 'off'; }
+  get rows() {
+    const p = sleeper(this.v < 1.3 ? null : this.does, this.mode === 'always' ? 0 : this.idle, this.mode !== 'always' && this.wake ? 'on' : 'off');
+    if (this.v < 1.3) p.sections[0].items.reverse(); // the switch came first
+    return p;
+  }
+  sleeps() { if (this.v < 1.3 || this.mode !== 'dim') this.mode = 'presence'; }
+  set(key, value) {
+    if (key === IDLE) { this.idle = Number(value); if (this.idle > 0) this.sleeps(); }
+    else if (key === WAKE) { if (value === 'on') { this.sleeps(); this.wake = true; } else this.mode = 'always'; }
+    else if (key === 'sleep_mode' && value === 'none') this.mode = 'always';
+    else if (key === 'sleep_mode') { this.idle ||= 120; this.mode = value === 'dim' ? 'dim' : 'presence'; this.wake = true; }
+  }
+}
+
+test("after a copy the other panel's screen does what this one's did", () => {
+  const sources = {
+    '1.2.0, time 0, wake on': () => new Screen(1.2, 'presence', 0), '1.2.0, time 0, wake off': () => new Screen(1.2, 'always', 300),
+    '1.2.0, time 300, wake on': () => new Screen(1.2, 'presence', 300), '1.2.0, time 300, wake off': () => new Screen(1.2, 'presence', 300, false),
+    '1.3 Off': () => new Screen(1.3, 'presence', 300), '1.3 Off, wake off': () => new Screen(1.3, 'presence', 300, false),
+    '1.3 Dim': () => new Screen(1.3, 'dim', 300), '1.3 None': () => new Screen(1.3, 'always', 300),
+    '1.3 None by time 0': () => new Screen(1.3, 'presence', 0), '1.3 None by time 0 on Dim': () => new Screen(1.3, 'dim', 0),
+  };
+  const targets = {
+    '1.2.0 as new': () => new Screen(1.2, 'always', 120), '1.2.0 that turns off': () => new Screen(1.2, 'presence', 120),
+    '1.3 as new': () => new Screen(1.3, 'always', 120), '1.3 Off': () => new Screen(1.3, 'presence', 120), '1.3 Dim': () => new Screen(1.3, 'dim', 120),
+    '1.3 None': () => new Screen(1.3, 'always', 0), '1.3 None by time 0': () => new Screen(1.3, 'presence', 0),
+  };
+  const wrong = [];
+  for (const [f, from] of Object.entries(sources)) for (const [t, make] of Object.entries(targets)) {
+    const to = make();
+    for (const [key, value] of sent(from().rows, to.rows)) to.set(key, value);
+    // 1.2.0 can't dim: with nobody there it turns off, the nearest it has.
+    const want = from().does === 'dim' && to.v < 1.3 ? 'off' : from().does;
+    if (to.does !== want) wrong.push(`${f} onto ${t}: ${to.does}, not ${want}`);
+  }
+  assert.deepEqual(wrong, []);
 });
 
 test('a setting whose kind changed between versions is not sent', () => {

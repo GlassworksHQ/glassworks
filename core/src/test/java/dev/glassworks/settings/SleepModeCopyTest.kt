@@ -61,8 +61,9 @@ class SleepModeCopyTest {
         return rows.map { "${it.label}: ${it.now} → ${it.then}" }
     }
 
-    /** As a version before Sleep mode wrote it. */
-    private fun SettingsBackup.old() = SettingsBackup(name, "1.2.0", savedMs, entries.filter { it.key !in setOf("sleep_mode", "dim_brightness") })
+    /** As a version before Sleep mode wrote it, the switch for waking first. */
+    private fun SettingsBackup.old() = SettingsBackup(name, "1.2.0", savedMs,
+        entries.filter { it.key !in setOf("sleep_mode", "dim_brightness") }.sortedByDescending { it.key == CoreSettings.WAKE_KEY })
 
     @Test fun aDimmingPanelsBackupBringsHowDarkItGetsToOneThatDoesNotDim() {
         for (level in listOf(0f, 0.2f)) for (target in listOf("presence", "always")) {
@@ -100,6 +101,30 @@ class SleepModeCopyTest {
         assertEquals("its time is left for when it sleeps again", "always" to 300, prefs.screenMode to prefs.idleOffSec)
     }
 
+    private fun does() = core.sections().getValue(SettingsPlace.SCREEN).items.filterIsInstance<SettingsItem.Choice>().single { it.copyKey == "sleep_mode" }.value()
+
+    /** What the screen did is what it does, whatever this panel did before. Copying between panels: panels-core.test.mjs. */
+    @Test fun afterARestoreTheScreenDoesWhatTheFilesDid() {
+        val sources = listOf(
+            Triple("presence", 0, true), Triple("always", 300, true), Triple("presence", 300, true), Triple("presence", 300, false),
+            Triple("dim", 300, true), Triple("dim", 0, true),
+        )
+        val targets = listOf("always" to 120, "presence" to 120, "dim" to 120, "always" to 0, "presence" to 0)
+        val wrong = ArrayList<String>()
+        for (before in listOf(true, false)) for ((mode, idle, wake) in sources) {
+            if (before && mode == "dim") continue // 1.2.0 had none
+            for ((onto, had) in targets) {
+                panel(mode, idle, wake)
+                val did = does()
+                val file = backup().let { if (before) it.old() else it }
+                panel(onto, had)
+                restore(file)
+                if (does() != did) wrong += "${if (before) "1.2.0" else "1.3"} $mode $idle $wake onto $onto $had: ${does()}, not $did"
+            }
+        }
+        assertEquals(emptyList<String>(), wrong)
+    }
+
     @Test fun aFileFromBeforeSleepModeMeansWhatThatPanelDid() {
         panel("presence", idle = 300)
         val off = backup().old()
@@ -114,7 +139,7 @@ class SleepModeCopyTest {
         for (target in listOf("dim", "presence")) {
             panel(target)
             restore(on)
-            assertEquals("on onto $target", "none", core.sections().getValue(SettingsPlace.SCREEN).items.filterIsInstance<SettingsItem.Choice>().single { it.copyKey == "sleep_mode" }.value())
+            assertEquals("on onto $target", "none", does())
         }
         assertTrue("nothing to change between the same", panel("presence", idle = 300).let { restore(off) }.isEmpty())
     }

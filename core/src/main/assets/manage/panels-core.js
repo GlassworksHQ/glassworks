@@ -164,18 +164,23 @@ export function accepts(item, value) {
 }
 
 /**
- * The Screen page's [items] for a panel that has a sleep mode ([theirs]). It says what the old switch for waking and Never
- * did, so neither goes along: they would put the screen on None after it. A panel from before it, whose screen turns off,
- * means Off, which its time alone wouldn't tell a screen that dims. A backup does the same (SettingsBackup.kt).
+ * The Screen page's [items] for a panel with a sleep mode ([theirs]), or for one from before it (none). What the screen did
+ * goes along, by [items]' own sleep mode or, from before it, by the time: above 0 it turned off, at 0 it stayed on.
+ * Where there's a sleep mode it says all that, so neither the old switch for waking nor Never goes along: they would change
+ * it again. Elsewhere the old switch goes only where it says the same as the time: "off" kept the screen on whatever the
+ * time, and "on" would let a screen turn off that stayed on by its time. A backup does the same (SettingsBackup.kt).
  */
 function asleep(items, theirs) {
   const said = (key) => (items.find((i) => i.key === key) || {}).value;
   const own = said('sleep_mode');
-  const mode = own ?? (Number(said('Turn off when idle')) > 0 && said("Wake when someone's near") !== 'off' ? 'off' : null);
-  if (!theirs || mode == null) return items;
-  const left = items.filter((i) => i.key !== "Wake when someone's near" && !(i.key === 'Turn off when idle' && (mode === 'none' || i.value === '0')));
-  const off = (theirs.options || []).find((o) => o[0] === 'off');
-  return own != null || !off ? left : [{ ...theirs, value: 'off', shown: off[1] }, ...left];
+  const time = said('Turn off when idle');
+  const mode = own ?? (time == null ? null : Number(time) > 0 ? 'off' : 'none');
+  if (mode == null) return items;
+  const wake = (i) => i.key === "Wake when someone's near";
+  if (!theirs) return items.filter((i) => !wake(i) || (i.value === 'off') === (mode === 'none'));
+  const left = items.filter((i) => !wake(i) && !(i.key === 'Turn off when idle' && (mode === 'none' || i.value === '0')));
+  const option = (theirs.options || []).find((o) => o[0] === mode);
+  return own != null || !option ? left : [{ ...theirs, value: mode, shown: option[1] }, ...left];
 }
 
 /**

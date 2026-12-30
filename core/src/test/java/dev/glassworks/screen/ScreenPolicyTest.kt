@@ -521,6 +521,44 @@ class ScreenPolicyTest {
         } finally { power(true); screen.stop() }
     }
 
+    /** Home Assistant can change the mode and the level in one go, with the screen still dimmed from before. */
+    @Test fun aNewDimLevelLeavesAScreenThatStoppedDimmingAlone() {
+        val settings = dims()
+        val screen = policy(settings = settings)
+        val lit = mutableListOf<Float>()
+        fun dimmed() {
+            settings.screenMode = "dim"
+            settings.idleOffSec = 5
+            settings.dimBrightness = 0.05f
+            screen.wake("touch")
+            advance(6_000)
+            assertTrue(screen.dimmed)
+            lit.clear()
+        }
+        fun level(v: Float) { settings.dimBrightness = v; screen.refreshDim() }
+        screen.start(context)
+        screen.onBrightness = { lit += it }
+        try {
+            dimmed()
+            settings.screenMode = "always"
+            level(0f)
+            assertFalse("None never goes black", screen.blackout)
+            advance(2_000)
+            assertTrue("and comes back by itself", screen.screenOn && !screen.dimmed && !screen.blackout)
+            dimmed()
+            settings.idleOffSec = 0
+            level(0f)
+            assertFalse("a time of 0 is None too", screen.blackout)
+            dimmed()
+            settings.screenMode = "presence" // no device admin here: the screen waits for Android's own timeout
+            level(0.4f)
+            advance(3_000)
+            level(0.4f)
+            screen.setManualBrightness(0.7f)
+            assertTrue("on its way off it doesn't light up: $lit", screen.dimmed && lit.none { it > 0.05f })
+        } finally { screen.stop() }
+    }
+
     /** The Mirror's Off is its backlight, so its Dim stops where the screen can still be seen. */
     @Test fun onAScreenThatSleepsByItsBacklightDimStaysVisible() {
         val settings = dims().apply { dimBrightness = 0f }
