@@ -1,5 +1,6 @@
 {
  "title": "clock-weather-card: one blurred `text-shadow` on ha-card (#5427)",
+ "frames": [],
  "card": {
   "type": "custom:clock-weather-card",
   "entity": "weather.forecast_home",
@@ -12,7 +13,7 @@
    }
   },
   "card_mod": {
-   "style": "ha-card { background: linear-gradient(135deg, #f4e7c5, #7fa7c9); color: #fff; --primary-text-color: #fff; text-shadow: 0 0 4px #000; }"
+   "style": "ha-card { background: linear-gradient(135deg, #f4e7c5, #7fa7c9); --primary-text-color: #fff; text-shadow: 0 0 4px #000; }"
   }
  },
  "fixture": {

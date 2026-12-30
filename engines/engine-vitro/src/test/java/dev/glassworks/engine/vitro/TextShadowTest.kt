@@ -163,28 +163,34 @@ class TextShadowTest {
         }
     }
 
-    /** What's drawn at every panel's density: the shadow's own color, moved as far as it's told and as soft as CSS blurs it. */
+    /**
+     * What's drawn at every panel's density: a shadow of its own color, moved as far as it's told, whose softness is CSS's. A
+     * Gaussian adds its sigma squared to the variance of what it blurs, so the rows of the letters and of their shadow tell it.
+     */
     @Test
-    fun itIsDrawnWhereItsOffsetPutsItAsSoftAsItsBlur() {
+    fun itIsDrawnWhereItsOffsetPutsItWithHalfItsBlurAsSigma() {
         for (dpi in listOf(160, 213, 240, 320, 420)) {
             RuntimeEnvironment.setQualifiers("w600dp-h600dp-${dpi}dpi")
             val screen = Robolectric.buildActivity(Activity::class.java).setup()
             val dp = screen.get().resources.displayMetrics.density
-            for ((css, blur) in listOf("0 40px #f00" to 0f, "0 40px 8px #f00" to 8f)) {
+            for ((css, blur) in listOf("0 60px #f00" to 0f, "0 60px 4px #f00" to 4f, "0 60px 8px #f00" to 8f)) {
                 val what = "$dpi dpi, $css"
                 val c = config(JSONObject().put("type", "markdown").put("text_only", true).put("content", "HHHH"), "ha-card { color: #00f; text-shadow: $css; }")
                 val card = MarkdownCardView(testContext(screen.get(), store), c).apply { applyCardMod(c) }
                 screen.get().setContentView(card, ViewGroup.LayoutParams((200 * dp).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT))
                 ShadowLooper.idleMainLooper()
-                val bitmap = Bitmap.createBitmap(card.width, card.height + (60 * dp).toInt(), Bitmap.Config.ARGB_8888).also { card.draw(Canvas(it)) }
-                fun rows(of: (Int) -> Boolean) = (0 until bitmap.height).filter { y -> (0 until bitmap.width).any { x -> of(bitmap.getPixel(x, y)) } }
-                val text = rows { Color.blue(it) > 200 && Color.red(it) < 60 }
-                val shadow = rows { Color.alpha(it) > 5 && Color.red(it) > 200 && Color.blue(it) < 60 }
-                assertTrue("$what: text $text, shadow $shadow", text.isNotEmpty() && shadow.isNotEmpty())
-                assertEquals(what, 40.0 * dp, (shadow.first() + shadow.last() - text.first() - text.last()) / 2.0, 1.5)
-                // A blur of 8 px spreads each edge by about as much: two of the Gaussian's sigmas of 4.
-                val spread = ((shadow.last() - shadow.first()) - (text.last() - text.first())) / 2.0 / dp
-                assertEquals("$what: each edge $spread px softer", blur.toDouble(), spread, if (blur == 0f) 0.8 else 3.0)
+                val bitmap = Bitmap.createBitmap(card.width, card.height + (100 * dp).toInt(), Bitmap.Config.ARGB_8888).also { card.draw(Canvas(it)) }
+                val half = card.height / 2 + (30 * dp).toInt()
+                fun rows(range: IntRange) = range.map { y -> (0 until bitmap.width).sumOf { x -> Color.alpha(bitmap.getPixel(x, y)) }.toDouble() }
+                fun mean(r: List<Double>) = r.withIndex().sumOf { (y, a) -> y * a } / r.sum()
+                fun variance(r: List<Double>) = mean(r).let { m -> r.withIndex().sumOf { (y, a) -> (y - m) * (y - m) * a } / r.sum() }
+                val text = rows(0 until half)
+                val shadow = rows(half until bitmap.height)
+                assertEquals(what, 60.0 * dp, mean(shadow) + half - mean(text), 1.0)
+                val sigma = Math.sqrt((variance(shadow) - variance(text)).coerceAtLeast(0.0))
+                assertEquals("$what: sigma", blur * dp / 2.0, sigma, if (blur == 0f) 0.5 else 0.1 * blur * dp / 2 + 0.15)
+                val x = (0 until bitmap.width).maxBy { Color.alpha(bitmap.getPixel(it, half + mean(shadow).toInt())) }
+                bitmap.getPixel(x, half + mean(shadow).toInt()).let { assertTrue("$what: its own color", Color.red(it) > 200 && Color.blue(it) < 40) }
             }
             screen.pause().stop().destroy()
         }

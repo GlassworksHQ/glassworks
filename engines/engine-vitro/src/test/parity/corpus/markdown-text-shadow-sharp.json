@@ -1,8 +1,9 @@
 {
  "title": "Markdown: a sharp, moved `text-shadow` with an alpha (#5427)",
+ "frames": [],
  "card": {
   "type": "markdown",
-  "content": "## Good evening\n\nPlain, **bold**, *italic*, `code` and [a link](https://example.com).\n\n<ha-icon icon='mdi:lamp'></ha-icon> Lamp\n\n- One\n- Two\n\n| Room | Now |\n|---|---|\n| Hall | 21.4 |\n\n> A quote",
+  "content": "## Good evening\n\nPlain, **bold**, *italic*, `code` and [a link](/lovelace/0).\n\n<ha-icon icon='mdi:lamp'></ha-icon> Lamp\n\n- One\n- Two\n\n| Room | Now |\n|---|---|\n| Hall | 21.4 |\n\n> A quote",
   "card_mod": {
    "style": {
     ".": "ha-card { background: #4f7a63; color: #fff; --primary-text-color: #fff; text-shadow: 2px 2px rgba(0,0,0,.5); }"
