@@ -10,8 +10,10 @@ import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.TodoListCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
@@ -21,6 +23,7 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.buildCard
 import dev.glassworks.engine.vitro.ui.effectiveTheme
+import dev.glassworks.engine.vitro.ui.renderView
 import dev.glassworks.engine.vitro.ui.viewTheme
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -172,12 +175,78 @@ class OwnTextSizesTest {
         }
     }
 
+    /** button-card gives `ha-card` itself 1.2rem: its corners in `em` are of those 16.8 px. */
+    @Test fun anEmOnAButtonCardsCornersIsItsOwn() {
+        val config = """{"type":"custom:button-card","entity":"light.hall","card_mod":{"style":"ha-card { border-radius: 2em; }"}}"""
+        for (vars in listOf("a" to "b", "ha-font-size-m" to "20px", "ha-font-size-scale" to "1.25")) {
+            val vv = VitroView(activity, store, 0xFF000000.toInt())
+            val session = vv.useTestSession()
+            fun build(config: String, vararg more: Pair<String, String>) = all(vv.buildCard(
+                LovelaceParser.parseCard(JSONObject(config)), testContext(activity, store, theme = theme(vars, *more), session = session), false,
+            )).filterIsInstance<CardSurface>().first()
+            assertEquals("$vars", 33.6f, build(config).activeCardMod.borderRadiusDp!!, 0.05f)
+            val themed = theme(vars, "ha-card-border-radius" to "2em")
+            assertEquals("$vars: the theme's", 33.6f, themed.sizedFor("custom:button-card").cardBorderRadiusDp, 0.05f)
+            assertEquals("$vars: on a card in it the page's again", themed.cardBorderRadiusDp, themed.sizedFor("custom:button-card").sizedFor("tile").cardBorderRadiusDp, 0.05f)
+        }
+    }
+
+    /** Before 2026.12 the list is Material's, on its own `1rem` of text. */
+    @Test fun theOlderToDoListKeepsItsSizes() {
+        store.putLocal(EntityState("todo.list", "1", mapOf("friendly_name" to "List", "supported_features" to 127)))
+        fun card(items: String, vars: Pair<String, String>): View {
+            val session = testSession(store, haConfig = { JSONObject().put("version", "2026.11.0") },
+                subscribeWs = { msg, onEvent, _ -> if (msg.optString("type") == "todo/item/subscribe") onEvent(JSONObject("{\"items\":$items}")); {} })
+            val v = TodoListCardView(testContext(activity, store, theme = theme(vars), session = session), LovelaceParser.parseCard(JSONObject("""{"type":"todo-list","entity":"todo.list"}""")))
+            activity.setContentView(v)
+            repeat(2) {
+                ShadowLooper.idleMainLooper()
+                v.measure(MeasureSpec.makeMeasureSpec(400, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                v.layout(0, 0, v.measuredWidth, v.measuredHeight)
+            }
+            return v
+        }
+        HaText.install("en", mapOf("ui.panel.lovelace.cards.todo-list.unchecked_items" to "Active", "ui.panel.lovelace.cards.todo-list.no_unchecked_items" to "Nothing left"))
+        try {
+            val height = all(card("[]", "a" to "b")).filterIsInstance<TextView>().first { it.text.toString() == "Nothing left" }.height
+            for (vars in listOf("a" to "b", "ha-font-size-m" to "20px", "ha-font-size-scale" to "1.25")) {
+                assertEquals("$vars: a section's title", 14f, sizeOf(card("""[{"uid":"1","summary":"Milk","status":"needs_action"}]""", vars), "Active"), 0.05f)
+                val none = all(card("[]", vars)).filterIsInstance<TextView>().first { it.text.toString() == "Nothing left" }
+                assertEquals("$vars: the empty message", 14f, none.textSize, 0.05f)
+                assertEquals("$vars: and its line", height, none.height)
+            }
+        } finally {
+            HaText.install("en", emptyMap())
+        }
+    }
+
     /** One theme for all of a page's cards, not one for each: colors and lines are kept by theme. */
     @Test fun thePagesCardsShareOneTheme() {
         val page = theme("ha-font-size-m" to "20px")
         assertSame(page.sizedFor("custom:bubble-card"), page.sizedFor("custom:bubble-card"))
         val own = page.sizedFor("custom:bubble-card")
         assertSame(own.sizedFor("tile"), own.sizedFor("tile"))
+        for (theme in listOf(page, theme())) assertSame(theme.sizedFor("custom:button-card"), theme.sizedFor("custom:button-card"))
+    }
+
+    /** A button-card's theme is a copy on every page, for its own `em`: one for all of them, with one reading of their style. */
+    @Test fun aPageOfButtonCardsMakesOneThemeForThem() {
+        val cards = (1..40).joinToString(",") { """{"type":"custom:button-card","entity":"light.hall","name":"Hall $it","card_mod":{"style":"ha-card { border-radius: 2em; }"}}""" }
+        for (vars in listOf("a" to "b", "ha-font-size-m" to "20px")) {
+            val vv = page(vars, cards)
+            fun surfaces() = all(vv).filterIsInstance<CardSurface>().filter { it.cardType == "custom:button-card" }
+            assertEquals("$vars", 40, surfaces().size)
+            fun one(what: String, of: (CardSurface) -> Any) =
+                assertEquals("$vars: $what", 1, java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Any, Boolean>()).apply { surfaces().mapTo(this, of) }.size)
+            one("the theme") { it.cardScope.theme }
+            one("its variables") { it.cardScope.theme.vars }
+            one("the style as read") { it.activeCardMod }
+            val theme = surfaces().first().cardScope.theme
+            vv.renderView(0, forceRebuild = true, pushHistory = false, inPlace = true)
+            settle(vv)
+            assertEquals("$vars", 40, surfaces().size)
+            for (card in surfaces()) assertSame("$vars: the same one as the view is built again", theme, card.cardScope.theme)
+        }
     }
 
     @Test fun whatTakesThePagesSizeDoesByEitherVariable() {
