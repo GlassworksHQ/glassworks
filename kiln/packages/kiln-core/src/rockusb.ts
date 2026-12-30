@@ -162,7 +162,7 @@ export class RockUsbLoader implements LoaderDevice {
 
   /** Read-only: the chip, the GPT and its layout, the whole loader partition, and Copy A's state. */
   async read(l: RockUsbLayout, make: MakeLoader): Promise<LoaderRead> {
-    this.found = await reading(this.transport, () => readLoader(this.dev, l, make));
+    this.found = await reading(this.transport, () => readLoader(this.dev, l, make, this.log));
     return this.found;
   }
 
@@ -201,8 +201,13 @@ export class RockUsbLoader implements LoaderDevice {
   }
 }
 
-async function readLoader(dev: RockUsbDevice, l: RockUsbLayout, make: MakeLoader): Promise<LoaderRead> {
-  const { chip } = await dev.readChipInfo();
+/** The connect step's first command: a try that stopped before may have left its answers in the Loader. */
+const firstChipInfo = (dev: RockUsbDevice, log: (line: string) => void) =>
+  dev.readChipInfoFirst((bytes) => { log(`read away ${bytes} bytes an earlier try had left`); });
+
+/** `log`: the connect step's, on a panel an earlier try may have read. Without it, a Loader that just restarted. */
+async function readLoader(dev: RockUsbDevice, l: RockUsbLayout, make: MakeLoader, log?: (line: string) => void): Promise<LoaderRead> {
+  const { chip } = await (log ? firstChipInfo(dev, log) : dev.readChipInfo());
   if (!l.chips.includes(chip)) throw new Error(`the chip says ${chip || 'nothing'}, not ${l.chips.join(' or ')}. This isn't the device Kiln expects; nothing was changed.`);
   const gptBytes = await dev.readLba(0, l.gptSectors);
   let gpt: Gpt;
@@ -447,7 +452,7 @@ export class RockUsbMaskromLoader implements LoaderDevice {
   }
 
   private async checkLoader(l: RockUsbDirectLayout): Promise<string> {
-    const { chip } = await this.dev.readChipInfo();
+    const { chip } = await firstChipInfo(this.dev, this.log);
     if (!l.chips.includes(chip)) {
       throw new Error(`the chip says ${chip || 'nothing'}, not ${l.chips.join(' or ')}. This isn't the device Kiln expects; nothing was changed.`);
     }

@@ -57,7 +57,8 @@ export class MalformedResetStatus extends RockUsbError {}
 const RESET_STATUS_TIMEOUT_MS = 2_000;
 
 export class RockUsbDevice {
-  private tag = 1;
+  /** Each session starts somewhere else, so an answer left by an earlier one never has the tag this one waits for. */
+  private tag = crypto.getRandomValues(new Uint32Array(1))[0]!;
   private queue: Promise<void> = Promise.resolve();
 
   constructor(private readonly transport: RockUsbTransport, readonly lun = 0) {}
@@ -72,6 +73,19 @@ export class RockUsbDevice {
     const run = this.queue.then(fn, fn);
     this.queue = run.then(() => undefined, () => undefined);
     return run;
+  }
+
+  /**
+   * `readChipInfo` as a session's first command. When it fails and the device still had answers to an earlier session's
+   * commands queued, reads them away and asks once more. A device that answers gets nothing but the one command.
+   */
+  async readChipInfoFirst(onDrained?: (bytes: number) => void): Promise<ChipInfo> {
+    try { return await this.readChipInfo(); } catch (e) {
+      const bytes = await this.enqueue(async () => (await this.transport.drain?.()) ?? 0).catch(() => 0);
+      if (!bytes) throw e;
+      onDrained?.(bytes);
+      return this.readChipInfo();
+    }
   }
 
   /** Closes the underlying USB transport. */

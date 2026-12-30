@@ -15,6 +15,11 @@ export interface RockUsbTransport {
   bulkIn(length: number, timeoutMs?: number): Promise<Uint8Array>;
   /** Sends a vendor control OUT transfer on EP0 (used for MaskROM 0x0471/0x0472 RAM downloads). */
   controlOut?(request: number, index: number, data: Uint8Array, timeoutMs?: number): Promise<void>;
+  /**
+   * Reads away what the device still has queued for an earlier session, until it is quiet for `quietMs`, and frees a
+   * session that timed out. Sends nothing. Returns how many bytes there were.
+   */
+  drain?(quietMs?: number): Promise<number>;
   /** True when the USB device descriptor indicates MaskROM (bcdUSB bit 0 == 0) rather than U-Boot Loader. */
   readonly isMaskrom?: boolean;
   close(): Promise<void>;
@@ -58,6 +63,11 @@ export function isMaskromDevice(device: USBDevice): boolean {
 
 /** Same spirit as the FEL transport's 10 s: one 64 KiB LBA transfer at the slowest seen speed is ~1 s. */
 export const DEFAULT_TIMEOUT_MS = 10_000;
+
+/** How long nothing may come before the queue counts as empty: a queued answer comes within milliseconds. */
+const QUIET_MS = 500;
+/** 8 MiB of answers: far more than one session can leave, so a device that never stops sending ends here. */
+const MAX_DRAIN_READS = 128;
 
 /** The device didn't answer in time, or an earlier transfer already hadn't. */
 export class UsbTimeoutError extends Error {
@@ -174,6 +184,32 @@ export class WebUsbRockUsb implements RockUsbTransport {
       deadline = Date.now() + timeoutMs;
     }
     return buf;
+  }
+
+  async drain(quietMs = QUIET_MS): Promise<number> {
+    // a read that timed out still waits on the endpoint, and only closing the device ends it: before, so it doesn't
+    // take what is counted here, and after, so the read that found nothing doesn't take the next answer
+    await this.reopen();
+    let bytes = 0;
+    for (let i = 0; i < MAX_DRAIN_READS; i++) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const quiet = new Promise<undefined>((resolve) => { timer = setTimeout(() => { resolve(undefined); }, quietMs); });
+      const r = await Promise.race([this.device.transferIn(this.epIn, 64 * 1024).catch(() => undefined), quiet]);
+      clearTimeout(timer);
+      if (r?.status !== 'ok') break;
+      bytes += r.data?.byteLength ?? 0;
+    }
+    await this.reopen();
+    return bytes;
+  }
+
+  private async reopen(): Promise<void> {
+    const alternate = this.device.configuration?.interfaces.find((i) => i.interfaceNumber === this.ifaceNumber)?.alternate.alternateSetting ?? 0;
+    await this.close();
+    await this.device.open();
+    await this.device.claimInterface(this.ifaceNumber);
+    if (alternate !== 0) await this.device.selectAlternateInterface(this.ifaceNumber, alternate);
+    this.poisoned = false;
   }
 
   get isMaskrom(): boolean {
