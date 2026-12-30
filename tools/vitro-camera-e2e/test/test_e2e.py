@@ -399,5 +399,55 @@ class Silent(unittest.TestCase):
             self.check(name="webrtc", sound=0, ever=12)
 
 
+class Threads(unittest.TestCase):
+    """leaked_threads: shared pools are fine, one vitro-snapshot- is fine, two or any other stream thread is a leak."""
+
+    def test_one_snapshot_close_thread_is_shared(self):
+        self.assertEqual(
+            e2e.leaked_threads(["main"], ["main", "vitro-snapshot-"], ["main", "vitro-snapshot-"]),
+            [],
+        )
+        self.assertEqual(
+            e2e.leaked_threads(["main"], ["main", "Binder:1_1", "Binder:1_2"], ["main", "Binder:1_1", "Binder:1_2"]),
+            [],
+        )
+
+    def test_two_snapshot_close_threads_are_a_leak(self):
+        self.assertEqual(
+            e2e.leaked_threads(
+                ["main"],
+                ["main", "vitro-snapshot-", "vitro-snapshot-"],
+                ["main", "vitro-snapshot-", "vitro-snapshot-"],
+            ),
+            ["vitro-snapshot-"],
+        )
+        self.assertEqual(
+            e2e.leaked_threads(
+                ["main", "vitro-snapshot-"],
+                ["main", "vitro-snapshot-", "vitro-snapshot-"],
+                ["main", "vitro-snapshot-", "vitro-snapshot-"],
+            ),
+            ["vitro-snapshot-"],
+        )
+
+    def test_another_stream_thread_is_a_leak(self):
+        self.assertEqual(
+            e2e.leaked_threads(
+                ["main"],
+                ["main", "ExoPlayer:Playb", "vitro-snapshot-"],
+                ["main", "ExoPlayer:Playb", "vitro-snapshot-"],
+            ),
+            ["ExoPlayer:Playb"],
+        )
+        self.assertEqual(
+            e2e.leaked_threads(["main"], ["main", "vitro-snapshot2"], ["main", "vitro-snapshot2"]),
+            ["vitro-snapshot2"],
+        )
+        self.assertEqual(
+            e2e.leaked_threads(["main"], ["main", "x_mjpeg"], ["main"]),
+            [],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

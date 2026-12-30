@@ -24,7 +24,14 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactStackColumn
+import dev.glassworks.engine.vitro.ui.GridCardLayout
+import dev.glassworks.engine.vitro.ui.HorizontalStackRow
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.buildCard
+import dev.glassworks.engine.vitro.ui.drawsShadow
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -66,6 +73,128 @@ class BubbleFrameTest {
     private val button = """{"type": "custom:bubble-card", "card_type": "button", "entity": "switch.fan"}"""
     private val separator = """{"type": "custom:bubble-card", "card_type": "separator", "name": "Den"}"""
     private val player = """{"type": "custom:bubble-card", "card_type": "media-player", "entity": "media_player.den"}"""
+
+    @Test @Config(qualifiers = "tvdpi") fun conditionalStylesInAStackAtTvdpi() = compareStyles(grid = false)
+    @Test @Config(qualifiers = "420dpi") fun conditionalStylesInAStackAt420dpi() = compareStyles(grid = false)
+    @Test @Config(qualifiers = "tvdpi") fun conditionalStylesInAGridAtTvdpi() = compareStyles(grid = true)
+    @Test @Config(qualifiers = "420dpi") fun conditionalStylesInAGridAt420dpi() = compareStyles(grid = true)
+
+    private fun templateHost(replies: MutableList<(JSONObject) -> Unit>, vars: Map<String, String>): Pair<VitroView, VitroCardContext> {
+        val owner = VitroView(activity, store, Color.BLACK)
+        val session = owner.useTestSession(testSession(store, subscribeWs = { msg, answer, _ ->
+            if (msg.optString("type") == "render_template") replies.add(answer)
+            val stop: () -> Unit = {}
+            stop
+        }))
+        val ctx = testContext(activity, store, theme(vars),
+            resources = listOf(LovelaceResource("/hacsfiles/Bubble-Card/bubble-card.js", "module")), session = session)
+        return owner to ctx
+    }
+
+    @Test fun aLateWebCardPaintsItsShadowIntoTheHorizontalStackGap() {
+        val replies = mutableListOf<(JSONObject) -> Unit>()
+        // A transparent surface draws the theme shadow itself. A plain card_mod shadow
+        // belongs to the embedded page and can't exercise the row's clipping here.
+        val (owner, ctx) = templateHost(replies, mapOf(
+            "ha-card-background" to "transparent", "ha-card-box-shadow" to "0 0 0 4px #0f0",
+        ))
+        val first = JSONObject(button).put("styles", "{% if true %}\n.bubble-name { color: red }\n{% endif %}")
+        val config = LovelaceParser.parseCard(JSONObject("""{"type":"horizontal-stack","cards":[$first,$button]}"""))
+        val root = owner.buildCard(config, ctx, false)
+        fun layout() {
+            ShadowLooper.idleMainLooper()
+            root.measure(View.MeasureSpec.makeMeasureSpec(324, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            root.layout(0, 0, root.measuredWidth, root.measuredHeight)
+        }
+        layout()
+        replies.single()(JSONObject().put("result", ".bubble-name { transform: rotate(12deg) }"))
+        layout()
+        val row = all(root).filterIsInstance<HorizontalStackRow>().single()
+        val web = all(row.getChildAt(0)).filterIsInstance<WebIslandCardView>().single()
+        assertTrue("the web card paints its theme shadow", web.drawsShadow)
+        val pixels = Bitmap.createBitmap(row.width, row.height, Bitmap.Config.ARGB_8888)
+        row.draw(Canvas(pixels))
+        assertEquals("web shadow in the gap", Color.GREEN, pixels.getPixel(row.getChildAt(0).right + 1, row.height / 2))
+    }
+
+    /** The middle button is 75.2 CSS px. Its shadow paints into the gap before the next card. */
+    private fun compareStyles(grid: Boolean) {
+        val css = ".bubble-name { color: #ef0066 }"
+        val dp = activity.resources.displayMetrics.density
+        fun drawGroup(conditional: Boolean, mod: Boolean): Pair<List<List<Number>>, Bitmap> {
+            val replies = mutableListOf<(JSONObject) -> Unit>()
+            val (owner, ctx) = templateHost(replies, mapOf("bubble-box-shadow" to "0 4px 0 1px #0f0"))
+            val style = if (conditional) "{% if true %}\n$css\n{% endif %}" else css
+            val middle = JSONObject(button).put("styles", style).put("card_layout", "large").put("rows", 1.3)
+            if (mod) middle.put("card_mod", JSONObject().put("style", "ha-card { border: 6px solid #ff0000; padding: 2px; }"))
+            val layout = if (grid) """"type":"grid","columns":1,"square":false"""
+                else """"type":"vertical-stack""""
+            fun buildGroup(): View {
+                val config = LovelaceParser.parseCard(JSONObject("""{$layout,"cards":[$button,$middle,$button]}"""))
+                return owner.buildCard(config, ctx, false)
+            }
+            fun layoutGroup(root: View): ViewGroup {
+                ShadowLooper.idleMainLooper()
+                root.measure(View.MeasureSpec.makeMeasureSpec((324 * dp).toInt(), View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                root.layout(0, 0, root.measuredWidth, root.measuredHeight)
+                return all(root).filterIsInstance<ViewGroup>().single { if (grid) it is GridCardLayout else it is ExactStackColumn }
+            }
+            val root = buildGroup()
+            val row = layoutGroup(root)
+            if (row is GridCardLayout) assertFalse(row.square)
+            if (conditional) {
+                replies.single()(JSONObject().put("result", css))
+                layoutGroup(root)
+            }
+            val boxes = (0..2).map { i ->
+                val child = row.getChildAt(i)
+                // A grid can stretch its cards after recording their own heights.
+                val own = (child.layoutParams as? GridCardLayout.CellParams)?.own
+                val exact = own?.exact ?: ExactHeight.of(child, child.measuredHeight)
+                val main = own?.main ?: ExactHeight.mainOf(child, child.measuredHeight)
+                assertTrue("fraction lost on child $i: ${child.javaClass.simpleName} ($conditional, $mod)", exact.isFinite())
+                listOf<Number>(child.top, child.bottom, child.measuredHeight, exact, main)
+            }
+            val pixels = Bitmap.createBitmap(row.width, row.height, Bitmap.Config.ARGB_8888)
+            row.draw(Canvas(pixels))
+            if (!mod) assertEquals("shadow in the gap", Color.GREEN, pixels.getPixel(row.width / 2, row.getChildAt(1).bottom + 1))
+            if (mod) {
+                val middleView = row.getChildAt(1)
+                val surface = middleView as CardSurface
+                assertTrue("border", surface.drawnBorderSides.all { it >= (6 * dp).toInt() })
+                assertEquals("padding", ctx.px(2f), surface.paddingTop)
+                if (conditional) {
+                    val unsupported = ".bubble-name { transform: rotate(12deg) }"
+                    replies.single()(JSONObject().put("result", unsupported))
+                    layoutGroup(root)
+                    val web = all(row).filterIsInstance<WebIslandCardView>().single()
+                    assertTrue("native button released", all(row.getChildAt(1)).none { it is BubbleCardView })
+                    assertTrue("web frame border", web.drawnBorderSides.all { it >= (6 * dp).toInt() })
+                    assertEquals("the page owns its padding", 0, web.cssPaddingBottomPx)
+                    assertEquals("no extra padding around web card", row.getChildAt(1).width, web.width)
+                    middle.put("styles", unsupported)
+                    val direct = layoutGroup(buildGroup())
+                    assertTrue(direct.getChildAt(1) is WebIslandCardView)
+                    assertEquals(ExactHeight.expected(direct.getChildAt(1)), ExactHeight.expected(middleView))
+                    for (i in 0..2) {
+                        val expected = direct.getChildAt(i)
+                        val actual = row.getChildAt(i)
+                        assertEquals("web child $i top", expected.top, actual.top)
+                        assertEquals("web child $i bottom", expected.bottom, actual.bottom)
+                    }
+                }
+            }
+            return boxes to pixels
+        }
+        for (mod in listOf(false, true)) {
+            val plain = drawGroup(false, mod)
+            val styled = drawGroup(true, mod)
+            assertEquals("geometry with card_mod=$mod", plain.first, styled.first)
+            assertTrue("paint with card_mod=$mod", plain.second.sameAs(styled.second))
+        }
+    }
 
     /** The card with 20 px around it, as drawn. */
     private fun draw(json: String, vars: Map<String, String> = emptyMap()): Pair<BubbleCardView, Bitmap> {

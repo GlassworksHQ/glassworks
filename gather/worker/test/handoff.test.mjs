@@ -277,6 +277,97 @@ test('cancellation discards uploaded parts and invalidates outstanding grants', 
   assert.equal((await (await worker.mf.getR2Bucket('FILES')).list()).objects.length, 0);
 });
 
+test('ordinary writing characters are accepted in notes, contacts and replies while unsafe controls stay refused', async () => {
+  // #5412: joined emojis (ZWJ), ZWNJ, weak direction marks (LRM, RLM, ALM) and tabs.
+  for (const [label, text] of [
+    ['zwj-emoji', 'Stuck here 🤷‍♂️ 👩‍💻'],
+    ['zwnj', 'می‌خواهم نصب کنم'],
+    ['lrm', 'Model A\u200e (v2)'],
+    ['rlm', 'שלום\u200f 123'],
+    ['alm', 'مرحبا\u061c 123'],
+    ['tab', 'step\tresult'],
+  ]) {
+    const c = client();
+    const res = await c.create({ ...example, note: text, contact: text });
+    assert.equal(res.status, 201, label);
+    const created = await res.json();
+    assert.equal(created.note, text, label);
+    assert.equal(created.contact, text.replaceAll('\t', ' '), label);
+    const replyRes = await c.team(created.id, { op: 'reply', text });
+    assert.equal(replyRes.status, 200, label);
+    assert.equal((await replyRes.json()).reply.text, text, label);
+    assert.equal((await c.owner({ op: 'delete' })).status, 204);
+  }
+
+  // Bidi overrides/embeddings/isolates and other control/format chars stay refused and name the field.
+  for (const bad of [
+    'a\u202ab',
+    'a\u202bb',
+    'a\u202cb',
+    'a\u202db',
+    'a\u202eb',
+    'a\u2066b',
+    'a\u2067b',
+    'a\u2068b',
+    'a\u2069b',
+    'a\u0000b',
+    'a\u001bb',
+    'a\rb',
+    'a\u200bb',
+    'a\ufeffb',
+    'a\u{e0061}b',
+  ]) {
+    const nRes = await client().create({ ...example, note: bad });
+    assert.equal(nRes.status, 400, JSON.stringify(bad));
+    assert.deepEqual(await nRes.json(), { field: 'note' }, JSON.stringify(bad));
+    const cRes = await client().create({ ...example, contact: bad });
+    assert.equal(cRes.status, 400, JSON.stringify(bad));
+    assert.deepEqual(await cRes.json(), { field: 'contact' }, JSON.stringify(bad));
+  }
+
+  const newlineContact = await client().create({ ...example, contact: 'line1\nline2' });
+  assert.equal(newlineContact.status, 400);
+  assert.deepEqual(await newlineContact.json(), { field: 'contact' });
+
+  // Allowed marks or tabs that hide something redact() would catch must still be refused.
+  for (const [label, masked] of [
+    ['addr-zwj', 'panel at 192.\u200d0.2.10'],
+    ['addr-zwnj', 'panel at 192.\u200c0.2.10'],
+    ['addr-lrm', 'panel at 192.\u200e0.2.10'],
+    ['addr-rlm', 'panel at 192.\u200f0.2.10'],
+    ['addr-alm', 'panel at 192.\u061c0.2.10'],
+    ['addr-tab', 'panel at 192.\t0.2.10'],
+    ['mac-zwj', 'aa\u200d:bb:cc:dd:ee:ff'],
+    ['token-zwj', 'eyJ\u200dabcdef1234.abcdef1234.sig'],
+    ['kv-zwj', 'tok\u200den=fictional'],
+  ]) {
+    const nRes = await client().create({ ...example, note: masked });
+    assert.equal(nRes.status, 400, label);
+    assert.deepEqual(await nRes.json(), { field: 'note' }, label);
+    const cRes = await client().create({ ...example, contact: masked });
+    assert.equal(cRes.status, 400, label);
+    assert.deepEqual(await cRes.json(), { field: 'contact' }, label);
+  }
+
+  // Real emoji and Persian next to an already-redacted address pass; an unredacted address still fails.
+  const emojiPersianRedacted = 'Stuck 🤷‍♂️ می‌خواهم [address]';
+  const okRedacted = client();
+  const okRes = await okRedacted.create({ ...example, note: emojiPersianRedacted });
+  assert.equal(okRes.status, 201);
+  assert.equal((await okRes.json()).note, emojiPersianRedacted);
+  assert.equal((await okRedacted.owner({ op: 'delete' })).status, 204);
+  const rawAddrRes = await client().create({ ...example, note: 'Stuck 🤷‍♂️ می‌خواهم 192.0.2.10' });
+  assert.equal(rawAddrRes.status, 400);
+  assert.deepEqual(await rawAddrRes.json(), { field: 'note' });
+
+  const c = client();
+  const { id } = await ok(c.create(example));
+  assert.equal((await c.team(id, { op: 'reply', text: 'bad\u202ereply' })).status, 400);
+  assert.equal((await c.team(id, { op: 'reply', text: 'bad\u001breply' })).status, 400);
+  assert.equal((await c.team(id, { op: 'reply', text: '192.\u200d0.2.10' })).status, 400);
+  assert.equal((await c.owner({ op: 'delete' })).status, 204);
+});
+
 test('expiry removes the receipt and file, even if nobody is watching', async (t) => {
   const s = await start({ '../public/kiln-report.mjs': [['24 * 60 * 60 * 1000', '1000']] });
   t.after(() => s.mf.dispose());

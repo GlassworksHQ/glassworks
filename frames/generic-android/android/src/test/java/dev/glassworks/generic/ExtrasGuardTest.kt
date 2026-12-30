@@ -18,6 +18,7 @@ import dev.glassworks.MainActivity
 import dev.glassworks.engine.gecko.GeckoPinHarness
 import dev.glassworks.engine.gecko.GeckoShadows
 import dev.glassworks.glassworksRuntime
+import dev.glassworks.screen.ScreenReason
 
 /**
  * CodeRabbit on #364: another app on the device must not change a setting through MainActivity's extras. The
@@ -70,11 +71,11 @@ class ExtrasGuardTest {
         GeckoPinHarness(start(MainActivity::class.java.name).putExtra("screen", "off")).use { h ->
             val screen = h.app.glassworksRuntime.screen
             assertTrue(screen.offByRequest)
-            screen.hold("notification")
+            screen.hold(ScreenReason.NOTIFICATION)
             h.controller.recreate()
             h.idle()
             assertFalse(screen.offByRequest)
-            screen.release("notification")
+            screen.release(ScreenReason.NOTIFICATION)
         }
     }
 

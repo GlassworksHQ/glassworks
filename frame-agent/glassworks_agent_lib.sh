@@ -848,6 +848,9 @@ adb_build() { # fingerprint-to-leave-out|"" extra-lines|"": $ADB_KEYS.gw.tmp
   } > "$ADB_KEYS.gw.tmp" && [ $b_ = 0 ] && [ "$(grep -c '' "$ADB_KEYS.gw.tmp")" = "$n_" ] ||
     { rm -f "$ADB_KEYS.gw.tmp"; return 1; }
 }
+# <allow|remove> <fingerprint>: a frame whose adbd needs the computers in another file too redefines this after sourcing
+# the library. `remove` runs before the key leaves $ADB_KEYS, `allow` once it is in there. A failure is the answer.
+adb_changed() { return 0; }
 adb_revoked() { [ -n "$1" ] && grep -qxF "$1" "$ADB_REVOKED" 2>/dev/null; }
 adb_revoke() { # fingerprint add|drop: the record of installer keys removed on Manage
   { grep -vxF "$1" "$ADB_REVOKED" 2>/dev/null; [ "$2" != add ] || echo "$1"; } > "$ADB_REVOKED.tmp" &&
@@ -984,6 +987,7 @@ adb_allow() { # id fingerprint [once] (IAdbManager tx 1 on Android 10+; IUsbMana
   [ "$af_" = "$2" ] || { adb_answer "$1" error "changed"; return 0; }
   if adb_has "$2"; then
     adb_revoked "$2" && adb_revoke "$2" drop
+    adb_changed allow "$2" || { adb_answer "$1" error "couldn't pass the key on to adb"; return 0; }
     rm -f "$ADB_ASK"; : | adb_put adb-asking; adb_answer "$1" ok "already"; adb_dialog_want "$2"; return 0
   fi
   if [ "$3" = once ]; then
@@ -1005,12 +1009,14 @@ adb_allow() { # id fingerprint [once] (IAdbManager tx 1 on Android 10+; IUsbMana
   fi
   if ! adb_has "$2"; then adb_answer "$1" error "the key isn't in the adb key list after writing it"; return 0; fi
   adb_revoked "$2" && { adb_revoke "$2" drop || say "adb: couldn't clear the installer key's removal"; }
+  adb_changed allow "$2" || { adb_answer "$1" error "couldn't pass the key on to adb"; return 0; }
   rm -f "$ADB_ASK"; : | adb_put adb-asking
   adb_answer "$1" ok "allowed"; adb_dialog_want "$2"
 }
 adb_remove() { # id fingerprint
   adb_has "$2" || { adb_answer "$1" error "not-listed"; return 0; }
   if adb_installer "$2"; then adb_revoke "$2" add || { adb_answer "$1" error "couldn't record the removal"; return 0; }; fi
+  adb_changed remove "$2" || { adb_answer "$1" error "couldn't take the key away from adb"; return 0; }
   adb_build "$2" "" && adb_write "$ADB_KEYS.gw.tmp" || { adb_answer "$1" error "couldn't write the adb key list"; return 0; }
   if adb_has "$2"; then adb_answer "$1" error "the key is still in the adb key list"; return 0; fi
   adb_answer "$1" ok "removed"
