@@ -334,6 +334,9 @@ enum class HaChange(val year: Int, val month: Int) {
     /** Build cards independently while their first states load. */
     CARD_PLACEHOLDERS(2027, 1),
 
+    /** A card takes the room its own first read will fill: a list's rows, a graph's charts, a forecast's days. */
+    CARD_READ_SPACE(2027, 1),
+
     /** Lights, Climate and Maintenance have an editor of their own on HA's page, as Security has had since before. */
     SUMMARY_PANEL_EDITORS(2027, 1),
 
