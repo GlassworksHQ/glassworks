@@ -263,12 +263,13 @@ class BubbleCardView internal constructor(
             setPaddingRelative(0, 0, dpx(end), 0)
         }
         val iconSize = look.number(BubbleStyles.ICON, "--mdc-icon-size") ?: 24f
-        val iconColor = look.paint(BubbleStyles.ICON, "color", ctx.theme.primaryTextColor) ?: ctx.theme.primaryTextColor
+        val inherited = look.paint(BubbleStyles.PLAIN_CONTAINER, "color", ctx.theme.primaryTextColor) ?: ctx.theme.primaryTextColor
+        val iconColor = look.paint(BubbleStyles.ICON, "color", inherited) ?: inherited
         val icon = MdiIconView(ctx.context).apply { alpha = look.number(BubbleStyles.ICON, "opacity") ?: 1f }
         if (pinned) row.gravity = Gravity.TOP
         row.addView(icon, LinearLayout.LayoutParams(0, 0).apply { marginStart = dpx(8f) })
         val name = raw.text("name").orEmpty()
-        val set = look.text(BubbleStyles.NAME, 16f, 600, 1f, ctx.theme.primaryTextColor)
+        val set = look.text(BubbleStyles.NAME, 16f, 600, 1f, inherited)
         val title = if (name.isEmpty()) null else (bubbleText(ctx, set) as GeckoCutText).apply {
             pageParagraph = true
             maxLines = 1
@@ -453,7 +454,7 @@ class BubbleCardView internal constructor(
         // before the end. The name is 13 px / 600 (14 px in a pop-up's header) and the state 12 px at 70%, each on an 18 px line.
         val nameColumn = BubbleLines(ctx.context)
         val scrolling = raw.optBoolean("scrolling_effect", true)
-        val textColor = ctx.theme.primaryTextColor
+        val textColor = look.paint(containerSelectors, "color", ctx.theme.primaryTextColor) ?: ctx.theme.primaryTextColor
         val name = BubbleTextLine(ctx, look.text(BubbleStyles.NAME, if (inPopUp) 14f else 13f, 600, 1f, textColor), scrolling)
         // `.state-without-name`: full opacity at 14 px.
         val stateLine = BubbleTextLine(ctx, look.text(BubbleStyles.STATE, if (showName) 12f else 14f, 400, if (showName) 0.7f else 1f, textColor), scrolling)

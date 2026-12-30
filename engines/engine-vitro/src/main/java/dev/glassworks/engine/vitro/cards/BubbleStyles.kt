@@ -81,6 +81,7 @@ internal class BubbleStyles private constructor(private val won: Map<String, Map
         const val BACKGROUND = ".bubble-button-background"
         const val RANGE_FILL = ".bubble-range-fill"
         const val SUB_BUTTON = ".bubble-sub-button"
+        const val SUB_ICON = ".bubble-sub-button-icon"
         const val POP_UP = ".bubble-pop-up"
         const val POP_UP_BACKGROUND = ".bubble-pop-up-background"
         const val POP_UP_CONTAINER = ".bubble-pop-up-container"
@@ -226,6 +227,7 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
                 // media-player and separator carry `.bubble-container` alone.
                 if (uses.has(BubbleStyles.BUBBLE_CONTAINER)) {
                     val selectors = uses.containerSelectors
+                    resolve(given(selectors, "color", inline = false), "color", defaultLookup)
                     resolve(given(selectors, "background", inline = false), "background", defaultLookup)
                     resolve(given(selectors, "border", inline = false), "border", defaultLookup)
                 }
@@ -346,7 +348,7 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
 
     // Without a size from its ancestors, an explicit inherit resets both icon classes to ha-icon's default.
     fun subIconSize(): Float? {
-        val size = given(".bubble-sub-button-icon", "--mdc-icon-size", inline = false)?.value ?: return null
+        val size = given(BubbleStyles.SUB_ICON, "--mdc-icon-size", inline = false)?.value ?: return null
         return if (size == "inherit") 24f else size.removeSuffix("px").toFloatOrNull()
     }
 
@@ -497,6 +499,7 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
         private val COLOR_PROPERTIES = listOf("color", "background", "border")
         private val SINGLE_COLORS = listOf(
             BubbleStyles.ICON to "color",
+            BubbleStyles.SUB_ICON to "color",
             BubbleStyles.NAME to "color",
             BubbleStyles.STATE to "color",
             BubbleStyles.LINE to "background",
@@ -598,7 +601,7 @@ internal class BubbleUses(private val raw: org.json.JSONObject, private val enti
         BubbleStyles.CIRCLE -> !separator && icon
         BubbleStyles.STATE -> !standalone && !separator && hasHeader && !BubbleStateLine.content(raw, button, entity).isNullOrEmpty()
         BubbleStyles.RANGE_FILL -> hasSubSlider && hasHeader || media || (!standalone && !separator && !popUp && button == "slider" && entity != null && !isColorSlider)
-        BubbleStyles.SUB_BUTTON -> hasHeader && subIndices.isNotEmpty()
+        BubbleStyles.SUB_BUTTON, BubbleStyles.SUB_ICON -> hasHeader && subIndices.isNotEmpty()
         BubbleStyles.POP_UP, BubbleStyles.POP_UP_BACKGROUND, BubbleStyles.POP_UP_CONTAINER -> popUp
         BubbleStyles.CLOSE_BUTTON, BubbleStyles.CLOSE_ICON -> showsClose
         BubbleStyles.BACKDROP -> hasBackdrop

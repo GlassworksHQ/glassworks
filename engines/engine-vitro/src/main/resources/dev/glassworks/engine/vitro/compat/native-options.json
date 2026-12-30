@@ -1555,15 +1555,15 @@
     },
     "bubbleJinja": {"pattern": "^(?![\\s\\S]*(?:\\$\\{|\\[\\[\\[))[\\s\\S]*\\{(?:\\{|%)[\\s\\S]*$"},
     "bubbleText": {
-      "anyOf": ["@bubbleJinja", {"pattern": "^(?![\\s\\S]*(\\$\\{|\\{\\{|\\{%|\\[\\[\\[))[\\s\\S]*$"}],
+      "pattern": "^(?:(?![\\s\\S]*(?:\\$\\{|\\[\\[\\[))[\\s\\S]*\\{(?:\\{|%)[\\s\\S]*|(?![\\s\\S]*(\\$\\{|\\{\\{|\\{%|\\[\\[\\[))[\\s\\S]*)$",
       "why": "Bubble handles JavaScript in the web card"
     },
     "bubbleName": {
-      "anyOf": ["@bubbleJinja", {"pattern": "^(?![\\s\\S]*(\\$\\{|\\{\\{|\\{%|\\[\\[\\[|<[a-zA-Z/!]|&(?!(?:amp|lt|gt|quot|apos|nbsp|deg|#[0-9]+|#[xX][0-9a-fA-F]+);)(?:[a-zA-Z][a-zA-Z0-9]*;|#[0-9]|#[xX][0-9a-fA-F]|[AEIOUYaeiouy]acute|[AEIOUaeiou](?:circ|grave)|[AEIOUaeiouy]uml|[ANOano]tilde|[Aa]ring|[Cc]cedil|[Oo]slash|AElig|aelig|ETH|eth|THORN|thorn|szlig|AMP|COPY|GT|LT|QUOT|REG|acute|amp|brvbar|cedil|cent|copy|curren|deg|divide|frac(?:12|14|34)|gt|iexcl|iquest|laquo|lt|macr|micro|middot|nbsp|not|ord[fm]|para|plusmn|pound|quot|raquo|reg|sect|shy|sup[123]|times|uml|yen)))[\\s\\S]*$"}],
+      "pattern": "^(?:(?![\\s\\S]*(?:\\$\\{|\\[\\[\\[))[\\s\\S]*\\{(?:\\{|%)[\\s\\S]*|(?![\\s\\S]*(\\$\\{|\\{\\{|\\{%|\\[\\[\\[|<[a-zA-Z/!]|&(?!(?:amp|lt|gt|quot|apos|nbsp|deg|#[0-9]+|#[xX][0-9a-fA-F]+);)(?:[a-zA-Z][a-zA-Z0-9]*;|#[0-9]|#[xX][0-9a-fA-F]|[AEIOUYaeiouy]acute|[AEIOUaeiou](?:circ|grave)|[AEIOUaeiouy]uml|[ANOano]tilde|[Aa]ring|[Cc]cedil|[Oo]slash|AElig|aelig|ETH|eth|THORN|thorn|szlig|AMP|COPY|GT|LT|QUOT|REG|acute|amp|brvbar|cedil|cent|copy|curren|deg|divide|frac(?:12|14|34)|gt|iexcl|iquest|laquo|lt|macr|micro|middot|nbsp|not|ord[fm]|para|plusmn|pound|quot|raquo|reg|sect|shy|sup[123]|times|uml|yen)))[\\s\\S]*)$",
       "why": "Bubble handles JavaScript and HTML names in the web card",
       "note": "What counts as HTML is ButtonCardCompat.isHtml's; the card draws the characters these references stand for. A name or a state from Home Assistant stays plain text"
     },
-    "bubbleIcon": {"anyOf": ["@bubbleJinja", "@icon", {"values": [""]}], "why": "an icon is a set and a name, such as `mdi:lamp`"},
+    "bubbleIcon": {"anyOf": ["@icon", {"values": [""]}, "@bubbleJinja"], "why": "an icon is a set and a name, such as `mdi:lamp`"},
     "bubbleLayout": {"values": ["normal", "large"], "why": "Vitro draws a pop-up's header in Bubble's normal and large layouts"},
     "bubbleLayouts": {"values": ["normal", "large", "large-2-rows", "large-sub-buttons-grid"]},
     "bubbleRows": {
@@ -1647,7 +1647,7 @@
       "why": "Bubble formats a forecast or a nested attribute its own way"
     },
     "bubbleStateContent": {
-      "anyOf": ["@bubbleJinja", {"pattern": "^\\s*(?![\\s\\S]*forecast)(?:[A-Za-z0-9_]*|entity-id|last-(?:changed|updated|triggered))\\s*$"}],
+      "pattern": "^(?:(?![\\s\\S]*(?:\\$\\{|\\[\\[\\[))[\\s\\S]*\\{(?:\\{|%)[\\s\\S]*|\\s*(?![\\s\\S]*forecast)(?:[A-Za-z0-9_]*|entity-id|last-(?:changed|updated|triggered))\\s*)$",
       "why": "Bubble formats nested attributes and forecasts in the web card"
     },
     "bubbleSubConditions": {"list": "@bubbleSubCondition"},
@@ -1877,6 +1877,7 @@
       "cursor": "@bubbleCursor"
     }},
     "bubbleContainerStyle": {"keys": {
+      "color": "@bubblePaint",
       "background": "@bubbleBackground", "background-color": "@bubblePaint", "border": "@bubbleBorder",
       "border-radius": "@bubblePx", "box-shadow": {"values": ["none"]}, "cursor": "@bubbleCursor"
     }},
@@ -1931,7 +1932,7 @@
         ".bubble-icon-container": {"keys": {"--mdc-icon-size": "@bubbleIconPx", "background": "@bubbleBackground", "background-color": "@bubblePaint", "border-radius": {"anyOf": ["@bubblePx", {"values": ["50%"]}]}, "opacity": "@bubbleOpacity", "cursor": "@bubbleCursor"}},
         ".bubble-button-background": {"keys": {"border": "@bubbleBorder", "border-radius": "@bubblePx", "color": "@bubblePaint", "background": "@bubbleBackground", "background-color": "@bubblePaint", "opacity": "@bubbleOpacity", "cursor": "@bubbleCursor"}},
         ".bubble-range-fill": {"keys": {"background": "@bubbleBackground", "background-color": "@bubblePaint", "opacity": "@bubbleOpacity", "border-radius": "@bubblePx", "cursor": "@bubbleCursor"}},
-        ".bubble-sub-button-icon": {"keys": {"--mdc-icon-size": {"anyOf": ["@bubbleIconPx", {"values": ["inherit"]}]}}},
+        ".bubble-sub-button-icon": {"keys": {"color": "@bubblePaint", "--mdc-icon-size": {"anyOf": ["@bubbleIconPx", {"values": ["inherit"]}]}}},
         ".bubble-sub-button": "@bubbleSubButtonStyle",
         ".bubble-sub-button-*": "@bubbleSubButtonStyle",
         "ha-card": "@bubbleCardVars", ":host": "@bubbleCardVars"
@@ -1969,7 +1970,7 @@
         ".bubble-container": "@bubbleContainerStyle",
         ".bubble-icon-container": {"keys": {"--mdc-icon-size": "@bubbleIconPx", "background": "@bubbleBackground", "background-color": "@bubblePaint", "border-radius": {"anyOf": ["@bubblePx", {"values": ["50%"]}]}, "opacity": "@bubbleOpacity", "cursor": "@bubbleCursor"}},
         ".bubble-button-background": {"keys": {"border": "@bubbleBorder", "border-radius": "@bubblePx", "color": "@bubblePaint", "background": "@bubbleBackground", "background-color": "@bubblePaint", "opacity": "@bubbleOpacity", "cursor": "@bubbleCursor"}},
-        ".bubble-sub-button-icon": {"keys": {"--mdc-icon-size": {"anyOf": ["@bubbleIconPx", {"values": ["inherit"]}]}}},
+        ".bubble-sub-button-icon": {"keys": {"color": "@bubblePaint", "--mdc-icon-size": {"anyOf": ["@bubbleIconPx", {"values": ["inherit"]}]}}},
         ".bubble-sub-button": "@bubbleSubButtonStyle",
         ".bubble-sub-button-*": "@bubbleSubButtonStyle"
       }

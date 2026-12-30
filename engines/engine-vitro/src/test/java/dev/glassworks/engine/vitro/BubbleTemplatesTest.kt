@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.cards.BubbleTextLine
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -110,6 +111,14 @@ class BubbleTemplatesTest {
         assertTrue(asked.none { it.request.has("variables") })
         asked.single { it.request.getString("template").startsWith("{{") }.answer(true)
         assertTrue(descendants(view).filterIsInstance<TextView>().any { it.text.toString() == "true" })
+        val glyph = descendants(view).filterIsInstance<MdiIconView>().single()
+        val icon = asked.single { it.request.getString("template").startsWith("{%") }
+        assertEquals(0, glyph.layoutParams.width)
+        icon.answer("mdi:fan")
+        assertEquals("mdi:fan", glyph.icon)
+        assertTrue(glyph.layoutParams.width > 0)
+        icon.answer("")
+        assertEquals(0, glyph.layoutParams.width)
     }
 
     @Test fun liveStateAndTemplateUpdatesKeepEachOther() {

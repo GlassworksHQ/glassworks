@@ -16,7 +16,7 @@
     "card_type": "button",
     "entity": "switch.fan",
     "name": "Sizes",
-    "styles": ".bubble-sub-button { width: 46px; height: 42px } .bubble-sub-button-icon { --mdc-icon-size: inherit }",
+    "styles": ".bubble-sub-button { width: 46px; height: 42px } .bubble-sub-button-icon { --mdc-icon-size: inherit } .bubble-container { color: #ff7043 }",
     "sub_button": [
      {
       "entity": "switch.fan",
@@ -33,7 +33,7 @@
     "card_type": "button",
     "entity": "switch.fan",
     "name": "Cascade",
-    "styles": ".bubble-icon-container { --mdc-icon-size: 32px } .bubble-icon { --mdc-icon-size: 20px } .bubble-sub-button { width: 44px; height: 34px } .bubble-sub-button-2 { width: 55px; height: 40px } .bubble-sub-button-icon { --mdc-icon-size: 18px }",
+    "styles": ".bubble-icon-container { --mdc-icon-size: 32px } .bubble-icon { --mdc-icon-size: 20px } .bubble-sub-button { width: 44px; height: 34px } .bubble-sub-button-2 { width: 55px; height: 40px } .bubble-sub-button-icon { --mdc-icon-size: 18px } .bubble-sub-button-icon { color: #ab47bc }",
     "sub_button": [
      {
       "entity": "switch.fan",

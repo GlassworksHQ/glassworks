@@ -356,7 +356,8 @@ internal class BubbleSubButtonView(
             else -> null
         } else null
         val name = if (!showsIcon) "" else resolvedIcon ?: sliderIcon ?: s?.let { menu?.selectedIcon(it) ?: MdiIcons.resolveIconName(null, it) }.orEmpty()
-        if (name.isEmpty()) icon.visibility = GONE else { icon.setIcon(name, textColor); icon.visibility = if (pictureShown != null) GONE else VISIBLE }
+        val iconColor = look.paint(BubbleStyles.SUB_ICON, "color", unset = textColor) ?: textColor
+        if (name.isEmpty()) icon.visibility = GONE else { icon.setIcon(name, iconColor); icon.visibility = if (pictureShown != null) GONE else VISIBLE }
         arrow?.setIcon("mdi:chevron-down", textColor)
         menu?.refresh()
         check()
