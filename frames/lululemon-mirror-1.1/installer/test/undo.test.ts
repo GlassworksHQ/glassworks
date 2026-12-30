@@ -121,6 +121,8 @@ class Mirror {
   }
 
   /** Puts bytes on the eMMC for good, as something other than Undo did. */
+  /** What tools/uart-booti-test.html does to a waiting request: only the first 0x400 bytes of misc. */
+  clearRequest() { const misc = this.bytes('misc'); misc.fill(0, 0, 0x400); this.put('misc', misc); }
   put(n: Block, b: Uint8Array) { for (const d of ['dev', 'disk']) writeFileSync(join(this.dir, d, n), b); }
   bytes(n: Block) { return new Uint8Array(readFileSync(join(this.dir, 'dev', n))); }
   env() { return this.bytes('mmcblk2').slice(ENV_AT, ENV_AT + 4096); }
@@ -156,11 +158,12 @@ class Mirror {
     for (const f of ['dead', 'writes', 'restart']) rmSync(join(this.dir, f), { force: true });
     writeFileSync(join(this.dir, 'n'), '0'); writeFileSync(join(this.dir, 'r'), '0');
     writeFileSync(join(this.dir, 'mounts'), this.mounts);
+    writeFileSync(join(this.dir, 'cache'), 'write back\n');
     for (const n of ['boot_b', 'vbmeta_a', 'misc', 'dtbo_a'] as const) writeFileSync(k(`${n}.img`), this.bytes(n));
     writeFileSync(k('uboot_env.img'), this.env());
     const local = (s: string) => s.replaceAll('/data/local/tmp/kiln', join(this.dir, 'k'));
     const script = local(this.script).replaceAll('/dev/block/by-name/', `${this.dir}/dev/`).replaceAll('/dev/block/mmcblk2', join(this.dir, 'dev/mmcblk2'))
-      .replaceAll('/proc/mounts', join(this.dir, 'mounts')).replaceAll('/proc/sys/vm/drop_caches', '/dev/null')
+      .replaceAll('/proc/mounts', join(this.dir, 'mounts')).replaceAll('/sys/block/mmcblk2/queue/write_cache', join(this.dir, 'cache')).replaceAll('/proc/sys/vm/drop_caches', '/dev/null')
       .replaceAll('[ ! -b ', '[ ! -e ').replace('while true; do', 'while [ ! -e "$K/op.done" ]; do');
     writeFileSync(join(this.dir, 'ops.sh'), script);
     let off = false;
@@ -248,11 +251,15 @@ async function sweep(mirror: (from?: State) => Mirror, until?: Started) {
         hit = { state, started: await m.start() };
         known.push(hit);
         if (until) { if (hit.started === until) return { events: whole.events, seen: [{ event, kept, started: hit.started }] }; seen.push({ event, kept, started: hit.started }); continue; }
-        // a request that this start left in misc has to be cleared first (the tool in tools/uart-booti-test.html)
+        // a request that this start left in misc has to be cleared first (the tool in tools/uart-booti-test.html), and Undo
+        // has to run before the next start, which would only ask again
         const again = await undo(m).catch((e: unknown) => e);
         if (again instanceof PendingReset) {
           expect(['restart loop', 'recovery']).toContain(hit.started);
-          const misc = m.bytes('misc'); misc.fill(0, 0, 0x400); m.put('misc', misc);
+          m.clearRequest();
+          expect(await m.start()).toBe(hit.started);
+          await expect(undo(m)).rejects.toBeInstanceOf(PendingReset);
+          m.clearRequest();
           await undo(m);
         } else expect(again).toBeUndefined();
         expect(await m.start()).toBe('stock');
@@ -277,7 +284,15 @@ describe.each<[string, string | undefined]>([
     await undo(m, undefined, undefined, log);
     expect(m.kept).toEqual([storage('software', true).slice(0, START)]);
     expect(m.writes).toEqual(['userdata 0 4096', `userdata 0 ${START}`, `mmcblk2 ${ENV_AT} 4096`, 'boot_b 0 65536']);
-    expect(log).toContain('misc: no request is waiting');
+    // research/undo.md and the test plan ask for these lines, so each has to reach the log people see
+    expect(log.filter((l) => /^(misc|app storage|(uboot_env|boot_b) restored)/.test(l))).toEqual([
+      'misc: no request is waiting',
+      'app storage: the 4 MiB to erase are kept in this browser',
+      'app storage flushed to the eMMC (its cache: write back)',
+      'app storage erased and read back',
+      'uboot_env restored and verified',
+      'boot_b restored and verified',
+    ]);
     expect(m.restarted).toBe(true);
     expect(await m.start()).toBe('stock');
     isBack(m);
@@ -335,6 +350,26 @@ describe.each<[string, string | undefined]>([
     expect([m.writes, m.kept]).toEqual([[], []]);
     expect(m.bytes('misc')).toEqual(TO_RECOVERY);
     expect(await m.start()).toBe('glassworks'); // Glassworks' start doesn't look at misc
+  });
+
+  it.each<[string, Started, (m: Mirror) => void]>([
+    ['half of the first 4 KiB erased', 'restart loop', (m) => { const u = m.bytes('userdata'); u.fill(0, 0, 2048); m.put('userdata', u); }],
+    ['the Undo before this one, which left Glassworks\' storage', 'recovery', (m) => {
+      const disk = m.bytes('mmcblk2'); disk.set(STOCK.uboot_env, ENV_AT);
+      m.put('mmcblk2', disk); m.put('boot_b', STOCK.boot_b);
+    }],
+  ])('a Mirror that asks for recovery at every start (%s): clearing only helps when Undo runs before the next start', async (_what, started, state) => {
+    const m = mirror();
+    state(m);
+    expect(await m.start()).toBe(started);
+    await expect(undo(m)).rejects.toBeInstanceOf(PendingReset);
+    m.clearRequest();
+    expect(await m.start()).toBe(started); // the request is back
+    await expect(undo(m)).rejects.toBeInstanceOf(PendingReset);
+    m.clearRequest();
+    await undo(m);
+    expect(await m.start()).toBe('stock');
+    isBack(m);
   });
 
   it('a helper whose dd can\'t flush writes nothing', async () => {

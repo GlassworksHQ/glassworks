@@ -40,8 +40,23 @@ describe('a plan that erases the app storage', () => {
     const parts: string[] = [];
     await undo({ ...plan, checkUndo: async () => { did.push('check'); } }, fb, keep, log, parts);
     expect(did).toEqual(['check', 'read misc', 'read storage', 'keep 16', 'erase', 'write env', 'flush', 'write boot', 'flush', 'restart']);
-    expect(parts).toEqual([`${APP_STORAGE} write`, `${APP_STORAGE} verify`]);
+    // the copy is a read of its own: a write is only reported once the erase begins
+    expect(parts).toEqual([`${APP_STORAGE} read`, `${APP_STORAGE} write`, `${APP_STORAGE} verify`]);
     expect(log.slice(0, 2)).toEqual(['misc: no request is waiting', `app storage: the ${fmtSize(16)} to erase are kept in this browser`]);
+  });
+
+  it.each(['read', 'keep'] as const)('reports no write when it can\'t %s the copy', async (what) => {
+    const { fb, keep } = link(new Uint8Array(4096), what === 'read' ? { read: async () => { throw new Error('cable'); } } : {});
+    const parts: string[] = [];
+    await undo(plan, fb, what === 'keep' ? async () => { throw new Error('QuotaExceededError'); } : keep, [], parts).catch(() => {});
+    expect(parts).toEqual([`${APP_STORAGE} read`]);
+  });
+
+  it('what the connection itself logs is in undo\'s log', async () => {
+    const { fb, keep } = link(new Uint8Array(4096), { erase: async () => { fb.log('flushed'); } });
+    const log: string[] = [];
+    await undo(plan, fb, keep, log);
+    expect(log).toContain('flushed');
   });
 
   it('storage that is empty already has nothing to keep, and is erased all the same', async () => {

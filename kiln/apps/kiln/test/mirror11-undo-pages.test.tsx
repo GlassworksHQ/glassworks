@@ -4,7 +4,8 @@
 import { readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { PendingReset, StorageNotErased } from '@glassworks/kiln-core';
+import { BackupStore, PendingReset, StorageNotErased, backupFile, type InstallerLink } from '@glassworks/kiln-core';
+import { installFakeIdb } from '../../../packages/kiln-core/test/fakeIdb';
 import { kilnFrame as frame } from '@glassworks/lululemon-mirror-1.1-installer/kiln';
 import { kilnSim } from '@glassworks/lululemon-mirror-1.1-installer/sim';
 import { I18nProvider } from '../src/i18n/I18n';
@@ -105,6 +106,19 @@ describe('Mirror 1.1 Undo', () => {
     s.close();
   });
 
+  it('a waiting request on a second Undo doesn\'t say the panel is as it was, and warns against a restart', async () => {
+    const s = await show('undo-connect');
+    await act(async () => {
+      s.store.dispatch({ type: 'changed', by: 'written' });
+      s.store.dispatch({ type: 'start', flow: 'undo', now: Date.now() });
+      s.store.dispatch({ type: 'fail', failure: explain(new PendingReset('clear-first', 'boot-recovery', 'waiting'), 3, 'none', false, 'written', 2) });
+    });
+    expect(text()).toContain('This try changed nothing');
+    expect(text()).not.toMatch(/Nothing on your panel has changed/);
+    expect(text()).toMatch(/don’t unplug or restart/);
+    s.close();
+  });
+
   it('the guide it links to exists, and names the tool', () => {
     const guide = readFileSync(`${process.cwd()}/../../../frames/lululemon-mirror-1.1/research/undo.md`, 'utf8');
     expect(guide).toMatch(/^## Clear a waiting request$/m);
@@ -123,6 +137,77 @@ describe('Mirror 1.1 Undo', () => {
     expect(text()).toContain('misc: no request is waiting');
     expect(text()).not.toMatch(/abab|vbmeta_a/);
     s.close();
+  });
+
+  /** Runs Undo's restore over a link that answers from memory. Returns what the page said while it ran. */
+  async function restore(erase: () => Promise<void>) {
+    const s = await show('undo-connect');
+    const inside = s as unknown as { d: { recipe: typeof sim.recipe; backups: BackupStore }; confirmedUndo: unknown; restore(fb: InstallerLink): Promise<void>; fail(at: number, e: unknown): void };
+    const plan = { ...sim.recipe.backup, checkUndo: async () => {}, ours: undefined };
+    inside.d.recipe = { ...sim.recipe, backup: plan };
+    inside.d.backups = new BackupStore('mirror11-pages');
+    inside.confirmedUndo = { files: new Map(plan.parts.map((p) => [p, new Uint8Array(4096)])) };
+    const seen: { sub: string; touched: boolean }[] = [];
+    const stop = s.store.subscribe(() => {
+      const { progress: { sub }, touched } = s.store.state;
+      if (seen.at(-1)?.sub !== sub) seen.push({ sub, touched });
+    });
+    await act(async () => {
+      s.store.dispatch({ type: 'start', flow: 'undo', now: Date.now() });
+      await inside.restore({
+        log: () => {}, getvar: async () => '', partitionSize: async () => 4096, readPartition: async () => new Uint8Array(4096),
+        flashVerified: async () => {}, reboot: async () => {}, readStorage: async () => new Uint8Array(4096).fill(7), eraseStorage: erase,
+      }).catch((e: unknown) => { inside.fail(3, e); });
+    });
+    stop();
+    return { s, seen, store: inside.d.backups };
+  }
+
+  it('saves a copy first, as a step of its own that writes nothing, and only then erases', async () => {
+    const idb = installFakeIdb();
+    try {
+      const { s, seen } = await restore(async () => {});
+      expect(seen.filter((x) => /copy|Erasing/.test(x.sub))).toEqual([
+        { sub: 'Saving a copy of what it erases', touched: false }, { sub: 'Erasing the app storage', touched: true },
+      ]);
+      expect(s.store.state.screen).toBe('done');
+      s.close();
+    } finally { idb.restore(); }
+  });
+
+  it.each([[false, 'This try changed nothing'], [true, 'Kiln stopped while erasing the app storage']])('an erase that stopped (started: %s) counts as a write only once it began', async (started, said) => {
+    const idb = installFakeIdb();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const { s } = await restore(async () => { throw new StorageNotErased('RAM helper op "erase-userdata" failed', started); });
+      expect(s.store.state).toMatchObject({ screen: 'error', touched: started, failure: { wrote: started } });
+      expect(s.store.state.changed).toBe(started ? 'written' : undefined);
+      expect(text()).toContain(said);
+      s.close();
+    } finally { idb.restore(); vi.restoreAllMocks(); }
+  });
+
+  it('says before it starts that a copy stays in this browser; keeps only the latest; and deletes it on request, without the backup', async () => {
+    const idb = installFakeIdb();
+    try {
+      const u = await show('undo');
+      expect(text()).toContain('saves a copy of the part it erases in this browser');
+      u.close(); cleanup();
+
+      const first = await restore(async () => {});
+      const { store } = first;
+      const boot = await backupFile('boot', new Uint8Array(16));
+      await store.save({ id: 'mirror11-backup-20261212-200000', created: '2026-12-12T20:00:00Z', bootWasPatched: false, files: [{ part: 'boot', size: 16, sha256: boot.sha256 }] }, [boot]);
+      first.s.close(); cleanup();
+      const { s } = await restore(async () => {});
+      expect(await store.storageCopies()).toHaveLength(1);
+
+      await vi.waitFor(() => { expect(text()).toContain('It can hold personal data'); });
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Delete the copy' })); });
+      await vi.waitFor(() => { expect(text()).toContain('The copy is deleted'); });
+      expect((await store.list()).map((m) => m.id)).toEqual(['mirror11-backup-20261212-200000']);
+      s.close();
+    } finally { idb.restore(); }
   });
 
   it('Done says nothing of it when none was', async () => {
