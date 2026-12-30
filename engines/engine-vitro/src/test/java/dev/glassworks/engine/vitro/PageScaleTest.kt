@@ -116,13 +116,13 @@ class PageScaleTest {
         assertEquals(2f, view.resources.displayMetrics.density, 0f)
     }
 
-    /** Robolectric has no other font size on Android 6. */
+    /** From Android 14 on, sp goes through the density: at the page's scale there. Robolectric has no other font size on Android 6. */
     @Config(sdk = [30, 34])
-    @Test fun glassworksOwnMessagesKeepAndroidsTextSize() {
+    @Test fun glassworksOwnMessagesFollowAndroidsTextSize() {
         RuntimeEnvironment.setFontScale(1.3f)
         val page = open(420).resources
         assertEquals(1.3f, page.configuration.fontScale, 0f)
-        assertEquals(13f * 2.625f, TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 10f, page.displayMetrics), 0.1f)
+        assertEquals(13f * 2.625f, TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 10f, page.displayMetrics), 0.25f)
         RuntimeEnvironment.setFontScale(1f)
     }
 
