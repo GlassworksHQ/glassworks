@@ -265,6 +265,10 @@ internal class HaDropdown(
         super.dispatchDraw(canvas)
     }
 
+    fun addCheck(item: View) {
+        rows.addView(item, LinearLayout.LayoutParams(MATCH_PARENT, px(40f)))
+    }
+
     fun addItem(icon: String, label: String, danger: Boolean = false): View {
         val dangerColor = if (danger) theme.color("ha-color-on-danger-quiet") else null
         val item = if (danger) {

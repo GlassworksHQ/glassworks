@@ -120,6 +120,12 @@ class Home(unittest.TestCase):
         self.case({"energy_prefs": {"energy_sources": []}})
         self.assertEqual(H.panels()["energy"]["url_path"], "energy")
 
+    def test_calendar_panel_is_listed_only_when_requested(self):
+        self.assertNotIn("calendar", H.panels())
+        self.case({"panels": ["calendar"]})
+        self.assertEqual("calendar", H.panels()["calendar"]["component_name"])
+        self.assertFalse(H.panels()["calendar"]["require_admin"])
+
     def test_todo_panel_is_listed_only_when_the_fixture_requests_it(self):
         self.assertNotIn("todo", H.panels())
         self.case({"panels": ["todo"]})
