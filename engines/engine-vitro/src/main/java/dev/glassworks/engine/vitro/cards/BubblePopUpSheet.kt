@@ -9,7 +9,10 @@ import android.animation.AnimatorListenerAdapter
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Shader
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
@@ -85,12 +88,19 @@ internal class BubblePopUpSheet(
     private val bgOwnRadius = look.number(BubbleStyles.POP_UP_BACKGROUND, "border-radius")?.times(ctx.dp)
     private val bgOpacity = look.number(BubbleStyles.POP_UP_BACKGROUND, "opacity") ?: 1f
     private val separateBackground = shellBg != null || shellBorder != null || bgOwnRadius != null || look.hasBackgroundRadius || bgOpacity != 1f
+    private val popUpBgColor = popUpBackgroundColor()
+    private val opaqueScrollerFade: Int? = if (
+        !separateBackground &&
+        Color.alpha(popUpBgColor) == 255 &&
+        (look.number(BubbleStyles.POP_UP, "opacity") ?: 1f) == 1f &&
+        (look.number(BubbleStyles.POP_UP_CONTAINER, "opacity") ?: 1f) == 1f
+    ) popUpBgColor else null
 
     private fun popUpBackgroundDrawable(): android.graphics.drawable.Drawable {
         val r = (px(bgVars, "bubble-pop-up-border-radius") ?: px(bgVars, "bubble-border-radius") ?: 42f) * ctx.dp
         val corners = BubbleCorners(bgOwnRadius ?: r, topOnly = bgOwnRadius == null)
         val border = look.border(BubbleStyles.POP_UP_BACKGROUND, BubbleFrame.of(ctx, "pop-up").border)
-        return corners.background(popUpBackgroundColor(), border, ctx.dp)
+        return corners.background(popUpBgColor, border, ctx.dp)
     }
 
     /** `.bubble-pop-up-background`: inset 0 behind the header and scroller (`styles.css:555`), or [shell] itself when both share one layer. */
@@ -158,6 +168,7 @@ internal class BubblePopUpSheet(
     private val drag = SheetDrag(this, shell, ctx.dp) { onClose() }
 
     init {
+        scroller.isVerticalFadingEdgeEnabled = opaqueScrollerFade == null
         addView(scrim, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addView(shell)
         shell.setPaneTitle(raw.text("name")?.let(dev.glassworks.engine.vitro.compat.ButtonCardCompat::decodeName) ?: raw.text("entity")?.let { ctx.store[it]?.friendlyName ?: it } ?: popUp.hash.removePrefix("#"))
@@ -367,12 +378,17 @@ internal class BubblePopUpSheet(
         ev.x >= shell.left && ev.x < shell.right && ev.y >= shell.top + shell.translationY && ev.y < shell.bottom + shell.translationY
 
     /**
-     * The content's scroller, whose ends fade by [fades] CSS px whatever its position (`mask-image`): Android's own fading
-     * edges, which draw only the two strips in a layer, not the whole scroller.
+     * The content's scroller, whose ends fade by [fades] CSS px whatever its position (`mask-image`).
+     * When [opaqueScrollerFade] is non-null (opaque pop-up surface), draws SRC_OVER gradient caps in [dispatchDraw]
+     * instead of Android's saveLayer-based fading edges (zero offscreen FBOs).
      */
     private inner class FadingScroller(context: Context) : ScrollView(context) {
         var fades: (scrolls: Boolean) -> Pair<Float, Float> = { 0f to 0f }
         private val bgPaint = Paint()
+        private val topFadePaint = Paint()
+        private val bottomFadePaint = Paint()
+        private var cachedTopH = 0
+        private var cachedBottomH = 0
         var containerBackground: Int? = null
             set(value) {
                 field = value
@@ -385,13 +401,44 @@ internal class BubblePopUpSheet(
             overScrollMode = OVER_SCROLL_NEVER
         }
 
-        /** Drawn inside `onDraw` rather than as `background`, so Android's fading-edge layers fade it with the content (`mask-image`). */
+        /** Drawn inside `onDraw` rather than as `background`, so fading edges fade it with the content (`mask-image`). */
         override fun onDraw(canvas: Canvas) {
             containerBackground?.let { c ->
                 bgPaint.color = c
                 canvas.drawRect(scrollX.toFloat(), scrollY.toFloat(), (scrollX + width).toFloat(), (scrollY + height).toFloat(), bgPaint)
             }
             super.onDraw(canvas)
+        }
+
+        override fun dispatchDraw(canvas: Canvas) {
+            super.dispatchDraw(canvas)
+            val fade = opaqueScrollerFade ?: return
+            val (topCss, bottomCss) = now()
+            val topH = dpx(topCss)
+            val bottomH = dpx(bottomCss)
+            if (topH <= 0 && bottomH <= 0) return
+            val clear = fade and 0x00FFFFFF
+            if (topH > 0) {
+                if (topH != cachedTopH) {
+                    topFadePaint.shader = LinearGradient(0f, 0f, 0f, topH.toFloat(), fade, clear, Shader.TileMode.CLAMP)
+                    cachedTopH = topH
+                }
+                drawFadeCap(canvas, scrollY.toFloat(), topH.toFloat(), topFadePaint)
+            }
+            if (bottomH > 0) {
+                if (bottomH != cachedBottomH) {
+                    bottomFadePaint.shader = LinearGradient(0f, 0f, 0f, bottomH.toFloat(), clear, fade, Shader.TileMode.CLAMP)
+                    cachedBottomH = bottomH
+                }
+                drawFadeCap(canvas, (scrollY + height - bottomH).toFloat(), bottomH.toFloat(), bottomFadePaint)
+            }
+        }
+
+        private fun drawFadeCap(canvas: Canvas, y: Float, h: Float, paint: Paint) {
+            canvas.save()
+            canvas.translate(scrollX.toFloat(), y)
+            canvas.drawRect(0f, 0f, width.toFloat(), h, paint)
+            canvas.restore()
         }
 
         private fun now() = fades((getChildAt(0)?.height ?: 0) > height)
