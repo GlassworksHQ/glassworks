@@ -56,6 +56,9 @@
     "energy-devices-detail-graph",
     "energy-heat-graph",
     "energy-resource-graph",
+    "heat-sankey",
+    "energy-resource-sankey",
+    "energy-resource-flow-sankey",
     "energy-devices-graph",
     "power-sources-graph",
     "energy-sources-table",
@@ -420,6 +423,9 @@
       "gas-sankey",
       "water-flow-sankey",
       "gas-flow-sankey",
+      "heat-sankey",
+      "energy-resource-sankey",
+      "energy-resource-flow-sankey",
       "custom:bar-card",
       "custom:clock-weather-card"
     ],
@@ -10970,7 +10976,8 @@
                 "battery",
                 "home",
                 "gas",
-                "water"
+                "water",
+                "heat"
               ]
             }
           },
@@ -11029,6 +11036,12 @@
               false
             ]
           },
+          "show_untracked": {
+            "values": [
+              true,
+              false
+            ]
+          },
           "combine_sources": {
             "values": [
               true,
@@ -11072,6 +11085,12 @@
               false
             ]
           },
+          "show_untracked": {
+            "values": [
+              true,
+              false
+            ]
+          },
           "combine_sources": {
             "values": [
               true,
@@ -11084,6 +11103,13 @@
       },
       "water-sankey": {
         "keys": {
+          "resource": {
+            "values": [
+              "gas",
+              "water",
+              "heat"
+            ]
+          },
           "layout": {
             "values": [
               "auto",
@@ -11110,6 +11136,12 @@
             ]
           },
           "show_values": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "show_untracked": {
             "values": [
               true,
               false
@@ -11127,6 +11159,13 @@
       },
       "gas-sankey": {
         "keys": {
+          "resource": {
+            "values": [
+              "gas",
+              "water",
+              "heat"
+            ]
+          },
           "layout": {
             "values": [
               "auto",
@@ -11153,6 +11192,12 @@
             ]
           },
           "show_values": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "show_untracked": {
             "values": [
               true,
               false
@@ -11170,6 +11215,13 @@
       },
       "water-flow-sankey": {
         "keys": {
+          "resource": {
+            "values": [
+              "gas",
+              "water",
+              "heat"
+            ]
+          },
           "layout": {
             "values": [
               "auto",
@@ -11196,6 +11248,12 @@
             ]
           },
           "show_values": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "show_untracked": {
             "values": [
               true,
               false
@@ -11213,6 +11271,13 @@
       },
       "gas-flow-sankey": {
         "keys": {
+          "resource": {
+            "values": [
+              "gas",
+              "water",
+              "heat"
+            ]
+          },
           "layout": {
             "values": [
               "auto",
@@ -11244,6 +11309,12 @@
               false
             ]
           },
+          "show_untracked": {
+            "values": [
+              true,
+              false
+            ]
+          },
           "combine_sources": {
             "values": [
               true,
@@ -11253,6 +11324,180 @@
           "title": "text",
           "collection_key": "@energyKey"
         }
+      },
+      "heat-sankey": {
+        "keys": {
+          "resource": {
+            "values": [
+              "gas",
+              "water",
+              "heat"
+            ]
+          },
+          "layout": {
+            "values": [
+              "auto",
+              "vertical",
+              "horizontal"
+            ]
+          },
+          "group_by_floor": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "group_by_area": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "max_devices": {
+            "range": [
+              1,
+              null
+            ]
+          },
+          "show_values": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "show_untracked": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "combine_sources": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "title": "text",
+          "collection_key": "@energyKey"
+        }
+      },
+      "energy-resource-sankey": {
+        "keys": {
+          "resource": {
+            "values": [
+              "gas",
+              "water",
+              "heat"
+            ]
+          },
+          "layout": {
+            "values": [
+              "auto",
+              "vertical",
+              "horizontal"
+            ]
+          },
+          "group_by_floor": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "group_by_area": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "max_devices": {
+            "range": [
+              1,
+              null
+            ]
+          },
+          "show_values": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "show_untracked": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "combine_sources": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "title": "text",
+          "collection_key": "@energyKey"
+        },
+        "required": [
+          "resource"
+        ]
+      },
+      "energy-resource-flow-sankey": {
+        "keys": {
+          "resource": {
+            "values": [
+              "gas",
+              "water",
+              "heat"
+            ]
+          },
+          "layout": {
+            "values": [
+              "auto",
+              "vertical",
+              "horizontal"
+            ]
+          },
+          "group_by_floor": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "group_by_area": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "max_devices": {
+            "range": [
+              1,
+              null
+            ]
+          },
+          "show_values": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "show_untracked": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "combine_sources": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "title": "text",
+          "collection_key": "@energyKey"
+        },
+        "required": [
+          "resource"
+        ]
       },
       "home-summary": {
         "keys": {

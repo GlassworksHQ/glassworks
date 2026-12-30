@@ -2018,12 +2018,13 @@ export class ImageSession {
       const key: KeyStep | undefined = k?.state === 'held' && fb.apiKey !== undefined
         ? { state: fb.apiKey ? 'handed' : 'refused', fingerprint: k.fingerprint } : k;
       if (fb.apiKey !== undefined) this.apiKey = undefined; // given back or refused: the tab lets go of it
+      // before the screens change: the read takes seconds on a slow device, and the first screen must not show meanwhile
+      if (this.stats.active) await this.stats.readBuild(p);
+      this.stats.success();
       // the standard flow has the device from here. This page, if it is opened again, starts from its first screen; what
       // the first start found stays for Done (the home screen, the key, the way back)
       this.d.progress?.set(undefined); // installed: the standard flow's routes resume from here
       this.set({ screen: this.state.link ? 'download' : 'choose', firstBoot: fb, key, changed: undefined, work: { step: this.state.work?.step ?? 'first-boot', x: 1 } });
-      if (this.stats.active) await this.stats.readBuild(p);
-      this.stats.success();
       this.d.handOver?.(p);
     } catch (e) {
       this.log('Stopped', (e as Error).message);
