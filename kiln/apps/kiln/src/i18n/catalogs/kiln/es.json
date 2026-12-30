@@ -113,6 +113,8 @@
   "explain.storageRefused.fixFlush": "Otro intento se detendría en el mismo punto: tu panel no puede confirmar que de verdad ha guardado lo que Kiln escribe. Desenchúfalo y vuelve a enchufarlo, y arrancará como antes de este intento. Después pide ayuda e incluye el registro técnico.",
   "explain.writesRefused.title": "Kiln se detuvo antes de escribir nada",
   "explain.writesRefused.fix": "Desenchufa el panel y vuelve a enchufarlo solo cuando la página lo indique: si arranca antes por su cuenta, Kiln puede detenerse otra vez. Después, vuelve a instalar. Si Kiln se detiene aquí de nuevo, otro intento no servirá: pide ayuda e incluye el registro técnico.",
+  "explain.writesStopped.title": "Kiln se detuvo antes de terminar la instalación",
+  "explain.writesStopped.fixFlush": "Otro intento se detendría en el mismo punto: tu panel no puede confirmar que de verdad ha guardado lo que Kiln escribe. Pide ayuda e incluye el registro técnico.",
   "explain.storageCopy.title": "Este navegador no pudo guardar la copia",
   "explain.storageCopy.fix": "Haz sitio para ella: libera espacio en este ordenador o elimina una copia anterior en la página Deshacer. Si esta es una ventana privada, descarga tu copia de seguridad y usa una ventana normal. Después ejecuta Deshacer otra vez con la misma copia de seguridad.",
   "explain.backupRefused.title": "Esta copia de seguridad no sirve para deshacer la instalación",

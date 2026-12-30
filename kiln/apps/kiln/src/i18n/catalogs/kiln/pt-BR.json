@@ -113,6 +113,8 @@
   "explain.storageRefused.fixFlush": "Outra tentativa pararia no mesmo ponto: seu painel não consegue confirmar que realmente gravou o que o Kiln escreve. Desconecte-o e conecte-o de novo, e ele inicia como antes desta tentativa. Depois, peça ajuda e inclua o registro técnico.",
   "explain.writesRefused.title": "O Kiln parou antes de gravar qualquer coisa",
   "explain.writesRefused.fix": "Tire o painel da tomada e só ligue de novo quando a página pedir: se ele iniciar sozinho antes, o Kiln pode parar outra vez. Depois, instale de novo. Se o Kiln parar aqui de novo, outra tentativa não vai ajudar: peça ajuda e inclua o registro técnico.",
+  "explain.writesStopped.title": "O Kiln parou antes de terminar a instalação",
+  "explain.writesStopped.fixFlush": "Outra tentativa pararia no mesmo ponto: seu painel não consegue confirmar que realmente gravou o que o Kiln escreve. Peça ajuda e inclua o registro técnico.",
   "explain.storageCopy.title": "Este navegador não conseguiu salvar a cópia",
   "explain.storageCopy.fix": "Abra espaço para ela: libere espaço neste computador ou exclua uma cópia mais antiga na página Desfazer. Se esta é uma janela privada, baixe seu backup e use uma janela normal. Depois, rode Desfazer de novo com o mesmo backup.",
   "explain.backupRefused.title": "Este backup não permite desfazer a instalação",

@@ -100,9 +100,16 @@ the flushes, the first 4 KiB on their own, and reading the emptied storage back.
 3. **Writes** `userdata` as in steps 6 and 7 above. No copy is kept: an install starts the app storage fresh, as before.
 4. **Writes** `uboot_env`, read back whole, flushed. It stays last, so until then U-Boot starts what it did before.
 
-A power cut leaves a Mirror that starts, with one exception, the same as Undo's: half of the first 4 KiB. A stock Mirror then waits
-in recovery, and one with Glassworks restarts over and over. From every state left, installing again finishes
-(`installer/test/install.test.ts`, on the simulated Mirror).
+A power cut leaves a Mirror that starts, with two exceptions:
+
+- **Half of the first 4 KiB,** the same as Undo's. A stock Mirror then waits in recovery, and one with Glassworks restarts over and
+  over.
+- **Half of a new `boot_b`, on a Mirror that already has Glassworks.** Its U-Boot environment starts `boot_b` while the install
+  writes another version there, so a cut in the middle of that write leaves a Mirror that doesn't start. That was so before this
+  order too. A stock Mirror starts `boot_a` until the last step, so it isn't affected.
+
+From every state left, these two included, installing again finishes: the RAM helper starts from `boot_a`, not from `boot_b`
+(`installer/test/install.test.ts`, on the simulated Mirror, untested on hardware).
 
 ## What Undo takes for granted
 

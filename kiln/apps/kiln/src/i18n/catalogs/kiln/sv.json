@@ -113,6 +113,8 @@
   "explain.storageRefused.fixFlush": "Ett nytt försök skulle stanna på samma ställe: din panel kan inte bekräfta att den verkligen har sparat det Kiln skriver. Dra ur kontakten och sätt i den igen, så startar panelen som före det här försöket. Be sedan om hjälp och skicka med den tekniska loggen.",
   "explain.writesRefused.title": "Kiln stannade innan något skrevs",
   "explain.writesRefused.fix": "Dra ur panelens kontakt och sätt i den först när sidan säger till: om panelen startar av sig själv innan dess kan Kiln stanna igen. Installera sedan igen. Om Kiln stannar här igen hjälper inte ett nytt försök: be om hjälp och skicka med den tekniska loggen.",
+  "explain.writesStopped.title": "Kiln stannade innan installationen var klar",
+  "explain.writesStopped.fixFlush": "Ett nytt försök skulle stanna på samma ställe: din panel kan inte bekräfta att den verkligen har sparat det Kiln skriver. Be om hjälp och skicka med den tekniska loggen.",
   "explain.storageCopy.title": "Den här webbläsaren kunde inte spara kopian",
   "explain.storageCopy.fix": "Gör plats för den: frigör utrymme på datorn eller ta bort en äldre kopia på sidan Ångra. Om det här är ett privat fönster laddar du ner din säkerhetskopia och använder ett vanligt fönster i stället. Kör sedan Ångra igen med samma säkerhetskopia.",
   "explain.backupRefused.title": "Den här säkerhetskopian kan inte ångra installationen",

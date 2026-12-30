@@ -438,7 +438,9 @@ export class Mirror11AdbInstallerLink implements InstallerLink {
     if (target === 'boot_b' && name === 'boot' && await isMagiskPatched(data)) {
       await this.flushWrites();
       try { await this.eraseStorage(); } catch (e) {
-        throw new Error(`The app storage wasn't emptied: ${e instanceof Error ? e.message : String(e)}`); // boot_b is written, so "nothing was" isn't true here
+        // boot_b is written, so "nothing was" isn't true here, and this isn't Undo's erase
+        const why = `The app storage wasn't emptied: ${e instanceof Error ? e.message : String(e)}`;
+        throw e instanceof StorageNotErased && !e.started ? new WritesRefused(why, e.why === 'flush' ? 'flush' : undefined, true) : new Error(why);
       }
     }
   }

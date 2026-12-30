@@ -640,9 +640,9 @@ export function failureAdvice(
   const isStorage = titleKey === 'explain.storage.title' || titleKey === 'explain.storageRefused.title' || titleKey === 'explain.storageCopy.title';
   // the same try would stop at the same place: the way on is the Undo page (an older copy to delete), or someone's help
   const copyFull = titleKey === 'explain.storageCopy.title';
-  const cantFlush = fixKey === 'explain.storageRefused.fixFlush';
-  // the install's last look before its first write: installing again is the way on, also after an earlier try that wrote
-  const writesRefused = titleKey === 'explain.writesRefused.title';
+  const cantFlush = fixKey === 'explain.storageRefused.fixFlush' || fixKey === 'explain.writesStopped.fixFlush';
+  // an install the device refused before a write: installing again is the way on, also when this try or an earlier one wrote
+  const writesRefused = titleKey === 'explain.writesRefused.title' || titleKey === 'explain.writesStopped.title';
   const appOutcome = s.undo?.appOutcome;
   const appRemovedPreBootStop = Boolean(
     s.flow === 'undo'

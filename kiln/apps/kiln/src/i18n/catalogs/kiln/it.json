@@ -113,6 +113,8 @@
   "explain.storageRefused.fixFlush": "Un altro tentativo si fermerebbe nello stesso punto: il tuo pannello non può confermare di aver davvero salvato ciò che Kiln scrive. Scollegalo e ricollegalo: si avvia come prima di questo tentativo. Poi chiedi aiuto e allega il log tecnico.",
   "explain.writesRefused.title": "Kiln si è fermato prima di scrivere qualsiasi cosa",
   "explain.writesRefused.fix": "Scollega il pannello dalla corrente e ricollegalo solo quando lo dice la pagina: se si avvia prima da solo, Kiln può fermarsi di nuovo. Poi ripeti l’installazione. Se Kiln si ferma di nuovo qui, un altro tentativo non serve: chiedi aiuto e allega il log tecnico.",
+  "explain.writesStopped.title": "Kiln si è fermato prima di finire l’installazione",
+  "explain.writesStopped.fixFlush": "Un altro tentativo si fermerebbe nello stesso punto: il tuo pannello non può confermare di aver davvero salvato ciò che Kiln scrive. Chiedi aiuto e allega il log tecnico.",
   "explain.storageCopy.title": "Questo browser non ha potuto salvare la copia",
   "explain.storageCopy.fix": "Fai spazio: libera spazio su questo computer o elimina una copia precedente nella pagina «Annulla». Se questa è una finestra privata, scarica il tuo backup e usa invece una finestra normale. Poi avvia di nuovo «Annulla» con lo stesso backup.",
   "explain.backupRefused.title": "Questo backup non può annullare l’installazione",

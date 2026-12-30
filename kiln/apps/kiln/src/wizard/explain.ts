@@ -56,7 +56,9 @@ const rules = (): Rule[] => [
   { test: (e) => e instanceof StorageNotErased && e.why === 'copy', title: t('explain.storageCopy.title'), fix: t('explain.storageCopy.fix') },
   { test: (e) => e instanceof StorageNotErased && e.why === 'flush', title: t('explain.storageRefused.title'), fix: t('explain.storageRefused.fixFlush') },
   { test: (e) => e instanceof StorageNotErased, title: t('explain.storageRefused.title'), fix: t('explain.storageRefused.fix') },
-  // an install's look at the device right before its first write
+  // an install the device refused, right before its first write or (`wrote`) before a later one
+  { test: (e) => e instanceof WritesRefused && e.wrote && e.why === 'flush', title: t('explain.writesStopped.title'), fix: t('explain.writesStopped.fixFlush') },
+  { test: (e) => e instanceof WritesRefused && e.wrote, title: t('explain.writesStopped.title'), fix: t('explain.writesRefused.fix') },
   { test: (e) => e instanceof WritesRefused && e.why === 'flush', title: t('explain.writesRefused.title'), fix: t('explain.storageRefused.fixFlush') },
   { test: (e) => e instanceof WritesRefused, title: t('explain.writesRefused.title'), fix: t('explain.writesRefused.fix') },
   // undo's checkRestorable and recovery-mode boot comparison, before any write; the reason is in `raw`, under More help.
@@ -206,10 +208,12 @@ export function explain(
           : changed
             ? t('explain.fix.undo')
             : rule?.fix ?? (installed ? t('explain.fix.installed') : t('explain.fix.startAgain'));
+  // "before writing anything" is about this try: not a title once an earlier one wrote, or may have
+  const earlierToo = e instanceof WritesRefused && (before || unsure);
   const connectHelp = !precise && !unconfirmedLoader && !installed && (named('NotFoundError')(e) || usbRefusal(e) !== undefined);
   return {
     ...(diagnosis && { diagnosis }),
-    title: bootCheckStop?.interrupted ? t('explain.bootInterrupted.title') : rule?.title ?? fallbackTitle,
+    title: bootCheckStop?.interrupted ? t('explain.bootInterrupted.title') : earlierToo ? t('explain.writesStopped.title') : rule?.title ?? fallbackTitle,
     body: t('explain.body', { said, fix }, ['said', 'fix']),
     happened: said,
     fix,
