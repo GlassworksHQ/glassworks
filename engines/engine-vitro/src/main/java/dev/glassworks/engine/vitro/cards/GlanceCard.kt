@@ -462,8 +462,9 @@ internal class GlanceGrid(
             val row = cell.parent as? LinearLayout ?: continue
             if (row.weightSum <= 0f || c.weight <= 0f) continue
             val colW = rowExact / row.weightSum
-            val boxLeft = columnLeft(row, cell, c.weight) + c.lp.leftMargin + cell.paddingLeft
-            val box = c.weight * colW - c.lp.leftMargin - c.lp.rightMargin - cell.paddingLeft - cell.paddingRight
+            // `.entity { padding: 0 4px }`, not the whole px it's cut to: "Inside Door" just doesn't fit at 2.625x (#3493).
+            val boxLeft = columnLeft(row, cell, c.weight) + c.lp.leftMargin + 4f * dp
+            val box = c.weight * colW - c.lp.leftMargin - c.lp.rightMargin - 8f * dp
             place(c.name, card, cardOrigin + boxLeft, box)
             place(c.state, card, cardOrigin + boxLeft, box)
             // Snap each baseline from its own exact top. The name and state share a face and size.
@@ -593,12 +594,11 @@ internal class GlanceGrid(
             val exact = rowCells.any { it.warned }
             var edge = 0f
             for (c in rowCells) {
-                val line = c.name ?: c.icon ?: c.state ?: continue
-                val cell = line.parent as View
+                if (c.view == null) continue
                 val from = rowWidth * edge / row.weightSum
                 edge += c.weight
                 val to = rowWidth * edge / row.weightSum
-                val box = to - from - c.lp.leftMargin - c.lp.rightMargin - cell.paddingLeft - cell.paddingRight
+                val box = to - from - c.lp.leftMargin - c.lp.rightMargin - (if (c.warned) 16f else 8f) * ctx.dp
                 // A warning isn't placed at an exact box ([alignText] skips it): its lines go back to their own layout
                 // and get the warning's box here, the ellipsis with it (t-glance-added-to-removed, #2933).
                 if (c.warned) {
