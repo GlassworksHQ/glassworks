@@ -8,6 +8,7 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.RectF
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
@@ -20,6 +21,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.energy.CompareMode
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import org.json.JSONArray
 import org.json.JSONObject
@@ -57,7 +59,9 @@ class EnergyDeviceBarsTest {
         "energy/info" -> done(true, JSONObject(), null)
         "recorder/get_statistics_metadata" -> done(true, JSONArray(), null)
         "recorder/statistics_during_period" -> done(true, JSONObject().apply {
-            for ((id, change) in used) put(id, JSONArray().put(JSONObject().put("start", now - 7_200_000).put("end", now - 3_600_000).put("change", change)))
+            // In the period that's asked for: the day before for a comparison.
+            val at = java.time.Instant.parse(msg.getString("start_time")).toEpochMilli() + 3_600_000L
+            for ((id, change) in used) put(id, JSONArray().put(JSONObject().put("start", at).put("end", at + 3_600_000L).put("change", change)))
         }, null)
         else -> done(false, null, JSONObject().put("code", "unknown_command"))
     }
@@ -76,11 +80,13 @@ class EnergyDeviceBarsTest {
     private fun idle() = repeat(4) { shadowOf(Looper.getMainLooper()).idle() }
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } }.orEmpty())
 
-    private fun show(widthCss: Float = 480f): View {
+    private fun draw(card: View) = card.draw(Canvas(Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888)))
+
+    private fun show(widthCss: Float = 480f): EnergyDevicesGraphCardView {
         val card = EnergyDevicesGraphCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"water-devices-graph","modes":["bar"]}""")), "water")
         activity.setContentView(LinearLayout(activity).apply { addView(card, ctx.px(widthCss), ViewGroup.LayoutParams.WRAP_CONTENT) })
         idle()
-        card.draw(Canvas(Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888)))
+        draw(card)
         return card
     }
 
@@ -89,18 +95,42 @@ class EnergyDeviceBarsTest {
     private fun rows(card: View) = names(card).let { l -> (0 until l.childCount).map(l::getChildAt).filter { it.visibility == View.VISIBLE } }
     private fun label(row: View) = all(row).filterIsInstance<TextView>().single().text.toString()
 
-    @Test fun theNamesStandBesideTheirBarsAndTakeTwoFifthsAtMost() {
+    @Test @Config(qualifiers = "w1000dp-h900dp-mdpi") fun theNamesStandBesideTheirBarsAt1() = theNamesStandBesideTheirBars(1f)
+    @Test @Config(qualifiers = "w1000dp-h900dp-tvdpi") fun theNamesStandBesideTheirBarsAt133() = theNamesStandBesideTheirBars(1.33f)
+    @Test fun theNamesStandBesideTheirBarsAt150() = theNamesStandBesideTheirBars(1.5f)
+    @Test @Config(qualifiers = "w1000dp-h900dp-xhdpi") fun theNamesStandBesideTheirBarsAt2() = theNamesStandBesideTheirBars(2f)
+    @Test @Config(qualifiers = "w1000dp-h900dp-420dpi") fun theNamesStandBesideTheirBarsAt2625() = theNamesStandBesideTheirBars(2.625f)
+
+    private fun theNamesStandBesideTheirBars(density: Float) {
+        assertEquals(density, ctx.dp, 0.01f)
         val card = show()
         assertEquals(listOf("The sprinklers in the garden behind the house", "Bath", "Pool"), rows(card).map(::label))
         assertEquals("two fifths of 446 px", 0.4f * 446f, names(card).width / ctx.dp, 1f)
         assertEquals("the chart starts where they end", names(card).right, chart(card).left)
         // 3 × 28 + 50 is 134 px, and the grid ends 24 px over the end.
         assertEquals(134f, chart(card).height / ctx.dp, 1f)
-        val row = (134f - 24f) / 3
-        rows(card).forEachIndexed { i, r -> assertEquals("row $i", i * row, r.top / ctx.dp, 1f) }
         val numbers = chart(card).builtScene!!.texts.map { it.text }
         assertTrue("$numbers", "L" in numbers && "0" in numbers && "Bath" !in numbers)
+        level(card, bars = 1)
+        card.collection!!.run { setCompare(CompareMode.PREVIOUS); refresh() }
+        idle()
+        draw(card)
+        level(card, bars = 2)
         assertEquals("200 px at most", 200f, names(show(900f)).width / ctx.dp, 1f)
+    }
+
+    /** Each name's and its icon's middle is within a device pixel of the middle of its device's [bars]. */
+    private fun level(card: View, bars: Int) {
+        val drawn = chart(card).builtScene!!.fills.map { f -> RectF().also { f.path.computeBounds(it, true) } }
+        val rows = rows(card)
+        assertEquals("$bars a device", rows.size * bars, drawn.size)
+        fun top(v: View): Float = generateSequence(v) { it.parent as? View }.takeWhile { it !== card }.sumOf { (it.top + it.translationY).toDouble() }.toFloat()
+        rows.forEachIndexed { i, row ->
+            // The compared period's bars come after all of this one's.
+            val own = (0 until bars).map { drawn[i + it * rows.size] }
+            val middle = top(chart(card)) + (own.minOf { it.top } + own.maxOf { it.bottom }) / 2 * ctx.dp
+            for (part in all(row).filter { it !is ViewGroup }) assertEquals("${label(row)}, $bars a device, ${part.javaClass.simpleName}", middle, top(part) + part.height / 2f, 1f)
+        }
     }
 
     @Test fun aHiddenDeviceKeepsItsNameAtTheEndWithoutABar() {
