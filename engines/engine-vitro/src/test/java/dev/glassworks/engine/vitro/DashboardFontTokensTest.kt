@@ -12,6 +12,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.AlarmPanelCardView
 import dev.glassworks.engine.vitro.cards.GaugeCardView
 import dev.glassworks.engine.vitro.cards.GlanceCardView
+import dev.glassworks.engine.vitro.cards.ThermostatCardView
 import dev.glassworks.engine.vitro.cards.WeatherCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -46,6 +47,9 @@ class DashboardFontTokensTest {
             ),
         )))
         putLocal(EntityState("sensor.power", "42", mapOf("friendly_name" to "Power")))
+        putLocal(EntityState("climate.hall", "heat", mapOf(
+            "friendly_name" to "Hall", "hvac_modes" to listOf("off", "heat"), "temperature" to 21, "current_temperature" to 19, "min_temp" to 7, "max_temp" to 35, "supported_features" to 1,
+        )))
         putLocal(EntityState("alarm_control_panel.house", "disarmed", mapOf("friendly_name" to "House", "code_format" to "number", "supported_features" to 3)))
     }
 
@@ -79,6 +83,7 @@ class DashboardFontTokensTest {
             "weather-forecast" -> WeatherCardView(ctx, it)
             "gauge" -> GaugeCardView(ctx, it)
             "glance" -> GlanceCardView(ctx, it)
+            "thermostat" -> ThermostatCardView(ctx, it)
             else -> AlarmPanelCardView(ctx, it)
         }
     }
@@ -125,6 +130,8 @@ class DashboardFontTokensTest {
     @Test fun aGaugeCard() = follows("""{"type":"gauge","entity":"sensor.power"}""", mapOf("Power" to (14f to m)))
 
     @Test fun aGlanceCard() = follows("""{"type":"glance","entities":["sensor.power"]}""", mapOf("Power" to (14f to m), "42" to (14f to m)))
+
+    @Test fun aThermostatCard() = follows("""{"type":"thermostat","entity":"climate.hall"}""", mapOf("Hall" to (16f to l)))
 
     /** Its chip is `0.875rem`, a fixed size. */
     @Test fun anAlarmPanelCard() = follows("""{"type":"alarm-panel","entity":"alarm_control_panel.house"}""",
