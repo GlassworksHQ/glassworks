@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.EntityCardView
 import dev.glassworks.engine.vitro.cards.GaugeCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.cards.WeatherIconView
 import dev.glassworks.engine.vitro.cards.componentInk
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
@@ -330,6 +331,7 @@ private fun piecesOf(card: CardSurface): List<Piece> {
                 val size = minOf(v.width.toFloat(), v.height.toFloat(), 40f * dp)
                 parts += Piece(x + (v.width - size) / 2, y + (v.height - size) / 2, size, size, size / 2)
             }
+            v is WeatherIconView -> minOf(v.width, v.height).toFloat().let { parts += Piece(x, y, it, it, it / 2) }
             v is TextView && card is StandsIn && !v.text.isNullOrEmpty() && v.layout != null -> {
                 // The words it has are the ones that will show: where they are and as wide.
                 val h = minOf(v.height.toFloat(), v.textSize * 0.75f)
