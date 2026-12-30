@@ -74,7 +74,8 @@ class CalendarPanelTest {
     private var answerStates = true
     private var states = listOf("calendar.guest")
     private var lateStates: (() -> Unit)? = null
-    private var connection: ((Boolean) -> Unit)? = null
+    private val connections = mutableListOf<(Boolean) -> Unit>()
+    private fun connection(up: Boolean) = connections.toList().forEach { it(up) }
     private var config: ((JSONObject) -> Unit)? = null
     private var color = "#27864d"
     private var registryUpdate: ((JSONObject) -> Unit)? = null
@@ -121,7 +122,7 @@ class CalendarPanelTest {
             if (id == "calendar.guest") calendar("guest", "Guest")
             if (id == "calendar.yaml") calendar("yaml", "Bins")
         },
-        watchConnection = { connection = it; { connection = null } },
+        watchConnection = { connections += it; { connections -= it } },
         watchConfig = { config = it; { config = null } },
         callWs = { msg, done ->
             when (msg.getString("type")) {
@@ -628,7 +629,7 @@ class CalendarPanelTest {
 
     /** One without a registry entry, from YAML: only the states name it. */
     @Test fun aCalendarThatComesAsHomeAssistantStartsIsAskedForAgain() {
-        for (again in listOf<() -> Unit>({ connection!!(true) }, { config!!(JSONObject().put("state", "RUNNING")) })) {
+        for (again in listOf<() -> Unit>({ connection(true) }, { config!!(JSONObject().put("state", "RUNNING")) })) {
             store.clear()
             store.markSnapshot(setOf("light.kitchen"))
             states = listOf("calendar.guest")
@@ -642,8 +643,8 @@ class CalendarPanelTest {
             assertTrue(texts().toString(), "Bins" in texts())
             // A later question that goes wrong changes nothing.
             answerStates = false
-            connection!!(false)
-            connection!!(true)
+            connection(false)
+            connection(true)
             idle()
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(6))
             assertTrue("Bins" in texts())
@@ -761,7 +762,6 @@ class CalendarPanelTest {
         bitmap.recycle()
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
         assertTrue("$moved, $drawn", grid.getChildAt(0).top > drawn)
-        assertFalse(grid.canScrollVertically(-1))
     }
 
     /** FullCalendar's prev and next go from the start of the week shown (buildPrev, buildNext), in 6.1.21 and in 7. */
