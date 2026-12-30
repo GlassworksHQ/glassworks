@@ -48,6 +48,8 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
 import java.io.InterruptedIOException
 import java.net.HttpURLConnection
 import java.net.InetSocketAddress
@@ -57,6 +59,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import javax.imageio.ImageIO
 import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
@@ -65,6 +68,7 @@ class AreaCameraTest {
     private val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
     private val main = shadowOf(Looper.getMainLooper())
     private val store = EntityStore()
+    private val targets = CopyOnWriteArrayList<String>()
     private val requests = CopyOnWriteArrayList<String>()
     private val streams = mutableListOf<LiveCameraFeedTest.FakeStream>()
     private var pendingCapabilities = false
@@ -77,7 +81,11 @@ class AreaCameraTest {
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", 0,
         )
         createContext("/") { ex ->
+            targets += ex.requestURI.toString()
             requests += ex.requestURI.path
+            if (ex.requestURI.path.endsWith(".held") && "width=320" in ex.requestURI.rawQuery) {
+                releaseNextPicture.await(10, TimeUnit.SECONDS)
+            }
             if (ex.requestURI.path == "/drip") {
                 // Keep each read under the socket timeout while the body outlives the refresh interval.
                 ex.sendResponseHeaders(200, 0)
@@ -92,8 +100,11 @@ class AreaCameraTest {
             }
             if (ex.requestURI.path.startsWith("/late")) releaseLatePicture.await(10, TimeUnit.SECONDS)
             if (ex.requestURI.path == "/next-held") releaseNextPicture.await(10, TimeUnit.SECONDS)
-            ex.sendResponseHeaders(if (ex.requestURI.path.endsWith("broken")) 404 else 200, png.size.toLong())
-            ex.responseBody.use { it.write(png) }
+            val body = if (ex.requestURI.path.endsWith(".wide")) ByteArrayOutputStream().apply {
+                ImageIO.write(BufferedImage(960, 512, BufferedImage.TYPE_INT_RGB), "png", this)
+            }.toByteArray() else png
+            ex.sendResponseHeaders(if (ex.requestURI.path.endsWith("broken")) 404 else 200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
         }
         start()
     }
@@ -167,6 +178,95 @@ class AreaCameraTest {
         store.renotifyAll()
         settle()
         assertNotNull("the icon's", header.background)
+    }
+
+    @Test
+    fun cameraProxyUsesPhysicalPixelsOnlyOnceSizedAndWhileShown() {
+        val image = ImageView(activity)
+        val path = "/api/camera_proxy/camera.porch?arg=a%2Fb&width=1&height=2"
+        val feed = LiveCameraFeed(cameraContext(), "camera.porch", { path }, stream = false, still = image) {}
+        try {
+            feed.start()
+            settle()
+            assertTrue(targets.isEmpty())
+            image.layout(0, 0, 300, 170)
+            settle()
+            assertEquals("/api/camera_proxy/camera.porch?arg=a%2Fb&width=320&height=192", targets.single().substringBefore("&t="))
+            image.layout(0, 0, 304, 171)
+            settle()
+            assertEquals(1, targets.size)
+            feed.setActive(false)
+            image.layout(0, 0, 900, 480)
+            advance(20_000)
+            assertEquals(1, targets.size)
+            feed.setActive(true)
+            settle()
+            assertTrue(targets.last().contains("&width=960&height=512&t="))
+        } finally {
+            feed.stop()
+        }
+    }
+
+    @Test
+    fun largerPosterReplacesAnInFlightSmallRequestWithoutWaitingForThePoll() {
+        val image = ImageView(activity).apply { layout(0, 0, 300, 160) }
+        var delivered = 0
+        val feed = LiveCameraFeed(cameraContext(), "camera.held", { "/api/camera_proxy/camera.held" }, stream = false, still = image) {
+            delivered++
+        }
+        try {
+            feed.start()
+            awaitCondition("first poster requested") { targets.isNotEmpty() }
+            image.layout(0, 0, 600, 320)
+            awaitCondition("new poster delivered", tick = { main.idle() }) { delivered == 1 }
+            val sizes = targets.map { it.substringAfter('?').substringBefore("&t=") }
+            assertEquals(listOf("width=320&height=192", "width=640&height=320"), sizes)
+            releaseNextPicture.countDown()
+            settle()
+            assertEquals(1, delivered)
+        } finally {
+            releaseNextPicture.countDown()
+            feed.stop()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h900dp-xhdpi")
+    fun wideStillIsNeitherMultipliedByDensityAgainNorHalvedAtDecode() {
+        val image = ImageView(activity).apply { layout(0, 0, 960, 512) }
+        var decodedWidth = 0
+        val feed = LiveCameraFeed(cameraContext(), "camera.wide", { "/api/camera_proxy/camera.wide" }, stream = false, still = image) {
+            decodedWidth = it.width
+        }
+        try {
+            feed.start()
+            settle()
+            assertTrue(targets.single().contains("?width=960&height=512&t="))
+            assertEquals(960, decodedWidth)
+        } finally {
+            feed.stop()
+        }
+    }
+
+    @Test
+    fun preparedPictureGlanceWaitsUntilItsPageShowsAndStopsWhenHidden() {
+        camera("idle", "/api/camera_proxy/camera.porch")
+        val config = JSONObject("""{"type":"picture-glance","camera_image":"camera.porch","aspect_ratio":"16:9","entities":[]}""")
+        val card = PictureCardView(cameraContext(), LovelaceParser.parseCard(config))
+        val page = FrameLayout(activity).apply { visibility = View.GONE }
+        page.addView(card, FrameLayout.LayoutParams(320, 180))
+        activity.setContentView(page)
+        showWindow(activity.window.decorView)
+        main.idle()
+        settle()
+        assertTrue(targets.isEmpty())
+        page.visibility = View.VISIBLE
+        main.idle()
+        settle()
+        assertEquals("/api/camera_proxy/camera.porch?width=320&height=192", targets.single().substringBefore("&t="))
+        page.visibility = View.GONE
+        advance(20_000)
+        assertEquals(1, targets.size)
     }
 
     @Test

@@ -190,7 +190,9 @@ internal class LiveCameraFeed(
     /** Frames a player delivered this run: a still requested before the latest one never covers it. */
     private var streamFrames = 0
 
-    private val snapshots = CameraSnapshots(ctx, picture, { streamFrames }, onBitmap) { onSnapshotError?.invoke() }
+    private val snapshots = CameraSnapshots(ctx, picture, { streamFrames }, still ?: host, fitMode != "contain", onBitmap) {
+        onSnapshotError?.invoke()
+    }
 
     /** Bumped by [stop] to discard capabilities answers from a previous run. */
     private var generation = 0
@@ -351,6 +353,7 @@ internal class LiveCameraFeed(
     fun setActive(active: Boolean) {
         if (!running) return
         shown = active
+        if (!shown && !this.active) snapshots.invalidate() // A resting camera can still be waiting for its poster's layout.
         applyActive()
     }
 
