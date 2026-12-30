@@ -105,10 +105,13 @@ internal class CameraRest(private val main: Handler, private val mayRest: () -> 
             clearEarly: () -> Unit = {},
             markEarly: () -> Unit = {},
         ) {
-            if (!view.isAttachedToWindow || view.width == 0 || view.height == 0 || !view.isShown || !windowVisible) return
+            if (!view.isAttachedToWindow || !view.isShown || !windowVisible) return
+            // A live element without a CSS width needs the off-screen poster to acquire its natural size.
+            val sized = view.width > 0 && view.height > 0
+            if (!sized && (!stream || !view.isLaidOut)) return
             val screen = view.rootView.height
             val opening = view.openingPopUp()
-            val on = if (opening != null) view.onScreenAfterPopUpSlide(opening, screen) else view.cameraVisible(visibleRect)
+            val on = sized && if (opening != null) view.onScreenAfterPopUpSlide(opening, screen) else view.cameraVisible(visibleRect)
             val away = if (on) 0 else awayOf(view)
             when {
                 !feed.isRunning -> if (!unavailable) {
@@ -125,7 +128,7 @@ internal class CameraRest(private val main: Handler, private val mayRest: () -> 
                     if (!on) feed.restImmediately(away, screen) else feed.seen(0, screen, scrolled)
                 }
                 feed.isHidden && !on -> feed.restImmediately(away, screen, onlyIfMayRest = true)
-                else -> feed.seen(away, screen, scrolled)
+                else -> feed.seen(away, screen, sized && scrolled)
             }
         }
 
@@ -143,7 +146,7 @@ internal class CameraRest(private val main: Handler, private val mayRest: () -> 
                 if (!stream) {
                     feed.start()
                     feed.setActive(true)
-                } else if (view.width > 0 && view.height > 0) {
+                } else if (view.isLaidOut || view.width > 0 && view.height > 0) {
                     onSized()
                     if (feed.isRunning) feed.setActive(true)
                 } else if (feed.isRunning) {

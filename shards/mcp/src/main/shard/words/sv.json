@@ -7,7 +7,7 @@
   "mcp.disconnect.detail": "Avslutar alla MCP-sessioner direkt. Klienterna måste ansluta på nytt med en giltig token.",
   "mcp.disconnect.label": "Koppla från alla",
   "mcp.disconnect.done": "Alla MCP-sessioner har avslutats.",
-  "mcp.securityHint": "Skapa, granska och återkalla token för MCP-klienter under Säkerhet på hanteringssidan.",
+  "mcp.securityHint": "Appar loggar in via webbläsaren. Se och återkalla dem under Säkerhet på hanteringssidan.",
   "mcp.status.listening": "Lyssnar på port {port}",
   "mcp.status.listeningSessions": "{count, plural, one {Port {port} · 1 aktiv session} other {Port {port} · # aktiva sessioner}}",
   "mcp.status.portReserved": "Port 8099 är reserverad för hanteringssidan. Välj en annan port.",

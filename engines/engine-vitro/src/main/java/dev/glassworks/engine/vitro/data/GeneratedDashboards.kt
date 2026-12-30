@@ -542,6 +542,7 @@ internal class GeneratedDashboards(
         if (!panelListed(panel, mine, panels(), done)) return
         val reg = registries ?: return done(null, null)
         val isEnergy = panel == EnergyPanel.PANEL
+        if (settings.refused != null && access()?.admin == true) return done(null, settings.refused)
         if (isEnergy && !EnergyPanelRead.available(core.answer)) return done(null, HaDashboardClient.CONFIG_NOT_FOUND)
         fun commands(config: JSONObject) = if (isEnergy) EnergyPanelRead.commands() else SummaryPanelRead.commands(panel, config, settings)
         val results = HashMap<String, JSONObject?>()
@@ -607,11 +608,11 @@ internal class GeneratedDashboards(
             COMPONENT_NAME.matchEntire(key)?.let { m -> HaDisplay.deviceClassName(m.groupValues[1], m.groupValues[2]) }.orEmpty()
         }
 
-    /** Security also needs the user's role: what happens when its settings can't be read depends on it. */
-    private fun accessKnown(panel: String?) = panelsKnown() && (panel != SecurityPanel.PANEL || access() != null)
+    /** What happens to a page whose settings can't be read depends on the user's role. Security always waits for it. Under [lock]. */
+    private fun accessKnown(panel: String?) = panelsKnown() && (panel != SecurityPanel.PANEL && settings?.refused == null || access() != null)
 
-    /** This connection said who the user is: a Security page that waited for it goes on. */
-    fun userKnown() { if (lock.locked { livePath == SecurityPanel.PANEL }) configChanged() }
+    /** This connection said who the user is: a page that waited for it goes on. */
+    fun userKnown() { if (lock.locked { livePath in StrategyPanels.SINGLE }) configChanged() }
 
     private fun panelListed(panel: String, mine: Int, panelsNow: Map<String, String>?, done: (JSONObject?, String?) -> Unit): Boolean {
         // The check and the wait are one step under [lock], which [configChanged] decides under too: the panels' answer,
