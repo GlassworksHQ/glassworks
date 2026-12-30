@@ -70,9 +70,6 @@ internal open class CssColumn(context: Context) : LinearLayout(context), ExactHe
 
     /** Its last height from its rows: exact, as measured, and how wide it was. */
     private var ownPx = Float.NaN
-
-    /** Its last height from its rows as Android adds them up, in whole px. */
-    private var wholePx = 0
     private var ownAtPx = -1
     private var ownWidth = -1
 
@@ -138,7 +135,6 @@ internal open class CssColumn(context: Context) : LinearLayout(context), ExactHe
             return
         }
         val lost = lostPx()
-        wholePx = measuredHeight
         if (lost != 0.0) {
             exactHeightPx = (measuredHeight + lost).toFloat()
             setMeasuredDimension(measuredWidth, ExactOrigin.roundHalfUp(measuredHeight + lost))
@@ -149,16 +145,26 @@ internal open class CssColumn(context: Context) : LinearLayout(context), ExactHe
         ownWidth = measuredWidth
     }
 
+    /**
+     * How much too low Android puts rows in the middle of a column [height] px high: it halves what their whole px leave, which is more than
+     * they do by all they lost. NaN in a height that isn't theirs, where less than a px over and under them cancels out.
+     */
+    private fun tooLowPx(height: Int): Double {
+        var whole = paddingTop + paddingBottom
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            if (c.visibility != View.GONE) whole += c.measuredHeight + (c.layoutParams as LayoutParams).run { topMargin + bottomMargin }
+        }
+        val android = ((height - whole) / 2).toDouble()
+        if (!stretched) return android
+        val lost = lostPx()
+        return if (abs(lost) < 1) Double.NaN else android - (height - whole - lost) / 2
+    }
+
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
-        // Android puts rows in the middle by their whole px, half of what those lost too low. In a height that isn't theirs, less than a px
-        // over and under them cancels out.
-        val low = when {
-            !centred -> 0.0
-            stretched -> lostPx() / 2
-            else -> ((b - t - wholePx) / 2).toDouble()
-        }
-        if (stretched && centred && abs(low) < 0.5) return
+        val low = if (centred) tooLowPx(b - t) else 0.0
+        if (low.isNaN()) return
         // The top still shifts when the bottom cancels its rounding error in the total height.
         var lost = lostTopPx.toDouble() + shiftPx - low
         for (i in 0 until childCount) {
