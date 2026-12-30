@@ -83,10 +83,12 @@ internal object CalendarDates {
     /**
      * The day view's header, "Thursday 12": `{weekday: "long", day: "numeric"}` as FullCalendar tidies `Intl`'s parts
      * (`omitCommas`, `weekdayJustify: "start"`, `omitTrailing`, @full-ui/headless-calendar 7.1.5 `postProcessParts`):
-     * no commas, the weekday first where only a space joins the two, no full stop at the end.
+     * no commas, the weekday first where only a space joins the two, no full stop at the end. The week view's columns
+     * have the [short] weekday, "Thu 12" (`computeFallbackHeaderFormat`).
      */
-    internal fun dayHeader(ms: Long, tz: TimeZone): String {
-        val t = HaIntl.of(HaLocale.current.language).dateFormat("weekdayDay") ?: return HaFormat.formatDateWeekday(ms)
+    internal fun dayHeader(ms: Long, tz: TimeZone, short: Boolean = false): String {
+        val t = HaIntl.of(HaLocale.current.language).dateFormat(if (short) "weekdayShortDay" else "weekdayDay")
+            ?: return if (short) HaFormat.formatDateWeekdayShort(ms) else HaFormat.formatDateWeekday(ms)
         var parts = t.parts(ms, tz).map { (name, text) -> name to if (name == "literal") text.replace("\u200E", "").replace(",", "") else text }
         if (parts.size == 3 && parts[1].second.isBlank() && parts[2].first == "E") parts = parts.reversed()
         val text = parts.joinToString("") { it.second }

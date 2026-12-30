@@ -388,7 +388,7 @@ class CalendarPanelTest {
         idle()
         assertTrue(active.isEmpty())
         assertFalse("Add event" in texts())
-        assertEquals(7, all(panel).filterIsInstance<CalendarWeeksView>().single().childCount)
+        assertEquals("no events, and the dates are in the header", 0, all(panel).filterIsInstance<CalendarWeeksView>().single().childCount)
         calendar("family", "Family")
         idle()
         assertEquals(week, family.request.getString("start"))
@@ -443,7 +443,7 @@ class CalendarPanelTest {
                 click("Week")
                 assertEquals("2026-11-08T00:00:00.000Z", family.request.getString("start"))
                 val grid = all(panel).filterIsInstance<CalendarWeeksView>().single()
-                val dates = all(grid).filterIsInstance<TextView>().filter { it.text.toString() in setOf("8", "14") }
+                val dates = all(grid.parent as View).filterIsInstance<TextView>().filter { it.text.toString() in setOf("יום א׳ ה-8", "שבת ה-14") }
                 assertEquals(2, dates.size)
                 assertTrue("first weekday at right at $dp", dates.first().left > dates.last().left)
                 val pane = all(panel).first { it.contentDescription == "Family" }
@@ -539,5 +539,42 @@ class CalendarPanelTest {
             bitmap.recycle()
         }
         events = many
+    }
+
+    /** FullCalendar 7's week has its dates in the header and no numbers (`computeFallbackHeaderFormat`, `showDayNumbers`). */
+    @Test fun theWeeksDatesAreInItsHeader() {
+        for ((language, days) in listOf(
+            "en" to listOf("Mon 9", "Thu 12", "Sun 15"), "de" to listOf("Mo. 9", "Do. 12", "So. 15"), "fr" to listOf("lun. 9", "jeu. 12", "dim. 15"),
+            "ja" to listOf("9日(月)", "12日(木)", "15日(日)"),
+        )) {
+            HaLocale.set(FrontendLocale(language = language, firstWeekday = "monday", timeFormat = "24"), notify = false)
+            assertEquals(language, days, listOf(9, 12, 15).map { CalendarCardView.dayHeader(Instant.parse("2026-11-%02dT12:00:00Z".format(it)).toEpochMilli(), TimeZone.getTimeZone("UTC"), short = true) })
+        }
+        HaLocale.set(FrontendLocale(firstWeekday = "monday", timeFormat = "24"), notify = false)
+        show()
+        click("Week")
+        assertTrue(texts().toString(), texts().containsAll(listOf("Mon 9", "Thu 12", "Sun 15")))
+        assertFalse(texts().toString(), "12" in texts())
+    }
+
+    /** Where HA's page puts a week's events at 1.5 px per CSS px (frontend 20261125.7): the first two of a day, and a bar. */
+    @Test fun aWeeksEventsSitWhereHomeAssistantsDo() {
+        events = JSONArray("""[
+            {"summary":"Planning","start":"2026-11-12T09:00:00Z","end":"2026-11-12T09:30:00Z"},
+            {"summary":"Museum trip","start":"2026-11-12T14:30:00Z","end":"2026-11-12T15:30:00Z"},
+            {"summary":"School break","start":"2026-11-13","end":"2026-11-16"}
+        ]""")
+        for ((size, rows) in listOf((480 to 1280) to listOf(273 to 305, 307 to 340, 273 to 305), (1080 to 720) to listOf(223 to 258, 259 to 294, 223 to 257))) {
+            show(size.first, size.second)
+            click("Week")
+            val shown = listOf("09:00, Planning", "14:30, Museum trip", "School break").map { name ->
+                val v = all(panel).first { it.isShown && it.contentDescription == name }
+                android.graphics.Rect(0, 0, v.width, v.height).also { panel.offsetDescendantRectToMyCoords(v, it) }
+            }
+            for ((k, r) in shown.withIndex()) {
+                assertEquals("$size: event $k starts at", rows[k].first, r.top)
+                assertEquals("$size: event $k ends at", rows[k].second.toFloat(), r.bottom.toFloat(), 1f)
+            }
+        }
     }
 }

@@ -549,6 +549,8 @@ class CalendarCardView internal constructor(
             val pieces = ArrayList<View>()
             /** Each shown piece's columns, start/end flags and level, as the last measure found. */
             val runs = ArrayList<IntArray>()
+            /** A week view's: how far under the day top each of [runs] starts, CSS px. */
+            val tops = ArrayList<Float>()
         }
 
         /** A dot: its week, column and place among the day's dots. */
@@ -568,6 +570,7 @@ class CalendarCardView internal constructor(
         private inner class Timed(val event: CalendarEvent, val row: Int, val col: Int, val order: Int) {
             var child: CalendarTimedEvent? = null
             var level = 0
+            var top = 0f
             var shown = false
         }
 
@@ -640,8 +643,8 @@ class CalendarCardView internal constructor(
                 date.timeInMillis = day
                 val inMonth = rows == 1 || date.get(Calendar.MONTH) == month
                 val isToday = day == today
-                // One day has its number in the header instead ([dayHeader]).
-                if (cols > 1) numbers += calendarLabel(ctx, 12f, if (isToday) Color.WHITE else if (inMonth) null else dimText).apply {
+                // A day or a week has its numbers in the header instead ([dayHeader]).
+                if (rows > 1) numbers += calendarLabel(ctx, 12f, if (isToday) Color.WHITE else if (inMonth) null else dimText).apply {
                     if (!isToday && !inMonth) ctx.onColors(this) { setTextColor(dimText) }
                     text = persianDay?.format(day, tz) ?: date.get(Calendar.DAY_OF_MONTH).toString()
                     // Today's centered on its disc; the others are placed at their exact x by [textAt], from the start.
@@ -800,12 +803,18 @@ class CalendarCardView internal constructor(
          * are as tall as their event: a bar's 21.2 px and its two borders as GeckoView draws them, a timed one's 23.2 (HA's
          * day at 1.5: 23.533 and 24.2 px apart).
          */
-        private fun levelTop(k: Int): Float = if (cols > 1) k * (barCss + 1f) else (0 until k).sumOf { l -> (dayEventCss(bars.any { it.level == l }) + 1f).toDouble() }.toFloat()
+        private fun levelTop(k: Int): Float = if (rows > 1) k * (barCss + 1f) else (0 until k).sumOf { l -> (dayEventCss(bars.any { it.level == l }) + 1f).toDouble() }.toFloat()
 
-        private fun dayEventCss(bar: Boolean) = if (bar) BAR_LINE + 2f * lineCss else BAR_LINE + 2f
+        private fun dayEventCss(bar: Boolean) = (if (narrow) NARROW_BAR_LINE else BAR_LINE) + if (bar) 2f * lineCss else 2f
 
-        /** The day top's height (the number's box and its padding), CSS px: 5 px less in the first week, no number in the day view. */
-        private fun dayTop(row: Int, isToday: Boolean) = if (cols == 1) 4f else (if (row == 0) 0f else 5f) + (if (isToday) 26f else NUMBER) + 4f
+        /** How tall a bar or a timed event is: a month's are all a bar's, a day's and a week's their own. */
+        private fun eventCss(bar: Boolean) = if (rows == 1) dayEventCss(bar) else barCss
+
+        /** A week view's event starts where the ones over it in its own days end ([CalendarWeekPacking]). */
+        private val stacked get() = rows == 1 && cols > 1 && !autoHeight
+
+        /** The day top's height (the number's box and its padding), CSS px: 5 px less in the first week, no number in the day and week views. */
+        private fun dayTop(row: Int, isToday: Boolean) = if (rows == 1) 4f else (if (row == 0) 0f else 5f) + (if (isToday) 26f else NUMBER) + 4f
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val w = MeasureSpec.getSize(widthMeasureSpec)
@@ -821,6 +830,7 @@ class CalendarCardView internal constructor(
                     val day = addDays(start, c, tz)
                     v.text = when {
                         cols == 1 -> dayHeader(day, tz)
+                        rows == 1 && !micro -> dayHeader(day, tz, short = true)
                         micro -> HaIntl.of(HaLocale.current.language).dateFormat("weekdayNarrow")?.format(day, tz) ?: HaFormat.formatDateWeekdayShort(day).take(1)
                         else -> HaFormat.formatDateWeekdayShort(day)
                     }
@@ -843,10 +853,10 @@ class CalendarCardView internal constructor(
                 if (n.background != null) n.measure(exact(24f), exact(26f)) else n.measure(any, exact(NUMBER))
             }
             dots.forEach { it.child?.measure(exact(8f), exact(8f)) }
-            // A desktop timed event: the day less its 2 px margins, a bar's height.
+            // A desktop timed event: the day less its 2 px margins.
             timed.forEach { event -> event.child?.let { child ->
                 if (panel?.modernOrder == true) child.fitPanelDay(narrow, micro)
-                child.measure(exact(cell - 2f * timedMargin), exact(barCss))
+                child.measure(exact(cell - 2f * timedMargin), exact(eventCss(false)))
             } }
             val textSize = ctx.scaledSp(if (narrow) 11f else 12f)
             for (b in bars) {
@@ -884,7 +894,7 @@ class CalendarCardView internal constructor(
                         (textX.roundToInt() - left.roundToInt()) to (if (run[3] == 1) border.toInt() else 0)
                     }
                     p.setPadding(leftPad, 0, rightPad, 0)
-                    p.measure(MeasureSpec.makeMeasureSpec(right.roundToInt() - left.roundToInt(), MeasureSpec.EXACTLY), exact(if (cols == 1) dayEventCss(true) else barCss))
+                    p.measure(MeasureSpec.makeMeasureSpec(right.roundToInt() - left.roundToInt(), MeasureSpec.EXACTLY), exact(eventCss(true)))
                 }
             }
             val moreWords = FullCalendarLocale.of(HaLocale.current.language, HaRelease.has(HaChange.CALENDAR_LANGUAGES, ctx.haConfig()))
@@ -980,26 +990,30 @@ class CalendarCardView internal constructor(
             // The desktop link has no 6 px over it: that padding is HA's narrow month's (ha-full-calendar.ts:1046-1048).
             val link = (if (narrow) NARROW_LINK else if (desktop) LINK - NARROW_LINK_PAD else LINK) + 2f * lineCss
             if (!autoHeight && cols > 1) {
-                bars.forEach { it.runs.clear() }
+                bars.forEach { it.runs.clear(); it.tops.clear() }
                 dots.forEach { it.shown = false }
                 timed.forEach { it.shown = false }
                 // HA's narrow month sets a dot's harness 3 px tall and the last one on the page in its day 9 px
                 // (ha-full-calendar.ts, the `:has(> .ha-fc-dot-event)` rules), and FullCalendar packs what it measures.
-                val heights = CalendarWeekPacking.Heights((barCss + 1f).toDouble(), dot = DOT_HARNESS.toDouble(), lastDot = (DOT_HARNESS + DOT_LAST_EXTRA).toDouble())
+                // A week view's timed events are its second height: they're a little taller than its bars.
+                val heights = if (stacked) CalendarWeekPacking.Heights((dayEventCss(true) + 1f).toDouble(), dot = (dayEventCss(false) + 1f).toDouble())
+                    else CalendarWeekPacking.Heights((barCss + 1f).toDouble(), dot = DOT_HARNESS.toDouble(), lastDot = (DOT_HARNESS + DOT_LAST_EXTRA).toDouble())
                 for (r in 0 until rows) {
                     // `computeFgDims`: the shortest day's `main` box, a pixel and the week's own line (the box's, in the last) short of it.
                     val room = rowHs[r] - (if (r == rows - 1) 0f else lineCss) - rowDayTops[r] - 1f + (if (desktop) 0f else 0.01f)
                     val items = bars.filter { it.row == r }.map { CalendarWeekPacking.Item<Any>(it, it.order, it.from, it.to, it.isStart, it.isEnd) } +
-                        timed.filter { it.row == r }.map { CalendarWeekPacking.Item<Any>(it, it.order, it.col, it.col, true, true) } +
+                        timed.filter { it.row == r }.map { CalendarWeekPacking.Item<Any>(it, it.order, it.col, it.col, true, true, isDot = stacked) } +
                         dots.filter { it.row == r }.map { CalendarWeekPacking.Item<Any>(it, it.order, it.col, it.col, true, true, isDot = true) }
                     CalendarWeekPacking.packWeek(cols, items, heights, room, link, strict = strict, { ref, run, top ->
                         if (ref is Bar) {
                             ref.runs += run
+                            ref.tops += top
                         } else if (ref is Dot) {
                             ref.top = top
                             ref.shown = true
                         } else if (ref is Timed) {
                             ref.level = run[4]
+                            ref.top = top
                             ref.shown = true
                         }
                     }) { c, shown, hidden, content ->
@@ -1139,9 +1153,9 @@ class CalendarCardView internal constructor(
                 bar.runs.forEachIndexed { k, run ->
                     val ltrLeft = cellLeft(run[0], cell) + (if (run[2] == 1) barMargin else 0f) * dp
                     val x = if (rtl) width - ltrLeft - barWidth(run, cell) * dp else ltrLeft
-                    val y = rowY(bar.row) + (rowDayTops[bar.row] + levelTop(run[4])) * dp
+                    val y = rowY(bar.row) + (rowDayTops[bar.row] + if (stacked) bar.tops[k] else levelTop(run[4])) * dp
                     (bar.pieces[k] as? CalendarBar)?.lineTop = y - y.roundToInt() + (lineCss + 1f) * dp
-                    put(bar.pieces[k], x, y, y + (if (cols == 1) dayEventCss(true) else barCss) * dp)
+                    put(bar.pieces[k], x, y, y + eventCss(true) * dp)
                 }
             }
             for (d in dots) {
@@ -1156,9 +1170,9 @@ class CalendarCardView internal constructor(
                 put(requireNotNull(d.child), x, y + dp)
             }
             for (t in timed) if (t.shown) {
-                val y = rowY(t.row) + (rowDayTops[t.row] + levelTop(t.level)) * dp
+                val y = rowY(t.row) + (rowDayTops[t.row] + if (stacked) t.top else levelTop(t.level)) * dp
                 val child = requireNotNull(t.child)
-                if (cols == 1) child.exactTop = y - y.roundToInt()
+                if (rows == 1) child.exactTop = y - y.roundToInt()
                 put(child, cellX(t.col) + timedMargin * dp, y)
             }
             moreLinks.forEachIndexed { i, link ->
@@ -1356,7 +1370,7 @@ class CalendarCardView internal constructor(
         fun title(view: String, anchorMs: Long, tz: TimeZone) = CalendarDates.title(view, anchorMs, tz)
         internal fun overlaps(e: CalendarEvent, dayStart: Long, dayEnd: Long) = CalendarDates.overlaps(e, dayStart, dayEnd)
         internal fun hours(e: CalendarEvent, from: Long, to: Long, tz: TimeZone, sliced: Boolean = true) = CalendarDates.hours(e, from, to, tz, sliced)
-        internal fun dayHeader(ms: Long, tz: TimeZone) = CalendarDates.dayHeader(ms, tz)
+        internal fun dayHeader(ms: Long, tz: TimeZone, short: Boolean = false) = CalendarDates.dayHeader(ms, tz, short)
         internal fun timeText(ms: Long, tz: TimeZone) = CalendarDates.timeText(ms, tz)
     }
 }
