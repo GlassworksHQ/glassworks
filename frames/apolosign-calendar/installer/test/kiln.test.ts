@@ -934,6 +934,17 @@ describe('answers that get lost', () => {
     for (const x of settings) { expect(x.error, x.cmd).toBeUndefined(); expect(writes(x.after), x.cmd).toEqual([]); }
   });
 
+  it('install: a change whose confirmation got no answer isn\'t "left as it is"', async () => {
+    const logs: string[][] = [];
+    const lost = await loseEach(() => new FakeApolosign(), (p) => { const log: string[] = []; logs.push(log); return installApolosign(p, { apk: fakeGenericApk(), handoff: false, onStep: (s) => log.push(s) }); }, isRead, advance);
+    const after = (change: string) => lost.flatMap((x, i) => (x.before.at(-1) === change ? [logs[i + 1]!] : []));
+    for (const [change, label] of [['settings put secure screensaver_enabled 0', 'system screensaver'], [`appops set ${VENDOR_SCREENSAVER_PKG} SYSTEM_ALERT_WINDOW deny`, 'Apolosign screensaver overlay']] as const) {
+      expect(after(change)).toHaveLength(1);
+      expect(after(change)[0]).toContain(`Changed ${label}, but the tablet didn't confirm it`);
+      expect(after(change)[0]).not.toContain(`Leaving ${label} as it is`);
+    }
+  });
+
   it('Undo: the app stays until every answer is there, and afterwards nothing more is changed', async () => {
     const installed = () => {
       const p = new FakeApolosign({ installed: 700 });
@@ -946,7 +957,7 @@ describe('answers that get lost', () => {
     const lost = await loseEach(installed, (p) => undoApolosign(p), isRead, advance);
     for (const x of lost) {
       if (!ASIDE.includes(x.cmd)) expect(writes(x.after), x.cmd).toEqual([]);
-      if (!x.before.some((c) => c.startsWith('pm uninstall'))) expect(x.error?.message, x.cmd).toMatch(/^Check the cable, then run Undo again\..*still installed/);
+      if (!x.before.some((c) => c.startsWith('pm uninstall'))) expect(x.error?.message, x.cmd).toMatch(x.before.includes('dumpsys package dev.glassworks.generic_android') ? /^Check the cable, then run Undo again\..*still installed/ : /^Check the cable, then run Undo again\..*Nothing was removed this time/);
       // the last setting is back, and only removing its saved copy got no answer
       else if (!x.after.length && x.before.at(-1) === `settings delete secure ${PREV_OVERLAY_KEY}`) expect(x.value, x.cmd).toMatchObject({ restored: ['screensaver', 'screensaver-overlay'] });
       else expect(x.error?.message ?? JSON.stringify(x.value), x.cmd).toMatch(/run Undo again to finish|unconfirmed|unknown/);

@@ -483,7 +483,7 @@ export async function apiKeySocketUp(p: PanelShell): Promise<boolean> {
   return Number.parseInt((await p.run(`grep -c ' @glassworks_api_key$' /proc/net/unix`)).out.trim(), 10) > 0;
 }
 
-export { READ_MS, ReadTimeout, SLOW_MS, isRead, limitReads, type Limits } from './limits';
+export { READ_MS, ReadTimeout, SLOW_MS, Unconfirmed, isRead, limitReads, readBack, stoppedAnswering, type Limits } from './limits';
 
 /** What the running app can hand over. */
 export interface Carries { apiKey: boolean; signIn: boolean }

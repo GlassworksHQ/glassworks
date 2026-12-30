@@ -1,7 +1,7 @@
 // Apolosign Digital Calendar installer recipe: thin wrapper around @glassworks/generic-android-installer
 // for the 15.6", 21.5", and 27" RK3576 wall calendars (Android 15-16, no root, no camera).
 import type { PanelShell } from '@glassworks/adb';
-import { ReadTimeout, answer, answerLines, firstLine, installGeneric, isInstalled, limitReads, planInstall, undoGeneric } from '@glassworks/generic-android-installer';
+import { Unconfirmed, answer, answerLines, firstLine, installGeneric, isInstalled, limitReads, planInstall, readBack, stoppedAnswering, undoGeneric } from '@glassworks/generic-android-installer';
 import type { UsbDebugSteps, UsbIdentified, UsbInstallOptions, UsbInstalled, UsbPlan, UsbUndoLeft, UsbUndoResult } from '@glassworks/kiln-core';
 
 const ANDROID_DOCS = {
@@ -99,14 +99,17 @@ async function readScreensaver(shell: PanelShell): Promise<ReadResult<Screensave
   return { ok: true, value: parsed };
 }
 
-async function applyScreensaver(shell: PanelShell, value: ScreensaverValue): Promise<{ ok: true } | { ok: false; reason: string }> {
+/** `unread`: the change went through, and reading it back failed. */
+type Applied = { ok: true } | { ok: false; reason: string; unread?: true };
+
+async function applyScreensaver(shell: PanelShell, value: ScreensaverValue): Promise<Applied> {
   const cmd = value === 'unset'
     ? 'settings delete secure screensaver_enabled'
     : `settings put secure screensaver_enabled ${value}`;
   const res = await shell.run(cmd);
   if (res.code !== 0) return { ok: false, reason: firstLine(res.out) || `exit ${res.code}` };
-  const check = await readScreensaver(shell);
-  if (!check.ok) return { ok: false, reason: `could not read back (${check.reason})` };
+  const check = await readBack(readScreensaver(shell));
+  if (!check.ok) return { ok: false, reason: `could not read back (${check.reason})`, unread: true };
   if (check.value !== value) return { ok: false, reason: `read back as ${check.value}` };
   return { ok: true };
 }
@@ -119,12 +122,12 @@ async function readOverlay(shell: PanelShell): Promise<ReadResult<OverlayMode>> 
   return { ok: true, value: parsed };
 }
 
-async function applyOverlay(shell: PanelShell, mode: OverlayMode): Promise<{ ok: true } | { ok: false; reason: string }> {
+async function applyOverlay(shell: PanelShell, mode: OverlayMode): Promise<Applied> {
   if (!isAllowed(mode, OVERLAY_MODES)) return { ok: false, reason: 'unexpected mode' };
   const res = await shell.run(`appops set ${VENDOR_SCREENSAVER_PKG} SYSTEM_ALERT_WINDOW ${mode}`);
   if (res.code !== 0) return { ok: false, reason: firstLine(res.out) || `exit ${res.code}` };
-  const check = await readOverlay(shell);
-  if (!check.ok) return { ok: false, reason: `could not read back (${check.reason})` };
+  const check = await readBack(readOverlay(shell));
+  if (!check.ok) return { ok: false, reason: `could not read back (${check.reason})`, unread: true };
   if (check.value !== mode) return { ok: false, reason: `read back as ${check.value}` };
   return { ok: true };
 }
@@ -144,7 +147,7 @@ interface SettingSpec<T extends string> {
   allowed: readonly T[];
   offValue: T;
   readCurrent: (shell: PanelShell) => Promise<ReadResult<T>>;
-  applyValue: (shell: PanelShell, value: T) => Promise<{ ok: true } | { ok: false; reason: string }>;
+  applyValue: (shell: PanelShell, value: T) => Promise<Applied>;
   formatDisabled: (saved: T) => string;
   formatRestored: (value: T) => string;
 }
@@ -206,6 +209,7 @@ async function saveAndDisable<T extends string>(
   }
   const off = await spec.applyValue(shell, spec.offValue);
   if (!off.ok) {
+    if (off.unread) throw new Unconfirmed(off.reason, false);
     onStep?.(`Leaving ${spec.label} as it is`, `not confirmed (${off.reason})`);
     return;
   }
@@ -331,12 +335,16 @@ export async function planApolosign(shell: PanelShell, apk: Uint8Array): Promise
  * Each setting is independent; an unrecognized answer or failed save leaves that setting untouched. Never throws.
  */
 async function disableVendorScreensaver(shell: PanelShell, onStep?: (step: string, detail?: string) => void): Promise<void> {
+  const failed = (label: string, e: unknown) => {
+    const msg = e instanceof Error ? e.message : 'unexpected error';
+    if (e instanceof Unconfirmed) onStep?.(`Changed ${label}, but the tablet didn't confirm it`, `${msg}; kept saved value for Undo`);
+    else onStep?.(`Leaving ${label} as it is`, `skipped (${msg})`);
+  };
   try {
     await saveAndDisable(shell, SCREENSAVER_SPEC, onStep);
   } catch (e) {
-    const msg = e instanceof Error ? e.message : 'unexpected error';
-    onStep?.(`Leaving ${SCREENSAVER_SPEC.label} as it is`, `skipped (${msg})`);
-    if (e instanceof ReadTimeout) return; // it stopped answering: the overlay stays as it is too
+    failed(SCREENSAVER_SPEC.label, e);
+    if (stoppedAnswering(e)) return; // it stopped answering: the overlay stays as it is too
   }
   try {
     const pkg = await hasVendorScreensaver(shell);
@@ -345,10 +353,7 @@ async function disableVendorScreensaver(shell: PanelShell, onStep?: (step: strin
     } else if (pkg !== 'absent') {
       onStep?.(`Leaving ${OVERLAY_SPEC.label} as it is`, `skipped (${pkg.error})`);
     }
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : 'unexpected error';
-    onStep?.(`Leaving ${OVERLAY_SPEC.label} as it is`, `skipped (${msg})`);
-  }
+  } catch (e) { failed(OVERLAY_SPEC.label, e); }
 }
 
 /**
@@ -371,7 +376,7 @@ async function restoreVendorScreensaver(shell: PanelShell, onStep?: (step: strin
     if (res) left.push(res);
   } catch (e) {
     failed(SCREENSAVER_SPEC, e);
-    if (e instanceof ReadTimeout) {
+    if (stoppedAnswering(e)) {
       // it stopped answering: nothing more is sent, and both saved values stay for another Undo
       left.push({ what: OVERLAY_SPEC.what, why: 'unconfirmed' });
       return left;

@@ -28,6 +28,19 @@ export class ReadTimeout extends Error {
   constructor(readonly cmd: string, ms: number, message = `Check the cable, then try again. The device didn't answer in ${Math.round(ms / 1000)} seconds (${cmd}).`) { super(message); }
 }
 
+/** A change that went through, with no answer that confirms it: it isn't as it was. `late`: the device stopped answering. */
+export class Unconfirmed extends Error {
+  constructor(message: string, readonly late: boolean) { super(message); }
+}
+
+/** The read-back right after a change that went through: when it times out, the change is there all the same. */
+export async function readBack<T>(read: Promise<T>): Promise<T> {
+  try { return await read; } catch (e) { throw e instanceof ReadTimeout ? new Unconfirmed(e.message, true) : e; }
+}
+
+/** Whether the device stopped answering, before a change or after it. */
+export const stoppedAnswering = (e: unknown): boolean => e instanceof ReadTimeout || (e instanceof Unconfirmed && e.late);
+
 export interface Limits {
   readMs?: number;
   slowMs?: number;

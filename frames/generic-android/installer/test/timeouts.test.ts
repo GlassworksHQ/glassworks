@@ -1,7 +1,7 @@
 // Every read of an install and an Undo, its answer lost, one at a time: nothing waits for ever, and nothing that changes the
 // device rests on an answer Kiln never got.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { LEGACY, installGeneric, isRead, undoGeneric } from '../src';
+import { GENERIC, LEGACY, installGeneric, isRead, undoGeneric } from '../src';
 import { FakeAndroid, fakeGenericApk, loseEach } from './fakes';
 
 beforeEach(() => { vi.useFakeTimers(); });
@@ -9,13 +9,21 @@ afterEach(() => { vi.useRealTimers(); });
 const advance = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const writes = (cmds: string[]) => cmds.filter((c) => !isRead(c));
 
+const UNCHECKED = /^Check the cable, then run Undo again\..*so Kiln couldn't check what's left to undo\. Nothing was removed this time\.$/;
+it('Undo of a device without Glassworks, or a second Undo, never says that it is still installed', async () => {
+  const lost = await loseEach(() => new FakeAndroid(), (p) => undoGeneric(p, { moreToRestore: true }), (c) => c.startsWith('dumpsys package ') || c.startsWith('pm path '), advance);
+  expect(lost.length).toBeGreaterThan(2);
+  for (const x of lost) expect(x.error?.message, x.cmd).toMatch(UNCHECKED);
+});
+
 it('Undo: a lost read before the app is removed stops it, one after it is only reported', async () => {
   const lost = await loseEach(() => new FakeAndroid({ installed: 700 }), (p) => undoGeneric(p), isRead, advance);
   expect(lost.length).toBeGreaterThan(5);
   for (const x of lost) {
     const removed = x.before.some((c) => c.startsWith('pm uninstall'));
     expect(writes(x.after), x.cmd).toEqual([]);
-    if (!removed) expect(x.error?.message, x.cmd).toMatch(/^Check the cable, then run Undo again\..*so Glassworks is still installed\.$/);
+    // it says so only once it has read that the app is there
+    if (!removed) expect(x.error?.message, x.cmd).toMatch(x.before.includes(`dumpsys package ${GENERIC.package}`) ? /^Check the cable, then run Undo again\..*so Glassworks is still installed\.$/ : UNCHECKED);
     else expect(x.value, x.cmd).toMatchObject({ removed: [expect.anything()], left: [expect.objectContaining({ why: 'unknown' })] });
   }
 });

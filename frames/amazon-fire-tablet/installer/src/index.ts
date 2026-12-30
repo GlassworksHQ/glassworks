@@ -11,7 +11,7 @@
 // - Undo re-enables and verifies com.amazon.firelauncher BEFORE uninstalling Glassworks when Kiln
 //   disabled it, refusing to uninstall Glassworks if the stock launcher cannot be confirmed enabled.
 import type { PanelShell } from '@glassworks/adb';
-import { ReadTimeout, answer, answerLines, firstLine, installGeneric, limitReads, otherEnabledHome, planInstall, undoGeneric, whereUndoStopped } from '@glassworks/generic-android-installer';
+import { ReadTimeout, Unconfirmed, answer, answerLines, firstLine, installGeneric, limitReads, otherEnabledHome, planInstall, readBack, stoppedAnswering, undoGeneric, whereUndoStopped } from '@glassworks/generic-android-installer';
 import { Refused, type StepCredits, type UsbDebugSteps, type UsbIdentified, type UsbInstallOptions, type UsbInstalled, type UsbPlan, type UsbUndoLeft, type UsbUndoResult } from '@glassworks/kiln-core';
 
 const AMAZON_ADB_DOCS = {
@@ -194,14 +194,17 @@ async function readSetting<T extends string>(shell: PanelShell, spec: SettingSpe
   return { ok: true, value: parsed };
 }
 
-async function applySetting<T extends string>(shell: PanelShell, spec: SettingSpec<T>, value: T): Promise<{ ok: true } | { ok: false; reason: string }> {
+/** `unread`: the change went through, and reading it back failed. */
+type Applied = { ok: true } | { ok: false; reason: string; unread?: true };
+
+async function applySetting<T extends string>(shell: PanelShell, spec: SettingSpec<T>, value: T): Promise<Applied> {
   const cmd = value === 'unset'
     ? `settings delete ${spec.namespace} ${spec.settingKey}`
     : `settings put ${spec.namespace} ${spec.settingKey} ${value}`;
   const res = await shell.run(cmd);
   if (res.code !== 0) return { ok: false, reason: firstLine(res.out) || `exit ${res.code}` };
-  const check = await readSetting(shell, spec);
-  if (!check.ok) return { ok: false, reason: `could not read back (${check.reason})` };
+  const check = await readBack(readSetting(shell, spec));
+  if (!check.ok) return { ok: false, reason: `could not read back (${check.reason})`, unread: true };
   if (check.value !== value) return { ok: false, reason: `read back as ${check.value}` };
   return { ok: true };
 }
@@ -239,7 +242,9 @@ async function saveAndApplySetting<T extends string>(
   const applied = await applySetting(shell, spec, spec.targetValue);
   if (!applied.ok) {
     // If Fire OS refused the write and the setting stayed at its original value, remove any backup key we just created.
-    const after = await readSetting(shell, spec);
+    const again = readSetting(shell, spec);
+    const after = await (applied.unread ? readBack(again) : again);
+    if (applied.unread && !(after.ok && after.value === current.value)) throw new Unconfirmed(applied.reason, false);
     if (after.ok && after.value === current.value && saved.value === 'none') {
       await removeSavedCopy(shell, spec.backupKey, spec.allowed);
     }
@@ -346,7 +351,8 @@ const FIRE_KSO_SPEC: PackageSpec = {
  * Attempts to reversibly disable a Fire OS system package (`com.amazon.firelauncher` or `com.amazon.kindle.kso`).
  * Saves `enabled` and verifies read-back BEFORE issuing `pm disable-user --user 0`.
  * On Fire OS 7.3.2.2+ and 8.3.1.9+ where Amazon protects the package, detects the refusal cleanly,
- * removes the tentative backup key, logs honestly, and never throws.
+ * removes the tentative backup key and logs honestly. Throws when a read times out, and [Unconfirmed] when the package
+ * went off and that couldn't be read back.
  */
 async function saveAndDisablePackage(
   shell: PanelShell,
@@ -378,7 +384,10 @@ async function saveAndDisablePackage(
     return 'skipped';
   }
   const res = await shell.run(`pm disable-user --user 0 ${spec.pkg}`);
-  const after = await readPackageState(shell, spec.pkg);
+  const took = res.code === 0 && !isProtectedPackageError(res.out);
+  const now = readPackageState(shell, spec.pkg);
+  const after = await (took ? readBack(now) : now);
+  if (took && !after.ok) throw new Unconfirmed(after.reason, false);
   if (after.ok && after.value === 'disabled') {
     onStep?.(`Disabling ${spec.label}`, `${spec.pkg} disabled (saved state, re-enabled on Undo)`);
     return 'disabled';
@@ -612,41 +621,42 @@ async function applyFireOsTweaks(
   opts: { allowStayAwake: boolean; onStep?: (step: string, detail?: string) => void },
 ): Promise<void> {
   let late = false;
+  const failed = (label: string, e: unknown) => {
+    late = stoppedAnswering(e);
+    const msg = e instanceof Error ? e.message : 'unexpected error';
+    if (e instanceof Unconfirmed) opts.onStep?.(`Changed ${label}, but the tablet didn't confirm it`, `${msg}; kept saved value for Undo`);
+    else opts.onStep?.(`Leaving ${label} as it is`, `skipped (${msg})`);
+  };
   const apply = async <T extends string>(spec: SettingSpec<T>) => {
     if (late) { opts.onStep?.(`Leaving ${spec.label} as it is`, 'skipped (the tablet stopped answering)'); return; }
     try {
       await saveAndApplySetting(shell, spec, opts.onStep);
-    } catch (e) {
-      late = e instanceof ReadTimeout;
-      const msg = e instanceof Error ? e.message : 'unexpected error';
-      opts.onStep?.(`Leaving ${spec.label} as it is`, `skipped (${msg})`);
-    }
+    } catch (e) { failed(spec.label, e); }
   };
   await apply(SCREENSAVER_SPEC);
   if (opts.allowStayAwake || late) {
     await apply(STAY_AWAKE_SPEC);
   } else {
+    const back: string[] = [];
     try {
       const saved = await readSaved(shell, STAY_AWAKE_SPEC.backupKey, STAY_AWAKE_SPEC.allowed);
       if (saved.ok && saved.value !== 'none' && saved.value !== 'invalid') {
-        await restoreSetting(shell, STAY_AWAKE_SPEC, opts.onStep);
+        await restoreSetting(shell, STAY_AWAKE_SPEC, opts.onStep, back);
       } else {
         opts.onStep?.(`Leaving ${STAY_AWAKE_SPEC.label} as it is`, 'skipped (Device Admin was not granted; Android screen timeout stays active)');
       }
     } catch (e) {
-      late = e instanceof ReadTimeout;
-      const msg = e instanceof Error ? e.message : 'unexpected error';
-      opts.onStep?.(`Leaving ${STAY_AWAKE_SPEC.label} as it is`, `skipped (${msg})`);
+      if (back.length) { // it is back as it was: only removing the saved copy got no answer
+        late = stoppedAnswering(e);
+        opts.onStep?.(`Restoring ${STAY_AWAKE_SPEC.label}`, 'done (saved key could not be removed)');
+      } else failed(STAY_AWAKE_SPEC.label, e);
     }
   }
   await apply(LOCKSCREEN_AD_SPEC);
   if (late) { opts.onStep?.(`Leaving ${FIRE_KSO_SPEC.label} as it is`, 'skipped (the tablet stopped answering)'); return; }
   try {
     await saveAndDisablePackage(shell, FIRE_KSO_SPEC, opts.onStep);
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : 'unexpected error';
-    opts.onStep?.(`Leaving ${FIRE_KSO_SPEC.label} as it is`, `skipped (${msg})`);
-  }
+  } catch (e) { failed(FIRE_KSO_SPEC.label, e); }
 }
 
 /**
@@ -658,7 +668,7 @@ async function restoreFireOsTweaks(shell: PanelShell, onStep?: (step: string, de
   const left: UsbUndoLeft[] = [];
   let late = false;
   const failed = ({ what, label }: Pick<PackageSpec | SettingSpec<string>, 'what' | 'label'>, e: unknown) => {
-    late = e instanceof ReadTimeout;
+    late = stoppedAnswering(e);
     // it is back as it was: only removing the saved copy got no answer
     if (restored?.includes(what)) { onStep?.(`Restoring ${label}`, 'done (saved key could not be removed)'); return; }
     const msg = e instanceof Error ? e.message : 'unexpected error';
@@ -703,8 +713,9 @@ export async function installFireTablet(p: PanelShell, o: UsbInstallOptions): Pr
     onSetHomeFailed: async () => {
       try {
         const outcome = await saveAndDisablePackage(shell, FIRE_LAUNCHER_SPEC, o.onStep);
-        return outcome === 'disabled' ? 'retry' : 'skip-chooser';
+        return outcome === 'disabled' ? { retry: 'Amazon\'s home screen is off' } : 'skip-chooser';
       } catch (e) {
+        if (e instanceof Unconfirmed) throw new Error(`Check the cable, then run this again. Glassworks is installed. Kiln turned Amazon's home screen off, but the tablet didn't confirm it (${e.message}).`, { cause: e });
         if (e instanceof ReadTimeout) throw e; // its state is unknown: stop, and Try again reads it anew
         const msg = e instanceof Error ? e.message : 'unexpected error';
         o.onStep?.(`Leaving ${FIRE_LAUNCHER_SPEC.label} enabled`, `skipped (${msg})`);
@@ -733,7 +744,7 @@ export async function undoFireTablet(
 ): Promise<UsbUndoResult> {
   const shell = limitReads(p);
   const restored: string[] = [];
-  const preLeft = await ensureFireLauncherBeforeUninstall(shell, o?.onStep, restored).catch((e: unknown) => { throw whereUndoStopped(e, false); });
+  const preLeft = await ensureFireLauncherBeforeUninstall(shell, o?.onStep, restored).catch((e: unknown) => { throw whereUndoStopped(e, 'unknown'); });
   const result = await undoGeneric(shell, { ...o, allowDisabledVendorLauncher: true, moreToRestore: true });
   const postLeft = await restoreFireOsTweaks(shell, o?.onStep, restored);
   const allLeft = [...(result.left ?? []), ...(preLeft ? [preLeft] : []), ...postLeft];

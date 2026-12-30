@@ -723,6 +723,81 @@ describe('answers that get lost', () => {
     expect(p.packages.get(FIRE_LAUNCHER_PKG)).toBe('enabled');
   });
 
+  /** Amazon's launcher is off, and which home screen opens can't be read. `how`: an error, or no answer at all. */
+  const unreadAfterOff = async (how: 'error' | 'timeout') => {
+    const p = make();
+    const run = p.run.bind(p);
+    p.run = async (cmd) => {
+      const off = p.packages.get(FIRE_LAUNCHER_PKG) === 'disabled';
+      const r = await run(cmd);
+      if (!off || !cmd.startsWith('cmd package resolve-activity ')) return r;
+      return how === 'error' ? { out: 'Error: closed', code: 1 } : new Promise(() => {});
+    };
+    let error: Error | undefined;
+    const work = install(p).catch((e: Error) => { error = e; });
+    await advance(60_000);
+    await work;
+    p.run = run;
+    return { p, error, sent: [...p.cmds] };
+  };
+
+  it.each(['error', 'timeout'] as const)('install: the home screen can\'t be read once Amazon\'s is off (%s): it stops, says so, and running it again finishes', async (how) => {
+    const { p, error, sent } = await unreadAfterOff(how);
+    expect(error?.message).toMatch(/^Check the cable, then run this again\. Glassworks is installed and Amazon's home screen is off, but Kiln couldn't read which home screen Android opens/);
+    expect(sent.at(-1)).toMatch(/^cmd package resolve-activity /); // no tweaks after it
+    p.cmds.length = 0;
+    expect((await install(p)).home).toMatchObject({ state: 'set' });
+    expect(p.packages.get(FIRE_LAUNCHER_PKG)).toBe('disabled');
+    expect(p.secure.get(PREV_FIRE_LAUNCHER_KEY)).toBe('enabled'); // for Undo
+  });
+
+  it('Undo from there turns Amazon\'s launcher on again before it removes the app', async () => {
+    const { p } = await unreadAfterOff('timeout');
+    p.cmds.length = 0;
+    expect((await undoFireTablet(p)).restored).toContain('firelauncher');
+    expect(p.packages.get(FIRE_LAUNCHER_PKG)).toBe('enabled');
+    expect(p.cmds.indexOf(`pm enable ${FIRE_LAUNCHER_PKG}`)).toBeLessThan(p.cmds.findIndex((c) => c.startsWith('pm uninstall')));
+    expect(p.installed).toBeUndefined();
+  });
+
+  it('install: Amazon\'s launcher went off, but that got no answer: it says so', async () => {
+    const lost = await loseEach(make, install, (c) => /^pm list packages -[ed] com\.amazon\.firelauncher$/.test(c), advance);
+    const after = lost.filter((x) => x.before.includes(LAUNCHER_OFF));
+    expect(after.length).toBeGreaterThan(0);
+    for (const x of after) expect(x.error?.message, x.cmd).toMatch(/^Check the cable, then run this again\. Glassworks is installed\. Kiln turned Amazon's home screen off, but the tablet didn't confirm it/);
+  });
+
+  const LABELS: [RegExp, string][] = [[/screensaver_enabled/, 'system screensaver'], [/stay_on_while/, 'keep awake while plugged in'], [/LOCKSCREEN_AD/, 'lockscreen ads flag'], [/com\.amazon\.kindle\.kso/, 'Kindle Special Offers']];
+  const changes = (c = '') => /^(settings (put|delete) |pm disable-user )/.test(c) && !c.includes('glassworks_prev') && !c.includes(FIRE_LAUNCHER_PKG);
+
+  it.each([
+    ['install', () => new FakeFireTablet(), 4],
+    ['install without the admin, stay-awake put back', () => { const p = new FakeFireTablet({ refuseAdmin: true }); p.global.set('stay_on_while_plugged_in', STAY_AWAKE_TARGET); p.secure.set(PREV_STAY_AWAKE_KEY, '0'); return p; }, 4],
+  ])('%s: a change whose confirmation got no answer isn\'t "left as it is"', async (_, device, times) => {
+    const logs: string[][] = [];
+    const lost = await loseEach(device, (p) => { const log: string[] = []; logs.push(log); return installFireTablet(p, { apk: fakeGenericApk(), handoff: false, onStep: (s) => log.push(s) }); }, isRead, advance);
+    const seen = new Set<string>();
+    for (const [i, x] of lost.entries()) {
+      const log = logs[i + 1]!;
+      const read = LABELS.find(([r]) => r.test(x.cmd) && !x.cmd.includes('glassworks_prev'));
+      if (!read || !x.before.some((c) => changes(c) && read[0].test(c))) continue;
+      seen.add(read[1]);
+      expect(log, x.cmd).toContain(`Changed ${read[1]}, but the tablet didn't confirm it`);
+      expect(log, x.cmd).not.toContain(`Leaving ${read[1]} as it is`);
+    }
+    expect(seen.size).toBe(times);
+    // put back, and only removing Kiln's saved copy got no answer
+    for (const [i, x] of lost.entries()) if (x.before.at(-1) === `settings delete secure ${PREV_STAY_AWAKE_KEY}`) expect(logs[i + 1]).toContain('Restoring keep awake while plugged in');
+  });
+
+  it('install: a setting that changed but can\'t be read back isn\'t "left as it is" either', async () => {
+    const p = new FakeFireTablet(), log: string[] = [], run = p.run.bind(p);
+    p.run = async (cmd) => { const r = await run(cmd); return cmd === 'settings get secure screensaver_enabled' && p.secure.get('screensaver_enabled') === '0' ? { out: 'Error: closed', code: 1 } : r; };
+    await installFireTablet(p, { apk: fakeGenericApk(), handoff: false, onStep: (s) => log.push(s) });
+    expect(log).toContain('Changed system screensaver, but the tablet didn\'t confirm it');
+    expect(p.secure.get(PREV_SCREENSAVER_KEY)).toBe('1');
+  });
+
   it.each([['Amazon\'s launcher off', 'disabled'], ['Amazon\'s launcher on', 'enabled']] as const)('Undo, %s: the app stays until every answer is there, and afterwards nothing more is sent', async (_, state) => {
     const installed = () => {
       const p = new FakeFireTablet({ installed: 700 });
@@ -740,7 +815,7 @@ describe('answers that get lost', () => {
     expect(lost.length).toBeGreaterThan(20);
     for (const x of lost) {
       if (!x.before.some((c) => c.startsWith('pm uninstall'))) {
-        expect(x.error?.message, x.cmd).toMatch(/^Check the cable, then run Undo again\..*still installed/);
+        expect(x.error?.message, x.cmd).toMatch(x.before.includes('dumpsys package dev.glassworks.generic_android') ? /^Check the cable, then run Undo again\..*still installed/ : /^Check the cable, then run Undo again\..*couldn't check what's left to undo\. Nothing was removed this time/);
         expect(x.after, x.cmd).toEqual([]);
       } else {
         if (!ASIDE.includes(x.cmd)) expect(x.after, x.cmd).toEqual([]);
