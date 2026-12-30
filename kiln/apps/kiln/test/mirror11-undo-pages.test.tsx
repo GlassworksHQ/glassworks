@@ -46,6 +46,18 @@ describe('Mirror 1.1 Undo', () => {
 
   it.each(LANGS)('its own words are translated: %s', (l) => {
     for (const k of ['detail', 'restored'] as const) expect(own(l).words.undo.keep[k]).not.toBe(own('en').words.undo.keep[k]);
+    // three sentences, as in English: the last one is what to do when it doesn't restart
+    expect(own(l).words.undo.keep.restored.match(/\.(?= |$)/g)).toHaveLength(3);
+    for (const k of ['explain.storageCopy.title', 'explain.storageCopy.fix', 'explain.storageRefused.fixFlush', 'explain.pendingReset.ask.title', 'explain.pendingReset.ask.fix']) {
+      expect(catalog(l)[k], k).toBeTruthy();
+      expect(catalog(l)[k], k).not.toBe(catalog('en')[k]);
+    }
+  });
+
+  it('Done says what to do when it doesn\'t restart by itself', async () => {
+    const s = await show('undo-done');
+    expect(text()).toContain('If it doesn\'t restart, unplug it and plug it in again.');
+    s.close();
   });
 
   // clearing the U-Boot environment alone starts the stock system on Glassworks' storage, and it waits in recovery
@@ -74,7 +86,7 @@ describe('Mirror 1.1 Undo', () => {
 
   it.each([
     [true, 'Kiln couldn’t confirm that the app storage was erased', 'Undo isn’t finished, and your original software isn’t back yet. Run Undo again with the same backup'],
-    [false, 'Kiln stopped before erasing anything', 'Restart your panel, connect it again'],
+    [false, 'Kiln stopped before erasing anything', 'If Kiln stops here again, another try won’t help: ask for help'],
   ])('a failed erase (started: %s) says what is left to do, never that Undo is done', async (started, title, fix) => {
     const s = await show('undo-connect');
     await act(async () => {
@@ -103,6 +115,36 @@ describe('Mirror 1.1 Undo', () => {
     expect(text()).not.toContain(say['explain.tips.pendingReset.other.body']!); // here a restart sets nothing off
     fireEvent.click(screen.getByRole('button', { name: say['common.tryAgain']! }));
     expect(s.store.state).toMatchObject({ screen: 'connect', flow: 'undo' });
+    s.close();
+  });
+
+  it.each([undefined, ...LANGS])('a dd that can\'t flush: no way to try again, and where to ask instead (%s)', async (lang) => {
+    const s = await show('undo-connect', lang);
+    await act(async () => {
+      s.store.dispatch({ type: 'start', flow: 'undo', now: Date.now() });
+      s.store.dispatch({ type: 'fail', failure: explain(new StorageNotErased('err: not started: dd can\'t flush here', false, 'flush'), 3, 'none', false, undefined, 2) });
+    });
+    const say = catalog(lang ?? 'en');
+    for (const k of ['explain.storageRefused.title', 'explain.said.storageRefused', 'explain.storageRefused.fixFlush']) expect(text()).toContain(say[k]!);
+    expect(screen.queryByRole('button', { name: say['common.tryAgain']! })).toBeNull();
+    expect(screen.getByRole('link', { name: say['failure.getHelp']! }).getAttribute('href')).toBe(frame.help.recovery);
+    s.close();
+  });
+
+  it.each([undefined, ...LANGS])('a request that isn\'t for recovery: its own words, and no way to the tool that can\'t clear it (%s)', async (lang) => {
+    const s = await show('undo-connect', lang);
+    await act(async () => {
+      s.store.dispatch({ type: 'start', flow: 'undo', now: Date.now() });
+      s.store.dispatch({ type: 'fail', failure: explain(new PendingReset('ask-first', 'bootonce-bootloader', 'A request is waiting in misc: bootonce-bootloader. Nothing was written.'), 3, 'none', false, undefined, 2) });
+    });
+    const say = catalog(lang ?? 'en');
+    for (const k of ['explain.pendingReset.ask.title', 'explain.pendingReset.first.said', 'explain.pendingReset.ask.fix']) expect(text()).toContain(say[k]!);
+    expect(text()).not.toContain(say['explain.pendingReset.first.fix']!);
+    expect(screen.getByRole('link', { name: say['failure.getHelp']! }).getAttribute('href')).toBe(frame.help.recovery);
+    expect([...document.querySelectorAll('a')].filter((a) => a.href.includes('clear-a-waiting-request'))).toEqual([]);
+    expect(screen.queryByRole('button', { name: say['common.tryAgain']! })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: say['failure.moreHelp']! }));
+    expect(text()).toContain('bootonce-bootloader');
     s.close();
   });
 
@@ -140,8 +182,8 @@ describe('Mirror 1.1 Undo', () => {
   });
 
   /** Runs Undo's restore over a link that answers from memory. Returns what the page said while it ran. */
-  async function restore(erase: () => Promise<void>, start = new Uint8Array(8192).fill(7)) {
-    const s = await show('undo-connect');
+  async function restore(erase: () => Promise<void>, start = new Uint8Array(8192).fill(7), lang?: string) {
+    const s = await show('undo-connect', lang);
     const inside = s as unknown as { d: { recipe: typeof sim.recipe; backups: BackupStore }; confirmedUndo: unknown; restore(fb: InstallerLink): Promise<void>; fail(at: number, e: unknown): void };
     const plan = { ...sim.recipe.backup, checkUndo: async () => {}, ours: undefined };
     inside.d.recipe = { ...sim.recipe, backup: plan };
@@ -183,6 +225,28 @@ describe('Mirror 1.1 Undo', () => {
       expect(s.store.state).toMatchObject({ screen: 'error', touched: started, failure: { wrote: started } });
       expect(s.store.state.changed).toBe(started ? 'written' : undefined);
       expect(text()).toContain(said);
+      s.close();
+    } finally { idb.restore(); vi.restoreAllMocks(); }
+  });
+
+  it.each([undefined, ...LANGS])('a browser with no room for the copy: nothing erased, and what to do about the browser, not the panel (%s)', async (lang) => {
+    const idb = installFakeIdb();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      idb.fake.faults = { onWriteError: () => new DOMException('', 'QuotaExceededError') };
+      let erased = false;
+      const { s, store } = await restore(async () => { erased = true; }, undefined, lang);
+      expect(erased).toBe(false);
+      expect(s.store.state).toMatchObject({ screen: 'error', touched: false, failure: { wrote: false } });
+      const say = catalog(lang ?? 'en');
+      for (const k of ['explain.storageCopy.title', 'explain.said.storageRefused', 'explain.storageCopy.fix']) expect(text()).toContain(say[k]!);
+      expect(text()).not.toContain(say['explain.storageRefused.fix']!);
+      expect(screen.queryByRole('button', { name: say['common.tryAgain']! })).toBeNull();
+      // the Undo page, where an older copy can be deleted
+      await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: say['common.undoWithBackup']! })[0]!); });
+      await vi.waitFor(() => { expect(s.store.state).toMatchObject({ screen: 'undo', flow: 'undo' }); });
+      idb.fake.faults = {};
+      expect(await store.storageCopies()).toEqual([]);
       s.close();
     } finally { idb.restore(); vi.restoreAllMocks(); }
   });

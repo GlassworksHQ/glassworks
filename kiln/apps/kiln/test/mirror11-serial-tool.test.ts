@@ -3,7 +3,7 @@
 // over a simulated U-Boot. A Mirror whose storage doesn't fit the system that starts asks for recovery again about 20
 // seconds after every start, so clearing that request must leave it at `u-boot=>`, where Kiln's Undo takes over.
 import { readFileSync } from 'node:fs';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { WebSerialUbootLoader } from '../../../../frames/lululemon-mirror-1.1/installer/src/usb';
 
 const PAGE = readFileSync(`${process.cwd()}/../../../frames/lululemon-mirror-1.1/tools/uart-booti-test.html`, 'utf8');
@@ -24,6 +24,8 @@ class Uboot {
 
   constructor() { this.request(); }
   request() { this.misc.set(REQUEST[0]); this.misc.set(REQUEST[1], 64); }
+  /** What `printenv` answers. */
+  env = '';
 
   async open() {
     this.opened++;
@@ -67,6 +69,7 @@ class Uboot {
       }
       return out;
     }
+    if (cmd === 'printenv') return this.env;
     // any start: Android can't open its storage and asks for recovery again
     if (/^(boot|run|reset)/.test(line)) { this.request(); return ''; }
     return '';
@@ -77,8 +80,10 @@ const $ = (id: string) => document.getElementById(id)!;
 const click = (id: string) => { ($(id) as HTMLButtonElement).click(); };
 const free = (id: string) => vi.waitFor(() => { expect(($(id) as HTMLButtonElement).disabled).toBe(false); }, { timeout: 15_000, interval: 20 });
 
-it('clears a waiting request, stays at u-boot=>, says what comes next, and Kiln connects from there', async () => {
-  const uboot = new Uboot();
+afterEach(() => { vi.unstubAllGlobals(); });
+
+/** The real page and its script, over `uboot`. */
+function open(uboot: Uboot) {
   Object.defineProperty(navigator, 'serial', { configurable: true, value: { requestPort: async () => uboot } });
   const page = new DOMParser().parseFromString(PAGE, 'text/html');
   const scripts = [...page.querySelectorAll('script')];
@@ -87,7 +92,17 @@ it('clears a waiting request, stays at u-boot=>, says what comes next, and Kiln 
   document.replaceChild(document.importNode(page.documentElement, true), document.documentElement);
   new Function(scripts[0]!.textContent)();
   ($('paceInput') as HTMLInputElement).value = '1';
+}
+const term = () => $('term').textContent!;
+async function type(cmd: string) {
+  ($('manualCmd') as HTMLInputElement).value = cmd;
+  click('btnSendManual');
+  await free('btnSendManual');
+}
 
+it('clears a waiting request, stays at u-boot=>, says what comes next, and Kiln connects from there', async () => {
+  const uboot = new Uboot();
+  open(uboot);
   click('btnConnect'); await free('btnCatch');
   click('btnCatch'); await free('btnCheckMisc');
   click('btnCheckMisc'); await free('btnClearMisc');
@@ -112,4 +127,93 @@ it('clears a waiting request, stays at u-boot=>, says what comes next, and Kiln 
   expect(log).toEqual([]); // it never had to ask for the Mirror to be switched on
   expect(uboot.misc[0]).toBe(0);
   await loader.close();
+}, 60_000);
+
+it('with no request waiting, the Clear button stays locked and nothing is written', async () => {
+  const uboot = new Uboot();
+  uboot.misc.fill(0, 0, 0x400);
+  const before = uboot.misc.slice();
+  open(uboot);
+  click('btnConnect'); await free('btnCheckMisc');
+  click('btnCheckMisc');
+  await vi.waitFor(() => { expect($('miscPill').textContent).toBe('No boot-recovery BCB'); }, { timeout: 15_000 });
+  await free('btnCheckMisc');
+  expect(($('btnClearMisc') as HTMLButtonElement).disabled).toBe(true);
+  $('btnClearMisc').dispatchEvent(new Event('click')); // even past the lock
+  await new Promise((r) => setTimeout(r, 200));
+  expect(uboot.commands.filter((c) => /^(mw|mmc write)/.test(c))).toEqual([]);
+  expect(uboot.misc).toEqual(before);
+}, 60_000);
+
+it('a request that is gone by the time Clear is clicked: it looks again and writes nothing', async () => {
+  const uboot = new Uboot();
+  open(uboot);
+  click('btnConnect'); await free('btnCheckMisc');
+  click('btnCheckMisc'); await free('btnClearMisc');
+  uboot.misc.fill(0, 0, 0x400);
+  const before = uboot.misc.slice();
+  click('btnClearMisc');
+  await vi.waitFor(() => { expect($('miscPill').textContent).toBe('Clear failed'); }, { timeout: 15_000 });
+  expect(uboot.commands.filter((c) => /^(mw|mmc write)/.test(c))).toEqual([]);
+  expect(uboot.misc).toEqual(before);
+}, 60_000);
+
+it('the command box sends only commands that read', async () => {
+  const uboot = new Uboot();
+  open(uboot);
+  click('btnConnect'); await free('btnSendManual');
+  const refused = [
+    'mmc erase 0x48000 2', 'env save', 'saveenv', 'mmc write 0x43000000 0x48000 2', 'mmc  write 0x43000000 0x48000 2', 'mmc\twrite 0x43000000 0x48000 2',
+    'mw.b 0x43000000 0 0x400', 'run bootcmd', 'boot', 'reset', 'setenv bootcmd x', 'env default -a', 'fastboot usb 0', 'ums 0 mmc 2', 'mmc dev 2 1',
+    'mmc hwpartition', 'mmc bootbus 2 0 0 0', 'mmc partconf 2 0 1 0', 'printenv; mmc erase 0 1', 'printenv && saveenv', 'printenv || saveenv', 'printenv | saveenv', 'printenv ${x}', 'printenvx',
+    'mm.b 0x43000000', 'nm 0x43000000', 'cp.b 0x1 0x2 0x3', 'fdt set / x y', 'help; saveenv', 'MMC ERASE 0 1', 'go 0x43000000',
+  ];
+  for (const cmd of refused) {
+    await type(cmd);
+    expect(term().split('\n').at(-2), cmd).toMatch(/only takes commands that read/);
+  }
+  expect(uboot.commands).toEqual([]);
+  const read = ['printenv', 'printenv serial#', 'bdinfo', 'version', 'help mmc', 'mmc part', 'mmc dev 2', 'mmc info', 'mmc read 0x43000000 0x48000 5', 'md.b 0x43000000 0x100', 'cmp.b 0x43000000 0x43010000 0x400', 'fdt print /chosen'];
+  for (const cmd of [...read, '  mmc   part ']) await type(cmd);
+  expect(uboot.commands).toEqual([...read, 'mmc part']);
+}, 60_000);
+
+it('a Bluetooth address that isn\'t one never reaches U-Boot, where it would be part of a setenv', async () => {
+  const uboot = new Uboot();
+  open(uboot);
+  click('btnConnect'); await free('btnCatch');
+  const vbmeta = new Uint8Array(256);
+  vbmeta.set(enc.encode('AVB0'));
+  Object.defineProperty($('vbmetaFile'), 'files', { value: [{ arrayBuffer: async () => vbmeta.buffer }] });
+  $('vbmetaFile').dispatchEvent(new Event('change'));
+  await free('btnRun');
+  ($('btmacInput') as HTMLInputElement).value = "x'; mmc erase 0 1; '";
+  click('btnRun');
+  await vi.waitFor(() => { expect(term()).toContain('Nothing was sent.'); });
+  await free('btnRun');
+  expect(uboot.commands).toEqual([]);
+}, 60_000);
+
+it('the sanitized log has no address, Wi-Fi name, password or serial number, and keeps the rest', async () => {
+  let saved = '';
+  vi.stubGlobal('Blob', class { constructor(parts: string[]) { saved = parts.join(''); } });
+  URL.createObjectURL = () => 'blob:x';
+  URL.revokeObjectURL = () => {};
+  const uboot = new Uboot();
+  const secret = [
+    '00:00:5e:00:53:01', '00-00-5E-00-53-02', '00:00:5e:ff:fe:00:53:03', '192.0.2.17', '2001:db8::17', '2001:db8:0:1:2:3:4:5', 'fe80::1',
+    'Example Home', "Bob's Example", 'example-net', 'Example Guest', 'example-secret', 'EXAMPLE123', '00000000-0000-4000-8000-000000000001',
+  ];
+  uboot.env = [
+    'ethaddr=00:00:5e:00:53:01', 'btaddr 00-00-5E-00-53-02: up', 'eui 00:00:5e:ff:fe:00:53:03', 'ipaddr=192.0.2.17', 'wlan0: inet6 2001:db8::17/64 scope global',
+    'route 2001:db8:0:1:2:3:4:5 dev wlan0', 'from fe80::1%wlan0', 'wpa_supplicant: Trying to associate with SSID "Example Home"', "wlan0: Trying to associate (SSID='Bob's Example' freq=2412 MHz)",
+    'essid:example-net', 'WifiConfig mSsid=Example Guest, security=2', 'psk=example-secret', 'androidboot.serialno=EXAMPLE123 init=/init', 'serial#=EXAMPLE123', 'guid 00000000-0000-4000-8000-000000000001',
+    'processid 42 done at 12:34:56', 'android::base::Init ok', 'bootcmd=boota mmc2', 'mmc2(part 0) is current device', '43000000: 62 6f 6f 74 2d 72 65 63 6f 76 65 72 79 00 00 00    boot-recovery...', 'Linux version 5.4.47',
+  ].join('\r\n') + '\r\n';
+  open(uboot);
+  click('btnConnect'); await free('btnSendManual');
+  await type('printenv');
+  click('btnSaveSan');
+  for (const s of secret) expect(saved.toLowerCase(), s).not.toContain(s.toLowerCase());
+  for (const s of ['ethaddr=[', 'processid 42 done at 12:34:56', 'android::base::Init ok', 'bootcmd=boota mmc2', '62 6f 6f 74 2d 72 65 63 6f 76 65 72 79 00 00 00    boot-recovery...', 'Linux version 5.4.47', 'init=/init']) expect(saved, s).toContain(s);
 }, 60_000);

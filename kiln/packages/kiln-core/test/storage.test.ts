@@ -1,7 +1,7 @@
 // Undo on a frame whose original system can't open our app storage (BackupPlan.erasesStorage), and the bootloader message
 // that stops it (BackupPlan.bootMessage).
 import { describe, expect, it } from 'vitest';
-import { APP_STORAGE, PendingReset, StorageNotErased, fmtSize, readBootMessage, restoreFromBackup, wipeMessage, type BackupPlan, type InstallerLink } from '../src';
+import { APP_STORAGE, PendingReset, StorageNotErased, fmtSize, readBootMessage, restoreFromBackup, wipeMessage, type BackupPlan, type InstallerLink, type PendingResetKind } from '../src';
 
 const base: BackupPlan = { parts: ['env', 'boot', 'misc'], restore: ['env', 'boot'], idPrefix: 't', db: 't', isPatched: async (b) => b[0] === 0xee };
 const files = () => new Map([['env', new Uint8Array(8)], ['boot', new Uint8Array(8)]]);
@@ -65,17 +65,19 @@ describe('a plan that erases the app storage', () => {
     expect(did.slice(0, 3)).toEqual(['read misc', 'read storage', 'erase']);
   });
 
-  it.each<[string, Uint8Array]>([
-    ['recovery', message('boot-recovery', 'recovery\n--prompt_and_wipe_data\n--reason=x\n')],
-    ['our own reset', wipeMessage()],
-    ['the bootloader', message('bootonce-bootloader')],
-  ])('a waiting request (%s) stops it before anything is read or erased, and names it', async (_what, misc) => {
+  it.each<[string, Uint8Array, PendingResetKind]>([
+    ['recovery', message('boot-recovery', 'recovery\n--prompt_and_wipe_data\n--reason=x\n'), 'clear-first'],
+    ['our own reset', wipeMessage(), 'clear-first'],
+    ['the bootloader', message('bootonce-bootloader'), 'ask-first'],
+    ['fastbootd', message('boot-fastboot'), 'ask-first'],
+    ['one that only starts like recovery', message('boot-recovery-x'), 'ask-first'],
+  ])('a waiting request (%s) stops it before anything is read or erased, and names it', async (_what, misc, kind) => {
     const { fb, did, keep } = link(misc, {});
     const log: string[] = [];
     const err = await undo(plan, fb, keep, log).catch((e: unknown) => e);
     const m = readBootMessage(misc)!;
     expect(err).toBeInstanceOf(PendingReset);
-    expect(err).toMatchObject({ kind: 'clear-first', command: [m.command, ...m.args].join(' ') });
+    expect(err).toMatchObject({ kind, command: [m.command, ...m.args].join(' ') });
     expect(log).toContain(`misc: a request is waiting for the next start: ${[m.command, ...m.args].join(' ')}`);
     expect(did).toEqual(['read misc']);
   });
@@ -88,9 +90,19 @@ describe('a plan that erases the app storage', () => {
 
   it.each(['read', 'keep'] as const)('stops with nothing erased when it can\'t %s what it would erase', async (what) => {
     const { fb, did, keep } = link(new Uint8Array(4096), what === 'read' ? { read: async () => { throw new Error('cable'); } } : {});
-    const err = await undo(plan, fb, what === 'keep' ? async () => { throw new Error('QuotaExceededError'); } : keep).catch((e: unknown) => e);
-    expect(err).toMatchObject({ name: 'StorageNotErased', started: false });
+    const err = await undo(plan, fb, what === 'keep' ? async () => { throw new DOMException('', 'QuotaExceededError'); } : keep).catch((e: unknown) => e);
+    // only a copy this browser couldn't save has a way on in the browser
+    expect(err).toMatchObject({ name: 'StorageNotErased', started: false, why: what === 'keep' ? 'copy' : undefined });
+    expect((err as Error).message).toContain(what === 'keep' ? 'QuotaExceededError' : 'cable');
     expect(did).not.toContain('erase');
+  });
+
+  it('logs what the frame reads from the same bytes as the request, and reads nothing more for it', async () => {
+    const { fb, did, keep } = link(message(''), {});
+    const log: string[] = [];
+    await undo({ ...plan, bootMessageNote: (d) => `byte 2048 is ${d[2048]}` }, fb, keep, log);
+    expect(log.slice(0, 2)).toEqual(['misc: byte 2048 is 90', 'misc: no request is waiting']);
+    expect(did.filter((x) => x === 'read misc')).toHaveLength(1);
   });
 
   it('stops there when the erase fails: nothing restored, no restart', async () => {

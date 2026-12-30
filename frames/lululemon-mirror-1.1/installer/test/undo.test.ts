@@ -286,6 +286,7 @@ describe.each<[string, string | undefined]>([
     expect(m.writes).toEqual(['userdata 0 4096', `userdata 0 ${START}`, `mmcblk2 ${ENV_AT} 4096`, 'boot_b 0 65536']);
     // research/undo.md and the test plan ask for these lines, so each has to reach the log people see
     expect(log.filter((l) => /^(misc|app storage|(uboot_env|boot_b) restored)/.test(l))).toEqual([
+      `misc: slot data at 0x800: ${Array(32).fill('00').join(' ')}`,
       'misc: no request is waiting',
       'app storage: the 4 MiB to erase are kept in this browser',
       'app storage flushed to the eMMC (its cache: write back)',
@@ -372,10 +373,74 @@ describe.each<[string, string | undefined]>([
     isBack(m);
   });
 
-  it('a helper whose dd can\'t flush writes nothing', async () => {
+  it.each([['uboot_env', [], 'launcher'], ['boot_b', ['boot_b 0 65536'], 'stock']] as const)('%s reads back with a wrong byte: Undo stops there, without a restart, and Undo again finishes', async (part, after_, started) => {
+    const m = mirror();
+    m.script = RAMHELPER_OPS_SH.replace(`mv -f "$K/verify-${part}.img.tmp"`, `printf x 1<> "$K/verify-${part}.img.tmp"; mv -f "$K/verify-${part}.img.tmp"`);
+    expect(m.script).not.toBe(RAMHELPER_OPS_SH);
+    const log: string[] = [];
+    await expect(undo(m, undefined, undefined, log)).rejects.toThrow(`Read-back verification failed for ${part} at byte 0`);
+    expect(m.writes.slice(2)).toEqual([`mmcblk2 ${ENV_AT} 4096`, ...after_]);
+    expect(log).not.toContain(`${part} restored and verified`);
+    expect(m.restarted).toBe(false);
+    m.unplug('none');
+    expect(await m.start()).toBe(started);
+    m.script = RAMHELPER_OPS_SH;
+    await undo(m);
+    expect(await m.start()).toBe('stock');
+    isBack(m);
+  });
+
+  it('a flush the eMMC doesn\'t confirm stops Undo before boot_b, and Undo again finishes', async () => {
+    const m = mirror();
+    m.script = RAMHELPER_OPS_SH.replace('if dd if=/dev/null of=/dev/block/mmcblk2', 'if false && dd if=/dev/null of=/dev/block/mmcblk2');
+    expect(m.script).not.toBe(RAMHELPER_OPS_SH);
+    await expect(undo(m)).rejects.toThrow('the eMMC did not confirm the write');
+    expect(m.writes).toEqual(['userdata 0 4096', `userdata 0 ${START}`, `mmcblk2 ${ENV_AT} 4096`]);
+    expect(m.restarted).toBe(false);
+    m.unplug('none');
+    expect(await m.start()).toBe('launcher');
+    m.script = RAMHELPER_OPS_SH;
+    await undo(m);
+    expect(await m.start()).toBe('stock');
+    isBack(m);
+  });
+
+  it.each<[string, Uint8Array, RegExp | undefined]>([
+    ['blank', blankUbootEnv(), undefined],
+    ['erased flash', fill(4096, 0xff), undefined],
+    ['one of its own', buildUbootEnvImage({ bootcmd: 'run mine', note: 'private' }), /^uboot_env: the backup has a U-Boot environment of its own\. Until boot_b is back too/],
+    ['other bytes U-Boot ignores', fill(4096, 0x42), /^uboot_env: the backup's isn't blank, but its checksum is wrong/],
+  ])('a saved U-Boot environment (%s) goes back as it was, and the log says when it isn\'t blank, without what is in it', async (_what, env, line) => {
+    const m = mirror();
+    const log: string[] = [];
+    await undo(m, undefined, new Map([...backup(), ['uboot_env', env]]), log);
+    expect(m.env()).toEqual(env);
+    expect(m.bytes('boot_b')).toEqual(STOCK.boot_b);
+    const said = log.filter((l) => /^uboot_env: the backup/.test(l));
+    expect(said).toHaveLength(line ? 1 : 0);
+    if (line) expect(said[0]).toMatch(line);
+    expect(log.join('\n')).not.toMatch(/run mine|private/);
+  });
+
+  it('logs the slot data from the one read of misc, also when a request stops it', async () => {
+    const m = mirror();
+    const misc = TO_RECOVERY.slice();
+    misc.set([0x00, 0x41, 0x42, 0x30, 0x01], 0x800);
+    m.put('misc', misc);
+    const link = m.connect();
+    const reads: string[] = [];
+    const read = link.readPartition.bind(link);
+    link.readPartition = (n, p) => { reads.push(n); return read(n, p); };
+    const log: string[] = [];
+    await expect(restoreFromBackup(plan, link, backup(), (l) => log.push(l), undefined, undefined, undefined, undefined, async () => {})).rejects.toBeInstanceOf(PendingReset);
+    expect(log.find((l) => l.startsWith('misc: slot data'))).toMatch(/^misc: slot data at 0x800: 00 41 42 30 01 00( 00){26}$/);
+    expect(reads.filter((n) => n === 'misc')).toHaveLength(1);
+  });
+
+  it('a helper whose dd can\'t flush writes nothing, and the error says that another try won\'t help', async () => {
     const m = mirror();
     m.script = RAMHELPER_OPS_SH.replace('bs=1 count=1 conv=notrunc,fsync', 'bs=1 count=1 conv=notrunc,nosuchflag');
-    await expect(undo(m)).rejects.toMatchObject({ name: 'StorageNotErased', started: false });
+    await expect(undo(m)).rejects.toMatchObject({ name: 'StorageNotErased', started: false, why: 'flush' });
     expect(m.writes).toEqual([]);
   });
 
