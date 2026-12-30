@@ -53,6 +53,19 @@ internal class HaRipple(
 ) : android.graphics.drawable.DrawableWrapper(null) {
     private var pressed = false
 
+    /** New bounds come while there's no ripple yet. The view gives them as it draws, so asking for a redraw then would draw it twice (#4784). */
+    private var resting = false
+
+    override fun setBounds(left: Int, top: Int, right: Int, bottom: Int) {
+        resting = drawable == null
+        super.setBounds(left, top, right, bottom)
+        resting = false
+    }
+
+    override fun invalidateSelf() {
+        if (!resting) super.invalidateSelf()
+    }
+
     /** The color of the last press (tests); null before one. */
     internal var lastColor: Int? = null
         private set
