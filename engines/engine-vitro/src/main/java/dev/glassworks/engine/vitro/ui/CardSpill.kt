@@ -9,6 +9,12 @@ import android.view.ViewGroup
 import android.view.ViewParent
 
 /**
+ * A card view that isn't a [CardSurface] but paints past its own bounds as HA's `overflow: visible` box does (layout-card's
+ * grid and columns): the view gives it no hardware layer, whose bounds would cut what spills ([LayerPool.spillsPastCard]).
+ */
+interface SpillsPastEdges
+
+/**
  * Lets [from]'s content run past its card, as GeckoView draws content that no box between it and the page clips
  * (`ha-card` has no `overflow: hidden`). [spill] stops [from] and every view between it and its [CardSurface] from
  * clipping, at their children's boxes and at their padding boxes, and tells the card ([CardSurface.spillContent]). A

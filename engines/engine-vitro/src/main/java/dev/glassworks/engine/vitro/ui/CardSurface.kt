@@ -33,16 +33,11 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.platform.Platform
 
 /**
- * A card view that isn't a [CardSurface] but paints past its own bounds as HA's `overflow: visible` box does (layout-card's
- * grid and columns): the view gives it no hardware layer, whose bounds would cut what spills ([LayerPool.spillsPastCard]).
- */
-interface SpillsPastEdges
-
-/**
  * Base rounded surface for every native Lovelace card, styled directly from [ResolvedTheme]
  * (including `ha-card-background`, border radius/width/color, and container `card-mod` properties).
  */
 open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.context) {
+    internal open val room: WaitingRoom? get() = null
     internal var loadingSlot: LoadingSlot? = null
     internal var loadingClosed = false
     internal var surfaceCorners: SurfaceCorners? = null
@@ -1086,6 +1081,11 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     /** Called when [paused] flips: cards stop timers/animations/caches while paused and catch up on resume before drawing. */
     protected open fun onPausedChanged(paused: Boolean) {}
 
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        room?.visibilityChanged()
+    }
+
     private fun applyHidden() {
         // Off-slide cards still apply live content updates so SwipeCard keeps its tallest-slide height; only timers/caches pause.
         val hold = hiddenByView || culled
@@ -1101,6 +1101,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         wasPaused = now
         if (!now) TimestampText.resume(this)
         if (now) waitedOutOfSight = !hiddenByView
+        room?.visibilityChanged()
         onPausedChanged(now)
     }
 
@@ -1125,6 +1126,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         IslandSpill.treeChanged()
+        room?.count()
         // A card that comes into a stack later, with a shadow from before it was in it: the stack's layer would cut that.
         if ((drawsShadow || elevation > 0f) && generateSequence(parent) { it.parent }.any { it is View && it.layerType == LAYER_TYPE_HARDWARE }) layerHostSpillChanged()
         if (!subscriptionsDropped) return
@@ -1142,7 +1144,6 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      * its setup ends, as a detach would end it.
      */
     internal fun endSubscriptions() {
-        loadingSlot?.cancelRead()
         subscriptions.forEach { s -> s.handle?.let { runCatching { it() } }; s.handle = null }
         subscriptions.removeAll { !it.renewable }
         subscriptionsDropped = true

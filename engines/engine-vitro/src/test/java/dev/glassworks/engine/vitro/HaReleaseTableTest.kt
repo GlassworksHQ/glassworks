@@ -139,6 +139,7 @@ class HaReleaseTableTest {
             "COVER_TILT_ZERO" to "2027.1",
             "COVER_SWIPE_PREVIEW" to "2027.1",
             "CARD_PLACEHOLDERS" to "2027.1",
+            "CARD_READ_SPACE" to "2027.1",
             "MEDIA_PAGE_ROOT_SEARCH" to "2027.1",
             "SUMMARY_PANEL_EDITORS" to "2027.1",
             "MORE_INFO_DIRECTIONS" to "2027.1",
