@@ -55,6 +55,8 @@ class EnergyCollection(
     /** HA's real-time Now tab starts the day before the first hourly statistic arrives. */
     private val midnightRollover: Boolean = false,
     private val haConfig: () -> JSONObject? = { null },
+    /** Runs its block, on any thread, whenever Home Assistant's config has come. The result ends it. */
+    private val watchConfig: (onChange: () -> Unit) -> () -> Unit = { { } },
 ) {
     /** Runs a function on the collection's thread after a delay; the result cancels it. */
     fun interface Scheduler {
@@ -166,6 +168,7 @@ class EnergyCollection(
     private var refreshTimeout: (() -> Unit)? = null
     private var updatePeriodTimeout: (() -> Unit)? = null
     private var connection: (() -> Unit)? = null
+    private var configWatch: (() -> Unit)? = null
 
     /** The calendar a period that nobody has picked yet was worked out in, and when; null once one is picked. */
     private var startedIn: List<Any>? = calendarKey()
@@ -268,6 +271,15 @@ class EnergyCollection(
         prefs = null
     }
 
+    /** Settings read for another release say little about this one: true when they, and the data made from them, are done with. */
+    private fun dropOutdated(): Boolean {
+        if (prefs?.fits(haConfig()) != false) return false
+        prefsStale = true
+        revision++
+        selectionRevision++
+        return true
+    }
+
     /** Fresh preferences read by the Energy panel: update open collections when settings changed. */
     fun applyPrefs(next: EnergyPrefs) {
         // Even unchanged settings confirm the panel's answer over an older read on reconnect.
@@ -307,6 +319,7 @@ class EnergyCollection(
             applyLiveDayPeriod(now())
             scheduleUpdatePeriod()
         }
+        dropOutdated()
         val cold = subscribers.isEmpty()
         subscribers += subscriber
         if (cold) {
@@ -332,6 +345,8 @@ class EnergyCollection(
                         }
                     }
                 }
+                // Without anyone subscribed the next one to come checks for itself.
+                configWatch = watchConfig { scheduler.schedule(0) { if (isActive && dropOutdated()) refresh() } }
                 refresh()
             }
         }
@@ -372,6 +387,8 @@ class EnergyCollection(
     private fun tearDown() {
         connection?.invoke()
         connection = null
+        configWatch?.invoke()
+        configWatch = null
         revision++
         state = null
         prefs = null
