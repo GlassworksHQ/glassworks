@@ -763,7 +763,11 @@ class CalendarPanelTest {
         val grid = all(card).filterIsInstance<CalendarWeeksView>().single()
         assertTrue(grid.canScrollVertically(1))
         val y = ctx.px(215f).toFloat()
+        // It starts at today's week, near its end: back to its first one.
+        drag(page, ctx.px(160f).toFloat(), y, y + ctx.px(210f))
+        assertFalse(grid.canScrollVertically(-1))
         drag(page, ctx.px(160f).toFloat(), y, y - ctx.px(30f))
+        assertTrue(grid.canScrollVertically(-1))
         assertEquals("the month first", 0, page.scrollY)
         drag(page, ctx.px(160f).toFloat(), y, y - ctx.px(210f))
         assertFalse(grid.canScrollVertically(1))

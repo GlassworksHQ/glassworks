@@ -286,7 +286,8 @@ internal class CalendarMonthTap(
     /** Scrolls day [index]'s week into sight, for the keys. */
     private fun reveal(index: Int) {
         val top = bodyTopInWeeks() + rowTops[index / cols] * dp
-        weeks.reveal(top, top + rowHs[index / cols] * dp)
+        // The box's own bottom line lies over the last px of [weeks].
+        weeks.reveal(top, top + (rowHs[index / cols] + lineCss()) * dp)
     }
 
     private fun focusTarget(target: Target, fromTouch: Boolean = false): Boolean = when (target) {
