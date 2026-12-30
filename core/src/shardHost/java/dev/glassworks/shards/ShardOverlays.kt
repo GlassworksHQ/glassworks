@@ -26,6 +26,7 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import dev.glassworks.KioskPrefs
+import dev.glassworks.OpenDecoders
 import dev.glassworks.frame.Input
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.shard.ButtonKind
@@ -184,7 +185,7 @@ class ShardOverlays(private val callVisible: (Boolean) -> Unit = {}) {
         private fun present(options: OverlayOptions, textOnly: Boolean = false, view: (Glass, Entry) -> View): Overlay {
             check(Looper.myLooper() == main.looper)
             val parent = layer
-            if (stopped || parent == null || !admit(id)) {
+            if (stopped || parent == null || OpenDecoders.leaving || !admit(id)) {
                 main.post { dismissed(options.onDismissed) }
                 return Refused
             }
@@ -317,6 +318,11 @@ class ShardOverlays(private val callVisible: (Boolean) -> Unit = {}) {
         /** Whether this card, once urgent and showing, has had the menu closed for it: once, so a call's updates don't close the menu the person opened again. */
         private var announced = false
         private val tick = Runnable { refresh() }
+        /**
+         * Open while this card fills the screen. A call's picture is decoded inside the shard, which the panel can't see
+         * or ask, but a picture taken off the screen ends its decoder. So before the process ends, this card goes.
+         */
+        private var picture: AutoCloseable? = null
 
         private val attached get() = frame.parent === parent
         override val isShowing: Boolean get() = active[host.id] === this && attached && (stage != null || corner.visibility == View.VISIBLE)
@@ -336,6 +342,8 @@ class ShardOverlays(private val callVisible: (Boolean) -> Unit = {}) {
             if (active[host.id] !== this) return
             if (view.parent != null && view.parent !== content) throw IllegalArgumentException("Overlay view already attached")
             val full = options.urgent && !textOnly
+            if (!full) pictureGone()
+            else if (picture == null) picture = OpenDecoders.opened("shard_card", OpenDecoders.Holder { dismiss() })
             if (view.parent !== content || full != (stage != null)) {
                 // An UP from the old presentation must not run a newly bound control.
                 if (pressed) interrupted = true
@@ -384,6 +392,13 @@ class ShardOverlays(private val callVisible: (Boolean) -> Unit = {}) {
                 deadline = minOf(deadline, SystemClock.elapsedRealtime() + minOf(it, MAX_TIMEOUT))
             }
             refresh()
+        }
+
+        /** The shard can't say when its decoder is free, so it gets [PICTURE_ENDS_MS] for it. */
+        private fun pictureGone() {
+            val gone = picture ?: return
+            picture = null
+            main.postDelayed({ gone.close() }, PICTURE_ENDS_MS)
         }
 
         private fun removeContent() {
@@ -508,6 +523,7 @@ class ShardOverlays(private val callVisible: (Boolean) -> Unit = {}) {
                 motion.leave(corner, animate = parent.getChildAt(parent.childCount - 1) === frame, snapshot = true)
             }
             removeContent()
+            pictureGone()
             val screen = stage
             if (screen != null && layer === parent && frame.isAttachedToWindow) leave(screen)
             else finishClose()
@@ -559,6 +575,9 @@ class ShardOverlays(private val callVisible: (Boolean) -> Unit = {}) {
         private const val MINUTE = 60_000L
         private const val MAX_TIMEOUT = 5 * MINUTE
         private const val MAX_SHOWS = 6
+
+        /** How long a shard gets to free its decoder once its card is gone. Below [OpenDecoders.LIMIT_MS], or it's no use. */
+        internal const val PICTURE_ENDS_MS = 400L
 
         fun androidQuiet(context: Context): Boolean {
             val filter = context.getSystemService(NotificationManager::class.java)?.currentInterruptionFilter
