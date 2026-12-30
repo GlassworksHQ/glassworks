@@ -98,8 +98,9 @@ class Device:
         out = self.sh("dumpsys activity recents")
         m = re.search(rf"realActivity=\{{?{re.escape(self.package)}/([\w.$]+)", out)
         if not m:
-            sys.exit(f"{self.package} has no task on the device to read its activity from: start the app, "
-                     f"or give --activity (.MainActivity on the S1, dev.glassworks.MainActivity on the generic app)")
+            sys.exit(f"Could not read the activity for {self.package} from recent tasks. Even if the app is open, "
+                     "give --activity dev.glassworks.MainActivity for the generic Android app "
+                     "or --activity .MainActivity for the S1.")
         return m.group(1)
 
     @property
@@ -654,7 +655,12 @@ def cmd_sfcheck(dev, a):
     elif name is None:
         out["why"] = f"SurfaceFlinger lists no SurfaceView of {dev.package} this runner can read (sf_layers.py, the debugging helper, prints its lines)"
     elif not frames:
-        out["why"] = "the check page drew no new frames on the app's layer (is it on screen, and the fake Home Assistant reachable: adb reverse up, or the LAN with --ha-transport lan?)"
+        out["why"] = "the check page drew no new frames on the app's layer. Check that the app is on screen."
+        if urllib.parse.urlsplit(a.url).hostname == "127.0.0.1":
+            out["why"] += (" Over network adb the page can be unreachable even if adb reverse succeeded. "
+                           "On a trusted network, try --ha-transport lan to serve the fake Home Assistant over the LAN.")
+        else:
+            out["why"] += " Check that the panel can reach the fake Home Assistant on this computer's LAN address."
     elif full < SFCHECK_FULL_READS and frames * period < P.SF_ONE_READ_MS:
         out["why"] = (f"SurfaceFlinger's history never filled in {a.timeout:.0f} s ({frames} frames): the check page "
                       "didn't draw every frame (is it on screen?)")
@@ -1659,6 +1665,10 @@ def cmd_coldstart(dev, a):
         res["launch"], res["am_total_ms"] = "app-restart", None
         print("  Android ignored the force-stop (" + ("its log says the app is protected" if why == "logcat" else
               "the app kept its process") + "): restarting it with the app's own restart", file=sys.stderr)
+        send_restart()
+
+    def send_restart():
+        res["stop_mono"] = None  # Only the latest intent belongs to the restart being timed.
         st["app_restart_at"] = C.now()
         dev.sh(f"am start -n {dev.component} --ez restart true", timeout=60)
 
@@ -1707,6 +1717,11 @@ def cmd_coldstart(dev, a):
                 and C.now() - st["app_restart_at"] > APP_RESTART_WAIT_S:
             if drain():
                 break
+            if ref and res["proc_mono"] is None and not res.get("app_restart_retried"):
+                print("  No new process after the app's restart. Retrying that restart once.", file=sys.stderr)
+                res["app_restart_retried"] = True
+                send_restart()
+                continue
             if res["proc_mono"] is None:
                 res["error"] = (f"Android ignored the force-stop, and the app's own restart started no new process within "
                                 f"{APP_RESTART_WAIT_S:.0f} s: no cold start to time")
