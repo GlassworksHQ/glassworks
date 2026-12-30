@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.ui
 
+import android.os.SystemClock
 import android.util.Log
 import android.view.View
 
@@ -32,6 +33,7 @@ internal class LateScripts(private val session: VitroSession) {
     private val waiting = LinkedHashMap<String, LinkedHashSet<LateScriptCard>>()
     private val asking = HashSet<String>()
     private var timer: Runnable? = null
+    private var due = 0L
     private var unwatch: (() -> Unit)? = null
 
     /** The next of [GAPS_MS], and the connection it counts for: a new connection starts them again. */
@@ -68,9 +70,18 @@ internal class LateScripts(private val session: VitroSession) {
         if (waiting.isEmpty()) stop()
     }
 
-    /** A card is on screen again (its dashboard or its view was opened): one try now, for all of them. */
+    /**
+     * A card is on screen again (its dashboard or its view was opened): one try now, for all of them. It takes the place of a
+     * wait for a later one, which starts over after it: the round loses no try.
+     */
     fun shown() {
-        if (waiting.isNotEmpty()) schedule(0L)
+        if (waiting.isEmpty() || asking.isNotEmpty()) return
+        if (timer != null) {
+            if (due <= SystemClock.uptimeMillis()) return
+            stopTimer()
+            step = maxOf(0, step - 1)
+        }
+        schedule(0L)
     }
 
     private fun drop(card: LateScriptCard) {
@@ -80,6 +91,10 @@ internal class LateScripts(private val session: VitroSession) {
     private fun stop() {
         unwatch?.invoke()
         unwatch = null
+        stopTimer()
+    }
+
+    private fun stopTimer() {
         timer?.let(session.main::removeCallbacks)
         timer = null
     }
@@ -94,8 +109,7 @@ internal class LateScripts(private val session: VitroSession) {
         if (!running || was && now == epoch) return
         epoch = now
         step = 0
-        timer?.let(session.main::removeCallbacks)
-        timer = null
+        stopTimer()
         schedule(0L)
     }
 
@@ -109,6 +123,7 @@ internal class LateScripts(private val session: VitroSession) {
 
     private fun schedule(afterMs: Long) {
         if (timer != null || asking.isNotEmpty()) return
+        due = SystemClock.uptimeMillis() + afterMs
         timer = Runnable { timer = null; ask() }.also { session.main.postDelayed(it, afterMs) }
     }
 

@@ -123,6 +123,23 @@ class LateScriptsTest {
         assertEquals(9, asked.size)
     }
 
+    /** Somebody opens the dashboard while the next try is still most of a minute away. */
+    @Test fun anOpeningDoesNotWaitForTheNextTry() {
+        val card = Card()
+        late.wait(card, setOf(MUSHROOM), again = false)
+        pass(2_000); pass(8_000); pass(5_000)
+        assertEquals(2, asked.size)
+        late.shown(); late.shown(); settle()
+        assertEquals("one now", 3, asked.size)
+        pass(49_999); assertEquals(3, asked.size)
+        pass(1); assertEquals("the round's last one still comes", 4, asked.size)
+        pass(3_600_000); assertEquals(4, asked.size)
+
+        served += MUSHROOM
+        late.shown(); settle()
+        assertEquals(listOf(MUSHROOM), card.got)
+    }
+
     @Test fun aNewCardForAFileWhoseTriesAreOverGetsOneTry() {
         late.wait(Card(), setOf(GONE), again = false)
         pass(2_000); pass(8_000); pass(50_000)
