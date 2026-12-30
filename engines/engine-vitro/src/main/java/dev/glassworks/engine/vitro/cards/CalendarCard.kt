@@ -453,7 +453,10 @@ class CalendarCardView internal constructor(
             WEEK -> MonthGrid(7, 1, tz, desktop = true)
             else -> MonthGrid(7, 6, tz, desktop)
         }
-        body.addView(shown, FrameLayout.LayoutParams(MATCH_PARENT, if (autoHeight) WRAP_CONTENT else MATCH_PARENT))
+        body.addView(shown, FrameLayout.LayoutParams(MATCH_PARENT, if (autoHeight) WRAP_CONTENT else MATCH_PARENT).apply {
+            // The panel's --calendar-border-width is `1px 0`. The grid's side lines go outside, where they're cut off.
+            if (panel != null && shown is MonthGrid) CardSurface.borderPx(1f, ctx.dp).let { leftMargin = -it; rightMargin = -it }
+        })
     }
 
     /** The list's 7 days from the shown one, those with events ([CalendarListView]), or its words for none. */

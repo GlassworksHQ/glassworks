@@ -483,4 +483,28 @@ class CalendarPanelTest {
             picture("other")
         }
     }
+
+    /** Read off HA's own page (frontend 20261125.7) at 1.5 px per CSS px: the bar's rule, the row's insets, no side lines. */
+    @Test fun theFrameAroundTheGridIsHomeAssistants() {
+        admin = true
+        for (rtl in listOf(false, true)) {
+            HaLocale.set(FrontendLocale(language = if (rtl) "he" else "en", firstWeekday = "monday", timeFormat = "24"), notify = false)
+            show(960, 680)
+            val bitmap = android.graphics.Bitmap.createBitmap(panel.width, panel.height, android.graphics.Bitmap.Config.ARGB_8888)
+            panel.draw(android.graphics.Canvas(bitmap))
+            val white = bitmap.getPixel(panel.width / 2, 20)
+            assertTrue("the rule is the bar's last row", bitmap.getPixel(panel.width / 2, 83) != white && bitmap.getPixel(panel.width / 2, 82) == white)
+            // A row between two day numbers and no event: the grid's outer edge has no line of its own.
+            val edge = if (rtl) 0 else panel.width - 1
+            val y = 400
+            assertEquals("rtl $rtl: the grid's side", bitmap.getPixel(edge + if (rtl) 4 else -4, y), bitmap.getPixel(edge, y))
+            val boxes = all(panel).filterIsInstance<dev.glassworks.engine.vitro.ui.HaCheckbox>().filter { it.isShown }
+            assertEquals(2, boxes.size)
+            val r = android.graphics.Rect(0, 0, boxes[0].width, boxes[0].height).also { panel.offsetDescendantRectToMyCoords(boxes[0], it) }
+            assertEquals(30, r.width())
+            // 250 px of pane less its 1 px line and the row's 16.
+            assertEquals("rtl $rtl", 350f, (if (rtl) panel.width - r.left else r.right).toFloat(), 1f)
+            bitmap.recycle()
+        }
+    }
 }

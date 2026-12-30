@@ -33,6 +33,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.BottomCover
 import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.HaCheckbox
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.RoomyScrollView
@@ -40,7 +41,6 @@ import dev.glassworks.engine.vitro.ui.SafeArea
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
-import dev.glassworks.engine.vitro.ui.headerSurface
 import dev.glassworks.engine.vitro.ui.headerText
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
@@ -100,7 +100,7 @@ internal class CalendarPanelView(
         VitroAccess.notAControl(this)
         setBackgroundColor(theme.backgroundColor)
         bar.gravity = Gravity.CENTER_VERTICAL
-        bar.setBackgroundColor(theme.headerSurface())
+        bar.background = PanelBarSurface(ctx)
         bar.addView(lead, LayoutParams(px(48), px(48)))
         bar.addView(heading, LayoutParams(0, MATCH_PARENT, 1f))
         picker.apply {
@@ -320,18 +320,21 @@ internal class CalendarPanelView(
 
     private inner class CalendarRow(private val index: Int, private val end: Boolean) : MirrorLinearLayout(ctx.context) {
         val calendarId = choices[index].id
-        private val mark = MdiIconView(context)
+        private val check = MdiIconView(context)
+        private val box = FrameLayout(context)
         private val glyph = MdiIconView(context)
         init {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(px(12), 0, px(12), 0)
-            if (!end) addView(mark, LayoutParams(px(20), px(20)).apply { marginEnd = px(8) })
+            // ha-list-item-option pads its row by 16 px, the older dropdown item by 12.
+            val side = px(if (end) 16 else 12)
+            setPadding(side, 0, side, 0)
+            if (!end) addView(check, LayoutParams(px(20), px(20)).apply { marginEnd = px(8) })
             addView(glyph, LayoutParams(px(24), px(24)))
             val name = choices[index].name
             addView(label(name, PageSize.M, theme.primaryTextColor, Inter.REGULAR), LayoutParams(0, WRAP_CONTENT, 1f).apply {
                 marginStart = px(if (end) 16 else 10)
             })
-            if (end) addView(mark, LayoutParams(px(20), px(20)))
+            if (end) addView(box, LayoutParams(px(20), px(20)))
             VitroAccess.role(this, A11yRole.CHECKBOX, name) { calendarId !in excluded }
             setOnClickListener { if (isAttachedToWindow) toggle(calendarId) }
         }
@@ -351,10 +354,13 @@ internal class CalendarPanelView(
             val choice = choices.getOrNull(index)?.takeIf { it.id == calendarId } ?: return
             glyph.setIcon(choice.icon, palette[calendarId] ?: theme.secondaryTextColor)
             val checked = calendarId !in excluded
+            if (end && (box.childCount == 0 || isSelected != checked)) {
+                box.removeAllViews()
+                box.addView(HaCheckbox(ctx, checked, mixed = false))
+            }
             isSelected = checked
-            mark.setIcon(if (!end) "mdi:check" else if (checked) "mdi:checkbox-marked" else "mdi:checkbox-blank-outline",
-                if (checked) theme.primaryColor else theme.secondaryTextColor)
-            mark.visibility = if (end || checked) VISIBLE else INVISIBLE
+            check.setIcon("mdi:check", theme.primaryColor)
+            check.visibility = if (checked) VISIBLE else INVISIBLE
         }
     }
 
