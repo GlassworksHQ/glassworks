@@ -50,6 +50,9 @@ class EnergyBadgesTest {
     private val watched = ArrayList<String>()
     private var refusal: String? = null
 
+    /** Set: Home Assistant answers once these run. */
+    private var late: ArrayList<() -> Unit>? = null
+
     private fun source(type: String, rate: String) = JSONObject().put("type", type).put("stat_rate", rate)
     private var sources = JSONArray().put(source("solar", "sensor.sun")).put(source("grid", "sensor.grid")).put(source("gas", "sensor.gas"))
 
@@ -59,7 +62,8 @@ class EnergyBadgesTest {
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = { opened += it },
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, haConfig = { JSONObject().put("time_zone", "America/Chicago") },
             watchEntity = { watched += it },
-            callWs = { msg, done ->
+            callWs = { msg, answer ->
+                val done: (Boolean, Any?, JSONObject?) -> Unit = { ok, result, error -> late?.add { answer(ok, result, error) } ?: answer(ok, result, error) }
                 asked += msg.getString("type")
                 val code = refusal
                 if (code != null) done(false, null, JSONObject().put("code", code))
@@ -137,6 +141,24 @@ class EnergyBadgesTest {
         put("sensor.grid", "30", "W")
         idle()
         assertEquals(listOf("Power usage", "30 W"), texts(power))
+    }
+
+    /** The sources come with an answer, so what follows them can be made while the badge already waits. */
+    @Test fun aBadgeWhoseSourcesArriveUnderTheScreensaverRestsToo() {
+        home()
+        val answers = ArrayList<() -> Unit>()
+        late = answers
+        val power = badge("""{"type": "power-total"}""")
+        setWaiting(power, true)
+        assertTrue(answers.isNotEmpty())
+        answers.forEach { it() }
+        idle(1_000)
+        for (watts in 1..10) {
+            put("sensor.grid", "$watts", "W")
+            assertTrue("a message for $watts W", shadowOf(Looper.getMainLooper()).isIdle)
+        }
+        setWaiting(power, false)
+        assertEquals(listOf("Power usage", "1.26 kW"), texts(power))
     }
 
     @Test fun thePowerBadgeAddsGridSolarAndBatteryInThatOrderBeforeRounding() {

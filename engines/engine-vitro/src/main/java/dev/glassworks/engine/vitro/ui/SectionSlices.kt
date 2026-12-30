@@ -268,7 +268,7 @@ internal fun VitroView.settleHiddenSections(
                 queued.set(plan[i].queueAt[k] to CardStep(step.card, step.make, step.place, plan[i].joinsNext[k]))
             }
         }
-        for (step in now) step.place(step.make())
+        for (step in now) step.make().let { card -> step.place(card); waitAsPageDoes(card) }
     }
 }
 

@@ -16,6 +16,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.ShoppingListCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
@@ -29,6 +30,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroSession
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.pageStates
+import dev.glassworks.engine.vitro.ui.releaseBuildListeners
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -226,7 +228,7 @@ class WaitingPageConditionsTest {
         assertTrue(Shadows.shadowOf(Looper.getMainLooper()).isIdle)
         owner.navigateToView("room")
         layout(owner)
-        val list = views(owner.viewCache.getValue(1)).filterIsInstance<dev.glassworks.engine.vitro.cards.ShoppingListCardView>().single()
+        val list = views(owner.viewCache.getValue(1)).filterIsInstance<ShoppingListCardView>().single()
         assertEquals("todo.groceries", list.shown)
         assertEquals(1, list.childCount)
         assertEquals("the pick stands: it looks no more", 0, afterwards(store))
@@ -367,6 +369,99 @@ class WaitingPageConditionsTest {
         put(store, 50, true)
         owner.navigateToView("room")
         assertEquals("as the page shows", View.GONE, broken.visibility)
+    }
+
+    // ---- A change at the moment the page hides, shows or goes ----
+
+    /** Follows the light, and says what it drew: "draw" for a posted one, "catch up" as the page shows. */
+    private inner class Followed(val store: EntityStore = EntityStore()) {
+        val states = PageStates(View(activity), testContext(activity, store))
+        val drew = ArrayList<String>()
+        val end = states.follow(listOf("light.hall"), draw = { drew += "draw" }, catchUp = { drew += "catch up" })
+        fun change(on: Boolean) = put(store, 1, on)
+    }
+
+    @Test fun aChangeAsThePageHidesIsDrawnAsItShows() {
+        val it = Followed()
+        it.states.onNoteForTests = { it.states.hide() }
+        it.change(true)
+        it.states.onNoteForTests = null
+        idle(1_000)
+        assertEquals(emptyList<String>(), it.drew)
+        it.states.show()
+        idle(1_000)
+        assertEquals("not lost, and drawn once", listOf("catch up"), it.drew)
+    }
+
+    @Test fun aDrawThatWasPostedBeforeThePageHidWaitsForIt() {
+        val it = Followed()
+        it.change(true)
+        it.states.hide()
+        idle(1_000)
+        assertEquals("nothing is drawn for a page nobody sees", emptyList<String>(), it.drew)
+        it.states.show()
+        idle(1_000)
+        assertEquals(listOf("catch up"), it.drew)
+        // Hidden and shown again before the posted one runs: it finds nothing left to do.
+        it.drew.clear()
+        it.change(false)
+        it.states.hide()
+        it.states.show()
+        idle(1_000)
+        assertEquals(listOf("catch up"), it.drew)
+        it.drew.clear()
+        it.change(true)
+        idle(1_000)
+        assertEquals("and the next one is drawn as ever", listOf("draw"), it.drew)
+    }
+
+    @Test fun nothingIsDrawnOnceItsEnded() {
+        val it = Followed()
+        it.change(true)
+        it.end()
+        idle(1_000)
+        assertEquals(emptyList<String>(), it.drew)
+    }
+
+    /** The registry's answer is on its way to the main thread as the page goes: no list card is built that nobody would end. */
+    @Test fun aShoppingListThatWasDroppedBuildsNoList() {
+        HaDisplay.reset()
+        val store = EntityStore()
+        put(store, 1, false)
+        val card = ShoppingListCardView(testContext(activity, store), LovelaceParser.parseCard(JSONObject("""{"type":"shopping-list"}""")))
+        HaDisplay.applyRegistry(JSONObject("""{"entities":[{"ei":"todo.groceries","pl":"shopping_list"}]}"""))
+        put(store, 2, false)
+        releaseBuildListeners(card)
+        idle(1_000)
+        assertEquals(0, card.childCount)
+        assertNull(card.shown)
+    }
+
+    /** What starts to follow a state while its page waits, for an answer that came late, waits from the start. */
+    @Test fun whatIsMadeOnAPageThatWaitsWaitsFromTheStart() {
+        val store = EntityStore()
+        put(store, 50, false)
+        val owner = page(store, masonry)
+        idle(1_000)
+        owner.navigateToView("room")
+        idle(1_000)
+        owner.navigateToView("home")
+        idle(1_000)
+        val ctx = testContext(activity, store)
+        var draws = 0
+        fun follow(): View = View(activity).also { made ->
+            (views(owner.viewCache.getValue(1)).first { it is CardSurface }.parent as ViewGroup).addView(made)
+            made.pageStates(ctx).follow("light.hall") { draws++ }
+        }
+        val hidden = follow()
+        settle()
+        put(store, 50, true)
+        assertTrue(queue(), Shadows.shadowOf(Looper.getMainLooper()).isIdle)
+        owner.navigateToView("room")
+        assertEquals("caught up as the page shows", 1, draws)
+        assertFalse(hidden.pageStates(ctx).waits)
+        assertFalse(follow().pageStates(ctx).waits)
+        assertNull("in no page", View(activity).takeIf { it.pageStates(ctx).waits })
     }
 
     private fun afterwards(store: EntityStore): Int {

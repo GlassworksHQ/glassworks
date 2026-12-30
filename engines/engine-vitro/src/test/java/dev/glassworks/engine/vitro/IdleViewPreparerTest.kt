@@ -28,6 +28,7 @@ import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.IdleViewPreparer
 import dev.glassworks.engine.vitro.ui.OpenDialogs
@@ -1924,6 +1925,38 @@ class IdleViewPreparerTest {
     @Test fun aTallerScreenOpensAHalfPreparedMasonryPageWhole() = anotherHeightWhileHalfPrepared(from = 300, to = 1_000, sections = false)
     @Test fun aLowerScreenBuildsNoMoreOfAMasonryPageThanItShows() = anotherHeightWhileHalfPrepared(from = 1_000, to = 300, sections = false)
     @Test fun aTallerScreenOpensAHalfPreparedSectionsPageWhole() = anotherHeightWhileHalfPrepared(from = 300, to = 1_000, sections = true)
+
+    /** A section that turns out hidden brings cards of the next one forward, as the last step of the page's frame. They wait too. */
+    @Test fun cardsThatComeForwardForAHiddenSectionWaitWithTheirPage() {
+        val store = EntityStore()
+        store.putLocal(EntityState("light.switch", "on", emptyMap()))
+        val vv = makeVitro(store)
+        fun whenIts(state: String) = JSONArray().put(JSONObject().put("condition", "state").put("entity", "light.switch").put("state", state))
+        fun section(cards: List<JSONObject>) = JSONObject().put("type", "grid").put("cards", JSONArray(cards))
+        fun tile() = JSONObject().put("type", "tile").put("entity", "light.switch").put("visibility", whenIts("off"))
+        val tall = section(List(32) { markdownCard("Tall $it") }).put("visibility", whenIts("on"))
+        val dash = dashboard(listOf(
+            masonryView("home", "Home", listOf(markdownCard("Home"))),
+            JSONObject().put("path", "next").put("type", "sections").put("max_columns", 1).put("sections", JSONArray().put(tall).put(section(List(30) { tile() }))),
+        ))
+        var clock = 0L
+        vv.scheduler.sliceClock = { clock += 20L; clock }
+        val frames = collectFrames(vv)
+        vv.setDashboard(dash, null)
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 50)
+        vv.buildHiddenForTest(1)
+        // The plan is made with the first section shown. It hides before it's built.
+        frames.removeFirst().run()
+        store.putLocal(EntityState("light.switch", "off", emptyMap()))
+        while (frames.isNotEmpty() && vv.viewCache.unfinished[1]?.prepSteps?.isEmpty() != true) frames.removeFirst().run()
+        fun all(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
+        val cards = all(vv.viewCache.getValue(1)).filterIsInstance<CardSurface>()
+        assertTrue("some came forward", cards.isNotEmpty())
+        assertTrue("${cards.count { !it.paused }} of ${cards.size} don't wait", cards.all { it.paused && it.hiddenByView })
+        idleMs(50)
+        store.putLocal(EntityState("light.switch", "on", emptyMap()))
+        assertTrue("nor do their conditions", org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).isIdle)
+    }
 
     @Test fun aHiddenSectionMakesRoomForTheNextSectionBeforeOpening() {
         val store = EntityStore()
