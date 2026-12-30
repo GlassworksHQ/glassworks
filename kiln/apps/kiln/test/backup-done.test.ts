@@ -88,7 +88,10 @@ describe('Done\'s backup download', () => {
     const two = demoSession(s1Demo, 'app'); // set-up entered again: S1's renew makes a new session
     sessions.push(two);
     registry.set(entry(two));
-    await two.route('resume');
+    const back = two.route('resume');
+    await until('the question whether it is the same panel', () => !!two.store.state.samePanel);
+    two.answerSamePanel('same');
+    await back;
     two.finish();
     expect(two.store.state.done!.backup).toMatchObject({ name: `${id}.zip`, info: expect.stringMatching(/^9 files · /) });
     const got = downloads(two);

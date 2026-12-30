@@ -27,7 +27,7 @@ public interface VoiceInput : WakeWordCatalog {
     /** Where a detection starts a run, and where the run's audio goes. Set before [start]. */
     public var controller: VoiceAssistantController?
 
-    /** The wake word score (0 to 1) that counts as a detection. */
+    /** The wake word score (0 to 1) that counts as a detection of the first word; the second uses its model's own. */
     public var threshold: Float
 
     /** Local failures (models missing, microphone), on a background thread. */
@@ -62,6 +62,12 @@ public interface VoiceInput : WakeWordCatalog {
 
     /** After a failure ([readiness]), tries the wake word again now instead of at its next retry. */
     public fun retryNow() {}
+
+    /**
+     * Listens for the words the app has stored or somebody picked on the panel: the first and the second, "" for none, as
+     * [VoiceEngine]'s callback gave them. Unlike [setActive], which is Home Assistant's pick, it says which is which.
+     */
+    public fun setWords(words: List<String>) { setActive(words.filter { it.isNotEmpty() }.distinct()) }
 
     /** Starts listening for the wake word; with [muted], the microphone stays closed until [setMuted] false. */
     public fun start(muted: Boolean)

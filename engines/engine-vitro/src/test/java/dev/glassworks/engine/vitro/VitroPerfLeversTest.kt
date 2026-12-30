@@ -33,6 +33,7 @@ import dev.glassworks.engine.vitro.ui.ViewCache
 import dev.glassworks.engine.vitro.ui.buildBadge
 import dev.glassworks.engine.vitro.ui.LayerPool.Companion.cardLayerBudgetBytes
 import dev.glassworks.engine.vitro.ui.wrapVisibility
+import dev.glassworks.engine.vitro.ui.playsLiveVideo
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -724,10 +725,10 @@ class VitroPerfLeversTest {
     @Test
     fun playsLiveVideoLooksInsideStacks() {
         fun card(json: String) = LovelaceParser.parseCard(JSONObject(json))
-        assertTrue(VitroView.playsLiveVideo(card("""{"type": "picture-glance", "camera_image": "camera.porch", "camera_view": "live"}""")))
-        assertTrue(VitroView.playsLiveVideo(card("""{"type": "grid", "cards": [{"type": "vertical-stack", "cards": [
+        assertTrue(playsLiveVideo(card("""{"type": "picture-glance", "camera_image": "camera.porch", "camera_view": "live"}""")))
+        assertTrue(playsLiveVideo(card("""{"type": "grid", "cards": [{"type": "vertical-stack", "cards": [
             {"type": "picture-entity", "entity": "camera.porch", "camera_view": "live"}]}]}""")))
-        assertFalse(VitroView.playsLiveVideo(card("""{"type": "picture-entity", "entity": "camera.porch"}""")))
-        assertFalse(VitroView.playsLiveVideo(card("""{"type": "markdown", "content": "camera_view: live"}""")))
+        assertFalse(playsLiveVideo(card("""{"type": "picture-entity", "entity": "camera.porch"}""")))
+        assertFalse(playsLiveVideo(card("""{"type": "markdown", "content": "camera_view: live"}""")))
     }
 }

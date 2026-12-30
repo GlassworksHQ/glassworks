@@ -1,5 +1,6 @@
 // Simulated Dahua VTH5341G-W for tests, Kiln's contract driver, and demo mode: PX30 MaskROM -> stock U-Boot Loader
 // (no 32 MiB read wall, no uboot writes), Android 8.1 arm64 header v0 boot image, and synthetic adb shell.
+import { appIsOn } from '@glassworks/app-adb/fakes';
 import type { PanelShell } from '@glassworks/adb';
 import { S_IFDIR, S_IFREG, bootImage, cpioNewc, elf, gzipStored, pattern } from '@glassworks/bootpatch/synth';
 import type { RockUsbDirectLayout } from '@glassworks/kiln-core';
@@ -142,6 +143,8 @@ export class FakeVthAndroid implements PanelShell {
     let m: RegExpExecArray | null;
     if (/^pm install /.test(cmd)) { this.installed.add(PKG); return ok('Success\n'); }
     if ((m = /^pm path (\S+)$/.exec(cmd))) return this.installed.has(m[1]!) ? ok(`package:/data/app/${m[1]}/base.apk\n`) : { out: '', code: 1 };
+    const on = appIsOn(cmd, PKG);
+    if (on) return on;
     if ((m = /^pm list packages -d (\S+)$/.exec(cmd))) return ok(this.disabled.has(m[1]!) ? `package:${m[1]}\n` : '');
     if ((m = /^pm disable-user --user 0 (\S+)$/.exec(cmd))) {
       if (!this.installed.has(m[1]!)) return { out: `Error: Unknown package: ${m[1]}\n`, code: 1 };

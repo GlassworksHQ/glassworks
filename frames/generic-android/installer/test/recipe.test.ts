@@ -3,7 +3,7 @@
 // sees, so review it as one. Rewrite it on purpose with GENERIC_PIN_WRITE=1.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fakeApk } from '@glassworks/app-adb/fakes';
+import { fakeApk, signedBy, withNewer } from '@glassworks/app-adb/fakes';
 import { describe, expect, it } from 'vitest';
 import { GENERIC, LEGACY, OwnFrameRefused, Refused, SILENT_LINES, handOff, installGeneric, parseScreenLock, planInstall, undoGeneric, undoSilentUpdates, type GenericPhase } from '../src';
 import { FakeAndroid, fakeGenericApk, type FakeAndroidOptions } from './fakes';
@@ -157,7 +157,6 @@ describe('refusals: nothing changes on the device', () => {
 
   it.each([
     ['another signing key', 'Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: Package dev.glassworks.generic_android signatures do not match]', /signed with another key.*Uninstall it first/],
-    ['a newer version there', 'Failure [INSTALL_FAILED_VERSION_DOWNGRADE]', /has a newer Glassworks/],
     ['installs over USB off (a vendor switch)', 'Failure [INSTALL_FAILED_USER_RESTRICTED: Install canceled by user]', /"Install via USB" switch in Developer options/],
   ])('pm refuses: %s', async (_, out, why) => {
     const p = new FakeAndroid({ installFails: out });
@@ -166,6 +165,21 @@ describe('refusals: nothing changes on the device', () => {
     expect((e as Error).message).toMatch(why);
     // the copy only: no grant, no start, no home
     expect(p.cmds.filter((c) => WRITES.test(c)).map((c) => c.split(' ').slice(0, 2).join(' '))).toEqual(['push /data/local/tmp/glassworks.apk', 'pm install']);
+  });
+});
+
+describe('a newer Glassworks on the device', () => {
+  it('stays, with its settings, and set-up goes on with it', async () => {
+    const p = withNewer(new FakeAndroid({ installed: 700 }), GENERIC.package);
+    const res = await installGeneric(p, { apk: apkFor(34), sleep: noSleep });
+    expect(res).toMatchObject({ keptNewer: '9.9.9', updated: false, app: { name: '9.9.9' }, home: { state: 'set' } });
+    expect(p.cmds.filter((c) => /^pm (?:uninstall|clear)/.test(c))).toEqual([]);
+  });
+  it('with another key: refused, with nothing changed', async () => {
+    const p = withNewer(new FakeAndroid({ installed: 700 }), GENERIC.package, { signature: 'dead' });
+    const e = await installGeneric(p, { apk: signedBy(apkFor(34), new Uint8Array([1, 2, 3])), sleep: noSleep }).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(Refused);
+    expect((e as Error).message).toMatch(/^Install the build Glassworks 9\.9\.9 came from/);
   });
 });
 

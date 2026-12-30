@@ -361,7 +361,7 @@ enum class HaChange(val year: Int, val month: Int) {
     /** Build cards independently while their first states load. */
     CARD_PLACEHOLDERS(2027, 1),
 
-    /** A card takes the room its own first read will fill: a list's rows, a graph's charts, a forecast's days. */
+    /** A card takes the room its own first read will fill: a list's rows, a graph's charts, a forecast's days, a statistic's number. */
     CARD_READ_SPACE(2027, 1),
 
     /** Lights, Climate and Maintenance have an editor of their own on HA's page, as Security has had since before. */
@@ -381,4 +381,7 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** Explain confirmed missing and restored entities in place of their controls. */
     MORE_INFO_UNAVAILABLE(2027, 1),
+
+    /** A link that adds a to-do item finds a list that takes items, and says which one doesn't or that there's none. */
+    TODO_ADD_FINDS_LIST(2027, 1),
 }

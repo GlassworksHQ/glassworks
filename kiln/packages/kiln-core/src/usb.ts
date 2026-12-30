@@ -56,6 +56,8 @@ export interface UsbSilentUpdates { state: 'allowed' | 'declined' | 'refused' | 
 
 export interface UsbInstalled {
   plan: UsbPlan;
+  /** The device already had this newer version of the app, which stayed; Done says so. */
+  keptNewer?: string;
   grants: UsbGrant[];
   silentUpdates: UsbSilentUpdates;
   home: { how: 'set-home-activity' | 'chooser'; state: 'set' | 'unconfirmed' };
@@ -69,7 +71,8 @@ export interface UsbInstalled {
 export type UsbPhase =
   | { step: 'read' }
   | { step: 'apk'; stage: 'copy' | 'install' }
-  | { step: 'grant' }
+  /** `kept`: the newer version the device already had, which stayed */
+  | { step: 'grant'; kept?: string }
   | { step: 'updates' }
   | { step: 'granted'; grants: UsbGrant[]; silentUpdates: UsbSilentUpdates }
   | { step: 'start' }
