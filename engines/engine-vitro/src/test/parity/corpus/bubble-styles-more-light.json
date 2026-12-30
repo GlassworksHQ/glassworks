@@ -1,0 +1,87 @@
+{
+ "title": "Bubble Card background bounds, inherited icon size and sub-button boxes (#3545)",
+ "frames": [],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.fan",
+    "name": "Border",
+    "styles": ".bubble-button-background { border: 4px solid #ff1744; border-radius: 10px; background: #ffca28 } .bubble-icon-container { --mdc-icon-size: 30px }"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.fan",
+    "name": "Sizes",
+    "styles": ".bubble-sub-button { width: 46px; height: 42px } .bubble-sub-button-icon { --mdc-icon-size: inherit }",
+    "sub_button": [
+     {
+      "entity": "switch.fan",
+      "icon": "mdi:fan"
+     },
+     {
+      "entity": "switch.pump",
+      "icon": "mdi:pump"
+     }
+    ]
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.fan",
+    "name": "Cascade",
+    "styles": ".bubble-icon-container { --mdc-icon-size: 32px } .bubble-icon { --mdc-icon-size: 20px } .bubble-sub-button { width: 44px; height: 34px } .bubble-sub-button-2 { width: 55px; height: 40px } .bubble-sub-button-icon { --mdc-icon-size: 18px }",
+    "sub_button": [
+     {
+      "entity": "switch.fan",
+      "icon": "mdi:fan"
+     },
+     {
+      "entity": "switch.pump",
+      "icon": "mdi:pump"
+     }
+    ]
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.fan",
+    "name": "Corners",
+    "styles": ".bubble-button-background { background-color: #e91e63; border-radius: 24px } .bubble-icon-container { --mdc-icon-size: 32px }",
+    "card_layout": "large"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "switch.fan": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   },
+   "switch.pump": {
+    "state": "off",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Pump"
+    }
+   },
+   "select.mode": {
+    "state": "auto",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Mode",
+     "options": [
+      "auto",
+      "off"
+     ]
+    }
+   }
+  }
+ }
+}

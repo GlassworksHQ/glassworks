@@ -6065,7 +6065,8 @@
                 ]
               },
               "opacity": "@bubbleOpacity",
-              "cursor": "@bubbleCursor"
+              "cursor": "@bubbleCursor",
+              "--mdc-icon-size": "@bubbleIconPx"
             }
           },
           ".bubble-button-background": {
@@ -6073,7 +6074,10 @@
               "background": "@bubbleBackground",
               "background-color": "@bubblePaint",
               "opacity": "@bubbleOpacity",
-              "cursor": "@bubbleCursor"
+              "cursor": "@bubbleCursor",
+              "border": "@bubbleBorder",
+              "border-radius": "@bubblePx",
+              "color": "@bubblePaint"
             }
           },
           ".bubble-range-fill": {
@@ -6088,7 +6092,21 @@
           ".bubble-sub-button": "@bubbleSubButtonStyle",
           ".bubble-sub-button-*": "@bubbleSubButtonStyle",
           "ha-card": "@bubbleCardVars",
-          ":host": "@bubbleCardVars"
+          ":host": "@bubbleCardVars",
+          ".bubble-sub-button-icon": {
+            "keys": {
+              "--mdc-icon-size": {
+                "anyOf": [
+                  "@bubbleIconPx",
+                  {
+                    "values": [
+                      "inherit"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
         }
       },
       "bubbleBackground": {
@@ -8445,7 +8463,9 @@
               "none"
             ]
           },
-          "cursor": "@bubbleCursor"
+          "cursor": "@bubbleCursor",
+          "width": "@bubblePx",
+          "height": "@bubblePx"
         }
       },
       "bubblePopUpHostVars": {
@@ -8617,7 +8637,8 @@
                 ]
               },
               "opacity": "@bubbleOpacity",
-              "cursor": "@bubbleCursor"
+              "cursor": "@bubbleCursor",
+              "--mdc-icon-size": "@bubbleIconPx"
             }
           },
           ".bubble-button-background": {
@@ -8625,11 +8646,28 @@
               "background": "@bubbleBackground",
               "background-color": "@bubblePaint",
               "opacity": "@bubbleOpacity",
-              "cursor": "@bubbleCursor"
+              "cursor": "@bubbleCursor",
+              "border": "@bubbleBorder",
+              "border-radius": "@bubblePx",
+              "color": "@bubblePaint"
             }
           },
           ".bubble-sub-button": "@bubbleSubButtonStyle",
-          ".bubble-sub-button-*": "@bubbleSubButtonStyle"
+          ".bubble-sub-button-*": "@bubbleSubButtonStyle",
+          ".bubble-sub-button-icon": {
+            "keys": {
+              "--mdc-icon-size": {
+                "anyOf": [
+                  "@bubbleIconPx",
+                  {
+                    "values": [
+                      "inherit"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
         }
       },
       "bubbleStateContent": {

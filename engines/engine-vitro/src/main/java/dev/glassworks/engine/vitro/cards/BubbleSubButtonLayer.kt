@@ -130,7 +130,9 @@ internal class BubbleSubButtonLayer(
         super.onDetachedFromWindow()
     }
 
-    private val layout = BubbleSubLayout(subs, grid.kind, grid.rowSize, grid.rowHeight, grid.rowGap) { b -> views.getValue(b).takeIf { it.visibility != GONE }?.naturalWidth() }
+    private val layout = BubbleSubLayout(
+        subs, grid.kind, grid.rowSize, grid.rowHeight, grid.rowGap, style = { views.getValue(it).cssSize },
+    ) { b -> views.getValue(b).takeIf { it.visibility != GONE }?.naturalWidth() }
 
     /** What the card has after the ones at its end, CSS px: a media player's own buttons. */
     var after: () -> Float = { 0f }
@@ -202,6 +204,11 @@ internal class BubbleSubButtonView(
     private val openSlider get() = (parent as? BubbleSubButtonLayer)?.openSlider?.takeIf { it.belongsTo(this) }
     val holds = button.slider || BubbleMenu.isMenu(raw, entity) || wire.action(raw.optJSONObject("hold_action"), "none", entity).action != "none"
     private val selectors = if (button.index > 0) arrayOf(BubbleStyles.SUB_BUTTON, BubbleStyles.subButton(button.index)) else arrayOf(BubbleStyles.SUB_BUTTON)
+    // An explicit width is inline. The two-row layout's height rule has two classes.
+    val cssSize = if (inlineSub) null else BubbleSubLayout.Size(
+        look.number(selectors, "width", inline = button.width != null),
+        look.number(selectors, "height", inline = atStart),
+    )
     private val subBorder = if (inlineSub) null else look.border(selectors)
     private val borderPx = subBorder?.widthPx(ctx.dp) ?: 0
     private val borderCss = borderPx / ctx.dp
@@ -432,7 +439,14 @@ internal class BubbleSubButtonView(
     private val hasImage get() = picture.visibility == VISIBLE
     private val hasIcon get() = icon.visibility == VISIBLE
     /** `.icon-with-state` and `.icon-without-state`; a picture is 20 px. */
-    private val iconSize get() = if (hasImage) 20f else if (!hasIcon) 0f else if (hasText) 16f else 20f
+    private val cssIconSize = if (inlineSub) null else look.subIconSize()
+    private val iconSize get() = when {
+        hasImage -> 20f
+        !hasIcon -> 0f
+        cssIconSize != null -> cssIconSize
+        hasText -> 16f
+        else -> 20f
+    }
     private val gap get() = if (iconSize > 0f && hasText && !vertical) 4f else 0f
     private val fullPicture get() = hasImage && !hasText && arrow == null
     /** `.bubble-dropdown-container`, with the arrow in its middle. */

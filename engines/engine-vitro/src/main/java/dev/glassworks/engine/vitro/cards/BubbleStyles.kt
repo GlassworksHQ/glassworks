@@ -344,6 +344,12 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
     fun number(selectors: Array<out String>, property: String, inline: Boolean = false): Float? =
         given(selectors, property, inline)?.value?.removeSuffix("px")?.toFloatOrNull()
 
+    // Without a size from its ancestors, an explicit inherit resets both icon classes to ha-icon's default.
+    fun subIconSize(): Float? {
+        val size = given(".bubble-sub-button-icon", "--mdc-icon-size", inline = false)?.value ?: return null
+        return if (size == "inherit") 24f else size.removeSuffix("px").toFloatOrNull()
+    }
+
     /** A radius in CSS px: 50% is [ROUND]. */
     fun radius(selector: String, inline: Boolean = false): Float? =
         if (given(selector, "border-radius", inline)?.value == "50%") ROUND else number(selector, "border-radius", inline)
@@ -496,6 +502,7 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
             BubbleStyles.LINE to "background",
             BubbleStyles.CIRCLE to "background",
             BubbleStyles.BACKGROUND to "background",
+            BubbleStyles.BACKGROUND to "border",
             BubbleStyles.RANGE_FILL to "background",
             BubbleStyles.POP_UP to "background",
             BubbleStyles.POP_UP to "border",

@@ -384,7 +384,20 @@ class BubbleCardView internal constructor(
         val framed = bubbleBox(container, corner, look.background(containerSelectors) ?: palette.mainBackground(), border, ctx.dp)
         // `.bubble-background`: the switch's on color, at the opacity `changeButton` gives it.
         val backgroundLayer = View(ctx.context)
-        container.addView(backgroundLayer, 0, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        val layerBorder = if (isMedia) null else look.border(BubbleStyles.BACKGROUND)
+        val layerColor = if (isMedia) null else look.background(BubbleStyles.BACKGROUND)
+        val layerCorners = BubbleCorners(if (isMedia) radius else look.number(BubbleStyles.BACKGROUND, "border-radius")?.times(ctx.dp) ?: radius)
+        val layerFill = layerCorners.fill(0)
+        if (buttonType != "name" || layerColor != null || layerBorder != null) {
+            backgroundLayer.background = layerBorder?.over(layerFill, ctx.dp, layerCorners) ?: layerFill
+        }
+        // .bubble-background is a 100% content box, aligned to the start and centered vertically.
+        container.addView(backgroundLayer, 0, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply {
+            val edge = layerBorder?.widthPx(ctx.dp) ?: 0
+            marginEnd = -2 * edge
+            topMargin = -edge
+            bottomMargin = -edge
+        })
         player?.background?.let { container.addView(it, 0, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
 
         val row = BubbleRow(ctx.context).apply {
@@ -405,7 +418,8 @@ class BubbleCardView internal constructor(
             clipToOutline = true
         }
         val icon = MdiIconView(ctx.context)
-        val glyph = dpx(look.number(BubbleStyles.ICON, "--mdc-icon-size") ?: 24f)
+        val inheritedSize = look.number(BubbleStyles.CIRCLE, "--mdc-icon-size", inline = large)
+        val glyph = dpx(look.number(BubbleStyles.ICON, "--mdc-icon-size") ?: inheritedSize ?: 24f)
         iconContainer.addView(icon, FrameLayout.LayoutParams(glyph, glyph, Gravity.CENTER))
         val picture = ImageView(ctx.context).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
@@ -540,13 +554,9 @@ class BubbleCardView internal constructor(
             val classed = s != null && s.unit?.contains('°') != true
             icon.alpha = look.number(BubbleStyles.ICON, "opacity", inline = classed && !inPopUp) ?: if (classed && !on) 0.6f else 1f
             sliderFrame?.render(s)
-            val layerColor = if (isMedia) null else look.background(BubbleStyles.BACKGROUND)
-            if (buttonType != "name" || layerColor != null) {
+            if (backgroundLayer.background != null) {
                 val (color, opacity) = palette.buttonBackground(buttonType, s, raw)
-                backgroundLayer.background = GradientDrawable().apply {
-                    cornerRadius = radius
-                    setColor(layerColor ?: color)
-                }
+                layerFill.setColor(layerColor ?: color)
                 // Bubble leaves a `name` button's as its stylesheet has it (`handleButton`): opaque, and the card's opacity counts.
                 backgroundLayer.alpha = look.number(BubbleStyles.BACKGROUND, "opacity", inline = buttonType != "name") ?: if (buttonType == "name") 1f else opacity
             }
