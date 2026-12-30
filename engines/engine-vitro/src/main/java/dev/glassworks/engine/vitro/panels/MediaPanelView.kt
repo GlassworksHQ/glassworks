@@ -47,6 +47,7 @@ import dev.glassworks.engine.vitro.ui.headerSurface
 import dev.glassworks.engine.vitro.ui.headerText
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.toolbarBottomPadding
+import dev.glassworks.engine.vitro.ui.viewport
 import dev.glassworks.web.HaPageStorage
 import org.json.JSONObject
 
