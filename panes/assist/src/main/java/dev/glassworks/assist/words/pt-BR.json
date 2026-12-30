@@ -1,4 +1,10 @@
 {
   "name": "Assist",
-  "does": "Palavra de ativação e sobreposição de voz."
+  "does": "Palavra de ativação e sobreposição de voz.",
+  "blueprints": [
+    {
+      "file": "blueprints/timers-in-every-room.yaml",
+      "summary": "Um temporizador aparece em todos os painéis, toca onde há alguém e para em todos ao mesmo tempo."
+    }
+  ]
 }

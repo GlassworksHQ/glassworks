@@ -38,6 +38,8 @@ publish the matching section below as the release notes.
   `setActive`, or Home Assistant's selects show no wake word until somebody picks one there.
 - **A detection of an openWakeWord word is sent under the name in Home Assistant's select,** for example `Hey Mycroft
   (openWakeWord)`, so the assistant picked for it answers.
+- **`onTimerFinished` gives you the whole timer.** `VoiceAssistantController` calls it with a `Timer` instead of only the
+  name, so an app can tell two timers with the same name apart. Use `it.name` where you used the name.
 - **Another client that takes over the voice subscription ends the run of the one before it.** The run used to go on, with
   its audio going to the new client. A client that unsubscribes and subscribes again on the same connection within a second,
   as Home Assistant does to change its flags, keeps its run.

@@ -15,6 +15,7 @@ import dev.glassworks.engine.vitro.camera.CameraStreamKind.HLS
 import dev.glassworks.engine.vitro.camera.CameraStreamKind.MJPEG
 import dev.glassworks.engine.vitro.camera.CameraStreamKind.WEB_RTC
 import dev.glassworks.engine.vitro.clarity.ClarityCameras
+import dev.glassworks.engine.vitro.clarity.ClarityOpening
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -29,6 +30,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.util.concurrent.CountDownLatch
 
 /**
  * Clarity's camera task on Vitro (docs/perf.md "Vitro"): the hooks on each [CameraStream] a measured factory makes, and
@@ -151,6 +153,54 @@ class ClarityCamerasTest {
             }
             at += 1000.0 / fps
         }
+    }
+
+    @Test
+    fun openingCountsOnlyRecentPicturesOnOpenStreamsOfThisView() {
+        val rtc = open("camera.a", WEB_RTC, 0.0)
+        val hls = open("camera.b", HLS, 0.0)
+        play(rtc, 100.0, 100.0)
+        play(hls, 1100.0, 1100.0)
+        assertEquals(2 to 1, cams.streamCounts(VIEW, 1101.0))
+        assertEquals(0 to 0, cams.streamCounts(VIEW + 1, 1101.0))
+        hls.close()
+        assertEquals(1 to 0, cams.streamCounts(VIEW, 1101.0))
+    }
+
+    @Test
+    fun theScriptReportsEvenWhenTheMainThreadNeverDrawsOrAnswers() {
+        val done = CountDownLatch(1)
+        val samples = mutableListOf<JSONObject>()
+        val opening = ClarityOpening(0.0, { t }, { error("no main-thread work") }) {
+            samples.add(it)
+            if (samples.size == 2) done.countDown()
+        }
+        assertTrue(opening.await(done, 5000, intervalMs = 1))
+        assertEquals(2, samples.size)
+        assertFalse(samples.last().has("last_draw_ms"))
+        assertFalse(samples.last().has("live"))
+        assertEquals("[0,0,0,0,0]", samples.last().getJSONArray("waits").toString())
+        assertFalse(opening.await(CountDownLatch(1), 1))
+    }
+
+    @Test
+    fun aStalledOpeningKeepsItsLastDrawAndTheCompletedProbes() {
+        val progress = ClarityOpening(100.0, { t }, { 4 to 3 }) {}
+        t = 110.0
+        progress.onDraw()
+        progress.probe(110.0, 118.0, 118.0)
+        progress.probe(118.0, 134.0, 118.0)
+        progress.probe(134.0, 184.0, 118.0)
+        progress.probe(184.0, 285.0, null)
+        t = 5100.0
+        val latest = progress.snapshot()
+        assertEquals("[1,1,1,0,1]", latest.getJSONArray("waits").toString())
+        assertEquals(101, latest.getInt("max_wait_ms"))
+        assertEquals(66, latest.getInt("best_streak_ms"))
+        assertEquals(10, latest.getInt("last_draw_ms"))
+        assertEquals(5000, latest.getInt("elapsed_ms"))
+        assertEquals(3, latest.getInt("live"))
+        assertEquals(4, latest.getInt("open"))
     }
 
     private fun window(cameras: List<String>, expected: Int, path: CameraStreamKind, nav: Double, t0: Double, t1: Double) =

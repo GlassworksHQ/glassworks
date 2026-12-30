@@ -39,8 +39,8 @@ interface PanelEvent {
      */
     data class VolumeGain(val gain: Float, val level: Float = gain) : PanelEvent
 
-    /** A timer reached zero. [name] is what Home Assistant sent ("" when unnamed). */
-    data class TimerFinished(val name: String) : PanelEvent
+    /** A timer reached zero. [name] is what Home Assistant sent ("" when unnamed), [id] its [PanelTimer.id] ("" when not known). */
+    data class TimerFinished(val name: String, val id: String = "") : PanelEvent
 
     /** The timers that are running or paused now, as the voice assistant reports them. Replaces the previous list. */
     data class TimersChanged(val timers: List<PanelTimer>) : PanelEvent
