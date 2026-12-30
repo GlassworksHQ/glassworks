@@ -94,6 +94,19 @@ class VoicePrefs(private val sp: SharedPreferences) {
         return model.cutoff
     }
 
+    /** The media player in Home Assistant that says the assistant's replies ([ReplySpeaker]); "" = this panel. Another one starts afresh. */
+    var replySpeaker: String
+        get() = sp.getString(KEY_REPLY_SPEAKER, null).orEmpty()
+        set(v) = sp.edit().putString(KEY_REPLY_SPEAKER, v).remove(KEY_ANSWERS_FIRST).apply()
+
+    /**
+     * The speaker known to answer before its sound is over, so a missing answer shows sooner ([SpeakerReply]); "" for none. By
+     * its name, as another one may have been picked by the time it answers.
+     */
+    var answersFirst: String
+        get() = sp.getString(KEY_ANSWERS_FIRST, null).orEmpty()
+        set(v) = sp.edit().putString(KEY_ANSWERS_FIRST, v).apply()
+
     /** Play a short chime when the wake word is detected. */
     var wakeSound: Boolean
         get() = sp.getBoolean("wake_sound", true)
@@ -132,6 +145,8 @@ class VoicePrefs(private val sp: SharedPreferences) {
         const val KEY_ENABLED = "voice_enabled"
         const val KEY_WAKE_MODEL = "wake_model"
         const val KEY_WAKE_WORD = "wake_word"
+        const val KEY_REPLY_SPEAKER = "reply_speaker"
+        private const val KEY_ANSWERS_FIRST = "reply_speaker_answers_first"
         const val KEY_WAKE_WORD_2 = "wake_word_2"
         const val KEY_WAKE_CUTOFF = "wake_cutoff"
         const val KEY_WAKE_THRESHOLD = "wake_threshold"

@@ -29,7 +29,8 @@ export type { AppSettings };
 /** What the setup step shows, one phase at a time (Glassworks over adb). */
 export type Setup =
   /** `typical`: how long it usually takes, in the frame's words ("1–2 minutes"), where they say */
-  | { phase: 'waiting'; note: string; typical?: string }
+  /** `appNext`: the app may not be on the device yet, and going on installs it */
+  | { phase: 'waiting'; note: string; typical?: string; appNext?: true }
   /** `installing`: the app is going in; provision's AppPhases so far, the last one now */
   /** `apply`: the app is on already (a frame whose install put it on): the step applies the settings, no install */
   | { phase: 'settings'; installing?: AppPhase[]; error?: string; update: boolean; apply?: true; chosen?: AppSettings }
@@ -240,7 +241,8 @@ export interface LoaderRestartState {
 export interface WizardState extends Partial<SetupOffers> {
   flow: Flow;
   screen: Screen;
-  ask?: { kind: AskKind; busy: boolean; error?: string };
+  /** `notPicked`: the browser's list closed with nothing picked, so the panel may not have been in it yet */
+  ask?: { kind: AskKind; busy: boolean; error?: string; notPicked?: boolean };
   progress: { overall: number; phase: Phase; title: string; sub: string; started: number };
   /** a write was flashed and verified: from here on, a failure has changed the panel */
   wrote: boolean;
@@ -304,7 +306,7 @@ export type Action =
   | { type: 'partition'; part: string; state: PartState; info: Omit<Part, 'state'> }
   | { type: 'ask'; kind: AskKind }
   | { type: 'ask-busy' }
-  | { type: 'ask-error'; error: string }
+  | { type: 'ask-error'; error: string; notPicked?: boolean }
   | { type: 'ask-end' }
   | { type: 'setup'; setup: Setup }
   | { type: 'undo'; patch: Partial<UndoState> }
@@ -403,9 +405,9 @@ export function reduce(s: WizardState, a: Action): WizardState {
     case 'ask':
       return { ...s, ask: { kind: a.kind, busy: false } };
     case 'ask-busy':
-      return s.ask ? { ...s, ask: { ...s.ask, busy: true, error: undefined } } : s;
+      return s.ask ? { ...s, ask: { ...s.ask, busy: true, error: undefined, notPicked: undefined } } : s;
     case 'ask-error':
-      return s.ask ? { ...s, ask: { ...s.ask, busy: false, error: a.error } } : s;
+      return s.ask ? { ...s, ask: { ...s.ask, busy: false, error: a.error, notPicked: a.notPicked } } : s;
     case 'ask-end':
       return { ...s, ask: undefined };
     case 'setup':

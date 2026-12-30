@@ -290,24 +290,25 @@ internal class IdleBlock(
             return h // as tall as its cards: whoever placed it scrolls what doesn't fit
         }
         taps?.let { OpenWindows.tapped(h, it) }
-        return IdleBlockFrame(h, h.px(INSET_DP.toFloat()), shaded = block.clearCards, about = view.title.ifEmpty { null }, taps)
+        return IdleBlockFrame(h, (INSET_DP * h.resources.screenDensity).toInt(), shaded = block.clearCards, about = view.title.ifEmpty { null }, taps)
     }
 
-    /** [VitroView.buildViewTree]'s layouts, for a block [ViewBlock.widthDp] wide that doesn't scroll. */
+    /** [VitroView.buildViewTree]'s layouts, for a block [ViewBlock.widthPx] wide that doesn't scroll. */
     private fun VitroView.layOut(config: ViewConfig, ctx: VitroCardContext): View {
         val view = ViewMedia(viewport).of(config)
         fun card(card: CardConfig, on: VitroCardContext = ctx) = wrapVisibility(card, buildCard(card, on, fillViewport = false), ctx)
         val only = view.cards.firstOrNull()
+        val wide = (block.widthPx / dp).toInt()
         return when {
             view.type == "panel" -> FrameLayout(context).apply {
                 if (only != null && !pinIfFixed(only, ctx)) addView(card(only, ctx.forPanel(only.type)), FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             }
-            view.isSectionsLayout -> buildSectionsLayout(view, ctx, block.widthDp)
-            view.type == "sidebar" -> buildSidebarLayout(view.cards, ctx, block.widthDp)
+            view.isSectionsLayout -> buildSectionsLayout(view, ctx, wide)
+            view.type == "sidebar" -> buildSidebarLayout(view.cards, ctx, wide)
             view.layoutCardType != null -> LayoutCardView(ctx, layoutViewCard(view), { child ->
                 if (pinIfFixed(child, ctx)) wrapVisibility(child, LayoutCardView.PinnedSlot(context), ctx) else card(child)
-            }, block.widthDp)
-            else -> buildMasonryLayout(view.cards, ctx, block.widthDp)
+            }, wide)
+            else -> buildMasonryLayout(view.cards, ctx, wide)
         }
     }
 

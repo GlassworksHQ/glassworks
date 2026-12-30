@@ -26,6 +26,7 @@ import android.widget.FrameLayout
 import android.widget.Toast
 import dev.glassworks.KioskPrefs
 import dev.glassworks.MainActivity
+import dev.glassworks.OpenDecoders
 import dev.glassworks.RestartActivity
 import dev.glassworks.VitroSentinel
 import dev.glassworks.auth.FrontendUrls
@@ -761,10 +762,13 @@ class PocketSetupActivity : Activity() {
     }
 
     private fun restart(to: Class<out Activity>) = glassworksRuntime.engine.beforeRestart {
+        if (OpenDecoders.leaving) return@beforeRestart
         VitroSentinel.restarting()
         RestartActivity.start(this, to)
-        finishAffinity()
-        exit()
+        OpenDecoders.releaseThen {
+            finishAffinity()
+            exit()
+        }
     }
 
     private fun hideKeyboard() {
