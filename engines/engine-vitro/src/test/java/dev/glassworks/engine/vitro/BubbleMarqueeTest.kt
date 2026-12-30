@@ -93,6 +93,12 @@ class BubbleMarqueeTest {
                 sub.measure(exact(width * ctx.dp), exact(20 * ctx.dp))
                 sub.layout(0, 0, sub.measuredWidth, sub.measuredHeight)
             }
+            val original = line.line
+            line.setLine("$original · off")
+            assertNull("no scrolling against the previous label's box", line.midScrollPieces())
+            shrink(0f)
+            assertNull("a wider label still fits after layout", line.midScrollPieces())
+            line.setLine(original)
             shrink(0.45f)
             assertNull(line.line, line.midScrollPieces())
             shrink(0.55f)

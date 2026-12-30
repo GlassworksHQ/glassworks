@@ -136,6 +136,10 @@ internal class BubbleTextLine(
     private fun settle() {
         measureTexts()
         if (width <= 0) return
+        // A template can replace the text between layout and the next draw. Bubble measures both
+        // together in requestAnimationFrame. Starting with the previous width would keep the doubled
+        // marquee (and its extra separator) even after the new text fits.
+        if (availableCss != null && measuredTextCss != contentPx / ctx.dp) return
         val box = availableCss ?: ((width - paddingLeft - paddingRight) / ctx.dp)
         if (!dirty && abs(box - boxCss) < 0.01f) return
         dirty = false
@@ -149,7 +153,14 @@ internal class BubbleTextLine(
     }
 
     /** A sub-button measures its flex item before snapping the two edges, like getBoundingClientRect(). */
-    var availableCss: Float? = null
+    private var availableCss: Float? = null
+    private var measuredTextCss = 0f
+
+    fun subButtonBox(available: Float, natural: Float) {
+        if (availableCss != available || measuredTextCss != natural) dirty = true
+        availableCss = available
+        measuredTextCss = natural
+    }
 
     /** Whether its box gets another width once it scrolls: a sub-button's, which shares the room with an arrow. */
     var refits = false
