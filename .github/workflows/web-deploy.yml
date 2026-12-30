@@ -401,7 +401,9 @@ jobs:
           for v in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID; do
             if [ -z "${!v}" ]; then echo "::error::$v is not set: Kiln was not deployed"; exit 1; fi
           done
-          url=$(npx -y "$VERCEL_CLI" deploy --prod --archive=tgz --token "$VERCEL_TOKEN")
+          # What Kiln calls this version of itself in its anonymous counts: when this commit reached main, and its short name
+          build=$(TZ=UTC git show -s --date=format-local:%Y%m%d%H%M --format=%cd "$COMMIT")-${COMMIT::7}
+          url=$(npx -y "$VERCEL_CLI" deploy --prod --archive=tgz --token "$VERCEL_TOKEN" --build-env "NEXT_PUBLIC_KILN_BUILD=$build")
           echo "Deployed: $url, from main at $COMMIT" | tee -a "$GITHUB_STEP_SUMMARY"
           python3 tools/ci/kiln_smoke.py --retries 3 --delay 5
 
