@@ -8,11 +8,17 @@ export class KeyBlocked extends Error {
   override name = 'KeyBlocked';
 }
 
+/** Reading or making the key takes well under a second. */
+const KEY_MS = 20_000;
+
 /** Anything else that goes wrong, a damaged key or one that can't be made, stays the error it is. */
 export async function usbKey(load: () => Promise<AdbKey>): Promise<AdbKey> {
-  try { return await load(); } catch (e) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // a browser whose storage never answers: the same way out as one that refuses it
+  const late = new Promise<never>((_, reject) => { timer = setTimeout(() => { reject(new KeyStorageError('The saved ADB key could not be read in time.')); }, KEY_MS); });
+  try { return await Promise.race([load(), late]); } catch (e) {
     console.error(e);
     if (!(e instanceof KeyStorageError)) throw e;
     throw new KeyBlocked(t('explain.keyBlocked.message', { title: t('explain.keyBlocked.title'), fix: t('explain.keyBlocked.fix') }, ['title', 'fix']), { cause: e });
-  }
+  } finally { clearTimeout(timer); }
 }

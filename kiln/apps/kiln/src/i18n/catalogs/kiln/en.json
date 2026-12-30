@@ -208,6 +208,7 @@
   "undo.file.checking": "Checking {name}…",
   "undo.file.verified": "{id} · {count, plural, one {# file} other {# files}} · verified",
   "ask.notPicked": "Nothing was picked. Click the button again to open the list.",
+  "ask.notAllowed": "Tap Allow on its screen, then pick it again. Or pick another device.",
   "ask.declined": "Not connected yet. When it's plugged in and running, click Try again.",
   "standard.notResponding": "{app} isn't answering yet. Make sure it's installed and open on your panel, then try again.",
   "standard.connecting": "Connecting to {the}. Make sure it's powered on and plugged in.",

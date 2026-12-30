@@ -208,6 +208,7 @@
   "undo.file.checking": "{name} wird geprüft…",
   "undo.file.verified": "{id} · {count, plural, one {# Datei} other {# Dateien}} · geprüft",
   "ask.notPicked": "Es wurde nichts gewählt. Klicke noch einmal auf den Button, um die Liste zu öffnen.",
+  "ask.notAllowed": "Tippe auf dem Bildschirm des Geräts auf „Zulassen“ und wähle es dann noch einmal. Oder wähle ein anderes Gerät.",
   "ask.declined": "Noch nicht verbunden. Sobald das Gerät angeschlossen ist und läuft, klicke auf „Erneut versuchen“.",
   "standard.notResponding": "{app} reagiert noch nicht. Stelle sicher, dass es auf dem Panel installiert und geöffnet ist, und versuche es dann erneut.",
   "standard.connecting": "Verbindung zu {the.dat} wird hergestellt. Achte darauf, dass {the} läuft und angeschlossen ist.",

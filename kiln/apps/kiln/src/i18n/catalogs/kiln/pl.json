@@ -208,6 +208,7 @@
   "undo.file.checking": "Sprawdzanie {name}…",
   "undo.file.verified": "{id} · {count, plural, one {# plik} few {# pliki} many {# plików} other {# pliku}} · sprawdzono",
   "ask.notPicked": "Nic nie wybrano. Kliknij przycisk jeszcze raz, żeby otworzyć listę.",
+  "ask.notAllowed": "Dotknij Zezwól na ekranie urządzenia, a potem wybierz je jeszcze raz. Możesz też wybrać inne urządzenie.",
   "ask.declined": "Jeszcze nie połączono. Gdy urządzenie będzie podłączone i uruchomione, kliknij Spróbuj ponownie.",
   "standard.notResponding": "{app} jeszcze nie odpowiada. Upewnij się, że jest zainstalowana i otwarta na panelu, a potem spróbuj ponownie.",
   "standard.connecting": "Łączenie z {the.ins}. Powinien być uruchomiony i podłączony.",

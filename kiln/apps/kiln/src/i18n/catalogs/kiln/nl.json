@@ -208,6 +208,7 @@
   "undo.file.checking": "{name} controleren…",
   "undo.file.verified": "{id} · {count, plural, one {# bestand} other {# bestanden}} · gecontroleerd",
   "ask.notPicked": "Er is niets gekozen. Klik nog een keer op de knop om de lijst te openen.",
+  "ask.notAllowed": "Tik op Toestaan op het scherm van het apparaat en kies het dan opnieuw. Of kies een ander apparaat.",
   "ask.declined": "Nog niet verbonden. Klik op Opnieuw proberen zodra het is aangesloten en draait.",
   "standard.notResponding": "{app} reageert nog niet. Zorg dat het op het paneel is geïnstalleerd en open is, en probeer het opnieuw.",
   "standard.connecting": "Verbinden met {the}. Het moet aanstaan en aangesloten zijn.",

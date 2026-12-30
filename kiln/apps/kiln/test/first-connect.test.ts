@@ -2,10 +2,11 @@
 // be the panel that was just installed. Two panels of one model on one computer, in virtual time, with the real InstallFlow.
 import { AdbBusy } from '@glassworks/adb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { KeyBlocked, usbKey } from '../src/device/usbKey';
 import { registry } from '../src/wizard/registry';
 import { Store } from '../src/wizard/session';
 import { initial } from '../src/wizard/state';
-import { device, installed, READS } from './faults/firstStart';
+import { device, installed, page, READS } from './faults/firstStart';
 import { kilnFrame as frame } from '@glassworks/sonoff-nspanel-pro-gen2-installer/kiln';
 
 const A = 'serial-of-a', B = 'serial-of-b';
@@ -75,6 +76,54 @@ describe('the first connection after an install', () => {
     expect(t.s.store.state.ask).toMatchObject({ kind: 'adb' });
     expect(a.asked.filter((c) => !READS.test(c))).toEqual([]);
     expect(a.open).toBe(0);
+  });
+
+  // A went back to Android, B was put into the loader by hand and installed on, and the first start takes too long
+  describe.each([['before', 0], ['after', 1]] as const)('Try again with A %s B in the browser\'s list', (_, at) => {
+    it.each([['in time', 30_000], ['when the time is already up', 7 * 60_000]] as const)('B was picked %s: A gets nothing without a question, B goes on', async (_when, wait) => {
+      const a = device({ serial: A }), b = device({ serial: B, booted: false });
+      const t = await installed({ on: [a], restarted: A });
+      await vi.advanceTimersByTimeAsync(wait);
+      await t.pick(b);
+      await vi.advanceTimersByTimeAsync(7 * 60_000);
+      expect(t.s.store.state.screen).toBe('error');
+      b.booted = true;
+      t.usb.on = at === 0 ? [a, b] : [b, a];
+      const asked = a.asked.length;
+      void t.s.route('resume');
+      await vi.advanceTimersByTimeAsync(3000);
+      if (at === 0) {
+        expect(t.s.store.state.samePanel).toBe('unsure');
+        expect(t.panel).toBeUndefined();
+        t.usb.on = [b, a];
+        t.s.answerSamePanel('again');
+        await vi.advanceTimersByTimeAsync(3000);
+      }
+      expect(t.panel).toBe(b);
+      expect(t.s.store.state).toMatchObject({ screen: 'setup', setup: { phase: 'settings' } });
+      expect(a.asked.slice(asked).filter((c) => !READS.test(c))).toEqual([]);
+      expect(a.open).toBe(0);
+    });
+  });
+
+  it('a picked panel without a serial is asked about on Try again', async () => {
+    const a = device({ serial: A }), b = device({ booted: false });
+    const t = await installed({ on: [a], restarted: A });
+    await vi.advanceTimersByTimeAsync(30_000);
+    await t.pick(b);
+    await vi.advanceTimersByTimeAsync(7 * 60_000);
+    t.usb.on = [a];
+    void t.s.route('resume');
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(t.s.store.state.samePanel).toBe('unsure');
+  });
+
+  it('when the browser can\'t say what is plugged in, the person picks', async () => {
+    const t = await installed({ count: () => Promise.reject(new Error('no answer')) });
+    t.usb.on = [device({ serial: B })];
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(t.panel).toBeUndefined();
+    expect(t.s.store.state.ask).toMatchObject({ kind: 'adb' });
   });
 
   it('a pick while Kiln looks at the same device: one connection at a time, and the pick\'s stays', async () => {
@@ -165,6 +214,80 @@ describe('the first connection after an install', () => {
     expect(t.panel).toBeUndefined();
     expect(t.s.store.state.screen).not.toBe('error');
   });
+});
+
+describe('a pick of a device that waits for "Allow USB debugging"', () => {
+  const ALLOW = /^Tap Allow on its screen, then pick it again\. Or pick another device\.$/;
+  const phone = () => device({ serial: 'serial-of-a-phone', locked: true });
+  type Run = Awaited<ReturnType<typeof installed>>;
+  const inSetUp = async (on: Parameters<typeof device>[0][]) => {
+    const usb = { on: on.map((o) => device(o)) } as Run['usb'];
+    const s = page(usb);
+    return { s, usb, get panel() { return (s as unknown as { panel?: { of: unknown } }).panel?.of; }, pick: async (d: Run['usb']['pick'], ms = 3000) => { usb.pick = d; void s.asks.click(); await vi.advanceTimersByTimeAsync(ms); } };
+  };
+  const stopped = async (t: { s: Run['s']; pick: Run['pick'] }, kind: string) => {
+    expect(t.s.store.state.ask).toMatchObject({ kind });
+    await t.pick(phone(), 55_000);
+    expect(t.s.store.state.ask).toMatchObject({ busy: true }); // time to walk to it and tap
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(t.s.store.state.ask?.busy).toBeFalsy();
+    expect(t.s.store.state.ask?.error).toMatch(ALLOW);
+  };
+
+  it.each(['found by itself', 'picked'])('on the first start: it ends, and the right panel is %s', async (how) => {
+    const t = await installed();
+    await vi.advanceTimersByTimeAsync(30_000);
+    await stopped(t, 'adb');
+    const a = device({ serial: A });
+    if (how === 'picked') await t.pick(a); else { t.usb.on = [a]; await vi.advanceTimersByTimeAsync(3000); }
+    expect(t.panel).toBe(a);
+    expect(t.s.store.state.setup.phase).toBe('settings');
+  });
+
+  it('when set-up connects: it ends, "Not now" is there, and the next pick works', async () => {
+    const t = await inSetUp([]);
+    void t.s.route('resume');
+    await vi.advanceTimersByTimeAsync(1000);
+    await stopped(t, 'connect');
+    expect(t.s.asks.declinable()).toBe(true);
+    const a = device({ serial: A });
+    await t.pick(a);
+    expect(t.panel).toBe(a);
+    expect(t.s.store.state.setup.phase).toBe('settings');
+  });
+
+  it('on the App step, after the connection was lost: it ends, and the next pick goes on', async () => {
+    const t = await inSetUp([{ serial: A }]);
+    void t.s.route('resume');
+    await vi.advanceTimersByTimeAsync(1000);
+    const [a] = t.usb.on;
+    expect(t.panel).toBe(a);
+    a!.epoch++; a!.open = 0; // unplugged
+    t.usb.on = [phone()];
+    void t.s.installApp({ clock24: true, keyboard: false });
+    await vi.advanceTimersByTimeAsync(20_000);
+    await stopped(t, 'connect');
+    await t.pick(a);
+    expect(t.panel).toBe(a);
+    expect(t.s.store.state.ask).toBeUndefined();
+  });
+
+  it('the browser\'s list left open is never cut off', async () => {
+    const t = await installed();
+    t.usb.leftOpen = true;
+    await vi.advanceTimersByTimeAsync(30_000);
+    void t.s.asks.click();
+    await vi.advanceTimersByTimeAsync(20 * 60_000);
+    expect(t.s.store.state.ask).toMatchObject({ kind: 'adb', busy: true });
+    expect(t.s.store.state.ask?.error).toBeUndefined();
+  });
+});
+
+it('a browser that never answers for its key ends in the advice for blocked site data, not in a wait', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const end = expect(usbKey(() => new Promise(() => {}))).rejects.toBeInstanceOf(KeyBlocked);
+  await vi.advanceTimersByTimeAsync(30_000);
+  await end;
 });
 
 describe('what the tab knows of the panel before', () => {

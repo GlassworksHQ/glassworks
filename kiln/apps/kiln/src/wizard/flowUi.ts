@@ -1,5 +1,5 @@
 // kiln-core's FlowUi, as wizard actions. The engine calls these; the reducer turns them into screens.
-import { AdbBusy } from '@glassworks/adb';
+import { AdbAuthTimeout, AdbBusy } from '@glassworks/adb';
 import type { AskKind, FlowUi } from '@glassworks/kiln-core';
 import { kilnText as t } from '../i18n/kiln';
 import type { Action } from './state';
@@ -64,7 +64,7 @@ export class AskBridge {
       },
       (e: unknown) => {
         if (this.pending !== p) return; // a stale picker, from an ask that was called off
-        this.dispatch({ type: 'ask-error', error: notPicked(e) ? t('ask.notPicked') : e instanceof AdbBusy ? t('explain.otherProgram.fix') : String((e as Error)?.message ?? e) });
+        this.dispatch({ type: 'ask-error', error: notPicked(e) ? t('ask.notPicked') : e instanceof AdbBusy ? t('explain.otherProgram.fix') : e instanceof AdbAuthTimeout ? t('ask.notAllowed') : String((e as Error)?.message ?? e) });
       },
     );
   }

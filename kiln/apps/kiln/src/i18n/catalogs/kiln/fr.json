@@ -208,6 +208,7 @@
   "undo.file.checking": "Vérification de {name}…",
   "undo.file.verified": "{id} · {count, plural, one {# fichier} other {# fichiers}} · vérifié",
   "ask.notPicked": "Rien n’a été choisi. Clique encore sur le bouton pour ouvrir la liste.",
+  "ask.notAllowed": "Appuie sur Autoriser sur l’écran de l’appareil, puis choisis-le à nouveau. Ou choisis un autre appareil.",
   "ask.declined": "Connexion en attente. Une fois l’appareil branché et en marche, clique sur Réessayer.",
   "standard.notResponding": "{app} ne répond pas encore. Vérifie que l’application est installée et ouverte sur le panneau, puis réessaie.",
   "standard.connecting": "Connexion {the.a}. Vérifie que l’appareil est allumé et branché.",

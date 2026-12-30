@@ -12,7 +12,7 @@ import type { AppPhase, AppResult, AppSettings, KilnFrame, UndoDepth } from '@gl
 import { kilnText as t } from '../i18n/kiln';
 import { standardOf } from '../standard/frame';
 import { identifyFrame } from '../standard/detectFrame';
-import { StandardSession, usbSerial } from '../standard/session';
+import { PICK_AUTH_MS, StandardSession, usbSerial } from '../standard/session';
 import { evidence, originalRef, type BootEvidence } from '../report/bootEvidence';
 import { appFailure, failureFacts, InstallMeasurement } from '../report/installs';
 import { firstStart, initial, removalNote, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoDone, undoGivenBack, type Flow, type UndoBackupOption, type WizardState } from './state';
@@ -263,13 +263,16 @@ export class Session extends StandardSession {
   private async waitForPanel() {
     // before anything shows: Try again after a first start that took too long, or a reload during it, asks. A device that
     // answers then may be any
-    this.held = { serial: this.restarted, from: 'install' };
+    this.held = { from: 'install' };
+    const { restarted } = this;
     this.restarted = undefined;
     this.setupPhase(firstStart(this.d.frame));
     let w: Session['waiting'];
     try {
       // This panel is still restarting, so a device that already answers over adb is another one.
       const others = await this.knownAdbCount(0);
+      // the panel Kiln restarted may be that other one, back in Android, with the one just installed put into its loader by hand
+      if (others === 0) this.held = { serial: restarted, from: 'install' };
       this.waiting = w = { others };
       const panel = await this.flow!.connectAdb();
       if (this.closed) return;
@@ -328,7 +331,7 @@ export class Session extends StandardSession {
     const w = this.waiting;
     if (!w || this.d.simulated) return this.d.devices.requestAdb(key, o);
     // no `await` before the list opens: the browser wants it in the click
-    const pick = this.pickAfterInstall(w, this.d.devices.requestAdb(key, { ...o, after: w.search }));
+    const pick = this.pickAfterInstall(w, this.d.devices.requestAdb(key, { authMs: PICK_AUTH_MS, ...o, after: w.search }));
     w.pick = pick;
     return pick.finally(() => { w.pick = undefined; });
   }
@@ -343,15 +346,17 @@ export class Session extends StandardSession {
     if (this.closed) { await letGo(p); throw new Error('This session was closed.'); }
     w.ask = true;
     w.picked = { serial: usbSerial(p) };
+    // the person's word counts from here on, for Try again too; without a serial, or its name, that asks
+    this.held = { serial: frame && w.picked.serial, from: 'install' };
     w.open = p;
     return p;
   }
 
-  /** How many already-permitted adb devices are plugged in, or `fallback` when the browser can't say. */
+  /** How many already-permitted adb devices are plugged in. `fallback`: a browser that has no way to say. One that fails to: any number, so nothing rests on it. */
   private async knownAdbCount(fallback: number): Promise<number> {
     const { devices } = this.d;
     if (!devices.knownAdbCount) return fallback;
-    return devices.knownAdbCount().catch(() => fallback);
+    return devices.knownAdbCount().catch(() => Infinity);
   }
 
   /**

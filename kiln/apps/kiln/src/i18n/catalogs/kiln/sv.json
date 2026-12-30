@@ -208,6 +208,7 @@
   "undo.file.checking": "Kontrollerar {name}…",
   "undo.file.verified": "{id} · {count, plural, one {# fil} other {# filer}} · verifierad",
   "ask.notPicked": "Inget valdes. Klicka på knappen igen för att öppna listan.",
+  "ask.notAllowed": "Tryck på Tillåt på enhetens skärm och välj den sedan igen. Eller välj en annan enhet.",
   "ask.declined": "Inte ansluten än. När den är ansluten och igång klickar du på Försök igen.",
   "standard.notResponding": "{app} svarar inte än. Kontrollera att appen är installerad och öppen på panelen och försök igen.",
   "standard.connecting": "Ansluter till {the}. Den ska vara igång och ansluten.",

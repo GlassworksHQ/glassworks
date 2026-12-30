@@ -38,6 +38,21 @@ export interface PanelShell {
 /** How long a timed-out connect waits for the device's release before it rejects anyway. */
 const RELEASE_MS = 1000;
 
+/** How long the browser may take to say which devices are plugged in. It doesn't talk to them for that. */
+const LIST_MS = 5000;
+
+/**
+ * Devices still being let go of after a timeout, each at most RELEASE_MS: opened again before that, the late close would
+ * end the new connection too.
+ */
+const releasing = new Map<USBDevice, Promise<void>>();
+function letGo(device: USBDevice, close: Promise<unknown>): Promise<void> {
+  const end = Promise.race([close.catch(() => {}), new Promise((r) => setTimeout(r, RELEASE_MS))])
+    .then(() => { if (releasing.get(device) === end) releasing.delete(device); });
+  releasing.set(device, end);
+  return end;
+}
+
 /** How much of a pushed file goes to adb at a time: small enough for a smooth count, large enough not to slow it. */
 const PUSH_CHUNK = 256 * 1024;
 /** How long a push may go without adb taking another piece before it counts as stopped. */
@@ -97,13 +112,14 @@ export class Panel implements PanelShell {
       }
       // a device given but not in the list is off USB for now (restarting), not a list closed with nothing picked
       if (!d) throw new Error(device ? 'the device isn\'t on USB right now (it may be restarting)' : 'no panel selected');
+      await within(releasing.get(d.raw) ?? Promise.resolve());
       const claiming = d.connect();
       let connection;
       try {
         connection = await within(claiming);
       } catch (e) {
         if (e instanceof AdbDaemonWebUsbDevice.DeviceBusyError) throw new AdbBusy();
-        if (e instanceof AdbAuthTimeout) { const dev = d; claiming.then(() => dev.raw.close(), () => {}).catch(() => {}); } // claimed too late: let go
+        if (e instanceof AdbAuthTimeout) { const dev = d; void letGo(dev.raw, claiming.then(() => dev.raw.close())); } // claimed too late: let go
         throw e;
       }
       const auth = AdbDaemonTransport.authenticate({
@@ -117,7 +133,7 @@ export class Panel implements PanelShell {
         // let go before throwing, so a later try can claim it. WebUSB's close has no deadline: with authMs the release gets
         // only what is left of it (nothing after a timeout: it goes on in the background), so connect rejects within
         // authMs; without, at most RELEASE_MS
-        const release = d.raw.close().catch(() => {});
+        const release = letGo(d.raw, d.raw.close());
         const wait = deadline === undefined ? RELEASE_MS : Math.max(0, deadline - Date.now());
         await Promise.race([release, new Promise((r) => setTimeout(r, wait))]);
         throw e;
@@ -131,7 +147,10 @@ export class Panel implements PanelShell {
   /** Already-permitted adb devices (no prompt). */
   static async known(): Promise<USBDevice[]> {
     const m = AdbDaemonWebUsbDeviceManager.BROWSER;
-    return m ? (await m.getDevices()).map((d) => d.raw) : [];
+    if (!m) return [];
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, reject) => { timer = setTimeout(() => { reject(new Error('the browser didn\'t say which devices are plugged in')); }, LIST_MS); });
+    try { return (await Promise.race([m.getDevices(), late])).map((d) => d.raw); } finally { clearTimeout(timer); }
   }
 
   run(cmd: string, signal?: AbortSignal): Promise<{ out: string; code: number }> {

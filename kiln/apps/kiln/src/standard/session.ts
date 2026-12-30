@@ -71,6 +71,12 @@ class OtherFrame extends Error {
 }
 
 /**
+ * How long a device picked from the browser's list may take to let this browser in: enough to walk to it and tap Allow.
+ * It starts with the pick; the list itself may stay open. After it the person can pick again, or another one.
+ */
+export const PICK_AUTH_MS = 60_000;
+
+/**
  * The device's USB serial, when it reports one. For one that doesn't, the adb library makes one up from its vendor and
  * product id (`18d1x4ee7`), and Android's product id changes with its USB mode: that says nothing about which device it is.
  */
@@ -296,7 +302,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
         let p = list ? undefined : await this.sd.devices.knownAdb(key).catch((e: unknown) => { this.ui.note(`adb: ${e instanceof Error ? e.message : String(e)}`); return undefined; });
         // still the one that was just refused: only the browser's list can offer another
         if (p && skip && usbSerial(p) === skip) { await p.close?.(); p = undefined; }
-        p ??= current() ? await this.asks.open('connect', () => this.sd.devices.requestAdb(key), asking.signal) : undefined;
+        p ??= current() ? await this.asks.open('connect', () => this.sd.devices.requestAdb(key, { authMs: PICK_AUTH_MS }), asking.signal) : undefined;
         if (!p) return false;
         if (!current()) { await p.close?.(); return false; }
         if (await this.ours(p, current)) { this.panel = p; return true; }

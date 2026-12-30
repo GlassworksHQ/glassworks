@@ -208,6 +208,7 @@
   "undo.file.checking": "Verifica di {name}…",
   "undo.file.verified": "{id} · {count, plural, one {# file} other {# file}} · verificato",
   "ask.notPicked": "Non è stato scelto nulla. Clicca di nuovo sul pulsante per aprire la lista.",
+  "ask.notAllowed": "Tocca Consenti sullo schermo del dispositivo, poi sceglilo di nuovo. Oppure scegli un altro dispositivo.",
   "ask.declined": "Connessione non ancora stabilita. Quando il dispositivo è collegato e in funzione, fai clic su Riprova.",
   "standard.notResponding": "{app} non ha ancora risposto. Assicurati che sia installato e aperto sul pannello, poi riprova.",
   "standard.connecting": "Connessione {the.a} in corso. Assicurati che il dispositivo sia acceso e collegato.",

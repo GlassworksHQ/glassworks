@@ -208,6 +208,7 @@
   "undo.file.checking": "Comprobando {name}…",
   "undo.file.verified": "{id} · {count, plural, one {# archivo} other {# archivos}} · verificado",
   "ask.notPicked": "No se eligió nada. Pulsa el botón de nuevo para abrir la lista.",
+  "ask.notAllowed": "Pulsa Permitir en la pantalla del dispositivo y elígelo otra vez. O elige otro dispositivo.",
   "ask.declined": "Aún sin conexión. Cuando el dispositivo esté conectado por cable y en funcionamiento, pulsa «Volver a intentarlo».",
   "standard.notResponding": "{app} aún no responde. Comprueba que la aplicación esté instalada y abierta en el panel y vuelve a intentarlo.",
   "standard.connecting": "Conectando {the.a}. Comprueba que esté en funcionamiento y que el cable esté conectado.",
