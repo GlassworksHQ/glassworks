@@ -19,11 +19,14 @@ export function UndoKind({ u, the }: { u: UndoView; the: string }) {
 /** What Kiln found, or couldn't look at, that speaks against it or stays after it. */
 export function UndoDoubts({ u, the }: { u: UndoView; the: string }) {
   const t = useKilnT();
+  const m = u.misfit;
+  // USB settles which device it was, where the page offers it (never for a changed restore point)
+  const look = m?.elsewhere && u.at === 'start' && u.kind !== 'changed' && <> {t('image.undo.blocked.usb', { the })}</>;
   return (
     <>
-      {u.misfit?.why === 'unknown' && u.at !== 'start' && u.risk && <Note tone="turn">{t('image.undo.misfit.risk', { name: u.misfit.name, the })}</Note>}
-      {u.misfit?.why === 'unknown' && (u.at === 'start' || !u.risk) && <Note tone="bad" title={t('image.undo.misfit.title')}>{t('image.undo.misfit.body', { name: u.misfit.name, the })}</Note>}
-      {u.misfit?.why === 'unplaced' && <Note tone="turn">{t('image.undo.unplaced', { name: u.misfit.name, the })}</Note>}
+      {m?.why === 'unknown' && u.at !== 'start' && u.risk && <Note tone="turn">{m.elsewhere ? t('image.undo.elsewhere.risk', { name: m.name }) : t('image.undo.misfit.risk', { name: m.name, the })}</Note>}
+      {m?.why === 'unknown' && (u.at === 'start' || !u.risk) && <Note tone="bad" title={t('image.undo.misfit.title')}>{m.elsewhere ? t('image.undo.elsewhere.body', { name: m.name, the }) : t('image.undo.misfit.body', { name: m.name, the })}{look}</Note>}
+      {m?.why === 'unplaced' && <Note tone="turn">{m.elsewhere ? t('image.undo.elsewhere.unplaced', { name: m.name, the }) : t('image.undo.unplaced', { name: m.name, the })}{look}</Note>}
       {u.bare && <Note tone="info">{t('image.undo.bare', { the })}</Note>}
     </>
   );

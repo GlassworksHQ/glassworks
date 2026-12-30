@@ -18,7 +18,7 @@ import { hostOs, usbRefusal, usbRefusalText } from '../wizard/explain';
 import {
   ProxyError, RestoreRefused, WrongImage, adbKeyStep, cap, checkInPlace, checkRestorePoint, defaultImage, deviceFileState, fileStateAmong, imageFromLink, parseSparseWrites, plan, readNamedBackupZip, recordRestoreFiles, sha256Hex, sourceFile, systemKeyStep, wifiStep,
   type DeviceFrame, type FastbootLike, type FastbootReport, type FirstStart, type ImageFile, type ImageMaker, type ImageRecipe, type InPlaceCode, type NamedPart, type ReadBackFile,
-  fittingOptions, optionsDiffer, readRestorePoint, recorded, restoreOptions, type KeptRestorePoint, type RestoreOption,
+  fittingOptions, optionsDiffer, readRestorePoint, recorded, restoreOptions, type ChangedByInstall, type KeptRestorePoint, type RestoreOption,
   type PlannedStep, type PrepareStep, type RestoredFile,
 } from '@glassworks/kiln-core';
 import { buildAgentPageUrl, type BluetoothLike } from './channels';
@@ -151,9 +151,10 @@ export interface DeviceProgress { get(): ProgressMark | undefined; set(m: Progre
 
 /**
  * A file Kiln read over USB on the way back: `path` was `sha256` ('' when it was gone). `unplaced`: an install made it of
- * one of these originals (their SHA-256), but no restore point here records where that install put it.
+ * one of these originals (their SHA-256), but no restore point here records where that install put it. `elsewhere`:
+ * nothing says that it was this device; it may have been another one.
  */
-export interface SeenFile { path: string; sha256: string; unplaced?: string[] }
+export interface SeenFile { path: string; sha256: string; unplaced?: string[]; elsewhere?: true }
 /**
  * What was last read on one device. Which one, only its restore points say (`points`, each by restorePointId), when they
  * are here: never its serial, nor its hash. No `files`: its system was written since, which outdates older ones that
@@ -165,7 +166,7 @@ const memorySeen = (): Seen => { let l: readonly SeenDevice[] = []; return { get
 const strings = (x: unknown): x is string[] => Array.isArray(x) && x.every((y) => typeof y === 'string');
 const isSeen = (x: unknown): x is SeenDevice => {
   const { points, files } = (x ?? {}) as Partial<SeenDevice>;
-  return strings(points) && Array.isArray(files) && files.every((f) => typeof f?.path === 'string' && typeof f.sha256 === 'string' && (f.unplaced === undefined || strings(f.unplaced)));
+  return strings(points) && Array.isArray(files) && files.every((f) => typeof f?.path === 'string' && typeof f.sha256 === 'string' && (f.unplaced === undefined || strings(f.unplaced)) && (f.elsewhere === undefined || f.elsewhere === true));
 };
 
 /** Seen in the tab's sessionStorage under `key`, and in memory where a browser blocks it. */
@@ -266,8 +267,8 @@ export interface UndoView {
   /** Another restore point of this device can't be read or isn't whole: it could say that the system was replaced, so Kiln goes on where it can compare the device's files, or once the person took the `risk`. */
   blocked?: boolean;
   risk?: boolean;
-  /** Read over USB, the device has a file this restore point's system doesn't record (`unknown`: not written, by the buttons only once the person took the `risk`), or an install's whose place none records (`unplaced`). `name`: the file. */
-  misfit?: { why: 'unknown' | 'unplaced'; name: string };
+  /** Read over USB, the device has a file this restore point's system doesn't record (`unknown`: not written, by the buttons only once the person took the `risk`), or an install's whose place none records (`unplaced`). `name`: the file. `elsewhere`: Kiln can't tell whether it read it on this device or on another. */
+  misfit?: { why: 'unknown' | 'unplaced'; name: string; elsewhere?: true };
   /** It goes on with a stopped install's own restore point's system: that one recorded the device right before the write. */
   run?: boolean;
   /** The connected device isn't the one the page was about: this is its own restore point, which nobody has looked at yet. */
@@ -493,6 +494,7 @@ export class ImageSession {
   /** The restore points the way back is open with, all of one device, and what was read of its files (`seen`). */
   private undoHere: readonly KnownRestore[] = [];
   private undoSeen: readonly SeenFile[] = [];
+  private readonly compared = new Map<string, Promise<boolean>>();
   private get seen(): Seen { return this.d.seen ?? this.seenHere; }
   /** The restore point zips picked while this page is open: one can explain what another doesn't record. */
   private pickedRestores: KnownRestore[] = [];
@@ -1557,7 +1559,19 @@ export class ImageSession {
     return next?.partition ?? 'system';
   }
 
-  private changedByInstall() { return this.d.frame.imageFlow.inPlace?.changedByInstall; }
+  /** The frame's byte comparison, which takes seconds on a whole file. Its answers are kept while the page is open, by both files' SHA-256; one that failed isn't. */
+  private changedByInstall(): ChangedByInstall | undefined {
+    const compare = this.d.frame.imageFlow.inPlace?.changedByInstall;
+    return compare && (async (path, original, got) => {
+      const key = [path, await sha256Hex(original), await sha256Hex(got)].join(' ');
+      let answer = this.compared.get(key);
+      if (!answer) {
+        this.compared.set(key, answer = compare(path, original, got));
+        answer.catch(() => this.compared.delete(key));
+      }
+      return answer;
+    });
+  }
 
   /** A restore point's files, read for choosing among several (restore.ts readRestorePoint). */
   private async readRestore(files: readonly NamedPart[], key?: { serial: string; digest: string }): Promise<KnownRestore> {
@@ -1646,8 +1660,10 @@ export class ImageSession {
   private misfitOf(x: RestoreOption<KnownRestore>): UndoView['misfit'] {
     const no = this.undoSeen.filter((f) => !recorded(x, f.path, f.sha256));
     const recognized = (f: SeenFile) => x.point.restored.some((y) => y.path === f.path && f.unplaced?.includes(y.sha256.toLowerCase()));
-    const worst = no.find((f) => !recognized(f)) ?? no[0];
-    return worst && { why: recognized(worst) ? 'unplaced' : 'unknown', name: nameOf(worst.path) };
+    // what it can't explain first, and of those what was surely read on this device
+    const unknown = no.filter((f) => !recognized(f));
+    const worst = (unknown.length ? unknown : no).sort((a, b) => Number(!!a.elsewhere) - Number(!!b.elsewhere))[0];
+    return worst && { why: recognized(worst) ? 'unplaced' : 'unknown', name: nameOf(worst.path), ...(worst.elsewhere ? { elsewhere: true } : {}) };
   }
 
   /** The person says which of several restore points it is. */
@@ -1805,12 +1821,15 @@ export class ImageSession {
       p = await req;
       await checkBoard(p, this.d.frame);
       // the frame's undo over adb runs only on the device this restore point was made on: its serial, hashed, against
-      // the restore point's. Another device is refused outright; one Kiln can't tell gets nothing changed over adb
-      const serial = (await bounded(p, this.d.frame).run('getprop ro.serialno').catch(() => ({ out: '' }))).out.trim();
-      const id = serial ? await sha256Hex(new TextEncoder().encode(serial)) : undefined;
+      // the restore point's. Another device is refused outright; where the restore point names none, nothing is changed over adb
+      const read = await bounded(p, this.d.frame).run('getprop ro.serialno').catch(() => undefined);
+      const serial = read && !read.code ? read.out.trim() : '';
+      // which device it is, nothing says then: it isn't compared, or what it has would count for the restore point's
+      if (!serial) throw new Error(t('image.undo.noSerial', { the: this.d.frame.the }));
+      const id = await sha256Hex(new TextEncoder().encode(serial));
       this.set({ undo: { ...this.state.undo!, checking: true } }); // comparing whole files takes a few seconds
-      if (id && this.otherDevice(id)) { if (!await this.openDevice(serial)) throw new Error(t('image.restorePoint.otherDevice')); void p.close?.().catch(() => {}); return; }
-      const same = !!id && this.undoOptions.some((x) => x.point.device === id);
+      if (this.otherDevice(id)) { if (!await this.openDevice(serial)) throw new Error(t('image.restorePoint.otherDevice')); void p.close?.().catch(() => {}); return; }
+      const same = this.undoOptions.some((x) => x.point.device === id);
       if (!await this.fitDevice(p)) { void p.close?.().catch(() => {}); return; }
       const before = this.d.frame.imageFlow.inPlace?.beforeRestore;
       if (before && same) await before(bounded(p, this.d.frame), { onStep: this.log }).catch((e: Error) => this.log('', `undoing the app's changes: ${e.message}`));
@@ -1995,6 +2014,7 @@ export class ImageSession {
    * What was read (`seen`) on the device of these restore points, and the entries that aren't its own (`rest`). The
    * restore points an entry was made with say which device that was. Where none of them is here, or one doesn't say,
    * the entry counts for every device that has none of its own: until USB reads the files again, or its system is written.
+   * Its files are `elsewhere` then, and so are those of an entry whose restore points name no device.
    */
   private async seenOf(points: readonly KnownRestore[]): Promise<{ files: readonly SeenFile[]; own?: SeenDevice; rest: readonly SeenDevice[]; open: boolean }> {
     const all = this.seen.get();
@@ -2015,7 +2035,9 @@ export class ImageSession {
     });
     // the last of its own: it took over what counted when it was made
     const own = all.filter((_, i) => whose[i] === 'own').at(-1);
-    return { files: own ? own.files : all.filter((_, i) => whose[i] === 'open').flatMap((x) => x.files), ...(own ? { own } : {}),
+    const sure = !!own && !!device && knownOf(own).some((p) => p.device === device);
+    const files = own ? own.files : all.filter((_, i) => whose[i] === 'open').flatMap((x) => x.files);
+    return { files: sure ? files : files.map((f) => ({ ...f, elsewhere: true as const })), ...(own ? { own } : {}),
       rest: all.filter((_, i) => whose[i] !== 'own'), open: whose.includes('open') };
   }
 
