@@ -130,6 +130,8 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
             }
         }.apply {
             orientation = LinearLayout.VERTICAL
+            val sizes = listOf(ITEM_BOTTOM_CSS, GRID_BOTTOM_CSS) + if (header == null) listOf(16f) else listOf(TITLE_TOP_CSS, 24f)
+            lostPx = sizes.sumOf { (it * ctx.dp - ctx.px(it)).toDouble() }
             setPadding(ctx.px(16f), if (header == null) ctx.px(16f) else 0, ctx.px(16f), ctx.px(GRID_BOTTOM_CSS))
             // An item narrower than its 24 px icon (two columns of a 150 px stack, #2206) lets the icon out on both
             // sides, centered, as `.entity` (no overflow of its own) does in HA: into the next item and the padding.
@@ -404,6 +406,12 @@ internal class GlanceGrid(
     var rowsEnd = Float.NaN
         private set
 
+    /**
+     * What the card's paddings lost to whole px, 1.5 px at 2.625x (#3493). Without them the card is too far from its exact height
+     * ([ExactHeight.of]), and a stack it's in goes on in whole px from there.
+     */
+    var lostPx = 0.0
+
     /** How many measures have shared the row into [columns] (a test proves a relayout ran them, #2933 review). */
     internal var columnPasses = 0
         private set
@@ -416,6 +424,9 @@ internal class GlanceGrid(
         }
         place()
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        if (lostPx != 0.0 && MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.EXACTLY) {
+            setMeasuredDimension(measuredWidth, ExactOrigin.roundHalfUp(measuredHeight + lostPx))
+        }
     }
 
     override fun layOutFromOriginY() = onLayout(false, left, top, right, bottom)

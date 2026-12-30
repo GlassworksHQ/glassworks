@@ -12,6 +12,7 @@ import android.graphics.Canvas
 import android.view.View
 import dev.glassworks.engine.vitro.cards.EmptyStateCardView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
+import dev.glassworks.engine.vitro.cards.GlanceCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -90,7 +91,18 @@ class UncutCardSizesTest {
         }
     }
 
+    /** 16, a 22.4 px name, the 56 px badge, a 22.4 px state, 12 and 4. A stack keeps its fractions only past a card that reports its own. */
+    private fun glance() {
+        val store = EntityStore().apply { putLocal(EntityState("switch.a", "on", mapOf("friendly_name" to "Fan"))) }
+        for ((title, css) in listOf("" to 132.8f, """"title": "Rooms", """ to 189.6f)) {
+            val card = GlanceCardView(testContext(page, store), LovelaceParser.parseCard(JSONObject("""{"type": "glance", $title"entities": ["switch.a"]}"""))).at(324f)
+            assertEquals("$dp $title", css * dp + card.paddingTop + card.paddingBottom, card.exactHeightPx, 0.05f)
+            assertEquals("$dp $title", card.exactHeightPx.toDouble(), ExactHeight.of(card, card.measuredHeight), 0.01)
+        }
+    }
+
     private fun sizes() {
+        glance()
         fieldLines()
         emptyState()
         gridRows()
