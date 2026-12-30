@@ -126,10 +126,9 @@ function usesAddress(ha: SetupState['ha'], before: SetupState['ha'], url: string
 
 /** How the panel's radio is doing, from its status text (the app's RadioStep.classify). */
 function radioResult({ mode, status }: SetupState['radio']): 'ok' | 'failed' | 'applying' {
-  const s = status.trim();
-  if (s.startsWith('error') || s.includes('needs the root helper')) return 'failed';
-  if (mode === 'off' && s.startsWith('Off')) return 'ok';
-  return s.startsWith('ok ') && !s.includes('(wanted') ? 'ok' : 'applying';
+  if (/^\s*error|needs the root helper/.test(status)) return 'failed';
+  if (mode === 'off' && /^\s*Off/.test(status)) return 'ok';
+  return /^\s*ok (?!.*\(wanted)/.test(status) ? 'ok' : 'applying';
 }
 
 /** How long the panel itself waits for the radio to say how a new mode went (RADIO_FOLLOW_MS). */
@@ -458,13 +457,16 @@ export class ChannelSetup {
       if (error) { this.d.show({ ...s, error }); return; }
       this.d.show({ ...s, busy: true, error: undefined });
       const failed = (error: string) => {
-        if (!stale()) this.d.show({ ...s, ha: this.channel?.state?.ha ?? s.ha, busy: false, error });
+        if (!stale()) this.d.show({
+          // Saving took over from a sign-in that was still waiting: Sign in is there again.
+          ...s, ha: this.channel?.state?.ha ?? s.ha, signingIn: false, note: undefined, busy: false, error,
+        });
       };
       try { await this.setAddress(url, wanted); } catch (e) { failed((e as Error).message); return; }
       if (stale()) return;
       // A new address starts on the default dashboard. Another one was picked since, somewhere else.
       const picked = this.channel?.state?.ha.dashboard ?? DEFAULT_DASHBOARD;
-      if (saveDashboard && ![DEFAULT_DASHBOARD, 'Custom', dashboard].includes(picked)) { failed(t('setup.changedElsewhere')); return; }
+      if (saveDashboard && ![DEFAULT_DASHBOARD, dashboard].includes(picked)) { failed(t('setup.changedElsewhere')); return; }
     }
     if (saveDashboard && (!urlChanged || this.channel?.state?.ha.dashboards?.includes(dashboard))) {
       const cur = this.d.phase();

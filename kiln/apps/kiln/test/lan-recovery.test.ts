@@ -166,3 +166,12 @@ it.each([false, true])('a sign-in skipped while it reconnects never writes its a
   expect(view).toMatchObject({ at: 'setup', setup: { phase: back ? 'ha' : 'panes' } });
   expect(view.at === 'setup' && 'error' in view.setup ? view.setup.error : undefined).toBeUndefined();
 });
+
+it('a skip that fails to save during a sign-in gives Sign in back', async () => {
+  const { p, page, settle } = await open(undefined, { signedIn: false, dashboards: undefined, dashboard: undefined, engine: undefined });
+  p.unsent.set('set_ha', () => {});
+  page.signIn(found);
+  p.channelDead = true;
+  await settle(page.skipHa(name));
+  expect(page.state.view).toMatchObject({ at: 'setup', setup: { phase: 'ha', signingIn: false, busy: false, error: expect.any(String) } });
+});
