@@ -2067,15 +2067,21 @@ test("the Media page: a card's name under the end of its list isn't read (#1736)
   const browser = await launch();
   try {
     const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
-    const rows = ['Album 1', 'Album 2', 'Album 3'].map((name) => `<ha-card style="display:block;height:60px;padding-top:40px">${name}</ha-card>`).join('');
     const read = async (tag) => {
       await page.setContent('<style>body{margin:0;font:16px/20px sans-serif}</style><home-assistant></home-assistant>');
-      await page.evaluate(([name, inside]) => {
-        const panel = document.createElement(name);
-        panel.style.cssText = 'display:block;height:400px';
-        panel.attachShadow({ mode: 'open' }).innerHTML = inside;
-        document.body.append(panel);
-      }, [tag, `<div style="height:240px;overflow:auto">${rows}</div><div>Song one</div>`]);
+      await page.evaluate((name) => {
+        const add = (into, what, css, words = '') => {
+          const el = document.createElement(what);
+          el.style.cssText = css;
+          el.textContent = words;
+          into.append(el);
+          return el;
+        };
+        const inside = add(document.body, name, 'display:block;height:400px').attachShadow({ mode: 'open' });
+        const list = add(inside, 'div', 'height:240px;overflow:auto');
+        for (const album of ['Album 1', 'Album 2', 'Album 3']) add(list, 'ha-card', 'display:block;height:60px;padding-top:40px', album);
+        add(inside, 'div', '', 'Song one');
+      }, tag);
       const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({ panel: '/${tag.replace('ha-panel-', '')}' })`);
       return r.texts.map((t) => t.visible);
     };

@@ -16,6 +16,7 @@ import android.widget.FrameLayout
 import android.widget.ListView
 import android.widget.SeekBar
 import android.widget.TextView
+import com.sun.net.httpserver.HttpHandler
 import com.sun.net.httpserver.HttpServer
 import dev.glassworks.engine.vitro.cards.TodoText
 import dev.glassworks.engine.vitro.data.EntityState
@@ -352,17 +353,20 @@ class MediaPanelTest {
     /** Waits on the main thread until [cond]. */
     private fun awaitMain(message: String, cond: () -> Boolean) = awaitCondition(message, tick = { idle() }, cond = cond)
 
-    /** Answers every picture asked for with [body], once [hold] lets it. [seen]: each address with the sign-in it came with. */
-    private fun pictures(type: String, body: ByteArray, hold: CountDownLatch, seen: MutableList<Pair<String, String?>>, use: (port: Int) -> Unit) {
+    /** Answers with [body], once [hold] lets it. [seen]: each address with the sign-in it came with. */
+    private fun picture(type: String, body: ByteArray, hold: CountDownLatch, seen: MutableList<Pair<String, String?>>) = HttpHandler { ex ->
+        seen += ex.requestURI.toString() to ex.requestHeaders.getFirst("Authorization")
+        hold.await(20, TimeUnit.SECONDS)
+        ex.responseHeaders.add("Content-Type", type)
+        runCatching { ex.sendResponseHeaders(200, body.size.toLong()); ex.responseBody.use { it.write(body) } }
+    }
+
+    /** Home Assistant's pictures come from [answer] while [use] runs. */
+    private fun pictures(answer: HttpHandler, hold: CountDownLatch, use: (port: Int) -> Unit) {
         val workers = Executors.newCachedThreadPool()
         val server = HttpServer.create(InetSocketAddress(0), 0).apply {
             executor = workers
-            createContext("/") { ex ->
-                seen += ex.requestURI.toString() to ex.requestHeaders.getFirst("Authorization")
-                hold.await(20, TimeUnit.SECONDS)
-                ex.responseHeaders.add("Content-Type", type)
-                runCatching { ex.sendResponseHeaders(200, body.size.toLong()); ex.responseBody.use { it.write(body) } }
-            }
+            createContext("/", answer)
             start()
         }
         try {
@@ -384,7 +388,7 @@ class MediaPanelTest {
         val before = VitroCardContext.pendingImageLoads.get() // Another class can leave one behind.
         val seen = CopyOnWriteArrayList<Pair<String, String?>>()
         val png = java.io.ByteArrayOutputStream().also { Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
-        pictures("image/png", png, hold, seen) { port ->
+        pictures(picture("image/png", png, hold, seen), hold) { port ->
             show()
             answer(folder(List(10) { item("Album $it", thumbnail = if (it == 1) "http://localhost:$port/cover.png" else "/api/thumb/$it") }))
             awaitMain("the first pictures") { seen.size == MediaPictures.AT_ONCE }
@@ -409,7 +413,8 @@ class MediaPanelTest {
     /** An SVG only a browser can draw leaves no empty card: its class's icon stands there. */
     @Test fun aPictureVitroCannotDrawGivesWayToTheIcon() {
         val svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><foreignObject width="10" height="10"/></svg>"""
-        pictures("image/svg+xml", svg.toByteArray(), CountDownLatch(0), CopyOnWriteArrayList()) {
+        val open = CountDownLatch(0)
+        pictures(picture("image/svg+xml", svg.toByteArray(), open, CopyOnWriteArrayList()), open) {
             show()
             answer(folder(listOf(item("Album", thumbnail = "/api/cover.svg"))))
             awaitMain("the icon") { all().filterIsInstance<MediaCell>().first().let(::all).any { it is MdiIconView && it.isShown } }
