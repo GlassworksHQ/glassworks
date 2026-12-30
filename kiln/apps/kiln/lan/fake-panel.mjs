@@ -74,6 +74,11 @@ const server = createServer((req, res) => {
     res.writeHead(200, { 'content-type': type, 'cache-control': 'no-cache' });
     return res.end(readFileSync(repo + file));
   }
+  const icon = { '/favicon.svg': 'image/svg+xml', '/favicon.ico': 'image/x-icon', '/apple-touch-icon.png': 'image/png' }[path];
+  if (icon) {
+    res.writeHead(200, { 'content-type': icon });
+    return res.end(readFileSync(`${repo}core/src/main/assets/manage${path}`));
+  }
   let body = '';
   req.on('data', (c) => { body += c; });
   req.on('end', () => {
