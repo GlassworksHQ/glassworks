@@ -113,7 +113,7 @@ internal class MoreInfoStateHeader(
         private set
 
     private val timeSize = ctx.pageSize(PageSize.L)
-    private val stateText = cssLine(ctx, 36f, ctx.theme.primaryTextColor, ctx.pageWeight(PageWeight.NORMAL))
+    private val stateText = cssLine(ctx, ctx.fixedTextSize(36f), ctx.theme.primaryTextColor, ctx.pageWeight(PageWeight.NORMAL))
     private val timeText = cssLine(ctx, timeSize, ctx.theme.primaryTextColor, ctx.pageWeight(PageWeight.MEDIUM))
         .apply { setCssLetterSpacing(ctx.spacingEm(0.1f, timeSize)) }
     private val timeRow = FrameLayout(ctx.context)
@@ -124,7 +124,7 @@ internal class MoreInfoStateHeader(
 
     init {
         orientation = VERTICAL
-        addView(stateText, LayoutParams(MATCH_PARENT, lineBoxPx(ctx, 36f, 1.2f)))
+        addView(stateText, LayoutParams(MATCH_PARENT, lineBoxPx(ctx, ctx.fixedTextSize(36f), 1.2f)))
         // .last-changed: a 1.6× --ha-font-size-l line with 4 px above and below.
         timeRow.addView(timeText, FrameLayout.LayoutParams(WRAP_CONTENT, lineBoxPx(ctx, timeSize, 1.6f) + ctx.px(8f), Gravity.CENTER))
         if (centerRuns) timeText.gravity = Gravity.START or Gravity.CENTER_VERTICAL
@@ -327,23 +327,23 @@ internal fun selectMenuFill(ctx: VitroCardContext): GradientDrawable = GradientD
 internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: String, label: String) :
     HaSelectMenuBox(ctx.context, selectMenuFill(ctx)) {
     private val iconView = MdiIconView(ctx.context).apply { setIcon(icon, ctx.theme.primaryTextColor) }
-    private val labelText = cssText(ctx, 12f, ctx.theme.primaryTextColor, exactEllipsis = true).apply {
+    private val labelText = cssText(ctx, ctx.pageSize(PageSize.S), ctx.theme.primaryTextColor, exactEllipsis = true).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
-        setCssLetterSpacing(0.4f / 12f)
+        setCssLetterSpacing(ctx.spacingEm(0.4f, ctx.pageSize(PageSize.S)))
         text = label
     }
-    private val valueText = cssText(ctx, 14f, ctx.theme.primaryTextColor, exactEllipsis = true).apply {
+    private val valueText = cssText(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor, exactEllipsis = true).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
-        setCssLetterSpacing(0.25f / 14f)
+        setCssLetterSpacing(ctx.spacingEm(0.25f, ctx.pageSize(PageSize.M)))
     }
     private var options: List<Pair<String, String>> = emptyList()
     private var optionIcon: ((String) -> String?)? = null
     private var selected: String? = null
     private var hasValue = false
     // .select-no-value .label inherits the button's 10pt font (40/3 CSS px), not the host's 14px body text.
-    private val labelSizeCss get() = if (hasValue) 12f else 40f / 3f
+    private val labelSizeCss get() = if (hasValue) ctx.pageSize(PageSize.S) else ctx.fixedTextSize(40f / 3f)
     private var rtl = false
     var onPick: ((String) -> Unit)? = null
 
@@ -446,8 +446,8 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
         (valueText as GeckoCutText).rtlEllipsis = rtl
         this.rtl = rtl
         if (rtl) {
-            applyNormalLine(labelText, label, 12f)
-            applyNormalLine(valueText, "", 14f)
+            applyNormalLine(labelText, label, ctx.pageSize(PageSize.S))
+            applyNormalLine(valueText, "", ctx.pageSize(PageSize.M))
         } else fitLine(labelText)
         isClickable = true
         isFocusable = true
@@ -496,7 +496,7 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
     internal fun fitLines() {
         if (rtl) {
             applyNormalLine(labelText as GeckoCutText, labelText.text ?: "", labelSizeCss)
-            applyNormalLine(valueText as GeckoCutText, valueText.text, 14f)
+            applyNormalLine(valueText as GeckoCutText, valueText.text, ctx.pageSize(PageSize.M))
         } else {
             fitLine(labelText)
             fitLine(valueText)
@@ -513,7 +513,7 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
         valueText.text = label.orEmpty()
         valueText.visibility = if (label == null) GONE else VISIBLE
         labelText.pageTextSize(ctx, labelSizeCss)
-        labelText.setCssLetterSpacing((if (hasValue) 0.4f else 0.25f) / labelSizeCss)
+        labelText.setCssLetterSpacing(ctx.spacingEm(if (hasValue) 0.4f else 0.25f, labelSizeCss))
         fitLines()
         isEnabled = enabled
         val color = if (enabled) ctx.theme.primaryTextColor else disabledColor(ctx)

@@ -1,0 +1,172 @@
+{
+ "title": "Clock: a card-mod margin in stacks and grids: where its slot has a height, the card keeps that height (#5378)",
+ "frames": [],
+ "device_viewports": [
+  "narrow"
+ ],
+ "view_config": {
+  "type": "sections",
+  "max_columns": 1,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "horizontal-stack",
+      "cards": [
+       {
+        "type": "clock",
+        "clock_size": "medium",
+        "time_format": "24",
+        "date_format": [
+         "weekday-long",
+         "month-long",
+         "day-numeric"
+        ],
+        "card_mod": {
+         "style": {
+          ".": "ha-card { margin-top: 24px; }"
+         }
+        }
+       },
+       {
+        "type": "clock",
+        "clock_size": "large",
+        "time_format": "24",
+        "date_format": [
+         "weekday-long",
+         "month-long",
+         "day-numeric"
+        ]
+       }
+      ],
+      "grid_options": {
+       "columns": 12
+      }
+     },
+     {
+      "type": "vertical-stack",
+      "cards": [
+       {
+        "type": "clock",
+        "clock_size": "medium",
+        "time_format": "24",
+        "date_format": [
+         "weekday-long",
+         "month-long",
+         "day-numeric"
+        ],
+        "card_mod": {
+         "style": {
+          ".": "ha-card { margin-top: 24px; }"
+         }
+        }
+       },
+       {
+        "type": "tile",
+        "entity": "light.desk"
+       }
+      ],
+      "grid_options": {
+       "columns": 12
+      }
+     },
+     {
+      "type": "grid",
+      "columns": 2,
+      "square": false,
+      "cards": [
+       {
+        "type": "clock",
+        "clock_size": "medium",
+        "time_format": "24",
+        "date_format": [
+         "weekday-long",
+         "month-long",
+         "day-numeric"
+        ],
+        "card_mod": {
+         "style": {
+          ".": "ha-card { margin-top: 24px; }"
+         }
+        }
+       },
+       {
+        "type": "clock",
+        "clock_size": "large",
+        "time_format": "24",
+        "date_format": [
+         "weekday-long",
+         "month-long",
+         "day-numeric"
+        ]
+       }
+      ],
+      "grid_options": {
+       "columns": 12
+      }
+     },
+     {
+      "type": "grid",
+      "columns": 3,
+      "square": true,
+      "cards": [
+       {
+        "type": "clock",
+        "time_format": "24",
+        "date_format": [
+         "weekday-long",
+         "month-long",
+         "day-numeric"
+        ],
+        "card_mod": {
+         "style": {
+          ".": "ha-card { margin-top: 24px; }"
+         }
+        }
+       },
+       {
+        "type": "clock",
+        "time_format": "24",
+        "date_format": [
+         "weekday-long",
+         "month-long",
+         "day-numeric"
+        ]
+       }
+      ],
+      "grid_options": {
+       "columns": 12
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Desk",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   },
+   "sensor.hall": {
+    "state": "21.4",
+    "last_changed": "-69m",
+    "attributes": {
+     "state_class": "measurement",
+     "device_class": "temperature",
+     "unit_of_measurement": "°C",
+     "friendly_name": "Hall"
+    }
+   }
+  },
+  "entities": []
+ }
+}

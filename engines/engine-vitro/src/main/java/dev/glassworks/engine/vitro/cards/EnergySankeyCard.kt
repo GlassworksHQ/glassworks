@@ -326,7 +326,7 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
             reset.visibility = View.INVISIBLE
             drawn = null
             words.text = HaText.ui(PREFIX + if (now) "no_data" else "no_data_period")
-            lineBox(ctx, words, 14f, 1.6f, gecko = true)
+            lineBox(ctx, words, ctx.pageSize(PageSize.M), 1.6f, gecko = true)
             return
         }
         val shown = raw.opt("show_values") == true

@@ -26,6 +26,7 @@ import dev.glassworks.web.LocalRoute
 import dev.glassworks.web.WebContexts
 import dev.glassworks.auth.OAuth
 import dev.glassworks.auth.StoredAuth
+import dev.glassworks.manage.shownName
 
 private val T = Catalog("auth")
 
@@ -181,6 +182,30 @@ class KioskPrefs(
      */
     val settingBase: String?
         get() = (if (isAutoUrl) null else OAuth.origin(urlSetting)) ?: haUrl.takeIf { it.isNotEmpty() }
+
+    /**
+     * What Home Assistant calls this panel, as the engine last heard it ([heardNameInHome]): the Manage page says which panel
+     * it is with it. Null for another Home Assistant than the one it came from, and when nobody said: GeckoView's page keeps
+     * the device list to itself.
+     */
+    val nameInHome: String? get() = sp.getString(KEY_NAME_IN_HOME, null)?.takeIf { sp.getString(KEY_NAME_HOME, null) == haBase?.let(OAuth::origin) }
+
+    /**
+     * The Home Assistant at [home] calls this panel [name], or has no such device (null). Saved with [home], and only while
+     * the panel is signed in and talks to that one: an engine may still hear the old one for a moment after a change.
+     */
+    fun heardNameInHome(name: String?, home: String) {
+        val from = OAuth.origin(home)
+        if (from == null || from != haBase?.let(OAuth::origin) || !authSp.raw.contains("refresh_token")) return
+        val shown = name?.let(::shownName).orEmpty()
+        if (shown.isEmpty()) return forgetNameInHome()
+        if (shown != nameInHome) sp.edit().putString(KEY_NAME_IN_HOME, shown).putString(KEY_NAME_HOME, from).apply()
+    }
+
+    /** Whoever signs in next may be at another Home Assistant, also at the same address. */
+    internal fun forgetNameInHome() {
+        if (sp.contains(KEY_NAME_IN_HOME)) sp.edit().remove(KEY_NAME_IN_HOME).remove(KEY_NAME_HOME).apply()
+    }
 
     // ---- first-boot setup screen + dashboard select (docs/onboarding.md, steps 4-5)
 
@@ -539,6 +564,7 @@ class KioskPrefs(
             throw SignInNotStored(if (v == null) T("auth.store.cant_remove") else T("auth.store.cant_store"))
         }
         reset?.saved()
+        forgetNameInHome()
     }
 
     /** True when a sign-in is stored, readable or temporarily locked behind Keystore ([FirstRun]). */
@@ -706,8 +732,9 @@ class KioskPrefs(
     // ---- screen policy (see dev.glassworks.screen.ScreenPolicy)
 
     /**
-     * "presence" = on while someone is near / recently touched, off after idle; "always" = never off. "always" until
-     * someone picks (#522): a frame with nothing that senses presence would otherwise just turn off when idle.
+     * "presence" = on while someone is near / recently touched, off after idle; "dim" = the same, but down to
+     * [dimBrightness] rather than off (#5399); "always" = never off. "always" until someone picks (#522): a frame with
+     * nothing that senses presence would otherwise just turn off when idle.
      */
     override var screenMode: String
         get() = sp.getString("screen_mode", "always") ?: "always"
@@ -753,6 +780,10 @@ class KioskPrefs(
     override var idleOffSec: Int
         get() = sp.getInt("idle_off_sec", 120)
         set(v) = sp.edit().putInt("idle_off_sec", v).apply()
+
+    override var dimBrightness: Float
+        get() = sp.getFloat("dim_brightness", 0.05f)
+        set(v) = sp.edit().putFloat("dim_brightness", v).apply()
 
     // Kept only while it's true: a panel whose screen nobody turned off has no key for it.
     override var screenOffByRequest: Boolean
@@ -974,6 +1005,8 @@ class KioskPrefs(
          * step, on the Radio page); and the once-per-install checks, so setup asks every step again as on a new install.
          */
         const val KEY_FOLLOW_HA_DARK = "overlay_follow_ha_dark"
+        internal const val KEY_NAME_IN_HOME = "name_in_home"
+        private const val KEY_NAME_HOME = "name_in_home_base"
         const val KEY_HA_DARK = "overlay_ha_dark"
         const val KEY_HA_COLORS = "overlay_ha_colors"
 

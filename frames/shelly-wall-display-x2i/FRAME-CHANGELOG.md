@@ -15,6 +15,8 @@ hybrid-signed frame bundle ([docs/releasing.md](../../docs/releasing.md)).
 ### Changed
 - **The X2i's frame leaves alpha.** Install, Undo, 4-orientation boot splashes, and updates from Home Assistant work
   the same as before.
+- **Restarts should be faster.** Glassworks now lets go of the panel's storage when Android shuts down. On the Shelly Wall
+  Display XL, the same change cut about 4 seconds from shutting down. We haven't measured it on the X2i yet. (#4805)
 
 ## [0.1.0] - 2026-12-25
 

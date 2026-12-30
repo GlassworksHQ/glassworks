@@ -53,7 +53,7 @@ internal object MoreInfoScriptPresenter : MoreInfoPresenter {
         val ctx = host.ctx
         val header = MoreInfoStateHeader(ctx, centerRuns = true)
         host.body.addView(header, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        val queue = cssLine(ctx, 14f, ctx.theme.secondaryTextColor)
+        val queue = cssLine(ctx, ctx.pageSize(PageSize.M), ctx.theme.secondaryTextColor)
         // .queue reserves 21 CSS px, but its normal line starts at the top of that slot.
         queue.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             val fm = queue.paint.fontMetrics
@@ -129,7 +129,7 @@ private class ScriptButton(private val ctx: VitroCardContext, name: String) : Li
         val end = side - Math.round(3 * side / 4f)
         View(ctx.context).apply { background = InsetDrawable(stop, start, start, end, end) }
     } else MdiIconView(ctx.context).apply { setIcon(name, ctx.theme.primaryTextColor) }
-    private val label = cssLine(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM)
+    private val label = cssLine(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor, Inter.MEDIUM)
     private val fill = GradientDrawable().apply {
         cornerRadius = ctx.px(8f).toFloat()
         setColor(CardSurface.withAlpha(disabledColor(ctx), 0.2f))

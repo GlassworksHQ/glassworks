@@ -6,6 +6,7 @@ package dev.glassworks.manage
 
 import dev.glassworks.pane.PaneState
 import dev.glassworks.pane.paneState
+import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
 import dev.glassworks.theme.Themes
 
@@ -45,7 +46,7 @@ data class PanelDisplay(val widthPx: Int, val heightPx: Int, val density: Float,
 
 /** Everything the Manage page shows about the panel now. Read on each page load, off the main thread. */
 data class PanelStatus(
-    /** "Glassworks Panel". */
+    /** What people call the panel in Home Assistant, where the app knows; else "Glassworks Panel". Only for a signed-in browser. */
     val name: String,
     /** The frame's name in words ("S1 Plus"). */
     val frame: String,
@@ -71,6 +72,8 @@ data class PanelStatus(
     val gitCommit: String = "",
     /** Screen pixel dimensions and density, when known. */
     val display: PanelDisplay? = null,
+    /** By section, what only the API, a backup and a copy to another panel see ([dev.glassworks.settings.CoreSettings.apiRows]). */
+    val apiRows: Map<String, List<SettingsItem>> = emptyMap(),
 ) {
     companion object {
         /** The S1's glass, 1440 by 720. */
@@ -103,7 +106,7 @@ interface PanelActions {
 
 /** What the Manage server asks the app. */
 interface ManageHost {
-    /** The panel's name ("Glassworks Panel"), for pages that need nothing else. Cheap. */
+    /** "Glassworks Panel", for any browser, signed in or not: never the name [status] may have. Cheap. */
     val name: String
 
     /**

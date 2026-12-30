@@ -328,6 +328,21 @@ enum class HaChange(val year: Int, val month: Int) {
     /** An open cover that gives no position and can't be stopped is fully open: its open button is off. */
     COVER_OPEN_NO_STOP(2027, 1),
 
+    /** A bar chart zooms to a quarter of its time at most. */
+    CHART_BAR_ZOOM(2027, 1),
+
+    /** Text on an event's color is white from a contrast of 4, also where black would contrast more. */
+    CALENDAR_WHITE_TEXT(2027, 1),
+
+    /** An activity entry without a state keeps the name it was logged with. */
+    LOGBOOK_LOGGED_NAME(2027, 1),
+
+    /** A history graph's link and statistics start exactly its hours ago, not that many hours back on the local clock. */
+    HISTORY_EXACT_HOURS(2027, 1),
+
+    /** Readings that differ only by rounding get a flat line's axis. */
+    CHART_NOISE_FLAT(2027, 1),
+
     /** A duration sensor splits whole sub-units before applying the sign. */
     DURATION_SPLIT(2027, 1),
 
@@ -346,7 +361,7 @@ enum class HaChange(val year: Int, val month: Int) {
     /** Build cards independently while their first states load. */
     CARD_PLACEHOLDERS(2027, 1),
 
-    /** A card takes the room its own first read will fill: a list's rows, a graph's charts, a forecast's days. */
+    /** A card takes the room its own first read will fill: a list's rows, a graph's charts, a forecast's days, a statistic's number. */
     CARD_READ_SPACE(2027, 1),
 
     /** Lights, Climate and Maintenance have an editor of their own on HA's page, as Security has had since before. */

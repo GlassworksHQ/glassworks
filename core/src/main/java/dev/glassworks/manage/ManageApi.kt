@@ -633,7 +633,7 @@ class ManageApi(
         val logEntries = if (logLimit == 0) emptyList() else readLogs(logLevel, logSource, logQuery, logLimit, sinceMs = null)
 
         val panelDiag = JSONObject()
-            .put("name", status.name)
+            .put("name", host.name) // not the name people gave the panel: diagnostics end up in public issues
             .put("frame", status.frame)
             .put("model", host.model)
             .put("version", status.version)
@@ -1262,12 +1262,19 @@ class ManageApi(
         // API v1 matches settings by section id AND key across versions. Only the wire format
         // keeps Vitro under "labs". Both sections use the dashboard's current display title.
         internal fun copySections(status: PanelStatus): List<SettingsSection> = status.sections.flatMap { section ->
-            if (section.id != "dashboard") return@flatMap listOf(section)
+            if (section.id != "dashboard") return@flatMap listOf(status.apiRows[section.id]?.let { withApiRows(section, it) } ?: section)
             val (vitro, others) = section.items.partition { it.copyKey == CoreSettings.VITRO_KEY }
             if (vitro.isEmpty()) listOf(section) else listOf(
                 SettingsSection(section.id, section.title, others),
                 SettingsSection("labs", section.title, vitro),
             )
+        }
+
+        /** [section] with [rows], each in place of the page's own with its key, or after the others. */
+        private fun withApiRows(section: SettingsSection, rows: List<SettingsItem>): SettingsSection {
+            val byKey = rows.associateBy { it.copyKey }
+            val here = section.items.mapNotNull { it.copyKey }.toSet()
+            return SettingsSection(section.id, section.title, section.items.map { i -> i.copyKey?.let(byKey::get) ?: i } + rows.filter { it.copyKey !in here })
         }
 
         private fun isPerPanel(i: SettingsItem): Boolean =

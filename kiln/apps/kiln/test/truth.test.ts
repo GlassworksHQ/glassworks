@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { translator, type Catalog } from '@glassworks/i18n';
-import { BackupRefused, PendingReset, WipeFailed, WipeRefused } from '@glassworks/kiln-core';
+import { BackupRefused, PendingReset, StorageNotErased, WipeFailed, WipeRefused } from '@glassworks/kiln-core';
 import { kilnFrame as dahuaFrame } from '@glassworks/dahua-vth5341g-installer/kiln';
 import { kilnFrame as mirror11Frame } from '@glassworks/lululemon-mirror-1.1-installer/kiln';
 import { GLASS_PANES_IMAGE, GLASSWORKS_IMAGE, GLASSWORKS_IN_PLACE } from '@glassworks/lululemon-mirror-installer';
@@ -33,9 +33,15 @@ const run = (s: WizardState, ...as: Action[]) => as.reduce(reduce, s);
 const t = ((key: Parameters<typeof kilnText>[0], args?: Parameters<typeof kilnText>[1]) => kilnText(key, args)) as Parameters<typeof firingSafetyNote>[2];
 const tx = <T extends string | undefined>(s: T): T => s;
 
+const xlNoCheckpointFrame: TruthFrame = {
+  ...xlFrame,
+  recipe: { ...xlFrame.recipe, fel: { ...xlFrame.recipe.fel, checkpoint: undefined } },
+};
+
 const FRAMES: { label: string; frame?: TruthFrame; writesLoader: boolean; checkpoint: boolean; uart: boolean; provesOriginal: boolean }[] = [
   { label: 'FEL (S1 Plus)', frame: s1PlusFrame, writesLoader: false, checkpoint: false, uart: false, provesOriginal: true },
-  { label: 'RockUSB no-checkpoint (XL)', frame: xlFrame, writesLoader: true, checkpoint: false, uart: false, provesOriginal: true },
+  { label: 'RockUSB checkpoint (XL)', frame: xlFrame, writesLoader: true, checkpoint: true, uart: false, provesOriginal: true },
+  { label: 'RockUSB no-checkpoint (synthetic)', frame: xlNoCheckpointFrame, writesLoader: true, checkpoint: false, uart: false, provesOriginal: true },
   { label: 'RockUSB checkpoint (X1i)', frame: x1iFrame, writesLoader: true, checkpoint: true, uart: false, provesOriginal: true },
   { label: 'RockUSB multi-method (X2i)', frame: x2iFrame, writesLoader: true, checkpoint: true, uart: false, provesOriginal: true },
   { label: 'RockUSB bridge (NSPanel 120)', frame: ns120Frame, writesLoader: true, checkpoint: true, uart: false, provesOriginal: true },
@@ -266,6 +272,12 @@ describe('truth.ts: failureAdvice across loader writes, serial refusals, and mac
   });
 
   it('a loader copy that fails its check is never blamed on the backup to restore, on Undo either, even with the apps given back', () => {
+    const storageFix = "Your browser couldn't store it. Make sure this isn't a private window, and free up some space on this computer. Then put your panel back in recovery mode and try again.";
+    const storageReasons = new Set([
+      'Cannot verify browser storage. Nothing was written.',
+      'Could not save the loader in browser storage. Nothing was written.',
+      'The saved loader does not match the panel. Nothing was written.',
+    ]);
     for (const reason of LOADER_COPY_REASONS) {
       for (const appsBack of [false, true]) {
         const s = run(
@@ -278,23 +290,28 @@ describe('truth.ts: failureAdvice across loader writes, serial refusals, and mac
         expect(adv.title).toBe('Kiln couldn’t save a copy of your panel’s startup software');
         expect(adv.primaryAction).toBe('retry');
         expect(adv.secondaryByHand).toBe(false);
-        expect(adv.fix).toBe('Put your panel back in recovery mode and try again.');
+        const expectedFix = storageReasons.has(reason)
+          ? storageFix
+          : 'Put your panel back in recovery mode and try again.';
+        expect(adv.fix).toBe(expectedFix);
+        expect(adv.announceBody).toContain(expectedFix);
       }
     }
     // The engine says it in words only: every refusal it raises before the loader's write ends the same way, no other one does.
     const engine = readFileSync(fileURLToPath(new URL('../../../packages/kiln-core/src/flow.ts', import.meta.url)), 'utf8');
-    const [before, after] = engine.split('await this.recipe.fel.boot(');
-    const said = (src: string) => [...src.matchAll(/new BackupRefused\((['"`])(.*?)\1\)/g)].map((m) => m[2]!);
-    expect(said(before!)).toEqual(LOADER_COPY_REASONS.slice(0, 3));
-    expect(said(after!).length).toBeGreaterThan(2);
-    for (const reason of said(after!)) expect(LOADER_COPY_REASONS).not.toContain(reason);
+    const [before = '', after = ''] = engine.split('await this.recipe.fel.boot(');
+    const said = (src: string) => [...src.matchAll(/new BackupRefused\((['"`])(.*?)\1[,)]/g)].map((m) => m[2] ?? '');
+    expect(said(before)).toEqual(LOADER_COPY_REASONS.slice(0, 4));
+    expect(said(after).length).toBeGreaterThan(2);
+    for (const reason of said(after)) expect(LOADER_COPY_REASONS).not.toContain(reason);
     // The frames' own refusals: only a checkpoint's is about the copy, the others are about the backup somebody chose.
     const frames = fileURLToPath(new URL('../../../../frames', import.meta.url));
     const sentences = readdirSync(frames).flatMap((id) => {
       const recipe = join(frames, id, 'installer', 'src', 'recipe.ts');
       return existsSync(recipe) ? said(readFileSync(recipe, 'utf8')).filter((x) => x.endsWith('Nothing was written.')) : [];
     });
-    expect([...new Set(sentences)].sort()).toEqual([LOADER_COPY_REASONS[3], CHOSEN_LOADER_REFUSED].sort());
+    const mirror11 = ['this backup is from a Mirror with other firmware. Nothing was written.', 'this backup\'s ${part} is ${have} bytes, not ${want}. Nothing was written.'];
+    expect([...new Set(sentences)].sort()).toEqual([LOADER_COPY_REASONS[4], CHOSEN_LOADER_REFUSED, ...mirror11].sort());
   });
 
   it('a chosen backup whose loader the panel does not hold is refused as that backup, never retried, and offers Choose another backup first', () => {
@@ -385,10 +402,11 @@ function makeI18n(lang: string) {
   return { t: tFn, tx: txFn };
 }
 
-/** What kiln-core's bootFromFel says when the copy of the panel's own loader fails its check. */
+/** What kiln-core's bootFromFel says when the copy of the panel's own loader fails its check (in flow.ts order, plus frame recipe). */
 const LOADER_COPY_REASONS = [
-  'Cannot verify browser storage. Nothing was written.',
   'Empty loader backup. Nothing was written.',
+  'Cannot verify browser storage. Nothing was written.',
+  'Could not save the loader in browser storage. Nothing was written.',
   'The saved loader does not match the panel. Nothing was written.',
   'Incomplete loader read. Nothing was written.',
 ];
@@ -399,6 +417,9 @@ describe('truth.ts: exhaustive rule table across every failure × flow × writte
   const FAILURE_CASES: { id: string; error: () => unknown; atPick?: boolean; installed?: boolean }[] = [
     { id: 'pendingResetOwn', error: () => new PendingReset('own-wipe', 'boot-recovery', 'The panel still has a waiting factory reset in misc ("boot-recovery"), so Kiln stopped before writing anything.') },
     { id: 'pendingResetOther', error: () => new PendingReset('other', 'bootonce-bootloader', 'The panel has a waiting request in misc ("bootonce-bootloader"), so Kiln stopped before writing anything.') },
+    { id: 'pendingResetAsk', error: () => new PendingReset('ask-first', 'bootonce-bootloader', 'A request is waiting in misc: bootonce-bootloader. Nothing was written.') },
+    { id: 'storageCopy', error: () => new StorageNotErased('couldn\'t keep a copy of the app storage: QuotaExceededError', false, 'copy') },
+    { id: 'storageFlush', error: () => new StorageNotErased('RAM helper op "erase-userdata" failed: err: not started: dd can\'t flush here', false, 'flush') },
     { id: 'wipeRefused', error: () => new WipeRefused('boot-recovery') },
     { id: 'wipeFailed', error: () => new WipeFailed('transfer error') },
     { id: 'backupRefused', error: () => new BackupRefused('missing boot') },
@@ -499,6 +520,14 @@ describe('truth.ts: exhaustive rule table across every failure × flow × writte
                       violations.push(`[wipeRefused-loop] ${ctx}: action=${enFirst.primaryAction}`);
                     }
                   }
+                  // Rule: where the same try stops at the same place, trying again is never offered
+                  if (fc.id === 'pendingResetAsk' || fc.id === 'storageCopy' || fc.id === 'storageFlush') {
+                    const want = fc.id === 'storageCopy' ? ['undo', enCat['explain.storageCopy.fix']]
+                      : ['help', enCat[fc.id === 'storageFlush' ? 'explain.storageRefused.fixFlush' : 'explain.pendingReset.ask.fix']];
+                    if (enFirst.primaryAction !== want[0] || enFirst.fix !== want[1] || enFirst.secondaryRetry || enFirst.secondaryUndo || enFirst.secondaryByHand) {
+                      violations.push(`[same-stop-again] ${ctx}: action=${enFirst.primaryAction} fix=${enFirst.fix}`);
+                    }
+                  }
                   if (fc.id === 'pendingResetOwn' || fc.id === 'pendingResetOther') {
                     const wantAction = fc.id === 'pendingResetOwn' && frame?.wayBack?.wipe && frame.wayBack.depths.includes('factory') ? 'finish-factory' : 'help';
                     if (enFirst.primaryAction !== wantAction || enFirst.secondaryRetry || enFirst.secondaryUndo || enFirst.secondaryByHand) {
@@ -556,7 +585,8 @@ describe('truth.ts: exhaustive rule table across every failure × flow × writte
 
                   // Rule: an undo that wrote says only that writing began: what is verified may be the temporary loader, already
                   // put back. Everything else keeps explain's own words.
-                  const wroteInUndo = flow === 'undo' && !fc.installed && written !== 'none' && fc.id !== 'wipeRefused' && fc.id !== 'wipeFailed' && fc.id !== 'pendingResetOwn' && fc.id !== 'pendingResetOther';
+                  const wroteInUndo = flow === 'undo' && !fc.installed && written !== 'none' && fc.id !== 'wipeRefused' && fc.id !== 'wipeFailed' && fc.id !== 'pendingResetOwn' && fc.id !== 'pendingResetOther'
+                    && fc.id !== 'pendingResetAsk' && fc.id !== 'storageCopy' && fc.id !== 'storageFlush';
                   const wantHappened = !wroteInUndo ? failure.happened
                     : written === 'verified' ? 'Kiln had already started writing to your panel.' : 'Kiln may have started writing to your panel.';
                   if (enFirst.happened !== wantHappened) {

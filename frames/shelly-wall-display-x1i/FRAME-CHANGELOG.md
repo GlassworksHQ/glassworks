@@ -8,6 +8,14 @@ hybrid-signed frame bundle ([docs/releasing.md](../../docs/releasing.md)).
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-30
+
+**Glassworks lets go of the panel's storage before a restart, so Android can shut down cleanly.**
+
+### Changed
+- **Restarts should be faster.** On the Shelly Wall Display XL, the same change cut about 4 seconds from shutting down.
+  We haven't measured it on the X1i yet. (#4805)
+
 ## [1.0.0] - 2026-12-24
 
 **The Shelly Wall Display X1i is now stable, and computers you approve for ADB in Manage stay approved.**

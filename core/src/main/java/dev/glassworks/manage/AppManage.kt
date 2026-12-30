@@ -43,6 +43,7 @@ import dev.glassworks.platform.BuildCommit
 import dev.glassworks.platform.Platform
 import dev.glassworks.platform.UsbDebugging
 import dev.glassworks.frame.Input
+import dev.glassworks.frame.friendlyName
 import dev.glassworks.platform.WifiLink
 import dev.glassworks.web.HttpRequest
 import dev.glassworks.web.HttpResponse
@@ -313,7 +314,7 @@ open class AppManage(
                 null
             }
             return PanelStatus(
-                name = name,
+                name = givenPanelName(prefs.nameInHome, runtime.frame.friendlyName()) ?: name, // [name] is for any browser, this one for a signed-in page
                 frame = model.frame,
                 version = version,
                 // The app's, as the line it sits on is the app's: the device's is in the diagnostics (#263).
@@ -323,6 +324,7 @@ open class AppManage(
                 // The panes the panel's rail lists, no more: one the frame can't run has no section, so it isn't shown (#23).
                 panes = panes.map { paneRow(it.id, it, own.paneLinks(it.id)) },
                 sections = model.sections,
+                apiRows = model.apiRows,
                 // After the About section's own items (the version, the licences).
                 about = listOf(
                     manageText("manage.about.frame") to runtime.frame.hardware.let { "${it.manufacturer} ${it.model}" },

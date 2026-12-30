@@ -37,10 +37,10 @@ export interface DevicePhase { step: string; stage?: 'copy' | 'install' }
 export interface HomeCheck { result: 'set' | 'chooser' | 'other' | 'none'; focused?: string; left: string[] }
 
 /**
- * `heldHomes`: home apps Android won't hide, because each holds an active device admin. `updates.state`: a key of the
+ * `keptNewer`: the device already had this newer version of the app, which stayed. `heldHomes`: home apps Android won't hide, because each holds an active device admin. `updates.state`: a key of the
  * frame's `silent` words.
  */
-export interface Installed { app: AppVersion; home: 'set' | 'unconfirmed'; homeCheck: HomeCheck; hidden: string[]; heldHomes: string[]; updates: { state: string } }
+export interface Installed { app: AppVersion; keptNewer?: string; home: 'set' | 'unconfirmed'; homeCheck: HomeCheck; hidden: string[]; heldHomes: string[]; updates: { state: string } }
 export interface Removed { removed: boolean; home: 'set' | 'unconfirmed'; previousHome?: string; focused?: string }
 
 /** Glassworks' first start after the image was written. `apiKey`: whether the app took Home Assistant's key back. */

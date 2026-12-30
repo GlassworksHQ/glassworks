@@ -1,4 +1,10 @@
 {
   "name": "Assist",
-  "does": "Słowo wybudzające i nakładka do sterowania głosem."
+  "does": "Słowo wybudzające i nakładka do sterowania głosem.",
+  "blueprints": [
+    {
+      "file": "blueprints/timers-in-every-room.yaml",
+      "summary": "Minutnik widać na wszystkich panelach, dzwoni tam, gdzie ktoś jest, i wyłącza się wszędzie naraz."
+    }
+  ]
 }

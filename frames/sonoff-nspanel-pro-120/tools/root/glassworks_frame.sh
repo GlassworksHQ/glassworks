@@ -3,7 +3,7 @@
 # shellcheck disable=SC2034  # every variable here is read by the scripts that source this file
 FRAME_ID=sonoff-nspanel-pro-120
 # 0.5.1 includes the radio hosts and both application images. SONOFF's rollback GBL stays on the panel.
-BOOT_FRAME_VERSION=0.5.1
+BOOT_FRAME_VERSION=0.5.2
 PKG=dev.glassworks.nspanel_pro_120
 ACTIVITY=$PKG/dev.glassworks.nspanel120.Launcher
 ANIM_DEFAULT=/oem/media/bootanimation.zip

@@ -93,6 +93,8 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         val panes: Set<String> = emptySet(),
         /** The frame's name in words ("S1 Plus"), under "Settings". */
         val frame: String = "",
+        /** By section, what only the Manage API, a backup and a copy to another panel see ([CoreSettings.apiRows]). */
+        val apiRows: Map<String, List<SettingsItem>> = emptyMap(),
     )
 
     /**
@@ -1068,8 +1070,8 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         return row
     }
 
-    /** Two options with a line about each: both on the row, or under its words where they're long ([WordsBeside]). */
-    private fun isSegment(i: SettingsItem.Choice) = i.cards != null && i.swatch == null && runCatching { i.options() }.getOrNull()?.size == 2
+    /** Two or three options with a line about each: all on the row, or under its words where they're long ([WordsBeside]). */
+    private fun isSegment(i: SettingsItem.Choice) = i.cards != null && i.swatch == null && runCatching { i.options() }.getOrNull()?.size in 2..3
 
     /** Such a choice, with the picked one's line under its name. */
     private fun segment(i: SettingsItem.Choice): View {
@@ -1083,6 +1085,8 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         fun apply(id: String) = save({ done -> i.save(id, done) }) { why ->
             if (why != null) showProblem(why) else problem.visibility = View.GONE
             bind()
+            // A pick can bring rows with it, or take some away.
+            refresh()
         }
         pill = Segment(context, g, i.options()) { id ->
             val ask = i.confirm(id)

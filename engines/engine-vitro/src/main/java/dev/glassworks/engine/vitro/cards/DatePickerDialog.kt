@@ -140,9 +140,9 @@ internal class DatePickerDialog(
         private val shadow = if (wide) DialogShadow(theme.dark, ctx.dp, radius) else null
         private val panel = LinearLayout(ctx.context)
         private val drag = SheetDrag(this, panel, ctx.dp, ::close)
-        private val year = pageText(14f, theme.secondaryTextColor)
-        private val title = pageText(20f, theme.primaryTextColor, Inter.MEDIUM)
-        private val heading = pageText(14f, theme.primaryTextColor, Inter.MEDIUM).apply { gravity = Gravity.CENTER }
+        private val year = pageText(ctx.pageSize(PageSize.M), theme.secondaryTextColor)
+        private val title = pageText(ctx.pageSize(PageSize.XL), theme.primaryTextColor, Inter.MEDIUM)
+        private val heading = pageText(ctx.pageSize(PageSize.M), theme.primaryTextColor, Inter.MEDIUM).apply { gravity = Gravity.CENTER }
         internal val month = MonthGrid(ctx) { pick.pick(it); render() }
         private val back: View
 
@@ -244,12 +244,12 @@ internal class DatePickerDialog(
             year.visibility = if (day == null) View.GONE else View.VISIBLE
             if (day != null) {
                 year.text = HaFormat.formatDateYear(noon(day))
-                lineBox(ctx, year, 14f, 1.6f, gecko = true)
+                lineBox(ctx, year, ctx.pageSize(PageSize.M), 1.6f, gecko = true)
             }
             title.text = if (day == null) HaText.ui("ui.dialogs.date-picker.title") else HaFormat.formatDateShort(noon(day))
-            lineBox(ctx, title, 20f, 1.2f, gecko = true)
+            lineBox(ctx, title, ctx.pageSize(PageSize.XL), 1.2f, gecko = true)
             heading.text = HaFormat.formatDateMonthYear(noon(pick.month.atDay(1)))
-            lineBox(ctx, heading, 14f, 1.6f, gecko = true)
+            lineBox(ctx, heading, ctx.pageSize(PageSize.M), 1.6f, gecko = true)
             back.isEnabled = pick.canGoBack
             back.alpha = if (pick.canGoBack) 1f else 0.5f
             month.show(pick.month, monthWeeks(pick.month, firstWeekday), panelToday, day)

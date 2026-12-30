@@ -164,6 +164,7 @@ class InterApi27ScreensTest {
 
     @Test
     fun settingsFitOnApi27Portrait() {
+        KioskPrefs(app).screenMode = "presence" // its idle timeout is a row then
         val frame = TestFrames.tablet(app)
         val running = panes.all()
         val radio = radioDefinition(app, FixedReadout(null, running = true))
@@ -198,7 +199,7 @@ class InterApi27ScreensTest {
             Mockup.assertFits("api27-settings-$id", o)
         }
         o.previewSection("screen")
-        o.previewEdit("Turn off when idle")
+        o.previewEdit("Idle timeout")
         Mockup.assertFits("api27-settings-idle-picker", o)
         o.back()
         o.previewSection("dashboard")

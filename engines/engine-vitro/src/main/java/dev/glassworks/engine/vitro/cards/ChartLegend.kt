@@ -151,7 +151,7 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
     private var fit = 0
 
     // ha-assist-chip's `.label`: `overflow: hidden; text-overflow: ellipsis; white-space: nowrap` (ha-chip-base.ts:403-407).
-    private val chipLabel = cssText(ctx, CHIP_TEXT, ctx.primaryInk, 500).apply {
+    private val chipLabel = cssText(ctx, ctx.fixedTextSize(CHIP_TEXT), ctx.primaryInk, 500).apply {
         // The page's paragraph in a right-to-left language, as HA's chip label takes it (#3027).
         (this as? dev.glassworks.engine.vitro.ui.GeckoCutText)?.pageParagraph = true
         maxLines = 1
@@ -329,7 +329,7 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
                     if (touch) marginStart = Math.round(11f * ctx.dp)
                     marginEnd = Math.round(4f * ctx.dp)
                 })
-            val label = cssText(ctx, 12f, if (off) ctx.secondaryInk else ctx.primaryInk).apply {
+            val label = cssText(ctx, ctx.pageSize(PageSize.S), if (off) ctx.secondaryInk else ctx.primaryInk).apply {
                 (this as? dev.glassworks.engine.vitro.ui.GeckoCutText)?.pageParagraph = true
                 cssNoOptionalLigatures()
                 text = it.name
@@ -342,9 +342,9 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
                     if (toggle != null) setOnLongClickListener { _ -> toggle(it.id, true); true }
                 }
             }
-            lineBox(ctx, label, 12f, 1.2f)
+            lineBox(ctx, label, ctx.pageSize(PageSize.S), 1.2f)
             val value = it.value?.takeIf { v -> v.isNotEmpty() }?.let { v ->
-                cssText(ctx, 12f, ctx.secondaryInk).apply {
+                cssText(ctx, ctx.pageSize(PageSize.S), ctx.secondaryInk).apply {
                     (this as? dev.glassworks.engine.vitro.ui.GeckoCutText)?.pageParagraph = true
                     text = v
                     maxLines = 1
