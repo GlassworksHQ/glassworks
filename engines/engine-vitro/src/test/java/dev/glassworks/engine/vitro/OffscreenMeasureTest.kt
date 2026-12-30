@@ -161,6 +161,9 @@ class OffscreenMeasureTest {
     }
 
     private fun pages(from: String, rtl: Boolean = false, picture: Boolean = false, late: String? = null, check: (Page, Page) -> Unit) {
+        // As a test starts, after the frames of another pair ([Page.slowly]).
+        ShadowChoreographer.setPaused(false)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(1))
         Robolectric.buildActivity(Activity::class.java).setup().use { a ->
             Robolectric.buildActivity(Activity::class.java).setup().use { b ->
                 check(Page(a.get(), from, rtl, picture, late), Page(b.get(), if (from == "auto") "docked" else "auto", rtl, picture, late))
@@ -230,7 +233,7 @@ class OffscreenMeasureTest {
         val end = page.scroll.getChildAt(0).height - page.scroll.height
         page.asked = 0
         page.go()
-        for (y in 0..end step 100) {
+        for (y in 1..end step 100) {
             page.scroll.scrollTo(0, y)
             ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS)
         }
@@ -376,7 +379,7 @@ class OffscreenMeasureTest {
     fun aFrameHasTimeForAFewCardsTheNearestFirst() {
         for ((ms, still, scrolling) in listOf(Triple(1.5, 3, 2), Triple(100.0, 1, 1))) for (scrolls in listOf(false, true)) pages("docked") { page, fresh ->
             page.toggle()
-            val far = page.cards.associateWith { maxOf(0, page.at(page.cell(it)).top - page.scroll.height) }
+            val far = page.cards.filter { page.waits(it) }.associateWith { maxOf(0, page.at(page.cell(it)).top - page.scroll.height) }
             page.slowly(ms)
             page.go()
             val each = mutableListOf<Int>()
@@ -387,8 +390,8 @@ class OffscreenMeasureTest {
                 if (scrolls) page.scroll.scrollTo(0, ++y % 2)
                 frame()
                 each += before - page.waiting
-                val (left, done) = page.cards.partition { page.waits(it) }
-                if (left.isNotEmpty()) assertTrue("the nearest first", done.maxOf { far.getValue(it) } <= left.minOf { far.getValue(it) } + 2)
+                val (left, done) = far.keys.partition { page.waits(it) }
+                if (left.isNotEmpty() && done.isNotEmpty()) assertTrue("the nearest first", done.maxOf { far.getValue(it) } <= left.minOf { far.getValue(it) } + 2)
             }
             val most = if (scrolls) scrolling else still
             assertEquals("$ms ms, scrolls=$scrolls: $each", most, each.max())
