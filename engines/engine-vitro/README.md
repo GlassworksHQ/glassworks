@@ -458,6 +458,8 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `CARD_PLACEHOLDERS` | 2027.1 | Keep a waiting card in its own slot. After 500 ms show a static outline where its size is known | `ui/LoadingSlots.kt`, `ui/CardSurface.kt` |
 | `CARD_READ_SPACE` | 2027.1 | A to-do list, history graph or forecast takes the room its first answer will fill, so the cards below it stay put. The rest of the card shows and works at once. After 500 ms gray shapes stand in that room. A list with no answer yet no longer says it's empty | `ui/WaitingRoom.kt`, `cards/TodoFirstRead.kt`, `cards/HistoryGraphCard.kt`, `cards/WeatherCard.kt` |
 | `ENTITY_LOADING` | 2027.1 | A refused dashboard state read or a state too large to read ends the loading wait without reporting a missing entity | `data/HaEntitySync.kt`, `data/EntityAnswers.kt`, `ui/BuildScheduler.kt` |
+| `COVER_TILT_ZERO` | 2027.1 | An open cover's More Info shows a tilt of 0% after its state. Earlier versions leave 0% out | `cards/MoreInfoCover.kt` |
+| `COVER_SWIPE_PREVIEW` | 2027.1 | After a swipe, the cover drawing waits up to a second for the new state. Earlier versions spring back at once | `cards/MoreInfoCover.kt` |
 
 Some changes need no gate, because an older Home Assistant never sends what they read: the new release-notes answer, and the `timer_list` domain's colors and dialog.
 
