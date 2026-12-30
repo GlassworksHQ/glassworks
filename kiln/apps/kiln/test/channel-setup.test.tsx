@@ -80,10 +80,10 @@ describe('the setup steps over the LAN', () => {
     const view = page.state.view;
     if (view.at !== 'setup' || view.setup.phase !== 'ha') throw new Error('Expected Home Assistant');
     const ui = render(<HomeAssistant busy={false} steps={page} setup={view.setup} />);
-    expect(screen.getByText(/already signed in/)).toBeTruthy();
+    expect(screen.getByText(/kept what you've set so far/)).toBeTruthy();
     ui.rerender(<HomeAssistant busy={false} steps={page} setup={{ ...view.setup, error: 'Not this one' }} />);
     expect(screen.getByRole('alert').textContent).toBe('Not this one');
-    expect(screen.queryByText(/already signed in/)).toBeNull();
+    expect(screen.queryByText(/kept what you've set so far/)).toBeNull();
     ui.unmount();
     await page.finish();
   });
