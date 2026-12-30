@@ -4,11 +4,12 @@
 
 package dev.glassworks.assist
 
-import org.robolectric.Shadows.shadowOf
-import android.os.Looper
-import dev.glassworks.OpenDecoders
 import android.app.Application
+import android.os.Handler
+import android.os.Looper
 import androidx.media3.common.C
+import dev.glassworks.OpenDecoders
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -16,7 +17,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.util.ReflectionHelpers
 import java.io.ByteArrayOutputStream
 import java.io.PrintStream
 import java.util.concurrent.CountDownLatch
@@ -80,28 +83,35 @@ class ExoAudioPlayerTest {
         assertEquals(false, played)
     }
 
-    /** Before the app ends itself ([OpenDecoders]): asked only while something is loaded, and it answers. */
+    @After fun forget() = OpenDecoders.forgetForTests()
+
+    /** Before the app ends itself ([OpenDecoders]): on the list only while something is loaded, and it answers. */
     @Test fun itLetsItsDecoderGoWhenTheAppEnds() {
         player.warmUp()
-        player.waitForItsThread()
-        assertFalse("an idle player holds none", OpenDecoders.any)
-        player.enqueue("file:///none")
-        var ended = false
-        OpenDecoders.releaseThen { ended = true }
-        // The clock stands still: this is the player's answer, not the limit.
-        val until = System.nanoTime() + 5_000_000_000
-        while (!ended && System.nanoTime() < until) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(5) }
-        assertTrue("the player said its decoders are free", ended)
-        player.stop()
-        player.releaseAndWait()
-        shadowOf(Looper.getMainLooper()).idle()
-        assertFalse("stopped, it holds none", OpenDecoders.any)
-    }
-
-    private fun ExoAudioPlayer.waitForItsThread() {
-        val done = CountDownLatch(1)
-        play(emptyList()) { done.countDown() }
-        assertTrue(done.await(10, TimeUnit.SECONDS))
+        val handler = ReflectionHelpers.getField<Handler>(player, "handler")
+        try {
+            for (round in 1..2) {
+                // Its thread stops right after the load, before the player can find out that there is nothing to play.
+                val idle = CountDownLatch(1); val loaded = CountDownLatch(1); val go = CountDownLatch(1)
+                handler.post { idle.countDown() }
+                assertTrue(idle.await(10, TimeUnit.SECONDS))
+                if (round == 1) assertFalse("an idle player holds none", OpenDecoders.any)
+                player.play(listOf("file:///none")) { }
+                handler.post { loaded.countDown(); go.await(10, TimeUnit.SECONDS) }
+                assertTrue(loaded.await(10, TimeUnit.SECONDS))
+                assertTrue("a loaded one does, also after it was asked to go once (round $round)", OpenDecoders.any)
+                var ended = false
+                OpenDecoders.releaseThen { ended = true }
+                assertFalse("it waits for the player", ended)
+                go.countDown()
+                // The clock stands still, so this is the player's answer, not the limit.
+                repeat(2_000) { if (!ended) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(5) } }
+                assertTrue("the player said its decoders are free", ended)
+                assertFalse(OpenDecoders.any)
+            }
+        } finally {
+            player.releaseAndWait() // its thread too, for the next test
+        }
     }
 
     /** Everything asked before the release, and by [behind] after it, has run once the thread ends. */

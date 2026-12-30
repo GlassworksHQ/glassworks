@@ -2512,7 +2512,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
      * where the app may.
      */
     private fun killAndRestart() {
-        if (OpenDecoders.leaving) return
+        if (OpenDecoders.leaving || exitWhenCovered) return // asked again meanwhile
         VitroSentinel.restarting() // the app's own restart isn't a failed start: a start that stayed up clears its strikes
         // the setup screen comes back first in the new process, so the dashboard never shows in between
         prefs.markSetupUpAtRestart(setupShowing && !setupPreview && setupOverlay?.model?.step != SetupFlow.DONE)
@@ -2523,28 +2523,33 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         val plate = if (restartingFromPlate && inFront && screenLit()) setupOverlay?.lastPlate() else null
         val onScreen = inFront && RestartActivity.start(this, main, restartingFromPlate, plate)
         Log.i(TAG, "restarting: ${if (onScreen) "reopened by RestartActivity" else "reopened by an alarm"}")
-        if (!onScreen) {
-            val pi = PendingIntent.getActivity(
-                this, 0,
-                Intent(this, main).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-                Platform.backgroundStartOptions(),
-            )
-            (getSystemService(ALARM_SERVICE) as AlarmManager)
-                // After this process has gone, also when it waits for its decoders: the start would land in it.
-                .set(AlarmManager.RTC, System.currentTimeMillis() + 600 + if (OpenDecoders.any) OpenDecoders.LIMIT_MS else 0, pi)
-        }
         // Let Android put the handoff window on screen before taking ours away. Its own bounded
         // wait still covers a process that never gets onStop.
         if (onScreen && restartingFromPlate) {
             exitWhenCovered = true
+            // The plate covers the dashboard, so its videos can go meanwhile: RestartActivity gives all of this 3 s.
+            OpenDecoders.releaseThen { if (stopped) endProcess() }
             return
         }
-        endProcess()
+        endProcess(reopenByAlarm = if (onScreen) null else main)
     }
 
-    /** RestartActivity is on its way already: the new process starts meanwhile, and it ends this one if this hangs. */
-    private fun endProcess() = OpenDecoders.releaseThen {
+    /**
+     * Ends the process once its videos are gone. On screen, RestartActivity is on its way already: the new process starts
+     * meanwhile, and it ends this one if this hangs. The alarm is set last, so it can't come while this process still runs,
+     * also when the device sleeps in between.
+     */
+    private fun endProcess(reopenByAlarm: Class<out Activity>? = null) = OpenDecoders.releaseThen {
+        if (reopenByAlarm != null) {
+            val pi = PendingIntent.getActivity(
+                this, 0,
+                Intent(this, reopenByAlarm).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                Platform.backgroundStartOptions(),
+            )
+            (getSystemService(ALARM_SERVICE) as AlarmManager)
+                .set(AlarmManager.RTC, System.currentTimeMillis() + 600, pi)
+        }
         finishAffinity()
         RestartActivity.exit()
     }

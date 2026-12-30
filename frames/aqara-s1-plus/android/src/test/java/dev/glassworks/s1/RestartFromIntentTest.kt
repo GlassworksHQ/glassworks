@@ -50,19 +50,15 @@ class RestartFromIntentTest {
     }
 
     @After fun restore() {
-        decoders.forEach { it.close() }
-        // A wait still open belongs to the process, so to the next test too.
-        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(OpenDecoders.LIMIT_MS))
+        OpenDecoders.forgetForTests()
         exit.set(null, before)
     }
-
-    private val decoders = mutableListOf<AutoCloseable>()
 
     /** A video that plays and never says it's gone, or, [broken], one that throws when it's asked to go. */
     private fun playing(broken: Boolean) {
         exits = 0
-        decoders.forEach { it.close() }
-        decoders += OpenDecoders.opened("camera") { if (broken) throw IllegalStateException("broken player") }
+        OpenDecoders.forgetForTests()
+        OpenDecoders.opened("camera") { if (broken) throw IllegalStateException("broken player") }
     }
 
     private fun GeckoPinHarness.restart() {
@@ -126,18 +122,23 @@ class RestartFromIntentTest {
         }
     }
 
-    /** The screen is off, so the alarm opens the app: after this process has gone, however long the video takes. */
-    @Test fun withTheScreenOffTheAlarmComesAfterTheVideoIsGone() {
+    /**
+     * The screen is off, so the alarm opens the app. It's set only as this process ends: one set before could come while
+     * the process still runs, when the device sleeps in between.
+     */
+    @Test fun withTheScreenOffTheAlarmIsSetOnceTheVideoIsGone() {
         for (broken in listOf(false, true)) harness().use { h ->
             playing(broken)
             shadowOf(h.app.getSystemService(android.os.PowerManager::class.java)).turnScreenOn(false)
             h.controller.pause().stop()
-            val asked = System.currentTimeMillis()
+            fun alarms() = shadowOf(h.app.getSystemService(AlarmManager::class.java)).scheduledAlarms.filter { it.operation != null && shadowOf(it.operation).isActivityIntent }
+            val before = alarms().map { it.triggerAtMs }
             h.controller.newIntent(Intent().putExtra("restart", true).setClass(h.app, h.activity.javaClass))
-            val at = shadowOf(h.app.getSystemService(AlarmManager::class.java)).scheduledAlarms.last { it.operation != null && shadowOf(it.operation).isActivityIntent }.triggerAtMs
-            assertTrue("after the longest wait for the video", at >= asked + OpenDecoders.LIMIT_MS + 600)
+            assertEquals("not while the video is still there", before, alarms().map { it.triggerAtMs })
+            assertEquals(0, exits)
             h.advance(OpenDecoders.LIMIT_MS)
             assertEquals(1, exits)
+            assertTrue("the app comes back", alarms().last().triggerAtMs >= System.currentTimeMillis() + 1)
         }
     }
 
@@ -154,18 +155,33 @@ class RestartFromIntentTest {
         }
     }
 
-    /** The one at the end of setup waits until Android has covered it, and then for the video. */
-    @Test fun soDoesTheOneAtTheEndOfSetup() {
+    /**
+     * The one at the end of setup waits until Android has covered it. The video goes meanwhile, under the last setup
+     * screen, so both fit in the 3 s RestartActivity gives them.
+     */
+    @Test fun theOneAtTheEndOfSetupLetsTheVideoGoWhileItWaits() {
         for (broken in listOf(false, true)) harness().use { h ->
             playing(broken)
             dev.glassworks.MainActivity::class.java.getDeclaredField("restartingFromPlate").apply { isAccessible = true }.setBoolean(h.activity, true)
             h.restart()
-            h.advance(1)
-            assertEquals("not covered yet", 0, exits)
             assertEquals("OpeningActivity", shadowOf(h.app).nextStartedActivity?.component?.className?.substringAfterLast('.'))
-            h.controller.pause().stop()
             h.advance(OpenDecoders.LIMIT_MS)
-            assertEquals(1, exits)
+            assertEquals("not covered yet", 0, exits)
+            h.restart() // asked again meanwhile
+            assertEquals("no second one", null, shadowOf(h.app).nextStartedActivity)
+            h.controller.pause().stop()
+            assertEquals("covered, and nothing left to wait for", 1, exits)
         }
+    }
+
+    /** Covered before the video is gone: it ends once that is, or at the limit, which it waits for only once. */
+    @Test fun coveredFirstItEndsOnceTheVideoIsGone() = harness().use { h ->
+        playing(broken = false)
+        dev.glassworks.MainActivity::class.java.getDeclaredField("restartingFromPlate").apply { isAccessible = true }.setBoolean(h.activity, true)
+        h.restart()
+        h.controller.pause().stop()
+        assertEquals(0, exits)
+        h.advance(OpenDecoders.LIMIT_MS)
+        assertEquals(1, exits)
     }
 }

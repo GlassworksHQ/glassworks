@@ -25,18 +25,13 @@ import kotlin.concurrent.thread
 class OpenDecodersTest {
     private val looper get() = shadowOf(Looper.getMainLooper())
     private val log = mutableListOf<String>()
-    private val open = mutableListOf<AutoCloseable>()
 
-    private fun opened(kind: String, release: (done: () -> Unit) -> Unit) = OpenDecoders.opened(kind) { release(it) }.also { open += it }
+    private fun opened(kind: String, release: (done: () -> Unit) -> Unit) = OpenDecoders.opened(kind) { release(it) }
     private fun leave() = OpenDecoders.releaseThen { log += "end" }
     private fun after(ms: Long) = looper.idleFor(Duration.ofMillis(ms))
     private fun warnings() = ShadowLog.getLogsForTag("Glassworks").map { it.msg }.filter { "free" in it || "release" in it }
 
-    @After fun forget() {
-        after(OpenDecoders.LIMIT_MS)
-        open.forEach { it.close() }
-        assertFalse(OpenDecoders.any)
-    }
+    @After fun forget() = OpenDecoders.forgetForTests()
 
     @Test fun withoutADecoderTheEndIsAtOnce() {
         leave()
@@ -56,6 +51,7 @@ class OpenDecodersTest {
         thread { dones[1]() }.join() // a player answers on a thread of its own
         looper.idle()
         assertEquals(listOf("release", "release", "end"), log)
+        assertFalse("both are free, so off the list", OpenDecoders.any)
         after(OpenDecoders.LIMIT_MS)
         assertEquals("once", 1, log.count { it == "end" })
         assertTrue(warnings().isEmpty())
@@ -101,6 +97,36 @@ class OpenDecodersTest {
         opened("camera") { asked++ }.close()
         leave()
         assertEquals(0, asked)
+        assertEquals(listOf("end"), log)
+    }
+
+    /** A camera's address that comes while the process waits, a card built then, an announcement: they open one too. */
+    @Test fun oneThatOpensMeanwhileIsLetGoTooWithinTheSameLimit() {
+        val dones = mutableListOf<() -> Unit>()
+        opened("camera") { dones += it }
+        leave()
+        thread { opened("audio") { dones += it } }.join() // on a thread of its own
+        looper.idle()
+        assertEquals("asked as well", 2, dones.size)
+        dones[0]()
+        looper.idle()
+        assertTrue("the second one still counts", log.isEmpty())
+        dones[1]()
+        looper.idle()
+        assertEquals(listOf("end"), log)
+
+        opened("camera") { opened("camera") { } ; it() } // one that opens again as it goes, and then stays
+        leave()
+        after(OpenDecoders.LIMIT_MS)
+        assertEquals("not a moment later for it", listOf("end", "end"), log)
+    }
+
+    /** Closed by its owner while the process waits, without an answer: it's free all the same. */
+    @Test fun oneItsOwnerClosesMeanwhileIsNotWaitedFor() {
+        val open = opened("camera") { }
+        leave()
+        open.close()
+        looper.idle()
         assertEquals(listOf("end"), log)
     }
 }

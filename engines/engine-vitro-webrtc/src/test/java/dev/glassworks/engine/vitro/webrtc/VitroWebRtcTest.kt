@@ -62,6 +62,8 @@ class VitroWebRtcTest {
         dialog.close()
     }
 
+    @After fun forgetDecoders() = OpenDecoders.forgetForTests()
+
     /** Before the app ends itself ([OpenDecoders]): here without libwebrtc, so with a player that never got a decoder. */
     @Test fun itLetsItsDecoderGoWhenTheAppEnds() {
         VitroWebRtc.register()
@@ -71,9 +73,8 @@ class VitroWebRtcTest {
         assertTrue(OpenDecoders.any)
         var ended = false
         OpenDecoders.releaseThen { ended = true }
-        // The clock stands still: this is the player's answer, not the limit.
-        val until = System.nanoTime() + 5_000_000_000
-        while (!ended && System.nanoTime() < until) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(5) }
+        // The clock stands still, so this is the player's answer, not the limit.
+        repeat(2_000) { if (!ended) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(5) } }
         assertTrue("the player said its decoders are free", ended)
         stream.close()
         assertFalse(OpenDecoders.any)

@@ -332,7 +332,8 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
     /**
      * [close], and [done] runs once the connection and its decoders are really free, which is a moment after this
      * returns: for an app that is about to end its process. Once for each call, also when the player is closed already
-     * or never started, on any thread, this one included. Main thread.
+     * or never started, on any thread, this one included. It also runs when nothing more can be freed, because the
+     * player's own thread has ended. Main thread.
      */
     @MainThread
     public fun close(done: Runnable): Unit = end(done)

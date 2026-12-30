@@ -9,7 +9,6 @@ import android.os.Looper
 import android.util.Log
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
-import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * The media decoders this process has open, so it can let go of them before it ends itself.
@@ -31,64 +30,85 @@ object OpenDecoders {
 
     private const val TAG = "Glassworks"
 
-    private class Entry(val kind: String, val holder: Holder)
+    /** [asked]: main thread. */
+    private class Entry(val kind: String, val holder: Holder, var asked: Boolean = false)
 
     private val entries = LinkedHashSet<Entry>()
     private val main by lazy { Handler(Looper.getMainLooper()) }
 
-    /** The kinds [releaseThen] still waits for, or null while it doesn't. Main thread. */
-    private var waiting: MutableList<String>? = null
+    /** What [releaseThen] runs once the decoders are free. Set and run on the main thread. */
+    @Volatile private var then: (() -> Unit)? = null
 
-    /** The process is about to end: [releaseThen] waits for the decoders. A second restart has nothing to do. Main thread. */
-    val leaving: Boolean get() = waiting != null
+    /** The process is about to end: [releaseThen] waits for the decoders. A second restart has nothing to do. */
+    val leaving: Boolean get() = then != null
 
-    /** Any decoder that isn't known to be free. Any thread. */
+    /** Any decoder that isn't known to be free, or given up on. Any thread. */
     val any: Boolean get() = synchronized(entries) { entries.isNotEmpty() }
 
     /**
      * [holder] opens a decoder now. Close what it returns once the decoder is free, not when it's asked to go: until then
-     * the process would end under it. [kind] is a word for the log: the sort of player, never an address or an entity.
-     * [holder] is asked on the main thread. Any thread.
+     * the process would end under it. Once [holder] has answered, a decoder it opens again needs an entry of its own.
+     * [kind] is a word for the log: the sort of player, never an address or an entity. [holder] is asked on the main
+     * thread. Any thread.
      */
     fun opened(kind: String, holder: Holder): AutoCloseable {
         val entry = Entry(kind, holder)
         synchronized(entries) { entries += entry }
-        return AutoCloseable { synchronized(entries) { entries -= entry } }
+        // One that opens while the process waits to end goes right away again, within the same limit.
+        if (leaving) main.post(::askAll)
+        return AutoCloseable { free(entry) }
     }
 
     /**
-     * Frees every decoder, then runs [then] on the main thread, once: when all are free, after [LIMIT_MS] at the latest,
-     * and at once when none is open. [then] ends the process, so a call while an earlier one waits does nothing. Main
-     * thread.
+     * Frees every decoder, also one that opens meanwhile, then runs [then] on the main thread, once: when all are free,
+     * after [LIMIT_MS] at the latest, and at once when none is open. [then] ends the process, so a call while an earlier
+     * one waits does nothing. Main thread.
      */
     fun releaseThen(then: () -> Unit) {
-        if (waiting != null) return
-        val open = synchronized(entries) { entries.toList() }
-        if (open.isEmpty()) return then()
-        val left = open.mapTo(ArrayList()) { it.kind }
-        waiting = left
-        fun finish() {
-            if (waiting !== left) return
-            waiting = null
-            then()
-        }
+        if (leaving) return
+        if (!any) return then()
+        this.then = then
         // First, so nothing a player does below can lose it.
-        main.postDelayed({
-            if (waiting === left) Log.w(TAG, "Still not free after $LIMIT_MS ms, ending anyway: ${left.joinToString()}")
-            finish()
-        }, LIMIT_MS)
-        for (entry in open) {
-            val answered = AtomicBoolean()
-            val done = {
-                if (answered.compareAndSet(false, true)) main.post { left -= entry.kind; if (left.isEmpty()) finish() }
-            }
+        main.postDelayed(overdue, LIMIT_MS)
+        askAll()
+    }
+
+    private val overdue = Runnable {
+        // Given up on: an end that comes in two steps (the one of setup) doesn't wait for them again.
+        val left = synchronized(entries) { entries.map { it.kind }.also { entries.clear() } }
+        Log.w(TAG, "Still not free after $LIMIT_MS ms, ending anyway: ${left.joinToString()}")
+        end()
+    }
+
+    private fun askAll() {
+        if (!leaving) return
+        for (entry in synchronized(entries) { entries.filter { !it.asked } }) {
+            entry.asked = true
             try {
-                entry.holder.release(done)
+                entry.holder.release { free(entry) }
             } catch (e: Throwable) { // a player's own trouble, whatever it is, never costs the restart
                 Log.w(TAG, "Couldn't release a decoder (${entry.kind}): ${e.javaClass.simpleName}")
-                done()
+                free(entry)
             }
         }
+    }
+
+    private fun free(entry: Entry) {
+        if (synchronized(entries) { entries.remove(entry) } && leaving) main.post { if (!any) end() }
+    }
+
+    private fun end() {
+        val then = then ?: return
+        this.then = null
+        main.removeCallbacks(overdue)
+        then()
+    }
+
+    /** Tests: nothing is open and nothing waits. The process, and so this, outlives each of them. */
+    fun forgetForTests() {
+        synchronized(entries) { entries.clear() }
+        then = null
+        main.removeCallbacks(overdue)
     }
 }
 

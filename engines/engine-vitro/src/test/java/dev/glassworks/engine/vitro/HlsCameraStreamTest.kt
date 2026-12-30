@@ -31,6 +31,7 @@ import dev.glassworks.OpenDecoders
 import dev.glassworks.engine.vitro.camera.CameraStream
 import dev.glassworks.engine.vitro.camera.HlsCameraStream
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -106,6 +107,8 @@ class HlsCameraStreamTest {
         hasSurface = { surface() },
     )
 
+    @After fun forgetDecoders() = OpenDecoders.forgetForTests()
+
     /** Before the app ends itself ([OpenDecoders]): it answers, and once closed it isn't asked any more. */
     @Test fun itLetsItsDecoderGoWhenTheAppEnds() {
         val s = stream()
@@ -115,9 +118,8 @@ class HlsCameraStreamTest {
         assertTrue(OpenDecoders.any)
         var ended = false
         OpenDecoders.releaseThen { ended = true }
-        // The clock stands still: this is the player's answer, not the limit.
-        val until = System.nanoTime() + 5_000_000_000
-        while (!ended && System.nanoTime() < until) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(5) }
+        // The clock stands still, so this is the player's answer, not the limit.
+        repeat(2_000) { if (!ended) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(5) } }
         assertTrue("the player said its decoders are free", ended)
         s.close()
         assertFalse(OpenDecoders.any)

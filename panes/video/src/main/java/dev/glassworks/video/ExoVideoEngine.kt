@@ -106,12 +106,19 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
             listener?.failed(VideoProblem.UNSUPPORTED, e.javaClass.simpleName)
             return
         }
-        if (open == null) open = OpenDecoders.opened("video") { done -> p.freeDecoders(done) }
+        opens(p)
         p.playWhenReady = true
         p.prepare()
     }
 
-    override fun play() { player?.let { if (it.playbackState == Player.STATE_IDLE) it.prepare(); it.play() } }
+    /** A new entry each time: the last one is over once the app has asked for it. */
+    private fun opens(p: ExoPlayer) {
+        val was = open
+        open = OpenDecoders.opened("video") { done -> p.freeDecoders(done) }
+        was?.close()
+    }
+
+    override fun play() { player?.let { if (it.playbackState == Player.STATE_IDLE) { opens(it); it.prepare() }; it.play() } }
     override fun pause() { player?.pause() }
     override fun seekTo(ms: Long) { player?.seekTo(ms) }
     override fun setSpeed(speed: Float) { player?.setPlaybackSpeed(speed) }
@@ -130,10 +137,13 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
 
     /** Lets go of the player itself (the pane stopped). */
     fun release() {
-        player?.run { removeListener(events); release() }
-        player = null
-        open?.close()
-        open = null
+        try {
+            player?.run { removeListener(events); release() }
+        } finally {
+            player = null
+            open?.close()
+            open = null
+        }
     }
 
     override fun positionMs(): Long = player?.currentPosition ?: 0
