@@ -19,9 +19,14 @@ const outcome = (w: Promise<unknown>) => { const o: { error?: unknown; value?: u
 
 describe('which commands have a limit', () => {
   it.each(['getprop ro.hardware', 'dumpsys package dev.glassworks.play', 'dumpsys device_policy', 'pm path a.b', 'pm list packages -e a.b', 'settings get secure x', 'appops get a.b OP',
+    'dumpsys activity activities', 'dumpsys wifi', 'pm list packages', 'pm list packages a.b', 'pm list packages -3 -e', 'pm list packages -e --user 0 a.b', 'pm list packages --user 0 a.b', 'settings get global stay_on_while_plugged_in',
+    'cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME', 'cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME -p a.b',
     'am get-current-user', 'cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME'])('%s only reads', (c) => { expect(isRead(c)).toBe(true); });
   it.each(['pm install -r /x.apk', 'pm uninstall a.b', 'pm grant a.b C', 'pm disable-user --user 0 a.b', 'settings put secure x 1', 'settings delete secure x', 'appops set a.b OP allow', 'dpm set-active-admin a/b',
     'cmd package set-home-activity a/b', 'am start -n a/b', 'am force-stop a.b', 'setprop a b', 'something new',
+    'getprop', 'getprop a b', 'getprop  a', 'dumpsys', 'dumpsys battery reset', 'dumpsys activity a b', 'pm', 'pm list', 'pm list users', 'pm list packages -e --user 10 a.b', 'pm list packages --user 0 -e a.b', 'pm list packages a.b c.d', 'pm list packages -f a.b',
+    'pm enable --user 0 a.b', 'pm install-existing --user 0 a.b', 'pm path', 'pm path a.b c', 'settings get secure', 'settings get other x', 'settings reset secure x', 'appops reset a.b OP', 'am get-current-user x', 'cmd package resolve-activity', 'cmd package resolve-activity --brief',
+    'cmd package compile --brief a', 'cmd package resolve-activity --brief a;reboot', ' getprop a', '',
     'getprop a; reboot', 'getprop a && pm uninstall b', 'dumpsys package a | sh', 'settings get secure x > /sdcard/y', 'pm path $(reboot)', 'getprop a\npm uninstall b'])('%s has none', (c) => { expect(isRead(c)).toBe(false); });
 });
 

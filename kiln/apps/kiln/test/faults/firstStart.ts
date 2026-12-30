@@ -2,6 +2,7 @@
 import { AdbAuthTimeout, type PanelShell } from '@glassworks/adb';
 import { kilnFrame as frame } from '@glassworks/sonoff-nspanel-pro-gen2-installer/kiln';
 import { vi } from 'vitest';
+import { tick } from '../contract/harness';
 import { registry } from '../../src/wizard/registry';
 import { Session, type SessionDeps } from '../../src/wizard/session';
 import { initial } from '../../src/wizard/state';
@@ -24,7 +25,7 @@ async function opened(d: Device, authMs?: number): Promise<Link> {
     if (epoch !== d.epoch) throw new DOMException('The device was disconnected.', 'NetworkError');
     d.asked.push(what);
   };
-  if (d.slow) await new Promise<void>((r) => { setTimeout(() => { r(); }, d.slow); });
+  if (d.slow) await tick(d.slow);
   return {
     of: d, serial: d.serial,
     run: async (cmd) => {

@@ -6,21 +6,40 @@ export const READ_MS = 30_000;
 /** How long a write goes without an answer before the screen says that Kiln still waits. It is never cut off. */
 export const SLOW_MS = 180_000;
 
-/**
- * The commands that only read, whole. Anything else counts as a write and gets no limit: stopping one halfway would leave
- * the device in a state nobody asked for, and Kiln not knowing which.
- */
-const READS = [
-  /^getprop [\w.]+$/,
-  /^dumpsys (?:package|device_policy|lock_settings|wifi|activity)(?: [\w.-]+)?$/,
-  /^pm (?:path [\w.]+|list packages(?: -[edu3])*(?: --user 0)?(?: [\w.]+)?)$/,
-  /^settings get (?:secure|global|system) \w+$/,
-  /^appops get [\w.]+ \w+$/,
-  /^am get-current-user$/,
-  /^cmd package (?:resolve-activity|query-activities) --brief [\w .-]+$/,
-];
+const NAME = /^[\w.]+$/, WORD = /^[\w.-]+$/, KEY = /^\w+$/;
+const DUMPS = ['package', 'device_policy', 'lock_settings', 'wifi', 'activity'];
+const NAMESPACES = ['secure', 'global', 'system'];
 
-export const isRead = (cmd: string): boolean => READS.some((r) => r.test(cmd));
+/** `pm list packages`, with its filters: -e, -d, -u, -3, the main user, and part of a package's name. */
+function listsPackages(words: string[]): boolean {
+  const rest = [...words];
+  while (['-e', '-d', '-u', '-3'].includes(rest[0] ?? '')) rest.shift();
+  if (rest[0] === '--user' && rest[1] === '0') rest.splice(0, 2);
+  return rest.length === 0 || (rest.length === 1 && NAME.test(rest[0] ?? ''));
+}
+
+/**
+ * Whether a command only reads, judged whole and word by word. Anything else counts as a write and gets no limit:
+ * stopping one halfway would leave the device in a state nobody asked for, and Kiln not knowing which.
+ */
+export function isRead(cmd: string): boolean {
+  const [tool = '', what = '', name = '', ...more] = cmd.split(' ');
+  const words = cmd.split(' ').length;
+  switch (tool) {
+    case 'getprop': return words === 2 && NAME.test(what);
+    case 'dumpsys': return DUMPS.includes(what) && (words === 2 || (words === 3 && WORD.test(name)));
+    case 'pm':
+      if (what === 'path') return words === 3 && NAME.test(name);
+      return what === 'list' && name === 'packages' && listsPackages(more);
+    case 'settings': return words === 4 && what === 'get' && NAMESPACES.includes(name) && KEY.test(more[0] ?? '');
+    case 'appops': return words === 4 && what === 'get' && NAME.test(name) && KEY.test(more[0] ?? '');
+    case 'am': return cmd === 'am get-current-user';
+    case 'cmd':
+      return what === 'package' && ['resolve-activity', 'query-activities'].includes(name)
+        && more[0] === '--brief' && more.length > 1 && more.slice(1).every((w) => WORD.test(w));
+    default: return false;
+  }
+}
 
 /** A read got no answer in time. Never the same as an answer that says no: what depends on it has to stop, or be left as it is. */
 export class ReadTimeout extends Error {
