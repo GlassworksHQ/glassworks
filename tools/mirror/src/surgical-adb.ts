@@ -420,26 +420,36 @@ async function validateRestoreSparse(
 /**
  * Why `--undo` won't write this backup back as the original system, if it won't: the services.jar in it was already changed
  * by an install, or can't be told (`servicesJarOrigin`, the check Kiln uses). Judged by the bytes restore-services.sparse
- * would write, not by the copy beside it. It names the ways on, so nobody is left without one.
+ * would write, not by the copy beside it. It names the ways on, so nobody is left without one: the commands that put back
+ * what the backup holds too, but never for one that isn't what its manifest records.
  */
 async function notOriginalBackup(d: SurgicalAdbDeps, backupDir: string, manifest: BackupManifest): Promise<string | undefined> {
-  const { size, extents, restoreSparse } = manifest.servicesJar;
+  const { size, extents, restoreSparse, originalSha256 } = manifest.servicesJar;
   let origin: Awaited<ReturnType<typeof servicesJarOrigin>> = 'unknown';
+  let whole = false;
   try {
     const sparse = await d.readHostFile(`${backupDir}/${restoreSparse}`);
     const { disk } = await readSparse((async function* () { yield sparse; })(), (h) => new Disk(new MemoryStore(), h.blockSize, h.blocks));
-    const jar = new Uint8Array(Math.max(...extents.map((e) => e.logical + e.blocks * SPARSE_BLOCK_SIZE)));
-    for (const e of extents) jar.set(await disk.read(e.block, e.blocks), e.logical);
-    origin = await servicesJarOrigin(jar.subarray(0, size));
+    const all = new Uint8Array(Math.max(...extents.map((e) => e.logical + e.blocks * SPARSE_BLOCK_SIZE)));
+    for (const e of extents) all.set(await disk.read(e.block, e.blocks), e.logical);
+    const jar = all.subarray(0, size);
+    origin = await servicesJarOrigin(jar);
+    whole = sha256Hex(jar) === originalSha256.toLowerCase();
   } catch { /* its image or its list of blocks makes no sense: unknown */ }
   if (origin === 'original') return undefined;
+  const first = 'Nothing was written. Use the backup made while this Mirror still had lululemon\'s own system: its folder with --undo --backup-dir, '
+    + 'or, if Kiln made it, its .zip on Kiln\'s page for going back. ';
+  if (origin === 'unknown' && !whole) {
+    return `can't tell whether the services.jar in ${backupDir} is lululemon's own: it isn't what the backup's manifest records, so the backup is probably damaged. `
+      + `${first}Don't flash the files of this one. Without another backup, ask for help first: https://github.com/GlassworksHQ/glassworks/issues`;
+  }
   const parts = [manifest.dpmdLib?.restoreSparse, manifest.postBoot?.restoreSparse, restoreSparse].filter((x) => x !== undefined);
   return (origin === 'changed'
     ? `the services.jar in ${backupDir} already has Glassworks' changes, so this backup isn't lululemon's original system. `
-    : `can't tell whether the services.jar in ${backupDir} is lululemon's own (the backup may be damaged). `)
-    + 'Nothing was written. Use the backup made while this Mirror still had lululemon\'s own system: its folder with --undo --backup-dir, '
-    + 'or, if Kiln made it, its .zip on Kiln\'s page for going back. '
-    + 'Without one, you can still put back what this backup holds, which is not the original system: '
+    : `can't tell whether the services.jar in ${backupDir} is lululemon's own: the backup is whole, but this tool doesn't know this version. `)
+    + first
+    + 'Without one, you can still put back what this backup holds, which '
+    + `${origin === 'changed' ? 'is not' : 'may not be'} the original system: `
     + parts.map((x) => `fastboot flash system ${backupDir}/${x}`).join(', then ');
 }
 
