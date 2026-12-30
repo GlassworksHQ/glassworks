@@ -84,7 +84,7 @@ export function validReport(data, files) {
     return false;
   if (typeof frame !== 'string' || !Object.hasOwn(files, frame) || !checks.includes(check)) return false;
   if (during !== undefined && !steps.includes(during)) return false;
-  if (loader !== undefined && !['restored', 'unconfirmed'].includes(loader)) return false;
+  if (loader !== undefined && !['restored', 'kept', 'unconfirmed'].includes(loader)) return false;
   if (copy !== evidenceFor(check, during, loader, copy)) return false;
   if (screen !== undefined && (check !== 'startup' || !['home', 'logo', 'blank'].includes(screen))) return false;
   if (
