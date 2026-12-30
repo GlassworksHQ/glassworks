@@ -1415,19 +1415,19 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     // Unknown custom wrappers around built-in HA types (direct or recursive) send the view straight to HA's frontend.
     frontend(
       { type: "custom:acme-mod-card", card: { type: "vertical-stack", cards: [{ type: "tile", entity: "light.a" }] } },
-      "wrapping the built-in `vertical-stack` card",
+      "a custom card Vitro doesn't have: a browser view can't draw the built-in `vertical-stack` card in it",
     );
     frontend(
       { type: "custom:acme-wrapper", cards: [{ type: "custom:mushroom-entity-card", entity: "light.a" }, { type: "grid", cards: [] }] },
-      "wrapping the built-in `grid` card",
+      "a custom card Vitro doesn't have: a browser view can't draw the built-in `grid` card in it",
     );
     frontend(
       { type: "custom:acme-outer", card: { type: "custom:acme-inner", card: { type: "markdown", content: "hi" } } },
-      "wrapping the built-in `markdown` card",
+      "a custom card Vitro doesn't have: a browser view can't draw the built-in `markdown` card in it",
     );
     frontend(
       { type: "custom:acme-wrapper", card: { type: "entities", entities: ["light.a"] } },
-      "wrapping the built-in `entities` card",
+      "a custom card Vitro doesn't have: a browser view can't draw the built-in `entities` card in it",
     );
     // Even inside a native wrapper with unsupported card_mod, the nested unknown wrapper still routes to HA's frontend.
     frontend(
@@ -1436,7 +1436,7 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
         card_mod: { style: "ha-card { filter: blur(4px) }" },
         cards: [{ type: "custom:acme-wrapper", card: { type: "tile", entity: "light.a" } }],
       },
-      "wrapping the built-in `tile` card",
+      "a custom card Vitro doesn't have: a browser view can't draw the built-in `tile` card in it",
     );
     // For custom:mod-card wrapping a built-in card, unsupported wrapper card_mod itself routes straight to HA's frontend.
     frontend(

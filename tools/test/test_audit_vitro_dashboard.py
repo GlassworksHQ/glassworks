@@ -138,6 +138,17 @@ class AuditVitroDashboardTest(unittest.TestCase):
                     rc, out, _ = run_audit({"views": [case["view"]]})
                     self.assertEqual(0 if case["route"] == "native" else 1, rc, out)
 
+    def test_unread_options_and_button_elements_match_engine(self):
+        path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
+        for case in json.loads(path.read_text(encoding="utf-8"))["cards"]:
+            if case["what"].startswith("#5565:"):
+                with self.subTest(case=case["what"]):
+                    rc, out, _ = run_audit({"button_card_templates": case.get("templates", {}), "views": [{"cards": [case["card"]]}]})
+                    self.assertEqual(0 if case["route"] == "native" else 1, rc, out)
+                    self.assertEqual(case["route"] == "frontend", "HA PAGE" in out, out)
+                    if "reason" in case:
+                        self.assertIn(case["reason"], out)
+
     def test_markdown_alert_cases_match_engine(self):
         path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
         for case in json.loads(path.read_text(encoding="utf-8"))["cards"]:
