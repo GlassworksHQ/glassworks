@@ -234,10 +234,10 @@ export function Wizard({ session, frame: source, base }: { session: Session; fra
   const sp = { s, session, frame: useDisplayFrame(session.standard) };
   const the = frame.the ?? `the ${frame.short}`;
   const lock = s.screen === 'firing' || s.screen === 'error' ? t('wizard.lock.writing', { the }) : t('wizard.lock', { the });
-  const support = useInstallSupport(frame.id);
-  const [openedInstaller, setOpenedInstaller] = useState(false);
+  const currentPath = typeof window !== 'undefined' ? window.location.pathname : undefined;
+  const support = useInstallSupport(frame.id, currentPath);
   const unsupported = chip?.kind === 'bad'
-    || (!session.simulated && support !== undefined && (!support.canInstall || (support.preferGuide && !openedInstaller)));
+    || (!session.simulated && support !== undefined && !support.canInstall);
   if (unsupported) {
     const isUndo = s.flow === 'undo' || (typeof window !== 'undefined' && window.location.pathname.startsWith(`${base}/undo`));
     return (
@@ -246,7 +246,6 @@ export function Wizard({ session, frame: source, base }: { session: Session; fra
         base={base}
         undo={isUndo}
         support={support}
-        onOpenInstaller={support?.canInstall && support.preferGuide ? () => { setOpenedInstaller(true); } : undefined}
       />
     );
   }

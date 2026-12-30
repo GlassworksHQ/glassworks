@@ -35,10 +35,11 @@ export function StandardWizard({ session, base, before, outcome }: { session: St
     document.title = s.ask ? t('wizard.title.ask', { name: f.name }) : t('wizard.title', { name: f.name });
   }, [s.ask, f, t]);
   const sp = { s, session, frame: f };
-  const support = useInstallSupport(f.id);
+  const setupPath = `${base}/set-up`;
+  const support = useInstallSupport(f.id, setupPath);
   const unsupported = chip?.kind === 'bad' || (support !== undefined && !support.canInstall);
   if (unsupported) {
-    return <SetupReadingGuide frame={f} base={base} support={support} />;
+    return <SetupReadingGuide frame={f} base={base} pathname={setupPath} support={support} />;
   }
   const wifiSsid = s.screen === 'setup' && s.setup.phase === 'wifi'
     ? (s.setup.joining

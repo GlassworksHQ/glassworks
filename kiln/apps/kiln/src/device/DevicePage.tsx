@@ -18,7 +18,7 @@ import { BuiltOn, stepCredits } from '../components/Credit';
 import { FilePick } from '../components/FilePick';
 import { imageDiagnostic, appDiagnostic } from '../report/sessionDiagnostic';
 import { Shell, useBrowserChip } from '../components/Shell';
-import { useInstallSupport } from '../components/browserSupport';
+import { markInstallerOpened, useInstallerOpened, useInstallSupport } from '../components/browserSupport';
 import { DeviceReadingGuide } from '../components/ReadingGuide';
 import { DeviceStage, StackStage } from '../components/UplightStage';
 import { appStageTruth, imageStageTruth } from '../wizard/truth';
@@ -566,12 +566,17 @@ const isImageDemo = (d: string) => d.startsWith('flash-') || d.startsWith('image
  * device, for ?demo=… only.
  */
 export function DevicePage({ frame, demo: sim, base }: { frame: DeviceFrame; demo?: DeviceEntry; base: string }) {
-  const support = useInstallSupport(frame.id);
-  const displayFrame = useDisplayFrame(frame);
   const path = usePathname() ?? '';
-  const [openedInstaller, setOpenedInstaller] = useState(false);
+  const support = useInstallSupport(frame.id, path);
+  const openedInstaller = useInstallerOpened(frame.id);
+  const displayFrame = useDisplayFrame(frame);
+  const hasActiveSession = useSyncExternalStore(
+    registry.subscribe,
+    () => Boolean(registry.activity(base) || registry.get()?.base === base),
+    () => false,
+  );
   if (support === undefined) return null;
-  if (!support.canInstall || (support.preferGuide && !openedInstaller)) {
+  if (!support.canInstall || (support.preferGuide && !openedInstaller && !hasActiveSession)) {
     const sub = stripBase(path || (typeof window !== 'undefined' ? window.location.pathname : '')).slice(base.length).replace(/^\/+|\/+$/g, '');
     const isUndo = restoresBlocks(frame.id) && /^undo(\/|$)/.test(sub);
     const step = path.startsWith(base) ? stepOf(path.slice(base.length)) : undefined;
@@ -581,9 +586,10 @@ export function DevicePage({ frame, demo: sim, base }: { frame: DeviceFrame; dem
         frame={displayFrame}
         base={base}
         undo={isUndo}
+        pathname={path || undefined}
         support={support}
-        initialSection={isSetup ? 'setup' : undefined}
-        onOpenInstaller={support.canInstall && support.preferGuide ? () => { setOpenedInstaller(true); } : undefined}
+        initialSection={isSetup ? 'guide-setup' : undefined}
+        onOpenInstaller={support.canInstall && support.preferGuide ? () => { markInstallerOpened(frame.id); } : undefined}
       />
     );
   }

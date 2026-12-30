@@ -65,11 +65,12 @@
         "detail": "No tools needed. Enable USB debugging on the panel, then let Kiln restart it into recovery mode.",
         "action": "adb-loader",
         "showRecovery": false,
+        "kilnFromStep": 3,
         "steps": [
           "**Detach the display from its power base** and connect a **USB-C to USB-A data cable** from this computer into the right-edge port (USB-C to USB-C cables will not work).",
           "**Unlock Developer options** (skip on stock 2.7.4 if USB debugging is already on): in Shelly Settings open **General → About device**, then tap **Firmware version (F)** and **Hardware revision (H)** under 2 s apart — **Before 2.8.4:** `F H F F H F H H` · **2.8.4–2.8.5:** `H F H H F F F F`.",
           "**Turn on USB debugging:** open the newly unlocked Android **Developer options** menu and enable **USB debugging** (accept any prompt on the panel).",
-          "**Click Restart into Loader** below and pick `Jenna (2207:0006)`. Wait ~2 seconds for the screen to go dark in Rockchip Loader (`2207:330d`), then click **Connect**."
+          "**Click Restart into Loader** and pick `Jenna (2207:0006)`. Wait ~2 seconds for the screen to go dark in Rockchip Loader (`2207:330d`), then click **Connect**."
         ]
       },
       {

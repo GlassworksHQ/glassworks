@@ -812,14 +812,14 @@ const noState = () => undefined as never;
 
 /** The page for a UsbFrame at `base` (its installer.json route): its install, then the standard flow. */
 export function UsbPage({ frame: dev, demo: sim, base }: { frame: UsbFrame; demo?: { sim: UsbSim }; base: string }) {
-  const support = useInstallSupport(dev.id);
-  const displayDev = useDisplayFrame(dev);
   const path = usePathname() ?? '';
+  const support = useInstallSupport(dev.id, path);
+  const displayDev = useDisplayFrame(dev);
   if (support === undefined) return null;
   if (!support.canInstall) {
     const step = path.startsWith(base) ? stepOf(path.slice(base.length)) : undefined;
     const isSetup = !!step && STANDARD_STEPS.includes(step);
-    return <UsbReadingGuide dev={displayDev} base={base} support={support} initialSection={isSetup ? 'setup' : undefined} />;
+    return <UsbReadingGuide dev={displayDev} base={base} pathname={path || undefined} support={support} initialSection={isSetup ? 'guide-setup' : undefined} />;
   }
   return <ActiveUsbPage frame={dev} demo={sim} base={base} path={path} />;
 }

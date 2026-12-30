@@ -1,25 +1,25 @@
 'use client';
 // Reading guide shown when a browser lacks the APIs a frame needs (WebUSB, or Web Serial for frames
-// that declare it), or by default on touch-only handhelds visiting computer-targeted panels (with a
-// quiet "Plugged in over USB? Open the installer" override when WebUSB is available).
+// that declare it on the current route), or by default on phone-sized touch handhelds visiting
+// computer-targeted panels (with a one-click "Plugged in over USB? Open the installer" override).
 // Reuses each frame's real installer.json data, recovery diagrams, photos, and Kiln components —
 // never a second copy of instructions, never fake buttons, never telemetry or install counts.
 import type { DeviceFrame, KilnFrame, UsbFrame, UsbPlace } from '@glassworks/kiln-core';
 import * as Collapsible from '@radix-ui/react-collapsible';
 import * as Dialog from '@radix-ui/react-dialog';
 import Link from 'next/link';
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { withBase } from '../basePath';
 import { lines, rich as frameRich } from '../device/rich';
 import { totalTime as deviceTotalTime, word } from '../device/words';
 import { UsbGuide } from '../device/UsbGuide';
-import { FRAMES } from '../frames/catalog';
 import { useInstaller } from '../i18n/frameNames';
 import { cap, useText } from '../i18n/I18n';
 import { useKilnT } from '../i18n/kiln';
 import { rich } from '../i18n/rich';
+import { useSetupT } from '../i18n/setup';
 import { standardData, type StandardFrame } from '../standard/frame';
-import type { RailStep } from '../wizard/state';
+import { undoCanSkipRemove, type RailStep } from '../wizard/state';
 import { canProveOriginal } from '../wizard/truth';
 import x from '../wizard/screens.module.css';
 import { detectInstallSupport, frameNeedsSerial, type InstallSupport } from './browserSupport';
@@ -28,62 +28,104 @@ import { BuiltOn, Credit, stepCredits } from './Credit';
 import { DriverNote, Instructions, Note } from './Kit';
 import { QrCode } from './QrCode';
 import g from './ReadingGuide.module.css';
-import { Shell, usePhone } from './Shell';
+import { Shell } from './Shell';
 import { DevicePreviewStage, PanelStage, RecoveryStage, StackStage, UplightStageFrame } from './UplightStage';
 
 /**
  * On a phone or tablet, adapt frame prose written from a computer's point of view ("this computer")
- * into "a computer" / "the computer" in one place, leaving quoted on-device UI strings intact.
+ * into "a computer" / "the computer" in one place across all 9 languages, leaving quoted on-device UI strings intact.
  */
 export function forReader(text: string, handheld: boolean): string {
   if (!handheld) return text;
-  const parts = text.split(/(“[^”]*”|"[^"]*")/g);
+  const parts = text.split(/(“[^”]*”|"[^"]*"|„[^“]*“|«[^»]*»)/g);
   return parts
     .map((part, i) => {
       if (i % 2 === 1) return part;
       return part
+        // English
         .replace(/\bChrome or Edge on this computer\b/gi, 'Chrome or Edge on a computer')
         .replace(/\b(on|to|into) this computer\b/gi, '$1 a computer')
         .replace(/\bfrom this computer\b/gi, 'from the computer')
         .replace(/\btrust this computer\b/gi, 'trust the computer')
         .replace(/\bThis computer\b/g, 'The computer')
-        .replace(/\bthis computer\b/gi, 'a computer');
+        .replace(/\bthis computer\b/gi, 'a computer')
+        // German
+        .replace(/\b(an|auf|mit|von) diesem Computer\b/g, '$1 einem Computer')
+        .replace(/\b(an|auf|mit|von) diesen Computer\b/g, '$1 einen Computer')
+        .replace(/\bdiesem Computer\b/g, 'einem Computer')
+        .replace(/\bdiesen Computer\b/g, 'einen Computer')
+        // Spanish
+        .replace(/\beste ordenador\b/gi, 'un ordenador')
+        .replace(/\besta computadora\b/gi, 'una computadora')
+        // French
+        .replace(/\bcet ordinateur\b/gi, 'un ordinateur')
+        // Italian
+        .replace(/\bquesto computer\b/gi, 'un computer')
+        // Dutch
+        .replace(/\bdeze computer\b/gi, 'een computer')
+        // Polish
+        .replace(/\bna tym komputerze\b/gi, 'na komputerze')
+        .replace(/\bdo tego komputera\b/gi, 'do komputera')
+        .replace(/\btego komputera\b/gi, 'komputera')
+        // Portuguese
+        .replace(/\bneste computador\b/gi, 'em um computador')
+        .replace(/\bdeste computador\b/gi, 'do computador')
+        .replace(/\beste computador\b/gi, 'um computador')
+        // Swedish
+        .replace(/\bden här datorn\b/gi, 'en dator')
+        .replace(/\bdenna dator\b/gi, 'en dator');
     })
     .join('');
+}
+
+/** Matches the exact single-column breakpoint (`860px`) of UplightShell.module.css and ReadingGuide.module.css. */
+function useNarrowLayout(): boolean {
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 860px)');
+    const sync = () => { setNarrow(mq.matches); };
+    sync();
+    mq.addEventListener?.('change', sync);
+    return () => { mq.removeEventListener?.('change', sync); };
+  }, []);
+  return narrow;
 }
 
 interface GuideClient {
   secure: boolean;
   handheld: boolean;
   canShare: boolean;
+  origin: string;
   url: string;
   displayUrl: string;
 }
 
-function useGuideClient(frameId: string, given?: InstallSupport): GuideClient {
+function useGuideClient(frameId: string, routePath?: string, given?: InstallSupport, routeKey?: string): GuideClient {
   const [info, setInfo] = useState<GuideClient>(() => ({
     secure: given?.secure ?? true,
     handheld: given?.handheld ?? false,
     canShare: given?.canShare ?? false,
+    origin: 'https://kiln.glassworks.dev',
     url: 'https://kiln.glassworks.dev',
     displayUrl: 'kiln.glassworks.dev',
   }));
 
   useEffect(() => {
-    const s = given ?? detectInstallSupport(frameId);
-    const cleanPath = window.location.pathname;
+    const s = given ?? detectInstallSupport(frameId, routePath);
+    const cleanPath = routePath ? withBase(routePath) : window.location.pathname;
     const origin = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
       ? 'https://kiln.glassworks.dev'
       : window.location.origin;
     const url = `${origin}${cleanPath}`;
     const displayUrl = `${new URL(origin).host}${cleanPath}`;
-    setInfo({ secure: s.secure, handheld: s.handheld, canShare: s.canShare, url, displayUrl });
-  }, [frameId, given]);
+    setInfo({ secure: s.secure, handheld: s.handheld, canShare: s.canShare, origin, url, displayUrl });
+  }, [frameId, routePath, given, routeKey]);
 
   return info;
 }
 
-/** Tracks which section is in view and mirrors its hash passively so a screen-sleep or reload keeps your place. */
+/** Tracks which section is in view and mirrors its `#guide-*` hash passively so a screen-sleep or reload keeps your place. */
 function useActiveSection(ids: readonly string[], initialSection?: string) {
   const [active, setActive] = useState(() => (initialSection && ids.includes(initialSection) ? initialSection : ids[0] ?? ''));
 
@@ -96,6 +138,8 @@ function useActiveSection(ids: readonly string[], initialSection?: string) {
       if (target && typeof target.scrollIntoView === 'function') {
         target.scrollIntoView({ behavior: 'auto', block: 'start' });
       }
+    } else if (ids[0]) {
+      setActive(ids[0]);
     }
     if (typeof IntersectionObserver !== 'function') return;
     const nodes = ids.map((id) => document.getElementById(id)).filter((el): el is HTMLElement => Boolean(el));
@@ -126,28 +170,55 @@ function useActiveSection(ids: readonly string[], initialSection?: string) {
     if (el && typeof el.scrollIntoView === 'function') {
       el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
     }
+    const heading = document.getElementById(`${id}-h`);
+    if (heading && typeof heading.focus === 'function') {
+      heading.focus({ preventScroll: true });
+    }
     window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#${id}`);
   };
 
   return { active, jump };
 }
 
+/** ArrowLeft/ArrowRight/Home/End keyboard navigation for a `role="tablist"` view switcher. */
+function onTabListKeyDown<T extends string>(
+  e: KeyboardEvent<HTMLButtonElement>,
+  ids: readonly T[],
+  current: T,
+  select: (next: T) => void,
+  tabPrefix: string,
+) {
+  const idx = ids.indexOf(current);
+  if (idx < 0) return;
+  let nextIdx: number | undefined;
+  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') nextIdx = (idx + 1) % ids.length;
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') nextIdx = (idx - 1 + ids.length) % ids.length;
+  else if (e.key === 'Home') nextIdx = 0;
+  else if (e.key === 'End') nextIdx = ids.length - 1;
+  if (nextIdx === undefined) return;
+  e.preventDefault();
+  const nextId = ids[nextIdx]!;
+  select(nextId);
+  document.getElementById(`${tabPrefix}-tab-${nextId}`)?.focus();
+}
+
 /** Flat, clearly non-interactive schematic of Chrome's chooser; hidden from screen readers with one plain sentence. */
 function ChromePromptPicture({ listed, sentence }: { listed: string; sentence: string }) {
   const t = useKilnT();
+  const st = useSetupT();
   return (
     <div className={g.promptWrap}>
       <span className={g.promptCaption} aria-hidden="true">{t('guide.prompt.caption')}</span>
       <div className={g.promptFig} aria-hidden="true">
-        <span className={g.promptTitle}>{t('guide.prompt.title')}</span>
+        <span className={g.promptTitle}>{st('kit.ask.mock.title')}</span>
         <span className={g.promptRow}>
           <span className={g.promptDot} />
           <span>{listed}</span>
-          <span className={g.promptPick}>{t('guide.prompt.pick')}</span>
+          <span className={g.promptPick}>{st('kit.ask.mock.pick')}</span>
         </span>
         <span className={g.promptFooter}>
-          <span>{t('guide.prompt.cancel')}</span>
-          <span>{t('guide.prompt.connect')}</span>
+          <span>{st('kit.ask.mock.cancel')}</span>
+          <span>{st('kit.ask.mock.connect')}</span>
         </span>
       </div>
       <p className={g.promptSentence}>{sentence}</p>
@@ -200,7 +271,7 @@ function GuideHandoff({
   };
 
   return (
-    <div className={`${g.handoff}${compact ? ` ${g.handoffCompact}` : ''}`} role="note">
+    <div className={`${g.handoff}${compact ? ` ${g.handoffCompact}` : ''}`} role="note" data-handoff={compact ? 'usb' : 'top'}>
       <div className={g.handoffGrid}>
         <div className={g.handoffBody}>
           <span className={g.eyebrow}>
@@ -227,7 +298,7 @@ function GuideHandoff({
               </Collapsible.Trigger>
               <Collapsible.Content>
                 <div className={g.qrBox}>
-                  <QrCode value={info.url} size={88} label={t('guide.qr.label', { url: info.displayUrl })} />
+                  <QrCode value={info.url} size={152} label={t('guide.qr.label', { url: info.displayUrl })} />
                   <span className={g.qrCaption}>{t('guide.qr.caption')}</span>
                 </div>
               </Collapsible.Content>
@@ -244,15 +315,34 @@ function GuideHandoff({
   );
 }
 
-function setupStepCopy(t: ReturnType<typeof useKilnT>, stepId: string): { title: string; body: string } | undefined {
+function setupStepCopy(t: ReturnType<typeof useKilnT>, st: ReturnType<typeof useSetupT>, stepId: string): { title: string; body: string } | undefined {
   switch (stepId) {
     case 'wifi': return { title: t('wizard.rail.sub.wifi'), body: t('guide.setup.wifi') };
     case 'home-assistant': return { title: t('wizard.rail.sub.home-assistant'), body: t('guide.setup.ha') };
-    case 'shards': return { title: t('wizard.rail.sub.shards'), body: t('guide.setup.shards') };
-    case 'panes': return { title: t('wizard.rail.sub.panes'), body: t('guide.setup.panes') };
-    case 'radio': return { title: t('wizard.rail.sub.radio'), body: t('guide.setup.radio') };
+    case 'shards': return { title: t('wizard.rail.sub.shards'), body: t('shards.lede') };
+    case 'panes': return { title: t('wizard.rail.sub.panes'), body: st('panes.lede') };
+    case 'radio': return { title: t('wizard.rail.sub.radio'), body: st('radio.lede') };
     default: return undefined;
   }
+}
+
+function SetupCards({ steps }: { steps: readonly string[] }) {
+  const t = useKilnT();
+  const st = useSetupT();
+  return (
+    <div className={g.plainCards}>
+      {steps.map((stepId) => {
+        const detail = setupStepCopy(t, st, stepId);
+        if (!detail) return null;
+        return (
+          <div key={stepId} className={g.plainCard}>
+            <b>{detail.title}</b>
+            <span>{detail.body}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 function PhotoDialog({ frame }: { frame: KilnFrame }) {
@@ -290,6 +380,7 @@ export function WizardReadingGuide({
   frame,
   base,
   undo = false,
+  pathname,
   support,
   initialSection,
   onOpenInstaller,
@@ -297,30 +388,46 @@ export function WizardReadingGuide({
   frame: KilnFrame;
   base: string;
   undo?: boolean;
+  pathname?: string;
   support?: InstallSupport;
   initialSection?: string;
   onOpenInstaller?: () => void;
 }) {
   const t = useKilnT();
   const tx = useText();
-  const phone = usePhone();
-  const info = useGuideClient(frame.id, support);
+  const narrow = useNarrowLayout();
+  const info = useGuideClient(frame.id, pathname, support, undo ? 'undo' : 'install');
   const inst = useInstaller(frame.id);
-  const design = FRAMES.find((f) => f.id === frame.id);
   const methods = frame.recoveryMethods;
   const [methodId, setMethodId] = useState(() => methods?.[0]?.id ?? '');
   const method = methods?.find((m) => m.id === methodId) ?? methods?.[0];
   const recoverySteps = method ? method.steps : frame.recoverySteps;
+  const kilnFrom = method ? method.kilnFromStep : frame.kilnFromStep;
   const showRecoveryDiagram = method ? !!method.showRecovery : true;
   const recoveryNote = method?.note ?? frame.recoveryNote;
   const the = frame.the ?? `the ${frame.short}`;
-  const isSerial = frameNeedsSerial(frame.id);
+  const isSerial = frameNeedsSerial(frame.id, pathname);
   const [helpOpen, setHelpOpen] = useState(false);
   const [cliOpen, setCliOpen] = useState(false);
+  const [manualOpen, setManualOpen] = useState(false);
   const std = useMemo(() => standardData(frame.id), [frame.id]);
+
+  // Compatible with issue 5467: when Undo erases app storage directly, the Remove Glassworks step is omitted automatically.
+  const skipsRemove = Boolean((frame.recipe.backup as { erasesStorage?: boolean }).erasesStorage);
+  const autoRecoveryOnUndo = Boolean(undo && frame.rebootsToRecoveryOnRemoval && !skipsRemove);
+  const proveOrig = canProveOriginal(frame);
+  const backupLabel = proveOrig ? t('stage.yourOriginal') : t('stage.yourBackup');
+  const undoDepths = frame.wayBack?.depths ?? ['keep'];
+  const wipes = undoDepths.includes('factory') && Boolean(frame.wayBack?.wipe);
+  const canSkipRemove = undoCanSkipRemove({ depth: undoDepths[0] }, frame) || wipes;
+
   const sectionIds = useMemo(
-    () => (undo ? ['backup', 'remove', 'recovery', 'restore'] as const : ['prepare', 'connect', 'install', 'setup', 'undo'] as const),
-    [undo],
+    () => (undo
+      ? (skipsRemove
+        ? ['guide-backup', 'guide-recovery', 'guide-restore'] as const
+        : ['guide-backup', 'guide-remove', 'guide-recovery', 'guide-restore'] as const)
+      : ['guide-prepare', 'guide-connect', 'guide-install', 'guide-setup', 'guide-undo'] as const),
+    [undo, skipsRemove],
   );
   const { active, jump } = useActiveSection(sectionIds, initialSection);
 
@@ -330,59 +437,64 @@ export function WizardReadingGuide({
       : t('guide.title.docInstall', { name: frame.name });
   }, [frame.name, undo, t]);
 
+  const installLede = frame.recipe.fel.checkpoint
+    ? t('connect.install.checkpoint')
+    : frame.recipe.fel.writes
+      ? t('connect.install.loader')
+      : !proveOrig
+        ? t('connect.install.neutral')
+        : t('connect.install');
+
+  const firingLede = frame.recipe.fel.checkpoint
+    ? t('firing.note.checkpoint')
+    : frame.recipe.fel.writes
+      ? t('firing.note.loader')
+      : t('firing.note.backup', { short: frame.short });
+
   const browserRequirement = info.secure
-    ? undo
-      ? info.handheld
-        ? t('guide.banner.undoHandheld', { the })
-        : t('guide.banner.undoComputer', { the })
-      : info.handheld
-        ? t('guide.banner.bodyHandheld', { the })
-        : t('guide.banner.bodyComputer', { the })
+    ? forReader(undo ? t('guide.banner.undoComputer', { the }) : t('guide.banner.bodyComputer', { the }), info.handheld)
     : t('browser.https.body');
 
   const railSteps: RailStep[] = undo
     ? [
         { name: t('wizard.rail.panel'), mark: 'todo', go: { href: '/' } },
-        { name: t('wizard.rail.backup'), mark: active === 'backup' ? 'now' : 'todo', go: { run: () => jump('backup') } },
-        { name: t('wizard.rail.removeGlassworks'), mark: active === 'remove' ? 'now' : 'todo', go: { run: () => jump('remove') } },
-        { name: t('wizard.rail.recovery'), mark: active === 'recovery' ? 'now' : 'todo', go: { run: () => jump('recovery') } },
-        { name: t('wizard.rail.restore'), mark: active === 'restore' ? 'now' : 'todo', go: { run: () => jump('restore') } },
+        { name: t('wizard.rail.backup'), mark: active === 'guide-backup' ? 'now' : 'todo', go: { run: () => jump('guide-backup') } },
+        ...(skipsRemove ? [] : [{ name: t('wizard.rail.removeGlassworks'), mark: (active === 'guide-remove' ? 'now' : 'todo') as RailStep['mark'], go: { run: () => jump('guide-remove') } }]),
+        { name: t('wizard.rail.recovery'), mark: active === 'guide-recovery' ? 'now' : 'todo', go: { run: () => jump('guide-recovery') } },
+        { name: t('wizard.rail.restore'), mark: active === 'guide-restore' ? 'now' : 'todo', go: { run: () => jump('guide-restore') } },
       ]
     : [
         { name: t('wizard.rail.panel'), mark: 'todo', go: { href: '/' } },
-        { name: t('guide.rail.prepare'), mark: active === 'prepare' ? 'now' : 'todo', go: { run: () => jump('prepare') } },
-        { name: t('wizard.rail.connect'), mark: active === 'connect' ? 'now' : 'todo', go: { run: () => jump('connect') } },
-        { name: t('wizard.rail.install'), mark: active === 'install' ? 'now' : 'todo', go: { run: () => jump('install') } },
-        { name: t('wizard.rail.setUp'), mark: active === 'setup' ? 'now' : 'todo', go: { run: () => jump('setup') } },
-        { name: t('image.wayBack'), mark: active === 'undo' ? 'now' : 'todo', go: { run: () => jump('undo') } },
+        { name: t('guide.rail.prepare'), mark: active === 'guide-prepare' ? 'now' : 'todo', go: { run: () => jump('guide-prepare') } },
+        { name: t('wizard.rail.connect'), mark: active === 'guide-connect' ? 'now' : 'todo', go: { run: () => jump('guide-connect') } },
+        { name: t('wizard.rail.install'), mark: active === 'guide-install' ? 'now' : 'todo', go: { run: () => jump('guide-install') } },
+        { name: t('wizard.rail.setUp'), mark: active === 'guide-setup' ? 'now' : 'todo', go: { run: () => jump('guide-setup') } },
+        { name: t('image.wayBack'), mark: active === 'guide-undo' ? 'now' : 'todo', go: { run: () => jump('guide-undo') } },
       ];
 
-  const proveOrig = canProveOriginal(frame);
-  const backupLabel = proveOrig ? t('stage.yourOriginal') : t('stage.yourBackup');
-
   // Sticky desktop right-hand stage tracks the reader's current section.
-  // On phone, keep the top hero stage steady (Connect renders its own full-width RecoveryStage right above the steps).
-  const desktopStage = phone
+  // At <= 860px (CSS single-column mode), keep the top hero stage steady so RecoveryStage never renders twice.
+  const showDesktopRecovery = !narrow && showRecoveryDiagram && (!autoRecoveryOnUndo || manualOpen);
+  const desktopStage = narrow
     ? undo
       ? <StackStage lamp={{ height: 0.42 }} ember={[0, 0, 0]} coolTop aside="kept" asideLabel={backupLabel} />
       : <DevicePreviewStage frameId={frame.id} label={frame.name} />
     : undo
-      ? active === 'recovery'
-        ? (showRecoveryDiagram ? <RecoveryStage data={frame.recovery} pose="play" lamp={{ height: 0.56 }} /> : <DevicePreviewStage frameId={frame.id} label={frame.name} />)
-        : active === 'restore'
+      ? active === 'guide-recovery'
+        ? (showDesktopRecovery ? <RecoveryStage data={frame.recovery} pose="play" lamp={{ height: 0.56 }} /> : <DevicePreviewStage frameId={frame.id} label={frame.name} />)
+        : active === 'guide-restore'
           ? <StackStage lamp={{ height: 0.68 }} ember={[0, 0, 0]} originalInStack={{ at: 'bottom', label: backupLabel }} />
           : <StackStage lamp={{ height: 0.42 }} ember={[0, 0, 0]} coolTop aside="kept" asideLabel={backupLabel} />
-      : active === 'connect'
-        ? (showRecoveryDiagram ? <RecoveryStage data={frame.recovery} pose="play" lamp={{ height: 0.56 }} /> : <DevicePreviewStage frameId={frame.id} label={frame.name} />)
-        : active === 'install'
+      : active === 'guide-connect'
+        ? (showDesktopRecovery ? <RecoveryStage data={frame.recovery} pose="play" lamp={{ height: 0.56 }} /> : <DevicePreviewStage frameId={frame.id} label={frame.name} />)
+        : active === 'guide-install'
           ? <StackStage lamp={{ height: 0.72 }} ember={[1, 1, 0]} aside="kept" asideLabel={backupLabel} />
-          : active === 'setup'
+          : active === 'guide-setup'
             ? <PanelStage frameId={frame.id} awake lamp={{ height: 1, cool: true }} />
-            : active === 'undo'
+            : active === 'guide-undo'
               ? <StackStage lamp={{ height: 0.58 }} ember={[0, 0, 0]} originalInStack={{ at: 'bottom', label: backupLabel }} />
               : <DevicePreviewStage frameId={frame.id} label={frame.name} />;
 
-  const undoDepths = frame.wayBack?.depths ?? ['keep'];
   const writesLoader = Boolean(frame.recipe.fel.writes);
   const installMilestones: { title: string; note?: string }[] = [
     {
@@ -390,12 +502,11 @@ export function WizardReadingGuide({
       note: t('guide.install.fastbootNote', { pick: frame.asks.fastboot.pick }),
     },
     {
-      title: t('wizard.firing.backUp'),
+      title: proveOrig ? t('wizard.firing.backUp') : t('wizard.firing.backUpNeutral'),
       note: t('guide.install.backupNote'),
     },
     {
       title: t('wizard.firing.write'),
-      note: t('guide.install.verifyNote'),
     },
     {
       title: cap(t('wizard.firstStart', { the })),
@@ -405,75 +516,141 @@ export function WizardReadingGuide({
     },
   ];
 
-  const renderRecoveryBlock = (sectionId: string, heading: string, lede: string) => (
+  const firstPick = !undo && method?.action === 'adb-loader' ? frame.asks.connect.pick : frame.felPick;
+  const promptSentence = isSerial && !(!undo && method?.action === 'adb-loader')
+    ? t('guide.prompt.serialSentence', { listed: firstPick })
+    : t('guide.prompt.sentence', { listed: firstPick });
+
+  const renderManualRecovery = (includeHandoff: boolean) => {
+    const preSteps = recoverySteps
+      ? (kilnFrom !== undefined ? recoverySteps.slice(0, kilnFrom) : recoverySteps)
+      : [];
+    const postSteps = recoverySteps && kilnFrom !== undefined
+      ? recoverySteps.slice(kilnFrom)
+      : [];
+    const methodIds = methods?.map((m) => m.id) ?? [];
+
+    const inner = (
+      <>
+        {recoveryNote && (
+          <Note tone="info" title={forReader(recoveryNote.title, info.handheld)}>
+            {forReader(recoveryNote.body, info.handheld)}
+            {recoveryNote.link && <>{' '}<a className="link" href={recoveryNote.link.href} target="_blank" rel="noopener">{recoveryNote.link.text}</a></>}
+          </Note>
+        )}
+
+        {showRecoveryDiagram && (
+          <div className={g.phoneStage}>
+            <RecoveryStage data={frame.recovery} pose="play" lamp={{ height: 0.56 }} />
+          </div>
+        )}
+
+        {preSteps.length > 0 && (
+          <div className={x.ticksWrap} data-steps="pre-usb">
+            <Instructions key={`${frame.id}:${method?.id ?? ''}:pre`} start={1} steps={preSteps.map((step) => frameRich(forReader(step, info.handheld)))} label={t('connect.steps')} />
+          </div>
+        )}
+
+        <div className={g.photoRow}>
+          <PhotoDialog frame={frame} />
+        </div>
+
+        {includeHandoff && (
+          <>
+            <ChromePromptPicture listed={firstPick} sentence={promptSentence} />
+            <GuideHandoff
+              compact
+              showQr={false}
+              eyebrow={t('guide.usbStart.eyebrow')}
+              body={forReader(t('guide.usbStart.bodyComputer', { pick: firstPick }), info.handheld)}
+              info={info}
+            />
+          </>
+        )}
+
+        {postSteps.length > 0 && (
+          <div className={g.afterHandoff} data-steps="in-kiln">
+            <span className={g.afterHandoffTitle}>{t('guide.usbStart.thenTitle')}</span>
+            <div className={x.ticksWrap}>
+              <Instructions
+                key={`${frame.id}:${method?.id ?? ''}:post`}
+                start={preSteps.length + 1}
+                steps={postSteps.map((step) => frameRich(forReader(step, info.handheld)))}
+                label={t('guide.usbStart.thenTitle')}
+              />
+            </div>
+          </div>
+        )}
+      </>
+    );
+
+    return (
+      <>
+        {methods && methods.length > 1 ? (
+          <>
+            <div className={g.switcher}>
+              <span className={g.switcherLabel}>{t('guide.switcher.method')}</span>
+              <div className={g.tabs} role="tablist" aria-label={t('guide.switcher.methodLabel')}>
+                {methods.map((m) => (
+                  <button
+                    key={m.id}
+                    id={`method-tab-${m.id}`}
+                    type="button"
+                    role="tab"
+                    className={g.tab}
+                    aria-selected={m.id === method?.id}
+                    aria-controls={`method-panel-${m.id}`}
+                    tabIndex={m.id === method?.id ? 0 : -1}
+                    onClick={() => { setMethodId(m.id); }}
+                    onKeyDown={(e) => { onTabListKeyDown(e, methodIds, method?.id ?? methodIds[0]!, setMethodId, 'method'); }}
+                  >
+                    {m.title}
+                  </button>
+                ))}
+              </div>
+              {method?.detail && <span className={g.methodDetail}>{method.detail}</span>}
+            </div>
+            <div id={`method-panel-${method?.id ?? ''}`} role="tabpanel" aria-labelledby={`method-tab-${method?.id ?? ''}`} className={g.disclosureBody}>
+              {inner}
+            </div>
+          </>
+        ) : inner}
+      </>
+    );
+  };
+
+  const renderRecoverySection = (sectionId: string, heading: string, lede: string) => (
     <section id={sectionId} className={g.section} aria-labelledby={`${sectionId}-h`}>
       <div className={g.sectionHead}>
-        <h2 id={`${sectionId}-h`}>{heading}</h2>
+        <h2 id={`${sectionId}-h`} tabIndex={-1}>{heading}</h2>
         <p>{lede}</p>
       </div>
 
-      {methods && methods.length > 1 && (
-        <div className={g.switcher}>
-          <span className={g.switcherLabel}>{t('guide.switcher.method')}</span>
-          <div className={g.tabs} role="tablist" aria-label={t('guide.switcher.methodLabel')}>
-            {methods.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                role="tab"
-                className={g.tab}
-                aria-selected={m.id === method?.id}
-                onClick={() => { setMethodId(m.id); }}
-              >
-                {m.title}
-              </button>
-            ))}
-          </div>
-          {method?.detail && <span className={g.methodDetail}>{method.detail}</span>}
-        </div>
+      {autoRecoveryOnUndo ? (
+        <>
+          <Note tone="info" title={cap(t('connect.undo.inRecovery', { the }))}>
+            {t('guide.undo.autoRecoveryBody', { app: frame.app, the })}
+          </Note>
+          <ChromePromptPicture listed={frame.felPick} sentence={t('guide.prompt.sentence', { listed: frame.felPick })} />
+          <GuideHandoff
+            compact
+            showQr={false}
+            eyebrow={t('guide.usbStart.eyebrow')}
+            body={forReader(t('guide.usbStart.bodyComputer', { pick: frame.felPick }), info.handheld)}
+            info={info}
+          />
+          <Collapsible.Root open={manualOpen} onOpenChange={setManualOpen} className={g.disclosure}>
+            <Collapsible.Trigger className={g.quietLink}>
+              {t('connect.manualFallback.toggle')}
+            </Collapsible.Trigger>
+            <Collapsible.Content className={g.disclosureBody}>
+              {renderManualRecovery(false)}
+            </Collapsible.Content>
+          </Collapsible.Root>
+        </>
+      ) : (
+        renderManualRecovery(true)
       )}
-
-      {recoveryNote && (
-        <Note tone="info" title={forReader(recoveryNote.title, info.handheld)}>
-          {forReader(recoveryNote.body, info.handheld)}
-          {recoveryNote.link && <>{' '}<a className="link" href={recoveryNote.link.href} target="_blank" rel="noopener">{recoveryNote.link.text}</a></>}
-        </Note>
-      )}
-
-      {showRecoveryDiagram && (
-        <div className={g.phoneStage}>
-          <RecoveryStage data={frame.recovery} pose="play" lamp={{ height: 0.56 }} />
-        </div>
-      )}
-
-      {recoverySteps?.length ? (
-        <div className={x.ticksWrap}>
-          <Instructions key={`${frame.id}:${method?.id ?? ''}`} steps={recoverySteps.map((step) => frameRich(forReader(step, info.handheld)))} label={t('connect.steps')} />
-        </div>
-      ) : null}
-
-      <div className={g.photoRow}>
-        <PhotoDialog frame={frame} />
-      </div>
-
-      <ChromePromptPicture
-        listed={frame.felPick}
-        sentence={isSerial
-          ? t('guide.prompt.serialSentence', { listed: frame.felPick })
-          : t('guide.prompt.sentence', { listed: frame.felPick })}
-      />
-
-      <GuideHandoff
-        compact
-        showQr={false}
-        eyebrow={t('guide.usbStart.eyebrow')}
-        body={
-          info.handheld
-            ? t('guide.usbStart.bodyHandheld', { pick: frame.felPick })
-            : t('guide.usbStart.bodyComputer', { pick: frame.felPick })
-        }
-        info={info}
-      />
 
       {(frame.recoveryHelp || frame.drivers) && (
         <Collapsible.Root open={helpOpen} onOpenChange={setHelpOpen} className={g.disclosure}>
@@ -494,13 +671,25 @@ export function WizardReadingGuide({
     </section>
   );
 
+  const undoStepNumbers = skipsRemove
+    ? { backup: 1, recovery: 2, restore: 3 }
+    : { backup: 1, remove: 2, recovery: 3, restore: 4 };
+
+  const skipConsequence = wipes
+    ? t('undo.remove.skipWipes', { the, app: frame.app })
+    : frame.launcherOffIfSkipped
+      ? t('undo.remove.skipLauncher', { maker: frame.launcherOffIfSkipped, app: frame.app })
+      : t('undo.remove.skip', { the, app: frame.app });
+
+  const primaryUndoDetail = frame.undo[undoDepths[0] ?? 'keep'].detail;
+
   return (
     <Shell
       readOnly
       steps={railSteps}
       level={0}
       stage={desktopStage}
-      howto={!undo && active === 'connect' && showRecoveryDiagram}
+      howto={!undo && active === 'guide-connect' && showDesktopRecovery}
     >
       <article className={g.guide}>
         <header className={g.head}>
@@ -508,11 +697,9 @@ export function WizardReadingGuide({
             <i className={g.dot} aria-hidden="true" />
             {undo ? t('guide.eyebrow.undo', { name: frame.name }) : t('guide.eyebrow.install', { name: frame.name })}
           </span>
-          <h1>{undo ? t('undo.title') : t('guide.title.install', { name: frame.name })}</h1>
+          <h1>{undo ? (proveOrig ? t('undo.title') : t('undo.title.neutral')) : t('guide.title.install', { name: frame.name })}</h1>
           <p className={g.lede}>
-            {undo
-              ? t('guide.undo.lede', { short: frame.short })
-              : (design?.summary ?? t('connect.install'))}
+            {undo ? primaryUndoDetail : installLede}
           </p>
           {!undo && frame.time?.total && (
             <div className={g.metaRow}>
@@ -522,7 +709,7 @@ export function WizardReadingGuide({
         </header>
 
         <GuideHandoff
-          eyebrow={info.secure ? t('guide.banner.eyebrow') : t('browser.https.title')}
+          eyebrow={info.secure ? (undo ? t('guide.banner.undoEyebrow') : t('guide.banner.eyebrow')) : t('browser.https.title')}
           body={browserRequirement}
           sub={info.handheld ? t('guide.banner.keepPlace', { the }) : undefined}
           onOpenInstaller={onOpenInstaller}
@@ -531,9 +718,9 @@ export function WizardReadingGuide({
 
         {undo ? (
           <>
-            <section id="backup" className={`${g.section} ${g.sectionFirst}`} aria-labelledby="backup-h">
+            <section id="guide-backup" className={`${g.section} ${g.sectionFirst}`} aria-labelledby="guide-backup-h">
               <div className={g.sectionHead}>
-                <h2 id="backup-h">{t('guide.undo.stepBackup')}</h2>
+                <h2 id="guide-backup-h" tabIndex={-1}>{`${undoStepNumbers.backup}. ${t('wizard.rail.backup')}`}</h2>
                 <p>{t('guide.undo.backupBody')}</p>
               </div>
               <div className={g.plainCards}>
@@ -552,39 +739,56 @@ export function WizardReadingGuide({
               </div>
             </section>
 
-            <section id="remove" className={g.section} aria-labelledby="remove-h">
-              <div className={g.sectionHead}>
-                <h2 id="remove-h">{t('guide.undo.stepRemove', { title: t('undo.remove.title', { app: frame.app }) })}</h2>
-                <p>{forReader(frame.undo.giveBack.lede, info.handheld)}</p>
-              </div>
-              <ChromePromptPicture
-                listed={frame.asks.connect.pick}
-                sentence={t('guide.prompt.sentence', { listed: frame.asks.connect.pick })}
-              />
-              <Note tone="info" title={t('guide.undo.noStartTitle')}>
-                {t('guide.undo.noStartBody')}
-              </Note>
-            </section>
-
-            {renderRecoveryBlock(
-              'recovery',
-              t('guide.undo.stepRecovery'),
-              undoDepths.includes('factory') ? t('connect.undo.keep') : frame.undo.keep.detail,
+            {!skipsRemove && (
+              <section id="guide-remove" className={g.section} aria-labelledby="guide-remove-h">
+                <div className={g.sectionHead}>
+                  <h2 id="guide-remove-h" tabIndex={-1}>{`${undoStepNumbers.remove}. ${t('undo.remove.title', { app: frame.app })}`}</h2>
+                  <p>{forReader(frame.undo.giveBack.lede, info.handheld)}</p>
+                </div>
+                <ChromePromptPicture
+                  listed={frame.asks.connect.pick}
+                  sentence={t('guide.prompt.sentence', { listed: frame.asks.connect.pick })}
+                />
+                {canSkipRemove && (
+                  <Note tone="info" title={t('undo.remove.skipButton')}>
+                    {skipConsequence}
+                    {frame.restoresControllerFirmwareOnRemoval && <>{' '}{t('undo.done.radioNext')}</>}
+                  </Note>
+                )}
+              </section>
             )}
 
-            <section id="restore" className={g.section} aria-labelledby="restore-h">
+            {renderRecoverySection(
+              'guide-recovery',
+              `${undoStepNumbers.recovery}. ${t('wizard.rail.recovery')}`,
+              undoDepths.includes('factory') ? t('connect.undo.keep') : primaryUndoDetail,
+            )}
+
+            <section id="guide-restore" className={g.section} aria-labelledby="guide-restore-h">
               <div className={g.sectionHead}>
-                <h2 id="restore-h">{t('guide.undo.stepRestore')}</h2>
-                <p>{t('guide.undo.restoreBody', { the })} {frame.undo.keep.restored}</p>
+                <h2 id="guide-restore-h" tabIndex={-1}>{`${undoStepNumbers.restore}. ${t('wizard.rail.restore')}`}</h2>
+                <p>{t('firing.note.undo')}</p>
               </div>
-              {frame.help.undoCli && (
+              {undoDepths.length > 1 ? (
+                <div className={g.plainCards}>
+                  {undoDepths.map((depth) => (
+                    <div key={depth} className={g.plainCard}>
+                      <b>{frame.undo[depth].title}</b>
+                      <span>{frame.undo[depth].restored}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="small">{frame.undo[undoDepths[0] ?? 'keep'].restored}</p>
+              )}
+              {(frame.help.undoCli || frame.help.undo) && (
                 <Collapsible.Root open={cliOpen} onOpenChange={setCliOpen} className={g.disclosure}>
                   <Collapsible.Trigger className={g.quietLink}>{t('undo.cli.toggle')}</Collapsible.Trigger>
                   <Collapsible.Content className={g.cliBox}>
-                    <p>{rich(t, 'undo.cli', { cli: <code>{frame.help.undoCli}</code> })}</p>
+                    {frame.help.undoCli && <p>{rich(t, 'undo.cli', { cli: <code>{frame.help.undoCli}</code> })}</p>}
                     {frame.help.undo && (
-                      <p style={{ marginTop: 8 }}>
-                        <a className="link" href={frame.help.undo} target="_blank" rel="noopener">{t('guide.undo.manualLink')} ↗</a>
+                      <p style={frame.help.undoCli ? { marginTop: 8 } : undefined}>
+                        <a className="link" href={frame.help.undo} target="_blank" rel="noopener">{t('undo.check.guide')} ↗</a>
                       </p>
                     )}
                   </Collapsible.Content>
@@ -594,34 +798,24 @@ export function WizardReadingGuide({
           </>
         ) : (
           <>
-            <section id="prepare" className={`${g.section} ${g.sectionFirst}`} aria-labelledby="prepare-h">
+            <section id="guide-prepare" className={`${g.section} ${g.sectionFirst}`} aria-labelledby="guide-prepare-h">
               <div className={g.sectionHead}>
-                <h2 id="prepare-h">{t('picker.needs')}</h2>
+                <h2 id="guide-prepare-h" tabIndex={-1}>{t('picker.needs')}</h2>
               </div>
               <ul className={g.needsList}>
-                <li>{info.handheld ? t('guide.needs.browserHandheld') : t('picker.needs.browser')}</li>
+                <li>{forReader(t('picker.needs.browser'), info.handheld)}</li>
                 {(inst?.picker?.needs ?? []).map((item) => (
                   <li key={item}>{forReader(item, info.handheld)}</li>
                 ))}
               </ul>
             </section>
 
-            {renderRecoveryBlock(
-              'connect',
-              t('connect.title'),
-              frame.recipe.fel.checkpoint
-                ? t('connect.install.checkpoint')
-                : frame.recipe.fel.writes
-                  ? t('connect.install.loader')
-                  : !proveOrig
-                    ? t('connect.install.neutral')
-                    : t('connect.install'),
-            )}
+            {renderRecoverySection('guide-connect', t('connect.title'), installLede)}
 
-            <section id="install" className={g.section} aria-labelledby="install-h">
+            <section id="guide-install" className={g.section} aria-labelledby="guide-install-h">
               <div className={g.sectionHead}>
-                <h2 id="install-h">{t('guide.install.title')}</h2>
-                <p>{t('guide.install.lede')}</p>
+                <h2 id="guide-install-h" tabIndex={-1}>{t('guide.install.title')}</h2>
+                <p>{firingLede}</p>
               </div>
               <ol className={g.milestones}>
                 {installMilestones.map((m, idx) => (
@@ -637,28 +831,17 @@ export function WizardReadingGuide({
               <BuiltOn credits={stepCredits(frame.id, frame.credits)} />
             </section>
 
-            <section id="setup" className={g.section} aria-labelledby="setup-h">
+            <section id="guide-setup" className={g.section} aria-labelledby="guide-setup-h">
               <div className={g.sectionHead}>
-                <h2 id="setup-h">{t('wizard.rail.setUp')}</h2>
+                <h2 id="guide-setup-h" tabIndex={-1}>{t('wizard.rail.setUp')}</h2>
                 <p>{t('guide.setup.lede')}</p>
               </div>
-              <div className={g.plainCards}>
-                {std.steps.map((stepId) => {
-                  const detail = setupStepCopy(t, stepId);
-                  if (!detail) return null;
-                  return (
-                    <div key={stepId} className={g.plainCard}>
-                      <b>{detail.title}</b>
-                      <span>{detail.body}</span>
-                    </div>
-                  );
-                })}
-              </div>
+              <SetupCards steps={std.steps} />
             </section>
 
-            <section id="undo" className={g.section} aria-labelledby="undo-h">
+            <section id="guide-undo" className={g.section} aria-labelledby="guide-undo-h">
               <div className={g.sectionHead}>
-                <h2 id="undo-h">{t('image.wayBack')}</h2>
+                <h2 id="guide-undo-h" tabIndex={-1}>{t('image.wayBack')}</h2>
                 <p>{inst?.picker?.wayBack ?? tx(frame.undo.keep.detail)}</p>
               </div>
               <div className={g.photoRow}>
@@ -689,6 +872,7 @@ export function DeviceReadingGuide({
   frame,
   base,
   undo = false,
+  pathname,
   support,
   initialSection,
   onOpenInstaller,
@@ -696,17 +880,18 @@ export function DeviceReadingGuide({
   frame: DeviceFrame;
   base: string;
   undo?: boolean;
+  pathname?: string;
   support?: InstallSupport;
   initialSection?: string;
   onOpenInstaller?: () => void;
 }) {
   const t = useKilnT();
-  const phone = usePhone();
-  const info = useGuideClient(frame.id, support);
+  const narrow = useNarrowLayout();
+  const info = useGuideClient(frame.id, pathname, support, undo ? 'undo' : 'install');
   const inst = useInstaller(frame.id);
-  const design = FRAMES.find((f) => f.id === frame.id);
   const [pathTab, setPathTab] = useState<'inPlace' | 'image'>('inPlace');
   const [helpOpen, setHelpOpen] = useState(false);
+  const [manualOpen, setManualOpen] = useState(false);
   const std = useMemo(() => standardData(frame.id), [frame.id]);
   const w = frame.words;
   const inPlaceW = frame.imageFlow.inPlace?.words;
@@ -714,7 +899,7 @@ export function DeviceReadingGuide({
   const fastbootSteps = useMemo(() => lines(w['fastboot.byHandSteps'] ?? ''), [w]);
   const secondFastbootSteps = useMemo(() => lines(inPlaceW?.['inPlace.fastboot.again'] ?? word(frame, 'inPlace.fastboot.again') ?? ''), [inPlaceW, frame]);
   const sectionIds = useMemo(
-    () => (undo ? ['restore-point', 'fastboot', 'restore'] as const : ['prepare', 'fastboot', 'install', 'setup', 'undo'] as const),
+    () => (undo ? ['guide-restore-point', 'guide-fastboot', 'guide-restore'] as const : ['guide-prepare', 'guide-fastboot', 'guide-install', 'guide-setup', 'guide-undo'] as const),
     [undo],
   );
   const { active, jump } = useActiveSection(sectionIds, initialSection);
@@ -726,48 +911,43 @@ export function DeviceReadingGuide({
   }, [frame.name, undo, t]);
 
   const browserRequirement = info.secure
-    ? undo
-      ? info.handheld
-        ? t('guide.banner.undoHandheld', { the: frame.the })
-        : t('guide.banner.undoComputer', { the: frame.the })
-      : info.handheld
-        ? t('guide.banner.bodyHandheld', { the: frame.the })
-        : t('guide.banner.bodyComputer', { the: frame.the })
+    ? forReader(undo ? t('guide.banner.undoComputer', { the: frame.the }) : t('guide.banner.bodyComputer', { the: frame.the }), info.handheld)
     : t('browser.https.body');
 
   const railSteps: RailStep[] = undo
     ? [
         { name: t('wizard.rail.panel'), mark: 'todo', go: { href: '/' } },
-        { name: t('image.rail.restorePoint'), mark: active === 'restore-point' ? 'now' : 'todo', go: { run: () => jump('restore-point') } },
-        { name: t('guide.rail.fastboot'), mark: active === 'fastboot' ? 'now' : 'todo', go: { run: () => jump('fastboot') } },
-        { name: t('wizard.rail.restore'), mark: active === 'restore' ? 'now' : 'todo', go: { run: () => jump('restore') } },
+        { name: t('image.rail.restorePoint'), mark: active === 'guide-restore-point' ? 'now' : 'todo', go: { run: () => jump('guide-restore-point') } },
+        { name: t('image.rail.fastboot'), mark: active === 'guide-fastboot' ? 'now' : 'todo', go: { run: () => jump('guide-fastboot') } },
+        { name: t('wizard.rail.restore'), mark: active === 'guide-restore' ? 'now' : 'todo', go: { run: () => jump('guide-restore') } },
       ]
     : [
         { name: t('wizard.rail.panel'), mark: 'todo', go: { href: '/' } },
-        { name: t('guide.rail.prepare'), mark: active === 'prepare' ? 'now' : 'todo', go: { run: () => jump('prepare') } },
-        { name: t('guide.rail.fastboot'), mark: active === 'fastboot' ? 'now' : 'todo', go: { run: () => jump('fastboot') } },
-        { name: t('wizard.rail.install'), mark: active === 'install' ? 'now' : 'todo', go: { run: () => jump('install') } },
-        { name: t('wizard.rail.setUp'), mark: active === 'setup' ? 'now' : 'todo', go: { run: () => jump('setup') } },
-        { name: t('image.wayBack'), mark: active === 'undo' ? 'now' : 'todo', go: { run: () => jump('undo') } },
+        { name: t('guide.rail.prepare'), mark: active === 'guide-prepare' ? 'now' : 'todo', go: { run: () => jump('guide-prepare') } },
+        { name: t('image.rail.fastboot'), mark: active === 'guide-fastboot' ? 'now' : 'todo', go: { run: () => jump('guide-fastboot') } },
+        { name: t('wizard.rail.install'), mark: active === 'guide-install' ? 'now' : 'todo', go: { run: () => jump('guide-install') } },
+        { name: t('wizard.rail.setUp'), mark: active === 'guide-setup' ? 'now' : 'todo', go: { run: () => jump('guide-setup') } },
+        { name: t('image.wayBack'), mark: active === 'guide-undo' ? 'now' : 'todo', go: { run: () => jump('guide-undo') } },
       ];
 
-  const desktopStage = phone
+  const showDesktopRecovery = !narrow && Boolean(frame.recovery) && (!undo || manualOpen);
+  const desktopStage = narrow
     ? undo
       ? <StackStage lamp={{ height: 0.42 }} ember={[0, 0, 0]} coolTop aside="kept" asideLabel={t('stage.yourOriginal')} />
       : <DevicePreviewStage frameId={frame.id} label={frame.name} />
     : undo
-      ? active === 'fastboot' && frame.recovery
+      ? active === 'guide-fastboot' && showDesktopRecovery && frame.recovery
         ? <RecoveryStage data={frame.recovery} pose="play" lamp={{ height: 0.56 }} />
-        : active === 'restore'
+        : active === 'guide-restore'
           ? <StackStage lamp={{ height: 0.68 }} ember={[0, 0, 0]} originalInStack={{ at: 'bottom', label: t('stage.yourOriginal') }} />
           : <StackStage lamp={{ height: 0.42 }} ember={[0, 0, 0]} coolTop aside="kept" asideLabel={t('stage.yourOriginal')} />
-      : active === 'fastboot' && frame.recovery
+      : active === 'guide-fastboot' && showDesktopRecovery && frame.recovery
         ? <RecoveryStage data={frame.recovery} pose="play" lamp={{ height: 0.56 }} />
-        : active === 'install'
+        : active === 'guide-install'
           ? <StackStage lamp={{ height: 0.72 }} ember={[1, 1, 0]} aside={pathTab === 'inPlace' ? 'kept' : 'none'} asideLabel={t('stage.yourOriginal')} />
-          : active === 'setup'
+          : active === 'guide-setup'
             ? <PanelStage frameId={frame.id} awake lamp={{ height: 1, cool: true }} />
-            : active === 'undo'
+            : active === 'guide-undo'
               ? <StackStage lamp={{ height: 0.58 }} ember={[0, 0, 0]} originalInStack={{ at: 'bottom', label: t('stage.yourOriginal') }} />
               : <DevicePreviewStage frameId={frame.id} label={frame.name} />;
 
@@ -784,6 +964,7 @@ export function DeviceReadingGuide({
   const inPlaceAppLede = inPlaceW?.['inPlace.appInstall.lede'] ?? word(frame, 'inPlace.appInstall.lede') ?? '';
   const fastbootLede = word(frame, 'fastboot.lede') ?? '';
   const imageCredits = stepCredits(frame.id, frame.credits, ['image']);
+  const pathTabs = ['inPlace', 'image'] as const;
 
   return (
     <Shell
@@ -791,7 +972,7 @@ export function DeviceReadingGuide({
       steps={railSteps}
       level={0}
       stage={desktopStage}
-      howto={!undo && active === 'fastboot' && Boolean(frame.recovery)}
+      howto={!undo && active === 'guide-fastboot' && showDesktopRecovery}
     >
       <article className={g.guide}>
         <header className={g.head}>
@@ -799,9 +980,9 @@ export function DeviceReadingGuide({
             <i className={g.dot} aria-hidden="true" />
             {undo ? t('guide.eyebrow.undo', { name: frame.name }) : t('guide.eyebrow.install', { name: frame.name })}
           </span>
-          <h1>{undo ? t('undo.title') : t('guide.title.install', { name: frame.name })}</h1>
+          <h1>{undo ? t('image.restoreOriginal') : t('guide.title.install', { name: frame.name })}</h1>
           <p className={g.lede}>
-            {undo ? t('guide.undo.deviceLede', { the: frame.the }) : (design?.summary ?? inPlaceStageLede)}
+            {undo ? inPlaceWayBack : inPlaceStageLede}
           </p>
           {!undo && totalTime && (
             <div className={g.metaRow}>
@@ -811,7 +992,7 @@ export function DeviceReadingGuide({
         </header>
 
         <GuideHandoff
-          eyebrow={info.secure ? t('guide.banner.eyebrow') : t('browser.https.title')}
+          eyebrow={info.secure ? (undo ? t('guide.banner.undoEyebrow') : t('guide.banner.eyebrow')) : t('browser.https.title')}
           body={browserRequirement}
           sub={info.handheld ? t('guide.banner.keepPlace', { the: frame.the }) : undefined}
           onOpenInstaller={onOpenInstaller}
@@ -820,9 +1001,9 @@ export function DeviceReadingGuide({
 
         {undo ? (
           <>
-            <section id="restore-point" className={`${g.section} ${g.sectionFirst}`} aria-labelledby="restore-point-h">
+            <section id="guide-restore-point" className={`${g.section} ${g.sectionFirst}`} aria-labelledby="guide-restore-point-h">
               <div className={g.sectionHead}>
-                <h2 id="restore-point-h">{t('guide.device.undoStep1')}</h2>
+                <h2 id="guide-restore-point-h" tabIndex={-1}>{`1. ${t('image.rail.restorePoint')}`}</h2>
                 <p>{inPlaceChanges}</p>
               </div>
               <Note tone="info" title={t('image.wayBack')}>
@@ -830,19 +1011,13 @@ export function DeviceReadingGuide({
               </Note>
             </section>
 
-            <section id="fastboot" className={g.section} aria-labelledby="fastboot-h">
+            <section id="guide-fastboot" className={g.section} aria-labelledby="guide-fastboot-h">
               <div className={g.sectionHead}>
-                <h2 id="fastboot-h">{t('guide.device.undoStep2', { the: frame.the })}</h2>
-                <p>{fastbootLede}</p>
+                <h2 id="guide-fastboot-h" tabIndex={-1}>{`2. ${t('image.fastboot.title', { the: frame.the })}`}</h2>
               </div>
-              {frame.recovery && (
-                <div className={g.phoneStage}>
-                  <RecoveryStage data={frame.recovery} pose="play" lamp={{ height: 0.56 }} />
-                </div>
-              )}
-              <div className={x.ticksWrap}>
-                <Instructions steps={fastbootSteps.map((step) => frameRich(forReader(step, info.handheld)))} label={t('connect.steps')} />
-              </div>
+              <Note tone="info" title={t('image.undo.restartUsb')}>
+                {forReader(t('image.undo.restartNote', { the: frame.the }), info.handheld)}
+              </Note>
               <ChromePromptPicture
                 listed={listed}
                 sentence={t('guide.prompt.sentence', { listed })}
@@ -851,30 +1026,43 @@ export function DeviceReadingGuide({
                 compact
                 showQr={false}
                 eyebrow={t('guide.usbStart.eyebrow')}
-                body={
-                  info.handheld
-                    ? t('guide.usbStart.bodyHandheld', { pick: listed })
-                    : t('guide.usbStart.bodyComputer', { pick: listed })
-                }
+                body={forReader(t('guide.usbStart.bodyComputer', { pick: listed }), info.handheld)}
                 info={info}
               />
+              <Collapsible.Root open={manualOpen} onOpenChange={setManualOpen} className={g.disclosure}>
+                <Collapsible.Trigger className={g.quietLink}>
+                  {t('image.undo.byHand')}
+                </Collapsible.Trigger>
+                <Collapsible.Content className={g.disclosureBody}>
+                  <p className="small">{fastbootLede}</p>
+                  {frame.recovery && (
+                    <div className={g.phoneStage}>
+                      <RecoveryStage data={frame.recovery} pose="play" lamp={{ height: 0.56 }} />
+                    </div>
+                  )}
+                  <div className={x.ticksWrap}>
+                    <Instructions steps={fastbootSteps.map((step) => frameRich(forReader(step, info.handheld)))} label={t('image.fastboot.byHand')} />
+                  </div>
+                </Collapsible.Content>
+              </Collapsible.Root>
             </section>
 
-            <section id="restore" className={g.section} aria-labelledby="restore-h">
+            <section id="guide-restore" className={g.section} aria-labelledby="guide-restore-h">
               <div className={g.sectionHead}>
-                <h2 id="restore-h">{t('guide.device.undoStep3')}</h2>
+                <h2 id="guide-restore-h" tabIndex={-1}>{`3. ${t('wizard.rail.restore')}`}</h2>
                 <p>{inPlaceWayBack}</p>
               </div>
+              <p className="small">{t('image.undo.done.unreadable', { the: frame.the })}</p>
             </section>
           </>
         ) : (
           <>
-            <section id="prepare" className={`${g.section} ${g.sectionFirst}`} aria-labelledby="prepare-h">
+            <section id="guide-prepare" className={`${g.section} ${g.sectionFirst}`} aria-labelledby="guide-prepare-h">
               <div className={g.sectionHead}>
-                <h2 id="prepare-h">{t('picker.needs')}</h2>
+                <h2 id="guide-prepare-h" tabIndex={-1}>{t('picker.needs')}</h2>
               </div>
               <ul className={g.needsList}>
-                <li>{info.handheld ? t('guide.needs.browserHandheld') : t('picker.needs.browser')}</li>
+                <li>{forReader(t('picker.needs.browser'), info.handheld)}</li>
                 {(inst?.picker?.needs ?? []).map((item) => (
                   <li key={item}>{forReader(item, info.handheld)}</li>
                 ))}
@@ -884,22 +1072,30 @@ export function DeviceReadingGuide({
                 <span className={g.switcherLabel}>{t('guide.switcher.method')}</span>
                 <div className={g.tabs} role="tablist" aria-label={t('guide.switcher.methodLabel')}>
                   <button
+                    id="device-tab-inPlace"
                     type="button"
                     role="tab"
                     className={g.tab}
                     aria-selected={pathTab === 'inPlace'}
+                    aria-controls="device-panel-inPlace"
+                    tabIndex={pathTab === 'inPlace' ? 0 : -1}
                     onClick={() => { setPathTab('inPlace'); }}
+                    onKeyDown={(e) => { onTabListKeyDown(e, pathTabs, pathTab, setPathTab, 'device'); }}
                   >
-                    {t('guide.device.inPlaceTab')}
+                    {t('choice.mode.inPlace')}
                   </button>
                   <button
+                    id="device-tab-image"
                     type="button"
                     role="tab"
                     className={g.tab}
                     aria-selected={pathTab === 'image'}
+                    aria-controls="device-panel-image"
+                    tabIndex={pathTab === 'image' ? 0 : -1}
                     onClick={() => { setPathTab('image'); }}
+                    onKeyDown={(e) => { onTabListKeyDown(e, pathTabs, pathTab, setPathTab, 'device'); }}
                   >
-                    {t('guide.device.imageTab')}
+                    {t('choice.mode.replace')}
                   </button>
                 </div>
                 <span className={g.methodDetail}>
@@ -907,20 +1103,22 @@ export function DeviceReadingGuide({
                 </span>
               </div>
 
-              {pathTab === 'inPlace' ? (
-                <Note tone="info" title={t('guide.device.inPlaceTab')}>
-                  {inPlaceConfirmLede} {inPlaceCoverNote}
-                </Note>
-              ) : (
-                <Note tone="turn" title={w['confirm.title']}>
-                  {w['confirm.lede']}
-                </Note>
-              )}
+              <div id={`device-panel-${pathTab}`} role="tabpanel" aria-labelledby={`device-tab-${pathTab}`}>
+                {pathTab === 'inPlace' ? (
+                  <Note tone="info" title={t('choice.mode.inPlace')}>
+                    {inPlaceConfirmLede} {inPlaceCoverNote}
+                  </Note>
+                ) : (
+                  <Note tone="turn" title={w['confirm.title']}>
+                    {w['confirm.lede']}
+                  </Note>
+                )}
+              </div>
             </section>
 
-            <section id="fastboot" className={g.section} aria-labelledby="fastboot-h">
+            <section id="guide-fastboot" className={g.section} aria-labelledby="guide-fastboot-h">
               <div className={g.sectionHead}>
-                <h2 id="fastboot-h">{t('guide.device.fastbootTitle', { the: frame.the })}</h2>
+                <h2 id="guide-fastboot-h" tabIndex={-1}>{t('image.fastboot.title', { the: frame.the })}</h2>
                 <p>{fastbootLede}</p>
               </div>
 
@@ -930,8 +1128,8 @@ export function DeviceReadingGuide({
                 </div>
               )}
 
-              <div className={x.ticksWrap}>
-                <Instructions key={pathTab} steps={fastbootSteps.map((step) => frameRich(forReader(step, info.handheld)))} label={t('connect.steps')} />
+              <div className={x.ticksWrap} data-steps="pre-usb">
+                <Instructions key={pathTab} steps={fastbootSteps.map((step) => frameRich(forReader(step, info.handheld)))} label={t('image.fastboot.byHand')} />
               </div>
 
               <ChromePromptPicture
@@ -943,11 +1141,7 @@ export function DeviceReadingGuide({
                 compact
                 showQr={false}
                 eyebrow={t('guide.usbStart.eyebrow')}
-                body={
-                  info.handheld
-                    ? t('guide.usbStart.bodyHandheld', { pick: listed })
-                    : t('guide.usbStart.bodyComputer', { pick: listed })
-                }
+                body={forReader(t('guide.usbStart.bodyComputer', { pick: listed }), info.handheld)}
                 info={info}
               />
 
@@ -964,9 +1158,9 @@ export function DeviceReadingGuide({
               )}
             </section>
 
-            <section id="install" className={g.section} aria-labelledby="install-h">
+            <section id="guide-install" className={g.section} aria-labelledby="guide-install-h">
               <div className={g.sectionHead}>
-                <h2 id="install-h">{t('guide.install.title')}</h2>
+                <h2 id="guide-install-h" tabIndex={-1}>{t('guide.install.title')}</h2>
                 <p>{pathTab === 'inPlace' ? inPlaceStageLede : w['image.lede']}</p>
               </div>
               {pathTab === 'inPlace' ? (
@@ -988,14 +1182,14 @@ export function DeviceReadingGuide({
                   <li>
                     <span className={g.mNum} aria-hidden="true">3</span>
                     <span>
-                      <b>{t('guide.device.secondFastboot')}</b>
+                      <b>{t('image.fastboot.again')}</b>
                       <span className={g.mNote}>{secondFastbootSteps.map((s) => s.replace(/\*\*/g, '')).join(' ')}</span>
                     </span>
                   </li>
                   <li>
                     <span className={g.mNum} aria-hidden="true">4</span>
                     <span>
-                      <b>{t('guide.device.afterCopy')}</b>
+                      <b>{t('image.road.appInstall')}</b>
                       <span className={g.mNote}>{inPlaceAppLede}</span>
                     </span>
                   </li>
@@ -1013,8 +1207,8 @@ export function DeviceReadingGuide({
                     <li>
                       <span className={g.mNum} aria-hidden="true">2</span>
                       <span>
-                        <b>{t('wizard.rail.install')}</b>
-                        <span className={g.mNote}>{forReader(w['adb.firstStart'] ?? '', info.handheld)}</span>
+                        <b>{t('image.row.firstStart')}</b>
+                        <span className={g.mNote}>{word(frame, 'firstStart.note') ?? t('image.row.firstStart.note')} {t('image.road.appInstall')}</span>
                       </span>
                     </li>
                   </ol>
@@ -1022,33 +1216,24 @@ export function DeviceReadingGuide({
                   {w['image.vendor'] && <p className="small">{w['image.vendor']}</p>}
                 </>
               )}
-              <Note tone="info" title={t('guide.device.appNote')}>
-                {forReader(w['app.connectHelp'] ?? w['app.pick.release'] ?? '', info.handheld)}
-              </Note>
+              {w['app.pick.release'] && (
+                <Note tone="info" title={t('guide.device.appNote')}>
+                  {forReader(w['app.pick.release'], info.handheld)}
+                </Note>
+              )}
             </section>
 
-            <section id="setup" className={g.section} aria-labelledby="setup-h">
+            <section id="guide-setup" className={g.section} aria-labelledby="guide-setup-h">
               <div className={g.sectionHead}>
-                <h2 id="setup-h">{t('wizard.rail.setUp')}</h2>
+                <h2 id="guide-setup-h" tabIndex={-1}>{t('wizard.rail.setUp')}</h2>
                 <p>{t('guide.setup.lede')}</p>
               </div>
-              <div className={g.plainCards}>
-                {std.steps.map((stepId) => {
-                  const detail = setupStepCopy(t, stepId);
-                  if (!detail) return null;
-                  return (
-                    <div key={stepId} className={g.plainCard}>
-                      <b>{detail.title}</b>
-                      <span>{detail.body}</span>
-                    </div>
-                  );
-                })}
-              </div>
+              <SetupCards steps={std.steps} />
             </section>
 
-            <section id="undo" className={g.section} aria-labelledby="undo-h">
+            <section id="guide-undo" className={g.section} aria-labelledby="guide-undo-h">
               <div className={g.sectionHead}>
-                <h2 id="undo-h">{t('image.wayBack')}</h2>
+                <h2 id="guide-undo-h" tabIndex={-1}>{t('image.wayBack')}</h2>
                 <p>{inst?.picker?.wayBack ?? inPlaceWayBack}</p>
               </div>
               <div className={g.photoRow}>
@@ -1085,18 +1270,21 @@ const pageOf = (p: UsbPlace) => (p.path.at(-1) === SWITCH ? p.path.slice(0, -1) 
 export function UsbReadingGuide({
   dev,
   base,
+  pathname,
   support,
   initialSection,
 }: {
   dev: UsbFrame;
   base: string;
+  pathname?: string;
   support?: InstallSupport;
   initialSection?: string;
 }) {
   const t = useKilnT();
-  const phone = usePhone();
-  const info = useGuideClient(dev.id, support);
+  const narrow = useNarrowLayout();
+  const info = useGuideClient(dev.id, pathname, support);
   const inst = useInstaller(dev.id);
+  const std = useMemo(() => standardData(dev.id), [dev.id]);
   const [brandId, setBrandId] = useState(() => dev.brands[0]?.id ?? 'other');
   const steps = useMemo(
     () => dev.identifyPicked(brandId === 'other' ? undefined : brandId).steps,
@@ -1105,10 +1293,11 @@ export function UsbReadingGuide({
   const one = steps.debugging.length === 1;
   const first = steps.debugging[0];
   const onDeviceHref = dev.onDevice ? `${base}/${dev.onDevice.route}` : undefined;
-  const onDeviceFullUrl = onDeviceHref
-    ? `${info.url.replace(new RegExp(`${base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}.*$`), '')}${withBase(onDeviceHref)}`
-    : info.url;
-  const sectionIds = useMemo(() => ['prepare', 'debug', 'allow', 'permissions', 'undo'] as const, []);
+  const onDeviceFullUrl = onDeviceHref ? `${info.origin}${withBase(onDeviceHref)}` : info.url;
+  const sectionIds = useMemo(
+    () => ['guide-prepare', 'guide-debug', 'guide-allow', 'guide-permissions', 'guide-setup', 'guide-undo'] as const,
+    [],
+  );
   const { active, jump } = useActiveSection(sectionIds, initialSection);
 
   useEffect(() => {
@@ -1117,14 +1306,15 @@ export function UsbReadingGuide({
 
   const railSteps: RailStep[] = [
     { name: t('wizard.rail.panel'), mark: 'todo', go: { href: '/' } },
-    { name: t('guide.rail.prepare'), mark: active === 'prepare' ? 'now' : 'todo', go: { run: () => jump('prepare') } },
-    { name: t('guide.rail.debug'), mark: active === 'debug' ? 'now' : 'todo', go: { run: () => jump('debug') } },
-    { name: t('guide.rail.allow'), mark: active === 'allow' ? 'now' : 'todo', go: { run: () => jump('allow') } },
-    { name: t('guide.rail.permissions'), mark: active === 'permissions' ? 'now' : 'todo', go: { run: () => jump('permissions') } },
-    { name: t('image.wayBack'), mark: active === 'undo' ? 'now' : 'todo', go: { run: () => jump('undo') } },
+    { name: t('guide.rail.prepare'), mark: active === 'guide-prepare' ? 'now' : 'todo', go: { run: () => jump('guide-prepare') } },
+    { name: t('guide.rail.debug'), mark: active === 'guide-debug' ? 'now' : 'todo', go: { run: () => jump('guide-debug') } },
+    { name: t('guide.rail.allow'), mark: active === 'guide-allow' ? 'now' : 'todo', go: { run: () => jump('guide-allow') } },
+    { name: t('guide.rail.permissions'), mark: active === 'guide-permissions' ? 'now' : 'todo', go: { run: () => jump('guide-permissions') } },
+    { name: t('wizard.rail.setUp'), mark: active === 'guide-setup' ? 'now' : 'todo', go: { run: () => jump('guide-setup') } },
+    { name: t('image.wayBack'), mark: active === 'guide-undo' ? 'now' : 'todo', go: { run: () => jump('guide-undo') } },
   ];
 
-  const desktopStage = !phone && active === 'permissions'
+  const desktopStage = !narrow && (active === 'guide-permissions' || active === 'guide-setup')
     ? <PanelStage frameId={dev.id} awake lamp={{ height: 1, cool: true }} />
     : (
       <UplightStageFrame lamp={{ height: 0.72 }}>
@@ -1133,6 +1323,7 @@ export function UsbReadingGuide({
     );
 
   const grants = Object.entries(dev.grants).filter((entry): entry is [string, NonNullable<typeof entry[1]>] => Boolean(entry[1]));
+  const brandIds = useMemo(() => [...dev.brands.map((b) => b.id), 'other'], [dev.brands]);
 
   return (
     <Shell readOnly steps={railSteps} level={0} stage={desktopStage}>
@@ -1142,7 +1333,7 @@ export function UsbReadingGuide({
             <i className={`${g.dot} ${g.dotInfo}`} aria-hidden="true" />
             {t('guide.eyebrow.install', { name: dev.name })}
           </span>
-          <h1>{t('guide.title.installThe', { the: dev.the })}</h1>
+          <h1>{t('image.title', { the: dev.the })}</h1>
           <p className={g.lede}>{t('usb.whatKilnDoes')}</p>
         </header>
 
@@ -1169,16 +1360,16 @@ export function UsbReadingGuide({
           info={info}
         />
 
-        <section id="prepare" className={`${g.section} ${g.sectionFirst}`} aria-labelledby="prepare-h">
+        <section id="guide-prepare" className={`${g.section} ${g.sectionFirst}`} aria-labelledby="guide-prepare-h">
           <div className={g.sectionHead}>
-            <h2 id="prepare-h">{t('picker.needs')}</h2>
+            <h2 id="guide-prepare-h" tabIndex={-1}>{t('picker.needs')}</h2>
             <p>
               {t('usb.find.needs', { needs: dev.needs.release })}
               {dev.onDevice?.lines.legacy && dev.onDevice.lines.legacy !== dev.onDevice.lines.generic ? ` ${t('guide.tablet.legacyNote')}` : ''}
             </p>
           </div>
           <ul className={g.needsList}>
-            <li>{info.handheld ? t('guide.tablet.browserHandheld') : t('guide.tablet.browserComputer')}</li>
+            <li>{forReader(t('guide.tablet.browserComputer'), info.handheld)}</li>
             {(inst?.picker?.needs ?? []).map((item) => <li key={item}>{forReader(item, info.handheld)}</li>)}
           </ul>
           {inst?.picker?.wayBack && (
@@ -1189,9 +1380,9 @@ export function UsbReadingGuide({
           )}
         </section>
 
-        <section id="debug" className={g.section} aria-labelledby="debug-h">
+        <section id="guide-debug" className={g.section} aria-labelledby="guide-debug-h">
           <div className={g.sectionHead}>
-            <h2 id="debug-h">{t('usb.debug.title')}</h2>
+            <h2 id="guide-debug-h" tabIndex={-1}>{t('usb.debug.title')}</h2>
             <p>{t('usb.debug.lede', { the: dev.the })}</p>
           </div>
 
@@ -1202,21 +1393,29 @@ export function UsbReadingGuide({
                 {dev.brands.map((b) => (
                   <button
                     key={b.id}
+                    id={`brand-tab-${b.id}`}
                     type="button"
                     role="tab"
                     className={g.tab}
                     aria-selected={b.id === brandId}
+                    aria-controls={`brand-panel-${b.id}`}
+                    tabIndex={b.id === brandId ? 0 : -1}
                     onClick={() => { setBrandId(b.id); }}
+                    onKeyDown={(e) => { onTabListKeyDown(e, brandIds, brandId, setBrandId, 'brand'); }}
                   >
                     {b.name}
                   </button>
                 ))}
                 <button
+                  id="brand-tab-other"
                   type="button"
                   role="tab"
                   className={g.tab}
                   aria-selected={brandId === 'other'}
+                  aria-controls="brand-panel-other"
+                  tabIndex={brandId === 'other' ? 0 : -1}
                   onClick={() => { setBrandId('other'); }}
+                  onKeyDown={(e) => { onTabListKeyDown(e, brandIds, brandId, setBrandId, 'brand'); }}
                 >
                   {t('usb.brand.other')}
                 </button>
@@ -1224,42 +1423,61 @@ export function UsbReadingGuide({
             </div>
           )}
 
-          <ol className="num">
-            <li>
-              <b>{t('usb.debug.open')}</b> <Path path={steps.unlock.path} />
-              <small>{rich(t, 'usb.debug.tap', { tap: <b>{steps.unlock.tap}</b> })}{steps.unlock.note && <> {forReader(steps.unlock.note, info.handheld)}</>}</small>
-            </li>
-            <li>
-              <b>{t('usb.debug.then')}</b> {one && first && <Path path={pageOf(first)} />}
-              {!one && (
-                <ul className="when">
-                  {steps.debugging.map((p) => (
-                    <li key={p.path.join('/')}>{p.when && <span className="small">{p.when}: </span>}<Path path={pageOf(p)} /></li>
-                  ))}
-                </ul>
-              )}
-              <small>
-                {rich(t, 'usb.debug.turnOn', { switch: <b>{SWITCH}</b> })}
-                {steps.debugging.map((p) => p.note).filter(Boolean).map((n) => ` ${forReader(n!, info.handheld)}`).join('')}
-              </small>
-            </li>
-          </ol>
+          <div
+            id={!dev.prepared ? `brand-panel-${brandId}` : undefined}
+            role={!dev.prepared ? 'tabpanel' : undefined}
+            aria-labelledby={!dev.prepared ? `brand-tab-${brandId}` : undefined}
+            data-steps="pre-usb"
+          >
+            <ol className="num">
+              <li>
+                <b>{t('usb.debug.open')}</b> <Path path={steps.unlock.path} />
+                <small>{rich(t, 'usb.debug.tap', { tap: <b>{steps.unlock.tap}</b> })}{steps.unlock.note && <> {forReader(steps.unlock.note, info.handheld)}</>}</small>
+              </li>
+              <li>
+                <b>{t('usb.debug.then')}</b> {one && first && <Path path={pageOf(first)} />}
+                {!one && (
+                  <ul className="when">
+                    {steps.debugging.map((p) => (
+                      <li key={p.path.join('/')}>{p.when && <span className="small">{p.when}: </span>}<Path path={pageOf(p)} /></li>
+                    ))}
+                  </ul>
+                )}
+                <small>
+                  {rich(t, 'usb.debug.turnOn', { switch: <b>{SWITCH}</b> })}
+                  {steps.debugging.map((p) => p.note).filter(Boolean).map((n) => ` ${forReader(n!, info.handheld)}`).join('')}
+                </small>
+              </li>
+            </ol>
 
-          <p className="small">
-            {rich(t, 'usb.debug.sources', {
-              sources: steps.sources.map((src, i) => (
-                <span key={src.href}>
-                  {i > 0 && ` ${t('usb.debug.and')} `}
-                  <a className="link" href={src.href} target="_blank" rel="noreferrer">{src.title.split(':')[0]}</a>
-                </span>
-              )),
-            })}
-          </p>
+            <p className="small">
+              {rich(t, 'usb.debug.sources', {
+                sources: steps.sources.map((src, i) => (
+                  <span key={src.href}>
+                    {i > 0 && ` ${t('usb.debug.and')} `}
+                    <a className="link" href={src.href} target="_blank" rel="noreferrer">{src.title.split(':')[0]}</a>
+                  </span>
+                )),
+              })}
+            </p>
+          </div>
         </section>
 
-        <section id="allow" className={g.section} aria-labelledby="allow-h">
+        <GuideHandoff
+          compact
+          showQr={false}
+          eyebrow={t('guide.usbStart.eyebrow')}
+          body={
+            info.handheld
+              ? t('guide.usbStart.tabletHandheld', { the: dev.the })
+              : t('guide.usbStart.tabletComputer', { the: dev.the })
+          }
+          info={info}
+        />
+
+        <section id="guide-allow" className={g.section} aria-labelledby="guide-allow-h">
           <div className={g.sectionHead}>
-            <h2 id="allow-h">{t('usb.allow.title', { the: dev.the })}</h2>
+            <h2 id="guide-allow-h" tabIndex={-1}>{t('usb.allow.title', { the: dev.the })}</h2>
             <p>{forReader(cap(t('usb.allow.lede', { the: dev.the })), info.handheld)}</p>
           </div>
 
@@ -1273,23 +1491,11 @@ export function UsbReadingGuide({
               </div>
             </div>
           </div>
-
-          <GuideHandoff
-            compact
-            showQr={false}
-            eyebrow={t('guide.usbStart.eyebrow')}
-            body={
-              info.handheld
-                ? t('guide.usbStart.tabletHandheld', { the: dev.the })
-                : t('guide.usbStart.tabletComputer', { the: dev.the })
-            }
-            info={info}
-          />
         </section>
 
-        <section id="permissions" className={g.section} aria-labelledby="permissions-h">
+        <section id="guide-permissions" className={g.section} aria-labelledby="guide-permissions-h">
           <div className={g.sectionHead}>
-            <h2 id="permissions-h">{t('guide.tablet.grantsTitle')}</h2>
+            <h2 id="guide-permissions-h" tabIndex={-1}>{t('guide.tablet.grantsTitle')}</h2>
             <p>{t('guide.tablet.grantsLede')}</p>
           </div>
           <div className={g.grantList}>
@@ -1301,16 +1507,26 @@ export function UsbReadingGuide({
             ))}
           </div>
           {dev.screenLock && (
-            <Note tone="info" title={t('guide.tablet.screenLockTitle')}>{dev.screenLock.line}</Note>
+            <Note tone="info" title={t('screenLock.title')}>
+              {t('guide.tablet.screenLockNote', { the: dev.the })}
+              {dev.screenLock.help && <>{' '}<a className="link" href={dev.screenLock.help} target="_blank" rel="noopener">{t('screenLock.how')} ↗</a></>}
+            </Note>
           )}
         </section>
 
-        <section id="undo" className={g.section} aria-labelledby="undo-h">
+        <section id="guide-setup" className={g.section} aria-labelledby="guide-setup-h">
           <div className={g.sectionHead}>
-            <h2 id="undo-h">{t('image.wayBack')}</h2>
+            <h2 id="guide-setup-h" tabIndex={-1}>{t('wizard.rail.setUp')}</h2>
+            <p>{t('guide.setup.lede')}</p>
+          </div>
+          <SetupCards steps={std.steps} />
+        </section>
+
+        <section id="guide-undo" className={g.section} aria-labelledby="guide-undo-h">
+          <div className={g.sectionHead}>
+            <h2 id="guide-undo-h" tabIndex={-1}>{t('image.wayBack')}</h2>
             <p>{t('usb.find.undoLede', { the: dev.the })}</p>
           </div>
-          <p className="small">{t('guide.tablet.uninstallNote')}</p>
         </section>
 
         <footer className={g.guideFoot}>
@@ -1326,14 +1542,16 @@ export function UsbReadingGuide({
 export function SetupReadingGuide({
   frame,
   base,
+  pathname,
   support,
 }: {
   frame: StandardFrame;
   base: string;
+  pathname?: string;
   support?: InstallSupport;
 }) {
   const t = useKilnT();
-  const info = useGuideClient(frame.id, support);
+  const info = useGuideClient(frame.id, pathname, support);
   const the = frame.the ?? `the ${frame.short}`;
   const railSteps: RailStep[] = [
     { name: t('wizard.rail.panel'), mark: 'todo', go: { href: '/' } },
@@ -1355,28 +1573,17 @@ export function SetupReadingGuide({
         <GuideHandoff
           eyebrow={info.secure ? t('guide.banner.eyebrow') : t('browser.https.title')}
           body={info.secure
-            ? (info.handheld ? t('guide.banner.bodyHandheld', { the }) : t('guide.banner.bodyComputer', { the }))
+            ? forReader(t('guide.banner.bodyComputer', { the }), info.handheld)
             : t('browser.https.body')}
           info={info}
         />
 
-        <section id="setup" className={`${g.section} ${g.sectionFirst}`} aria-labelledby="setup-h">
+        <section id="guide-setup" className={`${g.section} ${g.sectionFirst}`} aria-labelledby="guide-setup-h">
           <div className={g.sectionHead}>
-            <h2 id="setup-h">{t('wizard.rail.setUp')}</h2>
+            <h2 id="guide-setup-h" tabIndex={-1}>{t('wizard.rail.setUp')}</h2>
             <p>{t('guide.setup.lede')}</p>
           </div>
-          <div className={g.plainCards}>
-            {frame.steps.map((stepId) => {
-              const detail = setupStepCopy(t, stepId);
-              if (!detail) return null;
-              return (
-                <div key={stepId} className={g.plainCard}>
-                  <b>{detail.title}</b>
-                  <span>{detail.body}</span>
-                </div>
-              );
-            })}
-          </div>
+          <SetupCards steps={frame.steps} />
         </section>
 
         <footer className={g.guideFoot}>

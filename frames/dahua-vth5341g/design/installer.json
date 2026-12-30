@@ -50,8 +50,8 @@
       "why": "total: RAM MaskROM handoff, 32 MiB boot (read twice) and 64 MiB recovery over USB 2, Magisk boot patch, first start, and app provisioning"
     },
     "recoveryNote": {
-      "title": "Release the TP1–TP2 bridge before clicking Connect",
-      "body": "TP1–TP2 holds the eMMC bus low to enter MaskROM. Once PoE powers the panel on for ~2 seconds, remove the bridge completely before clicking Connect so the eMMC can initialize."
+      "title": "Release the TP1–TP2 bridge before connecting",
+      "body": "TP1–TP2 holds the eMMC bus low to enter MaskROM. Once PoE powers the panel on for ~2 seconds, remove the bridge completely before connecting in Kiln so the eMMC can initialize."
     },
     "recoverySteps": [
       "**Remove the rear cover** (4 screws) to expose the mainboard and connect a **Micro-USB data cable** from this computer to port **J2** (top-right edge of the board).",

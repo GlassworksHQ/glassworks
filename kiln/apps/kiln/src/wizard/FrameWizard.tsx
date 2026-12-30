@@ -4,9 +4,9 @@ import { loadOrCreateAdbKey } from '@glassworks/adb';
 import { FelDevice } from '@glassworks/fel';
 import { Assets, BackupStore, webUsbDevices } from '@glassworks/kiln-core';
 import { usePathname, useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { withBase } from '../basePath';
-import { useInstallSupport } from '../components/browserSupport';
+import { markInstallerOpened, useInstallerOpened, useInstallSupport } from '../components/browserSupport';
 import { WizardReadingGuide } from '../components/ReadingGuide';
 import { useDisplayFrame } from '../i18n/frameNames';
 import { frameAssets } from './assets';
@@ -72,12 +72,14 @@ function create(frame: KilnFrame, demoFrame: DemoFrame | undefined, base: string
  * someone enters a route after the old session began a flow (routes.ts, `fresh`).
  */
 export function FrameWizard({ frame, demo, base }: { frame: KilnFrame; demo?: DemoFrame; base: string }) {
-  const support = useInstallSupport(frame.id);
-  const displayFrame = useDisplayFrame(frame);
   const path = usePathname() ?? '';
-  const [openedInstaller, setOpenedInstaller] = useState(false);
+  const support = useInstallSupport(frame.id, path);
+  const openedInstaller = useInstallerOpened(frame.id);
+  const displayFrame = useDisplayFrame(frame);
+  const activeEntry = useSyncExternalStore(registry.subscribe, registry.get, registry.get);
+  const hasActiveSession = activeEntry?.base === base;
   if (support === undefined) return null;
-  if (!support.canInstall || (support.preferGuide && !openedInstaller)) {
+  if (!support.canInstall || (support.preferGuide && !openedInstaller && !hasActiveSession)) {
     const isUndo = path.startsWith(`${base}/undo`);
     const isSetup = path.startsWith(`${base}/set-up`) || path === `${base}/done` || path === `${base}/resume`;
     return (
@@ -85,9 +87,10 @@ export function FrameWizard({ frame, demo, base }: { frame: KilnFrame; demo?: De
         frame={displayFrame}
         base={base}
         undo={isUndo}
+        pathname={path || undefined}
         support={support}
-        initialSection={isSetup ? 'setup' : undefined}
-        onOpenInstaller={support.canInstall && support.preferGuide ? () => { setOpenedInstaller(true); } : undefined}
+        initialSection={isSetup ? 'guide-setup' : undefined}
+        onOpenInstaller={support.canInstall && support.preferGuide ? () => { markInstallerOpened(frame.id); } : undefined}
       />
     );
   }
