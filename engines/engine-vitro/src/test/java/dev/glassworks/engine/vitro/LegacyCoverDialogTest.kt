@@ -14,8 +14,10 @@ import android.os.Looper
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.AnimatorScale
 import dev.glassworks.engine.vitro.cards.CoverFavoritesView
+import dev.glassworks.engine.vitro.cards.LegacyCoverDialog
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.VerticalCoverSliderView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -28,6 +30,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import java.io.File
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -45,15 +48,18 @@ class LegacyCoverDialogTest {
     private val sizes = listOf(1024 to 800, 1440 to 900, 480 to 1280, 960 to 480)
     private val purple = Color.rgb(146, 107, 199)
 
-    private fun sheet(w: Int, h: Int, position: Int, dark: Boolean, version: String): MoreInfoSheet {
+    private fun sheet(
+        w: Int, h: Int, position: Int?, dark: Boolean, version: String,
+        cover: String = "open", features: Int = 15, vars: Map<String, String> = emptyMap(),
+    ): MoreInfoSheet {
         MdiIcons.init(activity)
         val store = EntityStore()
-        val state = EntityState("cover.study", "open", mapOf("friendly_name" to "Study blind", "device_class" to "blind",
-            "current_position" to position, "supported_features" to 15), lastChanged = 300.0)
+        val state = EntityState("cover.study", cover, mapOf("friendly_name" to "Study blind", "device_class" to "blind",
+            "current_position" to position, "supported_features" to features), lastChanged = 300.0)
         store.putLocal(state)
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store, haConfig = { JSONObject().put("version", version) },
-            theme = ThemeResolver.resolve(ThemeCatalog(haVersion = version), dark), resources = emptyList(),
+            theme = ThemeResolver.resolve(ThemeCatalog(haVersion = version), dark).let { it.copy(vars = it.vars + vars) }, resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, now = { 600_000L },
             navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
             callWs = { _, done -> done(true, JSONObject("""{"options":{"cover":{"favorite_positions":[15,62.5]}}}"""), null) },
@@ -165,6 +171,45 @@ class LegacyCoverDialogTest {
         } finally { metrics.density = original }
     }
 
+    /** `--state-cover-inactive-color` is the open color on the position control, so only an unavailable cover is gray. */
+    @Test fun aClosedOrUnknownCoversSliderHasTheOpenColor() {
+        fun bar(cover: String, position: Int?, version: String, vars: Map<String, String> = emptyMap()): Int {
+            val slider = all(sheet(1024, 800, position, false, version, cover, vars = vars)).filterIsInstance<VerticalCoverSliderView>().single()
+            val bitmap = Bitmap.createBitmap(slider.width, slider.height, Bitmap.Config.ARGB_8888)
+            slider.draw(Canvas(bitmap))
+            return bitmap.getPixel(slider.width / 2, 10).also { bitmap.recycle() }
+        }
+        for (version in listOf("2026.10.4", "2026.11.3")) {
+            val open = bar("open", 30, version)
+            assertEquals("the bar hangs from the top", 255, Color.alpha(open))
+            assertEquals("closed on $version", open, bar("closed", 0, version))
+            assertEquals("unknown on $version", open, bar("unknown", null, version))
+            assertNotEquals("unavailable on $version", open, bar("unavailable", null, version))
+            // A theme's inactive color is what the control replaces. Its color for the state itself wins.
+            assertEquals("inactive on $version", open, bar("unknown", null, version, mapOf("state-cover-inactive-color" to "#00ff00")))
+            val own = bar("closed", 0, version, mapOf("state-cover-closed-color" to "#00ff00"))
+            assertTrue("closed's own color on $version: ${Integer.toHexString(own)}", Color.green(own) > 250 && Color.red(own) < 5)
+        }
+    }
+
+    /** more-info-cover puts nothing below the state for a cover without features. A lone Stop keeps the buttons' height. */
+    @Test fun aCoverThatCannotDoAnythingLeavesNoEmptySpace() {
+        val metrics = activity.resources.displayMetrics
+        val original = metrics.density
+        try {
+            for (dp in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) for (version in listOf("2026.10.4", "2026.11.3")) {
+                metrics.density = dp
+                fun control(features: Int): Int {
+                    val dialog = all(sheet(1024, 800, null, false, version, features = features)).filterIsInstance<LegacyCoverDialog>().single() as ViewGroup
+                    return (0 until dialog.childCount).map(dialog::getChildAt).single { it.javaClass == FrameLayout::class.java }
+                        .let { if (it.visibility == View.GONE) 0 else it.height }
+                }
+                assertEquals("nothing at $dp on $version", 0, control(0))
+                assertEquals("a lone Stop at $dp on $version", Math.round(320 * dp), control(8))
+            }
+        } finally { metrics.density = original }
+    }
+
     @Test fun pictures() {
         val dir = System.getProperty("vitro.mockupDir") ?: return
         for ((w, h) in sizes) for (dark in listOf(false, true)) for (position in listOf(30, 60)) {
@@ -176,6 +221,14 @@ class LegacyCoverDialogTest {
             val file = File(dir, "cover-$w-$h-$dark-$position.png")
             file.parentFile?.mkdirs()
             file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            bitmap.recycle()
+        }
+        for ((name, features) in listOf("unknown" to 15, "nothing" to 0)) for ((w, h) in listOf(1024 to 800, 480 to 1280)) {
+            val s = sheet(w, h, null, false, "2026.11.3", if (features == 0) "open" else "unknown", features)
+            val bitmap = Bitmap.createBitmap(s.width, s.height, Bitmap.Config.ARGB_8888)
+            bitmap.eraseColor(Color.LTGRAY)
+            s.draw(Canvas(bitmap))
+            File(dir, "cover-$name-$w-$h.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
             bitmap.recycle()
         }
     }
