@@ -15,8 +15,9 @@ import { SIM_LAYOUT as DAHUA_SIM, vthRecipe } from '@glassworks/dahua-vth5341g-i
 import { fakeVth } from '@glassworks/dahua-vth5341g-installer/fakes';
 import { SIM_LAYOUT as X1I_SIM, x1iRecipe } from '@glassworks/shelly-wall-display-x1i-installer';
 import { fakeX1i } from '@glassworks/shelly-wall-display-x1i-installer/fakes';
-import { SIM_LAYOUT as X2I_SIM, x2iRecipe } from '@glassworks/shelly-wall-display-x2i-installer';
+import { SIM_LAYOUT as X2I_SIM, temporaryLoader as x2iTemporaryLoader, x2iRecipe } from '@glassworks/shelly-wall-display-x2i-installer';
 import { fakeX2i } from '@glassworks/shelly-wall-display-x2i-installer/fakes';
+import { kilnFrame as x2iFrame } from '@glassworks/shelly-wall-display-x2i-installer/kiln';
 import { SIM_LAYOUT as XL_SIM, temporaryLoader as xlTemporaryLoader, xlRecipe } from '@glassworks/shelly-wall-display-xl-installer';
 import { fakeXl } from '@glassworks/shelly-wall-display-xl-installer/fakes';
 import { kilnFrame as xlFrame } from '@glassworks/shelly-wall-display-xl-installer/kiln';
@@ -817,5 +818,287 @@ describe('Shelly XL checkpoint reuse and storage-full error page through Session
     expect(Buffer.from(panel.copyA()).equals(stockUbootA)).toBe(true);
     expect(Buffer.from(panel.copyB()).equals(stockUbootA)).toBe(true);
     session.close();
+  });
+});
+
+describe('real X2i and XL recipes: Restore anyway / Try again after LOADER_PUT_BACK and real-recipe stop-point rows', () => {
+  it('X2i: after boot mismatch puts loader back and clears appsBack, "Restore this one anyway" goes to undo-remove (not connect), keeps bound override across Remove Glassworks, and finishes to Done', async () => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const store = new BackupStore('x2i-restore-anyway-remove-db');
+    const panel = await fakeX2i({ layout: X2I_SIM });
+    const stockBoot = new Uint8Array(panel.boot);
+    const stockUbootA = new Uint8Array(panel.copyA());
+    // Different kernel byte -> compareBoot returns mismatch while Copy B matches.
+    const otherBoot = new Uint8Array(stockBoot);
+    otherBoot[2048 + 64] = (otherBoot.at(2048 + 64) ?? 0) ^ 0xff;
+    const files = await Promise.all([
+      backupFile('boot', otherBoot),
+      backupFile('uboot_a', stockUbootA),
+    ]);
+    await store.save({
+      id: 'shelly-x2i-backup-20261220-164500',
+      created: '2026-12-20T16:45:00Z',
+      bootWasPatched: false,
+      files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })),
+    }, files);
+
+    let giveBackCalls = 0;
+    const recipe = x2iRecipe({ layout: X2I_SIM, busybox: async () => ARM64_BUSYBOX, patch: realPatch });
+    const frame = {
+      ...x2iFrame,
+      recipe,
+      giveBack: async () => {
+        giveBackCalls += 1;
+        return { app: 'removed' as const, inRecovery: true, note: 'Glassworks is removed and the panel is restarting into recovery mode.' };
+      },
+    };
+    const session = new Session({
+      recipe,
+      frame,
+      requestFel: async () => new RockUsbLoader(panel.device),
+      asset: async () => new Uint8Array(16),
+      hasAsset: async () => false,
+      backups: store,
+      loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+      sleep: async () => {},
+      devices: {
+        knownFastboot: async () => (panel.device.unlocked ? RockUsbInstaller.open(panel.device, X2I_SIM, x2iTemporaryLoader) : undefined),
+        requestFastboot: async () => RockUsbInstaller.open(panel.device, X2I_SIM, x2iTemporaryLoader),
+        knownAdb: async () => undefined,
+        requestAdb: async () => ({ run: async () => ({ out: 'vJenna.7e9d5e6\n', code: 0 }), push: async () => {}, close: async () => {} }),
+      },
+    });
+    try {
+      await session.openUndo();
+      await session.undoContinue();
+      await session.undoRemove();
+      expect(giveBackCalls).toBe(1);
+      expect(session.store.state.screen).toBe('connect');
+
+      // Mismatch puts original loader back and clears appsBack/inRecovery.
+      await session.connectFel();
+      expect(session.store.state.screen).toBe('error');
+      expect(session.store.state.putBack).toBe(true);
+      expect(session.store.state.undo.appsBack).toBe(false);
+      expect(session.store.state.undo.inRecovery).toBe(false);
+      expect(Buffer.from(panel.copyA()).equals(stockUbootA)).toBe(true);
+
+      // Confirm "Restore this one anyway": with no open link and appsBack false, must go to undo-remove!
+      await session.undoRestoreAnyway();
+      expect(session.store.state.screen).toBe('undo-remove');
+
+      // Running Remove Glassworks again preserves the bound override for this exact backup & installed boot.
+      await session.undoRemove();
+      expect(giveBackCalls).toBe(2);
+      expect(session.store.state.screen).toBe('connect');
+
+      await session.connectFel();
+      expect(session.store.state.screen).toBe('done');
+      expect(Buffer.from(panel.part('boot')).equals(otherBoot)).toBe(true);
+      expect(Buffer.from(panel.copyA()).equals(stockUbootA)).toBe(true);
+    } finally {
+      session.close();
+    }
+  });
+
+  it('XL: after two boot-read failures put loader back and clear appsBack, "Try again" goes to undo-remove (not connect) and finishes to Done', async () => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const store = new BackupStore('xl-try-again-remove-db');
+    const panel = await fakeXl({ layout: XL_SIM });
+    const stockBoot = new Uint8Array(panel.boot);
+    const stockUbootA = new Uint8Array(panel.copyA());
+    const files = await Promise.all([
+      backupFile('boot', stockBoot),
+      backupFile('uboot_a', stockUbootA),
+    ]);
+    await store.save({
+      id: 'shelly-xl-backup-20261220-164500',
+      created: '2026-12-20T16:45:00Z',
+      bootWasPatched: false,
+      files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })),
+    }, files);
+
+    let giveBackCalls = 0;
+    let failBootReads = 2;
+    const recipe = xlRecipe({ layout: XL_SIM, busybox: async () => ARM64_BUSYBOX, patch: realPatch });
+    const frame = {
+      ...xlFrame,
+      recipe,
+      giveBack: async () => {
+        giveBackCalls += 1;
+        return { app: 'removed' as const, inRecovery: true, note: 'Glassworks is removed and the panel is restarting into recovery mode.' };
+      },
+    };
+    const openLink = async () => {
+      const link = await RockUsbInstaller.open(panel.device, XL_SIM, xlTemporaryLoader);
+      const origRead = link.readPartition.bind(link);
+      link.readPartition = async (part, onProgress) => {
+        if (part === 'boot' && failBootReads > 0) {
+          failBootReads -= 1;
+          throw new Error('transfer error: transient USB read failure');
+        }
+        return origRead(part, onProgress);
+      };
+      return link;
+    };
+    const session = new Session({
+      recipe,
+      frame,
+      requestFel: async () => new RockUsbLoader(panel.device),
+      asset: async () => new Uint8Array(16),
+      hasAsset: async () => false,
+      backups: store,
+      loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+      sleep: async () => {},
+      devices: {
+        knownFastboot: async () => (panel.device.unlocked ? openLink() : undefined),
+        requestFastboot: async () => openLink(),
+        knownAdb: async () => undefined,
+        requestAdb: async () => ({ run: async () => ({ out: '2.8.0\n', code: 0 }), push: async () => {}, close: async () => {} }),
+      },
+    });
+    try {
+      await session.openUndo();
+      await session.undoContinue();
+      await session.undoRemove();
+      expect(giveBackCalls).toBe(1);
+
+      // Two boot reads fail -> loader is put back, appsBack & inRecovery cleared.
+      await session.connectFel();
+      expect(session.store.state.screen).toBe('error');
+      expect(session.store.state.putBack).toBe(true);
+      expect(session.store.state.undo.appsBack).toBe(false);
+      expect(session.store.state.undo.inRecovery).toBe(false);
+      expect(Buffer.from(panel.copyA()).equals(stockUbootA)).toBe(true);
+
+      // Clicking "Try again" (retryConnection) must go back to undo-remove so Shelly's launcher is re-enabled!
+      session.retryConnection();
+      expect(session.store.state.screen).toBe('undo-remove');
+
+      await session.undoRemove();
+      expect(giveBackCalls).toBe(2);
+      expect(session.store.state.screen).toBe('connect');
+
+      await session.connectFel();
+      expect(session.store.state.screen).toBe('done');
+      expect(Buffer.from(panel.part('boot')).equals(stockBoot)).toBe(true);
+      expect(Buffer.from(panel.copyA()).equals(stockUbootA)).toBe(true);
+    } finally {
+      session.close();
+    }
+  });
+
+  it.each([
+    {
+      name: 'real X2i recipe / whole-boot mismatch -> LOADER_PUT_BACK restores stock Copy A, clears flags, next=undo-remove',
+      which: 'x2i' as const,
+      stop: 'mismatch' as const,
+      wantAppsBack: false,
+      wantInRecovery: false,
+      wantBootWriteStarted: false,
+      wantNextScreen: 'undo-remove' as const,
+      wantStockCopyA: true,
+    },
+    {
+      name: 'real X2i recipe / first-chunk-before-progress -> keeps temporary loader & flags, next=connect',
+      which: 'x2i' as const,
+      stop: 'before-progress' as const,
+      wantAppsBack: true,
+      wantInRecovery: true,
+      wantBootWriteStarted: true,
+      wantNextScreen: 'connect' as const,
+      wantStockCopyA: false,
+    },
+    {
+      name: 'real XL recipe / cut during uboot_a (Copy A) -> keeps flags & bootWriteStarted, next=connect',
+      which: 'xl' as const,
+      stop: 'during-uboot-a' as const,
+      wantAppsBack: true,
+      wantInRecovery: true,
+      wantBootWriteStarted: true,
+      wantNextScreen: 'connect' as const,
+      wantStockCopyA: false,
+    },
+  ])('stop-point matrix (real recipe): $name', async (c) => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const store = new BackupStore(`real-matrix-${c.which}-${c.stop}-db`);
+    const isX2i = c.which === 'x2i';
+    const panel = isX2i ? await fakeX2i({ layout: X2I_SIM }) : await fakeXl({ layout: XL_SIM });
+    const stockBoot = new Uint8Array(panel.boot);
+    const stockUbootA = new Uint8Array(panel.copyA());
+    const backupBoot = c.stop === 'mismatch'
+      ? (() => { const b = new Uint8Array(stockBoot); b[2048 + 64] = (b.at(2048 + 64) ?? 0) ^ 0xff; return b; })()
+      : stockBoot;
+    const files = await Promise.all([
+      backupFile('boot', backupBoot),
+      backupFile('uboot_a', stockUbootA),
+    ]);
+    await store.save({
+      id: `${c.which}-backup-20261220-164500`,
+      created: '2026-12-20T16:45:00Z',
+      bootWasPatched: false,
+      files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })),
+    }, files);
+
+    const layout = isX2i ? X2I_SIM : XL_SIM;
+    const tempLoader = isX2i ? x2iTemporaryLoader : xlTemporaryLoader;
+    const recipe = isX2i
+      ? x2iRecipe({ layout: X2I_SIM, busybox: async () => ARM64_BUSYBOX, patch: realPatch })
+      : xlRecipe({ layout: XL_SIM, busybox: async () => ARM64_BUSYBOX, patch: realPatch });
+    const baseFrame = isX2i ? x2iFrame : xlFrame;
+    const frame = {
+      ...baseFrame,
+      recipe,
+      giveBack: async () => ({ app: 'removed' as const, inRecovery: true, note: 'Glassworks is removed.' }),
+    };
+    const openLink = async () => {
+      const link = await RockUsbInstaller.open(panel.device, layout, tempLoader);
+      const origFlash = link.flashVerified.bind(link);
+      link.flashVerified = async (part, data, onProgress) => {
+        if (c.stop === 'before-progress' && part === 'boot') {
+          throw new Error('transfer error: the device was disconnected');
+        }
+        if (c.stop === 'during-uboot-a' && part === 'uboot_a') {
+          onProgress?.('write', 1024, data.length);
+          throw new Error('transfer error: the device was disconnected');
+        }
+        return origFlash(part, data, onProgress);
+      };
+      return link;
+    };
+    const session = new Session({
+      recipe,
+      frame,
+      requestFel: async () => new RockUsbLoader(panel.device),
+      asset: async () => new Uint8Array(16),
+      hasAsset: async () => false,
+      backups: store,
+      loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+      sleep: async () => {},
+      devices: {
+        knownFastboot: async () => (panel.device.unlocked ? openLink() : undefined),
+        requestFastboot: async () => openLink(),
+        knownAdb: async () => undefined,
+        requestAdb: async () => ({ run: async () => ({ out: '2.8.0\n', code: 0 }), push: async () => {}, close: async () => {} }),
+      },
+    });
+    try {
+      await session.openUndo();
+      await session.undoContinue();
+      await session.undoRemove();
+      await session.connectFel();
+
+      expect(session.store.state.screen).toBe('error');
+      expect(session.store.state.undo.appsBack).toBe(c.wantAppsBack);
+      expect(session.store.state.undo.inRecovery).toBe(c.wantInRecovery);
+      expect(Boolean(session.store.state.undo.bootWriteStarted)).toBe(c.wantBootWriteStarted);
+      expect(Buffer.from(panel.copyA()).equals(stockUbootA)).toBe(c.wantStockCopyA);
+
+      await session.openUndo();
+      await session.undoContinue();
+      expect(session.store.state.screen).toBe(c.wantNextScreen);
+    } finally {
+      session.close();
+    }
   });
 });

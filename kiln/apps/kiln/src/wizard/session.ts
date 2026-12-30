@@ -107,6 +107,8 @@ export class Session extends StandardSession {
   private bootOverride?: BootOverride;
   /** Open recovery link kept across a stop when the panel's boot may not start (no reboot, no new Loader entry). */
   private openLink?: { fb: InstallerLink; hadTemporaryLoader: boolean };
+  /** In-memory SHA-256 identity of the panel that owns the current Undo flags (`appsBack`/`bootWriteStarted`). Never logged, shown, or persisted. */
+  private undoPanelHash?: string;
   /** In-flight close promise from `dropOpenLink()`, awaited before any new USB link is claimed. */
   private closingLink?: Promise<void>;
   private readonly measurement = new InstallMeasurement();
@@ -203,7 +205,16 @@ export class Session extends StandardSession {
   }
 
   override retryConnection(): void {
+    const hadOpenLink = Boolean(this.openLink);
     void this.dropOpenLink();
+    const stayInRecovery = Boolean(
+      this.s.undo.bootWriteStarted || this.s.undo.resumingInterrupted || undoGivenBack(this.s.undo, this.d.frame),
+    );
+    if (this.s.flow === 'undo' && !hadOpenLink && !stayInRecovery) {
+      this.rawDump = undefined;
+      this.dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
+      return;
+    }
     super.retryConnection();
   }
 
@@ -274,6 +285,7 @@ export class Session extends StandardSession {
     this.waitingPick?.();
     this.waitingPick = undefined;
     this.rawDump = undefined;
+    this.undoPanelHash = undefined;
     void this.dropOpenLink();
     const loader = this.loader;
     this.loader = undefined;
@@ -308,6 +320,7 @@ export class Session extends StandardSession {
     if (flowKind === 'install') {
       this.confirmedUndo = undefined;
       this.lastGoodUndo = undefined;
+      this.undoPanelHash = undefined;
     }
     this.dispatch({ type: 'start', flow: flowKind, now: Date.now() });
     let stop: InstallStop | undefined;
@@ -341,8 +354,10 @@ export class Session extends StandardSession {
       this.result = await flow.install(fb, {
         checkPendingReset: this.d.frame.wayBack?.wipe?.part,
         hadTemporaryLoader,
+        shouldAbort: () => this.sessionClosed(),
         onStop: (failed) => { stop = failed; },
       });
+      this.clearInterruptedRecord();
       if (this.sessionClosed()) {
         await fb.close?.().catch(() => {});
         return;
@@ -459,10 +474,12 @@ export class Session extends StandardSession {
     backupBoot: Uint8Array,
     continuedFromSha256?: string,
   ): Promise<void> {
+    if (this.sessionClosed()) return;
     const [backupBootSha256, before] = await Promise.all([
       backupFile('boot', backupBoot).then((f) => f.sha256),
       blockHashes(installedBoot),
     ]);
+    if (this.sessionClosed()) return;
     const record: InterruptedRestoreRecord = {
       backupBootSha256,
       length: installedBoot.length,
@@ -518,6 +535,29 @@ export class Session extends StandardSession {
     return backupBootSha256 === record.backupBootSha256;
   }
 
+  /**
+   * Computes an in-memory SHA-256 identity for the connected recovery link (fastboot `serialno` or RockUSB cached GPT)
+   * so Undo flags (`appsBack`/`bootWriteStarted`) never silently apply to a different panel. Never logged, shown, or persisted.
+   */
+  private async readLinkPanelHash(fb: InstallerLink): Promise<string | undefined> {
+    try {
+      const serial = (await fb.getvar('serialno').catch(() => '')).trim();
+      if (serial) {
+        return (await backupFile('id', new TextEncoder().encode(`serial:${serial}`))).sha256;
+      }
+      if (this.d.recipe.backup.parts.includes('gpt')) {
+        const gpt = await fb.readPartition('gpt').catch(() => undefined);
+        if (gpt && gpt.length > 0) {
+          const tagged = new Uint8Array(4 + gpt.length);
+          tagged.set(new TextEncoder().encode('gpt:'), 0);
+          tagged.set(gpt, 4);
+          return (await backupFile('id', tagged)).sha256;
+        }
+      }
+    } catch { /* ignore: caller treats undefined as "cannot tell panels apart" */ }
+    return undefined;
+  }
+
   private async runRestoreOnLink(fb: InstallerLink, hadTemporaryLoader: boolean): Promise<void> {
     const wasResumingInterrupted = Boolean(this.s.undo.resumingInterrupted);
     const chosenBackupBoot = this.confirmedUndo?.files.get(this.d.recipe.backup.restoreBoot ?? 'boot');
@@ -531,7 +571,8 @@ export class Session extends StandardSession {
         return;
       }
       if (e instanceof StaleInterruptedRecordError) {
-        this.clearInterruptedRecord();
+        if (wasResumingInterrupted) this.clearInterruptedRecord();
+        this.undoPanelHash = undefined;
         await fb.close?.().catch(() => {});
         if (this.sessionClosed()) return;
         this.dispatch({
@@ -539,6 +580,7 @@ export class Session extends StandardSession {
           patch: {
             appsBack: false,
             inRecovery: false,
+            bootWriteStarted: false,
             resumingInterrupted: false,
             interruptedHint: false,
             note: {
@@ -553,6 +595,7 @@ export class Session extends StandardSession {
       }
       if (e instanceof WipeFailed) {
         // Restore finished and rebooted into stock Android; only the factory-reset wipe failed.
+        this.undoPanelHash = undefined;
         this.clearInterruptedRecord();
         await fb.close?.().catch(() => {});
         if (this.sessionClosed()) return;
@@ -573,6 +616,7 @@ export class Session extends StandardSession {
       } else {
         await fb.close?.().catch(() => {});
         if (this.sessionClosed()) return;
+        if (this.s.putBack) this.undoPanelHash = undefined;
         // Drop the saved interrupted record only when this "Go to recovery" run proved the panel holds a whole
         // non-interrupted boot against the same backup the record names (LOADER_PUT_BACK already cleared resumingInterrupted).
         if (
@@ -617,6 +661,19 @@ export class Session extends StandardSession {
     const total = parts.reduce((n, p) => n + (files.get(p)?.length ?? 0), 0);
     const before = (part: string) => parts.slice(0, parts.indexOf(part)).reduce((n, p) => n + (files.get(p)?.length ?? 0), 0);
     const baseOverall = this.d.recipe.backup.compareBoot ? 0.09 : 0.05;
+    const currentPanelHash = await this.readLinkPanelHash(fb);
+    if (!this.s.undo.bootWriteStarted && this.s.undo.appsBack && !this.undoPanelHash && currentPanelHash) {
+      this.undoPanelHash = currentPanelHash;
+    }
+    const differentPanel = Boolean(this.undoPanelHash && currentPanelHash && currentPanelHash !== this.undoPanelHash);
+    const retryUnverifiedPanel = Boolean(
+      this.s.undo.bootWriteStarted && (!this.undoPanelHash || !currentPanelHash || currentPanelHash !== this.undoPanelHash),
+    );
+    const requireInterrupted = !this.s.undo.skipped && (
+      Boolean(this.s.undo.resumingInterrupted && !this.s.undo.appsBack)
+      || differentPanel
+      || retryUnverifiedPanel
+    );
     await restoreFromBackup(this.d.recipe.backup, fb, files, (l) => { if (!this.sessionClosed()) this.ui.note(l); }, (part, phase, done, size) => {
       if (this.sessionClosed()) return;
       if (depth !== 'factory' && this.s.undo.resetWaiting) {
@@ -634,7 +691,8 @@ export class Session extends StandardSession {
       backupId: confirmed.id,
       bootOverride,
       hadTemporaryLoader,
-      requireInterrupted: Boolean(this.s.undo.resumingInterrupted && !this.s.undo.appsBack && !this.s.undo.skipped),
+      requireInterrupted,
+      shouldAbort: () => this.sessionClosed(),
       onCheckProgress: (done, totalBoot) => {
         if (this.sessionClosed()) return;
         const frac = totalBoot > 0 ? Math.min(1, done / totalBoot) : 0;
@@ -652,6 +710,7 @@ export class Session extends StandardSession {
         bootOverride?.interrupted ? bootOverride.installedSha256 : undefined,
       ),
       onWriteStart: () => {
+        if (currentPanelHash && !this.undoPanelHash) this.undoPanelHash = currentPanelHash;
         if (this.sessionClosed()) return;
         if (!this.s.undo.bootWriteStarted || this.s.undo.resumingInterrupted) {
           this.dispatch({ type: 'undo', patch: { bootWriteStarted: true, resumingInterrupted: false } });
@@ -680,6 +739,7 @@ export class Session extends StandardSession {
     this.undoFile = undefined;
     this.undoFiles = undefined;
     this.lastGoodUndo = undefined;
+    this.undoPanelHash = undefined;
     this.clearInterruptedRecord();
     if (this.sessionClosed()) {
       await fb.close?.().catch(() => {});
@@ -734,7 +794,8 @@ export class Session extends StandardSession {
     };
     this.dispatch({ type: 'undo', patch: { note: undefined } });
     if (this.openLink) return this.continueOnOpenLink();
-    this.dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
+    const next = this.s.undo.bootWriteStarted || this.s.undo.resumingInterrupted || undoGivenBack(this.s.undo, this.d.frame) ? 'connect' : 'undo-remove';
+    this.dispatch({ type: 'go', screen: next, flow: 'undo' });
     return Promise.resolve();
   }
 
@@ -1885,6 +1946,7 @@ export class Session extends StandardSession {
         this.dispatch({ type: 'undo', patch: { tried: true, skipped: false, note: { ...note, sub } } });
         return;
       }
+      this.undoPanelHash = undefined;
       this.dispatch({ type: 'undo', patch: { appsBack: true, appOutcome: r.app, inRecovery: !!r.inRecovery, tried: true, giveBackStarted: true, skipped: false, removal: r.launcher ? note : undefined, left: r.left, note } });
       this.dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
     } catch (e) {

@@ -111,6 +111,8 @@ export interface BootCompareResult {
   diffs?: readonly string[];
   summary?: string;
   reason?: string;
+  /** For `unreadable`: whether the panel's installed boot or the chosen backup's boot failed to parse. */
+  which?: 'installed' | 'backup';
   /** True when the installed boot image fails its own header `id` digest check (half-written or damaged). */
   corrupt?: boolean;
 }

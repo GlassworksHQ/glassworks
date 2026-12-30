@@ -396,7 +396,7 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
     });
 
     render(<Wizard session={s} frame={frame} base="/aqara-s1-plus" />);
-    await act(() => s.openUndo());
+    await act(() => s.openUndo('factory'));
     await act(() => s.undoContinue());
     await act(() => s.undoSkipRemove());
 
@@ -440,7 +440,7 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
     fireEvent.click(screen.getByRole('button', { name: 'Restore this one anyway' }));
     await act(() => s.connectFel());
     expect(s.store.state.screen).toBe('done');
-    expect(uboot.flashed).toEqual(['boot', 'vbmeta', 'bootloader']);
+    expect(uboot.flashed).toEqual(['boot', 'vbmeta', 'bootloader', 'misc']);
     s.close();
   });
 
@@ -476,7 +476,7 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
     vi.spyOn(console, 'error').mockImplementation(() => {});
 
     render(<Wizard session={s} frame={frame} base="/aqara-s1-plus" />);
-    await act(() => s.openUndo());
+    await act(() => s.openUndo('factory'));
     await act(() => s.undoContinue());
     await act(() => s.undoSkipRemove());
 
@@ -498,7 +498,7 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
     fireEvent.click(screen.getByRole('button', { name: 'Restore this backup…' }));
     fireEvent.click(screen.getByRole('button', { name: 'Restore this backup' }));
     await vi.waitFor(() => expect(s.store.state.screen).toBe('done'));
-    expect(uboot.flashed).toEqual(['boot', 'vbmeta', 'bootloader']);
+    expect(uboot.flashed).toEqual(['boot', 'vbmeta', 'bootloader', 'misc']);
     s.close();
   });
 
@@ -734,7 +734,7 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
     vi.spyOn(console, 'error').mockImplementation(() => {});
 
     render(<Wizard session={s} frame={frame} base="/aqara-s1-plus" />);
-    await act(() => s.openUndo());
+    await act(() => s.openUndo('factory'));
     await act(() => s.undoContinue());
     await act(() => s.undoSkipRemove());
     await act(() => s.connectFel());
@@ -988,7 +988,7 @@ describe('Recovery-mode boot comparison UI, bound override, unreadable stop, and
     vi.spyOn(console, 'error').mockImplementation(() => {});
 
     render(<Wizard session={s} frame={frame} base="/aqara-s1-plus" />);
-    await act(() => s.openUndo());
+    await act(() => s.openUndo('factory'));
     await act(() => s.undoContinue());
     await act(() => s.undoSkipRemove());
     await act(() => s.connectFel());
@@ -1610,12 +1610,14 @@ describe('ZIP backup metadata, transient getprop retry, and skip preservation (#
     await saveBackup(store, 's1-backup-20261220-164500', '2026-12-20T16:45:00Z', 0x22);
     vi.spyOn(console, 'error').mockImplementation(() => {});
 
-    // Point 4a: session closed while runRestoreOnLink is failing -> closes fb and never stores openLink
+    // Point 4a: session closed during a MATCHING boot check -> stops before first write inside loader-recovery block,
+    // puts loader back, flashes NOTHING, closes fb, and never stores openLink
     {
       let fbClosed = 0;
+      let loaderRestored = 0;
       let releaseRead!: () => void;
       const uboot = new FakeUboot([
-        ['boot', new Uint8Array(64 << 10)], // unreadable
+        ['boot', makeBoot(0x22)], // matches backup!
         ['vbmeta', new Uint8Array(4096)],
         ['bootloader', new Uint8Array(4096)],
         ['misc', new Uint8Array(4096)],
@@ -1628,7 +1630,11 @@ describe('ZIP backup metadata, transient getprop retry, and skip preservation (#
         return origRead(part, on);
       };
       const fbWithClose = Object.assign(fb, { close: async () => { fbClosed++; } });
-      const recipe = { ...s1Plus, backup: { ...s1Plus.backup, isPatched: async () => false } };
+      const recipe = {
+        ...s1Plus,
+        backup: { ...s1Plus.backup, isPatched: async () => false },
+        restoreLoader: async () => { loaderRestored++; },
+      };
       const frame = { ...s1PlusUi, recipe };
       const s = new Session({
         recipe, frame,
@@ -1653,8 +1659,65 @@ describe('ZIP backup metadata, transient getprop retry, and skip preservation (#
       s.close();
       releaseRead();
       await pending;
+      expect(uboot.flashed).toEqual([]);
+      expect(loaderRestored).toBe(1);
       expect(fbClosed).toBe(1);
       expect((s as unknown as { openLink?: unknown }).openLink).toBeUndefined();
+    }
+
+    // Point 4a-install: session closed during Install between backup and first write -> puts loader back and flashes NOTHING
+    {
+      let fbClosed = 0;
+      let loaderRestored = 0;
+      let releasePatch!: () => void;
+      const uboot = new FakeUboot([
+        ['boot', makeBoot(0x22)],
+        ['vbmeta', new Uint8Array(4096).fill(0x5a)],
+        ['vbmeta_system', new Uint8Array(4096)],
+        ['vbmeta_vendor', new Uint8Array(4096)],
+        ['dtbo', new Uint8Array(4096)],
+        ['misc', new Uint8Array(4096)],
+        ['recovery', new Uint8Array(4096)],
+        ['env', new Uint8Array(4096)],
+        ['bootloader', new Uint8Array(4096).fill(0x5a)],
+        ['super', 0x60000000],
+      ]);
+      const fb = Object.assign(new Fastboot(uboot), { close: async () => { fbClosed++; } });
+      const recipe: typeof s1Plus = {
+        ...s1Plus,
+        checkLayout: async () => 'layout ok',
+        backup: { ...s1Plus.backup, isPatched: async () => false },
+        patchBoot: async () => {
+          await new Promise<void>((r) => { releasePatch = r; });
+          return makeBoot(0x33);
+        },
+        writesBeforeBoot: async () => [],
+        restoreLoader: async () => { loaderRestored++; },
+      };
+      const frame = { ...s1PlusUi, recipe };
+      const s = new Session({
+        recipe, frame,
+        requestFel: async () => new FelDevice(new FakeBrom()),
+        asset: async (n) => (n === 'uboot-spl' ? makeSpl(0x9000) : new Uint8Array(4096)),
+        hasAsset: async () => true,
+        backups: store,
+        loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+        sleep: async () => {},
+        devices: {
+          knownFastboot: async () => fb,
+          requestFastboot: async () => fb,
+          knownAdb: async () => undefined,
+          requestAdb: async () => { throw new Error('unused'); },
+        },
+      }, initial('install'));
+      const pending = s.connectFel();
+      await vi.waitFor(() => expect(releasePatch).toBeTypeOf('function'));
+      s.close();
+      releasePatch();
+      await pending;
+      expect(uboot.flashed).toEqual([]);
+      expect(loaderRestored).toBe(1);
+      expect(fbClosed).toBe(1);
     }
 
     // Point 4b: session closed while a write is already running -> write finishes to completion (never aborted)
@@ -1935,7 +1998,7 @@ describe('ZIP backup metadata, transient getprop retry, and skip preservation (#
     }, initial('undo'));
 
     render(<Wizard session={s} frame={frame} base="/aqara-s1-plus" />);
-    await act(() => s.openUndo());
+    await act(() => s.openUndo('factory'));
     await act(() => s.undoContinue());
     await act(() => s.undoSkipRemove());
     await act(() => s.connectFel());
@@ -3411,6 +3474,183 @@ describe('ZIP backup metadata, transient getprop retry, and skip preservation (#
       expect(startedFailed.goToRecoveryBtn).toBeNull();
       expect(startedFailed.tryAgainBtn?.className).toMatch(/\bember\b/);
       expect(startedFailed.text).not.toMatch(/Nothing was changed/i);
+    });
+
+    it('(k) finishing an Install clears any old interrupted-restore record so a later Undo does not show the dark-panel hint', async () => {
+      const idb = installFakeIdb(); restoreIdb = idb.restore;
+      const store = new BackupStore('install-clears-interrupted-db');
+      const stockBoot = makeMultiBlockBoot(0x11, 0xaa);
+      const stockFile = await backupFile('boot', stockBoot);
+      const kv = new Map<string, string>();
+      const storage = {
+        getItem: (k: string) => kv.get(k) ?? null,
+        setItem: (k: string, v: string) => { kv.set(k, v); },
+        removeItem: (k: string) => { kv.delete(k); },
+      };
+      kv.set('kiln.interruptedRestore.aqara-s1-plus', JSON.stringify({
+        backupBootSha256: stockFile.sha256,
+        length: stockBoot.length,
+        before: Array.from({ length: Math.ceil(stockBoot.length / BLK) }, () => '00'.repeat(16)),
+      }));
+
+      const uboot = new FakeUboot([
+        ['boot', stockBoot.slice()],
+        ['vbmeta', new Uint8Array(4096).fill(0x5a)],
+        ['vbmeta_system', new Uint8Array(4096)],
+        ['vbmeta_vendor', new Uint8Array(4096)],
+        ['dtbo', new Uint8Array(4096)],
+        ['misc', new Uint8Array(4096)],
+        ['recovery', new Uint8Array(4096)],
+        ['env', new Uint8Array(4096)],
+        ['bootloader', new Uint8Array(4096).fill(0x5a)],
+        ['super', 0x60000000],
+      ]);
+      const recipe: typeof s1Plus = {
+        ...s1Plus,
+        checkLayout: async () => 'layout ok',
+        backup: { ...s1Plus.backup, isPatched: async () => false },
+        patchBoot: async () => makeMultiBlockBoot(0x11, 0xbb),
+        writesBeforeBoot: async () => [],
+      };
+      const frame = { ...s1PlusUi, recipe };
+      const s = new Session({
+        recipe,
+        frame,
+        interruptedStorage: storage,
+        requestFel: async () => new FelDevice(new FakeBrom()),
+        asset: async (n) => (n === 'uboot-spl' ? makeSpl(0x9000) : new Uint8Array(4096)),
+        hasAsset: async () => true,
+        backups: store,
+        loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+        sleep: async () => {},
+        devices: {
+          knownFastboot: async () => new Fastboot(uboot),
+          requestFastboot: async () => new Fastboot(uboot),
+          knownAdb: async () => ({ run: async () => ({ out: '1\n', code: 0 }), push: async () => {}, close: async () => {} }),
+          requestAdb: async () => ({ run: async () => ({ out: '1\n', code: 0 }), push: async () => {}, close: async () => {} }),
+        },
+      }, initial('install'));
+      try {
+        await s.connectFel();
+        expect(kv.has('kiln.interruptedRestore.aqara-s1-plus')).toBe(false);
+        await s.openUndo();
+        await s.undoContinue();
+        expect(s.store.state.undo.interruptedHint).toBe(false);
+      } finally {
+        s.close();
+      }
+    });
+
+    it.each([
+      { name: 'distinct panel serials (never logged or stored)', withSerials: true },
+      { name: 'no panel identity available (cannot tell panels apart)', withSerials: false },
+    ])('(l) Panel A cut during boot write -> Panel B of same model plugged in -> "Try again" refuses writing B without Remove Glassworks ($name)', async (c) => {
+      const idb = installFakeIdb(); restoreIdb = idb.restore;
+      const store = new BackupStore(`panel-swap-${c.withSerials}-db`);
+      const stockBoot = makeMultiBlockBoot(0x11, 0xaa);
+      const patchedBoot = makeMultiBlockBoot(0x11, 0xbb); // same firmware on both Panel A and Panel B!
+      await saveCustomBootBackup(store, 's1-backup-20261201-120000', '2026-12-01T12:00:00Z', stockBoot);
+
+      const kv = new Map<string, string>();
+      const storage = {
+        getItem: (k: string) => kv.get(k) ?? null,
+        setItem: (k: string, v: string) => { kv.set(k, v); },
+        removeItem: (k: string) => { kv.delete(k); },
+      };
+
+      const ubootA = new FakeUboot([
+        ['boot', patchedBoot.slice()],
+        ['vbmeta', new Uint8Array(4096).fill(0x5a)],
+        ['bootloader', new Uint8Array(4096).fill(0x5a)],
+        ['misc', new Uint8Array(4096)],
+        ['super', 0x60000000],
+      ]);
+      const ubootB = new FakeUboot([
+        ['boot', patchedBoot.slice()], // Panel B still runs whole Glassworks boot, Glassworks NOT removed!
+        ['vbmeta', new Uint8Array(4096).fill(0x5a)],
+        ['bootloader', new Uint8Array(4096).fill(0x5a)],
+        ['misc', new Uint8Array(4096)],
+        ['super', 0x60000000],
+      ]);
+
+      let attempt = 0;
+      const restoreLoader = vi.fn(async () => {});
+      const giveBack = vi.fn(async () => ({ app: 'removed' as const, inRecovery: true, note: 'Glassworks is removed.' }));
+      const recipe: typeof s1Plus = {
+        ...s1Plus,
+        backup: { ...s1Plus.backup, isPatched: async () => false, isWholeBoot: async () => true },
+        restoreLoader,
+      };
+      const frame = { ...s1PlusUi, recipe, giveBack };
+      const makeLink = () => {
+        const isA = attempt === 1;
+        const fb = new Fastboot(isA ? ubootA : ubootB);
+        const origGetvar = fb.getvar.bind(fb);
+        fb.getvar = async (name) => {
+          if (name === 'serialno') return c.withSerials ? (isA ? 'SECRET-PANEL-A' : 'SECRET-PANEL-B') : '';
+          return origGetvar(name);
+        };
+        const origFlash = fb.flashVerified.bind(fb);
+        fb.flashVerified = async (part, data, onProgress) => {
+          if (isA && part === 'boot') {
+            onProgress?.('write', 2 * BLK, data.length);
+            throw new Error('transfer error: cable pulled on Panel A');
+          }
+          return origFlash(part, data, onProgress);
+        };
+        return fb;
+      };
+      const s = new Session({
+        recipe,
+        frame,
+        interruptedStorage: storage,
+        requestFel: async () => { attempt += 1; return new FelDevice(new FakeBrom()); },
+        asset: async (n) => (n === 'uboot-spl' ? makeSpl(0x9000) : new Uint8Array(4096)),
+        hasAsset: async () => true,
+        backups: store,
+        loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+        sleep: async () => {},
+        devices: {
+          knownFastboot: async () => makeLink(),
+          requestFastboot: async () => makeLink(),
+          knownAdb: async () => undefined,
+          requestAdb: async () => ({ run: async () => ({ out: '4.6.20\n', code: 0 }), push: async () => {}, close: async () => {} }),
+        },
+      }, initial('undo'));
+      try {
+        await s.openUndo();
+        await s.undoSelectBrowser('s1-backup-20261201-120000');
+        await s.undoContinue();
+        await s.undoRemove();
+        expect(giveBack).toHaveBeenCalledTimes(1);
+
+        // Attempt 1: Panel A cut during boot write.
+        await s.connectFel();
+        expect(s.store.state.screen).toBe('error');
+        expect(s.store.state.undo.appsBack).toBe(true);
+        expect(s.store.state.undo.bootWriteStarted).toBe(true);
+
+        // Attempt 2: User swaps to Panel B (same model, same firmware, Glassworks still on) and clicks "Try again"!
+        s.retryConnection();
+        await s.connectFel();
+        // Must NOT write Panel B! Must restore Panel B's loader, clear flags, and send user to Remove Glassworks.
+        expect(ubootB.flashed).toEqual([]);
+        expect(restoreLoader).toHaveBeenCalledTimes(1);
+        expect(s.store.state.screen).toBe('undo-remove');
+        expect(s.store.state.undo.appsBack).toBe(false);
+        expect(s.store.state.undo.inRecovery).toBe(false);
+        expect(s.store.state.undo.bootWriteStarted).toBe(false);
+
+        // Raw serials must NEVER appear in logs, storage, or diagnostics!
+        const allLogs = s.store.state.log.join('\n');
+        const allStorage = [...kv.values()].join('\n');
+        expect(allLogs).not.toContain('SECRET-PANEL-A');
+        expect(allLogs).not.toContain('SECRET-PANEL-B');
+        expect(allStorage).not.toContain('SECRET-PANEL-A');
+        expect(allStorage).not.toContain('SECRET-PANEL-B');
+      } finally {
+        s.close();
+      }
     });
   });
 

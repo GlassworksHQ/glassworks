@@ -381,13 +381,18 @@ describe('compareBootImages detects firmware mismatches and handles unreadable b
     if (r2.status === 'mismatch') expect(r2.summary).toBe('different startup options');
   });
 
-  it('returns unreadable for zeroed, 0xCC-filled, truncated, or unknown v3 boot images', async () => {
+  it('returns unreadable for zeroed, 0xCC-filled, truncated, or unknown v3 boot images, distinguishing installed vs backup', async () => {
     const backup = baseBoot();
-    expect((await compareBootImages(new Uint8Array(64 << 10), backup)).status).toBe('unreadable');
-    expect((await compareBootImages(new Uint8Array(64 << 10).fill(0xcc), backup)).status).toBe('unreadable');
-    expect((await compareBootImages(backup.subarray(0, 512), backup)).status).toBe('unreadable');
+    expect(await compareBootImages(new Uint8Array(64 << 10), backup)).toMatchObject({ status: 'unreadable', which: 'installed' });
+    expect(await compareBootImages(new Uint8Array(64 << 10).fill(0xcc), backup)).toMatchObject({ status: 'unreadable', which: 'installed' });
+    expect(await compareBootImages(backup.subarray(0, 512), backup)).toMatchObject({ status: 'unreadable', which: 'installed' });
     const v3 = backup.slice();
     new DataView(v3.buffer).setUint32(40, 3, true);
-    expect((await compareBootImages(v3, backup)).status).toBe('unreadable');
+    expect(await compareBootImages(v3, backup)).toMatchObject({ status: 'unreadable', which: 'installed' });
+
+    // Unparseable backup boot against a healthy installed boot must tag which='backup' so Kiln refuses the bad backup
+    // instead of keeping a healthy panel in recovery.
+    expect(await compareBootImages(backup, new Uint8Array(64 << 10))).toMatchObject({ status: 'unreadable', which: 'backup' });
+    expect(await compareBootImages(backup, v3)).toMatchObject({ status: 'unreadable', which: 'backup' });
   });
 });

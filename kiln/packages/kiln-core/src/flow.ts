@@ -347,12 +347,18 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
   }
 
   /** Steps 3-8. Returns once the panel is rebooting into the patched Android. */
-  async install(fb: InstallerLink, opts?: { checkPendingReset?: string; hadTemporaryLoader?: boolean; onStop?: (stop: InstallStop) => void }): Promise<{ meta: BackupMeta; files: BackupFile[]; bootSha256: string }> {
+  async install(fb: InstallerLink, opts?: { checkPendingReset?: string; hadTemporaryLoader?: boolean; shouldAbort?: () => boolean; onStop?: (stop: InstallStop) => void }): Promise<{ meta: BackupMeta; files: BackupFile[]; bootSha256: string }> {
     checkBackupPlan(this.recipe.backup);
     fb.log = (l) => { this.log(l); };
     let wroteMain = false;
     let check: InstallStop['check'] = 'appDownload';
     let verifiedBoot: Uint8Array | undefined;
+    const stopIfAborted = () => {
+      if (opts?.shouldAbort?.()) {
+        this.log('session closed before writing; stopping');
+        throw new SessionClosedError();
+      }
+    };
     try {
       // started now, so it downloads while the backup reads; awaited before the first write
       const ahead = this.d.fetchAhead?.();
@@ -360,6 +366,7 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
       // 3: layout
       check = 'layout';
       this.log(await this.recipe.checkLayout(fb));
+      stopIfAborted();
       const pendingResetPart = opts?.checkPendingReset;
       const parts = this.recipe.backup.parts;
       if (pendingResetPart && !parts.includes(pendingResetPart)) {
@@ -451,6 +458,7 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
       }
 
       // 5: patch
+      stopIfAborted();
       check = 'bootPrepare';
       const ph = (phase: Phase, overall: number, phasePct: number, title: string, sub: string) =>
         this.ui.progress({ overall, phase, phasePct, title, sub, bars: { backup: 1, patch: phase === 'patch' ? phasePct : 1 } });
@@ -464,6 +472,7 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
         log: (l) => this.log(l),
       };
       const image = await this.recipe.patchBoot(ctx);
+      stopIfAborted();
       const patchedSha = (await backupFile('boot', image)).sha256;
       // The same boot back is fine on a re-run (already patched), never on a stock boot.
       if (patchedSha === boot.sha256 && !bootWasPatched) throw new Error('the patch left boot unchanged, so there is nothing to install. Nothing was written.');
@@ -475,6 +484,7 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
         ph('patch', 0.6, 1, 'Preparing the new software', 'Downloading the app');
         await ahead;
         this.log('app downloaded and checked');
+        stopIfAborted();
       }
 
       // 6-7: the frame's other writes; 8: boot, so a failure before it leaves the panel booting; then what a writing
@@ -488,6 +498,7 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
       if (unbacked) throw new Error(`this recipe writes ${unbacked.part} without backing it up and restoring it on undo. Nothing was written.`);
       const steps = [...before, { part: 'boot', data: image, what: 'Writing the new software' }, ...after];
 
+      stopIfAborted();
       const flashTotal = steps.reduce((n, s) => n + s.data.length, 0);
       let flashed = 0;
       wroteMain = true;
@@ -609,6 +620,35 @@ export class StaleInterruptedRecordError extends Error {
   }
 }
 
+/** Raised before the first write when the caller's session closed during pre-write checks (loader recovery still runs). */
+export class SessionClosedError extends Error {
+  constructor() {
+    super('Session closed before writing started.');
+    this.name = 'SessionClosedError';
+  }
+}
+
+/** Options object passed as the 9th argument to `restoreFromBackup` (kept as a single extensible object for all callers). */
+export interface RestoreOptions {
+  backupId?: string;
+  bootOverride?: BootOverride;
+  /** True when the panel already arrived with Kiln's temporary (or partly written) loader. */
+  hadTemporaryLoader?: boolean;
+  /** True when Connect was reached via a saved interrupted-restore hint (or unverified panel retry): refuse if boot is whole and non-stock. */
+  requireInterrupted?: boolean;
+  /** Returns true when the owning UI session has closed; checked inside the pre-write block so loader recovery still runs before any write. */
+  shouldAbort?: () => boolean;
+  onCheckProgress?: (done: number, total: number) => void;
+  /** Called after every pre-write check has passed and before the first write, with the installed boot just read. */
+  onBeforeWrite?: (installedBoot: Uint8Array, backupBoot: Uint8Array) => Promise<void>;
+  /** Called unconditionally right before the first byte of the restore write loop, even on frames without compareBoot. */
+  onWriteStart?: () => void;
+  /** Returns true when a mismatched or unreadable installed boot proves an interrupted restore of this backup. */
+  isInterrupted?: (installedBoot: Uint8Array, backupBoot: Uint8Array, installedSha256?: string) => Promise<boolean>;
+  /** Called when restoring the original loader after a pre-write stop fails (Copy A may be half-written). */
+  onLoaderUnconfirmed?: () => void;
+}
+
 /** Explicit confirmation bound to one panel's installed boot SHA-256 and one backup id. */
 export interface BootOverride {
   kind: 'mismatch' | 'unreadable';
@@ -654,32 +694,23 @@ export async function checkRestorable(plan: BackupPlan, files: ReadonlyMap<strin
 export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, files: Map<string, Uint8Array>, log: (s: string) => void,
   onProgress?: (part: string, phase: 'write' | 'verify', done: number, total: number) => void,
   restoreLoader?: (fb: InstallerLink, log: (s: string) => void) => Promise<void>, wipe?: string,
-  pendingResetPart?: string, opts?: {
-    backupId?: string;
-    bootOverride?: BootOverride;
-    /** True when the panel already arrived with Kiln's temporary (or partly written) loader. */
-    hadTemporaryLoader?: boolean;
-    /** True when Connect was reached via a saved interrupted-restore hint (skipping Remove Glassworks): refuse if boot is actually whole. */
-    requireInterrupted?: boolean;
-    onCheckProgress?: (done: number, total: number) => void;
-    /** Called after every pre-write check has passed and before the first write, with the installed boot just read. */
-    onBeforeWrite?: (installedBoot: Uint8Array, backupBoot: Uint8Array) => Promise<void>;
-    /** Called unconditionally right before the first byte of the restore write loop, even on frames without compareBoot. */
-    onWriteStart?: () => void;
-    /** Returns true when a mismatched or unreadable installed boot proves an interrupted restore of this backup. */
-    isInterrupted?: (installedBoot: Uint8Array, backupBoot: Uint8Array, installedSha256?: string) => Promise<boolean>;
-    /** Called when restoring the original loader after a pre-write stop fails (Copy A may be half-written). */
-    onLoaderUnconfirmed?: () => void;
-  }): Promise<void> {
+  pendingResetPart?: string, opts?: RestoreOptions): Promise<void> {
   let wipeRead: Uint8Array | undefined;
   let checkedInstalledBoot: Uint8Array | undefined;
   let checkedBackupBoot: Uint8Array | undefined;
   const bootPart = plan.restoreBoot ?? 'boot';
+  const stopIfAborted = () => {
+    if (opts?.shouldAbort?.()) {
+      log('session closed before writing; stopping');
+      throw new SessionClosedError();
+    }
+  };
   try {
     await checkRestorable(plan, files);
     if (wipe) wipeRead = await checkWipe(fb, wipe);
     else if (pendingResetPart) await checkNoPendingReset(fb, pendingResetPart);
     await plan.checkUndo?.(fb, files);
+    stopIfAborted();
     if (plan.compareBoot) {
       const backupBoot = files.get(bootPart);
       if (backupBoot) {
@@ -695,6 +726,7 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
         }
         checkedInstalledBoot = installedBoot;
         checkedBackupBoot = backupBoot;
+        stopIfAborted();
         const liveSha = installedBoot.length > 0 ? (await backupFile(bootPart, installedBoot)).sha256 : undefined;
         const cmp = await plan.compareBoot(installedBoot, backupBoot);
         if (cmp.status === 'match') {
@@ -731,6 +763,9 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
             throw new BootMismatchError(cmp.diffs ?? [], cmp.summary ?? 'the panel software differs from this backup', liveSha ?? '', interrupted, corrupt, false);
           }
         } else {
+          if (cmp.which === 'backup' || /^backup boot:/i.test(cmp.reason ?? '')) {
+            throw new BackupRefused(`this backup's boot image can't be read (${cmp.reason ?? 'unknown format'})`);
+          }
           const ov = opts?.bootOverride;
           const confirmed = Boolean(
             ov?.kind === 'unreadable'
@@ -746,6 +781,15 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
         }
       }
     }
+    stopIfAborted();
+    if (checkedInstalledBoot && checkedBackupBoot && opts?.onBeforeWrite) {
+      try {
+        await opts.onBeforeWrite(checkedInstalledBoot, checkedBackupBoot);
+      } catch (e) {
+        log(`could not save pre-write restore fingerprint (${e instanceof Error ? e.message : String(e)}); continuing`);
+      }
+    }
+    stopIfAborted();
   } catch (err) {
     const forceKeep = (err instanceof BootMismatchError && (err.interrupted || err.corrupt))
       || err instanceof BootUnreadableError;
@@ -771,13 +815,6 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
       }
     }
     throw err;
-  }
-  if (checkedInstalledBoot && checkedBackupBoot && opts?.onBeforeWrite) {
-    try {
-      await opts.onBeforeWrite(checkedInstalledBoot, checkedBackupBoot);
-    } catch (e) {
-      log(`could not save pre-write restore fingerprint (${e instanceof Error ? e.message : String(e)}); continuing`);
-    }
   }
   opts?.onWriteStart?.();
   for (const part of plan.restore) {

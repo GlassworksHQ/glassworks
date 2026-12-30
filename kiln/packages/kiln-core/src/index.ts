@@ -7,8 +7,8 @@ export {
   readNamedBackupZip, sha256sums, toHex, verifyStoredFile, type BackupFile, type BackupMeta, type NamedPart,
 } from './backup';
 export {
-  BackupRefused, BootMismatchError, BootUnreadableError, InstallFlow, LOADER_KEPT, LOADER_PUT_BACK, LOADER_STORAGE_ERROR, StaleInterruptedRecordError, StartupUnconfirmed, checkRestorable, fmtSize, restoreFromBackup,
-  type AskKind, type Bar, type BootOverride, type Devices, type FlowDeps, type FlowUi, type InstallStop, type PartState, type Phase, type Progress,
+  BackupRefused, BootMismatchError, BootUnreadableError, InstallFlow, LOADER_KEPT, LOADER_PUT_BACK, LOADER_STORAGE_ERROR, SessionClosedError, StaleInterruptedRecordError, StartupUnconfirmed, checkRestorable, fmtSize, restoreFromBackup,
+  type AskKind, type Bar, type BootOverride, type Devices, type FlowDeps, type FlowUi, type InstallStop, type PartState, type Phase, type Progress, type RestoreOptions,
 } from './flow';
 export {
   INTERRUPTED_BLOCK_BYTES, INTERRUPTED_HASH_BYTES, INTERRUPTED_MAX_TORN_BLOCKS, blockHashes, isInterruptedRestore,

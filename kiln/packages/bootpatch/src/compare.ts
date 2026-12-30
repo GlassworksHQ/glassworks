@@ -22,7 +22,7 @@ export type BootDiff = 'format' | 'os-version' | 'cmdline' | 'kernel' | 'dtb' | 
 export type BootCompareResult =
   | { status: 'match'; stockAlready: boolean }
   | { status: 'mismatch'; diffs: BootDiff[]; summary: string; corrupt?: boolean }
-  | { status: 'unreadable'; reason: string };
+  | { status: 'unreadable'; reason: string; which?: 'installed' | 'backup' };
 
 const PAGE_SIZES = [2048, 4096, 8192, 16384];
 const dec = new TextDecoder();
@@ -222,9 +222,9 @@ export async function compareBootImages(installed: Uint8Array, backup: Uint8Arra
     return { status: 'match', stockAlready: true };
   }
   const a = parseBootForCompare(installed);
-  if (typeof a === 'string') return { status: 'unreadable', reason: `installed boot: ${a}` };
+  if (typeof a === 'string') return { status: 'unreadable', which: 'installed', reason: `installed boot: ${a}` };
   const b = parseBootForCompare(backup);
-  if (typeof b === 'string') return { status: 'unreadable', reason: `backup boot: ${b}` };
+  if (typeof b === 'string') return { status: 'unreadable', which: 'backup', reason: `backup boot: ${b}` };
 
   const diffs: BootDiff[] = [];
   if (a.version !== b.version || a.pageSize !== b.pageSize) diffs.push('format');

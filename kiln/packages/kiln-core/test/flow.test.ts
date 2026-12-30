@@ -857,4 +857,33 @@ describe('restoreFromBackup recovery-mode boot comparison', () => {
     expect(uStock.flashed).toEqual(['boot', 'vbmeta']);
     expect(uStock.rebooted).toBe(true);
   });
+
+  it('refuses an unparseable backup boot as BackupRefused and restores the loader when installed boot is whole', async () => {
+    const files = backupFiles();
+    const u = new FakeUboot([['boot', 0x4000], ['vbmeta', 0x4000]]);
+    const logs: string[] = [];
+    let loaderRestored = false;
+    const pBadBackup: BackupPlan = {
+      ...plan,
+      compareBoot: () => ({ status: 'unreadable', which: 'backup', reason: 'backup boot: missing ANDROID! header' }),
+      isWholeBoot: async () => true,
+    };
+    const err = await restoreFromBackup(
+      pBadBackup,
+      new Fastboot(u),
+      files,
+      (l) => { logs.push(l); },
+      undefined,
+      async () => { loaderRestored = true; },
+      undefined,
+      undefined,
+      { hadTemporaryLoader: true },
+    ).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(BackupRefused);
+    expect(err).not.toBeInstanceOf(BootUnreadableError);
+    expect(loaderRestored).toBe(true);
+    expect(logs.some((l) => l.includes(LOADER_PUT_BACK))).toBe(true);
+    expect(logs.some((l) => l.includes(LOADER_KEPT))).toBe(false);
+    expect(u.flashed).toEqual([]);
+  });
 });

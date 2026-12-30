@@ -601,8 +601,9 @@ export function eta(s: WizardState, now: number): string {
   return left > 90 ? t('wizard.eta.minutes', { pct, min: Math.round(left / 60) }) : left > 15 ? t('wizard.eta.underMinute', { pct }) : pct;
 }
 
-/** Whether leaving the page now could interrupt a write (the leave-page warning). */
-export const busyWriting = (s: WizardState) => s.screen === 'firing' && s.progress.phase !== 'boot';
+/** Whether leaving the page now could interrupt a write or an active Undo boot check (the leave-page warning). */
+export const busyWriting = (s: WizardState) =>
+  s.screen === 'firing' && (s.progress.phase !== 'boot' || (s.flow === 'undo' && s.progress.overall >= 0.05));
 
 /** Undo's depths for a frame, in the order Undo offers them (installer.json `wayBack.depths`). */
 export const undoDepths = (frame: Pick<KilnFrame, 'wayBack'>): readonly UndoDepth[] => frame.wayBack?.depths ?? ['factory', 'keep'];
