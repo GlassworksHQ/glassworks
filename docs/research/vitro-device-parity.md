@@ -868,17 +868,21 @@ holds a mutable bitmap it can't keep as a texture. A frame that may crash draws 
 |---|---|---|
 | A test app, 12 moving `SurfaceView`s, producer disconnected | crashed at the 1st or 2nd loss, 3 of 3 runs | 34 losses, no crash |
 | The same with one `SurfaceView` | 60 losses, no crash: the race is rare | 40 losses, no crash |
-| `LostSurfaceGuardDeviceTest`, 12 of our web views | crashed | 20 losses, no crash |
+| `LostSurfaceGuardDeviceTest`, 12 of our web views | crashed at the 2nd loss | 60 losses in 3 runs, no crash |
+| 12 of our web views, SurfaceFlinger's thread held up for 0.9 s just after the screen came on | crashed at the 1st loss, 3 of 3 runs | 48 wakes, 17 losses, no crash |
 
 The first two rows had the bitmap in every frame: they show that the wait works. `LostSurfaceGuardDeviceTest` shows it
-with our own view, after a frame that reports late. It doesn't stall a buffer: the main thread sleeps instead. It is run
-by hand, not in CI.
+with our own view, after a frame that reports late. It doesn't stall a buffer: that frame's report waits instead. It is
+run by hand, not in CI. In the last row the buffers do stall (`dequeueBuffer failed, error = -110`), as on a panel.
 
 **When a frame waits.** In every moving frame, the wait made frames up to twice as long. So a frame has it only after one
 that stalled, or in the first 2 s after the screen or the page came up once frames overlap. A first stall later, in the
 middle of a scroll, can still crash (seen in a test that forces it). A limit of 30 frames instead of 2 s was too short:
-with SurfaceFlinger's thread held up while the screen came on, the app crashed. With 2 s it lived through 84 such wakes
-with 28 losses, measured with a copy of an earlier version of these rules in the test app.
+those wakes crashed.
+
+On a page with 5 web views, no frame waited outside those 2 s: a fling, a slow drag, and an animation that asks for its
+next frame while it draws, about 13,500 decisions. An idle page draws no frames. In the 2 s, with a page heavy enough to
+overlap its frames, a frame took about 25% longer (48.7 instead of 38.6 ms, a noisy shared emulator).
 
 Android 10 doesn't report every frame a pre-draw announces: a traversal with nothing to draw takes its commit callback
 along, and the next frame's replaces it. So the guard numbers its frames, and `SurfaceRecovery` asks again at every
