@@ -45,8 +45,8 @@ import dev.glassworks.engine.vitro.ui.pageRtl
  * HA's `clock` card (digital style), built from the same DOM and styles as `hui-clock-card` and
  * `hui-clock-card-digital`: `clock_size`, `time_format`, `time_zone`, `show_seconds`, `no_background` and `title`,
  * the `--ha-clock-card-digital-font-size-*` variables, and card-mod's `"."` sheet (the card, `.time-wrapper`) and
- * `"hui-clock-card-digital$"` sheet (`.clock-container`, `.time-parts`, `.time-part`). The styles go through the
- * Markdown engine's cascade, so card-mod rules apply the way they do in the browser.
+ * `"hui-clock-card-digital$"` sheet (`.clock-container`, `.time-parts`, `.time-part`, `.date-container`, `.date`,
+ * `.date-line`). The styles go through the Markdown engine's cascade, so card-mod rules apply the way they do in the browser.
  */
 class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
     private val raw = config.raw
@@ -170,10 +170,11 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         val minute = parts.add(MdNode("div", mapOf("class" to "time-part minute")))
         val second = if (showSeconds) parts.add(MdNode("div", mapOf("class" to "time-part second"))) else null
         val ampm = if (use12h) parts.add(MdNode("div", mapOf("class" to "time-part am-pm"))) else null
-        // `.date-container > .date > .date-line` per line, when the card shows a date.
+        // `.date-container > .date`, and in it a `ha-marquee-text.date-line` per line, when the card shows a date.
         val date = dateFormat?.let {
             shadow.add(MdNode("div", mapOf("class" to "date-container"))).add(MdNode("div", mapOf("class" to "date$sizeClass")))
         }
+        val dateNodes = List(if (date == null) 0 else dateFormat!!.lineCount) { date!!.add(MdNode("ha-marquee-text", mapOf("class" to "date-line"))) }
         val digitalSheet = MdSheet.parse(ThemeResolver.cardModSheet(raw.optJSONObject("card_mod"), "hui-clock-card-digital$"))
         fun cascade() {
             MdCascade.apply(card, MarkdownRenderer(ctx).defaultRootStyle(), listOf(HOST to 1, cardSheet to 2, CARD_STYLES to 3), vars)
@@ -251,11 +252,12 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         // hui-clock-card-digital: the clock container, then the date container under it.
         val block = DigitalBlock(ctx.context, row, partsView)
         if (date != null) {
-            val ds = date.style!!
-            val top = (date.parent!!.style!!.margin[0].takeIf { !it.isNaN() } ?: 0f) * dp
-            repeat(dateFormat!!.lineCount) {
+            val box = date.parent!!.style!!
+            val top = (box.margin[0].takeIf { !it.isNaN() } ?: 0f) * dp
+            for (node in dateNodes) {
+                val ds = node.style!!
                 val text = MarkdownRenderer.cssLine(ctx.context, dp, "", ds)
-                val line = DateLine(ctx.context, text, GeckoLine.of(text, ds, dp))
+                val line = DateLine(ctx.context, text, GeckoLine.of(text, ds, dp), ds.textAlign, box.opacity * date.style!!.opacity * ds.opacity)
                 line.setWaiting(paused)
                 dateLines += line
                 block.addDate(line, top)
@@ -272,7 +274,7 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             minuteView.setTextColor(minute.style!!.color)
             secondView?.setTextColor(second!!.style!!.color)
             ampmView?.setTextColor(ampm!!.style!!.color)
-            dateLines.forEach { it.text.setTextColor(date!!.style!!.color) }
+            dateLines.forEachIndexed { i, line -> line.text.setTextColor(dateNodes[i].style!!.color) }
         }
         appliedZone = null
         render(Date(VitroClock.now()))
@@ -335,9 +337,10 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
 
     /**
      * One line of the date: `.date { overflow: hidden; white-space: nowrap; text-align: center }` around HA's
-     * `ha-marquee-text` (`speed="10" pause-duration="1500"`). A line that fits is centered. A longer one starts at the
-     * box's start (an inline box too long for its line is start-aligned) and scrolls as the marquee does: left at
-     * 10 CSS px a second until its end meets the box's end, a 1.5 s pause, back to the start, a pause, and again.
+     * `ha-marquee-text` (`speed="10" pause-duration="1500"`). A line that fits goes where its [align] puts it: the center,
+     * or where card-mod's `text-align` on `.date` or `.date-line` says (#5377). A longer one starts at the box's start (an
+     * inline box too long for its line is start-aligned) and scrolls as the marquee does: left at 10 CSS px a second until its
+     * end meets the box's end, a 1.5 s pause, back to the start, a pause, and again.
      * In whole px (a `normal` digits line) the box is the font's normal line height, the line box at its bottom.
      *
      * Laid out in fractions ([fraction]), the line is GeckoView's. `.marquee-text` is an inline-block with
@@ -347,7 +350,7 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
      * under it: 42.6 px, with the text's baseline 35.3 px under its top. HA's dump says the same (clock-date: the column
      * centered at 27.30, the date's text box at 111.40, #1347).
      */
-    private class DateLine(context: Context, val text: TextView, line: GeckoLine) : ViewGroup(context), HoldsStill {
+    private class DateLine(context: Context, val text: TextView, line: GeckoLine, private val align: String, opacity: Float) : ViewGroup(context), HoldsStill {
         private val dp = context.resources.displayMetrics.density
 
         /** The line box's height as GeckoView lays it out, device px, unrounded. */
@@ -362,7 +365,7 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
          */
         var fraction: Float? = null
 
-        /** What the text's whole-px x leaves of where GeckoView centers it: a translation the marquee's scroll adds to. */
+        /** What the text's whole-px x leaves of where GeckoView puts it: a translation the marquee's scroll adds to. */
         private var baseX = 0f
         private var rtl = false
 
@@ -384,7 +387,7 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             // `.date` box's in HA, this view, whose bounds are the line's cut anyway.
             clipChildren = false
             (text as? CssLineText)?.clipsInline = false
-            alpha = text.alpha
+            alpha = opacity
             text.alpha = 1f
             // The date's own font's x-height (Inter's in the glass theme, not Roboto's), rounded as GeckoView rounds it.
             val xHeight = Math.round(GeckoMiddleIcon.xHeight(text.paint)).toFloat()
@@ -445,8 +448,20 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         }
 
         /**
-         * Lays the text out in this line: in whole px, centered by a floored half and at the box's bottom; in fractions,
-         * centered at GeckoView's width ([geckoWidthOf]) and on the device px GeckoView draws its baseline on. A line
+         * How much of the free space goes left of a line that fits. `justify` leaves a last line at its start; a word that is
+         * no `text-align` leaves HA's `center`.
+         */
+        private fun spaceBefore(): Float = when (align) {
+            "left" -> 0f
+            "right" -> 1f
+            "start", "justify" -> if (rtl) 1f else 0f
+            "end" -> if (rtl) 0f else 1f
+            else -> 0.5f
+        }
+
+        /**
+         * Lays the text out in this line: in whole px, at a floored share of the free space and at the box's bottom; in
+         * fractions, at GeckoView's width ([geckoWidthOf]) and on the device px GeckoView draws its baseline on. A line
          * too long for the box starts at its start. Returns how far the marquee scrolls it.
          */
         fun placeText(): Int {
@@ -459,12 +474,12 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             rtl = pageRtl(this)
             val x: Int
             if (f != null && fits) {
-                val xf = (w - gw) / 2f
+                val xf = (w - gw) * spaceBefore()
                 x = floor(xf).toInt()
                 baseX = xf - x
             } else {
                 x = when {
-                    fits -> (w - tw) / 2
+                    fits -> ((w - tw) * spaceBefore()).toInt()
                     rtl -> w - tw
                     else -> 0
                 }
@@ -848,11 +863,11 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             val digits = getChildAt(0) ?: return
             val h = height
             // Where the container's `justify-content` puts the grid, unrounded, less where Android's whole px put it.
-            // START and END follow the container's direction, as its LinearLayout places the grid: in a right-to-left
-            // dashboard START is the right edge.
+            // START and END follow the page's direction: in a right-to-left dashboard START is the right edge, though
+            // Android lays the container out left to right on a panel ([pageRtl]).
             val shift = (parent as? View)?.let { p ->
                 val inner = p.width - p.paddingLeft - p.paddingRight
-                p.paddingLeft + when (Gravity.getAbsoluteGravity(justify, p.layoutDirection) and Gravity.HORIZONTAL_GRAVITY_MASK) {
+                p.paddingLeft + when (Gravity.getAbsoluteGravity(justify, if (pageRtl(p)) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR) and Gravity.HORIZONTAL_GRAVITY_MASK) {
                     Gravity.CENTER_HORIZONTAL -> (inner - geckoWidth) / 2f
                     Gravity.RIGHT -> inner - geckoWidth
                     else -> 0f
