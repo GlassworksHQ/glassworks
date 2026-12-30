@@ -422,6 +422,7 @@ class MediaPanelTest {
         show()
         answer(folder(listOf(item("Album"))))
         store.markSnapshot(setOf(PLAYER))
+        store.applyCompressedEvent(JSONObject().put("r", JSONArray(listOf(PLAYER))))
         layout(960)
         assertTrue(all().any { it.isShown && it.contentDescription == says })
         assertFalse(all().any { it.isShown && it.contentDescription == "Pause" })

@@ -91,16 +91,22 @@ internal object NativePanels {
         return true
     }
 
+    /** Whether [url] is a folder this page browsed, for Back from Home Assistant's page. */
+    fun browsed(view: VitroView, url: String) = MediaRoute.parse(url)?.player?.let { it == view.session?.browsedPlayer } == true
+
     /** Whether the native panel shows over [view]. */
     fun isOpen(view: VitroView): Boolean = view.nativePanel != null
 
     /** Closes the native panel over [view], if one shows. */
     fun close(view: VitroView): Boolean = view.closeNativePanel()
 
-    /** [close], except when [url] is another folder of the player the media page over [view] shows: [open] moves it there. */
+    /**
+     * [close], except when [url] is another folder of the player the media page over [view] shows: [open] moves it there. One that
+     * waits for Home Assistant's page to cover it is done, and a new one opens.
+     */
     fun closeUnlessItMoves(view: VitroView, url: String) {
         val media = view.nativePanel as? MediaPanelView
-        if (media == null || MediaRoute.parse(url)?.player != media.player) close(view)
+        if (media == null || media.leaving || MediaRoute.parse(url)?.player != media.player) close(view)
     }
 }
 
@@ -119,7 +125,8 @@ internal abstract class NativePanelView(ctx: VitroCardContext) : LinearLayout(ct
     open fun accessChanged(allowed: Boolean) = Unit
 
     /** Home Assistant's page takes over. This one stays until that one covers it. */
-    protected var leaving = false
+    var leaving = false
+        protected set
 
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)

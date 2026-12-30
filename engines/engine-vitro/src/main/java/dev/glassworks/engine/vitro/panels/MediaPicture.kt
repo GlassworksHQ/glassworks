@@ -14,17 +14,20 @@ import android.graphics.Shader
 import android.view.View
 import dev.glassworks.engine.vitro.cards.HaBrandPictures
 import dev.glassworks.engine.vitro.ui.PictureBox
+import dev.glassworks.engine.vitro.ui.SnapshotFetch
+import dev.glassworks.engine.vitro.ui.SvgFallback
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import java.net.URI
 
 /**
  * ha-media-browser-thumbnail's pictures for the rows on screen, [AT_ONCE] at a time as its queue has them: a camera's or a
- * photo folder's can take Home Assistant long to make. A row that scrolls away gives up its place. They're read at the size
+ * photo folder's can take Home Assistant long to make. Its queue has four, but a dashboard's own pictures share these threads. A
+ * row that scrolls away gives up its place, and the page takes those on their way with it. They're read at the size
  * they're drawn and shared with every other card's through the 12 MiB image cache.
  */
 internal class MediaPictures(private val ctx: VitroCardContext, private val brandsChanged: () -> Unit) {
     private val waiting = LinkedHashSet<MediaPicture>()
-    private var loading = 0
+    private val loading = LinkedHashSet<SnapshotFetch>()
     private var brands: HaBrandPictures? = null
 
     fun ask(view: MediaPicture) {
@@ -37,17 +40,17 @@ internal class MediaPictures(private val ctx: VitroCardContext, private val bran
     }
 
     private fun next() {
-        while (loading < AT_ONCE) {
+        while (loading.size < AT_ONCE) {
             val view = waiting.firstOrNull() ?: return
             waiting.remove(view)
             val url = view.url ?: continue
             val brand = brandOf(url)
             val address = if (brand == null) url else brands().address(brand) ?: continue
-            loading++
+            val load = SnapshotFetch().also(loading::add)
             val box = PictureBox(view.width, view.height, view.fills, VitroCardContext.MAX_IMAGE_DIM, small = true)
-            ctx.loadImage(address, public = brand != null, box = box) { bitmap ->
-                loading--
-                view.show(url, bitmap)
+            ctx.loadThumbnail(address, public = brand != null, box, load) { bitmap ->
+                loading.remove(load)
+                if (bitmap == null && ctx.absoluteUrl(address)?.let(SvgFallback::reason) != null) view.undrawn(url) else view.show(url, bitmap)
                 next()
             }
         }
@@ -61,12 +64,13 @@ internal class MediaPictures(private val ctx: VitroCardContext, private val bran
 
     fun close() {
         waiting.clear()
+        loading.forEach { it.cancel() }
         brands?.close()
         brands = null
     }
 
     companion object {
-        const val AT_ONCE = 4
+        const val AT_ONCE = 2
 
         /** `isBrandUrl` and `extractDomainFromBrandUrl`: HA asks for the integration's icon in the page's own colors instead. */
         fun brandOf(url: String): String? = runCatching {
@@ -114,6 +118,13 @@ internal class MediaPicture(private val ctx: VitroCardContext, private val pictu
         shaderOf = null
         invalidate()
         ask()
+    }
+
+    /** Shows what stands in for an SVG only a browser draws. */
+    var standIn: () -> Unit = {}
+
+    fun undrawn(url: String) {
+        if (this.url == url) standIn()
     }
 
     fun show(url: String, bitmap: Bitmap?) {

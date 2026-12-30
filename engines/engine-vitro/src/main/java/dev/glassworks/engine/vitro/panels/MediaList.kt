@@ -214,15 +214,21 @@ internal class MediaCell(ctx: VitroCardContext, pictures: MediaPictures, taps: M
         }
         applyHaRipple(this, theme.cardBorderRadiusDp * ctx.dp, theme.dark)
         setOnClickListener { item?.let(taps::open) }
+        picture.standIn = ::showIcon
+    }
+
+    private fun showIcon() {
+        icon.setIcon(item?.icon ?: return, theme.secondaryTextColor)
+        icon.visibility = VISIBLE
     }
 
     fun bind(item: MediaItem?) {
         this.item = item
         visibility = if (item == null) INVISIBLE else VISIBLE
         picture.bind(item?.thumbnail, item?.mediaClass != "app" && item?.mediaClass != "directory")
-        icon.visibility = if (item == null || item.thumbnail != null) GONE else VISIBLE
+        icon.visibility = GONE
         if (item == null) return
-        if (item.thumbnail == null) icon.setIcon(item.icon, theme.secondaryTextColor)
+        if (item.thumbnail == null) showIcon()
         title.setLine(ctx, item.title, ctx.pageSize(PageSize.L), LINE)
         VitroAccess.role(this, A11yRole.BUTTON, item.title)
     }
@@ -272,18 +278,22 @@ internal class MediaRow(
         applyHaRipple(this, 0f, theme.dark)
         setOnClickListener { item?.let(taps::open) }
         play.setOnClickListener { item?.let(taps::play) }
+        picture.standIn = ::showIcon
         // ha-list-item's own letters stand apart (`letter-spacing: 0.009375em`).
         if (!modern) title.letterSpacing = 0.009375f
+    }
+
+    private fun showIcon() {
+        val item = item ?: return
+        if (item.canPlay) icon.setIcon("mdi:play", if (modern) theme.primaryTextColor else theme.secondaryTextColor) else icon.setIcon(item.icon, theme.secondaryTextColor)
+        icon.visibility = VISIBLE
     }
 
     fun bind(item: MediaItem) {
         this.item = item
         val shown = item.thumbnail.takeIf { images }
         picture.bind(shown, false)
-        icon.visibility = if (shown == null) VISIBLE else GONE
-        if (shown == null) {
-            if (item.canPlay) icon.setIcon("mdi:play", if (modern) theme.primaryTextColor else theme.secondaryTextColor) else icon.setIcon(item.icon, theme.secondaryTextColor)
-        }
+        if (shown == null) showIcon() else icon.visibility = GONE
         play.visibility = if (shown == null && item.canPlay && item.canExpand) VISIBLE else GONE
         if (play.visibility == VISIBLE) VitroAccess.role(play, A11yRole.BUTTON, HaText.ui("ui.components.media-browser.play-media"))
         title.setLine(ctx, item.title, ctx.pageSize(PageSize.M), LINE, right = pageRtl(this))

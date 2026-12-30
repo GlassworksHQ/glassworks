@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.cards.pageCssPx
 import dev.glassworks.engine.vitro.cards.pageSize
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
+import dev.glassworks.engine.vitro.data.HaOversize
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.BottomCover
@@ -192,6 +193,8 @@ internal class MediaPanelView(
                         draw(read)
                     }
                     ok -> handOff()
+                    // More than the socket reads. Home Assistant's own page takes any size.
+                    error?.optString("code") == HaOversize.CODE -> handOff()
                     AskWhenBack.isLost(error) -> again.begin(epoch, ::ask)
                     else -> fail(error)
                 }
@@ -203,8 +206,13 @@ internal class MediaPanelView(
         val words = error?.optString("message").orEmpty()
         // A folder of Home Assistant's own files: its page says how to set one up.
         if (route.folders.lastOrNull()?.id?.startsWith(FILES) == true) return handOff()
-        failed = true
         val gone = error?.optString("code") == "entity_not_found" && ctx.store[player]?.state == "unavailable"
+        alert(gone, words)
+    }
+
+    /** In the folder's place: the player is [gone], or what Home Assistant said. */
+    private fun alert(gone: Boolean, words: String = "") {
+        failed = true
         say(null)
         val alert = HaAlert(ctx).apply {
             bind(if (gone) HaText.ui("ui.components.media-browser.media_player_unavailable") else words)
@@ -367,7 +375,22 @@ internal class MediaPanelView(
     private val refresh = Runnable {
         if (!isAttachedToWindow || leaving) return@Runnable
         val state = ctx.store[player]
-        if (state != null) playerBar.bind(state) else if (ctx.store.isAnswered(player)) handOff()
+        if (state != null) {
+            playerBar.bind(state)
+            if (playerBar.visibility == VISIBLE) return@Runnable
+            playerBar.visibility = VISIBLE
+            show()
+        } else if (ctx.store.isAnswered(player) && playerBar.visibility == VISIBLE) {
+            // Removed. Home Assistant's page would go on with the browser as the player, which a panel isn't.
+            asked++
+            again.cancel()
+            popup.dismiss()
+            folder = null
+            kept = null
+            manage.visibility = GONE
+            playerBar.visibility = GONE
+            alert(gone = true)
+        }
     }
 
     override fun stop() {

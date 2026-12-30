@@ -1227,7 +1227,7 @@ class VitroEngine(
         private fun backToNative(): Boolean {
             while (history.isNotEmpty()) {
                 val prev = history.removeLast()
-                if (!drawsNatively(prev)) continue
+                if (!drawsNatively(prev) && !(onPanelsHa(prev) && NativePanels.browsed(vitroView, prev))) continue
                 currentUrl = null // don't push onto history again
                 load(prev)
                 return true
