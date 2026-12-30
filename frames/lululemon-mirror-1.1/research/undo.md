@@ -186,8 +186,8 @@ About an hour, mostly waiting. It writes storage: Undo erases the Mirror's app s
 without the backup from before Glassworks was first installed.
 
 1. **Look at `misc` first**, with steps 1 to 3 of [Clear a waiting request](#clear-a-waiting-request). They only read. With *No
-   boot-recovery BCB*, click **Disconnect** and go on. With *boot-recovery found in misc*, note the lines after `md.b` before
-   clearing anything: nobody has recorded a real one.
+   boot-recovery BCB*, click **Disconnect** and go on. With *boot-recovery found in misc*, note the lines after `md.b` first:
+   nobody has recorded a real one. Then clear the request and disconnect with steps 4 and 5 there, or Undo stops at it.
 2. **Choose the backup.** In the browser used for the install, open Undo in [Kiln](https://kiln.glassworks.dev/lululemon-mirror-1.1/undo).
    Take the backup from before the first install, download it and keep a second copy. One made with Glassworks already on the
    Mirror is refused.

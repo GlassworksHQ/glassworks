@@ -724,7 +724,7 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
       if (!(fb.readStorage && fb.eraseStorage && opts?.keepStorage)) throw new StorageNotErased('this connection can\'t keep and erase the app storage. Nothing was written.', false);
       storage = { read: fb.readStorage.bind(fb), erase: fb.eraseStorage.bind(fb), keep: opts.keepStorage };
     }
-    if (plan.bootMessage) await nothingWaiting(fb, plan.bootMessage, log, plan.bootMessageNote);
+    if (plan.bootMessage) await nothingWaiting(fb, plan.bootMessage, log, plan);
     stopIfAborted();
     if (plan.compareBoot) {
       const backupBoot = files.get(bootPart);
@@ -873,12 +873,13 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
 export const APP_STORAGE = 'app storage';
 
 /** Throws unless the bootloader message in `part` could be read and no request waits there. Nothing has been written yet. */
-async function nothingWaiting(fb: InstallerLink, part: string, log: (s: string) => void, note?: BackupPlan['bootMessageNote']): Promise<void> {
+async function nothingWaiting(fb: InstallerLink, part: string, log: (s: string) => void, plan: BackupPlan): Promise<void> {
   let m: BootMessage | undefined;
   try {
     const data = await fb.readPartition(part);
     m = readBootMessage(data);
-    if (note) log(`${part}: ${note(data)}`);
+    const note = plan.bootMessageNote?.(data);
+    if (note) log(`${part}: ${note}`);
   } catch (e) {
     throw new StorageNotErased(`couldn't read whether a request is waiting in ${part}: ${e instanceof Error ? e.message : String(e)}`, false);
   }
