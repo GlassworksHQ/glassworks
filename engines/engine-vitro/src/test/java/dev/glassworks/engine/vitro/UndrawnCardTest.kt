@@ -186,9 +186,14 @@ class UndrawnCardTest {
     }
 
     /** Letting go of a card says nothing about the card itself, and may come with no layout. */
-    @Test fun aCardLetGoHasItsShadowInThatFrame() {
+    @Test fun aCardLetGoHasItsShadowInThatFrame() = letGo(section)
+
+    /** There the grid is what draws the shadow, and it's all that says something changed. */
+    @Test fun aCardLetGoOnItsSectionsBackgroundHasItsShadowInThatFrame() = letGo(section.replace(""""cards"""", """"background":{"color":"#0000ff","opacity":100},"cards""""))
+
+    private fun letGo(page: String) {
         on("light.a")
-        show(section, shadow)
+        show(page, shadow)
         repeat(2) { oneFrame() }
         assertTrue(CardShadows.told(view))
         hold(true)
