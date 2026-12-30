@@ -43,7 +43,9 @@ internal fun FeatureHost.buildTargetTemperatureFeature(cfg: JSONObject?, entityI
     var targets = ClimateTargets(null, null, null)
     var waiting = false
     var detached = false
+    /** The ends the user chose, not one that only got pushed along, and the targets their edit began from. */
     val edited = mutableSetOf<ClimateHandle>()
+    var start = targets
     // Asked at each edit: a tile can be built before Home Assistant says its version.
     fun pushRange() = HaRelease.has(HaChange.CLIMATE_RANGE_PUSH, ctx.haConfig())
     var show: () -> Unit = {}
@@ -71,13 +73,17 @@ internal fun FeatureHost.buildTargetTemperatureFeature(cfg: JSONObject?, entityI
             // Keep both ends only if the user edited both during this delay (#5267).
             val range = if (supportsRange(st) && t.low != null && t.high != null) {
                 val handle = edited.singleOrNull()
-                val chosen = if (handle == ClimateHandle.LOW) t.low else t.high
-                val peer = num(st, if (handle == ClimateHandle.LOW) "target_temp_high" else "target_temp_low")
-                // Another panel moved the other end past the chosen one meanwhile: from 2027.1 it's pushed, as on the dial.
-                if (handle != null && peer != null && pushRange() && handle.crosses(chosen, peer)) {
-                    ClimateTargets.rangeToSend(null, chosen, chosen, st)
-                } else {
-                    ClimateTargets.rangeToSend(handle, t.low, t.high, st)
+                val low = handle == ClimateHandle.LOW
+                val chosen = if (low) t.low else t.high
+                val peer = num(st, if (low) "target_temp_high" else "target_temp_low")
+                val before = if (low) start.high else start.low
+                val pushed = before != if (low) t.high else t.low
+                when {
+                    // The end the chosen one pushed along goes with it, unless another panel has moved it since.
+                    handle == null || pushed && peer == before -> ClimateTargets.rangeToSend(null, t.low, t.high, st)
+                    // Another panel moved the other end past the chosen one meanwhile: from 2027.1 it's pushed, as on the dial.
+                    peer != null && pushRange() && handle.crosses(chosen, peer) -> ClimateTargets.rangeToSend(null, chosen, chosen, st)
+                    else -> ClimateTargets.rangeToSend(handle, t.low, t.high, st)
                 }
             } else null
             edited.clear()
@@ -113,6 +119,7 @@ internal fun FeatureHost.buildTargetTemperatureFeature(cfg: JSONObject?, entityI
 
     fun schedule(handle: ClimateHandle?, next: Double) {
         val t = targets
+        if (!waiting) start = t
         if (handle == null) {
             targets = t.copy(value = next)
             edited.clear()
@@ -121,8 +128,6 @@ internal fun FeatureHost.buildTargetTemperatureFeature(cfg: JSONObject?, entityI
             val (lo, hi) = handle.move(next, other, pushRange())
             targets = t.copy(low = lo, high = hi)
             edited += handle
-            if (lo != t.low) edited += ClimateHandle.LOW
-            if (hi != t.high) edited += ClimateHandle.HIGH
         }
         waiting = true
         show()
