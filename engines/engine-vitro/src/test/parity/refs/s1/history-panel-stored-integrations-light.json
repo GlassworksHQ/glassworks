@@ -4,7 +4,8 @@
  "source": "fakeha",
  "pngSha256": "afc02d7777aba791b247c4cb5947585d05694d09b3d2ff5b3aed8cc63b9fff45",
  "captureEnv": 4,
- "haVersion": "2026.12.2",
+ "textRev": 5,
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -62,6 +63,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 112,
+    "w": 339,
+    "h": 368
+   },
    "text": "Entities",
    "x": 57,
    "y": 136.8,
@@ -75,6 +82,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 112,
+    "w": 339,
+    "h": 368
+   },
    "text": "Front Door",
    "x": 73,
    "y": 180.8,
@@ -88,6 +101,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 112,
+    "w": 339,
+    "h": 368
+   },
    "text": "Office Temperature",
    "x": 73,
    "y": 236.8,
@@ -101,6 +120,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 112,
+    "w": 339,
+    "h": 368
+   },
    "text": "Add target",
    "x": 53,
    "y": 294,
@@ -114,6 +139,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 112,
+    "w": 339,
+    "h": 368
+   },
    "text": "Type",
    "x": 40,
    "y": 350.8,
@@ -127,6 +158,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 112,
+    "w": 339,
+    "h": 368
+   },
    "text": "1",
    "x": 83.34,
    "y": 353,
@@ -140,6 +177,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 112,
+    "w": 339,
+    "h": 368
+   },
    "text": "Integrations",
    "x": 40,
    "y": 399.8,

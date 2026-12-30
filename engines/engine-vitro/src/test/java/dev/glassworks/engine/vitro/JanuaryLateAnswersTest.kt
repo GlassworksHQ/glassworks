@@ -149,7 +149,7 @@ class JanuaryLateAnswersTest {
     /** Nothing is drawn again for 2027.1, yet only now is it known that the view has a card Vitro doesn't. */
     @Test fun aViewWithANewerCardLeavesOnceTheReleaseIsKnown() {
         for ((version, leaves) in listOf("2027.1.0" to 1, "2026.12.0" to 0)) {
-            val page = Drawn(null, """{"type":"heat-sankey"}""", null)
+            val page = Drawn(null, """{"type":"energy-tomorrow-graph"}""", null)
             var left = 0
             page.view.onWebView = { _, _ -> left++ }
             page.version = version
@@ -268,7 +268,7 @@ class JanuaryLateAnswersTest {
         session.energyCollection("energy_three").subscribe {}
         answer(januaryWithHeat())
         assertNotNull(session.energyResources)
-        session.updateEnergyPrefs(dev.glassworks.engine.vitro.energy.EnergyPrefs.parse(januaryEnergy())) {}
+        session.updateEnergyPrefs(januaryPrefs(januaryEnergy())) {}
         assertNull("the panel's own read", session.energyResources)
         session.energyCollection("energy_four").subscribe {}
         answer(januaryWithHeat())
@@ -296,7 +296,7 @@ class JanuaryLateAnswersTest {
             beside.session = session
             if (closed) beside.session = null
             if (prefs.isEmpty()) session.energyCollection("energy_dashboard").subscribe {}
-            answer(januaryWithHeat())
+            answer(januaryWithAnUnknownSource())
             assertEquals("closed $closed", 1, left)
             page.session = null
         }

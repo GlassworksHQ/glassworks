@@ -32,6 +32,7 @@ import dev.glassworks.engine.vitro.cards.pageSize
 import dev.glassworks.engine.vitro.cards.pageWeight
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.FALLBACK_DOMAIN_ICONS
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
@@ -346,7 +347,7 @@ internal class RecorderFilterView(
     /** ha-domain-icon with brand-fallback. An unavailable image still occupies the icon slot. */
     private fun integrationIcon(domain: String): View {
         val name = HaDisplay.domainIcon(EntityState("$domain.option", "", emptyMap()))
-            ?: HaLogbook.FALLBACK_DOMAIN_ICONS[domain]
+            ?: FALLBACK_DOMAIN_ICONS[domain]
         if (name != null) return icon(name)
         if (active && brands == null) {
             brands = HaBrandPictures(ctx) { adapter.notifyDataSetChanged() }.also { it.start() }

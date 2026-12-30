@@ -7,7 +7,7 @@
   "mcp.disconnect.detail": "Ferme immédiatement toutes les sessions MCP. Les clients devront se reconnecter avec un jeton valide.",
   "mcp.disconnect.label": "Tout déconnecter",
   "mcp.disconnect.done": "Toutes les sessions MCP sont fermées.",
-  "mcp.securityHint": "Dans Gestion → Sécurité, tu peux créer, vérifier ou révoquer les jetons des clients MCP.",
+  "mcp.securityHint": "Les applications se connectent via ton navigateur. Tu peux les voir et les révoquer dans Gestion → Sécurité.",
   "mcp.status.listening": "En écoute sur le port {port}",
   "mcp.status.listeningSessions": "{count, plural, one {Port {port} · 1 session active} other {Port {port} · # sessions actives}}",
   "mcp.status.portReserved": "Le port 8099 est réservé à la page Gestion. Choisis un autre port.",

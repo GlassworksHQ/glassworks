@@ -7,7 +7,7 @@
   "mcp.disconnect.detail": "Beendet sofort alle MCP-Sitzungen. Clients müssen sich mit einem gültigen Token neu verbinden.",
   "mcp.disconnect.label": "Alle trennen",
   "mcp.disconnect.done": "Alle MCP-Sitzungen beendet.",
-  "mcp.securityHint": "Unter Verwaltung → Sicherheit kannst du MCP-Tokens anlegen, prüfen und widerrufen.",
+  "mcp.securityHint": "Apps melden sich über deinen Browser an. Unter Verwaltung → Sicherheit siehst und widerrufst du sie.",
   "mcp.status.listening": "Bereit auf Port {port}",
   "mcp.status.listeningSessions": "{count, plural, one {Port {port} · 1 aktive Sitzung} other {Port {port} · # aktive Sitzungen}}",
   "mcp.status.portReserved": "Port 8099 ist für die Verwaltung reserviert. Wähle einen anderen Port.",

@@ -76,6 +76,7 @@ import java.net.NetworkInterface
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -117,6 +118,9 @@ open class AppManage(
 
     private val host = Host()
 
+    private val adbBanner = AdbRequestBanner(app, touch = runtime.frame.input == Input.TOUCH)
+    private val adbCoverSeq = AtomicInteger(0)
+
     /**
      * The computers let in over USB adb (#435), where the app can answer "Allow USB debugging?" itself: a
      * privileged app such as the Mirror's. Null elsewhere, and the Security page has no such card. A part that can't
@@ -127,32 +131,39 @@ open class AppManage(
         else AdbComputers(File(dir, "adb-computers.json"), allow = { UsbDebugging.allow(it.base64) }, event = ::adbEvent,
             // following is volatile and read without Requests' lock on purpose: the reader holds that lock while it calls
             // onHeard, which takes AdbComputers' own, so locking here (inside Allow) would invert the order.
-            listening = { adbRequests?.following == true }, letIn = { coverQuestion(log = false) })
+            listening = { adbRequests?.following == true }, letIn = { clearAdbBanner(); coverQuestion(log = false) })
     }
 
     /** The app's own kind ([Own.usb]), where the framework kind isn't available. */
     private val rootAdb: UsbComputers? = if (adb != null) null else own.usb?.let { make -> orWithout(ADB_CARD, ::partFailed) { make(app, dir, ::adbEvent) } }
 
     /**
-     * On no-touch frames backed by the root frame agent (e.g. Mirror 1.1), watches for a newly asking ADB computer
-     * (over USB or Network ADB) and covers Android's "Allow USB debugging?" dialog with the dashboard right away
-     * without dismissing or denying the pending connection.
+     * On frames backed by the root frame agent, watches for a newly asking ADB computer (over USB or Network ADB),
+     * covers Android's "Allow USB debugging?" dialog with the dashboard right away without dismissing or denying
+     * the pending connection, and shows a quiet notice pointing to Manage → Security.
      */
     private val rootAdbWatcher: RootAdbCoverWatcher? =
-        if (rootAdb != null && runtime.frame.input == Input.NONE) {
-            val token: () -> String? = (rootAdb as? AgentAdbComputers)?.let { c -> { c.askingToken() } }
-                ?: { rootAdb.asking()?.fingerprint }
-            RootAdbCoverWatcher(token, onAsked = { coverQuestion(log = true) })
-        } else null
+        rootAdb?.let { c ->
+            val token: () -> String? = (c as? AgentAdbComputers)?.let { a -> { a.askingToken() } }
+                ?: { c.asking()?.fingerprint }
+            RootAdbCoverWatcher(
+                askingToken = token,
+                onAsked = { coverQuestion(log = true, banner = c.asking()) },
+                onCleared = ::clearAdbBanner,
+            )
+        }
 
     private val adbRequests: UsbDebugging.Requests? = adb?.let { c ->
         orWithout(ADB_CARD, ::partFailed) {
             UsbDebugging.Requests(onHeard = { h ->
                 when (h) {
                     is UsbDebugging.Heard.Asked -> AdbKey.parse(h.key)?.let(c::asked)
-                    UsbDebugging.Heard.LetInByImage -> c.letInByImage()
+                    UsbDebugging.Heard.LetInByImage -> {
+                        c.letInByImage()
+                        clearAdbBanner()
+                    }
                     is UsbDebugging.Heard.Refused -> c.refused(h.got, h.waiting)
-                    UsbDebugging.Heard.QuestionShown -> coverQuestion(log = true)
+                    UsbDebugging.Heard.QuestionShown -> coverQuestion(log = true, banner = c.asking())
                 }
             }, onError = { Log.w(TAG, it) })
         }
@@ -184,17 +195,18 @@ open class AppManage(
         pin = runtime.pinLock(app),
         clients = ClientStore(File(dir, "clients.json")),
         idempotency = ApiIdempotency(File(dir, "api-idempotency.json")),
+        oauthKey = OAuthKey(File(dir, "oauth.key")),
     )
 
     /**
-     * On a screen that takes no tap, Android's "Allow USB debugging?" would stay over the dashboard with nobody able to
-     * answer it: the app's home screen goes back over it, and the Security page is where it's answered (#435). A
-     * screen with touch keeps Android's dialog. A moment's wait lets the dialog come up first. Off the main thread, which
-     * can be busy for seconds while the dashboard starts (20 s on an API 23 emulator, 2026-11-18). [log]: say so in the
-     * Log, once per question; the cover after a computer is let in is silent.
+     * Covers Android's "Allow USB debugging?" dialog with the dashboard so approvals go through Manage → Security
+     * instead of a raw system dialog over the wall panel (#435). A moment's wait lets Android's dialog come up first.
+     * Off the main thread, which can be busy for seconds while the dashboard starts (20 s on an API 23 emulator,
+     * 2026-11-18). [log]: say so in the Log, once per question; the cover after a computer is let in is silent.
+     * When [banner] is non-null, shows a quiet Glassworks notice pointing to Manage → Security right after covering.
      */
-    private fun coverQuestion(log: Boolean) {
-        if (runtime.frame.input != Input.NONE) return
+    private fun coverQuestion(log: Boolean, banner: AdbKey? = null) {
+        val seq = adbCoverSeq.incrementAndGet()
         Thread({
             try {
                 Thread.sleep(COVER_DELAY_MS)
@@ -204,7 +216,13 @@ open class AppManage(
             val problem = UsbDebugging.cover(app)
             if (problem != null) event("Couldn't put the dashboard back over Android's USB debugging question: $problem")
             else if (log) event("Put the dashboard back over Android's USB debugging question: answer it under Security")
+            if (banner != null && adbCoverSeq.get() == seq) adbBanner.show(banner)
         }, "glassworks-adb-cover").apply { isDaemon = true; start() }
+    }
+
+    private fun clearAdbBanner() {
+        adbCoverSeq.incrementAndGet()
+        adbBanner.show(null)
     }
 
     /** A part of the page that couldn't load: in the logcat and the page's Log, which is still up. */
@@ -256,6 +274,7 @@ open class AppManage(
         tail.stop()
         adbRequests?.stop()
         rootAdbWatcher?.stop()
+        clearAdbBanner()
     }
 
     override fun stop() {
@@ -538,10 +557,10 @@ open class AppManage(
     fun setUp(): Boolean =
         HaAuth.signedIn || SetupState.setUpBefore(prefs.haBase != null, prefs.haSeen, prefs.apiEncryption, prefs.haSetupSkipped)
 
-    /** The panel's IP addresses now, `localhost`, loopback literals, its ESPHome name and its Android host name, as `.local`. */
+    /** The panel's IP addresses now, `localhost`, loopback literals, its ESPHome name and its Android host name, alone and as `.local`. */
     private fun ownHosts(): Set<String> {
         val out = hashSetOf("localhost", "127.0.0.1", "::1")
-        runtime.device?.nodeName?.let { out += "$it.local" }
+        runtime.device?.nodeName?.lowercase()?.takeIf { it.isNotEmpty() }?.let { out += it; out += "$it.local" }
         runCatching {
             for (i in NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()) for (a in i.inetAddresses.toList()) {
                 a.hostAddress?.let { out += it.substringBefore('%').lowercase() }

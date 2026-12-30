@@ -544,6 +544,7 @@ internal open class HaIconToggleGroup<T>(private val ctx: VitroCardContext, priv
     private var thumbAnimator: android.animation.ValueAnimator? = null
     private var selected: T? = null
     private var enabled = true
+    private val rtl = pageRtl()
     var onPick: ((T) -> Unit)? = null
 
     init {
@@ -553,7 +554,9 @@ internal open class HaIconToggleGroup<T>(private val ctx: VitroCardContext, priv
             cornerRadius = 28f * ctx.dp
             setColor(0x1A8B9197)
         }
-        toggles.forEach { addView(it, LayoutParams(ctx.px(48f), ctx.px(48f))) }
+        // The row starts on the right in a right-to-left page. Panels lay views out left to right, so the order is ours.
+        layoutDirection = LAYOUT_DIRECTION_LTR
+        (if (rtl) toggles.asReversed() else toggles).forEach { addView(it, LayoutParams(ctx.px(48f), ctx.px(48f))) }
     }
 
     private fun toggle(icon: String, label: String, value: T) = FrameLayout(ctx.context).apply {
@@ -566,6 +569,9 @@ internal open class HaIconToggleGroup<T>(private val ctx: VitroCardContext, priv
         VitroAccess.role(this, A11yRole.TOGGLE_BUTTON, label) { selected == value }
         setOnGuardedClick { if (enabled) onPick?.invoke(value) }
     }
+
+    internal fun toggleLeft(index: Int): Int = toggles[index].left
+    internal val thumbLeft: Float get() = thumbX
 
     /** The toggles take taps ([on]) or not, their icons in the text or the disabled color. */
     fun setToggles(on: Boolean) {
@@ -585,7 +591,8 @@ internal open class HaIconToggleGroup<T>(private val ctx: VitroCardContext, priv
         val first = selected == null
         selected = value
         tint()
-        val target = ctx.dp * (4f + 48f * items.indexOfFirst { it.third == value }.coerceAtLeast(0))
+        val index = items.indexOfFirst { it.third == value }.coerceAtLeast(0)
+        val target = ctx.dp * (4f + 48f * if (rtl) items.lastIndex - index else index)
         thumbAnimator?.cancel()
         val animate = !first && thumbX >= 0f && AnimatorScale.animating(context)
         if (!animate) {

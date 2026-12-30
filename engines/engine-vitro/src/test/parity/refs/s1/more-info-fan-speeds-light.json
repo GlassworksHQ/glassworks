@@ -4,7 +4,8 @@
  "source": "fakeha",
  "pngSha256": "07b243ffac8449de8bbcec4175fe9028d51106436da7a987433a97e654bd4c4a",
  "captureEnv": 4,
- "haVersion": "2026.12.2",
+ "textRev": 5,
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -64,6 +65,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "67%",
    "x": 446.59,
    "y": 92,
@@ -77,6 +84,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "25 minutes ago",
    "x": 423.81,
    "y": 142.19,
@@ -90,6 +103,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "High",
    "x": 465.38,
    "y": 221.28,
@@ -103,6 +122,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Medium",
    "x": 454.39,
    "y": 274.28,
@@ -116,6 +141,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Low",
    "x": 467.02,
    "y": 327.28,
@@ -129,6 +160,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Off",
    "x": 470.2,
    "y": 380.28,

@@ -76,7 +76,7 @@
         "lede": "Lass dein Panel eingeschaltet und angeschlossen. Kiln entfernt Glassworks und schaltet den Shelly-Launcher wieder ein, bevor dein Backup wiederhergestellt wird.",
         "giving": "Glassworks wird entfernt",
         "back": "Glassworks ist entfernt und der Launcher von Shelly ist wieder aktiv",
-        "stillOn": "Der Launcher von Shelly ist wieder aktiv, aber Glassworks läuft noch"
+        "stillOn": "Glassworks ist noch aktiv"
       }
     },
     "silent": {

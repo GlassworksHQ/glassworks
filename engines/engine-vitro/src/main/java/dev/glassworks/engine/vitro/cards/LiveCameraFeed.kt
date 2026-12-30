@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.camera.CameraVideoBudget
 import dev.glassworks.engine.vitro.camera.PlannedStream
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.whileShown
 
 /**
  * One camera's live picture for a card or the More-Info sheet. Main thread only.
@@ -90,6 +91,8 @@ internal class LiveCameraFeed(
     private val foreground: Boolean = false,
     /** The card's still under [host] ([onBitmap]'s view): hidden while a stream's picture covers it. */
     private val still: View? = null,
+    /** Null for a hui-image that takes its shape from the first picture. */
+    initialAspect: Float? = PictureAspect.DEFAULT,
     private val onBitmap: (Bitmap) -> Unit,
 ) {
     private val pollMs = if (stream) POLL_MS else SNAPSHOT_MS
@@ -189,7 +192,9 @@ internal class LiveCameraFeed(
     /** Frames a player delivered this run: a still requested before the latest one never covers it. */
     private var streamFrames = 0
 
-    private val snapshots = CameraSnapshots(ctx, picture, { streamFrames }, onBitmap) { onSnapshotError?.invoke() }
+    private val snapshots = CameraSnapshots(ctx, picture, { streamFrames }, still ?: host, fitMode != "contain", initialAspect, stream, onBitmap) {
+        onSnapshotError?.invoke()
+    }
 
     /** Bumped by [stop] to discard capabilities answers from a previous run. */
     private var generation = 0
@@ -273,8 +278,8 @@ internal class LiveCameraFeed(
     private val recomputeTask = Runnable { recomputePosted = false; recompute() }
 
     init {
-        // Asked now, while the view builds: the answer is usually in when the card starts.
-        if (stream && offersStream()) preparation.prefetch(knowledge)
+        // A prepared view waits until it opens to ask for camera capabilities.
+        if (stream && ctx.whileShown.now && offersStream()) preparation.prefetch(knowledge)
     }
 
     val isPolling: Boolean get() = polling
@@ -350,6 +355,7 @@ internal class LiveCameraFeed(
     fun setActive(active: Boolean) {
         if (!running) return
         shown = active
+        if (!shown && !this.active) snapshots.invalidate() // A resting camera can still be waiting for its poster's layout.
         applyActive()
     }
 
@@ -463,7 +469,7 @@ internal class LiveCameraFeed(
         // WebRTC connects afresh: HLS beside it waits its turn again.
         extraDue = false
         // A closed or paused player shows nothing of before: a fresh still while the stream connects, as the one there can be hours old.
-        snapshot()
+        if (!snapshots.hasIntrinsicPoster()) snapshot()
         // A video camera takes its slot again first; without one it goes to MJPEG (recompute closes the rest). A camera
         // that was capped before it hid starts over too: recompute asks for a slot, or waits for one, from its plan now.
         capped = false

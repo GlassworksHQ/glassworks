@@ -1,20 +1,27 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { Environment } from "minijinja-js";
 import { describe, expect, it } from "vitest";
 import {
   AUTO_GENERATED_DASHBOARD_ERROR,
+  EXPORT_COMMAND,
   MATCHED_ROWS_NOTE,
   NAMED_ICON_NOTE,
   ORIGINAL_STATES_NOTE,
   SAMPLE_DASHBOARD,
   VITRO_COMPAT,
+  type VitroAuditResult,
   auditDashboard,
+  auditTemplate,
+  isTemplate,
   parseYaml,
   stripCssComments,
+  templateError,
   topLevelAtRules,
 } from "./vitroCompat";
 import { kotlin, kotlinCardModSheets, kotlinSet, kotlinSetMap, kotlinStringMap } from "./vitroSupportSource";
 import { shadowKind } from "./vitroCssShadow";
+import { renderTemplate } from "./vitroTemplate";
 import { cssPaint } from "./vitroCssPaint";
 import { cssCustomPropertyName, cssVarNames, findCssVarClose, findCssVarComma, hasCssVar } from "./vitroCss";
 import { GRID_GAP_NOTE, GRID_QUERY_NOTE, confirmationNotes, gridNotes } from "./vitroNativeOptions";
@@ -84,10 +91,21 @@ describe("the published compatibility manifest", () => {
     expect(published.nativeCoreTypes).toEqual(kotlinSet("CORE_CARD_TYPES"));
     expect(published.nativeHacsTypes).toEqual(kotlinSet("HACS_CARD_TYPES"));
     expect(published.energyFollowers).toEqual(kotlinStringMap("ENERGY_FOLLOWERS"));
-    expect(published.nativeCoreTypes).toHaveLength(69);
+    expect(published.nativeCoreTypes).toHaveLength(80);
     expect(published.haOnlyCoreTypes).toEqual(kotlinSet("HA_ONLY_CARD_TYPES"));
     expect(published.haOnlyCoreTypes).toEqual([...pythonSet("HA_ONLY_CARD_TYPES")].sort());
     expect(published.nativeHacsTypes).toHaveLength(34);
+  });
+
+  it("says which native cards need a newer Home Assistant, as the engine and the skill's map do", () => {
+    const newer = readFileSync(join(repo, "engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/compat/NewerCards.kt"), "utf8");
+    const types = [...newer.match(/val newTypes = listOf\(([^)]*)\)/)![1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+    expect(types).toContain("gas-devices-graph");
+    expect(published.coreTypesSince).toEqual({ "2027.1": types });
+    for (const type of types) expect(published.nativeCoreTypes).toContain(type);
+    const map = readFileSync(join(repo, ".agents/skills/vitro-native-dashboard/references/card-migration-map.md"), "utf8");
+    const line = map.split("\n").find((l) => l.startsWith("- These energy cards need Home Assistant 2027.1"))!;
+    expect([...line.matchAll(/`([^`]+)`/g)].map((m) => m[1])).toEqual(types);
   });
 
   // Every list CardCompat routes with, so a card the engine learns to draw (or a new option, sheet or property)
@@ -657,6 +675,83 @@ describe("parseYaml", () => {
   it("refuses tabs and stray indentation", () => {
     expect(() => parseYaml("a:\n\t- 1\n")).toThrow(/tabs/);
     expect(() => parseYaml("a: 1\n  b: 2\n")).toThrow(/YAML line 2/);
+  });
+});
+
+describe("a dashboard with template code in it", () => {
+  // the audit script reads the same cases (test_audit_vitro_dashboard.py)
+  interface Case { what: string; yaml: string; unchecked?: string[] }
+  const { cases, fill, fail }: {
+    cases: (Case & { template?: number; error?: boolean })[];
+    fill: (Case & { filled: string; native?: boolean })[];
+    fail: (Case & { line?: number; missing?: string[]; slow?: boolean })[];
+  } = JSON.parse(readFileSync(join(import.meta.dirname, "vitroTemplateCases.json"), "utf8"));
+  const whats = (r: VitroAuditResult) => r.unchecked.map((u) => u.what);
+
+  it.each(cases)("$what", ({ yaml, template, error, unchecked = [] }) => {
+    const r = auditDashboard(yaml);
+    // only a template is ever filled in: everything else is read as it's written
+    expect(isTemplate(yaml)).toBe(!!template);
+    expect(r.templateLine).toBe(template);
+    if (template) expect(r.error).toBe(templateError(template));
+    else if (error) expect(r.error).toMatch(/^YAML line/);
+    else {
+      expect(r.ok, r.error).toBe(true);
+      expect(whats(r)).toEqual(unchecked);
+      expect(r.isFullyNative).toBe(unchecked.length === 0);
+      expect(r.views.some((v) => v.native)).toBe(unchecked.length === 0);
+      expect(r.warnings).toEqual([]);
+    }
+  });
+
+  it("leaves a text alone that only looks like a tag, also beside a real one", () => {
+    const quoted = (content: string) => auditDashboard(`views:\n  - cards:\n      - {type: markdown, content: ${content}}\n`);
+    expect(whats(quoted('"!important: close the porch"'))).toEqual([]);
+    expect(whats(quoted("!secret porch"))).toEqual(["!secret porch"]);
+    const r = auditDashboard('views:\n  - title: A\n    cards:\n      - type: markdown\n        content: "!important: close the porch"\n      - "!important"\n  - title: B\n    cards:\n      - !include porch.yaml\n');
+    expect(r.views.map((v) => [v.name, v.native, v.unchecked])).toEqual([["A", true, false], ["B", false, true]]);
+    expect(r.warnings).toEqual(["A/card[1]: not a card (expected a map with a type), skipped"]);
+  });
+
+  it("gives a tag in a list over several lines its own line", () => {
+    const r = auditDashboard('views:\n  - cards: [\n      {type: markdown, content: "one\n        two"},  # a note\n\n      !include porch.yaml,\n      {type:\n        tile, entity: light.porch}]\n');
+    expect(r.unchecked).toEqual([{ what: "!include porch.yaml", line: 6 }]);
+    expect(r.totals.tier1).toBe(2);
+    expect(parseYaml("a: [one\n  two, 'three\n  four', {b:\n  5}]\n")).toEqual({ a: ["one two", "three four", { b: 5 }] });
+  });
+
+  // `filled` is jinja2's own text. MiniJinja differs from it in two ways that can't change a verdict: `loop.last`,
+  // `loop.length` and `loop.revindex` over the letters of a string (it doesn't count them first), and `tojson` keeps a
+  // map's order where jinja2 sorts its keys.
+  it.each(fill)("filled in like jinja2: $what", ({ yaml, filled, native, unchecked = [] }) => {
+    expect(isTemplate(yaml)).toBe(true);
+    const text = renderTemplate(yaml, new Environment());
+    expect(text).toMatchObject({ ok: true, text: filled });
+    const r = auditTemplate(yaml, text);
+    expect(r.ok, r.error).toBe(true);
+    expect(r.filled).toBe(true);
+    expect(whats(r).sort()).toEqual([...unchecked].sort());
+    expect(r.isFullyNative).toBe(!!native && unchecked.length === 0);
+    if (native === false) expect(r.totals.tier3).toBe(1);
+  });
+
+  it.each(fail)("can't be filled in: $what", ({ yaml, line, missing = [], slow }) => {
+    const filled = renderTemplate(yaml, new Environment());
+    expect(filled).toMatchObject(slow ? { ok: false, reason: "slow" } : { ok: false, reason: "error", line, missing });
+    const r = auditTemplate(yaml, filled);
+    expect(r.ok).toBe(false);
+    expect(r.templateLine).toBe(line ?? 1);
+  });
+
+  it("says which line it can't fill in where jinja2 could", () => {
+    for (const code of ["{% macro m() %}{{ varargs | length }}{% endmacro %}{{ m(1) }}", "{{ '%02d' % 3 }}", "{% set l = [] %}{{ l.append(1) }}"]) {
+      expect(renderTemplate(`# lovelace_gen\n${code}\n`, new Environment()), code).toMatchObject({ ok: false, reason: "error", line: 2, missing: [], detail: expect.stringMatching(/^[a-z %]+/) });
+    }
+  });
+
+  it("gives the audit script's export line", () => {
+    const literal = python.match(/^EXPORT_COMMAND = \(\n((?: {4}'.*'\n)+)\)/m)![1];
+    expect([...literal.matchAll(/'(.*)'/g)].map((m) => m[1]).join("")).toBe(EXPORT_COMMAND);
   });
 });
 

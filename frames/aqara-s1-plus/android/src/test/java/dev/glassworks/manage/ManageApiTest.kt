@@ -173,6 +173,9 @@ class ManageApiTest {
         assertEquals(401, r.status)
         assertEquals("Bearer", r.headers["WWW-Authenticate"])
         assertFalse(r.text().contains("Turn off when idle"))
+        assertEquals("token_refused", json(r).getString("code"))
+        assertEquals("the All panels page shows it", ManageApi.REFUSED, json(r).getString("problem"))
+        assertFalse("a sign-in to renew, not a client without a token", json(r).has("enroll"))
         assertEquals(401, page().post("section" to "screen", "key" to "Turn off when idle", "value" to "60").status)
         assertEquals(120, idle)
         assertEquals(401, page(null).get().status)
@@ -300,7 +303,7 @@ class ManageApiTest {
         val j = json(r)
         assertTrue(j.getBoolean("glassworks"))
         assertEquals("Panel Hub S1 Plus (Glassworks)", j.getString("model"))
-        assertEquals(setOf("api", "glassworks", "model"), j.keys().asSequence().toSet())
+        assertEquals("the enroll guide is the same on every panel", setOf("api", "glassworks", "model", "enroll"), j.keys().asSequence().toSet())
         assertTrue(f.userChecks.isEmpty())
     }
 

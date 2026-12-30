@@ -17,7 +17,7 @@ package dev.glassworks.manage
 object Redact {
     private val rules: List<Pair<Regex, (MatchResult) -> String>> = listOf(
         Regex("eyJ[A-Za-z0-9_-]{4,}\\.[A-Za-z0-9_-]{4,}\\.[A-Za-z0-9_-]+") to { _ -> "<token>" },
-        Regex("(?<![A-Za-z0-9_-])gwc_[A-Za-z0-9_-]{16,}(?![A-Za-z0-9_-])") to { _ -> "<token>" },
+        Regex("(?<![A-Za-z0-9_-])gw[cr]_[A-Za-z0-9_-]{16,}(?![A-Za-z0-9_-])") to { _ -> "<token>" },
         Regex("(?i)\\bBearer\\s+[A-Za-z0-9._~+/=-]+") to { _ -> "Bearer <token>" },
         Regex("(?i)\\bBasic\\s+[A-Za-z0-9+/=._~-]+") to { _ -> "Basic <removed>" },
         // http://user:pass@host: the whole user part goes, up to the last @ before the path, so a raw @ in

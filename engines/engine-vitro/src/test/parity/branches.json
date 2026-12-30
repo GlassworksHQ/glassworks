@@ -4,8 +4,8 @@
  "sources": {
   "frontend": {
    "repo": "home-assistant/frontend",
-   "ref": "20261125.5",
-   "commit": "da96e343e71a4b6eebcff664a3e6b1eedcc91d48"
+   "ref": "20261125.7",
+   "commit": "fdda759a62a4231de9ece48ba06c7b2d26546ecc"
   },
   "mushroom": {
    "repo": "piitaya/lovelace-mushroom",

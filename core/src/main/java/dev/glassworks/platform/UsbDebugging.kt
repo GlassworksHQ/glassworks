@@ -73,11 +73,11 @@ object UsbDebugging {
     }
 
     /**
-     * Brings the app's own screen back over Android's "Allow USB debugging?" on a screen nobody can tap: its running
-     * task to the front ([android.app.ActivityManager.AppTask.moveToFront], no permission for the app's own task), or
-     * its home screen when none runs. A HOME intent alone starts a second dashboard in a new task (API 23 emulator,
-     * 2026-11-18). Android 6 doesn't close that dialog for `ACTION_CLOSE_SYSTEM_DIALOGS` (same emulator): it stays
-     * behind and ends when the computer is unplugged. Null when done, else why not.
+     * Brings the app's own screen back over Android's "Allow USB debugging?" dialog: its running task to the front
+     * ([android.app.ActivityManager.AppTask.moveToFront], no permission for the app's own task), or its home screen
+     * when none runs. A HOME intent alone starts a second dashboard in a new task (API 23 emulator, 2026-11-18).
+     * Android 6 doesn't close that dialog for `ACTION_CLOSE_SYSTEM_DIALOGS` (same emulator): it stays behind and
+     * ends when the computer is unplugged or approved from Manage → Security. Null when done, else why not.
      */
     fun cover(context: Context): String? = try {
         val task = context.getSystemService(android.app.ActivityManager::class.java)?.appTasks?.firstOrNull()

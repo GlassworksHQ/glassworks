@@ -4,7 +4,8 @@
  "source": "fakeha",
  "pngSha256": "cfdb0e1082502dc7d9bbb6fa6e9b50aecaee4115349bebc25359ce4b0a881485",
  "captureEnv": 4,
- "haVersion": "2026.12.2",
+ "textRev": 5,
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -64,6 +65,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Blue City",
    "x": 32,
    "y": 246.22,
@@ -77,6 +84,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Night Drive",
    "x": 32,
    "y": 278.48,
@@ -90,6 +103,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "01:20",
    "x": 24,
    "y": 346.48,
@@ -103,6 +122,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "01:02:30",
    "x": 895.53,
    "y": 346.48,

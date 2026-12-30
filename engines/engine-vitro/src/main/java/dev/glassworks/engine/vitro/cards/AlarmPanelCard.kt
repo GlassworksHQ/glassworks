@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.ui.followPageParagraph
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CssColumn
 import dev.glassworks.engine.vitro.ui.ExactHeight
@@ -40,6 +41,7 @@ import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.Typed
 import dev.glassworks.engine.vitro.ui.TypedField
+import dev.glassworks.engine.vitro.ui.whileShown
 
 /**
  * Native HA `alarm-panel` card (`hui-alarm-panel-card`), at HA's measured sizes: a 24 px title with the state chip
@@ -51,7 +53,11 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
     // The h1 is slotted into ha-card, whose `::slotted(.card-header)` sets `letter-spacing: -0.012em` (ha-card.ts). The
     // chip's label sits in a `<button>`, which resets it. Without it "House" measured 2.4 device px wider than in
     // GeckoView, and the chip beside it sat that much further along (w150/m-alarm-panel-alarm-control-panel-unavailable).
-    private val titleView = extLabel(ctx.headerText(), ctx.titleSize(), ctx.titleColor(), Inter.REGULAR).apply { tag = CARD_TITLE; setCssLetterSpacing(-0.012f) }
+    private val titleView = extLabel(ctx.headerText(), ctx.titleSize(), ctx.titleColor(), Inter.REGULAR).apply {
+        followPageParagraph()
+        tag = CARD_TITLE
+        setCssLetterSpacing(-0.012f)
+    }
     private val chipIcon = MdiIconView(ctx.context)
     // ha-assist-chip's `.label`: `overflow: hidden; text-overflow: ellipsis; white-space: nowrap` (ha-chip-base.ts:403-407).
     private val chipText get() = ctx.liveColor("text-primary-color")
@@ -164,8 +170,8 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         ctx.onColors(clearIcon) { renderClearKey() }
         chip.isClickable = true
         chip.setGuardedClickListener { eid?.let(ctx.openMoreInfo) }
-        renewing { followConnection() }
-        defaultCode?.let { d -> renewing { d.follow() } }
+        renewing { ctx.whileShown.hold { followConnection() } }
+        defaultCode?.let { d -> renewing { ctx.whileShown.hold { d.follow() } } }
         // hui-alarm-panel-card: hui-warning instead of the card while the alarm doesn't exist.
         if (eid != null) observe(eid) { s ->
             if (showEntityNotFound(eid, s)) interruptEntry() else render(s)

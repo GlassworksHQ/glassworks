@@ -8,14 +8,15 @@ import org.json.JSONObject
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
 
-/** What each of HA's solar, gas and water charts (energy-solar-graph-data.ts and its two likes) draws of its meters. */
+/** What HA's solar chart, and its charts of a metered resource (energy-resource-graph-data.ts since 2027.1), draw of their meters. */
 enum class EnergyMeter(val type: String, val color: String, val compareStack: String) {
     SOLAR("solar", "--energy-solar-color", "compare"),
     GAS("gas", "--energy-gas-color", "compare-gas"),
     WATER("water", "--energy-water-color", "compare"),
+    HEAT("heat", "--energy-heat-color", "compare-heat"),
 }
 
-/** HA's solar, gas and water charts: a bar per meter and period, in one stack, and the sun's forecast over them. */
+/** HA's solar, gas, water and heat charts: a bar per meter and period, in one stack, and the sun's forecast over them. */
 object EnergyMeterGraph {
     private class Meter(val stat: String, val name: String?, val forecasts: List<String>)
 
@@ -64,7 +65,9 @@ object EnergyMeterGraph {
         return EnergyGraph(
             series, input.start, input.end, data.compared,
             total = ids.fold(0.0) { sum, id -> sum + (data.stats[id]?.fold(0.0) { acc, p -> acc + (p.change ?: 0.0) } ?: 0.0) },
-            unit = when (meter) { EnergyMeter.SOLAR -> "kWh"; EnergyMeter.GAS -> data.gasUnit; EnergyMeter.WATER -> data.waterUnit },
+            // Only 2027.1's charts say what their resource cost.
+            cost = if (data.prefs.byResource && meter != EnergyMeter.SOLAR) EnergyCosts(data).total(meter.type) else null,
+            unit = when (meter) { EnergyMeter.SOLAR, EnergyMeter.HEAT -> "kWh"; EnergyMeter.GAS -> data.gasUnit; EnergyMeter.WATER -> data.waterUnit },
         )
     }
 

@@ -8,6 +8,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.os.Handler
 import android.os.Looper
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.VitroFailures
@@ -252,12 +253,59 @@ internal class HaGridLayout(
         }
     }
 
+    private var heldBack: MutableSet<View>? = null
+
+    /**
+     * [child] keeps its place until the cards before it are in ([PreparedSections]). Meanwhile it isn't drawn, and neither a
+     * touch, TalkBack nor a keyboard's focus gets to it.
+     */
+    fun holdBack(child: View, held: Boolean) {
+        if (held == (heldBack?.contains(child) == true)) return
+        if (held) {
+            val children = heldBack ?: java.util.Collections.newSetFromMap(java.util.IdentityHashMap<View, Boolean>()).also { heldBack = it }
+            children += child
+            child.holdAccess(this)
+        } else {
+            letGo(child)
+        }
+        invalidate()
+    }
+
+    private fun letGo(child: View) {
+        val children = heldBack ?: return
+        if (!children.remove(child)) return
+        if (children.isEmpty()) heldBack = null
+        child.letAccess(this)
+    }
+
+    private fun holds(view: View): Boolean {
+        val children = heldBack ?: return false
+        var at: View? = view
+        while (at != null && at !== this) {
+            if (at in children) return true
+            at = at.parent as? View
+        }
+        return false
+    }
+
+    override fun addFocusables(views: ArrayList<View>, direction: Int, focusableMode: Int) {
+        val from = views.size
+        super.addFocusables(views, direction, focusableMode)
+        if (heldBack != null) for (i in views.indices.reversed()) if (i >= from && holds(views[i])) views.removeAt(i)
+    }
+
+    override fun onRequestFocusInDescendants(direction: Int, previouslyFocusedRect: android.graphics.Rect?): Boolean =
+        heldBack == null && super.onRequestFocusInDescendants(direction, previouslyFocusedRect)
+
+    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean =
+        heldBack?.any { ev.x >= it.left && ev.x < it.right && ev.y >= it.top && ev.y < it.bottom } == true || super.onInterceptTouchEvent(ev)
+
     override fun dispatchDraw(canvas: Canvas) {
         if (cull?.allSkipped != true) super.dispatchDraw(canvas)
     }
 
     override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
-        if (failedChildren?.contains(child) == true) return false
+        if (failedChildren?.contains(child) == true || heldBack?.contains(child) == true) return false
         if (cull?.owner?.skips(child) == true) return false
         val saved = canvas.saveCount
         return try {
@@ -272,6 +320,7 @@ internal class HaGridLayout(
     override fun onViewRemoved(child: View) {
         super.onViewRemoved(child)
         failedChildren?.let { if (it.remove(child) && it.isEmpty()) failedChildren = null }
+        letGo(child)
         cull?.removed(child)
     }
 

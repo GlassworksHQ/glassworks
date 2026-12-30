@@ -40,7 +40,6 @@ import dev.glassworks.engine.vitro.ui.SafeArea
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
-import dev.glassworks.engine.vitro.ui.headerSurface
 import dev.glassworks.engine.vitro.ui.headerText
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.i18n.Catalog
@@ -102,7 +101,7 @@ internal class TodoPanelView(
         VitroAccess.notAControl(this)
         setBackgroundColor(theme.backgroundColor)
         bar.gravity = Gravity.CENTER_VERTICAL
-        bar.setBackgroundColor(theme.headerSurface())
+        bar.background = PanelBarSurface(ctx)
         bar.addView(lead, LayoutParams(px(48), px(48)))
         bar.addView(heading, LayoutParams(0, MATCH_PARENT, 1f))
         picker.setOnClickListener { showPicker() }
@@ -208,7 +207,7 @@ internal class TodoPanelView(
         super.onDetachedFromWindow()
     }
 
-    fun accessChanged(allowed: Boolean) {
+    override fun accessChanged(allowed: Boolean) {
         if (!allowed) handOff() else rebuildPicker()
     }
 
@@ -284,7 +283,7 @@ internal class TodoPanelView(
         scroll.scrollTo(0, 0)
         updateTitle()
         rebuildPicker()
-        if (id != null) HaPageStorage.changeLater(context, ctx.haBase, SELECTED, JSONObject.quote(id))
+        if (id != null) HaPageStorage.changeLater(context, ctx.haBase, SELECTED, JSONObject.quote(id), ctx.session.pageContext)
         post { if (isAttachedToWindow && !leaving && selected == id) moved(path()) }
     }
 

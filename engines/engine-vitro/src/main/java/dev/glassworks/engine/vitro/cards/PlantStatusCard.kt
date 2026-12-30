@@ -38,6 +38,7 @@ import dev.glassworks.engine.vitro.ui.displayHeightPx
 import dev.glassworks.engine.vitro.ui.displayWidthPx
 import dev.glassworks.engine.vitro.ui.endOnDrop
 import dev.glassworks.engine.vitro.ui.mirrorChildren
+import dev.glassworks.engine.vitro.ui.pageStates
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
@@ -105,7 +106,7 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
         (sensorHandles.keys - ids).forEach { sensorHandles.remove(it)?.invoke() }
         for (id in ids) {
             if (id in sensorHandles) continue
-            sensorHandles[id] = ctx.store.subscribe(id) { _ -> ctx.main.post { ctx.store[entityId]?.let(::fillValues) } }
+            sensorHandles[id] = pageStates(ctx).follow(id) { ctx.store[entityId]?.let(::fillValues) }
             ctx.watchEntity(id)
         }
     }

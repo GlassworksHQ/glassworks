@@ -78,7 +78,7 @@
         "lede": "Zostaw panel włączony i podłączony. Kiln usunie Glassworks i ponownie włączy ekran główny Shelly przed przywróceniem Twojej kopii zapasowej.",
         "giving": "Usuwanie Glassworks",
         "back": "Glassworks został usunięty, a launcher Shelly znów jest włączony",
-        "stillOn": "Launcher Shelly znów jest włączony, ale Glassworks nadal działa"
+        "stillOn": "Glassworks jest nadal aktywny"
       }
     },
     "silent": {

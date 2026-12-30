@@ -4,7 +4,8 @@
  "source": "fakeha",
  "pngSha256": "22dd905c0126525f1a7315634196c9b731052030a77da03a6d0cfde083512bd4",
  "captureEnv": 4,
- "haVersion": "2026.12.2",
+ "textRev": 5,
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -62,6 +63,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 112,
+    "w": 339,
+    "h": 368
+   },
    "text": "Entities",
    "x": 57,
    "y": 136.8,
@@ -75,6 +82,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 112,
+    "w": 339,
+    "h": 368
+   },
    "text": "Front Door",
    "x": 73,
    "y": 180.8,
@@ -88,6 +101,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 112,
+    "w": 339,
+    "h": 368
+   },
    "text": "Office Temperature",
    "x": 73,
    "y": 236.8,
@@ -101,6 +120,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 112,
+    "w": 339,
+    "h": 368
+   },
    "text": "Add target",
    "x": 53,
    "y": 294,
@@ -114,6 +139,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 112,
+    "w": 339,
+    "h": 368
+   },
    "text": "Type",
    "x": 40,
    "y": 350.8,
@@ -127,6 +158,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 112,
+    "w": 339,
+    "h": 368
+   },
    "text": "1",
    "x": 83.34,
    "y": 353,
@@ -140,6 +177,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 112,
+    "w": 339,
+    "h": 368
+   },
    "text": "Binary sensor",
    "x": 56,
    "y": 442.8,

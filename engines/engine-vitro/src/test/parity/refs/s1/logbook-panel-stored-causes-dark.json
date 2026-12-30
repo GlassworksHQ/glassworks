@@ -4,7 +4,8 @@
  "source": "fakeha",
  "pngSha256": "02024ff53e42d2324ddf42564d8c0842e81690c9d414d42e761a543bf38a8cae",
  "captureEnv": 4,
- "haVersion": "2026.12.2",
+ "textRev": 5,
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -62,6 +63,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 112,
+    "w": 339,
+    "h": 368
+   },
    "text": "Showing all activity. Add targets to narrow it down.",
    "x": 62.66,
    "y": 154.61,
@@ -70,11 +77,21 @@
    "size": 14,
    "weight": 400,
    "color": "rgb(155, 155, 155)",
-   "transform": "none"
+   "transform": "none",
+   "breaks": [
+    37
+   ],
+   "lh": 22.4
   },
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 112,
+    "w": 339,
+    "h": 368
+   },
    "text": "Add target",
    "x": 53,
    "y": 240,
@@ -88,6 +105,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 112,
+    "w": 339,
+    "h": 368
+   },
    "text": "Type",
    "x": 40,
    "y": 296.8,
@@ -101,6 +124,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 112,
+    "w": 339,
+    "h": 368
+   },
    "text": "Integrations",
    "x": 40,
    "y": 345.8,
@@ -114,6 +143,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 112,
+    "w": 339,
+    "h": 368
+   },
    "text": "Triggered by",
    "x": 40,
    "y": 394.8,
@@ -127,6 +162,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 112,
+    "w": 339,
+    "h": 368
+   },
    "text": "2",
    "x": 131.45,
    "y": 397,
@@ -140,6 +181,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 112,
+    "w": 339,
+    "h": 368
+   },
    "text": "Automations",
    "x": 56,
    "y": 442.8,

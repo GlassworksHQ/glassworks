@@ -4,9 +4,12 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { NOT_PAIRED, SetupChannel, type SetupState } from '@glassworks/setup-channel';
 import type { ByteStream } from '@glassworks/improv-serial';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ChannelSetup, type SetupSteps } from '../src/setup/channelSetup';
 import { HomeAssistant, Panes, Radio, RadioNext } from '../src/setup/steps';
+import { LanPage } from '../src/lan/LanPage';
+import { LanSession } from '../src/lan/lanSession';
+import { CODE, fakePanel } from './faults/lanPanel';
 import type { Setup } from '../src/wizard/state';
 
 afterEach(() => cleanup());
@@ -65,6 +68,26 @@ function controller(panel: ReturnType<typeof lanPanel>) {
 }
 
 describe('the setup steps over the LAN', () => {
+  it.each(['dashboard', 'panes'])('says where the panel is when the panel has no %s completion flag (#5290)', async step => {
+    const p = fakePanel({ online: true });
+    p.st.ha = { signedIn: true, url: 'http://homeassistant.local:8123' };
+    if (step === 'dashboard') p.st.ha.engine = 'vitro';
+    else p.st.panes = [{ id: 'assist', title: 'Voice', detail: '', on: true }];
+    const page = new LanSession(p);
+    await page.start();
+    await page.showCode();
+    await page.enterCode(CODE);
+    const view = page.state.view;
+    if (view.at !== 'setup' || view.setup.phase !== 'ha') throw new Error('Expected Home Assistant');
+    const ui = render(<HomeAssistant busy={false} steps={page} setup={view.setup} />);
+    expect(screen.getByText(/kept what you've set so far/)).toBeTruthy();
+    ui.rerender(<HomeAssistant busy={false} steps={page} setup={{ ...view.setup, error: 'Not this one' }} />);
+    expect(screen.getByRole('alert').textContent).toBe('Not this one');
+    expect(screen.queryByText(/kept what you've set so far/)).toBeNull();
+    ui.unmount();
+    await page.finish();
+  });
+
   it('an unpaired browser reads the state, and is told to pair when it changes something', async () => {
     const panel = lanPanel();
     const c = controller(panel);
@@ -114,7 +137,7 @@ describe('the setup steps over the LAN', () => {
     const c = controller(panel);
     await c.steps.homeAssistant();
     await c.steps.saveHa('');
-    (c.steps as unknown as { channel: SetupChannel }).channel.state!.radio = { ...panelState.radio, mode: 'thread_router', status: 'Running', answered: true };
+    (c.steps as unknown as { channel: SetupChannel }).channel.state!.radio = { ...panelState.radio, mode: 'thread_router', status: 'ok Thread router: router', answered: true, options: [{ id: 'thread_router', label: 'Thread router', detail: '' }] };
     expect(c.phase()).toMatchObject({ phase: 'radio' });
     await c.steps.applyRadio('thread_router');
     expect(panel.asked).not.toContain('set_radio');
@@ -147,6 +170,33 @@ describe('the setup steps over the LAN', () => {
     expect(closed).toEqual(['late channel']);
   });
 
+  it('after the connection drops, the switches show what the panel has, and an address typed stays', async () => {
+    const p = fakePanel({ online: true });
+    p.paired = true;
+    p.st.ha = { signedIn: true, url: 'http://192.0.2.30:8123' };
+    p.st.panes = [{ id: 'radio', title: 'Radio', detail: '', on: false }, { id: 'assist', title: 'Voice', detail: '', on: false }];
+    const page = new LanSession(p);
+    render(<LanPage lan={page} />);
+    await act(() => page.start());
+    const press = async () => { await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Continue' })); await vi.waitFor(() => { expect(page.state.busy).toBeUndefined(); }); }); };
+
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'http://192.0.2.20:8123' } });
+    p.unsent.set('set_ha', () => {});
+    await press();
+    expect(screen.getByRole('alert').textContent).toMatch(/The panel now uses http:\/\/192\.0\.2\.30:8123/);
+    expect(screen.getByRole<HTMLInputElement>('textbox').value).toBe('http://192.0.2.20:8123');
+    await press();
+
+    const on = (name: RegExp) => screen.getByRole<HTMLInputElement>('switch', { name }).checked;
+    fireEvent.click(screen.getByRole('switch', { name: /Voice/ }));
+    p.unsent.set('panes.set', () => { p.st.panes![0]!.on = true; }); // switched on in Home Assistant meanwhile
+    await press();
+    expect(screen.getByRole('alert').textContent).toMatch(/what the panel has now/);
+    expect([on(/Radio/), on(/Voice/)]).toEqual([true, false]);
+    expect(p.asked).not.toContain('panes.set');
+    await act(() => page.finish());
+  });
+
   it('a reconnect closes the channel it replaces', async () => {
     const panel = lanPanel();
     const opened: { closed: boolean }[] = [];
@@ -167,6 +217,8 @@ describe('the setup steps over the LAN', () => {
     panel.failNext = true;
     await steps.saveHa('http://192.0.2.20:8123');
     expect(opened.map((o) => o.closed)).toEqual([true, false]);
+    expect(phase).toMatchObject({ phase: 'ha', error: expect.stringMatching(/^The connection dropped/) });
+    await steps.saveHa('http://192.0.2.20:8123');
     expect(phase).toMatchObject({ phase: 'radio' });
     steps.close();
   });

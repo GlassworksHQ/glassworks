@@ -9,6 +9,7 @@ import manifest from "../../public/vitro-compat.json";
 import { buttonCardReasons, expandTemplates } from "./vitroButtonCard";
 import { cssCustomPropertyName, cssDeclaredVarNames, cssVarNames, findCssVarClose, findCssVarComma, hasCssVar, indexOfCssVar, isKotlinWhitespace, splitTopLevel, startsWithCssVar, stripCssComments } from "./vitroCss";
 import { shadowKind } from "./vitroCssShadow";
+import type { Filled } from "./vitroTemplate";
 import { SIDE_BORDER_PROBLEM, readableSideBorder } from "./vitroSideBorders";
 import { TITLE_CARD, drawsTitle, findsNothing, isMushroomCard, noEffect, ownClasses, pathFindsNothing, splitTitle } from "./vitroMushroom";
 import { type HaReads, type NativeOptionsSchema, cardGridNotes, cardOptionReasons, confirmationNotes, gapReason, gridNotes, viewOptionReasons } from "./vitroNativeOptions";
@@ -68,6 +69,17 @@ export class YamlError extends Error {
   }
 }
 
+/** Something Home Assistant puts in that the text doesn't have: `!include card.yaml`, `!secret url`, a template's `_global.room`. */
+export interface Unchecked {
+  what: string;
+  /** Its line, unless the text was filled in from a template first. */
+  line?: number;
+}
+
+/** A Home Assistant tag that stands for something the text doesn't have. `!file` only adds the time to a path. */
+const TAG = /^!(?!!|file(\s|$))\S/;
+const FILE_TAG = /^!file\s+/;
+
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
 interface Row {
@@ -100,7 +112,7 @@ function stripComment(s: string): string {
 /** Index of the `:` that ends a block-map key, or -1 when the text isn't a `key: value` line. */
 function keyColon(text: string): number {
   const first = text[0];
-  if (first === "[" || first === "{" || first === "|" || first === ">" || first === "*") return -1;
+  if (first === "[" || first === "{" || first === "|" || first === ">" || first === "*" || first === "!") return -1;
   let i = 0;
   if (first === '"' || first === "'") {
     for (i = 1; i < text.length; i++) {
@@ -144,7 +156,7 @@ function scalar(s: string, line: number): Json {
 }
 
 /** Reads one flow collection or scalar from `s`, starting at `pos`. */
-function flow(s: string, pos: { i: number }, line: number): Json {
+function flow(s: string, pos: { i: number }, line: number, tags: Unchecked[]): Json {
   const skip = () => {
     while (pos.i < s.length && /\s/.test(s[pos.i])) pos.i++;
   };
@@ -160,7 +172,7 @@ function flow(s: string, pos: { i: number }, line: number): Json {
         pos.i++;
         return out;
       }
-      out.push(flow(s, pos, line));
+      out.push(flow(s, pos, line, tags));
       skip();
       if (s[pos.i] === ",") pos.i++;
       else if (s[pos.i] !== "]") throw new YamlError("expected , or ] in a flow list", line);
@@ -182,7 +194,7 @@ function flow(s: string, pos: { i: number }, line: number): Json {
       if (s[pos.i] === ":") {
         pos.i++;
         skip();
-        if (s[pos.i] !== "," && s[pos.i] !== "}") value = flow(s, pos, line);
+        if (s[pos.i] !== "," && s[pos.i] !== "}") value = flow(s, pos, line, tags);
       }
       out[String(key)] = value;
       skip();
@@ -190,8 +202,23 @@ function flow(s: string, pos: { i: number }, line: number): Json {
       else if (s[pos.i] !== "}") throw new YamlError("expected , or } in a flow map", line);
     }
   }
-  return flowScalar(s, pos, line, false);
+  // `!file` only adds the time to a path: the path is what the card gets
+  const file = s.slice(pos.i).match(FILE_TAG);
+  if (file) {
+    pos.i += file[0].length;
+    return flow(s, pos, line, tags);
+  }
+  const start = pos.i;
+  const value = flowScalar(s, pos, line, false);
+  // only a word written without quotes is a tag
+  if (typeof value !== "string" || !TAG.test(s.slice(start))) return value;
+  const what = value.slice(0, 80);
+  tags.push({ what, line: line + s.slice(0, start).split("\n").length - 1 });
+  return what;
 }
+
+/** A scalar written over several lines, on one. */
+const folded = (s: string) => s.replace(/\s*\n\s*/g, " ");
 
 function flowScalar(s: string, pos: { i: number }, line: number, isKey: boolean): Json {
   const start = pos.i;
@@ -207,17 +234,17 @@ function flowScalar(s: string, pos: { i: number }, line: number, isKey: boolean)
     }
     if (i >= s.length) throw new YamlError("unterminated quoted string", line);
     pos.i = i + 1;
-    return unquote(s.slice(start, i + 1), line);
+    return unquote(folded(s.slice(start, i + 1)), line);
   }
   let i = start;
   while (i < s.length) {
     const ch = s[i];
     if (ch === "," || ch === "]" || ch === "}") break;
-    if (isKey && ch === ":" && (s[i + 1] === " " || s[i + 1] === "," || s[i + 1] === "}" || i + 1 === s.length)) break;
+    if (isKey && ch === ":" && (/\s/.test(s[i + 1] ?? "") || s[i + 1] === "," || s[i + 1] === "}" || i + 1 === s.length)) break;
     i++;
   }
   pos.i = i;
-  const raw = s.slice(start, i);
+  const raw = folded(s.slice(start, i));
   // An alias inside [ ] or { } (a value, a map key, or either side of an implicit pair) would read as the text
   // "*name": refuse it instead.
   if (/(^|:\s+)\*[^\s,\]}]+(\s|$)/.test(raw.trim())) {
@@ -252,6 +279,8 @@ class Reader {
   private raws: string[];
   private p = 0; // next raw line
   private anchors = new Map<string, Json>();
+  /** The tags that stand for something the text doesn't have. Their values stay the text they're written with. */
+  readonly tags: Unchecked[] = [];
 
   constructor(source: string) {
     this.raws = source.replace(/^﻿/, "").split(/\r?\n/);
@@ -398,18 +427,31 @@ class Reader {
       return this.blockScalar(block[1] === ">", block[2] || block[4], parentIndent, Number(block[3]));
     }
 
-    if (text[0] === "[" || text[0] === "{" || text[0] === '"' || text[0] === "'") {
-      let joined = text;
-      while (isOpen(joined)) {
-        if (this.p >= this.raws.length) throw new YamlError("unterminated flow collection or quoted string", no);
-        const next = this.raws[this.p++].trim();
-        joined += text[0] === '"' || text[0] === "'" ? ` ${next}` : ` ${stripComment(next)}`;
+    if (FILE_TAG.test(text)) return this.inline(text.replace(FILE_TAG, ""), parentIndent, no);
+    if (TAG.test(text)) {
+      const [tag] = text.split(/\s/, 1);
+      const rest = text.slice(tag.length).trim();
+      // `!include [card.yaml, {entity: light.porch}]`, or the same as a list on the lines below
+      let args: Json = null;
+      if (/^[[{"']/.test(rest)) args = flow(this.closed(rest, no), { i: 0 }, no, []);
+      else if (rest === "") {
+        const below = this.peek();
+        if (below && below.indent > parentIndent) args = this.block(below.indent);
       }
-      const t = stripComment(joined);
+      const name = Array.isArray(args) ? args[0] : args;
+      const what = (typeof name === "string" ? `${tag} ${name}` : text).slice(0, 80);
+      this.tags.push({ what, line: no });
+      return what;
+    }
+
+    if (text[0] === "[" || text[0] === "{" || text[0] === '"' || text[0] === "'") {
+      const t = this.closed(text, no);
       if (text[0] === "[" || text[0] === "{") {
         const pos = { i: 0 };
-        const v = flow(t, pos, no);
+        const v = flow(t, pos, no, this.tags);
         if (t.slice(pos.i).trim() !== "") throw new YamlError("unexpected text after a flow collection", no);
+        // `{% include … %}` isn't a map: read as one, it would hide the cards it stands for
+        if (t.startsWith("{%")) throw new YamlError("a value can't start with {%, put quotes around it", no);
         return v;
       }
       return scalar(t, no);
@@ -425,6 +467,17 @@ class Reader {
       this.p++;
     }
     return scalar(value, no);
+  }
+
+  /** A flow collection or quoted string to its end, which may be some lines on. */
+  private closed(text: string, no: number): string {
+    let joined = text;
+    while (isOpen(joined)) {
+      if (this.p >= this.raws.length) throw new YamlError("unterminated flow collection or quoted string", no);
+      const next = this.raws[this.p++].trim();
+      joined += text[0] === '"' || text[0] === "'" ? ` ${next}` : `\n${stripComment(next)}`;
+    }
+    return stripComment(joined);
   }
 
   private blockScalar(fold: boolean, chomp: string, parentIndent: number, width: number): string {
@@ -462,18 +515,103 @@ export function parseYaml(source: string): unknown {
   return new Reader(source).parseDocument();
 }
 
-/** Parses pasted dashboard text: JSON first, then YAML. */
-export function parseDashboardText(input: string): unknown {
+/** Parses pasted dashboard text: JSON first, then YAML, whose tags may stand for something it doesn't have. */
+export function parseDashboardText(input: string): { data: unknown; tags: Unchecked[] } {
   const t = input.trim();
   if (t === "") throw new Error("Paste a dashboard first.");
   if (t[0] === "{" || t[0] === "[") {
     try {
-      return JSON.parse(t);
+      return { data: JSON.parse(t), tags: [] };
     } catch {
       // flow-style YAML looks the same at the first character
     }
   }
-  return parseYaml(input);
+  const reader = new Reader(input);
+  return { data: reader.parseDocument(), tags: reader.tags };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Template code outside a value: a dashboard for lovelace_gen, which fills it in before Home Assistant reads the YAML.
+// ---------------------------------------------------------------------------------------------
+
+/** Run on the open dashboard, it prints the config Home Assistant sends its frontend, includes and templates filled in. The audit script's EXPORT_COMMAND. */
+export const EXPORT_COMMAND =
+  'document.querySelector("home-assistant").hass.callWS({type: "lovelace/config", url_path: location.pathname.split("/")[1]}).then(c => console.log(JSON.stringify(c, null, 2)))';
+
+/** What the checker says about such a dashboard, before the steps to export the finished one. The audit script's template_error. */
+export const templateError = (line: number) =>
+  `Line ${line} is template code, such as lovelace_gen's. Home Assistant gets this dashboard with its templates already filled in, and this check can't do that. Check the finished dashboard instead.`;
+
+/**
+ * Whether to fill the text in before the check. lovelace_gen fills in a file whose first line says so. Without that line,
+ * only text that isn't YAML and has template code outside a value. Never anything else: a normal dashboard's Markdown and
+ * card_mod templates are Home Assistant's own.
+ */
+export function isTemplate(input: string): boolean {
+  if (/^\uFEFF?# lovelace_gen/i.test(input)) return true;
+  if (!templateLine(input)) return false;
+  try {
+    parseDashboardText(input);
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * The first line of template code that isn't in a value, or 0: a `{% … %}` line, or lovelace_gen's own first line. Only for
+ * text that isn't valid YAML, so it goes by the lines alone: what is indented under a value belongs to it, and so does
+ * text that slipped out of a block, up to the next key or list item. The audit script's template_line, rule for rule
+ * (vitroTemplateCases.json).
+ */
+export function templateLine(source: string): number {
+  // the value the lines below may carry on: its key's column, whether it's a block, and the quote still open
+  let value: { col: number; block: boolean; quote: string } | null = null;
+  const lines = source.replace(/^﻿/, "").split(/\r?\n/);
+  for (let n = 0; n < lines.length; n++) {
+    const text = lines[n].trim();
+    if (text === "") continue;
+    let col = lines[n].search(/\S/);
+    if (value?.quote) {
+      if (quoteEnd(text, value.quote, 0) >= 0) {
+        value.block = true;
+        value.quote = "";
+      }
+      continue;
+    }
+    if (value && (col > value.col || (value.block && !/^-(\s|$)/.test(text) && !KEY.test(text)))) continue;
+    value = null;
+    if (text.startsWith("{%") || (col === 0 && /^#\s*lovelace_gen\b/i.test(text))) return n + 1;
+    if (text[0] === "#") continue;
+    let rest = text;
+    let dash = col;
+    for (let item = rest.match(/^-\s+/); item; item = rest.match(/^-\s+/)) {
+      dash = col;
+      col += item[0].length;
+      rest = rest.slice(item[0].length);
+    }
+    const key = rest.match(KEY);
+    if (key) rest = rest.slice(key[0].length).trim();
+    else col = dash;
+    if (rest === "" || rest === "-") continue;
+    const open = rest[0] === '"' || rest[0] === "'" ? quoteEnd(rest, rest[0], 1) < 0 : false;
+    value = { col, block: /^([&!]\S+\s+)*[|>][-+\d]*(\s+#.*)?$/.test(rest), quote: open ? rest[0] : "" };
+  }
+  return 0;
+}
+
+const KEY = /^[^\s#{[%].*?:(?=\s|$)/;
+
+/** Where `quote` closes in `text`, from `from` on, or -1. */
+function quoteEnd(text: string, quote: string, from: number): number {
+  for (let i = from; i < text.length; i++) {
+    if (quote === '"' && text[i] === "\\") i++;
+    else if (text[i] === quote) {
+      if (quote === "'" && text[i + 1] === "'") i++;
+      else return i;
+    }
+  }
+  return -1;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -495,6 +633,8 @@ export interface ViewAudit {
   tier2: number;
   tier3: number;
   native: boolean;
+  /** True when part of it isn't in the text (`!include card.yaml`), so there's no verdict. */
+  unchecked: boolean;
   /** True when no static Tier 3 triggers were found, but the view's cards are generated at run time (`original-states`) and must be checked on the panel. */
   checkOnPanel: boolean;
   triggers: TriggerItem[];
@@ -504,6 +644,14 @@ export interface ViewAudit {
 export interface VitroAuditResult {
   ok: boolean;
   error?: string;
+  /** The line of template code that kept the dashboard from being read (templateLine). */
+  templateLine?: number;
+  /** The text's templates were filled in first. */
+  filled?: boolean;
+  /** Why its templates couldn't be filled in. */
+  template?: Exclude<Filled, { ok: true }> | { reason: "unreadable"; detail: string };
+  /** What Home Assistant puts in that the text doesn't have. With any of it, `isFullyNative` is false: the check can't say. */
+  unchecked: Unchecked[];
   isFullyNative: boolean;
   /** True when no static Tier 3 triggers were found, but one or more views are generated at run time and must be checked on the panel. */
   checkOnPanel: boolean;
@@ -518,7 +666,7 @@ const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !
 const has = <T>(o: Record<string, T>, k: string): k is string => Object.prototype.hasOwnProperty.call(o, k);
 
 function fail(error: string): VitroAuditResult {
-  return { ok: false, error, isFullyNative: false, checkOnPanel: false, totals: { tier1: 0, tier2: 0, tier3: 0 }, views: [], triggers: [], warnings: [] };
+  return { ok: false, error, isFullyNative: false, checkOnPanel: false, totals: { tier1: 0, tier2: 0, tier3: 0 }, views: [], triggers: [], warnings: [], unchecked: [] };
 }
 
 /** org.json's `optString`: the value as text, or `fallback` when it's missing or null. */
@@ -2579,7 +2727,7 @@ function isOriginalStates(v: Obj): boolean {
 }
 
 /** How a reason that sends the whole view to Home Assistant's frontend (WebFallback) starts. */
-const FRONTEND = "Home Assistant's frontend draws this view:";
+export const FRONTEND = "Home Assistant's frontend draws this view:";
 
 /** Finds the `{ views: [...] }` object in a pasted Lovelace config or a lovelace/config response. */
 function unwrap(data: unknown): unknown {
@@ -2603,11 +2751,38 @@ function viewType(v: Obj): string {
   return v.sections || (!v.cards && !isOriginalStates(v)) ? "sections" : "masonry";
 }
 
-export function auditDashboard(input: string): VitroAuditResult {
+/** The result for a template, from what filling it in gave. */
+export function auditTemplate(input: string, filled: Filled): VitroAuditResult {
+  if (!filled.ok) {
+    const line = (filled.reason === "error" && filled.line) || templateLine(input) || 1;
+    return { ...fail(templateError(line)), templateLine: line, template: filled };
+  }
+  const result = auditDashboard(filled.text, filled.missing);
+  if (result.ok) return { ...result, filled: true };
+  return { ...result, template: { reason: "unreadable", detail: result.error ?? "" } };
+}
+
+/** Whether one of `tags`, the texts the reader left for something the dashboard doesn't have, is anywhere in it. */
+function hasTag(v: unknown, tags: Set<string>): boolean {
+  if (typeof v === "string") return tags.has(v);
+  return tags.size > 0 && typeof v === "object" && v !== null && Object.values(v).some((x) => hasTag(x, tags));
+}
+
+/** `missing`: names and files a template needed and the text didn't have. */
+export function auditDashboard(input: string, missing?: string[]): VitroAuditResult {
   let data: unknown;
+  let unchecked: Unchecked[];
+  let tags: Set<string>;
   try {
-    data = unwrap(parseDashboardText(input));
+    const read = parseDashboardText(input);
+    data = unwrap(read.data);
+    tags = new Set(read.tags.map(({ what }) => what));
+    // a line of the filled-in text says nothing about the pasted one
+    unchecked = missing ? [...new Set([...missing, ...tags])].map((what) => ({ what })) : read.tags;
   } catch (e) {
+    // the text of a filled-in template still has lovelace_gen's first line
+    const line = missing ? 0 : templateLine(input);
+    if (line) return { ...fail(templateError(line)), templateLine: line };
     return fail(e instanceof Error ? e.message : "Couldn't read that as JSON or YAML.");
   }
   // A dashboard-level strategy comes first, views or not: HA's frontend and Vitro (WebFallback.dashboardReason,
@@ -2616,17 +2791,21 @@ export function auditDashboard(input: string): VitroAuditResult {
     return fail(AUTO_GENERATED_DASHBOARD_ERROR);
   }
   if (!isObj(data) || !Array.isArray(data.views)) {
+    // `views: !include views.yaml`
+    if (hasTag(isObj(data) ? data.views : data, tags)) return { ...fail(""), ok: true, error: undefined, unchecked };
     return fail("Expected a Lovelace dashboard with a top-level `views` list.");
   }
 
   buttonCardTemplates = isObj(data.button_card_templates) ? data.button_card_templates : {};
   const views: ViewAudit[] = [];
+  // a missing value or button-card template can be used in any view
+  const anywhere = !!missing?.length || hasTag({ ...data, views: null }, tags);
   data.views.forEach((v, vi) => {
     if (!isObj(v)) return;
     const name = String(v.path ?? v.title ?? `view_${vi}`);
     const sections = objects(v.sections);
     const type = viewType(v);
-    const view: ViewAudit = { name, type, tier1: 0, tier2: 0, tier3: 0, native: true, checkOnPanel: false, triggers: [], warnings: [] };
+    const view: ViewAudit = { name, type, tier1: 0, tier2: 0, tier3: 0, native: true, unchecked: anywhere || hasTag(v, tags), checkOnPanel: false, triggers: [], warnings: [] };
     // The view's own config (its header, sections, badges): what Vitro doesn't draw as HA does sends it to HA.
     // A view with `strategy: original-states` is expanded natively by the engine (OriginalStatesStrategy) before
     // view option checks run, replacing any saved `cards`. Generated cards can still send the view to HA's frontend
@@ -2655,7 +2834,8 @@ export function auditDashboard(input: string): VitroAuditResult {
     const each = (list: unknown, loc: (i: number) => string) => {
       (Array.isArray(list) ? list : []).forEach((card, i) => {
         if (isObj(card)) root(card, loc(i));
-        else view.warnings.push(`${loc(i)}: not a card (expected a map with a type), skipped`);
+        // a card from another file is already among the missing parts
+        else if (!hasTag(card, tags)) view.warnings.push(`${loc(i)}: not a card (expected a map with a type), skipped`);
       });
     };
     // The cards the engine builds for a view: a panel view's first card, a sections view's section cards (its
@@ -2693,9 +2873,10 @@ export function auditDashboard(input: string): VitroAuditResult {
       view.triggers.push({ view: name, path: stray[1], type: cardType(stray[0]), reasons: [`${FRONTEND} ${MISSING_POP_UP}`] });
     }
     view.checkOnPanel = view.tier3 === 0 && originalStates;
-    view.native = view.tier3 === 0 && !originalStates;
+    view.native = view.tier3 === 0 && !originalStates && !view.unchecked;
     views.push(view);
   });
+  if (!views.length && unchecked.length > 0) return { ...fail(""), ok: true, error: undefined, unchecked };
   if (!views.length) return fail("Expected at least one view in the dashboard's `views` list.");
 
   const totals = { tier1: 0, tier2: 0, tier3: 0 };
@@ -2707,12 +2888,13 @@ export function auditDashboard(input: string): VitroAuditResult {
   const checkOnPanel = totals.tier3 === 0 && views.some((v) => v.checkOnPanel);
   return {
     ok: true,
-    isFullyNative: totals.tier3 === 0 && !checkOnPanel,
+    isFullyNative: totals.tier3 === 0 && !checkOnPanel && unchecked.length === 0,
     checkOnPanel,
     totals,
     views,
     triggers: views.flatMap((v) => v.triggers),
     warnings: views.flatMap((v) => v.warnings),
+    unchecked,
   };
 }
 

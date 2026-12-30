@@ -3,8 +3,10 @@ import contextlib
 import importlib.util
 import io
 import json
+import tempfile
 import time
 import unittest
+import unittest.mock
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -22,6 +24,12 @@ def run_audit(data: dict) -> tuple[int, str, str]:
 
 
 class AuditVitroDashboardTest(unittest.TestCase):
+    def test_a_card_of_a_newer_home_assistant_says_so(self):
+        for kind, noted in (("heat-devices-graph", True), ("energy-heat-graph", True), ("energy-devices-graph", False)):
+            rc, out, _ = run_audit({"views": [{"path": "home", "cards": [{"type": kind}]}]})
+            self.assertEqual(rc, 0, out)
+            self.assertEqual("needs Home Assistant 2027.1" in out, noted, out)
+
     def test_markdown_alerts_and_task_lists_stay_native(self):
         """The same texts as CompatCheckerTest and vitroCompat.test.ts."""
         def code(content):
@@ -39,6 +47,86 @@ class AuditVitroDashboardTest(unittest.TestCase):
                      "```\n    ```\n- [ ] a\n```", "> ```\n> - [ ] a\n> ```", "- ```\n  - [ ] a\n  ```", "> a\n>\n> [!NOTE]", "> a\n> [!NOTE]",
                      "> - [!NOTE]", "- [ ]", "a\n2. [ ] b", "- - -", "* a\n\n      - [ ] code"):
             self.assertEqual(0, code(text), text)
+
+    @staticmethod
+    def template_cases():
+        return json.loads((REPO / "site/src/lib/vitroTemplateCases.json").read_text(encoding="utf-8"))
+
+    def run_text(self, text: str):
+        """The script on a dashboard from stdin: its exit code and what it prints."""
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as ex, \
+             unittest.mock.patch("sys.stdin", io.StringIO(text, newline="")), unittest.mock.patch("sys.argv", ["audit", "-"]):
+            auditor.main()
+        return ex.exception.code, out.getvalue(), err.getvalue()
+
+    def test_plain_dashboards_mistakes_and_what_is_missing(self):
+        """The same texts as vitroCompat.test.ts. The script doesn't fill in a template: it says how to get the finished one."""
+        cases = self.template_cases()
+        for case in cases["cases"] + [{**c, "template": auditor.template_line(c["yaml"])} for c in cases["fill"] + cases["fail"]]:
+            with self.subTest(case=case["what"]):
+                rc, out, err = self.run_text(case["yaml"])
+                if "template" in case:
+                    self.assertEqual(2, rc)
+                    self.assertIn(auditor.template_error(case["template"]), err)
+                    self.assertIn(auditor.EXPORT_COMMAND, err)
+                elif "error" in case:
+                    self.assertEqual(2, rc)
+                    self.assertIn("error: can't read this as YAML: ", err)
+                elif "unchecked" in case:
+                    self.assertEqual(2, rc)
+                    self.assertIn(f"aren't in this file: {', '.join(case['unchecked'])}.", out)
+                    self.assertNotIn("-> NATIVE", out)
+                else:
+                    self.assertEqual((0, ""), (rc, err))
+
+    def test_the_sites_filled_in_texts_are_jinja2s(self):
+        """vitroCompat.test.ts holds MiniJinja to the same texts."""
+        import jinja2
+
+        # lovelace_gen's jinja2 doesn't escape, and YAML isn't HTML
+        plain = jinja2.Environment(loader=jinja2.FunctionLoader(lambda name: ""), autoescape=jinja2.select_autoescape(default_for_string=False))
+        plain.filters["fromjson"] = json.loads
+        for case in self.template_cases()["fill"]:
+            with self.subTest(case=case["what"]):
+                self.assertEqual(case["filled"], plain.from_string(case["yaml"]).render(_global={}))
+
+    def test_follows_an_include_only_inside_the_dashboards_own_folder(self):
+        with tempfile.TemporaryDirectory() as td:
+            home = Path(td) / "home"
+            (home / "cards").mkdir(parents=True)
+            (Path(td) / "outside.yaml").write_text("type: custom:outside-card\n", encoding="utf-8")
+            (home / "secrets.yaml").write_text("type: hunter2\n", encoding="utf-8")
+            (home / "cards/tile.yaml").write_text("type: tile\nentity: light.a\ntap_action: !include tap.yaml\n", encoding="utf-8")
+            (home / "cards/tap.yaml").write_text("action: more-info\n", encoding="utf-8")
+            (home / "cards/made.yaml").write_text("# lovelace_gen\ntype: tile\nentity: light.b\n", encoding="utf-8")
+            (home / "cards/itself.yaml").write_text("type: vertical-stack\ncards: [!include itself.yaml]\n", encoding="utf-8")
+            dash = home / "dash.yaml"
+
+            def read(*names):
+                dash.write_text("views:\n  - cards:\n" + "".join(f"      - !include {n}\n" for n in names), encoding="utf-8")
+                data, file = auditor.read_dashboard(str(dash))
+                return data["views"][0]["cards"], file.unchecked
+
+            tile = {"type": "tile", "entity": "light.a", "tap_action": {"action": "more-info"}}
+            self.assertEqual(([tile], []), read("cards/tile.yaml"))
+            missing = ["../outside.yaml", str(Path(td) / "outside.yaml"), "secrets.yaml", "cards/none.yaml", "cards/made.yaml"]
+            cards, unchecked = read(*missing)
+            self.assertEqual([f"!include {n}" for n in missing], unchecked)
+            self.assertNotIn("hunter2", str(cards))
+            self.assertEqual(["!include itself.yaml"], read("cards/itself.yaml")[1])
+            (home / "cards/latin.yaml").write_bytes("type: markdown\ncontent: caf\u00e9\n".encode("latin-1"))
+            self.assertEqual(["!include cards/latin.yaml"], read("cards/latin.yaml")[1])
+            with unittest.mock.patch.object(Path, "read_text", side_effect=PermissionError("no access")):
+                self.assertEqual("!include cards/tap.yaml", auditor.DashboardFile(dash)._include(home, "cards/tap.yaml", 0))
+            for bad in (home / "cards/latin.yaml", home / "nowhere.yaml", home):
+                err = io.StringIO()
+                with self.subTest(bad=bad.name), contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as ex:
+                    auditor.read_dashboard(str(bad))
+                self.assertEqual(2, ex.exception.code)
+                self.assertTrue(err.getvalue().startswith("error: can't read "))
+            with unittest.mock.patch.object(auditor, "MAX_INCLUDED_CHARS", 100):
+                self.assertEqual(["!include cards/tile.yaml"], read(*["cards/tile.yaml"] * 3)[1])
 
     def test_empty_views_route_only_the_cards_ha_shows(self):
         path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"

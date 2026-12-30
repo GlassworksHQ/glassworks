@@ -4,8 +4,8 @@
  "source": "fakeha",
  "pngSha256": "ab2ce07c81bd5007d6f4a8607969ee2370e0863deb60f82000b675f512227fd4",
  "captureEnv": 5,
- "textRev": 4,
- "haVersion": "2026.12.2",
+ "textRev": 5,
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -189,7 +189,8 @@
    "size": 14,
    "weight": 400,
    "color": "rgb(225, 225, 225)",
-   "transform": "none"
+   "transform": "none",
+   "cut": 13
   },
   {
    "slot": 0,
@@ -215,7 +216,8 @@
    "size": 14,
    "weight": 400,
    "color": "rgb(225, 225, 225)",
-   "transform": "none"
+   "transform": "none",
+   "cut": 11
   }
  ],
  "states": {

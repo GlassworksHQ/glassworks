@@ -1,7 +1,7 @@
 // Apolosign Digital Calendar installer recipe: thin wrapper around @glassworks/generic-android-installer
 // for the 15.6", 21.5", and 27" RK3576 wall calendars (Android 15-16, no root, no camera).
 import type { PanelShell } from '@glassworks/adb';
-import { installGeneric, planInstall, undoGeneric } from '@glassworks/generic-android-installer';
+import { answer, answerLines, firstLine, installGeneric, isInstalled, planInstall, undoGeneric } from '@glassworks/generic-android-installer';
 import type { UsbDebugSteps, UsbIdentified, UsbInstallOptions, UsbInstalled, UsbPlan, UsbUndoLeft, UsbUndoResult } from '@glassworks/kiln-core';
 
 const ANDROID_DOCS = {
@@ -24,14 +24,12 @@ export type OverlayMode = (typeof OVERLAY_MODES)[number];
 type ReadResult<T> = { ok: true; value: T } | { ok: false; kind: 'error' | 'unknown'; reason: string };
 type SavedRead<T> = { ok: true; value: T | 'none' | 'invalid' } | { ok: false; reason: string };
 
-const firstLine = (s: string) => s.trim().split(/\r?\n/).find((l) => l.trim().length > 0)?.trim() ?? '';
-
 /**
  * Parses `settings get secure screensaver_enabled` output.
  * Android's `SettingsService` prints `null` when a setting has never been set or was deleted.
  */
 function parseScreensaverSetting(out: string): ScreensaverValue | undefined {
-  const v = out.trim();
+  const v = answer(out);
   if (v === '0' || v === '1') return v;
   if (v === 'null') return 'unset';
   return undefined;
@@ -49,7 +47,7 @@ function parseScreensaverSetting(out: string): ScreensaverValue | undefined {
  * out-of-range `"mode=<n>"` values, errors, or unexpected extra lines.
  */
 export function parseOverlayMode(out: string): OverlayMode | undefined {
-  const lines = out.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 0);
+  const lines = answerLines(out);
   if (lines.length === 0 || lines.length > 2) return undefined;
   const first = lines.at(0);
   if (first === undefined) return undefined;
@@ -72,7 +70,7 @@ function isAllowed<T extends string>(value: string, allowed: readonly T[]): valu
 async function readSaved<T extends string>(shell: PanelShell, key: string, allowed: readonly T[]): Promise<SavedRead<T>> {
   const res = await shell.run(`settings get secure ${key}`);
   if (res.code !== 0) return { ok: false, reason: firstLine(res.out) || `exit ${res.code}` };
-  const v = res.out.trim();
+  const v = answer(res.out);
   if (v === 'null') return { ok: true, value: 'none' };
   if (isAllowed(v, allowed)) return { ok: true, value: v };
   return { ok: true, value: 'invalid' };
@@ -132,10 +130,11 @@ async function applyOverlay(shell: PanelShell, mode: OverlayMode): Promise<{ ok:
 }
 
 async function hasVendorScreensaver(shell: PanelShell): Promise<'present' | 'absent' | { error: string }> {
-  const res = await shell.run(`pm path ${VENDOR_SCREENSAVER_PKG}`);
-  if (res.code === 0) return /^package:/m.test(res.out) ? 'present' : 'absent';
-  const msg = firstLine(res.out);
-  return msg.length === 0 ? 'absent' : { error: msg };
+  try {
+    return (await isInstalled(shell, VENDOR_SCREENSAVER_PKG)) ? 'present' : 'absent';
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : 'read failed' };
+  }
 }
 
 interface SettingSpec<T extends string> {
@@ -224,6 +223,7 @@ async function restoreSetting<T extends string>(
   shell: PanelShell,
   spec: SettingSpec<T>,
   onStep?: (step: string, detail?: string) => void,
+  restored?: string[],
 ): Promise<UsbUndoLeft | undefined> {
   const saved = await readSaved(shell, spec.backupKey, spec.allowed);
   if (!saved.ok) {
@@ -279,6 +279,7 @@ async function restoreSetting<T extends string>(
     onStep?.(`Could not confirm restoring ${spec.label}`, `${applied.reason}; kept saved value`);
     return { what: spec.what, why: 'unconfirmed' };
   }
+  restored?.push(spec.what);
   const cleaned = await removeSavedCopy(shell, spec);
   onStep?.(
     `Restoring ${spec.label}`,
@@ -355,10 +356,10 @@ async function disableVendorScreensaver(shell: PanelShell, onStep?: (step: strin
  * A newer owner choice is kept (with the copy removed), and an unrecognized answer changes nothing.
  * Never throws; returns any settings left as they are so Kiln can tell the owner on the Done screen.
  */
-async function restoreVendorScreensaver(shell: PanelShell, onStep?: (step: string, detail?: string) => void): Promise<UsbUndoLeft[]> {
+async function restoreVendorScreensaver(shell: PanelShell, onStep?: (step: string, detail?: string) => void, restored?: string[]): Promise<UsbUndoLeft[]> {
   const left: UsbUndoLeft[] = [];
   try {
-    const res = await restoreSetting(shell, SCREENSAVER_SPEC, onStep);
+    const res = await restoreSetting(shell, SCREENSAVER_SPEC, onStep, restored);
     if (res) left.push(res);
   } catch (e) {
     const msg = e instanceof Error ? e.message : 'unexpected error';
@@ -368,7 +369,7 @@ async function restoreVendorScreensaver(shell: PanelShell, onStep?: (step: strin
   try {
     const pkg = await hasVendorScreensaver(shell);
     if (pkg === 'present') {
-      const res = await restoreSetting(shell, OVERLAY_SPEC, onStep);
+      const res = await restoreSetting(shell, OVERLAY_SPEC, onStep, restored);
       if (res) left.push(res);
     } else if (pkg === 'absent') {
       const saved = await readSaved(shell, OVERLAY_SPEC.backupKey, OVERLAY_SPEC.allowed);
@@ -419,9 +420,10 @@ export async function undoApolosign(
   shell: PanelShell,
   o?: { onStep?: (step: string, detail?: string) => void; sleep?: (ms: number) => Promise<void> },
 ): Promise<UsbUndoResult> {
-  const result = await undoGeneric(shell, o);
-  const left = await restoreVendorScreensaver(shell, o?.onStep);
-  return left.length > 0 ? { ...result, left: [...(result.left ?? []), ...left] } : result;
+  const result = await undoGeneric(shell, { ...o, moreToRestore: true });
+  const restored: string[] = [];
+  const left = [...(result.left ?? []), ...await restoreVendorScreensaver(shell, o?.onStep, restored)];
+  return { ...result, ...(restored.length > 0 ? { restored } : {}), ...(left.length > 0 ? { left } : {}) };
 }
 
 /** The outside work each step stands on (kiln-core StepCredits): none, the app and Android's own tools only. */

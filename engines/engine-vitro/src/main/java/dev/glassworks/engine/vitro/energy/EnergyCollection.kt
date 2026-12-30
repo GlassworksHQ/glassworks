@@ -54,6 +54,9 @@ class EnergyCollection(
     private var knowsSaved: Boolean = true,
     /** HA's real-time Now tab starts the day before the first hourly statistic arrives. */
     private val midnightRollover: Boolean = false,
+    private val haConfig: () -> JSONObject? = { null },
+    /** Runs its block, on any thread, whenever Home Assistant's config has come. The result ends it. */
+    private val watchConfig: (onChange: () -> Unit) -> () -> Unit = { { } },
 ) {
     /** Runs a function on the collection's thread after a delay; the result cancels it. */
     fun interface Scheduler {
@@ -165,6 +168,7 @@ class EnergyCollection(
     private var refreshTimeout: (() -> Unit)? = null
     private var updatePeriodTimeout: (() -> Unit)? = null
     private var connection: (() -> Unit)? = null
+    private var configWatch: (() -> Unit)? = null
 
     /** The calendar a period that nobody has picked yet was worked out in, and when; null once one is picked. */
     private var startedIn: List<Any>? = calendarKey()
@@ -267,6 +271,13 @@ class EnergyCollection(
         prefs = null
     }
 
+    /**
+     * Whether the settings are another release's, and nobody is reading them again yet. The numbers made from them stay up
+     * until there are new ones: the meters are the same.
+     */
+    private fun outdated(): Boolean =
+        prefs?.fits(haConfig()) == false && !(pendingRevision == revision && pendingParts == null)
+
     /** Fresh preferences read by the Energy panel: update open collections when settings changed. */
     fun applyPrefs(next: EnergyPrefs) {
         // Even unchanged settings confirm the panel's answer over an older read on reconnect.
@@ -331,6 +342,8 @@ class EnergyCollection(
                         }
                     }
                 }
+                // Without anyone subscribed the next one to come checks for itself.
+                configWatch = watchConfig { scheduler.schedule(0) { if (isActive && outdated()) refresh() } }
                 refresh()
             }
         }
@@ -342,7 +355,8 @@ class EnergyCollection(
         }
         val fits = state?.let { publishedSelectionRevision == selectionRevision && it.parts.containsAll(parts) } == true
         val coming = pendingRevision == revision && pendingParts?.containsAll(parts) != false
-        if (!fits && !coming) refresh()
+        // Refused settings are asked again after their wait, not by every card.
+        if (!fits && !coming || outdated() && retryTimeout == null) refresh()
         if (refreshTimeout == null) scheduleHourlyRefresh()
         return {
             if (!done) {
@@ -371,6 +385,8 @@ class EnergyCollection(
     private fun tearDown() {
         connection?.invoke()
         connection = null
+        configWatch?.invoke()
+        configWatch = null
         revision++
         state = null
         prefs = null
@@ -411,7 +427,7 @@ class EnergyCollection(
             if (requestRevision != revision) return
             // Without a connection nobody refused: the next one asks for all of it.
             if (data == null) return if (refused) retryLater(::refresh) else Unit
-            if (data.missing.isEmpty()) retries = 0
+            if (data.missing.isEmpty() && prefs?.fits(haConfig()) != false) retries = 0
             publishedSelectionRevision = requestSelection
             publish(data)
         }
@@ -432,7 +448,7 @@ class EnergyCollection(
             }
         }
         val known = prefs
-        if (known != null && !prefsStale) return withPrefs(known, false)
+        if (known != null && !prefsStale && known.fits(haConfig())) return withPrefs(known, false)
         val requestedPrefs = prefsGeneration
         callWs(EnergyRequests.prefs()) { ok, result, error ->
             scheduler.schedule(0) {
@@ -442,7 +458,7 @@ class EnergyCollection(
                     // The first load still needs statistics. Continue with the settings the panel supplied.
                     requestedPrefs != prefsGeneration && latest != null -> withPrefs(latest, false)
                     ok -> {
-                        val p = EnergyPrefs.parse(result as? JSONObject)
+                        val p = EnergyPrefs.parse(result as? JSONObject, haConfig())
                         // Preferences don't depend on the period.
                         prefs = p
                         prefsStale = false
@@ -455,7 +471,10 @@ class EnergyCollection(
                         withPrefs(EnergyPrefs.EMPTY, true)
                     }
                     // Home Assistant is still starting, say: those it had, until a fetch can read them again.
-                    known != null -> withPrefs(known, false)
+                    known != null -> {
+                        withPrefs(known, false)
+                        if (!known.fits(haConfig())) retryLater(::refresh)
+                    }
                     // HA's refresh throws: nothing is handed out, and the next fetch tries again. A Home Assistant
                     // without energy settings doesn't know the question.
                     else -> {
@@ -514,7 +533,8 @@ class EnergyCollection(
         val parts = fetch.parts
         val signals = if (EnergyPart.FOSSIL in parts) co2Entities() else emptyList()
         val meters = prefs.sources.filter { it.type == "gas" && EnergyPart.GAS in parts || it.type == "water" && EnergyPart.WATER in parts }.mapNotNull { it.stat("stat_energy_from") } +
-            (if (EnergyPart.GAS in parts) prefs.deviceConsumptionGas.mapNotNull { it.statConsumption } else emptyList())
+            (if (EnergyPart.GAS in parts) prefs.deviceConsumptionGas.mapNotNull { it.statConsumption } else emptyList()) +
+            (if (prefs.byResource && EnergyPart.WATER in parts) prefs.deviceConsumptionWater.mapNotNull { it.statConsumption } else emptyList())
         val named = if (EnergyPart.NAMES in parts) EnergyRequests.metadataIds(prefs, info).filterNotNull() else emptyList()
         // A statistic of no entity (`energy:gas_total`) has no state to wait for.
         val states = (signals + (meters + named).filter { ENTITY_ID.matches(it) }).toSet()
@@ -558,11 +578,15 @@ class EnergyCollection(
         // In HA's order. A later statistics answer replaces the same statistic's of an earlier one (`{...a, ...b}`).
         val reads = ArrayList<Reading>()
         fun ofRange(to: Read, part: EnergyPart) = if (to == Read.COMPARED) EnergyPart.COMPARE else part
-        val energyIds = EnergyStatIds.referencedStatisticIds(prefs, info, EnergyRequests.ENERGY_TYPES)
-        val gasIds = if (EnergyPart.GAS !in parts || gasUnit !in EnergyRequests.ENERGY_UNITS || gasUnit == "kWh") emptyList()
+        val batches = if (prefs.byResource) ResourceStatistics.batches(prefs, info, gasUnit, waterUnit) else null
+        val energyIds = if (batches == null) EnergyStatIds.referencedStatisticIds(prefs, info, EnergyRequests.ENERGY_TYPES) else emptyList()
+        val gasIds = if (batches != null || EnergyPart.GAS !in parts || gasUnit !in EnergyRequests.ENERGY_UNITS || gasUnit == "kWh") emptyList()
             else (prefs.sources.filter { it.type == "gas" }.map { it.stat("stat_energy_from") } + prefs.deviceConsumptionGas.map { it.statConsumption }).distinct()
-        val waterIds = if (EnergyPart.WATER in parts) EnergyStatIds.referencedStatisticIds(prefs, info, listOf("water")) else emptyList()
+        val waterIds = if (batches == null && EnergyPart.WATER in parts) EnergyStatIds.referencedStatisticIds(prefs, info, listOf("water")) else emptyList()
         fun energy(to: Read, range: Pair<Long, Long?>) {
+            for (batch in batches.orEmpty()) {
+                reads += Reading(ofRange(to, batch.part), to, changes(range, batch.ids.toList(), batch.units))
+            }
             if (energyIds.isNotEmpty()) reads += Reading(ofRange(to, EnergyPart.ENERGY), to, changes(range, energyIds, mapOf("energy" to "kWh", "volume" to gasUnit.takeIf { it in EnergyRequests.VOLUME_UNITS })))
             if (gasIds.isNotEmpty()) reads += Reading(ofRange(to, EnergyPart.GAS), to, changes(range, gasIds, mapOf("energy" to gasUnit)), replaces = gasIds.filterNotNull())
         }
@@ -619,7 +643,8 @@ class EnergyCollection(
                 if (!live() || EnergyPart.ENERGY in missing) return done(null)
                 if (failed.isNotEmpty() && refused) {
                     val again = failed.toList()
-                    retryLater { if (live()) send(again) }
+                    // Settings of another release are read again first: what's missing depends on them.
+                    if (fetch.prefs.fits(haConfig())) retryLater { if (live()) send(again) } else retryLater(::refresh)
                 }
                 // Refused once more: everyone has what there is.
                 if (before == 0 || failed.size < before) done(data(missing))

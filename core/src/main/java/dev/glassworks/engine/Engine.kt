@@ -118,6 +118,9 @@ data class EngineSettings(
 interface Page {
     val view: View
 
+    /** A parked page can show its document again without loading only while its session still belongs here. */
+    val canReuseDocument: Boolean get() = true
+
     fun load(url: String)
 
     /**
@@ -229,6 +232,9 @@ interface Page {
 
 /** A page script's connection to the app (the web extension's native port). */
 interface PagePort {
+    /** Browser storage that sent this report. Empty for the default context, null for a native port. */
+    val storageContext: String? get() = null
+
     /** The URL of the page that opened the port. */
     val url: String?
 
@@ -270,6 +276,9 @@ interface PageHost {
      * sidebar itself (Vitro) has room for them. Asked each time it draws the sidebar, so it must be quick.
      */
     fun sidebarRows(): List<SidebarRow> = emptyList()
+
+    /** Only a host that can leave the dashboard offers Directions. False if no app can open the point. */
+    val openDirections: ((latitude: Double, longitude: Double) -> Boolean)? get() = null
 
     /** The panel's microphone switch applies to both the pane and the browser dialog. */
     val assistMicMuted: Boolean get() = false

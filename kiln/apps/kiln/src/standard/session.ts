@@ -394,6 +394,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
       this.hasApp = true;
       this.setUp.ip = res.ip;
       this.otherLaunchers = res.otherLaunchers;
+      this.keptNewer = res.keptNewer;
       const sw = res.switched;
       this.setUp.wifiHint = sw?.wifi === 'lost'
         ? (sw.ssid ? t('standard.wifiForgotten', { ssid: sw.ssid }) : t('standard.wifiForgottenIts'))
@@ -468,6 +469,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
   }
   scanWifi(): Promise<void> { return this.setUp.scanWifi(); }
   joinWifi(ssid: string, psk: string): Promise<void> { return this.setUp.joinWifi(ssid, psk); }
+  get fresh(): number { return this.setUp.fresh; }
   get panesDraft(): Record<string, boolean> | undefined { return this.setUp.panesDraft; }
   set panesDraft(v: Record<string, boolean> | undefined) { this.setUp.panesDraft = v; }
   get haAddress(): string | undefined { return this.setUp.haAddress; }
@@ -487,6 +489,8 @@ export class StandardSession implements SetupSteps, WifiSteps {
 
   /** Apps the App step found that may take the screen from ours, for Done (AppResult). */
   private otherLaunchers?: string[];
+  /** The newer Glassworks the App step found and kept, for Done (AppResult). */
+  private keptNewer?: string;
 
   /** Done, with the backup to download when this tab's run saved one. */
   finish(): void {
@@ -505,6 +509,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
           : ip ? t('done.body.onDeviceAt', { the, ip }) : t('done.body.onDevice', { the }),
         backup: this.s.backup && describeBackup(this.s.backup),
         ...(this.otherLaunchers?.length ? { otherLaunchers: this.otherLaunchers } : {}),
+        ...(this.keptNewer ? { keptNewer: this.keptNewer } : {}),
       },
     });
     void this.readUpdates(run);

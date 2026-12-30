@@ -12,6 +12,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.HomeSummaryCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -348,8 +349,9 @@ class HiddenCardsAskNothingTest {
         }
     }
 
-    private fun context(gate: CardGate?): VitroCardContext {
+    private fun context(gate: CardGate?, config: JSONObject = JSONObject()): VitroCardContext {
         val session = testSession(
+            haConfig = { config },
             store = store, callWs = { msg, _ -> asked += msg.getString("type") }, callService = { d, s, _, _ -> asked += "$d.$s" },
             subscribeTemplate = { _, _ -> hold("template") }, subscribeForecast = { _, _, _ -> hold("forecast") },
             subscribeWs = { msg, _, onError -> hold(msg.getString("type")).also { if (msg.has("refused")) onError(JSONObject()) } },
@@ -385,6 +387,27 @@ class HiddenCardsAskNothingTest {
         assertEquals("nothing is sent again, and nothing ended", all, asked)
         assertEquals(5, running.size)
         assertEquals(0, gate.holds)
+    }
+
+    /** With `hide_empty` the card hides itself until its answer is in, so it can't wait to be seen: it goes by its view's gate. */
+    @Test fun aSummaryThatHidesItselfAsksAsItsViewOpens() {
+        val config = JSONObject("""{"version":"2027.1.0","time_zone":"UTC","components":["energy"]}""")
+        for (kind in listOf("maintenance", "energy")) {
+            asked.clear()
+            val gate = CardGate(null, shown = false)
+            val source = LovelaceParser.parseCard(JSONObject("""{"type":"home-summary","summary":"$kind","hide_empty":true}"""))
+            val card = HomeSummaryCardView(context(gate, config), source)
+            val page = FrameLayout(activity).apply { addView(card) }
+            activity.setContentView(page)
+            idle()
+            assertEquals(kind, View.GONE, card.visibility)
+            assertEquals("$kind asks nothing in a prepared view", emptyList<String>(), asked)
+            gate.show()
+            idle()
+            assertEquals(kind, listOf("energy/get_prefs"), asked)
+            page.removeView(card)
+            assertEquals("$kind holds nothing once it left", 0, gate.holds)
+        }
     }
 
     @Test fun aRefusedSubscriptionIsntAskedForAgain() {
@@ -441,8 +464,9 @@ class HiddenCardsAskNothingTest {
         val uses = root.walkTopDown().filter { it.extension == "kt" && it.name != "CardGate.kt" && "whileShown." in it.readText() }
         assertEquals(
             listOf(
-                "CardModSubscription", "ClockWeatherCard", "GraphFooterView", "HistoryGraphCard", "MarkdownCard", "MiniGraphCard", "ModernCircularGaugeCard",
-                "MushroomTileLayout", "StatisticCard", "TemplateVariables", "TileForecastCommon", "TileTrendGraphFeature", "TodoListCard", "WeatherCard", "WeatherRow",
+                "AlarmPanelCard", "CardModSubscription", "ClockWeatherCard", "ForecastRequest", "GraphFooterView", "HistoryGraphCard", "HomeAdminCards", "HomeSummaryCard",
+                "LegacyWeatherCard", "LiveCameraFeed", "MarkdownCard", "MiniGraphCard", "ModernCircularGaugeCard", "MushroomTileLayout", "StatisticCard", "TemplateVariables", "TileButtonFeatures", "TileForecastCommon",
+                "TileLightColorFavoritesFeature", "TileNumericFavoriteFeature", "TileTrendGraphFeature", "TodoListCard", "WaitingRoom", "WeatherCard", "WeatherRow",
             ),
             uses.map { it.nameWithoutExtension }.sorted().toList(),
         )

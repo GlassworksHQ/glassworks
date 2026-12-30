@@ -32,6 +32,7 @@ import dev.glassworks.engine.vitro.panels.RecorderPanelView
 import dev.glassworks.engine.vitro.panels.RecorderPreferences
 import dev.glassworks.engine.vitro.panels.showRecorderPanel
 import dev.glassworks.engine.vitro.panels.showTodoPanel
+import dev.glassworks.engine.vitro.panels.showCalendarPanel
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assume.assumeTrue
@@ -445,7 +446,9 @@ class DeviceParityRun {
             val actionDialog = batch.optString("dialog").takeIf { batch.has("dialog") && !batch.isNull("dialog") && it.isNotEmpty() }
             var dialogOpen = false
             var panelOpen = engine == "web" && panel != null
-            val overflow = if (chromeAction == "overflow") HeaderOverflowTap(::sendQuick) else null
+            val overflow = if (chromeAction == "overflow") {
+                HeaderOverflowTap(::sendQuick, onRecover = { reason -> Log.i(TAG, "$id $engine: overflow press stuck ($reason), sending touch cancel") })
+            } else null
             var chromeOpen = engine == "web" && chrome != null
             var chromeActionReady = chromeAction == null || !batch.optBoolean("transition")
             var toastOpen = false
@@ -675,6 +678,7 @@ class DeviceParityRun {
                     }
                     val widthCss = activity.root.width / density
                     if (panelRoot == "todo") return@onMain vv.showTodoPanel(panel, {}, {})
+                    if (panelRoot == "calendar") return@onMain vv.showCalendarPanel(panel, {})
                     val baseQ = HistoryQuery.of(panel, panelNow)
                     val q = if (recorder != null) {
                         val items = JSONObject()
@@ -1571,7 +1575,11 @@ class DeviceParityRun {
      * done with the landing: 409 ms on a busy emulator, a long press to Android, and the tapped graph said nothing (#4414's run).
      */
     private fun sendQuick(event: MotionEvent) {
-        val at = if (event.actionMasked == MotionEvent.ACTION_UP) event.downTime + TAP_MS else event.eventTime
+        val at = if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+            event.downTime + TAP_MS
+        } else {
+            event.eventTime
+        }
         val timed = MotionEvent.obtain(event.downTime, at, event.action, event.x, event.y, 0).apply { source = event.source }
         try { instrumentation.sendPointerSync(timed) } finally { timed.recycle() }
     }

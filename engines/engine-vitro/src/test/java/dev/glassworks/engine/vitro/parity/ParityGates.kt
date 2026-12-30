@@ -841,13 +841,13 @@ object ParityGates {
      * when a character sits that near one (null: [visible] both ways), each line apart (a "\n" between them), for
      * [sameButEdge] and [sameLinesButEdge]. [faded]: a fade lies over part of it, and [cut]: something
      * above or below cuts into its one line ([cutTop], [cutBottom] in device px, #4675, [rowEnd]). [shared]: the
-     * end columns of its crop another text ends in ([SharedEdge]).
+     * end columns of its crop another text ends in ([SharedEdge]). [covered]: an opaque shape hides all of it ([CoveredText]).
      */
     data class Run(
         val visible: String, val text: String, val lines: Int, val box: IntArray?, val size: Double, val weight: Int,
         val color: Int? = null, val weighBox: IntArray? = null, val inner: String? = null, val outer: String? = null,
         val faded: Boolean = false, val shared: SharedEdge.Sides? = null, val cut: Boolean = false,
-        val cutTop: Double = 0.0, val cutBottom: Double = 0.0,
+        val cutTop: Double = 0.0, val cutBottom: Double = 0.0, val covered: Boolean = false,
     )
 
     /**

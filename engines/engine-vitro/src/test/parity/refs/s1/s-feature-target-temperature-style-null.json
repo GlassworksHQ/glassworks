@@ -2,10 +2,10 @@
  "case": "s-feature-target-temperature-style-null",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "8bd6a21593c7bcc07a3c1d831431cda2533b7ce72a39e1af2b5975b57e721d71",
+ "pngSha256": "99d3a84c9e0be2f70521bad97f8a57204c5d4745f4dd559c40d17aef9d9dc2d5",
  "captureEnv": 5,
  "textRev": 5,
- "haVersion": "2026.12.2",
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {

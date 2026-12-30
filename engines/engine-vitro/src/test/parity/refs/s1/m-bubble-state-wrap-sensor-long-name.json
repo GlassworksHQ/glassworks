@@ -2,9 +2,10 @@
  "case": "m-bubble-state-wrap-sensor-long-name",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "0c33a49c3c34413774f4338ace50a185158cd1518c356d3e964faa46c3fbb7cb",
- "captureEnv": 3,
- "haVersion": "2026.12.2",
+ "pngSha256": "a6156def39882bf4bd638882e9ec3d71f497351985b66aed05303bab6174c947",
+ "captureEnv": 4,
+ "textRev": 5,
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -39,12 +40,16 @@
    "text": "Upstairs Guest Bedroom Reading Nook Temperature Next To The Window By The Big Old Oak Desk",
    "x": 60,
    "y": 2,
-   "w": 420,
+   "w": 378.06,
    "h": 33,
    "size": 13,
    "weight": 600,
    "color": "rgb(225, 225, 225)",
-   "transform": "none"
+   "transform": "none",
+   "breaks": [
+    60
+   ],
+   "lh": 18
   },
   {
    "slot": 0,
@@ -52,7 +57,7 @@
    "text": "21.4 °C",
    "x": 60,
    "y": 39,
-   "w": 39,
+   "w": 38.64,
    "h": 14,
    "size": 12,
    "weight": 400,

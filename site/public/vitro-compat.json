@@ -54,6 +54,17 @@
     "energy-gas-graph",
     "energy-water-graph",
     "energy-devices-detail-graph",
+    "energy-heat-graph",
+    "energy-resource-graph",
+    "heat-sankey",
+    "energy-resource-sankey",
+    "energy-resource-flow-sankey",
+    "gas-devices-graph",
+    "gas-devices-detail-graph",
+    "water-devices-graph",
+    "water-devices-detail-graph",
+    "heat-devices-graph",
+    "heat-devices-detail-graph",
     "energy-devices-graph",
     "power-sources-graph",
     "energy-sources-table",
@@ -71,6 +82,21 @@
     "starting",
     "iframe"
   ],
+  "coreTypesSince": {
+    "2027.1": [
+      "energy-heat-graph",
+      "energy-resource-graph",
+      "heat-sankey",
+      "energy-resource-sankey",
+      "energy-resource-flow-sankey",
+      "gas-devices-graph",
+      "gas-devices-detail-graph",
+      "water-devices-graph",
+      "water-devices-detail-graph",
+      "heat-devices-graph",
+      "heat-devices-detail-graph"
+    ]
+  },
   "haOnlyCoreTypes": [
     "distribution",
     "error",
@@ -405,6 +431,8 @@
       "energy-solar-graph",
       "energy-gas-graph",
       "energy-water-graph",
+      "energy-heat-graph",
+      "energy-resource-graph",
       "energy-devices-detail-graph",
       "energy-devices-graph",
       "power-sources-graph",
@@ -416,6 +444,15 @@
       "gas-sankey",
       "water-flow-sankey",
       "gas-flow-sankey",
+      "heat-sankey",
+      "energy-resource-sankey",
+      "energy-resource-flow-sankey",
+      "gas-devices-graph",
+      "gas-devices-detail-graph",
+      "water-devices-graph",
+      "water-devices-detail-graph",
+      "heat-devices-graph",
+      "heat-devices-detail-graph",
       "custom:bar-card",
       "custom:clock-weather-card"
     ],
@@ -8913,7 +8950,7 @@
     "ignored": {
       "about": "Keys nothing reads, though a config may hold them: a key a card's spec doesn't list passes when it's here, and the native card never sees a top-level one (NativeOptions.kt, vitroNativeOptions.ts and the audit script read this). Each has the file that proves it, at the version in `checkedAt`: tools/vitro-parity/test/ignored-options.test.mjs fails when a pin moves, so read the files again before moving it here. `[]` stands for any item of a list. A card_mod template that reads one still gets it: Vitro sends it the dashboard's own map (CardConfig.source). A card that sends its whole config with `hass-action` sends it to handleAction alone (src/state/action-mixin.ts:19-33), which reads its actions, `entity`, `camera_image` and `image_entity`.",
       "checkedAt": {
-        "frontend": "20261125.5",
+        "frontend": "20261125.7",
         "lovelace-card-mod": "v4.2.1",
         "mini-media-player": "v1.16.12",
         "lovelace-auto-entities": "v1.16.1",
@@ -10625,6 +10662,13 @@
       },
       "energy-gas-graph": {
         "keys": {
+          "resource": {
+            "values": [
+              "gas",
+              "water",
+              "heat"
+            ]
+          },
           "combine_sources": {
             "values": [
               true,
@@ -10637,6 +10681,13 @@
       },
       "energy-water-graph": {
         "keys": {
+          "resource": {
+            "values": [
+              "gas",
+              "water",
+              "heat"
+            ]
+          },
           "combine_sources": {
             "values": [
               true,
@@ -10647,8 +10698,57 @@
           "collection_key": "@energyKey"
         }
       },
+      "energy-heat-graph": {
+        "keys": {
+          "resource": {
+            "values": [
+              "gas",
+              "water",
+              "heat"
+            ]
+          },
+          "combine_sources": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "title": "text",
+          "collection_key": "@energyKey"
+        }
+      },
+      "energy-resource-graph": {
+        "keys": {
+          "resource": {
+            "values": [
+              "gas",
+              "water",
+              "heat"
+            ]
+          },
+          "combine_sources": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "title": "text",
+          "collection_key": "@energyKey"
+        },
+        "required": [
+          "resource"
+        ]
+      },
       "energy-devices-detail-graph": {
         "keys": {
+          "resource": {
+            "values": [
+              "electricity",
+              "gas",
+              "water",
+              "heat"
+            ]
+          },
           "expand_legend": {
             "values": [
               true,
@@ -10667,6 +10767,14 @@
       },
       "energy-devices-graph": {
         "keys": {
+          "resource": {
+            "values": [
+              "electricity",
+              "gas",
+              "water",
+              "heat"
+            ]
+          },
           "modes": {
             "list": {
               "values": [
@@ -10679,6 +10787,204 @@
             "values": [
               true,
               false
+            ]
+          },
+          "expand_legend": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "max_devices": {
+            "range": [
+              1,
+              null
+            ]
+          },
+          "title": "text",
+          "collection_key": "@energyKey"
+        }
+      },
+      "gas-devices-graph": {
+        "keys": {
+          "resource": {
+            "values": [
+              "electricity",
+              "gas",
+              "water",
+              "heat"
+            ]
+          },
+          "modes": {
+            "list": {
+              "values": [
+                "bar",
+                "pie"
+              ]
+            }
+          },
+          "hide_compound_stats": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "expand_legend": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "max_devices": {
+            "range": [
+              1,
+              null
+            ]
+          },
+          "title": "text",
+          "collection_key": "@energyKey"
+        }
+      },
+      "gas-devices-detail-graph": {
+        "keys": {
+          "resource": {
+            "values": [
+              "electricity",
+              "gas",
+              "water",
+              "heat"
+            ]
+          },
+          "expand_legend": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "max_devices": {
+            "range": [
+              1,
+              null
+            ]
+          },
+          "title": "text",
+          "collection_key": "@energyKey"
+        }
+      },
+      "water-devices-graph": {
+        "keys": {
+          "resource": {
+            "values": [
+              "electricity",
+              "gas",
+              "water",
+              "heat"
+            ]
+          },
+          "modes": {
+            "list": {
+              "values": [
+                "bar",
+                "pie"
+              ]
+            }
+          },
+          "hide_compound_stats": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "expand_legend": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "max_devices": {
+            "range": [
+              1,
+              null
+            ]
+          },
+          "title": "text",
+          "collection_key": "@energyKey"
+        }
+      },
+      "water-devices-detail-graph": {
+        "keys": {
+          "resource": {
+            "values": [
+              "electricity",
+              "gas",
+              "water",
+              "heat"
+            ]
+          },
+          "expand_legend": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "max_devices": {
+            "range": [
+              1,
+              null
+            ]
+          },
+          "title": "text",
+          "collection_key": "@energyKey"
+        }
+      },
+      "heat-devices-graph": {
+        "keys": {
+          "resource": {
+            "values": [
+              "electricity",
+              "gas",
+              "water",
+              "heat"
+            ]
+          },
+          "modes": {
+            "list": {
+              "values": [
+                "bar",
+                "pie"
+              ]
+            }
+          },
+          "hide_compound_stats": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "expand_legend": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "max_devices": {
+            "range": [
+              1,
+              null
+            ]
+          },
+          "title": "text",
+          "collection_key": "@energyKey"
+        }
+      },
+      "heat-devices-detail-graph": {
+        "keys": {
+          "resource": {
+            "values": [
+              "electricity",
+              "gas",
+              "water",
+              "heat"
             ]
           },
           "expand_legend": {
@@ -10731,7 +11037,8 @@
                 "battery",
                 "home",
                 "gas",
-                "water"
+                "water",
+                "heat"
               ]
             }
           },
@@ -10790,6 +11097,12 @@
               false
             ]
           },
+          "show_untracked": {
+            "values": [
+              true,
+              false
+            ]
+          },
           "combine_sources": {
             "values": [
               true,
@@ -10833,6 +11146,12 @@
               false
             ]
           },
+          "show_untracked": {
+            "values": [
+              true,
+              false
+            ]
+          },
           "combine_sources": {
             "values": [
               true,
@@ -10845,6 +11164,13 @@
       },
       "water-sankey": {
         "keys": {
+          "resource": {
+            "values": [
+              "gas",
+              "water",
+              "heat"
+            ]
+          },
           "layout": {
             "values": [
               "auto",
@@ -10871,6 +11197,12 @@
             ]
           },
           "show_values": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "show_untracked": {
             "values": [
               true,
               false
@@ -10888,6 +11220,13 @@
       },
       "gas-sankey": {
         "keys": {
+          "resource": {
+            "values": [
+              "gas",
+              "water",
+              "heat"
+            ]
+          },
           "layout": {
             "values": [
               "auto",
@@ -10914,6 +11253,12 @@
             ]
           },
           "show_values": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "show_untracked": {
             "values": [
               true,
               false
@@ -10931,6 +11276,13 @@
       },
       "water-flow-sankey": {
         "keys": {
+          "resource": {
+            "values": [
+              "gas",
+              "water",
+              "heat"
+            ]
+          },
           "layout": {
             "values": [
               "auto",
@@ -10957,6 +11309,12 @@
             ]
           },
           "show_values": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "show_untracked": {
             "values": [
               true,
               false
@@ -10974,6 +11332,13 @@
       },
       "gas-flow-sankey": {
         "keys": {
+          "resource": {
+            "values": [
+              "gas",
+              "water",
+              "heat"
+            ]
+          },
           "layout": {
             "values": [
               "auto",
@@ -11005,6 +11370,12 @@
               false
             ]
           },
+          "show_untracked": {
+            "values": [
+              true,
+              false
+            ]
+          },
           "combine_sources": {
             "values": [
               true,
@@ -11014,6 +11385,180 @@
           "title": "text",
           "collection_key": "@energyKey"
         }
+      },
+      "heat-sankey": {
+        "keys": {
+          "resource": {
+            "values": [
+              "gas",
+              "water",
+              "heat"
+            ]
+          },
+          "layout": {
+            "values": [
+              "auto",
+              "vertical",
+              "horizontal"
+            ]
+          },
+          "group_by_floor": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "group_by_area": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "max_devices": {
+            "range": [
+              1,
+              null
+            ]
+          },
+          "show_values": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "show_untracked": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "combine_sources": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "title": "text",
+          "collection_key": "@energyKey"
+        }
+      },
+      "energy-resource-sankey": {
+        "keys": {
+          "resource": {
+            "values": [
+              "gas",
+              "water",
+              "heat"
+            ]
+          },
+          "layout": {
+            "values": [
+              "auto",
+              "vertical",
+              "horizontal"
+            ]
+          },
+          "group_by_floor": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "group_by_area": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "max_devices": {
+            "range": [
+              1,
+              null
+            ]
+          },
+          "show_values": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "show_untracked": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "combine_sources": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "title": "text",
+          "collection_key": "@energyKey"
+        },
+        "required": [
+          "resource"
+        ]
+      },
+      "energy-resource-flow-sankey": {
+        "keys": {
+          "resource": {
+            "values": [
+              "gas",
+              "water",
+              "heat"
+            ]
+          },
+          "layout": {
+            "values": [
+              "auto",
+              "vertical",
+              "horizontal"
+            ]
+          },
+          "group_by_floor": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "group_by_area": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "max_devices": {
+            "range": [
+              1,
+              null
+            ]
+          },
+          "show_values": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "show_untracked": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "combine_sources": {
+            "values": [
+              true,
+              false
+            ]
+          },
+          "title": "text",
+          "collection_key": "@energyKey"
+        },
+        "required": [
+          "resource"
+        ]
       },
       "home-summary": {
         "keys": {
@@ -14236,7 +14781,7 @@
   },
   "haReads": {
     "about": "Generated by tools/vitro-parity/branches.mjs from HA's frontend at its pin (branches.json): every key HA's own code reads from each built-in card's config, and from a view's. A key a card's native-options.json spec doesn't list and HA never reads passes, as HA ignores it (compat/NativeOptions.kt). A card that isn't listed has no such keys. `alsoRead`: keys counted as read on every card though HA doesn't read them, and why. Don't edit by hand.",
-    "frontend": "20261125.5",
+    "frontend": "20261125.7",
     "alsoRead": {
       "style": "card-mod before 4 styled a card from its `style:` key: native-options.json's `ignored.anyCard` says which cards may ignore it, and why"
     },

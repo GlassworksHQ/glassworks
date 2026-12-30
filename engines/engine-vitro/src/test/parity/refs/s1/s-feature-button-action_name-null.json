@@ -2,10 +2,10 @@
  "case": "s-feature-button-action_name-null",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "97409478819beb24a4c171b61a0c59f1df4bb0fe7d54205a616a9af0727f5632",
+ "pngSha256": "7cedaf351fd2599fb67dc62dd8637a84e32257cf392b5e5465c7ebe6046eafea",
  "captureEnv": 5,
  "textRev": 5,
- "haVersion": "2026.12.2",
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {

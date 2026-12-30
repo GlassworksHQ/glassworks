@@ -373,8 +373,8 @@ internal class IdleBlock(
 }
 
 /** This theme with nothing to see behind a card's content ([ViewBlock.Ink.ground]), and its text in [ink]. Icons keep their colors. */
-internal fun ResolvedTheme.withoutCardSurface(ink: ViewBlock.Ink = ViewBlock.Ink.OVER_A_PHOTO): ResolvedTheme = copy(
-    vars = vars + mapOf(
+internal fun ResolvedTheme.withoutCardSurface(ink: ViewBlock.Ink = ViewBlock.Ink.OVER_A_PHOTO): ResolvedTheme {
+    val overlay = mapOf(
         "ha-card-background" to (ink.ground?.let(::css) ?: "transparent"),
         "ha-card-border-width" to "0",
         "ha-card-border-color" to "transparent",
@@ -382,15 +382,19 @@ internal fun ResolvedTheme.withoutCardSurface(ink: ViewBlock.Ink = ViewBlock.Ink
         "ha-card-backdrop-filter" to "none",
         "primary-text-color" to css(ink.text),
         "secondary-text-color" to css(ink.quiet),
-    ) + ink.ground?.let { mapOf("card-background-color" to css(it)) }.orEmpty(),
-    cardBackgroundColor = ink.ground ?: Color.TRANSPARENT,
-    cardBackgroundLayers = null,
-    cardBorderColor = Color.TRANSPARENT,
-    cardBorderWidthDp = 0f,
-    cardElevationDp = 0f,
-    primaryTextColor = ink.text,
-    secondaryTextColor = ink.quiet,
-    solidCardColor = ink.ground ?: Color.TRANSPARENT,
-)
+    ) + ink.ground?.let { mapOf("card-background-color" to css(it)) }.orEmpty()
+    return copy(
+        vars = vars + overlay,
+        themeDeclared = themeDeclared + overlay,
+        cardBackgroundColor = ink.ground ?: Color.TRANSPARENT,
+        cardBackgroundLayers = null,
+        cardBorderColor = Color.TRANSPARENT,
+        cardBorderWidthDp = 0f,
+        cardElevationDp = 0f,
+        primaryTextColor = ink.text,
+        secondaryTextColor = ink.quiet,
+        solidCardColor = ink.ground ?: Color.TRANSPARENT,
+    )
+}
 
 private fun css(color: Int) = "#%06x".format(java.util.Locale.ROOT, color and 0xFFFFFF)

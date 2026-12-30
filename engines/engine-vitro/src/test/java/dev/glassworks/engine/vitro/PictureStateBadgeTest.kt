@@ -23,6 +23,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -224,12 +225,48 @@ class PictureStateBadgeTest {
         VitroClock.freeze(now)
         idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
         assertEquals("25", badge.shown[2])
+        val parent = badge.parent as View
+        parent.visibility = View.GONE
+        now = NOW + 8_000L
+        VitroClock.freeze(now)
+        idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals("no tick in a hidden view", "25", badge.shown[2])
+        parent.visibility = View.VISIBLE
+        assertEquals("catch up before the next draw", "22", badge.shown[2])
         activity.setContentView(View(activity))
         now = NOW + 10_000L
         VitroClock.freeze(now)
         idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
-        assertEquals("no tick once detached", "25", badge.shown[2])
+        assertEquals("no tick once detached", "22", badge.shown[2])
     }
+
+    /** The badge stays visible to Android under the screensaver and far down the page: its card says when it waits. */
+    private fun timerRestsWhile(wait: (PictureElementsCardView, Boolean) -> Unit) {
+        VitroClock.freeze(now)
+        val finishes = java.time.Instant.ofEpochMilli(NOW + 30_000L).toString()
+        store.putLocal(EntityState("timer.tea", "active", mapOf("friendly_name" to "Tea", "remaining" to "0:00:30", "finishes_at" to finishes)))
+        val badge = badges("""{"type": "state-badge", "entity": "timer.tea"}""").single()
+        val card = generateSequence(badge.parent) { it.parent }.filterIsInstance<PictureElementsCardView>().first()
+        assertEquals("30", badge.shown[2])
+        wait(card, true)
+        now = NOW + 8_000L
+        VitroClock.freeze(now)
+        idleMainLooper(8, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals("no tick while it waits", "30", badge.shown[2])
+        assertTrue(org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).nextScheduledTaskTime.isZero)
+        wait(card, false)
+        assertEquals("right before the next draw", "22", badge.shown[2])
+        now = NOW + 9_000L
+        VitroClock.freeze(now)
+        idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals("and it goes on", "21", badge.shown[2])
+    }
+
+    @Test
+    fun aTimerRestsUnderTheScreensaver() = timerRestsWhile { card, waits -> dev.glassworks.engine.vitro.ui.setWaiting(card, waits) }
+
+    @Test
+    fun aTimerRestsWhileItsCardIsScrolledFarAway() = timerRestsWhile { card, waits -> card.setCulled(waits) }
 
     @Test
     fun aUnitBadgeReadsLeftToRightOnARightToLeftPage() {

@@ -14,7 +14,6 @@ import android.graphics.Shader
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import dev.glassworks.engine.vitro.data.ForecastDay
-import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import org.json.JSONObject
@@ -81,6 +80,7 @@ internal class TileTemperatureForecastFeatureView(
         }
 
         private fun drawBars(canvas: Canvas, wPx: Float, hPx: Float) {
+            val customColor = this@TileTemperatureForecastFeatureView.customColor
             val entries = dailyEntries
             if (entries.isEmpty()) return
             val hostW = (this@TileTemperatureForecastFeatureView.width.takeIf { it > 0 } ?: width) / dp
@@ -136,6 +136,7 @@ internal class TileTemperatureForecastFeatureView(
         }
 
         private fun drawHourly(canvas: Canvas, wPx: Float, hPx: Float) {
+            val customColor = this@TileTemperatureForecastFeatureView.customColor
             val data = hourlyData
             if (data.isEmpty()) return
             val wCss = wPx / dp.toDouble()
@@ -173,8 +174,8 @@ internal class TileTemperatureForecastFeatureView(
             if (customColor != null) {
                 linePaint.shader = null
                 fillPaint.shader = null
-                linePaint.color = CardSurface.withAlpha(customColor, 0.8f)
-                fillPaint.color = CardSurface.withAlpha(customColor, 0.1f)
+                linePaint.color = inkOpacity(customColor, 0.8f)
+                fillPaint.color = inkOpacity(customColor, 0.1f)
             } else {
                 val padRange = (maxY - minY).takeIf { it != 0.0 } ?: (minY * 0.1)
                 val effMinY = minY - padRange * 0.1

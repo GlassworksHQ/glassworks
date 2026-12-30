@@ -42,6 +42,7 @@ internal class HeaderMenu(private val owner: VitroView) {
         owner.removeView(layer)
         owner.blockDashboardFocus(owner.moreInfoOpen)
         layer.restoreTrigger()
+        owner.idlePreparer.onScreenStateChanged()
         return true
     }
 
@@ -262,6 +263,10 @@ internal class HaDropdown(
     override fun dispatchDraw(canvas: Canvas) {
         shadow.draw(canvas, surface)
         super.dispatchDraw(canvas)
+    }
+
+    fun addCheck(item: View) {
+        rows.addView(item, LinearLayout.LayoutParams(MATCH_PARENT, px(40f)))
     }
 
     fun addItem(icon: String, label: String, danger: Boolean = false): View {

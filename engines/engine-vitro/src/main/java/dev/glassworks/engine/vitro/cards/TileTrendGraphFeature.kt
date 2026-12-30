@@ -69,7 +69,7 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
     }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val infoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = ctx.theme.primaryTextColor
+        color = ctx.cardInk
         textSize = 14f * dp
         textAlign = Paint.Align.CENTER
     }
@@ -78,13 +78,17 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
     var color: Int = ctx.theme.accentColor
         set(v) {
             field = v
-            linePaint.color = CardSurface.withAlpha(v, 0.8f)
-            fillPaint.color = CardSurface.withAlpha(v, 0.1f)
+            linePaint.color = inkOpacity(v, 0.8f)
+            fillPaint.color = inkOpacity(v, 0.1f)
             invalidate()
         }
 
     init {
         color = ctx.theme.accentColor
+        ctx.onColors(this) {
+            infoPaint.color = ctx.cardInk
+            invalidate()
+        }
         // `pointer-events: none`: taps fall through to the tile.
         isClickable = false
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO

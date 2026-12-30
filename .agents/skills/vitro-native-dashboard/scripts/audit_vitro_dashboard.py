@@ -81,6 +81,17 @@ NATIVE_CORE_TYPES = {
     "energy-solar-graph",
     "energy-gas-graph",
     "energy-water-graph",
+    "energy-heat-graph",
+    "energy-resource-graph",
+    "heat-sankey",
+    "energy-resource-sankey",
+    "energy-resource-flow-sankey",
+    "gas-devices-graph",
+    "gas-devices-detail-graph",
+    "water-devices-graph",
+    "water-devices-detail-graph",
+    "heat-devices-graph",
+    "heat-devices-detail-graph",
     "energy-devices-graph",
     "energy-devices-detail-graph",
     "power-sources-graph",
@@ -138,7 +149,12 @@ NATIVE_HACS_TYPES = {
 }
 
 # What each native card draws exactly as HA does: the engine's declaration, which NativeOptions.kt documents.
-_COMPAT_DIR = Path(os.environ["GLASSWORKS_VITRO_COMPAT_DIR"]) if os.environ.get("GLASSWORKS_VITRO_COMPAT_DIR") else None
+# Outside a checkout, the three rules files may sit beside this script (https://www.glassworks.dev/agents/vitro.md).
+_HERE = Path(__file__).resolve().parent
+_COMPAT_DIR = (
+    Path(os.environ["GLASSWORKS_VITRO_COMPAT_DIR"]) if os.environ.get("GLASSWORKS_VITRO_COMPAT_DIR")
+    else _HERE if (_HERE / "native-options.json").is_file() else None
+)
 NATIVE_OPTIONS_FILE = (
     (_COMPAT_DIR / "native-options.json") if _COMPAT_DIR
     else Path(__file__).resolve().parents[4] / "engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/native-options.json"
@@ -1688,8 +1704,156 @@ def mini_graph_card_reasons(card: dict) -> list[str]:
     return out
 
 
-def load_dashboard(path: str):
-    raw = sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf-8")
+# A dashboard for lovelace_gen: template code outside a value, which is filled in before Home Assistant reads the YAML.
+# Run on the open dashboard, this prints the config Home Assistant sends its frontend. The site checker's EXPORT_COMMAND.
+EXPORT_COMMAND = (
+    'document.querySelector("home-assistant").hass.callWS({type: "lovelace/config", '
+    'url_path: location.pathname.split("/")[1]}).then(c => console.log(JSON.stringify(c, null, 2)))'
+)
+_KEY = re.compile(r"[^\s#{\[%].*?:(?=\s|$)", re.ASCII)
+_ITEM = re.compile(r"-\s+", re.ASCII)
+_BLOCK = re.compile(r"([&!]\S+\s+)*[|>][-+0-9]*(\s+#.*)?", re.ASCII)
+_GENERATED = re.compile(r"#\s*lovelace_gen\b", re.ASCII | re.IGNORECASE)
+
+
+def finished_steps() -> str:
+    """How to get the finished dashboard, the site checker's steps."""
+    return ("  1. Open the dashboard in Home Assistant in a desktop browser.\n"
+            "  2. Open the browser's console: press F12 and choose Console.\n"
+            f"  3. Paste this line and press Enter:\n     {EXPORT_COMMAND}\n"
+            "  4. Save the output, from the first { to the last }, as a .json file and check that file.\n"
+            "  Or save it with ha_snapshot.py --dashboard (read-only, needs a token file).\n"
+            "  The output can hold private details, such as links and values from secrets.yaml. Keep it on your computer.\n")
+
+
+def template_error(line: int) -> str:
+    """The site checker's templateError."""
+    return (f"Line {line} is template code, such as lovelace_gen's. Home Assistant gets this dashboard with its templates already "
+            "filled in, and this check can't do that. Check the finished dashboard instead.")
+
+
+def _quote_end(text: str, quote: str, start: int) -> int:
+    """Where `quote` closes in `text`, from `start` on, or -1."""
+    i = start
+    while i < len(text):
+        if quote == '"' and text[i] == "\\":
+            i += 1
+        elif text[i] == quote:
+            if quote == "'" and text[i + 1:i + 2] == "'":
+                i += 1
+            else:
+                return i
+        i += 1
+    return -1
+
+
+def template_line(source: str) -> int:
+    """The first line of template code that isn't in a value, or 0. The site checker's templateLine, rule for rule."""
+    col_of = -1  # the key's column of the value the lines below may carry on, or -1
+    block = False
+    quote = ""
+    for no, line in enumerate(re.split(r"\r?\n", source.removeprefix("\ufeff")), 1):
+        text = line.strip()
+        if not text:
+            continue
+        col = len(line) - len(line.lstrip())
+        if quote:
+            if _quote_end(text, quote, 0) >= 0:
+                block, quote = True, ""
+            continue
+        if col_of >= 0 and (col > col_of or (block and text != "-" and not _ITEM.match(text) and not _KEY.match(text))):
+            continue
+        col_of = -1
+        if text.startswith("{%") or (col == 0 and _GENERATED.match(text)):
+            return no
+        if text[0] == "#":
+            continue
+        rest, dash = text, col
+        while item := _ITEM.match(rest):
+            dash = col
+            col += item.end()
+            rest = rest[item.end():]
+        key = _KEY.match(rest)
+        if key:
+            rest = rest[key.end():].strip()
+        else:
+            col = dash
+        if rest in ("", "-"):
+            continue
+        col_of, block = col, bool(_BLOCK.fullmatch(rest))
+        quote = rest[0] if rest[0] in "\"'" and _quote_end(rest, rest[0], 1) < 0 else ""
+    return 0
+
+
+# For `!include`: files, and characters in all of them together.
+MAX_INCLUDES = 200
+MAX_INCLUDED_CHARS = 2_000_000
+
+
+class DashboardFile:
+    """A dashboard's YAML with its `!include`s followed, but only inside its own folder."""
+
+    def __init__(self, path: Path | None = None):
+        self.root = path.resolve().parent if path else None
+        self.unchecked: list[str] = []  # what Home Assistant puts in that isn't in the files
+        self.includes = self.chars = 0
+
+    def note(self, what: str) -> str:
+        if what not in self.unchecked:
+            self.unchecked.append(what)
+        return what
+
+    def _include(self, folder: Path | None, name, depth: int):
+        what = f"!include {name}"
+        if folder is None or self.root is None or not isinstance(name, str):
+            return self.note(what)
+        try:
+            file = (folder / name).resolve()
+            # nothing outside the dashboard's own folder, and never the secrets
+            if not file.is_relative_to(self.root) or file.name.lower().startswith("secrets.") or not file.is_file():
+                return self.note(what)
+            self.includes += 1
+            self.chars += file.stat().st_size
+            if depth > 20 or self.includes > MAX_INCLUDES or self.chars > MAX_INCLUDED_CHARS:
+                return self.note(what)
+            raw = file.read_text(encoding="utf-8")
+        except (OSError, ValueError):  # no access, not a possible name, or not UTF-8
+            return self.note(what)
+        # a file lovelace_gen fills in
+        return self.note(what) if _GENERATED.match(raw) else self.load(raw, file.parent, depth + 1)
+
+    def load(self, text: str, folder: Path | None = None, depth: int = 0):
+        """The YAML as data. Home Assistant's own tags read as text, as in the site checker."""
+        import yaml
+
+        source = self
+        folder = folder or self.root
+
+        class Loader(yaml.SafeLoader):
+            pass
+
+        def tagged(loader, suffix, node):
+            if suffix == "include" and isinstance(node, yaml.SequenceNode):
+                # lovelace_gen's `!include [file, {arguments}]`, for a file it fills in
+                return source._include(folder, next(iter(loader.construct_sequence(node, deep=True)), None), depth)
+            value = f" {node.value}" if isinstance(node, yaml.ScalarNode) and node.value else ""
+            if suffix == "include" and value:
+                return source._include(folder, node.value, depth)
+            # `!file` only adds the time to a path, which is what the card gets. Any other tag stands for something that isn't here
+            return value.strip() if suffix == "file" else source.note(f"!{suffix}{value}"[:80])
+
+        Loader.add_multi_constructor("!", tagged)
+        return yaml.load(text, Loader=Loader)  # nosec B506: a SafeLoader
+
+
+def read_dashboard(path: str) -> tuple[object, DashboardFile]:
+    """The dashboard as data with what's missing in it, or SystemExit(2) with the reason."""
+    try:
+        raw = sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf-8")
+    except (OSError, ValueError) as err:
+        sys.stderr.write(f"error: can't read {path}: {err}\n")
+        sys.exit(2)
+    file = DashboardFile(None if path == "-" else Path(path))
     try:
         data = json.loads(raw)
     except json.JSONDecodeError:
@@ -1698,12 +1862,23 @@ def load_dashboard(path: str):
         except ImportError:
             sys.stderr.write("error: input is not JSON and PyYAML is not installed (pip install pyyaml)\n")
             sys.exit(2)
-        data = yaml.safe_load(raw)
+        # lovelace_gen fills in a file whose first line says so, valid YAML or not
+        line = 1 if re.match(r"\ufeff?# lovelace_gen", raw, re.IGNORECASE) else 0
+        try:
+            data = None if line else file.load(raw)
+        except (yaml.YAMLError, RecursionError) as err:
+            line = template_line(raw)
+            if not line:
+                sys.stderr.write(f"error: can't read this as YAML: {err}\n")
+                sys.exit(2)
+        if line:
+            sys.stderr.write(f"error: {template_error(line)}\n{finished_steps()}")
+            sys.exit(2)
     if isinstance(data, dict) and "data" in data and isinstance(data["data"], dict) and "config" in data["data"]:
         data = data["data"]["config"]
     if isinstance(data, dict) and "config" in data and isinstance(data["config"], dict) and "views" in data["config"]:
         data = data["config"]
-    return data
+    return data, file
 
 
 def supported_style_key(card_type: str, key: str) -> bool:
@@ -3068,6 +3243,9 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
                         f"  TIER 3 [GECKOVIEW]  {loc}: type='{ctype}': {'; '.join(reasons)}")
         return
 
+    for release, types in COMPAT.get("coreTypesSince", {}).items():
+        if ctype in types:
+            warnings.append(f"  WARN  {loc}: type='{ctype}' needs Home Assistant {release}. On an older one its view opens in Home Assistant's frontend")
     if ctype == "entities":
         warnings += [f"  WARN  {loc}: {note}" for note in confirmation_notes(card)]
     if ctype == "custom:bubble-card" and "var(" in str(card.get("styles") or "").lower():
@@ -3208,7 +3386,8 @@ def view_roots(view: dict, vname: str) -> list[tuple[str, dict]]:
     return [(f"{vname}/card[{ci}]", c) for ci, c in enumerate(cards)]
 
 
-def audit(data: dict) -> int:
+def audit(data: dict, unchecked: list[str] | None = None) -> int:
+    """`unchecked`: what Home Assistant puts in that the dashboard's files don't have. With any of it, it can't pass."""
     global TEMPLATES
     TEMPLATES = data.get("button_card_templates") if isinstance(data, dict) and isinstance(data.get("button_card_templates"), dict) else {}
     # A dashboard-level strategy comes first, views or not: HA's frontend generates the dashboard from it and never
@@ -3218,6 +3397,8 @@ def audit(data: dict) -> int:
         sys.stderr.write(f"error: {AUTO_GENERATED_DASHBOARD_ERROR}\n")
         return 2
     views = data.get("views") if isinstance(data, dict) else None
+    if unchecked and not isinstance(views, list):
+        return _partial(unchecked)
     if not isinstance(views, list):
         sys.stderr.write("error: expected a Lovelace dashboard with a top-level 'views' list\n")
         return 2
@@ -3266,6 +3447,8 @@ def audit(data: dict) -> int:
         elif original_states:
             status = "CHECK ON PANEL"
             needs_panel_check = True
+        elif unchecked:
+            status = "NOT FULLY CHECKED"
         else:
             status = "NATIVE"
         print(
@@ -3282,6 +3465,8 @@ def audit(data: dict) -> int:
     if total["tier3"] > 0:
         print(f"FAIL: {total['tier3']} Tier 3 card(s) will boot GeckoView.")
         return 1
+    if unchecked:
+        return _partial(unchecked)
     if needs_panel_check:
         print("CHECK ON PANEL: zero static GeckoView triggers, but generated views depend on your Home Assistant entities (check Settings → Home Assistant & dashboard → Vitro details on the panel).")
         return 2
@@ -3289,12 +3474,18 @@ def audit(data: dict) -> int:
     return 0
 
 
+def _partial(unchecked: list[str]) -> int:
+    print(f"CAN'T CHECK EVERYTHING: Home Assistant adds parts that aren't in this file: {', '.join(unchecked)}.\n"
+          f"For a full result, check the finished dashboard:\n{finished_steps()}", end="")
+    return 2
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("dashboard", help="Path to Lovelace YAML or JSON file, or '-' for stdin")
     args = ap.parse_args()
-    data = load_dashboard(args.dashboard)
-    sys.exit(audit(data))
+    data, file = read_dashboard(args.dashboard)
+    sys.exit(audit(data, file.unchecked))
 
 
 if __name__ == "__main__":

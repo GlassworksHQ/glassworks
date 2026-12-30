@@ -4,7 +4,8 @@
  "source": "fakeha",
  "pngSha256": "5df96b9cd9cf587159274d70a1e5c179d7bccf674e2accbff3b94fdb206a8cdf",
  "captureEnv": 3,
- "haVersion": "2026.12.2",
+ "textRev": 5,
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -551,6 +552,12 @@
   {
    "slot": 16,
    "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 17,
+    "w": 430,
+    "h": 342
+   },
    "text": "Today · November 12, 2026",
    "x": 17,
    "y": 36,
@@ -564,6 +571,12 @@
   {
    "slot": 16,
    "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 17,
+    "w": 430,
+    "h": 342
+   },
    "text": "Front door",
    "x": 53,
    "y": 66.39,
@@ -577,6 +590,12 @@
   {
    "slot": 16,
    "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 17,
+    "w": 430,
+    "h": 342
+   },
    "text": "Unlocked",
    "x": 326,
    "y": 66.39,
@@ -590,6 +609,12 @@
   {
    "slot": 16,
    "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 17,
+    "w": 430,
+    "h": 342
+   },
    "text": "Hall",
    "x": 53,
    "y": 91.78,
@@ -603,6 +628,12 @@
   {
    "slot": 16,
    "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 17,
+    "w": 430,
+    "h": 342
+   },
    "text": "9:58:00 AM",
    "x": 321,
    "y": 92.38,
@@ -616,6 +647,12 @@
   {
    "slot": 16,
    "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 17,
+    "w": 430,
+    "h": 342
+   },
    "text": "Front door sensor",
    "x": 53,
    "y": 128.97,
@@ -629,6 +666,12 @@
   {
    "slot": 16,
    "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 17,
+    "w": 430,
+    "h": 342
+   },
    "text": "Closed",
    "x": 341,
    "y": 128.97,
@@ -642,6 +685,12 @@
   {
    "slot": 16,
    "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 17,
+    "w": 430,
+    "h": 342
+   },
    "text": "Hall",
    "x": 53,
    "y": 154.36,
@@ -655,6 +704,12 @@
   {
    "slot": 16,
    "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 17,
+    "w": 430,
+    "h": 342
+   },
    "text": "9:56:00 AM",
    "x": 321,
    "y": 154.95,
@@ -668,6 +723,12 @@
   {
    "slot": 16,
    "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 17,
+    "w": 430,
+    "h": 342
+   },
    "text": "Front door sensor",
    "x": 53,
    "y": 191.55,
@@ -681,6 +742,12 @@
   {
    "slot": 16,
    "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 17,
+    "w": 430,
+    "h": 342
+   },
    "text": "Open",
    "x": 350,
    "y": 191.55,
@@ -694,6 +761,12 @@
   {
    "slot": 16,
    "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 17,
+    "w": 430,
+    "h": 342
+   },
    "text": "Hall",
    "x": 53,
    "y": 216.94,
@@ -707,6 +780,12 @@
   {
    "slot": 16,
    "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 17,
+    "w": 430,
+    "h": 342
+   },
    "text": "9:54:00 AM",
    "x": 321,
    "y": 217.53,
@@ -720,6 +799,12 @@
   {
    "slot": 16,
    "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 17,
+    "w": 430,
+    "h": 342
+   },
    "text": "Bedroom window",
    "x": 53,
    "y": 254.13,
@@ -733,6 +818,12 @@
   {
    "slot": 16,
    "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 17,
+    "w": 430,
+    "h": 342
+   },
    "text": "Open",
    "x": 350,
    "y": 254.13,
@@ -746,6 +837,12 @@
   {
    "slot": 16,
    "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 17,
+    "w": 430,
+    "h": 342
+   },
    "text": "Bedroom",
    "x": 53,
    "y": 279.52,
@@ -759,6 +856,12 @@
   {
    "slot": 16,
    "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 17,
+    "w": 430,
+    "h": 342
+   },
    "text": "9:28:00 AM",
    "x": 321,
    "y": 280.11,
@@ -772,6 +875,12 @@
   {
    "slot": 16,
    "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 17,
+    "w": 430,
+    "h": 342
+   },
    "text": "Alex",
    "x": 53,
    "y": 316.7,
@@ -785,6 +894,12 @@
   {
    "slot": 16,
    "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 17,
+    "w": 430,
+    "h": 342
+   },
    "text": "Home",
    "x": 346,
    "y": 316.7,
@@ -798,6 +913,12 @@
   {
    "slot": 16,
    "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 17,
+    "w": 430,
+    "h": 342
+   },
    "text": "7:08:00 AM",
    "x": 321,
    "y": 339.09,

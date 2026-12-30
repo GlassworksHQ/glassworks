@@ -71,7 +71,7 @@
         "lede": "Mantén tu panel encendido y conectado. Kiln quita Glassworks y vuelve a activar el lanzador de Shelly antes de restaurar tu copia de seguridad.",
         "giving": "Quitando Glassworks",
         "back": "Se ha eliminado Glassworks y se ha reactivado el lanzador de Shelly",
-        "stillOn": "El lanzador de Shelly vuelve a estar activo, pero Glassworks sigue activo"
+        "stillOn": "Glassworks sigue activo"
       }
     },
     "silent": {

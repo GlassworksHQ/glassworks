@@ -67,6 +67,10 @@ class CoreCardGridSizesTest {
         // From 2026.12 on.
         Answer("""{"type": "gas-sankey"}""", 12, 6, 6, 2),
         Answer("""{"type": "gas-flow-sankey"}""", 12, 6, 6, 2),
+        // From 2027.1 on.
+        Answer("""{"type": "heat-sankey"}""", 12, 6, 6, 2),
+        Answer("""{"type": "energy-resource-sankey"}""", 12, 6, 6, 2),
+        Answer("""{"type": "energy-resource-flow-sankey"}""", 12, 6, 6, 2),
         Answer("""{"type": "entities", "entities": ["light.a"]}""", 12, null, 3, null),
         Answer("""{"type": "entity", "entity": "sensor.a"}""", 6, 2, 6, 2),
         Answer("""{"type": "sensor", "entity": "sensor.a"}""", 6, 2, 6, 2),
@@ -110,7 +114,7 @@ class CoreCardGridSizesTest {
     /** HA's cards with no `getGridOptions()`: 12 columns, rows for their content, no bounds. */
     private val noAnswer = setOf(
         "alarm-panel", "conditional", "empty-state", "energy-carbon-consumed-gauge", "energy-compare",
-        "energy-devices-detail-graph", "energy-devices-graph", "energy-distribution", "energy-gas-graph", "energy-grid-balance",
+        "energy-devices-detail-graph", "energy-devices-graph", "energy-distribution", "energy-gas-graph", "energy-heat-graph", "energy-resource-graph", "gas-devices-graph", "gas-devices-detail-graph", "water-devices-graph", "water-devices-detail-graph", "heat-devices-graph", "heat-devices-detail-graph", "energy-grid-balance",
         "energy-grid-neutrality-gauge", "energy-self-sufficiency-gauge", "energy-solar-consumed-gauge", "energy-solar-graph",
         "energy-sources-table", "energy-usage-graph", "energy-water-graph", "entity-filter", "glance", "grid",
         "horizontal-stack", "light", "markdown", "media-control", "picture", "picture-elements", "picture-entity",

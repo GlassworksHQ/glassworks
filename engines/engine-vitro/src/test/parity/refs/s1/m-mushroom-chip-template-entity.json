@@ -4,7 +4,8 @@
  "source": "fakeha",
  "pngSha256": "01e2e14068a15444ae2f593a948cf89ce076facd51d2375a3f981c53757c795d",
  "captureEnv": 4,
- "haVersion": "2026.12.2",
+ "textRev": 5,
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -168,6 +169,82 @@
    "result": {
     "issues": []
    }
+  },
+  {
+   "request": {
+    "type": "render_template",
+    "template": "{{ state_attr(entity, 'brightness') | int(0) * 100 // 255 }}%",
+    "variables": {
+     "config": {
+      "tap_action": {
+       "action": "toggle"
+      },
+      "hold_action": {
+       "action": "more-info"
+      },
+      "type": "template",
+      "entity": "light.light_on_dimmed",
+      "icon": "mdi:lightbulb",
+      "icon_color": "{{ 'amber' if is_state(entity, 'on') else 'grey' }}",
+      "content": "{{ state_attr(entity, 'brightness') | int(0) * 100 // 255 }}%"
+     },
+     "user": "Sam",
+     "entity": "light.light_on_dimmed"
+    },
+    "strict": true
+   },
+   "events": [
+    {
+     "result": "65%",
+     "listeners": {
+      "all": false,
+      "domains": [],
+      "entities": [
+       "light.light_on_dimmed"
+      ],
+      "time": false
+     }
+    }
+   ],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "render_template",
+    "template": "{{ 'amber' if is_state(entity, 'on') else 'grey' }}",
+    "variables": {
+     "config": {
+      "tap_action": {
+       "action": "toggle"
+      },
+      "hold_action": {
+       "action": "more-info"
+      },
+      "type": "template",
+      "entity": "light.light_on_dimmed",
+      "icon": "mdi:lightbulb",
+      "icon_color": "{{ 'amber' if is_state(entity, 'on') else 'grey' }}",
+      "content": "{{ state_attr(entity, 'brightness') | int(0) * 100 // 255 }}%"
+     },
+     "user": "Sam",
+     "entity": "light.light_on_dimmed"
+    },
+    "strict": true
+   },
+   "events": [
+    {
+     "result": "amber",
+     "listeners": {
+      "all": false,
+      "domains": [],
+      "entities": [
+       "light.light_on_dimmed"
+      ],
+      "time": false
+     }
+    }
+   ],
+   "result": null
   }
  ]
 }

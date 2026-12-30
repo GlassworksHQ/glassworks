@@ -222,7 +222,14 @@ internal fun VitroView.dropView(index: Int, keepIslands: Boolean) {
 internal fun VitroView.forgetView(index: Int, keepIslands: Boolean): List<View> {
     // A view still adding its cards adds none once it's dropped.
     if (scheduler.building?.index == index) scheduler.cancelBuild(dropPartial = false)
+    scheduler.forgetStateRebuild(index)
     viewCache.staleViews -= index
+    viewCache.preparedNative.remove(index)
+    viewCache.preparedViews -= index
+    viewCache.preparedBytes.remove(index)
+    viewCache.viewGates.remove(index)
+    viewCache.unfinished.remove(index)
+    if (viewCache.preparedFontWaiters.remove(index)) viewCache.lostFontWaiter = true
     val trees = listOfNotNull(viewCache.remove(index), viewCache.overlayFrames.remove(index))
     trees.forEach { retireIslands(it, keepIslands) }
     viewCache.builtScripts.remove(index)
@@ -261,8 +268,20 @@ internal fun VitroView.dropBuiltViews(keepIslands: Boolean, rebuilding: Boolean 
     scheduler.cancelDeferredRebuild()
     dev.glassworks.engine.vitro.cards.ChartLabels.drop()
     typedFields.note()
+    idlePreparer.stop()
+    idlePreparer.forgetSizes()
     scheduler.cancelBuild(dropPartial = false)
+    scheduler.forgetStateRebuilds()
     viewCache.staleViews.clear()
+    viewCache.preparedNative.clear()
+    viewCache.preparedViews.clear()
+    viewCache.preparedBytes.clear()
+    viewCache.viewGates.clear()
+    viewCache.unfinished.clear()
+    viewCache.preparedFontWaiters.clear()
+    viewCache.lostFontWaiter = false
+    viewCache.shownWaitsForFont = false
+    viewCache.lastPreparedFontAskCount = VitroFonts.loadingAskCount
     viewCache.values.forEach { retireIslands(it, keepIslands) }
     viewCache.overlayFrames.values.forEach { retireIslands(it, keepIslands) }
     val dropped = viewCache.values + viewCache.overlayFrames.values
@@ -290,11 +309,13 @@ internal fun VitroView.closePooledIslands() = islands.closePooled()
 internal fun VitroView.updateIslandsShown() {
     val onScreen = dashboardShown && activityShown
     for ((index, root) in viewCache) {
+        if (index in viewCache.preparedNative) continue
         val shown = onScreen && index == currentViewIndex && root.visibility == VISIBLE
         // A card its visibility conditions hide (GONE inside the view) pauses too.
         islandsIn(root).forEach { it.setShown(shown && visibleWithin(it as View, root)) }
     }
     for ((index, frame) in viewCache.overlayFrames) {
+        if (index in viewCache.preparedNative) continue
         val shown = onScreen && index == currentViewIndex && frame.visibility == VISIBLE
         // A pinned island hidden in its frame (its tab's box) pauses too.
         islandsIn(frame).forEach { it.setShown(shown && visibleWithin(it as View, frame)) }
@@ -315,7 +336,7 @@ internal fun VitroView.updateCardsHidden() {
         val hidden = !onScreen || root.visibility != VISIBLE
         if ((viewCache.cardsHidden[root] ?: false) == hidden) return
         viewCache.cardsHidden[root] = hidden
-        forEachCard(root) { it.setViewHidden(hidden) }
+        setWaiting(root, hidden)
         layerPool.follow(root, hidden)
     }
     viewCache.values.forEach(::follow)

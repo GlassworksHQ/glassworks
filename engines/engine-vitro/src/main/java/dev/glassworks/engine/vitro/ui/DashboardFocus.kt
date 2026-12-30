@@ -100,6 +100,7 @@ internal fun VitroView.blockDashboardFocus(block: Boolean) {
     val coverDock = under && !sidebar.open
     sidebar.descendantFocusability = if (coverDock) FOCUS_BLOCK_DESCENDANTS else FOCUS_AFTER_DESCENDANTS
     sidebar.importantForAccessibility = if (coverDock) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_NO
+    idlePreparer.onScreenStateChanged()
     updateCamerasCovered()
 }
 
