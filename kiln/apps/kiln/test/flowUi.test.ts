@@ -23,7 +23,7 @@ describe('AskBridge', () => {
     const bridge = new AskBridge(st.dispatch);
     void bridge.open('fastboot', () => Promise.reject(new LoaderStopped('android', 'the panel still runs Android')), new AbortController().signal);
     await bridge.click();
-    expect(st.get().ask).toEqual({ kind: 'fastboot', busy: false, error: 'That one is running Android. Click the button again and pick the panel named here.' });
+    expect(st.get().ask).toEqual({ kind: 'fastboot', busy: false, error: 'That one is running Android. Click the button again and pick the panel named here.', notPicked: false });
   });
 
   it('Not now ends a set-up connect ask with Declined, and the sheet goes; an install\'s own asks can\'t be declined', async () => {
@@ -78,7 +78,7 @@ describe('AskBridge', () => {
       return 'fb';
     }, new AbortController().signal);
     await bridge.click();
-    expect(st.get().ask).toEqual({ kind: 'fastboot', busy: false, error: 'Nothing was picked. Click the button again to open the list.' });
+    expect(st.get().ask).toEqual({ kind: 'fastboot', busy: false, error: 'Nothing was picked. Click the button again to open the list.', notPicked: true });
     await bridge.click();
     await expect(asked).resolves.toBe('fb');
     expect(st.get().ask).toBeUndefined();
@@ -103,7 +103,7 @@ describe('AskBridge', () => {
       return Promise.resolve('panel');
     }, new AbortController().signal);
     await bridge.click();
-    expect(st.get().ask).toEqual({ kind: 'adb', busy: false, error: 'this browser has no WebUSB (use Chrome or Edge)' });
+    expect(st.get().ask).toEqual({ kind: 'adb', busy: false, error: 'this browser has no WebUSB (use Chrome or Edge)', notPicked: false });
     await bridge.click();
     await expect(asked).resolves.toBe('panel');
   });
