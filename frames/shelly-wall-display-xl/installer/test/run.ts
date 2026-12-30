@@ -74,6 +74,7 @@ export interface Run {
   logs: string[];
   progress: Progress[];
   saved: { meta: BackupMeta; files: BackupFile[] }[];
+  checkpoints: { meta: BackupMeta; files: BackupFile[]; usbCount: number }[];
   /** USB events before the backup was stored. */
   beforeSave?: number;
   patched: Patched[];
@@ -81,16 +82,27 @@ export interface Run {
 }
 
 export function world(x: FakeXl, o: { failWriteAt?: number; assets?: Partial<Record<AssetName, Uint8Array>> } = {}) {
-  const r: Run = { usb: [], logs: [], progress: [], saved: [], patched: [], android: new FakeXlAndroid() };
+  const r: Run = { usb: [], logs: [], progress: [], saved: [], checkpoints: [], patched: [], android: new FakeXlAndroid() };
   const assets = o.assets ?? ASSETS;
   const transport = watched(x, r.usb, o);
   const ui: FlowUi = { log: (l) => r.logs.push(l), progress: (p) => r.progress.push(p), partition: () => {}, ask: (_k, action) => action() };
   const link = async () => RockUsbInstaller.open(transport, x.layout, temporaryLoader);
+  const checkpoints = new Map<string, BackupFile[]>();
   const deps = {
     asset: async (n: AssetName) => { const b = assets[n]; if (!b) throw new Error(`no ${n}`); return b; },
     hasAsset: async (n: AssetName) => !!assets[n],
     backups: {
-      save: async (meta: BackupMeta, files: BackupFile[]) => { r.beforeSave = r.usb.length; r.saved.push({ meta, files }); },
+      save: async (meta: BackupMeta, files: BackupFile[]) => {
+        if (meta.checkpoint) {
+          checkpoints.set(meta.id, files);
+          r.checkpoints.push({ meta, files, usbCount: r.usb.length });
+          return;
+        }
+        r.beforeSave = r.usb.length;
+        r.saved.push({ meta, files });
+      },
+      files: async (meta: BackupMeta) => checkpoints.get(meta.id) ?? r.saved.find((s) => s.meta.id === meta.id)?.files ?? [],
+      list: async () => [...r.checkpoints.map((c) => c.meta), ...r.saved.map((s) => s.meta)],
       original: async () => r.saved.find((s) => !s.meta.bootWasPatched)?.meta,
     },
     key: { publicKey: 'QAAAAtest kiln@test' } as AdbKey,

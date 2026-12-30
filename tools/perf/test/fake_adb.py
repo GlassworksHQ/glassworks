@@ -302,7 +302,8 @@ def shell(cmd):
         elif m and state("session_up.json", True) and "/sfcheck.html" in m.group(1):
             # The SurfaceFlinger check's page draws every frame (#643), as a real one does: for 20 s, or until the next
             # intent replaces it (above), however long a busy test machine takes to read it.
-            save("sfcheck_paint.json", [now(), now() + 20])
+            if not os.environ.get("FAKE_SF_BLANK"):
+                save("sfcheck_paint.json", [now(), now() + 20])
         elif m and state("session_up.json", True):
             nonce = re.search(r"nonce=(\w+)", m.group(1))
             if nonce:
@@ -368,6 +369,8 @@ def shell(cmd):
     if cmd == "ip -4 -o addr show":
         return ("1: lo    inet 127.0.0.1/8 scope host lo\\       valid_lft forever preferred_lft forever\n"
                 "3: wlan0    inet 192.0.2.10/24 brd 192.0.2.255 scope global wlan0\\       valid_lft forever preferred_lft forever\n")
+    if cmd.startswith("dumpsys SurfaceFlinger | grep"):
+        return "GLES: Vendor, GC NanoUltra, OpenGL ES 3.0\nEGL_EXT_buffer_age EGL_EXT_swap_buffers_with_damage"
     if cmd.startswith("dumpsys SurfaceFlinger --list") and ANDROID6:
         return f"DimLayer\ncom.android.systemui.ImageWallpaper\nSurfaceView\n{PKG}/{ACTIVITY}\nStatusBar\nNavigationBar\n"
     if cmd.startswith("dumpsys SurfaceFlinger --list") and os.environ.get("FAKE_SF_SLOW_LIST"):
@@ -740,6 +743,13 @@ def refdash(nonce, url):
     gw(dict({"t": "drawn", "tier": tier, "protocol": PROTOCOL, "clarity": CLARITY, "nav_ms": round(nav, 1),
              "usable": {"rendered_tick_ms": round(nav + drawn_after, 1), "first_screen_cards": 14, "head_cards": 10}},
             **tie(origin)))
+    if vitro():
+        for key, elapsed in (("stale", 1), (nonce, 500), (nonce, 1000)):
+            line(PAGE_TAG, "GWWAIT " + json.dumps({
+                "t": "vitro-wait", "nonce": key, "elapsed_ms": elapsed, "waits": [20, 3, 2, 4, 1],
+                "max_wait_ms": 128, "best_streak_ms": 437, "last_draw_ms": 490, "last_probe_ms": 495,
+                "open": 4, "live": 3, "sample_ms": 460}))
+        line(PAGE_TAG, "GWWAIT {")  # Even a truncated diagnostic must leave the grade intact.
     if os.environ.get("FAKE_NEVER_FREE") == tier:
         return                 # drawn, but the main thread never free: no refdash
     C.sleep(0.2)
@@ -1154,6 +1164,7 @@ def logcat(fmt):
     if os.environ.get("FAKE_SCREEN_SLEEP_S"):
         threading.Thread(target=screen_timeout, args=(float(os.environ["FAKE_SCREEN_SLEEP_S"]),), daemon=True).start()
     # A cap, so no fake logcat outlives its test for long; the runner ends it before that.
+    restart_failure = os.environ.get("FAKE_RESTART_NO_PROC")
     end = now() + 600
     while now() < end:
         if state("lockdown.json"):
@@ -1180,7 +1191,9 @@ def logcat(fmt):
                 # A late line for the process that was already running (a relaunch after a stop whose lines were
                 # lost): it is not the restart's process.
                 line("ActivityManager", f"Start proc {PIDS[PKG]}:{PKG}/u0a83 for activity {{{PKG}/{PKG}.MainActivity}}", pid=1918)
-            if not os.environ.get("FAKE_RESTART_NO_PROC"):
+            if restart_failure == "once":
+                restart_failure = None
+            elif not restart_failure:
                 line("ActivityManager", f"Process {PKG} (pid 4242) has died: fore TOP", pid=1918)
                 save("session_up.json", False)
                 C.sleep(0.6)                  # the app's alarm starts the new process

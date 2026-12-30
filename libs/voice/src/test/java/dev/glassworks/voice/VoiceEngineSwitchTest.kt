@@ -259,9 +259,9 @@ class VoiceEngineSwitchTest {
             finishWake.countDown()
         }
         assertEquals("Hey Jarvis", frame.get(5, TimeUnit.SECONDS))
-        assertTrue(acquire.get(5, TimeUnit.SECONDS))
+        assertFalse("muting ended it already: no sound was sent", acquire.get(5, TimeUnit.SECONDS))
         assertTrue(released.await(5, TimeUnit.SECONDS))
-        assertEquals(listOf("run", "wake delivered", "muted", "idle"), order)
+        assertEquals(listOf("run", "wake delivered", "idle", "muted"), order)
         assertEquals(VoiceAssistantController.State.IDLE, e.controller!!.currentState)
     }
 

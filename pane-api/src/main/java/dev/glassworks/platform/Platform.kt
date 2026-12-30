@@ -212,6 +212,13 @@ open class PlatformApi(
     val hasFrameCommitCallbacks: Boolean get() = apiLevel >= 29
 
     /**
+     * A window that loses its drawing surface can crash the app while a `SurfaceView` in it moves (#4949). Only Android 10
+     * releases the surface before the workers that move the `SurfaceView` are done with it: 9 has no such loss, and 11
+     * keeps the surface.
+     */
+    val lostSurfaceCrashesSurfaceViews: Boolean get() = apiLevel == 29
+
+    /**
      * A view can keep Android's Back swipe off a part of itself near the screen's side (`setSystemGestureExclusionRects`,
      * Android 10, which brought the swipe). Below it there's no such swipe.
      */

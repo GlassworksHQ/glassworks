@@ -833,6 +833,46 @@ class HomesSignInTest {
         return homes.signIn(a)
     }
 
+    /** What Home Assistant calls the panel (#5463) goes with whatever tied the panel to that Home Assistant. */
+    @Test fun signingOutForgetsThePanelsName() {
+        asPanel {
+            prefs.heardNameInHome("Kitchen", x.base)
+            assertEquals("Kitchen", prefs.nameInHome)
+            val done = CountDownLatch(1)
+            HaAuth.signOut("test") { done.countDown() }
+            assertTrue(done.await(20, TimeUnit.SECONDS))
+            assertNull(prefs.nameInHome)
+            prefs.heardNameInHome("Kitchen", x.base)
+            assertNull("the old page's last list, after the sign-out", prefs.nameInHome)
+            HaAuth.storeSignIn(x.signIn("other"), "test")
+            assertNull("signed in at the same address", prefs.nameInHome)
+            prefs.heardNameInHome("Hall", x.base)
+            HaAuth.storeSignIn(x.signIn("another"), "test")
+            assertNull("and with another account", prefs.nameInHome)
+            prefs.auth = null
+        }
+    }
+
+    @Test fun removingTheHomeForgetsThePanelsNameThere() {
+        val a = homes.add(x.base, "manual", signIn = x.signIn("one"))!!.id
+        assertTrue(HomesMove.toPanel(prefs))
+        prefs.heardNameInHome("Kitchen", x.base)
+        assertEquals("Kitchen", prefs.nameInHome)
+        assertTrue(HomesMove.toPocket(prefs))
+        assertTrue(HaAuth.removeHome(a))
+        assertFalse(app.getSharedPreferences("kiosk", 0).contains("name_in_home"))
+    }
+
+    @Test fun aPanelAgainStartsWithoutTheNameItHadBefore() {
+        homes.add(x.base, "manual", signIn = x.signIn("one"))
+        assertTrue(HomesMove.toPanel(prefs))
+        prefs.heardNameInHome("Kitchen", x.base)
+        assertTrue(HomesMove.toPocket(prefs))
+        assertTrue(HomesMove.toPanel(prefs))
+        assertNull(prefs.nameInHome)
+        assertTrue(HomesMove.toPocket(prefs))
+    }
+
     @Test fun aRefusalOnThePanelInAnotherHouseDoesNotCostTheHomeItsSignIn() {
         assertEquals(x.signIn("one"), asPanel { x.ended += "x-one"; assertTrue(ask(force = true).get() is HaAuth.Access.Failed) })
     }
