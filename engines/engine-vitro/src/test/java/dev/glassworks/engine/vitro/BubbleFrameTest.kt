@@ -28,6 +28,7 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactStackColumn
 import dev.glassworks.engine.vitro.ui.GridCardLayout
+import dev.glassworks.engine.vitro.ui.HorizontalStackRow
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.buildCard
 import dev.glassworks.engine.vitro.ui.VitroView
@@ -77,20 +78,48 @@ class BubbleFrameTest {
     @Test @Config(qualifiers = "tvdpi") fun conditionalStylesInAGridAtTvdpi() = compareStyles(grid = true)
     @Test @Config(qualifiers = "420dpi") fun conditionalStylesInAGridAt420dpi() = compareStyles(grid = true)
 
+    private fun templateHost(replies: MutableList<(JSONObject) -> Unit>, vars: Map<String, String>): Pair<VitroView, VitroCardContext> {
+        val owner = VitroView(activity, store, Color.BLACK)
+        val session = owner.useTestSession(testSession(store, subscribeWs = { msg, answer, _ ->
+            if (msg.optString("type") == "render_template") replies.add(answer)
+            val stop: () -> Unit = {}
+            stop
+        }))
+        val ctx = testContext(activity, store, theme(vars),
+            resources = listOf(LovelaceResource("/hacsfiles/Bubble-Card/bubble-card.js", "module")), session = session)
+        return owner to ctx
+    }
+
+    @Test fun aLateWebCardPaintsItsShadowIntoTheHorizontalStackGap() {
+        val replies = mutableListOf<(JSONObject) -> Unit>()
+        val (owner, ctx) = templateHost(replies, emptyMap())
+        val first = JSONObject(button).put("styles", "{% if true %}\n.bubble-name { color: red }\n{% endif %}")
+            .put("card_mod", JSONObject().put("style", "ha-card { box-shadow: 0 0 0 4px #0f0; }"))
+        val config = LovelaceParser.parseCard(JSONObject("""{"type":"horizontal-stack","cards":[$first,$button]}"""))
+        val root = owner.buildCard(config, ctx, false)
+        fun layout() {
+            ShadowLooper.idleMainLooper()
+            root.measure(View.MeasureSpec.makeMeasureSpec(324, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            root.layout(0, 0, root.measuredWidth, root.measuredHeight)
+        }
+        layout()
+        replies.single()(JSONObject().put("result", ".bubble-name { transform: rotate(12deg) }"))
+        layout()
+        val row = all(root).filterIsInstance<HorizontalStackRow>().single()
+        assertTrue(all(row.getChildAt(0)).any { it is WebIslandCardView })
+        val pixels = Bitmap.createBitmap(row.width, row.height, Bitmap.Config.ARGB_8888)
+        row.draw(Canvas(pixels))
+        assertEquals("web shadow in the gap", Color.GREEN, pixels.getPixel(row.getChildAt(0).right + 1, row.height / 2))
+    }
+
     /** The middle button is 75.2 CSS px. Its shadow paints into the gap before the next card. */
     private fun compareStyles(grid: Boolean) {
         val css = ".bubble-name { color: #ef0066 }"
         val dp = activity.resources.displayMetrics.density
         fun drawGroup(conditional: Boolean, mod: Boolean): Pair<List<List<Number>>, Bitmap> {
             val replies = mutableListOf<(JSONObject) -> Unit>()
-            val owner = VitroView(activity, store, Color.BLACK)
-            val session = owner.useTestSession(testSession(store, subscribeWs = { msg, answer, _ ->
-                if (msg.optString("type") == "render_template") replies.add(answer)
-                val stop: () -> Unit = {}
-                stop
-            }))
-            val ctx = testContext(activity, store, theme(mapOf("bubble-box-shadow" to "0 4px 0 1px #0f0")),
-                resources = listOf(LovelaceResource("/hacsfiles/Bubble-Card/bubble-card.js", "module")), session = session)
+            val (owner, ctx) = templateHost(replies, mapOf("bubble-box-shadow" to "0 4px 0 1px #0f0"))
             val style = if (conditional) "{% if true %}\n$css\n{% endif %}" else css
             val middle = JSONObject(button).put("styles", style).put("card_layout", "large").put("rows", 1.3)
             if (mod) middle.put("card_mod", JSONObject().put("style", "ha-card { border: 6px solid #ff0000; padding: 2px; }"))
