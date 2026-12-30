@@ -80,8 +80,12 @@ const free = (id: string) => vi.waitFor(() => { expect(($(id) as HTMLButtonEleme
 it('clears a waiting request, stays at u-boot=>, says what comes next, and Kiln connects from there', async () => {
   const uboot = new Uboot();
   Object.defineProperty(navigator, 'serial', { configurable: true, value: { requestPort: async () => uboot } });
-  document.documentElement.innerHTML = PAGE.replace(/<!doctype html>/i, '').replace(/<script>[\s\S]*<\/script>/, '');
-  new Function(/<script>([\s\S]*)<\/script>/.exec(PAGE)![1]!)();
+  const page = new DOMParser().parseFromString(PAGE, 'text/html');
+  const scripts = [...page.querySelectorAll('script')];
+  expect(scripts).toHaveLength(1);
+  scripts[0]!.remove();
+  document.replaceChild(document.importNode(page.documentElement, true), document.documentElement);
+  new Function(scripts[0]!.textContent)();
   ($('paceInput') as HTMLInputElement).value = '1';
 
   click('btnConnect'); await free('btnCatch');

@@ -421,7 +421,13 @@ describe.each<[string, string | undefined]>([
 });
 
 it('the install\'s own steps are the ones a real Mirror has run', () => {
-  const step = (name: string) => new RegExp(`\\n {6}${name}\\)\\n([\\s\\S]*?)\\n {8};;`).exec(RAMHELPER_OPS_SH)![1]!;
+  const step = (name: string): string => {
+    const head = `\n      ${name})\n`;
+    const from = RAMHELPER_OPS_SH.indexOf(head);
+    expect(from, name).toBeGreaterThan(-1);
+    const rest = RAMHELPER_OPS_SH.slice(from + head.length);
+    return rest.slice(0, rest.indexOf('\n        ;;'));
+  };
   expect(step('format-userdata')).toBe(`        dst=/dev/block/by-name/userdata
         if [ ! -b "$dst" ]; then
           done_msg "err: userdata block device missing"
