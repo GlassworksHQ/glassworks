@@ -480,7 +480,7 @@
         const panel = sr(main)?.querySelector("ha-panel-lovelace, ha-panel-home, ha-panel-energy");
         return sr(panel)?.querySelector("hui-root");
       };
-      let stays = () => false; // Security's own editor ([watchSecurity])
+      let stays = () => false; // a panel's own editor ([watchEditor])
       const close = () => {
         if (finished || dialogs.size || stays() || sr(root())?.querySelector(".edit-mode")) return;
         finished = true;
@@ -497,9 +497,9 @@
       }, true);
       if (m.key === "ui.sidebar.sidebar_toggle") window.addEventListener("hass-drawer-closed", afterClose, true);
 
-      // Security from 2027.1: its editor opens dialogs of its own, so the page goes back only once "Done" has ended it and
-      // every change is saved. Before 2027.1 none of this happens, and the editor is a dialog like any other.
-      function watchSecurity(panel) {
+      // From 2027.1 a panel's editor is on its page, and Security's opens dialogs of its own there: the page goes back only
+      // once "Done" has ended it and every change is saved. Before that Security's editor is a dialog like any other.
+      function watchEditor(panel) {
         let used = false;
         let failed = false;
         // The page ends its editor itself when it can't read the settings again, a moment before the button goes.
@@ -517,7 +517,7 @@
         window.addEventListener("hass-notification", (e) => {
           // Only what couldn't be read or saved stays until it's dismissed. After "Done", going back would hide it.
           if (!update() || editing()) return;
-          if (e.composedPath()[0]?.localName === "ha-panel-security" && e.wrappedJSObject?.detail?.duration === 0) failed = true;
+          if (e.composedPath()[0]?.localName === panel.localName && e.wrappedJSObject?.detail?.duration === 0) failed = true;
         }, true);
         new MutationObserver(ended).observe(sr(panel), { childList: true, subtree: true });
         update(); // it may be on already
@@ -542,13 +542,15 @@
           return true;
         }
         if (m.key === "ui.common.edit") {
-          // ha-panel-security.ts: a header of its own, whose one action is an administrator's pencil. It comes once
-          // the panel has read its settings, and never when it couldn't.
-          const panel = sr(mainElement())?.querySelector("ha-panel-security");
+          // ha-panel-security.ts, and from 2027.1 the other three: a header of its own, whose one action is an
+          // administrator's pencil. It comes once the panel has read its settings, and never when it couldn't.
+          const name = location.pathname.split("/")[1];
+          if (!["security", "light", "climate", "maintenance"].includes(name)) return false;
+          const panel = sr(mainElement())?.querySelector("ha-panel-" + name);
           const pencil = sr(panel)?.querySelector('ha-icon-button[slot="actionItems"]');
           // Whoever was quicker and pressed the pencil on the page is in the editor already: never press "Done" for them.
           if (!pencil && !summaryEditing(panel)) return false;
-          watchSecurity(panel);
+          watchEditor(panel);
           pencil?.click();
           return true;
         }

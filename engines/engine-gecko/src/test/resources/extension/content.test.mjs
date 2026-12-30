@@ -1319,9 +1319,9 @@ test("Security's pencil is pressed once HA has read the settings, and the page g
   assert.equal(closes(), 1);
 });
 
-/** HA 2027.1's Security page (ha-home-summary-panel-base.ts): the pencil turns on an editor that "Done" ends, both in the header's slot. */
-function securityFrom2027(options = {}) {
-  const p = page({ hui: true, panel: "ha-panel-security", pathname: "/security", ...options });
+/** HA 2027.1's Security page, or another [name] of the four (ha-home-summary-panel-base.ts): the pencil turns on an editor that "Done" ends, both in the header's slot. */
+function securityFrom2027(name = "security") {
+  const p = page({ hui: true, panel: "ha-panel-" + name, pathname: "/" + name });
   delete p.panelHolds["hui-root"];
   const PENCIL = 'ha-icon-button[slot="actionItems"]', DONE = 'ha-button[slot="actionItems"]';
   const clicks = { pencil: 0, done: 0 };
@@ -1342,7 +1342,7 @@ function securityFrom2027(options = {}) {
       frames();
     },
     edit(on) { panel._editMode = on; render(); p.mutated(); frames(); },
-    toast(duration = 0) { p.emit("hass-notification", { message: "Failed", duration, dismissable: true }, "ha-panel-security"); },
+    toast(duration = 0) { p.emit("hass-notification", { message: "Failed", duration, dismissable: true }, "ha-panel-" + name); },
   };
 }
 
@@ -1434,6 +1434,29 @@ test("leaving Security while its editor is on is no way back", () => {
   assert.equal(s.closes(), 0);
 });
 
+test("Lights, Climate and Maintenance have the same editor from 2027.1, pressed on their own page only", () => {
+  for (const name of ["light", "climate", "maintenance"]) {
+    const s = securityFrom2027(name);
+    s.p.send({ type: "headerAction", key: "ui.common.edit" });
+    s.panel._pendingSaves = 1;
+    s.edit(false);
+    assert.equal(s.closes(), 0, `${name}: a device is being hidden`);
+    s.panel._pendingSaves = 0;
+    s.toast();
+    s.p.advance(1_000); s.frames();
+    assert.equal(s.closes(), 0, `${name}: that failed, and the page says so`);
+    s.edit(true); s.edit(false);
+    assert.equal(s.closes(), 1, name);
+    assert.deepEqual(s.clicks, { pencil: 1, done: 0 }, name);
+    // Somebody moved on before the page was ready.
+    const other = securityFrom2027(name);
+    other.p.location.pathname = "/security";
+    other.p.send({ type: "headerAction", key: "ui.common.edit" });
+    other.p.advance(6_000);
+    assert.deepEqual(other.clicks, { pencil: 0, done: 0 }, name);
+  }
+});
+
 test("before 2027.1 a failed save keeps Security's dialog open, and closing that goes back", () => {
   const p = page({ hui: true, panel: "ha-panel-security", pathname: "/security" });
   delete p.panelHolds["hui-root"];
@@ -1451,7 +1474,7 @@ test("before 2027.1 a failed save keeps Security's dialog open, and closing that
 
 test("a Security page without a pencil goes back by itself, and no other page's button is taken for it", () => {
   for (const panel of ["ha-panel-security", "ha-panel-lovelace"]) {
-    const p = page({ hui: true, panel });
+    const p = page({ hui: true, panel, pathname: "/security" });
     let clicks = 0;
     if (panel === "ha-panel-lovelace") p.panelHolds['ha-icon-button[slot="actionItems"]'] = { click: () => clicks++ };
     p.send({ type: "headerAction", key: "ui.common.edit" });

@@ -3200,8 +3200,20 @@ class HaDashboardClientTest {
         assertLightCommands("light", """{"entity_id":["light.lounge_lamp","light.hidden"]}""")
     }
 
+    /** Home Assistant's page tells an administrator that it couldn't load the settings (#5318). A member's page has no such word. */
+    @Test fun januaryLightsRefusedToAnAdministratorAreHomeAssistantsPage() {
+        loungeLights("2027.1.0")
+        server.refuseSystemDataFeeds = setOf("light")
+        val c = connected()
+        c.fetchDashboard("light")
+        awaitCondition("HA's page") { listener.failedConfigs.isNotEmpty() }
+        assertEquals(listOf("light" to "home_assistant_error"), listener.failedConfigs.toList())
+        assertTrue(listener.configs.none { it.first == "light" })
+    }
+
     @Test fun januaryLightsKeepTheirTilesButRefuseRoomCommandsIfHaRejectsTheSubscription() {
         loungeLights("2027.1.0")
+        server.currentUser = JSONObject().put("id", "wall").put("is_admin", false)
         val c = connected()
         val type = "frontend/subscribe_system_data"
         server.holdTypes += type
