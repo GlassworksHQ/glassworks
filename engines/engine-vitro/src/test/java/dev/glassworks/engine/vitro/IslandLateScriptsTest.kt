@@ -102,7 +102,7 @@ class IslandLateScriptsTest {
     private fun awaitIdle() {
         val late = view().session!!.lateScripts
         val asking = late.javaClass.getDeclaredField("asking").apply { isAccessible = true }
-        awaitMain("nothing is under way") { (asking.get(late) as Set<*>).isEmpty() }
+        awaitMain("nothing is under way") { (asking.get(late) as Map<*, *>).isEmpty() }
     }
 
     private fun pass(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))

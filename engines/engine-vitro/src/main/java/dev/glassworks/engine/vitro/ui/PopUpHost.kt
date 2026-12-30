@@ -256,12 +256,15 @@ internal class PopUpHost(private val owner: VitroView) {
         }
     }
 
-    /** The same pop-up from a new config or theme, where it was. */
+    /** The same pop-up from a new config or theme, where it was, with the text typed in it. */
     private fun replace(old: Open, view: ViewConfig) {
         val y = old.sheet.scrollOffset
         val at = owner.indexOfChild(old.sheet)
-        remove(old, keepIslands = true)
-        put(view, slides = false, at, old) { sheet, _ -> sheet.scrollOffset = y }
+        owner.typedFields.across(old.sheet) {
+            remove(old, keepIslands = true)
+            put(view, slides = false, at, old) { sheet, _ -> sheet.scrollOffset = y }
+            open?.sheet
+        }
         owner.closePooledIslands()
     }
 

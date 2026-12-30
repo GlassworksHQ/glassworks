@@ -1179,6 +1179,20 @@ test('a script file that failed is reported, and added again once, as it was, wh
   assert.deepEqual(said(), [{ type: 'scriptsMissing', files: [HACS], again: [HACS] }]);
 });
 
+test('the last missing script file that comes while the bridge is down is told on the next one', async () => {
+  const OLD = '/local/old.js';
+  const missing = noScripts();
+  missing.files.set(FULL + OLD, { src: OLD, type: '' });
+  const page = await openPage({ card: plainCard, missing });
+  const said = () => page.ws().sent.filter((m) => m.type === 'scriptsMissing');
+  assert.deepEqual(said(), [{ type: 'scriptsMissing', files: [OLD], again: [] }]);
+  page.ws().drop();
+  missing.files.clear(); missing.changed(); // another script on the page loaded it
+  for (let i = 0; i < 500 && !(page.sockets.length === 2 && page.ws().readyState === 1); i++) await tick(10);
+  await settle();
+  assert.deepEqual(said(), [{ type: 'scriptsMissing', files: [], again: [] }]);
+});
+
 test('a page whose scripts all loaded says nothing about them', async () => {
   const page = await openPage({ card: plainCard, missing: noScripts() });
   assert.deepEqual(page.sent('scriptsMissing'), []);

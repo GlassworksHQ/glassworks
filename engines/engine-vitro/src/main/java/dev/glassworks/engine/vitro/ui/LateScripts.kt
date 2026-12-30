@@ -53,7 +53,9 @@ internal class LateScripts(private val session: VitroSession) {
     }
 
     private val missing = LinkedHashMap<String, Missing>()
-    private val asking = HashSet<String>()
+
+    /** The files asked for now, or waiting for their turn on [PROBE]. */
+    private val asking = HashMap<String, Runnable>()
     private var timer: Runnable? = null
     private var unwatch: (() -> Unit)? = null
     private var epoch = 0L
@@ -86,9 +88,10 @@ internal class LateScripts(private val session: VitroSession) {
             val m = missing.getOrPut(file, ::Missing)
             m.cards += card
             val first = m.known.add(id(card)) && file !in again
-            if (m.due != NEVER || file in asking) continue
-            if (m.left > 0) plan(m) else if (first) m.due = now + GAPS_MS[0]
+            if (first && m.left == 0 && m.due == NEVER && file !in asking) m.due = now + GAPS_MS[0]
         }
+        // Also the ones other cards wait for: a new connection has them start over as well.
+        for ((file, m) in missing) if (m.cards.isNotEmpty() && m.left > 0 && m.due == NEVER && file !in asking) plan(m)
         follow()
     }
 
@@ -134,8 +137,19 @@ internal class LateScripts(private val session: VitroSession) {
         m.left--
     }
 
+    /** Nobody waits for these any more, and their turn hasn't come: they're not asked for, and hold up nobody else. */
+    private fun dropUnneeded() {
+        for ((file, probe) in asking.toList()) {
+            val m = missing.getValue(file)
+            if (m.cards.isNotEmpty() || !PROBE.remove(probe)) continue
+            asking -= file
+            m.left = minOf(m.left + 1, GAPS_MS.size) // it wasn't asked for
+        }
+    }
+
     /** Listens while a card waits, and has the timer on the next try. */
     private fun follow() {
+        dropUnneeded()
         timer?.let(session.main::removeCallbacks)
         timer = null
         val waiting = missing.values.filter { it.cards.isNotEmpty() }
@@ -169,11 +183,12 @@ internal class LateScripts(private val session: VitroSession) {
         for ((file, m) in missing) {
             if (m.cards.isEmpty() || m.due > now) continue
             m.due = NEVER
-            asking += file
-            PROBE.execute {
+            val probe = Runnable {
                 val found = runCatching { there(file) }.getOrDefault(false)
                 session.main.post { answered(file, found) }
             }
+            asking[file] = probe
+            PROBE.execute(probe)
         }
         follow()
     }

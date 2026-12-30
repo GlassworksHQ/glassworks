@@ -74,7 +74,7 @@ class LateScriptsTest {
         awaitCondition("the tries under way are answered", tick = { idle() }) { !underWay() }
     }
 
-    private fun underWay() = (LateScripts::class.java.getDeclaredField("asking").apply { isAccessible = true }.get(late) as Set<*>).isNotEmpty()
+    private fun underWay() = (LateScripts::class.java.getDeclaredField("asking").apply { isAccessible = true }.get(late) as Map<*, *>).isNotEmpty()
 
     private fun heard(state: String) {
         config = JSONObject().put("state", state)
@@ -140,6 +140,20 @@ class LateScriptsTest {
         served += MUSHROOM
         late.shown(any); settle()
         assertEquals(listOf(MUSHROOM), card.got)
+    }
+
+    /** A new connection, and one card is quicker to say what it misses than Home Assistant is to say that it runs. */
+    @Test fun aNewConnectionStartsTheTriesOfEveryCardsFilesOver() {
+        val one = Card(); val other = Card()
+        late.wait(one, setOf(GONE), again = emptySet())
+        late.wait(other, setOf(MUSHROOM), again = emptySet())
+        pass(2_000); pass(8_000); pass(50_000); pass(3_600_000)
+        fun tries() = listOf(GONE, MUSHROOM).map { f -> asked.count { it == f } }
+        assertEquals(listOf(3, 3), tries())
+        epoch++
+        late.wait(one, setOf(GONE), again = setOf(GONE))
+        pass(2_000); pass(8_000); pass(50_000); pass(3_600_000)
+        assertEquals(listOf(6, 6), tries())
     }
 
     @Test fun aNewCardForAFileWhoseTriesAreOverGetsOneTry() {
@@ -290,6 +304,27 @@ class LateScriptsTest {
         settle()
         assertEquals(setOf("vitro-late-scripts"), threads.toSet())
         assertEquals(5, threads.size)
+    }
+
+    /** A host that doesn't answer takes 13 s a file: what waits in line behind it goes with the last card that misses it. */
+    @Test fun whatNobodyMissesAnyMoreIsNotAskedFor() {
+        val hold = java.util.concurrent.CountDownLatch(1)
+        late.there = { file -> asked += file; hold.await(10, java.util.concurrent.TimeUnit.SECONDS); false }
+        val leaves = Card(); val stays = Card()
+        try {
+            late.wait(leaves, (1..5).map { "/local/$it.js" }.toSet(), again = emptySet())
+            late.wait(stays, setOf("/local/4.js"), again = emptySet())
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(2_000))
+            awaitCondition("the first one is asked for", tick = { idle() }) { asked.isNotEmpty() }
+            late.leave(leaves)
+        } finally { hold.countDown() }
+        settle()
+        assertEquals(listOf("/local/1.js", "/local/4.js"), asked)
+        // It's back: the files that weren't asked for still have all their tries.
+        late.leave(stays)
+        late.wait(leaves, setOf("/local/2.js"), again = emptySet())
+        pass(2_000); pass(8_000); pass(50_000); pass(3_600_000)
+        assertEquals(3, asked.count { it == "/local/2.js" })
     }
 
     @Test fun aCardWithoutAPageOrADashboardIsKeptForTheNextOpening() {

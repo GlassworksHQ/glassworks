@@ -3028,10 +3028,8 @@ function vitroAddScript(file) {
   script.setAttribute('src', missing.src);
   document.head.appendChild(script);
 }
-vitroScripts.changed = () => {
-  vitroSay(vitroMissing() || { type: 'scriptsMissing', files: [], again: [] });
-  vitroMissingSaid = vitroMissing();
-};
+// None missing any more is said too, and kept: the panel may have lost its bridge just then, and would go on asking.
+vitroScripts.changed = () => vitroSay(vitroMissing() || { type: 'scriptsMissing', files: [], again: [] });
 vitroMissingSaid = vitroMissing();
 function subscribeLine(sid, entry) { return { type: 'subscribe', sid, msg: entry.msg, resubscribe: entry.resubscribe }; }
 async function vitroSubscribeMessage(callback, message, options) {
