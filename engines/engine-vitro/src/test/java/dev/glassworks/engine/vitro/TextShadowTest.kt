@@ -9,9 +9,9 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.text.Spanned
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -23,10 +23,14 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.CssTextShadow
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardCast
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CastingText
+import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.INK_FREE
+import dev.glassworks.engine.vitro.ui.InkText
 import dev.glassworks.engine.vitro.ui.TextCast
-import dev.glassworks.engine.vitro.ui.TextShadowSpan
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -90,6 +94,12 @@ class TextShadowTest {
                 assertEquals("$css on $json", case.getBoolean("drawn"), CardCompat.cardModReasons(config(JSONObject(json), css)).isEmpty())
             }
         }
+        val styles = JSONObject(text).getJSONArray("styles")
+        for (i in 0 until styles.length()) {
+            val case = styles.getJSONObject(i)
+            val card = LovelaceParser.parseCard(JSONObject().put("type", "markdown").put("content", "x").put("card_mod", JSONObject().put("style", case.get("style"))))
+            assertEquals("${case.get("style")}", case.getBoolean("drawn"), CardCompat.cardModReasons(card).isEmpty())
+        }
         for (json in listOf("""{"type": "clock"}""", """{"type": "tile", "entity": "light.a"}""")) {
             assertTrue(json, CardCompat.cardModReasons(config(JSONObject(json), "ha-card { text-shadow: 0 0 4px #000; }")).isNotEmpty())
         }
@@ -106,27 +116,11 @@ class TextShadowTest {
     }
 
     @Test
-    fun aTextsOwnWins() {
-        val card = markdown(
-            "ha-card { text-shadow: 0 0 4px #000; }",
-            "ha-markdown-element h2 { text-shadow: 1px 2px red; } ha-markdown-element a { text-shadow: none; } ha-markdown-element td { text-shadow: none; }",
-        )
-        fun of(text: String) = texts(card).single { text in it.text }
-        assertEquals(CssTextShadow(1f, 2f, 0f, Color.RED), (of("Evening") as CastingText).cast?.shadow)
-        assertNull((of("C") as CastingText).cast)
-        val line = of("Plain")
-        assertEquals(4f, (line as CastingText).cast!!.shadow.blur, 0f)
-        val spans = (line.text as Spanned).let { s -> s.getSpans(0, s.length, TextShadowSpan::class.java).map { s.subSequence(s.getSpanStart(it), s.getSpanEnd(it)).toString() } }
-        assertEquals("only the link's run differs", listOf("a link"), spans)
-    }
-
-    @Test
     fun aCardWithoutOneHasNothingOfIt() {
         for (card in listOf(markdown("ha-card { color: red; }"), weather("ha-card { padding: 4px; }"), markdown("ha-card { text-shadow: none; }"))) {
             assertEquals(listOf<CssTextShadow?>(null), shadows(card).distinct())
             for (t in texts(card)) {
                 assertEquals(0f, t.shadowRadius, 0f)
-                (t.text as? Spanned)?.let { assertEquals(0, it.getSpans(0, it.length, TextShadowSpan::class.java).size) }
                 assertEquals(View.LAYER_TYPE_NONE, t.layerType)
             }
         }
@@ -198,42 +192,70 @@ class TextShadowTest {
         }
     }
 
-    /** `currentcolor`, sharp and blurred: each text's shadow is in that text's color, and follows it. */
-    @Test
-    fun aShadowWithoutAColorTakesItsTexts() {
-        for (css in listOf("0 60px", "0 60px 4px currentcolor")) {
-            val c = config(JSONObject().put("type", "markdown").put("text_only", true).put("content", "HHHH"), "ha-card { color: #00f; text-shadow: $css; }")
-            val card = show(MarkdownCardView(testContext(activity, store), c), c)
-            val plain = CastingText(activity).apply { text = "HHHH"; setTextColor(Color.BLUE) }
-            fun strongest(view: View): Int {
-                val bitmap = Bitmap.createBitmap(view.width, view.height + 150, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
-                return (view.height until bitmap.height).flatMap { y -> (0 until bitmap.width).map { x -> bitmap.getPixel(x, y) } }.maxBy { Color.alpha(it) }
-            }
-            strongest(card).let { assertTrue("$css: blue", Color.blue(it) > 200 && Color.red(it) < 40) }
-            activity.setContentView(plain, ViewGroup.LayoutParams(500, ViewGroup.LayoutParams.WRAP_CONTENT))
-            ShadowLooper.idleMainLooper()
-            TextCast.set(plain, CssTextShadow.read(css, 14f), activity.resources.displayMetrics.density)
-            strongest(plain).let { assertTrue("$css: blue, plain", Color.blue(it) > 200 && Color.red(it) < 40) }
-            plain.setTextColor(Color.RED)
-            strongest(plain).let { assertTrue("$css: red", Color.red(it) > 200 && Color.blue(it) < 40) }
-        }
-    }
+    private fun mod(css: String) = ThemeResolver.cardStyleForLayout(JSONObject().put("card_mod", JSONObject().put("style", "ha-card { $css }")), emptyMap())
 
-    /** The hourly strip scrolls, so it still cuts at its edges, shadows too; a see-through row fades each text with its shadow as one. */
+    /** The hourly strip scrolls, so it still cuts at its edges; a see-through row fades each text with its shadow as one. All of it goes with the shadow. */
     @Test
-    fun whatScrollsStillCutsAndAFadedRowFadesTextAndShadowAsOne() {
+    fun whatHoldsAShadowedTextLetsItOutAndIsAsBeforeWithoutIt() {
         val text = CastingText(activity).apply { text = "60%"; alpha = 0.5f }
         val icon = View(activity)
         val row = LinearLayout(activity).apply { alpha = 0.6f; addView(text); addView(icon) }
         val strip = HorizontalScrollView(activity).apply { addView(row) }
         val card = LinearLayout(activity).apply { addView(strip) }
-        val shadow = CssTextShadow(0f, 0f, 4f, Color.BLACK)
-        repeat(2) { TextCast.setAll(card, shadow, 1f) }
-        assertTrue(strip.clipToOutline && !card.clipChildren && !row.clipChildren)
-        assertEquals(listOf(1f, 1f, 0.6f), listOf(row.alpha, text.alpha, icon.alpha))
-        assertEquals(0.3f, text.cast!!.opacity, 0.001f)
-        TextCast.setAll(card, null, 1f)
-        assertNull(text.cast)
-        assertEquals(0.3f, text.alpha, 0.001f)
+        val views = listOf<View>(card, strip, row, text, icon)
+        fun state() = views.map { v -> listOf(v.alpha, v.clipToOutline, v.outlineProvider, (v as? ViewGroup)?.clipChildren, (v as? ViewGroup)?.clipToPadding) }
+        val before = state()
+        val cast = CardCast({ card }, 1f)
+        repeat(2) {
+            cast.take(mod("text-shadow: 0 0 4px #000;"))
+            cast.renew("a", "b")
+            cast.renew("a", "b")
+            assertTrue(strip.clipToOutline && !card.clipChildren && !row.clipChildren)
+            assertEquals(listOf(1f, 1f, 0.6f), listOf(row.alpha, text.alpha, icon.alpha))
+            assertEquals(0.3f, text.cast!!.opacity, 0.001f)
+            cast.take(mod("color: red;"))
+            assertNull(text.cast)
+            assertEquals(before, state())
+        }
+    }
+
+    /** `0 0 4px transparent` is no shadow: nothing in the card changes for it. */
+    @Test
+    fun aShadowNobodySeesIsNone() {
+        assertNull(mod("text-shadow: 0 0 4px transparent;").textShadow)
+        assertEquals(listOf<CssTextShadow?>(null), shadows(weather("ha-card { text-shadow: 0 0 4px rgba(0, 0, 0, 0); }")).distinct())
+    }
+
+    /** What isn't text casts none: a task's checkbox, a word's background and a picture are drawn once, with a sharp shadow too. */
+    @Test
+    fun aSharpShadowMovesOnlyLetters() {
+        fun red(content: String): Int {
+            val c = config(JSONObject().put("type", "markdown").put("text_only", true).put("content", content), "ha-card { color: #00f; text-shadow: 0 60px #f00; }", "ha-markdown-element em { background: #0f0; color: transparent; }")
+            val card = show(MarkdownCardView(testContext(activity, store), c), c)
+            val bitmap = Bitmap.createBitmap(card.width, card.height + 150, Bitmap.Config.ARGB_8888).also { card.draw(Canvas(it)) }
+            return (0 until bitmap.height).sumOf { y -> (0 until bitmap.width).count { x -> bitmap.getPixel(x, y).let { Color.alpha(it) > 60 && Color.red(it) > 200 && Color.green(it) < 60 } } }
+        }
+        assertTrue("letters", red("HHHH") > 50)
+        assertEquals("a checkbox", 0, red("- [x] "))
+        assertEquals("a background", 0, red("*HHHH*"))
+    }
+
+    /** A text its box cuts in CSS (`overflow: hidden`) has its shadow cut there too, sharp or blurred; one that isn't cut keeps all of it. */
+    @Test
+    fun aCutTextCutsItsShadowAndAFreeOneDoesnt() {
+        val dp = activity.resources.displayMetrics.density
+        fun past(view: CastingText, css: String): Boolean {
+            view.apply { text = "HHHH"; setTextColor(Color.BLUE); setSingleLine() }
+            activity.setContentView(FrameLayout(activity).apply { addView(view, 200, ViewGroup.LayoutParams.WRAP_CONTENT) })
+            ShadowLooper.idleMainLooper()
+            TextCast.set(view, CssTextShadow.read(css, 14f), dp)
+            val bitmap = Bitmap.createBitmap(500, view.height + 100, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(bitmap).apply { translate(100f, 50f) })
+            return (0 until bitmap.height).any { y -> (0 until 100).any { x -> Color.alpha(bitmap.getPixel(x, y)) > 8 } }
+        }
+        for (css in listOf("-20px 0 #f00", "0 0 24px #f00")) {
+            assertEquals("cut, $css", false, past(GeckoCutText(activity).apply { inkPast = 3 }, css))
+            assertEquals("free, $css", true, past(InkText(activity).apply { inkPast = INK_FREE }, css))
+        }
     }
 }

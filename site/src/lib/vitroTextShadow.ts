@@ -1,6 +1,6 @@
 /**
- * Whether Vitro draws a `text-shadow`: the engine's CssTextShadow.read, held to it by `text-shadow-cases.json` with the
- * audit script. One shadow of two or three lengths side by side, with at most one color before or after them.
+ * Whether Vitro draws a `text-shadow`: the engine's CssTextShadow, held to it by `text-shadow-cases.json` with the audit
+ * script. One shadow of two or three lengths side by side, with its own color before or after them.
  */
 import { cssPaint } from "./vitroCssPaint";
 import manifest from "../../public/vitro-compat.json";
@@ -8,10 +8,9 @@ import { splitTopLevel } from "./vitroCss";
 
 const NAMES: ReadonlySet<string> = new Set(manifest.nativeOptions.defs.cssNamedOpaque.values);
 const LENGTH = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+))(px|em|rem)?$/;
-const WIDE = new Set(["none", "initial", "inherit", "unset", "revert", "revert-layer"]);
 /** The card's own text, CSS px: what an `em` is of. */
 const EM = 14;
-const MOST_BLUR = 100;
+const MOST = 100;
 
 function length(word: string): number | null {
   const m = LENGTH.exec(word);
@@ -22,16 +21,26 @@ function length(word: string): number | null {
 }
 
 export function drawsTextShadow(raw: string): boolean {
-  const value = raw.trim().toLowerCase();
-  if (WIDE.has(value)) return true;
+  const value = raw.toLowerCase().replace(/[ \t\r\n\f]+/g, " ").replace(/^ | $/g, "");
+  if (value === "none" || value === "initial") return true;
   if (splitTopLevel(value, ",").length > 1) return false;
-  const words = splitTopLevel(value.replace(/\s+/g, " "), " ").filter((word) => word !== "");
+  const words = splitTopLevel(value, " ").filter((word) => word !== "");
   const lengths = words.map(length);
+  const sizes = lengths.filter((l) => l !== null);
   const first = lengths.findIndex((l) => l !== null);
-  const count = lengths.filter((l) => l !== null).length;
-  if (first < 0 || count < 2 || count > 3 || words.length - count > 1 || lengths.slice(first, first + count).includes(null)) return false;
-  const named = words.find((_, i) => lengths[i] === null);
-  if (named !== undefined && named !== "currentcolor" && named !== "transparent" && !cssPaint(named, "color", NAMES)) return false;
-  const blur = count === 3 ? lengths[first + 2]! : 0;
-  return blur >= 0 && blur <= MOST_BLUR;
+  if (sizes.length < 2 || sizes.length > 3 || words.length !== sizes.length + 1 || lengths.slice(first, first + sizes.length).includes(null)) return false;
+  const color = words[lengths.indexOf(null)];
+  const [dx, dy, blur = 0] = sizes;
+  return (color === "transparent" || cssPaint(color, "color", NAMES)) && Math.abs(dx) <= MOST && Math.abs(dy) <= MOST && blur >= 0 && blur <= MOST;
+}
+
+const TEMPLATES = /\{%[\s\S]*?%\}|\{\{[\s\S]*?\}\}|\{#[\s\S]*?#\}/g;
+
+/** CssTextShadow.textApart: a card with a shadow and, inside it, a text with its own or none, faded or hidden. */
+export function textApart(styles: string[]): boolean {
+  const css = styles.join("\n").replace(TEMPLATES, "");
+  return (
+    /text-shadow\s*:(?!\s*(?:none|initial)\b)/i.test(css) &&
+    /(?:^|[\s;{])(?:text-shadow|opacity|visibility)\s*:/i.test(css.replace(/(?:ha-card|:host)\s*\{[^{}]*\}/gi, " "))
+  );
 }

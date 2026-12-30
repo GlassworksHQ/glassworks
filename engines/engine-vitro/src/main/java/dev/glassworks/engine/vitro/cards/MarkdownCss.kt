@@ -772,7 +772,7 @@ object MdCascade {
                     initialKw -> 0xFF000000.toInt()
                     else -> MarkdownInline.parseCssColor(v) ?: s.color
                 }
-                "text-shadow" -> s.textShadow = if (inheritKw) p.textShadow else p.textShadow.replacedBy(lower, s.fontSize)
+                "text-shadow" -> s.textShadow = dev.glassworks.engine.vitro.theme.CssTextShadow.read(lower, s.fontSize) ?: p.textShadow
                 "opacity" -> s.opacity = if (initialKw || inheritKw) 1f else MarkdownInline.parseOpacity(lower) ?: 1f
                 "text-decoration-line" -> {
                     if (lower == "none" || initialKw) { s.underline = false; s.strike = false }

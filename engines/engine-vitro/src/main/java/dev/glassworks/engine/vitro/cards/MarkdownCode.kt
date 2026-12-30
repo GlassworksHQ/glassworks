@@ -20,6 +20,7 @@ import android.text.style.MetricAffectingSpan
 import android.widget.TextView
 import kotlin.math.ceil
 import kotlin.math.roundToInt
+import dev.glassworks.engine.vitro.ui.CastingText
 import dev.glassworks.engine.vitro.ui.TextCast
 
 /** Horizontal padding participates in wrapping. Keep each pad with its text and leave the code itself breakable. */
@@ -56,7 +57,8 @@ internal class MdInlineBackgrounds(private val view: TextView) : LineBackgroundS
         // Immediately after visiting this element's children, the last box belongs to a child
         // exactly when it starts inside this element. Unrelated backgrounds keep Android's span.
         val containsCode = boxes.lastOrNull()?.let { sb.getSpanStart(it) >= start } == true
-        val span = if (metrics != null || containsCode) Box(color, s, dp, metrics).also { boxes.add(it) }
+        // Android's would cast a shadow with the text it's drawn with.
+        val span = if (metrics != null || containsCode || (view as? CastingText)?.cast != null) Box(color, s, dp, metrics).also { boxes.add(it) }
             else BackgroundColorSpan(color)
         sb.setSpan(span, start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
     }
@@ -69,7 +71,7 @@ internal class MdInlineBackgrounds(private val view: TextView) : LineBackgroundS
         canvas: Canvas, paint: Paint, left: Int, right: Int, top: Int, baseline: Int, bottom: Int,
         text: CharSequence, start: Int, end: Int, lineNumber: Int,
     ) {
-        if (TextCast.shadowPass) return
+        if (TextCast.sharpPass) return
         val spans = text as? Spanned ?: return
         val layout = view.layout ?: return
         for (index in boxes.indices.reversed()) {

@@ -319,6 +319,7 @@
     "font-family"
   ],
   "textShadowTypes": [
+    "markdown",
     "custom:clock-weather-card"
   ],
   "cardFontProperties": [
@@ -521,7 +522,6 @@
     "text-transform",
     "text-align",
     "color",
-    "text-shadow",
     "opacity",
     "text-decoration",
     "text-decoration-line",

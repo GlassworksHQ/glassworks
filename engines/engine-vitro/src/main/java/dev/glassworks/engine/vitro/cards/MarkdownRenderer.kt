@@ -6,7 +6,6 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.theme.CssTextShadow
 import dev.glassworks.engine.vitro.ui.TextCast
-import dev.glassworks.engine.vitro.ui.TextShadowSpan
 import dev.glassworks.engine.vitro.ui.primaryMetrics
 import android.content.Context
 import android.graphics.Bitmap
@@ -159,7 +158,7 @@ class MdIconSpan(
     }
 
     override fun draw(canvas: Canvas, text: CharSequence?, start: Int, end: Int, x: Float, top: Int, y: Int, bottom: Int, paint: Paint) {
-        if (TextCast.shadowPass) return
+        if (TextCast.sharpPass) return
         canvas.save()
         canvas.translate(x, y - xHeightPx / 2f - sizePx / 2f + shiftPx)
         drawable.draw(canvas)
@@ -1125,7 +1124,6 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         val tv = textView(block, selfClips)
         // An in-place update moves the spans into the existing view. Its layout positions the code background.
         val state = InlineState(owner ?: tv)
-        blockShadow = block.textShadow
         for (n in nodes) inline(n, sb, runs, images, state, 1f)
         // A `<br>` at the very end doesn't open another line; spaces at the end of the block are dropped.
         while (sb.isNotEmpty() && sb[sb.length - 1] == ' ') sb.delete(sb.length - 1, sb.length)
@@ -1369,13 +1367,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         // Drawn as GeckoView draws it (skip ink, a whole-pixel line), not by Android: [GeckoUnderline].
         if (s.underline && !s.hidden) span(GeckoUnderlineSpan(MarkdownInline.scaleAlpha(s.color, alphaMul)))
         if (s.strike && !s.hidden) span(StrikethroughSpan())
-        // Hidden text casts none. A link or a bold word may have a shadow of its own, or none in a shadowed line.
-        val shadow = if (s.hidden) CssTextShadow.NONE else s.textShadow
-        if (shadow != blockShadow || s.hidden) span(TextShadowSpan(shadow.takeIf { it != CssTextShadow.NONE }?.let { TextCast(it, dp, 1f) }))
     }
-
-    /** The `text-shadow` of the block whose line is being put together ([inlineView]). */
-    private var blockShadow = CssTextShadow.NONE
 
     /** The CSS inline box of text in style [s]: its line height split evenly around the glyphs. */
     private fun lineBox(s: MdStyle, start: Int, end: Int): CssLineBoxSpan.Run {

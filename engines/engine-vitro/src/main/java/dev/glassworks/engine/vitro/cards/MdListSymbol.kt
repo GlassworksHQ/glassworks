@@ -98,7 +98,7 @@ class MdListSymbol(
         val origin = if (rtl) rightEdgeOffset + SPACE_ADVANCE * unit else width - advance
         fun box(l: Float, b: Float, r: Float, t: Float) = oval.set(origin + l * unit, baseline - t * unit, origin + r * unit, baseline - b * unit)
         paint.color = color
-        cast?.blurShape(paint, color)
+        cast?.shape(paint)
         paint.style = Paint.Style.FILL
         when (kind) {
             0 -> { box(115f, 133f, 458f, 476f); canvas.drawOval(oval, paint) }

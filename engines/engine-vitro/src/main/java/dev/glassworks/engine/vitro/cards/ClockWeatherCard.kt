@@ -428,7 +428,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         val source = weather?.attributes?.get("temperature_unit") as? String
         if (!model.stripHide) renderStrip(now, sun, source)
         if (!model.listHide) renderList(now, sun, weather, source)
-        shadows.renew()
+        shadows.renew(stripDrawn, listDrawn)
     }
 
     override fun onCardModApplied(mod: CardModStyle) = shadows.take(mod)

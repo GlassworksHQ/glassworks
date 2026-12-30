@@ -62,9 +62,9 @@ open class GeckoUnderlineText(context: Context) : CastingText(context), Underlin
 
     override fun onDraw(canvas: Canvas) {
         // The underlines' own shadow lies under the letters.
-        if (cast != null) GeckoUnderline.draw(this, canvas, shadows = true)
+        if (cast?.let { TextCast.sharpPass || it.shadow.blur > 0f } == true) GeckoUnderline.draw(this, canvas, shadows = true)
         super.onDraw(canvas)
-        GeckoUnderline.draw(this, canvas)
+        if (!TextCast.sharpPass) GeckoUnderline.draw(this, canvas)
     }
 }
 
@@ -161,14 +161,16 @@ object GeckoUnderline {
         }
         if (runs.isEmpty()) return
         val density = view.resources.displayMetrics.density
+        val cast = if (shadows) (view as? CastingText)?.cast else null
+        val reach = cast?.reach ?: 0f
         canvas.save()
         val big = view.height.toFloat() + 10_000f
         canvas.clipRect(
-            (view.compoundPaddingLeft + view.scrollX).toFloat(), -big,
-            (view.width - view.compoundPaddingRight + view.scrollX).toFloat(), big,
+            view.compoundPaddingLeft + view.scrollX - reach, -big,
+            view.width - view.compoundPaddingRight + view.scrollX + reach, big,
         )
         canvas.translate(view.totalPaddingLeft.toFloat(), view.totalPaddingTop.toFloat())
-        val painter = Painter(view.paint, text, layout, density, if (shadows) (view as? CastingText)?.cast else null)
+        val painter = Painter(view.paint, text, layout, density, cast)
         for (line in 0 until layout.lineCount) {
             val lineStart = layout.getLineStart(line)
             val visibleEnd = layout.getLineVisibleEnd(line)
@@ -265,11 +267,7 @@ object GeckoUnderline {
                 i += n
             }
             fill.color = color
-            if (cast != null) {
-                val own = (text as? Spanned)?.getSpans(a, a + 1, TextShadowSpan::class.java)?.lastOrNull()
-                fill.clearShadowLayer()
-                (if (own != null) own.cast else cast)?.blurShape(fill, color)
-            }
+            cast?.shape(fill)
             val top = (baseline + geometry.top).toFloat()
             val bottom = top + geometry.thickness
             if (intercepts.isEmpty()) {

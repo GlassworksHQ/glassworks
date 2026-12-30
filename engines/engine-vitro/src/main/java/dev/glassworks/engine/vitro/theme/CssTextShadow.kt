@@ -4,42 +4,44 @@
 
 package dev.glassworks.engine.vitro.theme
 
+import android.graphics.Color
 import java.util.Locale
+import kotlin.math.abs
 
-/** One CSS `text-shadow` (#5427): its offsets and blur in CSS px. [color] null is `currentcolor`: each text's own. */
-data class CssTextShadow(val dx: Float, val dy: Float, val blur: Float, val color: Int?) {
-    /** What a text that inherits this has with [css] as its own: this still, when CSS drops [css]. */
-    fun replacedBy(css: String, emPx: Float): CssTextShadow = read(css, emPx) ?: this
-
+/**
+ * The one CSS `text-shadow` Vitro draws (#5427): on `ha-card`, inherited by all its text, in a color of its own. Offsets and
+ * blur are CSS px.
+ */
+data class CssTextShadow(val dx: Float, val dy: Float, val blur: Float, val color: Int) {
     companion object {
-        /** `none`: a text inside a shadowed one can go without. */
-        val NONE = CssTextShadow(0f, 0f, 0f, 0)
+        val NONE = CssTextShadow(0f, 0f, 0f, Color.TRANSPARENT)
 
         private val LENGTH = Regex("""([+-]?(?:\d+(?:\.\d+)?|\.\d+))(px|em|rem)?""")
-        private const val MOST_BLUR = 100f
+        /** The most a shadow is moved or blurred, CSS px: past it, it's no shadow to read a text by. */
+        private const val MOST = 100f
 
         /**
-         * [css] as one shadow for text of [emPx] CSS px, [NONE] for `none`. Null for what Vitro doesn't draw: several
-         * shadows, a unit only the page knows, or a value CSS drops. The checkers read it the same (`text-shadow-cases.json`).
+         * [css] as one shadow for text of [emPx] CSS px, [NONE] for `none` or one nobody sees. Null for what the browser has
+         * to draw: several shadows, `currentcolor` (each word's own), a unit only the page knows, or what an outer card
+         * would hand down (`inherit`). The checkers read it the same (`text-shadow-cases.json`).
          */
         fun read(css: String, emPx: Float): CssTextShadow? {
-            val value = css.trim().lowercase(Locale.ROOT)
+            val value = css.lowercase(Locale.ROOT).replace(SPACES, " ").trim(' ')
             if (value == "none" || value == "initial") return NONE
             if (splitCss(value, ',').size > 1) return null
-            val words = splitCss(value.replace(SPACES, " "), ' ').filter { it.isNotEmpty() }
+            val words = splitCss(value, ' ').filter { it.isNotEmpty() }
             val lengths = words.map { length(it, emPx) }
             val first = lengths.indexOfFirst { it != null }
             val count = lengths.count { it != null }
-            // Two or three lengths side by side, and at most one color before or after them.
-            if (first < 0 || count !in 2..3 || words.size - count > 1 || lengths.subList(first, first + count).any { it == null }) return null
-            val named = words.filterIndexed { i, _ -> lengths[i] == null }.firstOrNull()
-            val color = if (named == null || named == "currentcolor") null else CssColors.parse(named) ?: return null
-            val blur = if (count == 3) lengths[first + 2]!! else 0f
-            if (blur < 0f || blur > MOST_BLUR) return null
-            return CssTextShadow(lengths[first]!!, lengths[first + 1]!!, blur, color)
+            // Two or three lengths side by side, and a color before or after them.
+            if (first < 0 || count !in 2..3 || words.size != count + 1 || lengths.subList(first, first + count).any { it == null }) return null
+            val color = CssColors.parse(words[lengths.indexOf(null)]) ?: return null
+            val (dx, dy, blur) = lengths.filterNotNull() + 0f
+            if (abs(dx) > MOST || abs(dy) > MOST || blur !in 0f..MOST) return null
+            return if (Color.alpha(color) == 0) NONE else CssTextShadow(dx, dy, blur, color)
         }
 
-        private val SPACES = Regex("""\s+""")
+        private val SPACES = Regex("""[ \t\r\n\u000c]+""")
 
         private fun length(word: String, emPx: Float): Float? {
             val m = LENGTH.matchEntire(word) ?: return null
@@ -50,6 +52,20 @@ data class CssTextShadow(val dx: Float, val dy: Float, val blur: Float, val colo
                 "rem" -> n * CssLength.HA_ROOT_FONT_PX
                 else -> if (n == 0f) 0f else null
             }
+        }
+
+        private val TEMPLATES = Regex("""\{%[\s\S]*?%\}|\{\{[\s\S]*?\}\}|\{#[\s\S]*?#\}""")
+        private val CAST = Regex("""text-shadow\s*:(?!\s*(?:none|initial)\b)""", RegexOption.IGNORE_CASE)
+        private val CARD_RULE = Regex("""(?:ha-card|:host)\s*\{[^{}]*\}""", RegexOption.IGNORE_CASE)
+        private val APART = Regex("""(?:^|[\s;{])(?:text-shadow|opacity|visibility)\s*:""", RegexOption.IGNORE_CASE)
+
+        /**
+         * Whether a card with [styles] has a shadow and, inside it, a text apart: with a shadow of its own or none, faded or
+         * hidden. The browser draws that card.
+         */
+        fun textApart(styles: Iterable<String>): Boolean {
+            val css = styles.joinToString("\n").takeIf { "text-shadow" in it.lowercase(Locale.ROOT) }?.replace(TEMPLATES, "") ?: return false
+            return CAST.containsMatchIn(css) && APART.containsMatchIn(css.replace(CARD_RULE, " "))
         }
     }
 }

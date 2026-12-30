@@ -169,7 +169,7 @@ class MdImageSpan(
     }
 
     override fun draw(canvas: Canvas, text: CharSequence?, start: Int, end: Int, x: Float, top: Int, y: Int, bottom: Int, paint: Paint) {
-        if (hidden || TextCast.shadowPass) return
+        if (hidden || TextCast.sharpPass) return
         val t = if (alignTop) top.toFloat() else (y - h).toFloat()
         if (opacity < 1f) {
             val saved = canvas.saveLayerAlpha(x, t, x + w, t + h, (opacity.coerceIn(0f, 1f) * 255f).roundToInt())

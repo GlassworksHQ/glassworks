@@ -9,7 +9,7 @@ import manifest from "../../public/vitro-compat.json";
 import { buttonCardReasons, expandTemplates } from "./vitroButtonCard";
 import { cssCustomPropertyName, cssDeclaredVarNames, cssVarNames, findCssVarClose, findCssVarComma, hasCssVar, indexOfCssVar, isKotlinWhitespace, splitTopLevel, startsWithCssVar, stripCssComments } from "./vitroCss";
 import { shadowKind } from "./vitroCssShadow";
-import { drawsTextShadow } from "./vitroTextShadow";
+import { drawsTextShadow, textApart } from "./vitroTextShadow";
 import { clockDateHasNoWidth, clockDatePart, clockDateSettles, clockDateUndrawn, clockMarginUndrawn } from "./vitroClockDate";
 import type { Filled } from "./vitroTemplate";
 import { SIDE_BORDER_PROBLEM, readableSideBorder } from "./vitroSideBorders";
@@ -1689,6 +1689,9 @@ function checkCardMod(card: Obj, type: string, reasons: Set<string>, notes: Set<
       }
     }
   }
+  if (type === "markdown" && textApart(sheets.map(([, css]) => css))) {
+    reasons.add("card_mod `.` `text-shadow` isn't drawn natively");
+  }
   const allowed = has(CARD_MOD_SHEETS, type) ? CARD_MOD_SHEETS[type] : CARD_MOD_SHEETS["*"];
   const notApplied = has(CARD_MOD_NOT_APPLIED, type) ? CARD_MOD_NOT_APPLIED[type] : null;
   for (const [key, css] of sheets) {
@@ -2458,9 +2461,6 @@ function checkCascadeValue(sheet: Sheet, name: string, value: string, position: 
     case "background-color":
       return backgroundProblem(value, false);
     // Markdown draws these; the clock's lines don't, so there they are notes, and a clamp isn't drawn at all.
-    // The clock's digits don't draw one yet.
-    case "text-shadow":
-      return (isClock(sheet) ? value === "none" : drawsTextShadow(value)) ? null : "isn't drawn natively";
     case "white-space":
       if (value === "nowrap" && isClock(sheet)) notes.add(gap("white-space: nowrap", shown()));
       return null;

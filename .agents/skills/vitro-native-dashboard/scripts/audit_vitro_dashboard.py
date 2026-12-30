@@ -2370,26 +2370,33 @@ TEXT_SHADOW_LENGTH = re.compile(r"([+-]?(?:\d+(?:\.\d+)?|\.\d+))(px|em|rem)?")
 
 
 def draws_text_shadow(card_type: str, value: str, own: bool) -> bool:
-    """Whether Vitro draws the `text-shadow` (CssTextShadow.read): one, of 2 or 3 lengths side by side and at most a color."""
-    if value in ("none", "initial", "inherit", "unset", "revert", "revert-layer"):
+    """Whether Vitro draws the `text-shadow` (CssTextShadow.read): one on ha-card, of 2 or 3 lengths side by side and a color."""
+    if not (own and card_type in COMPAT["textShadowTypes"]):
+        return value == "none"
+    if value in ("none", "initial") or "__tpl__" in value or "var(" in value:
         return True
-    if card_type != "markdown" and not (own and card_type in COMPAT["textShadowTypes"]):
-        return False
-    if "__tpl__" in value or "var(" in value:
-        return True
+    value = re.sub(r"[ \t\r\n\f]+", " ", value).strip(" ")
     if sum(1 for part, _ in css_parts(value, ",")) > 1:
         return False
-    words = [word for word, _ in css_parts(" ".join(value.split()), " ") if word]
+    words = [word for word, _ in css_parts(value, " ") if word]
     sizes = []
     for word in words:
         m = TEXT_SHADOW_LENGTH.fullmatch(word)
         size = float(m[1]) * (1 if m[2] == "px" else 14) if m and (m[2] or float(m[1]) == 0) else None
         sizes.append(size)
     at = [i for i, size in enumerate(sizes) if size is not None]
-    if len(at) not in (2, 3) or len(words) - len(at) > 1 or at[-1] - at[0] != len(at) - 1:
+    if len(at) not in (2, 3) or len(words) != len(at) + 1 or at[-1] - at[0] != len(at) - 1:
         return False
-    named = next((word for word, size in zip(words, sizes) if size is None), "currentcolor")
-    return (named in ("currentcolor", "transparent") or css_paint(named, "color")) and (len(at) < 3 or 0 <= sizes[at[2]] <= 100)
+    color = words[sizes.index(None)]
+    return (color == "transparent" or css_paint(color, "color")) and all(abs(sizes[i]) <= 100 for i in at) and (len(at) < 3 or sizes[at[2]] >= 0)
+
+
+def text_apart(style: object) -> bool:
+    """A card with a shadow and, inside it, a text with its own or none, faded or hidden (CssTextShadow.textApart)."""
+    css = "\n".join(v for v in (style.values() if isinstance(style, dict) else [style]) if isinstance(v, str))
+    css = re.sub(r"\{%.*?%\}|\{\{.*?\}\}|\{#.*?#\}", "", css, flags=re.S)
+    return bool(re.search(r"text-shadow\s*:(?!\s*(?:none|initial)\b)", css, re.I)
+                and re.search(r"(?:^|[\s;{])(?:text-shadow|opacity|visibility)\s*:", re.sub(r"(?:ha-card|:host)\s*\{[^{}]*\}", " ", css, flags=re.I), re.I))
 
 
 def unsupported_sheet(css, card_type: str, own: bool, classes=frozenset(), has_features: bool = False) -> bool:
@@ -2631,7 +2638,7 @@ def card_mod_reason(card: dict, card_type: str):
                           for k, v in reached.items())
     else:
         unsupported = isinstance(style, str) and unsupported_sheet(style, card_type, True, classes, has_features)
-    if unsupported:
+    if unsupported or card_type == "markdown" and text_apart(style):
         return "card_mod uses an unsupported selector, at-rule or declaration"
     digital = style.get("hui-clock-card-digital$") if card_type == "clock" and isinstance(style, dict) else None
     undrawn = clock_date_undrawn(digital) if isinstance(digital, str) else []

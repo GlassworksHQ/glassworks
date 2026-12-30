@@ -296,6 +296,9 @@ object CardCompat {
             }.toList()
             else -> emptyList()
         }
+        if (card.type == "markdown" && CssTextShadow.textApart(sheets.map { it.second })) {
+            reasons += undrawnReason(".", "`$TEXT_SHADOW`", NOT_DRAWN)
+        }
         val allowed = VitroSupport.cardModSheets(card.type)
         val notApplied = VitroSupport.CARD_MOD_NOT_APPLIED[card.type]
         for ((key, css) in sheets) {
@@ -728,10 +731,6 @@ object CardCompat {
     }
 
     private const val TEXT_SHADOW = "text-shadow"
-    private val CSS_WIDE = setOf("inherit", "unset", "revert", "revert-layer")
-
-    private fun textShadowProblem(value: String): String? =
-        if (value in CSS_WIDE || CssTextShadow.read(value, CssLength.HA_ROOT_FONT_PX) != null) null else NOT_DRAWN
 
     private fun checkable(value: String) = TPL !in value.lowercase(Locale.ROOT) && !CssVarCalls.contains(value)
 
@@ -783,7 +782,7 @@ object CardCompat {
             pinned && PinnedPlacement.centeredAxes(value) != null -> null
             else -> "isn't drawn natively (only centering a pinned card at `left: 50%` / `top: 50%`)"
         }
-        TEXT_SHADOW -> textShadowProblem(value)
+        TEXT_SHADOW -> if (CssTextShadow.read(value, CssLength.HA_ROOT_FONT_PX) != null) null else NOT_DRAWN
         "box-shadow" -> when {
             value == "none" -> null
             CssShadow.kind(value) == CssShadow.Kind.BROWSER -> "isn't drawn natively (a length or a color only a browser reads)"
@@ -801,8 +800,6 @@ object CardCompat {
         else "isn't laid out natively"
         "background", "background-color" -> backgroundProblem(value, allowGradient = false)
         // Markdown draws these; the clock's lines don't, so there they are notes, and a clamp isn't drawn at all.
-        // The clock's digits don't draw one yet.
-        TEXT_SHADOW -> if (sheet.isClock && value !in VitroSupport.BENIGN_VALUES.getValue(TEXT_SHADOW)) NOT_DRAWN else textShadowProblem(value)
         "white-space" -> {
             if (value == "nowrap" && sheet.isClock) notes += gap("white-space: nowrap", shown())
             null

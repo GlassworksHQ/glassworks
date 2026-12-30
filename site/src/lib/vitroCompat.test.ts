@@ -1196,11 +1196,15 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(performance.now() - started).toBeLessThan(4000);
   });
 
-  // CssTextShadowTest: the same cases.
+  // TextShadowTest: the same cases.
   it("takes the text shadows Vitro draws, and names the rest", () => {
-    const { cases } = JSON.parse(readFileSync(join(repo, "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/text-shadow-cases.json"), "utf8")) as {
+    const { cases, styles } = JSON.parse(readFileSync(join(repo, "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/text-shadow-cases.json"), "utf8")) as {
       cases: { css: string; drawn: boolean }[];
+      styles: { style: string | Record<string, string>; drawn: boolean }[];
     };
+    for (const { style, drawn } of styles) {
+      expect(native({ type: "markdown", content: "x", card_mod: { style } }).length === 0, JSON.stringify(style)).toBe(drawn);
+    }
     for (const { css, drawn } of cases) {
       const card_mod = { style: `ha-card { text-shadow: ${css}; }` };
       expect(native({ type: "markdown", content: "x", card_mod }).length === 0, css).toBe(drawn);

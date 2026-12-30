@@ -341,8 +341,8 @@ object VitroSupport {
         "font-family",
     )
 
-    /** The cards whose texts all take one `text-shadow` from `ha-card` (#5427); Markdown's take it through its cascade. */
-    val TEXT_SHADOW_TYPES: Set<String> = setOf("custom:clock-weather-card")
+    /** The cards whose texts all take one `text-shadow` from `ha-card` (#5427). */
+    val TEXT_SHADOW_TYPES: Set<String> = setOf("markdown", "custom:clock-weather-card")
 
     /** Of [CARD_PROPERTIES]' typography cousins, the ones only [FONT_SIZE_TYPES] read. */
     val CARD_FONT_PROPERTIES: Set<String> = setOf("font-size")
@@ -446,7 +446,7 @@ object VitroSupport {
     /** Properties the Markdown and clock cascade computes (`MdCascade`), shorthands included. */
     val CASCADE_PROPERTIES: Set<String> = setOf(
         "font-size", "font-weight", "font-style", "font-family", "line-height", "letter-spacing", "text-transform",
-        "text-align", "color", "text-shadow", "opacity", "text-decoration", "text-decoration-line", "white-space", "visibility",
+        "text-align", "color", "opacity", "text-decoration", "text-decoration-line", "white-space", "visibility",
         "list-style", "list-style-type", "display", "width", "height", "max-width",
         "background", "background-color", "border-radius", "border-spacing", "border-collapse", "table-layout",
         "vertical-align", "overflow", "overflow-x", "overflow-y", "align-items", "align-self", "justify-content",
