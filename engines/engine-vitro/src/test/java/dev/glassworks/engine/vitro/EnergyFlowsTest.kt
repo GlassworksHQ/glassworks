@@ -8,6 +8,8 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
@@ -21,6 +23,7 @@ import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.EnergyGridBalanceCardView
 import dev.glassworks.engine.vitro.cards.EnergySankeyCardView
 import dev.glassworks.engine.vitro.cards.EnergySourcesTableCardView
+import dev.glassworks.engine.vitro.cards.LiveColors
 import dev.glassworks.engine.vitro.cards.SankeyLines
 import dev.glassworks.engine.vitro.cards.ZrText
 import dev.glassworks.engine.vitro.data.EntityState
@@ -40,6 +43,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.SaverTaps
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -377,6 +381,28 @@ class EnergyFlowsTest {
                 assertEquals("October used unwrapped height", 12f, label.fit(10f, 40f, false), 0f)
             }
         }
+    }
+
+    @Test fun aZoomedFlowAndItsResetButtonFollowTheStack() {
+        val live = LiveColors(null, emptyMap(), ctx.theme)
+        ctx.scope.colors = live
+        val card = show(card("energy-sankey"))
+        val chart = chart(card)
+        val now = SystemClock.uptimeMillis()
+        tap(chart, now)
+        tap(chart, now + 100)
+        val reset = resetButton(card)
+        fun colors(): List<Int> {
+            assertTrue(reset.isShown)
+            val icon = all(reset).filterIsInstance<MdiIconView>().single()
+            val surface = (reset.background as GradientDrawable).color!!.defaultColor
+            return listOf(chart.builtScene!!.texts.first().color, icon.tintColor, surface)
+        }
+        val base = colors()
+        live.answer(card, mapOf("primary-text-color" to "lime", "primary-color" to "cyan", "card-background-color" to "red"))
+        assertEquals(listOf(Color.GREEN, Color.CYAN, Color.RED), colors())
+        live.answer(card, emptyMap())
+        assertEquals(base, colors())
     }
 
     @Test

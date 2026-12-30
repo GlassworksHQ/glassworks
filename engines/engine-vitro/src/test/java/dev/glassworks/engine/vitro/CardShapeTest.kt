@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.ui.CssBackgroundDrawable
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.drawnBorderPx
 import dev.glassworks.engine.vitro.ui.withCardShape
+import dev.glassworks.engine.vitro.ui.withoutCardSurface
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -84,6 +85,58 @@ class CardShapeTest {
         assertEquals(28f, card.corner)
         assertEquals(4, card.drawnBorderSides[0])
         assertEquals("a tile's container runs out by the variable", 4f, card.cardTheme.cardBorderWidthDp)
+    }
+
+    @Test fun aCardsFallbackColorsLeaveExplicitSurfaceVariablesAlone() {
+        val colors = mapOf("card-background-color" to "lime", "divider-color" to "cyan")
+        fun check(base: ResolvedTheme, fill: Int, border: Int) {
+            val card = base.withCardShape(colors)
+            assertEquals(fill, card.cardBackgroundColor)
+            assertEquals(border, card.cardBorderColor)
+        }
+        val explicit = mapOf(CardShape.BACKGROUND to "red", CardShape.COLOR to "blue")
+        check(page, Color.GREEN, Color.CYAN)
+        check(page.withCardShape(explicit), Color.RED, Color.BLUE)
+        check(ThemeResolver.resolve(ThemeCatalog("mine", themes = mapOf("mine" to ThemeCatalog.ThemeDefinition(explicit)))), Color.RED, Color.BLUE)
+        val reset = explicit.mapValues { "initial" }
+        check(page.withCardShape(explicit).withCardShape(reset), Color.GREEN, Color.CYAN)
+    }
+
+    @Test fun thePhotoOverlayStaysClearWithALocalFill() {
+        val overlay = page.withoutCardSurface().withCardShape(mapOf("card-background-color" to "red", "divider-color" to "blue"))
+        assertEquals(Color.TRANSPARENT, overlay.cardBackgroundColor)
+        assertEquals(Color.TRANSPARENT, overlay.cardBorderColor)
+    }
+
+    @Test fun emptyColorsArePresentButInvalidOnTheSurface() {
+        val dark = ThemeResolver.resolve(ThemeCatalog(), true)
+        val css = "ha-card { --card-background-color: ; --divider-color: ; }"
+        val empty = dark.withCardShape(ThemeResolver.parseCardMod(css, dark.vars, dark).declarations)
+        assertEquals(Color.TRANSPARENT, empty.cardBackgroundColor)
+        assertEquals(dark.primaryTextColor, empty.cardBorderColor)
+        val direct = dark.withCardShape(mapOf(CardShape.BACKGROUND to "", CardShape.COLOR to "",
+            "card-background-color" to "blue", "divider-color" to "red"))
+        assertEquals(Color.TRANSPARENT, direct.cardBackgroundColor)
+        assertEquals(dark.primaryTextColor, direct.cardBorderColor)
+    }
+
+    @Test fun anEmptyDividerTakesTheCurrentTextColorOnEveryAnswer() {
+        val card = show(tile("ha-card { }")).single()
+        val before = card.cardTheme.cardBorderColor
+        card.applyStyleCss("ha-card { --divider-color: ; --primary-text-color: cyan; }")
+        assertEquals(Color.CYAN, card.cardTheme.cardBorderColor)
+        card.applyStyleCss("ha-card { --divider-color: ; --primary-text-color: cyan; color: red; }")
+        assertEquals(Color.RED, card.cardTheme.cardBorderColor)
+        card.applyStyleCss("ha-card { }")
+        assertEquals(before, card.cardTheme.cardBorderColor)
+    }
+
+    @Test fun resettingBothFallbacksUsesTheLiteralHaCardDefaults() {
+        for (value in listOf("initial", "var(--missing)")) {
+            val reset = page.withCardShape(mapOf("card-background-color" to value, "divider-color" to value))
+            assertEquals(Color.WHITE, reset.cardBackgroundColor)
+            assertEquals(0xffe0e0e0.toInt(), reset.cardBorderColor)
+        }
     }
 
     @Test fun thePropertyWins() {
@@ -206,8 +259,8 @@ class CardShapeTest {
         shape(CardShape.WIDTH, "4").let { assertEquals(listOf(3f, 0f), listOf(it.cardBorderDrawnDp, it.cardBorderWidthDp)) }
         assertEquals("none", shape(CardShape.SHADOW, "'none'").cardShadowCss)
         assertEquals(page.primaryTextColor, shape(CardShape.COLOR, "nope").cardBorderColor)
-        // Empty (a `var()` of nothing) is the fallback; what only Vitro can't read leaves the theme's.
-        assertEquals(page.cardBackgroundColor, shape(CardShape.BACKGROUND, "").cardBackgroundColor)
+        // An empty custom property still substitutes. It makes background invalid, so its initial value is transparent.
+        assertEquals(Color.TRANSPARENT, shape(CardShape.BACKGROUND, "").cardBackgroundColor)
         assertEquals(page.cardBorderRadiusDp, shape(CardShape.RADIUS, "2vw").cardBorderRadiusDp)
         for (value in listOf("50%", "20px 4px", "20px / 10px")) {
             assertEquals(value, shape(CardShape.RADIUS, value).cardBorderRadiusCss)

@@ -14,8 +14,11 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.Engine
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
+import dev.glassworks.engine.PageHost
+import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.vitro.cards.EmptyStateCardView
 import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.cards.HeadingCardView
@@ -112,7 +115,7 @@ class WarmStartTest {
         assertTrue(done.await(5, TimeUnit.SECONDS))
     }
 
-    private fun engine(warm: Boolean = true, token: String = TOKEN, fallback: RecordingEngine = RecordingEngine(), tokenNow: () -> String? = { token }) = VitroEngine(
+    private fun engine(warm: Boolean = true, token: String = TOKEN, fallback: Engine = RecordingEngine(), tokenNow: () -> String? = { token }) = VitroEngine(
         fallback = fallback,
         settings = {
             EngineSettings(secureHosts = listOf("192.0.2.10", "192.0.2.11"), zoom = 1f, remoteDebugging = false, dashboard = dashboardUrl)
@@ -1006,6 +1009,266 @@ class WarmStartTest {
         assertEquals("and back", (false to false) to 2, start(late = true, themesLast = true))
     }
 
+    /**
+     * Home Assistant's dashboard can be here before the disk has given the kept look. Built at once, the view was built again
+     * for that look, and after an update a third time for the live themes.
+     */
+    @Test
+    fun aDashboardThatComesBeforeTheDiskAnswersIsFirstBuiltWithTheKeptLook() = beforeTheDisk { builds, vv, disk ->
+        assertEquals("not built yet", 0, builds.size)
+        disk.countDown()
+        awaitMain("the dashboard built") { builds.isNotEmpty() }
+        settle()
+        assertEquals("with the kept themes", "2026.12.4", vv.themeCatalog.haVersion)
+        assertEquals(1, builds.size)
+        server.release("frontend/get_themes")
+        awaitMain("the live themes") { vv.themeCatalog.haVersion == "2027.1.0" }
+        settle()
+        assertEquals("and once more for the new release's themes", 2, builds.size)
+    }
+
+    @Test
+    fun aDiskThatNeverAnswersHoldsTheDashboardOnlyShortly() = beforeTheDisk { builds, _, _ ->
+        assertEquals(0, builds.size)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(350))
+        awaitMain("the dashboard built") { builds.isNotEmpty() }
+    }
+
+    /** The dashboard's answer waits for the disk, and it's made admin only meanwhile: keeping it must not come after forgetting it. */
+    @Test
+    fun aDashboardRefusedWhileItsAnswerWaitsForTheDiskIsNotKept() {
+        server.currentUser = JSONObject("""{"id": "wall-user", "name": "Wall Panel", "is_owner": false, "is_admin": false}""")
+        goneWhileItsAnswerWaits("wall-test", gone = ::webPageOpened) {
+            val panels = server.answered.count { it == "get_panels" }
+            server.panelRequireAdmin["wall-test"] = true
+            server.pushPanelsUpdated()
+            awaitMain("the panels read again") { server.answered.count { it == "get_panels" } > panels }
+        }
+    }
+
+    /** The same for one Home Assistant can't give the config of any more. */
+    @Test
+    fun aDashboardThatFailsWhileItsAnswerWaitsForTheDiskIsNotKept() = goneWhileItsAnswerWaits("wall-test", gone = ::webPageOpened) {
+        server.dashboards = JSONArray()
+        server.pushPanelsUpdated()
+        settle()
+        server.configError = "config_not_found"
+        edited("wall-test")
+    }
+
+    /** The same for Overview, which Home Assistant replaces with Home once it has no config. */
+    @Test
+    fun anOverviewReplacedByHomeWhileItsAnswerWaitsForTheDiskIsNotKept() {
+        server.otherPanels = mapOf("home" to "home")
+        server.haConfig.put("state", "RUNNING")
+        dashboardUrl = "$base/lovelace"
+        val home = server.commands("frontend/get_system_data").size
+        goneWhileItsAnswerWaits(null, gone = { server.commands("frontend/get_system_data").size > home }) {
+            server.missingDashboards = setOf("lovelace")
+            server.dashboards = JSONArray()
+            edited(null)
+        }
+    }
+
+    private fun webPageOpened() = engines.any { e -> (e.fallback as RecordingEngine).pages.any { it.loads.isNotEmpty() } }
+
+    private fun kept(path: String?): WarmDashboardCache.Bundle {
+        flushCache()
+        var kept: WarmDashboardCache.Bundle? = null
+        WarmDashboardCache(warmDir, io = { it.run() }).load(WarmDashboardCache.Key.of(base, SIGN_IN)!!, path) { kept = it }
+        return kept!!
+    }
+
+    /** A second start whose live answer for [path] waits for the disk while [change] takes the dashboard away. [gone]: the page saw that. */
+    private fun goneWhileItsAnswerWaits(path: String?, gone: () -> Boolean, change: () -> Unit) {
+        firstStart()
+        assertNotNull("the first start keeps it", kept(path).config)
+        val disk = CountDownLatch(1)
+        WarmDashboardCache.of(warmDir).flush { disk.await(20, TimeUnit.SECONDS) }
+        try {
+            val asked = server.answered.count { it == "lovelace/config" }
+            val page = open(engine())
+            page.load(dashboardUrl)
+            awaitMain("the live dashboard") { server.answered.count { it == "lovelace/config" } > asked }
+            settle()
+            assertNull("it waits for the disk", vitroView(page).dashboard)
+            change()
+            settle()
+            disk.countDown()
+            awaitMain("the page leaves it", cond = gone)
+        } finally {
+            disk.countDown()
+        }
+        assertNull("not kept", kept(path).config)
+    }
+
+    /** Home Assistant says the dashboard at [path] was edited, and the client reads it again. */
+    private fun edited(path: String?) {
+        val asked = server.answered.count { it == "lovelace/config" }
+        server.pushEvent(server.eventSubscriptionId("lovelace_updated")!!, JSONObject().put("event_type", "lovelace_updated")
+            .put("data", JSONObject().put("url_path", path ?: JSONObject.NULL)))
+        awaitMain("read again") { server.answered.count { it == "lovelace/config" } > asked }
+        settle()
+    }
+
+    private val strategy get() = JSONObject("""{"strategy": {"type": "areas"}}""")
+
+    /** Someone saves the dashboard on screen as [config]: Home Assistant says so, and the client reads it again. */
+    private fun save(config: JSONObject) {
+        server.dashboardConfig = config
+        edited("wall-test")
+    }
+
+    /** Runs [check] with the first live answer (a dashboard Vitro leaves to Home Assistant) held for the disk; it lets the disk go. */
+    private fun heldStrategy(fallback: Engine, check: (Page, CountDownLatch) -> Unit) {
+        firstStart()
+        val drawable = server.dashboardConfig
+        server.dashboardConfig = strategy
+        val disk = CountDownLatch(1)
+        WarmDashboardCache.of(warmDir).flush { disk.await(20, TimeUnit.SECONDS) }
+        try {
+            val asked = server.answered.count { it == "lovelace/config" }
+            val page = open(engine(fallback = fallback))
+            page.load(dashboardUrl)
+            awaitMain("the live dashboard") { server.answered.count { it == "lovelace/config" } > asked }
+            settle()
+            save(drawable)
+            check(page, disk)
+        } finally {
+            disk.countDown()
+        }
+    }
+
+    /** Both answers wait for the disk. The first opens Home Assistant's page, and the user is on another Home Assistant by the second. */
+    @Test
+    fun aHeldAnswerIsNotForTheClientThatReplacedItsOwn() {
+        val web = RecordingEngine()
+        var page: Page? = null
+        var left = false
+        val leaves = object : Engine by web {
+            override fun open(activity: Activity, host: PageHost, background: Int): Page {
+                if (!left) {
+                    left = true
+                    dashboardUrl = "http://192.0.2.11:8123/wall-test/living"
+                    server.holdTypes += "lovelace/config"
+                    page!!.load(dashboardUrl)
+                }
+                return web.open(activity, host, background)
+            }
+        }
+        heldStrategy(leaves) { p, disk ->
+            page = p
+            assertFalse(left)
+            disk.countDown()
+            awaitMain("on the other Home Assistant") { left }
+            settle()
+            assertNull("nothing of the old one is drawn there", vitroView(p).dashboard)
+        }
+    }
+
+    /** The edit waits its turn: heard before the answer that opens Home Assistant's page, nobody would look at it again. */
+    @Test
+    fun anEditMadeWhileTheDashboardWaitsForTheDiskStillBringsItBack() {
+        val web = RecordingEngine()
+        heldStrategy(web) { page, disk ->
+            disk.countDown()
+            awaitMain("Home Assistant's page") { web.opens.any { it.background == Color.BLACK } }
+            val asked = CopyOnWriteArrayList<String>()
+            val shown = web.opens.last { it.background == Color.BLACK }.host
+            val document = object : PagePort {
+                override val url = dashboardUrl
+                override val topLevel = true
+                override fun post(message: JSONObject) {
+                    asked += message.optString("type")
+                }
+            }
+            shown.onPageStart(dashboardUrl)
+            shown.onConnect(document)
+            shown.onPortMessage(document, JSONObject().put("type", "ready"))
+            awaitCondition("the page is asked whether it can go", tick = { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(50)) }) {
+                "whenIdle" in asked
+            }
+            assertNull(vitroView(page).dashboard)
+        }
+    }
+
+    /** A start after an update whose live dashboard is in while the disk's thread is busy, the live themes held. */
+    private fun beforeTheDisk(check: (List<VitroMetrics>, VitroView, CountDownLatch) -> Unit) {
+        keptBy("2026.12.4")
+        release("2027.1.0")
+        server.holdTypes += "frontend/get_themes"
+        val disk = CountDownLatch(1)
+        WarmDashboardCache.of(warmDir).flush { disk.await(20, TimeUnit.SECONDS) }
+        try {
+            val asked = server.answered.count { it == "lovelace/config" }
+            val builds = CopyOnWriteArrayList<VitroMetrics>()
+            val page = open(engine(), builds)
+            page.load(dashboardUrl)
+            awaitMain("the live dashboard") { server.answered.count { it == "lovelace/config" } > asked }
+            settle()
+            check(builds, vitroView(page), disk)
+        } finally {
+            disk.countDown()
+        }
+    }
+
+    /** Signed out while the disk is busy: the old account's dashboard isn't kept for another client to come. */
+    @Test
+    fun whatWaitsForTheDiskIsLetGoWhenItsClientIsGone() {
+        val view = vitroView(open(engine(warm = false)))
+        var mine = true
+        val disk = ArrayList<Runnable>()
+        val warm = WarmStart(
+            cache = WarmDashboardCache(warmDir, io = { disk += it }), origin = base, firstPath = "wall-test", view = view,
+            current = { mine }, client = { null }, post = { block -> view.mainHandler.post { if (mine) block() } },
+            viewPath = { null }, follow = { _, _ -> }, show = { _, _ -> },
+        )
+        var ran = 0
+        warm.token(TOKEN)
+        warm.afterLook { if (mine) ran++ }
+        assertEquals(1, warm.held)
+        mine = false
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(350))
+        assertEquals("nothing is held", 0, warm.held)
+        disk.forEach(Runnable::run)
+        idle()
+        assertEquals("and nothing ran", 0, ran)
+    }
+
+    /** The panel signed out, and the page hasn't let go of its client yet: an answer whose wait ends now isn't shown. */
+    @Test
+    fun aHeldAnswerIsNotShownAfterASignOut() {
+        firstStart()
+        var signIn = 1L
+        val engine = VitroEngine(
+            fallback = RecordingEngine(),
+            settings = { EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false, dashboard = dashboardUrl) },
+            tokenProvider = { _, done -> done(HaToken.Ok(TOKEN, signIn = signIn)) },
+            socketFactory = server::connect,
+            testDashboard = { null },
+            signInNumber = { signIn },
+        ).also { it.warmStart = true; engines += it }
+        val disk = CountDownLatch(1)
+        WarmDashboardCache.of(warmDir).flush { disk.await(20, TimeUnit.SECONDS) }
+        try {
+            fun held(signOut: Boolean): Boolean {
+                val asked = server.answered.count { it == "lovelace/config" }
+                val page = open(engine)
+                page.load(dashboardUrl)
+                awaitMain("the live dashboard") { server.answered.count { it == "lovelace/config" } > asked }
+                settle()
+                assertNull("it waits for the disk", vitroView(page).dashboard)
+                if (signOut) signIn++
+                shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(350))
+                return vitroView(page).dashboard != null
+            }
+            assertTrue("signed in, it's shown once the wait is over", held(signOut = false))
+            assertFalse("signed out, it isn't", held(signOut = true))
+        } finally {
+            disk.countDown()
+        }
+    }
+
     /** What another sign-in's start, or none, left on disk says nothing about this Home Assistant's release. */
     @Test
     fun theReleaseIsNeverAnotherSignInsNorNeedsAKeptStart() {
@@ -1020,7 +1283,7 @@ class WarmStartTest {
     fun aViewIsSentToHomeAssistantByTheReleaseThatAnswersNotTheKeptOne() {
         for ((kept, now) in listOf("2026.12.4" to "2027.1.0", "2027.1.0" to "2026.12.4")) for (late in listOf(false, true)) {
             server.dashboardConfig = JSONObject("""{"views":[{"title":"Living","path":"living","cards":[{"type":"markdown","content":"Hi"}]},
-                {"title":"Heat","path":"heat","cards":[{"type":"heat-sankey"}]}]}""")
+                {"title":"Heat","path":"heat","cards":[{"type":"heat-devices-graph"}]}]}""")
             release(kept)
             dashboardUrl = "$base/wall-test/living"
             firstStart()

@@ -14,7 +14,6 @@ export class LanRun {
   readonly trace: string[] = [];
   readonly savedAt: number[] = [];
   readonly saves: string[] = [];
-  reportedDisconnectFailure = false;
   private page!: LanSession;
   private path?: string;
   private offline = false;
@@ -106,6 +105,10 @@ export class LanRun {
     }
     check(settled, `${name} never settled`);
     await work;
+    const v = this.page?.state.view;
+    // Only the panel knows whether it answered this step: the page asks, and the person presses again.
+    if (this.hit && this.cut?.fault === 'lose reply' && ['dashboard', 'panes', 'radio'].includes(name) &&
+      v?.at === 'setup' && 'error' in v.setup && v.setup.error?.startsWith('The connection dropped')) await this.page.click(name, action);
     if (!this.hit) this.step('screen');
     return !this.hit || this.cut?.fault === 'lose reply';
   }
@@ -150,11 +153,6 @@ export class LanRun {
     if (!await this.act('radio', () => this.page.applyRadio('zigbee_tcp'))) return;
     this.setup('radio-next');
     if (!await this.act('finish', () => this.page.finish())) return;
-    const last = this.view;
-    if (last.at === 'lost' && last.again === 'done' && !p.paired && last.error.includes("didn't finish disconnecting")) {
-      this.reportedDisconnectFailure = true;
-      await this.page.retry();
-    }
     this.confirmDone();
   }
 
@@ -198,9 +196,6 @@ export class LanRun {
     }
     const expected = saved.includes('set_radio') ? 'radio-next' : saved.includes('panes.set') ? 'radio'
       : saved.includes('ha.set_dashboard') ? 'panes' : 'ha';
-    if (s.phase === 'ha' && expected !== 'ha' && !s.note && !s.error) {
-      throw new Error(`resume ${expected} returned to ha without explanation`);
-    }
-    check(s.phase === expected || (s.phase === 'ha' && (s.note || s.error)), `expected ${expected} after reconnect`);
+    check(s.phase === expected || (s.phase === 'ha' && s.note?.includes('already signed in')), `expected ${expected} or the signed-in note after reconnect`);
   }
 }

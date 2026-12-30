@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { agentGuides } from "./agentGuides";
 import { SOURCES } from "./docs/sources";
 import libraries from "./libraries.json";
 import { buildLlmsTxt } from "./llms";
@@ -25,7 +26,7 @@ it("points agents at the Vitro page and its checker, with the card counts the ch
   expect(txt).toContain("(https://www.glassworks.dev/vitro)");
   expect(txt).toContain("https://www.glassworks.dev/vitro#vitro-check");
   expect(txt).toContain("Settings → Home Assistant & dashboard → Vitro (Beta)");
-  expect(txt).toMatch(/draws 70 built-in Home Assistant cards/);
+  expect(txt).toMatch(/draws 73 built-in Home Assistant cards/);
   expect(txt).toMatch(/draws 34 popular HACS cards/);
 });
 
@@ -37,4 +38,19 @@ it("links a library only to a docs page that exists, and still lists it", () => 
   }
   for (const lib of libraries) expect(txt).toContain(`${lib.name}`);
   expect(txt).toContain("https://www.glassworks.dev/docs/libraries/urlcast"); // its README is here now
+});
+
+it("points an agent with only a panel's address at the guides, and never at an install", () => {
+  const txt = buildLlmsTxt();
+  for (const g of agentGuides) expect(txt).toContain(`(https://www.glassworks.dev${g.url})`);
+  for (const path of ["/manage/api/hello", "/manage/api/clients/enroll", "/manage/api/clients/enroll/poll", "/security"]) expect(txt).toContain(`http://<panel>:8099${path}\``);
+  const pages = new Set(SOURCES.map((s) => s.url));
+  for (const page of ["/docs/manage-api", "/docs/mcp"]) {
+    expect(txt).toContain(`(https://www.glassworks.dev${page})`);
+    expect(pages.has(page), page).toBe(true);
+  }
+  expect(txt).not.toContain("skills add");
+  // where the dashboard goes is said before the command that sends it
+  expect(txt.indexOf("This sends the dashboard to us")).toBeGreaterThan(0);
+  expect(txt.indexOf("This sends the dashboard to us")).toBeLessThan(txt.indexOf("https://www.glassworks.dev/api/vitro/check"));
 });

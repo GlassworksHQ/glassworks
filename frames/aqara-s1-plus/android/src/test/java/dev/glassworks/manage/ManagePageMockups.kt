@@ -29,6 +29,37 @@ class ManagePageMockups {
         File(out, "$name.html").writeBytes(r.body)
     }
 
+    /** An MCP client's sign-in ([ManageOAuth]), and the MCP Server's page with Add to Home Assistant and Create a token. */
+    @Test
+    fun mcpSignIn() {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", System.getProperty("s1.mockupDir") != null)
+        val f = ManageFixture()
+        f.shardDiagnosticsList = listOf(ShardDiagnostic("mcp", "MCP Server", "1.1.0", enabled = true, running = true,
+            snapshot = ShardDiagnostic.Snapshot(1, "ok", "listening", mapOf("listening" to "true", "port" to "8100", "sign_in" to "oauth"))))
+        val s = f.status
+        f.status = PanelStatus(name = s.name, frame = s.frame, version = s.version, uptimeMs = s.uptimeMs, haBase = s.haBase, tiles = s.tiles, panes = s.panes, about = s.about,
+            sections = s.sections + SettingsSection("shard_mcp", "MCP Server", listOf(
+                SettingsItem.Note { "Endpoint: http://192.0.2.40:8100/mcp" },
+                SettingsItem.Note { "Apps sign in through your browser. See and revoke them in Manage → Security." },
+            )))
+        val b = f.Browser().also { it.signInWithHa() }
+        val csrf = b.csrf()
+        save("20-mcp-page", b.get("/shard_mcp"))
+        val form = mapOf("csrf" to csrf, "from" to "mcp", "service" to "mcp", "name" to "Backup script", "scope.diagnostics" to "1")
+        save("21-mcp-token", b.post("/security/clients/create", form))
+        val app = org.json.JSONObject(b.postJson(ManageOAuth.REGISTER, """{"client_name":"T3 Code","redirect_uris":["http://127.0.0.1:41000/callback"]}""").text())
+        fun ask() = b.get(ManageOAuth.AUTHORIZE + "?response_type=code&code_challenge_method=S256&code_challenge=" + HaSignIn.challenge("v".repeat(50)) +
+            "&scope=diagnostics%20settings%20actions%20screen&redirect_uri=http%3A%2F%2F127.0.0.1%3A41000%2Fcallback&client_id=" + app.getString("client_id")).headers["Location"]!!
+        val page = ask()
+        save("22-mcp-connect", b.get(page))
+        save("23-mcp-connected", b.post(ManageOAuth.APPROVE, mapOf("csrf" to csrf, "request" to page.substringAfter("request="), "answer" to "connect", "scope.diagnostics" to "1")))
+        save("24-mcp-security", b.get("/security"))
+        // An action after Home Assistant ended the sign-in: Continue, in place (no sign-out first).
+        b.post(ManageServer.HA_FORGET, mapOf("csrf" to csrf))
+        f.monoMs += ManageServer.CONFIRM_MS + 1
+        save("25-continue", b.post("/action/reboot", mapOf("csrf" to csrf)))
+    }
+
     @Test
     fun mockups() {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", System.getProperty("s1.mockupDir") != null)

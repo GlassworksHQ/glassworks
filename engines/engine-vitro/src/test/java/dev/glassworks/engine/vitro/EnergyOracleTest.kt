@@ -248,7 +248,7 @@ class EnergyOracleTest {
             )
         }
         val english = locale(fx.getJSONObject("locale"))
-        fun watts(id: String) = states.optJSONObject(id)?.let { EnergyPowerGraph.watts(it.getString("state"), it.getJSONObject("attributes").getString("unit_of_measurement")) }
+        fun watts(id: String) = states.optJSONObject(id)?.let { EnergyPowerGraph.watts(it.getString("state"), it.getJSONObject("attributes").getString("unit_of_measurement"), january = false) }
         val opens = { id: String -> ":" !in id && states.has(id) }
         val total = { v: Double -> EnergySums.kWh(v, english) }
         fun legend(g: EnergyGraph, values: Map<String, String> = emptyMap(), opens: Boolean = false) = g.legend.map { l ->
@@ -336,7 +336,7 @@ class EnergyOracleTest {
                 "water-flow" to flow("water", null), "gas-flow" to flow("gas", fx.optString("gas_unit").ifEmpty { null }),
             ) else mapOf(
                 "energy" to drawn(EnergySankey(input).energy(data)),
-                "power" to drawn(EnergySankey(input).power { id -> states.optJSONObject(id)?.let { EnergyPowerGraph.watts(it.getString("state"), it.getJSONObject("attributes").getString("unit_of_measurement")) } }),
+                "power" to drawn(EnergySankey(input).power { id -> states.optJSONObject(id)?.let { EnergyPowerGraph.watts(it.getString("state"), it.getJSONObject("attributes").getString("unit_of_measurement"), january = false) } }),
             )
         }
     }
@@ -351,7 +351,7 @@ class EnergyOracleTest {
             val read = { id: String -> states.optJSONObject(id)?.let { EnergyTotals.Reading(it.getString("state"), it.getJSONObject("attributes").opt("unit_of_measurement") as? String) } }
             fun label(own: String) = home.optJSONObject("config")?.optString("title")?.ifEmpty { null } ?: own
             mapOf(
-                "power" to listOf(label("power_total_title"), EnergyTotals.powerText(EnergyTotals.power(prefs, read), locale)),
+                "power" to listOf(label("power_total_title"), EnergyTotals.powerText(EnergyTotals.power(prefs, read, january = false), locale)),
                 "gas" to listOf(label("gas_total_title"), EnergyTotals.flowText(EnergyTotals.flow(prefs, EnergyTotals.GAS, read), locale)),
                 "water" to listOf(label("water_total_title"), EnergyTotals.flowText(EnergyTotals.flow(prefs, EnergyTotals.WATER, read), locale)),
             )

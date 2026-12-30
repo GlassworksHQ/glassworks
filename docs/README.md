@@ -50,6 +50,8 @@ Architecture, design philosophy, pane and frame development, standalone librarie
 | [Writing a frame](../frames/README.md) | Defining a new device (`frame.json`, 3D models, recovery animations, and Kiln recipes) |
 | [The frame agent](frame-agent.md) | Contract between Glassworks Core and a rooted frame's privileged helper service |
 | [S1 Plus radio technical reference](../frames/aqara-s1-plus/docs/radio.md) | Deep-dive technical reference for radio modes, firmware, firewall rules, and the root helper |
+| [Local Manage API](manage-api.md) | For scripts and AI agents: asking the owner for a token, reading health and logs, changing settings, and installing updates |
+| [MCP Server](mcp.md) | Connecting an MCP client to the panel |
 | [Clarity benchmark spec](perf.md) | Full Clarity benchmark specification, scoring rubric, and `tools/perf/run.sh` runner reference |
 | [Where Vitro differs on purpose](vitro-differences.md) | The places where Vitro deliberately doesn't do what Home Assistant's page does, and why |
 | [Kiln web installer](../kiln/apps/kiln/README.md) | Architecture and development guide for the WebUSB installer |
