@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.span
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.followPageParagraph
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import kotlin.math.roundToInt
@@ -187,8 +188,10 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
         addView(reorder.handle(item, this, !host.unavailable && item.named, color, gapCss = if (modern) 16f else 8f, slotCss = if (modern) 32f else 24f))
     }
 
-    fun todoLabel(size: Float, color: Int, weight: Int = Inter.REGULAR, cut: Boolean = false): TextView =
-        if (modern) cssLabel(ctx, size, color, weight, cut) else extLabel(ctx, size, color, weight, cut)
+    fun todoLabel(size: Float, color: Int, weight: Int = Inter.REGULAR, cut: Boolean = false): TextView {
+        val label = if (modern) cssLabel(ctx, size, color, weight, cut) else extLabel(ctx, size, color, weight, cut)
+        return label.apply { followPageParagraph() }
+    }
 
     /** A text that wraps between words, as [todoLabel] is drawn. */
     private fun wrapLabel(size: Float, color: Int): TodoText = TodoText(ctx.context).apply {
@@ -265,7 +268,6 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
             gravity = Gravity.CENTER_VERTICAL
             if (!modern && item.completed) paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
             if (clipped) (this as GeckoCutText).clip = true
-            if (this is GeckoCutText) pageParagraph = true
         }
         if (row is TodoItemRow) row.summary = text
         if (!isMultiline(item)) {
@@ -440,6 +442,14 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
         /** The delete button's side, CSS px (`--ha-icon-button-size`'s default). */
         const val TODO_DELETE = 48f
     }
+}
+
+/** The card creates its section headers before its item rows. */
+internal fun todoSectionTitle(ctx: VitroCardContext, modern: Boolean): TextView {
+    val weight = ctx.pageWeight(PageWeight.MEDIUM)
+    if (modern) return cssLabel(ctx, ctx.pageSize(PageSize.M), ctx.primaryInk, weight).apply { followPageParagraph() }
+    // The older block keeps its longest word whole beside the menu and supplies its own direction.
+    return cssBlockText(ctx, 14f, ctx.primaryInk, weight).apply { todoSpacing(modern, 14f) }
 }
 
 // HA's h2 has .83em above and below it. Its menu, when visible, sets a fixed minimum.
