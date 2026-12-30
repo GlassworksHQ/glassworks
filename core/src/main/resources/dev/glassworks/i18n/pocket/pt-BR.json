@@ -109,7 +109,7 @@
   "pocket.setup.find": "Procurando sua casa",
   "pocket.setup.find.sub": "Procurando o Home Assistant neste Wi-Fi.",
   "pocket.setup.type": "Digitar o endereço",
-  "pocket.setup.wall": "Usar como painel de parede",
+  "pocket.setup.wall": "Em vez disso, usar como painel de parede",
   "pocket.setup.leave": "Recomeçar como painel de parede?",
   "pocket.setup.leave.signedIn": "Um painel de parede tem sua própria configuração. Seu login feito aqui não é mantido, e lá você escolhe seu Home Assistant de novo.",
   "pocket.setup.leave.address": "Um painel de parede tem sua própria configuração. O endereço daqui não é mantido.",

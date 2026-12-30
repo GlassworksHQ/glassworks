@@ -34,7 +34,7 @@ class PocketParts(
  * Glassworks Pocket (#1878, docs/principles.md): the app's other mode, the dashboard in an ordinary app on a phone
  * instead of on a wall panel. In it the app is [PocketActivity] alone. There's no service, nothing starts with the
  * device, and Android's own bars, Back and rotation stay. A panel never enters it by itself, and nothing here touches
- * a panel's launcher entries until someone picks Pocket.
+ * a panel's launcher entries until someone picks Pocket and it has started ([syncEntries]).
  */
 object PocketMode {
     private const val TAG = "Glassworks"
@@ -55,7 +55,7 @@ object PocketMode {
      * couldn't be saved for the other mode ([HomesMove]).
      */
     fun choose(context: Context, runtime: GlassworksRuntime, pocket: Boolean): Boolean {
-        val parts = runtime.app.pocket ?: return false.also { Log.w(TAG, "This app has no Glassworks Pocket") }
+        if (runtime.app.pocket == null) return false.also { Log.w(TAG, "This app has no Glassworks Pocket") }
         val prefs = KioskPrefs(context)
         if (prefs.pocket == pocket) return false
         if (pocket && prefs.haBase == null) return false.also { Log.w(TAG, "Glassworks Pocket needs Home Assistant's address first") }
@@ -66,7 +66,6 @@ object PocketMode {
         }
         if (!moved) return false.also { Log.w(TAG, "The mode stays: Home Assistant's address and sign-in couldn't be saved for the other one") }
         FirstRun.done(context)
-        syncEntries(context, parts)
         if (pocket) stopService(context, runtime)
         Log.i(TAG, "Mode: ${if (pocket) "Glassworks Pocket" else "wall panel"}, from the next start")
         return true
@@ -121,12 +120,30 @@ object PocketMode {
     fun next(context: Context, runtime: GlassworksRuntime): Class<out Activity> =
         if (FirstRun.pocketPicked(context) && FirstRun.open(context)) PocketSetupActivity::class.java else activity(context, runtime)
 
-    /** One launcher entry on, the mode's, and the other off. On first: at no moment is the app without a way in. */
-    internal fun syncEntries(context: Context, parts: PocketParts) {
-        val (enter, leave) = if (on(context)) parts.pocketEntry to parts.panelEntry else parts.panelEntry to parts.pocketEntry
-        fun set(name: String, state: Int) =
-            context.packageManager.setComponentEnabledSetting(ComponentName(context.packageName, name), state, PackageManager.DONT_KILL_APP)
-        set(enter, PackageManager.COMPONENT_ENABLED_STATE_ENABLED)
-        set(leave, PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
+    /**
+     * The launcher entry of the app's mode on, and the other one off. Each mode's activity calls it as it starts, and it
+     * does something only where that isn't so yet: after [choose], or once the app's storage was cleared.
+     *
+     * Not in [choose]: Android ends the task that began at an entry soon after that one goes off, and the app may still
+     * have to wait in there before it restarts, for its browser to save or for Wi-Fi to be set up. It would just close
+     * (#5530). An app that ends between the two has the right entry from its next start.
+     */
+    fun syncEntries(context: Context, parts: PocketParts?) {
+        parts ?: return
+        val pm = context.packageManager
+        val pocket = on(context)
+        fun isOn(name: String, byDefault: Boolean) = when (val it = pm.getComponentEnabledSetting(ComponentName(context.packageName, name))) {
+            PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> byDefault
+            else -> it == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        }
+        fun set(name: String, on: Boolean) = pm.setComponentEnabledSetting(
+            ComponentName(context.packageName, name),
+            if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP,
+        )
+        if (isOn(parts.panelEntry, byDefault = true) == !pocket && isOn(parts.pocketEntry, byDefault = false) == pocket) return
+        // On first: at no moment is the app without a way in.
+        set(if (pocket) parts.pocketEntry else parts.panelEntry, true)
+        set(if (pocket) parts.panelEntry else parts.pocketEntry, false)
+        Log.i(TAG, "Mode: the launcher has ${if (pocket) "Glassworks Pocket's" else "the wall panel's"} icon now")
     }
 }

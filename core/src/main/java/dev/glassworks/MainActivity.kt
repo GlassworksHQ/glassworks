@@ -567,12 +567,13 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         }
         val front = PocketMode.activity(this, runtime)
         if (front != runtime.components.mainActivity) {
-            // Its launcher entry is off, so only adb and the app itself still start it: what adb asked goes along.
+            // Its launcher entry is off once Pocket has started, so then only adb and the app itself start it: what adb asked goes along.
             handedOver = true
             startActivity(Intent(this, front).apply { intent?.takeIf(runtime.app::trustsExtras)?.extras?.let(::putExtras) })
             finish()
             return
         }
+        PocketMode.syncEntries(this, runtime.app.pocket)
         input = glassworks.frame.input
         val restarted = prefs.takeSetupUpAtRestart()
         if (restarted) Log.i(TAG, "Setup screen: up again after the app's restart")

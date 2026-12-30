@@ -5,7 +5,6 @@
 package dev.glassworks.pocket
 
 import android.Manifest
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -17,6 +16,7 @@ import android.view.InputDevice
 import dev.glassworks.GlassworksApp
 import dev.glassworks.KioskPrefs
 import dev.glassworks.MainActivity
+import dev.glassworks.dashboard.DashboardOptions
 import dev.glassworks.discovery.HaDiscovery
 import dev.glassworks.frame.DeviceFrame
 import dev.glassworks.frame.GenericAndroid
@@ -64,7 +64,7 @@ object FirstRun {
         val known: Boolean,
         /** Kiln or another tool over adb set it up, or it already is the home screen or the device's admin. */
         val prepared: Boolean,
-        /** Someone set the panel up, or began to ([setUp]). */
+        /** Someone set the panel up, or began to, or it has shown a dashboard ([setUp]). */
         val setUp: Boolean,
     ) {
         /** A phone or tablet, which may be either. */
@@ -102,14 +102,12 @@ object FirstRun {
         val asked = asked(saved)
         val asks = !kiosk.pocket && when (saved.firstRun) {
             POCKET -> true // someone picked it by hand, maybe in the settings of a panel that Kiln prepared
-            ASKING -> !(prepared(context) || known()) || kiosk.haUrl.isNotEmpty() // back from Pocket's setup, whose home doesn't go unasked
+            ASKING -> !(prepared(context) || known()) || SetupHome.saved(context) != null // back from Pocket's setup, whose home doesn't go unasked
             else -> asks(facts(context).also(::log))
         }
         when {
             !asks -> settle(context, saved)
             !asked -> {
-                // Only one the app found by itself can be here ([setUp]): Pocket's setup would take it for a home someone picked.
-                if (kiosk.haUrl.isNotEmpty()) kiosk.setHaUrl("", "")
                 saved.firstRun = ASKING
                 Log.i(TAG, "First run: asking how Glassworks is used")
             }
@@ -123,8 +121,20 @@ object FirstRun {
     /** Glassworks Pocket was picked ([picked]), or taken back. Nothing once it's settled: a screen left open doesn't undo that. */
     fun pickPocket(context: Context, picked: Boolean) {
         val saved = SetupPrefs(context)
-        if (saved.firstRun != TOLD) saved.firstRun = if (picked) POCKET else ASKING
+        if (saved.firstRun == TOLD) return
+        // Pocket's setup asks which home, and from here on takes the one that's stored for the answer.
+        if (picked && onlyFound(context)) KioskPrefs(context).setHaUrl("", "")
+        saved.firstRun = if (picked) POCKET else ASKING
     }
+
+    /**
+     * The address that's stored is one the app found on the network by itself, before the question: nobody typed or picked
+     * it, or signed in there. It says nothing of what someone wants, and a wall panel keeps it.
+     */
+    internal fun onlyFound(context: Context): Boolean =
+        SetupPrefs(context).firstRun != POCKET && KioskPrefs(context).let { found(it) && !it.hasAuth }
+
+    private fun found(kiosk: KioskPrefs) = kiosk.isAutoUrl && kiosk.haUrlSource == HaDiscovery.SOURCE_MDNS && !kiosk.haUrlChosen
 
     /** Pocket was picked in the wall panel's settings, with no Home Assistant to go there with: its setup comes up next ([PocketMode.fromPanel]). */
     internal fun startPocket(context: Context) { SetupPrefs(context).firstRun = POCKET }
@@ -144,18 +154,13 @@ object FirstRun {
 
     private fun settle(context: Context, saved: SetupPrefs) {
         // Only what Pocket's setup wrote: before the question was asked, or once the app is Pocket, it isn't its to remove.
-        if (asked(saved) && !KioskPrefs(context).pocket) SetupHome.forget(context)
+        if (asked(saved) && !KioskPrefs(context).pocket && !onlyFound(context)) SetupHome.forget(context)
         saved.firstRun = TOLD
-        // Its storage was cleared, and now it's a panel: the panel's own entry back, which is also how it's the home screen.
-        parts(context)?.takeIf { !KioskPrefs(context).pocket && pocketEntryOn(context, it) }?.let { PocketMode.syncEntries(context, it) }
     }
 
     private fun parts(context: Context): PocketParts? = (context.applicationContext as? GlassworksApp)?.pocket
 
     private fun offered(context: Context) = parts(context) != null
-
-    private fun pocketEntryOn(context: Context, parts: PocketParts): Boolean =
-        context.packageManager.getComponentEnabledSetting(ComponentName(context.packageName, parts.pocketEntry)) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
 
     private fun facts(context: Context) =
         Facts(offered = true, touch = touch(context), wall = wall(), known = known(), prepared = prepared(context), setUp = setUp(KioskPrefs(context)))
@@ -164,13 +169,20 @@ object FirstRun {
 
     /**
      * Any trace of someone at the panel's setup, or of Home Assistant having added it. A panel finds Home Assistant on the
-     * network by itself, within seconds of its first start: that address alone is nobody's doing, and is found again.
+     * network by itself, within seconds of its first start: that address alone is nobody's doing.
      */
-    private fun setUp(kiosk: KioskPrefs): Boolean {
-        val found = kiosk.isAutoUrl && kiosk.haUrlSource == HaDiscovery.SOURCE_MDNS && !kiosk.haUrlChosen
+    private fun setUp(kiosk: KioskPrefs): Boolean =
         // [KioskPrefs.lanSetupOver]: Home Assistant has added it, or it has a PIN.
-        return kiosk.hasAuth || SetupState.setUpBefore(kiosk.haBase != null && !found, kiosk.lanSetupOver, kiosk.apiEncryption, kiosk.haSetupSkipped)
-    }
+        kiosk.hasAuth || showedDashboard(kiosk) || SetupState.setUpBefore(kiosk.haBase != null && !found(kiosk), kiosk.lanSetupOver, kiosk.apiEncryption, kiosk.haSetupSkipped)
+
+    /**
+     * Home Assistant's page has been up here, signed in. Someone may have done that in the page itself, or their network is
+     * a trusted one, and then such a panel may have an address it found and nothing else. The page tells the app its
+     * colors and its dashboards once it's connected, which the login page never is, and they have been kept since long
+     * before 1.2.0.
+     */
+    private fun showedDashboard(kiosk: KioskPrefs): Boolean =
+        kiosk.haColors != null || kiosk.haDark != null || !DashboardOptions.parse(kiosk.dashboardsJson).isNullOrEmpty()
 
     private fun touch(context: Context): Boolean {
         val pm = context.packageManager
