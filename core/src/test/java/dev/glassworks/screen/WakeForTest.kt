@@ -56,42 +56,42 @@ class WakeForTest {
 
     @Test fun refusedWhileHomeAssistantKeepsTheScreenOffAndAllowedAgainAfterATouchWakesIt() {
         val screen = policy()
-        screen.sleep("home assistant")
+        screen.sleep(ScreenReason.HOME_ASSISTANT)
         assertTrue(screen.offByRequest)
-        assertFalse("Home Assistant turned it off", screen.wakeFor("shard:a"))
-        screen.wake("touch")
+        assertFalse("Home Assistant turned it off", screen.wakeFor(ScreenReason.shard("shard:a")))
+        screen.wake(ScreenReason.TOUCH)
         assertFalse(screen.offByRequest)
-        assertTrue(screen.wakeFor("shard:a"))
+        assertTrue(screen.wakeFor(ScreenReason.shard("shard:a")))
     }
 
     @Test fun aSleepHomeAssistantAskedForOutlivesARestartOfTheAppWhileTheScreenStaysDark() {
         val kept = Settings()
         val before = policy(settings = kept)
-        before.sleep("home assistant")
+        before.sleep(ScreenReason.HOME_ASSISTANT)
         assertTrue(kept.screenOffByRequest)
         before.stop()
         // The app restarts with the display still dark: the new policy still refuses.
         shadowOf(context.getSystemService(android.os.PowerManager::class.java)).setIsInteractive(false)
         val after = policy(settings = kept)
         assertTrue(after.offByRequest)
-        assertFalse(after.wakeFor("shard:a"))
+        assertFalse(after.wakeFor(ScreenReason.shard("shard:a")))
         // Something else wakes it (a touch): gone, here and for the next start.
-        after.wake("touch")
+        after.wake(ScreenReason.TOUCH)
         assertFalse(kept.screenOffByRequest)
-        assertTrue(after.wakeFor("shard:a"))
+        assertTrue(after.wakeFor(ScreenReason.shard("shard:a")))
     }
 
     @Test fun homeAssistantTurningTheScreenBackOnClearsTheKeptSleepSoWakesWorkAgain() {
         val kept = Settings()
         val screen = policy(settings = kept)
-        screen.sleep("home assistant")
+        screen.sleep(ScreenReason.HOME_ASSISTANT)
         assertTrue(kept.screenOffByRequest)
-        assertFalse(screen.wakeFor("shard:a"))
+        assertFalse(screen.wakeFor(ScreenReason.shard("shard:a")))
         // Home Assistant lets the screen come back: nothing keeps refusing, now or after a restart.
-        screen.wake("home assistant")
+        screen.wake(ScreenReason.HOME_ASSISTANT)
         assertFalse(screen.offByRequest)
         assertFalse(kept.screenOffByRequest)
-        assertTrue(screen.wakeFor("shard:a"))
+        assertTrue(screen.wakeFor(ScreenReason.shard("shard:a")))
     }
 
     @Test fun aKeptSleepIsDroppedWhenTheAppStartsWithTheScreenLit() {
@@ -100,14 +100,14 @@ class WakeForTest {
         val screen = policy(settings = kept)
         assertFalse(screen.offByRequest)
         assertFalse(kept.screenOffByRequest)
-        assertTrue(screen.wakeFor("shard:a"))
+        assertTrue(screen.wakeFor(ScreenReason.shard("shard:a")))
     }
 
     @Test fun refusedOnABacklightOffFrameWhoseLightHomeAssistantTurnedOff() {
         val screen = policy(SleepMode.BACKLIGHT_OFF)
-        screen.sleep("home assistant")
+        screen.sleep(ScreenReason.HOME_ASSISTANT)
         assertFalse(screen.screenOn)
-        assertFalse(screen.wakeFor("shard:a"))
+        assertFalse(screen.wakeFor(ScreenReason.shard("shard:a")))
         assertFalse("still dark", screen.screenOn)
     }
 
@@ -116,7 +116,7 @@ class WakeForTest {
         idle(31)
         assertFalse(screen.screenOn)
         assertFalse(screen.offByRequest)
-        assertTrue(screen.wakeFor("shard:a"))
+        assertTrue(screen.wakeFor(ScreenReason.shard("shard:a")))
         assertTrue(screen.screenOn)
     }
 
@@ -127,7 +127,7 @@ class WakeForTest {
         idle(20)
         assertTrue("the screensaver hears how long the panel has been idle", told.any { it > 0 })
         told.clear()
-        assertTrue(screen.wakeFor("shard:a"))
+        assertTrue(screen.wakeFor(ScreenReason.shard("shard:a")))
         assertEquals("idle time 0: the screensaver goes, as for a touch", 0L, told.first())
         assertTrue(screen.screenOn)
     }
@@ -136,17 +136,17 @@ class WakeForTest {
         val screen = policy(SleepMode.BACKLIGHT_OFF)
         idle(31)
         assertFalse(screen.screenOn)
-        assertTrue(screen.wakeFor("shard:a"))
+        assertTrue(screen.wakeFor(ScreenReason.shard("shard:a")))
         assertTrue(screen.screenOn)
         assertFalse(screen.offByRequest)
     }
 
     @Test fun itKeepsTheScreenOnUntilItEndsThenTheIdleTimeoutCountsFromThen() {
         val screen = policy(SleepMode.BACKLIGHT_OFF)
-        assertTrue(screen.wakeFor("shard:a"))
+        assertTrue(screen.wakeFor(ScreenReason.shard("shard:a")))
         idle(60)
         assertTrue("past the idle timeout, still held", screen.screenOn)
-        screen.endWake("shard:a")
+        screen.endWake(ScreenReason.shard("shard:a"))
         idle(20)
         assertTrue(screen.screenOn)
         idle(11)
@@ -155,7 +155,7 @@ class WakeForTest {
 
     @Test fun itEndsOnItsOwnAfterItsLimit() {
         val screen = policy(SleepMode.BACKLIGHT_OFF)
-        assertTrue(screen.wakeFor("shard:a", maxMs = 40_000))
+        assertTrue(screen.wakeFor(ScreenReason.shard("shard:a"), maxMs = 40_000))
         idle(41)
         assertTrue("its limit only starts the countdown", screen.screenOn)
         idle(31)
@@ -164,9 +164,9 @@ class WakeForTest {
 
     @Test fun aSleepHomeAssistantAsksForEndsEveryWakeAndTheScreenStaysOffAfterATouch() {
         val screen = policy(SleepMode.BACKLIGHT_OFF)
-        assertTrue(screen.wakeFor("shard:a"))
-        screen.sleep("home assistant")
-        screen.wake("touch")
+        assertTrue(screen.wakeFor(ScreenReason.shard("shard:a")))
+        screen.sleep(ScreenReason.HOME_ASSISTANT)
+        screen.wake(ScreenReason.TOUCH)
         idle(31)
         assertFalse("the shard's wake didn't survive Home Assistant's sleep", screen.screenOn)
     }
@@ -182,6 +182,6 @@ class WakeForTest {
         button.press!!()
         assertEquals(listOf("screen" to "press"), keys)
         assertFalse(screen.screenOn)
-        assertFalse("the person turned it off with the key", screen.wakeFor("shard:a"))
+        assertFalse("the person turned it off with the key", screen.wakeFor(ScreenReason.shard("shard:a")))
     }
 }
