@@ -31,7 +31,7 @@ fresh() {
   printf 'raw\nmangle\nfilter\n' > "$T/net/ip6_tables_names"
 
   mock getprop 'cat "$T/props/$1" 2>/dev/null; exit 0'
-  mock setprop 'printf "%s" "$2" > "$T/props/$1"'
+  mock setprop 'printf "%s" "$2" > "$T/props/$1"; echo "$1 $2" >> "$T/setprops"'
   mock log ':'
   mock chown ':'
   mock chcon ':'
@@ -62,23 +62,27 @@ fresh() {
   mock pkill ':'
   mock resetprop 'printf "%s" "$2" > "$T/props/$1"'
   mock cmd 'cat "$T/overlay-list" 2>/dev/null; exit 0'
-  mock stat 'f=$2; shift 2; exec python3 -c "import os,re,sys
+  mock stat 'l=lstat; case "$1" in *L*) l=stat ;; esac; f=$2; shift 2; exec python3 -c "import os,re,sys
 rc=0
 for p in sys.argv[2:]:
-  try: s=os.lstat(p)
+  try: s=os.$l(p)
   except OSError: rc=1; continue
   u=10999 if s.st_uid==os.getuid() else s.st_uid
   m=dict(n=p,u=u,g=s.st_gid,s=s.st_size,h=s.st_nlink,Y=int(s.st_mtime),i=s.st_ino,d=s.st_dev,a=oct(s.st_mode&0o777)[2:],y=s.st_mtime_ns,z=s.st_ctime_ns)
   print(re.sub(r\"%(.)\",lambda k:str(m[k[1]]),sys.argv[1]))
 sys.exit(rc)" "$f" "$@"'
-  # A bind mount as a hard link: both names are one file, as adbd and the agent see it. /dev/null as a symlink. umount
-  # takes the top layer off and shows what is under it: our file, or in the end the stock one. "shown" collects what
-  # adbd could read right after each mount.
-  printf 'STOCK\n' > "$T/adb_keys"; : > "$T/mounts"
-  mock mount 'rm -f "$4"; if [ "$3" = /dev/null ]; then ln -s /dev/null "$4"; else ln "$3" "$4"; fi && echo "tmpfs $4 tmpfs rw 0 0" >> "$T/mounts"; cat "$4" >> "$T/shown"'
+  # A bind mount as a hard link: both names are one file, as adbd and the agent see it. /dev/null as a symlink. $T/mounts
+  # has a line per layer, its source first; umount takes the top one off and shows the next, in the end the stock file.
+  # "shown" collects what adbd could read right after each mount and umount.
+  printf 'STOCK\n' > "$T/stock"; cp "$T/stock" "$T/adb_keys"; : > "$T/mounts"
+  mock layer 'rm -f "$2"; case "$1" in /dev/*) ln -s "$1" "$2"; exit ;; esac; ln "$1" "$2"; r=$?; cat "$2" >> "$T/shown"; exit $r'
+  mock mount 'layer "$3" "$4" && echo "$3 $4 tmpfs rw 0 0" >> "$T/mounts"'
   mock umount 'grep -q " $1 " "$T/mounts" || exit 1
-    sed "\$d" "$T/mounts" > "$T/mounts.new"; mv "$T/mounts.new" "$T/mounts"; rm -f "$1"
-    if [ -s "$T/mounts" ]; then ln "$T/boot/gw_adb_keys" "$1"; else printf "STOCK\n" > "$1"; fi'
+    sed "\$d" "$T/mounts" > "$T/mounts.new"; mv "$T/mounts.new" "$T/mounts"
+    if [ -s "$T/mounts" ]; then read -r src _ <<E
+$(tail -n 1 "$T/mounts")
+E
+    else src=$T/stock; fi; layer "$src" "$1"'
   mock pm 'case "$1" in
     disable-user) echo "$4" >> "$T/pm-disabled"; echo "Package $4 new state: disabled-user" ;;
     list) want=""; for a in "$@"; do case "$a" in list|packages|-U|--show-versioncode) ;; *) want=$a ;; esac; done
@@ -337,6 +341,45 @@ rmdir "$T/boot/gw_adb_keys"; agent
 eq "adb keys: can be made again" "$(root_keys)" "$KA"
 rm -rf "$T"
 
+# The file is fine but can't be mounted, on an older boot image: one cover, one restart of adbd, and the stock file never
+# shows again, however long it lasts
+no_mount() { mock mount '[ "$3" = /dev/null ] || exit 1; layer "$3" "$4" && echo "$3 $4 tmpfs rw 0 0" >> "$T/mounts"'; }
+mirror; setp ro.adb.secure 1; cp "$T/bin/mount" "$T/mount.good"
+printf '%s\n' "$KA" > "$T/adb/adb_keys"; printf '%s\n' "$FI" > "$T/agent/adb-revoked"; boot_old
+no_mount; : > "$T/shown"; : > "$T/setprops"
+GWA_ONCE=20 agent
+eq "adb keys: 20 passes without a mount: covered" "$(root_keys)|$(wc -l < "$T/mounts" | tr -d ' ')" "|1"
+eq "adb keys: ...adbd restarted once" "$(grep -c '^ctl.restart adbd$' "$T/setprops")" 1
+cp "$T/mount.good" "$T/bin/mount"; agent
+eq "adb keys: ...and mounted once it can be" "$(root_keys)" "$KA"
+eq "adb keys: ...with no other restart, the stock file never shown" "$(grep -c '^ctl.restart adbd$' "$T/setprops")|$(grep -c STOCK "$T/shown")" "1|0"
+rm -rf "$T"
+
+# Writing fails and works again 50 times, in one agent: the functions alone, in one shell
+if [ "$(id -u)" != 0 ]; then
+  for boot in boot_old boot_new; do
+    mirror; printf '%s\n' "$KA" > "$T/adb/adb_keys"; printf '%s\n' "$FI" > "$T/agent/adb-revoked"; $boot; : > "$T/shown"
+    sed -n '/^ADB_ROOT=/,/^tz_start$/p' "$ROOT_DIR/glassworks_agent.sh" | sed '$d' > "$T/adb-part.sh"
+    /usr/bin/stat -c %i / >/dev/null 2>&1 && rm -f "$T/bin/stat"   # GNU's own is faster than the mock, and enough here
+    export KA
+    rounds=$(BOOT="$T/boot" DIR="$T/agent" PUB_DIR="$T/pub" APP_DATA="$T/data" GWA_ADB_KEYS="$T/adb/adb_keys" GWA_ADB_ROOT="$T/adb_keys" \
+      GWA_MOUNTS="$T/mounts" "$SH" -c '. "$1"; . "$2"
+        most=0; good=0; n=0
+        while [ $n -lt 50 ]; do
+          mkdir "$T/away"; mv "$ADB_RAM" "$T/away/" 2>/dev/null; mkdir "$ADB_RAM"; mirror11_adb_sync force
+          l=$(wc -l < "$T/mounts"); [ "$l" -gt $most ] && most=$((l + 0))
+          rmdir "$ADB_RAM"; mv "$T/away/gw_adb_keys" "$ADB_RAM" 2>/dev/null; rmdir "$T/away"; mirror11_adb_sync force
+          l=$(wc -l < "$T/mounts"); [ "$l" -gt $most ] && most=$((l + 0))
+          [ "$(cat "$ADB_ROOT")" = "$KA" ] && good=$((good + 1)); n=$((n + 1))
+        done
+        echo "$good $most"' x "$FRAME_AGENT_DIR/glassworks_agent_lib.sh" "$T/adb-part.sh" 2>/dev/null)
+    eq "adb keys, $boot: right after each of 50 rounds" "${rounds% *}" 50
+    eq "adb keys, $boot: ...with 3 layers at the most" "$([ "${rounds#* }" -le 3 ] && echo yes || echo "${rounds#* }")" yes
+    eq "adb keys, $boot: ...the stock file never shown" "$(grep -c STOCK "$T/shown")" 0
+    rm -rf "$T"
+  done
+fi
+
 # Allowed once
 mirror; ask "$FB" "$KB"; request once "$FB"
 eq "adb keys: Once is answered" "$(cat "$T/pub/adb-result")" "r1 ok once"
@@ -356,11 +399,16 @@ rm -rf "$T"
 # The mount is missing
 mirror; "$T/bin/umount" "$T/adb_keys"; rm -f "$T/boot/gw_adb_keys"; agent
 eq "adb keys: a missing mount is made" "$(root_keys)" "$(sorted "$KI" "$KA")"
-"$T/bin/umount" "$T/adb_keys"; echo "tmpfs $T/adb_keys tmpfs rw 0 0" > "$T/mounts"; agent
-eq "adb keys: another mount there is left alone" "$(root_keys)" "STOCK"
+"$T/bin/umount" "$T/adb_keys"; echo OTHER > "$T/other"; "$T/bin/mount" -o bind "$T/other" "$T/adb_keys"; agent
+eq "adb keys: another mount there is left alone" "$(root_keys)" "OTHER"
+"$T/bin/mount" -o bind "$T/boot/gw_adb_keys" "$T/adb_keys"; "$T/bin/mount" -o bind /dev/null "$T/adb_keys"
+setp persist.glassworks.adb_auth off; agent
+eq "adb keys: adb_auth=off takes our layers off, down to another mount" "$(root_keys)" "OTHER"
+"$T/bin/mount" -o bind /dev/zero "$T/adb_keys"; agent; setp persist.glassworks.adb_auth ""; agent
+eq "adb keys: another device there isn't our cover: left alone" "$(tail -n 1 "$T/mounts" | cut -d' ' -f1)" /dev/zero
 rm -rf "$T"
 fresh; agent
-eq "adb keys: no keys: an empty file over the maker's" "$(root_keys)|$(cat "$T/mounts")" "|tmpfs $T/adb_keys tmpfs rw 0 0"
+eq "adb keys: no keys: an empty file over the maker's" "$(root_keys)|$(cat "$T/mounts")" "|$T/boot/gw_adb_keys $T/adb_keys tmpfs rw 0 0"
 rm -rf "$T"
 
 # The installer's key removed, on boot images before and after this change, with a restart between each step. The stock

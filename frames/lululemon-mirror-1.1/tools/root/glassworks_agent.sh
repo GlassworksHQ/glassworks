@@ -135,8 +135,8 @@ mirror11_debloat_apply() {
   return 0
 }
 
-# The computers allowed over ADB, in /adb_keys too. On a real Mirror 1.1 adbd refused computers that were in
-# $ADB_KEYS (2026-12-30, cause not known yet), while the installer's key works: frame_boot (glassworks_frame.sh) mounts
+# The computers allowed over ADB, in /adb_keys too. The Mirror 1.1's libadbd.so doesn't know $ADB_KEYS (2026-12-30,
+# research/stock-android.md): adbd refuses computers that are only in there. frame_boot (glassworks_frame.sh) mounts
 # $BOOT/gw_adb_keys, a file in RAM, over /adb_keys, and adbd reads that at each connection. So the agent keeps that file
 # equal to the installer's key plus $ADB_KEYS, minus what was removed on Manage. Nothing is written to a partition.
 #   - Mounted whenever adbd checks keys, empty too: the stock /adb_keys under it holds the maker's own key, which must
@@ -158,12 +158,34 @@ mirror11_adb_mounted() { grep -q " $ADB_ROOT " "${GWA_MOUNTS:-/proc/mounts}" 2>/
 mirror11_adb_ours() { # /adb_keys is $ADB_RAM
   oi_=$(stat -c %d:%i "$ADB_RAM" 2>/dev/null) && [ -n "$oi_" ] && [ "$oi_" = "$(stat -c %d:%i "$ADB_ROOT" 2>/dev/null)" ]
 }
-mirror11_adb_covered() { mirror11_adb_mounted && [ -c "$ADB_ROOT" ]; }   # our /dev/null is on top
+mirror11_adb_covered() { # our cover is on top: /dev/null itself, not just any device
+  mirror11_adb_mounted && ci_=$(stat -Lc %d:%i /dev/null 2>/dev/null) && [ -n "$ci_" ] &&
+    [ "$ci_" = "$(stat -Lc %d:%i "$ADB_ROOT" 2>/dev/null)" ]
+}
 mirror11_adb_cover() { # nobody gets in: an empty file over whatever /adb_keys shows now
   mirror11_adb_covered && return 0
-  # Not ours until now: whoever came in on the maker's key goes.
-  mirror11_adb_ours || ADB_KICK=1
-  mount -o bind /dev/null "$ADB_ROOT" 2>/dev/null
+  if mirror11_adb_mounted; then mount -o bind /dev/null "$ADB_ROOT" 2>/dev/null; return; fi
+  # The stock file showed: whoever came in on the maker's key goes.
+  mount -o bind /dev/null "$ADB_ROOT" 2>/dev/null && ADB_KICK=1
+}
+mirror11_adb_show() { # $ADB_RAM, just written, on top. The stock file never shows on the way: 1 leaves things as they were
+  # Another mount is right under the cover, ours as a rule: uncovered. So at most three pile up, however often it fails.
+  while mirror11_adb_covered && [ "$(grep -c " $ADB_ROOT " "${GWA_MOUNTS:-/proc/mounts}" 2>/dev/null)" -gt 1 ]; do
+    umount "$ADB_ROOT" 2>/dev/null || break
+  done
+  mirror11_adb_ours && return 0
+  if mirror11_adb_covered; then   # over the cover, which stays: under it is the stock file
+    mount -o bind "$ADB_RAM" "$ADB_ROOT" 2>/dev/null && mirror11_adb_ours && return 0
+    sy_="couldn't mount the key file"; return 1
+  fi
+  if mirror11_adb_mounted; then sy_="something else is mounted there"; return 1; fi
+  # The stock file shows: an older boot image doesn't mount once the installer's key is removed, it failed, or adb_auth
+  # was off.
+  if [ -f "$ADB_ROOT" ] && mount -o bind "$ADB_RAM" "$ADB_ROOT" 2>/dev/null && mirror11_adb_ours; then
+    ADB_KICK=1; return 0
+  fi
+  sy_="couldn't mount the key file"
+  mirror11_adb_cover; return 1
 }
 mirror11_adb_sources() { # changes when the wanted keys may have
   mirror11_adb_off && echo off
@@ -194,7 +216,8 @@ mirror11_adb_put() { # file: its keys into $ADB_RAM, in place. After a failure $
   cmp -s "$1" "$ADB_RAM" && return 0
   cat "$1" 2>/dev/null > "$ADB_RAM"
   chmod 0644 "$ADB_RAM" 2>/dev/null
-  chcon u:object_r:adb_keys_file:s0 "$ADB_RAM" 2>/dev/null
+  # adbd reads either: at each start Magisk's daemon labels frame_boot's file system_file, and the installer's key works.
+  chcon u:object_r:adb_keys_file:s0 "$ADB_RAM" 2>/dev/null || chcon u:object_r:system_file:s0 "$ADB_RAM" 2>/dev/null
   cmp -s "$1" "$ADB_RAM" && return 0
   true 2>/dev/null > "$ADB_RAM"
   return 1
@@ -213,17 +236,7 @@ mirror11_adb_sync() { # [force]: 0 when adbd's file holds exactly the wanted key
   elif [ -z "$put_" ]; then
     # $ADB_RAM may still hold a removed key, or not be there: never mounted like that.
     mirror11_adb_cover || sy_="couldn't write the key file, nor cover $ADB_ROOT"
-  else
-    if mirror11_adb_covered; then umount "$ADB_ROOT" 2>/dev/null; fi   # writing works again
-    # No mount: an older boot image leaves it out once the installer's key is removed, it failed, or adb_auth was off.
-    if mirror11_adb_ours; then :
-    elif mirror11_adb_mounted; then sy_="something else is mounted there"
-    elif [ -f "$ADB_ROOT" ] && mount -o bind "$ADB_RAM" "$ADB_ROOT" 2>/dev/null && mirror11_adb_ours; then
-      ADB_KICK=1   # whoever came in on the maker's key goes
-    else
-      sy_="couldn't mount the key file"
-      mirror11_adb_cover
-    fi
+  else mirror11_adb_show
   fi
   rm -f "$new_"
   if [ -n "$sy_" ]; then
@@ -258,8 +271,11 @@ adb_changed() { # see glassworks_agent_lib.sh
   esac
 }
 mirror11_adb_settle() { # after a pass: adb_auth=off lets /adb_keys go, and adbd restarts when it has to
-  # Twice when the cover is on top.
-  while mirror11_adb_off && mirror11_adb_mounted && umount "$ADB_ROOT" 2>/dev/null; do ADB_KICK=1; done
+  # Every layer of ours, down to the stock file or to another program's mount.
+  while mirror11_adb_off && { mirror11_adb_covered || { mirror11_adb_mounted && mirror11_adb_ours; }; }; do
+    umount "$ADB_ROOT" 2>/dev/null || break
+    ADB_KICK=1
+  done
   [ -z "$ADB_KICK" ] || { ADB_KICK=""; setprop ctl.restart adbd 2>/dev/null; }
 }
 

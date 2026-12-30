@@ -79,7 +79,7 @@ Verified on a live Mirror 1.1 panel running Android 10 (`mirror_v1_1`, Glasswork
   - Both `boot_a` ramdisk and `system_a` ship a single pre-baked vendor key in `/adb_keys`.
 - **Standard framework ADB manager:** `AdbService` and `AdbDebuggingManager` read `/data/misc/adb/adb_keys`, honor `Settings.Global.adb_allowed_connection_time`, and expose `IAdbManager$Stub` transactions `1` (`allowDebugging`), `2` (`denyDebugging`), and `3` (`clearDebuggingKeys`) — matching Glassworks' `AgentAdbComputers` contract directly.
 
-### Computers approved in Manage are refused (reported 2026-12-30, cause open)
+### Computers approved in Manage are refused: this adbd doesn't know the file (2026-12-30)
 
 - **Seen on two Mirrors** (frame 1.1.7, and 1.1.8 with the key folder repair of #2336): Manage answers `ok allowed` and
   lists the computer, so its key is in `/data/misc/adb/adb_keys`. After `adb disconnect` and `adb connect`, or a restart,
@@ -87,15 +87,20 @@ Verified on a live Mirror 1.1 panel running Android 10 (`mirror_v1_1`, Glasswork
   over `/adb_keys`.
 - **Read in AOSP (`android-10.0.0_r47`):** adbd opens `/adb_keys` and then `/data/misc/adb/adb_keys` again at every
   connection. Its policy may read `adb_keys_file` in both places, and Android's own writes keep the group and mode adbd
-  needs. So stock code doesn't explain it. Nobody has checked this unit's `adbd` or live policy for differences yet.
+  needs. So stock code doesn't explain it.
 - **The original Mirror does the same** ([adbd-keys.md](../../lululemon-mirror/research/adbd-keys.md)): keys in that file never
   let a computer in twice, its policy allows the read, and lululemon's own `adbd` is the main suspect. The disassembly
   above compared this Mirror's `adbd_main` and `is_device_unlocked` with AOSP. It doesn't mention the key check.
-- **Shortest check, no root needed:** `grep -c /data/misc/adb/adb_keys /system/bin/adbd /system/lib64/libadbd.so`. 0 in both
-  means this `adbd` doesn't know the file, and the RAM file over `/adb_keys` is the right fix. **Not run yet.**
+- **`libadbd.so` only knows `/adb_keys` (`verified`, string search on a real Mirror 1.1, frame 1.1.8):** `grep -c` on
+  `/system/lib64/libadbd.so` counts 0 for `/data/misc/adb/adb_keys` and 1 for `/adb_keys`. AOSP's `adbd_auth_verify` names
+  both there. `/system/bin/adbd` isn't readable for the adb shell, so it wasn't searched. Computers approved in Manage are
+  only in the file on `/data`, so this `adbd` most likely never sees them.
+- **The label doesn't matter for `/adb_keys`.** On that Mirror our mounted file is `system_file`, not the `adb_keys_file`
+  that `frame_boot` gives it, and the installer's key works from it under Enforcing (`verified`). `chcon` doesn't fail:
+  Magisk v31.1's daemon gives every file in its temporary folder `system_file` when it starts (`restore_tmpcon` in
+  `native/src/core/selinux.rs`), and that is after our boot step (`read`). The agent writes in place, which keeps the label.
 - **What the frame does:** the agent keeps the mounted file (in RAM) equal to the installer's key plus the approved
-  computers, minus the removed ones. This helps if adbd can't read the file on `/data`. It doesn't if the computer signs
-  with another key than the one it shows. **Untested on a panel.**
+  computers, minus the removed ones. **Untested on a panel.**
 - **Mirror's own key never counts while adbd checks keys and the agent runs.** The stock `/adb_keys` holds it, so the file
   in RAM stays mounted over it even when it's empty. `persist.glassworks.adb_auth=off` leaves the stock file in place.
 - **What's left:**
@@ -106,8 +111,6 @@ Verified on a live Mirror 1.1 panel running Android 10 (`mirror_v1_1`, Glasswork
     RAM. A computer it removes stays in there until the next start, and once the installer's key was removed it uncovers
     the stock file. What the newer agent removed stays removed: it's out of Android's list as well.
   - Removing an approved computer doesn't end a connection it already has. Removing the installer's key does.
-- **To tell them apart:** `logcat -d -s adbd` after a refused connection. `Loading keys from /adb_keys` without a line for
-  `/data/misc/adb/adb_keys` means adbd can't open the second file. Both lines mean it read the key and didn't match it.
 
 ## Branding, overlays, and boot animation
 
