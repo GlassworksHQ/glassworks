@@ -5,7 +5,6 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.view.MotionEvent
-import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import android.widget.OverScroller
@@ -24,7 +23,8 @@ internal class CalendarWeeksScroll(
 ) {
     private val config = ViewConfiguration.get(view.context)
     private val scroller = OverScroller(view.context)
-    private var tracker: VelocityTracker? = null
+    private val speed = FingerSpeed()
+    private var following = false
     private var downX = 0f
     private var downY = 0f
     private var lastY = Float.NaN
@@ -59,7 +59,7 @@ internal class CalendarWeeksScroll(
             MotionEvent.ACTION_DOWN -> if (scrolls) view.startNestedScroll(View.SCROLL_AXIS_VERTICAL)
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 val was = dragging
-                if (was && e.actionMasked == MotionEvent.ACTION_UP) fling()
+                if (was && e.actionMasked == MotionEvent.ACTION_UP) fling(-speed.at(e.eventTime))
                 end()
                 return was
             }
@@ -77,18 +77,20 @@ internal class CalendarWeeksScroll(
         downX = e.rawX
         downY = e.rawY
         lastY = e.rawY
-        tracker = VelocityTracker.obtain().also { track(it, e) }
+        following = true
+        speed.add(e)
         view.startNestedScroll(View.SCROLL_AXIS_VERTICAL)
     }
 
     private fun follow(e: MotionEvent) {
-        val t = tracker ?: return
-        track(t, e)
+        if (!following) return
         // Another finger came or went: the drag goes on from where the first one is now.
         if (e.actionMasked != MotionEvent.ACTION_MOVE || lastY.isNaN()) {
+            speed.clear()
             lastY = if (e.actionMasked == MotionEvent.ACTION_MOVE) e.rawY else Float.NaN
             return
         }
+        speed.add(e)
         if (!dragging) {
             val dy = abs(e.rawY - downY)
             if (dy <= config.scaledTouchSlop || dy < abs(e.rawX - downX)) return
@@ -101,18 +103,9 @@ internal class CalendarWeeksScroll(
         view.dispatchNestedScroll(0, used.roundToInt(), 0, (dy - used).roundToInt(), moved)
     }
 
-    /** In the screen's coordinates: the page can move this view under the finger. */
-    private fun track(t: VelocityTracker, e: MotionEvent) {
-        val own = MotionEvent.obtain(e)
-        own.setLocation(e.rawX, e.rawY)
-        t.addMovement(own)
-        own.recycle()
-    }
-
-    private fun fling() {
-        val t = tracker ?: return
-        t.computeCurrentVelocity(1000, config.scaledMaximumFlingVelocity.toFloat())
-        val speed = -t.yVelocity
+    private fun fling(wanted: Float) {
+        val most = config.scaledMaximumFlingVelocity.toFloat()
+        val speed = wanted.coerceIn(-most, most)
         if (abs(speed) < config.scaledMinimumFlingVelocity) return
         if (!can(if (speed < 0) -1 else 1)) {
             view.dispatchNestedFling(0f, speed, false)
@@ -123,8 +116,8 @@ internal class CalendarWeeksScroll(
     }
 
     private fun end() {
-        tracker?.recycle()
-        tracker = null
+        following = false
+        speed.clear()
         lastY = Float.NaN
         dragging = false
         view.stopNestedScroll()
@@ -176,5 +169,53 @@ internal class CalendarWeeksScroll(
         waiting = null
         scroller.abortAnimation()
         view.removeCallbacks(step)
+    }
+}
+
+/**
+ * How fast a finger goes down the screen, px/s, from where it was over its last [WINDOW_MS]. Android's VelocityTracker
+ * fits a curve to the same points, and with few of them, as when frames are late, that curve can end in the other
+ * direction: a month flung back to its first week slid on again (seen on an emulator). In the screen's coordinates: the
+ * page can move the view under the finger.
+ */
+internal class FingerSpeed {
+    private val times = LongArray(SIZE)
+    private val places = FloatArray(SIZE)
+    private var count = 0
+
+    fun clear() { count = 0 }
+
+    fun add(e: MotionEvent) {
+        val offset = e.rawY - e.y
+        for (i in 0 until e.historySize) add(e.getHistoricalEventTime(i), e.getHistoricalY(i) + offset)
+        add(e.eventTime, e.rawY)
+    }
+
+    fun add(time: Long, y: Float) {
+        times[count % SIZE] = time
+        places[count % SIZE] = y
+        count++
+    }
+
+    /** At [now], when it lifts. 0 for one that stood still first. */
+    fun at(now: Long): Float {
+        if (count < 2) return 0f
+        val last = (count - 1) % SIZE
+        if (now - times[last] > STILL_MS) return 0f
+        var first = last
+        for (back in 2..minOf(count, SIZE)) {
+            val i = (count - back) % SIZE
+            if (now - times[i] > WINDOW_MS) break
+            first = i
+        }
+        val ms = times[last] - times[first]
+        return if (ms <= 0) 0f else (places[last] - places[first]) * 1000f / ms
+    }
+
+    private companion object {
+        /** At 240 a second, the most a panel's touch reports, more than the window. */
+        const val SIZE = 32
+        const val WINDOW_MS = 100L
+        const val STILL_MS = 40L
     }
 }
