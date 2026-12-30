@@ -5,7 +5,10 @@
 package dev.glassworks.engine.vitro.energy
 
 import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaFormat
+import dev.glassworks.engine.vitro.data.HaRelease
+import org.json.JSONObject
 
 /**
  * What Home Assistant's energy badges say of now (frontend 20261125.5, `src/panels/lovelace/badges/energy/`): the home's power,
@@ -20,6 +23,19 @@ object EnergyTotals {
     val GAS = setOf("gas")
     val WATER = setOf("water")
     val HEAT = setOf("heat")
+
+    /** The meters a badge can name since 2027.1 (`resource`), whatever its type. */
+    val METERS = setOf("gas", "water", "heat")
+
+    /**
+     * The meter a badge of [type] shows, or null when it's none of these. [resource] counts from 2027.1, and one HA has no rate
+     * for is its error (NewerCards).
+     */
+    internal fun meterOf(type: String, resource: Any?, haConfig: JSONObject): String? {
+        val own = when (type) { "gas-total" -> "gas"; "water-total" -> "water"; "energy-rate-total" -> null; else -> return null }
+        if (!HaRelease.has(HaChange.ENERGY_RESOURCES, haConfig)) return own
+        return if (resource == null || resource == JSONObject.NULL) own else (resource as? String)?.takeIf { it in METERS }
+    }
 
     /** The sensors [types]' sources are read from now. */
     fun sensors(prefs: EnergyPrefs, types: Set<String>): Set<String> = prefs.sources.filter { it.type in types }.mapNotNullTo(LinkedHashSet()) { rate(it) }

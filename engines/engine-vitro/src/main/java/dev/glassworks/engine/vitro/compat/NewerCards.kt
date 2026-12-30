@@ -7,7 +7,7 @@ package dev.glassworks.engine.vitro.compat
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.energy.EnergyResources
-import dev.glassworks.engine.vitro.ui.EnergyBadge
+import dev.glassworks.engine.vitro.energy.EnergyTotals
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.ViewConfig
@@ -28,7 +28,7 @@ internal object NewerCards {
 
     private val pending = listOf("gas-total", "water-total").map {
         // Home Assistant has no rate for any other, and shows its error.
-        Option(HaChange.ENERGY_RESOURCES, it, "resource") { value -> value as? String !in EnergyBadge.RESOURCES.keys }
+        Option(HaChange.ENERGY_RESOURCES, it, "resource") { value -> value as? String !in EnergyTotals.METERS }
     }
 
     /** What [NativeOptions] lists as native but Vitro only draws from a release on: before it, HA's page keeps the view. */
@@ -43,7 +43,7 @@ internal object NewerCards {
         val check = checkFor(haConfig, energy) ?: return null
         for (badge in view.badges) {
             // A badge 2027.1 added, which has to name a meter Home Assistant has a rate for.
-            if (badge.type == "energy-rate-total" && EnergyBadge.kind(badge, haConfig ?: JSONObject()) == null) return WebFallback.unsupportedCard(badge.type)
+            if (badge.type == "energy-rate-total" && EnergyTotals.meterOf(badge.type, badge.raw.opt("resource"), haConfig ?: JSONObject()) == null) return WebFallback.unsupportedCard(badge.type)
             check.settings(badge)?.let { return it }
         }
         return CardRouter.viewRoots(view).firstNotNullOfOrNull { root ->

@@ -122,16 +122,12 @@ internal class EnergyBadge(ctx: VitroCardContext, private val badge: CardConfig,
         /** The energy badge [badge] is, or null for any other. */
         fun of(badge: CardConfig, ctx: VitroCardContext): EnergyBadge? = kind(badge, ctx.haConfig())?.let { EnergyBadge(ctx, badge, it) }
 
-        /** The meters a badge can name since 2027.1 (`resource`), whatever its type. */
-        val RESOURCES = mapOf("gas" to Kind.GAS, "water" to Kind.WATER, "heat" to Kind.HEAT)
-
-        /** What [badge] shows. A `resource` counts from 2027.1, and one HA has no rate for is its error ([NewerCards]). */
-        fun kind(badge: CardConfig, haConfig: org.json.JSONObject): Kind? {
-            if (badge.type == Kind.POWER.type) return Kind.POWER
-            val own = when (badge.type) { Kind.GAS.type -> Kind.GAS; Kind.WATER.type -> Kind.WATER; Kind.HEAT.type -> null; else -> return null }
-            if (!HaRelease.has(HaChange.ENERGY_RESOURCES, haConfig)) return own
-            val named = badge.raw.opt("resource")
-            return if (named == null || named == org.json.JSONObject.NULL) own else RESOURCES[named as? String]
-        }
+        private fun kind(badge: CardConfig, haConfig: org.json.JSONObject): Kind? =
+            if (badge.type == Kind.POWER.type) Kind.POWER else when (EnergyTotals.meterOf(badge.type, badge.raw.opt("resource"), haConfig)) {
+                "gas" -> Kind.GAS
+                "water" -> Kind.WATER
+                "heat" -> Kind.HEAT
+                else -> null
+            }
     }
 }
