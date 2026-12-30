@@ -3061,6 +3061,84 @@ class VitroFallbackReturnTest {
         assertEquals(living, fb.fallbackPage().loads.last())
     }
 
+    /** Home Assistant 2026.12 with a grid meter, and three views: a table of the energy, none of it, and a table again. */
+    private fun decemberEnergy() {
+        gridMeter()
+        server.haVersion = "2026.12.2"
+        server.dashboardConfig = JSONObject("""{"views":[
+            {"path":"living","cards":[{"type":"energy-sources-table"}]},
+            {"path":"plain","cards":[{"type":"markdown","content":"Hello"}]},
+            {"path":"meters","cards":[{"type":"energy-sources-table"}]}
+        ]}""")
+    }
+
+    /** Home Assistant restarts as 2027.1 with the same meter. Its config comes last, after the settings were asked for. */
+    private fun updateToJanuary(page: Page, restarted: () -> Unit = {}) {
+        server.haVersion = "2027.1.0"
+        server.haConfig.put("version", "2027.1.0")
+        server.energyPrefs = JSONObject("""{
+            "sources":[{"resource":"electricity","type":"meter","stat_energy_from":"sensor.import"}],"devices":[],"fixed_costs":[],
+            "energy_sources":[{"type":"grid","stat_energy_from":"sensor.import"}],"device_consumption":[],
+            "device_consumption_gas":[],"device_consumption_water":[],"device_consumption_heat":[]
+        }""")
+        val asked = server.commands("get_config").size
+        server.holdTypes += "get_config"
+        server.dropConnection()
+        server.awaitReconnect("back after the update", tick = { after(50) }) { server.commands("get_config").size > asked }
+        after(500)
+        restarted()
+        server.release("get_config")
+        awaitMain("January's config") { vitroView(page).session!!.haConfig().optString("version") == "2027.1.0" }
+        after(1_000)
+    }
+
+    @Test fun anEnergyViewOpenedAfterAnUpdateToJanuaryStaysNative() {
+        decemberEnergy()
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        awaitMain("December's settings") { server.commands("energy/get_prefs").isNotEmpty() }
+        page.load("$base/wall-test/plain")
+        after(6_000)
+        updateToJanuary(page)
+        val read = server.commands("energy/get_prefs").size
+        page.load("$base/wall-test/meters")
+        after(1_000)
+        assertTrue("December's settings say nothing about January", fb.opens.isEmpty())
+        awaitMain("January's settings") { server.commands("energy/get_prefs").size > read }
+        after(1_000)
+        assertTrue(fb.opens.isEmpty())
+    }
+
+    @Test fun anEnergyViewOpenDuringAnUpdateToJanuaryStaysNative() {
+        decemberEnergy()
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        awaitMain("December's settings") { server.commands("energy/get_prefs").isNotEmpty() }
+        after(500)
+        updateToJanuary(page)
+        assertTrue(fb.opens.isEmpty())
+        assertNull("electricity alone needs nothing from Home Assistant's page", vitroView(page).session!!.energyResources)
+    }
+
+    @Test fun theEnergyPanelOpenDuringAnUpdateToJanuaryStaysNative() {
+        decemberEnergy()
+        val fb = RecordingEngine()
+        val page = homePanel(fb, summaryPanels + ("home" to "home"))
+        val view = vitroView(page)
+        view.cardContext(testTheme(), viewIndex = 0)!!.navigate("/energy")
+        awaitMain("the Energy panel") { view.dashboard?.views?.firstOrNull()?.path == "electricity" }
+        after(500)
+        updateToJanuary(page)
+        assertTrue(fb.opens.isEmpty())
+        assertEquals("electricity", view.dashboard?.views?.firstOrNull()?.path)
+    }
+
+    @Test fun theSignInSaysTheNewReleaseBeforeTheConfigDoes() {
+        decemberEnergy()
+        val page = readyPage(RecordingEngine())
+        updateToJanuary(page) { assertEquals("2027.1.0", vitroView(page).session!!.haConfig().optString("version")) }
+    }
+
     @Test fun aSidebarRowBelowAViewStaysSelectedAfterTheNavigation() {
         server.haConfig.put("version", "2027.1.0")
         server.otherPanels = mapOf("wall-test/living" to "lovelace", "wall-test/living/logs" to "lovelace")
