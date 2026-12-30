@@ -33,6 +33,7 @@ import dev.glassworks.pane.forEachPane
 import dev.glassworks.pane.stopAll
 import dev.glassworks.screen.DimLevel
 import dev.glassworks.screen.ScreenHardware
+import dev.glassworks.screen.ScreenReason
 import dev.glassworks.screen.ScreenRotation
 import dev.glassworks.secrets.SecretPrefs
 import java.io.IOException
@@ -747,8 +748,8 @@ class PanelDevice(
                 ui {
                     if (b != null) screen.setManualBrightness(b)
                     when (on) {
-                        true -> screen.wake("home assistant")
-                        false -> screen.sleep("home assistant")
+                        true -> screen.wake(ScreenReason.HOME_ASSISTANT)
+                        false -> screen.sleep(ScreenReason.HOME_ASSISTANT)
                         null -> Unit
                     }
                 }
@@ -773,7 +774,7 @@ class PanelDevice(
                 // Only a transition wakes the panel, and only a screen that is off or dimmed, as the panel's own row does: a
                 // screensaver stays up (#2929). Replaying "always" must respect a later screen-off.
                 if (changed && mode == "always") ui {
-                    if (prefs.screenMode == "always" && (!screen.screenOn || screen.dimmed)) screen.wake("screen mode")
+                    if (prefs.screenMode == "always" && (!screen.screenOn || screen.dimmed)) screen.wake(ScreenReason.SCREEN_MODE)
                 }
             },
         ),
@@ -790,7 +791,7 @@ class PanelDevice(
             NumberEntity(
                 "dim_to", name = "Dim to", icon = "mdi:brightness-4", disabledByDefault = true,
                 min = dim.min, max = DimLevel.MAX, step = DimLevel.STEP, unit = "%", mode = 2,
-                get = { dim.percent }, set = { dim.percent = it; ui { screen.refreshDim() } },
+                get = { dim.percent }, set = { dim.percent = it; ui { screen.refreshDim(ScreenReason.HOME_ASSISTANT) } },
             )
         },
         NumberEntity(

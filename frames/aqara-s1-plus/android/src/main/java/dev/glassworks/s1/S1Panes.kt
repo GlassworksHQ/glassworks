@@ -1,6 +1,7 @@
 package dev.glassworks.s1
 
 import dev.glassworks.AppComponents
+import dev.glassworks.screen.ScreenReason
 import sh.edm.s1kiosk.update.UpdateInstallReceiver
 
 import android.content.Context
@@ -252,7 +253,7 @@ class S1Panes : AppParts {
         Log.i("Glassworks.Voice", "voice: ${runtime.voiceState}")
         // Talking to the panel counts as activity: wake the screen and keep it on until the run ends.
         val running = e !is VoiceEvent.Idle && e !is VoiceEvent.Error
-        if (running) runtime.screen.wake("voice")
+        if (running) runtime.screen.wake(ScreenReason.VOICE)
         runtime.screen.voiceRunning(running)
         runtime.screen.onStateChanged?.invoke()
     }
@@ -300,10 +301,10 @@ class S1Panes : AppParts {
             NotificationsPane(
                 paneContext, panePrefs.notifications, notifications,
                 screen = object : NotificationScreen {
-                    override fun wake() = ui { screen.wake("notification") }
-                    override fun hold() = ui { screen.hold("notification") }
-                    override fun release() = ui { screen.release("notification") }
-                    override fun stayReadable(on: Boolean) = ui { screen.stayReadable("notification", on, keepOn = false) }
+                    override fun wake() = ui { screen.wake(ScreenReason.NOTIFICATION) }
+                    override fun hold() = ui { screen.hold(ScreenReason.NOTIFICATION) }
+                    override fun release() = ui { screen.release(ScreenReason.NOTIFICATION) }
+                    override fun stayReadable(on: Boolean) = ui { screen.stayReadable(ScreenReason.NOTIFICATION, on, keepOn = false) }
                 },
                 play = { sound, done ->
                     val pcm = NotificationSounds.pcm(sound)
