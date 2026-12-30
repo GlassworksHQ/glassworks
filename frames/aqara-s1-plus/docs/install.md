@@ -240,10 +240,18 @@ Open **Undo install** from Kiln’s home screen or **Undo** on the Done screen. 
 
 5. **Factory reset (for *Reset to Aqara factory settings* only):** Nothing to do on the panel. It restarts into its recovery, erases itself, and starts Aqara's setup after a few minutes. Keep it plugged in until then. A factory reset on its own never replaces the boot partition, so always undo with Kiln rather than resetting first.
 
-**From the command line:** Run `frames/aqara-s1-plus/tools/install/fel-install.sh --undo ~/s1-backup` to restore the original partitions, and `frames/aqara-s1-plus/tools/install.sh --undo` over adb to re-enable Aqara's apps and remove Glassworks.
+**From the command line**, in this order:
+
+1. While the panel is running, run `frames/aqara-s1-plus/tools/install.sh --undo` over adb. It re-enables Aqara's apps, removes Glassworks, and has Glassworks' background service put Android's network check back.
+2. Run `frames/aqara-s1-plus/tools/install/fel-install.sh --undo ~/s1-backup` to restore the original partitions.
+
+The other way around, that service is already gone in step 1 and the network check stays off, so the panel won't notice when a Wi-Fi network needs you to sign in. To turn it back on, run `adb shell settings delete global captive_portal_mode`. `install.sh --undo` tells you if it's needed.
 
 > [!NOTE]
 > If Glassworks saved the panel's Wi-Fi credentials—or the installer cannot verify which app saved them—undo **disables** Glassworks instead of uninstalling it. Android 10 deletes any Wi-Fi networks saved by an app when that app is uninstalled, which would knock the panel offline. A disabled Glassworks app does not run and is no longer the home screen (`adb shell pm enable sh.edm.s1kiosk` re-enables it). If you want to uninstall it completely, run `adb uninstall sh.edm.s1kiosk` and reconnect Wi-Fi through Aqara's settings.
+
+> [!NOTE]
+> After **Keep your settings**, USB debugging is still on. A factory reset from Aqara's Advanced settings should turn it off. To turn it off and keep your settings, run `adb shell settings put global adb_enabled 0` on a computer the panel already allows. adb stops working right after that. We haven't tried either way on a panel yet.
 
 ### Which backup
 

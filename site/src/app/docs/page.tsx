@@ -48,7 +48,7 @@ export default async function DocsHome() {
   const byUrls = (urls: string[]) => urls.map((u) => docs.find((x) => x.url === u)).filter((x): x is DocItem => Boolean(x));
 
   const dailyFeatures = of("user").filter((x) => !x.frame && x.url !== "/docs/getting-started");
-  const architectureDocs = byUrls(["/docs/principles", "/docs/what-makes-a-pane", "/docs/frames", "/docs/frame-agent", "/docs/core/pane-api"]);
+  const architectureDocs = byUrls(["/docs/principles", "/docs/what-makes-a-pane", "/docs/frames", "/docs/frame-agent", "/docs/core/pane-api", "/docs/manage-api", "/docs/mcp"]);
   const kilnDocs = byUrls(["/docs/kiln", "/docs/kiln/design", "/docs/kiln/images"]);
   const opsDocs = byUrls(["/docs/secrets", "/docs/perf", "/docs/frames/aqara-s1-plus/radio", "/docs/size", "/docs/ci", "/docs/releasing", "/docs/branding", "/docs/legal", "/changelog"]);
   const libraries = docs.filter((x) => x.url.startsWith("/docs/libraries/"));

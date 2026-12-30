@@ -1,4 +1,4 @@
-// What an Android command answered, for every tablet installer that reads one: without the linker's warnings.
+// What an Android command answered, for every installer that reads one: without the linker's warnings.
 
 /** Android's linker writes these into any command's output, before or after the answer. They say nothing about it. */
 const LINKER_NOISE = /^WARNING: linker: /;

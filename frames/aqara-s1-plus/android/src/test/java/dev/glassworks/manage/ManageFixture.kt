@@ -34,6 +34,8 @@ class ManageFixture(
     val dir: File = Files.createTempDirectory("manage").toFile(),
 ) {
     var now = 1_763_000_000_000L
+    /** The panel's own addresses and names. */
+    var hosts = setOf("192.0.2.40", "glassworks-panel.local", "fd00::40", "127.0.0.1")
     /** The server's monotonic clock, ms: tests move it past a question's five minutes. */
     var monoMs = 0L
     val log = ManageLog(File(dir, "log"), clock = { now })
@@ -252,7 +254,7 @@ class ManageFixture(
         qr = { req -> qrSeen += req.path; qrPages?.invoke(req) ?: HttpResponse.html(200, "<header>QR ${req.path}<!--gw-header-right--></header>") },
         pages = ManagePages(clock = { now }),
         event = { events += it },
-        ownHosts = { setOf("192.0.2.40", "glassworks-panel.local", "fd00::40", "127.0.0.1") },
+        ownHosts = { hosts },
         saveWaitMs = saveWaitMs,
         monoMs = { monoMs },
         scripts = { name -> dev.glassworks.testing.RepoFiles.file("core/src/main/assets/manage/$name").readBytes() },
@@ -263,6 +265,7 @@ class ManageFixture(
         pin = pin,
         clients = clients,
         idempotency = idempotency,
+        oauthKey = OAuthKey(File(dir, "oauth.key")),
         wallClock = { now },
     )
 

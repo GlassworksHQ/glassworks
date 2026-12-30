@@ -108,6 +108,7 @@ internal class HaBootstrapMetadata(
     @Volatile private var lastAccount: HomeAccess? = null
     val currentUser: JSONObject get() = (account ?: lastAccount)?.user ?: JSONObject()
     val knownUserId: String? get() = account?.userId
+    fun adminOn(generation: Int) = account?.let { it.admin && it.userId != null && it.matches(currentUser, generation) } == true
 
     /**
      * `lovelace/dashboards/list` as Home Assistant last answered it on this connection, for the panel's Dashboard select

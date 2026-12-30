@@ -23,6 +23,8 @@ class EnergyPrefs(
     /** January keeps devices in one ordered list. Null for the earlier format. */
     val resourceDevices: List<DeviceConsumption>? = null,
     val fixedCosts: List<FixedCost> = emptyList(),
+    /** Whether these were read as January's, also when that answer couldn't be used. */
+    private val january: Boolean = resourceDevices != null,
 ) {
     internal val byResource get() = resourceDevices != null
 
@@ -41,8 +43,12 @@ class EnergyPrefs(
     /** January's compatibility check, shared by all the views using this answer. */
     internal val resources by lazy { EnergyResources(this) }
 
+    /** False once Home Assistant turns out to be, or is updated to, a release whose settings are read differently. */
+    internal fun fits(config: JSONObject?): Boolean =
+        config == null || january == HaRelease.hasReported(HaChange.ENERGY_RESOURCES, config)
+
     /** Whether [other] holds the same preference JSON, ignoring key order. */
-    fun sameAs(other: EnergyPrefs): Boolean = byResource == other.byResource && sameJson(raw, other.raw)
+    fun sameAs(other: EnergyPrefs): Boolean = january == other.january && sameJson(raw, other.raw)
     /** One of `energy_sources`: a grid, solar, home, battery, gas or water source. */
     class Source(val raw: JSONObject) {
         val type: String? = raw.opt("type") as? String
@@ -69,7 +75,7 @@ class EnergyPrefs(
         fun parse(json: JSONObject?, config: JSONObject? = null): EnergyPrefs {
             if (config != null && HaRelease.hasReported(HaChange.ENERGY_RESOURCES, config)) {
                 // An invalid answer has no usable readings. EnergyResources hands affected views to HA.
-                return json?.let(EnergySettings::read) ?: EMPTY
+                return json?.let(EnergySettings::read) ?: EnergyPrefs(emptyList(), emptyList(), emptyList(), emptyList(), january = true)
             }
             fun <T> list(key: String, of: (JSONObject) -> T): List<T> {
                 val a = json?.optJSONArray(key) ?: JSONArray()

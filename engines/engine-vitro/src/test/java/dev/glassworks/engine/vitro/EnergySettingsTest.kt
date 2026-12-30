@@ -78,4 +78,11 @@ class EnergySettingsTest {
         assertEquals(gas, water)
         assertEquals(setOf("sensor.same"), ResourceStatistics.batches(shared, EnergyInfo.EMPTY, gas, water).single().ids)
     }
+
+    @Test fun gasMeteredInThermsIsShownInTherms() {
+        val old = EnergyPrefs.parse(JSONObject("""{"energy_sources":[{"type":"gas","stat_energy_from":"sensor.gas"}],"device_consumption":[]}"""))
+        val new = januaryPrefs(JSONObject("""{"sources":[{"resource":"gas","type":"meter","stat_energy_from":"sensor.gas"}],"devices":[],"fixed_costs":[]}"""))
+        val meta = mapOf("sensor.gas" to JSONObject().put("unit_class", "energy").put("statistics_unit_of_measurement", "thm"))
+        for (prefs in listOf(old, new)) assertEquals("thm", EnergyRequests.gasUnit(prefs, meta, { null }, true))
+    }
 }

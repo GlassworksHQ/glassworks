@@ -309,6 +309,7 @@ class HaDashboardClientTest {
         assertEquals("nothing else is known yet", 0, c.haConfig.length())
         server.release("get_config")
         awaitCondition("a config without a release") { c.haConfig.has("location_name") }
+        c.roundTrip()
         assertEquals("its keys are the server's own", named.toString(), JSONObject(c.haConfig.toString()).toString())
         assertEquals(listOf(false, false), listOf(january(c), durations()))
         fun next(config: JSONObject) {
@@ -316,6 +317,8 @@ class HaDashboardClientTest {
             server.haConfig = config
             server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
             awaitCondition("read again") { c.haConfig !== before }
+            // The client publishes the config before it applies it. It handles one answer at a time, so a later one has to wait.
+            c.roundTrip()
         }
         next(JSONObject(named.toString()).put("version", "2027.1.0"))
         assertEquals("the config's own wins", listOf(true, true), listOf(january(c), durations()))
@@ -327,7 +330,9 @@ class HaDashboardClientTest {
         val asked = server.answered.count { it == "get_config" }
         server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
         awaitCondition("refused") { server.answered.count { it == "get_config" } > asked }
-        assertTrue(last === c.haConfig && january(c))
+        c.roundTrip()
+        assertTrue("a refusal keeps the config", last === c.haConfig)
+        assertEquals("and its release", listOf(true, true), listOf(january(c), durations()))
         dev.glassworks.engine.vitro.data.HaLocale.reset()
     }
 
@@ -390,12 +395,33 @@ class HaDashboardClientTest {
     }
 
     @Test
+    fun registryUpdateNeedsAnAdministratorOnTheSameConnection() {
+        val user = JSONObject().put("id", "demo").put("is_admin", true)
+        val c = connected(connect = userDataConnect(user, null))
+        awaitCondition("verified user") { c.knownUserId != null }
+        val connection = HaDashboardClient.Connection(c, requireNotNull(c.connection))
+        assertTrue(connection.verifiedAdmin)
+        val type = "config/entity_registry/update"
+        val message = JSONObject().put("type", type).put("entity_id", "sensor.cabin").put("disabled_by", JSONObject.NULL)
+        connection.update(message) { _, _ -> }
+        awaitCondition("one update") { server.commands(type).size == 1 }
+        server.dropConnection()
+        awaitConnection(2) { c.knownUserId != null }
+        assertFalse(connection.verifiedAdmin)
+        var refused = false
+        connection.update(message) { outcome, _ -> refused = outcome == ServiceCallOutcome.REFUSED }
+        assertTrue(refused)
+        assertEquals(1, server.commands(type).size)
+    }
+
+    @Test
     fun currentUserIsStoredFromAuthCurrentUser() {
         val user = JSONObject("""{"id": "u1", "name": "Wall Panel", "is_admin": false, "is_owner": false}""")
         val c = connected(connect = userDataConnect(user, null))
         // The last user request on the wire: its reply can't be read before the command is recorded.
         awaitCondition("user data subscribed") { server.commands("frontend/subscribe_user_data").isNotEmpty() }
         awaitCondition("currentUser") { c.currentUser.optString("id") == "u1" }
+        assertFalse(HaDashboardClient.Connection(c, requireNotNull(c.connection)).verifiedAdmin)
         assertEquals("Wall Panel", c.currentUser.getString("name"))
         assertFalse(c.currentUser.getBoolean("is_admin"))
         assertEquals(JSONObject().toString(), newClient().currentUser.toString()) // empty until it arrives
@@ -3200,8 +3226,20 @@ class HaDashboardClientTest {
         assertLightCommands("light", """{"entity_id":["light.lounge_lamp","light.hidden"]}""")
     }
 
+    /** Home Assistant's page tells an administrator that it couldn't load the settings (#5318). A member's page has no such word. */
+    @Test fun januaryLightsRefusedToAnAdministratorAreHomeAssistantsPage() {
+        loungeLights("2027.1.0")
+        server.refuseSystemDataFeeds = setOf("light")
+        val c = connected()
+        c.fetchDashboard("light")
+        awaitCondition("HA's page") { listener.failedConfigs.isNotEmpty() }
+        assertEquals(listOf("light" to "home_assistant_error"), listener.failedConfigs.toList())
+        assertTrue(listener.configs.none { it.first == "light" })
+    }
+
     @Test fun januaryLightsKeepTheirTilesButRefuseRoomCommandsIfHaRejectsTheSubscription() {
         loungeLights("2027.1.0")
+        server.currentUser = JSONObject().put("id", "wall").put("is_admin", false)
         val c = connected()
         val type = "frontend/subscribe_system_data"
         server.holdTypes += type

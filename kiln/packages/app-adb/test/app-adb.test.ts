@@ -1,10 +1,11 @@
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { PanelShell } from '@glassworks/adb';
-import { ManifestError, Steps, apiKeyFingerprint, apiKeySocketUp, apkHome, apkInfo, apkPermissions, applySettings, axmlTree, compileInBackground, dropAdmin, grantPermissions, handOverApiKey, handOverDone, handOverSignIn, handoverCarries, kioskVersion, overlayAllowed, otherLaunchers, q, readApiKey, readSignIn, sendWifi, startApp, wifiSsid, zipEntry } from '../src';
-import { FakeKeySocket, HOME_ACTIVITY, app, fakeApk, filter, zip, type FakeEl } from './fakes';
+import { ManifestError, Steps, apiKeyFingerprint, apiKeySocketUp, apkCertificates, apkHome, apkInfo, apkPermissions, applySettings, axmlTree, compileInBackground, dropAdmin, grantPermissions, handOverApiKey, handOverDone, handOverSignIn, handoverCarries, isInstalled, kioskVersion, overlayAllowed, otherLaunchers, q, readApiKey, readSignIn, sameSigner, sendWifi, startApp, wifiSsid, zipEntry } from '../src';
+import { FakeKeySocket, HOME_ACTIVITY, app, fakeApk, filter, signedBy, zip, type FakeEl } from './fakes';
 
 /** An app with the S1 app's ids, as the S1's provisioning passes it (its commands are pinned there too). */
 const S1 = { package: 'sh.edm.s1kiosk', activity: 'sh.edm.s1kiosk/.MainActivity', admin: 'sh.edm.s1kiosk/.AdminReceiver' };
@@ -15,6 +16,32 @@ class Shell implements PanelShell {
   async run(cmd: string) { this.cmds.push(cmd); return this.answer(cmd); }
   async push(path: string) { this.cmds.push(`push ${path}`); }
 }
+
+describe('isInstalled', () => {
+  const NOISE = 'WARNING: linker: libexample.so has text relocations. This is wasting memory and prevents security hardening. Please fix.\n';
+  const PATH = 'package:/data/app/sh.edm.s1kiosk-1/base.apk\n';
+  it.each<[string, { out: string; code: number }, boolean | RegExp]>([
+    ['the app\'s path', { out: PATH, code: 0 }, true],
+    ['its path among linker warnings', { out: NOISE + PATH + NOISE, code: 0 }, true],
+    ['nothing, exit 1: how Android answers for an unknown package', { out: '', code: 1 }, false],
+    ['nothing, exit 0', { out: '\r\n', code: 0 }, false],
+    ['only a linker warning, exit 1', { out: NOISE, code: 1 }, false],
+    ['nothing and no exit code: adb was cut off', { out: '', code: -1 }, /the connection ended/],
+    ['half an answer and no exit code', { out: PATH, code: -1 }, /the connection ended/],
+    ['nothing, with a code Android doesn\'t use here', { out: '', code: 255 }, /exit 255/],
+    ['an error with exit 1', { out: `${NOISE}Error: Could not access the Package Manager.  Is the system running?\n`, code: 1 }, /\(Error: Could not access the Package Manager/],
+    ['something else with exit 0', { out: 'Killed\n', code: 0 }, /\(Killed\)/],
+  ])('%s', async (_, answer, want) => {
+    const s = new Shell(() => answer);
+    if (want instanceof RegExp) await expect(isInstalled(s, S1.package)).rejects.toThrow(want);
+    else expect(await isInstalled(s, S1.package)).toBe(want);
+    expect(s.cmds).toEqual(['pm path sh.edm.s1kiosk']);
+  });
+
+  it('a connection that throws stays that error', async () => {
+    await expect(isInstalled(new Shell(() => { throw new Error('USB disconnected'); }), S1.package)).rejects.toThrow('USB disconnected');
+  });
+});
 
 describe('Glassworks over adb', () => {
   it('starts the app with the URL and language quoted, or with neither', async () => {
@@ -579,5 +606,54 @@ describe('a new install', () => {
   it('compiles the app in the background on every frame but Android 6\'s', () => {
     expect(installers.length).toBeGreaterThanOrEqual(8);
     expect(installers.filter(({ src }) => !src.includes('await compileInBackground(')).map((i) => i.id)).toEqual(ATONCE);
+  });
+});
+
+describe('the key an installed app was signed with', () => {
+  const APP = { package: 'dev.example.app', activity: 'dev.example.app/.Main' };
+  const cert = new Uint8Array([1, 2, 3]);
+  // java.util.Arrays.hashCode of {1, 2, 3}: ((31 + 1) * 31 + 2) * 31 + 3 = 30817
+  const mine = (30817).toString(16);
+  const dump = (line: string) => `Packages:\n  Package [dev.example.app] (5a1b2c):\n    versionCode=5\n    ${line}\n\nHidden system packages:\n  Package [dev.example.app] (77):\n    signatures=PackageSignatures{9 [dead]}\n`;
+  const ask = (line: string, apk = signedBy(fakeApk(APP.package), cert)) => sameSigner({ run: async () => ({ out: dump(line), code: 0 }), push: async () => {} }, APP, apk);
+
+  it('is compared as Android 8.1 prints it: the hash of the certificate', async () => {
+    expect(await ask(`signatures=PackageSignatures{8f2a1c0 [${mine}]}`)).toBe(true);
+    expect(await ask('signatures=PackageSignatures{8f2a1c0 [b4addb29]}')).toBe(false);
+  });
+  it('and as Android 9 and later print it, with an APK that names its key in a v3 block', async () => {
+    const v3 = signedBy(fakeApk(APP.package), cert, 0xf05368c0);
+    expect(await ask(`signatures=PackageSignatures{8f2a1c0 version:3, signatures:[${mine}], past signatures:[]}`, v3)).toBe(true);
+    expect(await ask('signatures=PackageSignatures{8f2a1c0 version:3, signatures:[b4addb29], past signatures:[]}', v3)).toBe(false);
+  });
+  it('has a negative hash as Java prints it', async () => {
+    // bytes of -1, as Java has them
+    let h = 1;
+    for (let i = 0; i < 8; i++) h = (Math.imul(31, h) - 1) | 0;
+    expect(h).toBeLessThan(0);
+    expect(await ask(`signatures=PackageSignatures{1 [${(h >>> 0).toString(16)}]}`, signedBy(fakeApk(APP.package), new Uint8Array(8).fill(255)))).toBe(true);
+  });
+  it('is unknown when either side doesn\'t say, or names several', async () => {
+    expect(await ask('')).toBeUndefined();
+    expect(await ask('signatures=PackageSignatures{1 []}')).toBeUndefined();
+    expect(await ask(`signatures=PackageSignatures{1 [${mine}, dead]}`)).toBeUndefined();
+    expect(await ask(`signatures=PackageSignatures{1 [${mine}]}`, fakeApk(APP.package))).toBeUndefined();
+  });
+  it('is read from a real signed APK as apksigner reads it', async () => {
+    const apk = new Uint8Array(readFileSync(new URL('../../../../tools/mirror/stock-probe-app/prebuilt/stock-probe.apk', import.meta.url)));
+    const [only, ...more] = apkCertificates(apk);
+    expect(more).toEqual([]);
+    expect(createHash('sha256').update(only!).digest('hex')).toBe('2f9f08368a2188f7e54ddd45a0ef8c486993ab0816c3e45b8a54ea13710a1f17');
+  });
+});
+
+describe('an APK copy that fails', () => {
+  it('says why, not that the clean-up failed too, and leaves no half copy behind', async () => {
+    const calls: string[] = [];
+    const p = { push: async () => { throw new Error('No space left on device'); }, run: async (c: string) => { calls.push(c); return { out: '', code: 0 }; } };
+    await expect(new Steps(p).tryInstall('x', new Uint8Array(1), false)).rejects.toThrow(/No space left/);
+    expect(calls).toEqual(['rm -f /data/local/tmp/x.apk']);
+    const gone = { push: async () => { throw new Error('the cable came out'); }, run: async () => { throw new Error('closed'); } };
+    await expect(new Steps(gone).tryInstall('x', new Uint8Array(1), false)).rejects.toThrow('the cable came out');
   });
 });

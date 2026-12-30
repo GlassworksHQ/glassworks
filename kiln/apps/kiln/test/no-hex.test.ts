@@ -10,7 +10,7 @@ const ALLOWED = ['recovery/materials.ts'];
 const COLOUR = /#[0-9a-f]{3,8}\b|\brgba?\(|\bhsla?\(/gi;
 
 it('has no literal colours outside the brand tokens', () => {
-  const files = globSync('**/*.{ts,tsx,css}', { cwd: src }).filter((f) => !ALLOWED.includes(f));
+  const files = globSync('**/*.{ts,tsx,css}', { cwd: src }).map((f) => f.replaceAll('\\', '/')).filter((f) => !ALLOWED.includes(f));
   expect(files.length).toBeGreaterThan(10);
   const hits = files.flatMap((f) => readFileSync(join(src, f), 'utf8').split('\n')
     .flatMap((line, i) => [...line.matchAll(COLOUR)].map((m) => `${f}:${i + 1} ${m[0]}`)));

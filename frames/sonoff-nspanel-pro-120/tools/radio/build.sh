@@ -51,8 +51,9 @@ docker run --rm --platform linux/arm64 -e SLC_GENERATION_TIMEOUT_OVERRIDE=180000
 cp "$repo/artifacts/ns120_router_2026.6.1.gbl" "$out/router.gbl"
 pin=$(sed -n 's/^ZR_ROUTER_SHA=//p' "$here/../root/glassworks_modes.sh")
 [ "$(shasum -a 256 "$out/router.gbl" | cut -d' ' -f1)" = "$pin" ] || { echo "router digest mismatch" >&2; exit 1; }
-docker run --rm --platform linux/arm64 -v "$here:/src:ro" -v "$out:/out" \
-  alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f sh -ec '
-  apk add --no-cache musl-dev clang compiler-rt binutils
+packages=$tmp/packages
+image=$("$here/toolchain.sh" "$packages")
+docker run --rm --user root --platform linux/arm64 -v "$here:/src:ro" -v "$packages:/packages:ro" -v "$out:/out" "$image" sh -ec '
+  apk add --no-cache /packages/*.apk
   SOURCE_DATE_EPOCH=1797292800 clang -ffile-prefix-map=/src=. -Wl,--build-id=sha1 --rtlib=compiler-rt -std=c99 -Wall -Wextra -Werror -static -Os -s -o /out/radio-tool /src/radio-tool.c'
-"$here/build-otbr.sh" "$out"
+"$here/build-otbr.sh" "$out" "$packages"

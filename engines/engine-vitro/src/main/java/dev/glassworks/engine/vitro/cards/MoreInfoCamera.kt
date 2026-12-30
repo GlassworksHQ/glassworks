@@ -21,12 +21,14 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.ui.VitroAccess
+import dev.glassworks.engine.vitro.ui.SafeArea
 import dev.glassworks.web.HaPageData
 import org.json.JSONObject
 
 internal interface CameraViewport {
     fun picture(width: Int, height: Int, video: Boolean)
     fun resize()
+    fun safeArea(area: SafeArea)
 }
 
 /**
@@ -155,6 +157,31 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
                 updateRow()
             }
 
+            private var safe = SafeArea.NONE
+
+            override fun safeArea(area: SafeArea) {
+                if (safe == area) return
+                safe = area
+                placeControls()
+            }
+
+            // The picture and its zoom viewport keep the whole width. Only the lower of the
+            // two rows needs space for the system bar. Fullscreen has its own layout.
+            private fun placeControls() {
+                val area = if (fullscreen) SafeArea.NONE else safe
+                overlay.setPadding(area.left, 0, area.right, if (microphone) 0 else area.bottom)
+                val params = badge.layoutParams as FrameLayout.LayoutParams
+                val start = ctx.px(8f) + if (layoutDirection == LAYOUT_DIRECTION_RTL) area.right else area.left
+                if (params.marginStart != start) {
+                    params.marginStart = start
+                    badge.layoutParams = params
+                }
+                row?.apply {
+                    minimumHeight = ctx.px(CameraTalkRow.HEIGHT_DP) + area.bottom
+                    setPadding(area.left, 0, area.right, area.bottom)
+                }
+            }
+
             fun updateRow() {
                 // Keep Stop and the recording indicator reachable even in player-only fullscreen.
                 val live = micState == CameraMicrophone.State.CONNECTING || micState == CameraMicrophone.State.ON
@@ -164,6 +191,7 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
                     row?.visibility = if (show) VISIBLE else GONE
                     resize()
                 }
+                if (safe != SafeArea.NONE) placeControls()
             }
 
             override fun resize() {
