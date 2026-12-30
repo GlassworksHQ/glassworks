@@ -140,7 +140,7 @@ describe('Mirror 1.1 Undo', () => {
   });
 
   /** Runs Undo's restore over a link that answers from memory. Returns what the page said while it ran. */
-  async function restore(erase: () => Promise<void>) {
+  async function restore(erase: () => Promise<void>, start = new Uint8Array(8192).fill(7)) {
     const s = await show('undo-connect');
     const inside = s as unknown as { d: { recipe: typeof sim.recipe; backups: BackupStore }; confirmedUndo: unknown; restore(fb: InstallerLink): Promise<void>; fail(at: number, e: unknown): void };
     const plan = { ...sim.recipe.backup, checkUndo: async () => {}, ours: undefined };
@@ -156,7 +156,7 @@ describe('Mirror 1.1 Undo', () => {
       s.store.dispatch({ type: 'start', flow: 'undo', now: Date.now() });
       await inside.restore({
         log: () => {}, getvar: async () => '', partitionSize: async () => 4096, readPartition: async () => new Uint8Array(4096),
-        flashVerified: async () => {}, reboot: async () => {}, readStorage: async () => new Uint8Array(4096).fill(7), eraseStorage: erase,
+        flashVerified: async () => {}, reboot: async () => {}, readStorage: async () => start, eraseStorage: erase,
       }).catch((e: unknown) => { inside.fail(3, e); });
     });
     stop();
@@ -208,6 +208,39 @@ describe('Mirror 1.1 Undo', () => {
       expect((await store.list()).map((m) => m.id)).toEqual(['mirror11-backup-20261212-200000']);
       s.close();
     } finally { idb.restore(); }
+  });
+
+  it.each<[string, number]>([['after its first 4 KiB', 4096], ['inside its first 4 KiB', 2048]])('an erase that stopped %s never costs the whole copy from before it', async (_what, zeroed) => {
+    const idb = installFakeIdb();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const whole = new Uint8Array(8192).fill(7);
+    const begun = whole.slice().fill(0, 0, zeroed);
+    const held = async (store: BackupStore) => Promise.all((await store.storageCopies()).map(async (m) => (await store.files(m))[0]!.data));
+    try {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-12T12:00:00Z') });
+      const a = await restore(async () => { throw new StorageNotErased('the power went', true); }, whole);
+      a.s.close(); cleanup();
+      vi.setSystemTime(new Date('2026-12-30T12:00:00Z'));
+      const b = await restore(async () => {}, begun);
+      expect(await held(b.store)).toEqual([begun, whole]);
+      await vi.waitFor(() => { expect(text()).toContain('This browser has copies of the erased storage'); });
+      expect(text()).toContain('the oldest from Dec 12, 2026');
+      expect(screen.getByRole('button', { name: 'Delete the copies' })).toBeTruthy();
+      b.s.close(); cleanup();
+
+      const next = new Uint8Array(8192).fill(9); // the Mirror has started and set its storage up since
+      const c = await restore(async () => {}, next);
+      expect(await held(c.store)).toEqual([next]);
+      await vi.waitFor(() => { expect(text()).toContain('This browser has a copy of the erased storage'); });
+      c.s.close(); cleanup();
+
+      const d = await restore(async () => {}, begun);
+      await vi.waitFor(() => { expect(screen.getByRole('button', { name: 'Delete the copies' })).toBeTruthy(); });
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Delete the copies' })); });
+      await vi.waitFor(() => { expect(text()).toContain('The copies are deleted'); });
+      expect(await d.store.storageCopies()).toEqual([]);
+      d.s.close();
+    } finally { idb.restore(); vi.useRealTimers(); vi.restoreAllMocks(); }
   });
 
   it('Done says nothing of it when none was', async () => {
