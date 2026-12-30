@@ -54,3 +54,11 @@
     input:
       max_brightness: [number.bedroom_panel_max_auto_brightness]
       screensaver_night: [switch.bedroom_panel_screensaver_night_mode]
+- id: timers
+  alias: timers in every room
+  use_blueprint:
+    path: GlassworksHQ/timers-in-every-room.yaml
+    input:
+      panels: [0123456789abcdef0123456789abcdef, fedcba9876543210fedcba9876543210]
+      notify_actions: [esphome.kitchen_panel_a1b2c3_notify, esphome.hall_panel_d4e5f6_notify]
+      presence: [binary_sensor.kitchen_panel_presence]

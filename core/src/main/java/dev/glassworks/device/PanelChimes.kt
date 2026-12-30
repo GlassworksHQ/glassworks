@@ -27,6 +27,10 @@ class PanelChimes(private val host: DeviceHost) {
             current = this
         }
 
+        override fun heard(onHeard: () -> Unit) = synchronized(this@PanelChimes) {
+            if (current === this) player.heard(onHeard)
+        }
+
         override fun write(pcm: ByteArray) = synchronized(this@PanelChimes) {
             if (current === this) player.write(pcm)
         }

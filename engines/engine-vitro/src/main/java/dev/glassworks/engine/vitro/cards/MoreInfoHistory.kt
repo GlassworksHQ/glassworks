@@ -389,6 +389,7 @@ internal class MoreInfoHistoryView(
             maxYAxis = null,
             fitYData = false,
             since202612 = HaRelease.has(HaChange.GRAPH_DOWN_SAMPLING, ctx.haConfig()),
+            noiseIsFlat = HaRelease.has(HaChange.CHART_NOISE_FLAT, ctx.haConfig()),
         )
         val w = chartWidthCss().toFloat()
         val gen = ++prepareGeneration
@@ -513,7 +514,7 @@ internal class MoreInfoHistoryView(
             shown[0].says(taps, "timeline") { TimelineWords(ctx, rows, bars, showNames = false) }
         }
         for ((i, spec) in specs.withIndex()) {
-            val padded = LineChartSpec(spec.lines, spec.xMin, spec.xMax, spec.unit, spec.heightCss, false, null, null, padding)
+            val padded = LineChartSpec(spec.lines, spec.xMin, spec.xMax, spec.unit, spec.heightCss, false, null, null, padding, noiseIsFlat = spec.noiseIsFlat)
             val host = shown[i + if (rows.isEmpty()) 0 else 1]
             host.draw(padded.heightCss) { z, w, h, pan -> HaLineChart.scene(padded.at(z, pan = pan), w, ctx, h) }
             host.says(taps, history.line[i].unit) { z -> HistoryLineWords(ctx, history.line[i], padded.at(z)) }

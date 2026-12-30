@@ -155,7 +155,7 @@
 }
 
 .find:focus-within {
-  outline: 2.5px solid var(--sky);
+  outline: 2.5px solid var(--ink-sky);
   outline-offset: 3px;
 }
 
