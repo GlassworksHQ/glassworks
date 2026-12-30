@@ -20,6 +20,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import dev.glassworks.OpenDecoders
 import dev.glassworks.freeDecoders
+import dev.glassworks.releaseThen
 
 /**
  * [VideoEngine] on Media3 ExoPlayer, the player the core's audio already uses: it fetches over HTTP in the app
@@ -144,13 +145,16 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
 
     /** Lets go of the player itself (the pane stopped). */
     fun release() {
-        try {
-            player?.run { removeListener(events); release() }
-        } finally {
-            player = null
-            open?.close()
-            open = null
+        val p = player
+        val was = open
+        player = null
+        open = null
+        if (p == null) {
+            was?.close()
+            return
         }
+        p.removeListener(events)
+        p.releaseThen { was?.close() }
     }
 
     override fun positionMs(): Long = player?.currentPosition ?: 0

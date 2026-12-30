@@ -147,9 +147,8 @@ class ExoAudioPlayer(context: Context, name: String, private val usage: Int) : U
     /** A new entry each time: the last one is over once the app has asked for it. */
     private fun opens() {
         val was = open
-        open = OpenDecoders.opened("audio") { done ->
-            if (!handler.post { if (released) done() else player.freeDecoders(done) }) done()
-        }
+        // Released meanwhile, or its thread gone: [finish] has asked already, and closes this once the decoder is free.
+        open = OpenDecoders.opened("audio") { done -> handler.post { if (!released) player.freeDecoders(done) } }
         was?.close()
     }
 

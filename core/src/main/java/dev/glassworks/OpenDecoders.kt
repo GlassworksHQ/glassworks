@@ -126,3 +126,14 @@ fun ExoPlayer.freeDecoders(done: () -> Unit) {
     stop()
     if (!Handler(playbackLooper).post(done)) done()
 }
+
+/**
+ * Releases this player; [freed] runs once its decoders are free, on any thread. Media3's own `release()` waits 500 ms at
+ * the most and then returns as if all were well, so its return doesn't say so. [freed] is queued ahead of it: the playback
+ * thread gets there first, and ends only after the release. On the player's own thread.
+ */
+fun ExoPlayer.releaseThen(freed: () -> Unit) {
+    // A player that can't even be stopped has nobody left to answer.
+    runCatching { freeDecoders(freed) }.onFailure { freed() }
+    release()
+}

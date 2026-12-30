@@ -73,6 +73,7 @@ class VitroWebRtcTest {
         assertTrue(OpenDecoders.any)
         var ended = false
         OpenDecoders.releaseThen { ended = true }
+        assertFalse("it waits for the player", ended)
         // The clock stands still, so this is the player's answer, not the limit.
         repeat(2_000) { if (!ended) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(5) } }
         assertTrue("the player said its decoders are free", ended)

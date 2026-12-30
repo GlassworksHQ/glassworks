@@ -26,6 +26,7 @@ import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.MediaSource
 import dev.glassworks.OpenDecoders
 import dev.glassworks.freeDecoders
+import dev.glassworks.releaseThen
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -181,7 +182,7 @@ class HlsCameraStream internal constructor(
     private var closed = false
     private var active = true
     private var player: ExoPlayer? = null
-    /** While there is a player ([OpenDecoders]). */
+    /** From a player's start until its decoders are free ([OpenDecoders]). */
     private var decoder: AutoCloseable? = null
 
     /** Bumped by each connect and disconnect: a `camera/stream` answer or player event of an earlier one is dropped. */
@@ -367,9 +368,9 @@ class HlsCameraStream internal constructor(
         outputAttached = false
         val p = player ?: return
         player = null
-        runCatching { p.release() }
-        decoder?.close()
+        val open = decoder
         decoder = null
+        runCatching { p.releaseThen { open?.close() } }
     }
 
     internal companion object {
