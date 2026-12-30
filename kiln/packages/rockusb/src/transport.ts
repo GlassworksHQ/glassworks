@@ -7,6 +7,8 @@
 // transport only needs to move opaque byte buffers in and out of one bulk endpoint pair; the CBW,
 // data and CSW framing lives in protocol.ts.
 
+import { UnexpectedAnswer, UsbTimeoutError } from './errors.ts';
+
 /** The one thing the protocol needs of a device: move bytes over a bulk IN/OUT endpoint pair. */
 export interface RockUsbTransport {
   /** Sends all of `data` on the bulk OUT endpoint (may be split across several USB transfers). */
@@ -16,10 +18,11 @@ export interface RockUsbTransport {
   /** Sends a vendor control OUT transfer on EP0 (used for MaskROM 0x0471/0x0472 RAM downloads). */
   controlOut?(request: number, index: number, data: Uint8Array, timeoutMs?: number): Promise<void>;
   /**
-   * Reads away what the device still has queued for an earlier session, until it is quiet for `quietMs`, and frees a
-   * session that timed out. Sends nothing. Returns how many bytes there were.
+   * Reads away what the device still has queued for an earlier command, until it is quiet for `quietMs`, for `wholeMs` at
+   * most, and frees a session that timed out. Sends nothing. Returns how many bytes there were. Throws when the device
+   * can't be opened again; it is closed then.
    */
-  drain?(quietMs?: number): Promise<number>;
+  drain?(quietMs?: number, wholeMs?: number): Promise<number>;
   /** True when the USB device descriptor indicates MaskROM (bcdUSB bit 0 == 0) rather than U-Boot Loader. */
   readonly isMaskrom?: boolean;
   close(): Promise<void>;
@@ -64,15 +67,13 @@ export function isMaskromDevice(device: USBDevice): boolean {
 /** Same spirit as the FEL transport's 10 s: one 64 KiB LBA transfer at the slowest seen speed is ~1 s. */
 export const DEFAULT_TIMEOUT_MS = 10_000;
 
-/** How long nothing may come before the queue counts as empty: a queued answer comes within milliseconds. */
+/** Leftovers are read in small pieces: one takes about 60 ms at that speed, so the wait below never cuts one off. */
+const DRAIN_BYTES = 4 * 1024;
+/** How long nothing may come before the queue counts as empty. */
 const QUIET_MS = 500;
-/** 8 MiB of answers: far more than one session can leave, so a device that never stops sending ends here. */
-const MAX_DRAIN_READS = 128;
-
-/** The device didn't answer in time, or an earlier transfer already hadn't. */
-export class UsbTimeoutError extends Error {
-  override name = 'UsbTimeoutError';
-}
+/** All of a drain: several times what one 64 KiB answer needs at that speed. More pieces than MAX_PIECES are no leftovers. */
+const DRAIN_MS = 4_000;
+const MAX_PIECES = 2_048;
 
 function withTimeout<T>(p: Promise<T>, what: string, ms: number): Promise<T> {
   if (ms <= 0) return Promise.reject(new UsbTimeoutError(`USB ${what} timed out`));
@@ -159,7 +160,7 @@ export class WebUsbRockUsb implements RockUsbTransport {
       const chunk = data.subarray(off, Math.min(off + this.maxOut, data.length));
       const r = await this.timed(this.device.transferOut(this.epOut, chunk as Uint8Array<ArrayBuffer>), 'write', timeoutMs);
       if (r.status !== 'ok') throw new Error(`USB write failed (${r.status})`);
-      if (r.bytesWritten === 0 && chunk.length > 0) throw new Error('USB write sent nothing');
+      if (r.bytesWritten === 0 && chunk.length > 0) throw new UnexpectedAnswer('USB write sent nothing');
       off += r.bytesWritten;
     } while (off < data.length);
   }
@@ -176,6 +177,7 @@ export class WebUsbRockUsb implements RockUsbTransport {
         throw new UsbTimeoutError(`USB read made no progress for ${timeoutMs / 1000} s`);
       }
       const r = await this.timed(this.device.transferIn(this.epIn, length - got), 'read', remaining);
+      if (r.status === 'babble') throw new UnexpectedAnswer('USB read failed (babble)');
       if (r.status !== 'ok' || !r.data) throw new Error(`USB read failed (${r.status})`);
       const part = new Uint8Array(r.data.buffer, r.data.byteOffset, r.data.byteLength);
       if (part.length === 0) continue; // zero-length packet: keep the progress deadline running
@@ -186,15 +188,16 @@ export class WebUsbRockUsb implements RockUsbTransport {
     return buf;
   }
 
-  async drain(quietMs = QUIET_MS): Promise<number> {
+  async drain(quietMs = QUIET_MS, wholeMs = DRAIN_MS): Promise<number> {
     // a read that timed out still waits on the endpoint, and only closing the device ends it: before, so it doesn't
     // take what is counted here, and after, so the read that found nothing doesn't take the next answer
     await this.reopen();
+    const end = Date.now() + wholeMs;
     let bytes = 0;
-    for (let i = 0; i < MAX_DRAIN_READS; i++) {
+    for (let i = 0; i < MAX_PIECES && Date.now() < end; i++) {
       let timer: ReturnType<typeof setTimeout> | undefined;
       const quiet = new Promise<undefined>((resolve) => { timer = setTimeout(() => { resolve(undefined); }, quietMs); });
-      const r = await Promise.race([this.device.transferIn(this.epIn, 64 * 1024).catch(() => undefined), quiet]);
+      const r = await Promise.race([this.device.transferIn(this.epIn, DRAIN_BYTES).catch(() => undefined), quiet]);
       clearTimeout(timer);
       if (r?.status !== 'ok') break;
       bytes += r.data?.byteLength ?? 0;
@@ -205,10 +208,17 @@ export class WebUsbRockUsb implements RockUsbTransport {
 
   private async reopen(): Promise<void> {
     const alternate = this.device.configuration?.interfaces.find((i) => i.interfaceNumber === this.ifaceNumber)?.alternate.alternateSetting ?? 0;
+    this.poisoned = true;
     await this.close();
-    await this.device.open();
-    await this.device.claimInterface(this.ifaceNumber);
-    if (alternate !== 0) await this.device.selectAlternateInterface(this.ifaceNumber, alternate);
+    try {
+      await this.device.open();
+      if (this.device.configuration === null) await this.device.selectConfiguration(1);
+      await this.device.claimInterface(this.ifaceNumber);
+      if (alternate !== 0) await this.device.selectAlternateInterface(this.ifaceNumber, alternate);
+    } catch (e) {
+      await this.close(); // never half open: nothing after this may use it
+      throw e;
+    }
     this.poisoned = false;
   }
 

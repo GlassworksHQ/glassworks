@@ -527,6 +527,15 @@ export function onDeviceStageTruth(screen: TabletScreen, releaseFailed: boolean)
 /** The frame says itself which cable and hub it needs (a panel that needs a powered one): Kiln's own "not a hub" would contradict it. */
 const ownCableAdvice = (frame?: Partial<Pick<KilnFrame, 'recoveryNote'>>) => frame?.recoveryNote?.scope === 'cable';
 
+/** The way chosen on Connect, or the first, without the last steps where Kiln has its own button: Try again leads there. */
+function startOverSteps(s: Pick<WizardState, 'recoveryMethod'>, frame?: Partial<TruthFrame>): FailureAdvice['startOver'] {
+  const methods = frame?.recoveryMethods;
+  const method = methods?.find((m) => m.id === s.recoveryMethod) ?? methods?.[0];
+  if (!method) return frame?.recoverySteps?.length ? { steps: frame.recoverySteps } : undefined;
+  const steps = method.action === 'adb-loader' ? method.steps?.slice(0, method.kilnFromStep) : method.steps;
+  return steps?.length ? { title: method.title, steps } : undefined;
+}
+
 export function notFoundStepTexts(
   t: KilnT,
   os: ClientOs,
@@ -581,6 +590,8 @@ export interface FailureAdvice {
   happened: string;
   fix: string;
   announceBody: string;
+  /** The frame's steps into recovery mode, when the panel has to go there again; `title`: which of its ways. */
+  startOver?: { title?: string; steps: readonly string[] };
   driver?: string;
   driverOs: 'win' | 'linux' | 'other';
   notFoundSteps: { step1: string; step2: string; step3: string; showGuide: boolean };
@@ -592,7 +603,7 @@ export interface FailureAdvice {
  * live announcement. Never registers anything in made.ts so repeated evaluations in any language stay identical.
  */
 export function failureAdvice(
-  s: Pick<WizardState, 'flow' | 'progress' | 'backup' | 'backupSavedThisRun' | 'touched' | 'wrote' | 'ask' | 'failure'> & {
+  s: Pick<WizardState, 'flow' | 'progress' | 'backup' | 'backupSavedThisRun' | 'touched' | 'wrote' | 'ask' | 'failure' | 'recoveryMethod'> & {
     undo?: Partial<Pick<WizardState['undo'], 'ready' | 'appsBack' | 'appOutcome'>>;
   },
   os: ClientOs,
@@ -826,10 +837,12 @@ export function failureAdvice(
     secondaryRetry = primaryAction === 'undo';
   }
 
+  const startOver = f.startOver ? startOverSteps(s, frame) : undefined;
+  const spoken = startOver?.steps.map((step) => step.replace(/\*\*|`/g, '')).join(' ');
   const announceBody = connectNotFound
     ? `${happened} ${notFoundSteps.step1} ${notFoundSteps.step2} ${notFoundSteps.step3}`.trim()
     : f.happened && fix
-      ? `${happened} ${fix}`.trim()
+      ? `${happened} ${fix} ${spoken ?? ''}`.trim()
       : tx(f.body);
 
   return {
@@ -844,6 +857,7 @@ export function failureAdvice(
     happened,
     fix,
     announceBody,
+    ...(startOver ? { startOver } : {}),
     driver,
     driverOs,
     notFoundSteps,

@@ -104,7 +104,7 @@ export function classifyError(error?: unknown, raw?: string): string | undefined
   if (error instanceof NoRelease) return 'noRelease';
 
   const msg = errorMessage(error, raw);
-  if (/\bADB key\b/.test(msg)) return 'browserKey';
+  if (/^(?:The saved ADB key is damaged|Could not save the ADB key)\.$/.test(msg)) return 'browserKey';
   const refusal = error !== undefined ? usbRefusal(error) : undefined;
   if (refusal === 'denied' || /access denied/i.test(msg)) return 'usbDenied';
   if (refusal === 'claimed' || /unable to claim interface|adb kill-server|another program holds/i.test(msg)) {
@@ -194,7 +194,10 @@ export function failureFacts(s: WizardState, error?: unknown, stage?: WizardBoot
           : (checkCode && DOWNLOAD_CODES.has(checkCode)) || (!checkCode && classified && DOWNLOAD_CODES.has(classified))
             ? 'download'
             : s.progress.phase;
-  const last: Milestone = s.putBack
+  // picking the device comes before anything of this run: what the state still says is the last one's
+  const last: Milestone = s.failure?.at === 1
+    ? 'connected'
+    : s.putBack
     ? 'restored'
     : s.failure && s.failure.at >= 3 && s.setup.phase !== 'waiting'
       ? 'android'

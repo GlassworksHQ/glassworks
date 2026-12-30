@@ -20,6 +20,7 @@ import {
   cdbTestUnitReady,
   parseCsw,
 } from './protocol.ts';
+import { CommandRefused, RockUsbError, UnexpectedAnswer, UsbTimeoutError } from './errors.ts';
 import type { RockUsbTransport } from './transport.ts';
 
 /** 128 sectors = 64 KiB, the per-transfer chunk for LBA reads and writes. */
@@ -47,10 +48,6 @@ export interface ChipInfo {
 /** Progress for a long read or write, in sectors. */
 export type ProgressFn = (done: number, total: number) => void;
 
-export class RockUsbError extends Error {
-  override name = 'RockUsbError';
-}
-
 /** The reset reply could not be decoded. This differs from a reply reporting a failed reset. */
 export class MalformedResetStatus extends RockUsbError {}
 
@@ -58,7 +55,7 @@ const RESET_STATUS_TIMEOUT_MS = 2_000;
 
 export class RockUsbDevice {
   /** Each session starts somewhere else, so an answer left by an earlier one never has the tag this one waits for. */
-  private tag = crypto.getRandomValues(new Uint32Array(1))[0]!;
+  private tag = new DataView(crypto.getRandomValues(new Uint8Array(4)).buffer).getUint32(0);
   private queue: Promise<void> = Promise.resolve();
 
   constructor(private readonly transport: RockUsbTransport, readonly lun = 0) {}
@@ -76,16 +73,26 @@ export class RockUsbDevice {
   }
 
   /**
-   * `readChipInfo` as a session's first command. When it fails and the device still had answers to an earlier session's
-   * commands queued, reads them away and asks once more. A device that answers gets nothing but the one command.
+   * `readChipInfo` as a session's first command: an answer to an earlier command may still be queued, or this one's come
+   * late. Reads away what is there and asks again, at most twice, and never a device that stays silent. A device that
+   * answers gets nothing but the one command. A device that is gone by then is that error, not the first one.
    */
   async readChipInfoFirst(onDrained?: (bytes: number) => void): Promise<ChipInfo> {
-    try { return await this.readChipInfo(); } catch (e) {
-      const bytes = await this.enqueue(async () => (await this.transport.drain?.()) ?? 0).catch(() => 0);
-      if (!bytes) throw e;
-      onDrained?.(bytes);
-      return this.readChipInfo();
+    for (let ask = 1; ; ask++) {
+      try { return await this.readChipInfo(); } catch (e) {
+        const silent = e instanceof UsbTimeoutError;
+        if (ask === 3 || (silent && ask > 1) || !this.transport.drain) throw e;
+        let bytes = await this.drain();
+        if (!bytes && silent) bytes = await this.drain(); // its answer may just be on the way
+        // what was left may have been part of the answer that made no sense
+        if (!bytes && !(e instanceof UnexpectedAnswer)) throw e;
+        if (bytes) onDrained?.(bytes);
+      }
     }
+  }
+
+  private drain(): Promise<number> {
+    return this.enqueue(async () => (await this.transport.drain?.()) ?? 0);
   }
 
   /** Closes the underlying USB transport. */
@@ -128,12 +135,12 @@ export class RockUsbDevice {
         if (cdb[0] !== Opcode.ResetDevice || !(e instanceof Error)) throw e;
         throw new MalformedResetStatus(e.message, { cause: e });
       }
-      if (csw.tag !== tag) throw new RockUsbError(`CSW tag ${csw.tag} does not match CBW tag ${tag}`);
+      if (csw.tag !== tag) throw new UnexpectedAnswer(`CSW tag ${csw.tag} does not match CBW tag ${tag}`);
       if (csw.status !== 0) {
-        throw new RockUsbError(`RockUSB command 0x${cdb[0]!.toString(16).padStart(2, '0')} failed (CSW status ${csw.status})`);
+        throw new CommandRefused(`RockUSB command 0x${cdb[0]!.toString(16).padStart(2, '0')} failed (CSW status ${csw.status})`);
       }
       if (csw.residue !== 0 && !allowResidue) {
-        throw new RockUsbError(`RockUSB command 0x${cdb[0]!.toString(16).padStart(2, '0')} returned nonzero CSW residue (${csw.residue} bytes)`);
+        throw new UnexpectedAnswer(`RockUSB command 0x${cdb[0]!.toString(16).padStart(2, '0')} returned nonzero CSW residue (${csw.residue} bytes)`);
       }
       return data;
     });

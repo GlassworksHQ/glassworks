@@ -11,7 +11,7 @@
 // - The installer link writes only the partitions the frame names, padded to the whole partition and read back whole,
 //   and Copy A only with bytes equal to Copy B (the stock loader back), read back with Copy B again.
 import {
-  MalformedResetStatus, RockUsbDevice, RockUsbError, SECTOR_SIZE, UsbTimeoutError, downloadMaskromBoot, findPartition, isRockchip, openWebUsbRockUsb, parseGpt, rockUsbFilters,
+  CommandRefused, MalformedResetStatus, RockUsbDevice, SECTOR_SIZE, UnexpectedAnswer, UsbTimeoutError, downloadMaskromBoot, findPartition, isRockchip, openWebUsbRockUsb, parseGpt, rockUsbFilters,
   runsAndroid,
   type Gpt, type GptPartition, type RockUsbTransport,
 } from '@glassworks/rockusb';
@@ -74,10 +74,9 @@ export class LoaderStopped extends Error {
 
 function stoppedBy(e: unknown): LoaderStopWhy | undefined {
   if (e instanceof UsbTimeoutError) return 'silent';
-  const said = e instanceof Error ? e.message : String(e);
-  if (e instanceof RockUsbError) return /\(CSW status \d+\)/.test(said) ? 'refused' : 'garbled';
-  if (/^CSW |\(babble\)$|sent nothing$/.test(said)) return 'garbled';
-  if (e instanceof DOMException || /^USB (?:read|write) failed/.test(said)) return 'lost';
+  if (e instanceof CommandRefused) return 'refused';
+  if (e instanceof UnexpectedAnswer) return 'garbled';
+  if (e instanceof DOMException || (e instanceof Error && /^USB (?:read|write) failed/.test(e.message))) return 'lost';
   return undefined;
 }
 
@@ -203,7 +202,7 @@ export class RockUsbLoader implements LoaderDevice {
 
 /** The connect step's first command: a try that stopped before may have left its answers in the Loader. */
 const firstChipInfo = (dev: RockUsbDevice, log: (line: string) => void) =>
-  dev.readChipInfoFirst((bytes) => { log(`read away ${bytes} bytes an earlier try had left`); });
+  dev.readChipInfoFirst((bytes) => { log(`read away ${bytes} bytes of an earlier answer`); });
 
 /** `log`: the connect step's, on a panel an earlier try may have read. Without it, a Loader that just restarted. */
 async function readLoader(dev: RockUsbDevice, l: RockUsbLayout, make: MakeLoader, log?: (line: string) => void): Promise<LoaderRead> {

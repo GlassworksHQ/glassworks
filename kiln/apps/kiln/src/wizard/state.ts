@@ -276,6 +276,8 @@ export interface WizardState extends Partial<SetupOffers> {
   backup?: SavedBackup;
   /** True once the current run saved its backup (so Firing can offer an early download without showing an older run's). */
   backupSavedThisRun?: boolean;
+  /** The way into recovery mode chosen on Connect (KilnFrame.recoveryMethods), for its steps after a stop and on Try again. */
+  recoveryMethod?: string;
   log: string[];
   parts: [string, Part][];
   setup: Setup;
@@ -306,6 +308,7 @@ export type Action =
   | { type: 'ask-end' }
   | { type: 'setup'; setup: Setup }
   | { type: 'undo'; patch: Partial<UndoState> }
+  | { type: 'recovery-method'; id: string }
   | { type: 'fail'; failure: Failure }
   | { type: 'done'; done: DoneState }
   | { type: 'busy'; busy?: string }
@@ -345,6 +348,7 @@ export function reduce(s: WizardState, a: Action): WizardState {
       const left = s.screen === 'error' ? { wrote: false, touched: false, putBack: false, loaderKept: false } : {};
       return { ...s, ...left, screen: a.screen, flow: a.flow ?? s.flow, ask: undefined, loaderRestart: undefined };
     }
+    case 'recovery-method': return { ...s, recoveryMethod: a.id };
     case 'start':
       return {
         ...s, flow: a.flow, screen: 'firing', ask: undefined, loaderRestart: undefined, wrote: false, touched: false, putBack: false, loaderKept: false, changedAtStart: s.changed,
