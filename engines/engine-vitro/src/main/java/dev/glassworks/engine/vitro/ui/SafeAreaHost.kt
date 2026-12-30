@@ -228,16 +228,17 @@ internal class SafeAreaHost(context: Context, private val reservedLeft: () -> In
             for (i in 0 until childCount) target(getChildAt(i))?.applyBottomCover(value)
         }
 
-    /** The window's insets as they last came, and as each view last got them. */
+    /** The window's insets as they last came. */
     private var latest: WindowInsets? = null
-    private val given = WeakHashMap<View, WindowInsets>()
 
-    /** Hidden views that haven't got [latest]. */
+    /** Views that were hidden as [latest] came. */
     private val missed = Collections.newSetFromMap(WeakHashMap<View, Boolean>())
 
     /**
-     * Only for the view on screen: Android would go through every card of the hidden ones too (#4867). A hidden one gets them as
-     * it's measured to be shown ([onMeasure]). Its bottom inset it has right away, as it may be laid out before that ([IdleViewPreparer]).
+     * Only for the view on screen: Android would go through every card of the hidden ones too (#4867). One that's hidden now gets
+     * them as it's measured to be shown ([onMeasure]), also if they're the same as before: something in it may have asked for them.
+     * Its bottom inset it has right away, as it may be laid out before that ([IdleViewPreparer]). A view added later gets the
+     * insets that come after it, as in any layout, and reads the ones there are from [safe].
      */
     override fun dispatchApplyWindowInsets(insets: WindowInsets): WindowInsets {
         latest = insets
@@ -249,18 +250,13 @@ internal class SafeAreaHost(context: Context, private val reservedLeft: () -> In
         }
         for (i in 0 until childCount) {
             val child = getChildAt(i)
-            when {
-                child.visibility != GONE -> give(child, insets)
-                given[child] == insets -> missed -= child
-                else -> missed += child
-            }
+            if (child.visibility != GONE) give(child, insets) else missed += child
         }
         return insets
     }
 
     private fun give(child: View, insets: WindowInsets) {
         missed -= child
-        given[child] = insets
         child.dispatchApplyWindowInsets(insets)
     }
 

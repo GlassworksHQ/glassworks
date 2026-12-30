@@ -19,7 +19,6 @@ import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.renderView
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -98,21 +97,24 @@ class HiddenViewInsetsTest {
         assertEquals(36, owner.currentScroll()!!.paddingBottom)
     }
 
+    /** Something in a hidden view asks for the insets, and the window sends the ones it has: the view gets them as it's shown. */
     @Test
-    fun insetsItHasAlreadyDoNotComeAgain() = page { owner ->
-        val fresh = bars(32, 48)
+    fun aHiddenViewThatAskedGetsTheSameInsetsAgain() = page { owner ->
+        val same = bars(10, 20)
+        // It got them while it was on screen.
         owner.renderView(0, forceRebuild = false)
         owner.layout()
-        owner.dispatchApplyWindowInsets(fresh)
-        val home = Spy(owner.viewCache.getValue(0))
+        owner.dispatchApplyWindowInsets(same)
         owner.renderView(1, forceRebuild = false)
         owner.layout()
-        owner.dispatchApplyWindowInsets(bars(0, 0))
-        owner.dispatchApplyWindowInsets(bars(32, 48))
+        val home = Spy(owner.viewCache.getValue(0))
+        home.requestApplyInsets()
+        owner.dispatchApplyWindowInsets(same)
+        assertEquals(0, home.got.size)
         owner.renderView(0, forceRebuild = false)
         owner.layout()
+        assertEquals(listOf(same), home.got)
         owner.layout()
-        assertEquals(0, home.got.size)
-        assertTrue(owner.contentHost.safe.bottom == 48)
+        assertEquals("once", 1, home.got.size)
     }
 }
