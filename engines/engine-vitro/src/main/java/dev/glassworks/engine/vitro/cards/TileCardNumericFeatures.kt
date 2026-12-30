@@ -70,7 +70,15 @@ internal fun FeatureHost.buildTargetTemperatureFeature(cfg: JSONObject?, entityI
         if (edited.isNotEmpty()) {
             // Keep both ends only if the user edited both during this delay (#5267).
             val range = if (supportsRange(st) && t.low != null && t.high != null) {
-                ClimateTargets.rangeToSend(edited.singleOrNull(), t.low, t.high, st)
+                val handle = edited.singleOrNull()
+                val chosen = if (handle == ClimateHandle.LOW) t.low else t.high
+                val peer = num(st, if (handle == ClimateHandle.LOW) "target_temp_high" else "target_temp_low")
+                // Another panel moved the other end past the chosen one meanwhile: from 2027.1 it's pushed, as on the dial.
+                if (handle != null && peer != null && pushRange() && handle.crosses(chosen, peer)) {
+                    ClimateTargets.rangeToSend(null, chosen, chosen, st)
+                } else {
+                    ClimateTargets.rangeToSend(handle, t.low, t.high, st)
+                }
             } else null
             edited.clear()
             if (range == null) {
