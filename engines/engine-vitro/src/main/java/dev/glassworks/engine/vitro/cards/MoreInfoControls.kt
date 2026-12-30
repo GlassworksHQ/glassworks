@@ -754,6 +754,10 @@ internal class VerticalCoverSliderView(context: Context) : View(context) {
     private val pill = Path()
     private val bar = Path()
     private val visibleBar = Path()
+
+    /** What HA's slider starts past this view's whole-pixel top, in px. */
+    var topRemainder = 0f
+        set(v) { if (field != v) { field = v; invalidate() } }
     private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CardSurface.withAlpha(PURPLE, 0.2f) }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = PURPLE }
     private val handle = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
@@ -889,7 +893,7 @@ internal class VerticalCoverSliderView(context: Context) : View(context) {
         canvas.drawPath(pill, track)
         // ha-control-slider.end moves the whole bar, leaving both handle margins even at 100% open. Gecko snaps the
         // bar and its handle to whole pixels, each on its own.
-        val raw = fillBottom(shown, h, dp)
+        val raw = topRemainder + fillBottom(shown, h, dp)
         val bottom = Math.round(raw).toFloat()
         handleRect.set(0f, bottom - h, w, bottom)
         bar.rewind()

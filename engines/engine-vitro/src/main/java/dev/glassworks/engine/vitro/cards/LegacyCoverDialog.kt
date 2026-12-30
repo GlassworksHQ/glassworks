@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
@@ -24,6 +25,9 @@ internal class LegacyCoverDialog(
 ) : LinearLayout(host.ctx.context), MoreInfoBinding {
     private val ctx = host.ctx
     private val header = MoreInfoStateHeader(ctx)
+    private val gap: View
+    private val control = FrameLayout(context)
+    private var modes: View? = null
     private val buttons = LinearLayout(context).apply { orientation = VERTICAL }
     private val slider: VerticalCoverSliderView?
     private val favorites: CoverFavoritesView?
@@ -34,8 +38,7 @@ internal class LegacyCoverDialog(
         gravity = Gravity.CENTER_HORIZONTAL
         addView(header, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // Only .controls flexes. Favorites follow it, outside the two flexible gaps.
-        MoreInfoFlex.addGap(this)
-        val control = FrameLayout(context)
+        gap = MoreInfoFlex.addGap(this)
         addView(control, LayoutParams(MATCH_PARENT, host.controlHeightPx))
         host.onResize { control.layoutParams = control.layoutParams.apply { height = host.controlHeightPx } }
 
@@ -66,16 +69,17 @@ internal class LegacyCoverDialog(
         } else null
         if (slider != null && (open || close || stop)) {
             // In these releases the valve labels are aliases for cover.switch_mode. December kept the valve keys.
-            val modes = HaIconToggleGroup(ctx, listOf(
+            val group = HaIconToggleGroup(ctx, listOf(
                 Triple("mdi:menu", HaText.ui("ui.dialogs.more_info_control.valve.switch_mode.position"), true),
                 Triple("mdi:swap-vertical", HaText.ui("ui.dialogs.more_info_control.valve.switch_mode.button"), false),
             ))
             // Snap the edges of the 24 px gap, 48 px group and next 24 px gap together.
-            addView(modes, LayoutParams(WRAP_CONTENT, ctx.span(24f, 72f)).apply { topMargin = ctx.span(0f, 24f) })
-            modes.bind(true)
+            modes = group
+            addView(group, LayoutParams(WRAP_CONTENT, ctx.span(24f, 72f)).apply { topMargin = ctx.span(0f, 24f) })
+            group.bind(true)
             buttons.visibility = GONE
-            modes.onPick = { lift ->
-                modes.bind(lift)
+            group.onPick = { lift ->
+                group.bind(lift)
                 slider.visibility = if (lift) VISIBLE else GONE
                 buttons.visibility = if (lift) GONE else VISIBLE
             }
@@ -90,6 +94,24 @@ internal class LegacyCoverDialog(
             }
             addFavoriteRow(this)
         }
+    }
+
+    /**
+     * HA centers the controls under a header 96.8 CSS px tall and only then snaps to whole pixels. The rounded header
+     * and gap can put them a pixel off, and the slider needs the fraction left over for its bar.
+     */
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        val top = header.exactHeightPx
+        if (top.isNaN()) return
+        val below = (if (modes != null) 72f * ctx.dp else 0f) +
+            (favorites?.takeIf { it.visibility != GONE }?.let { 24f * ctx.dp + it.height } ?: 0f)
+        val centered = if (gap.height == 0) 0f else (b - t - top - control.height - below) / 2f
+        val exact = top + centered
+        val shift = Math.round(exact) - control.top
+        control.offsetTopAndBottom(shift)
+        modes?.offsetTopAndBottom(shift)
+        slider?.topRemainder = exact - Math.round(exact)
     }
 
     private fun addFavoriteRow(row: CoverFavoritesView) {

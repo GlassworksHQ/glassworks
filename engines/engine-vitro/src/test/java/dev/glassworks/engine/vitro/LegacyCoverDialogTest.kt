@@ -142,6 +142,29 @@ class LegacyCoverDialogTest {
         } finally { metrics.density = original }
     }
 
+    /** Rows read off Home Assistant's own dialog (frontend 20261028.8) at 1.5 px per CSS px. */
+    @Test fun theSliderAndItsBarLandOnHomeAssistantsPixels() {
+        val metrics = activity.resources.displayMetrics
+        val original = metrics.density
+        try {
+            metrics.density = 1.5f
+            // The slider's top and the bar's end from the sheet's top: window, position, two rows.
+            for ((window, position, rows) in listOf(
+                Triple(1024 to 800, 30, 283 to 636), Triple(1024 to 800, 60, 283 to 508),
+                Triple(480 to 1280, 30, 709 to 1061), Triple(480 to 1280, 60, 709 to 933),
+            )) {
+                val s = sheet(window.first, window.second, position, false, "2026.11.3")
+                val slider = all(s).filterIsInstance<VerticalCoverSliderView>().single()
+                val bitmap = Bitmap.createBitmap(slider.width, slider.height, Bitmap.Config.ARGB_8888)
+                slider.draw(Canvas(bitmap))
+                val end = (0 until bitmap.height).first { Color.alpha(bitmap.getPixel(bitmap.width / 2, it)) < 255 }
+                val top = s.bounds(slider).top - s.surface.top
+                assertEquals("$window at $position%", rows, top to top + end)
+                bitmap.recycle()
+            }
+        } finally { metrics.density = original }
+    }
+
     @Test fun pictures() {
         val dir = System.getProperty("vitro.mockupDir") ?: return
         for ((w, h) in sizes) for (dark in listOf(false, true)) for (position in listOf(30, 60)) {
