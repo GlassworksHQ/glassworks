@@ -11,6 +11,7 @@ import {
   WrongImage,
 } from '@glassworks/kiln-core';
 import {
+  abandonReasons,
   androidMajor,
   firmwareFromPackage,
   firmwareFromVendorProp,
@@ -22,6 +23,7 @@ import {
   errors,
   timeBucket,
   validOutcome,
+  type AbandonReason,
   type ApkAbi,
   type ApkLine,
   type InstallPhase,
@@ -376,17 +378,42 @@ export function countApkDownload(frame: string | undefined, apkLine: ApkLine, ab
 export class InstallMeasurement {
   private start?: number;
   private frame = '';
+  private phase: InstallPhase = 'connect';
+  private last: Milestone = 'connected';
   private version: { android?: number; firmware?: string; build?: string } = {};
+  private readonly onPageHide = () => {
+    this.abandonCurrent('tabClosed');
+  };
 
-  begin(frame: string, simulated = false) {
+  begin(
+    frame: string,
+    simulated = false,
+    initialPhase: InstallPhase = 'connect',
+    initialLast: Milestone = 'connected',
+  ) {
+    this.detach();
     this.start = undefined;
     this.version = {};
+    this.phase = initialPhase;
+    this.last = initialLast;
     if (IS_BETA_BUILD) return;
     const service = gatherService();
     if (!service || !sharesInstalls() || !Object.hasOwn(INSTALLERS, frame)) return;
     if ((simulated || new URLSearchParams(location.search).has('demo')) && service.startsWith('https:')) return;
     this.frame = frame;
     this.start = performance.now();
+    if (typeof window !== 'undefined') window.addEventListener('pagehide', this.onPageHide);
+  }
+
+  private detach() {
+    if (typeof window !== 'undefined') window.removeEventListener('pagehide', this.onPageHide);
+  }
+
+  /** Tracks the latest active step and milestone so a mid-flow tab close or exit reports where it stopped. */
+  progress(phase: InstallPhase, last?: Milestone) {
+    if (this.start === undefined) return;
+    this.phase = phase;
+    if (last !== undefined) this.last = last;
   }
 
   get active() {
@@ -527,11 +554,25 @@ export class InstallMeasurement {
   }
 
   fail(phase: InstallPhase, code?: string, last: Milestone = 'none') {
+    if (code && Object.hasOwn(abandonReasons, code)) {
+      this.abandon(phase, code as AbandonReason, last);
+      return;
+    }
     this.send({ frame: this.frame, result: 'failure', ...this.version, phase, reason: reason(code), last });
+  }
+
+  abandon(phase: InstallPhase, code: AbandonReason, last: Milestone = 'none') {
+    this.send({ frame: this.frame, result: 'abandoned', ...this.version, phase, reason: code, last });
+  }
+
+  abandonCurrent(code: AbandonReason) {
+    if (this.start === undefined) return;
+    this.abandon(this.phase, code, this.last);
   }
 
   private send(outcome: Outcome) {
     if (this.start === undefined) return;
+    this.detach();
     this.start = undefined;
     sendOutcome(outcome);
   }

@@ -85,17 +85,38 @@ export class Session extends StandardSession {
       const { screen, flow } = this.s;
       const entering = screen !== previous;
       previous = screen;
-      if (!entering || this.closed || flow !== 'install') return;
+      if (this.closed || flow !== 'install') return;
+      if (entering) {
+        if (screen === 'firing') {
+          this.bootStage = undefined;
+          this.lastError = undefined;
+          this.measurement.begin(this.d.frame.id, this.simulated, 'boot', 'connected');
+        }
+        if (screen === 'error' && !this.s.failure?.pendingReset) {
+          const { phase, code, last } = failureFacts(this.s, this.lastError, this.bootStage);
+          this.measurement.fail(phase, code, last);
+        }
+        if (screen === 'done') this.measurement.success();
+      }
+      if (!this.measurement.active) return;
       if (screen === 'firing') {
-        this.bootStage = undefined;
-        this.lastError = undefined;
-        this.measurement.begin(this.d.frame.id, this.simulated);
+        const last = this.s.wrote ? 'written' : this.s.backupSavedThisRun ? 'backup' : 'connected';
+        this.measurement.progress(this.s.progress.phase, last);
+      } else if (screen === 'setup') {
+        if (this.s.setup.phase === 'waiting') {
+          this.measurement.progress('startup', this.s.wrote ? 'written' : 'connected');
+        } else if (this.s.setup.phase === 'settings') {
+          const steps = this.s.setup.installing ?? [];
+          if (steps.length > 0) {
+            const { phase, last } = appFailure(steps);
+            this.measurement.progress(phase, last === 'connected' ? 'android' : last);
+          } else {
+            this.measurement.progress('app', 'android');
+          }
+        } else {
+          this.measurement.progress('setup', 'installed');
+        }
       }
-      if (screen === 'error' && !this.s.failure?.pendingReset) {
-        const { phase, code, last } = failureFacts(this.s, this.lastError, this.bootStage);
-        this.measurement.fail(phase, code, last);
-      }
-      if (screen === 'done') this.measurement.success();
     });
   }
 
@@ -198,6 +219,7 @@ export class Session extends StandardSession {
   }
 
   override close(): void {
+    this.measurement.abandonCurrent('leftFlow');
     super.close();
     ++this.choice;
     this.waitingPick?.();
@@ -685,6 +707,7 @@ export class Session extends StandardSession {
   }
 
   async openUndo(initialDepth?: UndoDepth): Promise<void> {
+    this.measurement.abandonCurrent('leftFlow');
     const mine = ++this.choice;
     this.confirmedUndo = undefined;
     const u = this.s.undo;

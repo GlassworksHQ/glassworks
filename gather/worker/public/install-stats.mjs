@@ -238,6 +238,12 @@ export const errors = {
   other: 'Unclassified stop',
 };
 
+export const abandonReasons = {
+  usbNotPicked: 'Device picker canceled',
+  tabClosed: 'Tab closed or navigated away',
+  leftFlow: 'Left install flow',
+};
+
 export const apkLines = {
   generic: 'Android 8+',
   legacy: 'Android 6–7',
@@ -272,6 +278,14 @@ export function validOutcome(event, frames) {
       knownKeys(event, [...common, 'apkLine', 'abi']) &&
       allowed(apkLines, event.apkLine) &&
       allowed(apkAbis, event.abi)
+    );
+  }
+  if (event.result === 'abandoned') {
+    return (
+      knownKeys(event, [...common, 'phase', 'reason', 'last']) &&
+      allowed(phases, event.phase) &&
+      allowed(abandonReasons, event.reason) &&
+      allowed(lastSteps, event.last)
     );
   }
   return (

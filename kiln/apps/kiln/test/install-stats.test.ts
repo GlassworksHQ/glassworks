@@ -498,4 +498,65 @@ describe('optional install counts', () => {
     await Promise.resolve();
     expect(send).not.toHaveBeenCalled();
   });
+  it('separates abandoned installs (picker cancel, tab close, left flow) from errors', async () => {
+    shareInstalls(true);
+
+    // Device picker canceled routes to abandoned instead of failure.
+    const canceled = new InstallMeasurement();
+    canceled.begin('sonoff-nspanel-pro-gen2', false, 'boot', 'connected');
+    canceled.fail('boot', 'usbNotPicked', 'connected');
+
+    // Tab close / pagehide reports the latest tracked step and milestone, then disarms.
+    const closing = new InstallMeasurement();
+    closing.begin('sonoff-nspanel-pro-gen2', false, 'boot', 'connected');
+    closing.progress('app', 'android');
+    window.dispatchEvent(new Event('pagehide'));
+    closing.fail('app', 'usbLost', 'android'); // already disarmed
+
+    // Explicit exit via abandonCurrent reports leftFlow; a subsequent pagehide is a no-op.
+    const left = new InstallMeasurement();
+    left.begin('aqara-s1-plus', false, 'backup', 'connected');
+    left.progress('flash', 'backup');
+    left.abandonCurrent('leftFlow');
+    window.dispatchEvent(new Event('pagehide'));
+
+    // Completed installs detach their pagehide listener.
+    const done = new InstallMeasurement();
+    done.begin('generic-android', false, 'app', 'connected');
+    done.usbDevice({ release: '14' });
+    done.success();
+    window.dispatchEvent(new Event('pagehide'));
+
+    await Promise.resolve();
+    const sent = send.mock.calls.map(([, init]) => JSON.parse(String(init.body)));
+    expect(sent).toEqual([
+      {
+        frame: 'sonoff-nspanel-pro-gen2',
+        result: 'abandoned',
+        phase: 'boot',
+        reason: 'usbNotPicked',
+        last: 'connected',
+      },
+      {
+        frame: 'sonoff-nspanel-pro-gen2',
+        result: 'abandoned',
+        phase: 'app',
+        reason: 'tabClosed',
+        last: 'android',
+      },
+      {
+        frame: 'aqara-s1-plus',
+        result: 'abandoned',
+        phase: 'flash',
+        reason: 'leftFlow',
+        last: 'backup',
+      },
+      {
+        frame: 'generic-android',
+        result: 'success',
+        android: 14,
+        duration: 0,
+      },
+    ]);
+  });
 });

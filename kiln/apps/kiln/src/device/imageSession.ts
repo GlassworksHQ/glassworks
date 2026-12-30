@@ -493,6 +493,11 @@ export class ImageSession {
         this.lastError,
       );
       this.stats.fail(phase, code, last);
+    } else if (this.stats.active && patch.work?.step) {
+      const { phase, last } = imageFailure(patch.work.step, {});
+      this.stats.progress(phase, last);
+    } else if (this.stats.active && patch.screen === 'adb') {
+      this.stats.progress('startup', 'written');
     }
     if (patch.screen !== undefined && patch.screen !== this.state.screen) {
       this.visits++;
@@ -558,6 +563,7 @@ export class ImageSession {
 
   /** "Install Glassworks instead", from a community image's screens: its own screen, nothing downloaded for it yet. */
   toGlassworks() {
+    this.stats.abandonCurrent('leftFlow');
     this.selected++;
     // the Glassworks install the choice starts on (the recommended one), not simply the first
     const g = defaultImage(this.recipes.filter((r) => !r.community));
@@ -576,6 +582,7 @@ export class ImageSession {
    * when it is one. A fresh install from the files on: nothing of the last one carries over.
    */
   wayBack(id: string) {
+    this.stats.abandonCurrent('leftFlow');
     const r = this.recipeOf(id);
     if (!r) return;
     const from = this.state.picked;
@@ -1802,7 +1809,7 @@ export class ImageSession {
     const fb = this.fb;
     if (!fb || !s.fastboot?.ok || !s.understood || s.screen === 'working') return;
     this.lastError = undefined;
-    if (!this.recipe.community) this.stats.begin(this.frame.id, this.d.simulated);
+    if (!this.recipe.community) this.stats.begin(this.frame.id, this.d.simulated, 'patch', 'connected');
     if (this.inPlace) return this.runFrom(0);
     const r = this.recipe;
     const steps = this.writes();
@@ -2268,6 +2275,7 @@ export class ImageSession {
   startOver(): void {
     // only once asked (askStartOver): the screen has said what it resets
     if (!this.state.startingOver || !this.canStartOver()) return;
+    this.stats.abandonCurrent('leftFlow');
     this.receiving?.abort();
     this.receiving = undefined;
     this.watching?.abort();

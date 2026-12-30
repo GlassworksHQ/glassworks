@@ -353,6 +353,7 @@ summary {
 .results {
   --done: #199e8c;
   --stopped: #d08700;
+  --abandoned: #7b8494;
   --download: #4c86e8;
   display: grid;
   gap: 18px;
@@ -360,6 +361,7 @@ summary {
 [data-theme='light'] .results {
   --done: #0f8f7d;
   --stopped: #c2700a;
+  --abandoned: #64748b;
   --download: #2563eb;
 }
 .results i.success,
@@ -369,6 +371,10 @@ summary {
 .results i.failure,
 .results .failure::before {
   background: var(--stopped);
+}
+.results i.abandoned,
+.results .abandoned::before {
+  background: var(--abandoned);
 }
 .results i.download,
 .results .download::before {
@@ -400,8 +406,17 @@ summary {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
-.stats.with-downloads {
+.stats.cols-5 {
   grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.stats.cols-6 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.stats.cols-6 .stat:nth-child(4) {
+  border-left: 0;
+}
+.stats.cols-6 .stat:nth-child(n + 4) {
+  border-top: 1px solid var(--edge);
 }
 .stat {
   display: grid;
@@ -546,8 +561,14 @@ summary {
   padding: 22px 0;
   border-top: 1px solid var(--edge);
 }
-.device.has-downloads {
-  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr);
+.device.extra-1 {
+  grid-template-columns: minmax(0, 0.8fr) repeat(3, minmax(0, 1fr));
+}
+.device.extra-2 {
+  grid-template-columns: minmax(0, 0.8fr) repeat(2, minmax(0, 1.1fr));
+}
+.device.extra-2 .about {
+  grid-row: span 2;
 }
 .breakdown .head {
   margin-bottom: 14px;
@@ -631,21 +652,29 @@ summary {
 }
 @media (max-width: 860px) {
   .stats,
-  .stats.with-downloads {
+  .stats.cols-5,
+  .stats.cols-6 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .stat:nth-child(odd) {
+  .stats .stat:nth-child(4) {
+    border-left: 1px solid var(--edge);
+  }
+  .stats .stat:nth-child(odd) {
     border-left: 0;
   }
-  .stat:nth-child(n + 3) {
+  .stats .stat:nth-child(n + 3) {
     border-top: 1px solid var(--edge);
   }
   .panels {
     grid-template-columns: minmax(0, 1fr);
   }
   .device,
-  .device.has-downloads {
+  .device.extra-1,
+  .device.extra-2 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .device.extra-2 .about {
+    grid-row: auto;
   }
   .about {
     grid-column: 1/-1;

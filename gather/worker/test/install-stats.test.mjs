@@ -435,3 +435,56 @@ test('counts anonymous APK download clicks and renders them without affecting co
   assert.equal(onlyDownloads.stats()[1][1], '—');
   assert.match(onlyDownloads.main.textContent, /3 APK downloads/);
 });
+test('tracks abandoned installs separately from errors without penalizing completion rate', async (t) => {
+  const pickerCancel = {
+    result: 'abandoned',
+    frame: 'sonoff-nspanel-pro-gen2',
+    phase: 'boot',
+    reason: 'usbNotPicked',
+    last: 'connected',
+  };
+  const tabClosed = {
+    result: 'abandoned',
+    frame: 'sonoff-nspanel-pro-gen2',
+    phase: 'app',
+    reason: 'tabClosed',
+    last: 'android',
+  };
+  assert.equal((await post(pickerCancel)).status, 204);
+  assert.equal((await post(tabClosed)).status, 204);
+  assert.equal((await post({ ...pickerCancel, reason: 'usbLost' })).status, 400);
+  const data = await summary();
+  assert.deepEqual(
+    data.rows.find((entry) => entry.result === 'abandoned' && entry.reason === 'usbNotPicked'),
+    { ...pickerCancel, count: 1 },
+  );
+
+  const ui = page(t, {
+    rows: [
+      { ...measured, count: 8 },
+      { ...failure, count: 2 },
+      { ...pickerCancel, count: 3 },
+      { ...tabClosed, count: 1 },
+    ],
+    weeks: [
+      { week: 3 * week, ...measured, count: 8 },
+      { week: 3 * week, ...failure, count: 2 },
+      { week: 3 * week, result: 'abandoned', frame: measured.frame, count: 4 },
+    ],
+  });
+  assert.deepEqual(
+    ui.stats().map(([label, value]) => [label, value]),
+    [
+      ['Results', '14'],
+      ['Completion rate', '80%'],
+      ['Most common stop', 'Unexpected boot data'],
+      ['Abandoned', '4'],
+      ['Frames', '1'],
+    ],
+  );
+  assert.match(ui.stats()[1][2], /8 of 10 completed \(excl\. 4 abandoned\)/);
+  assert.match(ui.weeks()[3], /8 completed, 2 stopped, 4 abandoned/);
+  assert.deepEqual(ui.text('.outcome h4'), ['Stopped2', 'Completed8', 'Abandoned4']);
+  assert.match(ui.main.textContent, /Start installerDevice picker canceled/);
+  assert.match(ui.main.textContent, /Install appTab closed or navigated away/);
+});

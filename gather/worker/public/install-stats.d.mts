@@ -2,11 +2,13 @@ export type InstallPhase =
   'connect' | 'boot' | 'backup' | 'patch' | 'flash' | 'verify' | 'startup' | 'app' | 'setup' | 'download';
 export type Milestone =
   'none' | 'connected' | 'matched' | 'backup' | 'written' | 'restored' | 'android' | 'copied' | 'installed';
+export type AbandonReason = 'usbNotPicked' | 'tabClosed' | 'leftFlow';
 export type ApkLine = 'generic' | 'legacy';
 export type ApkAbi = 'arm64-v8a' | 'armeabi-v7a';
 export type Outcome = { frame: string; firmware?: string; build?: string; android?: number } & (
   | { result: 'success'; duration: number }
   | { result: 'failure'; phase: InstallPhase; reason: string; last: Milestone }
+  | { result: 'abandoned'; phase: InstallPhase; reason: AbandonReason; last: Milestone }
   | { result: 'download'; apkLine: ApkLine; abi: ApkAbi }
 );
 export declare function timeBucket(ms: number): number;
@@ -30,4 +32,5 @@ export declare function versionSources(frame: string): {
   firmwareCmd?: string;
 };
 export declare const errors: Record<string, string>;
+export declare const abandonReasons: Record<AbandonReason, string>;
 export declare function validOutcome(input: unknown, frames: object): input is Outcome;
