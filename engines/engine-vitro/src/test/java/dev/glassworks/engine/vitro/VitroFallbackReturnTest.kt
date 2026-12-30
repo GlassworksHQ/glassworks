@@ -3190,7 +3190,8 @@ class VitroFallbackReturnTest {
         assertTrue(now.isActive)
         assertEquals("the picked day", picked, now.start to now.end)
         assertEquals(dev.glassworks.engine.vitro.energy.CompareMode.PREVIOUS, now.compare)
-        assertTrue(all(view).any { it is dev.glassworks.engine.vitro.cards.EnergyCompareCardView && it.isShown })
+        // A tab that's only built now shows the banner with its own first data.
+        awaitCondition("the comparison's banner", tick = { after(50) }) { all(view).any { it is dev.glassworks.engine.vitro.cards.EnergyCompareCardView && it.isShown } }
         assertNotNull("read as January's", now.prefs?.resourceDevices)
         view.header.navigationView!!.performClick()
         awaitMain("the arrow still returns to Home") { host.locations.last() == "$base/home/overview" }
