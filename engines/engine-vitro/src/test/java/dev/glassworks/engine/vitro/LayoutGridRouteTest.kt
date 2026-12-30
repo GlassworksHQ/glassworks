@@ -11,10 +11,9 @@ import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.cards.LayoutCardView
-import dev.glassworks.engine.vitro.cards.columnGap
-import dev.glassworks.engine.vitro.cards.gapText
-import dev.glassworks.engine.vitro.cards.readsGap
-import dev.glassworks.engine.vitro.cards.rowGap
+import dev.glassworks.engine.vitro.cards.GridGaps
+import dev.glassworks.engine.vitro.cards.gapDp
+import dev.glassworks.engine.vitro.cards.gridGaps
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LayoutGrids
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -164,7 +163,9 @@ class LayoutGridRouteTest {
         walk(vv)
     }
 
-    private fun gap(value: Any, vararg vars: Pair<String, String>) = gapText(JSONObject().put("grid-gap", value), mapOf(*vars))
+    private fun gap(value: Any, vararg vars: Pair<String, String>) = gridGaps(JSONObject().put("grid-gap", value), mapOf(*vars))
+    private fun rowGap(gaps: GridGaps) = gapDp(gaps.rows)
+    private fun columnGap(gaps: GridGaps) = gapDp(gaps.columns)
 
     @Test fun gapsFromTheTheme() {
         assertEquals(12f, rowGap(gap("var(--g)", "g" to "12px")))
@@ -175,12 +176,12 @@ class LayoutGridRouteTest {
         assertEquals("a variable that isn't there", 0f, rowGap(gap("var(--g)")))
         assertEquals("the number 0", 0f, rowGap(gap(0)))
         assertEquals("less than nothing", 0f, rowGap(gap("calc(4px - 8px)")))
-        assertNull(rowGap(null))
+        assertNull(rowGap(gridGaps(JSONObject(), emptyMap())))
     }
 
     @Test fun gapsVitroDoesntRead() {
-        for (text in listOf("2vw", "calc(1px + 2%)", "4px 4px 4px", "min(2px, 3px)", "normal", "calc(2vw + 8px)", "calc(8px + (2ch * 2))")) assertFalse(text, readsGap(text))
-        for (text in listOf("0", "8px", "0.5em", "calc(2px * 3)", "calc(2px * 3) 4px", "calc(calc(1rem + .5em) - 2pt)")) assertTrue(text, readsGap(text))
+        for (text in listOf("2vw", "calc(1px + 2%)", "4px 4px 4px", "min(2px, 3px)", "normal", "calc(2vw + 8px)", "calc(8px + (2ch * 2))")) assertFalse(text, gap(text).read)
+        for (text in listOf("0", "8px", "0.5em", "calc(2px * 3)", "calc(2px * 3) 4px", "calc(calc(1rem + .5em) - 2pt)")) assertTrue(text, gap(text).read)
     }
 
     @Test fun theFirstQueryThatMatchesGivesItsGridKeysOnly() {
