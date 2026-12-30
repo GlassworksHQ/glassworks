@@ -51,7 +51,7 @@ data class EdgeInsetsDp(
 private val OWN_SIZES = setOf("custom:bubble-card", "custom:button-card", "custom:clock-weather-card", "custom:mini-graph-card") + listOf(
     "alarm-control-panel", "chips", "climate", "cover", "entity", "fan", "humidifier", "light", "lock", "media-player",
     "number", "person", "select", "title", "update", "vacuum",
-).map { "custom:mushroom-$it-card" }
+).map { "custom:mushroom-" + it + "-card" }
 
 /** Parsed container-level `card-mod` styles that Vitro can apply natively without a browser. */
 data class CardModStyle(
