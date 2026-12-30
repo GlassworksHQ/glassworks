@@ -1,6 +1,7 @@
 {
  "title": "Bubble Card background bounds, inherited icon size and sub-button boxes (#3545)",
  "frames": [],
+ "dark": false,
  "card": {
   "type": "vertical-stack",
   "cards": [

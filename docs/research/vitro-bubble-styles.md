@@ -113,6 +113,9 @@ web card.
 
 Bubble sets the button's background to 100% of the content box. With a 4 px border inside a 324 × 50 px button,
 Gecko measures a 332 × 58 px layer. It starts at x = 0 in LTR and x = −8 in RTL, with y = −4 in both.
+Bubble also writes `background: none` and a 16 px radius inline on `ha-card` (`tools/init.js`). A color behind
+the button needs `!important` to show in the corners.
+
 The parent still clips the layer. The layer's own radius shapes its fill and border. Its text color has no
 visible effect because the text lives in a sibling. The container's color reaches the name and state by inheritance.
 

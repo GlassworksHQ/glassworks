@@ -1,6 +1,7 @@
 {
  "title": "Bubble Card Jinja names, icons and sub-buttons (#3388)",
  "frames": [],
+ "dark": false,
  "card": {
   "type": "vertical-stack",
   "cards": [
@@ -43,7 +44,7 @@
     "card_type": "button",
     "name": "Colors",
     "entity": "switch.fan",
-    "styles": "ha-card {\n{% if is_state(entity, 'on') %}\nbackground: #ffcc80;\n{% else %}\nbackground: #64b5f6;\n{% endif %}\n}\n.bubble-name {\n{% if is_state(entity, 'on') %}\ncolor: #c62828 !important;\nfont-weight: 600;\n{% endif %}\n}"
+    "styles": "ha-card {\n{% if is_state(entity, 'on') %}\nbackground: #ffcc80 !important;\n{% else %}\nbackground: #64b5f6;\n{% endif %}\n}\n.bubble-name {\n{% if is_state(entity, 'on') %}\ncolor: #c62828 !important;\nfont-weight: 600;\n{% endif %}\n}"
    }
   ]
  },

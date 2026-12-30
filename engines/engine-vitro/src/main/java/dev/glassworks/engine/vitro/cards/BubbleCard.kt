@@ -401,8 +401,10 @@ class BubbleCardView internal constructor(
         val layerBorder = if (isMedia) null else look.border(BubbleStyles.BACKGROUND)
         val conditional = raw.text("styles")?.takeIf { !inPopUp && !isMedia && "{%" in it }
         var colors = look
-        val surface = if (conditional != null || look.background(BubbleStyles.CARD) != null) {
-            BubbleCorners(ctx.theme.cardBorderRadiusDp * ctx.dp).fill(look.background(BubbleStyles.CARD) ?: 0).also { background = it }
+        // tools/init.js sets background: none and a 16 px radius inline on ha-card.
+        val surfaceColor = look.background(BubbleStyles.CARD, inline = true)
+        val surface = if (conditional != null || surfaceColor != null) {
+            BubbleCorners(16f * ctx.dp).fill(surfaceColor ?: 0).also { background = it }
         } else null
         val layerCorners = BubbleCorners(if (isMedia) radius else look.number(BubbleStyles.BACKGROUND, "border-radius")?.times(ctx.dp) ?: radius)
         val layerFill = layerCorners.fill(0)
@@ -588,7 +590,7 @@ class BubbleCardView internal constructor(
         // Repaint the existing controls so an answer cannot interrupt a slider drag or dismiss a menu.
         if (conditional != null) templates.watch(conditional, eid) { css ->
             colors = BubbleLook.of(BubbleStyles.parse(css), ctx.theme, ctx.cardVars, BubbleUses(raw, eid))
-            surface?.setColor(colors.background(BubbleStyles.CARD) ?: 0)
+            surface?.setColor(colors.background(BubbleStyles.CARD, inline = true) ?: 0)
             name.setTextColor(colors.paint(BubbleStyles.NAME, "color", textColor) ?: textColor)
             val stateColor = colors.paint(BubbleStyles.STATE, "color", textColor) ?: textColor
             stateLine.setTextColor(withAlpha(stateColor, if (showName) 0.7f else 1f))

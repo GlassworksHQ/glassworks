@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.drawable.GradientDrawable
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
@@ -130,6 +131,13 @@ class BubbleTemplatesTest {
 
     @Test fun conditionalColorUpdatesKeepTheControlAndClearWhenTheBranchChanges() {
         val style = """
+            ha-card {
+            {% if is_state(entity, 'on') %}
+            background: #ffcc80;
+            {% else %}
+            background: #ffcc80 !important;
+            {% endif %}
+            }
             .bubble-name {
             {% if is_state(entity, 'on') %}
             color: #ff0000;
@@ -144,12 +152,17 @@ class BubbleTemplatesTest {
         assertEquals(style, query.request.getString("template"))
         assertEquals("switch.fan", query.vars!!.getString("entity"))
         val before = label.currentTextColor
-        query.answer(".bubble-name { color: #ff0000; }")
+        val surface = view.background as GradientDrawable
+        assertEquals(16f * activity.resources.displayMetrics.density, surface.cornerRadius, 0.01f)
+        query.answer("ha-card { background: #ffcc80 } .bubble-name { color: #ff0000; }")
+        assertEquals(0, surface.color!!.defaultColor)
         assertEquals(android.graphics.Color.RED, label.currentTextColor)
-        query.answer(".bubble-name { color: #0000ff; }")
+        query.answer("ha-card { background: #ffcc80 !important } .bubble-name { color: #0000ff; }")
+        assertEquals(0xffffcc80.toInt(), surface.color!!.defaultColor)
         assertEquals(android.graphics.Color.BLUE, label.currentTextColor)
         query.answer("")
         assertEquals(before, label.currentTextColor)
+        assertEquals(0, surface.color!!.defaultColor)
         assertTrue(label in descendants(view))
     }
 

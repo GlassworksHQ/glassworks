@@ -610,7 +610,9 @@ internal class BubbleUses(private val raw: org.json.JSONObject, private val enti
     }
 
     /** Bubble sets this one on the element itself, so the card's counts only with `!important`. */
-    fun inline(selector: String, property: String): Boolean = selector == BubbleStyles.ICON && property == "color" && !separator
+    fun inline(selector: String, property: String): Boolean =
+        (selector == BubbleStyles.ICON && property == "color" && !separator) ||
+            (selector == BubbleStyles.CARD && property == "background")
 
     /** Bubble's names for each color it draws, first choice first. [given]: whether the `styles` give a part its own background. */
     fun names(given: (String) -> Boolean): List<List<String>> = buildList {
