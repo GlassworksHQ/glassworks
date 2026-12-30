@@ -141,7 +141,10 @@ class EnergyDevicesGraphCardView internal constructor(
         val used = HaFormat.formatNumberWithUnit(v, data?.unitOf(resource).orEmpty(), locale, if (v < 0.1) HaFormat.NumberOptions(maximumFractionDigits = 3) else null)
         val share = if (mode != PIE) null else percent(shown.map { (if (at.compared) it.compared else it.value)?.coerceAtLeast(0.0) ?: 0.0 }, shown.indexOf(d))
         val said = if (share == null || share == 0.0) used else used + " (" + HaFormat.formatNumberWithUnit(share, "%", locale) + ")"
-        val name = HaText.ui(PREFIX + (if (at.compared) "previous_" else "") + if (resource == EnergyPrefs.ELECTRICITY) "energy_usage" else "consumption")
+        val name = HaText.ui(PREFIX + when (resource) {
+            EnergyPrefs.ELECTRICITY -> if (at.compared) "previous_energy_usage" else "energy_usage"
+            else -> if (at.compared) "previous_consumption" else "consumption"
+        })
         val row = ChartTip.Row(EnergyChart.see(d.color, if (at.compared) 0x32 else 0x7F), name, said)
         ChartTips.show(ctx, chart, ChartTip(listOf(ChartTip.Part(d.name, listOf(row), under = d.statistic?.let(EnergyChartWords::areaName)))), x, y)
     }
