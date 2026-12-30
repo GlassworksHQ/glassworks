@@ -12,7 +12,6 @@ import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.model.truthy
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.FIRST_SCREEN_SHARE
-import dev.glassworks.engine.vitro.ui.VitroView.Companion.playsLiveVideo
 import java.util.IdentityHashMap
 
 // A sections view's sliced build: which cards wait for a chunk ([sectionSlices]), read by [buildSection] and
