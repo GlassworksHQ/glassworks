@@ -105,6 +105,20 @@ test('the first handoff is scoped to the owner, idempotent and invisible to room
   assert.equal((await c.create(example)).status, 410);
 });
 
+test('takes every answer to what the panel shows after its first start, in words, and no other', async () => {
+  for (const [screen, words] of [
+    ['home', 'The owner saw the home screen.'],
+    ['starting', 'The owner saw a message that the panel is starting.'],
+    ['logo', 'The owner saw the startup logo.'],
+    ['blank', 'The owner saw a blank screen.'],
+  ]) {
+    const c = client();
+    const made = await ok(c.create({ frame: example.frame, check: 'startup', screen, copy: 'none' }));
+    assert.ok(made.body.split('\n').includes(words), screen);
+  }
+  assert.equal((await client().create({ frame: example.frame, check: 'startup', screen: 'other', copy: 'none' })).status, 400);
+});
+
 test('rejects invalid fields, raw logs, secrets and files unrelated to the selected frame', async () => {
   for (const extra of [
     { log: 'raw' },

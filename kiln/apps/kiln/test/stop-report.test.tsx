@@ -83,11 +83,12 @@ describe('at the first start', () => {
     noteStop(frame.id); // another try stopped
     page();
     expect([!!card(), !!link()]).toEqual([true, false]);
-    for (const [answer, seen] of [['Home screen', 'home'], ['Startup logo', 'logo'], ['Blank screen', 'blank']] as const) {
+    for (const [answer, seen] of [['Home screen', 'home'], ['A message that it’s starting', 'starting'], ['Startup logo', 'logo'], ['Blank screen', 'blank']] as const) {
       choose(answer);
       expect([!!card(), !!link()], answer).toEqual([true, false]);
-      const { facts } = await send(card()!);
+      const { shown, facts } = await send(card()!);
       expect(facts).toMatchObject({ screen: seen, stop: { reason: 'startup' } });
+      if (seen === 'starting') expect(shown).toContain('The owner saw a message that the panel is starting.');
       page();
     }
     t.s.close();
