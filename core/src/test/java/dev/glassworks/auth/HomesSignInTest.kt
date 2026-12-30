@@ -1291,7 +1291,10 @@ class HomesSignInTest {
     }
 
     /** Android publishes a preference edit in memory before the disk write can fail. */
-    private fun failCommit(file: SharedPreferences, action: () -> Unit) {
+    private fun failCommit(file: SharedPreferences, action: () -> Unit) = onCommit(file, answer = false, seen = {}, action)
+
+    /** [seen] runs as soon as an edit can be read, before the code that made it goes on. */
+    private fun onCommit(file: SharedPreferences, answer: Boolean, seen: () -> Unit, action: () -> Unit) {
         val raw = file.javaClass.getDeclaredField("raw").apply { isAccessible = true }
         val original = raw.get(file) as SharedPreferences
         val failing = object : SharedPreferences by original {
@@ -1300,7 +1303,8 @@ class HomesSignInTest {
                 return object : SharedPreferences.Editor by staged {
                     override fun commit(): Boolean {
                         staged.commit()
-                        return false
+                        seen()
+                        return answer
                     }
                 }
             }
@@ -1353,11 +1357,48 @@ class HomesSignInTest {
         }
     }
 
+    private fun homesFile() =
+        homes.javaClass.getDeclaredField("sp").apply { isAccessible = true }.get(homes) as SharedPreferences
+
+    /** Pocket looks from the main thread, at any moment: signed out must never be there with what it says about a sign-in. */
+    @Test fun whoeverSeesTheSignInGoneSeesWhatItLeftBehind() {
+        val (a, _) = two()
+        HaAuth.accessDenied = "test"
+        x.ended += "x-one"
+        ask(force = true).get()
+        assertTrue(HaAuth.homeRefused)
+        val seen = LinkedBlockingQueue<List<Any?>>()
+        onCommit(homesFile(), answer = true, seen = {
+            if (homes.signIn(a) == null) seen += listOf(HaAuth.homeRefused, HaAuth.accessDenied, HaAuth.takeLeftHome())
+        }) {
+            val done = LinkedBlockingQueue<Boolean>()
+            HaAuth.signOut("test") { done += it }
+            assertEquals(true, done.poll(10, TimeUnit.SECONDS))
+        }
+        assertEquals("refused, denied, left by someone", listOf(false, null, true), seen.poll())
+    }
+
+    @Test fun aSignOutThatWasNotSavedKeepsTheRefusalAndLeavesNobodySignedOut() {
+        val (a, _) = two()
+        x.ended += "x-one"
+        ask(force = true).get()
+        HaAuth.accessDenied = "test"
+        failCommit(homesFile()) {
+            val done = LinkedBlockingQueue<Boolean>()
+            HaAuth.signOut("test") { done += it }
+            assertEquals(false, done.poll(10, TimeUnit.SECONDS))
+        }
+        assertEquals(x.signIn("one"), homes.signIn(a))
+        assertTrue(HaAuth.homeRefused)
+        assertEquals("test", HaAuth.accessDenied)
+        assertFalse(HaAuth.takeLeftHome())
+        HaAuth.accessDenied = null
+    }
+
     @Test fun failedHomeMoveKeepsTheAccountAddressAndPage() {
         val (id, _) = two()
         val old = homes.get(id)
-        val file = homes.javaClass.getDeclaredField("sp").apply { isAccessible = true }.get(homes) as SharedPreferences
-        failCommit(file) { assertFalse(HaAuth.moveHome(id, y.base, y.signIn("new"))) }
+        failCommit(homesFile()) { assertFalse(HaAuth.moveHome(id, y.base, y.signIn("new"))) }
         assertEquals(old, homes.get(id))
         assertEquals(x.signIn("one"), homes.signIn(id))
         assertEquals("", WebContexts.current(app, ""))
