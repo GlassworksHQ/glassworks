@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.data.RegistryConnection
 import dev.glassworks.engine.vitro.data.ServiceCallOutcome
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
@@ -43,7 +44,7 @@ import java.time.Duration
 class MoreInfoUnavailableTest {
     private val activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
-    private val id = "sensor.cabin"
+    private var id = "sensor.cabin"
     private var version = "2027.1.0b1"
     private val requests = mutableListOf<JSONObject>()
     private val replies = mutableListOf<(Boolean, Any?, JSONObject?) -> Unit>()
@@ -91,6 +92,11 @@ class MoreInfoUnavailableTest {
             "not_provided_title" to "Entity isn't available",
             "not_provided" to "The {integration} integration isn't providing this entity right now. If you just enabled it, it shows up once the integration has reloaded.",
             "integration_state.no_longer_provided" to "The {integration} integration isn't providing this entity. If you just enabled it, it shows up once the integration has reloaded. If you don't use it anymore, you can delete it in the settings.",
+            "integration_state.setup_retry" to "The {integration} integration can't connect right now and keeps trying.",
+            "integration_state.setup_error" to "The {integration} integration couldn't be set up.",
+            "integration_state.setup_in_progress" to "The {integration} integration is still starting.",
+            "integration_state.not_loaded" to "The {integration} integration isn't loaded.",
+            "details.reason" to "Reason",
             "details.unavailable_since" to "Unavailable since",
             "details.last_known_state" to "Last known state",
         ).mapKeys { prefix + it.key } + mapOf(
@@ -99,7 +105,10 @@ class MoreInfoUnavailableTest {
         ))
     }
 
-    @After fun reset() = HaText.reset()
+    @After fun reset() {
+        HaText.reset()
+        HaDisplay.reset()
+    }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(40))
     private fun all(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
@@ -113,7 +122,7 @@ class MoreInfoUnavailableTest {
                     titleRequest = message
                     titleReply = reply
                 }
-                if (message.optString("type") in listOf(GET, HISTORY, UPDATE)) {
+                if (message.optString("type") in listOf(GET, HISTORY, UPDATE, CONFIG)) {
                     requests += message
                     replies += reply
                 }
@@ -150,6 +159,136 @@ class MoreInfoUnavailableTest {
         idle()
         answer(GET, entry("user"))
         assertFalse("Entity is disabled" in texts(sheet))
+    }
+
+    @Test fun noExplanationUntilTheFirstRegistryAnswerAndNoFlickerOnReconnect() {
+        store.markSnapshot(setOf(id))
+        verified = true
+        settings = true
+        val sheet = open()
+        assertFalse("Unavailable" in texts(sheet))
+        answer(GET, entry("user"))
+        val stale = requireNotNull(button(sheet))
+        sheet.reconnected()
+        assertTrue("Entity is disabled" in texts(sheet))
+        assertTrue(button(sheet) == null)
+        stale.performClick()
+        assertEquals(GET, requests.single().getString("type"))
+        answer(GET, failure = "unauthorized")
+        assertTrue("This entity is unavailable." in texts(sheet))
+        assertFalse("Entity is disabled" in texts(sheet))
+    }
+
+    @Test fun missingAndRestoredCamerasHaveNoHistoryButton() {
+        id = "camera.cabin"
+        store.markSnapshot(setOf(id))
+        val sheet = open()
+        assertFalse(sheet.historyTabButton.isShown)
+        store.putLocal(restored.copy(entityId = id))
+        idle()
+        assertFalse(sheet.historyTabButton.isShown)
+    }
+
+    @Test fun disabledTitleUsesItsRegistryNameDeviceAndAreaOnlyWhileMissing() {
+        HaDisplay.applyAreas(JSONArray().put(JSONObject().put("area_id", "office").put("name", "Study")))
+        HaDisplay.applyDevices(JSONArray().put(JSONObject().put("id", "desk").put("area_id", "office").put("name", "Desk")))
+        store.markSnapshot(setOf(id))
+        for (renamed in listOf(false, true)) {
+            val sheet = open()
+            val registry = entry("user").put("original_name", "Power").put("device_id", "desk").put("next_name_part", "device")
+            if (renamed) registry.put("name", "Lamp")
+            answer(GET, registry)
+            val words = texts(sheet)
+            assertTrue((if (renamed) "Lamp" else "Power") in words)
+            assertTrue(words.any { "Study" in it && "Desk" in it })
+            assertFalse(id in words)
+            if (renamed) sheet.moreInfoPicture("disabled-title")
+            sheet.dismiss()
+        }
+    }
+
+    private fun config(state: String, owner: String = "hub") = JSONObject().put("config_entry",
+        JSONObject().put("entry_id", owner).put("state", state).put("reason", "Hub offline").put("title", "Private title"))
+
+    @Test fun restoredEntityUsesOnlyItsOwnConfigEntryAndShowsTheReasonForErrors() {
+        verified = true
+        store.putLocal(restored)
+        for ((state, key) in listOf("setup_retry" to "setup_retry", "setup_error" to "setup_error",
+            "migration_error" to "setup_error", "setup_in_progress" to "setup_in_progress", "not_loaded" to "not_loaded",
+            "failed_unload" to "not_loaded", "unload_in_progress" to "not_loaded", "loaded" to "no_longer_provided")) {
+            val sheet = open()
+            answer(GET, entry(null).put("config_entry_id", "hub"))
+            answer(HISTORY, failure = "unauthorized")
+            val single = requests.single()
+            assertEquals(setOf("type", "entry_id"), single.keys().asSequence().toSet())
+            assertEquals("hub", single.getString("entry_id"))
+            assertFalse(texts(sheet).any { "delete" in it })
+            answer(CONFIG, config(state))
+            val words = texts(sheet)
+            assertTrue(HaText.ui(prefix + "integration_state." + key, "integration" to "Demo") in words)
+            val error = key == "setup_retry" || key == "setup_error"
+            assertEquals(error, "Reason" in words)
+            assertEquals(error, "Hub offline" in words)
+            assertFalse("Private title" in words)
+            if (state == "setup_retry") {
+                sheet.moreInfoPicture("retry-admin")
+                verified = false
+                tokenChanged()
+                idle()
+                assertFalse("Hub offline" in texts(sheet))
+                sheet.moreInfoPicture("retry-member")
+                verified = true
+            }
+            sheet.dismiss()
+        }
+    }
+
+    @Test fun onlyAConfirmedAdminCanReadTheReasonAndAReconnectRetiresTheOldAnswer() {
+        store.putLocal(restored)
+        val sheet = open()
+        val item = entry(null).put("config_entry_id", "hub")
+        answer(GET, item)
+        answer(HISTORY, failure = "unauthorized")
+        assertTrue(requests.isEmpty())
+        assertFalse(texts(sheet).any { "delete" in it })
+        verified = true
+        tokenChanged()
+        idle()
+        assertEquals(CONFIG, requests.single().getString("type"))
+        sheet.reconnected()
+        answer(GET, item)
+        answer(CONFIG, config("loaded"))
+        assertFalse(texts(sheet).any { "delete" in it })
+        answer(CONFIG, config("setup_retry"))
+        assertTrue("Hub offline" in texts(sheet))
+        sheet.reconnected()
+        assertTrue(texts(sheet).any { "keeps trying" in it })
+        answer(GET, item)
+        answer(CONFIG, config("loaded"))
+        assertTrue(texts(sheet).any { "delete" in it })
+        sheet.reconnected()
+        assertFalse(texts(sheet).any { "delete" in it })
+    }
+
+    @Test fun missingOrUnverifiedIntegrationDataNeverSuggestsDeletion() {
+        store.putLocal(restored)
+        verified = true
+        for (outcome in listOf("absent", "refused", "other", "unknown")) {
+            val sheet = open()
+            val item = entry(null)
+            if (outcome != "absent") item.put("config_entry_id", "hub")
+            answer(GET, item)
+            answer(HISTORY, failure = "unauthorized")
+            when (outcome) {
+                "refused" -> answer(CONFIG, failure = "unauthorized")
+                "other" -> answer(CONFIG, config("loaded", "other"))
+                "unknown" -> answer(CONFIG, config("new_state"))
+            }
+            assertTrue(HaText.ui(prefix + "not_provided", "integration" to "Demo") in texts(sheet))
+            assertFalse(texts(sheet).any { "delete" in it })
+            assertTrue(requests.isEmpty())
+            sheet.dismiss()
+        }
     }
 
     @Test fun disabledSourcesAreDistinct() {
@@ -441,6 +580,7 @@ class MoreInfoUnavailableTest {
     }
 
     private companion object {
+        const val CONFIG = "config_entries/get_single"
         const val GET = "config/entity_registry/get"
         const val HISTORY = "history/history_during_period"
         const val UPDATE = "config/entity_registry/update"

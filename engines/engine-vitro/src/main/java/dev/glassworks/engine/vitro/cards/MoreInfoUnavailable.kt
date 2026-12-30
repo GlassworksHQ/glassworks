@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
@@ -22,7 +23,11 @@ internal fun unavailableInfo(ctx: VitroCardContext, id: String, state: EntitySta
         HaRelease.hasReported(HaChange.MORE_INFO_UNAVAILABLE, ctx.haConfig())
 
 /** Keep just what this view shows. A registry response can also contain private settings. */
-internal class UnavailableEntry(val platform: String, val disabledBy: String?, val device: String?) {
+internal class UnavailableEntry(
+    val platform: String, val disabledBy: String?, val display: HaDisplay.Entry,
+    val configId: String?, val scriptId: String?,
+) {
+    val device get() = display.deviceId
     val canEnable get() = disabledBy == "user" || disabledBy == "integration"
 
     companion object {
@@ -31,7 +36,36 @@ internal class UnavailableEntry(val platform: String, val disabledBy: String?, v
             if (obj.opt("entity_id") != id || !obj.has("disabled_by")) return null
             val by = if (obj.isNull("disabled_by")) null else obj.opt("disabled_by") as? String ?: return null
             val platform = obj.opt("platform") as? String ?: return null
-            return UnavailableEntry(platform, by, obj.opt("device_id") as? String)
+            fun field(key: String) = (obj.opt(key) as? String)?.takeIf { it.isNotBlank() }
+            val display = HaDisplay.Entry(platform, null, null, null, deviceId = field("device_id"),
+                name = field("name") ?: field("original_name"), areaId = field("area_id"), nextNamePart = field("next_name_part"))
+            return UnavailableEntry(platform, by, display, field("config_entry_id"),
+                if (id.startsWith("script.")) field("unique_id") else null)
+        }
+    }
+}
+
+/** Only a confirmed loaded integration can have stopped providing a restored entity. */
+private class IntegrationStatus(val state: String, val reason: String?) {
+    fun description(restored: Boolean): String = when (state) {
+        "setup_retry" -> "integration_state.setup_retry"
+        "setup_error", "migration_error" -> "integration_state.setup_error"
+        "setup_in_progress" -> "integration_state.setup_in_progress"
+        "not_loaded", "failed_unload", "unload_in_progress" -> "integration_state.not_loaded"
+        "loaded" -> if (restored) "integration_state.no_longer_provided" else "not_provided"
+        else -> "not_provided"
+    }
+
+    companion object {
+        fun read(id: String, response: Any?): IntegrationStatus? {
+            val obj = (response as? JSONObject)?.optJSONObject("config_entry") ?: return null
+            if (obj.opt("entry_id") != id) return null
+            val state = obj.opt("state") as? String ?: return null
+            val reason = when (state) {
+                "setup_retry", "setup_error", "migration_error" -> obj.opt("reason") as? String
+                else -> null
+            }
+            return IntegrationStatus(state, reason?.takeIf { it.isNotBlank() })
         }
     }
 }
@@ -39,6 +73,7 @@ internal class UnavailableEntry(val platform: String, val disabledBy: String?, v
 /** The History tab and font relayout replace the body, but keep its reads and any pending action. */
 internal class UnavailableDialog {
     private var open: MoreInfoUnavailable? = null
+    val entry get() = open?.entry
 
     fun clear() {
         open?.close()
@@ -70,7 +105,10 @@ internal class MoreInfoUnavailable(
     private var generation = 0
     private var pending = false
     private var unknown = false
-    private var entry: UnavailableEntry? = null
+    var entry: UnavailableEntry? = null
+        private set
+    private var status: IntegrationStatus? = null
+    private var configRequest: Any? = null
     private var platform: String? = null
     private var title: String? = null
     private var previous: EntityState? = null
@@ -103,20 +141,50 @@ internal class MoreInfoUnavailable(
         val request = ++generation
         source = ctx.connection() as? RegistryConnection
         pending = true
-        entry = null
-        unknown = false
+        // Keep the previous explanation while refreshing, but retire all its actions and requests.
+        configRequest = null
+        // A restart can turn a loaded integration into one that is retrying.
+        if (status?.state == "loaded") status = null
         ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", id)) { ok, response, error ->
             val answer = if (ok) UnavailableEntry.read(id, response) else null
             val notFound = !ok && error?.opt("code") == "not_found"
             ctx.main.post {
                 if (request != generation || !current()) return@post
                 pending = false
+                if (entry?.configId != answer?.configId || answer?.disabledBy != null) status = null
                 entry = answer
                 unknown = notFound
                 if (answer != null && answer.platform != platform) loadTitle(answer.platform)
-                render()
+                if (initial == null) host.rebind() else render()
             }
         }
+    }
+
+    private fun verified() = source?.takeIf { it == ctx.connection() && ctx.haConnected() && !ctx.scope.lookOnly && it.verifiedAdmin }
+
+    // auth/current_user can arrive after the registry. Never retain a config entry or its options.
+    private fun integrationStatus(): IntegrationStatus? {
+        if (verified() == null) {
+            configRequest = null
+            status = null
+            return null
+        }
+        val item = entry ?: return null
+        val configId = item.configId ?: return null
+        if (!pending && configRequest == null) {
+            val request = Any()
+            configRequest = request
+            val message = JSONObject().put("type", "config_entries/get_single").put("entry_id", configId)
+            ctx.callWs(message) { ok, response, _ ->
+                val answer = if (ok) IntegrationStatus.read(configId, response) else null
+                ctx.main.post {
+                    if (request !== configRequest || !current() || item !== entry || verified() == null) return@post
+                    status = answer
+                    render()
+                }
+            }
+        }
+        return status
     }
 
     // An unloaded integration's title may not be in the dashboard's dictionary.
@@ -212,8 +280,8 @@ internal class MoreInfoUnavailable(
     }
 
     private fun admin(item: UnavailableEntry): RegistryConnection? {
-        if (!current() || item !== entry || !settingsAllowed() || ctx.scope.lookOnly || !ctx.haConnected()) return null
-        return source?.takeIf { it == ctx.connection() && it.verifiedAdmin }
+        if (pending || !current() || item !== entry || !settingsAllowed()) return null
+        return verified()
     }
 
     // A lost answer permits a fresh read only. Even a successful request needs a matching entry.
@@ -254,24 +322,23 @@ internal class MoreInfoUnavailable(
     private fun content() {
         val reason = entry
         view.clear()
+        if (pending && reason == null && !unknown) return
         if (word("not_found_title").isEmpty()) return view.line(HaText.ui("ui.dialogs.entity_registry.editor.unavailable"))
         if (unknown) return view.message("help-circle-outline", word("not_found_title"), word("not_found"))
-        if (reason == null) {
-            val key = if (pending) "state.default.unavailable" else "ui.dialogs.entity_registry.editor.unavailable"
-            return view.line(HaText.ui(key))
-        }
+        if (reason == null) return view.line(HaText.ui("ui.dialogs.entity_registry.editor.unavailable"))
         val integration = title?.takeIf { reason.platform == platform } ?: reason.platform
         if (reason.disabledBy != null) {
             val description = word("disabled_by.${reason.disabledBy}", integration)
             view.message("cancel", word("disabled_title"), description.ifEmpty { HaText.ui("ui.dialogs.entity_registry.editor.entity_disabled") })
         } else {
-            val description = if (initial == null) "not_provided" else "integration_state.no_longer_provided"
+            val config = integrationStatus()
+            val description = config?.description(initial != null) ?: "not_provided"
             view.message("power-plug-off-outline", word("not_provided_title"), word(description, integration))
-            val last = previous
-            if (last != null) {
+            val history = previous?.let { last ->
                 val since = last.relativeLastChanged(ctx.now() / 1000.0)
-                view.details(word("details.unavailable_since"), since.orEmpty(), word("details.last_known_state"), last.formattedState())
+                listOf(word("details.unavailable_since") to since.orEmpty(), word("details.last_known_state") to last.formattedState())
             }
+            view.details(word("details.reason"), config?.reason, history.orEmpty())
         }
     }
 

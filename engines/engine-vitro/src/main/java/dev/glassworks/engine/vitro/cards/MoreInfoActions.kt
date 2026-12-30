@@ -23,6 +23,7 @@ import org.json.JSONObject
 internal class MoreInfoActions(
     private val ctx: VitroCardContext,
     private val header: MoreInfoSheetHeader,
+    private val unavailable: UnavailableDialog,
     private val inFrontend: () -> ((entityId: String, view: String, reason: String) -> Unit)?,
     private val leave: () -> Unit,
     private val details: () -> Unit,
@@ -75,6 +76,11 @@ internal class MoreInfoActions(
         header.offer(settings = false, menu = false)
     }
 
+    // Pocket can regain its map handler on resume without an entity or user update.
+    fun visible() {
+        if (id != null && directionsHandler() != null) refresh()
+    }
+
     /** The entity's state, the user or the registry may have changed what there is. */
     fun refresh() {
         header.applyBreadcrumbStyle()
@@ -92,7 +98,10 @@ internal class MoreInfoActions(
             domain = id.substringBefore('.'),
             favorites = entry != null && s != null && MoreInfoRows.hasFavorites(s),
             device = entry?.deviceId != null, service = entry?.deviceId in HaDisplay.deviceRegistry.services,
-            edit = s?.let { MoreInfoRows.editPath(it, uniqueId) },
+            edit = s?.let {
+                val scriptId = if (unavailableInfo(ctx, id, s)) unavailable.entry?.scriptId else uniqueId
+                MoreInfoRows.editPath(it, scriptId)
+            },
             snapshot = id.startsWith("camera.") && HaRelease.has(HaChange.MORE_INFO_CAMERA_SNAPSHOT, ctx.haConfig()),
             directions = directionsHandler() != null && location(s) != null,
         )

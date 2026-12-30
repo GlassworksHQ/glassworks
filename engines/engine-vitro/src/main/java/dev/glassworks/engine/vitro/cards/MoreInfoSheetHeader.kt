@@ -249,8 +249,8 @@ internal class MoreInfoSheetHeader(
      * last one present on the `.main` line and the rest over it, joined by [HaDisplay.contextSeparator]. Without a
      * registry entry, the friendly name alone. Returns the TalkBack pane title (`crumbs.joinToString(" ")`).
      */
-    fun setTitle(id: String, s: EntityState?, childTitle: String?): String {
-        val parts = HaDisplay.nameParts(id, s?.friendlyName ?: id)
+    fun setTitle(id: String, s: EntityState?, childTitle: String?, missing: HaDisplay.Entry? = null): String {
+        val parts = HaDisplay.nameParts(missing ?: HaDisplay.registry[id], s?.friendlyName ?: id)
         val crumbs = listOfNotNull(parts.area, parts.parentDevice, parts.device, parts.entity)
         // A child view's title is its own (`_computeViewTitle`), over the whole name (HA pops none off the breadcrumb).
         val main = childTitle ?: crumbs.lastOrNull() ?: id

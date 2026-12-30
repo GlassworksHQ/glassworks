@@ -102,7 +102,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         onHistory = { if (!showingHistory) openHistory() },
         onEnlarge = if (wide && !HaRelease.has(HaChange.MORE_INFO_DIRECTIONS, ctx.haConfig())) ::toggleWidth else null,
     )
-    internal val actions = MoreInfoActions(ctx, header, { inFrontend.takeIf { trace == null } }, ::dismiss) { entityId?.let { MoreInfoDetails.open(host, it) } }
+    private val unavailable = UnavailableDialog()
+    internal val actions = MoreInfoActions(ctx, header, unavailable, { inFrontend.takeIf { trace == null } }, ::dismiss) { entityId?.let { MoreInfoDetails.open(host, it) } }
 
     /** The sheet's surface: what a screenshot compares with HA's dialog (the parity harness, #885). */
     internal val surface: View get() = panel
@@ -177,6 +178,12 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
         clockTick.setPaused(!isShown)
+        if (isShown) actions.visible()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility == VISIBLE && isShown) actions.visible()
     }
 
     init {
@@ -329,13 +336,11 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     /** `_shouldShowHistory`: a dialog of its own, and HA's history or its logbook (the tab shows either). */
     private fun showHistoryButton(id: String) {
-        if (showingHistory || child != null) {
-            header.setHistoryVisible(false)
-            return
-        }
-        val tab = historyLoaded() || HaLogbook.shows(id, ctx.store[id], ctx.haConfig())
-        val own = MoreInfoPresenters.forDomain(id.substringBefore('.')).hasHistoryTab
-        header.setHistoryVisible(tab && (own || unavailableInfo(ctx, id, ctx.store[id])))
+        if (showingHistory || child != null) return header.setHistoryVisible(false)
+        val domain = id.substringBefore('.')
+        val tab = if (unavailableInfo(ctx, id, ctx.store[id])) domain != "camera" && domain != "configurator"
+            else MoreInfoPresenters.forDomain(domain).hasHistoryTab
+        header.setHistoryVisible(tab && (historyLoaded() || HaLogbook.shows(id, ctx.store[id], ctx.haConfig())))
     }
 
     /**
@@ -908,12 +913,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     private val host = SheetHost()
-    private val unavailable = UnavailableDialog()
 
-    /**
-     * The domain views this sheet still builds itself, each as a [MoreInfoPresenter] over its build method, registered
-     * in [MoreInfoPresenters]. Temporary: each moves to a file of its own, as [MoreInfoVacuumPresenter] is.
-     */
+    /** Presenters still built here until they move to their own files like [MoreInfoVacuumPresenter]. */
     internal object Presenters {
         /** A presenter over one of the sheet's build methods; it mounts only on the sheet's own host. */
         private open class Adapter(
@@ -952,7 +953,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     private fun setTitle(id: String, s: EntityState?) {
         // TalkBack names the sheet by the whole name, as HA's dialog is labelled by its title.
-        val full = header.setTitle(id, s, child?.title)
+        val full = header.setTitle(id, s, child?.title, if (s == null) unavailable.entry?.display else null)
         breadcrumbWeight = header.breadcrumbWeight
         // The title last set is kept here: View's getter is API 28, and the setter runs only where it exists.
         if (full != paneTitle) {

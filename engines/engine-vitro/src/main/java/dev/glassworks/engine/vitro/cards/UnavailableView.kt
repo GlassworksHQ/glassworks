@@ -71,7 +71,8 @@ internal class UnavailableView(host: MoreInfoHost) : LinearLayout(host.ctx.conte
 
     fun error(message: String) = add(HaAlert(ctx).apply { bind(message) }, MATCH_PARENT)
 
-    fun details(first: String, since: String, second: String, state: String) {
+    fun details(reasonLabel: String, reason: String?, history: List<Pair<String, String>>) {
+        if (reason == null && history.isEmpty()) return
         val card = LinearLayout(context).apply {
             orientation = VERTICAL
             val x = ctx.px(16f)
@@ -83,7 +84,12 @@ internal class UnavailableView(host: MoreInfoHost) : LinearLayout(host.ctx.conte
                 setStroke(ctx.px(1f), theme.dividerColor)
             }
         }
-        for ((key, value) in listOf(first to since, second to state)) {
+        if (reason != null) {
+            val start = if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
+            card.addView(label(reasonLabel, secondary = true).apply { gravity = start }, MATCH_PARENT, WRAP_CONTENT)
+            card.addView(label(reason).apply { gravity = start }, MATCH_PARENT, WRAP_CONTENT)
+        }
+        for ((key, value) in history) {
             val row = LinearLayout(context)
             val rtl = pageRtl(this)
             val title = label(key, secondary = true).apply { maxWidth = ctx.px(180f) }

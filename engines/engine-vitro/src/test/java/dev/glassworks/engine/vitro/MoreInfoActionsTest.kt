@@ -116,6 +116,31 @@ class MoreInfoActionsTest {
         idleMainLooper()
     }
 
+    @Test fun directionsReturnWhenPocketResumesWithoutAnEntityChange() {
+        version = "2027.1.0"
+        admin = false
+        locate(12.5, -34)
+        val sheet = open("sensor.power")
+        assertTrue(button(sheet, HaText.ui("ui.common.menu")) == null)
+        hideWindow(activity.window.decorView)
+        directions = { _, _ -> true }
+        showWindow(activity.window.decorView)
+        idleMainLooper()
+        assertTrue(button(sheet, HaText.ui("ui.common.menu")) != null)
+        assertTrue("Directions" in rows(menu(sheet)))
+    }
+
+    @Test fun aRestoredScriptKeepsItsEditorLink() {
+        version = "2027.1.0"
+        store.putLocal(EntityState("script.night", "unavailable", mapOf("restored" to true)))
+        val sheet = open("script.night")
+        assertEquals(1, registryAnswers.size)
+        registryAnswers.single()(true, JSONObject().put("entity_id", "script.night").put("unique_id", "goodnight")
+            .put("platform", "script").put("disabled_by", JSONObject.NULL), null)
+        idleMainLooper()
+        assertTrue(word("edit_domain.script") in rows(menu(sheet)))
+    }
+
     @Test fun directionsNeedJanuaryAHostAndAValidLocation() {
         admin = false
         fun noMenu() {
