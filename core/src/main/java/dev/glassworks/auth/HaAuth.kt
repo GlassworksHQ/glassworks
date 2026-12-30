@@ -1701,23 +1701,23 @@ object HaAuth {
     fun signOut(reason: String, done: (signedOut: Boolean) -> Unit = {}) {
         val home = home()
         if (home != null) return signOutOf(home, reason, done)
-        val requestedEpoch = cache.generation()
-        val requestedContext = webContext(prefs.homeSpace)
+        val (requestedEpoch, requestedContext) = synchronized(homeLock) { cache.generation() to webContext(prefs.homeSpace) }
         onAuthThread {
-            val (auth, stale, noAuthLeftBefore) = synchronized(homeLock) {
+            var stale = false
+            var gone = false
+            var late: AuthChange? = null
+            val auth = synchronized(homeLock) {
+                val panel = home() == null
                 val read = runCatching { prefs.authState() }.getOrElse { AuthRead.Unavailable }
-                if (cache.generation() != requestedEpoch) Triple(null, true, read is AuthRead.Absent)
-                else Triple((read as? AuthRead.Present)?.auth, false, false)
+                stale = cache.generation() != requestedEpoch
+                gone = panel && read is AuthRead.Absent
+                // The sign-in ran out while this waited: whoever signed out still wants the page's settings gone.
+                if (stale && gone && webContext(prefs.homeSpace) == requestedContext) late = changeAuthLocked(next = null, deliberate = true)
+                (read as? AuthRead.Present)?.auth
             }
             if (stale) {
-                // The sign-in ran out while this waited: whoever signed out still wants the page's settings gone.
-                val late = if (!noAuthLeftBefore) null else synchronized(homeLock) {
-                    val still = home() == null && webContext(prefs.homeSpace) == requestedContext &&
-                        runCatching { prefs.authState() }.getOrElse { AuthRead.Unavailable } is AuthRead.Absent
-                    if (still) changeAuthLocked(next = null, deliberate = true) else null
-                }
                 late?.let { afterAuthChange(it) }
-                done(noAuthLeftBefore && late?.notSaved != true)
+                done(late?.cleared ?: gone)
                 return@onAuthThread
             }
             when {
@@ -1743,6 +1743,9 @@ object HaAuth {
         }
     }
 
+    /** What was there when someone signed out of a home. Another thread may change any of it before their sign-out gets its turn. */
+    private class SignOutAsk(val epoch: Long, val token: String?, val context: String?)
+
     private fun webContext(space: String) = app?.let { WebContexts.current(it, space) }
 
     /**
@@ -1750,29 +1753,23 @@ object HaAuth {
      * after: that home may be out of reach, and nobody waits for it to answer.
      */
     private fun signOutOf(home: String, reason: String, done: (signedOut: Boolean) -> Unit) {
-        val (requestedEpoch, requestedToken) = synchronized(homeLock) {
-            cache.generation() to prefs.homes?.signIn(home)?.refreshToken
+        val ask = synchronized(homeLock) {
+            val homes = prefs.homes
+            SignOutAsk(cache.generation(), homes?.signIn(home)?.refreshToken, homes?.get(home)?.let { webContext(it.space) })
         }
-        val requestedContext = prefs.homes?.get(home)?.let { webContext(it.space) }
         apart {
             val homes = prefs.homes
             val was = homes?.get(home)
             val (auth, on) = synchronized(homeLock) {
                 if (homes == null || was == null) return@synchronized null to null
                 val open = homes.current?.id == home
-                if (open && cache.generation() != requestedEpoch) return@synchronized null to null
+                if (open && cache.generation() != ask.epoch) return@synchronized null to null
                 val now = homes.signIn(home)
-                if (now?.refreshToken != requestedToken) return@synchronized null to null
+                if (now?.refreshToken != ask.token) return@synchronized null to null
                 toRevoke(homes, was)
             }
             // An expired sign-in still has a page. Use the same release and notification order.
-            val answer = when {
-                was == null -> false
-                auth != null || requestedToken == null -> clearHome(home, auth, asked = true, expectedEpoch = requestedEpoch)
-                // It ran out while this waited: only the page's settings are left to go, unless someone signed in again ([clearHome]).
-                webContext(was.space) == requestedContext -> clearHome(home, null, asked = true)
-                else -> false
-            }
+            val answer = if (was == null) false else clearHome(home, auth, ask)
             val cleared = answer == true
             val noSignInLeft = synchronized(homeLock) { homes?.let { it.signIn(home) == null && it.signInsReadable } == true }
             done(cleared || answer != null && noSignInLeft)
@@ -1819,24 +1816,31 @@ object HaAuth {
     /**
      * Deletes [ended], the sign-in of the home [home], unless it has another one by now. The open home's goes through
      * [changeAuthLocked]; another home's alone, and no screen hears of it. Null when that couldn't be saved.
+     * [ask]: someone signed out. When the sign-in ran out before their turn, the page's settings are all that's left to go.
      */
-    private fun clearHome(home: String, ended: StoredAuth?, asked: Boolean = false, expectedEpoch: Long? = null): Boolean? {
+    private fun clearHome(home: String, ended: StoredAuth?, ask: SignOutAsk? = null): Boolean? {
         var openChange: AuthChange? = null
         val cleared = synchronized(homeLock) {
             val homes = prefs.homes ?: return false
-            if (ended == null && (!homes.signInsReadable || homes.get(home) == null)) return false
-            if (homes.signIn(home)?.refreshToken != ended?.refreshToken) return ended != null && homes.signInsReadable
+            val here = homes.get(home)
+            if (ended == null && (!homes.signInsReadable || here == null)) return false
+            val now = homes.signIn(home)
+            val ranOut = ask?.token != null && now == null && homes.signInsReadable
+            // Someone else signed in and out since when the context is another one: nothing of this sign-out's is left.
+            val ours = if (ranOut) here != null && webContext(here.space) == ask?.context else now?.refreshToken == ended?.refreshToken
+            if (!ours) return ended != null && homes.signInsReadable
             if (homes.current?.id == home) {
+                val expectedEpoch = ask?.epoch?.takeUnless { ranOut }
                 if (expectedEpoch != null && cache.generation() != expectedEpoch) return false
                 val leftBefore = leftHome
-                if (asked && ended != null) leftHome = home // before the sign-in goes: Pocket reads both without the lock
-                val change = changeAuthLocked(next = null, expectedEpoch = expectedEpoch, deliberate = asked)
+                if (ask != null && ended != null && !ranOut) leftHome = home // before the sign-in goes: Pocket reads both without the lock
+                val change = changeAuthLocked(next = null, expectedEpoch = expectedEpoch, deliberate = ask != null)
                 if (!change.cleared) leftHome = leftBefore
                 openChange = change
                 return@synchronized change.cleared.takeUnless { change.notSaved }
             }
             try {
-                homes.keepSignIn(home, null, retire = asked)
+                homes.keepSignIn(home, null, retire = ask != null)
                 homes.change(home) { it.copy(dashboards = "") }
                 true
             } catch (e: SignInNotStored) {
