@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.whileShown
 import org.json.JSONObject
@@ -25,8 +26,8 @@ internal class BubbleTemplates {
                 if (answers.put(text, answer) != answer) changed()
             }
         }
-        register(raw.optString("name"))
-        register(raw.optString("icon"))
+        raw.text("name")?.let(::register)
+        raw.text("icon")?.let(::register)
         content?.forEach(::register)
         return answers
     }
