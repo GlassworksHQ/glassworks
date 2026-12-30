@@ -28,6 +28,12 @@ internal interface CullableContainer {
 
     /** Whether its children are culled one by one; false: the walk looks for containers inside it. */
     val cullsChildren: Boolean get() = true
+
+    /** Whether a child left out of the drawing still has to be laid out at its new width ([finish]). */
+    val waits: Boolean get() = false
+
+    /** Lays [child] out now if that waits. Whether it did. */
+    fun finish(child: View): Boolean = false
 }
 
 /**
@@ -82,11 +88,47 @@ internal class ViewportCull(private val scroll: ScrollView) {
     private val updateTask = Runnable { updatePosted = false; update() }
     private var updatePosted = false
 
+    private val waitingTask = Runnable { finishSome() }
+    private var finished = false
+    private var waiting = false
+
+    /**
+     * Cards nobody sees wait for their layout at a new width ([HaGridLayout]): they get it once the page has been still for
+     * [WAIT_MS], a few in each frame, and never while it scrolls. One that scrolls near before that gets it then ([Column.update]).
+     */
+    fun finishWaiting() {
+        waiting = true
+        scroll.removeCallbacks(waitingTask)
+        scroll.postDelayed(waitingTask, WAIT_MS)
+    }
+
+    private fun finishSome() {
+        val content = scroll.getChildAt(0) ?: return
+        // A hidden page goes on as it's laid out to be shown ([beforeDraw]).
+        if (!scroll.isAttachedToWindow || !scroll.isShown) return
+        val end = System.nanoTime() + SLICE_NS
+        for (column in columns(content)) {
+            val container = column.view as CullableContainer
+            if (!container.waits) continue
+            for (i in 0 until column.view.childCount) {
+                if (container.finish(column.view.getChildAt(i))) finished = true
+                if (System.nanoTime() >= end) return scroll.postOnAnimation(waitingTask)
+            }
+        }
+        waiting = false
+        // What follows the cards' sizes, as their shadows, looks at them after a layout.
+        if (finished) scroll.requestLayout()
+        finished = false
+    }
+
     /** Whether the column leaves [child] out of its drawing. */
     fun skips(child: View): Boolean = child.getTag(R.id.vitro_cull_state) === Drawing.SKIP
 
     /** The view scrolled: the band moved. */
-    fun onScrolled() = update()
+    fun onScrolled() {
+        if (waiting) finishWaiting()
+        update()
+    }
 
     /** Something under the view was laid out: the columns and the cards' places may have changed. */
     fun onLayout() {
@@ -105,6 +147,7 @@ internal class ViewportCull(private val scroll: ScrollView) {
      * while waiting for the posted update. Cards moved into view must also wake up in this frame.
      */
     private fun beforeDraw() {
+        if (waiting) finishWaiting()
         columns = null
         update(warm = true)
     }
@@ -178,6 +221,7 @@ internal class ViewportCull(private val scroll: ScrollView) {
                     else -> Drawing.SKIP
                 }
                 if (after != Drawing.SKIP) all = false
+                if (after != Drawing.SKIP) (view as CullableContainer).finish(child)
                 if (before != after) child.setTag(R.id.vitro_cull_state, after)
                 if ((before == Drawing.SKIP) != (after == Drawing.SKIP)) {
                     owner.setCulled(child, after == Drawing.SKIP)
@@ -303,6 +347,10 @@ internal class ViewportCull(private val scroll: ScrollView) {
 
     companion object {
         private const val DETACHED = Int.MIN_VALUE
+
+        /** Past the sidebar's slide, whose frames have no time to spare. */
+        internal const val WAIT_MS = 500L
+        private const val SLICE_NS = 4_000_000L
 
         /** True when [v] or a descendant holds a live surface, camera, web island or iframe that must always draw. */
         internal fun mustDraw(v: View): Boolean {

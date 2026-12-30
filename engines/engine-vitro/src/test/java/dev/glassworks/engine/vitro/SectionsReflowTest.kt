@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.IdleViewPreparer
 import dev.glassworks.engine.vitro.ui.SectionsViewLayout
+import dev.glassworks.engine.vitro.ui.ViewportCull
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.rebuildForColumns
 import dev.glassworks.engine.vitro.ui.renderView
@@ -307,7 +308,8 @@ class SectionsReflowTest {
         layout(owner, widthPx, heightPx)
         ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS)
         layout(owner, widthPx, heightPx)
-        ShadowLooper.idleMainLooper()
+        // Cards off the screen get their layout after the page has been still for a moment.
+        ShadowLooper.idleMainLooper(ViewportCull.WAIT_MS + 100, TimeUnit.MILLISECONDS)
         layout(owner, widthPx, heightPx)
     }
 
