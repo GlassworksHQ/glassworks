@@ -282,7 +282,8 @@ async function fetchResolution(pr: number, deps: ResolveDeps, prevGood?: CacheEn
   };
 
   const store = (result: BetaResolution): BetaResolution => {
-    if (!deps.skipCache) cachePut(pr, result, now(), result.ok ? undefined : prevGood);
+    // GitHub answered: a build it no longer vouches for (closed, ineligible, a newer head) never comes back on a later error
+    if (!deps.skipCache) cachePut(pr, result, now());
     return result;
   };
 
