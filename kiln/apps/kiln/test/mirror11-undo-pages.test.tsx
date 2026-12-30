@@ -251,6 +251,30 @@ describe('Mirror 1.1 Undo', () => {
     } finally { idb.restore(); vi.restoreAllMocks(); }
   });
 
+  it('the anonymous install counts say nothing of a refused Undo, while the same page counts a stopped install', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    localStorage.clear();
+    const sent: string[] = [];
+    vi.stubGlobal('location', { origin: 'https://kiln.glassworks.dev', search: '', pathname: '/', hash: '', href: 'https://kiln.glassworks.dev/' });
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => { if (url.endsWith('/kiln-stats')) sent.push(String(init?.body)); return new Response(null, { status: 204 }); });
+    try {
+      const s = await show('undo-connect');
+      const inside = s as unknown as { fail(at: number, e: unknown): void };
+      Object.defineProperty(s, 'simulated', { value: false });
+      for (const e of [new StorageNotErased('full', false, 'copy'), new StorageNotErased('no flush', false, 'flush'), new PendingReset('ask-first', 'bootonce-bootloader', 'waiting'), new PendingReset('clear-first', 'boot-recovery', 'waiting')]) {
+        await act(async () => { s.store.dispatch({ type: 'start', flow: 'undo', now: Date.now() }); inside.fail(3, e); });
+        expect(s.store.state).toMatchObject({ screen: 'error', flow: 'undo' });
+        await act(async () => { await s.undo(); });
+      }
+      await new Promise((r) => setTimeout(r, 20));
+      expect(sent).toEqual([]);
+
+      await act(async () => { s.store.dispatch({ type: 'start', flow: 'install', now: Date.now() }); inside.fail(2, new Error('gone')); });
+      await vi.waitFor(() => { expect(sent).toHaveLength(1); });
+      s.close();
+    } finally { vi.unstubAllGlobals(); vi.restoreAllMocks(); localStorage.clear(); }
+  });
+
   it('says before it starts that a copy stays in this browser; keeps only the latest; and deletes it on request, without the backup', async () => {
     const idb = installFakeIdb();
     try {
