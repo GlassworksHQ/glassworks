@@ -773,7 +773,8 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
       {u.source && u.helped && <Note tone="info">{t('image.undo.file.helped', { the: d.the })}</Note>}
       {u.source === 'browser' && !u.own && <Note tone="ok" title={t('image.undo.found.title')}>{t('image.undo.found.body')}</Note>}
       {u.source === 'file' && <Note tone="ok" title={t('image.undo.file.title')}>{u.fileName ?? t('image.undo.file.picked')}</Note>}
-      {!u.source && <Note tone="turn" title={t('image.undo.pick.title')}>{u.needs === 'later' && u.error ? tx(u.error) : u.needs ? t('image.undo.pick.first') : t('image.undo.pick.body')}</Note>}
+      {u.checking && <p className="status work" role="status">{t('image.undo.row.check')}</p>}
+      {!u.source && !u.checking && <Note tone="turn" title={t('image.undo.pick.title')}>{u.needs === 'later' && u.error ? tx(u.error) : u.needs ? t('image.undo.pick.first') : t('image.undo.pick.body')}</Note>}
       <div className="fields">
         <FilePick
           label={u.source ? t('image.undo.field.another') : t('image.undo.field')}

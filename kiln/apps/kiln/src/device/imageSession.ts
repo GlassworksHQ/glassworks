@@ -222,6 +222,8 @@ export interface UndoView {
    * first install's (`first`), or a later install's, by which Kiln recognizes the device's files (`later`).
    */
   needs?: 'first' | 'later';
+  /** Kiln is still reading this browser's restore points, or the zip just picked. */
+  checking?: boolean;
   /** The zip the person picked is a later install's: Kiln recognizes the device's files by it, and restores the original. */
   helped?: boolean;
   /** This run's own restore point after a stopped install, with no original one: back to before this install, no further. */
@@ -1569,7 +1571,7 @@ export class ImageSession {
     if (in_ && in_.id !== this.state.picked) { void this.forget(); this.set({ picked: in_.id, files: waiting(in_) }); }
     this.undoFiles = undefined;
     this.undoKey = undefined;
-    this.set({ screen: 'undo', undo: { at: 'start' }, error: undefined, bundleLost: undefined, notTaken: undefined });
+    this.set({ screen: 'undo', undo: { at: 'start', checking: true }, error: undefined, bundleLost: undefined, notTaken: undefined });
     await this.loadKeptRestore();
   }
 
@@ -1578,7 +1580,7 @@ export class ImageSession {
     try {
       const { points, unread } = await this.keptRestores();
       const all = points.length || unread ? points : this.pickedRestores.filter((p) => p.device === this.pickedRestores.at(-1)?.device);
-      if (!all.length && !unread) return;
+      if (!all.length && !unread) { this.set({ undo: { at: 'start' } }); return; }
       const p = originalRestorePoint(all);
       if (!p) { this.set({ undo: { at: 'start', needs: 'first', ...(unread ? { error: unread } : {}) } }); return; }
       const why = await this.misfit(p, all);
@@ -1631,13 +1633,14 @@ export class ImageSession {
     const inFastboot = step !== 'app-install' && step !== 'first-boot' && step !== 'hand-back';
     this.undoFiles = undefined;
     this.undoKey = undefined;
-    this.set({ screen: 'undo', undo: { at: 'start' }, error: undefined, connectError: undefined, bundleLost: undefined, notTaken: undefined });
+    this.set({ screen: 'undo', undo: { at: 'start', checking: true }, error: undefined, connectError: undefined, bundleLost: undefined, notTaken: undefined });
     const digest = this.bundle?.digest;
-    if (!this.serial || !digest) return;
+    if (!this.serial || !digest) { this.set({ undo: { at: 'start' } }); return; }
     try {
       // the last made of this bundle's: an earlier run's can sit beside it (InPlaceStore putRestore)
-      const run = (await this.keptRestores(this.serial)).points.find((p) => p.key?.digest === digest || p.key?.digest.startsWith(`${digest}.`));
-      if (!run) return;
+      const { points, unread } = await this.keptRestores(this.serial);
+      const run = points.find((p) => p.key?.digest === digest || p.key?.digest.startsWith(`${digest}.`));
+      if (!run) { this.set({ undo: { at: 'start', ...(unread ? { error: unread } : {}) } }); return; }
       const own = await this.afterError(run);
       // still in fastboot (a stop before the restart): no restart over adb to ask for
       this.set({ undo: { at: inFastboot ? 'fastboot' : 'start', source: 'browser', ...(inFastboot ? { restarted: false } : {}), ...(own ? { own } : {}) } });
@@ -1658,6 +1661,8 @@ export class ImageSession {
 
   /** A restore point zip the person picked (the copy they downloaded), checked against its SHA256SUMS. */
   async pickRestoreZip(file: File | Blob, name = (file as File).name ?? 'restore point'): Promise<void> {
+    const was = this.state.undo ?? { at: 'start' as const };
+    this.set({ undo: { at: 'start', checking: true } });
     try {
       const { files } = await readNamedBackupZip(file);
       const picked = await this.readRestore(files);
@@ -1672,7 +1677,7 @@ export class ImageSession {
       this.takePoint(p, all); // a zip is kept by the way back before its first write
       this.set({ undo: { at: 'start', source: p.key ? 'browser' : 'file', fileName: name, ...(p !== picked ? { helped: true } : {}) } });
     } catch (e) {
-      this.set({ undo: { ...(this.state.undo ?? { at: 'start' }), error: (e as Error).message } });
+      this.set({ undo: { ...was, error: (e as Error).message } });
     }
   }
 

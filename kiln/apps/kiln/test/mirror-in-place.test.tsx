@@ -1004,6 +1004,33 @@ describe('a second install keeps the way back to the original system', () => {
     expect(r.image.state.undo).toEqual({ at: 'start', needs: 'first', error: 'its files are damaged' });
   });
 
+  it('says that it is checking, not that nothing is saved, while it reads what this browser has', async () => {
+    const one = rig();
+    await install(one);
+    const r = rig({ dev: one.dev, store: one.store });
+    const reading = r.image.startUndo();
+    render(<ImageFlow image={r.image} app={new AppSession({ frame, connect: async () => { throw new Error('not here'); } }, true)} />);
+    expect(screen.getByRole('status').textContent).toBe('Check the restore point');
+    expect(document.body.textContent).not.toContain('This browser doesn\'t have one saved');
+    await act(async () => { await reading; });
+    expect(document.body.textContent).toContain('Restore point found');
+  });
+
+  it('after a stopped install and a reload, a restore point that can\'t be read says why', async () => {
+    const one = rig({ fail: (w) => w === 'flash userdata' && one_.n++ === 1 });
+    const one_ = { n: 0 };
+    await toReceive(one);
+    await toRestorePoint(one);
+    await one.image.continueInstall();
+    expect(one.image.state.screen).toBe('error');
+    const store: InPlaceStore = { ...one.store, getBundle: async () => undefined, getRestore: async () => { throw new Error('its files are damaged'); } };
+    const r = rig({ dev: one.dev, store, progress: one.progress });
+    await r.image.connectFastboot();
+    await vi.waitFor(() => { expect(r.image.state.bundleLost).toBe('restore'); });
+    await r.image.restoreAfterError();
+    expect(r.image.state.undo).toEqual({ at: 'start', error: 'its files are damaged' });
+  });
+
   it('two Mirrors in one browser: a restore point of the other is still refused by its serial', async () => {
     const one = rig();
     await install(one);

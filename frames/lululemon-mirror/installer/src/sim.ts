@@ -136,6 +136,7 @@ export const simInPlace: InPlaceSim = {
   device(o) {
     const fb = new FakeTwoStageFastboot({ serialno: FAKE_SERIAL, systemBytes: SYSTEM_BYTES, userdataBytes: USERDATA_BYTES });
     let secret: Uint8Array | undefined;
+    let stageWritten = false; // since the last restart, in the first install or a later one
     let agent: FakeStockAgent | undefined;
     let installed = false;
     // services.jar as the running system shows it (from the agent's bundle on), and where it sits on the partition
@@ -171,7 +172,8 @@ export const simInPlace: InPlaceSim = {
           await tick(150);
           await fb.flashBlob(partition, blob, onProgress);
           if (partition === 'userdata') {
-            secret = await stageSecret(blob); // a stage, in the first install or a later one; any other is a fresh one
+            secret = await stageSecret(blob);
+            stageWritten = !!secret;
             if (!secret) mirror = fresh();
           }
           if (partition === 'system') {
@@ -182,13 +184,13 @@ export const simInPlace: InPlaceSim = {
         async reboot() {
           await fb.reboot();
           // the stage's restart: the agent comes up, signing with the secret it found on userdata
-          if (secret) {
+          if (secret && stageWritten) {
+            stageWritten = false;
             const now = jar?.bytes ?? (o.already ? simPatchedJar(fakeJarBytes(), 'other') : undefined);
             const b = await buildFakeGwsbBundle({ secret, corruptHmac: o.tampered, ...(now ? { jarBytes: now } : {}), ...(o.refusedBuild ? { servicesOdexFound: true } : {}) });
             jar ??= { bytes: b.jarBytes.slice(), extents: (b.meta.fiemap as { extents: { logical: number; physical: number; length: number }[] }).extents };
             agent = new FakeStockAgent(b, { lanMode, bleUnavailable: o.bluetooth === false, ...(o.bleFrameDelayMs ? { bleFrameDelayMs: o.bleFrameDelayMs } : {}) });
-          }
-          else if (installed) agent = undefined;
+          } else if (installed) agent = undefined;
         },
       };
     };
