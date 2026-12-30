@@ -29,9 +29,12 @@ object EnergyPowerGraph {
 
     private fun rate(source: EnergyPrefs.Source): String? = source.stat("stat_rate")?.ifEmpty { null }
 
+    private const val BTU_PER_HOUR_TO_WATTS = 0.29307107
+
     /** `getPowerFromState`: a sensor's power in watts, null for a state that isn't a number. */
-    fun watts(state: String, unit: String?): Double? {
+    fun watts(state: String, unit: String?, january: Boolean): Double? {
         val value = number(state) ?: return null
+        if (january && unit == "BTU/h") return value * BTU_PER_HOUR_TO_WATTS
         val prefix = if (unit != null && unit.length > 1) PREFIXES[unit[0]] else null
         return if (prefix == null) value else value * prefix
     }
