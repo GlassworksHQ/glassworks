@@ -114,9 +114,10 @@ class DashboardFontTokensTest {
     private val xxxl = "ha-font-size-3xl"
     private val weather = """{"type":"weather-forecast","entity":"weather.home","show_forecast":false}"""
 
-    @Test fun aWeatherCard() = follows(weather, mapOf("Sunny" to (28f to xxxl), "12" to (28f to xxxl), "°C" to (24f to xxl), "Home" to (14f to m)))
+    /** `tall`: from 235 px. */
+    @Test fun aWeatherCard() = follows(weather, mapOf("Sunny" to (28f to xxxl), "12" to (28f to xxxl), "°C" to (24f to xxl), "Home" to (14f to m)), heightCss = 260)
 
-    @Test fun aNarrowWeatherCard() = follows(weather, mapOf("Sunny" to (20f to xl), "12" to (20f to xl), "°C" to (16f to l), "Home" to (14f to m)), width = 340)
+    @Test fun aNarrowWeatherCard() = follows(weather, mapOf("Sunny" to (20f to xl), "12" to (20f to xl), "°C" to (16f to l), "Home" to (14f to m)), width = 340, heightCss = 260)
 
     /** `.short .state { font-size: 24px }`: no variable. */
     @Test fun aShortWeatherCard() = follows(weather, mapOf("Sunny" to (24f to null), "12" to (24f to null), "°C" to (24f to xxl)), heightCss = 80)

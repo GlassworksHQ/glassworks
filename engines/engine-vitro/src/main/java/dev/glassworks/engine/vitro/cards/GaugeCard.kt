@@ -67,10 +67,10 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         needleStroke = ctx.theme.plainCardColor,
     )
     // hui-gauge-card's `.title`: `overflow: hidden; text-overflow: ellipsis; white-space: nowrap` (hui-gauge-card.ts:384-394).
-    private val nameCss = ctx.pageSize(PageSize.M)
+    private val nameCss = ctx.pageCssPx(PageSize.M)
 
     /** Its line, `--ha-line-height-expanded` (2). */
-    private val nameLine = 2f * nameCss * ctx.theme.fontScale
+    private val nameLine = 2f * nameCss
     private val nameView = graphLabel(ctx, nameCss, ctx.primaryInk, cut = true).apply {
         gravity = Gravity.CENTER
         maxLines = 1

@@ -189,7 +189,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
      * HA's `ha-card.unavailable`: "Entity is currently unavailable: <name> (<entity>)" in 16 px, centered in a
      * 100 px card ([UnavailableSurface]). From January this is a minimum and the warning fills its slot.
      */
-    private val unavailableText = graphLabel(ctx, largeCss, ctx.cardInk).apply {
+    private val unavailableText = graphLabel(ctx, ctx.pageCssPx(PageSize.L), ctx.cardInk).apply {
         gravity = Gravity.CENTER
         visibility = GONE
     }
