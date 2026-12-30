@@ -122,7 +122,7 @@ internal class MoreInfoUnavailable(
     // An unloaded integration's title may not be in the dashboard's dictionary.
     private fun loadTitle(domain: String) {
         platform = domain
-        val key = "component.$domain.title"
+        val key = "component." + domain + ".title"
         title = HaText.ui(key).ifEmpty { null }
         if (title != null) return
         val request = JSONObject().put("type", "frontend/get_translations").put("category", "title")
