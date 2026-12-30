@@ -242,7 +242,7 @@ export class Session extends StandardSession {
         onStop: (failed) => { stop = failed; },
       });
       if (this.s.undo.resetWaiting) this.dispatch({ type: 'undo', patch: { resetWaiting: undefined } });
-      void this.waitForPanel();
+      void this.waitForPanel(flow);
     } catch (e) {
       if (this.loader === fel) this.loader = undefined;
       await fel.close?.().catch(() => {});
@@ -260,7 +260,7 @@ export class Session extends StandardSession {
   /** The USB serial of the panel Kiln restarted into its loader over adb (`held`'s rules: never shown, saved or sent). */
   private restarted?: string;
 
-  private async waitForPanel() {
+  private async waitForPanel(flow: { connectAdb(): Promise<PanelShell> }) {
     // before anything shows: Try again after a first start that took too long, or a reload during it, asks. A device that
     // answers then may be any
     this.held = { from: 'install' };
@@ -274,7 +274,7 @@ export class Session extends StandardSession {
       // the panel Kiln restarted may be that other one, back in Android, with the one just installed put into its loader by hand
       if (others === 0) this.held = { serial: restarted, from: 'install' };
       this.waiting = w = { others };
-      const panel = await this.flow!.connectAdb();
+      const panel = await flow.connectAdb();
       if (this.closed) return;
       w.open = undefined;
       this.panel = panel;

@@ -24,7 +24,7 @@ async function opened(d: Device, authMs?: number): Promise<Link> {
     if (epoch !== d.epoch) throw new DOMException('The device was disconnected.', 'NetworkError');
     d.asked.push(what);
   };
-  if (d.slow) await new Promise((r) => { setTimeout(r, d.slow); });
+  if (d.slow) await new Promise<void>((r) => { setTimeout(() => { r(); }, d.slow); });
   return {
     of: d, serial: d.serial,
     run: async (cmd) => {
@@ -65,10 +65,10 @@ export function page(usb: Usb): Session {
 export async function installed(o: { on?: Device[]; restarted?: string; count?: () => Promise<number> } = {}) {
   const usb: Usb = { on: o.on ?? [], count: o.count };
   const s = page(usb);
-  const inside = s as unknown as { keyReady: Promise<never>; getFlow(k: never): unknown; waitForPanel(): Promise<void>; restarted?: string; panel?: Link };
-  inside.getFlow(await inside.keyReady);
+  const inside = s as unknown as { keyReady: Promise<never>; getFlow(k: never): unknown; waitForPanel(flow: unknown): Promise<void>; restarted?: string; panel?: Link };
+  const flow = inside.getFlow(await inside.keyReady);
   inside.restarted = o.restarted;
-  const wait = inside.waitForPanel();
+  const wait = inside.waitForPanel(flow);
   return {
     s, usb, wait,
     get link() { return inside.panel; },

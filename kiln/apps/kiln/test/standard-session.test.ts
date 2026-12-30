@@ -151,10 +151,12 @@ describe('a device that went away and came back', () => {
   }
 
   describe.each(['app', 'retry'] as const)('on %s', (way) => {
+    const go = (t: Awaited<ReturnType<typeof lost>>) => (way === 'app' ? t.app() : t.retry());
+
     it('another frame gets nothing but the question what it is, and the wrong-device message shows', async () => {
       const t = await lost();
       const p = t.plug({ frameId: 'aqara-s1-plus', serial: OTHER });
-      await t[way]();
+      await go(t);
       expect(t.asked.length).toBeGreaterThan(0);
       expect(t.asked.filter((c) => !reads.test(c))).toEqual([]);
       expect(t.closed).toContain(p);
@@ -167,7 +169,7 @@ describe('a device that went away and came back', () => {
     it('a device with another serial is another one: nothing goes to it, until the first is back', async () => {
       const t = await lost();
       const p = t.plug({ serial: OTHER });
-      const work = t[way]();
+      const work = go(t);
       expect(await t.question()).toBe('other');
       expect(t.asked.filter((c) => !reads.test(c))).toEqual([]);
       const still = t.plug({ serial: OTHER }); // Try again, with the same one: the browser's list
@@ -193,7 +195,7 @@ describe('a device that went away and came back', () => {
       for (const frameId of [undefined, 'lululemon-mirror']) {
         const t = await lost({ held });
         const p = t.plug({ serial, frameId });
-        const work = t[way]();
+        const work = go(t);
         expect(await t.question()).toBe('unsure');
         expect(t.asked.filter((c) => !reads.test(c))).toEqual([]);
         t.s.answerSamePanel('again');
@@ -208,7 +210,7 @@ describe('a device that went away and came back', () => {
     it('one that can\'t be checked gets nothing, and the log has why', async () => {
       const t = await lost();
       const p = t.plug({ serial: FIRST, fails: true });
-      await t[way]();
+      await go(t);
       expect(t.asked.filter((c) => !reads.test(c))).toEqual([]);
       expect(t.closed).toContain(p);
       expect(JSON.stringify(t.s.store.state)).toMatch(/Check the cable, then try again\. Kiln couldn't check which panel/);
@@ -224,14 +226,14 @@ describe('a device that went away and came back', () => {
       const known = devices.knownAdb;
       devices.knownAdb = async () => { order.push('open'); return known(); };
       t.plug({ serial: FIRST });
-      await t[way]();
+      await go(t);
       expect(order).toEqual(['closed', 'open']);
     });
 
     it('a session closed at the question lets the device go and does nothing more', async () => {
       const t = await lost();
       const p = t.plug({ serial: OTHER });
-      const work = t[way]();
+      const work = go(t);
       await t.question();
       t.s.close();
       await work;

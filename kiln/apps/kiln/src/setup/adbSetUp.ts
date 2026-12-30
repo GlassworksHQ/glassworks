@@ -79,7 +79,7 @@ export class AdbSetUp implements SetupSteps, WifiSteps {
   constructor(private readonly d: AdbSetUpDeps) {
     this.steps = new ChannelSetup({
       open: (tries, wanted) => this.openSetup(tries, wanted),
-      note: d.note,
+      note: (line) => { d.note(line); },
       phase: d.phase,
       show: d.show,
       offered: d.offered,
@@ -326,7 +326,7 @@ export class AdbSetUp implements SetupSteps, WifiSteps {
     const step = (st: 'sent' | 'join' | 'ok' | 'err', error?: string) => this.d.show({ ...base, joining: { ssid, step: st, error } });
     if (!ssid) { step('err', t('wifi.error.noNetwork')); return; }
     step('sent');
-    const had = !!cur && cur.phase === 'wifi' && !!cur.on || this.improv?.state === ImprovState.Provisioned;
+    const had = cur.phase === 'wifi' && !!cur.on || this.improv?.state === ImprovState.Provisioned;
     const succeeded = () => {
       this.d.note(`panel connected to Wi-Fi ${ssid}`);
       void this.improv?.close();
@@ -335,7 +335,7 @@ export class AdbSetUp implements SetupSteps, WifiSteps {
     };
     try {
       if (!this.improv) throw new Error('no Improv connection');
-      await this.improv.provision(ssid, psk, () => step('join'));
+      await this.improv.provision(ssid, psk, () => { step('join'); });
       succeeded();
     } catch (e) {
       // The app can restart right after joining (it found Home Assistant), which cuts this connection

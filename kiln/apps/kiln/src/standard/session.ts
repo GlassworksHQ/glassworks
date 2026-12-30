@@ -109,7 +109,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
     this.ui = flowUi(this.store.dispatch, this.asks);
     this.sleep = sd.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
     // Loaded up front, so a later click can call requestDevice() without waiting on IndexedDB first.
-    this.keyReady = usbKey(sd.loadKey).then((k) => (this.key = k));
+    this.keyReady = usbKey(() => sd.loadKey()).then((k) => (this.key = k));
     this.keyReady.catch(() => {});
     const f = sd.standard;
     this.setUp = new AdbSetUp({
@@ -143,6 +143,9 @@ export class StandardSession implements SetupSteps, WifiSteps {
   /** The frame, as the standard flow reads it. */
   get simulated(): boolean { return !!this.sd.simulated; }
   get standard(): StandardFrame { return this.sd.standard; }
+
+  /** `closed` read anew: it can change while something is awaited, which a check of the field alone doesn't show the type checker. */
+  private ended(): boolean { return this.closed; }
 
   /**
    * Lets go of everything this session holds: the Home Assistant poll, the app's setup channel and
@@ -242,7 +245,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
    */
   protected lid(ms = 8000): AbortSignal {
     const ac = new AbortController();
-    void this.sleep(ms).then(() => ac.abort(new Error(t('standard.noAnswer', { the: this.standard.the }))));
+    void this.sleep(ms).then(() => { ac.abort(new Error(t('standard.noAnswer', { the: this.standard.the }))); });
     return ac.signal;
   }
 
@@ -500,11 +503,11 @@ export class StandardSession implements SetupSteps, WifiSteps {
     for (let i = 0; i < 5 && !this.closed; i++) {
       const p = await this.sd.devices.knownAdb(key).catch((e: unknown) => { last = e; return undefined; });
       // it had its time and stayed silent: another try only waits again, so the person picks
-      if (last instanceof AdbAuthTimeout && !this.closed) { if (await this.connectPanel(undefined, true)) return; break; }
+      if (last instanceof AdbAuthTimeout && !this.ended()) { if (await this.connectPanel(undefined, true)) return; break; }
       if (!p) { if (i < 4) await this.sleep(1000); continue; }
       if (await this.ours(p, () => !this.closed)) { this.panel = p; this.ui.note('adb reconnected'); return; }
       // another one: from here on as Try again does it, with the browser's list when it is still the same
-      if (this.closed || !(await this.connectPanel(p))) break;
+      if (this.ended() || !(await this.connectPanel(p))) break;
       return;
     }
     // another program holds it: the cable is fine

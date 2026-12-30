@@ -15,7 +15,10 @@ const KEY_MS = 20_000;
 export async function usbKey(load: () => Promise<AdbKey>): Promise<AdbKey> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   // a browser whose storage never answers: the same way out as one that refuses it
-  const late = new Promise<never>((_, reject) => { timer = setTimeout(() => { reject(new KeyStorageError('The saved ADB key could not be read in time.')); }, KEY_MS); });
+  const late = new Promise<never>((_, reject) => { timer = setTimeout(() => {
+    const e: Error = new KeyStorageError('The saved ADB key could not be read in time.');
+    reject(e);
+  }, KEY_MS); });
   try { return await Promise.race([load(), late]); } catch (e) {
     console.error(e);
     if (!(e instanceof KeyStorageError)) throw e;

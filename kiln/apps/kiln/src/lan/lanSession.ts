@@ -125,7 +125,7 @@ export class LanSession implements SetupSteps, WifiSteps {
       note: (line) => { console.warn(line); },
       here: () => this.state.view.at === 'setup',
       done: () => this.done(),
-      unreachable: (e) => this.set({ view: { at: 'lost', error: e instanceof Error ? why(e) : t('lan.error.lost') } }),
+      unreachable: (e) => { this.set({ view: { at: 'lost', error: e instanceof Error ? why(e) : t('lan.error.lost') } }); },
       // this page comes from the app on the panel, which has everything the Thread step can ask for
       app: async () => ({ code: THREAD_FROM_HA }),
       openTab: d.openTab,

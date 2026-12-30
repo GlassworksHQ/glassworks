@@ -6,6 +6,14 @@ import type { Action } from './state';
 
 const notPicked = (e: unknown) => e instanceof DOMException && e.name === 'NotFoundError';
 
+/** What the sheet says when a pick failed. */
+function askError(e: unknown): string {
+  if (notPicked(e)) return t('ask.notPicked');
+  if (e instanceof AdbBusy) return t('explain.otherProgram.fix');
+  if (e instanceof AdbAuthTimeout) return t('ask.notAllowed');
+  return String((e as { message?: string } | null | undefined)?.message ?? e);
+}
+
 /**
  * The "your turn" sheet's other half. WebUSB opens a new device only from a click, so the engine
  * hands over an `action` that calls `requestDevice()`, and the sheet's button calls `click()`.
@@ -64,7 +72,7 @@ export class AskBridge {
       },
       (e: unknown) => {
         if (this.pending !== p) return; // a stale picker, from an ask that was called off
-        this.dispatch({ type: 'ask-error', error: notPicked(e) ? t('ask.notPicked') : e instanceof AdbBusy ? t('explain.otherProgram.fix') : e instanceof AdbAuthTimeout ? t('ask.notAllowed') : String((e as Error)?.message ?? e) });
+        this.dispatch({ type: 'ask-error', error: askError(e) });
       },
     );
   }
