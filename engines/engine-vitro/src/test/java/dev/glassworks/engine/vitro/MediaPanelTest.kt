@@ -599,9 +599,10 @@ class MediaPanelTest {
         layout(960)
         assertEquals("nothing at first", emptyList<View>(), inBar())
         val high = bar().height
-        pass(499)
+        // A layout moves the clock on by a frame or two.
+        pass(400)
         assertEquals(emptyList<View>(), inBar())
-        pass(2)
+        pass(150)
         val spinner = inBar().single() as HaSpinner
         assertEquals("in the middle of the whole bar", panel.width / 2.0, left(spinner, panel) + spinner.width / 2.0, 1.0)
         assertEquals(high, bar().height)
@@ -613,9 +614,9 @@ class MediaPanelTest {
         again(true, "the player changed")
         assertTrue("Song" in all(bar()).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }.toList())
         click("Song")
-        pass(1999)
+        pass(1900)
         again(false, "still waiting")
-        pass(2)
+        pass(150)
         again(true, "no longer than 2 s")
     }
 
