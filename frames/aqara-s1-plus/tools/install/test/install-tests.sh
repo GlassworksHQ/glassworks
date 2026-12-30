@@ -124,15 +124,23 @@ cmd="$*"
 case "$cmd" in
   "getprop ro.product.model") echo "Aqara S1 Plus" ;;
   "getprop ro.build.version.sdk") echo 29 ;;
-  "settings get global captive_portal_mode") cat "$S/net-check" 2>/dev/null || echo null ;;
-  # The frame agent's word on "Block Aqara cloud": off, with the network check back, two looks after it was asked.
+  "timeout 10 settings get global captive_portal_mode"|"settings get global captive_portal_mode")
+    [ "$(st net)" = fail ] && exit 1
+    cat "$S/net-check" 2>/dev/null || echo null ;;
+  # The frame agent on "Block Aqara cloud": every third look at its status is one of its loops. It reads the property,
+  # and only then changes the network check and its status. $S/agent: gone | stuck | nofix (says off, the check stays 0).
+  "getprop persist.glassworks.aqara_block") cat "$S/block-prop" 2>/dev/null || echo ;;
   "getprop sys.glassworks.aqara.block")
     [ -f "$S/block" ] || exit 0
-    if [ -f "$S/block-asked" ] && [ "$(st agent)" != stuck ]; then
-      n=$(($(cat "$S/block-asked") + 1)); echo $n > "$S/block-asked"; [ $n -lt 3 ] || { echo off > "$S/block"; echo 1 > "$S/net-check"; }
+    n=$(($(cat "$S/looks" 2>/dev/null || echo 0) + 1)); echo $n > "$S/looks"
+    if [ $((n % 3)) = 0 ] && [ "$(st agent)" != stuck ]; then
+      if [ "$(cat "$S/block-prop" 2>/dev/null)" = off ]; then
+        grep -q '^on' "$S/block" && [ "$(st agent)" != nofix ] && echo 1 > "$S/net-check"
+        echo off > "$S/block"
+      else echo 0 > "$S/net-check"; echo "on: 9 uids local only, names blocked" > "$S/block"; fi
     fi
     cat "$S/block" ;;
-  "setprop persist.glassworks.aqara_block off") echo 0 > "$S/block-asked" ;;
+  "setprop persist.glassworks.aqara_block off") echo off > "$S/block-prop" ;;
   "pm list packages sh.edm.s1kiosk")
     [ "$(st list)" = fail ] && { echo "cmd: Failure calling service package"; exit 1; }
     [ "$(st installed)" != none ] && echo "package:sh.edm.s1kiosk" ;;
@@ -186,6 +194,8 @@ case "$cmd" in
     PATH="$S/pbin:$PATH" S1_CE="$S/panel/ce" S1_DE="$S/panel/de" S1_WORK="$S/panel/work" \
       S1_WIFI_STORES="$S/WifiConfigStore.xml" sh "$S/panel/glassworks-switch.sh" $a
     exit $? ;;
+  # the app may write the block on again just before Android stops it
+  "am force-stop sh.edm.s1kiosk") [ "$(st app-writes)" != 1 ] || echo on > "$S/block-prop" ;;
   *) : ;;
 esac
 stop_here "shell $cmd"
@@ -696,18 +706,30 @@ check "dry run: shows the disable" has "$out" "+ adb shell pm disable-user --use
 check "dry run: changes nothing" test "$(cat "$T/installed") $(cat "$T/disabled")" = "debug 0"
 
 echo "== install.sh --undo puts Android's network check back"
-netpanel() { panel; rm -f "$T/block-asked" "$T/agent"; echo 0 > "$T/net-check"; echo "on: 9 uids local only, names blocked" > "$T/block"; }
-netpanel; out=$("$REPO/frames/aqara-s1-plus/tools/install.sh" --undo </dev/null 2>&1); rc=$?
+netpanel() { panel; rm -f "$T/block-prop" "$T/looks" "$T/agent" "$T/net" "$T/app-writes"; echo 0 > "$T/net-check"; echo "on: 9 uids local only, names blocked" > "$T/block"; }
+# The fake agent counts looks, not seconds, so the waits between them need no time here
+mkdir -p "$T/nosleep"; printf '#!/bin/sh\nexit 0\n' > "$T/nosleep/sleep"; chmod +x "$T/nosleep/sleep"
+netundo() { out=$(PATH="$T/nosleep:$PATH" "$REPO/frames/aqara-s1-plus/tools/install.sh" --undo </dev/null 2>&1); rc=$?; }
+NETFIX="adb shell settings delete global captive_portal_mode"
+netpanel; netundo
 check "the block goes off, the agent puts the check back: exit 0" test "$rc/$(cat "$T/net-check")" = 0/1
 check "...before Glassworks goes" bash -c 'grep -nE "aqara_block off|pm disable-user --user 0 sh.edm.s1kiosk" <<<"$1" | head -1 | grep -q aqara_block' _ "$(cat "$T/adb.log")"
-check "...nothing to warn about" hasnt "$out" "WARNING: could not confirm"
-netpanel; echo 2 > "$T/net-check"; "$REPO/frames/aqara-s1-plus/tools/install.sh" --undo </dev/null >/dev/null 2>&1
-check "a value of the owner's own is left alone" test "$(cat "$T/net-check")/$(grep -c aqara_block "$T/adb.log")" = 2/0
-netpanel; echo off > "$T/block"; "$REPO/frames/aqara-s1-plus/tools/install.sh" --undo </dev/null >/dev/null 2>&1
-check "...and so is a 0 without the agent's block" test "$(cat "$T/net-check")/$(grep -c aqara_block "$T/adb.log")" = 0/0
-netpanel; echo stuck > "$T/agent"; out=$("$REPO/frames/aqara-s1-plus/tools/install.sh" --undo </dev/null 2>&1); rc=$?
-check "an agent that never answers: undo goes on and says so" bash -c '[ "$1" -eq 0 ] && grep -q "WARNING: could not confirm that Android.s network check is back" <<<"$2" && grep -q "Done. Aqara.s apps are back" <<<"$2"' _ $rc "$out"
-rm -f "$T/block" "$T/net-check" "$T/block-asked" "$T/agent"
+check "...nothing to warn about" hasnt "$out" "network check"
+netpanel; echo 2 > "$T/net-check"; netundo
+check "a value of the owner's own is left alone" test "$(cat "$T/net-check")/$(grep -c "aqara_block off" "$T/adb.log")" = 2/0
+netpanel; rm -f "$T/block"; netundo
+check "a 0 after the stock boot is back (no agent, no status): says how to turn the check on" bash -c '[ "$1" -eq 0 ] && grep -qF "$3" <<<"$2" && grep -q "Done. Aqara.s apps are back" <<<"$2"' _ $rc "$out" "$NETFIX"
+check "...and doesn't write it: it could be the owner's own" test "$(cat "$T/net-check")" = 0
+netpanel; echo nofix > "$T/agent"; netundo
+check "an agent that says off with the check still 0: the same" has "$out" "$NETFIX"
+netpanel; echo stuck > "$T/agent"; netundo
+check "an agent that never answers: undo goes on and says so" bash -c '[ "$1" -eq 0 ] && grep -qF "$3" <<<"$2" && grep -q "Done. Aqara.s apps are back" <<<"$2"' _ $rc "$out" "$NETFIX"
+netpanel; echo 1 > "$T/app-writes"; netundo
+check "the app writes the block on again as it is stopped: it goes off once more, after Glassworks is gone" test "$(cat "$T/block-prop")/$(cat "$T/net-check")" = off/1
+check "...nothing to warn about" hasnt "$out" "network check"
+netpanel; echo fail > "$T/net"; netundo
+check "a check that can't be read: undo goes on and says so" bash -c '[ "$1" -eq 0 ] && grep -q "could not read Android.s network check" <<<"$2"' _ $rc "$out"
+rm -f "$T/block" "$T/block-prop" "$T/looks" "$T/net-check" "$T/agent" "$T/net" "$T/app-writes"
 
 echo "== the scripts fel-install.sh runs parse"
 # patch-boot-magisk.sh runs its container part as one single-quoted sh -c argument: an apostrophe in a comment there

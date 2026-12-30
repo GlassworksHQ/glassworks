@@ -113,6 +113,8 @@ describe('Undo, keeping the settings', () => {
     const both = [{ what: 'network-check', why: 'unconfirmed' }, { what: 'adb-key-timeout', why: 'unconfirmed' }];
     expect(session.store.state.undo).toMatchObject({ appsBack: true, left: both });
     expect(undoDone(session.store.state.undo, s1PlusUi).left).toEqual(both);
+    // the factory reset that follows sets both anew: nothing of it is left to say
+    expect(undoDone({ ...session.store.state.undo, depth: 'factory' }, s1PlusUi).left).toBeUndefined();
     settings = 0;
     await session.undoRemove();
     expect(undoDone(session.store.state.undo, s1PlusUi).left).toBeUndefined();

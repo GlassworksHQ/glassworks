@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FakePanel, UndoPanel } from './fakes';
 import { DEBLOAT, kioskVersion, parseWifiScan, provision, q, unprovision, type AppPhase } from '../src/provision';
 
@@ -125,42 +125,71 @@ describe('Wi-Fi from the computer', () => {
 describe('Undo puts back the two Android settings the frame agent changed (glassworks_agent.sh)', () => {
   const NET = 'captive_portal_mode', KEYS = 'adb_allowed_connection_time';
   const BLOCK = 'persist.glassworks.aqara_block', STATUS = 'sys.glassworks.aqara.block';
-  /** An S1 as the agent leaves it. The agent puts the network check's old value back a few seconds after the block goes off. */
+  const ON = 'on: 9 uids local only, names blocked';
+  /**
+   * An S1 whose agent runs its own loop every 3 s of the time Undo waits, as aq_apply does: it reads the property, and
+   * only then changes the network check and its status. The property, the status and the value are three things.
+   */
   class AgentPanel extends UndoPanel {
     global = new Map([[NET, '0'], [KEYS, '0']]);
-    /** what the agent saved before it turned the check off; undefined: unset */
-    was?: string;
-    props: Record<string, string> = { [STATUS]: 'on: 9 uids local only, names blocked' };
-    /** reads of the status until the agent has done it; Infinity: never */
-    takes = 3;
-    private asked = false;
+    /** what the agent saved before it turned the check off: `-` for unset; undefined when it holds nothing */
+    was: string | undefined = '-';
+    props: Record<string, string> = { [STATUS]: ON };
+    state: 'on' | 'off' = 'on';
+    /** false: no agent answers any more. `busyUntil`: its loop is stuck that long (ms). */
+    alive = true;
+    busyUntil = 0;
+    /** `settings put` fails or times out in the agent, which says off all the same */
+    restoreFails = false;
+    now = 0;
+    private next = 3000;
+    tick = async (ms: number) => {
+      for (const end = this.now + ms; ; this.next += 3000) {
+        if (this.next > end) { this.now = end; return; }
+        this.now = this.next;
+        if (this.alive && this.now >= this.busyUntil) this.loop();
+      }
+    };
+    private loop() {
+      if (this.props[BLOCK] === 'off') {
+        if (this.state !== 'off' && this.was !== undefined && !this.restoreFails) {
+          if (this.was === '-') this.global.delete(NET); else this.global.set(NET, this.was);
+          this.was = undefined;
+        }
+        this.state = 'off'; this.props[STATUS] = 'off';
+        return;
+      }
+      if (this.was === undefined) { this.was = this.global.get(NET) ?? '-'; this.global.set(NET, '0'); }
+      this.state = 'on'; this.props[STATUS] = ON;
+    }
     override async run(cmd: string) {
       const [, op, key] = /^settings (get|delete) global (\S+)$/.exec(cmd) ?? [];
-      if (op === 'get') { this.cmds.push(cmd); return { out: `${this.global.get(key!) ?? 'null'}\n`, code: 0 }; }
-      if (op === 'delete') { this.cmds.push(cmd); this.global.delete(key!); return { out: 'Deleted 1 rows\n', code: 0 }; }
-      if (cmd === `setprop ${BLOCK} off`) { this.cmds.push(cmd); this.asked = true; return { out: '', code: 0 }; }
-      if (cmd.startsWith('getprop ')) {
-        this.cmds.push(cmd);
-        if (cmd === `getprop ${STATUS}` && this.asked && this.props[STATUS] !== 'off' && --this.takes <= 0) {
-          this.props[STATUS] = 'off';
-          if (this.was === undefined) this.global.delete(NET); else this.global.set(NET, this.was);
-        }
-        return { out: `${this.props[cmd.slice(8)] ?? ''}\n`, code: 0 };
-      }
+      const set = /^setprop (persist\.\S+) (\S+)$/.exec(cmd);
+      if (op || set || cmd.startsWith('getprop ')) this.cmds.push(cmd);
+      if (op === 'get') return { out: `${this.global.get(key!) ?? 'null'}\n`, code: 0 };
+      if (op === 'delete') { this.global.delete(key!); return { out: 'Deleted 1 rows\n', code: 0 }; }
+      if (set) { this.props[set[1]!] = set[2]!; return { out: '', code: 0 }; }
+      if (cmd.startsWith('getprop ')) return { out: `${this.props[cmd.slice(8)] ?? ''}\n`, code: 0 };
       return super.run(cmd);
+    }
+    /** Runs `then` right after a command, as the app or the connection would in between. */
+    after(match: string, then: () => void) {
+      const run = this.run.bind(this);
+      this.run = async (cmd) => { const r = await run(cmd); if (cmd === match) then(); return r; };
+      return this;
     }
     at(cmd: string) { return this.cmds.findIndex((c) => c === cmd); }
   }
-  const undo = (p: AgentPanel) => unprovision(p, () => {}, async () => {});
+  const undo = (p: AgentPanel) => unprovision(p, () => {}, p.tick);
+  const NET_LEFT = [{ what: 'network-check', why: 'unconfirmed' }];
+  const KEY_LEFT = [{ what: 'adb-key-timeout', why: 'unconfirmed' }];
 
   it('both, the block off and confirmed before the app goes, and nothing is left to say', async () => {
     const p = new AgentPanel();
-    const r = await undo(p);
-    expect(r).toEqual({ app: 'removed', note: 'Glassworks is removed.' });
+    expect(await undo(p)).toEqual({ app: 'removed', note: 'Glassworks is removed.' });
     expect([...p.global]).toEqual([]);
     expect(p.at(`setprop ${BLOCK} off`)).toBeGreaterThan(0);
     expect(p.at(`setprop ${BLOCK} off`)).toBeLessThan(p.at('pm uninstall sh.edm.s1kiosk'));
-    expect(p.cmds.slice(0, p.at('pm uninstall sh.edm.s1kiosk')).filter((c) => c === `getprop ${STATUS}`).length).toBeGreaterThan(3);
   });
 
   it('the network check gets the value the agent saved', async () => {
@@ -179,22 +208,48 @@ describe('Undo puts back the two Android settings the frame agent changed (glass
     expect(p.at(`settings delete global ${KEYS}`)).toBe(-1);
   });
 
-  it.each(['', 'off'])('a network check that is off without the agent\'s block (status "%s") isn\'t ours', async (status) => {
+  it.each([['', 'the agent is gone'], ['off', 'the agent says off']])('a check that is still 0 with the status "%s" is named: %s', async (status) => {
     const p = new AgentPanel();
-    p.props[STATUS] = status;
-    expect((await undo(p)).left).toBeUndefined();
-    expect(p.global.get(NET)).toBe('0');
-    expect(p.at(`setprop ${BLOCK} off`)).toBe(-1);
+    p.alive = false; p.props[STATUS] = status; p.props[BLOCK] = 'off';
+    expect((await undo(p)).left).toEqual(NET_LEFT);
+    expect(p.global.get(NET)).toBe('0'); // it could be the owner's own, so Undo doesn't write it
+  });
+
+  it('an agent that says off although its restore failed: the value decides, and the check is named', async () => {
+    const p = new AgentPanel();
+    p.restoreFails = true;
+    expect((await undo(p)).left).toEqual(NET_LEFT);
+    expect(p.props[STATUS]).toBe('off');
   });
 
   it('an agent that never confirms: a time limit, Undo goes on, and the check is named', async () => {
     const p = new AgentPanel();
-    p.takes = Infinity;
-    let slept = 0;
-    const r = await unprovision(p, () => {}, async (ms) => { slept += ms; });
-    expect(r).toMatchObject({ app: 'removed', left: [{ what: 'network-check', why: 'unconfirmed' }] });
-    expect(slept).toBeLessThan(60_000);
+    p.alive = false;
+    expect(await undo(p)).toMatchObject({ app: 'removed', left: NET_LEFT });
+    expect(p.now).toBeLessThan(60_000);
     expect(p.global.has(KEYS)).toBe(false);
+  });
+
+  it('an agent that was busy during the whole first look gets a few more tries', async () => {
+    const p = new AgentPanel();
+    p.after(`setprop ${BLOCK} off`, () => { p.busyUntil ||= p.now + 21_500; });
+    expect((await undo(p)).left).toBeUndefined();
+    expect(p.global.has(NET)).toBe(false);
+  });
+
+  it.each(['am force-stop sh.edm.s1kiosk', 'pm uninstall sh.edm.s1kiosk'])('the app writes the block on again just before it is stopped (%s), and the agent has not seen it yet', async (moment) => {
+    const p = new AgentPanel().after(moment, () => { p.props[BLOCK] = 'on'; });
+    expect((await undo(p)).left).toBeUndefined();
+    await p.tick(30_000); // whatever the agent does later, the check stays on
+    expect([p.props[BLOCK], p.global.get(NET)]).toEqual(['off', undefined]);
+  });
+
+  it.each(['am force-stop sh.edm.s1kiosk', 'pm uninstall sh.edm.s1kiosk'])('the same for somebody who had the block off (%s)', async (moment) => {
+    const p = new AgentPanel().after(moment, () => { p.props[BLOCK] = 'on'; });
+    p.props = { [BLOCK]: 'off', [STATUS]: 'off' }; p.state = 'off'; p.was = undefined; p.global.set(NET, '1');
+    expect((await undo(p)).left).toBeUndefined();
+    await p.tick(30_000);
+    expect([p.props[BLOCK], p.global.get(NET)]).toEqual(['off', '1']);
   });
 
   it.each<[string, (cmd: string) => boolean]>([
@@ -209,27 +264,32 @@ describe('Undo puts back the two Android settings the frame agent changed (glass
         if (how === 'throw') throw new Error('read failed');
         return { out: 'SecurityException: denied\n', code: 255 };
       };
-      const r = await undo(p);
-      expect(r).toEqual({ app: 'removed', note: 'Glassworks is removed.', left: [{ what: 'network-check', why: 'unconfirmed' }, { what: 'adb-key-timeout', why: 'unconfirmed' }] });
+      expect(await undo(p)).toEqual({ app: 'removed', note: 'Glassworks is removed.', left: [...NET_LEFT, ...KEY_LEFT] });
     }
+  });
+
+  it.each<[string, (cmd: string) => boolean, unknown[]]>([
+    ['reading a setting', (c) => c.startsWith('settings get global'), [...NET_LEFT, ...KEY_LEFT]],
+    ['reading the agent\'s word', (c) => c === `getprop ${STATUS}`, NET_LEFT],
+    ['turning the block off', (c) => c === `setprop ${BLOCK} off`, NET_LEFT],
+    ['putting the key limit back', (c) => c === `settings delete global ${KEYS}`, KEY_LEFT],
+  ])('a command that never answers doesn\'t stop Undo either: %s', async (_, hangs, left) => {
+    vi.useFakeTimers();
+    try {
+      const p = new AgentPanel();
+      const run = p.run.bind(p);
+      p.run = (cmd) => (hangs(cmd) ? new Promise(() => {}) : run(cmd));
+      let result: unknown;
+      void undo(p).then((r) => { result = r; });
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(result).toMatchObject({ app: 'removed', left });
+    } finally { vi.useRealTimers(); }
   });
 
   it('a change that answers fine but doesn\'t take is named', async () => {
     const p = new AgentPanel();
     const run = p.run.bind(p);
     p.run = async (cmd) => (cmd === `settings delete global ${KEYS}` ? { out: 'Deleted 0 rows\n', code: 0 } : run(cmd));
-    expect((await undo(p)).left).toEqual([{ what: 'adb-key-timeout', why: 'unconfirmed' }]);
-  });
-
-  it('the app turned the block on again as it left: it goes off once more after the app is gone', async () => {
-    const p = new AgentPanel();
-    const run = p.run.bind(p);
-    p.run = async (cmd) => {
-      const r = await run(cmd);
-      if (cmd === 'am force-stop sh.edm.s1kiosk') { p.props[STATUS] = 'on: 9 uids local only, names blocked'; p.global.set(NET, '0'); p.takes = 2; }
-      return r;
-    };
-    expect((await undo(p)).left).toBeUndefined();
-    expect(p.global.has(NET)).toBe(false);
+    expect((await undo(p)).left).toEqual(KEY_LEFT);
   });
 });
