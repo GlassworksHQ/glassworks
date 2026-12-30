@@ -134,6 +134,34 @@ describe('Kiln\'s sign-in', () => {
     });
   }
 
+  it.each([
+    { panel: 'on a network without IPv4', online: true, ip: undefined, says: /IPv4/, not: /Wi-Fi/ },
+    { panel: 'offline', online: false, ip: undefined, says: /Wi-Fi/, not: /IPv4/ },
+    { panel: 'an older app, which never says whether it is on a network', online: undefined, ip: undefined, says: /Wi-Fi/, not: /IPv4/ },
+    { panel: 'not ready, with an address', online: true, ip: '192.0.2.10', says: /Wi-Fi/, not: /IPv4/ },
+  ])('says why there is no sign-in link: $panel', async ({ online, ip, says, not }) => {
+    const p = panel();
+    const k = kiln(p);
+    await k.steps.homeAssistant();
+    // The network can change after this step opened: what counts is the answer to saving the address.
+    p.st.online = online;
+    p.st.ip = ip;
+    delete p.st.ha.signinUrl;
+    k.steps.signIn('http://[2001:db8::1]:8123');
+    await vi.waitFor(() => { expect(k.phase()).toMatchObject({ phase: 'ha', signingIn: false, error: expect.stringMatching(says) }); });
+    expect(k.phase()).not.toMatchObject({ error: expect.stringMatching(not) });
+    expect(k.win.close).toHaveBeenCalled();
+    expect(k.win.location.href).toBe('about:blank');
+    // Its network gives it an address: Sign in works, with nothing to reload.
+    p.st.online = true;
+    p.st.ip = '192.0.2.10';
+    p.st.ha.signinUrl = 'http://192.0.2.10:8099/signin';
+    await k.steps.state();
+    k.steps.signIn('http://[2001:db8::1]:8123');
+    await vi.waitFor(() => { expect(k.win.location.href).toMatch(/then=kiln$/); });
+    k.steps.close();
+  });
+
   it('opens its window inside the click and points it at the panel\'s sign-in for Kiln', async () => {
     const p = panel();
     const k = kiln(p);

@@ -57,6 +57,7 @@
   "ha.signIn.here": "Otwieranie logowania do Home Assistant. Po zalogowaniu wrócisz tu automatycznie.",
   "ha.signIn.window": "Zaloguj się do Home Assistant w otwartym oknie. Ten krok przejdzie dalej sam, gdy panel zostanie zalogowany.",
   "ha.error.noSignInPage": "Strona logowania na Twoim panelu nie jest jeszcze gotowa. Sprawdź, czy panel ma Wi-Fi, i spróbuj ponownie.",
+  "ha.error.needsIPv4": "Panel jest połączony z siecią. Aby się zalogować przez Kiln, panel musi otrzymać z sieci adres IPv4.",
   "ha.error.popUpBlocked": "Twoja przeglądarka zablokowała okno logowania. Zezwól na wyskakujące okna dla tej strony i spróbuj ponownie.",
   "ha.signIn.closed": "Okno logowania zamknęło się, zanim panel został zalogowany. Zaloguj się ponownie.",
   "radio.status": "Status: {status}",

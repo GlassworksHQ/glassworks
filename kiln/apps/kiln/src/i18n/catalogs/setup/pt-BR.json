@@ -57,6 +57,7 @@
   "ha.signIn.here": "Abrindo o login do Home Assistant. Você voltará aqui automaticamente após fazer login.",
   "ha.signIn.window": "Faça login no Home Assistant na janela que se abriu. A configuração avançará automaticamente quando o painel estiver conectado à conta.",
   "ha.error.noSignInPage": "A página de login do seu painel ainda não está pronta. Veja se ele está no Wi-Fi e tente de novo.",
+  "ha.error.needsIPv4": "Seu painel está conectado. Para entrar pelo Kiln, o painel precisa receber um endereço IPv4 da sua rede.",
   "ha.error.popUpBlocked": "Seu navegador bloqueou a janela de login. Permita pop-ups nesta página e tente de novo.",
   "ha.signIn.closed": "A janela de login foi fechada antes que o painel fosse autenticado. Faça login novamente.",
   "radio.status": "Status: {status}",

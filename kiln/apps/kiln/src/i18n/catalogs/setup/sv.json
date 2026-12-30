@@ -57,6 +57,7 @@
   "ha.signIn.here": "Öppnar inloggningen till Home Assistant. Du kommer tillbaka hit automatiskt när du har loggat in.",
   "ha.signIn.window": "Logga in på Home Assistant i fönstret som öppnades. Det här steget går vidare av sig självt när panelen är inloggad.",
   "ha.error.noSignInPage": "Inloggningssidan på din panel är inte klar än. Kontrollera att den har Wi-Fi och försök igen.",
+  "ha.error.needsIPv4": "Panelen är ansluten. För att du ska kunna logga in via Kiln behöver panelen en IPv4-adress från ditt nätverk.",
   "ha.error.popUpBlocked": "Din webbläsare blockerade inloggningsfönstret. Tillåt popup-fönster för den här sidan och försök igen.",
   "ha.signIn.closed": "Inloggningsfönstret stängdes innan panelen var inloggad. Logga in igen.",
   "radio.status": "Status: {status}",
