@@ -118,6 +118,9 @@ data class EngineSettings(
 interface Page {
     val view: View
 
+    /** A parked page can show its document again without loading only while its session still belongs here. */
+    val canReuseDocument: Boolean get() = true
+
     fun load(url: String)
 
     /**
@@ -229,6 +232,9 @@ interface Page {
 
 /** A page script's connection to the app (the web extension's native port). */
 interface PagePort {
+    /** Browser storage that sent this report. Empty for the default context, null for a native port. */
+    val storageContext: String? get() = null
+
     /** The URL of the page that opened the port. */
     val url: String?
 

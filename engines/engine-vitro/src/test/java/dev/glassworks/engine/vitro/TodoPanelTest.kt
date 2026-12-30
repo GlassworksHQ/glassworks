@@ -29,6 +29,8 @@ import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.web.HaPageStorage
+import dev.glassworks.web.WebContexts
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -57,6 +59,7 @@ class TodoPanelTest {
     private var events: ((JSONObject) -> Unit)? = null
     private var answer: ((Boolean, Any?, JSONObject?) -> Unit)? = null
     private var remembered: String? = null
+    private var pageContext: String? = null
     private var admin = false
     private var version = "2026.12.0"
     private var dark = true
@@ -93,6 +96,7 @@ class TodoPanelTest {
         theme = ThemeResolver.resolve(ThemeCatalog(), dark), resources = emptyList(), accessToken = { null },
         haConfig = { JSONObject().put("version", version) }, haUser = { JSONObject().put("is_admin", admin) },
         pageStorage = { JSONObject().put("selectedTodoEntity", remembered?.let { JSONObject.quote(it) }) },
+        pageContext = pageContext,
         navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         callService = { _, _, _, _ -> error("Unexpected service") },
         callWs = { msg, done -> calls += msg; answer = done },
@@ -152,6 +156,23 @@ class TodoPanelTest {
             val expected = if (month == 10) listOf("Backlog", "Garden") else listOf("Allotment", "Backlog")
             assertEquals(expected, context().todoChoices().map { it.name })
         }
+    }
+
+    /** Signed out: the new context is saved a moment before this panel goes. */
+    @Test fun aListPickedAfterTheSignOutIsNotTheNextSignInsChoice() {
+        pageContext = WebContexts.current(activity, "")
+        show()
+        HaPageStorage.of(activity).put(FakeHaServer.BASE, """{"theme":"next"}""")
+        fun picked() = HaPageStorage.of(activity).items(FakeHaServer.BASE)?.optString("selectedTodoEntity")
+        click("Garden")
+        awaitCondition("its own choice") { picked() == "\"todo.garden\"" }
+        activity.getSharedPreferences("homes", 0).edit().putString("web_context:", "1:next").commit()
+        HaPageStorage.of(activity).put(FakeHaServer.BASE, """{"theme":"next"}""")
+        click("Chores")
+        // Its writer takes one after the other: once this one is there, the panel's was dropped or written.
+        HaPageStorage.changeLater(activity, FakeHaServer.BASE, "after", "1")
+        awaitCondition("the writer") { HaPageStorage.of(activity).items(FakeHaServer.BASE)?.has("after") == true }
+        assertEquals("", picked())
     }
 
     @Test fun oneSubscriptionPerSelectionDraftRestoredAndNoListenersLeft() {

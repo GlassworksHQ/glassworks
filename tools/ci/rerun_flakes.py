@@ -182,7 +182,8 @@ def judge(repo, run_id, gh=gh, dry_run=False, any_attempt=False):
     if reason:
         return f'Run {run_id}: {reason}; no rerun.'
     failed = []
-    for page in json.loads(gh('api', '--paginate', '--slurp', f'repos/{repo}/actions/runs/{run_id}/attempts/1/jobs?per_page=100')):
+    # Pages of 30: GitHub answers 502 to 100 jobs of a full run at once.
+    for page in json.loads(gh('api', '--paginate', '--slurp', f'repos/{repo}/actions/runs/{run_id}/attempts/1/jobs?per_page=30')):
         for job in page['jobs']:
             if job['conclusion'] in ('failure', 'timed_out'):
                 try:

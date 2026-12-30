@@ -207,15 +207,29 @@ class HaCardDrawable : GradientDrawable {
         set(v) {
             if (field == v) return
             field = v
-            if (!viewBounds.isEmpty) setBounds(viewBounds.left, viewBounds.top, viewBounds.right, viewBounds.bottom)
+            if (viewBounds.isEmpty) return
+            setBounds(viewBounds.left, viewBounds.top, viewBounds.right, viewBounds.bottom)
+            invalidateSelf()
         }
 
     /** The bounds the view last gave, before [bottomInset] took its share. */
     private val viewBounds = Rect()
 
+    /**
+     * A view that got another size gives its background the new bounds as it draws. It's being drawn at them already:
+     * asking for a redraw then, as a drawable does, would draw the card and its layer again in the next frame (#4784).
+     */
+    private var resizing = false
+
     override fun setBounds(left: Int, top: Int, right: Int, bottom: Int) {
         viewBounds.set(left, top, right, bottom)
+        resizing = true
         super.setBounds(left, top, right, (bottom - bottomInset).coerceAtLeast(top))
+        resizing = false
+    }
+
+    override fun invalidateSelf() {
+        if (!resizing) super.invalidateSelf()
     }
 
     override fun onBoundsChange(r: Rect) {

@@ -57,6 +57,7 @@
   "ha.signIn.here": "Opening Home Assistant sign-in. You'll return here automatically once you're signed in.",
   "ha.signIn.window": "Sign in to Home Assistant in the window that opened. This step moves on by itself once the panel is signed in.",
   "ha.error.noSignInPage": "Your panel's sign-in page isn't ready yet. Make sure it's on Wi-Fi and try again.",
+  "ha.error.needsIPv4": "Your panel is connected. To sign in from Kiln, the panel needs an IPv4 address from your network.",
   "ha.error.popUpBlocked": "Your browser blocked the sign-in window. Allow pop-ups for this page, then try again.",
   "ha.signIn.closed": "The sign-in window closed before the panel was signed in. Sign in again.",
   "radio.status": "Status: {status}",

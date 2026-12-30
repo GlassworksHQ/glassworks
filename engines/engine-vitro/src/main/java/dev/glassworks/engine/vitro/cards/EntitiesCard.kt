@@ -16,6 +16,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.compat.AttributeValues
 import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.ui.pageStates
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONArray
 import org.json.JSONObject
@@ -407,18 +408,13 @@ class EntitiesCardView(
 
         /** Renewing manager for nested `group.*` memberships (avoids dynamic [observe] CME and non-renewable drop). */
         fun nestedGroupWatcher(onUpdate: () -> Unit): (EntityState?) -> Unit {
-            val active = AtomicBoolean(true); val posted = AtomicBoolean(false)
+            val active = AtomicBoolean(true)
             val watched = LinkedHashSet<String>(); val handles = HashMap<String, () -> Unit>()
             val replay: () -> Unit = { if (active.get()) guarded("update") { onUpdate() } }
             fun sub(gid: String) {
                 if (!active.get() || gid in handles) return
-                handles[gid] = ctx.store.subscribe(gid) { _ ->
-                    if (!active.get() || !posted.compareAndSet(false, true)) return@subscribe
-                    ctx.main.post {
-                        posted.set(false)
-                        if (!active.get()) return@post
-                        if (paused) { if (replay !in nestedStale) nestedStale += replay } else replay()
-                    }
+                handles[gid] = this@EntitiesCardView.pageStates(ctx).follow(gid) {
+                    if (paused) { if (active.get() && replay !in nestedStale) nestedStale += replay } else replay()
                 }
             }
             renewing {

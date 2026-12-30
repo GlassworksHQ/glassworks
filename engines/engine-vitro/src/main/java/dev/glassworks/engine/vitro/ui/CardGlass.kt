@@ -367,7 +367,7 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
         private fun place(s: HaCardDrawable, space: View): Place {
             // The surface's own bounds are set as it's drawn, a frame too late.
             val h = card.height - s.bottomInset
-            if (card.width == 0 || h <= 0) return Place.HIDDEN
+            if (card.loadingSlot != null || card.width == 0 || h <= 0) return Place.HIDDEN
             box.set(0f, 0f, card.width.toFloat(), h.toFloat())
             clip.set(-HUGE, -HUGE, HUGE, HUGE)
             alpha = s.alpha / 255f

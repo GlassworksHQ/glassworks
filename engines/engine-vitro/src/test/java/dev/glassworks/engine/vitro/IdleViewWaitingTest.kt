@@ -130,13 +130,13 @@ class IdleViewWaitingTest {
     }
 
     @Test fun aVisitedPageWithoutRoomForAnotherGoesOnce() {
-        val owner = page(views = rooms("a", "b", "c", "d", "e"))
+        val owner = page(views = rooms("a", "b", "c", "d", "e", "f", "g", "h"))
         idle(8_000)
         for (path in listOf("a", "b", "home")) {
             owner.navigateToView(path)
             idle(8_000)
         }
-        assertEquals("three wait on this panel", 3, owner.viewCache.preparedViews.size)
+        assertEquals("six wait on this panel", 6, owner.viewCache.preparedViews.size)
         built.clear()
         idle(KeptViews.KEEP_MS + 10_000)
         assertNull(owner.viewCache[1])
@@ -415,18 +415,19 @@ class IdleViewWaitingTest {
 
     private val room get() = """{"path":"home","cards":[${link("room")}]},{"path":"room","subview":true,$badges}"""
 
-    /** Three pages wait, as many as this panel prepares, each with the badges and chips, and with a clock, a graph's tile and rows. */
+    /** Six pages wait, as many as this panel prepares, each with the badges and chips, and with a clock, a graph's tile and rows. */
     @Test fun severalPreparedPagesRestTogether() {
         VitroClock.freeze(Instant.parse("2027-01-04T07:00:00Z").toEpochMilli())
         val more = """,{"type":"clock","show_seconds":true},{"type":"tile","entity":"sensor.power","features":[{"type":"trend-graph"}]},
             {"type":"entities","entities":[{"entity":"light.hall","secondary_info":"last-changed"},"timer.oven","sensor.power"]},
-            {"type":"custom:mini-graph-card","entities":["sensor.power"]},{"type":"glance","entities":["light.hall","sensor.power"]}]"""
-        val names = listOf("one", "two", "three")
+            {"type":"custom:mini-graph-card","entities":["sensor.power"]},{"type":"markdown","content":"High",
+            "visibility":[{"condition":"numeric_state","entity":"sensor.power","above":230}]},{"type":"glance","entities":["light.hall","sensor.power"]}]"""
+        val names = listOf("one", "two", "three", "four", "five", "six")
         val pages = names.joinToString { """{"path":"$it","subview":true,${badges.trimEnd().removeSuffix("]") + more}}""" }
         val store = badgeStates()
         val owner = page(store, """{"path":"home","cards":[${names.joinToString { link(it) }}]},$pages""")
         idle(10_000)
-        assertEquals(setOf(1, 2, 3), owner.viewCache.preparedViews)
+        assertEquals((1..6).toSet(), owner.viewCache.preparedViews)
         val before = owner.work()
         assertEquals("messages in a minute", 0, messagesInAMinute(store))
         assertEquals(before, owner.work())

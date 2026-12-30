@@ -85,6 +85,7 @@ import dev.glassworks.engine.vitro.ui.subviewBack
 import dev.glassworks.engine.vitro.ui.touchScreen
 import dev.glassworks.web.HaPageData
 import dev.glassworks.web.HaPageStorage
+import dev.glassworks.web.WebContexts
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -805,6 +806,7 @@ class VitroEngine(
                 watchConnection = { onChange -> connectionWatchers += onChange; ({ connectionWatchers -= onChange }) },
                 watchConfig = { onChange -> configWatchers += onChange; ({ configWatchers -= onChange }) },
                 pageStorage = { HaPageStorage.of(activity).items(haBase.ifEmpty { null }) },
+                pageContext = WebContexts.current(activity, HaPageData.space),
                 showToast = { toast -> if (!disposed && sameSignIn(sessionSignIn)) vitroView.showToast(toast) },
                 openAssist = { listen, pipe -> if (sameSignIn(sessionSignIn)) vitroView.openAssist(listen, pipe) },
                 signIn = sessionSignIn,
