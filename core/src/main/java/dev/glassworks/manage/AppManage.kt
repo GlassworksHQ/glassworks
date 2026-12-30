@@ -322,6 +322,7 @@ open class AppManage(
                 // The panes the panel's rail lists, no more: one the frame can't run has no section, so it isn't shown (#23).
                 panes = panes.map { paneRow(it.id, it, own.paneLinks(it.id)) },
                 sections = model.sections,
+                apiRows = model.apiRows,
                 // After the About section's own items (the version, the licences).
                 about = listOf(
                     manageText("manage.about.frame") to runtime.frame.hardware.let { "${it.manufacturer} ${it.model}" },

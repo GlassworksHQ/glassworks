@@ -119,6 +119,10 @@ Both `application/x-www-form-urlencoded` and `application/json` request bodies a
 3. **Safe retries across disconnects and restarts:** Completed writes keyed by `Idempotency-Key` (or `request_id`) are recorded in a bounded persistent journal (`manage/api-idempotency.json`, storing only SHA-256 request fingerprints and redacted responses—up to **64 entries shared across all callers** and at most **1 hour** TTL). Newer writes across callers can evict older entries before 1 hour, so 1 hour is a maximum TTL rather than guaranteed retention once the 64-entry ring fills. Retrying an unexpired, un-evicted request after a disconnect or restart returns the recorded redacted response with `"replayed": true` without re-applying.
 4. **Verify:** Reconnect and call `GET /manage/api/settings?section=screen&key=Turn+off+when+idle` to confirm the live value.
 
+### Screen sleep
+
+`sleep_mode` in section `screen` is `off`, `dim` or `none`, and `dim_brightness` (while it's `dim`) is a percentage in steps of 5, with `0` for black. `Turn off when idle` and `Wake when someone's near` still work as before Sleep mode: `0` or `off` keeps the screen on, and a time or `on` lets it sleep again without changing `dim`.
+
 ## Machine-readable error codes
 
 Every JSON error includes a stable `code` alongside the localized `problem` string so clients never parse translated UI copy:

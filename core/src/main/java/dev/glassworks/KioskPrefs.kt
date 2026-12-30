@@ -706,8 +706,9 @@ class KioskPrefs(
     // ---- screen policy (see dev.glassworks.screen.ScreenPolicy)
 
     /**
-     * "presence" = on while someone is near / recently touched, off after idle; "always" = never off. "always" until
-     * someone picks (#522): a frame with nothing that senses presence would otherwise just turn off when idle.
+     * "presence" = on while someone is near / recently touched, off after idle; "dim" = the same, but down to
+     * [dimBrightness] rather than off (#5399); "always" = never off. "always" until someone picks (#522): a frame with
+     * nothing that senses presence would otherwise just turn off when idle.
      */
     override var screenMode: String
         get() = sp.getString("screen_mode", "always") ?: "always"
@@ -753,6 +754,10 @@ class KioskPrefs(
     override var idleOffSec: Int
         get() = sp.getInt("idle_off_sec", 120)
         set(v) = sp.edit().putInt("idle_off_sec", v).apply()
+
+    override var dimBrightness: Float
+        get() = sp.getFloat("dim_brightness", 0.05f)
+        set(v) = sp.edit().putFloat("dim_brightness", v).apply()
 
     // Kept only while it's true: a panel whose screen nobody turned off has no key for it.
     override var screenOffByRequest: Boolean

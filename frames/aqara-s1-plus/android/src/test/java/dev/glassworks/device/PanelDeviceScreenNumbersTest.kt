@@ -104,6 +104,17 @@ class PanelDeviceScreenNumbersTest {
         assertEquals(20f, state("idle_timeout"), 0f)
     }
 
+    /** #5399: Dim is one more option, the first two keep their names, and a new timeout (night mode's) leaves a panel dimming. */
+    @Test fun dimIsAScreenModeAndAnIdleTimeoutKeepsIt() = withDevice { set, _ ->
+        val mode = entityList().single { it.objectId == "screen_mode" }
+        assertEquals(listOf("presence", "dim", "always"), ProtoMessage(mode.info().toByteArray()).strings(6))
+        mode.command(ProtoMessage(ProtoWriter().fixed32(1, mode.key, true).string(2, "dim").toByteArray()))
+        assertEquals("dim", prefs.screenMode)
+        set("idle_timeout", 20f)
+        assertEquals(20, prefs.idleOffSec)
+        assertEquals("dim", prefs.screenMode)
+    }
+
     /** 0 (never) changes the timeout only: an "always" screen stays on. */
     @Test fun zeroLeavesTheScreenModeAlone() = withDevice { set, _ ->
         prefs.screenMode = "always"

@@ -764,7 +764,7 @@ class PanelDevice(
             get = { screen.lux },
         ),
         SelectEntity(
-            "screen_mode", "Screen mode", "mdi:monitor-eye", options = listOf("presence", "always"),
+            "screen_mode", "Screen mode", "mdi:monitor-eye", options = listOf("presence", "dim", "always"),
             get = { prefs.screenMode },
             set = { mode ->
                 val changed = prefs.screenMode != mode
@@ -777,13 +777,12 @@ class PanelDevice(
             },
         ),
         // On by default, with Max auto brightness: Home Assistant's night mode (the Panel night mode blueprint, #473) sets both.
-        // A timeout above 0 puts the screen mode back to presence, as the panel's own "Turn off when idle" row does:
-        // in "always" nothing would turn the screen off.
+        // A timeout above 0 takes the screen out of "always", where it would do nothing. A screen that dims goes on dimming.
         NumberEntity(
             "idle_timeout", "Idle timeout", "mdi:timer-outline", min = 0f, max = 3600f, step = 5f,
             unit = "s", mode = 1, deviceClass = "duration",
             get = { prefs.idleOffSec.toFloat() },
-            set = { prefs.idleOffSec = it.toInt(); if (prefs.idleOffSec > 0) prefs.screenMode = "presence" },
+            set = { prefs.idleOffSec = it.toInt(); if (prefs.idleOffSec > 0 && prefs.screenMode != "dim") prefs.screenMode = "presence" },
         ),
         NumberEntity(
             "max_brightness", "Max auto brightness", "mdi:brightness-percent", min = 5f, max = 100f, step = 5f,

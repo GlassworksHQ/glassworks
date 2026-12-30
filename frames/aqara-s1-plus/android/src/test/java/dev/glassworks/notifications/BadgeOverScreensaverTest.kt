@@ -224,6 +224,37 @@ class BadgeOverScreensaverTest {
         assertFalse(screen.blackout)
     }
 
+    /** #5399: the first touch or key on a dimmed panel only brings the light back, as on one that's off. The next is the dashboard's. */
+    @Test
+    fun theFirstTouchOnADimmedPanelPressesNothing() = GeckoPinHarness(prefs = { it.urlSetting = "http://192.0.2.10:8123/lovelace/0" }).use { h ->
+        val screen = h.activity.glassworks.screen
+        val reached = ArrayList<Int>()
+        val root = h.activity.findViewById<ViewGroup>(android.R.id.content)
+        val button = object : View(h.activity) {
+            override fun onTouchEvent(e: MotionEvent): Boolean { reached += e.actionMasked; return true }
+        }.apply { elevation = 1000f }
+        root.addView(button, ViewGroup.LayoutParams(-1, -1))
+        h.idle()
+        fun dim() {
+            ScreenPolicy::class.java.getDeclaredField("dimmed").apply { isAccessible = true }.set(screen, true)
+        }
+        dim()
+        touch(h, 700f, 500f)
+        assertFalse(screen.dimmed)
+        assertEquals(emptyList<Int>(), reached)
+        touch(h, 700f, 500f)
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP), reached)
+        fun inDialog() = listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP).map { action ->
+            MotionEvent.obtain(0, 0, action, 700f, 500f, 0).let { e -> h.activity.takesDialogTouch(e).also { e.recycle() } }
+        }
+        dim()
+        assertEquals("in a dialog too", listOf(true, true), inDialog())
+        assertEquals(listOf(false, false), inDialog())
+        dim()
+        assertTrue(h.activity.takesDialogKey(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)))
+        assertFalse(screen.dimmed)
+    }
+
     @Test
     fun aTouchOnARunningTimerKeepsTheScreensaverToo() = GeckoPinHarness(prefs = { it.urlSetting = "http://192.0.2.10:8123/lovelace/0" }).use { h ->
         val saver = Saver()
