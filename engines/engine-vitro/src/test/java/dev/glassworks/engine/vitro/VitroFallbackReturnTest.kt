@@ -2948,11 +2948,11 @@ class VitroFallbackReturnTest {
 
     @Test fun januaryEnergyRechecksTheOpenViewWhenTheFirstSettingsArrive() {
         server.haConfig.put("version", "2027.1.0b0").put("components", org.json.JSONArray().put("energy"))
-        server.energyPrefs = januaryWithHeat()
+        server.energyPrefs = januaryWithAnUnknownSource()
         server.dashboardConfig = JSONObject("""{"views":[{"path":"living","cards":[{"type":"energy-sources-table"}]}]}""")
         val fb = RecordingEngine()
         page(engine(fb)).load(living)
-        awaitMain("the open table needs heat") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
+        awaitMain("the open table cannot read the settings") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
         assertEquals(living, fb.fallbackPage().loads.last())
     }
 
@@ -2981,17 +2981,17 @@ class VitroFallbackReturnTest {
 
     @Test fun januaryEnergyOnlyHandsTheDashboardViewWithTheIncompleteTotalToHa() {
         server.haConfig.put("version", "2027.1.0b0").put("components", org.json.JSONArray().put("energy"))
-        server.energyPrefs = januaryWithHeat()
+        server.energyPrefs = januaryWithAnUnknownSource()
         server.dashboardConfig = JSONObject("""{"views":[
-            {"path":"living","cards":[{"type":"energy-usage-graph"}]},
+            {"path":"living","cards":[{"type":"energy-date-selection"}]},
             {"path":"meters","cards":[{"type":"vertical-stack","cards":[{"type":"energy-sources-table"}]}]}
         ]}""")
         val fb = RecordingEngine()
         val page = readyPage(fb)
-        awaitMain("the electricity card reads the mixed settings") { server.commands("energy/get_prefs").isNotEmpty() }
+        awaitMain("the date picker reads the settings") { server.commands("energy/get_prefs").isNotEmpty() }
         assertTrue(fb.opens.isEmpty())
         page.load("$base/wall-test/meters")
-        awaitMain("the table needs all the resources") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
+        awaitMain("the table cannot read the settings") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
         assertEquals("$base/wall-test/meters", fb.fallbackPage().loads.last())
     }
 
