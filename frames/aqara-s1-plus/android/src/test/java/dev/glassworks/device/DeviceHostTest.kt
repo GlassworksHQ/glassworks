@@ -87,6 +87,7 @@ class DeviceHostTest {
             override fun silenceChimes() = speaker.cancel()
         })
         assist = panes.filterIsInstance<dev.glassworks.assist.AssistPane>().single()
+        assertEquals("the frame says how many wake words (#5422)", runtime.frame.maxWakeWords, assist.maxWakeWords)
         val timers = panes.single { it.id == "timers" }
         val notes = panes.single { it.id == "notifications" }
         val notify = notes.entities().single { it.objectId == "notify" } as ApiAction

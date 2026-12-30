@@ -50,6 +50,9 @@ class DahuaVthFrame(
 
     override val hardware = Hardware("Dahua", "VTH5341G-W", "Rockchip PX30")
 
+    /** One until a second is measured on this chip (docs/research/two-wake-words.md). */
+    override val maxWakeWords = 1
+
     override val provides = setOf(MICROPHONE, SPEAKER, RELAY)
 
     override val presence = null

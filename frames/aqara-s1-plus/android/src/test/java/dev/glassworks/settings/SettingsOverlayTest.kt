@@ -117,6 +117,23 @@ class SettingsOverlayTest {
         assertTrue("manual brightness slider appears when auto brightness is off", shown(o, CoreSettings.BRIGHTNESS_TITLE))
     }
 
+    /** The wake word threshold's line says which word it is for, and Home Assistant changes the words (#5422). */
+    @Test
+    fun aSlidersLineFollowsAChangeMadeElsewhere() {
+        fun model(line: String) = KioskSettingsOverlay.Model(listOf(SettingsSection("test", "Test", listOf(
+            SettingsItem.Slider("Threshold", { 0.5f }, 0f, 1f, 0.1f, { "$it" }, detail = line) { _, d -> d(null) },
+        ))), "0.4.3", setOf("test"))
+        val o = open(model = { model("For the first word.") })
+        var line = "For the first word."
+        o.reload = { model(line) }
+        o.previewSection("test"); Mockup.idle()
+        assertTrue(shown(o, "For the first word."))
+        line = "No effect right now."
+        o.refresh(); Mockup.idle()
+        assertTrue(shown(o, "No effect right now."))
+        assertFalse(shown(o, "For the first word."))
+    }
+
     @Test
     fun togglingAutoBrightnessOffRevealsManualBrightnessSliderImmediately() {
         prefs.autoBrightness = true

@@ -33,12 +33,28 @@ class VoicePrefs(private val sp: SharedPreferences) {
      */
     var wakeWord: String
         get() = sp.getString(KEY_WAKE_WORD, null) ?: WakeWords.migrate(legacyWakeModel)
-        set(v) {
-            val id = v.trim()
-            val e = sp.edit().putString(KEY_WAKE_WORD, id)
-            if (id != wakeWord) e.remove(KEY_WAKE_CUTOFF)
-            e.apply()
-        }
+        set(v) = setWakeWords(v, secondWakeWord)
+
+    /**
+     * The id of the second word, with an assistant of its own (#5422); "" = none, as on every panel until somebody picks
+     * one in Home Assistant. It uses its model's own threshold.
+     */
+    val secondWakeWord: String get() = wakeWordPlaces[1].takeIf { it != wakeWord }.orEmpty()
+
+    /**
+     * Both as the engine gave them ([setWakeWords]), for the engine and nobody else: the same id twice is one word, and Home
+     * Assistant has it in both of its selects or in one the panel can't tell.
+     */
+    val wakeWordPlaces: List<String> get() = listOf(wakeWord, sp.getString(KEY_WAKE_WORD_2, null).orEmpty())
+
+    /** Both words in one edit, so nobody reads one of them beside the other's old value. */
+    fun setWakeWords(first: String, second: String) {
+        val id = first.trim()
+        val e = sp.edit().putString(KEY_WAKE_WORD, id)
+        if (id != wakeWord) e.remove(KEY_WAKE_CUTOFF)
+        if (second.isEmpty()) e.remove(KEY_WAKE_WORD_2) else e.putString(KEY_WAKE_WORD_2, second)
+        e.apply()
+    }
 
     /** The word added by URL ([CustomWords] keeps its record here), or null. */
     val customWord: CustomWord? get() = CustomWord.fromJson(sp.getString(CustomWords.KEY, null))
@@ -116,6 +132,7 @@ class VoicePrefs(private val sp: SharedPreferences) {
         const val KEY_ENABLED = "voice_enabled"
         const val KEY_WAKE_MODEL = "wake_model"
         const val KEY_WAKE_WORD = "wake_word"
+        const val KEY_WAKE_WORD_2 = "wake_word_2"
         const val KEY_WAKE_CUTOFF = "wake_cutoff"
         const val KEY_WAKE_THRESHOLD = "wake_threshold"
         const val KEY_MIC_GAIN = "mic_gain"
