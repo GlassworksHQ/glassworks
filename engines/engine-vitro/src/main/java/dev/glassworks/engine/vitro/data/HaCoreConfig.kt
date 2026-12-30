@@ -28,6 +28,10 @@ internal class HaCoreConfig {
     fun signedIn(version: String) {
         if (version.isNotEmpty()) release = version
         before = resolved(JSONObject())
+        // Home Assistant may have been updated since: its last config stays until the new one is in, but not its release.
+        read?.takeIf { version.isNotEmpty() && HaRelease.knownVersion(it) != version }?.let { last ->
+            read = HaRelease.KnownRelease(version, last).apply { if (has("version")) put("version", version) }
+        }
     }
 
     /** [config], with the release known already when it doesn't say one itself: an answer without it takes none away. */

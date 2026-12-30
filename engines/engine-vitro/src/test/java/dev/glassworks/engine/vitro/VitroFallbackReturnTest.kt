@@ -2978,7 +2978,6 @@ class VitroFallbackReturnTest {
         server.dropConnection()
         server.awaitReconnect("back after the update", tick = { after(50) }) { server.commands("get_config").size > asked }
         assertEquals("the sign-in says the release first", "2027.1.0", vitroView(page).session!!.haConfig().optString("version"))
-        server.holdTypes -= "get_config"
         server.release("get_config")
         page.load("$base/wall-test/meters")
         awaitMain("January's settings") { server.commands("energy/get_prefs").size > read }

@@ -74,9 +74,12 @@ internal class EnergyStatNames(private val ctx: VitroCardContext, private val da
 /** What the charts of [resource]'s devices read beyond the energy itself. */
 internal fun deviceParts(resource: String): Set<EnergyPart> = when (resource) { "gas" -> setOf(EnergyPart.GAS); "water" -> setOf(EnergyPart.WATER); else -> emptySet() }
 
-/** The resource a devices chart's [config] names, else the card's [own]. Before 2027.1 HA doesn't read `resource`. */
+/**
+ * The resource a devices chart's [config] names, else the card's [own]. Before 2027.1 HA doesn't read `resource`. A card is
+ * built again only for a release that turns out older ([HaRelease.drawnBy]), so an unknown one reads it.
+ */
 internal fun deviceResource(config: CardConfig, haConfig: JSONObject, own: String): String =
-    (config.raw.opt("resource") as? String)?.takeIf { HaRelease.hasReported(HaChange.ENERGY_RESOURCES, haConfig) } ?: own
+    (config.raw.opt("resource") as? String)?.takeIf { HaRelease.has(HaChange.ENERGY_RESOURCES, haConfig) } ?: own
 
 /** What a chart of bars shows beyond the energy itself. */
 private val BARS = setOf(EnergyPart.COMPARE, EnergyPart.NAMES)

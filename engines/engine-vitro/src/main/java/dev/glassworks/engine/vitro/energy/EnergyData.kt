@@ -72,7 +72,7 @@ object EnergyRequests {
     val VOLUME_UNITS = listOf("L", "gal", "ft³", "m³", "CCF", "MCF")
 
     /** HA's `ENERGY_UNITS` (src/data/recorder.ts). */
-    val ENERGY_UNITS = listOf("J", "kJ", "MJ", "GJ", "mWh", "Wh", "kWh", "MWh", "GWh", "TWh", "cal", "kcal", "Mcal", "Gcal")
+    val ENERGY_UNITS = listOf("J", "kJ", "MJ", "GJ", "mWh", "Wh", "kWh", "MWh", "GWh", "TWh", "cal", "kcal", "Mcal", "Gcal", "thm")
 
     private val ISO: DateTimeFormatter = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC)
 
