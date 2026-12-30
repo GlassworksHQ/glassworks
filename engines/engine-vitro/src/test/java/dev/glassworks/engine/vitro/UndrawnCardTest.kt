@@ -57,7 +57,7 @@ class UndrawnCardTest {
 
     private fun on(id: String) = store.putLocal(EntityState(id, "on", mapOf("friendly_name" to id)))
 
-    private fun show(shown: String, vararg theme: Pair<String, String>) {
+    private fun show(shown: String, theme: Map<String, String>) {
         val vars = mapOf("ha-card-border-width" to "0px") + theme
         view = VitroView(controller.get(), store, Color.BLACK).apply {
             holdFirstBuildForStatesMs = 1_000
@@ -84,14 +84,14 @@ class UndrawnCardTest {
 
     private fun reds(): Int = colors(Bitmap.createBitmap(960, 1200, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }).count { it == Color.RED }
 
-    private val shadow = arrayOf("ha-card-background" to "white", "ha-card-box-shadow" to "0 0 0 6px rgb(255,0,0)")
+    private val shadow = mapOf("ha-card-background" to "white", "ha-card-box-shadow" to "0 0 0 6px rgb(255,0,0)")
     private val section = """{"type":"sections","sections":[{"type":"grid","cards":[{"type":"tile","entity":"light.a"}]}]}"""
 
     private fun hold(held: Boolean) = cards.single().let { (it.parent as HaGridLayout).holdBack(it, held) }
 
     @Test fun aHeldBackCardHasNoShadow() {
         on("light.a")
-        show(section, *shadow)
+        show(section, shadow)
         assertTrue(reds() > 0)
         hold(true)
         repeat(3) { frame() }
@@ -103,7 +103,7 @@ class UndrawnCardTest {
 
     @Test fun aHeldBackCardHasNoGlass() {
         on("light.a")
-        show(section, "ha-card-background" to "rgba(255, 0, 0, 0.5)", CardGlass.VARIABLE to "blur(12px)", "lovelace-background" to "linear-gradient(blue, green)")
+        show(section, mapOf("ha-card-background" to "rgba(255, 0, 0, 0.5)", CardGlass.VARIABLE to "blur(12px)", "lovelace-background" to "linear-gradient(blue, green)"))
         val glass = view.backdropController.glass
         assertEquals(1, glass.shownPieces.size)
         hold(true)
@@ -140,11 +140,11 @@ class UndrawnCardTest {
             fun all() = ParityViews.all(view).filterIsInstance<CardSurface>().filter { it.cardType == type }.single()
             store.clear()
             answer()
-            show(page, *shadow)
+            show(page, shadow)
             val expected = oneFrame()
             assertTrue("$type, $what: a shadow", Color.RED in colors(expected))
             store.clear()
-            show(page, *shadow)
+            show(page, shadow)
             if (late) ShadowLooper.idleMainLooper(700, TimeUnit.MILLISECONDS)
             repeat(2) { oneFrame() }
             assertTrue("Android tells of each change here", CardShadows.told(view))
@@ -159,7 +159,7 @@ class UndrawnCardTest {
 
     /** Once it's drawn, nothing makes a card wait again: it would lose its shadow with its content still there. */
     @Test fun aDrawnCardNeverWaitsAgain() {
-        show(section, *shadow)
+        show(section, shadow)
         assertNotNull(cards.single().loadingSlot)
         on("light.a")
         ShadowLooper.idleMainLooper()
@@ -176,7 +176,7 @@ class UndrawnCardTest {
 
     /** The placeholder has the card's surface, so it has its shadow, from its first frame on. */
     @Test fun aPlaceholderHasItsShadowAtOnce() {
-        show(section, *shadow)
+        show(section, shadow)
         assertEquals(0, reds())
         ShadowLooper.idleMainLooper(600, TimeUnit.MILLISECONDS)
         assertNotNull(cards.single().loadingSlot)
@@ -188,7 +188,7 @@ class UndrawnCardTest {
     /** Letting go of a card says nothing about the card itself, and may come with no layout. */
     @Test fun aCardLetGoHasItsShadowInThatFrame() {
         on("light.a")
-        show(section, *shadow)
+        show(section, shadow)
         repeat(2) { oneFrame() }
         assertTrue(CardShadows.told(view))
         hold(true)
@@ -198,7 +198,7 @@ class UndrawnCardTest {
     }
 
     @Test fun aCardThatIsStillBlankHasNoShadow() {
-        show("""{"cards":[{"type":"tile","entity":"light.a"}]}""", *shadow)
+        show("""{"cards":[{"type":"tile","entity":"light.a"}]}""", shadow)
         assertNotNull(cards.single().loadingSlot)
         assertEquals("nothing of it before half a second", 0, reds())
         on("light.a")

@@ -62,5 +62,7 @@ class PreparedPageRestTest {
     }
 
     /** Wherever the free memory ends up, the panel comes to rest. */
-    @Test fun aPageThatTakesItsOwnRoomIsNotBuiltOverAndOver() = (16L..120L step 2).forEach(::rests)
+    @Test fun aPageThatTakesItsOwnRoomIsNotBuiltOverAndOver() {
+        for (spareMb in 16L..120L step 2) rests(spareMb)
+    }
 }
