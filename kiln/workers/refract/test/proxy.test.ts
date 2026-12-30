@@ -121,6 +121,18 @@ const get = (path: string, init: { method?: string; headers?: Record<string, str
     headers: { Origin: KILN, 'CF-Connecting-IP': init.ip ?? `198.51.100.${randomUUID()}`, ...init.headers },
   });
 
+/**
+ * A test that uses up a limit. Miniflare counts by clock minute and starts from zero at the next one, so the test begins only
+ * where the whole of it fits: with less than [ROOM_MS] left, it waits for the next minute. These take under 100 ms in CI, and
+ * Vitest stops one after 5 s.
+ */
+const ROOM_MS = 5_000;
+const usesUpALimit = (name: string, run: () => Promise<void>) => it(name, async () => {
+  const left = 60_000 - (Date.now() % 60_000);
+  if (left < ROOM_MS) await new Promise((done) => setTimeout(done, left + 20));
+  await run();
+}, 2 * ROOM_MS);
+
 describe('the allowlist', () => {
   it("streams an allowed asset from its release, following GitHub's redirect", async () => {
     const res = await get(SUMS);
@@ -334,7 +346,7 @@ describe('ranges, If-Range and HEAD', () => {
 });
 
 describe('rate limits, per address', () => {
-  it('allows FULL_DOWNLOADS full downloads a minute, then answers 429 with a reason Kiln can read', async () => {
+  usesUpALimit('allows FULL_DOWNLOADS full downloads a minute, then answers 429 with a reason Kiln can read', async () => {
     const ip = '198.51.100.7';
     for (let i = 0; i < FULL; i++) {
       const res = await get(SUMS, { ip });
@@ -349,13 +361,13 @@ describe('rate limits, per address', () => {
     expect(seen).toHaveLength(2 * FULL);
   });
 
-  it('counts bytes=0- and a suffix range as full downloads', async () => {
+  usesUpALimit('counts bytes=0- and a suffix range as full downloads', async () => {
     const ip = '198.51.100.8';
     for (const range of ['bytes=0-', 'bytes=-10', 'bytes=0-15']) await (await get(SUMS, { ip, headers: { Range: range } })).arrayBuffer();
     expect((await get(SUMS, { ip, headers: { Range: 'bytes=0-' } })).status).toBe(429);
   });
 
-  it('keeps resumes working after the full downloads are used up', async () => {
+  usesUpALimit('keeps resumes working after the full downloads are used up', async () => {
     const ip = '198.51.100.9';
     for (let i = 0; i <= FULL; i++) await (await get(IMG, { ip, headers: { Range: 'bytes=0-0' } })).arrayBuffer();
     const res = await get(IMG, { ip, headers: { Range: 'bytes=850905800-' } });
@@ -363,7 +375,7 @@ describe('rate limits, per address', () => {
     await res.arrayBuffer();
   });
 
-  it('allows RESUMES resumes a minute', async () => {
+  usesUpALimit('allows RESUMES resumes a minute', async () => {
     const ip = '198.51.100.10';
     for (let i = 0; i < RESUMES; i++) {
       const res = await get(IMG, { ip, headers: { Range: `bytes=${850905800 - i}-` } });
@@ -375,7 +387,7 @@ describe('rate limits, per address', () => {
     expect(await res.text()).toBe('too many resumed downloads from your address; try again in a minute\n');
   });
 
-  it('counts a resume that becomes the whole file as a full download too', async () => {
+  usesUpALimit('counts a resume that becomes the whole file as a full download too', async () => {
     const ip = '198.51.100.14';
     for (let i = 0; i < FULL; i++) await (await get(SUMS, { ip })).arrayBuffer();
     const res = await get(SUMS, { ip, headers: { Range: 'bytes=100-', 'If-Range': '"0xOLD"' } });
@@ -383,7 +395,7 @@ describe('rate limits, per address', () => {
     expect(await res.text()).toBe('too many downloads from your address; try again in a minute\n');
   });
 
-  it('counts a range with a date If-Range as a full download', async () => {
+  usesUpALimit('counts a range with a date If-Range as a full download', async () => {
     const ip = '198.51.100.15';
     for (let i = 0; i < FULL; i++) await (await get(SUMS, { ip, headers: { Range: 'bytes=100-', 'If-Range': DATE } })).arrayBuffer();
     expect((await get(SUMS, { ip, headers: { Range: 'bytes=100-' } })).status).toBe(206);
@@ -398,7 +410,7 @@ describe('rate limits, per address', () => {
     expect((await get(SUMS, { ip })).status).toBe(200);
   });
 
-  it("keeps one address's limit off another's", async () => {
+  usesUpALimit("keeps one address's limit off another's", async () => {
     for (let i = 0; i <= FULL; i++) await (await get(SUMS, { ip: '198.51.100.12' })).arrayBuffer();
     expect((await get(SUMS, { ip: '198.51.100.13' })).status).toBe(200);
   });
@@ -864,7 +876,7 @@ describe("Glassworks' own release files (releases.json)", () => {
     expect(seen).toEqual([]);
   });
 
-  it('counts an APK on FULL_DOWNLOADS and a .sha256 on SMALL_FILES, so a .sha256 never uses up a download', async () => {
+  usesUpALimit('counts an APK on FULL_DOWNLOADS and a .sha256 on SMALL_FILES, so a .sha256 never uses up a download', async () => {
     const ip = '198.51.100.20';
     for (let i = 0; i < SMALL; i++) {
       const res = await get(`${S1}.sha256`, { ip });

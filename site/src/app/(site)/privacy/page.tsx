@@ -135,14 +135,22 @@ export default function PrivacyPage() {
           resets it to the default.
         </p>
         <p>
-          To help maintainers spot installation problems, Kiln sends Gather at most one result per eligible attempt.
-          It includes the device model, whether the install succeeded or stopped, and a recognized firmware version
-          or OS build when available. Generic Android uses the Android major version. Kiln may read a version over
-          an existing connection. An unrecognized build stays on your computer.
+          To help maintainers spot installation problems, Kiln sends Gather at most one outcome per eligible install
+          attempt, plus an anonymous count when you click an APK download button. Each submission includes the device
+          model and, when recognized, a firmware version, OS build or Generic Android major version. Kiln may read a
+          version over an existing connection. An unrecognized build stays on your computer.
         </p>
         <ul className={s.list}>
           <li>On success, Kiln includes an elapsed time range.</li>
           <li>On failure, Kiln includes the step, a reason from a fixed list and the last confirmed milestone.</li>
+          <li>
+            When an active install is abandoned (closing the tab, leaving the flow or canceling a device picker),
+            Kiln includes the step, a fixed abandon reason and the last confirmed milestone.
+          </li>
+          <li>
+            When you click an APK download button, Kiln includes the build line (Android 8+ or 6–7), CPU ABI
+            (64-bit or 32-bit) and, for Generic Android, the Android major version when known.
+          </li>
         </ul>
         <p>
           These results contain no raw logs, files, account, contact details, device identifiers, report links or

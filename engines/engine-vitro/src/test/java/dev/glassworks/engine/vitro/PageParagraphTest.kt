@@ -20,11 +20,13 @@ import dev.glassworks.engine.vitro.cards.AlarmCodeField
 import dev.glassworks.engine.vitro.cards.CameraStatus
 import dev.glassworks.engine.vitro.cards.CameraStreamInfo
 import dev.glassworks.engine.vitro.cards.ConfirmView
+import dev.glassworks.engine.vitro.cards.DueRow
 import dev.glassworks.engine.vitro.cards.EnterCodeView
 import dev.glassworks.engine.vitro.cards.HaAlert
 import dev.glassworks.engine.vitro.cards.HaConfirmDialog
 import dev.glassworks.engine.vitro.cards.MarkdownRenderer
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
+import dev.glassworks.engine.vitro.cards.TodoListCardView
 import dev.glassworks.engine.vitro.cards.VacuumCleanAreasButton
 import dev.glassworks.engine.vitro.cards.WeatherCardView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -320,6 +322,54 @@ class PageParagraphTest {
         val texts = all(weather).filterIsInstance<TextView>()
         startsAtPageEdge(texts.single { it.text.toString() == "Home" }, rtl)
         startsAtPageEdge(texts.single { it.text.toString().startsWith("22") }, false)
+    }
+
+    private fun todo(ctx: VitroCardContext, version: String, send: (String) -> Unit = {}): TodoListCardView {
+        val store = EntityStore().apply { putLocal(EntityState("todo.chores", "2", mapOf("supported_features" to 5))) }
+        val session = testSession(
+            store, haConfig = { JSONObject().put("version", version) },
+            subscribeWs = { _, event, _ ->
+                event(JSONObject("""{"items":[
+                    {"uid":"1","summary":"Kitchen","status":"needs_action"},
+                    {"uid":"2","summary":"Buy milk","status":"needs_action","due":"2030-01-15"}
+                ]}"""))
+                ({ })
+            },
+            callService = { domain, service, data, _ ->
+                assertEquals("todo", domain)
+                assertEquals("add_item", service)
+                assertEquals("todo.chores", data?.getString("entity_id"))
+                send(requireNotNull(data).getString("item"))
+            },
+        )
+        val config = LovelaceParser.parseCard(JSONObject().put("type", "todo-list").put("entity", "todo.chores"))
+        return TodoListCardView(testContext(activity, session = session), config).also { show(it, ctx.px(324f)) }
+    }
+
+    @Test fun todoSingleAndMultilineSummariesFollowThePage() = pages { ctx, rtl ->
+        for (version in listOf("2026.11.0", "2026.12.4", "2027.1.0")) {
+            val list = todo(ctx, version)
+            val texts = all(list).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }
+            for (name in listOf("Kitchen", "Buy milk", HaText.ui("ui.panel.lovelace.cards.todo-list.unchecked_items"))) {
+                val label = texts.single { it.text.toString().trimStart('\u200F') == name }
+                startsAtPageEdge(label, rtl)
+                val gap = if (rtl) label.width - label.layout.getLineRight(0) + label.scrollX else label.layout.getLineLeft(0) - label.scrollX
+                assertEquals("$version $name inset from start", 0f, gap, 1f)
+            }
+            startsAtPageEdge(texts.single { it.parent is DueRow }, rtl)
+        }
+    }
+
+    @Test fun addItemStartsAtThePageEdgeAndSendsExactlyTheTypedText() = pages { ctx, rtl ->
+        val sent = mutableListOf<String>()
+        val list = todo(ctx, "2027.1.0") { sent.add(it) }
+        val input = all(list).filterIsInstance<EditText>().single()
+        type(input, rtl, "Milk?")
+        startsAtPageEdge(input, rtl)
+        type(input, rtl, "  Buy milk  ")
+        input.onEditorAction(EditorInfo.IME_ACTION_DONE)
+        assertEquals(listOf("  Buy milk  "), sent)
+        assertEquals("", input.text.toString())
     }
 
     @Test fun alarmPanelTextCodeStartsAtThePageEdge() = pages { ctx, rtl ->
