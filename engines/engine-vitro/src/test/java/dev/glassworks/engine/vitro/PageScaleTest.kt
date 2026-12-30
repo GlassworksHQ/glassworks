@@ -166,6 +166,10 @@ class PageScaleTest {
     }
 
     @Test fun itsNearAndroidsScale() {
-        for (dpi in 120..640) assertEquals("$dpi dpi", dpi / 160f, geckoScale(dpi / 160f), dpi / 160f * 0.035f)
+        for (dpi in 120..640) {
+            val scale = geckoScale(dpi / 160f)
+            assertEquals("$dpi dpi", dpi / 160f, scale, dpi / 160f * 0.035f)
+            assertEquals("$dpi dpi, asked again", scale, geckoScale(scale), 0f)
+        }
     }
 }

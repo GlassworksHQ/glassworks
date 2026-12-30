@@ -13,6 +13,7 @@ import android.widget.TextView
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.vitro.R
 import java.lang.ref.WeakReference
+import kotlin.math.abs
 
 /*
  * The display's size, for what isn't laid out in the dashboard's page (#4159): dialogs, which are windows of their own over
@@ -57,11 +58,15 @@ internal val Resources.displayHeightPx: Int get() = displayMetrics.heightPixels
 internal val Resources.displayLongerPx: Int get() = maxOf(displayWidthPx, displayHeightPx)
 
 /** As media queries see it, whole CSS px. */
-internal val Resources.displayWidthDp: Int get() = atDensity(configuration.screenWidthDp)
-internal val Resources.displayHeightDp: Int get() = atDensity(configuration.screenHeightDp)
+internal val Resources.displayWidthDp: Int get() = atDensity(configuration.screenWidthDp, displayWidthPx)
+internal val Resources.displayHeightDp: Int get() = atDensity(configuration.screenHeightDp, displayHeightPx)
 
-/** [dp] of the screen's in the dashboard's: Android leaves a configuration's own sizes alone when the density is overridden. */
-private fun Resources.atDensity(dp: Int): Int {
+/**
+ * [dp] of the screen's in the dashboard's: Android leaves a configuration's own sizes alone when the density is overridden.
+ * They're whole, up to one short of the screen's [px], which say it exactly unless a system bar takes some of them.
+ */
+private fun Resources.atDensity(dp: Int, px: Int): Int {
     val own = screen?.get()?.displayMetrics?.density ?: (this as? PageResources)?.androidDensity ?: return dp
-    return (dp * own / displayMetrics.density).toInt()
+    val shown = if (abs(px - dp * own) < own) px.toFloat() else dp * own
+    return (shown * GeckoTextCut.appUnitsPerDevPx(displayMetrics.density) / 60f).toInt()
 }
