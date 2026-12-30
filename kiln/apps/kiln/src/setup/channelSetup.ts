@@ -101,6 +101,19 @@ const hasDashboardChoice = (ha: SetupState['ha']) => !!ha.engine || (ha.dashboar
 // The panel returns haBase (an origin), even if the saved dashboard URL had a path.
 const homeOrigin = (url?: string) => url && validHaUrl(url) ? new URL(url).origin : url;
 
+/**
+ * The panel uses [url] now. Android before 12 can't look up a `.local` name: the panel then answers with the address it
+ * found Home Assistant at, on the name's own port (the app's LocalName). Never for https, whose certificate has the name.
+ */
+function usesAddress(ha: SetupState['ha'], url: string): boolean {
+  if (homeOrigin(ha.url) === homeOrigin(url)) return true;
+  if (!ha.discovered || !validHaUrl(ha.discovered)) return false;
+  const asked = new URL(url);
+  if (asked.protocol !== 'http:' || !asked.hostname.endsWith('.local')) return false;
+  asked.hostname = new URL(ha.discovered).hostname;
+  return homeOrigin(ha.url) === asked.origin;
+}
+
 export class ChannelSetup {
   private typed?: string;
   get haAddress() { return this.typed; }
@@ -172,8 +185,7 @@ export class ChannelSetup {
   }
 
   private setAddress(url: string) {
-    const origin = homeOrigin(url);
-    return this.save(c => c.setHa(url), s => homeOrigin(s.ha.url) === origin, s => homeOrigin(s.ha.url));
+    return this.save(c => c.setHa(url), s => usesAddress(s.ha, url), s => homeOrigin(s.ha.url));
   }
 
   /** The panel's setup state now, or undefined when it can't say. Keeps its address. */
@@ -237,7 +249,8 @@ export class ChannelSetup {
         if (!hasDashboardChoice(s.ha)) void this.shards();
         return;
       }
-      this.haState(s, { note: cur.note, signingIn: cur.signingIn, busy: cur.busy, error: cur.error });
+      // What the note said of signing in is over once the panel is signed in.
+      this.haState(s, { note: s.ha.signedIn && !cur.ha.signedIn ? undefined : cur.note, signingIn: cur.signingIn, busy: cur.busy, error: cur.error });
     };
     this.haState(c.state!, { note });
     clearInterval(this.haTimer);

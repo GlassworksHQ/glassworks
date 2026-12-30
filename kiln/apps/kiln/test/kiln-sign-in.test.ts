@@ -162,6 +162,24 @@ describe('Kiln\'s sign-in', () => {
     k.steps.close();
   });
 
+  it('takes back that the window closed too early when the sign-in arrives after all', async () => {
+    vi.useFakeTimers();
+    const p = panel();
+    const k = kiln(p);
+    try {
+      await k.steps.homeAssistant();
+      k.steps.signIn('http://192.0.2.20:8123');
+      await vi.advanceTimersByTimeAsync(0);
+      k.win.closed = true;
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(k.phase()).toMatchObject({ phase: 'ha', signingIn: false, note: expect.stringMatching(/closed before/) });
+      p.signIn();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(k.phase()).toMatchObject({ phase: 'ha', ha: { signedIn: true } });
+      expect((k.phase() as { note?: string }).note).toBeUndefined();
+    } finally { k.steps.close(); vi.useRealTimers(); }
+  });
+
   it('opens its window inside the click and points it at the panel\'s sign-in for Kiln', async () => {
     const p = panel();
     const k = kiln(p);

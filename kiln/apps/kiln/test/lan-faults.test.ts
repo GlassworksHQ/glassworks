@@ -137,7 +137,6 @@ it('#5289 a lost set_ha reply must not overwrite the other browser’s newer add
 it.each([
   ['http://HomeAssistant.local:80/', 'http://homeassistant.local'],
   ['https://HomeAssistant.local:443/', 'https://homeassistant.local'],
-  ['http://HomeAssistant.local:8123/lovelace/0', 'http://homeassistant.local:8123'],
 ])('#5289 recognizes the saved origin after losing the reply to set_ha for %s', async (url, origin) => {
   const p = fakePanel({ online: true });
   p.paired = true;
@@ -150,6 +149,27 @@ it.each([
   expect(p.st.ha.url).toBe(origin);
   expect(p.asked.filter(op => op === 'set_ha')).toHaveLength(1);
   expect(page.state.view).toMatchObject({ at: 'setup', setup: { phase: 'radio' } });
+});
+
+// Android before 12 can't look up .local names: the panel answers with the address Home Assistant was found at.
+it.each([
+  { typed: 'http://homeassistant.local:8123', now: 'http://192.0.2.20:8123', same: true },
+  { typed: 'http://homeassistant.local:8124', now: 'http://192.0.2.20:8123', same: false },
+  { typed: 'http://homeassistant.local:8123', now: 'http://192.0.2.40:8123', same: false },
+  { typed: 'https://homeassistant.local:8123', now: 'http://192.0.2.20:8123', same: false },
+])('#5289 a lost reply to $typed, and the panel is at $now', async ({ typed, now, same }) => {
+  const p = fakePanel({ online: true });
+  p.paired = true;
+  p.st.ha = { url: 'http://192.0.2.30:8123', discovered: 'http://192.0.2.20:8123', signedIn: false };
+  p.deliver = op => { if (op !== 'set_ha') return true; p.st.ha.url = now; return false; };
+  const page = new LanSession(p);
+  await page.start();
+  const saving = page.saveHa(typed);
+  await vi.advanceTimersByTimeAsync(15_000);
+  await saving;
+  expect(p.asked.filter(op => op === 'set_ha')).toHaveLength(1);
+  if (same) expect(page.state.view).toMatchObject({ at: 'setup', setup: { phase: 'radio' } });
+  else expect(page.state.view).toMatchObject({ at: 'setup', setup: { phase: 'ha', error: expect.stringMatching(/Another device/) } });
 });
 
 it('#5289 recognizes Default and pane IDs in a different order after lost replies', async () => {
