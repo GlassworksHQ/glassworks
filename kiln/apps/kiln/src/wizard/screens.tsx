@@ -1338,7 +1338,9 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
     else session.retryConnection();
   };
   const driverGuide = frame?.help?.drivers ?? help?.drivers;
-  const pendingResetHelp = help?.pendingReset ?? help?.recovery;
+  // the frame's own guide clears a waiting reset or recovery request, nothing else
+  const guided = f.pendingReset && f.pendingReset.kind !== 'ask-first';
+  const pendingResetHelp = (guided ? help?.pendingReset : undefined) ?? help?.recovery;
   // The frame's own command for restoring by hand sits in More help: open it there, and take the focus along.
   const byHandRef = useRef<HTMLParagraphElement>(null);
   const [byHand, setByHand] = useState(0);

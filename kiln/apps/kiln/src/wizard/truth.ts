@@ -631,7 +631,10 @@ export function failureAdvice(
   // on an install nothing is restored, so a refused copy is always one Kiln just made: try again
   const copyRefused = titleKey === 'explain.backupRefused.title' && (loaderCopyRefused || s.flow === 'install');
   const isBackupRefused = titleKey === 'explain.backupRefused.title' && !copyRefused;
-  const isStorage = titleKey === 'explain.storage.title' || titleKey === 'explain.storageRefused.title';
+  const isStorage = titleKey === 'explain.storage.title' || titleKey === 'explain.storageRefused.title' || titleKey === 'explain.storageCopy.title';
+  // the same try would stop at the same place: the way on is the Undo page (an older copy to delete), or someone's help
+  const copyFull = titleKey === 'explain.storageCopy.title';
+  const cantFlush = fixKey === 'explain.storageRefused.fixFlush';
   const isWipeRefused = titleKey === 'explain.wipeRefused.title' || happenedKey === 'explain.said.wipeRefused';
   const isWipeFailed = titleKey === 'explain.wipeFailed.title';
   const pendingReset = f.pendingReset;
@@ -673,7 +676,8 @@ export function failureAdvice(
         ? t('explain.pendingReset.own.fix')
         : t('explain.pendingReset.own.fixNoUndo');
     } else {
-      fix = pendingReset.kind === 'clear-first' ? t('explain.pendingReset.first.fix') : t('explain.pendingReset.other.fix');
+      fix = pendingReset.kind === 'clear-first' ? t('explain.pendingReset.first.fix')
+        : pendingReset.kind === 'ask-first' ? t('explain.pendingReset.ask.fix') : t('explain.pendingReset.other.fix');
     }
   } else if (isBackupRefused) {
     fix = t('explain.backupRefused.fixUndo');
@@ -683,9 +687,7 @@ export function failureAdvice(
     fix = t('explain.wipeRefused.fix');
   } else if (isWipeFailed) {
     fix = t('explain.wipeFailed.fix');
-  } else if (isStorage) {
-    fix = t(titleKey === 'explain.storage.title' ? 'explain.storage.fix' : 'explain.storageRefused.fix');
-  } else {
+  } else if (!isStorage) { // an erase that failed keeps its own fix
     if (isDenied) {
       const replacement = isSerialConnect
         ? t('explain.denied.fixSerial')
@@ -748,6 +750,10 @@ export function failureAdvice(
     secondaryByHand = true;
   } else if (isWipeRefused) {
     primaryAction = 'choose-undo';
+  } else if (cantFlush) {
+    primaryAction = 'help';
+  } else if (copyFull) {
+    primaryAction = 'undo';
   } else if (copyRefused) {
     primaryAction = 'retry';
     secondaryUndo = Boolean(f.wrote && s.flow === 'install' && canUndo);

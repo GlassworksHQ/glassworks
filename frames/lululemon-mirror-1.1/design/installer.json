@@ -72,12 +72,12 @@
       "factory": {
         "title": "Restore original Mirror boot",
         "detail": "Removes Glassworks and all its settings, erases the Mirror's app storage with everything in it, and puts the start-up software from your backup back. The Mirror's own apps then start fresh, without your Wi-Fi. Every run of Undo erases the storage again.",
-        "restored": "Your mirror is restarting into its own system. Its app storage was erased, so its apps start fresh."
+        "restored": "Your mirror is restarting into its own system. Its app storage was erased, so its apps start fresh. If it doesn't restart, unplug it and plug it in again."
       },
       "keep": {
         "title": "Restore original Mirror boot",
         "detail": "Removes Glassworks and all its settings, erases the Mirror's app storage with everything in it, and puts the start-up software from your backup back. The Mirror's own apps then start fresh, without your Wi-Fi. Every run of Undo erases the storage again.",
-        "restored": "Your mirror is restarting into its own system. Its app storage was erased, so its apps start fresh."
+        "restored": "Your mirror is restarting into its own system. Its app storage was erased, so its apps start fresh. If it doesn't restart, unplug it and plug it in again."
       },
       "giveBack": {
         "lede": "Keep your mirror powered on and plugged in over USB. Kiln removes Glassworks and turns the Mirror's own apps back on before restoring your backup.",

@@ -56,12 +56,12 @@
       "factory": {
         "title": "Ripristina l’avvio originale del Mirror",
         "detail": "Rimuove Glassworks e tutte le sue impostazioni, cancella lo spazio delle app del Mirror con tutto ciò che contiene e rimette al suo posto il software di avvio dal tuo backup. Poi le app proprie del Mirror ripartono da zero, senza il tuo Wi-Fi. Ogni annullamento cancella di nuovo lo spazio delle app.",
-        "restored": "Il tuo Mirror si sta riavviando sul proprio sistema. Lo spazio delle app è stato cancellato, quindi le sue app ripartono da zero."
+        "restored": "Il tuo Mirror si sta riavviando sul proprio sistema. Lo spazio delle app è stato cancellato, quindi le sue app ripartono da zero. Se non si riavvia, scollegalo e ricollegalo."
       },
       "keep": {
         "title": "Ripristina l’avvio originale del Mirror",
         "detail": "Rimuove Glassworks e tutte le sue impostazioni, cancella lo spazio delle app del Mirror con tutto ciò che contiene e rimette al suo posto il software di avvio dal tuo backup. Poi le app proprie del Mirror ripartono da zero, senza il tuo Wi-Fi. Ogni annullamento cancella di nuovo lo spazio delle app.",
-        "restored": "Il tuo Mirror si sta riavviando sul proprio sistema. Lo spazio delle app è stato cancellato, quindi le sue app ripartono da zero."
+        "restored": "Il tuo Mirror si sta riavviando sul proprio sistema. Lo spazio delle app è stato cancellato, quindi le sue app ripartono da zero. Se non si riavvia, scollegalo e ricollegalo."
       },
       "giveBack": {
         "lede": "Tieni acceso e collegato via USB il tuo specchio. Kiln rimuove Glassworks e riattiva le app del Mirror prima di ripristinare il tuo backup.",

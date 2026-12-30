@@ -39,6 +39,7 @@ import {
   parseBootHeader,
   parseMdHexDump,
   parseMmcPartStartLba,
+  parseUbootEnvImage,
   parseVbmetaInfo,
   planConcatenatedRamdiskBoot,
   type BootHeaderInfo,
@@ -148,6 +149,8 @@ export function mirror11Recipe(o: Mirror11RecipeOptions = {}): Recipe<AssetName,
       restore: ['uboot_env', 'boot_b'],
       erasesStorage: true,
       bootMessage: 'misc',
+      // The slot data starts at 2 KiB. The install and Undo take slot a for the active one, so the log keeps what it said.
+      bootMessageNote: (misc) => `slot data at 0x800: ${Array.from(misc.subarray(0x800, 0x820), (b) => b.toString(16).padStart(2, '0')).join(' ')}`,
       restoreBoot: 'boot_b',
       idPrefix: 'mirror11-backup',
       db: 'mirror11-backups',
@@ -166,6 +169,13 @@ export function mirror11Recipe(o: Mirror11RecipeOptions = {}): Recipe<AssetName,
         const now = await fb.readPartition('vbmeta_a');
         if (!saved || saved.length !== now.length || !saved.every((b, i) => b === now[i])) {
           throw new BackupRefused('this backup is from a Mirror with other firmware. Nothing was written.');
+        }
+        // Never a reason to refuse, which would take the way back away. What is in it stays out of the log.
+        const env = files.get('uboot_env')!;
+        if (![0x00, 0xff].some((blank) => env.every((b) => b === blank))) {
+          fb.log(parseUbootEnvImage(env)
+            ? 'uboot_env: the backup has a U-Boot environment of its own. Until boot_b is back too, its start command may not fit boot_b: if Undo stops in between, run it again'
+            : 'uboot_env: the backup\'s isn\'t blank, but its checksum is wrong, so U-Boot starts with its own settings');
         }
       },
     },

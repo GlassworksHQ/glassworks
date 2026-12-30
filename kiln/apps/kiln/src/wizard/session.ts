@@ -360,8 +360,9 @@ export class Session extends StandardSession {
 
   /**
    * What Undo is about to erase (BackupPlan.erasesStorage), kept next to the backups in this browser and read back. It
-   * takes the place of earlier copies only when it is whole itself, so an erase that stopped partway and is run again never
-   * costs the one from before it. Never offered as a backup, sent or put in a report: it can hold personal data.
+   * takes the place of earlier copies only when it is whole itself, so an erase that stopped partway and is run again right
+   * away doesn't cost the one from before it. If Android started in between and set up new storage, that is whole too, and
+   * its copy does replace the first one. Never offered as a backup, sent or put in a report: it can hold personal data.
    */
   private async keepStorage(start: Uint8Array): Promise<void> {
     const file = await backupFile(STORAGE_COPY, start);

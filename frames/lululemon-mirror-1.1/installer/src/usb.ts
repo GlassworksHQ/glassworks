@@ -462,7 +462,7 @@ export class Mirror11AdbInstallerLink implements InstallerLink {
       this.log(`app storage flushed to the eMMC (its cache: ${cache || 'not said'})`);
     } catch (e) {
       const why = e instanceof Error ? e.message : String(e);
-      throw new StorageNotErased(why, !why.includes('err: not started:'));
+      throw new StorageNotErased(why, !why.includes('err: not started:'), why.includes('err: not started: dd can\'t flush') ? 'flush' : undefined);
     }
   }
 

@@ -53,6 +53,8 @@ const rules = (): Rule[] => [
   { test: (e) => e instanceof WipeFailed, title: t('explain.wipeFailed.title'), fix: t('explain.wipeFailed.fix') },
   // undo's erase of the app storage: nothing is restored yet, and another run starts over with it
   { test: (e) => e instanceof StorageNotErased && e.started, title: t('explain.storage.title'), fix: t('explain.storage.fix') },
+  { test: (e) => e instanceof StorageNotErased && e.why === 'copy', title: t('explain.storageCopy.title'), fix: t('explain.storageCopy.fix') },
+  { test: (e) => e instanceof StorageNotErased && e.why === 'flush', title: t('explain.storageRefused.title'), fix: t('explain.storageRefused.fixFlush') },
   { test: (e) => e instanceof StorageNotErased, title: t('explain.storageRefused.title'), fix: t('explain.storageRefused.fix') },
   // undo's checkRestorable, before any write; the reason is in `raw`, under More help. First, because
   // its words ("install") match the disconnect rule's /stall/.
@@ -110,12 +112,13 @@ export function explain(e: unknown, at: number, written: Written, installed = fa
   if (e instanceof PendingReset) {
     const own = e.kind === 'own-wipe';
     const first = e.kind === 'clear-first';
-    const title = own ? t('explain.pendingReset.own.title') : first ? t('explain.pendingReset.first.title') : t('explain.pendingReset.other.title');
-    const said = own ? t('explain.pendingReset.own.said') : first ? t('explain.pendingReset.first.said') : t('explain.pendingReset.other.said');
-    const fix = own ? t('explain.pendingReset.own.fix') : first ? t('explain.pendingReset.first.fix') : t('explain.pendingReset.other.fix');
+    const ask = e.kind === 'ask-first';
+    const title = own ? t('explain.pendingReset.own.title') : first ? t('explain.pendingReset.first.title') : ask ? t('explain.pendingReset.ask.title') : t('explain.pendingReset.other.title');
+    const said = own ? t('explain.pendingReset.own.said') : first || ask ? t('explain.pendingReset.first.said') : t('explain.pendingReset.other.said');
+    const fix = own ? t('explain.pendingReset.own.fix') : first ? t('explain.pendingReset.first.fix') : ask ? t('explain.pendingReset.ask.fix') : t('explain.pendingReset.other.fix');
     const tips: [string, string][] = own
       ? [[t('explain.tips.pendingReset.own.title'), t('explain.tips.pendingReset.own.body')]]
-      : first ? []
+      : first || ask ? []
       : [[t('explain.tips.pendingReset.other.title'), t('explain.tips.pendingReset.other.body')]];
     return {
       title,

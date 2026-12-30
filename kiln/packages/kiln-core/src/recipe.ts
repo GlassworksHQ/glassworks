@@ -144,6 +144,8 @@ export interface BackupPlan {
   erasesStorage?: true;
   /** The partition with Android's bootloader message. Undo reads it and stops before its first write when a request waits there or it can't be read; never written. */
   bootMessage?: string;
+  /** What else the frame reads out of the bytes of `bootMessage`, as a line for Undo's log. It decides nothing. */
+  bootMessageNote?(data: Uint8Array): string;
   /**
    * Optional default-pick tie-breaker when a newer candidate shows signs of an unfinished install (e.g. a partition
    * written by `writesBeforeBoot` before `boot` was touched). Given `candidate` and strictly `older` saved candidates

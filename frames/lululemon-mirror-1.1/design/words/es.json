@@ -53,12 +53,12 @@
       "factory": {
         "title": "Restaurar el arranque original del Mirror",
         "detail": "Elimina Glassworks y todos sus ajustes, borra el almacenamiento de apps del Mirror con todo lo que contiene y vuelve a poner el software de arranque de tu copia de seguridad. Después, las apps propias del Mirror empiezan de cero, sin tu Wi-Fi. Cada vez que deshaces, el almacenamiento se borra de nuevo.",
-        "restored": "Tu Mirror se está reiniciando en su propio sistema. Se borró su almacenamiento de apps, así que sus apps empiezan de cero."
+        "restored": "Tu Mirror se está reiniciando en su propio sistema. Se borró su almacenamiento de apps, así que sus apps empiezan de cero. Si no se reinicia, desenchúfalo y vuelve a enchufarlo."
       },
       "keep": {
         "title": "Restaurar el arranque original del Mirror",
         "detail": "Elimina Glassworks y todos sus ajustes, borra el almacenamiento de apps del Mirror con todo lo que contiene y vuelve a poner el software de arranque de tu copia de seguridad. Después, las apps propias del Mirror empiezan de cero, sin tu Wi-Fi. Cada vez que deshaces, el almacenamiento se borra de nuevo.",
-        "restored": "Tu Mirror se está reiniciando en su propio sistema. Se borró su almacenamiento de apps, así que sus apps empiezan de cero."
+        "restored": "Tu Mirror se está reiniciando en su propio sistema. Se borró su almacenamiento de apps, así que sus apps empiezan de cero. Si no se reinicia, desenchúfalo y vuelve a enchufarlo."
       },
       "giveBack": {
         "lede": "Mantén tu espejo encendido y conectado por USB. Kiln quita Glassworks y vuelve a activar las apps propias del Mirror antes de restaurar tu copia de seguridad.",

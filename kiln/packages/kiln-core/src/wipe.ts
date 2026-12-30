@@ -33,12 +33,13 @@ export class WipeFailed extends Error {
   constructor(message: string) { super(message); this.name = 'WipeFailed'; }
 }
 
-export type PendingResetKind = 'own-wipe' | 'other' | 'clear-first';
+export type PendingResetKind = 'own-wipe' | 'other' | 'clear-first' | 'ask-first';
 
 /**
  * A waiting bootloader command in the frame's wipe partition (`misc`) stopped Keep or Install before any write.
  * `kind`: `'own-wipe'` when the BCB is byte-equal to `wipeMessage()`, `'other'` for any other non-empty command.
- * `'clear-first'`: any request, on a frame whose Undo needs the original system to start by itself (BackupPlan.bootMessage).
+ * On a frame whose Undo needs the original system to start by itself (BackupPlan.bootMessage): `'clear-first'`, a request
+ * for recovery, which the frame's guide clears; `'ask-first'`, any other command, which that guide can't.
  */
 export class PendingReset extends Error {
   readonly kind: PendingResetKind;
@@ -54,9 +55,11 @@ export class PendingReset extends Error {
 /**
  * Undo's erase of the app storage (InstallerLink.eraseStorage) didn't finish or couldn't be confirmed, so nothing was
  * restored. `started` false: it was refused before its first write. Running Undo again starts over with the erase.
+ * `why`, where the same try would stop at the same place: `copy`, this browser couldn't save what would be erased;
+ * `flush`, the device can't confirm that a write is stored.
  */
 export class StorageNotErased extends Error {
-  constructor(message: string, readonly started: boolean) { super(message); this.name = 'StorageNotErased'; }
+  constructor(message: string, readonly started: boolean, readonly why?: 'copy' | 'flush') { super(message); this.name = 'StorageNotErased'; }
 }
 
 /** A waiting bootloader message: its command, and what it asks of recovery, line by line (`--wipe_data`, `--reason=…`). */

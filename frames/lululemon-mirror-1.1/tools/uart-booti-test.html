@@ -82,7 +82,7 @@
   <div>
     <h1>Mirror 1.1 · WebSerial U-Boot <code>booti</code> Control Test</h1>
     <p class="sub">
-      Zero U-Boot / firmware partition writes (<code>saveenv</code>, <code>mmc write</code>, <code>write</code>, and <code>fastboot</code> are hard-blocked).
+      Never writes U-Boot or a firmware partition: the only write is <strong>Clear BCB</strong> below, to <code>misc</code>. The command box takes only commands that read.
       Boots untouched stock <code>boot_a</code> + <code>dtbo_a</code> from RAM via <code>booti</code>.
     </p>
   </div>
@@ -209,6 +209,19 @@
 
   const PROMPT = 'u-boot=>';
   const FORBIDDEN = ['saveenv', 'mmc write', 'write ', 'fastboot', 'ext4write', 'gzwrite', 'fuse prog', 'mw '];
+  // What the command box sends, and nothing else: one command that reads, with single spaces. `mmc read` fills RAM only.
+  const READ_COMMANDS = [
+    /^(printenv|env print)( [\w#.-]+)*$/,
+    /^(bdinfo|version|coninfo|mmcinfo|help)( \w+)?$/,
+    /^mmc (info|list|part|rescan)$/,
+    /^mmc dev( \d)?$/,
+    /^mmc read( (0x)?[0-9a-fA-F]+){3}$/,
+    /^md(\.[bwlq])?( (0x)?[0-9a-fA-F]+){1,2}$/,
+    /^cmp(\.[bwlq])?( (0x)?[0-9a-fA-F]+){3}$/,
+    /^fdt (addr|header)( (0x)?[0-9a-fA-F]+)?$/,
+    /^fdt (print|list)( [\w/@,.-]+)*$/,
+  ];
+  const MAC = /^[0-9a-f]{2}(?:([:-])[0-9a-f]{2})(?:\1[0-9a-f]{2}){4}$|^[0-9a-f]{12}$/i;
   const MISC_LBA = 0x48000;
   const MISC_BUF = 0x43000000;
   const MISC_VERIFY_BUF = 0x43010000;
@@ -449,6 +462,12 @@
     out = out.replace(/(androidboot\.vbmeta\.device=)[^\s'"]+/g, '$1[redacted]');
     out = out.replace(/(androidboot\.vbmeta\.digest=)[^\s'"]+/g, '$1[redacted]');
     out = out.replace(/(serial#=)[^\r\n]+/g, '$1[redacted]');
+    // Wi-Fi names can hold anything, spaces and quotes too, so the rest of the line goes with them
+    out = out.replace(/((?:(?<![A-Za-z])[BbEe]?(?:ssid|SSID|Ssid)|(?<=[a-z])(?:Ssid|SSID))[ \t]*[:=]?).+/g, '$1[redacted]');
+    out = out.replace(/(\b\w*(?:psk|passphrase|password)\b[ \t]*[:=]?).+/gi, '$1[redacted]');
+    out = out.replace(/\b[0-9a-f]{2}(?:([:-])[0-9a-f]{2})(?:\1[0-9a-f]{2}){4,}\b/gi, '[MAC-redacted]');
+    out = out.replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, '[IP-redacted]');
+    out = out.replace(/(?<![\w:])(?:(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}|(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)?::(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)?)(?![\w:])/gi, '[IP-redacted]');
     out = out.replace(/\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b/g, '[GUID-redacted]');
     return out;
   }
@@ -539,6 +558,10 @@
     resetSteps();
     const sig = abortCtrl.signal;
     try {
+      const btmac = $('btmacInput').value.trim();
+      // it goes into a quoted setenv: anything but an address could be a command of its own
+      if (btmac && !MAC.test(btmac)) throw new Error('androidboot.btmacaddr has to look like 00:00:5e:00:53:01. Nothing was sent.');
+
       // 1. Confirm prompt
       setStep('st-uboot', 'active');
       rxBuffer = '';
@@ -564,7 +587,6 @@
       secrets.add(vbmetaGuid);
       const vbmetaDevice = `PARTUUID=${vbmetaGuid}`;
 
-      const btmac = $('btmacInput').value.trim();
       if (btmac) secrets.add(btmac);
       setStep('st-mmc', 'done');
       logInfo('Selected mmc2(part 0) and read local serial# + vbmeta_a PARTUUID.');
@@ -732,8 +754,12 @@
   });
 
   async function runManual() {
-    const cmd = $('manualCmd').value.trim();
+    const cmd = $('manualCmd').value.trim().replace(/\s+/g, ' ');
     if (!cmd || !port || busy) return;
+    if (!READ_COMMANDS.some((r) => r.test(cmd))) {
+      logInfo('Not sent. This box only takes commands that read, one at a time: printenv, bdinfo, version, help, mmc dev/info/list/part/read, md, cmp, fdt addr/header/list/print.');
+      return;
+    }
     busy = true; abortCtrl = new AbortController(); updateButtons();
     try {
       await sendCmd(cmd, 15000, abortCtrl.signal);
