@@ -382,6 +382,16 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 self.assertEqual(err, "")
                 self.assertEqual("-> ALL DRAWN BY VITRO" in out, case["route"] == "native", out)
 
+    def test_button_card_option_cases_match_engine_shared_cases(self):
+        cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
+        cases = [c for c in json.loads(cases_path.read_text(encoding="utf-8"))["cards"] if c["what"].startswith("button-card options:")]
+        self.assertEqual(len(cases), 9)
+        for case in cases:
+            with self.subTest(what=case["what"]):
+                rc, out, err = run_audit({"views": [{"cards": [case["card"]]}]})
+                self.assertEqual(err, "")
+                self.assertEqual("-> ALL DRAWN BY VITRO" in out, case["route"] == "native", out)
+
     def test_mushroom_card_mod_cases_match_engine_shared_cases(self):
         cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
         cases = [c for c in json.loads(cases_path.read_text(encoding="utf-8"))["cards"] if any(f"(#{n})" in c["what"] for n in (4011, 4012, 4013))]
@@ -571,8 +581,8 @@ class AuditVitroDashboardTest(unittest.TestCase):
         def reasons(items):
             return auditor.option_reasons(dict(card, state_content=items), card["type"])
 
-        self.assertEqual([], reasons(["entity-id", "area_name", "last-updated", "missing", "fan_modes"]))
-        for item in ["{{ value }}", "{% if on %}", "room.name", "items[0]", "forecast"]:
+        self.assertEqual([], reasons(["entity-id", "area_name", "last-updated", "missing", "fan_modes", "{{ value }}", "{% if on %}On{% endif %}"]))
+        for item in ["${state}", "[[[ return foo ]]]", "room.name", "items[0]", "forecast"]:
             with self.subTest(item=item):
                 self.assertIn("state_content", reasons(["state", item])[0])
 

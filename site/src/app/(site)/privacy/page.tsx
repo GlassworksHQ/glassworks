@@ -140,9 +140,23 @@ export default function PrivacyPage() {
           model and, when recognized, a firmware version, OS build or Generic Android major version. Kiln may read a
           version over an existing connection. An unrecognized build stays on your computer.
         </p>
+        <p>
+          Each install result can also include the version of Kiln you&rsquo;re using, which is the same for everyone
+          using Kiln at that moment, and your computer&rsquo;s system as one word: Windows, macOS, Linux, ChromeOS, Android or other. We don&rsquo;t send
+          your browser&rsquo;s name or version.
+        </p>
+        <p>
+          To tell one install that stopped five times from five installs that stopped once, the open Kiln page counts
+          your tries and sends only a range: 1st, 2nd, 3rd to 5th, or later. Kiln doesn&rsquo;t save this number. It
+          starts again when an install finishes or you reload the page. It contains no ID, so nothing marks two results
+          as yours.
+        </p>
         <ul className={s.list}>
           <li>On success, Kiln includes an elapsed time range.</li>
-          <li>On failure, Kiln includes the step, a reason from a fixed list and the last confirmed milestone.</li>
+          <li>
+            On failure, Kiln includes the step, a reason from a fixed list and the last confirmed milestone, never the
+            text of an error.
+          </li>
           <li>
             When an active install is abandoned (closing the tab, leaving the flow or canceling a device picker),
             Kiln includes the step, a fixed abandon reason and the last confirmed milestone.
@@ -156,6 +170,10 @@ export default function PrivacyPage() {
           These results contain no raw logs, files, account, contact details, device identifiers, report links or
           exact times. The request sends no cookies or referring page. Like any network request, it exposes your IP
           address to the host. Gather keeps only weekly counts in its statistics database, separate from support.
+          It receives these details together, but counts the panel&rsquo;s firmware, your computer&rsquo;s system and the
+          version of Kiln separately. It shows computer systems only for models with at least five started installs.
+          When a model has only one result in a week, someone with access to the counts could still see which of them
+          belong together.
         </p>
         <p>
           Gather keeps the current UTC calendar week and the previous three. Opting out stops future submissions.
