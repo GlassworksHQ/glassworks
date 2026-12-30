@@ -79,12 +79,12 @@ internal object ButtonCardPicture {
     fun repeat(raw: String): Pair<Boolean, Boolean>? = REPEATS[raw.trim().lowercase(Locale.ROOT)]
 
     /** Resolves `vw`/`vh` tokens in a `border-radius` value to CSS `px` so [CssCorners.parse] handles the whole value. */
-    fun resolveViewportRadii(raw: String, css: ButtonCardCss.Scoped, emPx: Float): String? {
+    fun resolveViewportRadii(raw: String, parseLength: (String) -> ButtonCardCss.Length?, emPx: Float): String? {
         if (!raw.contains("vw", ignoreCase = true) && !raw.contains("vh", ignoreCase = true)) return null
         var changed = false
         val out = raw.split('/').joinToString(" / ") { axis ->
             axis.trim().split(SPACES).filter { it.isNotEmpty() }.joinToString(" ") { tok ->
-                val l = css.length(tok)
+                val l = parseLength(tok)
                 if (l != null && (l.unit == "vw" || l.unit == "vh")) {
                     changed = true
                     "${"%.4f".format(Locale.ROOT, l.px(0f, emPx))}px"

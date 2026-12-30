@@ -440,7 +440,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     /** `border-radius` via [CssCorners], resolving any `vw`/`vh` parts against the card's viewport first. */
     private fun parseCorners(decl: ButtonCardCss.Decl?, vars: Map<String, String>, emPx: Float): CssCorners? {
         val v = decl?.let { ThemeResolver.resolveValue(it.value, vars, 0) } ?: return null
-        return CssCorners.parse(v, emPx) ?: ButtonCardPicture.resolveViewportRadii(v, css, emPx)?.let { CssCorners.parse(it, emPx) }
+        return CssCorners.parse(v, emPx) ?: ButtonCardPicture.resolveViewportRadii(v, { css.length(it) }, emPx)?.let { CssCorners.parse(it, emPx) }
     }
 
     /** Grid placement of one item: the sheet's `align-self` and `justify-self`, its own styles over them. */
