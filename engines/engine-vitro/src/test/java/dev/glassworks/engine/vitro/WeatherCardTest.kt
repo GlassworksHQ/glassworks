@@ -30,6 +30,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -404,10 +405,21 @@ class WeatherCardTest {
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, now = now,
             haConfig = { JSONObject().put("version", haVersion) },
             subscribeForecast = { _, type, onForecast -> subscribedTypes += type; push = onForecast; {} },
+            // January's card hears of a refusal and an empty answer too.
+            subscribeWs = { msg, onEvent, _ ->
+                if (msg.optString("type") == "weather/subscribe_forecast") {
+                    subscribedTypes += msg.getString("forecast_type")
+                    push = { days -> onEvent(JSONObject().put("type", msg.getString("forecast_type")).put("forecast", JSONArray(days.map(::json)))) }
+                }
+                {}
+            },
         )
         val card = WeatherCardView(ctx, LovelaceParser.parseCard(configJson))
         return card to (subscribedTypes to push)
     }
+
+    private fun json(day: ForecastDay) = JSONObject().put("datetime", day.datetime).put("condition", day.condition)
+        .put("temperature", day.temperature).put("templow", day.templow)
 
     private fun isoAt(daysFromNow: Int, hour: Int, from: Long = FIXED_NOW): String {
         val c = Calendar.getInstance(TimeZone.getDefault()).apply {

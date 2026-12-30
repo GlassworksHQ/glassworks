@@ -2727,7 +2727,7 @@ function isOriginalStates(v: Obj): boolean {
 }
 
 /** How a reason that sends the whole view to Home Assistant's frontend (WebFallback) starts. */
-const FRONTEND = "Home Assistant's frontend draws this view:";
+export const FRONTEND = "Home Assistant's frontend draws this view:";
 
 /** Finds the `{ views: [...] }` object in a pasted Lovelace config or a lovelace/config response. */
 function unwrap(data: unknown): unknown {

@@ -149,7 +149,12 @@ NATIVE_HACS_TYPES = {
 }
 
 # What each native card draws exactly as HA does: the engine's declaration, which NativeOptions.kt documents.
-_COMPAT_DIR = Path(os.environ["GLASSWORKS_VITRO_COMPAT_DIR"]) if os.environ.get("GLASSWORKS_VITRO_COMPAT_DIR") else None
+# Outside a checkout, the three rules files may sit beside this script (https://www.glassworks.dev/agents/vitro.md).
+_HERE = Path(__file__).resolve().parent
+_COMPAT_DIR = (
+    Path(os.environ["GLASSWORKS_VITRO_COMPAT_DIR"]) if os.environ.get("GLASSWORKS_VITRO_COMPAT_DIR")
+    else _HERE if (_HERE / "native-options.json").is_file() else None
+)
 NATIVE_OPTIONS_FILE = (
     (_COMPAT_DIR / "native-options.json") if _COMPAT_DIR
     else Path(__file__).resolve().parents[4] / "engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/native-options.json"
