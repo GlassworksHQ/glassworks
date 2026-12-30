@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.ui.OnScreenWatch
 import dev.glassworks.engine.vitro.ui.PageParagraph
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.cardMoves
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
@@ -52,6 +53,8 @@ internal class BubbleTextLine(
     private val lineHeight: Float = 18f,
     /** A text larger than its line shows past it ([spill]): a card's name and state, whose size its `styles` set. */
     spills: Boolean = true,
+    /** True while the card holding this line is paused (hidden, culled, covered or screen off). */
+    private val paused: () -> Boolean = { false },
 ) : GeckoWrapText(ctx.context), HoldsStill, ExactTextClip {
     /** A line a card's `styles` don't reach. */
     constructor(ctx: VitroCardContext, size: Float, weight: Int, scrolling: Boolean, lineHeight: Float = 18f) :
@@ -81,6 +84,23 @@ internal class BubbleTextLine(
     /** The marquee held at [heldMs] into its scroll loop ([holdStill] / [holdStillAt]): no frame moves it. */
     private var held = false
     private var heldMs = 0L
+
+    /** Whether Android's animations are enabled, refreshed on attach and resume rather than each frame. */
+    private var animating = true
+
+    /** Whether the hosting card explicitly paused this line (also covers media and sub-button lines). */
+    private var hostPaused = false
+
+    /** Whether this line is currently animating and keeping its card off a hardware layer. */
+    internal var running = false
+        private set
+    private var cardMoving = false
+    private val isolate = Runnable {
+        if (running && isAttachedToWindow && !cardMoving) {
+            cardMoving = true
+            cardMoves(this, true)
+        }
+    }
 
     init {
         includeFontPadding = false
@@ -150,6 +170,7 @@ internal class BubbleTextLine(
         if (!animated) startedAt = -1L
         animated = true
         durationMs = (max(1f, (if (refits) half else content) / 16f) * 100f).roundToInt() * 10L
+        syncOnScreen()
     }
 
     /** A sub-button measures its flex item before snapping the two edges, like getBoundingClientRect(). */
@@ -170,6 +191,54 @@ internal class BubbleTextLine(
     private fun stop() {
         animated = false
         startedAt = -1L
+        stand()
+        syncOnScreen()
+    }
+
+    private fun isPaused(): Boolean = hostPaused || paused()
+
+    private fun syncOnScreen() {
+        if (scrolling && isAttachedToWindow && isShown && animated && !held && !isPaused() && animating) {
+            val wasAttached = onScreen.isAttached
+            onScreen.attach()
+            if (!wasAttached) onScreen.follow()
+        } else {
+            onScreen.detach()
+        }
+    }
+
+    /** Pauses or resumes ticking and scroll watching when the hosting card's pause state changes. */
+    internal fun setHostPaused(paused: Boolean) {
+        if (!scrolling) return
+        hostPaused = paused
+        if (paused) {
+            stand()
+            syncOnScreen()
+        } else {
+            resume()
+        }
+    }
+
+    private fun startMoving() {
+        running = true
+        if (!cardMoving) post(isolate)
+    }
+
+    private fun stand() {
+        running = false
+        removeCallbacks(isolate)
+        if (cardMoving) {
+            cardMoving = false
+            cardMoves(this, false)
+        }
+    }
+
+    /** Refreshes animation state and invalidates so an overflowing marquee can resume ticking. */
+    internal fun resume() {
+        if (!scrolling) return
+        animating = AnimatorScale.animating(context)
+        syncOnScreen()
+        if (!isPaused()) invalidate()
     }
 
     /** The separator with its margins, px: 8 CSS px before it, 6 after. */
@@ -210,20 +279,38 @@ internal class BubbleTextLine(
         val t = text
         val p = paint
         if (t !== widthOf || p.textSize != widthSize || p.typeface !== widthFace) {
-            widthPx = p.measureText(t?.toString().orEmpty())
+            val s = t?.toString().orEmpty()
+            cachedText = s
+            widthPx = p.measureText(s)
             sepPx = geckoWidth(SEP)
             contentPx = naturalWidth()
+            hasColorGlyph = s.any(::isColorGlyph)
             widthOf = t; widthSize = p.textSize; widthFace = p.typeface
             dirty = true
         }
     }
 
     private var widthOf: CharSequence? = null
+    private var cachedText: String = ""
     private var widthSize = 0f
     private var widthFace: android.graphics.Typeface? = null
     private var widthPx = 0f
     private var sepPx = 0f
     private var contentPx = 0f
+    private var hasColorGlyph = false
+
+    private fun isColorGlyph(c: Char): Boolean {
+        if (Character.isSurrogate(c)) return true
+        val code = c.code
+        return code in 0x2600..0x27BF ||
+            code in 0xFE00..0xFE0F ||
+            code in 0x231A..0x231B ||
+            code in 0x23E9..0x23F3 ||
+            code in 0x25FD..0x25FE ||
+            code in 0x2B1B..0x2B1C ||
+            code == 0x2B50 ||
+            code == 0x2B55
+    }
 
     /** Whether it scrolls: wider than its box ([settle]) by GeckoView's own width of it (Android's can be a px more). */
     private fun overflows(): Boolean {
@@ -299,10 +386,11 @@ internal class BubbleTextLine(
     override fun onDraw(canvas: Canvas) {
         // A new text in a line that scrolls scrolls on (`writeText`); one that fits ends it.
         if (!overflows()) {
+            stand()
             super.onDraw(canvas)
             return
         }
-        val t = text?.toString().orEmpty()
+        val t = cachedText
         val p = paint
         p.color = currentTextColor
         sepPaint.set(p)
@@ -312,7 +400,7 @@ internal class BubbleTextLine(
         val half = textWidth + sepWidth
         val now = android.os.SystemClock.uptimeMillis()
         if (startedAt < 0) startedAt = now
-        val shift = shiftAt(if (held) heldMs else now - startedAt, half)
+        val shift = shiftAt(if (held) heldMs else if (!animating) 0L else now - startedAt, half)
         drawnShift = shift
         val w = width.toFloat()
         val h = height.toFloat()
@@ -321,16 +409,8 @@ internal class BubbleTextLine(
         val port = portShift
         val clipped = canvas.save()
         canvas.clipRect(0f, spill.toFloat(), w - port, h - spill)
-        val save = canvas.saveLayer(0f, 0f, w, h, null)
         // The line's own, where it stands when it doesn't scroll.
         val baseline = getBaseline().toFloat()
-        var x = shift - port
-        repeat(2) {
-            canvas.drawText(t, x, baseline, p)
-            x += textWidth + 8f * ctx.dp
-            canvas.drawText(SEP, x, baseline, sepPaint)
-            x += sepAdvance + 6f * ctx.dp
-        }
         // `mask-image: linear-gradient(to right, transparent 1px, black 9px, black calc(100% - 9px), transparent calc(100% - 1px))`,
         // over the scroll container's border box: from 1 CSS px left of the view (its -1px margin) to its port's right
         // edge plus its whole-device-px border.
@@ -339,44 +419,118 @@ internal class BubbleTextLine(
         val left = -ctx.dp
         val right = w - port + (ctx.dp - port)
         val span = right - left
-        if (left != fadeLeft || right != fadeRight) {
-            // A slider can leave the name less than 18 px. CSS moves a stop that would go backwards
-            // up to the previous stop, even when that stop is beyond the box.
-            val end = max(nine, span)
-            fadePaint.shader = LinearGradient(
-                left, 0f, left + end, 0f,
-                intArrayOf(0, -0x1000000, -0x1000000, 0),
-                floatArrayOf(one / end, nine / end, max(nine, span - nine) / end, max(nine, span - one) / end),
-                Shader.TileMode.CLAMP,
-            )
-            fadeLeft = left; fadeRight = right
+        // A slider can leave the name less than 18 px. CSS moves a stop that would go backwards
+        // up to the previous stop, even when that stop is beyond the box.
+        val end = max(nine, span)
+        if (!hasColorGlyph) {
+            // Monochrome text: fade directly via a horizontal Paint.shader instead of allocating a GPU saveLayer + DST_IN
+            // pass every tick. The shader carries opaque RGB so p.alpha / sepPaint.alpha apply opacity exactly once.
+            val shader = fadeShaderFor(left, right, end, one, nine, span, currentTextColor and 0x00FFFFFF)
+            p.shader = shader
+            sepPaint.shader = shader
+            drawCopies(canvas, t, shift - port, baseline, textWidth, sepAdvance, p)
+            p.shader = null
+            sepPaint.shader = null
+        } else {
+            val save = canvas.saveLayer(0f, 0f, w, h, null)
+            drawCopies(canvas, t, shift - port, baseline, textWidth, sepAdvance, p)
+            fadePaint.shader = fadeShaderFor(left, right, end, one, nine, span, MASK_FADE_KEY)
+            canvas.drawRect(0f, 0f, w, h, fadePaint)
+            canvas.restoreToCount(save)
         }
-        canvas.drawRect(0f, 0f, w, h, fadePaint)
-        canvas.restoreToCount(save)
         canvas.restoreToCount(clipped)
-        // Out of sight ([onScreen]), it asks for no next frame.
-        if (isAttachedToWindow && !held && onScreen.showsAtDraw()) postInvalidateOnAnimation()
+        // Out of sight, paused, held, or animations off: ask for no next frame.
+        if (!isAttachedToWindow || held || !animating || isPaused() || !onScreen.showsAtDraw()) {
+            stand()
+            return
+        }
+        startMoving()
+        postInvalidateOnAnimation()
+    }
+
+    private fun drawCopies(
+        canvas: Canvas,
+        t: String,
+        startX: Float,
+        baseline: Float,
+        textWidth: Float,
+        sepAdvance: Float,
+        p: android.text.TextPaint,
+    ) {
+        var x = startX
+        repeat(2) {
+            canvas.drawText(t, x, baseline, p)
+            x += textWidth + 8f * ctx.dp
+            canvas.drawText(SEP, x, baseline, sepPaint)
+            x += sepAdvance + 6f * ctx.dp
+        }
+    }
+
+    private fun fadeShaderFor(left: Float, right: Float, end: Float, one: Float, nine: Float, span: Float, key: Int): LinearGradient {
+        val existing = fadeShader
+        if (existing != null && left == fadeLeft && right == fadeRight && key == fadeKey) return existing
+        val colors = if (key == MASK_FADE_KEY) {
+            intArrayOf(0, -0x1000000, -0x1000000, 0)
+        } else {
+            val opaque = 0xFF000000.toInt() or key
+            intArrayOf(key, opaque, opaque, key)
+        }
+        return LinearGradient(
+            left, 0f, left + end, 0f,
+            colors,
+            floatArrayOf(one / end, nine / end, max(nine, span - nine) / end, max(nine, span - one) / end),
+            Shader.TileMode.CLAMP,
+        ).also {
+            fadeLeft = left
+            fadeRight = right
+            fadeKey = key
+            fadeShader = it
+        }
     }
 
     private var fadeLeft = Float.NaN
     private var fadeRight = Float.NaN
+    private var fadeKey = Int.MIN_VALUE
+    private var fadeShader: LinearGradient? = null
 
     /** Whether any of the line is in its window: back in view, the marquee runs on from its clock. */
-    private val onScreen = OnScreenWatch(this) { invalidate() }
+    private val onScreen = OnScreenWatch(this) { resume() }
+
+    /** Whether scroll/layout listeners are active on the window ViewTreeObserver (tests). */
+    internal val watchingScroll: Boolean get() = onScreen.isAttached
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (scrolling) onScreen.attach()
+        if (scrolling) {
+            animating = AnimatorScale.animating(context)
+            syncOnScreen()
+        }
     }
 
     override fun onDetachedFromWindow() {
-        if (scrolling) onScreen.detach()
+        if (scrolling) {
+            onScreen.detach()
+            stand()
+        }
         super.onDetachedFromWindow()
     }
 
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
-        if (scrolling && isAttachedToWindow) onScreen.follow()
+        if (!scrolling || !isAttachedToWindow) return
+        if (!isShown) {
+            stand()
+            onScreen.follow()
+            syncOnScreen()
+        } else {
+            syncOnScreen()
+            if (onScreen.isAttached) onScreen.follow()
+        }
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (scrolling && visibility == VISIBLE) resume()
     }
 
     /** How far left the marquee is [ms] after its start, px, with [half] of its span a loop. */
@@ -415,7 +569,18 @@ internal class BubbleTextLine(
         if (held && heldMs == ms) return
         held = true
         heldMs = ms
+        stand()
+        syncOnScreen()
         invalidate()
+    }
+}
+
+/** Pauses or resumes all [BubbleTextLine] marquees in [v] when their hosting card's pause state changes. */
+internal fun syncBubbleMarquees(v: View, paused: Boolean) {
+    if (v is BubbleTextLine) {
+        v.setHostPaused(paused)
+    } else if (v is android.view.ViewGroup) {
+        for (i in 0 until v.childCount) syncBubbleMarquees(v.getChildAt(i), paused)
     }
 }
 
@@ -424,6 +589,7 @@ private const val TALLEST = 1.18f
 
 /** The marquee's separator between the text and its copy: `" | "` in an inline block (`.scrolling-container span`), whose spaces take no room. */
 private const val SEP = "|"
+private const val MASK_FADE_KEY = -1
 
 /**
  * [lineBox] with GeckoView's split of the line ([CssLineBoxSpan.geckoAbove]): Bubble's 13 px name on its 18 px line
