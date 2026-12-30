@@ -1,0 +1,17 @@
+{
+ "title": "Markdown: a heading, a bold word and a link with a `text-shadow` of their own, or none (#5427)",
+ "card": {
+  "type": "markdown",
+  "content": "## Good evening\n\nPlain, **bold**, *italic*, `code` and [a link](https://example.com).\n\n<ha-icon icon='mdi:lamp'></ha-icon> Lamp\n\n- One\n- Two\n\n| Room | Now |\n|---|---|\n| Hall | 21.4 |\n\n> A quote",
+  "card_mod": {
+   "style": {
+    ".": "ha-card { background: #4f7a63; color: #fff; --primary-text-color: #fff; text-shadow: 1px 1px 3px rgba(0,0,0,.8); }",
+    "ha-markdown$": "ha-markdown-element h2 { text-shadow: 2px 2px 0 #800; } ha-markdown-element a { text-shadow: none; } ha-markdown-element strong { text-shadow: 0 0 6px #00f; }"
+   }
+  }
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

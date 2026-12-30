@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.data.ForecastDay
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.theme.CardModStyle
 import dev.glassworks.engine.vitro.ui.Attention
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CssColumn
@@ -35,6 +36,7 @@ import dev.glassworks.engine.vitro.ui.HaErrorSeverity
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.INK_FREE
+import dev.glassworks.engine.vitro.ui.CardCast
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.cssRow
 import dev.glassworks.engine.vitro.ui.showInkPast
@@ -86,6 +88,8 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
     private var running = false
     /** The clock's font size, CSS px: `min(1em, 24cqi)` of the header, as last measured. */
     private var clockSize = 56f
+    /** `text-shadow` on the card (#5427). Its icons are pictures, which cast none. */
+    private val shadows = CardCast({ column }, ctx.dp)
     /** Set while the card is being built: its observers' first draws wait for the one at the end. */
     private var building = true
     /** The forecast subscriptions held while attached, by section type, each ended on detach. */
@@ -425,7 +429,10 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         val source = weather?.attributes?.get("temperature_unit") as? String
         if (!model.stripHide) renderStrip(now, sun, source)
         if (!model.listHide) renderList(now, sun, weather, source)
+        shadows.renew()
     }
+
+    override fun onCardModApplied(mod: CardModStyle) = shadows.take(mod)
 
     /** `.card-content > :first-child > clock-weather-card-divider:first-child { display: none }`. */
     private fun divider(section: View): View = View(ctx.context).apply {

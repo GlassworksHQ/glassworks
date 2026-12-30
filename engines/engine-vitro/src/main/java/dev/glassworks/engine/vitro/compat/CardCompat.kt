@@ -12,8 +12,10 @@ import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.HaConfigErrors
 import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.theme.CardModClasses
+import dev.glassworks.engine.vitro.theme.CssLength
 import dev.glassworks.engine.vitro.theme.CssMedia
 import dev.glassworks.engine.vitro.theme.CssShadow
+import dev.glassworks.engine.vitro.theme.CssTextShadow
 import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONArray
@@ -696,6 +698,7 @@ object CardCompat {
             }
             val asCard = surface && (name in VitroSupport.CARD_PROPERTIES ||
                 (name in VitroSupport.CARD_FONT_PROPERTIES && type in VitroSupport.FONT_SIZE_TYPES) ||
+                (name == TEXT_SHADOW && type in VitroSupport.TEXT_SHADOW_TYPES) ||
                 (name in VitroSupport.CARD_SIDE_BORDER_PROPERTIES && VitroSupport.drawsSideBorders(type)))
             val asStack = sheet == Sheet.STACK && name in VitroSupport.STACK_PROPERTIES
             val asCascade = cascade && (name in VitroSupport.CASCADE_PROPERTIES || name == "position" || name in OFFSETS)
@@ -723,6 +726,12 @@ object CardCompat {
             }
         }
     }
+
+    private const val TEXT_SHADOW = "text-shadow"
+    private val CSS_WIDE = setOf("inherit", "unset", "revert", "revert-layer")
+
+    private fun textShadowProblem(value: String): String? =
+        if (value in CSS_WIDE || CssTextShadow.read(value, CssLength.HA_ROOT_FONT_PX) != null) null else NOT_DRAWN
 
     private fun checkable(value: String) = TPL !in value.lowercase(Locale.ROOT) && !CssVarCalls.contains(value)
 
@@ -774,6 +783,7 @@ object CardCompat {
             pinned && PinnedPlacement.centeredAxes(value) != null -> null
             else -> "isn't drawn natively (only centering a pinned card at `left: 50%` / `top: 50%`)"
         }
+        TEXT_SHADOW -> textShadowProblem(value)
         "box-shadow" -> when {
             value == "none" -> null
             CssShadow.kind(value) == CssShadow.Kind.BROWSER -> "isn't drawn natively (a length or a color only a browser reads)"
@@ -791,6 +801,8 @@ object CardCompat {
         else "isn't laid out natively"
         "background", "background-color" -> backgroundProblem(value, allowGradient = false)
         // Markdown draws these; the clock's lines don't, so there they are notes, and a clamp isn't drawn at all.
+        // The clock's digits don't draw one yet.
+        TEXT_SHADOW -> if (sheet.isClock && value !in VitroSupport.BENIGN_VALUES.getValue(TEXT_SHADOW)) NOT_DRAWN else textShadowProblem(value)
         "white-space" -> {
             if (value == "nowrap" && sheet.isClock) notes += gap("white-space: nowrap", shown())
             null

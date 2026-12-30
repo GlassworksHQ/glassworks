@@ -2366,6 +2366,32 @@ def draws_title(part: str, weight: int, prop: str, value: str, important: bool) 
     return prop in COMPAT["benignProperties"] or value in COMPAT["benignValues"].get(prop, ())
 
 
+TEXT_SHADOW_LENGTH = re.compile(r"([+-]?(?:\d+(?:\.\d+)?|\.\d+))(px|em|rem)?")
+
+
+def draws_text_shadow(card_type: str, value: str, own: bool) -> bool:
+    """Whether Vitro draws the `text-shadow` (CssTextShadow.read): one, of 2 or 3 lengths side by side and at most a color."""
+    if value in ("none", "initial", "inherit", "unset", "revert", "revert-layer"):
+        return True
+    if card_type != "markdown" and not (own and card_type in COMPAT["textShadowTypes"]):
+        return False
+    if "__tpl__" in value or "var(" in value:
+        return True
+    if sum(1 for part, _ in css_parts(value, ",")) > 1:
+        return False
+    words = [word for word, _ in css_parts(" ".join(value.split()), " ") if word]
+    sizes = []
+    for word in words:
+        m = TEXT_SHADOW_LENGTH.fullmatch(word)
+        size = float(m[1]) * (1 if m[2] == "px" else 14) if m and (m[2] or float(m[1]) == 0) else None
+        sizes.append(size)
+    at = [i for i, size in enumerate(sizes) if size is not None]
+    if len(at) not in (2, 3) or len(words) - len(at) > 1 or at[-1] - at[0] != len(at) - 1:
+        return False
+    named = next((word for word, size in zip(words, sizes) if size is None), "currentcolor")
+    return (named in ("currentcolor", "transparent") or css_paint(named, "color")) and (len(at) < 3 or 0 <= sizes[at[2]] <= 100)
+
+
 def unsupported_sheet(css, card_type: str, own: bool, classes=frozenset(), has_features: bool = False) -> bool:
     if not isinstance(css, str):
         return True
@@ -2441,6 +2467,7 @@ def unsupported_sheet(css, card_type: str, own: bool, classes=frozenset(), has_f
                     return True
             elif (prop == "animation" and value != "none" or prop == "border-image" or unread_side_border(prop, value)
                   or prop.startswith(("border-image-", "animation-"))
+                  or prop == "text-shadow" and not draws_text_shadow(card_type, value, own)
                   or (own and card_type == "clock" and prop.startswith("margin") and clock_margin_undrawn(value))
                   or (prop == "font-weight" and own and card_type == "custom:mushroom-template-card" and has_features)
                   or (card_type == "custom:horizon-card" and prop.startswith("--hc-"))):

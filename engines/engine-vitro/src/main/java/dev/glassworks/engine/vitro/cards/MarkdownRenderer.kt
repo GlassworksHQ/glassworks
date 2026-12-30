@@ -4,6 +4,9 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.theme.CssTextShadow
+import dev.glassworks.engine.vitro.ui.TextCast
+import dev.glassworks.engine.vitro.ui.TextShadowSpan
 import dev.glassworks.engine.vitro.ui.primaryMetrics
 import android.content.Context
 import android.graphics.Bitmap
@@ -156,6 +159,7 @@ class MdIconSpan(
     }
 
     override fun draw(canvas: Canvas, text: CharSequence?, start: Int, end: Int, x: Float, top: Int, y: Int, bottom: Int, paint: Paint) {
+        if (TextCast.shadowPass) return
         canvas.save()
         canvas.translate(x, y - xHeightPx / 2f - sizePx / 2f + shiftPx)
         drawable.draw(canvas)
@@ -964,7 +968,8 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         if (!s.listStyleNone && !ordered) {
             // Disc, circle, square: GeckoView sets them in its own bullet font, not the item's ([MdListSymbol]).
             val depth = generateSequence(parent) { it.parent }.count { it.tag == "ul" || it.tag == "ol" }
-            val symbol = MdListSymbol(ctx.context, content, depth.coerceIn(1, 3) - 1, s.color, s.fontSize * dp, rtl)
+            val cast = s.textShadow.takeIf { it != CssTextShadow.NONE }?.let { TextCast(it, dp, 1f) }
+            val symbol = MdListSymbol(ctx.context, content, depth.coerceIn(1, 3) - 1, s.color, s.fontSize * dp, rtl, cast)
             frame.addMarkdownMarker(symbol, symbol.boxWidth, FrameLayout.LayoutParams.MATCH_PARENT, rtl = rtl)
             // The marker's inline box sits on the item's first line, which it can make taller.
             firstLineSpan(content)?.firstLine = MdListSymbol.markerRun(s.fontSize * dp, if (s.lineHeight >= 0f) s.lineHeight * dp else null)
@@ -1097,6 +1102,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         setTextSize(TypedValue.COMPLEX_UNIT_PX, s.fontSize * dp)
         pageFont(ctx, s.fontWeight.coerceIn(100, 900), s.italic, s.fontFamily)
         setTextColor(s.color)
+        if (s.textShadow != CssTextShadow.NONE) TextCast.set(this, s.textShadow, dp)
         includeFontPadding = false
         setLineSpacing(0f, 1f)
         setPadding(0, 0, 0, 0)
@@ -1119,6 +1125,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         val tv = textView(block, selfClips)
         // An in-place update moves the spans into the existing view. Its layout positions the code background.
         val state = InlineState(owner ?: tv)
+        blockShadow = block.textShadow
         for (n in nodes) inline(n, sb, runs, images, state, 1f)
         // A `<br>` at the very end doesn't open another line; spaces at the end of the block are dropped.
         while (sb.isNotEmpty() && sb[sb.length - 1] == ' ') sb.delete(sb.length - 1, sb.length)
@@ -1362,7 +1369,13 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         // Drawn as GeckoView draws it (skip ink, a whole-pixel line), not by Android: [GeckoUnderline].
         if (s.underline && !s.hidden) span(GeckoUnderlineSpan(MarkdownInline.scaleAlpha(s.color, alphaMul)))
         if (s.strike && !s.hidden) span(StrikethroughSpan())
+        // Hidden text casts none. A link or a bold word may have a shadow of its own, or none in a shadowed line.
+        val shadow = if (s.hidden) CssTextShadow.NONE else s.textShadow
+        if (shadow != blockShadow || s.hidden) span(TextShadowSpan(shadow.takeIf { it != CssTextShadow.NONE }?.let { TextCast(it, dp, 1f) }))
     }
+
+    /** The `text-shadow` of the block whose line is being put together ([inlineView]). */
+    private var blockShadow = CssTextShadow.NONE
 
     /** The CSS inline box of text in style [s]: its line height split evenly around the glyphs. */
     private fun lineBox(s: MdStyle, start: Int, end: Int): CssLineBoxSpan.Run {
@@ -1500,7 +1513,7 @@ internal object MdTreeCompare {
                 is FloatArray -> y is FloatArray && x.contentEquals(y)
                 is IntArray -> y is IntArray && x.contentEquals(y)
                 null -> y == null
-                is String, is Number, is Boolean, is Map<*, *>, is CssLen -> x == y
+                is String, is Number, is Boolean, is Map<*, *>, is CssLen, is CssTextShadow -> x == y
                 else -> false
             }
             if (!same) return false

@@ -318,6 +318,9 @@
     "box-sizing",
     "font-family"
   ],
+  "textShadowTypes": [
+    "custom:clock-weather-card"
+  ],
   "cardFontProperties": [
     "font-size"
   ],
@@ -518,6 +521,7 @@
     "text-transform",
     "text-align",
     "color",
+    "text-shadow",
     "opacity",
     "text-decoration",
     "text-decoration-line",

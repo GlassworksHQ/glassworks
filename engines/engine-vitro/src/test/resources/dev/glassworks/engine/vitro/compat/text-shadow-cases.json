@@ -1,0 +1,93 @@
+{
+  "about": "card-mod's `text-shadow` on `ha-card` of a Markdown card and of clock-weather-card (#5427): whether Vitro draws it. Read by CssTextShadowTest (the engine), vitroCompat.test.ts (the site) and test_audit_vitro_dashboard.py (the audit script).",
+  "cases": [
+    {
+      "css": "0 0 4px #000",
+      "drawn": true
+    },
+    {
+      "css": "0 0 4px",
+      "drawn": true
+    },
+    {
+      "css": "none",
+      "drawn": true
+    },
+    {
+      "css": "1px 1px 2px rgba(0,0,0,.6)",
+      "drawn": true
+    },
+    {
+      "css": "#000 0 0 4px",
+      "drawn": true
+    },
+    {
+      "css": "-1px 2px black",
+      "drawn": true
+    },
+    {
+      "css": "0.1em 0.1em 0.2em red",
+      "drawn": true
+    },
+    {
+      "css": "1rem 0 0 currentcolor",
+      "drawn": true
+    },
+    {
+      "css": "0 1px 3px rgb(0 0 0 / 40%)",
+      "drawn": true
+    },
+    {
+      "css": "inherit",
+      "drawn": true
+    },
+    {
+      "css": "unset",
+      "drawn": true
+    },
+    {
+      "css": "0 0 4px transparent",
+      "drawn": true
+    },
+    {
+      "css": "0 0 4px var(--shade)",
+      "drawn": true
+    },
+    {
+      "css": "0 0 4px #000, 0 0 8px #000",
+      "drawn": false
+    },
+    {
+      "css": "1px black",
+      "drawn": false
+    },
+    {
+      "css": "1px 1px -2px black",
+      "drawn": false
+    },
+    {
+      "css": "1vw 0 4px #000",
+      "drawn": false
+    },
+    {
+      "css": "0 0 4px nocolor",
+      "drawn": false
+    },
+    {
+      "css": "1px red 1px",
+      "drawn": false
+    },
+    {
+      "css": "0 0 4px 2px #000",
+      "drawn": false
+    },
+    {
+      "css": "calc(1px + 1px) 0 4px #000",
+      "drawn": false
+    },
+    {
+      "css": "0 0 400px #000",
+      "drawn": false
+    }
+  ]
+}

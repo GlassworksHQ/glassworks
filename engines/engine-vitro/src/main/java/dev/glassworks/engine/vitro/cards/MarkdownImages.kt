@@ -18,6 +18,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.BigPictures
 import dev.glassworks.engine.vitro.ui.PictureBox
 import dev.glassworks.engine.vitro.ui.VitroImageCache
+import dev.glassworks.engine.vitro.ui.TextCast
 import kotlin.math.roundToInt
 
 /** The picture of one Markdown `<img>`: a vector [svg] (data URI) or a loaded [bitmap], drawn stretched to its box. */
@@ -168,7 +169,7 @@ class MdImageSpan(
     }
 
     override fun draw(canvas: Canvas, text: CharSequence?, start: Int, end: Int, x: Float, top: Int, y: Int, bottom: Int, paint: Paint) {
-        if (hidden) return
+        if (hidden || TextCast.shadowPass) return
         val t = if (alignTop) top.toFloat() else (y - h).toFloat()
         if (opacity < 1f) {
             val saved = canvas.saveLayerAlpha(x, t, x + w, t + h, (opacity.coerceIn(0f, 1f) * 255f).roundToInt())

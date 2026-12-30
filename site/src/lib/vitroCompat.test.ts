@@ -125,6 +125,7 @@ describe("the published compatibility manifest", () => {
     expect(published.cardModNotApplied).toEqual(kotlinStringMap("CARD_MOD_NOT_APPLIED"));
     expect(published.fontSizeTypes).toEqual(kotlinSet("FONT_SIZE_TYPES"));
     expect(published.cardProperties).toEqual(kotlinSet("CARD_PROPERTIES"));
+    expect(published.textShadowTypes).toEqual(kotlinSet("TEXT_SHADOW_TYPES"));
     expect(published.cardFontProperties).toEqual(kotlinSet("CARD_FONT_PROPERTIES"));
     expect(published.cardSideBorderProperties).toEqual(kotlinSet("CARD_SIDE_BORDER_PROPERTIES"));
     expect(published.noSideBorderTypes).toEqual(kotlinSet("NO_SIDE_BORDER_TYPES"));
@@ -1193,6 +1194,20 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
       clockDateUndrawn(".date-container", "margin-top", value, true);
     }
     expect(performance.now() - started).toBeLessThan(4000);
+  });
+
+  // CssTextShadowTest: the same cases.
+  it("takes the text shadows Vitro draws, and names the rest", () => {
+    const { cases } = JSON.parse(readFileSync(join(repo, "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/text-shadow-cases.json"), "utf8")) as {
+      cases: { css: string; drawn: boolean }[];
+    };
+    for (const { css, drawn } of cases) {
+      const card_mod = { style: `ha-card { text-shadow: ${css}; }` };
+      expect(native({ type: "markdown", content: "x", card_mod }).length === 0, css).toBe(drawn);
+      expect(one({ type: "custom:clock-weather-card", entity: "weather.home", card_mod }).triggers.length === 0, css).toBe(drawn);
+    }
+    noted({ type: "clock", card_mod: { style: "ha-card { text-shadow: 0 0 4px #000; }" } }, "text-shadow");
+    noted({ type: "tile", entity: "light.a", card_mod: { style: "ha-card { text-shadow: 0 0 4px #000; }" } }, "text-shadow");
   });
 
   // CompatCheckerTest.aQuotedCommentOpenerDoesNotHideTheRulesAfterIt and ThemeResolverTest.aQuotedCommentOpenerIsTextNotAComment.

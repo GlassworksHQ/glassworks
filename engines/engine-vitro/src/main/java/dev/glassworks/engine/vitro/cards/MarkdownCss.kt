@@ -33,6 +33,7 @@ class MdStyle {
     var textAlign = "start"
     internal var forceLtr = false
     var color = 0xFFFFFFFF.toInt()
+    var textShadow = dev.glassworks.engine.vitro.theme.CssTextShadow.NONE
     var opacity = 1f
     var underline = false
     var strike = false
@@ -674,7 +675,7 @@ object MdCascade {
         s.textTransform = p.textTransform
         s.textAlign = p.textAlign
         s.forceLtr = p.forceLtr
-        s.color = p.color
+        s.color = p.color; s.textShadow = p.textShadow
         s.whiteSpacePre = p.whiteSpacePre
         s.noWrap = p.noWrap
         s.borderSpacingH = p.borderSpacingH
@@ -689,7 +690,7 @@ object MdCascade {
 
     private val INHERITED = setOf(
         "font-size", "font-weight", "font-style", "font-family", "line-height", "letter-spacing", "text-transform",
-        "text-align", "color", "white-space", "border-spacing", "border-collapse", "visibility", "list-style-type",
+        "text-align", "color", "white-space", "border-spacing", "border-collapse", "visibility", "list-style-type", "text-shadow",
     )
 
     private fun applySpecified(s: MdStyle, p: MdStyle, sp: Map<String, String>) {
@@ -771,6 +772,7 @@ object MdCascade {
                     initialKw -> 0xFF000000.toInt()
                     else -> MarkdownInline.parseCssColor(v) ?: s.color
                 }
+                "text-shadow" -> s.textShadow = if (inheritKw) p.textShadow else p.textShadow.replacedBy(lower, s.fontSize)
                 "opacity" -> s.opacity = if (initialKw || inheritKw) 1f else MarkdownInline.parseOpacity(lower) ?: 1f
                 "text-decoration-line" -> {
                     if (lower == "none" || initialKw) { s.underline = false; s.strike = false }

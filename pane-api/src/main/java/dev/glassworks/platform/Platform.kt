@@ -68,6 +68,9 @@ open class PlatformApi(
     /** `LocaleList` and `Configuration.getLocales`/`setLocales` exist (Android 7). Below it, `Configuration.locale`. */
     val hasLocaleList: Boolean get() = apiLevel >= 24
 
+    /** `View.forceHasOverlappingRendering`: a see-through box without a picture of its own, which would cut what runs past it. */
+    val hasForcedOverlap: Boolean get() = apiLevel >= 24
+
     /** `AccessibilityAction.ACTION_SET_PROGRESS` exists (Android 7): a slider can be set to a value, not only stepped. */
     val hasSetProgressAction: Boolean get() = apiLevel >= 24
 

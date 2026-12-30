@@ -1,0 +1,161 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.ui
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
+import android.text.TextPaint
+import android.text.style.CharacterStyle
+import android.text.style.UpdateAppearance
+import android.view.View
+import android.view.ViewGroup
+import android.widget.HorizontalScrollView
+import android.widget.ScrollView
+import android.widget.TextView
+import dev.glassworks.engine.vitro.theme.CardModStyle
+import dev.glassworks.engine.vitro.theme.CssTextShadow
+import dev.glassworks.platform.Platform
+import kotlin.math.abs
+import kotlin.math.max
+
+/** A text view that can draw a CSS `text-shadow` ([TextCast]); null, as nearly all are, costs a null check. */
+open class CastingText(context: Context) : TextView(context) {
+    var cast: TextCast? = null
+        internal set
+
+    override fun draw(canvas: Canvas) = cast?.draw(canvas, this) { super.draw(canvas) } ?: super.draw(canvas)
+}
+
+/** One card's `text-shadow`, for a card that builds its texts itself: [root] holds them all. */
+internal class CardCast(private val root: () -> ViewGroup, private val dp: Float) {
+    private var shadow: CssTextShadow? = null
+
+    /** The card's card_mod, each time it's applied. */
+    fun take(mod: CardModStyle) {
+        if (mod.textShadow == shadow) return
+        shadow = mod.textShadow
+        TextCast.setAll(root(), shadow, dp)
+    }
+
+    /** After the card drew itself anew: new texts come without one. One that has it is left alone, as nearly all are on a tick. */
+    fun renew() {
+        if (shadow != null) TextCast.setAll(root(), shadow, dp)
+    }
+}
+
+/**
+ * How [shadow] is drawn under one text view (#5427). A blurred one is Android's own text shadow, which every version
+ * draws in hardware, Android 6 too: no software layer. A sharp one, which Android doesn't have, is the text itself in the
+ * shadow's color, moved, drawn first.
+ */
+class TextCast(val shadow: CssTextShadow, private val dp: Float, /** The text's `opacity`, taken from its view: text and shadow fade as one. */ val opacity: Float) {
+    /** How far the shadow reaches past the text, device px. */
+    val reach: Float = (max(abs(shadow.dx), abs(shadow.dy)) + shadow.blur) * dp
+
+    private val sharp: Paint? =
+        if (shadow.blur > 0f) null else Paint().apply { colorFilter = PorterDuffColorFilter(shadow.color ?: Color.BLACK, PorterDuff.Mode.SRC_IN) }
+
+    fun on(view: TextView) {
+        if (shadow.blur <= 0f) return
+        // TextView lets its text out of its box by the radius it's given, and a blur shows further than Android's radius says.
+        view.setShadowLayer(reach.coerceAtLeast(1f), 0f, 0f, Color.BLACK)
+        blurOn(view.paint, view.currentTextColor)
+        view.invalidate()
+    }
+
+    fun blurOn(paint: Paint, textColor: Int) {
+        val color = shadow.color ?: textColor
+        // Android fades an opaque shadow with its text's own alpha, and one a step less opaque it doesn't: CSS never does.
+        val own = if (Color.alpha(color) == 255 && Color.alpha(textColor) < 255) (color and 0xFFFFFF) or (254 shl 24) else color
+        // CSS's blur is twice the Gaussian's sigma; Android's sigma is 0.57735 times its radius and 0.5 px.
+        paint.setShadowLayer(((shadow.blur * dp / 2 - 0.5f) / 0.57735f).coerceAtLeast(0.1f), shadow.dx * dp, shadow.dy * dp, own)
+    }
+
+    /** The shadow of a drawn shape: a list's bullet, a link's underline. Before Android 9 hardware draws none for those. */
+    fun blurShape(paint: Paint, color: Int) {
+        if (shadow.blur > 0f && Platform.hasHardwareShapeShadows) blurOn(paint, color)
+    }
+
+    fun draw(canvas: Canvas, view: View, text: () -> Unit) {
+        val left = view.scrollX - reach
+        val top = view.scrollY - reach
+        val right = view.scrollX + view.width + reach
+        val bottom = view.scrollY + view.height + reach
+        val save = if (opacity < 1f) canvas.saveLayerAlpha(left, top, right, bottom, Math.round(opacity * 255)) else canvas.save()
+        sharp?.let { under ->
+            canvas.saveLayer(left, top, right, bottom, under)
+            canvas.translate(shadow.dx * dp, shadow.dy * dp)
+            shadowPass = true
+            try { text() } finally { shadowPass = false }
+            canvas.restore()
+        }
+        text()
+        canvas.restoreToCount(save)
+    }
+
+    companion object {
+        /** A sharp shadow is being drawn: icons, pictures and fills in the text cast none. Main thread. */
+        var shadowPass = false
+
+        /** Gives [view] [shadow], or takes it away. A view that has it already is left alone. */
+        fun set(view: TextView, shadow: CssTextShadow?, dp: Float) {
+            val caster = view as? CastingText ?: return
+            val was = caster.cast
+            val wanted = shadow?.takeUnless { it.color != null && Color.alpha(it.color) == 0 }
+            if (was?.shadow == wanted) return
+            val opacity = was?.opacity ?: view.alpha
+            caster.cast = wanted?.let { TextCast(it, dp, opacity) }
+            if (wanted == null) {
+                view.alpha = opacity
+                view.setShadowLayer(0f, 0f, 0f, 0)
+            } else {
+                view.alpha = 1f
+                if (wanted.blur <= 0f) view.setShadowLayer(0f, 0f, 0f, 0)
+                caster.cast!!.on(view)
+            }
+            view.invalidate()
+        }
+
+        /** [set]s every text in [group]. What holds a shadowed text no longer cuts at its edges, but for what scrolls, as in CSS. */
+        fun setAll(group: ViewGroup, shadow: CssTextShadow?, dp: Float) {
+            for (i in 0 until group.childCount) when (val v = group.getChildAt(i)) {
+                is TextView -> set(v, shadow, dp)
+                is ViewGroup -> setAll(v, shadow, dp)
+            }
+            if (shadow != null) letOut(group)
+        }
+
+        fun letOut(group: ViewGroup) {
+            if (group is ScrollView || group is HorizontalScrollView) return
+            group.clipChildren = false
+            group.clipToPadding = false
+            // A see-through box is drawn as a picture of its own size, which would cut what runs past it.
+            if (group.alpha < 1f && Platform.hasForcedOverlap) Overlap.none(group)
+        }
+    }
+
+    /** Android 7's call, in a class of its own for Android 6's verifier. */
+    private object Overlap {
+        fun none(view: View) = view.forceHasOverlappingRendering(false)
+    }
+}
+
+/** A run whose `text-shadow` isn't its block's: [cast] null has none. */
+internal class TextShadowSpan(val cast: TextCast?) : CharacterStyle(), UpdateAppearance {
+    override fun updateDrawState(tp: TextPaint) {
+        if (TextCast.shadowPass) {
+            tp.color = 0
+            tp.bgColor = 0
+        } else if (cast == null || cast.shadow.blur <= 0f) {
+            tp.clearShadowLayer()
+        } else {
+            cast.blurOn(tp, tp.color)
+        }
+    }
+}
