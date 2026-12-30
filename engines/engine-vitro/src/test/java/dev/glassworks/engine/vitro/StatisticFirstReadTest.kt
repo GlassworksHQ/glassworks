@@ -71,6 +71,17 @@ class StatisticFirstReadTest {
         assertEquals("one question", 1, p.reads.size)
     }
 
+    @Test fun talkBackNeverReadsThePlaceholder() {
+        val p = page()
+        fun reached(v: View): List<View> = listOf(v) + ArrayList<View>().also(v::addChildrenForAccessibility).flatMap(::reached)
+        fun said() = reached(p.card).flatMap { listOf(it.contentDescription, (it as? TextView)?.text) }.map { it.toString() }
+        assertEquals("Power", p.card.contentDescription.toString())
+        assertTrue("${said()}", said().none { "000" in it })
+        p.answer(42)
+        assertEquals("Power", p.card.contentDescription.toString())
+        assertTrue("the number is reached once it's there: ${said()}", "42" in said())
+    }
+
     @Test fun noValueIsAnAnswerToo() {
         val p = page()
         p.answer(null)
