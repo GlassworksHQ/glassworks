@@ -206,18 +206,22 @@ describe('Connect failure help on wizard frames (#4666)', () => {
     }
   });
 
-  it('plugging in alone is not enough for the S1 Plus and the Dahua, so their Zadig step ends in recovery mode', () => {
-    const words = (path: string) => (JSON.parse(readFileSync(`${process.cwd()}/../../../frames/${path}.json`, 'utf8')) as { words: { drivers?: { win: string }; recoverySteps: string[] } }).words;
+  it('plugging in alone is not enough for the S1 Plus and the Dahua, so their driver steps end in recovery mode', () => {
+    const words = (path: string) => (JSON.parse(readFileSync(`${process.cwd()}/../../../frames/${path}.json`, 'utf8')) as { words: { drivers?: { win: string; linux: string }; recoverySteps: string[] } }).words;
     const s1 = words('aqara-s1-plus/design/installer');
     const dahua = words('dahua-vth5341g/design/installer');
     // what each needs while the power comes back
     expect(s1.recoverySteps.join(' ')).toContain('Hold the button and plug in');
     expect(dahua.recoverySteps.join(' ')).toContain('Bridge TP1 and TP2');
-    for (const w of [s1, dahua]) expect(w.drivers!.win).toMatch(/, then unplug your panel and put it back in recovery mode\.$/);
+    for (const w of [s1, dahua]) for (const os of ['win', 'linux'] as const) expect(w.drivers![os], os).toMatch(/, then unplug your panel and put it back in recovery mode\.$/);
     const mode: Record<string, RegExp> = {
       de: /im Wiederherstellungsmodus\.$/, es: /en modo de recuperación\.$/, fr: /en mode de récupération\.$/, it: /in modalità di ripristino\.$/,
       nl: /in herstelmodus\.$/, pl: /w trybie odzyskiwania\.$/, 'pt-BR': /no modo de recuperação\.$/, sv: /i återställningsläget igen\.$/,
     };
-    for (const [lang, end] of Object.entries(mode)) expect(words(`aqara-s1-plus/design/words/${lang}`).drivers!.win, lang).toMatch(end);
+    for (const [lang, end] of Object.entries(mode)) {
+      const { win, linux } = words(`aqara-s1-plus/design/words/${lang}`).drivers!;
+      expect(win, lang).toMatch(end);
+      expect(linux, lang).toMatch(end);
+    }
   });
 });
