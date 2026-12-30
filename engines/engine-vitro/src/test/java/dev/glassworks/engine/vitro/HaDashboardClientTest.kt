@@ -6174,6 +6174,49 @@ class HaDashboardClientTest {
         assertTrue(listener.failedConfigs.isEmpty())
     }
 
+    @Test fun theOpenLightsPageStaysWhileHomeAssistantRestarts() = summaryPageStays("light", "light.kept", "light.deleted", "{}")
+    @Test fun theOpenClimatePageStaysWhileHomeAssistantRestarts() = summaryPageStays("climate", "climate.kept", "climate.deleted", "{}")
+    @Test fun theOpenSecurityPageStaysWhileHomeAssistantRestarts() = summaryPageStays("security", "lock.kept", "lock.deleted", "{}")
+    @Test fun theOpenMaintenancePageStaysWhileHomeAssistantRestarts() =
+        summaryPageStays("maintenance", "sensor.kept", "sensor.deleted", """{"device_class":"battery"}""")
+
+    /**
+     * ha-home-summary-panel-base.ts sets its page up again only when Home Assistant runs: until then the states come
+     * back an integration at a time.
+     */
+    private fun summaryPageStays(panel: String, kept: String, deleted: String, attributes: String) {
+        fun states(vararg ids: String) = JSONObject().apply { ids.forEach { put(it, JSONObject().put("s", "50").put("a", JSONObject(attributes))) } }
+        server.otherPanels = mapOf(panel to panel)
+        server.initialEntities = states(kept, deleted)
+        val c = connected(dashboardPath = panel)
+        fun pages() = listener.configs.filter { it.first == panel }.map { (_, page) ->
+            page.views.toString().let { drawn -> listOf(kept, deleted).filter { it in drawn } }
+        }
+        assertEquals(listOf(listOf(kept, deleted)), pages())
+
+        server.initialEntities = JSONObject()
+        haStarts("NOT_RUNNING")
+        server.dropConnection()
+        awaitConnection(2, "the panels are known") { server.commands("get_panels").size == 2 }
+        c.roundTrip()
+        server.pushEvent(server.eventSubscriptionId("entity_registry_updated")!!, JSONObject().put("event_type", "entity_registry_updated"))
+        server.initialEntities = states(deleted)
+        haStarts("STARTING")
+        c.configUpdated()
+        Thread.sleep(700) // past the registry's own wait
+        c.roundTrip()
+        assertEquals("nothing new until it runs", listOf(listOf(kept, deleted)), pages())
+
+        server.initialEntities = states(kept)
+        haStarts("RUNNING")
+        c.configUpdated()
+        awaitCondition("drawn again once it runs: ${pages()}") { pages().size > 1 }
+        c.roundTrip()
+        c.roundTrip()
+        assertEquals("once, without the one deleted meanwhile", listOf(listOf(kept, deleted), listOf(kept)), pages())
+        assertTrue(listener.failedConfigs.isEmpty())
+    }
+
     @Test
     fun aRefusedTemplateSubscriptionReportsErrorOnceAndIsNotSentAgain() {
         val c = connected()

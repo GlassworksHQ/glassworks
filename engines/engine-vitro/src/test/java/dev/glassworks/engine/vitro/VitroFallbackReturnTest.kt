@@ -3918,6 +3918,32 @@ class VitroFallbackReturnTest {
         assertEquals("$base/light", host.locations.last())
     }
 
+    /** What's on the page meanwhile says what Home Assistant says of it, as its own page does. */
+    @Test fun aLampUnavailableWhileHomeAssistantStartsSaysSoOnTheOpenLightsPage() {
+        fun lamp(state: String) = JSONObject().put("light.lounge_lamp", JSONObject().put("s", state).put("a", JSONObject().put("friendly_name", "Lounge lamp")))
+        server.otherPanels = summaryPanels
+        server.initialEntities = lamp("on")
+        val fb = RecordingEngine()
+        val page = readyPage(fb, "$base/light")
+        val view = vitroView(page)
+        fun tiles() = all(view).filterIsInstance<dev.glassworks.engine.vitro.cards.TileCardView>().filter { it.isShown }
+        fun words() = all(view).filterIsInstance<android.widget.TextView>().filter { it.isShown }.map { it.text.toString() }
+        awaitMain("the lamp") { tiles().size == 1 }
+        server.haConfig.put("state", "NOT_RUNNING")
+        server.initialEntities = lamp("unavailable")
+        val before = server.connectUrls.size
+        server.dropConnection()
+        server.awaitReconnect("back while it starts", tick = { after(50) }) { server.connectUrls.size > before }
+        awaitMain("unavailable: ${words()}") { after(50); words().any { "navailable" in it } }
+        val tile = tiles().single()
+        server.initialEntities = lamp("off")
+        server.haConfig.put("state", "RUNNING")
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        repeat(10) { Thread.sleep(20); after(50) }
+        assertTrue("the same page, not a new one", tiles().single() === tile)
+        assertTrue(fb.opens.isEmpty())
+    }
+
     @Test fun emptyLightsIsReadyForThePanelAndHeaderReaders() {
         server.initialEntities = JSONObject()
         server.otherPanels = mapOf("light" to "light")
