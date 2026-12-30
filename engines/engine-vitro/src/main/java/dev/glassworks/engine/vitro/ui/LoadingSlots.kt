@@ -30,7 +30,7 @@ import dev.glassworks.engine.vitro.theme.ThemeBackground
  * Never replace a usable card when a later subscription resets its snapshot.
  */
 internal class LoadingSlots(private val page: VitroView) {
-    private val waits = HashMap<Int, FirstStates>()
+    internal val waits = HashMap<Int, FirstStates>()
     private val sizes = android.util.LruCache<SlotKey, List<Piece>>(100)
 
     private fun enabled(): Boolean {
@@ -117,7 +117,7 @@ internal class FirstStates(
         private set
     var elapsed = false
         private set
-    private val reveal = Runnable {
+    internal val reveal = Runnable {
         elapsed = true
         attached.forEach { it.reveal() }
     }
