@@ -26,6 +26,13 @@ class EnergyPrefs(
 ) {
     internal val byResource get() = resourceDevices != null
 
+    /** `getResourceDevices` of a metered [resource]: gas, water or, since 2027.1, heat. */
+    internal fun devicesOf(resource: String): List<DeviceConsumption> = when (resource) {
+        "gas" -> deviceConsumptionGas
+        "water" -> deviceConsumptionWater
+        else -> resourceDevices.orEmpty().filter { it.resource == resource }
+    }
+
     /** Core records each charge. Its period never determines how many times Vitro adds it. */
     class FixedCost(val id: String, val resource: String, val name: String?, val period: String) {
         val sourceType: String get() = if (resource == "electricity") "grid" else resource

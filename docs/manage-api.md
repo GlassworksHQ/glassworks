@@ -56,6 +56,8 @@ Two authentication mechanisms are accepted on `/manage/api/*`. Browser session c
      - Client calls `POST /manage/api/clients/enroll` with `{ "name", "scopes", "expires_in", "service" }`. Returns `202 Accepted` with `request_id`, `poll_token`, `verification_code`, `approval_url: "/security"`, and `expires_at`.
      - Owner signs into Manage → **Security** as a Home Assistant administrator, verifies `verification_code`, requested scopes, expiry duration, and service, and clicks **Approve** or **Deny**.
      - Client polls `POST /manage/api/clients/enroll/poll` with `{ "request_id", "poll_token" }` (`202` pending, `200` approved with one-shot token, `403` `enrollment_denied`, `410` `enrollment_expired`).
+   - **Sign-in for MCP clients:** while the MCP Server shard runs, Core also serves OAuth 2.1 at `/.well-known/oauth-authorization-server` and `/oauth/*`, for `"service": "mcp"` only ([MCP Server](mcp.md#3-connect-an-app)).
+   - **On a page:** **Manage → Security → Create a token**.
 3. **Inspection and revocation:**
    - **Manage → Security** lists every enrolled client (name, scopes, approver, expiry) with one-click **Revoke**.
    - **API:** `GET /manage/api/clients` (HA admin), `GET /manage/api/clients/self`, `DELETE /manage/api/clients/<id>` (HA admin, or `self` for the caller), `POST /manage/api/clients/revoke`.
@@ -89,7 +91,7 @@ Both `application/x-www-form-urlencoded` and `application/json` request bodies a
 | `POST /manage/api/screen` | `screen` | Capture JPEG snapshot (`size=small\|full`) |
 | `POST /manage/api/clients` | HA Admin | Direct scoped client enrollment |
 | `GET /manage/api/clients` | HA Admin | List enrolled clients (metadata only) |
-| `GET /manage/api/clients/self` | Authenticated | Inspect caller identity, granted scopes, and permitted `operations` availability matrix |
+| `GET /manage/api/clients/self` | Authenticated | Inspect caller identity, granted scopes, permitted `operations` availability matrix, and the panel's `model` |
 | `DELETE /manage/api/clients/<id>` | HA Admin / self | Revoke a client immediately |
 | `POST /manage/api/clients/enroll` | Public (rate-limited) | Start owner-approved enrollment request |
 | `POST /manage/api/clients/enroll/poll` | `poll_token` | Poll enrollment request status and collect one-shot token |

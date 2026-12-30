@@ -10,6 +10,7 @@ import android.graphics.Matrix
 import android.graphics.Path
 import android.view.View
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.FALLBACK_DOMAIN_ICONS
 import dev.glassworks.engine.vitro.icons.IconSets
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
@@ -307,7 +308,7 @@ object MdiIcons {
                 "water", "moisture" -> "mdi:water"
                 else -> "mdi:eye"
             }
-            else -> "mdi:bookmark"
+            else -> FALLBACK_DOMAIN_ICONS[domain] ?: "mdi:bookmark"
         }
     }
 

@@ -46,6 +46,7 @@ class ManageClientsTest {
         // Redact scrubs gwc_ tokens everywhere, including base64url tokens ending in '-'.
         assertEquals("token <token> here", Redact.text("token $rawToken here"))
         assertEquals("token <token> here", Redact.text("token gwc_abcdef0123456789_- here"))
+        assertEquals("renewed with <token>", Redact.text("renewed with gwr_abcdef0123456789_-"))
 
         // Expiry and HA address change error codes stay stable across repeated lookups.
         now += ClientStore.DEFAULT_TTL_MS + 1
