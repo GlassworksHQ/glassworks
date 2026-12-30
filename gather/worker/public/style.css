@@ -1161,6 +1161,17 @@ gather-model {
 #feedback:empty {
   display: none;
 }
+#markdown {
+  margin: -4px 0 -8px 8px;
+  color: var(--faint);
+  font-size: 11.5px;
+}
+/* only where it takes no room from the messages */
+@media (max-width: 860px), (max-height: 760px) {
+  #markdown {
+    display: none;
+  }
+}
 #actions {
   display: flex;
   gap: 6px;
@@ -1789,27 +1800,139 @@ summary {
   gap: 8px;
   min-width: 0;
 }
-.text p {
+.text :is(p, li > span, blockquote, th, td) {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.text :is(li, blockquote, table) {
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.msg.notes .text :is(li, blockquote, table) {
+  color: var(--text-2);
+}
+.text strong {
+  font-weight: 650;
+}
+.text .title {
+  margin-top: 4px;
+  font-size: 15.5px;
+}
+.text :is(ul, ol) {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-inline-start: 1.7em;
+}
+/* the feed is a list too, so the browser's own marks would be one level on */
+.text ul {
+  list-style-type: disc;
+}
+.text ul ul,
+.text ol ul {
+  list-style-type: circle;
+}
+.text ol.wide {
+  padding-inline-start: 2.6em;
+}
+.text li > :is(p, ul, ol, .code) {
+  margin-top: 6px;
+}
+.text li::marker {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.text blockquote {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-inline-start: 12px;
+  border-inline-start: 3px solid var(--line-2);
+}
+.text blockquote :is(p, li) {
+  color: var(--text-2);
+}
+.text hr {
+  width: 100%;
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--line-2);
+}
+.text .host {
+  color: var(--muted);
+  font-size: 0.92em;
+}
+.text .table {
+  overflow-x: auto;
+}
+.text table {
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.text :is(th, td) {
+  min-width: 5em;
+  padding: 5px 14px 5px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: break-word;
+}
+.text th {
+  color: var(--text-2);
+  font-weight: 600;
+}
+.text :is(th, td).right {
+  text-align: end;
+}
+.text :is(th, td).center {
+  text-align: center;
 }
 .text code,
 .facts code {
   padding: 1px 5px;
   border-radius: 5px;
-  background: var(--raised);
+  background: var(--chip, var(--raised));
   font-size: 0.92em;
+}
+.text .code {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--code, #05080c);
 }
 .text pre {
   margin: 0;
   padding: 10px 12px;
   max-height: 320px;
   overflow: auto;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: #05080c;
   font-size: 12px;
   line-height: 1.55;
+}
+.text .side {
+  display: flex;
+  align-items: baseline;
+  padding: 5px 4px 5px 10px;
+  border-inline-start: 1px solid var(--line);
+  user-select: none;
+}
+.text .side button {
+  min-height: 0;
+  padding: 3px 8px;
+  font-size: 12px;
+}
+.text .side small {
+  color: var(--faint);
+  font-size: 11px;
+}
+@media (max-width: 860px) {
+  .text .side {
+    padding-inline-start: 4px;
+  }
+  .text .side small {
+    display: none;
+  }
 }
 .card pre.ran {
   color: var(--text-2);

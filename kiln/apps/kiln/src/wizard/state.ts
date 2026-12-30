@@ -95,6 +95,8 @@ export interface Failure {
   at: number;
   /** true when Connect failed to find or open the device, so Failure shows recovery and driver help */
   connectHelp?: boolean;
+  /** The panel has to be put in recovery mode, so Failure shows the frame's steps for it: `again`, or it still ran Android */
+  startOver?: 'android' | 'again';
   /** Set when Keep or Install stopped for a waiting bootloader command in `misc` (no write, no restart). */
   pendingReset?: { kind: PendingResetKind; command: string };
   /** True when a flash temporary loader stayed on the panel because boot may not start. */
@@ -274,6 +276,8 @@ export interface WizardState extends Partial<SetupOffers> {
   backup?: SavedBackup;
   /** True once the current run saved its backup (so Firing can offer an early download without showing an older run's). */
   backupSavedThisRun?: boolean;
+  /** The way into recovery mode chosen on Connect (KilnFrame.recoveryMethods), for its steps after a stop and on Try again. */
+  recoveryMethod?: string;
   log: string[];
   parts: [string, Part][];
   setup: Setup;
@@ -304,6 +308,7 @@ export type Action =
   | { type: 'ask-end' }
   | { type: 'setup'; setup: Setup }
   | { type: 'undo'; patch: Partial<UndoState> }
+  | { type: 'recovery-method'; id: string }
   | { type: 'fail'; failure: Failure }
   | { type: 'done'; done: DoneState }
   | { type: 'busy'; busy?: string }
@@ -343,6 +348,7 @@ export function reduce(s: WizardState, a: Action): WizardState {
       const left = s.screen === 'error' ? { wrote: false, touched: false, putBack: false, loaderKept: false } : {};
       return { ...s, ...left, screen: a.screen, flow: a.flow ?? s.flow, ask: undefined, loaderRestart: undefined };
     }
+    case 'recovery-method': return { ...s, recoveryMethod: a.id };
     case 'start':
       return {
         ...s, flow: a.flow, screen: 'firing', ask: undefined, loaderRestart: undefined, wrote: false, touched: false, putBack: false, loaderKept: false, changedAtStart: s.changed,

@@ -98,7 +98,8 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
   const t = useKilnT();
   const tx = useText();
   const methods = frame.recoveryMethods;
-  const [methodId, setMethodId] = useState(() => methods?.[0]?.id ?? '');
+  const methodId = s.recoveryMethod;
+  const setMethodId = (id: string) => { session.store.dispatch({ type: 'recovery-method', id }); };
   const method = methods?.find((m) => m.id === methodId) ?? methods?.[0];
   const steps = method ? method.steps : frame.recoverySteps;
   const showRecovery = method ? !!method.showRecovery : true;
@@ -1461,7 +1462,8 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
     : undefined;
   useEffect(() => { setOs(detectClientOs()); }, []);
   const advice = failureAdvice(s, os, frame, t, tx, session.canUndo);
-  const recoveryHelp = f.connectHelp ? frame?.recoveryHelp : undefined;
+  const recoveryHelp = f.connectHelp || f.startOver === 'android' ? frame?.recoveryHelp : undefined;
+  const cableNote = f.startOver && frame?.recoveryNote?.scope === 'cable' ? frame.recoveryNote : undefined;
   const retry = () => {
     if (s.flow === 'install' && f.at >= 3) void session.click('resume', () => session.route('resume'));
     else session.retryConnection();
@@ -1536,6 +1538,15 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
               <span>{advice.fix}</span>
             </div>
           )}
+          {advice.startOver?.title && <p className="small">{tx(advice.startOver.title)}</p>}
+          {advice.startOver && (
+            <ol className={x.stepList} aria-label={t('connect.steps')}>
+              {advice.startOver.steps.map((step, i) => (
+                <li key={step}><span className={x.stepNum} aria-hidden="true">{i + 1}</span><span>{frameRich(step)}</span></li>
+              ))}
+            </ol>
+          )}
+          {cableNote && <Note tone="info" title={cableNote.title}>{cableNote.body}</Note>}
         </>
       ) : (
         <p className="lede">{tx(f.body)}</p>
@@ -1545,6 +1556,7 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
       )}
       {!advice.connectNotFound && <DriverNote os={advice.driverOs} line={advice.driver} guide={driverGuide} />}
       {!f.backup?.diagnostic && saved}
+      {!f.pendingReset && advice.primaryAction !== 'review' && <CheckDetails again session={session} failure={f} log={s.log} flow={s.flow} includeEvidence={s.flow === 'install'} screen={startup ? answer : undefined} />}
       <Collapsible.Root open={open} onOpenChange={setOpen} className="tech">
         {advice.connectNotFound ? (
           <div className={x.notPickedActs}>
