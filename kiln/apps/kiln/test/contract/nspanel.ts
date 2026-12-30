@@ -142,6 +142,9 @@ function world(k: Knobs): World {
     ...sim,
     push: async () => {},
     async run(cmd, signal) {
+      // not `simulated`: Kiln checks which panel this is, and waits for the app's sockets, as on a real one
+      if (cmd === 'getprop ro.glassworks.frame.id') return { out: `${kilnFrame.id}\n`, code: 0 };
+      if (/^grep -c .* \/proc\/net\/unix$/.test(cmd)) return { out: '1\n', code: 0 };
       if (/^pm install /.test(cmd)) {
         appIn = true;
         await android.run(cmd);
@@ -188,7 +191,7 @@ function world(k: Knobs): World {
     const assets = frameAssets(kilnFrame, new Assets<string>('/assets/', fetch, { stallMs: STALL_MS }), fetch, { stallMs: STALL_MS, sleep: fastSleep });
     const installer = async () => RockUsbInstaller.open(link(x), SIM_LAYOUT, loaderFrom(null));
     const session = new Session({
-      recipe, frame: kilnFrame, simulated: true, sleep: fastSleep,
+      recipe, frame: kilnFrame, sleep: fastSleep,
       devices: {
         knownFastboot: async () => (mode === 'loader' && x.device.unlocked ? installer() : undefined),
         requestFastboot: async () => { if (mode !== 'loader' || !x.device.unlocked) throw new DOMException('No device selected.', 'NotFoundError'); return installer(); },

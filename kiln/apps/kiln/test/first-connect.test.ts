@@ -1,57 +1,14 @@
 // The first connection after an install: the app, the settings and the Wi-Fi password go to whatever answers, so it has to
 // be the panel that was just installed. Two panels of one model on one computer, in virtual time, with the real InstallFlow.
-import type { PanelShell } from '@glassworks/adb';
+import { AdbBusy } from '@glassworks/adb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { registry } from '../src/wizard/registry';
-import { Session, Store, type SessionDeps } from '../src/wizard/session';
+import { Store } from '../src/wizard/session';
 import { initial } from '../src/wizard/state';
+import { device, installed, READS } from './faults/firstStart';
 import { kilnFrame as frame } from '@glassworks/sonoff-nspanel-pro-gen2-installer/kiln';
 
-const A = 'serial-of-a', B = 'serial-of-b', ID = frame.id;
-const READS = /^(getprop |pm list packages$)/;
-
-interface Plugged { serial?: string; id?: string; booted?: boolean }
-type Device = PanelShell & Plugged & { asked: string[]; open: number };
-
-function device(o: Plugged): Device {
-  const d: Device = {
-    id: ID, booted: true, ...o, asked: [], open: 0,
-    run: async (cmd) => {
-      d.asked.push(cmd);
-      return { out: cmd === 'getprop ro.glassworks.frame.id' ? d.id ?? '' : cmd === 'getprop sys.boot_completed' && d.booted ? '1\n' : '', code: 0 };
-    },
-    push: async () => { d.asked.push('push'); },
-    close: async () => { d.open--; },
-  };
-  return d;
-}
-
-/** A session whose panel was just written and restarts. `on`: what this browser may use and is plugged in, the first one first. */
-async function installed(o: { on?: Device[]; restarted?: string } = {}) {
-  const usb = { on: o.on ?? [], pick: undefined as Device | undefined };
-  const opened = (d: Device) => { d.open++; return d; };
-  const deps = {
-    frame, recipe: frame.recipe, backups: {},
-    asset: async () => new Uint8Array(4), hasAsset: async () => false,
-    loadKey: async () => ({ publicKey: 'QAAA kiln@test' }), requestFel: () => new Promise(() => {}),
-    devices: {
-      knownFastboot: async () => undefined, requestFastboot: () => new Promise(() => {}),
-      knownAdb: async () => (usb.on[0] ? opened(usb.on[0]) : undefined),
-      knownAdbCount: async () => usb.on.length,
-      requestAdb: async () => opened(usb.pick!),
-    },
-  } as unknown as SessionDeps;
-  const s = new Session(deps, initial('install'));
-  const inside = s as unknown as { keyReady: Promise<never>; getFlow(k: never): unknown; waitForPanel(): Promise<void>; restarted?: string; panel?: Device };
-  inside.getFlow(await inside.keyReady);
-  inside.restarted = o.restarted;
-  const wait = inside.waitForPanel();
-  return {
-    s, usb, wait,
-    get panel() { return inside.panel; },
-    pick: async (d: Device) => { usb.pick = d; void s.asks.click(); await vi.advanceTimersByTimeAsync(3000); },
-  };
-}
+const A = 'serial-of-a', B = 'serial-of-b';
 
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); registry.clear(); });
@@ -100,13 +57,65 @@ describe('the first connection after an install', () => {
     expect(b.open).toBe(0);
   });
 
-  it('the panel with the serial it had before the flash goes on, though another is plugged in', async () => {
+  it('the panel with the serial it had before the flash goes on, though another came along meanwhile', async () => {
     const a = device({ serial: A }), b = device({ serial: B });
-    const t = await installed({ on: [b], restarted: A });
+    const t = await installed({ restarted: A });
     t.usb.on = [a, b];
     await vi.advanceTimersByTimeAsync(20_000);
     expect(t.panel).toBe(a);
     expect(b.asked).toEqual([]);
+  });
+
+  it('a panel that is on adb while the installed one still restarts isn\'t it, though Kiln restarted that one into its loader', async () => {
+    // it went back to Android, and another one was put into the loader by hand
+    const a = device({ serial: A });
+    const t = await installed({ on: [a], restarted: A });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(t.panel).toBeUndefined();
+    expect(t.s.store.state.ask).toMatchObject({ kind: 'adb' });
+    expect(a.asked.filter((c) => !READS.test(c))).toEqual([]);
+    expect(a.open).toBe(0);
+  });
+
+  it('a pick while Kiln looks at the same device: one connection at a time, and the pick\'s stays', async () => {
+    const t = await installed();
+    await vi.advanceTimersByTimeAsync(26_000);
+    expect(t.s.store.state.ask).toMatchObject({ kind: 'adb' });
+    const a = device({ serial: A, slow: 4000 });
+    t.usb.on = [a];
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(a.open).toBe(1); // Kiln's own look
+    await t.pick(a, 1000);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(a.clash).toBeUndefined();
+    expect(t.panel).toBe(a);
+    expect(a.open).toBe(1);
+    await expect(t.link!.run('true')).resolves.toMatchObject({ code: 0 });
+  });
+
+  it('while the browser\'s list is open Kiln doesn\'t look; closed with nothing picked, it does again', async () => {
+    const t = await installed();
+    await vi.advanceTimersByTimeAsync(26_000);
+    let close!: (e: Error) => void;
+    const inside = t.s as unknown as { d: { devices: { requestAdb(): Promise<never> } } };
+    inside.d.devices.requestAdb = () => new Promise((_, reject) => { close = reject; });
+    void t.s.asks.click();
+    const a = device({ serial: A });
+    t.usb.on = [a];
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(a.asked.length + a.open).toBeLessThanOrEqual(1);
+    expect(t.panel).toBeUndefined();
+    close(new DOMException('No device selected.', 'NotFoundError'));
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(t.panel).toBe(a);
+  });
+
+  it('another program holding the picked device: the sheet says what to do, in this language', async () => {
+    const t = await installed({ on: [device({ serial: B })] });
+    await vi.advanceTimersByTimeAsync(30_000);
+    (t.s as unknown as { d: { devices: { requestAdb(): Promise<never> } } }).d.devices.requestAdb = async () => { throw new AdbBusy(); };
+    await t.pick(undefined);
+    expect(t.s.store.state.ask?.error).toMatch(/^Close any other Kiln tab/);
   });
 
   it('a pick of another frame is refused in words, and the next pick works', async () => {
@@ -127,7 +136,7 @@ describe('the first connection after an install', () => {
     t.usb.on = [slow];
     await vi.advanceTimersByTimeAsync(7 * 60_000);
     expect(t.s.store.state.screen).toBe('error');
-    expect(slow.open).toBeLessThanOrEqual(0);
+    expect(slow.open).toBe(0);
     const b = device({ serial: B });
     t.usb.on = [b];
     void t.s.route('resume');
@@ -205,7 +214,11 @@ describe('what the tab knows of the panel before', () => {
     one.session.store.dispatch({ type: 'changed', by: 'written' });
     one.session.store.dispatch({ type: 'backup', backup: { id: 'backup-of-a', partitions: 1 } as never });
     expect([...kept.keys()].sort()).toEqual(['kiln:backup:/s1', 'kiln:changed:/s1', 'kiln:set-up:/s1']);
+    for (const k of ['app', 'credits', 'pending']) kept.set(`kiln:standard:/s1:${k}`, 'x');
+    kept.set('kiln:standard:/other:app', 'x');
     registry.startOver('/s1');
+    expect([...kept.keys()]).toEqual(['kiln:standard:/other:app']);
+    kept.clear();
     expect(kept.size).toBe(0);
     expect(one.session.close).toHaveBeenCalled();
     const next = entry();

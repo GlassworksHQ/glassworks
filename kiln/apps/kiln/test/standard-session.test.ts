@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The standard flow's session (#621) on its own: it follows the frame's declared steps, not only on the rail, and a
 // session the registry replaced lets go of a device that answers late.
-import { AdbBusy, KeyStorageError, type PanelShell } from '@glassworks/adb';
+import { AdbAuthTimeout, AdbBusy, KeyStorageError, type PanelShell } from '@glassworks/adb';
 import { FakeMirror } from '@glassworks/lululemon-mirror-installer/fakes';
 import { describe, expect, it, vi } from 'vitest';
 import { standardOfDevice, type StandardFrame } from '../src/standard/frame';
@@ -245,7 +245,19 @@ describe('a device that went away and came back', () => {
     (t.s as unknown as { sd: { devices: { knownAdb(): Promise<unknown> } } }).sd.devices.knownAdb = async () => { throw new AdbBusy(); };
     await t.app();
     const shown = JSON.stringify(t.s.store.state.setup);
-    expect(shown).toContain(JSON.stringify(new AdbBusy().message).slice(1, -1));
+    expect(shown).toMatch(/Close any other Kiln tab/);
+  });
+
+  it('a device that stays silent is waited for once, then the browser\'s list opens', async () => {
+    const t = await lost();
+    const silent = vi.fn(async () => { throw new AdbAuthTimeout(); });
+    t.plug({ serial: FIRST });
+    (t.s as unknown as { sd: { devices: { knownAdb(): Promise<unknown> } } }).sd.devices.knownAdb = silent;
+    await t.app();
+    expect(silent).toHaveBeenCalledTimes(1);
+    expect(t.requestAdb).toHaveBeenCalledTimes(1);
+    expect(t.s.store.state.setup.phase).toBe('ha');
+    expect(JSON.stringify(t.s.store.state)).not.toMatch(/Check the cable/);
   });
 
   it('after "Try another device" on the App step, the app still goes only to the first', async () => {
