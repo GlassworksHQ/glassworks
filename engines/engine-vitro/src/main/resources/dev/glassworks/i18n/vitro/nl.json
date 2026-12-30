@@ -1,6 +1,7 @@
 {
   "vitro.todo.create_list": "Maak lijst aan",
   "vitro.calendar.edit": "Bewerken in Home Assistant",
+  "vitro.calendar.open": "Openen in Home Assistant",
   "vitro.calendar.opens": "Opent Agenda. Zoek deze afspraak in ‘{calendar}’.",
   "vitro.cast.requires_https": "Cast vereist HTTPS",
   "vitro.cast.unavailable": "Cast-API niet beschikbaar",

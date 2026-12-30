@@ -138,6 +138,12 @@ enum class HaChange(val year: Int, val month: Int) {
      */
     DEFAULT_NAME_FROM_REGISTRY(2026, 11),
 
+    /** FullCalendar 7 places bars before dots in the panel's narrow month. */
+    CALENDAR_MONTH_ORDER(2026, 11),
+
+    /** The calendar panel's wide picker uses end checkboxes and a filled create button. */
+    CALENDAR_LIST_OPTIONS(2026, 12),
+
     /** Home rooms leave tile names to the cards and label their area power buttons. */
     HOME_AREA_NAMES(2026, 11),
 

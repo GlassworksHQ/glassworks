@@ -35,7 +35,10 @@ private val T = Catalog("vitro")
  * whether it's tentative, where, its description, and its calendar. Changes go through HA's Calendar page.
  * The card that opened it closes it when it goes ([close]).
  */
-internal class CalendarEventDialog(private val ctx: VitroCardContext, private val event: CalendarEvent, private val color: Int) {
+internal class CalendarEventDialog(
+    private val ctx: VitroCardContext, private val event: CalendarEvent, private val color: Int,
+    private val frontend: (() -> Unit)? = null,
+) {
     private var dialog: Dialog? = null
     private var view: Details? = null
 
@@ -43,7 +46,7 @@ internal class CalendarEventDialog(private val ctx: VitroCardContext, private va
         if (!OpenWindows.canOpen(ctx.context)) return
         runCatching {
             val d = Dialog(ctx.context, android.R.style.Theme_Translucent_NoTitleBar)
-            val v = Details(ctx.forDialog(), event, color, onClose = ::close)
+            val v = Details(ctx.forDialog(), event, color, frontend, onClose = ::close)
             d.setContentView(v)
             d.window?.let { w ->
                 w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -84,7 +87,7 @@ internal class CalendarEventDialog(private val ctx: VitroCardContext, private va
     }
 
     @SuppressLint("ViewConstructor")
-    private class Details(ctx: VitroCardContext, event: CalendarEvent, color: Int, onClose: () -> Unit) : HaDialogView(ctx, event.summary, 580f, onClose) {
+    private class Details(ctx: VitroCardContext, event: CalendarEvent, color: Int, private val frontend: (() -> Unit)?, onClose: () -> Unit) : HaDialogView(ctx, event.summary, 580f, onClose) {
         init {
             val id = event.calendarId
             val user = handoffUser(id)
@@ -116,12 +119,12 @@ internal class CalendarEventDialog(private val ctx: VitroCardContext, private va
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
             setPadding(ctx.px(16f), ctx.px(12f), ctx.px(16f), ctx.px(16f))
             addView(HaButton(ctx, accent = true).apply {
-                setFooterLabel(T("vitro.calendar.edit"))
+                setFooterLabel(if (frontend != null) T("vitro.calendar.open") else T("vitro.calendar.edit"))
                 setGuardedClickListener {
                     if (handoffUser(id) != user) return@setGuardedClickListener
                     close()
                     // HA's Calendar panel has no event, date or calendar selection in its URL.
-                    ctx.navigate("/calendar")
+                    (frontend ?: ctx.session.openCalendarPage).invoke()
                 }
             }, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, ctx.px(40f)))
         }

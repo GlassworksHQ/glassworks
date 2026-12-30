@@ -258,6 +258,8 @@ class VitroSession(
      * dialog shows while it's open. The default (tests, no engine) is [watchEntity] for each, which never ends.
      */
     val followWhile: (entityIds: Set<String>) -> () -> Unit = { ids -> ids.forEach(watchEntity); { } },
+    /** Calendar details can hand off editing even when the read-only panel is native. */
+    val openCalendarPage: () -> Unit = { navigate("/calendar") },
     val openAssist: (startListening: Boolean, pipelineId: String) -> Unit = { _, _ -> },
     /** Process-wide sign-in number (`HaAuth.signInGeneration`) this session was created for; null in standalone card tests. */
     val signIn: Long? = null,

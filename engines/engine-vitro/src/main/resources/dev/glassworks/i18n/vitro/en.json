@@ -1,6 +1,7 @@
 {
   "vitro.todo.create_list": "Create list",
   "vitro.calendar.edit": "Edit in Home Assistant",
+  "vitro.calendar.open": "Open in Home Assistant",
   "vitro.calendar.opens": "Opens Calendar. Look for this event on {calendar}.",
   "vitro.cast.requires_https": "Cast requires HTTPS",
   "vitro.cast.unavailable": "Cast API unavailable",

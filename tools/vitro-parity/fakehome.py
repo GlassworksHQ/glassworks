@@ -340,6 +340,8 @@ def panels():
         out["energy"] = {"component_name": "energy", "icon": "mdi:lightning-bolt", "title": "energy", "config": None,
                          "url_path": "energy", "require_admin": False, "config_panel_domain": None}
     extra_panels = {
+        "calendar": {"component_name": "calendar", "icon": "mdi:calendar", "title": "calendar", "config": None,
+                     "url_path": "calendar", "require_admin": False, "config_panel_domain": None},
         "todo": {"component_name": "todo", "icon": "mdi:clipboard-list", "title": "todo", "config": None,
                  "url_path": "todo", "require_admin": False, "config_panel_domain": None},
         "light": {"component_name": "light", "icon": "mdi:lamps", "title": "light", "config": None,

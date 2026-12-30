@@ -208,7 +208,7 @@ internal class TodoPanelView(
         super.onDetachedFromWindow()
     }
 
-    fun accessChanged(allowed: Boolean) {
+    override fun accessChanged(allowed: Boolean) {
         if (!allowed) handOff() else rebuildPicker()
     }
 

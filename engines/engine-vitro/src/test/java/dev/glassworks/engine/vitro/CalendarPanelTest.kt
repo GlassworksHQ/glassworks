@@ -1,0 +1,486 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.CalendarCardView
+import dev.glassworks.engine.vitro.cards.CalendarWeeksView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaPanels
+import dev.glassworks.engine.vitro.panels.CalendarPanelView
+import dev.glassworks.engine.vitro.panels.calendarChoices
+import dev.glassworks.engine.vitro.panels.calendarExclusions
+import dev.glassworks.engine.vitro.panels.calendarRoute
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
+import java.time.Duration
+import java.time.Instant
+import java.util.TimeZone
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w1024dp-h800dp-land-hdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class CalendarPanelTest {
+    private val activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val store = EntityStore()
+    private val previous = HaLocale.current
+    private val zone = TimeZone.getDefault()
+    private lateinit var panel: CalendarPanelView
+    private val web = mutableListOf<String>()
+    private var version = "2026.12.0"
+    private var remembered: String? = null
+    private var now = Instant.parse("2026-11-12T14:30:00Z").toEpochMilli()
+    private var admin = false
+    private var dark = false
+    private var starts = 0
+    private var stateReads = 0
+    private var answerStates = true
+    private var color = "#27864d"
+    private var registryUpdate: ((JSONObject) -> Unit)? = null
+    private val followed = mutableListOf<String>()
+    private var events = JSONArray("""[
+        {"summary":"Museum trip","start":"2026-11-12T14:30:00Z","end":"2026-11-12T15:30:00Z","location":"Lobby"},
+        {"summary":"School break","start":"2026-11-13","end":"2026-11-16"}
+    ]""")
+    private class Stream(val request: JSONObject, val event: (JSONObject) -> Unit, val error: (JSONObject?) -> Unit)
+    private val active = mutableMapOf<String, Stream>()
+    private val family get() = active.getValue("calendar.family")
+    private fun calendar(id: String, name: String, state: String = "off", features: Int = 0) =
+        store.putLocal(EntityState("calendar.$id", state, mapOf("friendly_name" to name, "supported_features" to features)))
+
+    @Before fun setup() {
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+        HaLocale.deviceZoneChanged(null)
+        HaLocale.set(FrontendLocale(firstWeekday = "monday", timeFormat = "24"), notify = false)
+        HaDisplay.reset()
+        calendar("work", "Office")
+        calendar("family", "Family", features = 7)
+        store.markSnapshot(emptySet())
+    }
+
+    @After fun cleanup() {
+        if (::panel.isInitialized) (panel.parent as? ViewGroup)?.removeView(panel)
+        HaDisplay.reset()
+        HaLocale.set(previous, notify = false)
+        TimeZone.setDefault(zone)
+        HaLocale.deviceZoneChanged(null)
+    }
+
+    private fun context() = VitroCardContext(
+        context = activity, store = store, haBase = FakeHaServer.BASE,
+        theme = ThemeResolver.resolve(ThemeCatalog(), dark), resources = emptyList(), accessToken = { null },
+        haConfig = { JSONObject().put("version", version) },
+        haUser = { JSONObject().put("id", "sample").put("is_admin", admin) },
+        pageStorage = { JSONObject().put("deSelectedCalendars", remembered) },
+        navigate = { error("must bypass native routing") }, openMoreInfo = {}, fetchHistory = { _, _, _ -> },
+        subscribeTemplate = { _, _ -> {} }, callService = { _, _, _, _ -> error("Unexpected write") }, now = { now },
+        watchEntity = { id ->
+            followed += id
+            if (id == "calendar.guest") calendar("guest", "Guest")
+        },
+        callWs = { msg, done ->
+            when (msg.getString("type")) {
+                "get_states" -> {
+                    stateReads++
+                    if (answerStates) done(true, JSONArray("""[{"entity_id":"calendar.guest","state":"off"},{"entity_id":"sensor.outside","state":"12"}]"""), null)
+                }
+                "config/entity_registry/get_entries" ->
+                    done(true, JSONObject("""{"calendar.family":{"options":{"calendar":{"color":"$color"}}}}"""), null)
+                else -> error("Unexpected request")
+            }
+        },
+        subscribeWs = { msg, event, error ->
+            if (msg.optString("event_type") == "entity_registry_updated") {
+                registryUpdate = event
+                ({ if (registryUpdate === event) registryUpdate = null; Unit })
+            } else {
+                assertEquals("calendar/event/subscribe", msg.getString("type"))
+                val id = msg.getString("entity_id")
+                starts++
+                val stream = Stream(msg, event, error)
+                check(active.put(id, stream) == null)
+                event(JSONObject().put("events", if (id == "calendar.family") events else JSONArray()))
+                ({ if (active[id] === stream) active.remove(id); Unit })
+            }
+        },
+    )
+
+    private fun all(view: View): List<View> = listOf(view) + if (view is ViewGroup)
+        (0 until view.childCount).flatMap { all(view.getChildAt(it)) } else emptyList()
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+    private fun texts(root: View = panel) = all(root).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }
+    private fun click(label: String) {
+        assertTrue(label, all(panel).first { it.isShown && it.isClickable && (it.contentDescription == label || (it as? TextView)?.text == label) }.performClick())
+        idle()
+    }
+    private fun show(width: Int = 960, height: Int = 680) {
+        val ctx = context()
+        panel = CalendarPanelView(ctx) { web += it }
+        activity.setContentView(FrameLayout(activity).apply {
+            addView(panel, FrameLayout.LayoutParams(ctx.px(width.toFloat()), ctx.px(height.toFloat())))
+        })
+        idle()
+    }
+
+    @Test fun routingRequiresTheRightComponentAndAccount() {
+        fun panels(kind: String, admin: Boolean) = HaPanels.parse(JSONObject().put("success", true)
+            .put("result", JSONObject().put("calendar", JSONObject().put("component_name", kind).put("require_admin", admin))))!!
+        assertFalse(panels("calendar", true).allowsPanel("calendar", false))
+        assertTrue(panels("calendar", true).allowsPanel("calendar", true))
+        assertTrue(panels("calendar", false).allowsPanel("calendar", false))
+        assertFalse(panels("custom", false).allowsPanel("calendar", true))
+        assertTrue(panels("custom", false).frontendPanel("/calendar"))
+        assertFalse(panels("calendar", false).frontendPanel("/calendar"))
+        assertTrue(calendarRoute("/calendar/"))
+        for (path in listOf("/calendar/x", "/calendar?date=tomorrow", "/calendar#edit", "/todo")) assertFalse(path, calendarRoute(path))
+    }
+
+    @Test fun choicesFollowHaOrderVisibilityAndTheRelease() {
+        calendar("a", "Zoom", "unknown")
+        calendar("b", "Missing", "unavailable")
+        HaDisplay.applyRegistry(JSONObject("""{"entities":[{"ei":"calendar.family","en":"Home"},{"ei":"calendar.work","hb":true}]}"""))
+        for (month in 10..12) {
+            version = "2026.$month.0"
+            assertEquals(listOf("Zoom", if (month == 10) "Family" else "Home"), context().calendarChoices().map { it.name })
+            show()
+            assertEquals(setOf("calendar.a", "calendar.family"), active.keys)
+            assertTrue("Zoom" in texts())
+            assertFalse("Create calendar" in texts())
+        }
+    }
+
+    @Test fun changingACheckboxOnlyChangesOneStreamAndIgnoresItsLateAnswer() {
+        val before = store.anyListenerCount()
+        remembered = """["calendar.work","light.kitchen"]"""
+        assertEquals(setOf("calendar.work"), calendarExclusions(remembered))
+        assertTrue(calendarExclusions("invalid").isEmpty())
+        show()
+        assertEquals(setOf("calendar.family"), active.keys)
+        val old = family
+        click("Office")
+        assertTrue(old === family)
+        click("Family")
+        assertEquals(setOf("calendar.work"), active.keys)
+        old.event(JSONObject().put("events", events))
+        idle()
+        assertFalse("Museum trip" in texts())
+        click("Family")
+        assertTrue("Museum trip" in texts())
+        (panel.parent as ViewGroup).removeView(panel)
+        assertTrue(active.isEmpty())
+        assertEquals(before, store.anyListenerCount())
+    }
+
+    @Test fun changingAStateIconDoesNotDismissDetailsOrRestartTheFeed() {
+        show()
+        click("List (7 days)")
+        val before = family
+        val icon = context().calendarChoices().first().icon
+        val row = all(panel).single { it.isClickable && it.contentDescription == "Family" }
+        val glyph = all(row).filterIsInstance<MdiIconView>().single { it.icon == icon }
+        all(panel).first { it.isClickable && it.contentDescription?.contains("Museum trip") == true }.performClick()
+        idle()
+        val dialog = ShadowDialog.getLatestDialog()
+        calendar("family", "Family", "on", features = 7)
+        idle()
+        assertTrue(icon != context().calendarChoices().first().icon)
+        assertEquals(context().calendarChoices().first().icon, glyph.icon)
+        color = "#3412ef"
+        registryUpdate!!(JSONObject().put("entity_id", "calendar.family"))
+        idle()
+        assertTrue(row.isAttachedToWindow)
+        assertEquals(android.graphics.Color.parseColor(color), glyph.tintColor)
+        assertTrue("native details stayed open", dialog.isShowing)
+        assertTrue(before === family)
+    }
+
+    @Test fun crossingTheLayoutBreakpointKeepsTheDialogAndOriginalRange() {
+        show(360)
+        val before = family
+        val card = all(panel).filterIsInstance<CalendarCardView>().single()
+        all(panel).first { it.isClickable && it.contentDescription?.contains("Museum trip") == true }.performClick()
+        idle()
+        val dialog = ShadowDialog.getLatestDialog()
+        now += Duration.ofDays(1).toMillis()
+        panel.layoutParams = panel.layoutParams.apply { width = context().px(960f) }
+        idle()
+        assertTrue("native details stayed open", dialog.isShowing)
+        assertTrue(before === family)
+        assertTrue(card.desktop)
+        assertEquals("2026-11-12T00:00:00.000Z", family.request.getString("start"))
+    }
+
+    @Test fun togglingAPaneCheckboxKeepsTheFocusedRowAndAnnouncesItsState() {
+        show()
+        val row = all(panel).single { it.isClickable && it.contentDescription == "Office" }
+        row.isFocusableInTouchMode = true
+        assertTrue(row.requestFocus())
+        assertTrue(row.createAccessibilityNodeInfo().isChecked)
+        click("Office")
+        assertTrue(row.isAttachedToWindow && row.hasFocus())
+        assertFalse(row.createAccessibilityNodeInfo().isChecked)
+        click("Office")
+        assertTrue(row.createAccessibilityNodeInfo().isChecked)
+    }
+
+    @Test fun scopedDashboardDiscoversAnUnregisteredCalendarAndFollowsOnlyCalendarIds() {
+        store.clear()
+        store.markSnapshot(setOf("light.kitchen"))
+        show()
+        assertEquals(1, stateReads)
+        assertEquals(listOf("calendar.guest"), followed)
+        assertEquals(setOf("calendar.guest"), active.keys)
+        assertTrue("Guest" in texts())
+        assertFalse(panel.isLoading)
+    }
+
+    @Test fun unansweredDiscoveryHandsOffOnceAndOnlyWhileMounted() {
+        store.clear()
+        store.markSnapshot(setOf("light.kitchen"))
+        answerStates = false
+        show()
+        show()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
+        assertEquals(listOf("/calendar"), web)
+        assertEquals(2, stateReads)
+    }
+
+    @Test fun monthWeekDayListAndTodayUseDistinctRanges() {
+        admin = true
+        show()
+        fun startsAt(day: String) = assertEquals("${day}T00:00:00.000Z", family.request.getString("start"))
+        startsAt("2026-10-26")
+        assertTrue("Create calendar" in texts())
+        click("Week")
+        startsAt("2026-11-09")
+        assertTrue(texts().toString(), "School break" in texts())
+        assertTrue(texts().toString(), "14:30" in texts())
+        click("Day")
+        startsAt("2026-11-12")
+        click("Next")
+        startsAt("2026-11-13")
+        click("Today")
+        startsAt("2026-11-12")
+        click("List (7 days)")
+        assertEquals(3, texts().count { it == "School break" })
+        click("Month")
+        startsAt("2026-10-26")
+        click("Add event")
+        assertEquals(listOf("/calendar"), web)
+    }
+
+    @Test fun aFailedCalendarDropsOnlyItsOwnEventsAndRefreshKeepsTheRange() {
+        admin = true // hui-error-card shows the title only to administrators.
+        show()
+        click("Week")
+        val request = family.request
+        val count = starts
+        active.getValue("calendar.work").event(JSONObject().put("events", JSONArray("""[{"summary":"Lunch","start":"2026-11-12","end":"2026-11-13"}]""")))
+        family.event(JSONObject().put("events", JSONObject.NULL))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(65))
+        assertEquals(count, starts)
+        assertTrue(texts().toString(), "Could not retrieve events for calendars Family" in texts())
+        assertFalse("Museum trip" in texts())
+        assertTrue("Lunch" in texts())
+        click("Refresh")
+        assertEquals(request.getString("start"), family.request.getString("start"))
+        assertFalse(texts().any { "Could not retrieve" in it })
+        assertTrue("Museum trip" in texts())
+    }
+
+    @Test fun aDisconnectKeepsEventsWithoutAnErrorOrRefetchLoop() {
+        show()
+        val count = starts
+        family.error(JSONObject().put("code", "disconnected"))
+        family.error(JSONObject().put("code", "send_failed"))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(65))
+        assertEquals(count, starts)
+        assertTrue("Museum trip" in texts())
+        assertFalse(all(panel).any { it is dev.glassworks.engine.vitro.ui.ErrorCardRow })
+    }
+
+    @Test fun aNonAdminSeesTheWarningWithoutItsTitle() {
+        show()
+        family.error(JSONObject())
+        idle()
+        assertTrue(all(panel).any { it is dev.glassworks.engine.vitro.ui.ErrorCardRow && it.isShown })
+        assertFalse(texts().any { "Could not retrieve" in it })
+        assertFalse("Museum trip" in texts())
+    }
+
+    @Test fun narrowListOpensNativeDetailsAndOnlyHandsOffWhenAsked() {
+        show(360)
+        assertTrue("Office" !in texts())
+        assertEquals(3, texts().count { it == "School break" })
+        all(panel).first { it.isClickable && it.contentDescription?.contains("Museum trip") == true }.performClick()
+        idle()
+        val dialog = ShadowDialog.getLatestDialog().window!!.decorView
+        assertTrue("Lobby" in texts(dialog))
+        assertTrue(web.isEmpty())
+        all(dialog).first { it.contentDescription == "Open in Home Assistant" }.performClick()
+        assertEquals(listOf("/calendar"), web)
+    }
+
+    @Test fun narrowPickerStaysOpenForMultipleChoicesAndOffersSetupOnlyToAdmins() {
+        for (allowed in listOf(false, true)) {
+            admin = allowed
+            show(360)
+            click("My calendars")
+            val popup = shadowOf(activity.application).latestPopupWindow
+            assertTrue(popup.isShowing)
+            val menu = popup.contentView
+            assertEquals(allowed, "Create calendar" in texts(menu))
+            val row = all(menu).single { it.contentDescription == "Family" && it.isClickable }
+            assertTrue(row.isSelected)
+            row.performClick()
+            idle()
+            assertTrue(popup.isShowing)
+            assertFalse(row.isSelected)
+            assertEquals(setOf("calendar.work"), active.keys)
+            row.performClick()
+            idle()
+            assertTrue(row.isSelected)
+            assertEquals(setOf("calendar.work", "calendar.family"), active.keys)
+            popup.dismiss()
+            idle()
+        }
+    }
+
+    @Test fun removingTheLastCalendarLeavesTheChosenWeekAndNoCreateEventAction() {
+        show()
+        click("Week")
+        click("Next")
+        val week = family.request.getString("start")
+        calendar("family", "Family", "unavailable")
+        calendar("work", "Office", "unavailable")
+        idle()
+        assertTrue(active.isEmpty())
+        assertFalse("Add event" in texts())
+        assertEquals(7, all(panel).filterIsInstance<CalendarWeeksView>().single().childCount)
+        calendar("family", "Family")
+        idle()
+        assertEquals(week, family.request.getString("start"))
+        assertFalse("Add event" in texts())
+    }
+
+    @Test fun weekStartsAtLocalMidnightOnBothSidesOfTheClockChange() {
+        val zone = TimeZone.getTimeZone("America/Chicago")
+        val range = CalendarCardView.range("dayGridWeek", now - Duration.ofDays(11).toMillis(), zone, 1)
+        assertEquals(Instant.parse("2026-10-26T05:00:00Z").toEpochMilli(), range.first)
+        assertEquals(Duration.ofHours(169).toMillis(), range.second - range.first)
+    }
+
+    @Test fun aMicroWeekCellShowsTheTitleAndLeavesTheTimeInTheAccessibleName() {
+        show(360)
+        click("Week")
+        val event = all(panel).single { it.isClickable && it.contentDescription == "14:30, Museum trip" }
+        assertEquals(listOf("Museum trip"), texts(event))
+        click("Month")
+        val grid = all(panel).filterIsInstance<CalendarWeeksView>().single()
+        val action = all(panel).first { it.contentDescription == "Add event" }
+        fun top(v: View) = IntArray(2).also { v.getLocationOnScreen(it) }[1]
+        assertEquals(context().px(48f), action.height)
+        assertEquals(top(panel) + panel.height, top(grid) + grid.height)
+        assertEquals(context().px(16f), top(panel) + panel.height - top(action) - action.height)
+    }
+
+    @Test fun hiddenEventsCostNoViewsEvenWhenTheMonthIsCrowded() {
+        fun count(n: Int): Int {
+            events = JSONArray()
+            repeat(n) { i ->
+                events.put(JSONObject().put("summary", "Event $i").put("start", "2026-11-12").put("end", "2026-11-15"))
+            }
+            show()
+            val grid = all(panel).filterIsInstance<CalendarWeeksView>().single()
+            assertTrue(texts(grid).any { it.startsWith("+") })
+            return all(grid).size
+        }
+        val small = count(25)
+        assertTrue("one cell per date, controls and visible events only ($small)", small < 65)
+        assertEquals(small, count(1200))
+    }
+
+    @Test fun hebrewMirrorsTheCalendarPaneAndWeekdaysAtEveryDensity() {
+        HaLocale.set(FrontendLocale(language = "he", firstWeekday = "sunday"), notify = false)
+        val metrics = activity.resources.displayMetrics
+        val old = metrics.density
+        try {
+            for (dp in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) {
+                metrics.density = dp
+                show()
+                click("Week")
+                assertEquals("2026-11-08T00:00:00.000Z", family.request.getString("start"))
+                val grid = all(panel).filterIsInstance<CalendarWeeksView>().single()
+                val dates = all(grid).filterIsInstance<TextView>().filter { it.text.toString() in setOf("8", "14") }
+                assertEquals(2, dates.size)
+                assertTrue("first weekday at right at $dp", dates.first().left > dates.last().left)
+                val pane = all(panel).first { it.contentDescription == "Family" }
+                fun x(v: View) = IntArray(2).also { v.getLocationOnScreen(it) }[0]
+                assertTrue("picker at right at $dp", x(pane) > x(grid))
+                val add = all(panel).first { it.contentDescription == "Add event" }
+                assertEquals("floating action at left at $dp", context().px(16f), x(add) - x(panel))
+                assertEquals(context().px(48f), add.height)
+            }
+        } finally { metrics.density = old }
+    }
+
+    @Test fun picturesOfThePanelAndItsOtherViews() {
+        MdiIcons.init(activity)
+        assertTrue(MdiIcons.catalogSize() > 0)
+        admin = true
+        for (night in listOf(false, true)) for (width in listOf(360, 960)) {
+            dark = night
+            show(width)
+            fun picture(mode: String) {
+                assertFalse(panel.isLoading)
+                val bitmap = Bitmap.createBitmap(panel.width, panel.height, Bitmap.Config.ARGB_8888)
+                panel.draw(Canvas(bitmap))
+                System.getProperty("vitro.mockupDir")?.let { dir ->
+                    val file = java.io.File(dir, "calendar-$width-dark-$night-$mode.png")
+                    file.parentFile?.mkdirs()
+                    file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                }
+                bitmap.recycle()
+            }
+            picture("initial")
+            click("Week")
+            picture("week")
+            click("Day")
+            picture("day")
+            click(if (width == 360) "Month" else "List (7 days)")
+            picture("other")
+        }
+    }
+}

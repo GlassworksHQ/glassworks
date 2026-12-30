@@ -8,6 +8,12 @@ import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.LightPanel
 import org.json.JSONObject
 
+/** The connection failed before HA could answer a subscription. */
+internal fun subscriptionDisconnected(error: JSONObject?): Boolean = when (error?.opt("code")) {
+    HaDashboardClient.DISCONNECTED, HaDashboardClient.SEND_FAILED -> true
+    else -> false
+}
+
 /**
  * What a page's session asks of its [client], the current one at the time. While there's none, a request fails at once,
  * as it does when the connection is gone, so a card never waits for an answer nobody will give.

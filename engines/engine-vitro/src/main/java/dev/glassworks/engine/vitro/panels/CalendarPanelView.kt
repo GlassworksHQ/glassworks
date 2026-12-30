@@ -1,0 +1,388 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.panels
+
+import android.graphics.Rect
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.WindowInsets
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.cards.HaButton
+import dev.glassworks.engine.vitro.cards.HaDropdownPopup
+import dev.glassworks.engine.vitro.cards.PageSize
+import dev.glassworks.engine.vitro.cards.PageWeight
+import dev.glassworks.engine.vitro.cards.CalendarPanelOptions
+import dev.glassworks.engine.vitro.cards.CalendarCardView
+import dev.glassworks.engine.vitro.cards.cssText
+import dev.glassworks.engine.vitro.cards.pageSize
+import dev.glassworks.engine.vitro.cards.pageWeight
+import dev.glassworks.engine.vitro.compat.CompatChecker
+import dev.glassworks.engine.vitro.compat.CompatReport
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaRelease
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.BottomCover
+import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.RoomyScrollView
+import dev.glassworks.engine.vitro.ui.SafeArea
+import dev.glassworks.engine.vitro.ui.VitroAccess
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.headerSurface
+import dev.glassworks.engine.vitro.ui.headerText
+import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.ui.Inter
+import dev.glassworks.web.HaPageStorage
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** ha-panel-calendar. Its picker follows the available entities, even those the user has unchecked. */
+internal class CalendarPanelView(
+    private val ctx: VitroCardContext,
+    private val frontend: (String) -> Unit,
+) : NativePanelView(ctx) {
+    override val sidebarPath = "calendar"
+    private val theme = ctx.theme
+    private val modern = HaRelease.has(HaChange.CALENDAR_LIST_OPTIONS, ctx.haConfig())
+    private val title = HaText.ui("ui.components.calendar.my_calendars")
+    private val createLabel = HaText.ui("ui.components.calendar.create_calendar")
+    private val admin get() = ctx.haUser().optBoolean("is_admin")
+    private val excluded = calendarExclusions(ctx.pageStorage()?.optString(EXCLUDED))
+    private var choices = emptyList<CalendarChoice>()
+    private var options: CalendarPanelOptions? = null
+    private var card: CalendarCardView? = null
+    internal var report = CompatReport(emptyList())
+        private set
+    private var palette = emptyMap<String, Int>()
+    private val rows = mutableSetOf<CalendarRow>()
+    private val popup = HaDropdownPopup()
+    private var leaving = false
+    private var stopWatching: (() -> Unit)? = null
+    private var release: (() -> Unit)? = null
+    private var followed = emptySet<String>()
+    private var discovered: Set<String>? = null
+    private var generation = 0
+    private val timeout = Runnable { if (card == null && isAttachedToWindow) handOff() }
+    private val refresh = Runnable { if (isAttachedToWindow && !leaving) update() }
+    override val isLoading get() = card?.panelReady != true || followed.any { !ctx.store.isAnswered(it) }
+
+    private val bar = MirrorLinearLayout(context)
+    private val lead: FrameLayout = iconButton("mdi:menu", HaText.ui("ui.sidebar.sidebar_toggle")) {
+        (parent as? VitroView)?.sidebar?.toggle(byCard = true) ?: handOff()
+    }
+    private val heading = label(title, PageSize.XL, theme.headerText(panel = true), ctx.pageWeight(PageWeight.NORMAL))
+    private val pickerName = label(title, PageSize.L, theme.color("ha-color-on-primary-loud"), ctx.pageWeight(PageWeight.MEDIUM))
+    private val picker = TwoPanePicker(ctx, heading, pickerName)
+    private val pane = LinearLayout(context).apply { orientation = VERTICAL }
+    private val lists = LinearLayout(context).apply { orientation = VERTICAL }
+    private val listScroll = RoomyScrollView(context)
+    private val column = FrameLayout(context)
+    private val add = plusButton(HaText.ui("ui.components.calendar.event.add"), large = true) { if (choices.any { it.create }) handOff() }
+    private var safe = SafeArea.NONE
+    private var cover: Rect? = null
+    private var lifted = 0
+
+    init {
+        orientation = VERTICAL
+        isClickable = true
+        VitroAccess.notAControl(this)
+        setBackgroundColor(theme.backgroundColor)
+        bar.gravity = Gravity.CENTER_VERTICAL
+        bar.setBackgroundColor(theme.headerSurface())
+        bar.addView(lead, LayoutParams(px(48), px(48)))
+        bar.addView(heading, LayoutParams(0, MATCH_PARENT, 1f))
+        picker.apply {
+            VitroAccess.role(this, A11yRole.BUTTON, title)
+            setOnClickListener { showPicker() }
+        }
+        bar.addView(FrameLayout(context).apply {
+            addView(picker, FrameLayout.LayoutParams(WRAP_CONTENT, px(40), Gravity.CENTER_VERTICAL or
+                if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT))
+        }, LayoutParams(0, MATCH_PARENT, 1f))
+        bar.addView(iconButton("mdi:refresh", HaText.ui("ui.common.refresh")) { card?.refreshPanel() }, LayoutParams(px(48), px(48)))
+        addView(bar, LayoutParams(MATCH_PARENT, px(56)))
+        val body = MirrorLinearLayout(context)
+        listScroll.addView(lists, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        pane.addView(listScroll, LayoutParams(MATCH_PARENT, 0, 1f))
+        body.addView(pane, LayoutParams(px(250) - px(1), MATCH_PARENT))
+        body.addView(View(context).apply { setBackgroundColor(theme.dividerColor) }, LayoutParams(px(1), MATCH_PARENT))
+        body.addView(TwoPaneContent(ctx, add).apply {
+            addView(column, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(add, FrameLayout.LayoutParams(WRAP_CONTENT, px(48), Gravity.BOTTOM or Gravity.END).apply {
+                marginEnd = px(16)
+                bottomMargin = px(16)
+            })
+        }, LayoutParams(0, MATCH_PARENT, 1f))
+        add.visibility = GONE
+        addView(body, LayoutParams(MATCH_PARENT, 0, 1f))
+        rebuildPicker()
+    }
+
+    private fun px(css: Int) = ctx.px(css.toFloat())
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        val wide = width > px(750)
+        val left = if ((layoutParams as? FrameLayout.LayoutParams)?.marginStart == 0) safe.left else 0
+        bar.setPadding(left + px(12), safe.top, safe.right + px(12), 0)
+        bar.layoutParams.height = px(56) + safe.top
+        heading.visibility = if (wide) VISIBLE else GONE
+        val trigger = bar.getChildAt(2)
+        trigger.visibility = if (wide) GONE else VISIBLE
+        (if (wide) heading else trigger).insetPanelTitle(ctx, width + ((parent as? VitroView)?.sidebar?.inset ?: 0))
+        pane.visibility = heading.visibility
+        val body = getChildAt(1) as LinearLayout
+        body.getChildAt(1).visibility = pane.visibility
+        body.setPadding(left, 0, safe.right, safe.bottom)
+        options?.wide = desktop(width)
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
+        val area = SafeArea.of(insets, this)
+        if (safe != area) { safe = area; requestLayout() }
+        return super.onApplyWindowInsets(insets)
+    }
+
+    override fun sidebar(owner: VitroView, docked: Boolean) {
+        lead.visibility = if (docked) GONE else VISIBLE
+        val lp = layoutParams as FrameLayout.LayoutParams
+        if (lp.marginStart != owner.sidebar.inset) {
+            lp.marginStart = owner.sidebar.inset
+            lp.resolveLayoutDirection(owner.layoutDirection)
+            forceLayout()
+        }
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        if (changed && card == null && width > 0) ctx.main.post(refresh)
+        lifted = BottomCover.lift(add, cover, lifted)
+    }
+
+    override fun applyBottomCover(area: Rect?) {
+        cover = area
+        lifted = BottomCover.lift(add, cover, lifted)
+        listScroll.endRoom.cover(area)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        val store = ctx.store
+        val states = store.subscribeAny { ids -> if (ids.any { it.startsWith("calendar.") }) ctx.main.post(refresh) }
+        val display = store.subscribe(EntityStore.DISPLAY_KEY) { ctx.main.post(refresh) }
+        val snapshot = store.subscribeSnapshot { ctx.main.post(refresh) }
+        stopWatching = { states(); display(); snapshot() }
+        if (card == null) ctx.main.postDelayed(timeout, 5000L)
+        if (!store.answeredAll) {
+            val gen = generation
+            ctx.callWs(JSONObject().put("type", "get_states")) { ok, result, _ ->
+                val ids = if (ok && result is JSONArray) calendarStateIds(result) else null
+                ctx.main.post {
+                    if (gen != generation || leaving || store.answeredAll) return@post
+                    if (ids == null) handOff() else {
+                        discovered = ids
+                        update()
+                    }
+                }
+            }
+        }
+        update()
+    }
+
+    override fun stop() {
+        generation++
+        discovered = null
+        ctx.main.removeCallbacks(timeout)
+        stopWatching?.invoke()
+        stopWatching = null
+        release?.invoke()
+        release = null
+        followed = emptySet()
+        popup.dismiss()
+        ctx.main.removeCallbacks(refresh)
+    }
+
+    override fun onDetachedFromWindow() {
+        stop()
+        super.onDetachedFromWindow()
+    }
+
+    override fun accessChanged(allowed: Boolean) {
+        if (!allowed) handOff() else rebuildPicker()
+    }
+
+    private fun handOff() {
+        if (leaving) return
+        leaving = true
+        frontend("/calendar")
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (leaving && visibility != VISIBLE && changedView !== this) {
+            stop()
+            post { (parent as? VitroView)?.let { if (it.nativePanel === this) it.closeNativePanel() } }
+        }
+    }
+
+    private fun desktop(width: Int) = width + ((layoutParams as? FrameLayout.LayoutParams)?.marginStart ?: 0) > px(870)
+
+    /** A dashboard may have subscribed to just its own entities. Borrow the rest of this domain until detach. */
+    private fun update() {
+        val ids = if (ctx.store.answeredAll) emptySet() else {
+            val states = discovered ?: return
+            HaDisplay.registry.keys.filterTo(states.toMutableSet()) { it.startsWith("calendar.") }
+        }
+        if (ids != followed) {
+            val before = release
+            followed = ids
+            release = if (ids.isEmpty()) null else ctx.session.followWhile(ids)
+            before?.invoke()
+        }
+        if (width == 0 || card == null && ids.any { !ctx.store.isAnswered(it) }) return
+        val next = ctx.calendarChoices()
+        if (card != null && choices.size == next.size && choices.indices.all { choices[it].sameCalendar(next[it]) }) {
+            if (choices != next) {
+                choices = next
+                rows.forEach { it.render() }
+            }
+            return
+        }
+        choices = next
+        rebuildPicker()
+        install(desktop(width))
+    }
+
+    private fun install(wide: Boolean) {
+        val old = options
+        val ids = choices.map { it.id }
+        val next = CalendarPanelOptions(ids, excluded, wide, HaRelease.has(HaChange.CALENDAR_MONTH_ORDER, ctx.haConfig()),
+            { id -> choices.firstOrNull { it.id == id }?.name ?: id },
+            { color ->
+                val colors = ids.associateWith(color)
+                if (palette != colors) { palette = colors; rows.forEach { it.render() } }
+            }, ::handOff)
+        next.anchor = old?.anchor ?: ctx.now()
+        if (old != null) next.initialView = old.initialView
+        options = next
+        column.removeAllViews()
+        val config = LovelaceParser.parseCard(JSONObject().put("type", "calendar").put("entities", JSONArray(ids)))
+        report = if (ids.isEmpty()) CompatReport(emptyList()) else CompatChecker.checkPanelCard(sidebarPath, config)
+        if (report.islands.isNotEmpty()) {
+            post { if (isAttachedToWindow && options === next) handOff() }
+            return
+        }
+        card = CalendarCardView(ctx, config, next).also { column.addView(it, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
+        add.visibility = if (choices.any { it.create }) VISIBLE else GONE
+        ctx.main.removeCallbacks(timeout)
+    }
+
+    private fun toggle(id: String) {
+        if (leaving || choices.none { it.id == id }) return
+        val selected = excluded.remove(id)
+        if (!selected) excluded.add(id)
+        card?.selectCalendar(id, selected)
+        HaPageStorage.changeLater(context, ctx.haBase, EXCLUDED, JSONArray(excluded).toString())
+        rows.forEach { if (it.calendarId == id) it.render() }
+    }
+
+    private fun showPicker() {
+        val footer = if (admin) HaDropdownPopup.Action("plus", createLabel) { if (admin) handOff() } else null
+        popup.checks(picker, theme, choices.indices.map { CalendarRow(it, false) }, footer)
+    }
+
+    private fun rebuildPicker() {
+        popup.dismiss()
+        lists.removeAllViews()
+        for (i in choices.indices) lists.addView(CalendarRow(i, modern), LayoutParams(MATCH_PARENT, px(if (modern) 48 else 40)))
+        if (pane.childCount > 1) pane.removeViewAt(1)
+        if (!admin) return
+        val create = plusButton(createLabel, false) { if (admin) handOff() }
+        pane.addView(create, LayoutParams(if (modern) WRAP_CONTENT else MATCH_PARENT, px(if (modern) 40 else 48)).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            topMargin = if (modern) px(8) else 0
+            bottomMargin = px(if (modern) 16 else 8)
+        })
+    }
+
+    private inner class CalendarRow(private val index: Int, private val end: Boolean) : MirrorLinearLayout(ctx.context) {
+        val calendarId = choices[index].id
+        private val mark = MdiIconView(context)
+        private val glyph = MdiIconView(context)
+        init {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(px(12), 0, px(12), 0)
+            if (!end) addView(mark, LayoutParams(px(20), px(20)).apply { marginEnd = px(8) })
+            addView(glyph, LayoutParams(px(24), px(24)))
+            val name = choices[index].name
+            addView(label(name, PageSize.M, theme.primaryTextColor, Inter.REGULAR), LayoutParams(0, WRAP_CONTENT, 1f).apply {
+                marginStart = px(if (end) 16 else 10)
+            })
+            if (end) addView(mark, LayoutParams(px(20), px(20)))
+            VitroAccess.role(this, A11yRole.CHECKBOX, name) { calendarId !in excluded }
+            setOnClickListener { if (isAttachedToWindow) toggle(calendarId) }
+        }
+
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            rows.add(this)
+            render()
+        }
+
+        override fun onDetachedFromWindow() {
+            rows.remove(this)
+            super.onDetachedFromWindow()
+        }
+
+        fun render() {
+            val choice = choices.getOrNull(index)?.takeIf { it.id == calendarId } ?: return
+            glyph.setIcon(choice.icon, palette[calendarId] ?: theme.secondaryTextColor)
+            val checked = calendarId !in excluded
+            isSelected = checked
+            mark.setIcon(if (!end) "mdi:check" else if (checked) "mdi:checkbox-marked" else "mdi:checkbox-blank-outline",
+                if (checked) theme.primaryColor else theme.secondaryTextColor)
+            mark.visibility = if (end || checked) VISIBLE else INVISIBLE
+        }
+    }
+
+    private fun label(value: String, size: PageSize, ink: Int, weight: Int) = cssText(ctx, ctx.pageSize(size), ink, weight).apply {
+        text = value
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+        (this as? GeckoCutText)?.pageParagraph = true
+        gravity = Gravity.CENTER_VERTICAL or if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
+    }
+
+    private fun icon(name: String, ink: Int) = MdiIconView(context).apply { setIcon(name, ink) }
+
+    private fun iconButton(name: String, words: String, action: () -> Unit) = FrameLayout(context).apply {
+        addView(icon(name, theme.headerText(panel = true)), FrameLayout.LayoutParams(px(24), px(24), Gravity.CENTER))
+        VitroAccess.role(this, A11yRole.BUTTON, words)
+        setOnClickListener { action() }
+    }
+
+    private fun plusButton(words: String, large: Boolean, action: () -> Unit): HaButton =
+        HaButton(ctx, accent = large, filled = !large && modern, labelSize = ctx.pageSize(if (large) PageSize.L else PageSize.M)).apply {
+            setLabel(words)
+            setStartIcon("mdi:plus")
+            VitroAccess.role(this, A11yRole.BUTTON, words)
+            setOnClickListener { action() }
+        }
+
+    private companion object {
+        const val EXCLUDED = "deSelectedCalendars"
+    }
+}

@@ -45,6 +45,13 @@ internal class CalendarWeeksView(
     }
     private val focusRectF = RectF()
 
+    // The parent knows which pieces fit after measuring this week's available height.
+    fun include(view: View, index: Int) {
+        if (view.parent == null) addViewInLayout(view, index, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT), true)
+    }
+
+    fun discard(view: View) = removeViewInLayout(view)
+
     var monthTap: CalendarMonthTap? = null
         set(value) {
             field = value

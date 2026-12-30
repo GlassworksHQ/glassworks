@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.subscriptionDisconnected
 import dev.glassworks.engine.vitro.model.HaStringCompare
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -46,7 +47,10 @@ internal fun List<CalendarEvent>.inHaOrder(tz: TimeZone = HaLocale.timeZone(), t
  * calendar has answered ([loaded]); until then HA shows a spinner. [calendars] is the card's list as written, a calendar
  * named twice twice. [changed] runs on the main thread after each answer.
  */
-internal class CalendarFeed(private val ctx: VitroCardContext, private val calendars: List<String>, private val changed: () -> Unit) {
+internal class CalendarFeed(
+    private val ctx: VitroCardContext, private val calendars: List<String>,
+    private val panel: CalendarPanelOptions? = null, private val changed: () -> Unit,
+) {
     private val ids = calendars.distinct()
     private val events = HashMap<String, List<CalendarEvent>>()
     private val answered = HashSet<String>()
@@ -64,6 +68,7 @@ internal class CalendarFeed(private val ctx: VitroCardContext, private val calen
 
     /** What it follows now: each calendar's events by its id, the entity registry and the connection. */
     private val handles = HashMap<String, () -> Unit>()
+    private val streams = HashMap<String, Any>()
 
     /** Counts what this follows: an answer or a retry from before the last [stop] lands on nothing. */
     private var generation = 0
@@ -72,12 +77,14 @@ internal class CalendarFeed(private val ctx: VitroCardContext, private val calen
     private val retries = HashSet<Runnable>()
 
     /** Whether every calendar has answered for the range, and their colors are known or refused. */
-    val loaded: Boolean get() = ids.isEmpty() || colorsAnswered && answered.containsAll(ids)
+    val loaded: Boolean get() = ids.isEmpty() || colorsAnswered && ids.all { it in answered || panel?.excluded?.contains(it) == true }
 
     /** Whether a calendar's last answer had no events to give. */
     val failed: Boolean get() = refused.isNotEmpty()
 
     fun all(): List<CalendarEvent> = ids.flatMap { events[it].orEmpty() }
+
+    fun errorNames(): String = if (panel == null) "" else refused.joinToString(", ", prefix = " ") { panel.name(it) }
 
     /**
      * Follows the events from [start] to [end] (epoch ms). Another range starts over, as HA's does; the same one asked
@@ -96,18 +103,36 @@ internal class CalendarFeed(private val ctx: VitroCardContext, private val calen
         if (ids.isEmpty()) return
         askColors(gen)
         followRegistry(gen)
-        for (id in ids) followEvents(gen, id, start, end)
+        for (id in ids) if (panel == null || id !in panel.excluded) followEvents(gen, id, start, end)
     }
 
     fun stop() {
         generation++
+        streams.clear()
         handles.values.forEach { runCatching { it() } }
         handles.clear()
         retries.forEach(ctx.main::removeCallbacks)
         retries.clear()
     }
 
+    /** A change to one checkbox leaves the other streams and the palette alone. */
+    fun select(id: String, selected: Boolean) {
+        val dates = range ?: return
+        if (selected) {
+            if (id !in streams) followEvents(generation, id, dates.first, dates.second)
+        } else {
+            streams.remove(id)
+            handles.remove(id)?.invoke()
+            events.remove(id)
+            refused.remove(id)
+            answered.remove(id)
+            changed()
+        }
+    }
+
     private fun followEvents(gen: Int, id: String, start: Long, end: Long) {
+        val stream = Any()
+        streams[id] = stream
         fun answer(update: List<CalendarEvent>?) {
             // Refused again: what it draws is the same.
             if (update == null && id in refused) return
@@ -120,13 +145,15 @@ internal class CalendarFeed(private val ctx: VitroCardContext, private val calen
             .put("start", LogbookCardView.isoMillis(start)).put("end", LogbookCardView.isoMillis(end))
         handles[id] = ctx.subscribeWs(msg, { ev ->
             val update = ev.optJSONArray("events")?.let { CalendarCardView.parseEvents(it, id) }
-            ctx.main.post { if (gen == generation) answer(update) }
-        }, { _ ->
+            ctx.main.post { if (streams[id] === stream) answer(update) }
+        }, { error ->
             ctx.main.post {
-                if (gen != generation) return@post
+                if (streams[id] !== stream) return@post
+                // A dropped transport says nothing about this calendar. Its subscription returns on reconnect.
+                if (panel != null && subscriptionDisconnected(error)) return@post
                 answer(null)
                 // The refused subscription has ended for good: a new one, later.
-                retry(gen) { followEvents(gen, id, start, end) }
+                if (panel == null) retry(gen) { followEvents(gen, id, start, end) }
             }
         })
     }
@@ -153,7 +180,7 @@ internal class CalendarFeed(private val ctx: VitroCardContext, private val calen
                 if (entries != null) colors = ids.mapNotNull { id ->
                     (entries.optJSONObject(id)?.optJSONObject("options")?.optJSONObject("calendar")?.opt("color") as? String)?.let { id to it }
                 }.toMap()
-                else retry(gen) { if (request == colorRequest) askColors(gen) }
+                else if (panel == null) retry(gen) { if (request == colorRequest) askColors(gen) }
                 // Nothing to draw again for the colors it already has.
                 if (colorsAnswered && colors == before) return@post
                 colorsAnswered = true
