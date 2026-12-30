@@ -1581,6 +1581,9 @@ class VitroEngine(
                 main.post { if (generation == clientGeneration) block() }
             }
 
+            /** [post] for Home Assistant's answers about the dashboard: in order, once the kept look is on ([WarmStart.afterLook]). */
+            private fun answer(block: () -> Unit) = post { warm.afterLook(block) }
+
             override fun onViewSnapshot(ids: Set<String>) = post { entities.onSnapshot(ids) }
             override fun onConnected(haVersion: String) {
                 Log.i(logTag, "Connected to Home Assistant $haVersion over native WebSocket")
@@ -1678,11 +1681,11 @@ class VitroEngine(
                 CompatWarmup.start(config, pendingViewPath)
                 // A cold start: the view about to be built asks for its states now, not once the main thread gets to it.
                 if (generation == clientGeneration) ownClient?.let { followFirstView(it, urlPath, config) }
-                post {
-                    if (edited.reread(urlPath, config)) return@post
+                answer {
+                    if (edited.reread(urlPath, config)) return@answer
                     edited.shown(urlPath)
                     // An older request's answer for a dashboard the page has left must not replace the current one.
-                    if (urlPath != currentDashboardPath) return@post
+                    if (urlPath != currentDashboardPath) return@answer
                     // A strategy dashboard has no views to draw: HA's frontend generates them, as it does for a
                     // dashboard with no saved config.
                     WebFallback.dashboardReason(config)?.let { reason ->
@@ -1694,7 +1697,7 @@ class VitroEngine(
                         leaveNativeDashboard(releaseRest = false)
                         forgetDisplayed(urlPath)
                         url?.let { openInFallback(it, wholeDashboard(reason)) }
-                        return@post
+                        return@answer
                     }
                     if (urlPath != EnergyPanel.PANEL) warm.keepDashboard(urlPath, config)
                     showConfig(urlPath, config, kept = false)
@@ -1778,9 +1781,9 @@ class VitroEngine(
             override fun onDashboardRefused(urlPath: String?) {
                 Log.i(logTag, "Dashboard ${if (urlPath == null) "(default)" else "…"} is admin only and this user isn't an administrator: Home Assistant's frontend decides what it shows")
                 warm.forgetDashboard(urlPath)
-                post {
-                    if (edited.failedAgain(urlPath)) return@post frontendDashboards.keep(currentOrigin to urlPath, VitroDrawing.ADMIN_ONLY)
-                    if (urlPath != currentDashboardPath) return@post
+                answer {
+                    if (edited.failedAgain(urlPath)) return@answer frontendDashboards.keep(currentOrigin to urlPath, VitroDrawing.ADMIN_ONLY)
+                    if (urlPath != currentDashboardPath) return@answer
                     // HA's frontend has no panel for it for this user, and routes the URL to the user's default panel
                     // (their profile's, the system's, or Home). The fallback shows exactly that, and hands the page back
                     // if it's a dashboard Vitro draws. It's no way back to Vitro, as a dashboard with no config isn't.
@@ -1795,11 +1798,11 @@ class VitroEngine(
             override fun onDashboardConfigFailed(urlPath: String?, code: String) {
                 Log.w(logTag, "Home Assistant didn't give the dashboard config for ${if (urlPath == null) "the default dashboard" else "…"}: ${logDashboardError(code)}")
                 warm.configFailed(urlPath, code)
-                post {
+                answer {
                     // Only an answer from Home Assistant: a dropped connection reconnects and asks again.
-                    if (code == HaDashboardClient.DISCONNECTED || code == HaDashboardClient.SEND_FAILED) return@post
+                    if (code == HaDashboardClient.DISCONNECTED || code == HaDashboardClient.SEND_FAILED) return@answer
                     val pageStays = edited.failedAgain(urlPath)
-                    if (urlPath != currentDashboardPath && !pageStays) return@post
+                    if (urlPath != currentDashboardPath && !pageStays) return@answer
                     // HA's own frontend decides what such a dashboard shows: its router answers a path that is no panel
                     // (`config_not_found`), and it shows its error for any other failure (the client has retried those).
                     // The fallback owns the page now: a reconnect or lovelace_updated doesn't fetch this dashboard again.
@@ -1808,7 +1811,7 @@ class VitroEngine(
                     val why = if (code == HaDashboardClient.CONFIG_NOT_FOUND) VitroDrawing.NO_CONFIG else VitroDrawing.configFailed(code)
                     if (code == HaDashboardClient.CONFIG_NOT_FOUND) frontendDashboards.keep(currentOrigin to urlPath, why)
                     else frontendDashboards.fail(currentOrigin to urlPath, why)
-                    if (pageStays) return@post
+                    if (pageStays) return@answer
                     leaveNativeDashboard(releaseRest = false)
                     forgetDisplayed(urlPath)
                     url?.let { openInFallback(it, wholeDashboard(why)) }
