@@ -411,7 +411,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         tv.setHorizontallyScrolling(!wraps)
         // Neither is inherited: `unset` and the like are `clip` and `visible`, over `.ellipsis`.
         val clip = decls["text-overflow"]?.value?.trim()?.lowercase(Locale.ROOT) in setOf("clip", "unset", "initial", "inherit", "revert") ||
-            decls["overflow"]?.value?.trim()?.lowercase(Locale.ROOT) in setOf("visible", "unset", "initial", "inherit", "revert")
+            decls["overflow"]?.value?.trim()?.lowercase(Locale.ROOT) in SPILLS
         tv.ellipsize = if (wraps || clip) null else TextUtils.TruncateAt.END
         // Its own, else the grid's, else `#container`'s. A flex box puts the text at its start, whatever the alignment.
         val align = (decls["text-align"]?.value?.trim()?.takeIf { it !in INHERITED } ?: card.align?.trim()?.takeIf { it !in INHERITED } ?: "center").lowercase(Locale.ROOT)
@@ -461,6 +461,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         lp.justifySelf = decls["justify-self"]?.value?.trim() ?: sheetDecls["justify-self"]
         lp.maxWidth = decls["max-width"]?.let { css.length(it.value) } ?: sheetDecls["max-width"]?.let { css.length(it) }
         lp.maxHeight = decls["max-height"]?.let { css.length(it.value) }
+        lp.spills = isText && decls["overflow"]?.value?.trim()?.lowercase(Locale.ROOT) in SPILLS + "clip"
         lp.fitContent = decls["width"]?.value?.trim()?.lowercase(Locale.ROOT) == "fit-content"
         lp.minWidth = decls["min-width"]?.let { css.length(it.value) }
         lp.cssWidth = decls["width"]?.let { css.length(it.value, auto = true) }?.takeIf { !it.isAuto }
@@ -728,8 +729,11 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         val (top, bottom) = snapSides(pad[0], pad[2])
         val (left, right) = grid.horizontalPadding(pad[3], pad[1])
         settingPadding = true
-        surface.cssPadding(listOf(top, right, bottom, left))
-        settingPadding = false
+        try {
+            surface.cssPadding(listOf(top, right, bottom, left))
+        } finally {
+            settingPadding = false
+        }
         // ha-card is `box-sizing: border-box`: a height under its padding and border leaves a content box of 0, and the
         // card is that padding and border tall (a 24 px header with button-card's `4% 0` padding is 42 px at 500).
         val minH = max(cardMinHeight?.let { px(it.px(0f)) } ?: 0, surface.paddingTop + surface.paddingBottom)
@@ -1018,7 +1022,12 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         private fun mostHeight(inner: Int?): Int =
             iconMaxHeight?.let { if (it.unit == "%" && inner == null) null else px(it.px((inner ?: 0) / ctx.dp, BASE_FONT_PX)) } ?: Int.MAX_VALUE
 
-        private fun padPx(i: Int) = px(padCss[i].px(areaWidth / ctx.dp))
+        /** A side's padding, rounded together with the one across from it. */
+        private fun padPx(i: Int): Int {
+            fun side(n: Int) = geckoPaddingPx(padCss[n], areaWidth / ctx.dp, ctx.dp)
+            return if (i == 0 || i == 2) snapSides(side(0), side(2)).let { if (i == 0) it.first else it.second }
+            else snapSides(side(3), side(1)).let { if (i == 3) it.first else it.second }
+        }
 
         private fun picturePad(i: Int, inner: Float) = geckoPaddingPx(picturePadding[i], inner / ctx.dp, ctx.dp)
 
@@ -1172,6 +1181,8 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         const val BASE_FONT_PX = 1.2f * ButtonCardCss.ROOT_FONT_PX
         /** Keywords that leave an inherited property at its parent's value. */
         private val INHERITED = setOf("inherit", "unset", "revert")
+        /** An `overflow` that shows what's outside the box. */
+        private val SPILLS = setOf("visible", "unset", "initial", "inherit", "revert")
         private val DEFAULT_PADDING = listOf(
             ButtonCardCss.Length(4f, "%"), ButtonCardCss.Length(0f, "px"), ButtonCardCss.Length(4f, "%"), ButtonCardCss.Length(0f, "px"),
         )

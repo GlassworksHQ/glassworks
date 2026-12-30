@@ -157,6 +157,8 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
         var positionRelative = false
         var insets: List<ButtonCardCss.Length?> = listOf(null, null, null, null)
         var isText = false
+        /** Its `overflow` lets it show outside its box, so an `auto` row stays as tall as it: `.ellipsis` hides that. */
+        var spills = false
         /** What a text's exact paddings add to its whole px, device px; NaN when its lines aren't whole ones. */
         var textRemainder = 0f
 
@@ -179,6 +181,7 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
     private var colSizes = IntArray(0)
     private var rowSizes = IntArray(0)
     private var contentTop = 0
+    private var rowsShare = false
     private var paddingCorrection = 0f
 
     /** Each text's height at its width, whole px, before its row stretched it: as [contentHeight] measured it. */
@@ -267,6 +270,7 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
 
         // Columns: fixed, then content, then the free space to fr tracks (or else to auto tracks).
         val cs = FloatArray(nCols)
+        val leastCols = FloatArray(nCols)
         cTracks.forEachIndexed { i, t -> t.fixed?.let { cs[i] = px(it.px(wCss)).toFloat() } }
         for (v in flow) {
             val p = v.layoutParams as Params
@@ -275,8 +279,9 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
             if (p.c1 - p.c0 != 1) continue
             val t = cTracks[p.c0]
             if (t.content != null) cs[p.c0] = max(cs[p.c0], maxContentWidth(v, p, wCss).toFloat())
+            if (t.fr > 0f) leastCols[p.c0] = max(leastCols[p.c0], leastWidth(v, p, wCss).toFloat())
         }
-        distribute(cs, cTracks, w - cs.sum() - cg * (nCols - 1))
+        distribute(cs, cTracks, w - cs.sum() - cg * (nCols - 1), leastCols)
         colSizes = IntArray(nCols) { cs[it].roundToInt() }
 
         // Each item's width in its area, then its height there.
@@ -291,8 +296,14 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
         }
 
         // Rows.
+        rowsShare = false
         val rs = rowSizes(rTracks, flow, definiteH?.toFloat(), rg.toFloat(), { px(it).toFloat() }) { heights.getValue(it).toFloat() }
         rowSizes = IntArray(nRows) { rs[it].roundToInt() }
+        // Rows that share what room there is end where the browser's do, not a px further for each one rounded up.
+        if (rowsShare) {
+            var end = 0f
+            for (i in 0 until nRows) { val from = end.roundToInt(); end += rs[i]; rowSizes[i] = end.roundToInt() - from }
+        }
         val total = rowSizes.sum() + rg * (nRows - 1).coerceAtLeast(0)
         val h = definiteH ?: total
         contentTop = if (alignContentCenter && definiteH != null) ((definiteH - total) / 2).coerceAtLeast(0) else 0
@@ -396,9 +407,14 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
             rs[i] = px(f.px(hCss ?: 0f))
         }
         fun isContent(i: Int) = rTracks[i].content != null || (rTracks[i].fixed?.unit == "%" && hCss == null)
+        val least = FloatArray(nRows)
         for (v in flow) {
             val p = v.layoutParams as Params
-            if (p.r1 - p.r0 == 1 && isContent(p.r0)) rs[p.r0] = max(rs[p.r0], height(v))
+            if (p.r1 - p.r0 != 1) continue
+            if (isContent(p.r0)) rs[p.r0] = max(rs[p.r0], height(v))
+            // GeckoView's smallest row for an item: its own `height`, and nothing at all for a text or a cell without one,
+            // whose `overflow` is hidden. Not its paddings either, which Chromium counts.
+            if (p.cssHeight?.let { it.unit != "%" } ?: p.spills) least[p.r0] = max(least[p.r0], height(v))
         }
         // Spanning items over content rows only: the excess goes evenly to those rows.
         for (v in flow) {
@@ -411,7 +427,9 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
         }
         val frSum = rTracks.sumOf { it.fr.toDouble() }.toFloat()
         if (definiteH != null) {
-            distribute(rs, rTracks, definiteH - rs.sum() - rg * (nRows - 1))
+            val room = definiteH - rg * (nRows - 1)
+            rowsShare = share(rs, rTracks, room, least)
+            distribute(rs, rTracks, room - rs.sum(), least)
         } else if (frSum > 0f) {
             // The browser's "find the size of an fr" with an open height: the largest share any item needs.
             var unit = 0f
@@ -428,12 +446,43 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
         return rs
     }
 
-    /** Free space to fr tracks (`1fr` each share, the sum taken as at least 1), else evenly to `auto` tracks. */
-    private fun distribute(sizes: FloatArray, tracks: List<CssGridSpec.Track>, free: Float) {
-        val frSum = tracks.sumOf { it.fr.toDouble() }.toFloat()
-        if (frSum > 0f) {
-            val unit = max(0f, free) / max(frSum, 1f)
-            tracks.forEachIndexed { i, t -> if (t.fr > 0f) sizes[i] = unit * t.fr }
+    /**
+     * `auto` tracks that don't fit in [room] together: each starts at its [least] size, and they take the same share of
+     * what's left until one is as large as its content. The other tracks don't give, and an fr one keeps its [least].
+     * False when they all fit.
+     */
+    private fun share(sizes: FloatArray, tracks: List<CssGridSpec.Track>, room: Float, least: FloatArray): Boolean {
+        val auto = tracks.indices.filter { tracks[it].content == "auto" }
+        var free = room - tracks.indices.sumOf { (if (tracks[it].fr > 0f) least[it] else sizes[it]).toDouble() }.toFloat()
+        if (free >= 0f || auto.isEmpty()) return false
+        val most = sizes.copyOf()
+        for (i in auto) { free += sizes[i] - least[i]; sizes[i] = least[i] }
+        var growing = auto.filter { sizes[it] < most[it] }
+        while (free > 0.01f && growing.isNotEmpty()) {
+            val each = min(free / growing.size, growing.minOf { most[it] - sizes[it] })
+            for (i in growing) sizes[i] += each
+            free -= each * growing.size
+            growing = growing.filter { most[it] - sizes[it] > 0.01f }
+        }
+        return true
+    }
+
+    /**
+     * Free space to fr tracks (`1fr` each share, the sum taken as at least 1), else evenly to `auto` tracks. An fr track
+     * whose share is under its [least] size has that, and the others share what it leaves.
+     */
+    private fun distribute(sizes: FloatArray, tracks: List<CssGridSpec.Track>, free: Float, least: FloatArray) {
+        var flexible = tracks.indices.filter { tracks[it].fr > 0f }
+        if (flexible.isNotEmpty()) {
+            var room = free
+            while (true) {
+                val unit = max(0f, room) / max(flexible.sumOf { tracks[it].fr.toDouble() }.toFloat(), 1f)
+                val (held, rest) = flexible.partition { least[it] > unit * tracks[it].fr }
+                for (i in rest) sizes[i] = unit * tracks[i].fr
+                for (i in held) { sizes[i] = least[i]; room -= least[i] }
+                if (held.isEmpty() || rest.isEmpty()) return
+                flexible = rest
+            }
         } else if (free > 0f) {
             val auto = tracks.indices.filter { tracks[it].content == "auto" }
             auto.forEach { sizes[it] += free / auto.size }
@@ -486,6 +535,13 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
             return v.measuredWidth - outsideWidth(v) + padding + m[1] + m[3]
         }
         return 0
+    }
+
+    /** The smallest fr column for an item, as GeckoView has it: a px `width` or `min-width` with what's round it, else nothing. */
+    private fun leastWidth(v: View, p: Params, wCss: Float): Int {
+        fun own(l: ButtonCardCss.Length?) = l?.takeIf { it.unit != "%" }?.let { px(it.px(0f, p.fontPx)) }
+        val least = max(min(own(p.cssWidth) ?: 0, own(p.maxWidth) ?: Int.MAX_VALUE), own(p.minWidth) ?: 0)
+        return if (least == 0) 0 else marginsPx(p, wCss).let { m -> least + outsideWidth(v) + m[1] + m[3] }
     }
 
     /** An item's width in an area [areaW] wide: its own `width`, the area (stretch), or its content (shrink-to-fit). */
@@ -549,15 +605,17 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
         val heights = flow.associateWith { v ->
             val p = v.layoutParams as Params
             val margins = p.margins.takeIf { it.size == 4 }?.let { m -> listOf(m[0], m[2]).sumOf { if (it.isAuto) 0.0 else (it.px(Float.NaN, p.fontPx) * dp).toDouble() }.toFloat() } ?: 0f
-            if (p.maxHeight != null) return Float.NaN
             val own = p.cssHeight?.takeIf { it.unit != "%" }
+            // A `max-height` in % is of the row, which it doesn't size.
+            val most = p.maxHeight?.takeIf { it.unit != "%" }?.let { geckoPaddingPx(it, 0f, dp) + ((v as? NaturalHeight)?.exactEndPaddings(exactAreaWidth(p, w) / dp) ?: 0f) }
             // NaN with a vertical margin in %, which is drawn as 0.
-            margins + when {
+            val height = when {
                 own != null -> own.px(0f, p.fontPx) * dp + ((v as? NaturalHeight)?.exactEndPaddings(exactAreaWidth(p, w) / dp) ?: 0f)
                 v is TextView -> v.exactTextOf(p)
                 v is NaturalHeight -> exactAreaWidth(p, w).let { area -> v.exactNaturalHeight(exactItemWidth(p, area) / dp, area / dp) }
                 else -> Float.NaN
             }
+            margins + if (most == null || height.isNaN()) height else min(height, most)
         }
         if (heights.values.any { it.isNaN() }) return Float.NaN
         val nRows = maxOf(rows.size, areas.size, flow.maxOf { (it.layoutParams as Params).r1 })
@@ -579,6 +637,8 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
         val gap = colGap?.let { geckoPaddingPx(it, w / dp, dp) } ?: 0f
         fun fixed(i: Int) = tracks[i].fixed?.let { geckoPaddingPx(it, w / dp, dp) }
         return when {
+            // Held open by an item's own width.
+            p.c1 - p.c0 == 1 && tracks[p.c0].fr > 0f && colSizes.getOrElse(p.c0) { 0 } > w + 1 -> colSizes[p.c0].toFloat()
             p.c0 == 0 && p.c1 == tracks.size -> w
             p.c1 - p.c0 != 1 -> Float.NaN
             fixed(p.c0) != null -> fixed(p.c0)!!
