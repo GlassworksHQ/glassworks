@@ -29,9 +29,11 @@ import dev.glassworks.engine.vitro.cards.DialogCorners
 import dev.glassworks.engine.vitro.cards.dialogSurface
 import dev.glassworks.engine.vitro.cards.HaBrandPictures
 import dev.glassworks.engine.vitro.cards.HaStateColor
+import dev.glassworks.engine.vitro.cards.PageSize
 import dev.glassworks.engine.vitro.cards.ScrollableFades
 import dev.glassworks.engine.vitro.cards.borderNeutralQuiet
 import dev.glassworks.engine.vitro.cards.lineBox
+import dev.glassworks.engine.vitro.cards.pageCssPx
 import dev.glassworks.engine.vitro.cards.stateColorBrightness
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
@@ -193,7 +195,7 @@ internal class TargetPickerView(
             setHintTextColor(theme.color("ha-color-neutral-60"))
             setTextColor(theme.primaryTextColor)
             // `ha-input-search`'s 14 px.
-            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f)
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.pageCssPx(PageSize.M))
             isSingleLine = true
             // Align the editable value and hint without inserting a bidi mark into the search or IME offsets.
             if (rtlByHand(this)) gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
