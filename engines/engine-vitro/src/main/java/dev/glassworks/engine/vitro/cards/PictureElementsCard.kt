@@ -609,7 +609,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
      * tap hits, as HA's hit test takes the host's rect.
      */
     private fun iconLineMetrics(side: Int): Pair<Float, Int> {
-        val probe = extLabel(ctx, 14f, 0)
+        val probe = extLabel(ctx, ctx.pageCssPx(PageSize.M), 0)
         val fm = probe.paint.fontMetrics
         val size = probe.textSize
         val line = size * 1.6f

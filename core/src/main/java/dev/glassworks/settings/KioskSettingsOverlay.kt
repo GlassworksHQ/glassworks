@@ -466,7 +466,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                 // A switch's line can say why it is refused (the camera's stream): a new line draws the page again.
                 is SettingsItem.Switch -> listOf("Switch ${i.title} ${i.detail}")
                 // The wake word threshold's says which word it is for.
-                is SettingsItem.Slider -> listOf("Slider ${i.title} ${i.detail}")
+                is SettingsItem.Slider -> listOf("slider ${i.title} ${i.detail}")
                 else -> listOf("${i::class.simpleName} ${titleOf(i).orEmpty()}")
             }
         }

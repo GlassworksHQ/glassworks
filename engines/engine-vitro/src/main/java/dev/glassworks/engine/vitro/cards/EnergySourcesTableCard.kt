@@ -216,9 +216,9 @@ class EnergySourcesTableCardView internal constructor(ctx: VitroCardContext, pri
             // The compared words in the header wrap, so only their longest one counts.
             val own = head.indices.map { i ->
                 val h = head[i]
-                val words = h.compared?.split(' ')?.maxOf { measureWidth(it, SMALL, false, 0f) } ?: 0f
-                val all = body.maxOfOrNull { (row, cells) -> max(measureWidth(cells[i].text, SIZE, row.total, BODY), cells[i].compared?.let { measureWidth(it, SMALL, row.total, BODY) } ?: 0f) } ?: 0f
-                maxOf(measureWidth(h.text, SIZE, true, HEAD), words, all) + 2 * SIDE * ctx.dp
+                val words = h.compared?.split(' ')?.maxOf { measureWidth(it, small, false, 0f) } ?: 0f
+                val all = body.maxOfOrNull { (row, cells) -> max(measureWidth(cells[i].text, size, row.total, BODY), cells[i].compared?.let { measureWidth(it, small, row.total, BODY) } ?: 0f) } ?: 0f
+                maxOf(measureWidth(h.text, size, true, HEAD), words, all) + 2 * SIDE * ctx.dp
             }
             // The numbers' columns are as wide as their texts, to the fraction, and end on whole px from the card's end.
             fun edge(i: Int) = own.drop(i).sum().roundToInt()
@@ -259,7 +259,7 @@ class EnergySourcesTableCardView internal constructor(ctx: VitroCardContext, pri
                         background = GradientDrawable().apply { setColor(EnergyChart.see(color, 0x7F)); setStroke(line, color); cornerRadius = 4f * ctx.dp }
                     }, FrameLayout.LayoutParams(ctx.px(BULLET) + 2 * line, ctx.px(16f) + 2 * line, Gravity.RIGHT or Gravity.CENTER_VERTICAL).apply { if (pageRtl(this@Rows)) gravity = Gravity.LEFT or Gravity.CENTER_VERTICAL })
                 }, LayoutParams(bullets, MATCH_PARENT))
-                addView(text(label, SIZE, bold, spacing).apply {
+                addView(text(label, size, bold, spacing).apply {
                     maxLines = 1
                     ellipsize = android.text.TextUtils.TruncateAt.END
                     setPadding(ctx.px(SIDE), 0, ctx.px(SIDE), 0)
@@ -273,9 +273,9 @@ class EnergySourcesTableCardView internal constructor(ctx: VitroCardContext, pri
                     val rtl = end == Gravity.LEFT
                     // A number may be a fraction of a px wider than its cell's whole ones: it has the side before it too.
                     setPadding(if (rtl) side else 0, 0, if (rtl) 0 else side, 0)
-                    addView(text(c.text, SIZE, bold, spacing).apply { maxLines = 1; gravity = end }, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                    addView(text(c.text, size, bold, spacing).apply { maxLines = 1; gravity = end }, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                     c.compared?.let {
-                        addView(text(it, SMALL, r != null && bold, spacing, ctx.theme.secondaryTextColor).apply { cssWrap(); gravity = end },
+                        addView(text(it, small, r != null && bold, spacing, ctx.theme.secondaryTextColor).apply { cssWrap(); gravity = end },
                             LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (rtl) rightMargin = side - 1 else leftMargin = side - 1 })
                     }
                 }, LayoutParams(widths[i], WRAP_CONTENT))
@@ -286,6 +286,9 @@ class EnergySourcesTableCardView internal constructor(ctx: VitroCardContext, pri
             }
         }
     }
+
+    private val size get() = ctx.pageSize(PageSize.M)
+    private val small get() = ctx.pageSize(PageSize.S)
 
     /** Key for reused column-measuring probes: each combination keeps its own size, weight and letter spacing. */
     private data class MeasureKey(val sizeCss: Float, val bold: Boolean, val spacing: Float)
@@ -300,7 +303,7 @@ class EnergySourcesTableCardView internal constructor(ctx: VitroCardContext, pri
         cssText(ctx, sizeCss, color, if (bold) Inter.MEDIUM else Inter.REGULAR).apply {
             (this as? GeckoCutText)?.pageParagraph = !words.startsWith(LRM)
             text = words
-            setCssLetterSpacing(spacing * SIZE / sizeCss)
+            setCssLetterSpacing(spacing * size / sizeCss)
             lineBox(ctx, this, sizeCss, 1.6f, gecko = true)
         }
 
@@ -391,8 +394,6 @@ class EnergySourcesTableCardView internal constructor(ctx: VitroCardContext, pri
     }
 
     private companion object {
-        const val SIZE = 14f
-        const val SMALL = 12f
         const val SIDE = 16f
         const val BULLET = 32f
         const val LRM = "\u200E"

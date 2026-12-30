@@ -21,7 +21,7 @@ export { systemWithKey, userdataWithKey, userdataWithWifi, wifiOn, wifiTemplate,
 export {
   MAX_RAW_CHUNK_BLOCKS, SPARSE_BLOCK_SIZE, START_CONFIRMATION_LOG_STRING, STOCK_BLOAT_PACKAGES, STOCK_BOOTANIMATION_BYTES,
   STOCK_BUNDLE_MAGIC, STOCK_SERVICES_JAR_PATH, STOCK_SYSTEM_PARTITION_BYTES, buildSurgicalSparseImage, decodeStockBundle,
-  encodeStockBundle, hideStockBloat, padZipToExactLength, patchStockServicesJar, unhideStockBloat,
+  encodeStockBundle, hideStockBloat, padZipToExactLength, patchStockServicesJar, servicesJarOrigin, unhideStockBloat,
   type DecodedStockBundle, type DeviceOwnerPatch, type FiemapExtent, type PatchStockServicesJarOptions,
   type PatchedServicesJar, type StockApPatch, type StockBloatChange, type StockBundleMeta,
 } from './stock';

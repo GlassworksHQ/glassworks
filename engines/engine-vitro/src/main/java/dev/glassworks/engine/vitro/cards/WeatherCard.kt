@@ -133,11 +133,20 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
     private val narrow get() = widthClass != WidthClass.REGULAR
 
     private val headerIcon = WeatherIconView(ctx.context).apply { followColors(ctx) }
-    private val condition = cssText(ctx, 24f, ctx.cardInk).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
-    private val temp = cssText(ctx, 24f, ctx.cardInk).apply {
-        layoutParams = ViewGroup.LayoutParams(WRAP_CONTENT, (24f * 1.2f * ctx.dp * ctx.theme.fontScale).roundToInt())
+    /** `.name` and `.attribute`; `.state` and `.temp`, regular and narrow; and `.short`'s own 24 px, no variable. */
+    private val bodyCss = ctx.pageSize(PageSize.M)
+    private val stateCss = ctx.pageSize(PageSize.XXXL)
+    private val narrowStateCss = ctx.pageSize(PageSize.XL)
+    private val shortStateCss = ctx.fixedTextSize(24f)
+
+    /** `.temp span`: the unit, in a card that isn't narrow. */
+    private val unitCss = ctx.pageSize(PageSize.XXL)
+
+    private val condition = cssText(ctx, shortStateCss, ctx.cardInk).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+    private val temp = cssText(ctx, shortStateCss, ctx.cardInk).apply {
+        layoutParams = ViewGroup.LayoutParams(WRAP_CONTENT, (shortStateCss * 1.2f * ctx.dp * ctx.theme.fontScale).roundToInt())
     }
-    private val tempUnit = cssText(ctx, 24f, ctx.cardInk).apply { maxLines = 1 }
+    private val tempUnit = cssText(ctx, unitCss, ctx.cardInk).apply { maxLines = 1 }
 
     /** January puts the unit in the line. Earlier versions position it over a fixed right margin. */
     private val tempBox = TempWithUnit(ctx.context, temp, tempUnit).apply {
@@ -163,7 +172,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         clipToPadding = false
     }
     private val nameState = PageLinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
-    private val name = cssText(ctx, 14f, ctx.secondaryInk).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+    private val name = cssText(ctx, bodyCss, ctx.secondaryInk).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
     private val nameLine: View
 
     /** `.temp-attribute`: the temperature over the line under it ([metricRow]). */
@@ -174,7 +183,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         clipToPadding = false
     }
     private val metricRow: View
-    private val metric = cssText(ctx, 14f, ctx.secondaryInk).apply { gravity = Gravity.END; maxLines = 1 }
+    private val metric = cssText(ctx, bodyCss, ctx.secondaryInk).apply { gravity = Gravity.END; maxLines = 1 }
     private val metricIcon = MdiIconView(ctx.context)
     private val lines = WeatherCardLines(ctx, this, headerIcon, condition, name, temp, tempUnit, metric)
 
@@ -188,7 +197,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
      * HA's `ha-card.unavailable`: "Entity is currently unavailable: <name> (<entity>)" in 16 px, centered in a
      * 100 px card ([UnavailableSurface]). From January this is a minimum and the warning fills its slot.
      */
-    private val unavailableText = graphLabel(ctx, largeCss, ctx.cardInk).apply {
+    private val unavailableText = graphLabel(ctx, ctx.pageCssPx(PageSize.L), ctx.cardInk).apply {
         gravity = Gravity.CENTER
         visibility = GONE
     }
@@ -207,8 +216,8 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             minimumHeight = ctx.px(heightDp)
         }
         content.addView(headerIcon, LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f)).apply { marginEnd = ctx.px(16f) })
-        nameLine = line(name, 16.8f * ctx.theme.fontScale)
-        nameState.addView(condition, LinearLayout.LayoutParams(WRAP_CONTENT, (24f * 1.2f * ctx.dp * ctx.theme.fontScale).roundToInt()))
+        nameLine = line(name, bodyCss * 1.2f * ctx.theme.fontScale)
+        nameState.addView(condition, LinearLayout.LayoutParams(WRAP_CONTENT, (shortStateCss * 1.2f * ctx.dp * ctx.theme.fontScale).roundToInt()))
         nameState.addView(nameLine)
         info.addView(nameState, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         // .name-state inherits the page direction. The temperature and its attribute explicitly use ltr.
@@ -561,7 +570,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         }
         nameLine.visibility = if (column) GONE else VISIBLE
         updateMetric()
-        val big = if (!tall) 24f else if (narrow) 20f else 28f
+        val big = if (!tall) shortStateCss else if (narrow) narrowStateCss else stateCss
         for (v in listOf(condition, temp)) {
             v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, big * ctx.theme.fontScale)
             v.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, big * ctx.theme.fontScale)
@@ -576,7 +585,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         if (forecast.isNotEmpty() || forecastRow.childCount > 0) renderForecast()
     }
 
-    private fun unitSize(): Float = if (narrow) largeCss else 24f
+    private fun unitSize(): Float = if (narrow) largeCss else unitCss
 
     /** Both versions top-align the unit 1 px down. Only an absolutely positioned unit needs [marginEnd]. */
     private class TempWithUnit(context: Context, private val number: View, private val unit: View) : ViewGroup(context) {

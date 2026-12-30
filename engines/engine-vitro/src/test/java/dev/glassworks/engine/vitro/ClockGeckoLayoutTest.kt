@@ -230,6 +230,16 @@ class ClockGeckoLayoutTest {
         assertEquals("start, right to left, is end left to right", ltrEndX, rtlStartX, 0.01f)
         assertEquals("center either way", ltrCenterX, rtlCenterX, 0.01f)
         assertEquals("end, right to left, is start left to right", ltrStartX, rtlEndX, 0.01f)
+        // On a panel no app declares `supportsRtl`: the views stay left to right, and the language says it.
+        dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(language = "he", timeFormat = "12"), notify = false)
+        try {
+            val start = at("flex-start", rtl = false)
+            assertEquals(View.LAYOUT_DIRECTION_LTR, start.layoutDirection)
+            assertTrue("a Hebrew page starts at the right: ${startOf(start, "10")}, center $ltrCenterX", startOf(start, "10") > ltrCenterX + 20)
+            assertTrue("and ends at the left", startOf(at("flex-end", rtl = false), "10") < ltrCenterX - 20)
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(), notify = false)
+        }
     }
 
     @Test

@@ -34,7 +34,7 @@ internal fun TileCardView.buildLockOpenDoorFeature(entityId: String): View {
     val open = protectedLock(entityId)
     val green = ctx.liveColor("success-color")
     val check = MdiIconView(ctx.context).apply { setIcon("mdi:check", green) }
-    val label = cssLine(ctx, 14f, green, ctx.pageWeight(PageWeight.MEDIUM)).apply { text = HaText.ui("ui.card.lock.open_door_done") }
+    val label = cssLine(ctx, ctx.pageSize(PageSize.M), green, ctx.pageWeight(PageWeight.MEDIUM)).apply { text = HaText.ui("ui.card.lock.open_door_done") }
     val done = MirrorLinearLayout(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER

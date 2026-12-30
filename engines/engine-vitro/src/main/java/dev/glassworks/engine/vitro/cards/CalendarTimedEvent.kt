@@ -58,7 +58,7 @@ internal class CalendarTimedEvent(
         val margin = if (narrow) 1f else 4f
         if (margin == dotMargin) return
         dotMargin = margin
-        val size = ctx.scaledSp(if (narrow) 11f else 12f)
+        val size = ctx.scaledSp(ctx.fixedTextSize(if (narrow) 11f else 12f))
         time.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, size)
         time.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, size)
         title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, size)

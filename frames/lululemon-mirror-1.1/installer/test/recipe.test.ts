@@ -245,28 +245,33 @@ describe('Mirror 1.1 Kiln recipe', () => {
     expect(await isGlassworksUbootEnv(after[0]!.data)).toBe(true);
   });
 
-  it('restores saved stock boot_b (not boot_a) during Undo and propagates explicit reboot errors', async () => {
+  it('restores saved stock boot_b (not boot_a) last during Undo, after the erase, and propagates explicit reboot errors', async () => {
     const stockBootA = new Uint8Array(64).fill(0xaa);
     const stockBootB = new Uint8Array(64).fill(0xbb);
     const stockEnv = blankUbootEnv();
     const recipe = mirror11Recipe({ isPatched: async () => false });
     const written = new Map<string, Uint8Array>();
+    const order: string[] = [];
     let rebooted = false;
     const link: InstallerLink = {
       log: () => {},
       getvar: async () => '',
-      partitionSize: async () => 64,
-      readPartition: async () => new Uint8Array(64),
-      flashVerified: async (name, data) => { written.set(name, data.slice()); },
+      partitionSize: async (name) => (name === 'uboot_env' ? UBOOT_ENV_SIZE : 64),
+      readPartition: async (name) => new Uint8Array(name === 'misc' ? 4096 : 64),
+      flashVerified: async (name, data) => { order.push(name); written.set(name, data.slice()); },
+      readStorage: async () => new Uint8Array(64).fill(1),
+      eraseStorage: async () => { order.push('app storage'); },
+      flushWrites: async () => { order.push('flush'); },
       reboot: async () => { rebooted = true; },
     };
     const files = new Map<string, Uint8Array>([
       ['boot', stockBootA],
       ['boot_b', stockBootB],
       ['uboot_env', stockEnv],
+      ['vbmeta_a', new Uint8Array(64)],
     ]);
-    await restoreFromBackup(recipe.backup, link, files, () => {});
-    expect([...written.keys()]).toEqual(['boot_b', 'uboot_env']);
+    await restoreFromBackup(recipe.backup, link, files, () => {}, undefined, undefined, undefined, undefined, { keepStorage: async () => { order.push('kept'); } });
+    expect(order).toEqual(['kept', 'app storage', 'uboot_env', 'flush', 'boot_b', 'flush']);
     expect(written.get('boot_b')).toEqual(stockBootB);
     expect(rebooted).toBe(true);
 

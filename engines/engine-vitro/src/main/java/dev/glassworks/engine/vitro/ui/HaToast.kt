@@ -20,6 +20,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.cards.DialogShadow
+import dev.glassworks.engine.vitro.cards.PageSize
+import dev.glassworks.engine.vitro.cards.pageCssPx
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.ServiceCallFailure
 import dev.glassworks.engine.vitro.data.HaText
@@ -244,7 +246,7 @@ class HaToastHost(context: Context, private val theme: () -> ResolvedTheme) : Fr
             val t = theme()
             messageView.apply {
                 followPageParagraph()
-                setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f * t.fontScale)
+                setTextSize(TypedValue.COMPLEX_UNIT_DIP, t.pageCssPx(PageSize.M))
                 setTextColor(onNeutralLoud(t))
                 cssTypeface = VitroFonts.typeface(context, Inter.REGULAR, 14f)
                 includeFontPadding = false
@@ -278,7 +280,7 @@ class HaToastHost(context: Context, private val theme: () -> ResolvedTheme) : Fr
                 // ha-button appearance="plain" size="s": 32 px tall, 12 px sides, 14 px medium in the brand's color.
                 val button = TextView(context).apply {
                     text = a.text
-                    setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f * t.fontScale)
+                    setTextSize(TypedValue.COMPLEX_UNIT_DIP, t.pageCssPx(PageSize.M))
                     setTextColor(t.color("ha-color-on-primary-normal"))
                     cssTypeface = VitroFonts.typeface(context, Inter.MEDIUM, 14f)
                     includeFontPadding = false
