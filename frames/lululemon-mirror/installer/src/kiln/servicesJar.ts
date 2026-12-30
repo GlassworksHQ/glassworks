@@ -11,21 +11,26 @@ export type Answer = { done: unknown } | { refused: string };
 
 const spawn = () => new Worker(new URL('./servicesJarWorker.ts', import.meta.url), { type: 'module' });
 
-/** servicesJarWork in a worker. A browser that can't start it gets the same from the page itself; a file the job refuses is refused. */
-export function workerServicesJar(start: () => Worker = spawn, here: ServicesJarWork = servicesJarWork): ServicesJarWork {
+/** How long a worker may take before the page does its job: about 3 s on a computer, so one that says nothing this long never will. */
+const PATIENCE_MS = 60_000;
+
+/** servicesJarWork in a worker. Where one can't start or doesn't answer, the page does the same itself; a file the job refuses is refused. */
+export function workerServicesJar(start: () => Worker = spawn, here: ServicesJarWork = servicesJarWork, patienceMs = PATIENCE_MS): ServicesJarWork {
   const ask = async (op: keyof ServicesJarWork, args: unknown[]): Promise<Answer | undefined> => {
-    let worker: Worker | undefined;
+    let worker: Worker | undefined, timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const w = worker = start();
       return await new Promise<Answer>((resolve, reject) => {
         w.onmessage = (e: MessageEvent<Answer | undefined>) => (e.data && typeof e.data === 'object' && ('done' in e.data || 'refused' in e.data) ? resolve(e.data) : reject(new Error('no answer')));
         w.onerror = (e) => { e.preventDefault?.(); reject(new Error('the worker didn\'t start')); };
         w.onmessageerror = () => reject(new Error('no answer'));
+        timer = setTimeout(() => reject(new Error('no answer')), patienceMs);
         w.postMessage({ op, args });
       });
     } catch {
       return undefined;
     } finally {
+      clearTimeout(timer);
       worker?.terminate();
     }
   };
