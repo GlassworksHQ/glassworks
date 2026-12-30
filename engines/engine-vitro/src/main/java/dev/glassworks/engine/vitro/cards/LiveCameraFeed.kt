@@ -192,7 +192,7 @@ internal class LiveCameraFeed(
     /** Frames a player delivered this run: a still requested before the latest one never covers it. */
     private var streamFrames = 0
 
-    private val snapshots = CameraSnapshots(ctx, picture, { streamFrames }, still ?: host, fitMode != "contain", initialAspect, onBitmap) {
+    private val snapshots = CameraSnapshots(ctx, picture, { streamFrames }, still ?: host, fitMode != "contain", initialAspect, stream, onBitmap) {
         onSnapshotError?.invoke()
     }
 

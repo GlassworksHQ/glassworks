@@ -103,10 +103,12 @@ class AreaCameraTest {
             if (ex.requestURI.path == "/next-held") releaseNextPicture.await(10, TimeUnit.SECONDS)
             val body = when {
                 ex.requestURI.path.endsWith(".wide") -> photo(960, 512)
+                ex.requestURI.path.endsWith(".portrait") -> photo(480, 1200)
                 ex.requestURI.path.endsWith(".landscape") -> photo(400, 300)
                 else -> png
             }
-            ex.sendResponseHeaders(if (ex.requestURI.path.endsWith("broken")) 404 else 200, body.size.toLong())
+            val failOnce = ex.requestURI.path.endsWith(".retry") && targets.size == 1
+            ex.sendResponseHeaders(if (failOnce || ex.requestURI.path.endsWith("broken")) 404 else 200, body.size.toLong())
             ex.responseBody.use { it.write(body) }
         }
         start()
@@ -253,6 +255,74 @@ class AreaCameraTest {
         } finally {
             feed.stop()
         }
+    }
+
+    @Test
+    fun movingACameraCardWithUnchangedBoundsKeepsRefreshingItsStill() {
+        camera("idle", "/api/camera_proxy/camera.porch")
+        val config = JSONObject("""{"type":"picture-entity","entity":"camera.porch","aspect_ratio":"16:9"}""")
+        val card = PictureCardView(cameraContext(), LovelaceParser.parseCard(config))
+        val page = FrameLayout(activity).apply { addView(card, FrameLayout.LayoutParams(300, 169)) }
+        activity.setContentView(page)
+        showWindow(activity.window.decorView)
+        main.idle()
+        settle()
+        val image = card.getChildAt(0)
+        assertTrue(image.width > 0)
+        assertEquals(1, targets.size)
+        // Keep the measured child exactly as it is, as a grid reusing the same card can do.
+        page.suppressLayout(true)
+        try {
+            page.removeView(card)
+            page.addView(card)
+            assertTrue(image.width > 0 && !image.isLaidOut)
+            settle()
+            assertEquals(2, targets.size)
+            advance(10_000)
+            assertEquals(3, targets.size)
+            assertEquals(1, targets.map { it.substringBefore("&t=") }.distinct().size)
+        } finally {
+            page.suppressLayout(false)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h900dp-xhdpi")
+    fun firstContainedPortraitUsesItsOwnHeightWhenDecoded() {
+        val image = ImageView(activity).apply { layout(0, 0, 300, 169) }
+        var decodedHeight = 0
+        val feed = LiveCameraFeed(
+            cameraContext(), "camera.portrait", { "/api/camera_proxy/camera.portrait" },
+            stream = false, still = image, initialAspect = null, fitMode = "contain",
+        ) { decodedHeight = it.height }
+        try {
+            feed.start()
+            settle()
+            assertTrue(targets.single().contains("?width=600&height=338&t="))
+            assertEquals(1200, decodedHeight)
+        } finally {
+            feed.stop()
+        }
+    }
+
+    @Test
+    fun liveElementWithoutWidthRetriesAFailedPosterUntilItCanOpen() {
+        camera("idle", "/api/camera_proxy/camera.retry")
+        val config = JSONObject("""{"camera_image":"camera.porch","camera_view":"live"}""")
+        val element = PictureImageElement(cameraContext(), config, { id, listen -> listen(store[id]) }) {}
+        val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
+        activity.setContentView(element, FrameLayout.LayoutParams(wrap, wrap))
+        showWindow(activity.window.decorView)
+        main.idle()
+        settle()
+        assertEquals(0, element.width)
+        assertEquals(1, targets.size)
+        advance(LiveCameraFeed.POLL_MS)
+        main.idle()
+        assertEquals(2, targets.size)
+        assertTrue(element.width > 0)
+        advance(LiveCameraFeed.POLL_MS)
+        assertEquals(2, targets.size)
     }
 
     @Test

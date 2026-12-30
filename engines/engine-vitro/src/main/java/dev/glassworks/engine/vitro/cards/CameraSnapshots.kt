@@ -23,6 +23,7 @@ internal class CameraSnapshots(
     private val target: View?,
     private val fills: Boolean,
     private val initialAspect: Float?,
+    private val stream: Boolean,
     private val onBitmap: (Bitmap) -> Unit,
     private val onError: () -> Unit,
 ) {
@@ -39,6 +40,9 @@ internal class CameraSnapshots(
     private var requestedHeight = -1
     private var received = false
     private var intrinsicPoster: String? = null
+    private val retryPoster = Runnable {
+        if (posterFrame == streamFrames() && target?.width == 0) currentPicture()?.let(::load)
+    }
     private val resize = View.OnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
         when {
             posterFrame != streamFrames() -> invalidate()
@@ -62,7 +66,8 @@ internal class CameraSnapshots(
         val unknown = initialAspect == null && (!received || height == 0)
         val w = if (unknown) across * 2 else across
         val h = when {
-            unknown -> ceil(w * 9.0 / 16).toInt()
+            // The provisional 16:9 shape sizes only the GET. Decode to width until we know the picture's height.
+            unknown -> 0
             height > 0 -> height
             else -> ceil(w / (initialAspect ?: PictureAspect.DEFAULT)).toInt()
         }
@@ -74,15 +79,17 @@ internal class CameraSnapshots(
         val query = encodedQuery.orEmpty().split('&').filterNot {
             it.isEmpty() || it.substringBefore('=') in listOf("width", "height", "t")
         }
+        val height = size.height.takeIf { it > 0 } ?: ceil(size.width * 9.0 / 16).toInt()
         return buildUpon().encodedQuery(query.joinToString("&"))
             .appendQueryParameter("width", size.width.toString())
-            .appendQueryParameter("height", size.height.toString())
+            .appendQueryParameter("height", height.toString())
             .build().toString()
     }
 
     private fun Request.current() = session == VitroImageCache.generation && frame == streamFrames()
 
     fun invalidate() {
+        if (requestedWidth == 0) ctx.main.removeCallbacks(retryPoster)
         target?.removeOnLayoutChangeListener(resize)
         posterFrame = null
         requestedWidth = -1
@@ -110,11 +117,12 @@ internal class CameraSnapshots(
             VitroCardContext.sameOrigin(ctx.absoluteUrl(picture), ctx.haBase)
         if (fromLayout || (!proxy && posterFrame != null)) invalidate()
         if (pending != null) return
+        if (requestedWidth == 0) ctx.main.removeCallbacks(retryPoster)
         val size = if (proxy && target != null) {
             if (posterFrame == null) target.addOnLayoutChangeListener(resize)
             posterFrame = streamFrames()
-            // OnLayoutChange runs before isLaidOut becomes true on the first pass, even for a 0 x 0 child.
-            if (!fromLayout && !target.isLaidOut) return
+            // Reparenting clears isLaidOut but can retain the same bounds without another layout callback.
+            if (!fromLayout && !target.isLaidOut && target.width == 0) return
             remember(target)
             target.snapshotBox()
         } else null
@@ -138,6 +146,8 @@ internal class CameraSnapshots(
                 bitmap?.recycle()
                 if (latest != null) load(latest)
             } else if (bitmap == null) {
+                // A live element resting until its poster gives it a width has no player or regular poll yet.
+                if (stream && requestedWidth == 0) ctx.main.postDelayed(retryPoster, LiveCameraFeed.POLL_MS)
                 onError()
             } else {
                 received = true
