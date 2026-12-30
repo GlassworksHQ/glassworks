@@ -65,9 +65,11 @@ internal class LoadingSlots(private val page: VitroView) {
         val card = root.card
         if (card.type != "entity" || holdsAnything(root)) return true
         val large = PageSize.L
-        if (large.variable in card.raw.opt("card_mod")?.toString().orEmpty()) return false
         val ctx = page.cardContext(page.resolveViewTheme(view), view.index, view.type) ?: return false
         val theme = page.effectiveTheme(card, ctx)
+        // The card's own style or the theme's for every card (`card-mod-card`): what it comes to is known only once the card is built.
+        val styles = theme.vars.filterKeys { it.startsWith("card-mod-card") }.values + card.raw.opt("card_mod")?.toString().orEmpty()
+        if (styles.any { large.variable in it }) return false
         val own = if (theme === ctx.theme) ctx else VitroCardContext(ctx.session, ctx.scope.withCardTheme(theme))
         return own.pageSize(large) <= ENTITY_VALUE_PX
     }

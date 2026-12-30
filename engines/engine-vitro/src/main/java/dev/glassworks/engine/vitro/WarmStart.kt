@@ -243,7 +243,9 @@ internal class WarmStart(
     /** What waits for them ([afterLook]). Main thread. */
     private val waiting = ArrayList<() -> Unit>()
     internal val held: Int get() = waiting.size
-    private val limit = Runnable { post { lookIn() } }
+
+    /** Not through [post]: a client that's gone lets go of them too. Each block looks for itself whether it's still meant. */
+    private val limit = Runnable { lookIn() }
 
     /**
      * Runs [block], which builds the view, once the kept look is on the page: a view built before it would be built again as it
