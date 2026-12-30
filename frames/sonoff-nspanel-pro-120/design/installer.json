@@ -159,6 +159,7 @@
       "title": "Screen showed the SONOFF logo or an Android robot (\"No command\")?",
       "body": "The panel either missed the UBOOT–GND bridge or didn't see a USB data connection from this computer. With the rear power box detached, unplug USB, try another micro-USB data cable or computer port, and bridge UBOOT and GND while plugging back in."
     },
+    "usbAccessSteps": 3,
     "recoverySteps": [
       "**Disconnect all power**, including USB.",
       "**Remove the four screws** from the back cover.",

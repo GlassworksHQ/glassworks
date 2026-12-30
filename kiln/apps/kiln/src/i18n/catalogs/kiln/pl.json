@@ -1795,6 +1795,8 @@
   "guide.device.imageRestoreNote": "Jeśli zainstalowałeś pełny obraz systemu, oryginalnego systemu nie da się przywrócić — możesz wrócić do czystego obrazu społeczności w Kiln.",
   "guide.banner.undoEyebrow": "Cofanie działa w Chrome lub Edge",
   "guide.usbStart.thenTitle": "Po otwarciu w Chrome lub Edge",
-  "guide.undo.autoRecoveryBody": "Nie trzeba otwierać obudowy ani przytrzymywać przycisków. Po usunięciu {app} {the} uruchomi się ponownie bezpośrednio w trybie odzyskiwania, aby Kiln mógł przywrócić kopię zapasową.",
-  "guide.tablet.screenLockNote": "Jeśli {the} ma kod PIN, wzór lub hasło, wyłącz blokadę ekranu w ustawieniach Androida przed ustawieniem wygaszania ekranu, aby nie wymagał odblokowania po wybudzeniu."
+  "guide.undo.autoRecoveryBody": "Tym razem nie trzeba zwierać styków ani przytrzymywać przycisków. Po usunięciu {app} {the} uruchomi się ponownie bezpośrednio w trybie odzyskiwania, aby Kiln mógł przywrócić kopię zapasową.",
+  "guide.tablet.screenLockNote": "Jeśli {the} ma kod PIN, wzór lub hasło, wyłącz blokadę ekranu w ustawieniach Androida przed ustawieniem wygaszania ekranu, aby nie wymagał odblokowania po wybudzeniu.",
+  "guide.undo.skipFactoryOnly": "Dostępne tylko przy opcji „{factory}” — przy „{keep}” Kiln nie pomija tego kroku.",
+  "guide.device.mouseAllow": "Gdy Android zapyta o debugowanie USB na {the}, wybierz Zezwól za pomocą myszy USB."
 }

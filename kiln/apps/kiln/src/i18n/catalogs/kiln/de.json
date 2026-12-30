@@ -1795,6 +1795,8 @@
   "guide.device.imageRestoreNote": "Wenn du das vollständige System-Image installiert hast, lässt sich das Originalsystem nicht wiederherstellen — du kannst über Kiln zum reinen Community-Image zurückkehren.",
   "guide.banner.undoEyebrow": "Rückgängig läuft in Chrome oder Edge",
   "guide.usbStart.thenTitle": "Sobald die Seite in Chrome oder Edge offen ist",
-  "guide.undo.autoRecoveryBody": "Du musst weder das Gehäuse öffnen noch Tasten drücken. Nach „{app} entfernen“ startet {the} direkt in den Wiederherstellungsmodus, damit Kiln dein Backup zurückspielen kann.",
-  "guide.tablet.screenLockNote": "Falls {the} eine PIN, ein Muster oder ein Passwort hat, schalte die Bildschirmsperre in den Android-Einstellungen aus, bevor du ein Standby-Zeitlimit aktivierst, damit es beim Aufwachen nicht entsperrt werden muss."
+  "guide.undo.autoRecoveryBody": "Diesmal musst du keine Kontakte überbrücken und keine Tasten gedrückt halten. Nach „{app} entfernen“ startet {the} direkt in den Wiederherstellungsmodus, damit Kiln dein Backup zurückspielen kann.",
+  "guide.tablet.screenLockNote": "Falls {the} eine PIN, ein Muster oder ein Passwort hat, schalte die Bildschirmsperre in den Android-Einstellungen aus, bevor du ein Standby-Zeitlimit aktivierst, damit es beim Aufwachen nicht entsperrt werden muss.",
+  "guide.undo.skipFactoryOnly": "Nur bei „{factory}“ verfügbar — bei „{keep}“ überspringt Kiln diesen Schritt nicht.",
+  "guide.device.mouseAllow": "Wenn Android auf {the} nach USB-Debugging fragt, wähle mit einer USB-Maus „Zulassen“."
 }

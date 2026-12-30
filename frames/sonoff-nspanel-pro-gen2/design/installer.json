@@ -133,6 +133,7 @@
       "title": "Screen showed the SONOFF logo or an Android robot (\"No command\")?",
       "body": "The panel either missed the UBOOT button or didn't see a USB data connection from this computer. With the rear relay base detached, unplug USB-C, try another USB-C data cable or computer port, and hold UBOOT while plugging back in."
     },
+    "usbAccessSteps": 3,
     "recoverySteps": [
       "**Disconnect all power** and detach the display from the rear relay base.",
       "**Remove the 4 corner screws** and lift off the back plate.",

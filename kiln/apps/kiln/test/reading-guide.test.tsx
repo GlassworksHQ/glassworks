@@ -305,6 +305,14 @@ describe('reading guide covers every frame in ENGINE', () => {
       if (entry.frame.recipe.fel.writes) {
         expect(view.container.textContent).not.toMatch(/Nothing changes until your backup is saved/i);
       }
+      // Safety: any mains warning must be visible (not folded) BEFORE the first USB handoff on Install
+      if (entry.frame.recoveryNote && /mains/i.test(`${entry.frame.recoveryNote.title} ${entry.frame.recoveryNote.body}`)) {
+        const noteEl = [...view.container.querySelectorAll('[role="note"]')].find((el) => /mains/i.test(el.textContent ?? ''));
+        const usbBox = view.container.querySelector('[data-handoff="usb"]')!;
+        expect(noteEl, `${id} install mains warning`).toBeTruthy();
+        expect(noteEl!.closest('[hidden]')).toBeNull();
+        expect(noteEl!.compareDocumentPosition(usbBox) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      }
       // Check every recovery method tab too
       if (entry.frame.recoveryMethods && entry.frame.recoveryMethods.length > 1) {
         for (const m of entry.frame.recoveryMethods) {
@@ -347,20 +355,47 @@ describe('reading guide covers every frame in ENGINE', () => {
       expect(view!.container.querySelectorAll('.isteps li').length).toBe(0);
       fireEvent.click(screen.getByRole('button', { name: /Use buttons instead/i }));
       expect(view!.container.querySelectorAll('.isteps li').length).toBeGreaterThanOrEqual(4);
+      // Re-check #5: Original Mirror Undo exposes Windows / Linux driver tips
+      if (entry.frame.drivers) {
+        const driverToggle = screen.getByRole('button', { name: /USB cable & Windows \/ Linux driver tips/i });
+        fireEvent.click(driverToggle);
+        expect(view!.container.textContent).toContain('18d1:d00d');
+      }
     } else if (entry.kind === 'wizard') {
       const proveOrig = canProveOriginal(entry.frame);
+      const skipsRemove = Boolean(entry.frame.recipe.backup.erasesStorage);
       // Item 10: neutral Undo title when frame cannot prove original software (Mirror 1.1)
       expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
         proveOrig ? 'Put your original software back' : 'Go back to your saved backup',
       );
-      // Item 3: frames that reboot automatically into recovery fold manual hardware steps
+      // Re-check #1: "USB connection starts here" is in Step 2 (Remove Glassworks when present, else Recovery)
+      const usbBox = view!.container.querySelector('[data-handoff="usb"]')!;
+      expect(usbBox).toBeTruthy();
+      expect(usbBox.closest(skipsRemove ? '#guide-recovery' : '#guide-remove')).toBeTruthy();
+
+      // Safety must-fix: any mains warning must be visible (never folded) BEFORE the first USB handoff on Undo
+      if (entry.frame.recoveryNote && /mains/i.test(`${entry.frame.recoveryNote.title} ${entry.frame.recoveryNote.body}`)) {
+        const noteEl = [...view!.container.querySelectorAll('[role="note"]')].find((el) => /mains/i.test(el.textContent ?? ''));
+        expect(noteEl, `${id} undo mains warning`).toBeTruthy();
+        expect(noteEl!.closest('[hidden]')).toBeNull();
+        expect(noteEl!.compareDocumentPosition(usbBox) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      }
+      // Safety must-fix: internal-USB panels show how to open the cover BEFORE USB handoff in step 2
+      if (!skipsRemove && entry.frame.usbAccessSteps) {
+        const accessSteps = view!.container.querySelectorAll('#guide-remove [data-steps="pre-usb"] .isteps li');
+        expect(accessSteps.length).toBe(entry.frame.usbAccessSteps);
+        expect(accessSteps[0]!.compareDocumentPosition(usbBox) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      }
+
+      // Item 3 + safety wording: frames that reboot automatically into recovery fold manual hardware steps
       if (entry.frame.rebootsToRecoveryOnRemoval) {
-        expect(screen.getByText(/No need to open the case/i)).toBeTruthy();
-        expect(view!.container.querySelectorAll('.isteps li').length).toBe(0);
+        expect(screen.getByText(/No need to bridge pads or hold any buttons this time/i)).toBeTruthy();
+        expect(view!.container.textContent).not.toMatch(/No need to open the case/i);
+        expect(view!.container.querySelectorAll('#guide-recovery .isteps li').length).toBe(0);
         fireEvent.click(screen.getByRole('button', { name: /Panel didn’t show up\?/i }));
-        expect(view!.container.querySelectorAll('.isteps li').length).toBeGreaterThan(0);
+        expect(view!.container.querySelectorAll('#guide-recovery .isteps li').length).toBeGreaterThan(0);
       } else {
-        expect(view!.container.querySelectorAll('.isteps li').length).toBeGreaterThanOrEqual(3);
+        expect(view!.container.querySelectorAll('#guide-recovery .isteps li').length).toBeGreaterThanOrEqual(3);
       }
       // Item 2: skip consequence matches wizard rules
       if (entry.frame.launcherOffIfSkipped) {
@@ -481,10 +516,11 @@ describe('review findings: targeted regressions', () => {
     expect(view.container.querySelector('#guide-setup')).toBeTruthy();
   });
 
-  it('Item 10: S1 Plus Undo Restore includes both Keep and Factory outcomes (including "Keep it plugged in")', () => {
-    render(<WizardReadingGuide frame={s1Frame} base="/aqara-s1-plus" pathname="/aqara-s1-plus/undo" undo />);
+  it('Item 10 & re-check #2: S1 Plus Undo shows Keep + Factory outcomes and scopes Skip to factory reset only', () => {
+    const { container } = render(<WizardReadingGuide frame={s1Frame} base="/aqara-s1-plus" pathname="/aqara-s1-plus/undo" undo />);
     expect(screen.getByText(/Keep it plugged in until then/i)).toBeTruthy();
     expect(screen.getByText(/your Wi-Fi and settings were kept/i)).toBeTruthy();
+    expect(container.textContent).toMatch(/Only offered with “Reset to Aqara factory settings”.*“Keep your settings”/i);
   });
 
   it('Item 11: portrait tablet width (800 px, between 761 and 860 px) renders only one RecoveryStage', () => {
@@ -512,7 +548,7 @@ describe('review findings: targeted regressions', () => {
     expect(onSetup.missingSerial).toBe(false);
   });
 
-  it('#5467: Mirror 1.1 Undo (erasesStorage) omits Remove Glassworks, numbers 1-3, shows undo.copy.ahead, and links manual restore directly', async () => {
+  it('#5467 & re-check #3/#4: Mirror 1.1 Undo names later picks and /set-up in Safari still calls UART a serial port', async () => {
     const mirror11 = await KILN['lululemon-mirror-1.1']!();
     if (mirror11.kind !== 'wizard') throw new Error('expected wizard');
     expect(mirror11.frame.recipe.backup.erasesStorage).toBe(true);
@@ -523,8 +559,22 @@ describe('review findings: targeted regressions', () => {
     const h2s = [...container.querySelectorAll('article section h2')].map((el) => el.textContent);
     expect(h2s).toEqual(['1. Backup', '2. Recovery', '3. Restore']);
     expect(container.textContent).toMatch(/Before it erases anything, Kiln saves a copy/i);
+    expect(container.textContent).toMatch(/USB download gadget.*Mirror v1\.1/i);
     expect(screen.queryByRole('button', { name: /Prefer the command line/i })).toBeNull();
     expect(screen.getByRole('link', { name: /Manual restore guide/i })).toBeTruthy();
+    cleanup();
+
+    // Re-check #4: arriving at /lululemon-mirror-1.1/set-up in Safari still describes the UART adapter as a serial port
+    const setupView = render(
+      <WizardReadingGuide frame={mirror11.frame} base="/lululemon-mirror-1.1" pathname="/lululemon-mirror-1.1/set-up" initialSection="guide-setup" />,
+    );
+    expect(setupView.container.textContent).toMatch(/which serial port to connect/i);
+    expect(setupView.container.textContent).not.toMatch(/1\.8 V USB-TTL Serial Port \(A53_UART\) when the browser asks which USB device/i);
+  });
+
+  it('Re-check #6: Original Mirror community-image note mentions using a USB mouse to choose Allow', () => {
+    const { container } = render(<DeviceReadingGuide frame={mirrorFrame} base={MIRROR_BASE} pathname={MIRROR_BASE} />);
+    expect(container.textContent).toMatch(/choose Allow with a USB mouse/i);
   });
 });
 

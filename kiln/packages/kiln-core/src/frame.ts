@@ -68,6 +68,8 @@ export interface FrameWords {
   recoverySteps?: string[];
   /** 0-based index of the first step in `recoverySteps` that requires Kiln to be open (used to place the browser handoff before it). */
   kilnFromStep?: number;
+  /** Number of leading steps in `recoverySteps` needed to physically reach an internal USB port (shown before ADB Undo steps). */
+  usbAccessSteps?: number;
   /** Optional hardware warning shown prominently on the Connect screen (e.g. a USB cable requirement). */
   recoveryNote?: { title: string; body: string; link?: { text: string; href: string } };
   /** Optional troubleshooting note shown on the error screen only after Connect fails (e.g. Android "No command"). */
@@ -298,6 +300,11 @@ export function frameWords(w: unknown, silent: readonly string[]): FrameWords {
   if (o.kilnFromStep !== undefined) {
     if (!Number.isInteger(o.kilnFromStep) || o.kilnFromStep < 0 || !o.recoverySteps || o.kilnFromStep >= o.recoverySteps.length) {
       throw new Error('installer.json words.kilnFromStep: must be a valid index into recoverySteps');
+    }
+  }
+  if (o.usbAccessSteps !== undefined) {
+    if (!Number.isInteger(o.usbAccessSteps) || o.usbAccessSteps < 1 || !o.recoverySteps || o.usbAccessSteps > o.recoverySteps.length) {
+      throw new Error('installer.json words.usbAccessSteps: must be a valid prefix length of recoverySteps');
     }
   }
   if (o.recoveryNote !== undefined) {

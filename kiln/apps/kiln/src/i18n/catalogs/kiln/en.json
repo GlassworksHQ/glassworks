@@ -1833,6 +1833,8 @@
   "guide.device.imageRestoreNote": "If you installed the full system image, the original system cannot be restored — you can return to the plain community image from Kiln.",
   "guide.banner.undoEyebrow": "Undo runs in Chrome or Edge",
   "guide.usbStart.thenTitle": "Once open in Chrome or Edge",
-  "guide.undo.autoRecoveryBody": "No need to open the case or hold any buttons. After Remove {app} finishes, {the} restarts straight into recovery mode so Kiln can restore your backup.",
-  "guide.tablet.screenLockNote": "If {the} has a PIN, pattern, or password, turn off its screen lock in Android Settings before setting an idle timeout so it doesn’t ask to unlock when waking."
+  "guide.undo.autoRecoveryBody": "No need to bridge pads or hold any buttons this time. After Remove {app} finishes, {the} restarts straight into recovery mode so Kiln can restore your backup.",
+  "guide.tablet.screenLockNote": "If {the} has a PIN, pattern, or password, turn off its screen lock in Android Settings before setting an idle timeout so it doesn’t ask to unlock when waking.",
+  "guide.undo.skipFactoryOnly": "Only offered with “{factory}” — Kiln doesn’t skip this step with “{keep}”.",
+  "guide.device.mouseAllow": "When Android asks about USB debugging on {the}, choose Allow with a USB mouse."
 }

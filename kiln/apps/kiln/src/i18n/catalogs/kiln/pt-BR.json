@@ -1795,6 +1795,8 @@
   "guide.device.imageRestoreNote": "Se você instalou a imagem completa do sistema, o sistema original não pode ser restaurado — você pode voltar para a imagem limpa da comunidade pelo Kiln.",
   "guide.banner.undoEyebrow": "Desfazer funciona no Chrome ou Edge",
   "guide.usbStart.thenTitle": "Depois de abrir no Chrome ou Edge",
-  "guide.undo.autoRecoveryBody": "Não é preciso abrir a carcaça nem segurar nenhum botão. Depois de remover o {app}, {the} reinicia direto no modo de recuperação para o Kiln restaurar seu backup.",
-  "guide.tablet.screenLockNote": "Se {the} tiver PIN, padrão ou senha, desative o bloqueio de tela nas configurações do Android antes de ativar o tempo de inatividade, para que ele não peça desbloqueio ao acordar."
+  "guide.undo.autoRecoveryBody": "Desta vez não é preciso fazer ponte nos contatos nem segurar nenhum botão. Depois de remover o {app}, {the} reinicia direto no modo de recuperação para o Kiln restaurar seu backup.",
+  "guide.tablet.screenLockNote": "Se {the} tiver PIN, padrão ou senha, desative o bloqueio de tela nas configurações do Android antes de ativar o tempo de inatividade, para que ele não peça desbloqueio ao acordar.",
+  "guide.undo.skipFactoryOnly": "Disponível apenas com “{factory}” — o Kiln não pula esta etapa com “{keep}”.",
+  "guide.device.mouseAllow": "Quando o Android perguntar sobre a depuração USB em {the}, escolha Permitir usando um mouse USB."
 }

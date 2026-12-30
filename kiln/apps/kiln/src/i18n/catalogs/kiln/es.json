@@ -1795,6 +1795,8 @@
   "guide.device.imageRestoreNote": "Si instalaste la imagen completa del sistema, el sistema original no se puede restaurar: puedes volver a la imagen limpia de la comunidad desde Kiln.",
   "guide.banner.undoEyebrow": "Deshacer funciona en Chrome o Edge",
   "guide.usbStart.thenTitle": "Una vez abierta en Chrome o Edge",
-  "guide.undo.autoRecoveryBody": "No hace falta abrir la carcasa ni mantener ningún botón pulsado. Al terminar de quitar {app}, {the} se reinicia directamente en modo de recuperación para que Kiln restaure tu copia de seguridad.",
-  "guide.tablet.screenLockNote": "Si {the} tiene PIN, patrón o contraseña, desactiva el bloqueo de pantalla en los ajustes de Android antes de activar el apagado por inactividad para que no pida desbloquear al encenderse."
+  "guide.undo.autoRecoveryBody": "Esta vez no hace falta puentear contactos ni mantener ningún botón pulsado. Al terminar de quitar {app}, {the} se reinicia directamente en modo de recuperación para que Kiln restaure tu copia de seguridad.",
+  "guide.tablet.screenLockNote": "Si {the} tiene PIN, patrón o contraseña, desactiva el bloqueo de pantalla en los ajustes de Android antes de activar el apagado por inactividad para que no pida desbloquear al encenderse.",
+  "guide.undo.skipFactoryOnly": "Solo disponible con «{factory}» — Kiln no omite este paso con «{keep}».",
+  "guide.device.mouseAllow": "Cuando Android pregunte por la depuración USB en {the}, elige Permitir con un ratón USB."
 }

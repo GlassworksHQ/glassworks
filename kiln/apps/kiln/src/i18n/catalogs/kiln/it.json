@@ -1795,6 +1795,8 @@
   "guide.device.imageRestoreNote": "Se hai installato l’immagine completa del sistema, il sistema originale non può essere ripristinato: puoi tornare all’immagine pulita della community da Kiln.",
   "guide.banner.undoEyebrow": "Il ripristino funziona in Chrome o Edge",
   "guide.usbStart.thenTitle": "Una volta aperta in Chrome o Edge",
-  "guide.undo.autoRecoveryBody": "Non serve aprire il guscio né tenere premuto alcun tasto. Al termine della rimozione di {app}, {the} si riavvia direttamente in modalità di ripristino così Kiln può ripristinare il backup.",
-  "guide.tablet.screenLockNote": "Se {the} ha un PIN, una sequenza o una password, disattiva il blocco schermo nelle impostazioni di Android prima di attivare lo spegnimento per inattività, così non chiederà di sbloccarlo al risveglio."
+  "guide.undo.autoRecoveryBody": "Questa volta non serve ponticellare contatti né tenere premuti pulsanti. Al termine della rimozione di {app}, {the} si riavvia direttamente in modalità di ripristino così Kiln può ripristinare il backup.",
+  "guide.tablet.screenLockNote": "Se {the} ha un PIN, una sequenza o una password, disattiva il blocco schermo nelle impostazioni di Android prima di attivare lo spegnimento per inattività, così non chiederà di sbloccarlo al risveglio.",
+  "guide.undo.skipFactoryOnly": "Disponibile solo con «{factory}» — Kiln non salta questo passaggio con «{keep}».",
+  "guide.device.mouseAllow": "Quando Android chiede conferma per il debug USB su {the}, scegli Consenti con un mouse USB."
 }

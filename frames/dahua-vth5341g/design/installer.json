@@ -53,6 +53,7 @@
       "title": "Release the TP1–TP2 bridge before connecting",
       "body": "TP1–TP2 holds the eMMC bus low to enter MaskROM. Once PoE powers the panel on for ~2 seconds, remove the bridge completely before connecting in Kiln so the eMMC can initialize."
     },
+    "usbAccessSteps": 1,
     "recoverySteps": [
       "**Remove the rear cover** (4 screws) to expose the mainboard and connect a **Micro-USB data cable** from this computer to port **J2** (top-right edge of the board).",
       "**Unplug PoE Ethernet** (and any 12 V DC power) so the panel is powered off.",

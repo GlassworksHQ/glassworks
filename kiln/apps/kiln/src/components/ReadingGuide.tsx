@@ -406,7 +406,8 @@ export function WizardReadingGuide({
   const showRecoveryDiagram = method ? !!method.showRecovery : true;
   const recoveryNote = method?.note ?? frame.recoveryNote;
   const the = frame.the ?? `the ${frame.short}`;
-  const isSerial = frameNeedsSerial(frame.id, pathname);
+  // Whether this frame's own recovery step uses Web Serial (independent of whether the reader arrived via /set-up).
+  const isSerial = frameNeedsSerial(frame.id);
   const [helpOpen, setHelpOpen] = useState(false);
   const [cliOpen, setCliOpen] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
@@ -521,7 +522,7 @@ export function WizardReadingGuide({
     ? t('guide.prompt.serialSentence', { listed: firstPick })
     : t('guide.prompt.sentence', { listed: firstPick });
 
-  const renderManualRecovery = (includeHandoff: boolean) => {
+  const renderManualRecovery = (includeHandoff: boolean, includeNote = true, includePrompt = true) => {
     const preSteps = recoverySteps
       ? (kilnFrom !== undefined ? recoverySteps.slice(0, kilnFrom) : recoverySteps)
       : [];
@@ -532,7 +533,7 @@ export function WizardReadingGuide({
 
     const inner = (
       <>
-        {recoveryNote && (
+        {includeNote && recoveryNote && (
           <Note tone="info" title={forReader(recoveryNote.title, info.handheld)}>
             {forReader(recoveryNote.body, info.handheld)}
             {recoveryNote.link && <>{' '}<a className="link" href={recoveryNote.link.href} target="_blank" rel="noopener">{recoveryNote.link.text}</a></>}
@@ -555,17 +556,16 @@ export function WizardReadingGuide({
           <PhotoDialog frame={frame} />
         </div>
 
+        {includePrompt && <ChromePromptPicture listed={firstPick} sentence={promptSentence} />}
+
         {includeHandoff && (
-          <>
-            <ChromePromptPicture listed={firstPick} sentence={promptSentence} />
-            <GuideHandoff
-              compact
-              showQr={false}
-              eyebrow={t('guide.usbStart.eyebrow')}
-              body={forReader(t('guide.usbStart.bodyComputer', { pick: firstPick }), info.handheld)}
-              info={info}
-            />
-          </>
+          <GuideHandoff
+            compact
+            showQr={false}
+            eyebrow={t('guide.usbStart.eyebrow')}
+            body={forReader(t('guide.usbStart.bodyComputer', { pick: firstPick }), info.handheld)}
+            info={info}
+          />
         )}
 
         {postSteps.length > 0 && (
@@ -619,38 +619,43 @@ export function WizardReadingGuide({
     );
   };
 
-  const renderRecoverySection = (sectionId: string, heading: string, lede?: string) => (
-    <section id={sectionId} className={g.section} aria-labelledby={`${sectionId}-h`}>
-      <div className={g.sectionHead}>
-        <h2 id={`${sectionId}-h`} tabIndex={-1}>{heading}</h2>
-        {lede && <p>{lede}</p>}
-      </div>
+  const renderRecoverySection = (sectionId: string, heading: string, lede?: string) => {
+    const handoffInRecovery = !undo || skipsRemove;
+    const noteAlreadyShownInRemove = undo && !skipsRemove;
+    return (
+      <section id={sectionId} className={g.section} aria-labelledby={`${sectionId}-h`}>
+        <div className={g.sectionHead}>
+          <h2 id={`${sectionId}-h`} tabIndex={-1}>{heading}</h2>
+          {lede && <p>{lede}</p>}
+        </div>
 
-      {autoRecoveryOnUndo ? (
-        <>
-          <Note tone="info" title={cap(t('connect.undo.inRecovery', { the }))}>
-            {t('guide.undo.autoRecoveryBody', { app: frame.app, the })}
-          </Note>
-          <ChromePromptPicture listed={frame.felPick} sentence={t('guide.prompt.sentence', { listed: frame.felPick })} />
-          <GuideHandoff
-            compact
-            showQr={false}
-            eyebrow={t('guide.usbStart.eyebrow')}
-            body={forReader(t('guide.usbStart.bodyComputer', { pick: frame.felPick }), info.handheld)}
-            info={info}
-          />
-          <Collapsible.Root open={manualOpen} onOpenChange={setManualOpen} className={g.disclosure}>
-            <Collapsible.Trigger className={g.quietLink}>
-              {t('connect.manualFallback.toggle')}
-            </Collapsible.Trigger>
-            <Collapsible.Content className={g.disclosureBody}>
-              {renderManualRecovery(false)}
-            </Collapsible.Content>
-          </Collapsible.Root>
-        </>
-      ) : (
-        renderManualRecovery(true)
-      )}
+        {autoRecoveryOnUndo ? (
+          <>
+            <Note tone="info" title={cap(t('connect.undo.inRecovery', { the }))}>
+              {t('guide.undo.autoRecoveryBody', { app: frame.app, the })}
+            </Note>
+            <ChromePromptPicture listed={frame.felPick} sentence={t('guide.prompt.sentence', { listed: frame.felPick })} />
+            {handoffInRecovery && (
+              <GuideHandoff
+                compact
+                showQr={false}
+                eyebrow={t('guide.usbStart.eyebrow')}
+                body={forReader(t('guide.usbStart.bodyComputer', { pick: frame.felPick }), info.handheld)}
+                info={info}
+              />
+            )}
+            <Collapsible.Root open={manualOpen} onOpenChange={setManualOpen} className={g.disclosure}>
+              <Collapsible.Trigger className={g.quietLink}>
+                {t('connect.manualFallback.toggle')}
+              </Collapsible.Trigger>
+              <Collapsible.Content className={g.disclosureBody}>
+                {renderManualRecovery(false, !noteAlreadyShownInRemove, false)}
+              </Collapsible.Content>
+            </Collapsible.Root>
+          </>
+        ) : (
+          renderManualRecovery(handoffInRecovery, !noteAlreadyShownInRemove, true)
+        )}
 
       {(frame.recoveryHelp || frame.drivers) && (
         <Collapsible.Root open={helpOpen} onOpenChange={setHelpOpen} className={g.disclosure}>
@@ -668,8 +673,9 @@ export function WizardReadingGuide({
           </Collapsible.Content>
         </Collapsible.Root>
       )}
-    </section>
-  );
+      </section>
+    );
+  };
 
   const undoStepNumbers = skipsRemove
     ? { backup: 1, recovery: 2, restore: 3 }
@@ -748,12 +754,43 @@ export function WizardReadingGuide({
                   <h2 id="guide-remove-h" tabIndex={-1}>{`${undoStepNumbers.remove}. ${t('undo.remove.title', { app: frame.app })}`}</h2>
                   <p>{forReader(frame.undo.giveBack.lede, info.handheld)}</p>
                 </div>
+                {frame.recoveryNote && (
+                  <Note tone="info" title={forReader(frame.recoveryNote.title, info.handheld)}>
+                    {forReader(frame.recoveryNote.body, info.handheld)}
+                    {frame.recoveryNote.link && <>{' '}<a className="link" href={frame.recoveryNote.link.href} target="_blank" rel="noopener">{frame.recoveryNote.link.text}</a></>}
+                  </Note>
+                )}
+                {frame.usbAccessSteps && frame.recoverySteps && (
+                  <>
+                    <div className={x.ticksWrap} data-steps="pre-usb">
+                      <Instructions
+                        key={`${frame.id}:usb-access`}
+                        start={1}
+                        steps={frame.recoverySteps.slice(0, frame.usbAccessSteps).map((step) => frameRich(forReader(step, info.handheld)))}
+                        label={t('connect.steps')}
+                      />
+                    </div>
+                    <div className={g.photoRow}>
+                      <PhotoDialog frame={frame} />
+                    </div>
+                  </>
+                )}
                 <ChromePromptPicture
                   listed={frame.asks.connect.pick}
                   sentence={t('guide.prompt.sentence', { listed: frame.asks.connect.pick })}
                 />
+                <GuideHandoff
+                  compact
+                  showQr={false}
+                  eyebrow={t('guide.usbStart.eyebrow')}
+                  body={forReader(t('guide.usbStart.bodyComputer', { pick: frame.asks.connect.pick }), info.handheld)}
+                  info={info}
+                />
                 {canSkipRemove && (
                   <Note tone="info" title={t('undo.remove.skipButton')}>
+                    {wipes && undoDepths.includes('keep') && (
+                      <>{t('guide.undo.skipFactoryOnly', { factory: frame.undo.factory.title, keep: frame.undo.keep.title })}{' '}</>
+                    )}
                     {skipConsequence}
                     {frame.restoresControllerFirmwareOnRemoval && <>{' '}{t('undo.done.radioNext')}</>}
                   </Note>
@@ -772,6 +809,9 @@ export function WizardReadingGuide({
                 <h2 id="guide-restore-h" tabIndex={-1}>{`${undoStepNumbers.restore}. ${t('wizard.rail.restore')}`}</h2>
                 <p>{t('firing.note.undo')}</p>
               </div>
+              {skipsRemove && frame.asks.fastboot.body && (
+                <p className="small">{forReader(frame.asks.fastboot.body, info.handheld)}</p>
+              )}
               {undoDepths.length > 1 ? (
                 <div className={g.plainCards}>
                   {undoDepths.map((depth) => (
@@ -1052,6 +1092,17 @@ export function DeviceReadingGuide({
                   </div>
                 </Collapsible.Content>
               </Collapsible.Root>
+              {frame.drivers && (
+                <Collapsible.Root open={helpOpen} onOpenChange={setHelpOpen} className={g.disclosure}>
+                  <Collapsible.Trigger className={g.quietLink}>
+                    {helpOpen ? t('guide.drivers.hide') : t('guide.drivers.show')}
+                  </Collapsible.Trigger>
+                  <Collapsible.Content className={g.disclosureBody}>
+                    {frame.drivers.win && <DriverNote os="win" line={forReader(frame.drivers.win, info.handheld)} guide={frame.drivers.guide} />}
+                    {frame.drivers.linux && <DriverNote os="linux" line={forReader(frame.drivers.linux, info.handheld)} guide={frame.drivers.guide} />}
+                  </Collapsible.Content>
+                </Collapsible.Root>
+              )}
             </section>
 
             <section id="guide-restore" className={g.section} aria-labelledby="guide-restore-h">
@@ -1226,6 +1277,7 @@ export function DeviceReadingGuide({
               {w['app.pick.release'] && (
                 <Note tone="info" title={t('guide.device.appNote')}>
                   {forReader(w['app.pick.release'], info.handheld)}
+                  {inst?.touch === false && <>{' '}{t('guide.device.mouseAllow', { the: frame.the })}</>}
                 </Note>
               )}
             </section>
