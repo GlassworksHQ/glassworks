@@ -5,9 +5,21 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
+import android.graphics.Outline
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.LayerDrawable
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import dev.glassworks.engine.vitro.theme.ViewImageBackground
 import dev.glassworks.engine.vitro.theme.ViewImageBackground.Length
 import dev.glassworks.engine.vitro.theme.ViewImageBackground.Size
@@ -15,6 +27,7 @@ import dev.glassworks.engine.vitro.ui.BigPictures
 import dev.glassworks.engine.vitro.ui.CardPictureDrawable
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.HaCardDrawable
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.PhotoView
 import dev.glassworks.engine.vitro.ui.PictureBox
 import dev.glassworks.engine.vitro.ui.SizedPicture
@@ -23,7 +36,9 @@ import dev.glassworks.engine.vitro.ui.VitroImageCache
 import dev.glassworks.engine.vitro.ui.borderSurface
 import dev.glassworks.engine.vitro.ui.buildCardModSurface
 import dev.glassworks.engine.vitro.ui.displayLongerPx
+import dev.glassworks.engine.vitro.ui.uniformRadius
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
 
@@ -62,6 +77,22 @@ internal object ButtonCardPicture {
     }
 
     fun repeat(raw: String): Pair<Boolean, Boolean>? = REPEATS[raw.trim().lowercase(Locale.ROOT)]
+
+    /** Resolves `vw`/`vh` tokens in a `border-radius` value to CSS `px` so [CssCorners.parse] handles the whole value. */
+    fun resolveViewportRadii(raw: String, css: ButtonCardCss.Scoped, emPx: Float): String? {
+        if (!raw.contains("vw", ignoreCase = true) && !raw.contains("vh", ignoreCase = true)) return null
+        var changed = false
+        val out = raw.split('/').joinToString(" / ") { axis ->
+            axis.trim().split(SPACES).filter { it.isNotEmpty() }.joinToString(" ") { tok ->
+                val l = css.length(tok)
+                if (l != null && (l.unit == "vw" || l.unit == "vh")) {
+                    changed = true
+                    "${"%.4f".format(Locale.ROOT, l.px(0f, emPx))}px"
+                } else tok
+            }
+        }
+        return if (changed) out else null
+    }
 
     /**
      * The picture [decls] put behind the card, in the order the browser sets them; [value] fills in a declaration's
@@ -120,21 +151,98 @@ internal object ButtonCardPicture {
         return if (at?.small == true) at.copy(oversample = true) else at
     }
 
-    /** button-card's img#icon. Its own aspect sets the height, even if the bitmap was sampled. */
+    /**
+     * button-card's img#icon. Its own aspect sets the height, even if the bitmap was sampled.
+     *
+     * Corner radii ([setCorners], and optionally its `#img-cell`'s [setCellClip]) are drawn with a cached
+     * [BitmapShader] and [Canvas.drawPath] — no `clipPath`, so multi-corner and `%` radii work on every Android
+     * version without hurting scroll speed. [SizedPicture] delivers decoded [Bitmap]s for all pictures Vitro draws
+     * natively (rasterizing supported SVGs to a bitmap and decoding GIFs' first frame; unsupported/animated SVGs fall
+     * back to the frontend in `SvgPicture`). Recycled or null bitmaps draw nothing; a non-bitmap [Drawable] set
+     * directly falls back to [PhotoView.onDraw].
+     */
     class Entity(ctx: VitroCardContext) : PhotoView(ctx.context) {
         var aspect = 1f
             private set
+        private val dp = ctx.dp
         private var url: String? = null
+        private var ownCorners: CssCorners? = null
+        private var cellCorners: CssCorners? = null
+        private var cellLeft = 0f
+        private var cellTop = 0f
+        private var cellRight = 0f
+        private var cellBottom = 0f
+        private var cornerDraw: CornerDraw? = null
+
+        /** Whether the last [onDraw] ran [Path.op] (tests: skipped when no corner cutout meets the content box). */
+        internal val lastDrawIntersected: Boolean get() = cornerDraw?.lastDrawIntersected == true
+
+        /** How many times [CornerDraw] rebuilt its draw path (tests: unchanged across identical renders). */
+        internal val cornerRebuildCount: Int get() = cornerDraw?.rebuildCount ?: 0
+
         private val load by lazy(LazyThreadSafetyMode.NONE) {
             SizedPicture(ctx, this) {
                 box(width - paddingLeft - paddingRight, 0, false, resources.displayLongerPx)
             }
         }
 
+        fun setCorners(corners: CssCorners?) {
+            val next = corners?.takeUnless { it.even == 0f }
+            if (ownCorners == next) return
+            ownCorners = next
+            if (ownCorners == null && cellCorners == null) cornerDraw = null else cornerDraw?.invalidate()
+            invalidate()
+        }
+
+        fun setCellClip(corners: CssCorners?, left: Float, top: Float, right: Float, bottom: Float) {
+            val next = corners?.takeUnless { it.even == 0f }
+            if (next == null) {
+                if (cellCorners != null) {
+                    cellCorners = null
+                    if (ownCorners == null) cornerDraw = null else cornerDraw?.invalidate()
+                    invalidate()
+                }
+                return
+            }
+            if (cellCorners == next && cellLeft == left && cellTop == top && cellRight == right && cellBottom == bottom) return
+            cellCorners = next
+            cellLeft = left
+            cellTop = top
+            cellRight = right
+            cellBottom = bottom
+            cornerDraw?.invalidate()
+            invalidate()
+        }
+
+        override fun setImageDrawable(drawable: Drawable?) {
+            super.setImageDrawable(drawable)
+            cornerDraw?.onDrawableChanged((drawable as? BitmapDrawable)?.bitmap)
+        }
+
         override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
             super.onLayout(changed, left, top, right, bottom)
             // Padding can change in a state style without changing the bounds.
             if (!changed && url != null) load.resizedBox()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val d = drawable ?: return
+            val bmp = (d as? BitmapDrawable)?.bitmap
+            if (bmp != null && bmp.isRecycled) {
+                cornerDraw?.clearShader()
+                return
+            }
+            val own = ownCorners
+            val cell = cellCorners
+            if (bmp == null || (own == null && cell == null)) {
+                cornerDraw?.clearIntersected()
+                super.onDraw(canvas)
+                return
+            }
+            val holder = cornerDraw ?: CornerDraw().also { cornerDraw = it }
+            if (!holder.draw(canvas, bmp, d.alpha, width, height, paddingLeft, paddingTop, paddingRight, paddingBottom, dp, own, cell, cellLeft, cellTop, cellRight, cellBottom)) {
+                super.onDraw(canvas)
+            }
         }
 
         fun want(next: String?) {
@@ -153,6 +261,226 @@ internal object ButtonCardPicture {
                     h.toFloat() / w.coerceAtLeast(1)
                 } ?: 1f
                 requestLayout()
+            }
+        }
+
+        /** Holds native shader/path state only while this picture has rounded corners or a rounded cell clip. */
+        private class CornerDraw {
+            private val shaderPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            private val drawPath = Path()
+            private val clipScratch = Path()
+            private val shaderMatrix = Matrix()
+            private val paddingBox = RectF()
+            private val contentBox = RectF()
+            private val cellBox = RectF()
+            private val innerRadii = FloatArray(8)
+            private var shader: BitmapShader? = null
+            private var shaderBitmap: Bitmap? = null
+            private var builtBitmap: Bitmap? = null
+            private var builtW = -1
+            private var builtH = -1
+            private var builtPL = -1
+            private var builtPT = -1
+            private var builtPR = -1
+            private var builtPB = -1
+            private var builtOwn: CssCorners? = null
+            private var builtCell: CssCorners? = null
+            private val builtCellBox = RectF()
+            private var builtUsesShader = false
+            private var builtEmpty = false
+            var lastDrawIntersected = false
+                private set
+            var rebuildCount = 0
+                private set
+
+            fun invalidate() { builtW = -1 }
+            fun clearIntersected() { lastDrawIntersected = false }
+
+            fun clearShader() {
+                shader = null
+                shaderBitmap = null
+                shaderPaint.shader = null
+                builtBitmap = null
+            }
+
+            fun onDrawableChanged(next: Bitmap?) {
+                if (next !== shaderBitmap) clearShader() else builtBitmap = null
+            }
+
+            /** Returns true when drawn (or empty); false when the caller should fall back to [PhotoView.onDraw]. */
+            fun draw(
+                canvas: Canvas,
+                bmp: Bitmap,
+                alpha: Int,
+                w: Int,
+                h: Int,
+                pl: Int,
+                pt: Int,
+                pr: Int,
+                pb: Int,
+                dp: Float,
+                own: CssCorners?,
+                cell: CssCorners?,
+                cLeft: Float,
+                cTop: Float,
+                cRight: Float,
+                cBottom: Float,
+            ): Boolean {
+                cellBox.set(cLeft, cTop, cRight, cBottom)
+                if (bmp !== builtBitmap || w != builtW || h != builtH ||
+                    pl != builtPL || pt != builtPT || pr != builtPR || pb != builtPB ||
+                    own != builtOwn || cell != builtCell || (cell != null && cellBox != builtCellBox)
+                ) {
+                    rebuild(bmp, w, h, pl, pt, pr, pb, dp, own, cell)
+                }
+                if (builtEmpty) return true
+                if (!builtUsesShader) return false
+                shaderPaint.alpha = alpha
+                canvas.drawPath(drawPath, shaderPaint)
+                return true
+            }
+
+            private fun rebuild(
+                bmp: Bitmap,
+                w: Int,
+                h: Int,
+                pl: Int,
+                pt: Int,
+                pr: Int,
+                pb: Int,
+                dp: Float,
+                own: CssCorners?,
+                cell: CssCorners?,
+            ) {
+                rebuildCount++
+                builtBitmap = bmp
+                builtW = w; builtH = h
+                builtPL = pl; builtPT = pt; builtPR = pr; builtPB = pb
+                builtOwn = own; builtCell = cell
+                if (cell != null) builtCellBox.set(cellBox)
+
+                val contentW = (w - pl - pr).toFloat()
+                val contentH = (h - pt - pb).toFloat()
+                if (contentW <= 0f || contentH <= 0f || bmp.width <= 0 || bmp.height <= 0) {
+                    builtEmpty = true
+                    builtUsesShader = false
+                    lastDrawIntersected = false
+                    return
+                }
+                // Match ImageView's default FIT_CENTER placement inside the content box.
+                val scale = minOf(contentW / bmp.width, contentH / bmp.height)
+                val drawW = bmp.width * scale
+                val drawH = bmp.height * scale
+                val fitW = abs(drawW - contentW) <= 0.01f
+                val fitH = abs(drawH - contentH) <= 0.01f
+                val dx = if (fitW) pl.toFloat() else pl + (contentW - drawW) / 2f
+                val dy = if (fitH) pt.toFloat() else pt + (contentH - drawH) / 2f
+                contentBox.set(dx, dy, if (fitW) (w - pr).toFloat() else dx + drawW, if (fitH) (h - pb).toFloat() else dy + drawH)
+                paddingBox.set(pl.toFloat(), pt.toFloat(), (w - pr).toFloat(), (h - pb).toFloat())
+
+                // CSS Backgrounds & Borders §5.3: a replaced element's content clips at the content-edge curve
+                // (outer border-box radius minus adjacent padding on each side, square if either axis shrinks to 0).
+                val hasOwnCurve = own != null && own.insetRadii(w.toFloat(), h.toFloat(), dp, pl.toFloat(), pt.toFloat(), pr.toFloat(), pb.toFloat(), innerRadii)
+                val ownClips = hasOwnCurve && !CssCorners.contains(contentBox, paddingBox, innerRadii)
+                val cellClips = cell != null && !cell.contains(contentBox, cellBox, dp)
+                if (!ownClips && !cellClips) {
+                    builtEmpty = false
+                    builtUsesShader = false
+                    lastDrawIntersected = false
+                    return
+                }
+                if (cellClips && !RectF.intersects(contentBox, cellBox)) {
+                    builtEmpty = true
+                    builtUsesShader = false
+                    lastDrawIntersected = false
+                    return
+                }
+
+                drawPath.rewind()
+                var intersected = false
+                val fillsPaddingBox = contentBox == paddingBox
+                if (ownClips) {
+                    if (fillsPaddingBox) {
+                        drawPath.addRoundRect(paddingBox, innerRadii, Path.Direction.CW)
+                    } else {
+                        drawPath.addRect(contentBox, Path.Direction.CW)
+                        clipScratch.rewind()
+                        clipScratch.addRoundRect(paddingBox, innerRadii, Path.Direction.CW)
+                        drawPath.op(clipScratch, Path.Op.INTERSECT)
+                        intersected = true
+                    }
+                    if (cellClips) {
+                        cell!!.path(cellBox, dp, clipScratch)
+                        drawPath.op(clipScratch, Path.Op.INTERSECT)
+                        intersected = true
+                    }
+                } else if (contentBox.contains(cellBox)) {
+                    cell!!.add(drawPath, cellBox, dp)
+                } else {
+                    drawPath.addRect(contentBox, Path.Direction.CW)
+                    cell!!.path(cellBox, dp, clipScratch)
+                    drawPath.op(clipScratch, Path.Op.INTERSECT)
+                    intersected = true
+                }
+
+                if (bmp !== shaderBitmap) {
+                    shader = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+                    shaderBitmap = bmp
+                    shaderPaint.shader = shader
+                }
+                shaderMatrix.setScale(scale, scale)
+                shaderMatrix.postTranslate(dx, dy)
+                shader?.setLocalMatrix(shaderMatrix)
+                builtEmpty = drawPath.isEmpty
+                builtUsesShader = !builtEmpty
+                lastDrawIntersected = intersected
+            }
+        }
+    }
+
+    /**
+     * Keeps button-card's `#img-cell` children inside the cell's rounded corners without `clipPath`:
+     * a rotating child inside uniform corners uses the cell's stationary outline; any non-rotating child passes the
+     * cell's corners into [MdiIconView] / [Entity] so multi-corner and `%` radii clip on every Android version.
+     */
+    class CellClip(private val dp: Float) {
+        private var radius = 0f
+        private val outline = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, out: Outline) {
+                out.setRoundRect(0, 0, view.width, view.height, radius)
+            }
+        }
+
+        fun sync(
+            cell: ViewGroup,
+            icon: MdiIconView,
+            picture: Entity,
+            corners: CssCorners?,
+            overflowVisible: Boolean,
+            childRotates: Boolean,
+            w: Int,
+            h: Int,
+        ) {
+            if (overflowVisible || corners == null || w <= 0 || h <= 0) {
+                cell.clipChildren = !overflowVisible
+                cell.clipToOutline = false
+                icon.setCellClip(null, 0f, 0f, 0f, 0f, dp)
+                picture.setCellClip(null, 0f, 0f, 0f, 0f)
+                return
+            }
+            cell.clipChildren = true
+            val uniform = if (childRotates) corners.radii(w.toFloat(), h.toFloat(), dp).uniformRadius() else null
+            if (uniform != null) {
+                radius = uniform
+                cell.outlineProvider = outline
+                cell.clipToOutline = true
+                cell.invalidateOutline()
+                icon.setCellClip(null, 0f, 0f, 0f, 0f, dp)
+                picture.setCellClip(null, 0f, 0f, 0f, 0f)
+            } else {
+                cell.clipToOutline = false
+                icon.setCellClip(corners, -icon.left.toFloat(), -icon.top.toFloat(), (w - icon.left).toFloat(), (h - icon.top).toFloat(), dp)
+                picture.setCellClip(corners, -picture.left.toFloat(), -picture.top.toFloat(), (w - picture.left).toFloat(), (h - picture.top).toFloat())
             }
         }
     }
