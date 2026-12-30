@@ -124,6 +124,8 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
     private val configModes = stringList(config.raw, "hvac_modes")
     private val row = controlRow()
     private var activeControl: String? = null
+    /** Each input number's colors and buttons, for whether it can be used. Before the inputs, which add to it. */
+    private val inputs = ArrayList<(Boolean) -> Unit>(3)
     private val tempValue = mushroomLabel(ctx, 14f, ctx.theme.primaryTextColor, 700).apply { gravity = Gravity.CENTER }
     /** mushroom-input-number: − value + on one pill, [controlHeight] high. */
     private val tempControl = inputGroup(inputNumber(tempValue, null, "Decrease", "Increase") { step(it) })
@@ -163,6 +165,15 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
             }
             // `.container { overflow: hidden }` with the control's radius.
             clipToOutline = true
+            // `.button:disabled ha-icon` and `.value.disabled`; the wash under them stays.
+            inputs += { usable ->
+                val ink = if (usable) tint ?: ctx.theme.primaryTextColor else mushroomDisabled
+                value.setTextColor(ink)
+                for (b in arrayOf(getChildAt(0), getChildAt(2))) {
+                    b.isEnabled = usable
+                    ((b as FrameLayout).getChildAt(0) as MdiIconView).tintColor = ink
+                }
+            }
             fun stepper(icon: String, description: String, dir: Int) = FrameLayout(ctx.context).apply {
                 isClickable = true
                 contentDescription = description
@@ -394,6 +405,9 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
                 view.alpha = if (by.value == null) 1f else 0.5f
             }
             val ends = waitingRange(s)
+            // climate-temperature-control.ts: `.disabled=${!isAvailable(this.entity)}`, an unknown thermostat stays usable.
+            val usable = s.state != "unavailable"
+            inputs.forEach { it(usable) }
             show(tempValue, pressed, waiting(s), target)
             show(lowValue, pressedLow, ends?.first, targets?.low)
             show(highValue, pressedHigh, ends?.second, targets?.high)
@@ -411,7 +425,6 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
             }
             // The current mode: its icon in the mode's color, the button washed with it at 20% (off: grey). An unavailable
             // thermostat's are all disabled (climate-hvac-modes-control.ts: `.disabled=${!isAvailable(this.entity)}`).
-            val usable = s.state != "unavailable"
             modeButtons.forEach { (m, b) ->
                 val mc = if (m == "off") offButton else modeColors[m] ?: off
                 val current = m == state
