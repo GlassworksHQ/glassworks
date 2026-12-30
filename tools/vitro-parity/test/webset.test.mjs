@@ -132,7 +132,7 @@ const needsGh = { skip: process.platform === 'win32' && 'a shell script stands i
 
 test('a set is found though its storing job is on the second page of jobs', needsGh, (t) => {
   const got = finding(t, 0);
-  assert.match(got.stdout, new RegExp(`\nkey=${got.key}\nset=5\ndigest=${DIGEST}\nrun=7\n`));
+  assert.ok(got.stdout.includes(`\nkey=${got.key}\nset=5\ndigest=${DIGEST}\nrun=7\n`), got.stdout);
   assert.equal(got.asked, 1);
   assert.match(got.summary, /^Home Assistant's pictures come from the set drawn by run 7 /);
 });

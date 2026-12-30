@@ -30,8 +30,8 @@ private const val MJPEG = "multipart/x-mixed-replace; boundary=b"
  * An upstream whose silence needs no clock: each read gives the next of [feed], where null is a read that timed out,
  * and after those every read times out. A short timeout on a real socket would also cut off the wait for the headers.
  */
-private class ScriptedUpstream(vararg feed: Int?) : HttpURLConnection(URL("http://homeassistant.local")) {
-    private val left = ArrayDeque(feed.toList())
+private class ScriptedUpstream(feed: List<Int?> = emptyList()) : HttpURLConnection(URL("http://homeassistant.local")) {
+    private val left = ArrayDeque(feed)
     var timeouts = 0
         private set
     @Volatile var closed = false
@@ -136,7 +136,7 @@ class IslandProxyStreamTest {
     }
 
     @Test fun changingOnlyTheSessionClosesASilentCamera() {
-        val upstream = ScriptedUpstream(42)
+        val upstream = ScriptedUpstream(listOf(42))
         // The session changes while the proxy waits for the next frame.
         val got = relay(upstream, MJPEG) { upstream.timeouts == 0 }
         assertEquals(listOf(42), got)
@@ -147,21 +147,21 @@ class IslandProxyStreamTest {
         val streams = IslandProxyStream()
         // One more than the slots there are.
         repeat(9) {
-            val upstream = ScriptedUpstream(42)
+            val upstream = ScriptedUpstream(listOf(42))
             assertEquals(listOf(42), relay(upstream, "video/mp4", streams))
             assertEquals(2, upstream.timeouts)
         }
     }
 
     @Test fun evenASilentCameraEventuallyCloses() {
-        val upstream = ScriptedUpstream(42)
+        val upstream = ScriptedUpstream(listOf(42))
         assertEquals(listOf(42), relay(upstream, MJPEG))
         assertEquals(20, upstream.timeouts)
     }
 
     @Test fun aSlowCameraStaysOpen() {
-        val silence = arrayOfNulls<Int>(19)
-        val upstream = ScriptedUpstream(1, *silence, 2, *silence, 3)
+        val silence = List<Int?>(19) { null }
+        val upstream = ScriptedUpstream(listOf(1) + silence + 2 + silence + 3)
         assertEquals("a frame starts the count again", listOf(1, 2, 3), relay(upstream, MJPEG))
         assertEquals(19 + 19 + 20, upstream.timeouts)
     }
