@@ -381,4 +381,7 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** Explain confirmed missing and restored entities in place of their controls. */
     MORE_INFO_UNAVAILABLE(2027, 1),
+
+    /** A link that adds a to-do item finds a list that takes items, and says which one doesn't or that there's none. */
+    TODO_ADD_FINDS_LIST(2027, 1),
 }
