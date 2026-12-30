@@ -171,6 +171,7 @@ internal class HaBootstrapMetadata(
             if (!accessKnown()) return
             ArrayList(heldForAccess).also { heldForAccess.clear() }
         }
+        defaultPanel.check() // before the answers held for a panel that isn't the default any more
         ready.forEach { HaWsTransport.contained("held answer") { it() } } // a throw skips no other, nor onAccessKnown
         if (!closed.get()) listener.onAccessKnown() // after the held answers: a config held for this reaches the listener first
     }
@@ -236,6 +237,8 @@ internal class HaBootstrapMetadata(
         }
         listener.onDashboardRefused(refused)
     }
+
+    private val defaultPanel = DefaultPanel(transport, listener, { haConfig }) { if (accessKnownNow()) DefaultPanel.Known(panels) else null }
 
     fun fetchResources() = resources.fetchResources()
 
@@ -762,7 +765,7 @@ internal class HaBootstrapMetadata(
 
     /** The dashboard the client's start asks for first. */
     fun startWith(dashboardUrlPath: String?) {
-        pathLock.locked { requestedDashboardPath = dashboardUrlPath }
+        pathLock.locked { requestedDashboardPath = dashboardUrlPath; dashboardActive = dashboardUrlPath != DefaultPanel.WAITING }
     }
 
     /** Before the client's first connection: the browser's language and formats, and HA's strings as cached. */
@@ -817,6 +820,7 @@ internal class HaBootstrapMetadata(
             }
             if (resources.onCoreConfig(config)) ensureStrings(revalidate = true)
             generated.configChanged()
+            defaultPanel.check()
         }
         // 1. Themes
         transport.request(JSONObject().put("type", "frontend/get_themes")) { res ->
@@ -885,6 +889,7 @@ internal class HaBootstrapMetadata(
         }
         // The user's panels, which decide what HA's frontend opens for them ([mayOpen]), again whenever HA changes its
         // panels (a dashboard added, removed, or made admin only), as HA's frontend's panel collection does.
+        defaultPanel.follow()
         fetchPanels()
         transport.subscribe(JSONObject().put("type", "subscribe_events").put("event_type", "panels_updated")) {
             fetchPanels()

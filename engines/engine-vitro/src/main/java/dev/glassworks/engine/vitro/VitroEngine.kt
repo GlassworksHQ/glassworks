@@ -379,7 +379,7 @@ class VitroEngine(
                     return
                 }
                 // A location change alone cannot release an editor or a page waiting for a retry.
-                if (url != null && url == currentUrl && url == "$currentOrigin/" && vitroView.header.isEnergyPanel) return
+                if (root.routed(url)) return
                 if (url != null && !edited.waitsForIdle(url) && FallbackReturn.handsBack(url, proxyOrigin, ::isWebDashboard)) {
                     handBack.schedule(url)
                     return
@@ -516,6 +516,15 @@ class VitroEngine(
         /** The origin whose Home Assistant sent Overview to its Home panel ([homeInstead]): Back and Reload go there. */
         private var overviewHome: String? = null
 
+        /** Where Home Assistant's `/` leads: the panel's page, set to Default. */
+        private val root = RootPanel(main, { if (warmStart) WarmDashboardCache.of(activity) else null }, ::onPanelsHa, object : RootPanel.Page {
+            override val start get() = settings(activity.applicationContext).dashboard
+            override val drawn get() = displayedDashboard != null || fallbackInFront() || NativePanels.isOpen(vitroView)
+            override fun shows(address: String) = if (fallbackInFront()) startsAt(address, fallbackLocation) else startsAt(address, currentUrl) || sameDisplayedView(address, currentUrl.orEmpty())
+            override fun whenUnused(go: () -> Unit) = if (fallbackInFront()) trip.askWhenIdle() else if (!assist.showing && vitroView.unused()) go() else Unit
+            override fun open(address: String) = loadPage(address, PageVisit.REPLACE)
+        }).also { vitroView.sidebar.rootLeadsTo = it::at }
+
         /** The fallback page's latest location: where it was opened, then where Home Assistant's frontend went. */
         private var fallbackLocation: String? = null
 
@@ -528,7 +537,7 @@ class VitroEngine(
 
         /** The hand-off between the native view and HA's frontend, so it never looks like the app starting over (#1892). */
         private val trip: HandoffTrip = HandoffTrip(HandoffCurtain(container, vitroView, main, { HandoffLook.of(vitroView.headerTheme()) }), { Log.i(logTag, it) },
-            onReady = { main.post { if (!linkState.onEditReady(trip)) edited.look() } }, onIdle = { main.post { if (!disposed && fallbackInFront() && linkState.finishEditIfIdle(fallbackLocation)?.also(::finishEdit) != null) return@post; edited.idle() } })
+            onReady = { main.post { if (!linkState.onEditReady(trip)) edited.look() } }, onIdle = { main.post { if (!disposed && fallbackInFront() && linkState.finishEditIfIdle(fallbackLocation)?.also(::finishEdit) != null) return@post; edited.idle(); root.idle() } })
         private val curtain get() = trip.curtain
 
         /** What HA's frontend draws for a dashboard Vitro couldn't, taken back once an edit makes it one Vitro can. */
@@ -581,7 +590,8 @@ class VitroEngine(
          * (`home_assistant`): [load] sends those to HA's frontend.
          */
         private fun configuredDashboard(): String? =
-            settings(activity.applicationContext).dashboard?.takeIf { LovelaceParser.isDashboardUrl(it) && OAuth.origin(it) != null && !isWebDashboard(it) }
+            startAddress()?.takeIf { LovelaceParser.isDashboardUrl(it) && OAuth.origin(it) != null && !isWebDashboard(it) }
+        private fun startAddress(): String? = settings(activity.applicationContext).dashboard?.let { root.at(it) ?: it }
         private var currentUrl: String? = null
         @Volatile var currentOrigin: String? = null
         @Volatile private var currentDashboardPath: String? = null
@@ -679,7 +689,7 @@ class VitroEngine(
             if (disposed) return
             disposed = true
             islandServer.closeStreams()
-            handBack.clear(); linkState.clear()
+            handBack.clear(); linkState.clear(); root.forget()
             recorder.close()
             assist.close()
             readyOnBuild = null
@@ -965,11 +975,8 @@ class VitroEngine(
                 }
                 if (resolved != url) return loadPage(resolved, visit, keepPending)
             }
-            val redirected = host.redirect(url)
-            if (redirected != null) {
-                if (redirected == "about:blank") return
-                return loadPage(redirected, visit, keepPending)
-            }
+            host.redirect(url)?.let { return if (it == "about:blank") Unit else loadPage(it, visit, keepPending) }
+            root.open(url)?.let { return loadPage(it, visit, keepPending) }
             if (visit != PageVisit.LOAD && sameDocumentFragment(currentUrl, url) && nativeActive && ownsRoute() &&
                 !fallbackInFront() && vitroView.webViewIndex == null && currentUrl == lastNativeUrl && !isWebView(url)) {
                 moveOnPage(url)
@@ -993,7 +1000,7 @@ class VitroEngine(
             if (!dash || linkState.editView != null) {
                 leaveNativeDashboard()
                 if (visit != PageVisit.WEB && linkState.editView == null && onPanelsHa(url) && openNativePanel(url)) return
-                openInFallback(url, VitroDrawing.NOT_A_DASHBOARD_PAGE)
+                openInFallback(if (dash) url else root.frontend(url, client != null), VitroDrawing.NOT_A_DASHBOARD_PAGE)
                 return
             }
 
@@ -1005,7 +1012,7 @@ class VitroEngine(
             }
             val returning = !nativeActive && firstPaintReported && origin == currentOrigin && client != null
             nativeActive = true
-            val (dashPath, viewPath) = LovelaceParser.parseRoute(pageUrl)
+            val (dashPath, viewPath) = root.route(pageUrl)
             clarity.follow(origin, dashPath, viewPath)
             pendingViewPath = viewPath
             host.onPageStart(pageUrl)
@@ -1211,7 +1218,7 @@ class VitroEngine(
          */
         private fun returnTarget(orThePage: Boolean = false): String? =
             if (orThePage) lastNativeUrl?.takeUnless(::isWebDashboard) ?: configuredDashboard()?.let { homeInstead(it, overviewHome) }
-            else listOf(lastNativeUrl?.takeUnless(::isWebDashboard), configuredDashboard(), settings(activity.applicationContext).dashboard)
+            else listOf(lastNativeUrl?.takeUnless(::isWebDashboard), configuredDashboard(), startAddress())
                 .mapNotNull { it?.let { t -> homeInstead(t, overviewHome) } }.firstOrNull { !landsOn(it, currentUrl, displayedDashboard, vitroView.dashboard, currentUserId()) }
 
         /**
@@ -1296,13 +1303,6 @@ class VitroEngine(
          */
         private fun navigateInPlace(path: String, replace: Boolean = false) {
             val url = cardActionUrl(currentOrigin, path) ?: return
-            if (replace && path == "/" && vitroView.header.hasBackArrow) {
-                // HA's root resolves the user's default panel. Vitro would read it as the Lovelace dashboard.
-                leaveNativeDashboard()
-                currentUrl = url
-                openInFallback(url, VitroDrawing.NOT_A_DASHBOARD_PAGE)
-                return
-            }
             loadPage(url, if (replace) PageVisit.REPLACE else PageVisit.PUSH)
         }
 
@@ -1324,7 +1324,7 @@ class VitroEngine(
             islandSurfaces.forget(clearFallback = fallbackPage?.view?.visibility != View.VISIBLE) // the last server's islands' surfaces: theirs, not to be kept or shown again
             store.clear()
             VitroCardContext.clearImageCache()
-            frontendDashboards.clear(); overviewHome = null; edited.forget()
+            frontendDashboards.clear(); overviewHome = null; root.forget(); edited.forget()
         }
 
         /** Nothing of the last Home Assistant or sign-in carries over; its client closes first, so the clears stick. */
@@ -1669,6 +1669,9 @@ class VitroEngine(
                 if (generation == clientGeneration) configWatchers.forEach { runCatching { it(config) } }
                 post { vitroView.applyThemeConfig(config) }
             }
+
+            override fun storedDefaultPanel() = HaPageStorage.of(activity).items(origin)?.optString("defaultPanel")
+            override fun onDefaultPanel(path: String, settled: Boolean) = post { if (warm.stillSignedIn()) root.answered(origin, path, settled, warm) { currentDashboardPath } }
 
             override fun onDevices(devices: JSONArray) { if (generation == clientGeneration) host.tellOwnDevice(devices, origin) }
 

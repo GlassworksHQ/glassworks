@@ -57,7 +57,7 @@ internal fun VitroView.linkedViewIndices(cfg: DashboardConfig, shown: ViewConfig
 
 private fun VitroView.sameDashboardViewIndex(cfg: DashboardConfig, resolved: String, pageUrl: String?): Int? {
     val origin = haOrigin() ?: session?.haBase ?: return null
-    val targetUrl = cardActionUrl(origin, resolved) ?: return null
+    val targetUrl = cardActionUrl(origin, resolved)?.let { sidebar.rootLeadsTo(it) ?: it } ?: return null
     if (!LovelaceParser.isDashboardUrl(targetUrl)) return null
     if (HomeDashboardStrategy.webOnly(targetUrl, session?.haConfig?.invoke())) return null
     val (targetDash, targetViewPath) = LovelaceParser.parseRoute(targetUrl)

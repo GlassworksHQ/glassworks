@@ -106,6 +106,12 @@ class HaDashboardClient(
          */
         fun onDashboardRefused(urlPath: String?) {}
 
+        /** Home Assistant's root (`/`) opens the panel at [path] for this user, now ([DefaultPanel]). Not [settled] while it's starting. */
+        fun onDefaultPanel(path: String, settled: Boolean) {}
+
+        /** The `defaultPanel` an old frontend kept in the browser, for a user and a system without a default. */
+        fun storedDefaultPanel(): String? = null
+
         /** Someone saved the dashboard at [urlPath] (null: the default one), on screen or not (`lovelace_updated`). */
         fun onDashboardEdited(urlPath: String?) {}
 
@@ -381,8 +387,8 @@ class HaDashboardClient(
     /** The page left the dashboards for the fallback; the next [fetchDashboard] or [claimDashboard] takes them back. */
     fun releaseDashboard() = metadata.releaseDashboard()
 
-    /** Loads a different Lovelace dashboard config over the live socket ([HaBootstrapMetadata.fetchDashboard]). */
-    fun fetchDashboard(urlPath: String?) = metadata.fetchDashboard(urlPath)
+    /** Loads a different Lovelace dashboard config over the live socket ([HaBootstrapMetadata.fetchDashboard]); none while [DefaultPanel.WAITING]. */
+    fun fetchDashboard(urlPath: String?) = if (urlPath == DefaultPanel.WAITING) metadata.releaseDashboard() else metadata.fetchDashboard(urlPath)
 
     /**
      * Calls a Home Assistant service (e.g., `light.toggle`, `climate.set_temperature`). A call HA turns down, or one

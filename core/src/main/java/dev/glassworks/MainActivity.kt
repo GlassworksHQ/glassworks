@@ -1940,7 +1940,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     private fun goHome() {
         val dashboard = homeTarget() ?: return
-        if (!pageAuth.switchingAccount && currentUrl?.let { FrontendUrls.onDashboard(it, dashboard) } == true) return
+        if (!pageAuth.switchingAccount && currentUrl?.let { FrontendUrls.onDashboard(it, dashboard, firstDashboardView) } == true) return
         Log.i(TAG, "Home: back to the dashboard")
         loadDashboard(home = true)
     }

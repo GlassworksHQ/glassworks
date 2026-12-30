@@ -156,6 +156,11 @@ class FrontendUrlsResolveTest {
         assertTrue(FrontendUrls.onDashboard("http://192.0.2.10:8123/lovelace/0", root))
         assertTrue(FrontendUrls.onDashboard("http://192.0.2.10:8123", root))
         assertFalse(FrontendUrls.onDashboard("http://192.0.2.10:8123/history", root))
+        // The user's default dashboard is another one: that's the panel's, and Overview isn't (#5594).
+        assertTrue(FrontendUrls.onDashboard("http://192.0.2.10:8123/dashboard-wall/kitchen", root, "http://192.0.2.10:8123/dashboard-wall/0"))
+        assertFalse(FrontendUrls.onDashboard("http://192.0.2.10:8123/lovelace/0", root, "http://192.0.2.10:8123/dashboard-wall/0"))
+        assertTrue(FrontendUrls.onDashboard("http://192.0.2.10:8123/lovelace/1", root, "http://192.0.2.10:8123/lovelace/0"))
+        assertTrue(FrontendUrls.onDashboard("http://192.0.2.10:8123/home", root, "https://example.com/dashboard-wall/0"))
         // Default ports, and hosts java.net.URI reads none from.
         assertTrue(FrontendUrls.onDashboard("http://192.0.2.10/dashboard-wall/0", "http://192.0.2.10:80/dashboard-wall/0"))
         assertTrue(FrontendUrls.onDashboard("http://home_assistant:8123/dashboard-wall/0?external_auth=1", "http://Home_Assistant:8123/dashboard-wall/0"))

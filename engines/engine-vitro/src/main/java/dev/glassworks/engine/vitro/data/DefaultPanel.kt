@@ -1,0 +1,93 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.data
+
+import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
+import org.json.JSONObject
+
+/**
+ * Which panel Home Assistant's root (`/`) opens for the signed-in user, by the rule of its frontend (the same in
+ * 20260930.5 to 20261223.0: `src/data/panel.ts` `getDefaultPanelUrlPath` and `getDefaultPanel`): the default the user
+ * picked, else the system's, else the one an old frontend kept in the browser, else `home`; and `home` for a `lovelace`
+ * without a dashboard of its own, and for a panel the user doesn't have (deleted, or for administrators only, which
+ * `get_panels` leaves out for everyone else). It can be any panel: a dashboard, Energy, Map, a custom one.
+ *
+ * Follows both defaults on every connection, and tells [HaDashboardClient.Listener.onDefaultPanel] once Home Assistant has
+ * said them and the user's panels ([check]), then on each change. A default it refuses to tell counts as none, as in its
+ * frontend. The socket's thread.
+ */
+internal class DefaultPanel(
+    private val transport: HaWsTransport,
+    private val listener: HaDashboardClient.Listener,
+    private val haConfig: () -> JSONObject,
+    /** This connection's panels, once it said who the user is and which panels they have. Null inside: it refused. */
+    private val access: () -> Known?,
+) {
+    class Known(val panels: HaPanels?)
+
+    /** [settled]: Home Assistant has started, so a panel that isn't there won't still come. */
+    data class Answer(val path: String, val settled: Boolean)
+
+    /** One of the two defaults on this connection. */
+    private class Choice(val scope: String) {
+        @Volatile var known = false
+        @Volatile var path: String? = null
+    }
+
+    private val user = Choice("user")
+    private val system = Choice("system")
+    @Volatile private var told: Answer? = null
+
+    /** A connection authenticated: asked just before the panels. */
+    fun follow() {
+        val gen = transport.generation
+        val choices = listOf(user, system)
+        choices.forEach { it.known = false }
+        for (choice in choices) {
+            fun set(path: String?) {
+                if (gen != transport.generation) return
+                choice.path = path
+                choice.known = true
+                check()
+            }
+            transport.subscribeWithId(
+                JSONObject().put("type", "frontend/subscribe_${choice.scope}_data").put("key", "core"), onError = { set(null) }, expectedGen = gen,
+            ) { _, event -> set(event.optJSONObject("value")?.opt("default_panel") as? String) }
+        }
+    }
+
+    /** One of its parts may have changed: the defaults, the panels, or that Home Assistant has started. */
+    fun check() {
+        if (!user.known || !system.known) return
+        val panels = (access() ?: return).panels
+        val config = haConfig()
+        val running = config.optString("state") == "RUNNING" && !config.optBoolean("recovery_mode")
+        val answer = resolve(chosen(user.path, system.path) { listener.storedDefaultPanel() }, panels, running)
+        if (answer == told) return
+        told = answer
+        listener.onDefaultPanel(answer.path, answer.settled)
+    }
+
+    companion object {
+        /** The dashboard path of a page that opens the root before Home Assistant has said what it opens. No real path equals it. */
+        const val WAITING = "\u0000root"
+
+        /** `getDefaultPanelUrlPath`, before the panels are looked at. [stored]: the browser's `defaultPanel`, a string in JSON. */
+        fun chosen(user: String?, system: String?, stored: () -> String?): String =
+            user?.ifBlank { null } ?: system?.ifBlank { null } ?: stored()?.trim('"')?.ifBlank { null } ?: HomeDashboardStrategy.PANEL
+
+        /** Overview (`lovelace`) when there's nothing else to tell: the panels were refused, or have no `home`. */
+        fun resolve(chosen: String, panels: HaPanels?, running: Boolean): Answer {
+            val overview = HaDashboardClient.DEFAULT_DASHBOARD_PANEL
+            panels ?: return Answer(overview, settled = false)
+            val there = chosen in panels.components && (chosen != overview || panels.panel(overview)?.optJSONObject("config") != null)
+            return when {
+                there -> Answer(chosen, settled = true)
+                HomeDashboardStrategy.PANEL in panels.components -> Answer(HomeDashboardStrategy.PANEL, running)
+                else -> Answer(overview, running)
+            }
+        }
+    }
+}

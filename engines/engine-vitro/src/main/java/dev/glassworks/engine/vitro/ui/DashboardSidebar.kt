@@ -34,6 +34,8 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
     /** What only HA's frontend draws, on the current page: its notification drawer, or its sidebar editor. */
     var frontendAction: (HeaderAction) -> Unit = {}
     var onEntitiesChanged: () -> Unit = {}
+    /** The address Home Assistant's root leads to, or null for another address or when it isn't known ([dev.glassworks.engine.vitro.RootPanel.at]). */
+    var rootLeadsTo: (String) -> String? = { null }
     @Volatile var entityIds: Set<String> = emptySet()
         private set
 

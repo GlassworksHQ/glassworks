@@ -3042,7 +3042,7 @@ class VitroFallbackReturnTest {
         assertEquals("never resolved against /energy to reach /home", 0, overviewRequests())
     }
 
-    @Test fun energyArrowLeavesTheDefaultPanelToHAForAnExternalBackPath() {
+    @Test fun energyArrowOpensTheDefaultPanelForAnExternalBackPath() {
         gridMeter()
         server.otherPanels = summaryPanels + ("home" to "home")
         val fb = RecordingEngine()
@@ -3050,15 +3050,9 @@ class VitroFallbackReturnTest {
         val view = vitroView(page)
         assertEquals("$base/energy/electricity?historyBack=1&backPath=%2F%2Fexample.org", host.locations.last())
         view.header.navigationView!!.performClick()
-        awaitMain("the HA root") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
-        assertEquals("$base/", fb.fallbackPage().loads.single())
-        fb.fallbackOpen().host.onLocationChange("$base/")
-        after(1_000)
-        assertFallback(page, fb.fallbackPage())
-        fb.fallbackOpen().host.onLocationChange("$base/home/overview")
-        // HA replaced its root with Home. Taking that redirect back would put the root into Vitro's history.
-        awaitMain("the default dashboard") { host.locations.last() == "$base/home/overview" }
-        assertFallback(page, fb.fallbackPage())
+        // HA's root, which leads to the user's default panel: Home here, drawn by Vitro.
+        awaitMain("the default panel") { host.locations.last() == "$base/home/overview" }
+        assertTrue("no page of HA's frontend", fb.opens.isEmpty())
         assertEquals(0, overviewRequests())
     }
 

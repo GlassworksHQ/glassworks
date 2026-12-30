@@ -281,9 +281,13 @@ class HaDashboardClientTest {
         // HA's config, followed as home-assistant-js-websocket's subscribeConfig follows it.
         assertEquals("core_config_updated", sent[3].getString("event_type"))
         assertEquals((1..11).toList(), sent.take(11).map { it.getInt("id") })
-        // After the user's: their panels (what HA's frontend opens for them), and HA's changes to them.
-        assertEquals(listOf("get_panels", "subscribe_events"), sent.drop(14).take(2).map { it.getString("type") })
-        assertEquals("panels_updated", sent[15].getString("event_type"))
+        // After the user's: the default dashboards, their panels (what HA's frontend opens for them), and HA's changes to them.
+        assertEquals(
+            listOf("frontend/subscribe_user_data", "frontend/subscribe_system_data", "get_panels", "subscribe_events"),
+            sent.drop(14).take(4).map { it.getString("type") },
+        )
+        assertEquals(listOf("core", "core"), sent.drop(14).take(2).map { it.getString("key") })
+        assertEquals("panels_updated", sent[17].getString("event_type"))
         // Then the registries native cards draw with, followed on every connection.
         awaitCondition("registry events subscribed") { server.eventSubscriptionId("area_registry_updated") != null }
         assertEquals(
@@ -2456,8 +2460,8 @@ class HaDashboardClientTest {
         val c = connected(connect = { url ->
             SpySocket(server.connect(url), before = { msg -> writers += msg.optString("type") to Thread.currentThread().name })
         })
-        // auth + 11 startup requests + 3 user-data requests + the panels and their subscription
-        awaitCondition("startup writes") { writers.size >= 17 }
+        // auth + 11 startup requests + 3 user-data requests + the 2 default dashboards + the panels and their subscription
+        awaitCondition("startup writes") { writers.size >= 19 }
         val caller = Thread.currentThread()
 
         c.callService("light", "turn_on")
@@ -2479,7 +2483,7 @@ class HaDashboardClientTest {
         // this test orders.
         val display = setOf("config/entity_registry/list_for_display", "config/device_registry/list", "config/area_registry/list", "frontend/get_icons", "frontend/get_translations")
         val after = server.received.drop(1).filter {
-            it.getInt("id") > 16 && it.getString("type") !in display && !it.optString("event_type").endsWith("_registry_updated")
+            it.getInt("id") > 18 && it.getString("type") !in display && !it.optString("event_type").endsWith("_registry_updated")
         }.map {
             if (it.getString("type") == "call_service") it.getString("service") else it.getString("type")
         }
