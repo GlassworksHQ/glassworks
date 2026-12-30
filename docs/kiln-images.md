@@ -39,6 +39,7 @@ export const GLASS_PANES_IMAGE: ImageRecipe = {
   project: { name: 'git-nimrod/glass-panes', href: 'https://github.com/git-nimrod/glass-panes' },
   licence: 'MIT; the image’s parts keep their own',
   summary: 'Replaces everything on the Mirror with Android 6.0.1 as its release has it, with its own Mirror Kiosk app.',
+  advice: { tag: 'alternative', trade: 'Loses hardware video decoding. Video uses slower software decoding.' },
   support: { name: 'Lemon Glass Panes on GitHub', href: 'https://github.com/git-nimrod/glass-panes/issues' },
   release: { name: 'lemonglass-panes-2ao-v1.0.1226', href: 'https://github.com/git-nimrod/glass-panes/releases/tag/lemonglass-panes-2ao-v1.0.1226' },
   next: { name: 'its README', href: 'https://github.com/git-nimrod/glass-panes#readme' },
@@ -68,6 +69,7 @@ export const GLASS_PANES_IMAGE: ImageRecipe = {
 | `id` | The image's id in Kiln's link. `glassworks` is taken |
 | `name`, `by`, `project` | Shown on the card, and on every screen of the install: "Lemon Glass Panes is made by git-nimrod. Questions about it go to its project." They must match the frame's `credits` entry for the image (`frames/<id>/design/frame.json`) |
 | `licence`, `summary` | The card's licence row and its one line, which opens with what happens to the device (replaced, or kept with a way back) |
+| `advice` | Optional. `trade` is what the image costs the person, shown on its card with the first sentence in bold. `tag` is `alternative`: a community image can't be `recommended` |
 | `support` | Where questions go. The card says "Its project, on GitHub" |
 | `release` | The release the files come from, named on the download screen |
 | `next` | Where the person carries on after Done, e.g. your install guide |

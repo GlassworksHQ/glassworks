@@ -21,16 +21,14 @@ internal class EnergyResources(prefs: EnergyPrefs) {
         val type = card.type
         if (type == "home-summary") return unknown && card.raw.opt("summary") == "energy"
         if (type == "energy-compare" || type == "energy-date-selection") return false
-        if (unknown) return type.startsWith("energy-") || type in otherCards
-        if (!heat || type != "energy-sources-table") return false
-        val types = card.raw.optJSONArray("types") ?: return true
-        return (0 until types.length()).any { types.opt(it) == "heat" }
+        return unknown && (type.startsWith("energy-") || type in otherCards)
     }
 
     companion object {
         private val otherCards = setOf(
             "power-sources-graph", "power-total", "gas-total", "water-total",
-            "power-sankey", "gas-sankey", "water-sankey", "gas-flow-sankey", "water-flow-sankey",
+            "power-sankey", "gas-sankey", "water-sankey", "heat-sankey", "gas-flow-sankey", "water-flow-sankey",
+            "gas-devices-graph", "gas-devices-detail-graph", "water-devices-graph", "water-devices-detail-graph", "heat-devices-graph", "heat-devices-detail-graph",
         )
         fun check(config: JSONObject, prefs: EnergyPrefs): EnergyResources? =
             if (HaRelease.hasReported(HaChange.ENERGY_RESOURCES, config)) prefs.resources.takeIf { it.needsPanel } else null

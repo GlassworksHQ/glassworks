@@ -24,6 +24,8 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.ActionConfirmation
+import dev.glassworks.engine.vitro.ui.followPageParagraph
+import dev.glassworks.engine.vitro.ui.GeckoWrap
 import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -434,12 +436,15 @@ internal class ConfirmView(
     private var fade: android.animation.ValueAnimator? = null
 
     val titleView: TextView = cssText(ctx, ctx.pageSize(PageSize.XL), theme.primaryTextColor, Inter.MEDIUM).apply {
+        followPageParagraph()
         text = words.title
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
     val textView: TextView = cssText(ctx, ctx.pageSize(PageSize.M), theme.primaryTextColor).apply {
-        text = words.text
+        followPageParagraph()
+        // The plain confirmation is one HTML paragraph with normal whitespace.
+        text = GeckoWrap.collapse(words.text, preLine = false)
         cssWrap()
     }
     val dismissButton = HaButton(ctx, accent = false).apply { setFooterLabel(words.dismiss) }

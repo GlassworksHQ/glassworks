@@ -10,7 +10,10 @@ import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.ui.Inter
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -46,6 +49,21 @@ internal class CalendarTimedEvent(
     var exactTop = 0f
     private var timeBox = 0f
     private var titleBox = 0f
+    private var dotMargin = 4f
+    private val textStart get() = 1f + 8f + 2f * dotMargin
+
+    /** FullCalendar 7's DayGridRow forces empty time text on a micro day. A narrow day uses the classic theme's xxs row. */
+    fun fitPanelDay(narrow: Boolean, micro: Boolean) {
+        time.visibility = if (micro) GONE else VISIBLE
+        val margin = if (narrow) 1f else 4f
+        if (margin == dotMargin) return
+        dotMargin = margin
+        val size = ctx.scaledSp(ctx.fixedTextSize(if (narrow) 11f else 12f))
+        time.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, size)
+        time.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, size)
+        title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, size)
+        title.cssTypeface = VitroFonts.typeface(ctx.context, Inter.BOLD, size)
+    }
 
     init {
         addView(dot)
@@ -69,10 +87,10 @@ internal class CalendarTimedEvent(
         val ttw = CssFlex.width(title)
         // What the two texts have: the box less the event's padding, the dot and its margins, the gap and each text's
         // padding (1 + 4 + 8 + 4 before, 2 + 1 + 1 + 1 + 1 + 1 after).
-        val avail = w - (TEXT_START + 2f + 4f + 1f) * dp
+        val avail = w - (textStart + 2f + 4f + 1f) * dp
         val (t, tt) = CssFlex.shrink(floatArrayOf(tw, ttw), CalendarBar.SHRINK, FloatArray(2), avail)
         timeBox = t + 2f * dp
-        titleBox = tt + 2f * dp
+        titleBox = if (time.visibility == GONE) w - (textStart + 1f) * dp else tt + 2f * dp
         val any = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         fun exact(px: Float) = MeasureSpec.makeMeasureSpec(px.roundToInt().coerceAtLeast(0), MeasureSpec.EXACTLY)
         dot.measure(exact(8f * dp), exact(8f * dp))
@@ -94,17 +112,13 @@ internal class CalendarTimedEvent(
             // GeckoView draws text at a fraction of a px, and snaps the dot's box.
             if (v is TextView) v.translationX = exact - left
         }
-        place(dot, 5f * dp, (exactTop + (h - 8f * dp) / 2f).roundToInt())
+        place(dot, (1f + dotMargin) * dp, (exactTop + (h - 8f * dp) / 2f).roundToInt())
         // The line box under the event's and the text row's 1 px of padding, each baseline where GeckoView snaps it.
         val lineTop = exactTop + 2f * dp
-        val x = TEXT_START * dp + dp
+        val x = textStart * dp + dp
         place(time, x, CalendarCardView.moreLinkTop(time, lineTop, time.textSize * 1.6f))
-        place(title, x + timeBox + 2f * dp, CalendarCardView.moreLinkTop(title, lineTop, title.textSize * 1.6f))
-    }
-
-    private companion object {
-        /** Where the time's box starts, CSS px: the event's padding, the dot and its two margins. */
-        const val TEXT_START = 1f + 4f + 8f + 4f
+        val titleX = if (time.visibility == GONE) x else x + timeBox + 2f * dp
+        place(title, titleX, CalendarCardView.moreLinkTop(title, lineTop, title.textSize * 1.6f))
     }
 }
 

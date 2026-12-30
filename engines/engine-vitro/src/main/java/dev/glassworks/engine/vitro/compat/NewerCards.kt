@@ -25,19 +25,19 @@ internal object NewerCards {
      */
     private class Option(val since: HaChange, val type: String, val key: String, val active: (Any) -> Boolean = { true })
 
-    private val pending = listOf("energy-sankey", "power-sankey", "gas-sankey", "water-sankey", "gas-flow-sankey", "water-flow-sankey").map {
-        Option(HaChange.ENERGY_RESOURCES, it, "show_untracked") { value -> value == false }
-    } + mapOf(
-        "gas" to listOf("gas-sankey", "gas-flow-sankey", "gas-total"),
-        "water" to listOf("water-sankey", "water-flow-sankey", "water-total"),
-        "electricity" to listOf("energy-devices-graph", "energy-devices-detail-graph"),
+    private val pending = mapOf(
+        "gas" to listOf("gas-total"),
+        "water" to listOf("water-total"),
     ).flatMap { (resource, types) ->
         types.map { Option(HaChange.ENERGY_RESOURCES, it, "resource") { value -> value != resource } }
     }
 
     /** What [NativeOptions] lists as native but Vitro only draws from a release on: before it, HA's page keeps the view. */
     private val newKeys = listOf("hidden_entities", "hide_empty").map { Option(HaChange.HOME_SUMMARY_FILTERS, "home-summary", it) }
-    private val newTypes = listOf("energy-heat-graph", "energy-resource-graph").associateWith { HaChange.ENERGY_RESOURCES }
+    private val newTypes = listOf(
+        "energy-heat-graph", "energy-resource-graph", "heat-sankey", "energy-resource-sankey", "energy-resource-flow-sankey",
+        "gas-devices-graph", "gas-devices-detail-graph", "water-devices-graph", "water-devices-detail-graph", "heat-devices-graph", "heat-devices-detail-graph",
+    ).associateWith { HaChange.ENERGY_RESOURCES }
     private val newFeatures = mapOf("time-set" to HaChange.TILE_TIME_SET, "timer-progress" to HaChange.TILE_TIMER_PROGRESS)
 
     fun decision(view: ViewConfig, haConfig: JSONObject?, energy: EnergyResources? = null): WebFallback.Decision? {

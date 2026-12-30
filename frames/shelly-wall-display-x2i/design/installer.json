@@ -119,7 +119,7 @@
         "lede": "Keep your panel powered on and plugged in. Kiln removes Glassworks, turns Shelly's launcher back on, and restarts straight into recovery mode.",
         "giving": "Removing Glassworks",
         "back": "Glassworks is removed and Shelly's launcher is back on",
-        "stillOn": "Shelly's launcher is back on, but Glassworks is still active"
+        "stillOn": "Glassworks is still active"
       }
     },
     "silent": {

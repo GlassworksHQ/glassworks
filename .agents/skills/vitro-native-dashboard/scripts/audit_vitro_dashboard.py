@@ -83,6 +83,15 @@ NATIVE_CORE_TYPES = {
     "energy-water-graph",
     "energy-heat-graph",
     "energy-resource-graph",
+    "heat-sankey",
+    "energy-resource-sankey",
+    "energy-resource-flow-sankey",
+    "gas-devices-graph",
+    "gas-devices-detail-graph",
+    "water-devices-graph",
+    "water-devices-detail-graph",
+    "heat-devices-graph",
+    "heat-devices-detail-graph",
     "energy-devices-graph",
     "energy-devices-detail-graph",
     "power-sources-graph",
@@ -140,7 +149,12 @@ NATIVE_HACS_TYPES = {
 }
 
 # What each native card draws exactly as HA does: the engine's declaration, which NativeOptions.kt documents.
-_COMPAT_DIR = Path(os.environ["GLASSWORKS_VITRO_COMPAT_DIR"]) if os.environ.get("GLASSWORKS_VITRO_COMPAT_DIR") else None
+# Outside a checkout, the three rules files may sit beside this script (https://www.glassworks.dev/agents/vitro.md).
+_HERE = Path(__file__).resolve().parent
+_COMPAT_DIR = (
+    Path(os.environ["GLASSWORKS_VITRO_COMPAT_DIR"]) if os.environ.get("GLASSWORKS_VITRO_COMPAT_DIR")
+    else _HERE if (_HERE / "native-options.json").is_file() else None
+)
 NATIVE_OPTIONS_FILE = (
     (_COMPAT_DIR / "native-options.json") if _COMPAT_DIR
     else Path(__file__).resolve().parents[4] / "engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/native-options.json"
@@ -3229,6 +3243,9 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
                         f"  TIER 3 [GECKOVIEW]  {loc}: type='{ctype}': {'; '.join(reasons)}")
         return
 
+    for release, types in COMPAT.get("coreTypesSince", {}).items():
+        if ctype in types:
+            warnings.append(f"  WARN  {loc}: type='{ctype}' needs Home Assistant {release}. On an older one its view opens in Home Assistant's frontend")
     if ctype == "entities":
         warnings += [f"  WARN  {loc}: {note}" for note in confirmation_notes(card)]
     if ctype == "custom:bubble-card" and "var(" in str(card.get("styles") or "").lower():

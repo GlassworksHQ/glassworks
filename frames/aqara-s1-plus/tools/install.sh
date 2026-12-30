@@ -113,6 +113,45 @@ panel_wifi() {
   if [[ $WIFI_OWNER == unknown ]] && ! adb shell ip -4 -o addr show wlan0 2>/dev/null | grep -q 'inet '; then WIFI_OWNER=none; fi
   return 0
 }
+# Android's network check, which "Block Aqara cloud" turned off. The app may have written the block's switch on just now, so
+# a switch that is on always goes off. Then the frame agent, which alone knows the old value, puts it back. It says off even
+# if that failed, so the value decides. As networkCheckBack in installer/src/provision.ts.
+panel_get() { adb shell "timeout 10 $*" | tr -d '\r' || true; }
+NET_BACK=1 NET_VALUE=""
+net_check_back() { # [again]: before Glassworks goes, and once it is gone. 30 s at most; never a reason to stop.
+  local prop status tries=20 settle=1 i end=$((SECONDS + 30))
+  if [[ ${1:-} == again && $NET_BACK -eq 0 ]]; then tries=6; fi
+  NET_BACK=0
+  prop=$(panel_get getprop persist.glassworks.aqara_block) status=$(panel_get getprop sys.glassworks.aqara.block)
+  NET_VALUE=$(net_value)
+  # never set, the switch counts as on: then the agent's word says whether the block is
+  if [[ ( -n $prop && $prop != off ) || ( -n $status && $status != off && $NET_VALUE == 0 ) ]]; then
+    adb shell "timeout 10 setprop persist.glassworks.aqara_block off" || return 0
+    if [[ -n $status ]]; then
+      if [[ $status == off ]]; then settle=8; fi   # it may be in a loop that read on
+      if [[ $tries -lt $settle ]]; then tries=$settle; fi
+      for ((i = 1; ; i++)); do
+        if [[ $i -gt $tries || $SECONDS -ge $end ]]; then NET_VALUE=$(net_value); return 0; fi
+        sleep 1
+        if [[ $i -ge $settle && $(panel_get getprop sys.glassworks.aqara.block) == off ]]; then break; fi
+      done
+    fi
+    NET_VALUE=$(net_value)
+  fi
+  if [[ -n $NET_VALUE && $NET_VALUE != 0 ]]; then NET_BACK=1; fi
+}
+net_value() { panel_get settings get global captive_portal_mode; } # 0: off, "null": unset (on)
+net_check_warn() {
+  if [[ $NET_BACK -eq 1 ]]; then return 0; fi
+  if [[ $NET_VALUE == 0 ]]; then
+    echo "  To turn Android's network check back on, run: adb shell settings delete global captive_portal_mode" >&2
+    echo "  It is still off, and without it the panel won't notice when a Wi-Fi network needs you to sign in." >&2
+  else
+    echo "  In a minute, run: adb shell settings get global captive_portal_mode" >&2
+    echo "  If that prints 0, run: adb shell settings delete global captive_portal_mode" >&2
+    echo "  This script could not confirm that Android's network check stays on." >&2
+  fi
+}
 # Glassworks is gone, by a package listing that worked (a failed listing says nothing).
 absent() { local l; l=$(adb shell pm list packages "$PKG") || return 1; ! tr -d '\r' <<<"$l" | grep -qx "package:$PKG"; }
 wifi_at_risk() { [[ $WIFI_OWNER == kiosk || $WIFI_OWNER == unknown ]]; }
@@ -490,6 +529,7 @@ if [[ $UNDO -eq 1 ]]; then
   try adb shell service call A_device_control 7 i32 1 i32 0
   try adb shell pm enable com.baidu.input_auto
   try adb shell ime set com.baidu.input_auto/.ImeService
+  if [[ $DRY -eq 1 ]]; then echo "  + adb shell setprop persist.glassworks.aqara_block off   # if the frame agent's block is on"; else net_check_back; fi
   # Remove the kiosk (it restarts itself as a foreground service, so stopping it is not enough);
   # fall back to disabling it. Reinstall with this script.
   try adb shell am force-stop "$PKG"
@@ -519,6 +559,7 @@ if [[ $UNDO -eq 1 ]]; then
     elif ! absent; then APP_AFTER_UNDO=failed
     fi # pm refuses both for a package that isn't there: an earlier --undo that stopped at the HOME check removed it
   fi
+  if [[ $DRY -eq 0 ]]; then net_check_back again; net_check_warn; fi
   # Radio (frames/aqara-s1-plus/docs/radio.md): the app kept Aqara's radio services stopped ("Off" mode) and blocked
   # ha_master, Aqara's cloud link. Start them in provider-first order; they are init services, so a
   # reboot would bring them back as well.
@@ -527,7 +568,7 @@ if [[ $UNDO -eq 1 ]]; then
   done
   # The frame agent turned Android's 7-day adb key timeout off (frames/aqara-s1-plus/docs/radio.md, computers over
   # USB adb): back to Android's default.
-  try adb shell settings delete global adb_allowed_connection_time
+  try adb shell "timeout 10 settings delete global adb_allowed_connection_time"
   if [[ $DRY -eq 0 ]]; then
     HOME_ACT=$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME | tr -d '\r' | tail -1)
     case "$HOME_ACT" in

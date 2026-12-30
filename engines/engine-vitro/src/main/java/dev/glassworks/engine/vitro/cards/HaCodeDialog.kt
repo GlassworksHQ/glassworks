@@ -31,9 +31,13 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
-import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.drawsBehindKeyboard
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
+import dev.glassworks.engine.vitro.ui.alignPageStart
+import dev.glassworks.engine.vitro.ui.pageTypingField
+import dev.glassworks.engine.vitro.ui.followPageParagraph
+import dev.glassworks.engine.vitro.ui.rtlByHand
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
@@ -211,7 +215,7 @@ internal class EnterCodeView(
     private val keypadTop = hintEnd + 12f
 
     /** The masked field, as typed or keyed. */
-    val codeInput: EditText = TypingField(ctx.context)
+    val codeInput: EditText = pageTypingField(ctx.context)
     private val codeLabel = HaText.ui("ui.dialogs.enter_code.input_label").ifEmpty { "Code" }
     private val label = cssText(ctx.pageSize(PageSize.M), labelColor())
     private var raisedLabel: Boolean? = null
@@ -279,6 +283,7 @@ internal class EnterCodeView(
         }
         header.addClose(closeButton)
         val titleView = cssText(ctx.pageSize(PageSize.XL), theme.primaryTextColor, Inter.MEDIUM).apply {
+            followPageParagraph()
             text = title
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -396,7 +401,7 @@ internal class EnterCodeView(
      * button at the end.
      */
     private fun codeField(): View {
-        val box = object : FrameLayout(ctx.context) {
+        val box = object : MirrorFrameLayout(ctx.context) {
             private val line = Paint().apply { style = Paint.Style.FILL }
 
             init { setWillNotDraw(false) }
@@ -424,7 +429,11 @@ internal class EnterCodeView(
             setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.scaledSp(ctx.pageSize(PageSize.L)))
             cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, ctx.scaledSp(ctx.pageSize(PageSize.L)))
             includeFontPadding = false
-            setPaddingRelative(ctx.px(16f), ctx.px(24f), ctx.px(if (numeric) 64f else 16f), ctx.px(6f))
+            val start = ctx.px(16f)
+            val end = if (numeric) ctx.px(64f) else start
+            if (rtlByHand(this)) setPadding(end, ctx.px(24f), start, ctx.px(6f))
+            else setPaddingRelative(start, ctx.px(24f), end, ctx.px(6f))
+            alignPageStart()
             inputType = codeInputType()
             isSaveEnabled = false
             Platform.noAutofill(this)

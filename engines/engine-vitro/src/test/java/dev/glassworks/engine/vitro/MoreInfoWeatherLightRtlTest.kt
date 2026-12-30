@@ -57,14 +57,14 @@ class MoreInfoWeatherLightRtlTest {
         HaText.reset()
     }
 
-    private fun ctx(lang: String, days: List<ForecastDay> = emptyList()): VitroCardContext {
+    private fun ctx(lang: String, days: List<ForecastDay> = emptyList(), version: String = "2026.12.0"): VitroCardContext {
         HaLocale.set(previousLocale.copy(language = lang), notify = false)
         return VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store,
             theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> },
             navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-            haConfig = { JSONObject().put("version", "2026.12.0") },
+            haConfig = { JSONObject().put("version", version) },
             callWs = { msg, on ->
                 // The light's registry entry, so its default favorites show.
                 if (msg.optString("type") == "config/entity_registry/get") on(true, JSONObject().put("entity_id", LIGHT), null)
@@ -106,6 +106,32 @@ class MoreInfoWeatherLightRtlTest {
         val ctx = ctx(lang, days)
         val sheet = open(ctx, WEATHER, widthPx = 500)
         return all(sheet).filterIsInstance<MoreInfoWeatherView>().single() to ctx
+    }
+
+    @Test @Config(qualifiers = "mdpi") fun narrowWeather() = checkNarrowHeader()
+    @Test @Config(qualifiers = "tvdpi") fun narrowWeatherTv() = checkNarrowHeader()
+    @Test @Config(qualifiers = "hdpi") fun narrowWeatherHdpi() = checkNarrowHeader()
+    @Test @Config(qualifiers = "xhdpi") fun narrowWeatherXhdpi() = checkNarrowHeader()
+    @Test @Config(qualifiers = "420dpi") fun narrowWeather420dpi() = checkNarrowHeader()
+
+    private fun checkNarrowHeader() {
+        for (lang in listOf("en", "he")) for (release in listOf("2026.12.0", "2027.1.0")) {
+            val ctx = ctx(lang, version = release)
+            store.putLocal(EntityState(WEATHER, "sunny", mapOf(
+                "friendly_name" to "Cabin", "temperature" to -123.45, "temperature_unit" to "°F",
+            )))
+            val sheet = open(ctx, WEATHER, ctx.px(320f))
+            val unit = all(sheet).filterIsInstance<TextView>().single { it.text.toString() == "°F" }
+            val header = unit.parent as ViewGroup
+            val number = all(header).filterIsInstance<TextView>().single { it.text.endsWith('\u00a0') }
+            assertEquals(number.right, unit.left)
+            if (lang == "he") assertEquals(0, number.left)
+            else if (release == "2026.12.0") assertEquals(header.width - ctx.px(24f), number.right)
+            else assertEquals(header.width, unit.right)
+            if (release == "2027.1.0") assertTrue(number.left >= 0 && unit.right <= header.width)
+            header.moreInfoPicture("weather-$lang-$release-${ctx.dp}")
+            sheet.dismiss()
+        }
     }
 
     private fun forecastRow(lang: String): ForecastFadeBox {

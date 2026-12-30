@@ -20,6 +20,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -94,7 +95,7 @@ class BigPicturesTest {
         pass(1500)
         assertEquals(Bitmap.Config.RGB_565, shown?.config)
         if (cover) pictures.coverAnswered(other) else pictures.releaseFull(other)
-        pass(3000)
+        until { shown?.config == Bitmap.Config.ARGB_8888 }
         assertEquals(Bitmap.Config.ARGB_8888, shown?.config)
     }
 
@@ -108,12 +109,17 @@ class BigPicturesTest {
         dev.glassworks.engine.vitro.ui.VitroImageCache.forgetSharp(shown!!)
         shown = copy
         pictures.dimmed(rows[0], copy) {}
-        pass(2000)
+        fun reading() = org.robolectric.util.ReflectionHelpers.getField<SizedPicture?>(pictures, "reading")
+        // The restore and its one retry, a minute later, however long the server takes for each.
+        until { org.robolectric.shadows.ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS); attempts.get() >= 3 }
+        until { reading() == null }
         repeat(4) {
             org.robolectric.shadows.ShadowLooper.idleMainLooper(61, TimeUnit.SECONDS)
+            // One more would be on its way now, whether or not it has reached the server.
+            assertNull("no more retries", reading())
             pass(1500)
         }
-        assertEquals("initial load and at most one retry after the failed restore", 3, attempts.get())
+        assertEquals("initial load and one retry after the failed restore", 3, attempts.get())
     }
 
     @Test fun theOneFarthestOffScreenGivesWay() = page { scroll, rows ->
@@ -271,8 +277,8 @@ class BigPicturesTest {
             pass(5_000)
             assertEquals("no room for its colors: nothing's read", shown, plans.size)
 
-            scroll.goTo(0)
             // The page goes on moving a little: no colors yet, though there's room.
+            until { scroll.goTo(0); photo!!.width == 480 }
             repeat(8) { pass(500); scroll.goTo(0) }
             assertEquals("the photo went back", 480, photo!!.width)
             assertEquals("not while somebody scrolls", shown, plans.size)
@@ -326,9 +332,11 @@ class BigPicturesTest {
             until { photo!!.width == 1440 && plan!!.config == Bitmap.Config.RGB_565 }
             known = false
             scroll.goTo(0)
+            until { missed > 0 }
             pass(3_000)
             assertEquals(1, missed)
             known = back
+            if (back) until { org.robolectric.shadows.ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS); plan!!.config == Bitmap.Config.ARGB_8888 }
             repeat(3) {
                 org.robolectric.shadows.ShadowLooper.idleMainLooper(61, TimeUnit.SECONDS)
                 pass(2_000)
@@ -500,7 +508,11 @@ class BigPicturesTest {
         scroll.goTo(2)
         until { photo!!.width == 1440 && plans.last().config == Bitmap.Config.RGB_565 }
         file = java.io.ByteArrayOutputStream().also { Bitmap.createScaledBitmap(plans.first().let { if (it.isRecycled) plans.last() else it }, 480, 270, false).compress(Bitmap.CompressFormat.PNG, 90, it) }.toByteArray()
+        val before = attempts.get()
         scroll.goTo(0)
+        // The smaller one has come, and the photo went back.
+        until { attempts.get() > before && photo!!.width == 480 && !rows[0].picturesForTests.releasing }
+        assertEquals("the smaller one was asked for", before + 1, attempts.get())
         pass(5_000)
         assertEquals(1440 to Bitmap.Config.RGB_565, plans.last().run { width to config })
         assertEquals("nothing else was shown", 2, plans.size)

@@ -44,6 +44,7 @@ internal object DeviceTextRuns {
                 inner = t.optString("inner").takeIf { t.has("inner") }, outer = t.optString("outer").takeIf { t.has("outer") },
                 faded = t.optBoolean("faded"), shared = SharedEdge.of(dump, i, crop ?: box), cut = t.optBoolean("cut"),
                 cutTop = t.optDouble("cutTop", 0.0) * scale, cutBottom = t.optDouble("cutBottom", 0.0) * scale,
+                covered = t.optBoolean("covered"),
             )
         }
         return out

@@ -177,13 +177,13 @@ class IdleBlockTest {
 
     /** 2027.1's Energy settings can hold what Vitro doesn't total: the block goes when they come, as a page's view does. */
     @Test
-    fun aTableThatWouldLeaveOutHeatLeavesWithTheEnergySettings() {
+    fun aTableThatCannotReadTheEnergySettingsLeavesWithThem() {
         server.haVersion = "2027.1.0"
         server.haConfig.put("version", "2027.1.0")
-        server.energyPrefs = januaryWithHeat()
+        server.energyPrefs = januaryWithAnUnknownSource()
         server.dashboardConfigs = server.dashboardConfigs + ("energy-idle" to JSONObject("""{"views": [
             {"title": "Table", "path": "table", "cards": [{"type": "energy-sources-table"}]},
-            {"title": "Use", "path": "use", "cards": [{"type": "energy-usage-graph"}]}]}"""))
+            {"title": "Use", "path": "use", "cards": [{"type": "energy-date-selection"}]}]}"""))
         server.dashboards.put(JSONObject().put("url_path", "energy-idle").put("title", "Energy").put("require_admin", false))
         ready()
         for ((view, problem) in listOf("table" to ViewProblem.NEEDS_WEB, "use" to null)) {

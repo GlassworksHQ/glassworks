@@ -52,6 +52,11 @@ internal fun januaryWithHeat() = januaryEnergy().apply {
     getJSONArray("energy_sources").put(JSONObject("""{"type":"heat","stat_energy_from":"sensor.heat"}"""))
 }
 
+/** A kind of source no release has yet: Vitro can't say what it leaves out, so every card that shows numbers is Home Assistant's. */
+internal fun januaryWithAnUnknownSource() = januaryEnergy().apply {
+    getJSONArray("sources").put(JSONObject("""{"resource":"future","type":"meter","stat_energy_from":"sensor.future"}"""))
+}
+
 class JanuaryEnergyTest {
     private fun dashboard(prefs: JSONObject, version: String = "2027.1.0b0"): JSONObject? {
         val config = JSONObject().put("version", version).put("components", JSONArray().put("energy"))
@@ -118,7 +123,8 @@ class JanuaryEnergyTest {
 
     @Test fun onlyViewsThatUseTheMissingNumbersGoToHomeAssistant() {
         val mixed = januaryWithHeat()
-        assertNotNull(reason("""{"type":"energy-sources-table"}""", mixed))
+        assertNull(reason("""{"type":"energy-sources-table"}""", mixed))
+        assertNull(reason("""{"type":"energy-sources-table","types":["heat"]}""", mixed))
         assertNull(reason("""{"type":"energy-sources-table","types":["grid","gas"]}""", mixed))
         assertNull(reason("""{"type":"home-summary","summary":"energy"}""", mixed))
         assertNull(reason("""{"type":"energy-distribution"}""", mixed))
@@ -149,17 +155,12 @@ class JanuaryEnergyTest {
         }
     }
 
-    @Test fun januaryOptionsCannotChangeTheResourceOrHideUntrackedUsageSilently() {
+    @Test fun aCardsResourceAndItsUntrackedUsageStayNative() {
         for (card in listOf(
             """{"type":"energy-devices-graph","resource":"water"}""",
             """{"type":"energy-devices-detail-graph","resource":"heat"}""",
-            """{"type":"gas-flow-sankey","show_untracked":false}""",
-        )) {
-            assertNotNull(card, reason(card))
-            for (version in listOf("2026.10.1", "2026.11.2", "2026.12.3")) assertNull(reason(card, version = version))
-        }
-        assertNull(reason("""{"type":"energy-devices-graph","resource":"electricity"}"""))
-        assertNull(reason("""{"type":"energy-sankey","show_untracked":true}"""))
+            """{"type":"energy-sankey","show_untracked":false}""",
+        )) assertNull(card, reason(card))
     }
 
     @Test fun rateBadgesUseTheirOwnResourceOnlyUntilJanuary() {

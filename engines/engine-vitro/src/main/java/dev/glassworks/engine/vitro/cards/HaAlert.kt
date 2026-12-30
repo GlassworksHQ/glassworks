@@ -14,6 +14,8 @@ import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoWrapText
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -27,13 +29,13 @@ import kotlin.math.ceil
  * `ha-alert` (error by default): 8 px around, its type's color at 12 % over it (4 px corners), the type's 24 px icon in
  * that color, and its 14 px text 8 px from the icon on GeckoView's normal lines, broken inside a word too wide for one.
  */
-internal class HaAlert(private val ctx: VitroCardContext, type: String = "error") : MirrorLinearLayout(ctx.context) {
+internal class HaAlert(private val ctx: VitroCardContext, private val type: String = "error") : MirrorLinearLayout(ctx.context) {
     // `ha-alert`'s icon and tint for its type: info, warning, error (and success).
-    private val error = when (type) {
-        "info" -> ctx.theme.color("info-color")
-        "warning" -> ctx.theme.color("warning-color")
-        "success" -> ctx.theme.color("success-color")
-        "error" -> ctx.theme.color("error-color")
+    private val severityColor get() = when (type) {
+        "info" -> ctx.liveColor("info-color")
+        "warning" -> ctx.liveColor("warning-color")
+        "success" -> ctx.liveColor("success-color")
+        "error" -> ctx.liveColor("error-color")
         else -> 0
     }
     private val icon = when (type) {
@@ -50,7 +52,7 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
     // lines break as HA's do ("Unable to load" / "history:"), where Android's StaticLayout breaks a line earlier.
     private val text = GeckoWrapText(ctx.context).apply {
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, words * ctx.theme.fontScale)
-        setTextColor(ctx.theme.primaryTextColor)
+        setTextColor(ctx.cardInk)
         pageFont(ctx, Inter.REGULAR)
         includeFontPadding = false
         // `.main-content { overflow-wrap: anywhere; word-break: break-word }`: a word wider than the line (a URL, a
@@ -62,7 +64,7 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
 
     private val sign = MdiIconView(ctx.context).apply {
         val path = this@HaAlert.icon
-        if (path != null) setIcon(path, error) else visibility = INVISIBLE
+        if (path != null) setIcon(path, severityColor) else visibility = INVISIBLE
     }
 
     private var forceLtr = false
@@ -115,7 +117,16 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
         // them (what overlaps the alert, a narrow card's value, is tinted with it too).
         if (icon != null) foreground = GradientDrawable().apply {
             cornerRadius = 4f * ctx.dp
-            setColor(CardSurface.withAlpha(error, 0.12f))
+            setColor(inkOpacity(severityColor, 0.12f))
+        }
+        ctx.onColors(this) {
+            text.setTextColor(ctx.cardInk)
+            if (bodyView !== text) bodyView.setTextColor(ctx.secondaryInk)
+            if (icon != null) {
+                val color = severityColor
+                sign.tintColor = color
+                (foreground as? GradientDrawable)?.setColor(inkOpacity(color, 0.12f))
+            }
         }
         // `this@HaAlert`: inside `apply`, `icon` is MdiIconView's own (its "home" default), not the alert's type icon.
         addView(sign, LayoutParams(ctx.px(24f), ctx.px(24f)))
@@ -169,13 +180,27 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
 
     fun bind(message: String) {
         fittedFor = null
+        if (pageRtl(this)) {
+            // .ltr moves the icon, but --float-start still comes from the page. Before 2027.1
+            // the empty title alone decided. Re-evaluate both sides when this view is reused.
+            forceLtr = !HaRelease.has(HaChange.ALERT_MESSAGE_DIRECTION, ctx.haConfig()) ||
+                !MarkdownAlerts.messageRtl(message)
+            layoutDirection = if (forceLtr) LAYOUT_DIRECTION_LTR else LAYOUT_DIRECTION_INHERIT
+            text.alignLtrRight = forceLtr
+            text.pageParagraph = !forceLtr
+            text.gravity = Gravity.RIGHT
+            (text.layoutParams as LayoutParams).apply {
+                width = if (forceLtr) WRAP_CONTENT else 0
+                weight = if (forceLtr) 0f else 1f
+            }
+        }
         write(message)
         contentDescription = message
     }
 
     internal fun refreshLines() {
         fittedFor = null
-        if (text.parent != null) write(text.text.toString())
+        if (text.parent != null) write(text.wholeText.toString())
     }
 
     private fun write(message: String) {
@@ -242,7 +267,9 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
     /** The alert's slot as Markdown (`<ha-markdown>` inside the alert), in place of its plain text. */
     fun bindMarkdown(markdown: String, renderer: MarkdownRenderer) {
         val body = LinearLayout(ctx.context).apply { orientation = VERTICAL }
-        bindSlot(body, titled = false, ltr = false)
+        // Release notes set ha-markdown.content. Its shadow text is absent from the alert slot's
+        // node.textContent, so even January sees a neutral slot. Markdown has its own direction.
+        bindSlot(body, titled = false, ltr = true)
         val root = renderer.defaultRootStyle().apply {
             lineHeight = -1f
             lineHeightFactor = -1f

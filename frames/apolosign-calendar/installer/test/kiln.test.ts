@@ -9,11 +9,21 @@ import {
   installApolosign,
   parseOverlayMode,
   planApolosign,
-  undoApolosign,
+  undoApolosign as realUndo,
   type OverlayMode,
 } from '../src/index';
 import { kilnFrame } from '../src/kiln';
 import { kilnSim } from '../src/sim';
+
+/** Every Undo here: a setting it left, couldn't tell or couldn't confirm is never named as put back. */
+const undoApolosign: typeof realUndo = async (...args) => {
+  const r = await realUndo(...args);
+  for (const x of r.left ?? []) expect(r.restored ?? []).not.toContain(x.what);
+  return r;
+};
+
+/** What Android's linker writes into any command's output on some builds. */
+const NOISE = 'WARNING: linker: libexample.so has text relocations. This is wasting memory and prevents security hardening. Please fix.\n';
 
 /** FakeAndroid extended with secure settings and com.elclcd.screensaver appops tracking. */
 class FakeApolosign extends FakeAndroid {
@@ -92,6 +102,10 @@ describe('parseOverlayMode (AOSP Android 15/16 AppOpsService output)', () => {
   it.each<[string, OverlayMode | undefined]>([
     ['No operations.\nDefault mode: default\n', 'default'],
     ['No operations.\nDefault mode: ignore\n', 'ignore'],
+    [`${NOISE}No operations.\n${NOISE}Default mode: ignore\n`, 'ignore'],
+    [`SYSTEM_ALERT_WINDOW: deny; rejectTime=+3s ago\n${NOISE}`, 'deny'],
+    [NOISE, undefined],
+    ['WARNING: something else\nSYSTEM_ALERT_WINDOW: deny\n', undefined],
     ['No operations.\nDefault mode: allow\n', 'allow'],
     ['SYSTEM_ALERT_WINDOW: allow\n', 'allow'],
     ['SYSTEM_ALERT_WINDOW: default\n', 'default'],
@@ -779,6 +793,32 @@ describe('apolosign-calendar installer', () => {
     expect(undone3.left).toEqual([{ what: 'screensaver-overlay', why: 'unknown' }]);
   });
 
+  it.each<[string, (out: string) => string]>([
+    ['before', (out) => NOISE + out],
+    ['after', (out) => out + NOISE],
+    ['around, with CRLF', (out) => (NOISE + out + NOISE).replace(/\n/g, '\r\n')],
+  ])('adb\'s linker warnings %s every answer: saves, turns off and restores the same', async (_, around) => {
+    const tablet = new FakeApolosign();
+    const plain = tablet.run.bind(tablet);
+    tablet.run = async (cmd) => { const r = await plain(cmd); return { ...r, out: around(r.out) }; };
+    await installApolosign(tablet, { apk: fakeGenericApk(), handoff: false });
+    expect([tablet.secure.get('screensaver_enabled'), tablet.screensaverOverlay]).toEqual(['0', 'deny']);
+    expect([tablet.secure.get(PREV_SCREENSAVER_KEY), tablet.secure.get(PREV_OVERLAY_KEY)]).toEqual(['1', 'allow']);
+    expect((await undoApolosign(tablet)).left).toBeUndefined();
+    expect([tablet.secure.get('screensaver_enabled'), tablet.screensaverOverlay]).toEqual(['1', 'allow']);
+    expect(tablet.secure.has(PREV_SCREENSAVER_KEY) || tablet.secure.has(PREV_OVERLAY_KEY)).toBe(false);
+  });
+
+  it('a connection lost while Kiln looks for the vendor screensaver keeps the saved overlay setting', async () => {
+    const tablet = new FakeApolosign();
+    await installApolosign(tablet, { apk: fakeGenericApk(), handoff: false });
+    const run = tablet.run.bind(tablet);
+    // adb's stream ends without an exit code (kiln/packages/adb/src/run.ts)
+    tablet.run = async (cmd) => (cmd === `pm path ${VENDOR_SCREENSAVER_PKG}` ? { out: '', code: -1 } : run(cmd));
+    expect((await undoApolosign(tablet)).left).toEqual([{ what: 'screensaver-overlay', why: 'unconfirmed' }]);
+    expect(tablet.secure.get(PREV_OVERLAY_KEY)).toBe('allow');
+  });
+
   it('finishes restoring settings on a second Undo after connection loss right after pm uninstall', async () => {
     const tablet = new FakeApolosign();
     await installApolosign(tablet, { apk: fakeGenericApk(), handoff: false });
@@ -802,8 +842,8 @@ describe('apolosign-calendar installer', () => {
     // Connection returns; Undo runs again with Glassworks already removed and finishes restoring both settings.
     tablet.run = orig;
     const second = await undoApolosign(tablet);
-    expect(second.removed).toEqual([]);
-    expect(second.left).toBeUndefined();
+    expect(second).toEqual({ removed: [], restored: ['screensaver', 'screensaver-overlay'] });
+    expect((await undoApolosign(tablet)).restored).toBeUndefined(); // a third time puts nothing back
     expect(tablet.secure.get('screensaver_enabled')).toBe('1');
     expect(tablet.screensaverOverlay).toBe('allow');
     expect(tablet.secure.has(PREV_SCREENSAVER_KEY)).toBe(false);
@@ -834,8 +874,8 @@ describe('apolosign-calendar installer', () => {
     // Reconnect and run Undo again: Glassworks is already gone, and both settings finish restoring.
     tablet.run = orig;
     const second = await undoApolosign(tablet);
-    expect(second.removed).toEqual([]);
-    expect(second.left).toBeUndefined();
+    expect(second).toEqual({ removed: [], restored: ['screensaver', 'screensaver-overlay'] });
+    expect((await undoApolosign(tablet)).restored).toBeUndefined(); // a third time puts nothing back
     expect(tablet.secure.get('screensaver_enabled')).toBe('1');
     expect(tablet.screensaverOverlay).toBe('allow');
     expect(tablet.secure.has(PREV_SCREENSAVER_KEY)).toBe(false);

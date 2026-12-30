@@ -12,7 +12,6 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import dev.glassworks.engine.vitro.data.ForecastDay
 import dev.glassworks.engine.vitro.model.text
-import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import org.json.JSONObject
@@ -63,8 +62,8 @@ internal class TilePrecipitationForecastFeatureView(
             val baseColor = customColor
                 ?: HaStateColor.rawCssColor(ctx, "var(--state-weather-rainy-color)")
                 ?: HaStateColor.property(ctx, "state-weather-rainy-color")
-                ?: ctx.theme.primaryColor
-            paint.color = CardSurface.withAlpha(baseColor, PRECIP_MARK_OPACITY)
+                ?: ctx.liveColor("primary-color")
+            paint.color = inkOpacity(baseColor, PRECIP_MARK_OPACITY)
             // Intentional fix over HA (#4078, docs/vitro-differences.md): HA reverses the day/hour labels in RTL via
             // CSS flex/grid while leaving the SVG bars LTR; mirror the plot horizontally so each bar sits above its
             // own label.
