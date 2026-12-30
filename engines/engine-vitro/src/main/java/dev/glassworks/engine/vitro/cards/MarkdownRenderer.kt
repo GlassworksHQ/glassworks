@@ -25,7 +25,6 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextPaint
 import android.text.style.AbsoluteSizeSpan
-import android.text.style.ForegroundColorSpan
 import android.text.style.MetricAffectingSpan
 import android.text.style.ReplacementSpan
 import android.text.style.StrikethroughSpan
@@ -1362,7 +1361,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         span(MdSizeSpan((s.fontSize * dp).coerceAtLeast(1f)))
         span(MdTypefaceSpan(ctx, PageFont.of(s.fontWeight.coerceIn(100, 900), s.italic, s.fontFamily), s.fontSize))
         // `visibility: hidden` paints nothing and keeps its room (a descendant may be visible again).
-        span(ForegroundColorSpan(MarkdownInline.scaleAlpha(s.color, if (s.hidden) 0f else alphaMul)))
+        span(MdInkSpan(MarkdownInline.scaleAlpha(s.color, if (s.hidden) 0f else alphaMul)))
         if (s.letterSpacing != 0f && s.fontSize > 0f) span(LetterSpacingSpan(s.letterSpacing / s.fontSize, null))
         // Drawn as GeckoView draws it (skip ink, a whole-pixel line), not by Android: [GeckoUnderline].
         if (s.underline && !s.hidden) span(GeckoUnderlineSpan(MarkdownInline.scaleAlpha(s.color, alphaMul)))

@@ -34,7 +34,7 @@ internal fun TextView.showInkPast(px: Int) {
  */
 internal fun TextView.drawText(canvas: Canvas, past: Int, shift: Int = 0, clipRight: Float? = null, side: Float = 0f): Boolean {
     val l = layout ?: return false
-    paint.color = currentTextColor
+    paint.color = TextCast.ink(currentTextColor)
     paint.drawableState = drawableState
     val save = canvas.save()
     canvas.clipRect(

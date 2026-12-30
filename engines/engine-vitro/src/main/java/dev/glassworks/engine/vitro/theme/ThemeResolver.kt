@@ -1336,7 +1336,7 @@ object ThemeResolver {
             fixedCenterY = centerY,
             fixedCenterX = centerX,
             textColor = textColor,
-            textShadow = prop("text-shadow")?.let { css -> CssTextShadow.read(css, emFontDp).also { if (it == null && "{{" !in css) UnreadCss.note("text-shadow", css) } }?.takeIf { it != CssTextShadow.NONE },
+            textShadow = prop("text-shadow")?.let { css -> CssTextShadow.read(css, emFontDp).also { if (it == null && "{{" !in css) UnreadCss.note("text-shadow", css, variable = false) } }?.takeIf { it != CssTextShadow.NONE },
             textAlign = prop("text-align")?.lowercase(Locale.ROOT),
             customProperties = if (custom.isEmpty()) custom else custom.filterValues { !it.equals("initial", true) },
             rawCustomProperties = rawCustom,

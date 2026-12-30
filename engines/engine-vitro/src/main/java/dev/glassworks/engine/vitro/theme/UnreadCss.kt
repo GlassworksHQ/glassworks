@@ -10,10 +10,10 @@ import android.util.Log
 internal object UnreadCss {
     private val told = HashSet<String>()
 
-    /** Whether this is the first time. */
+    /** Whether this is the first time. [name]: a theme's [variable], or a card_mod property. */
     @Synchronized
-    fun note(name: String, value: String): Boolean =
-        (told.size < MOST && told.add("$name: ${value.take(LONG)}")).also { if (it) Log.i("Vitro", "theme: $name isn't read: ${value.take(LONG)}") }
+    fun note(name: String, value: String, variable: Boolean = true): Boolean =
+        (told.size < MOST && told.add("$name: ${value.take(LONG)}")).also { if (it) Log.i("Vitro", "${if (variable) "theme: --" else "card_mod: "}$name isn't read: ${value.take(LONG)}") }
 
     private const val MOST = 50
     private const val LONG = 80

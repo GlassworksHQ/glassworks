@@ -29,7 +29,15 @@ open class CastingText(context: Context) : TextView(context) {
     var cast: TextCast? = null
         internal set
 
+    /** Whether this text is cut at its own box (`overflow: hidden`), where its shadow is cut too. */
+    internal open val cutsItself: Boolean get() = false
+
     override fun draw(canvas: Canvas) = cast?.draw(canvas, this) { super.draw(canvas) } ?: super.draw(canvas)
+
+    /** TextView draws in its own color, however see-through; a sharp shadow is drawn of opaque letters ([TextCast.ink]). */
+    override fun onDraw(canvas: Canvas) {
+        if (!TextCast.sharpPass || !drawText(canvas, 0)) super.onDraw(canvas)
+    }
 }
 
 /**
@@ -57,7 +65,7 @@ internal class CardCast(private val root: () -> ViewGroup, private val dp: Float
     fun take(mod: CardModStyle) {
         if (mod.textShadow == shadow) return
         shadow = mod.textShadow
-        if (shadow == null) undo(root()) else cast(root())
+        if (shadow == null) undo() else cast(root())
     }
 
     /** After the card drew itself: texts it made anew come without a shadow. [parts] are the same as long as it made none. */
@@ -94,17 +102,19 @@ internal class CardCast(private val root: () -> ViewGroup, private val dp: Float
         for (i in 0 until group.childCount) group.getChildAt(i).let { note(it); it.alpha *= opacity }
     }
 
-    private fun undo(view: View) {
-        (view as? TextView)?.let { TextCast.set(it, null, dp) }
-        if (view is ViewGroup) for (i in 0 until view.childCount) undo(view.getChildAt(i))
-        val was = before.remove(view) ?: return
-        view.alpha = was.alpha
-        view.outlineProvider = was.outline
-        view.clipToOutline = was.clipToOutline
-        if (view is ViewGroup) {
-            view.clipChildren = was.clipChildren
-            view.clipToPadding = was.clipToPadding
+    /** Each view it changed, also one the card keeps but doesn't show now (the hourly strip without a forecast). */
+    private fun undo() {
+        for ((view, was) in before) {
+            (view as? TextView)?.let { TextCast.set(it, null, dp) }
+            view.alpha = was.alpha
+            view.outlineProvider = was.outline
+            view.clipToOutline = was.clipToOutline
+            if (view is ViewGroup) {
+                view.clipChildren = was.clipChildren
+                view.clipToPadding = was.clipToPadding
+            }
         }
+        before.clear()
     }
 }
 
@@ -124,26 +134,31 @@ class TextCast(val shadow: CssTextShadow, private val dp: Float, /** The text's 
         if (shadow.blur <= 0f) return
         // TextView lets its text out of its box by the radius it's given, and a blur shows further than Android's radius says.
         view.setShadowLayer(reach.coerceAtLeast(1f), 0f, 0f, Color.BLACK)
-        blur(view.paint, asLetters(view.paint.textSize), view.currentTextColor)
+        blur(view.paint, asLetters(view.paint.textSize))
         view.invalidate()
     }
 
-    private fun blur(paint: Paint, color: Int, over: Int) {
-        // Android fades an opaque shadow with its text's own alpha, and one a step less opaque it doesn't: CSS never does.
-        val own = if (Color.alpha(color) == 255 && Color.alpha(over) < 255) (color and 0xFFFFFF) or (254 shl 24) else color
+    /**
+     * Android fades an opaque shadow with the letters over it, each run's own (`color: transparent`), and one a step less
+     * opaque it doesn't. CSS never does.
+     */
+    private fun blur(paint: Paint, color: Int) {
+        val own = (color and 0xFFFFFF) or (Color.alpha(color).coerceAtMost(254) shl 24)
         paint.setShadowLayer(blurRadius(shadow.blur * dp), shadow.dx * dp, shadow.dy * dp, own)
     }
 
-    /** The shadow of a drawn shape: a list's bullet, a link's underline. Before Android 9 hardware blurs none for those. */
+    /** Whether a drawn shape has a shadow now: a list's bullet, a link's underline. Before Android 9 hardware blurs none for those. */
+    val shapes: Boolean get() = sharpPass || shadow.blur > 0f && Platform.hasHardwareShapeShadows
+
+    /** [paint] with the shadow of the shape it draws. */
     fun shape(paint: Paint) {
-        if (sharpPass) paint.color = shadow.color
-        else if (shadow.blur > 0f && Platform.hasHardwareShapeShadows) blur(paint, shadow.color, paint.color)
+        if (sharpPass) paint.color = shadow.color else if (shapes) blur(paint, shadow.color)
     }
 
     /**
      * The browser blurs letters drawn in the shadow's color, whose edges are thinner the darker it is; Android blurs even ones.
-     * What the edges are of a letter goes with its size: measured beside GeckoView at 1.5x, 14 px text, a heading and a title
-     * have as dark a shadow as there, where 14 px ones were a tenth too strong.
+     * What the edges are of a letter goes with its size: 14 px ones were a tenth too strong. The fit is GeckoView's at 1.5x.
+     * What's left, summed over a text: DENSITIES
      */
     private fun asLetters(sizePx: Float): Int {
         val color = shadow.color
@@ -162,17 +177,18 @@ class TextCast(val shadow: CssTextShadow, private val dp: Float, /** The text's 
     }
 
     fun draw(canvas: Canvas, view: View, text: () -> Unit) {
+        // A line's letters reach past it ([ShowsInkPastLine]), "everywhere" at most as far as it's high.
+        val tall = reach + ((view as? ShowsInkPastLine)?.inkPast ?: 0).coerceAtMost(view.height)
         val save = if (opacity >= 1f) canvas.save() else canvas.saveLayerAlpha(
-            view.scrollX - reach, view.scrollY - reach, view.scrollX + view.width + reach, view.scrollY + view.height + reach,
+            view.scrollX - reach, view.scrollY - tall, view.scrollX + view.width + reach, view.scrollY + view.height + tall,
             Math.round(opacity * 255),
         )
+        // Android would let the letters that are cut off out by the blur's reach.
+        if (view is CastingText && view.cutsItself) cut(canvas, view, 0)
         if (sharp != null) {
             val under = canvas.save()
             // `overflow: hidden` cuts the shadow where it cuts the text, not where the text's own cut has moved to.
-            if (view is GeckoCutText) canvas.clipRect(
-                view.scrollX + view.compoundPaddingLeft, view.scrollY - view.inkPast,
-                view.scrollX + view.width - view.compoundPaddingRight, view.scrollY + view.height + view.inkPast,
-            )
+            if (view is GeckoCutText) cut(canvas, view, view.inkPast)
             canvas.translate(shadow.dx * dp, shadow.dy * dp)
             val paint = (view as? TextView)?.paint
             val filter = paint?.colorFilter
@@ -188,6 +204,11 @@ class TextCast(val shadow: CssTextShadow, private val dp: Float, /** The text's 
         text()
         canvas.restoreToCount(save)
     }
+
+    private fun cut(canvas: Canvas, view: TextView, past: Int) = canvas.clipRect(
+        view.scrollX + view.compoundPaddingLeft, view.scrollY - past,
+        view.scrollX + view.width - view.compoundPaddingRight, view.scrollY + view.height + past,
+    )
 
     companion object {
         private const val EDGE_PX = 1.4f
@@ -206,6 +227,12 @@ class TextCast(val shadow: CssTextShadow, private val dp: Float, /** The text's 
         /** A sharp shadow is being drawn: icons, pictures and fills in the text cast none. Main thread. */
         var sharpPass = false
             private set
+
+        /**
+         * The color to draw letters of [color] in: in a sharp shadow opaque, as the shadow's alpha is its own. A filter that
+         * makes them so would fill a color emoji's box, and on Android 6 every letter's.
+         */
+        fun ink(color: Int): Int = if (sharpPass) color or (255 shl 24) else color
 
         /** Gives [view] [shadow], or takes it away. A view that has it already is left alone. */
         fun set(view: TextView, shadow: CssTextShadow?, dp: Float) {
