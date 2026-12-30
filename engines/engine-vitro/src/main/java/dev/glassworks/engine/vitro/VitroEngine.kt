@@ -1785,6 +1785,7 @@ class VitroEngine(
                 Log.i(logTag, "Dashboard ${if (urlPath == null) "(default)" else "…"} is admin only and this user isn't an administrator: Home Assistant's frontend decides what it shows")
                 warm.forgetDashboard(urlPath)
                 answer {
+                    warm.forgetDashboard(urlPath) // again: an answer that waited may just have kept it
                     if (edited.failedAgain(urlPath)) return@answer frontendDashboards.keep(currentOrigin to urlPath, VitroDrawing.ADMIN_ONLY)
                     if (urlPath != currentDashboardPath) return@answer
                     // HA's frontend has no panel for it for this user, and routes the URL to the user's default panel
@@ -1804,6 +1805,7 @@ class VitroEngine(
                 answer {
                     // Only an answer from Home Assistant: a dropped connection reconnects and asks again.
                     if (code == HaDashboardClient.DISCONNECTED || code == HaDashboardClient.SEND_FAILED) return@answer
+                    warm.forgetDashboard(urlPath)
                     val pageStays = edited.failedAgain(urlPath)
                     if (urlPath != currentDashboardPath && !pageStays) return@answer
                     // HA's own frontend decides what such a dashboard shows: its router answers a path that is no panel
@@ -1824,6 +1826,7 @@ class VitroEngine(
             // As HA's frontend: Overview's route replaced with the Home panel's, which Vitro draws, and Back and Reload go to (#1855).
             override fun onSentToHomePanel(urlPath: String?) = warm.forgetDashboard(urlPath).also {
                 answer {
+                    warm.forgetDashboard(urlPath)
                     if (urlPath != currentDashboardPath) return@answer edited.unread(urlPath)
                     overviewHome = currentOrigin
                     currentUrl?.let(HomeDashboardStrategy::sentHome)?.let {
