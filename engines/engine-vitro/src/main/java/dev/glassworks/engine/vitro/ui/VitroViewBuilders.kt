@@ -447,7 +447,7 @@ internal fun VitroView.buildSection(
                     island.setGridSlot(dev.glassworks.engine.vitro.cards.IslandGrid(nextCss, next.rowSize, next.columns))
                 }
             }
-        if (collapsible && !inIsland && built !is ErrorCardView) followMushroomRows(card, cardView, lp.span, size.columns == null, size.rows) { r -> r * (rowHeight + rowGap) - rowGap }
+        if (collapsible && !inIsland && built !is ErrorCardView) followMushroomRows(card, cardView, ctx, lp.span, size.columns == null, size.rows) { r -> r * (rowHeight + rowGap) - rowGap }
         return cardView
     }
 
@@ -514,7 +514,7 @@ internal fun VitroView.buildSection(
  * for each state of its entity (the controls' row only while it's active, [HaGridSize.mushroomGrid]), as HA's grid
  * sizes it again on every state. [rows] is the slot's rows as built; [cssHeight] gives the CSS px a number of rows spans.
  */
-internal fun VitroView.followMushroomRows(card: CardConfig, slot: View, span: Int, full: Boolean, rows: Int?, cssHeight: (Int) -> Float) {
+internal fun VitroView.followMushroomRows(card: CardConfig, slot: View, ctx: VitroCardContext, span: Int, full: Boolean, rows: Int?, cssHeight: (Int) -> Float) {
     val eid = card.entity ?: return
     var current = rows
     fun update() {
@@ -524,7 +524,7 @@ internal fun VitroView.followMushroomRows(card: CardConfig, slot: View, span: In
         slot.layoutParams = HaGridLayout.LayoutParams.slot(span, next?.let(cssHeight), dp, next ?: 1, full)
     }
     // The card's own state read, off its own guard: one it can't take shows the card's error card ([runGuarded]).
-    fun subscribe() = store.subscribe(eid) { _ -> post { slot.runGuarded("update") { update() } } }
+    fun subscribe() = slot.pageStates(ctx).follow(eid, ::update)
     // Listening from the build, ended by a detach or by a drop before any attach ([wrapConditions] says why).
     var unsub: (() -> Unit)? = subscribe()
     slot.endOnDrop {
@@ -601,8 +601,8 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
     // within the first screen is built with it (shown again, it's in place at once); one below it is built in its
     // turn, and shows from then on if its conditions hold by then.
     val margin = cardMargin(ctx)
-    val viewportDp = viewport.heightPx / dp
-    val firstScreenDp = viewportDp * FIRST_SCREEN_SHARE
+    var viewportDp = viewport.heightPx / dp
+    var firstScreenDp = viewportDp * FIRST_SCREEN_SHARE
     val tops = DoubleArray(count) { 4.0 }
     fun takeTop(k: Int, card: CardConfig): Double {
         val column = placement[k]
@@ -610,9 +610,12 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
         if (shownNow(card, ctx)) tops[column] += HaCardSize.of(card, { shownNow(it, ctx) }, states) * 50.0 + margin[0] + margin[2]
         return top
     }
-    // The slots keep their columns. A condition can change the space above a slot while preparation is paused.
-    val refreshed = if (scheduler.sliceAll && (mixed || placed.any { it.value.canChangeVisibility() })) DoubleArray(placed.size) else null
+    // The slots keep their columns. While the page waits, a condition can change the space above a slot, and the keyboard
+    // or a bar the height of the screen.
+    val refreshed = if (scheduler.sliceAll) DoubleArray(placed.size) else null
     if (refreshed != null) scheduler.pendingScreen = {
+        viewportDp = viewport.heightPx / dp
+        firstScreenDp = viewportDp * FIRST_SCREEN_SHARE
         tops.fill(4.0)
         val first = java.util.IdentityHashMap<CardConfig, Boolean>()
         placed.forEachIndexed { k, (_, card) ->

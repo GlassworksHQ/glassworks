@@ -1060,7 +1060,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     }
 
     /** [setViewHidden]'s own state, apart from [culled] and [hiddenByPagers]. Main thread. */
-    private var hiddenByView = false
+    internal var hiddenByView = false; private set
     private var hiddenByPagers: MutableSet<View>? = null
     private var wasPaused = false
 

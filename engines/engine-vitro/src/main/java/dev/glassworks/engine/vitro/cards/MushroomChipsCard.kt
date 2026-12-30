@@ -60,7 +60,7 @@ import dev.glassworks.engine.vitro.ui.styleVars
  * makes `alignment` a class (`align-<value>`) that only end, center and justify style, so any other value is start.
  */
 class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfig) : ViewGroup(ctx.context), SpillsPastEdges, FollowsViewport, ExactHeight, LaysOutFromOriginY, WaitsWithPage {
-    private val states = PageStates(ctx.store, ctx.main)
+    private val states = PageStates(this, ctx)
     override val waits: Boolean get() = states.waits
 
     override fun setPageHidden(hidden: Boolean) {
