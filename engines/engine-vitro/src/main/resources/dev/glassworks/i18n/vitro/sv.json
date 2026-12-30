@@ -1,7 +1,9 @@
 {
   "vitro.todo.create_list": "Skapa lista",
   "vitro.calendar.edit": "Redigera i Home Assistant",
+  "vitro.calendar.open": "Öppna i Home Assistant",
   "vitro.calendar.opens": "Öppnar Kalender. Leta efter händelsen i ”{calendar}”.",
+  "vitro.calendar.untitled": "Händelse utan titel",
   "vitro.cast.requires_https": "Cast kräver HTTPS",
   "vitro.cast.unavailable": "Cast-API:et är inte tillgängligt",
   "vitro.error.entity_unavailable": "Entitet är ej tillgänglig: {entity}",
