@@ -5,15 +5,20 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Path
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaFormat
-import org.json.JSONArray
-import org.json.JSONObject
+import dev.glassworks.engine.vitro.energy.Wall
 import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.ceil
 import kotlin.math.floor
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** One entry of a `history/stream` answer, minimal and compressed (HA's `EntityHistoryState`): state, `lu` in seconds. */
 class HistoryState(val s: String, var lu: Double, val a: JSONObject? = null) {
@@ -60,8 +65,16 @@ object HaGraph {
     /** `new Date(x).getTime()`: a time value is truncated toward zero to whole milliseconds. */
     fun jsDateMs(x: Double): Long = x.toLong()
 
-    /** date-fns' `subHours`: exactly [hours] earlier, whatever the clock did meanwhile. Before 2027.1 HA cut a fraction off. */
-    fun hoursBefore(now: Long, hours: Double): Long = jsDateMs(now - hours * HOUR_MS)
+    /**
+     * Where a history graph's link and statistics start, [hours] before [now]. [exact] ([HaChange.HISTORY_EXACT_HOURS]): date-fns'
+     * `subHours`. Earlier it's `setHours(getHours() - hours)`: back on the local clock, an hour more or less over a clock
+     * change, and `setHours` cuts a fraction off the hour it's given.
+     */
+    fun hoursBefore(now: Long, hours: Double, exact: Boolean, zone: ZoneId = ZoneId.systemDefault()): Long {
+        if (exact) return jsDateMs(now - hours * HOUR_MS)
+        val local = LocalDateTime.ofInstant(Instant.ofEpochMilli(now), zone)
+        return Wall.jsLocal(local.withHour(0).plusHours((local.hour - hours).toLong()), zone)
+    }
 
     /** JavaScript's `Number(string)`: NaN for anything that isn't a whole numeric literal (`""` is 0). */
     fun jsNumber(s: String): Double = HaFormat.jsNumberOrNaN(s)

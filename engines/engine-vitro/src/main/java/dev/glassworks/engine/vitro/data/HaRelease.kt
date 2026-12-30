@@ -337,6 +337,12 @@ enum class HaChange(val year: Int, val month: Int) {
     /** An activity entry without a state keeps the name it was logged with. */
     LOGBOOK_LOGGED_NAME(2027, 1),
 
+    /** A history graph's link and statistics start exactly its hours ago, not that many hours back on the local clock. */
+    HISTORY_EXACT_HOURS(2027, 1),
+
+    /** Readings that differ only by rounding get a flat line's axis. */
+    CHART_NOISE_FLAT(2027, 1),
+
     /** A duration sensor splits whole sub-units before applying the sign. */
     DURATION_SPLIT(2027, 1),
 

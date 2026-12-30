@@ -352,14 +352,14 @@ object HaChartFormat {
  */
 class HaYBounds(val fixMin: Double?, val fixMax: Double?, val fractionDigits: Int) {
     companion object {
-        fun of(dataMin: Double, dataMax: Double, unit: String?, includeZero: Boolean, cfgMin: Double?, cfgMax: Double?): HaYBounds {
+        fun of(dataMin: Double, dataMax: Double, unit: String?, includeZero: Boolean, cfgMin: Double?, cfgMax: Double?, noiseIsFlat: Boolean): HaYBounds {
             val naturalMax = if (unit == "%") 100.0 else null
             var min = cfgMin
             var max = cfgMax
             var gap = 0.0
             if (!includeZero && dataMin.isFinite() && dataMax.isFinite()) {
-                // Before 2027.1 HA zooms in on the noise and writes one number on every tick.
-                if (HaChartFormat.isNegligibleRange(dataMin, dataMax)) {
+                // Before 2027.1 only one value is flat: HA zooms in on the noise and writes one number on every tick.
+                if (if (noiseIsFlat) HaChartFormat.isNegligibleRange(dataMin, dataMax) else dataMin == dataMax) {
                     var lo = dataMin + (dataMax - dataMin) / 2
                     var hi = lo
                     if (lo != 0.0) {

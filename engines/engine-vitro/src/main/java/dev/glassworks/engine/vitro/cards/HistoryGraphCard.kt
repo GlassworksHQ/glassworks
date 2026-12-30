@@ -264,7 +264,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         config.title?.let {
             col.addView(cardHeader(ctx, it) {
                 // The header's link: the history panel for these entities from the window's start.
-                ctx.navigate(historyPath(entityIds, HaGraph.hoursBefore(ctx.now(), hours)))
+                ctx.navigate(historyPath(entityIds, HaGraph.hoursBefore(ctx.now(), hours, exactHours)))
             }.also { row -> titleRow = row })
         }
         val content = LinearLayout(ctx.context).apply {
@@ -420,13 +420,15 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         }
     }
 
+    private val exactHours get() = HaRelease.has(HaChange.HISTORY_EXACT_HOURS, ctx.haConfig())
+
     /** `_fetchStatistics`, for each time the card asks: an answer counts while [gen] is the current one. */
     private fun askStatistics(gen: Int) {
         val now = ctx.now()
         // _fetchStatistics: from an hour before the window to now, hourly.
         val stats = JSONObject()
             .put("type", "recorder/statistics_during_period")
-            .put("start_time", HaGraph.isoString(HaGraph.hoursBefore(now, hours + 1)))
+            .put("start_time", HaGraph.isoString(HaGraph.hoursBefore(now, hours + 1, exactHours)))
             .put("end_time", HaGraph.isoString(now))
             .put("statistic_ids", JSONArray(entityIds))
             .put("period", "hour")
@@ -607,7 +609,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         // Each line chart by its group (unit, and device class when split), which keeps its legend's chip state.
         val padded = lineSpecs.mapIndexed { i, (spec, legend) ->
             Triple(LineChartSpec(spec.without(hiddenOf(chartKey(history.line[i])).ids).lines, spec.xMin, spec.xMax, spec.unit, spec.heightCss, false, config.raw.optDouble("min_y_axis").takeIf { !it.isNaN() }, config.raw.optDouble("max_y_axis").takeIf { !it.isNaN() }, padding,
-                fitYData = config.raw.optBoolean("fit_y_data", false)), legend, chartKey(history.line[i]))
+                fitYData = config.raw.optBoolean("fit_y_data", false), noiseIsFlat = spec.noiseIsFlat), legend, chartKey(history.line[i]))
         }
         val rows = history.timeline
         val bars = TimelineBars(ctx, rows, start, end)
