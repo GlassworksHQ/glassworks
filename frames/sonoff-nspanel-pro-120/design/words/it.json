@@ -95,7 +95,8 @@
         "word": "Non confermati",
         "line": "Kiln non ha potuto verificarlo in automatico — guarda in Impostazioni → Dispositivo sul tuo pannello."
       }
-    }
+    },
+    "usbConnectStep": "**Collega un cavo dati micro-USB** da questo computer alla presa interna nella parte inferiore della scheda (lascia scollegata la scatola di alimentazione posteriore) e **attendi che il pannello si avvii**."
   },
   "picker": {
     "needs": [

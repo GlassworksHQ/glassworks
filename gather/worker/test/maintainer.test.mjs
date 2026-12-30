@@ -122,6 +122,23 @@ test(
     await call('inbox', { action: 'reply', id, text: 'Thanks for checking.' });
     assert.equal((await (await owner()).json()).reply.text, 'Thanks for checking.');
     assert.deepEqual((await call('inbox', { action: 'stats' })).rows, []);
+    // the same numbers as on the page, and nothing about a system for a single install
+    const stop = { result: 'failure', frame: 'aqara-s1-plus', phase: 'boot', reason: 'usbLost', last: 'connected', step: 'read', system: 'linux' };
+    for (const nth of [1, 2]) {
+      const sent = await fetch(s.origin + '/kiln-stats', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', origin: 'http://127.0.0.1:5174' },
+        body: JSON.stringify({ ...stop, try: nth }),
+      });
+      assert.equal(sent.status, 204);
+    }
+    const { installs } = await call('inbox', { action: 'stats' });
+    assert.deepEqual(installs, [
+      {
+        frame: 'aqara-s1-plus', started: 1, finished: 0, after: [0, 0, 0, 0], stopped: 2, left: 0, untracked: 0,
+        builds: [{ kiln: 'unknown', started: 1, finished: 0, stopped: 2, left: 0 }], systems: 'few', jump: 'few',
+      },
+    ]);
     assert.equal((await authorize({ op: 'revoke' })).status, 200);
     await assert.rejects(call('inbox', { action: 'list' }));
     await assert.rejects(next('workspace', { action: 'list' }));

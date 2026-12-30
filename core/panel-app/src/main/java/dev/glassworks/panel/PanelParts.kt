@@ -14,6 +14,7 @@ import android.widget.FrameLayout
 import dev.glassworks.manage.ManagePage
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneDefinition
+import dev.glassworks.screen.ScreenReason
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -236,7 +237,7 @@ open class PanelParts(private val manage: AppManage.Own = AppManage.Own()) : App
         runtime.voiceState = voiceUi.state
         // Talking to the panel counts as activity: wake the screen and keep it on until the run ends.
         val running = e !is VoiceEvent.Idle && e !is VoiceEvent.Error
-        if (running) runtime.screen.wake("voice")
+        if (running) runtime.screen.wake(ScreenReason.VOICE)
         runtime.screen.voiceRunning(running)
         runtime.screen.onStateChanged?.invoke()
     }
@@ -284,10 +285,10 @@ open class PanelParts(private val manage: AppManage.Own = AppManage.Own()) : App
             NotificationsPane(
                 paneContext, NotificationsPrefs(paneFile(ctx, "notifications")), notifications,
                 screen = object : NotificationScreen {
-                    override fun wake() = ui { screen.wake("notification") }
-                    override fun hold() = ui { screen.hold("notification") }
-                    override fun release() = ui { screen.release("notification") }
-                    override fun stayReadable(on: Boolean) = ui { screen.stayReadable("notification", on, keepOn = false) }
+                    override fun wake() = ui { screen.wake(ScreenReason.NOTIFICATION) }
+                    override fun hold() = ui { screen.hold(ScreenReason.NOTIFICATION) }
+                    override fun release() = ui { screen.release(ScreenReason.NOTIFICATION) }
+                    override fun stayReadable(on: Boolean) = ui { screen.stayReadable(ScreenReason.NOTIFICATION, on, keepOn = false) }
                 },
                 play = { sound, done ->
                     val pcm = NotificationSounds.pcm(sound)

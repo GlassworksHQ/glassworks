@@ -16,6 +16,7 @@ import dev.glassworks.engine.gecko.GeckoPinHarness
 import dev.glassworks.engine.gecko.GeckoShadows
 import dev.glassworks.engine.gecko.KeyDevices
 import dev.glassworks.glassworksRuntime
+import dev.glassworks.screen.ScreenReason
 import java.lang.invoke.MethodHandles
 import java.lang.reflect.Proxy
 import org.junit.After
@@ -186,7 +187,7 @@ class SleepUnderBlackTest {
         h.advance(25_000)
         assertTrue(h.app.glassworksRuntime.screen.blackout)
         assertFalse("the black", shadowOf(input).isSoftInputVisible)
-        h.app.glassworksRuntime.screen.wake("test")
+        h.app.glassworksRuntime.screen.wake(ScreenReason.shard("test"))
         h.advance(100)
         assertFalse("awake again", shadowOf(input).isSoftInputVisible)
 
@@ -206,9 +207,9 @@ class SleepUnderBlackTest {
         val screen = h.app.glassworksRuntime.screen
         val wakes = listOf<Pair<String, () -> Unit>>(
             "a finger, still down" to { h.touch(MotionEvent.ACTION_DOWN) },
-            "Home Assistant" to { screen.wake("ha") },
-            "somebody near" to { screen.wake("presence") },
-            "an alert or a doorbell" to { screen.hold("alert") },
+            "Home Assistant" to { screen.wake(ScreenReason.HOME_ASSISTANT) },
+            "somebody near" to { screen.wake(ScreenReason.shard("presence")) },
+            "an alert or a doorbell" to { screen.hold(ScreenReason.NOTIFICATION) },
         )
         for ((what, wake) in wakes) {
             assertEquals("$what: asleep", listOf(true to true), covers)
@@ -218,7 +219,7 @@ class SleepUnderBlackTest {
             assertFalse(what, h.black())
             covers.clear()
             h.touch(MotionEvent.ACTION_UP)
-            screen.release("alert")
+            screen.release(ScreenReason.NOTIFICATION)
             h.advance(25_000)
         }
     }
@@ -236,7 +237,7 @@ class SleepUnderBlackTest {
         assertTrue(h.app.glassworksRuntime.screen.blackout)
         assertEquals(listOf("dark"), told)
         assertEquals(listOf(true), covers.map { it.first })
-        h.app.glassworksRuntime.screen.wake("test")
+        h.app.glassworksRuntime.screen.wake(ScreenReason.shard("test"))
         assertEquals(listOf("dark", "light"), told)
         assertEquals(listOf(true, false), covers.map { it.first })
     }
@@ -244,7 +245,7 @@ class SleepUnderBlackTest {
     @Test fun thePhotosAndTheBlackDontUndoEachOther() = asleep { h ->
         val screen = h.app.glassworksRuntime.screen
         h.shardPage().setCovered(true)
-        screen.wake("test")
+        screen.wake(ScreenReason.shard("test"))
         assertEquals("the photos are still there", listOf(true to true), covers)
         h.shardPage().setCovered(false)
         assertEquals(listOf(true to true, false to false), covers)
@@ -254,7 +255,7 @@ class SleepUnderBlackTest {
         assertTrue(screen.blackout)
         h.shardPage().setCovered(false)
         assertEquals("the black is still there", listOf(true to false), covers)
-        screen.wake("test")
+        screen.wake(ScreenReason.shard("test"))
         assertEquals(listOf(true to false, false to true), covers)
     }
 

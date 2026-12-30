@@ -61,7 +61,7 @@ internal class ThemeCardSheet(private val base: ResolvedTheme, val raw: String) 
         val scope = CssVariables(base.elementInputs, inputs)
         val mod = parse(raw, scope, base.vars) { it in scope }
         if (mod == base.cardMod) return base
-        val surface = SheetSurface(mod, base.vars, base.dark, base.fontScale)
+        val surface = SheetSurface(mod, base.vars, base.dark, base.pageScale)
         return base.copy(
             cardMod = mod, cardShape = emptyMap(),
             cardBackgroundColor = surface.background, cardBackgroundLayers = surface.layers,

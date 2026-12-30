@@ -245,9 +245,9 @@ class ScreenBehaviourPinTest {
 
     @Test fun sleepWithoutDeviceAdminReleasesKeepScreenOn() {
         h.start()
-        h.sleep("home assistant")
+        h.sleep(ScreenReason.HOME_ASSISTANT)
         assertEquals(listOf(false), h.keepOnCalls)
-        h.wake("home assistant")
+        h.wake(ScreenReason.HOME_ASSISTANT)
         assertEquals(listOf(false, true), h.keepOnCalls)
     }
 
@@ -255,7 +255,7 @@ class ScreenBehaviourPinTest {
         // #522 (CodeRabbit on #525): "always" is the default, and its tick put keep-screen-on back at once.
         prefs.screenMode = "always"
         h.start()
-        h.sleep("home assistant")
+        h.sleep(ScreenReason.HOME_ASSISTANT)
         h.advance(60_000)
         assertEquals(listOf(false), h.keepOnCalls)
         h.userActivity()
@@ -278,7 +278,7 @@ class ScreenBehaviourPinTest {
 
     @Test fun wakeWithTheScreenOffTakesAWakeLock() {
         h.start(screenOn = false)
-        h.wake("home assistant")
+        h.wake(ScreenReason.HOME_ASSISTANT)
         assertTrue(h.wokeScreen)
     }
 
@@ -433,7 +433,7 @@ class ScreenBehaviourPinTest {
         h.start()
         h.advance(121_000)                       // idle: sleep (lockNow)
         h.screenOff()
-        h.wake("home assistant")
+        h.wake(ScreenReason.HOME_ASSISTANT)
         h.screenOn()
         h.advance(30_000)
         assertTrue("still on 30 s after the wake, past Android's own timeout", awake!!.isHeld)
@@ -447,7 +447,7 @@ class ScreenBehaviourPinTest {
     @Test fun aTouchAfterAWakeMovesTheTimeout() {
         h.setClock(12, 0)
         h.start()
-        h.wake("home assistant")
+        h.wake(ScreenReason.HOME_ASSISTANT)
         h.advance(100_000)
         h.userActivity()
         h.advance(100_000)
@@ -460,7 +460,7 @@ class ScreenBehaviourPinTest {
     @Test fun theScreenGoingOffOtherwiseLetsGo() {
         h.setClock(12, 0)
         h.start()
-        h.wake("home assistant")
+        h.wake(ScreenReason.HOME_ASSISTANT)
         assertTrue(awake!!.isHeld)
         h.screenOff()
         assertFalse(awake!!.isHeld)
@@ -471,7 +471,7 @@ class ScreenBehaviourPinTest {
         prefs.idleOffSec = 0
         h.setClock(12, 0)
         h.start()
-        h.wake("home assistant")
+        h.wake(ScreenReason.HOME_ASSISTANT)
         h.advance(30 * 60_000L)
         assertTrue(awake!!.isHeld)
     }
@@ -487,13 +487,13 @@ class ScreenBehaviourPinTest {
         h.start()
         h.advance(121_000)                       // idle: sleep (lockNow)
         h.screenOff()
-        h.hold("notification")
+        h.hold(ScreenReason.NOTIFICATION)
         h.screenOn()
         h.advance(30_000)
         assertTrue("on past Android's own timeout", awake!!.isHeld)
         h.advance(300_000)
         assertTrue("and past the idle timeout, while held", awake!!.isHeld)
-        h.release("notification")
+        h.release(ScreenReason.NOTIFICATION)
         h.advance(118_000)
         assertTrue("released: the idle timeout counts from the release", awake!!.isHeld)
         h.advance(3_000)
@@ -504,7 +504,7 @@ class ScreenBehaviourPinTest {
     @Test fun noRenewalWhileTheScreenIsGoingOff() {
         h.setClock(12, 0)
         h.start()
-        h.wake("home assistant")
+        h.wake(ScreenReason.HOME_ASSISTANT)
         val held = shadowOf(awake!!).timesHeld
         h.advance(59_000)
         // The power key: not interactive any more, the screen-off broadcast not delivered yet.

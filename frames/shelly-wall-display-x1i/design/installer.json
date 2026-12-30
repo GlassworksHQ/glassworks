@@ -52,7 +52,8 @@
     },
     "recoveryNote": {
       "title": "Use a USB-C to USB-A data cable",
-      "body": "USB-C to USB-C cables don't power or connect to this panel — use a USB-C to USB-A data cable instead."
+      "body": "USB-C to USB-C cables don't power or connect to this panel — use a USB-C to USB-A data cable instead.",
+      "scope": "cable"
     },
     "recoveryHelp": {
       "title": "Screen showed the Shelly logo or an Android robot (\"No command\")?",

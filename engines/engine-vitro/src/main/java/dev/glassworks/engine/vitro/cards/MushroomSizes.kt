@@ -22,7 +22,7 @@ import java.util.Locale
  * internal name (`--spacing`) or `--mush-*` applies, with the internal name winning on `ha-card`.
  */
 internal class MushroomSizes(private val ctx: VitroCardContext) {
-    private val rootEm = CssLength.HA_ROOT_FONT_PX * ctx.theme.fontScale
+    private val rootEm = ctx.theme.em
 
     /** `--spacing`: `var(--mush-spacing, 10px)`. */
     val spacingDp: Float = lengthDp("mush-spacing", "spacing", rootEm, 10f)
@@ -154,7 +154,7 @@ internal fun VitroCardContext.mushroomVar(mushName: String, internalName: String
 /** `--mush-control-border-radius` (default `12px`), shared by `HaHorizontalSliderView` (`HaSlider.kt`) and Mushroom controls. */
 internal fun VitroCardContext.mushroomControlCorners(): CssCorners {
     val raw = mushroomVar("mush-control-border-radius", "control-border-radius") ?: return MushroomSizes.DEFAULT_CONTROL_CORNERS
-    return CssCorners.parse(raw, CssLength.HA_ROOT_FONT_PX * theme.fontScale) ?: MushroomSizes.DEFAULT_CONTROL_CORNERS
+    return CssCorners.parse(raw, theme.em) ?: MushroomSizes.DEFAULT_CONTROL_CORNERS
 }
 
 /** MushroomBaseCard's sizes, which each Mushroom base card's spec names (the masonry one leaves the cover card out, which answers 1). */

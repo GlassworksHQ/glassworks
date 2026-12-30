@@ -29,6 +29,7 @@ export const code = {
   updateStates: Object.keys(UPDATE_STATES),
   // glassworks_firstboot.sh disables Stargate before Glassworks is installed; only unprovision enables it again
   launcherOffIfSkipped: design.brand,
+  rebootsToRecoveryOnRemoval: true,
   // Queue `svc power reboot loader` atomically with `pm enable cloud.shelly.stargate` so (1) it survives Stargate
   // turning USB debugging off on 2.8.6+ and (2) ShutdownThread flushes package-restrictions.xml before Loader.
   giveBack: (p: PanelShell, on: (step: string, detail?: string) => void) =>

@@ -92,7 +92,8 @@
         "word": "No confirmado",
         "line": "Kiln no pudo comprobarlo automáticamente — míralo en Ajustes → Dispositivo en tu panel."
       }
-    }
+    },
+    "usbConnectStep": "**Conecta un cable de datos micro-USB** desde este ordenador al conector interno en la parte inferior de la placa (mantén desconectada la caja de alimentación trasera) y **espera a que el panel arranque**."
   },
   "picker": {
     "needs": [
