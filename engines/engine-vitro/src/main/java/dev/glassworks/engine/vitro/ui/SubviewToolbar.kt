@@ -54,7 +54,7 @@ internal fun VitroView.subviewBackRow(view: ViewConfig, ctx: VitroCardContext): 
         setOnClickListener { if (!subviewBack(ctx.navigateReplace)) pageBack?.invoke() }
     }
     val sidebarToggle = if (panel) SidebarToggle(this, theme, panel = true) else null
-    val size = if (panel) 20f else theme.headerSize(true)
+    val size = theme.headerSize(true)
     val title = TextView(context).apply {
         text = view.title
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, size)

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  BackupIntegrityError, BackupStore, backupContentKey, backupFile, backupZip, isBackupIdTaken,
+  BackupIntegrityError, BackupStore, STORAGE_COPY, backupContentKey, backupFile, backupZip, isBackupIdTaken,
   parseBackupDate, readAllFirmwareVersions, readBackupZip, readFirmwareVersion, sha256sums, type BackupFile, type BackupMeta,
 } from '../src/backup';
 import { crc32, zipBlob } from '../src/zip';
@@ -291,6 +291,29 @@ describe('BackupStore atomic saving, ordering, integrity, and firmware metadata'
     const rejected = settled.find((s) => s.status === 'rejected') as PromiseRejectedResult;
     expect(isBackupIdTaken(rejected.reason)).toBe(true);
     expect((await tab1.files(r1.meta))[0]!.data).toEqual(new Uint8Array([0x11]));
+  });
+
+  it('deletes only what Undo kept of the app storage: never a backup, a loader snapshot, or the copy it is told to keep', async () => {
+    const idb = installFakeIdb(); restoreIdb = idb.restore;
+    const store = new BackupStore('storage-copy-db');
+    const bytes = new Uint8Array([1, 2, 3, 4]);
+    const records = [
+      await makeRecord('panel-backup-20261220-100000', '2026-12-20T10:00:00Z', { boot: bytes }),
+      await makeRecord('panel-backup-loader-1', '2026-12-20T10:00:01Z', { loader: bytes }, { checkpoint: true }),
+      await makeRecord('panel-backup-before-undo-1', '2026-12-20T10:00:02Z', { [STORAGE_COPY]: bytes }, { checkpoint: true }),
+      await makeRecord('panel-backup-before-undo-2', '2026-12-20T10:00:03Z', { [STORAGE_COPY]: bytes }, { checkpoint: true }),
+    ];
+    for (const r of records) await store.save(r.meta, r.files);
+    const ids = async () => (await store.list()).map((m) => m.id);
+
+    expect((await store.storageCopies()).map((m) => m.id)).toEqual(['panel-backup-before-undo-2', 'panel-backup-before-undo-1']);
+    await store.deleteStorageCopies('panel-backup-before-undo-2');
+    expect(await ids()).toEqual(['panel-backup-20261220-100000', 'panel-backup-loader-1', 'panel-backup-before-undo-2']);
+    await store.deleteStorageCopies();
+    expect(await ids()).toEqual(['panel-backup-20261220-100000', 'panel-backup-loader-1']);
+    // the bytes are gone too, and the others' are all there
+    expect([...idb.fake.rawStore('storage-copy-db', 'files').keys()]).toEqual(['panel-backup-20261220-100000/boot', 'panel-backup-loader-1/loader']);
+    for (const r of records.slice(0, 2)) expect((await store.files(r.meta))[0]!.data).toEqual(bytes);
   });
 
   it('file(meta, part) reads and hash-checks a single part without reading the others, and returns undefined without a hash', async () => {

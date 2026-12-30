@@ -88,13 +88,13 @@ internal class MoreInfoUpdateView(
 ) : LinearLayout(ctx.context) {
     private val row = MoreInfoStateRow(ctx, entityId)
     private val progress = HaProgressBar(ctx)
-    private val title = cssText(ctx, 16.38f, ctx.theme.primaryTextColor, 700)
+    private val title = cssText(ctx, 16.38f * (ctx.pageSize(PageSize.M) / 14f), ctx.theme.primaryTextColor, 700)
     private val error = HaAlert(ctx)
-    private val installedKey = cssText(ctx, 14f, ctx.theme.primaryTextColor)
-    private val installedValue = cssText(ctx, 14f, ctx.theme.primaryTextColor)
-    private val latestKey = cssText(ctx, 14f, ctx.theme.primaryTextColor)
-    private val latestValue = cssText(ctx, 14f, ctx.theme.primaryTextColor)
-    private val link = cssText(ctx, 14f, ctx.theme.primaryColor, view = UnderlinedCutText(ctx.context)).apply {
+    private val installedKey = cssText(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor)
+    private val installedValue = cssText(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor)
+    private val latestKey = cssText(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor)
+    private val latestValue = cssText(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor)
+    private val link = cssText(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryColor, view = UnderlinedCutText(ctx.context)).apply {
         isClickable = true
         isFocusable = true
     }
@@ -128,8 +128,8 @@ internal class MoreInfoUpdateView(
 
     init {
         orientation = VERTICAL
-        // The state row (40 px, its sides the dialog's 24 px), 16 px above the update's own content.
-        addView(row, LayoutParams(MATCH_PARENT, ctx.px(40f)).apply { bottomMargin = ctx.px(16f) })
+        // The state row (its badge's 40 px or its two lines, its sides the dialog's 24 px), 16 px above the update's own content.
+        addView(row, LayoutParams(MATCH_PARENT, row.lines.coerceAtLeast(ctx.px(40f))).apply { bottomMargin = ctx.px(16f) })
         val content = LinearLayout(ctx.context).apply {
             orientation = VERTICAL
             setPadding(ctx.px(24f), 0, ctx.px(24f), 0)
@@ -449,22 +449,28 @@ internal class MoreInfoUpdateView(
  */
 internal class MoreInfoStateRow(private val ctx: VitroCardContext, private val entityId: String) : MirrorLinearLayout(ctx.context) {
     private val badge = MoreInfoBadge(ctx, entityId)
-    private val name = cssText(ctx, 14f, ctx.theme.primaryTextColor).apply {
+    private val name = cssText(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         gravity = Gravity.CENTER_VERTICAL
     }
     // state-info's `.time-ago`: `white-space: nowrap; overflow: hidden; text-overflow: ellipsis` (state-info.ts:121-128).
-    private val time = cssText(ctx, 14f, ctx.theme.secondaryTextColor).apply {
+    private val time = cssText(ctx, ctx.pageSize(PageSize.M), ctx.theme.secondaryTextColor).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         gravity = Gravity.CENTER_VERTICAL
     }
     private val times = StateTimesTip(ctx, time)
-    private val value = cssText(ctx, 14f, ctx.theme.primaryTextColor).apply {
+    private val value = cssText(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor).apply {
         maxLines = 1
         gravity = Gravity.CENTER_VERTICAL or Gravity.END
     }
+
+    private val nameLine = Math.round(16.8f * (ctx.pageCssPx(PageSize.M) / 14f) * ctx.dp)
+    private val timeLine = Math.round(22.4f * (ctx.pageCssPx(PageSize.M) / 14f) * ctx.dp)
+
+    /** The two lines' height, device px: over the badge's 40 px once the text is large enough. */
+    val lines get() = nameLine + timeLine
 
     init {
         orientation = HORIZONTAL
@@ -473,8 +479,8 @@ internal class MoreInfoStateRow(private val ctx: VitroCardContext, private val e
         for (line in listOf(name, time, value)) (line as? GeckoCutText)?.pageParagraph = true
         addView(badge, LayoutParams(ctx.px(40f), ctx.px(40f)))
         val labels = LinearLayout(ctx.context).apply { orientation = VERTICAL }
-        labels.addView(name, LayoutParams(MATCH_PARENT, Math.round(16.8f * ctx.dp)))
-        labels.addView(time, LayoutParams(MATCH_PARENT, Math.round(22.4f * ctx.dp)))
+        labels.addView(name, LayoutParams(MATCH_PARENT, nameLine))
+        labels.addView(time, LayoutParams(MATCH_PARENT, timeLine))
         addView(labels, LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = ctx.px(8f) })
         addView(value, LayoutParams(WRAP_CONTENT, ctx.px(40f)).apply { marginStart = ctx.px(8f) })
     }

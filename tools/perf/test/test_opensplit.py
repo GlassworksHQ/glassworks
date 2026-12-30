@@ -96,6 +96,34 @@ Overhead  Tid   Symbol                                                  Shared O
 """
 
 
+class Graphics(unittest.TestCase):
+    def test_only_complete_samples_survive_and_the_app_knows_its_own_display(self):
+        entry = {}
+        sample = dict(waits=[0] * 5, max_wait_ms=0, best_streak_ms=0, buffer_age=True)
+        S.attach_wait(sample, entry)
+        S.attach_wait(dict(sample, elapsed_ms=0, waits=[1]), entry)
+        self.assertEqual(entry, {})
+        for n in range(70):
+            S.attach_wait(dict(sample, elapsed_ms=n, extra="discard"), entry)
+        runs = S.wait_details([{"run": 2, "warmup": entry, "fallback": {"heavy-hls": entry}}])
+        series = runs[0]["views"]["heavy-hls"]
+        self.assertEqual(len(series), 64)
+        self.assertEqual(series[-1], dict(sample, elapsed_ms=69))
+        md = S.wait_markdown({"detail": {"vitro_waits": runs},
+                              "frame": {"device": {"graphics": {"buffer_age": False}}}})
+        self.assertIn("buffer age yes, swap with damage unknown", md[0])
+
+    def test_only_the_renderer_and_advertised_extensions(self):
+        dump = ("GLES: Vendor, GC NanoUltra, OpenGL ES 3.0\n"
+                "EGL_KHR_image EGL_EXT_buffer_age EGL_KHR_swap_buffers_with_damage\n"
+                "Layer name is private")
+        self.assertEqual(S.graphics(dump), {"gpu": "GC NanoUltra", "buffer_age": True, "swap_damage": True})
+        self.assertEqual(S.graphics("GLES: Vendor, Adreno (TM) 306, OpenGL ES 3.0"), {"gpu": "Adreno (TM) 306"})
+        self.assertEqual(S.graphics("Permission denied"), {})
+        self.assertEqual(S.graphics("EGL_BAD_DISPLAY"), {})
+        self.assertFalse(S.graphics("EGL_KHR_image EGL_KHR_gl_colorspace")["buffer_age"])
+
+
 class Compile(unittest.TestCase):
     def test_the_kiosks_block_only(self):
         self.assertEqual(S.parse_dexopt(ANDROID_10, PKG), [{"isa": "arm", "status": "speed-profile", "reason": "bg-dexopt"}])

@@ -7,5 +7,11 @@
     "speaker"
   ],
   "status": "stable",
-  "docs": "docs/esphome.md#voice-assistant"
+  "docs": "docs/esphome.md#voice-assistant",
+  "blueprints": [
+    {
+      "file": "blueprints/timers-in-every-room.yaml",
+      "summary": "A timer shows on all your panels, rings where someone is, and stops everywhere at once."
+    }
+  ]
 }

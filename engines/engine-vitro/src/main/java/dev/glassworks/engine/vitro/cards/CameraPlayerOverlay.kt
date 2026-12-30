@@ -59,7 +59,7 @@ internal class CameraPlayerOverlay(
         addView(reset, LinearLayout.LayoutParams(buttonSize, buttonSize))
         visibility = GONE
     }
-    private val hint = cssText(ctx, 12f, Color.WHITE, dev.glassworks.ui.Inter.MEDIUM).apply {
+    private val hint = cssText(ctx, ctx.pageSize(PageSize.S), Color.WHITE, dev.glassworks.ui.Inter.MEDIUM).apply {
         text = HaText.ui("ui.components.camera-player.zoom_hint", "modifier" to "Ctrl")
         setPadding(ctx.px(12f) + border, 0, ctx.px(12f) + border, 0)
         gravity = Gravity.CENTER

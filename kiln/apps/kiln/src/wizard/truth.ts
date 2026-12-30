@@ -637,6 +637,10 @@ export function failureAdvice(
     || titleKey === 'explain.bootUnreadable.title',
   );
   const isBackupRefused = titleKey === 'explain.backupRefused.title' && !copyRefused;
+  const isStorage = titleKey === 'explain.storage.title' || titleKey === 'explain.storageRefused.title' || titleKey === 'explain.storageCopy.title';
+  // the same try would stop at the same place: the way on is the Undo page (an older copy to delete), or someone's help
+  const copyFull = titleKey === 'explain.storageCopy.title';
+  const cantFlush = fixKey === 'explain.storageRefused.fixFlush';
   const appOutcome = s.undo?.appOutcome;
   const appRemovedPreBootStop = Boolean(
     s.flow === 'undo'
@@ -706,7 +710,8 @@ export function failureAdvice(
         ? t('explain.pendingReset.own.fix')
         : t('explain.pendingReset.own.fixNoUndo');
     } else {
-      fix = t('explain.pendingReset.other.fix');
+      fix = pendingReset.kind === 'clear-first' ? t('explain.pendingReset.first.fix')
+        : pendingReset.kind === 'ask-first' ? t('explain.pendingReset.ask.fix') : t('explain.pendingReset.other.fix');
     }
   } else if (isBootCheckStop) {
     fix = appRemovedPreBootStop
@@ -730,7 +735,7 @@ export function failureAdvice(
     fix = t('explain.wipeFailed.fix');
   } else if (f.loaderKept) {
     fix = tx(f.fix ?? '');
-  } else {
+  } else if (!isStorage) { // an erase that failed keeps its own fix
     if (isDenied) {
       const replacement = isSerialConnect
         ? t('explain.denied.fixSerial')
@@ -788,6 +793,7 @@ export function failureAdvice(
 
   if (pendingReset) {
     primaryAction = canFinishFactory ? 'finish-factory' : 'help';
+    secondaryRetry = pendingReset.kind === 'clear-first';
   } else if (f.bootCheckStop?.interrupted) {
     primaryAction = 'continue-restore';
     secondaryChooseBackup = true;
@@ -798,6 +804,10 @@ export function failureAdvice(
     secondaryByHand = true;
   } else if (isWipeRefused) {
     primaryAction = 'choose-undo';
+  } else if (cantFlush) {
+    primaryAction = 'help';
+  } else if (copyFull) {
+    primaryAction = 'undo';
   } else if (copyRefused) {
     primaryAction = 'retry';
     secondaryUndo = Boolean((f.wrote || f.loaderKept) && s.flow === 'install' && canUndo);

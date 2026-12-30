@@ -1,4 +1,10 @@
 {
   "name": "Assist",
-  "does": "Palabra de activación y capa de voz."
+  "does": "Palabra de activación y capa de voz.",
+  "blueprints": [
+    {
+      "file": "blueprints/timers-in-every-room.yaml",
+      "summary": "Un temporizador aparece en todos los paneles, suena donde hay alguien y se detiene en todos a la vez."
+    }
+  ]
 }

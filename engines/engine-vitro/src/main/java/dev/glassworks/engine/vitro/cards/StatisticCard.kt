@@ -52,12 +52,13 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
     private val largeCss = ctx.pageSize(PageSize.L)
     private val nameView = smallText(ctx, largeCss, ctx.secondaryInk, ctx.pageWeight(PageWeight.MEDIUM)).apply { gravity = Gravity.CENTER_VERTICAL }
     private val iconView = MdiIconView(ctx.context)
-    private val valueView = smallText(ctx, 28f, ctx.cardInk)
+    private val valueCss = ctx.pageSize(PageSize.XXXL)
+    private val valueView = smallText(ctx, valueCss, ctx.cardInk)
     private val unitView = smallText(ctx, largeCss, ctx.secondaryInk)
     private val body = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
     // On error HA returns ha-alert instead of ha-card. Its message inherits the host's color.
     private fun alertInk() = ctx.scope.hostInk?.invoke() ?: ctx.theme.hostText
-    private val error = smallText(ctx, 14f, alertInk()).apply {
+    private val error = smallText(ctx, ctx.pageSize(PageSize.M), alertInk()).apply {
         maxLines = 3
         visibility = GONE
         val p = ctx.px(16f)
@@ -117,7 +118,7 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
             addView(valueView, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
             addView(unitView, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(4f) })
         }
-        lineBox(valueView, 28f)
+        lineBox(valueView, valueCss)
         lineBox(unitView, largeCss)
         // `ha-card { height: 100%; flex-direction: column; justify-content: space-between }`: in a taller slot (a
         // sections grid's two rows) the value sits at the bottom.

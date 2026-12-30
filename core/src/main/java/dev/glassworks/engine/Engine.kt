@@ -295,6 +295,13 @@ interface PageHost {
     fun watchAssistMute(onMute: () -> Unit): () -> Unit = {}
     /** Identify this panel in HA's device registry without exposing its local identity to the page. */
     fun isAssistDevice(device: JSONObject): Boolean = false
+
+    /**
+     * What Home Assistant calls this panel's own device ([isAssistDevice]), from a device list the engine read for its own
+     * use, each time it reads one; null when the list has no such device. [home]: the origin that list came from, which the
+     * panel may have left meanwhile. Never ask Home Assistant for this alone. On any thread, also with the engine's locks held.
+     */
+    fun onOwnDevice(name: String?, home: String) {}
     val hasAssistPane: Boolean get() = false
     fun closeAssistPrompt() {}
 
