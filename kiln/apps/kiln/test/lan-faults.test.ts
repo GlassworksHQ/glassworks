@@ -30,7 +30,9 @@ async function replay(cut: Cut) {
     expect(run.saves).toEqual(clean.saves.slice(0, clean.savedAt[cut.at - 1]));
     return run.reopen();
   }
-  expect(run.saves).toEqual(clean.saves);
+  // Panes: the person presses Continue again. The dashboard is there already by then.
+  const lost = clean.trace[cut.at - 1]!.split(' / ')[1]!;
+  expect(run.saves).toEqual(clean.saves.flatMap(op => op === lost && op === 'panes.set' ? [op, op] : [op]));
 }
 
 for (const [i, step] of clean.trace.entries()) {
@@ -52,7 +54,7 @@ it.each([
 ])('#5290 signed in without a dashboard or panes choice, radio $mode answered $answered', async ({ answered, mode, phase }) => {
   const p = fakePanel({ online: true });
   Object.assign(p.st.ha, { url: address, signedIn: true });
-  Object.assign(p.st.radio, { answered, mode });
+  Object.assign(p.st.radio, { answered, mode, status: mode === 'off' ? 'Off: radio idle' : `ok ${mode}` });
   const page = new LanSession(p);
   await page.start();
   expect(page.state.view.at).toBe('pair');
@@ -114,6 +116,8 @@ it('a second browser must pair separately and cannot end the first pairing', asy
   await second.finish();
   expect(b.paired).toBe(false);
   expect(a.paired).toBe(true);
+  await first.saveHa('http://homeassistant.local:8123'); // its channel is gone, and signed out it doesn't resend
+  expect(first.state.view).toMatchObject({ setup: { phase: 'ha', error: expect.stringMatching(/^The connection dropped/) } });
   await first.saveHa('http://homeassistant.local:8123');
   expect(a.asked.filter(op => op === 'set_ha')).toHaveLength(1);
   expect(b.asked).not.toContain('set_ha');
@@ -131,7 +135,7 @@ it('#5289 a lost set_ha reply must not overwrite the other browser’s newer add
   await vi.advanceTimersByTimeAsync(15_000);
   await saving;
   expect(b.st.ha.url).toBe(newer);
-  expect(first.state.view).toMatchObject({ at: 'setup', setup: { phase: 'ha', error: expect.stringMatching(/changed on the panel/) } });
+  expect(first.state.view).toMatchObject({ at: 'setup', setup: { phase: 'ha', error: expect.stringMatching(/^The connection dropped/) } });
 });
 
 it.each([
@@ -151,50 +155,9 @@ it.each([
   expect(page.state.view).toMatchObject({ at: 'setup', setup: { phase: 'radio' } });
 });
 
-// Android before 12 can't look up .local names: the panel answers with the address Home Assistant was found at.
-it.each([
-  { typed: 'http://homeassistant.local:8123', now: 'http://192.0.2.20:8123', same: true },
-  { typed: 'http://homeassistant.local:8124', now: 'http://192.0.2.20:8123', same: false },
-  { typed: 'http://homeassistant.local:8123', now: 'http://192.0.2.40:8123', same: false },
-  { typed: 'https://homeassistant.local:8123', now: 'http://192.0.2.20:8123', same: false },
-])('#5289 a lost reply to $typed, and the panel is at $now', async ({ typed, now, same }) => {
-  const p = fakePanel({ online: true });
-  p.paired = true;
-  p.st.ha = { url: 'http://192.0.2.30:8123', discovered: 'http://192.0.2.20:8123', signedIn: false };
-  p.deliver = op => { if (op !== 'set_ha') return true; p.st.ha.url = now; return false; };
-  const page = new LanSession(p);
-  await page.start();
-  const saving = page.saveHa(typed);
-  await vi.advanceTimersByTimeAsync(15_000);
-  await saving;
-  expect(p.asked.filter(op => op === 'set_ha')).toHaveLength(1);
-  if (same) expect(page.state.view).toMatchObject({ at: 'setup', setup: { phase: 'radio' } });
-  else expect(page.state.view).toMatchObject({ at: 'setup', setup: { phase: 'ha', error: expect.stringMatching(/changed on the panel/) } });
-});
-
-it('#5289 recognizes Default and pane IDs in a different order after lost replies', async () => {
-  const p = fakePanel({ online: true });
-  p.paired = true;
-  p.st.ha = { url: address, signedIn: true, dashboards: ['Default', 'Room'], dashboard: 'Room', engine: 'browser' };
-  p.st.panes = ['assist', 'media'].map(id => ({ id, title: id, detail: '', on: false }));
-  p.deliver = op => op === 'state' || p.asked.filter(name => name === op).length > 1;
-  const page = new LanSession(p);
-  await page.start();
-  const dashboard = page.saveHa(address, 'Default', 'vitro');
-  await vi.advanceTimersByTimeAsync(15_000);
-  await dashboard;
-  expect(p.st.ha).toMatchObject({ dashboard: 'Default', engine: 'vitro' });
-  expect(page.state.view).toMatchObject({ at: 'setup', setup: { phase: 'panes' } });
-  const panes = page.applyPanes(['media', 'assist']);
-  await vi.advanceTimersByTimeAsync(35_000);
-  await panes;
-  expect(p.asked.filter(op => op !== 'state')).toEqual(['ha.set_dashboard', 'panes.set']);
-  expect(page.state.view).toMatchObject({ at: 'setup', setup: { phase: 'radio' } });
-});
-
 for (const op of ['set_ha', 'ha.set_dashboard', 'panes.set', 'set_radio']) {
   for (const conflict of [false, true]) {
-    it(`#5289 ${op} after timeout with ${conflict ? 'a competing change' : 'the old value'}`, async () => {
+    it(`#5289 ${op} after timeout with ${conflict ? 'a competing change' : 'the old value'} is never sent again by itself`, async () => {
       const p = fakePanel({ online: true });
       p.paired = true;
       p.st.ha = { url: address, signedIn: true, dashboards: ['Default', 'Room'], dashboard: 'Default', engine: 'browser' };
@@ -222,9 +185,8 @@ for (const op of ['set_ha', 'ha.set_dashboard', 'panes.set', 'set_radio']) {
         : op === 'panes.set' ? page.applyPanes(['assist']) : page.applyRadio('zigbee_tcp');
       await vi.advanceTimersByTimeAsync(36_000);
       await work;
-      expect(p.asked.filter(name => name === op)).toHaveLength(conflict ? 1 : 2);
-      if (conflict) expect(page.state.view).toMatchObject({ at: 'setup', setup: { busy: false, error: expect.stringMatching(/changed on the panel/) } });
-      else expect(page.state.view).toMatchObject({ at: 'setup', setup: { phase: op === 'set_radio' ? 'radio-next' : op === 'panes.set' ? 'radio' : 'panes' } });
+      expect(p.asked.filter(name => name === op)).toHaveLength(1);
+      expect(page.state.view).toMatchObject({ at: 'setup', setup: { busy: false, error: expect.stringMatching(/^The connection dropped/) } });
     });
   }
 }

@@ -158,6 +158,7 @@ export class LanSession implements SetupSteps, WifiSteps {
     this.set({ view: { at: 'setup', setup } });
   }
 
+  get fresh(): number { return this.steps.fresh; }
   get panesDraft() { return this.steps.panesDraft; }
   set panesDraft(v: Record<string, boolean> | undefined) { this.steps.panesDraft = v; }
   get haAddress() { return this.steps.haAddress; }

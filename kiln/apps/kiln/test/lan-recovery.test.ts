@@ -31,29 +31,80 @@ async function open(at?: 'panes' | 'radio', ha: Partial<SetupState['ha']> = {}) 
   };
   const settle = async (work: Promise<void>) => { await vi.advanceTimersByTimeAsync(60_000); await work; };
   const writes = (op: string) => p.asked.filter(o => o === op).length;
-  return { p, page, left, lose, settle, writes };
+  /** Kiln didn't guess: the step is still there, says that the connection dropped, and shows what the panel has. */
+  const asked = (phase: string, shows: object = {}) => {
+    expect(page.state.view).toMatchObject({ at: 'setup', setup: { phase, ...shows, error: expect.stringMatching(/^The connection dropped/) } });
+    expect(page.state.view).not.toMatchObject({ setup: { busy: true } });
+  };
+  return { p, page, left, lose, settle, writes, asked };
 }
 
-it.each(['dashboard', 'panes'] as const)('%s kept as they are, and the save never left: sent again, so the step is answered', async step => {
-  const { p, page, settle } = await open(step === 'panes' ? 'panes' : undefined);
-  p.unsent.set(step === 'panes' ? 'panes.set' : 'ha.set_dashboard', () => {});
-  await settle(step === 'panes' ? page.applyPanes(['assist']) : page.saveHa(old, 'Default', 'browser'));
-  expect([...p.answered]).toEqual([step]);
-  expect(page.state.view).toMatchObject({ setup: { phase: step === 'panes' ? 'radio' : 'panes' } });
+it('a dashboard kept as it is, and the save never left: sent once more, so the step is answered', async () => {
+  const { p, page, settle, writes } = await open();
+  p.unsent.set('ha.set_dashboard', () => {});
+  await settle(page.saveHa(old, 'Default', 'browser'));
+  expect([...p.answered]).toEqual(['dashboard']);
+  expect(writes('ha.set_dashboard')).toBe(1);
+  expect(page.state.view).toMatchObject({ setup: { phase: 'panes' } });
 });
 
-it('panes kept as they are, and the panel never got to the save: sent again', async () => {
-  const { p, page, lose, settle } = await open('panes');
-  lose('panes.set', () => { p.answered.clear(); });
+it('a save that never left is sent once more, and no more than that', async () => {
+  const { p, page, settle, lose, writes, asked } = await open();
+  p.unsent.set('ha.set_dashboard', () => {});
+  lose('ha.set_dashboard');
+  await settle(page.saveHa(old, 'Room', 'browser'));
+  expect(writes('ha.set_dashboard')).toBe(1);
+  asked('ha', { ha: { dashboard: 'Room' } });
+});
+
+it.each(['Weather', 'Custom'])('a dashboard save that never left doesn\'t replace %s, picked meanwhile', async picked => {
+  const { p, page, settle, writes, asked } = await open();
+  p.unsent.set('ha.set_dashboard', () => { p.st.ha.dashboard = picked; });
+  await settle(page.saveHa(old, 'Room', 'browser'));
+  expect(writes('ha.set_dashboard')).toBe(0);
+  asked('ha', { ha: { dashboard: picked } });
+});
+
+it('a page of its own can change without the panel saying so: a dashboard save over it is never repeated', async () => {
+  const { p, page, settle, writes, asked } = await open(undefined, { dashboard: 'Custom' });
+  p.unsent.set('ha.set_dashboard', () => {});
+  await settle(page.saveHa(old, 'Room', 'browser'));
+  expect(writes('ha.set_dashboard')).toBe(0);
+  asked('ha');
+});
+
+it.each(['lost', 'never sent'])('a Panes choice that was %s is asked for again, with the switches the panel has', async how => {
+  const { p, page, lose, settle, writes, asked } = await open('panes');
+  page.panesDraft = { assist: true };
+  // someone else switched it, or the panel stored it and then failed: the switches alone don't say
+  const meanwhile = () => { p.st.panes![0]!.on = false; p.answered.clear(); };
+  if (how === 'lost') lose('panes.set', meanwhile); else p.unsent.set('panes.set', meanwhile);
+  const fresh = page.fresh;
   await settle(page.applyPanes(['assist']));
-  expect([...p.answered]).toEqual(['panes']);
-});
-
-it('panes that someone else switched the same way meanwhile are still answered', async () => {
-  const { p, page, settle } = await open('panes');
-  p.unsent.set('panes.set', () => { p.st.panes![0]!.on = false; });
+  expect(writes('panes.set')).toBe(how === 'lost' ? 1 : 0);
+  asked('panes', { panes: [{ id: 'assist', on: false }] });
+  expect(page.panesDraft).toBeUndefined();
+  expect(page.fresh).toBe(fresh + 1);
   await settle(page.applyPanes([]));
   expect([...p.answered]).toEqual(['panes']);
+  expect(page.state.view).toMatchObject({ setup: { phase: 'radio' } });
+});
+
+it('switches that match after a lost reply don\'t count: storing Off can fail and leave the step open', async () => {
+  const { p, page, lose, settle, asked } = await open('panes');
+  lose('panes.set', () => { p.answered.clear(); });
+  await settle(page.applyPanes([]));
+  asked('panes', { panes: [{ id: 'assist', on: false }] });
+});
+
+it('an unchanged Panes choice never turns off a radio that was switched on since', async () => {
+  const { p, page, settle, writes, asked } = await open();
+  p.st.panes = [{ id: 'radio', title: 'Radio', detail: '', on: false }];
+  await page.panes();
+  p.unsent.set('panes.set', () => { p.st.panes![0]!.on = true; });
+  await settle(page.applyPanes([]));
+  expect(writes('panes.set')).toBe(0);
+  asked('panes', { panes: [{ id: 'radio', on: true }] });
 });
 
 it('a radio mode the panel stored but couldn\'t apply is an error, also when the refusal is lost', async () => {
@@ -63,7 +114,9 @@ it('a radio mode the panel stored but couldn\'t apply is an error, also when the
   await settle(page.applyRadio('zigbee_tcp'));
   const failed = { at: 'setup', setup: { phase: 'radio', busy: false, error: p.radioError } };
   expect(page.state.view).toMatchObject(failed);
-  // The panel calls the stored mode answered. Finish asks for it again all the same.
+  expect(writes('set_radio')).toBe(1);
+  // Finish asks for it again, although the panel calls the stored mode answered. Lost once more, it isn't sent twice.
+  lose('set_radio');
   await settle(page.applyRadio('zigbee_tcp'));
   expect(page.state.view).toMatchObject(failed);
   expect(writes('set_radio')).toBe(2);
@@ -77,51 +130,68 @@ it('a radio mode the panel stored but couldn\'t apply is an error, also when the
   expect(page.state.view).toMatchObject({ at: 'setup', setup: { phase: 'radio-next' } });
 });
 
-it('waits for a radio that is still applying after a lost reply', async () => {
-  const { p, page, lose, settle } = await open('radio');
-  const error = 'error: otbr=stopped (wanted Zigbee coordinator)';
-  lose('set_radio', () => {
-    p.st.radio.status = 'Zigbee coordinator: applying…';
-    setTimeout(() => { p.st.radio.status = error; }, 33_000);
-  });
+it('a radio that is still applying after a lost reply is asked for again', async () => {
+  const { p, page, lose, settle, writes, asked } = await open('radio');
+  lose('set_radio', () => { p.st.radio.status = 'Zigbee coordinator: applying…'; });
   await settle(page.applyRadio('zigbee_tcp'));
-  expect(page.state.view).toMatchObject({ setup: { phase: 'radio', error } });
+  asked('radio', { radio: { mode: 'zigbee_tcp' } });
+  expect(writes('set_radio')).toBe(1);
+  await settle(page.applyRadio('zigbee_tcp'));
+  expect(writes('set_radio')).toBe(2);
+  expect(page.state.view).toMatchObject({ setup: { phase: 'radio-next' } });
 });
 
-it('a refused mode with Off standing in for it is sent again for the panel\'s own answer', async () => {
-  const { p, page, lose, settle } = await open('radio');
+it('a radio choice that never left isn\'t sent by itself', async () => {
+  const { p, page, settle, writes, asked } = await open('radio');
+  p.unsent.set('set_radio', () => {});
+  await settle(page.applyRadio('zigbee_tcp'));
+  expect(writes('set_radio')).toBe(0);
+  asked('radio', { radio: { mode: 'off' } });
+  await settle(page.applyRadio('zigbee_tcp'));
+  expect(page.state.view).toMatchObject({ setup: { phase: 'radio-next' } });
+});
+
+it('a refused mode with Off standing in for it says what the panel says', async () => {
+  const { p, page, lose, settle, writes } = await open('radio');
   const error = 'Zigbee coordinator needs the root helper (radio not installed); radio is Off.';
-  lose('set_radio', () => { Object.assign(p.st.radio, { mode: 'off', answered: true, status: error }); p.radioError = error; });
+  lose('set_radio', () => { Object.assign(p.st.radio, { mode: 'off', answered: true, status: error }); });
   await settle(page.applyRadio('zigbee_tcp'));
+  expect(writes('set_radio')).toBe(1);
   expect(page.state.view).toMatchObject({ setup: { phase: 'radio', error } });
 });
 
-it('.local on Android 12+: the found address was there before, so it doesn\'t prove the save', async () => {
-  const { p, page, lose, settle, writes } = await open(undefined, { url: found, discovered: found, signedIn: false, dashboards: undefined, dashboard: undefined, engine: undefined });
-  lose('set_ha', () => { p.st.ha.url = found; }); // the save didn't stick
-  await settle(page.saveHa(name));
-  expect(writes('set_ha')).toBe(2);
-  expect(p.st.ha.url).toBe(name);
-});
-
-it('.local on Android 12+: a panel that showed a name before never swaps it for an address', async () => {
-  const { p, page, lose, settle, writes } = await open(undefined, { url: 'http://other.local:8123', discovered: found, signedIn: false, dashboards: undefined, dashboard: undefined, engine: undefined });
-  lose('set_ha', () => { p.st.ha.url = found; }); // someone else chose the address
-  await settle(page.saveHa(name));
-  expect(writes('set_ha')).toBe(1);
-  expect(page.state.view).toMatchObject({ setup: { phase: 'ha', error: expect.stringMatching(/changed on the panel/) } });
-});
-
+// Android before 12 answers a name with an address, and someone else may have set that address: Kiln can't tell.
 it.each([
-  ['a trailing dot', 'http://homeassistant.local.:8123', found],
-  ['an address found by hand', name, undefined],
-])('.local before Android 12 with %s is recognized after a lost reply', async (_, typed, discovered) => {
-  const { p, page, lose, settle, writes } = await open(undefined, { url: old, discovered, signedIn: false, dashboards: undefined, dashboard: undefined, engine: undefined });
-  p.substitute = found;
-  lose('set_ha');
+  ['Android 12+, not saved', { url: found, discovered: found }, name, found],
+  ['Android 12+, someone chose the address', { url: 'http://other.local:8123', discovered: found }, name, found],
+  ['Android 12+, someone chose another address and nothing was found', { url: old, discovered: undefined }, name, 'http://192.0.2.40:8123'],
+  ['before Android 12, saved', { url: old, discovered: found }, name, found],
+  ['before Android 12, a trailing dot', { url: old, discovered: found }, 'http://homeassistant.local.:8123', found],
+  ['before Android 12, an address found by hand', { url: old, discovered: undefined }, name, found],
+])('.local after a lost reply on %s: says the address the panel has, and asks', async (_, ha, typed, now) => {
+  const { p, page, lose, settle, writes, asked } = await open(undefined, { signedIn: false, dashboards: undefined, dashboard: undefined, engine: undefined, ...ha });
+  lose('set_ha', () => { p.st.ha.url = now; });
   await settle(page.saveHa(typed));
   expect(writes('set_ha')).toBe(1);
-  expect(p.st.ha.url).toBe(found);
+  asked('ha', { ha: { url: now } });
+  expect(page.state.view).toMatchObject({ setup: { error: expect.stringContaining(now) } });
+  await settle(page.saveHa(typed));
+  expect(page.state.view).toMatchObject({ setup: { phase: 'panes' } });
+});
+
+it('signed out, the panel doesn\'t say its dashboard: an address that never left isn\'t sent by itself', async () => {
+  const { p, page, settle, writes, asked } = await open(undefined, { signedIn: false, dashboards: undefined, dashboard: undefined, engine: undefined });
+  p.unsent.set('set_ha', () => {});
+  await settle(page.saveHa(found));
+  expect(writes('set_ha')).toBe(0);
+  asked('ha', { ha: { url: old } });
+});
+
+it('signed in, an address that never left is sent once more', async () => {
+  const { p, page, settle, writes } = await open();
+  p.unsent.set('set_ha', () => {});
+  await settle(page.saveHa(found));
+  expect(writes('set_ha')).toBe(1);
   expect(page.state.view).toMatchObject({ setup: { phase: 'panes' } });
 });
 
@@ -132,7 +202,7 @@ it.each(['lost', 'never sent'])('an address save that was %s doesn\'t replace so
   await settle(page.saveHa(found));
   expect(writes('set_ha')).toBe(how === 'lost' ? 1 : 0);
   expect(p.st.ha).toMatchObject({ url: old, dashboard: 'Weather' });
-  expect(page.state.view).toMatchObject({ setup: { phase: 'ha', ha: { dashboard: 'Weather' }, error: expect.stringMatching(/changed on the panel/) } });
+  expect(page.state.view).toMatchObject({ setup: { phase: 'ha', ha: { dashboard: 'Weather' }, error: expect.stringMatching(/^The connection dropped/) } });
 });
 
 it('a dashboard picked on the new address by someone else outlasts the rest of this save', async () => {
@@ -141,7 +211,7 @@ it('a dashboard picked on the new address by someone else outlasts the rest of t
   await settle(page.saveHa(found, 'Room'));
   expect(writes('ha.set_dashboard')).toBe(0);
   expect(p.st.ha.dashboard).toBe('Weather');
-  expect(page.state.view).toMatchObject({ setup: { phase: 'ha', error: expect.stringMatching(/changed on the panel/) } });
+  expect(page.state.view).toMatchObject({ setup: { phase: 'ha', error: expect.stringMatching(/^The connection dropped/) } });
 });
 
 it.each([false, true])('a sign-in skipped while it reconnects never writes its address (back on the step: %s)', async back => {
