@@ -650,7 +650,18 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         }
         // Improv-aware from the start: KioskService (which registers the provider) starts after this.
         wifiStatus = ImprovWifiStatus(this) { wifiSetupUnlocked }
-        root = android.widget.FrameLayout(this)
+        root = object : android.widget.FrameLayout(this) {
+            override fun drawChild(canvas: android.graphics.Canvas, child: View, drawingTime: Long): Boolean {
+                val menu = settingsOverlay
+                if (menu != null && menu.isOpaqueCover &&
+                    menu.left <= 0 && menu.top <= 0 && menu.right >= width && menu.bottom >= height &&
+                    child.z < menu.z
+                ) {
+                    return false
+                }
+                return super.drawChild(canvas, child, drawingTime)
+            }
+        }
         setContentView(root.apply {
             // startSession adds the page at index 0, under everything. The old page's picture goes right over it.
             addView(pageHold, android.widget.FrameLayout.LayoutParams(-1, -1))
@@ -2411,6 +2422,11 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         onRestart = ::restartProcess
         lock = glassworks.pinLock(this@MainActivity)
         theme = { prefs.ownTheme }
+        onShowingChanged = { showing ->
+            if (showing) root.hideKeyboard()
+            behind.settings = showing
+            cover.settings = showing
+        }
     }.also { menu ->
         settingsOverlay = menu
         val before = root.indexOfChild(threadJoinOverlay)
