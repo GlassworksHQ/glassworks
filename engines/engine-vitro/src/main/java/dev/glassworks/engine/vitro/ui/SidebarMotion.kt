@@ -11,7 +11,9 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
+import android.view.MotionEvent
 import android.view.View
+import android.widget.FrameLayout
 import android.view.animation.LinearInterpolator
 import android.view.animation.PathInterpolator
 import dev.glassworks.engine.vitro.cards.AnimatorScale
@@ -33,7 +35,7 @@ internal class SidebarMotion(private val owner: VitroView, private val sidebar: 
     private var labels: List<View> = emptyList()
     private val clip = Rect()
     private var visibleWidth = 0
-    private val rtl get() = owner.layoutDirection == View.LAYOUT_DIRECTION_RTL
+    private val rtl get() = sidebar.isRtl
     private var shadow: SidebarShadow? = null
 
     fun bind(labels: List<View>, dark: Boolean) {
@@ -122,8 +124,8 @@ internal class SidebarMotion(private val owner: VitroView, private val sidebar: 
             // page together until the final inset can be committed in a single layout.
             val rail = owner.px(56f)
             val offset = ((owner.px(256f) - rail) * progress).roundToInt()
-            // The rail's edge is past the left inset it also reserves (#2208).
-            val edge = rail + sidebar.safe.left + offset
+            // The rail's edge is past the edge inset it also reserves (#2208, #5560).
+            val edge = rail + sidebar.edgeSafe + offset
             visibleWidth = edge
             shiftPage(if (rtl) -offset.toFloat() else offset.toFloat())
             clip.set(if (rtl) sidebar.width - edge else 0, 0, if (rtl) sidebar.width else edge, sidebar.height)
@@ -167,4 +169,97 @@ private class SidebarShadow(val dark: Boolean, dp: Float) {
         canvas.drawBitmap(strip, null, bounds, paint)
         canvas.restore()
     }
+}
+
+/**
+ * Opens the modal drawer on an inward horizontal swipe from the leading screen edge (left in LTR, right in RTL),
+ * respecting any camera cutout on that edge (#5560). Never interferes with taps, vertical scrolls, or non-edge drags.
+ */
+internal class SidebarEdgeSwipe(private val owner: VitroView, private val sidebar: DashboardSidebar) {
+    private var tracking = false
+    private var trackingRtl = false
+    private var startX = 0f
+    private var startY = 0f
+    private var lastMove = 0L
+    private var inward = 0f
+    private var vertical = 0f
+
+    fun onTouch(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                tracking = false
+                if (sidebar.open || sidebar.inset > 0 || sidebar.motion.running) return false
+                if (owner.hideHeader && owner.header.hideSidebar) return false
+                if (owner.sheetOpen || owner.header.menu.open) return false
+                val w = owner.width
+                if (w <= 0) return false
+                val rtl = sidebar.isRtl
+                val edgeZone = sidebar.edgeSafe + EDGE_SLOP_DP * owner.dp
+                val atEdge = if (rtl) event.x >= w - edgeZone else event.x <= edgeZone
+                if (!atEdge) return false
+                tracking = true
+                trackingRtl = rtl
+                startX = event.x
+                startY = event.y
+                lastMove = event.downTime
+                inward = 0f
+                vertical = 0f
+                return false
+            }
+            MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> {
+                tracking = false
+                return false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (!tracking) return false
+                lastMove = event.eventTime
+                val dy = kotlin.math.abs(event.y - startY)
+                if (dy > vertical) vertical = dy
+                inward = if (trackingRtl) startX - event.x else event.x - startX
+                return false
+            }
+            MotionEvent.ACTION_UP -> {
+                if (!tracking) return false
+                tracking = false
+                val duration = lastMove - event.downTime
+                val quick = duration > 0 && event.eventTime - lastMove < 100 && inward / duration > 0.35f * owner.dp
+                if (inward > vertical + 32f * owner.dp && (quick || inward > OPEN_DISTANCE_DP * owner.dp)) {
+                    sidebar.toggle()
+                    return true
+                }
+                return false
+            }
+            else -> return false
+        }
+    }
+
+    private companion object {
+        const val EDGE_SLOP_DP = 24f
+        const val OPEN_DISTANCE_DP = 64f
+    }
+}
+
+/** Places a page view's docked-sidebar margin on the sidebar's physical edge (right in RTL, left in LTR). */
+internal fun View.applySidebarInset(owner: VitroView): Boolean {
+    val lp = layoutParams as? FrameLayout.LayoutParams ?: return false
+    return lp.applySidebarInset(owner)
+}
+
+/** Sets [leftMargin] or [rightMargin] to [owner]'s docked sidebar inset, clearing any relative margin. */
+internal fun FrameLayout.LayoutParams.applySidebarInset(owner: VitroView): Boolean {
+    val inset = owner.sidebar.inset
+    val rtl = owner.sidebar.isRtl
+    val left = if (rtl) 0 else inset
+    val right = if (rtl) inset else 0
+    if (leftMargin == left && rightMargin == right && !isMarginRelative) return false
+    setMargins(left, topMargin, right, bottomMargin)
+    return true
+}
+
+/** Horizontal safe-area padding for a panel beside a docked sidebar: 0 on the docked edge, [safe] on the free edge. */
+internal fun View.sidebarSafeSides(safe: SafeArea): Pair<Int, Int> {
+    val lp = layoutParams as? FrameLayout.LayoutParams
+    val left = if ((lp?.leftMargin ?: 0) == 0) safe.left else 0
+    val right = if ((lp?.rightMargin ?: 0) == 0) safe.right else 0
+    return left to right
 }

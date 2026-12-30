@@ -197,10 +197,11 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
             resolveLayoutDirection(this@DashboardHeader.layoutDirection)
         }
         strip?.placeControls(if (toggle) px(48) else 0, trailing, pageRtl(this))
-        // hui-root.ts (#2957): the toolbar below the top inset, its end past the right one, and its start past the left one
-        // where the sidebar reserves nothing.
-        val left = if (owner.sidebar.inset == 0) safe.left else 0
-        setPadding(side + left, safe.top, side + safe.right, if (title == null) 0 else toolbarBottomPadding(border))
+        // hui-root.ts (#2957, #5560): the toolbar below the top inset, clear of safe area on each side the sidebar doesn't reserve.
+        val rtl = pageRtl(this)
+        val left = if (owner.sidebar.inset == 0 || rtl) safe.left else 0
+        val right = if (owner.sidebar.inset == 0 || !rtl) safe.right else 0
+        setPadding(side + left, safe.top, side + right, if (title == null) 0 else toolbarBottomPadding(border))
         // Its height is --header-height exactly ([show]): the top inset is added to it, as the padding is.
         val exact = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY
         val height = if (safe.top > 0 && exact) MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(heightMeasureSpec) + safe.top, MeasureSpec.EXACTLY) else heightMeasureSpec
