@@ -92,9 +92,13 @@ export class Session extends StandardSession {
           this.lastError = undefined;
           this.measurement.begin(this.d.frame.id, this.simulated, 'boot', 'connected');
         }
-        if (screen === 'error' && !this.s.failure?.pendingReset) {
-          const { phase, code, last } = failureFacts(this.s, this.lastError, this.bootStage);
-          this.measurement.fail(phase, code, last);
+        if (screen === 'error') {
+          if (this.s.failure?.pendingReset) {
+            this.measurement.discard();
+          } else {
+            const { phase, code, last } = failureFacts(this.s, this.lastError, this.bootStage);
+            this.measurement.fail(phase, code, last);
+          }
         }
         if (screen === 'done') this.measurement.success();
       }
@@ -414,10 +418,16 @@ export class Session extends StandardSession {
       this.measurement.success();
       return result;
     } catch (e) {
-      const { phase, code, last } = appFailure(this.s.setup.phase === 'settings' ? this.s.setup.installing ?? [] : [], e);
-      this.measurement.fail(phase, code, last);
+      this.onAppInstallError(e);
       throw e;
     }
+  }
+
+  protected override onAppInstallError(e: unknown): void {
+    if (!this.measurement.active) return;
+    const steps = this.s.setup.phase === 'settings' ? this.s.setup.installing ?? [] : [];
+    const { phase, code, last } = appFailure(steps, e);
+    this.measurement.fail(phase, code, last === 'connected' ? 'android' : last);
   }
 
   override get reportEvidence(): BootEvidence | undefined {

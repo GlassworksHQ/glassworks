@@ -20,7 +20,20 @@ export const examples = {
     reason: 'apkInstall',
     last: 'copied',
   },
-  tablet: { frame: 'generic-android', result: 'success', android: 13, duration: 0 },
+  abandoned: {
+    frame: 'sonoff-nspanel-pro-gen2',
+    result: 'abandoned',
+    phase: 'boot',
+    reason: 'tabClosed',
+    last: 'connected',
+  },
+  download: {
+    frame: 'generic-android',
+    result: 'download',
+    apkLine: 'generic',
+    abi: 'arm64-v8a',
+    android: 14,
+  },
 };
 
 export const times = ['Under 1 min', '1–3 min', '3–5 min', '5–10 min', '10–20 min', '20 min or more'];

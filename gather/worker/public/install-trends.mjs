@@ -87,7 +87,8 @@ function summary(rows, frame, nameOf) {
   const completion = stat('Completion rate', rate(done, all), completionDetail);
   if (all) completion.append(share(done, stopped));
   const [cause] = groups(stops, (row) => row.reason);
-  const [largest] = groups(rows, frame ? versionLabel : (row) => nameOf(row.frame));
+  const installRows = rows.filter((row) => row.result !== 'download');
+  const [largest] = groups(installRows.length ? installRows : rows, frame ? versionLabel : (row) => nameOf(row.frame));
   const kinds = groups(rows, frame ? versionLabel : (row) => row.frame).length;
   const resultDetail =
     number(done) +
@@ -391,9 +392,16 @@ export function installs(view, data, chosen = { frame: '', version: '' }) {
     const matches = (row) =>
       (!chosen.frame || row.frame === chosen.frame) && (!chosen.version || versionLabel(row) === chosen.version);
     const shown = rows.filter(matches);
-    const count = total(shown);
+    const installCount = total(shown.filter((row) => row.result !== 'download'));
+    const downloadCount = total(only(shown, 'download'));
     clear.hidden = !chosen.frame;
-    status.textContent = number(count) + (count === 1 ? ' result' : ' results') + ' since ' + day(from) + ', UTC';
+    const summaryText =
+      installCount > 0
+        ? number(installCount) +
+          (installCount === 1 ? ' result' : ' results') +
+          (downloadCount ? ' · ' + number(downloadCount) + (downloadCount === 1 ? ' APK download' : ' APK downloads') : '')
+        : number(downloadCount) + (downloadCount === 1 ? ' APK download' : ' APK downloads');
+    status.textContent = summaryText + ' since ' + day(from) + ', UTC';
     results.replaceChildren(
       summary(shown, chosen.frame, nameOf),
       box('panels', trend(weeks.filter(matches), from), durations(only(shown, 'success'))),

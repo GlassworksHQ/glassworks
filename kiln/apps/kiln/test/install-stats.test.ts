@@ -11,6 +11,7 @@ import {
   InstallMeasurement,
   shareInstalls,
   sharesInstalls,
+  UsbDisconnectedError,
   usbFailure,
 } from '../src/report/installs';
 import { initial } from '../src/wizard/state';
@@ -322,11 +323,28 @@ describe('optional install counts', () => {
       code: 'usbNotPicked',
       last: 'connected',
     });
-    // Also classifies canceled picker when only Failure state (with cleared raw) is passed.
-    const canceled = initial();
-    canceled.progress.phase = 'boot';
-    canceled.failure = explain(new DOMException('No device selected.', 'NotFoundError'), 2, 'none');
-    expect(failureFacts(canceled)).toEqual({ phase: 'boot', code: 'usbNotPicked', last: 'connected' });
+    // Chromium rejects transfers on an unplugged device with NotFoundError("The device was disconnected.").
+    // That is a real USB disconnect error, NEVER an abandoned/canceled picker.
+    const unplugged = new DOMException('The device was disconnected.', 'NotFoundError');
+    expect(bootState(unplugged, 'boot')).toEqual({
+      phase: 'boot',
+      code: 'usbLost',
+      last: 'connected',
+    });
+    expect(imageFailure('flash-system', {}, unplugged)).toEqual({
+      phase: 'flash',
+      code: 'usbLost',
+      last: 'connected',
+    });
+    // Localized UsbDisconnectedError and phrasing variants still classify as usbLost.
+    expect(usbFailure('check', [], new UsbDisconnectedError('Gerät getrennt'))).toEqual({
+      phase: 'connect',
+      code: 'usbLost',
+      last: 'connected',
+    });
+    expect(classifyError(new Error('the copy to the device stopped at 40%: its USB connection dropped'))).toBe('usbLost');
+    expect(classifyError(new Error('the panel did not answer in time'))).toBe('usbLost');
+    expect(classifyError(new Error("the panel isn't on USB right now"))).toBe('usbLost');
 
     expect(bootState(new DOMException('Transfer failed', 'NetworkError'), 'boot')).toEqual({
       phase: 'boot',
@@ -472,8 +490,10 @@ describe('optional install counts', () => {
     shareInstalls(true);
     countApkDownload('generic-android', 'generic', 'arm64-v8a', '14.0.1');
     countApkDownload('generic-android', 'legacy', 'armeabi-v7a');
+    // Dedicated frames with an on-device download page omit `android` so validOutcome accepts them.
+    countApkDownload('apolosign-calendar', 'generic', 'arm64-v8a', '15');
     await Promise.resolve();
-    expect(send).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenCalledTimes(3);
     expect(JSON.parse(String(send.mock.calls[0]![1].body))).toEqual({
       frame: 'generic-android',
       result: 'download',
@@ -486,6 +506,12 @@ describe('optional install counts', () => {
       result: 'download',
       apkLine: 'legacy',
       abi: 'armeabi-v7a',
+    });
+    expect(JSON.parse(String(send.mock.calls[2]![1].body))).toEqual({
+      frame: 'apolosign-calendar',
+      result: 'download',
+      apkLine: 'generic',
+      abi: 'arm64-v8a',
     });
     send.mockClear();
     shareInstalls(false);
@@ -501,17 +527,33 @@ describe('optional install counts', () => {
   it('separates abandoned installs (picker cancel, tab close, left flow) from errors', async () => {
     shareInstalls(true);
 
+    // Chromium cable pull (NotFoundError "The device was disconnected.") stays a failure, not abandoned.
+    const pulled = new InstallMeasurement();
+    pulled.begin('sonoff-nspanel-pro-gen2', false, 'boot', 'connected');
+    pulled.fail('boot', classifyError(new DOMException('The device was disconnected.', 'NotFoundError')), 'connected');
+
     // Device picker canceled routes to abandoned instead of failure.
     const canceled = new InstallMeasurement();
     canceled.begin('sonoff-nspanel-pro-gen2', false, 'boot', 'connected');
     canceled.fail('boot', 'usbNotPicked', 'connected');
 
-    // Tab close / pagehide reports the latest tracked step and milestone, then disarms.
+    // Back/forward cache (pagehide with persisted: true) does NOT abandon; real tab close does.
     const closing = new InstallMeasurement();
     closing.begin('sonoff-nspanel-pro-gen2', false, 'boot', 'connected');
     closing.progress('app', 'android');
+    const cached = new Event('pagehide');
+    Object.defineProperty(cached, 'persisted', { value: true });
+    window.dispatchEvent(cached);
+    expect(closing.active).toBe(true);
     window.dispatchEvent(new Event('pagehide'));
     closing.fail('app', 'usbLost', 'android'); // already disarmed
+
+    // Discarded measurement (e.g. pendingReset stop) sends nothing on subsequent pagehide or exit.
+    const discarded = new InstallMeasurement();
+    discarded.begin('sonoff-nspanel-pro-gen2', false, 'backup', 'connected');
+    discarded.discard();
+    window.dispatchEvent(new Event('pagehide'));
+    discarded.abandonCurrent('leftFlow');
 
     // Explicit exit via abandonCurrent reports leftFlow; a subsequent pagehide is a no-op.
     const left = new InstallMeasurement();
@@ -530,6 +572,13 @@ describe('optional install counts', () => {
     await Promise.resolve();
     const sent = send.mock.calls.map(([, init]) => JSON.parse(String(init.body)));
     expect(sent).toEqual([
+      {
+        frame: 'sonoff-nspanel-pro-gen2',
+        result: 'failure',
+        phase: 'boot',
+        reason: 'usbLost',
+        last: 'connected',
+      },
       {
         frame: 'sonoff-nspanel-pro-gen2',
         result: 'abandoned',

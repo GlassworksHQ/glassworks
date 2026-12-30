@@ -12,7 +12,6 @@ import {
 } from '@glassworks/kiln-core';
 import {
   abandonReasons,
-  androidMajor,
   firmwareFromPackage,
   firmwareFromVendorProp,
   firmwareVersion,
@@ -69,6 +68,9 @@ function reason(code: string | undefined) {
 
 export type WizardBootStage = 'boot' | 'reconnect' | 'waitAdb';
 
+/** Thrown when an active USB/ADB connection disappears during a USB install step. */
+export class UsbDisconnectedError extends Error {}
+
 function errorMessage(error: unknown, raw?: string): string {
   if (error instanceof Error && error.message) return error.message;
   if (typeof raw === 'string' && raw) return raw;
@@ -78,6 +80,7 @@ function errorMessage(error: unknown, raw?: string): string {
 /** Maps a thrown error or plain error message into a closed-set install-stats error code. */
 export function classifyError(error?: unknown, raw?: string): string | undefined {
   if (error instanceof OwnFrameRefused) return 'wrongFrame';
+  if (error instanceof UsbDisconnectedError) return 'usbLost';
   if (error instanceof AssetError) return reason(error.check);
   if (error instanceof StartupUnconfirmed) return 'startup';
   if (error instanceof AdbAuthTimeout) return 'adbAuth';
@@ -91,9 +94,6 @@ export function classifyError(error?: unknown, raw?: string): string | undefined
   if (refusal === 'denied' || /access denied/i.test(msg)) return 'usbDenied';
   if (refusal === 'claimed' || /unable to claim interface|adb kill-server|another program holds/i.test(msg)) {
     return 'usbClaimed';
-  }
-  if ((error instanceof DOMException && error.name.toLowerCase() === 'notfounderror') || /no device selected/i.test(msg)) {
-    return 'usbNotPicked';
   }
 
   // APK refusal codes come before generic Refused because package install refusals subclass Refused.
@@ -140,14 +140,17 @@ export function classifyError(error?: unknown, raw?: string): string | undefined
   if (/didn\x27t let this browser in|unauthorized|authentication failed|auth timed out/i.test(msg)) return 'adbAuth';
   if (/setup channel|not responding|stopped responding/i.test(msg)) return 'appUnreachable';
   if (error instanceof Refused) return 'unsupportedDevice';
+  // Check USB disconnect BEFORE NotFoundError: Chromium rejects transfers on an unplugged device with
+  // NotFoundError("The device was disconnected."), which is a disconnect error, never a canceled picker.
   if (
     (error instanceof DOMException && error.name.toLowerCase() === 'networkerror') ||
-    /\bdisconnect|\btransfer|\bLIBUSB|\bstall\b|device was lost|stopped answering|didn\x27t answer|timed out|not connected/i.test(
+    /\bdisconnect|\btransfer|\bLIBUSB|\bstall\b|device was lost|stopped answering|didn\x27t answer|did not answer in time|isn\x27t on USB|USB connection|timed out|not connected/i.test(
       msg,
     )
   ) {
     return 'usbLost';
   }
+  if (/no device selected/i.test(msg)) return 'usbNotPicked';
   return undefined;
 }
 
@@ -158,8 +161,7 @@ const APK_ERROR_CODES = new Set(['apkConflict', 'apkRestricted', 'storageFull'])
 export function failureFacts(s: WizardState, error?: unknown, stage?: WizardBootStage) {
   const d = s.failure?.diagnosis;
   const raw = s.failure?.raw;
-  let classified = classifyError(error, raw);
-  if (!classified && s.failure?.connectHelp && raw === '') classified = 'usbNotPicked';
+  const classified = classifyError(error, raw);
 
   const checkCode = d?.check && Object.hasOwn(errors, d.check) ? d.check : undefined;
   const phase: InstallPhase =
@@ -363,13 +365,14 @@ export function countApkDownload(frame: string | undefined, apkLine: ApkLine, ab
   const service = gatherService();
   if (!service || !sharesInstalls()) return;
   if (new URLSearchParams(location.search).has('demo') && service.startsWith('https:')) return;
-  const major = release ? androidMajor(release) : 0;
+  // usbVersion attaches `android` only for frames that report Android major versions, omitting it for dedicated frames.
+  const version = release ? usbVersion(frame, { release }) : {};
   sendOutcome({
     frame,
     result: 'download',
     apkLine,
     abi,
-    ...(major ? { android: major } : {}),
+    ...version,
   });
 }
 
@@ -381,8 +384,8 @@ export class InstallMeasurement {
   private phase: InstallPhase = 'connect';
   private last: Milestone = 'connected';
   private version: { android?: number; firmware?: string; build?: string } = {};
-  private readonly onPageHide = () => {
-    this.abandonCurrent('tabClosed');
+  private readonly onPageHide = (event: PageTransitionEvent) => {
+    if (!event.persisted) this.abandonCurrent('tabClosed');
   };
 
   begin(
@@ -568,6 +571,12 @@ export class InstallMeasurement {
   abandonCurrent(code: AbandonReason) {
     if (this.start === undefined) return;
     this.abandon(this.phase, code, this.last);
+  }
+
+  /** Stops tracking this attempt without sending a result (e.g. a waiting factory reset stops before writing). */
+  discard() {
+    this.detach();
+    this.start = undefined;
   }
 
   private send(outcome: Outcome) {

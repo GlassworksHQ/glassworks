@@ -12,7 +12,7 @@ export type Outcome = { frame: string; firmware?: string; build?: string; androi
   | { result: 'download'; apkLine: ApkLine; abi: ApkAbi }
 );
 export declare function timeBucket(ms: number): number;
-export declare const examples: Record<'success' | 'failure' | 'tablet', Outcome>;
+export declare const examples: Record<'success' | 'failure' | 'abandoned' | 'download', Outcome>;
 export declare function androidMajor(release: unknown): number;
 export declare function firmwareVersion(frame: string, value: unknown): string | undefined;
 export declare function osBuild(frame: string, value: unknown): string | undefined;

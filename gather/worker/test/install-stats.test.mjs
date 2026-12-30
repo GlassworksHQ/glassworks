@@ -427,12 +427,14 @@ test('counts anonymous APK download clicks and renders them without affecting co
     ],
   );
   assert.match(ui.weeks()[3], /2 completed, 0 stopped, 6 APK downloads/);
+  assert.match(ui.text('[role=status]')[0], /^2 results · 6 APK downloads since/);
   assert.deepEqual(ui.text('.outcome h4'), ['Stopped0', 'Completed2', 'APK downloads6']);
   assert.match(ui.main.textContent, /Android 8\+ · 64-bit/);
   assert.match(ui.main.textContent, /Android 6–7 · 32-bit/);
 
   const onlyDownloads = page(t, { rows: [{ ...dl64, count: 3 }], weeks: [{ week: 3 * week, ...dl64, count: 3 }] });
   assert.equal(onlyDownloads.stats()[1][1], '—');
+  assert.match(onlyDownloads.text('[role=status]')[0], /^3 APK downloads since/);
   assert.match(onlyDownloads.main.textContent, /3 APK downloads/);
 });
 test('tracks abandoned installs separately from errors without penalizing completion rate', async (t) => {

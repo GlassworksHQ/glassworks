@@ -14,6 +14,7 @@ import { abiFor, buildFor, download, loadRelease, type Release } from '../device
 import { FRAMES } from '../frames/catalog';
 import { useKilnT } from '../i18n/kiln';
 import { countApkDownload } from '../report/installs';
+import { StatsChoice } from '../report/StatsChoice';
 import { useRunning } from '../wizard/useRunning';
 import { APK_BUILDS } from './ApkDownload';
 import { copy } from './copy';
@@ -300,6 +301,10 @@ export function AndroidLanding({
             </div>
           </div>
         </section>
+
+        <footer className={s.statsFoot}>
+          <StatsChoice />
+        </footer>
       </main>
     </div>
   );

@@ -15,7 +15,7 @@ import { OwnFrameRefused, Refused, cap, type OwnFrame, type UsbApp, type UsbFram
 import { FRAMES } from '../frames/catalog';
 import { askAdb, nothingPicked } from './adbAsk';
 import { kilnText as t } from '../i18n/kiln';
-import { appFailure, InstallMeasurement, usbFailure, type UsbInstallStage } from '../report/installs';
+import { appFailure, InstallMeasurement, UsbDisconnectedError, usbFailure, type UsbInstallStage } from '../report/installs';
 import { detectWrongFrame } from '../standard/detectFrame';
 import type { DeviceProgress } from './imageSession';
 import { NoRelease, apkAbi, apkMode, installable, releaseApk, type ApkFrom, type ListedRelease, type ReleaseApk, type ReleaseLine } from '../release/apk';
@@ -293,9 +293,9 @@ export class UsbSession {
 
   private async checkedDevice(): Promise<Device> {
     const device = this.device;
-    if (!device) throw new Error(t('usb.error.noPanel'));
+    if (!device) throw new UsbDisconnectedError(t('usb.error.noPanel'));
     const wrong = await detectWrongFrame(device, this.d.frame.id, AbortSignal.timeout(this.d.readMs ?? USB_READ_MS));
-    if (device !== this.device) throw new Error(t('usb.error.disconnected'));
+    if (device !== this.device) throw new UsbDisconnectedError(t('usb.error.disconnected'));
     if (wrong) {
       const route = wrong.hasGlassworks ? `${wrong.route}/set-up` : wrong.route;
       throw new OwnFrameRefused(
@@ -313,10 +313,10 @@ export class UsbSession {
       if (stats.active && !stats.hasVersion) await stats.readUsbVersion(device);
       if (this.d.release) await this.releaseFor(device, () => { setStage('download'); });
       const apk = this.apk;
-      if (!apk || device !== this.device) throw new Error(t('usb.error.interrupted'));
+      if (!apk || device !== this.device) throw new UsbDisconnectedError(t('usb.error.interrupted'));
       setStage('plan');
       const plan = await this.d.frame.plan(device, apk);
-      if (device !== this.device) throw new Error(t('usb.error.disconnected'));
+      if (device !== this.device) throw new UsbDisconnectedError(t('usb.error.disconnected'));
       stats.usbDevice(plan.device);
       this.set({ plan, identified: plan.identified });
       setStage('install');
