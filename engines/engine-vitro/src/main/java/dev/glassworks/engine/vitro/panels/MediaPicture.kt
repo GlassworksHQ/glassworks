@@ -4,12 +4,13 @@
 
 package dev.glassworks.engine.vitro.panels
 
-package dev.glassworks.engine.vitro.panels
-
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Shader
 import android.view.View
 import dev.glassworks.engine.vitro.cards.HaBrandPictures
 import dev.glassworks.engine.vitro.ui.PictureBox
@@ -77,7 +78,7 @@ internal class MediaPictures(private val ctx: VitroCardContext, private val bran
 }
 
 /** One thumbnail. It has no name of its own: the row it's in says the title. */
-internal class MediaPicture(ctx: VitroCardContext, private val pictures: MediaPictures) : View(ctx.context) {
+internal class MediaPicture(private val ctx: VitroCardContext, private val pictures: MediaPictures) : View(ctx.context) {
     var url: String? = null
         private set
 
@@ -85,6 +86,14 @@ internal class MediaPicture(ctx: VitroCardContext, private val pictures: MediaPi
     var fills = true
         private set
     private var brand = false
+
+    /** Its own corners, CSS px. */
+    var corners = 0f
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
     private var bitmap: Bitmap? = null
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val to = RectF()
@@ -101,6 +110,8 @@ internal class MediaPicture(ctx: VitroCardContext, private val pictures: MediaPi
         this.fills = fills
         brand = url != null && MediaPictures.brandOf(url) != null
         bitmap = null
+        shader = null
+        shaderOf = null
         invalidate()
         ask()
     }
@@ -142,9 +153,32 @@ internal class MediaPicture(ctx: VitroCardContext, private val pictures: MediaPi
         to.set(width / 2f - w, height / 2f - h, width / 2f + w, height / 2f + h)
         canvas.save()
         canvas.clipRect(0, 0, width, height)
-        canvas.drawBitmap(shown, null, to, paint)
+        if (corners == 0f) canvas.drawBitmap(shown, null, to, paint) else drawRounded(canvas, shown)
         canvas.restore()
     }
+
+    /** Filled with the picture: a rounded clip for every row would make a list slow to scroll on a panel. */
+    private fun drawRounded(canvas: Canvas, shown: Bitmap) {
+        val fill = shader?.takeIf { shaderOf === shown } ?: BitmapShader(shown, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).also {
+            shader = it
+            shaderOf = shown
+        }
+        place.setScale(to.width() / shown.width, to.height() / shown.height)
+        place.postTranslate(to.left, to.top)
+        fill.setLocalMatrix(place)
+        paint.shader = fill
+        box.set(0f, 0f, width.toFloat(), height.toFloat())
+        box.intersect(to)
+        // A picture that leaves room at its sides has none of the box's corners to round.
+        val r = if (box.width() < width || box.height() < height) 0f else corners * ctx.dp
+        canvas.drawRoundRect(box, r, r, paint)
+        paint.shader = null
+    }
+
+    private var shader: BitmapShader? = null
+    private var shaderOf: Bitmap? = null
+    private val place = Matrix()
+    private val box = RectF()
 
     private companion object {
         const val SMALL = 16

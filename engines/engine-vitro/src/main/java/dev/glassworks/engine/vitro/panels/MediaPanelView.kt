@@ -4,8 +4,6 @@
 
 package dev.glassworks.engine.vitro.panels
 
-package dev.glassworks.engine.vitro.panels
-
 import android.annotation.SuppressLint
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -25,6 +23,7 @@ import dev.glassworks.engine.vitro.cards.HaDropdownPopup
 import dev.glassworks.engine.vitro.cards.HaSpinner
 import dev.glassworks.engine.vitro.cards.PageSize
 import dev.glassworks.engine.vitro.cards.cssWrap
+import dev.glassworks.engine.vitro.cards.pageCssPx
 import dev.glassworks.engine.vitro.cards.pageSize
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
@@ -75,7 +74,7 @@ internal class MediaPanelView(
     private var asked = 0
     private val again = AskWhenBack(ctx)
 
-    private val pictures = MediaPictures(ctx) { list.askAgain() }
+    private val pictures: MediaPictures = MediaPictures(ctx) { list.askAgain() }
     private val popup = HaDropdownPopup()
     private val bar = TopBar(ctx)
     private val lead = icon(bar) { leave() }
@@ -84,11 +83,10 @@ internal class MediaPanelView(
         ellipsize = null
         isSingleLine = true
         (this as? GeckoCutText)?.pageParagraph = true
-        gravity = Gravity.CENTER_VERTICAL or if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
     }
     private val manage = HaButton(ctx, accent = false, small = true, filled = true)
     private val body = FrameLayout(context)
-    private val list = MediaList(ctx, pictures, this, modern)
+    private val list: MediaList = MediaList(ctx, pictures, this, modern)
     private val room = EndRoom(list) { 0 }
     private var header: MediaHeader? = null
     private var message: View? = null
@@ -107,7 +105,11 @@ internal class MediaPanelView(
         clipChildren = false
         VitroAccess.notAControl(this)
         setBackgroundColor(theme.backgroundColor)
-        bar.addView(heading, LayoutParams(0, MATCH_PARENT, 1f))
+        // Its line is as high as the whole bar, border included.
+        bar.addView(heading, LayoutParams(0, ctx.px(BAR), 1f).apply {
+            // The title's section and the buttons' have 12 px each at their sides.
+            rightMargin = ctx.px(24f)
+        })
         manage.setLabel(HaText.ui("ui.components.media-browser.file_management.manage"))
         manage.setStartIcon("mdi:folder-edit")
         manage.setOnClickListener { handOff() }
@@ -164,13 +166,15 @@ internal class MediaPanelView(
         lead.visibility = if (back || !docked) VISIBLE else GONE
         folder?.let { return draw(it) }
         say(null)
-        heading.text = HaText.ui("ui.components.media-browser.media-player-browser")
+        name(HaText.ui("ui.components.media-browser.media-player-browser"))
         manage.visibility = GONE
         body.addView(HaSpinner(ctx, SPINNER).also { message = it }, FrameLayout.LayoutParams(ctx.px(SPINNER), ctx.px(SPINNER), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
             topMargin = ctx.px(40f)
         })
         if (isAttachedToWindow) ask()
     }
+
+    private fun name(words: String) = heading.setLine(ctx, words, ctx.pageSize(PageSize.XL), BAR / ctx.pageCssPx(PageSize.XL), right = pageRtl(this))
 
     /** One `media_player/browse_media`. Its answer is read off the main thread, and only what's shown of it is kept. */
     private fun ask() {
@@ -216,13 +220,13 @@ internal class MediaPanelView(
         val item = folder.item
         // Collections have buttons of their own on the page, for administrators.
         if (newest && admin && item.id.id.startsWith("media-source://collection_image")) return handOffSoon()
-        heading.text = item.title
+        name(item.title)
         val id = item.id.id
         manage.visibility = if (id.startsWith("media-source://media_source") || admin && id.startsWith("media-source://image_upload")) VISIBLE else GONE
         header?.let(body::removeView)
         val find = find(folder)
         header = if (!item.canPlay && find == MediaFind.NONE) null else
-            MediaHeader(ctx, pictures, item, find, ::filterBy, { handOff() }, { play(item) }).also {
+            MediaHeader(ctx, pictures, item, find, newest, ::filterBy, { handOff() }, { play(item) }).also {
                 body.addView(it, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             }
         drawItems(places.remove(route))

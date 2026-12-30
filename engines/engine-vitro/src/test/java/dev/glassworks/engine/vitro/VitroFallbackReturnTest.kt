@@ -802,6 +802,55 @@ class VitroFallbackReturnTest {
         assertTrue(owner.insetViews.none { it.importantForAccessibility == View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS })
     }
 
+    /** #1736: the media page is Vitro's for the player whose card it was opened from, folder by folder, and nobody else's. */
+    @Test fun aMediaCardsPlayerIsBrowsedInPlaceAndBackGoesFolderByFolder() {
+        val player = "media_player.lounge"
+        fun folder(id: String, title: String, child: String) = JSONObject("""{"title":"$title","media_class":"directory","media_content_type":"dir",
+            "media_content_id":"$id","can_play":false,"can_expand":true,"children_media_class":"album","children":[
+            {"title":"$child","media_class":"album","media_content_type":"dir","media_content_id":"$child","can_play":false,"can_expand":true}]}""")
+        server.otherPanels = mapOf("media-browser" to "media-browser", "todo" to "todo")
+        server.initialEntities.put(player, JSONObject("""{"s":"idle","a":{"friendly_name":"Lounge","supported_features":147456}}"""))
+        server.dashboardConfig = JSONObject(FakeHaServer.DASHBOARD_JSON.replaceFirst("""{"type": "tile", "entity": "light.lounge_lamp"}""", """{"type": "media-control", "entity": "$player"}"""))
+        server.mediaFolders = mapOf("" to folder("", "Lounge", "a/b,c"), "a/b,c" to folder("a/b,c", "Inside", "deeper"))
+        val fb = RecordingEngine()
+        val page = warmPage(fb)
+        val owner = vitroView(page)
+        val root = "$base/media-browser/$player"
+        page.load(root)
+        idle()
+        assertNull("a link to it is Home Assistant's", owner.overlayPanel)
+        assertTrue(server.commands("media_player/browse_media").isEmpty())
+        page.load(living)
+        idle()
+        ParityViews.all(owner).first { it.contentDescription == "Browse media" }.performClick()
+        awaitMain("the first folder") { owner.overlayPanel?.isLoading == false }
+        val panel = owner.overlayPanel
+        assertEquals("media-browser", panel?.sidebarPath)
+        assertEquals(root, host.locations.last())
+        ParityViews.all(panel!!).first { it.isShown && it.contentDescription == "a/b,c" }.performClick()
+        awaitMain("the second folder") { owner.overlayPanel?.isLoading == false && server.commands("media_player/browse_media").size == 2 }
+        assertEquals("$root/dir%2Ca%2Fb%2Cc", host.locations.last())
+        org.junit.Assert.assertSame("the same page moves on", panel, owner.overlayPanel)
+        val asked = server.commands("media_player/browse_media")
+        assertFalse(asked[0].has("media_content_id"))
+        assertEquals("a/b,c", asked[1].getString("media_content_id"))
+        assertEquals("dir", asked[1].getString("media_content_type"))
+        page.goBack()
+        idle()
+        assertEquals(root, host.locations.last())
+        org.junit.Assert.assertSame(panel, owner.overlayPanel)
+        assertEquals("the folder it came from is still there", 2, server.commands("media_player/browse_media").size)
+        page.goBack()
+        idle()
+        assertNull(owner.overlayPanel)
+        assertEquals(living, host.locations.last())
+        assertTrue(server.commands("call_service").isEmpty())
+        // Another player's page is still Home Assistant's.
+        page.load("$base/media-browser/media_player.other")
+        idle()
+        assertNull(owner.overlayPanel)
+    }
+
     @Test fun anUnlistedTodoPanelStaysInHomeAssistant() {
         val fb = RecordingEngine()
         val page = warmPage(fb)

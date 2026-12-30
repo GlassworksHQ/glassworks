@@ -1,0 +1,454 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Bitmap
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ListView
+import android.widget.TextView
+import com.sun.net.httpserver.HttpServer
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.panels.MediaCell
+import dev.glassworks.engine.vitro.panels.MediaClass
+import dev.glassworks.engine.vitro.panels.MediaColumns
+import dev.glassworks.engine.vitro.panels.MediaFolder
+import dev.glassworks.engine.vitro.panels.MediaHeader
+import dev.glassworks.engine.vitro.panels.MediaId
+import dev.glassworks.engine.vitro.panels.MediaItem
+import dev.glassworks.engine.vitro.panels.MediaPanelView
+import dev.glassworks.engine.vitro.panels.MediaPicture
+import dev.glassworks.engine.vitro.panels.MediaPictures
+import dev.glassworks.engine.vitro.panels.MediaPlayerBar
+import dev.glassworks.engine.vitro.panels.MediaRoute
+import dev.glassworks.engine.vitro.panels.MediaRow
+import dev.glassworks.engine.vitro.panels.NativePanels
+import dev.glassworks.engine.vitro.panels.PickedPlayer
+import dev.glassworks.engine.vitro.panels.canBrowse
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.net.InetSocketAddress
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.roundToInt
+
+/** HA's media page for one player (#1736), against ha-panel-media-browser of 20260930.5 to 20261223.0. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class MediaPanelTest {
+    private val activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val store = EntityStore()
+    private val originalLocale = HaLocale.current
+    private val asked = mutableListOf<Pair<JSONObject, (Boolean, Any?, JSONObject?) -> Unit>>()
+    private val moves = mutableListOf<String>()
+    private val web = mutableListOf<String>()
+    private val services = mutableListOf<String>()
+    private val connection = mutableListOf<(Boolean) -> Unit>()
+    private var epoch = 1L
+    private var version = "2027.1.0"
+    private var admin = false
+    private var stored: String? = null
+    private var base = FakeHaServer.BASE
+    private lateinit var panel: MediaPanelView
+
+    @Before fun setUp() {
+        HaDisplay.reset()
+        HaLocale.set(FrontendLocale(language = "en"), notify = false)
+        store.putLocal(EntityState(PLAYER, "playing", mapOf("friendly_name" to "Kitchen speaker", "supported_features" to EVERYTHING,
+            "media_title" to "Song one", "media_artist" to "The Fixtures", "media_content_type" to "music", "media_duration" to 245, "media_position" to 61)))
+        store.markSnapshot(emptySet())
+    }
+
+    @After fun cleanUp() {
+        if (::panel.isInitialized) (panel.parent as? ViewGroup)?.removeView(panel)
+        HaDisplay.reset()
+        HaLocale.set(originalLocale, notify = false)
+    }
+
+    private fun context() = VitroCardContext(
+        context = activity, store = store, haBase = base, theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(), accessToken = { null },
+        haConfig = { JSONObject().put("version", version) }, haUser = { JSONObject().put("is_admin", admin) },
+        callService = { domain, service, data, _ -> services += "$domain.$service $data" },
+        callWs = { msg, done -> if (msg.getString("type") == "media_player/browse_media") asked += msg to done else done(true, JSONObject().put("token", "t"), null) },
+        navigate = { moves += it }, pageStorage = { JSONObject().apply { stored?.let { put("mediaBrowserPreferredLayout", JSONObject.quote(it)) } } },
+        haConnected = { true }, haConnectionEpoch = { epoch }, watchConnection = { connection += it; { connection -= it } },
+        openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+    )
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
+    private fun show(route: MediaRoute = MediaRoute(PLAYER), width: Int = 960, height: Int = 480) {
+        panel = MediaPanelView(context(), route) { web += it }
+        activity.setContentView(FrameLayout(activity).apply { addView(panel) })
+        layout(width, height)
+    }
+
+    private fun layout(width: Int, height: Int = 480) {
+        val d = activity.resources.displayMetrics.density
+        // The window lays it out too, and a list whose height changes goes back to where it was.
+        panel.layoutParams = FrameLayout.LayoutParams((width * d).roundToInt(), (height * d).roundToInt())
+        idle()
+        repeat(2) {
+            panel.measure(exactly((width * d).roundToInt()), exactly((height * d).roundToInt()))
+            panel.layout(0, 0, panel.measuredWidth, panel.measuredHeight)
+        }
+        idle()
+    }
+
+    private fun exactly(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
+
+    private fun item(title: String, cls: String = "album", play: Boolean = false, expand: Boolean = true, thumbnail: String? = null, id: String = title) =
+        JSONObject().put("title", title).put("media_class", cls).put("media_content_type", "kind").put("media_content_id", id)
+            .put("can_play", play).put("can_expand", expand).put("thumbnail", thumbnail ?: JSONObject.NULL)
+
+    private fun folder(children: List<JSONObject>, cls: String = "directory", kids: String = "album", play: Boolean = false, title: String = "Library") =
+        item(title, cls, play).put("children_media_class", kids).put("children", JSONArray(children)).put("not_shown", 0)
+
+    private fun answer(folder: JSONObject, at: Int = asked.lastIndex, width: Int = 960) {
+        asked[at].second(true, folder, null)
+        layout(width)
+    }
+
+    private fun all(v: View = panel): Sequence<View> = sequence {
+        yield(v)
+        if (v is ViewGroup) for (i in 0 until v.childCount) yieldAll(all(v.getChildAt(i)))
+    }
+
+    private fun words() = all().filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }.map { it.text.toString() }.toList()
+    private fun click(name: String) {
+        all().first { it.isShown && it.contentDescription?.toString() == name }.performClick()
+        idle()
+    }
+
+    private val list get() = all().filterIsInstance<ListView>().single()
+
+    @Test fun addressesKeepWhatThePlayerCalledItsFolders() {
+        val ids = listOf(MediaId("album", "a/b,c d"), MediaId("", "ąö+%/?#"), MediaId("music", "media-source://radio/x"))
+        val route = MediaRoute(PLAYER, ids)
+        assertEquals("/media-browser/$PLAYER/album%2Ca%2Fb%2Cc%20d/%2C%C4%85%C3%B6%2B%25%2F%3F%23/music%2Cmedia-source%3A%2F%2Fradio%2Fx", route.path)
+        assertEquals(route, MediaRoute.parse(route.path))
+        assertEquals(route, MediaRoute.parse("http://192.0.2.10:8123" + route.path))
+        assertEquals(MediaRoute(PLAYER, ids.dropLast(1)), route.parent)
+        assertNull(MediaRoute(PLAYER).parent)
+        assertEquals("a plus is itself", "a+b", MediaRoute.parse("/media-browser/$PLAYER/t,a+b")!!.folders.single().id)
+        for (other in listOf("/media-browser", "/media-browser/", "/media-browser/browser", "/media-browser/light.lamp", "/media-browser/$PLAYER/",
+            "/media-browser/$PLAYER?x=1", "/media-browser/$PLAYER#x", "/media-browser/$PLAYER/nocomma", "/media-browser/$PLAYER/t%2C%FF", "/media-browser/$PLAYER/t%2",
+            "/media-browser/$PLAYER/p%2Cmedia-source%3A%2F%2Ftts%2Fcloud", "/media-browser/$PLAYER/%2C__MANUAL_ENTRY__", "/config")) {
+            assertNull(other, MediaRoute.parse(other))
+        }
+        assertNull(NativePanels.frontendReason(route.path, 400f))
+    }
+
+    @Test fun onlyPlayersHomeAssistantCanBrowse() {
+        fun can(state: String, features: Int) = EntityState(PLAYER, state, mapOf("supported_features" to features)).canBrowse()
+        assertTrue(can("idle", 131072))
+        assertFalse(can("idle", 131071))
+        assertTrue("its page says it's unavailable", can("unavailable", 0))
+    }
+
+    @Test fun columnsAreHomeAssistants() {
+        // width, portrait: count, cell, step, as lit-virtualizer 2.1.1's grid placed them on HA's page.
+        for ((width, portrait, want) in listOf(Triple(960f, false, Triple(5, 173, 238)), Triple(384f, false, Triple(2, 168, 232)),
+            Triple(384f, true, Triple(2, 168, 316)), Triple(960f, true, Triple(5, 173, 324)))) {
+            val c = MediaColumns(width, portrait)
+            assertEquals("$width $portrait", want, Triple(c.count, c.cell, c.step))
+        }
+        assertEquals(1, MediaColumns(120f, false).count)
+    }
+
+    @Test fun aClassNobodyKnowsIsADirectory() {
+        assertEquals(MediaClass.DIRECTORY, MediaClass.of("audiobook"))
+        assertEquals(MediaClass.DIRECTORY, MediaClass.of(null))
+        assertEquals("mdi:album", MediaItem.of(item("x", "directory").put("children_media_class", "album")).icon)
+        assertEquals("stefan", MediaItem.fold(" Ștefan "))
+        assertNull(MediaFolder.of(JSONObject()))
+        assertNull(MediaFolder.of(folder(List(MediaFolder.MOST + 1) { item("$it") })))
+    }
+
+    @Test fun aFolderOpensByItsAddressAndTheWayBackKeepsIt() {
+        show()
+        assertEquals("""{"entity_id":"$PLAYER"}""", JSONObject(asked.single().first.toString()).apply { remove("type"); remove("id") }.toString())
+        assertTrue(panel.isLoading)
+        answer(folder(List(60) { item("Album $it") }))
+        assertFalse(panel.isLoading)
+        assertTrue("Library" in words())
+        list.setSelectionFromTop(5, -30)
+        layout(960)
+        val before = list.firstVisiblePosition to list.getChildAt(0).top
+        assertTrue(before.first > 0)
+        val inside = MediaRoute(PLAYER, listOf(MediaId("kind", "Album 25")))
+        click("Album 25")
+        assertEquals(listOf(inside.path), moves)
+        panel.open(inside)
+        layout(960)
+        assertEquals("kind", asked.last().first.getString("media_content_type"))
+        answer(folder(listOf(item("One", "track", play = true, expand = false)), "album", "track", play = true, title = "Album 25"))
+        click("Back")
+        assertEquals(MediaRoute(PLAYER).path, moves.last())
+        panel.open(MediaRoute(PLAYER))
+        layout(960)
+        assertEquals("nothing is asked again", 2, asked.size)
+        assertEquals(before, list.firstVisiblePosition to list.getChildAt(0).top)
+    }
+
+    @Test fun anAnswerForAFolderLeftBehindChangesNothing() {
+        show()
+        panel.open(MediaRoute(PLAYER, listOf(MediaId("kind", "Inside"))))
+        layout(960)
+        answer(folder(listOf(item("Old")), title = "Root"), at = 0)
+        assertTrue(panel.isLoading)
+        answer(folder(listOf(item("New")), title = "Inside"))
+        assertTrue("New" in words())
+        assertFalse("Old" in words())
+    }
+
+    @Test fun whatHomeAssistantSaysIsShownAndALostConnectionAsksOnceMore() {
+        show()
+        asked[0].second(false, null, JSONObject().put("code", "unknown_error").put("message", "The speaker did not answer."))
+        layout(960)
+        assertTrue("The speaker did not answer." in all().mapNotNull { it.contentDescription?.toString() }.toList() + words())
+        assertFalse(panel.isLoading)
+        show()
+        asked[1].second(false, null, JSONObject().put("code", HaDashboardClient.DISCONNECTED))
+        layout(960)
+        assertTrue(panel.isLoading)
+        epoch++
+        connection.toList().forEach { it(true) }
+        idle()
+        connection.toList().forEach { it(true) }
+        idle()
+        assertEquals(3, asked.size)
+        store.putLocal(EntityState(PLAYER, "unavailable", emptyMap()))
+        asked[2].second(false, null, JSONObject().put("code", "entity_not_found").put("message", "Entity not found"))
+        layout(960)
+        assertTrue(all().any { it.contentDescription == "The selected media player is unavailable." })
+        assertTrue(web.isEmpty())
+    }
+
+    @Test fun whatThisPageDoesNotDoOpensHomeAssistantsAndSendsNothing() {
+        fun handsOff(what: String, route: MediaRoute = MediaRoute(PLAYER), act: () -> Unit) {
+            web.clear()
+            show(route)
+            act()
+            idle()
+            assertEquals(what, listOf(route.path), web)
+        }
+        val inside = MediaRoute(PLAYER, listOf(MediaId("kind", "x")))
+        val songs = folder(listOf(item("Song", "track", play = true, expand = false), item("Mix", "playlist", play = true)), "album", "track", play = true)
+        handsOff("a song", inside) { answer(songs); click("Song") }
+        handsOff("Play on a folder's row", inside) { answer(songs); click("Play media") }
+        handsOff("Play in the header", inside) { answer(songs); click("Play") }
+        handsOff("another player") { answer(songs); all().filterIsInstance<PickedPlayer>().single().performClick() }
+        handsOff("search") { answer(folder(listOf(item("a"))).put("can_search", true)); click("Search Library") }
+        handsOff("files") { answer(folder(listOf(item("a"))).put("media_content_id", "media-source://media_source/local/.")); all().first { it.contentDescription == "Manage" }.performClick() }
+        handsOff("a folder too large to keep") { answer(folder(List(MediaFolder.MOST + 1) { item("$it") })) }
+        handsOff("no media folder yet") { asked.last().second(false, null, JSONObject().put("message", "Media directory does not exist.")) }
+        handsOff("no longer allowed") { answer(songs); panel.accessChanged(false); panel.accessChanged(false) }
+        admin = true
+        handsOff("collections") { answer(folder(listOf(item("a"))).put("media_content_id", "media-source://collection_image/1")) }
+        assertTrue(services.isEmpty())
+        // Opening another folder of Mix is this page's.
+        web.clear()
+        show(inside)
+        answer(songs)
+        click("Mix")
+        assertEquals(inside.child(MediaId("kind", "Mix")).path, moves.last())
+        assertTrue(web.isEmpty())
+    }
+
+    @Test fun theFilterComesWithTheReleaseAndFindsAccents() {
+        val many = folder(List(9) { item("Album $it") } + item("Ștefan"))
+        val inside = MediaRoute(PLAYER, listOf(MediaId("kind", "x")))
+        fun fields(release: String, route: MediaRoute): Int {
+            version = release
+            show(route)
+            answer(many)
+            return all().filterIsInstance<EditText>().count { it.isShown }
+        }
+        assertEquals(listOf(0, 1, 1, 1), listOf("2026.10.4", "2026.11.0", "2026.12.0", "2027.1.0").map { fields(it, inside) })
+        assertEquals(listOf(0, 0, 0, 1), listOf("2026.10.4", "2026.11.0", "2026.12.0", "2027.1.0").map { fields(it, MediaRoute(PLAYER)) })
+        val field = all().filterIsInstance<EditText>().single()
+        field.setText("STEF")
+        layout(960)
+        assertEquals(listOf("Ștefan"), all().filterIsInstance<MediaCell>().filter { it.isShown }.map { it.contentDescription.toString() }.toList())
+        field.setText("nothing")
+        layout(960)
+        assertTrue("No items match your filter" in words())
+        field.setText("")
+        layout(960)
+        assertEquals(10, all().filterIsInstance<MediaCell>().count { it.isShown })
+        assertEquals("typing asks nothing", 8, asked.size)
+    }
+
+    @Test fun theLayoutIsThePagesOwnChoice() {
+        val songs = folder(List(3) { item("Song $it", "track", play = true, expand = false) }, "album", "track")
+        show()
+        answer(songs)
+        assertEquals(0, all().filterIsInstance<MediaCell>().count())
+        stored = "grid"
+        show()
+        answer(songs)
+        assertEquals(3, all().filterIsInstance<MediaCell>().count { it.isShown })
+        stored = "list"
+        show()
+        answer(folder(listOf(item("a"))))
+        assertEquals(1, all().filterIsInstance<MediaRow>().count())
+    }
+
+    @Test fun aLongFolderMakesOnlyTheRowsOnScreen() {
+        show()
+        answer(folder(List(4_000) { item("Album $it") }))
+        for (at in 0 until 700 step 50) {
+            list.setSelectionFromTop(at, 0)
+            layout(960)
+            assertTrue("$at", all().filterIsInstance<MediaCell>().count() <= 30)
+        }
+        assertTrue("Album 3250" in words())
+    }
+
+    /** ha-media-browser-thumbnail: four at a time, none for a row that's gone, and the panel's token only for Home Assistant. */
+    @Test fun picturesComeFourAtATimeAndOnlyHomeAssistantGetsTheToken() {
+        val hold = CountDownLatch(1)
+        val busy = AtomicInteger()
+        val most = AtomicInteger()
+        val seen = CopyOnWriteArrayList<String>()
+        val png = java.io.ByteArrayOutputStream().also { Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        val workers = Executors.newCachedThreadPool()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            executor = workers
+            createContext("/") { ex ->
+                seen += ex.requestURI.toString()
+                most.accumulateAndGet(busy.incrementAndGet(), ::maxOf)
+                hold.await(10, TimeUnit.SECONDS)
+                busy.decrementAndGet()
+                ex.sendResponseHeaders(200, png.size.toLong())
+                ex.responseBody.use { it.write(png) }
+            }
+            start()
+        }
+        fun awaitMain(message: String, cond: () -> Boolean) = awaitCondition(message, tick = { idle() }, cond = cond)
+        try {
+            base = "http://127.0.0.1:${server.address.port}"
+            show()
+            answer(folder(List(10) { item("Album $it", thumbnail = "/api/thumb/$it") }))
+            awaitMain("the first pictures") { seen.isNotEmpty() }
+            assertTrue("${busy.get()}", most.get() <= MediaPictures.AT_ONCE)
+            panel.open(MediaRoute(PLAYER, listOf(MediaId("kind", "x"))))
+            layout(960)
+            hold.countDown()
+            awaitMain("what was on its way") { busy.get() == 0 && VitroCardContext.pendingImageLoads.get() == 0 }
+            assertTrue("$seen", seen.size <= MediaPictures.AT_ONCE)
+        } finally {
+            hold.countDown()
+            server.stop(0)
+            workers.shutdown()
+        }
+        assertEquals("cast", MediaPictures.brandOf("https://brands.home-assistant.io/_/cast/logo.png"))
+        assertEquals("cast", MediaPictures.brandOf("/api/brands/integration/cast/icon.png?token=x"))
+        assertNull(MediaPictures.brandOf("/api/image/serve/1"))
+        assertNull(MediaPictures.brandOf("https://example.com/api.png"))
+    }
+
+    private fun left(v: View, of: View): Int = if (v === of) 0 else v.left + left(v.parent as View, of)
+    private fun top(v: View, of: View): Int = if (v === of) 0 else v.top + top(v.parent as View, of)
+
+    /** Every edge within a px of Home Assistant's own boxes, in the page's direction where the page has one. */
+    @Test fun rowsCardsAndTheBarStandWhereHomeAssistantsDo() {
+        val metrics = activity.resources.displayMetrics
+        val original = metrics.density
+        try {
+            for (scale in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) for (lang in listOf("en", "he")) {
+                metrics.density = scale
+                HaLocale.set(FrontendLocale(language = lang), notify = false)
+                val rtl = lang == "he"
+                fun near(what: String, css: Double, px: Int) = assertEquals("$what $scale $lang", css * scale, px.toDouble(), 1.51)
+                show()
+                answer(folder(List(7) { item("Album $it", play = true) }))
+                val cells = all().filterIsInstance<MediaCell>().filter { it.isShown }.toList()
+                near("second card", 205.0, left(cells[1], panel)) // The grid is left to right in any language.
+                near("second line", 310.0, top(cells[5], panel))
+                near("card", 230.6, cells[0].height)
+                near("icon", 67.5, left(all(cells[0]).filterIsInstance<MdiIconView>().single(), panel))
+                version = "2027.1.0"
+                show(MediaRoute(PLAYER, listOf(MediaId("kind", "x"))))
+                answer(folder(List(9) { item("Song $it", "track", play = true, expand = false) }, "album", "track", play = true))
+                val rows = all().filterIsInstance<MediaRow>().toList()
+                near("header", 56.0 + 182.25 + 10, top(rows[0], panel))
+                near("row", 48.0, rows[0].height)
+                val icon = all(rows[0]).filterIsInstance<MdiIconView>().single()
+                near("play", if (rtl) 960.0 - 48 else 24.0, left(icon, panel))
+                val bar = all().filterIsInstance<MediaPlayerBar>().single()
+                near("bar", 380.0, top(bar, panel))
+                val picked = all().filterIsInstance<PickedPlayer>().single()
+                if (rtl) near("picker", 188.0, picked.right) else near("picker", 772.0, picked.left)
+                assertTrue(all().filterIsInstance<MediaHeader>().single().height > 0)
+            }
+        } finally {
+            metrics.density = original
+        }
+    }
+
+    @Test fun thePlayersBarHasHomeAssistantsControlsAndSendsThemOnce() {
+        show()
+        answer(folder(listOf(item("a"))))
+        for (name in listOf("Pause", "Next track", "Volume")) assertTrue(name, all().any { it.isShown && it.contentDescription == name })
+        click("Pause")
+        assertEquals(listOf("""media_player.media_pause {"entity_id":"$PLAYER"}"""), services)
+        layout(400, 800)
+        assertFalse("a narrow bar has one button", all().any { it.isShown && it.contentDescription == "Next track" })
+        assertTrue(all().any { it.isShown && it.contentDescription == "Pause" })
+        store.putLocal(EntityState(PLAYER, "off", mapOf("supported_features" to EVERYTHING)))
+        layout(400, 800)
+        assertFalse(all().any { it.isShown && it.contentDescription == "Pause" })
+        assertTrue("Nothing playing" in words())
+    }
+
+    @Test fun nothingListensOnceItIsGone() {
+        val before = store.listenerCount(PLAYER)
+        show()
+        answer(folder(listOf(item("a", thumbnail = "/api/thumb/1"))))
+        assertTrue(all().filterIsInstance<MediaPicture>().any())
+        (panel.parent as ViewGroup).removeView(panel)
+        idle()
+        assertEquals(before, store.listenerCount(PLAYER))
+        assertTrue(connection.isEmpty())
+    }
+
+    private companion object {
+        const val PLAYER = "media_player.kitchen"
+        const val EVERYTHING = 1 or 2 or 4 or 8 or 16 or 32 or 128 or 256 or 512 or 4096 or 16384 or 32768 or 131072 or 262144
+    }
+}

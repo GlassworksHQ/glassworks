@@ -72,7 +72,7 @@ internal class RecorderFilterView(
     private val theme = ctx.theme
     private val bodySize = ctx.pageSize(PageSize.M)
     private val expanded = restored.expanded.toMutableSet()
-    private val searchField = SearchField(ctx, HaText.ui("ui.common.search"), restored.search) { text ->
+    private val searchField: SearchField = SearchField(ctx, HaText.ui("ui.common.search"), restored.search) { text ->
         // Both HA filters bind the lowercased query back to the editor.
         val lower = text.toString().lowercase()
         if (text.toString() != lower) {

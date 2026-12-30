@@ -4,8 +4,6 @@
 
 package dev.glassworks.engine.vitro.panels
 
-package dev.glassworks.engine.vitro.panels
-
 import android.annotation.SuppressLint
 import android.graphics.drawable.GradientDrawable
 import android.text.Editable
@@ -25,6 +23,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.plainCardColor
 import dev.glassworks.engine.vitro.ui.rtlByHand
 
 /** `ha-input-search` (outlined, 40 px): a magnifier, the text, and a clear button while there is any. */

@@ -4,8 +4,6 @@
 
 package dev.glassworks.engine.vitro.panels
 
-package dev.glassworks.engine.vitro.panels
-
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.graphics.Canvas

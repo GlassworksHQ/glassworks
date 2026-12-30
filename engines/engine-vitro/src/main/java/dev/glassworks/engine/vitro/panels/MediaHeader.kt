@@ -4,25 +4,24 @@
 
 package dev.glassworks.engine.vitro.panels
 
-package dev.glassworks.engine.vitro.panels
-
 import android.annotation.SuppressLint
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
-import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.cards.PageSize
 import dev.glassworks.engine.vitro.cards.PageWeight
 import dev.glassworks.engine.vitro.cards.applyHaRipple
-import dev.glassworks.engine.vitro.cards.cssWrap
+import dev.glassworks.engine.vitro.cards.cssBlockText
 import dev.glassworks.engine.vitro.cards.pageCssPx
 import dev.glassworks.engine.vitro.cards.pageSize
+import dev.glassworks.engine.vitro.cards.pageWeight
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -38,12 +37,11 @@ internal enum class MediaFind { NONE, FILTER, SEARCH, SEARCH_CLASSES }
  */
 @SuppressLint("ViewConstructor")
 internal class MediaHeader(
-    ctx: VitroCardContext, pictures: MediaPictures, private val item: MediaItem, private val find: MediaFind,
+    ctx: VitroCardContext, pictures: MediaPictures, private val item: MediaItem, private val find: MediaFind, newest: Boolean,
     filter: (String) -> Unit, search: () -> Unit, play: () -> Unit,
 ) : PlacedGroup(ctx, mirrors = false) {
     private val theme = ctx.theme
     private val line = Paint().apply { color = theme.dividerColor }
-    private val words = "ui.components.media-browser."
 
     private val field: SearchField?
     private val classes: View?
@@ -54,7 +52,7 @@ internal class MediaHeader(
     private val floating: View?
     private val title: TextView?
     private val subtitle: TextView?
-    private val button: FrameLayout?
+    private val button: PlayPill?
     private val titleSize = PageSize.XXXXL
     private var titleFor: Pair<Boolean, Boolean>? = null
 
@@ -73,18 +71,20 @@ internal class MediaHeader(
         val name = mapOf("name" to item.title)
         field = when (find) {
             MediaFind.NONE -> null
-            MediaFind.FILTER -> SearchField(ctx, HaText.ui(words + "filter.filter_placeholder", name)) { filter(it.toString()) }
-            else -> SearchField(ctx, HaText.ui(words + "search.search_placeholder", name)) {}
+            MediaFind.FILTER -> SearchField(ctx, HaText.ui("ui.components.media-browser.filter.filter_placeholder", name)) { filter(it.toString()) }
+            else -> SearchField(ctx, HaText.ui("ui.components.media-browser.search.search_placeholder", name)) {}
         }?.let { put(it) }
         val asks = find == MediaFind.SEARCH || find == MediaFind.SEARCH_CLASSES
         classes = if (find != MediaFind.SEARCH_CLASSES) null else put(iconBox("mdi:filter-variant", theme.secondaryTextColor))
         searchButton = if (!asks) null else put(HaButton(ctx, accent = false, filled = true, labelSize = ctx.pageSize(PageSize.M)).apply {
             setLabel(HaText.ui("ui.common.search"))
             setState(enabled = false, loading = false)
+            // From 2027.1 the disabled colors alone say so.
+            if (newest) alpha = 1f
         })
         // Home Assistant's page searches: one control for the whole row, which opens it.
         tapSearch = if (!asks) null else put(View(context).apply {
-            VitroAccess.role(this, A11yRole.BUTTON, HaText.ui(words + "search.search_placeholder", name))
+            VitroAccess.role(this, A11yRole.BUTTON, HaText.ui("ui.components.media-browser.search.search_placeholder", name))
             setOnClickListener { search() }
         })
         if (asks) for (part in listOfNotNull(field, classes, searchButton)) part.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -92,29 +92,24 @@ internal class MediaHeader(
             picture = item.thumbnail?.let { MediaPicture(ctx, pictures).apply { bind(it, true) } }
             floating = if (picture == null) null else iconBox("mdi:play", theme.color("ha-color-on-primary-loud")).apply {
                 background = pill()
-                VitroAccess.role(this, A11yRole.BUTTON, HaText.ui(words + "play"))
+                VitroAccess.role(this, A11yRole.BUTTON, HaText.ui("ui.components.media-browser.play"))
                 applyHaRipple(this, 999f, theme.dark)
                 setOnClickListener { play() }
             }
             frame = picture?.let {
                 put(FrameLayout(context).apply {
+                    it.corners = 2f
                     addView(it, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
                     addView(floating, FrameLayout.LayoutParams(ctx.px(FAB), ctx.px(PILL)))
                 })
             }
-            title = put(mediaText(ctx, titleSize, theme.primaryTextColor, PageWeight.BOLD))
+            title = put(cssBlockText(ctx, ctx.pageSize(titleSize), theme.primaryTextColor, ctx.pageWeight(PageWeight.BOLD)).apply {
+                ellipsize = TextUtils.TruncateAt.END
+            })
             subtitle = put(mediaText(ctx, PageSize.L, theme.primaryTextColor, PageWeight.MEDIUM))
-            subtitle.setLine(ctx, HaText.ui(words + "class." + item.mediaClass), ctx.pageSize(PageSize.L), 1.6f)
-            button = put(FrameLayout(context).apply {
+            subtitle.setLine(ctx, HaText.ui("ui.components.media-browser.class." + item.mediaClass), ctx.pageSize(PageSize.L), 1.6f)
+            button = put(PlayPill(ctx).apply {
                 background = pill()
-                applyHaRipple(this, 999f, theme.dark)
-                addView(HaButton(ctx, accent = true, labelSize = ctx.pageSize(PageSize.M)).apply {
-                    setLabel(HaText.ui(words + "play"))
-                    setStartIcon("mdi:play")
-                    isClickable = false
-                    VitroAccess.notAControl(this)
-                }, FrameLayout.LayoutParams(WRAP_CONTENT, ctx.px(PILL), Gravity.CENTER))
-                VitroAccess.role(this, A11yRole.BUTTON, HaText.ui(words + "play"))
                 setOnClickListener { play() }
             })
         } else {
@@ -181,13 +176,14 @@ internal class MediaHeader(
         if (scrolled) {
             val high = maxOf(side, PILL, line)
             val wide = wide(button)
-            place(button, right - wide - 4, top + (high - PILL) / 2, wide, PILL)
-            write(left, top + (high - line) / 2, right - wide - 4 - left, narrow = false)
+            place(button, right - wide - INSET, top + (high - PILL) / 2, wide, PILL)
+            write(left, top + (high - line) / 2, right - wide - INSET - left, narrow = false)
             return top + high + 16
         }
         val end = write(left, top + 16, right - left, narrow = false)
         val high = maxOf(side, end + PILL + 16 - top)
-        place(button, left, top + high - PILL - 16, right - left, PILL)
+        // `.no-img .header-info ha-button` keeps its shrunk inset.
+        place(button, left, top + high - PILL - 16, right - left - if (frame == null) INSET else 0f, PILL)
         return top + high + 16
     }
 
@@ -215,11 +211,12 @@ internal class MediaHeader(
             val high = width / 2
             place(it, 0f, top, width, high)
             floating(width - 20 - FAB, high - 20)
+            this.picture?.corners = 0f
             top += high + 8
         }
         top = write(16f, top + 16, width - 32, narrow = true)
         if (picture == null) {
-            place(button, 16f, top + 16, width - 32, PILL)
+            place(button, 16f, top + 16, width - 32 - INSET, PILL)
             top += 16 + PILL + 16 + 8
         }
         return top + 8
@@ -242,13 +239,12 @@ internal class MediaHeader(
             titleFor = narrow to scrolled
             title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, ctx.pageCssPx(size))
             title.maxLines = if (scrolled) 1 else 2
-            title.cssWrap()
             title.setLine(ctx, item.title, ctx.pageSize(size), CONDENSED)
             title.gravity = Gravity.LEFT or Gravity.TOP
         }
-        title.measure(MeasureSpec.makeMeasureSpec(at(width).coerceAtLeast(1), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        title.measure(MeasureSpec.makeMeasureSpec(at(width - TITLE_END).coerceAtLeast(1), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         val high = title.lineCount.coerceIn(1, title.maxLines) * lineHeight(narrow)
-        place(title, left, top, width, high)
+        place(title, left, top, width - TITLE_END, high)
         val subtitle = subtitle ?: return top + high
         subtitle.visibility = if (scrolled || subtitle.text.isEmpty()) GONE else VISIBLE
         if (subtitle.visibility == GONE) return top + high
@@ -268,6 +264,39 @@ internal class MediaHeader(
         const val BORDER = 1f
         const val PILL = 40f
         const val FAB = 58f
+        const val INSET = 4f
+        const val TITLE_END = 8f
         const val CONDENSED = 1.2f
+    }
+}
+
+/** The header's Play: its icon and label in the middle of however wide it is, the icon first in any language. */
+private class PlayPill(ctx: VitroCardContext) : PlacedGroup(ctx, mirrors = false) {
+    private val ink = ctx.theme.color("ha-color-on-primary-loud")
+    private val icon = put(MdiIconView(context).apply { setIcon("mdi:play", ink) })
+    private val label = put(mediaText(ctx, PageSize.M, ink, PageWeight.MEDIUM))
+    private val line = ctx.pageCssPx(PageSize.M) * 1.6f
+
+    init {
+        label.setLine(ctx, HaText.ui("ui.components.media-browser.play"), ctx.pageSize(PageSize.M), 1.6f)
+        applyHaRipple(this, 999f, ctx.theme.dark)
+        VitroAccess.role(this, A11yRole.BUTTON, label.text)
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
+        if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        else super.onMeasure(MeasureSpec.makeMeasureSpec(at(wide(label) + SIDES), MeasureSpec.EXACTLY), heightMeasureSpec)
+
+    override fun arrange(width: Float): Float {
+        val words = wide(label)
+        // 8 px inside the border before an icon, 16 after the label.
+        val start = 9 + (width - SIDES - words) / 2
+        place(icon, start, 8f, 24f, 24f)
+        place(label, start + 28, (40 - line) / 2, words, line)
+        return 40f
+    }
+
+    private companion object {
+        const val SIDES = 9f + 28 + 17
     }
 }

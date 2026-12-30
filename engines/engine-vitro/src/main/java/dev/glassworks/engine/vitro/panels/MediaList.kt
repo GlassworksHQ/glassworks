@@ -4,8 +4,6 @@
 
 package dev.glassworks.engine.vitro.panels
 
-package dev.glassworks.engine.vitro.panels
-
 import android.annotation.SuppressLint
 import android.graphics.Typeface
 import android.text.TextUtils
@@ -30,6 +28,7 @@ import dev.glassworks.engine.vitro.ui.HaCardDrawable
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.drawnBorderPx
 import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.roundToInt
 
@@ -137,8 +136,6 @@ internal class MediaList(
         override fun getItemId(position: Int) = position.toLong()
         override fun getViewTypeCount() = 2
         override fun getItemViewType(position: Int) = if (position < lines) 0 else 1
-        override fun areAllItemsEnabled() = false
-        override fun isEnabled(position: Int) = false
 
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
             if (position == lines) return rest(convertView)
@@ -271,6 +268,7 @@ internal class MediaRow(
     private var item: MediaItem? = null
 
     init {
+        picture.corners = 4f
         applyHaRipple(this, 0f, theme.dark)
         setOnClickListener { item?.let(taps::open) }
         play.setOnClickListener { item?.let(taps::play) }
@@ -284,7 +282,7 @@ internal class MediaRow(
         picture.bind(shown, false)
         icon.visibility = if (shown == null) VISIBLE else GONE
         if (shown == null) {
-            if (item.canPlay) icon.setIcon("mdi:play", theme.primaryTextColor) else icon.setIcon(item.icon, theme.secondaryTextColor)
+            if (item.canPlay) icon.setIcon("mdi:play", if (modern) theme.primaryTextColor else theme.secondaryTextColor) else icon.setIcon(item.icon, theme.secondaryTextColor)
         }
         play.visibility = if (shown == null && item.canPlay && item.canExpand) VISIBLE else GONE
         if (play.visibility == VISIBLE) VitroAccess.role(play, A11yRole.BUTTON, HaText.ui("ui.components.media-browser.play-media"))
@@ -298,8 +296,11 @@ internal class MediaRow(
         val side = if (modern) 16f else 20f
         val top = (high - graphic) / 2
         place(picture, side, top, graphic, graphic)
-        place(icon, side + (graphic - 24) / 2, (high - 24) / 2, 24f, 24f)
-        place(play, side + (graphic - 40) / 2, (high - 40) / 2, 40f, 40f)
+        // The older rows with pictures drew a class's icon as large as one, and kept the button at its top.
+        val glyph = if (!modern && images && item?.canPlay != true) graphic else 24f
+        val button = if (!modern && images) top else (high - 40) / 2
+        place(icon, side + (graphic - glyph) / 2, if (glyph == graphic) top else button + 8, glyph, glyph)
+        place(play, side + (graphic - 40) / 2, button, 40f, 40f)
         val text = side + graphic + 16
         place(title, text, (high - size * LINE) / 2, width - text - side, size * LINE)
         return high
