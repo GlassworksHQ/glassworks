@@ -28,18 +28,52 @@ export class ReadTimeout extends Error {
   constructor(readonly cmd: string, ms: number, message = `Check the cable, then try again. The device didn't answer in ${Math.round(ms / 1000)} seconds (${cmd}).`) { super(message); }
 }
 
-/** A change that went through, with no answer that confirms it: it isn't as it was. `late`: the device stopped answering. */
+/**
+ * A change that got no answer that confirms it, so nobody may say that it is as it was. `sent`: it went through, and only
+ * reading it back failed; else its own answer is missing, and it may have happened or not. `late`: the device stopped answering.
+ */
 export class Unconfirmed extends Error {
-  constructor(message: string, readonly late: boolean) { super(message); }
+  constructor(message: string, readonly late: boolean, readonly sent = true) { super(message); }
 }
 
-/** The read-back right after a change that went through: when it times out, the change is there all the same. */
+const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** The change itself. Without an answer (the connection was lost), it may have happened. */
+export async function change<T>(run: Promise<T>): Promise<T> {
+  try { return await run; } catch (e) { throw new Unconfirmed(why(e), true, false); }
+}
+
+/** The read-back right after a change that went through: without an answer, for whatever reason, the change is there all the same. */
 export async function readBack<T>(read: Promise<T>): Promise<T> {
-  try { return await read; } catch (e) { throw e instanceof ReadTimeout ? new Unconfirmed(e.message, true) : e; }
+  try { return await read; } catch (e) { throw e instanceof Unconfirmed ? e : new Unconfirmed(why(e), true); }
 }
 
-/** Whether the device stopped answering, before a change or after it. */
-export const stoppedAnswering = (e: unknown): boolean => e instanceof ReadTimeout || (e instanceof Unconfirmed && e.late);
+/**
+ * Whether the device stopped answering, before a change or after it: then nothing more is sent. A command that fails
+ * answers with its code; one that throws got no answer, in time or because the connection was lost.
+ */
+export const stoppedAnswering = (e: unknown): boolean => !(e instanceof Unconfirmed) || e.late;
+
+/** The log line for a setting whose change was stopped by [e]. */
+export function changeStopped(label: string, e: unknown): [step: string, detail: string] {
+  if (!(e instanceof Unconfirmed)) return [`Leaving ${label} as it is`, `skipped (${why(e)})`];
+  return [e.sent ? `Changed ${label}, but the tablet didn't confirm it` : `Kiln couldn't tell whether ${label} changed`, `${why(e)}; kept saved value for Undo`];
+}
+
+/**
+ * How far Undo got with one setting. `saved`: its saved value was read, and nothing touched it yet. `settled`: there is
+ * nothing to put back. `restored`: it is back, and read back. From those two on, only the saved copy is being removed.
+ */
+export interface RestoreAt { got?: 'saved' | 'settled' | 'restored' }
+
+/** The log line for a setting whose restore was stopped by [e], and whether it counts as not confirmed. */
+export function restoreStopped(label: string, at: RestoreAt, e: unknown): { line: [step: string, detail: string]; left: boolean } {
+  const copy = 'its saved copy may still be there';
+  if (at.got === 'restored') return { line: [`Restoring ${label}`, `done (${copy})`], left: false };
+  if (at.got === 'settled') return { line: [`Keeping current ${label}`, `nothing to put back (${copy})`], left: false };
+  if (at.got === 'saved') return { line: [`Could not confirm restoring ${label}`, `${why(e)}; kept saved value`], left: true };
+  return { line: [`Could not check ${label}`, why(e)], left: true };
+}
 
 export interface Limits {
   readMs?: number;

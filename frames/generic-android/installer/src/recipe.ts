@@ -395,7 +395,7 @@ async function setHome(p: PanelShell, r: Steps, app: GenericApp, plan: Plan, o: 
       if (first.unread !== undefined) throw new Error(`Check the cable, then try again. Kiln couldn't read which home screen Android opens (${first.unread}), so it left the others as they are. ${app.name} is installed.`);
       const action = await o.onSetHomeFailed({ plan, note });
       if (typeof action === 'object') {
-        const second = await trySetHome().catch((e: unknown) => { if (e instanceof ReadTimeout) return { ok: false as const, note: '', unread: `no answer to ${e.cmd}` }; throw e; });
+        const second = await trySetHome().catch((e: unknown) => ({ ok: false as const, note: '', unread: e instanceof ReadTimeout ? `no answer to ${e.cmd}` : e instanceof Error ? e.message : String(e) }));
         // what the hook did stays: the same install again finds it and goes on, and Undo takes it back
         if (!second.ok && second.unread !== undefined) throw new Error(`Check the cable, then run this again. ${app.name} is installed and ${action.retry}, but Kiln couldn't read which home screen Android opens (${second.unread}).`);
         if (second.ok) { r.detail(`home screen: ${second.home}`); return { how: 'set-home-activity', state: 'set', home: second.home }; }

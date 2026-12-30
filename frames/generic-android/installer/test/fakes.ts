@@ -253,9 +253,10 @@ export interface Lost { cmd: string; before: string[]; after: string[]; error?: 
 /**
  * Runs [act] once for each command of a clean run, on a new device each time, and loses that command's answer: the device
  * does it, nothing comes back. `lose` picks which. Under fake timers, `advance` moves them: an [act] that hasn't settled
- * after an hour comes back with neither `error` nor `value`.
+ * after an hour comes back with neither `error` nor `value`. `cut`: instead, the connection drops there: that command and
+ * every one after it fail at once.
  */
-export async function loseEach(make: () => FakeAndroid, act: (p: FakeAndroid) => Promise<unknown>, lose: (cmd: string) => boolean, advance: (ms: number) => Promise<unknown>): Promise<Lost[]> {
+export async function loseEach(make: () => FakeAndroid, act: (p: FakeAndroid) => Promise<unknown>, lose: (cmd: string) => boolean, advance: (ms: number) => Promise<unknown>, cut?: Error): Promise<Lost[]> {
   const settle = async (work: Promise<unknown>) => {
     const out: { error?: Error; value?: unknown; done?: true } = {};
     work.then((value) => { Object.assign(out, { value, done: true }); }, (error: Error) => { Object.assign(out, { error, done: true }); });
@@ -270,7 +271,14 @@ export async function loseEach(make: () => FakeAndroid, act: (p: FakeAndroid) =>
     if (!lose(cmd)) continue;
     const p = make();
     const run = p.run.bind(p);
-    p.run = async (c: string) => { const at = p.cmds.length; const r = await run(c); return at === n ? new Promise<never>(() => {}) : r; };
+    p.run = async (c: string) => {
+      const at = p.cmds.length;
+      if (cut && at > n) { p.cmds.push(c); throw cut; }
+      const r = await run(c);
+      if (at !== n) return r;
+      if (cut) throw cut;
+      return new Promise<never>(() => {});
+    };
     const { done: _, ...end } = await settle(act(p));
     lost.push({ cmd, before: p.cmds.slice(0, n), after: p.cmds.slice(n + 1), ...end });
   }
