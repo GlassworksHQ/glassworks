@@ -2579,7 +2579,7 @@ def clock_date_leaves_out(part: str, prop: str, value: str) -> bool:
     # The container's top is drawn. With a shorthand, the other sides have to be none.
     if prop in ("margin-top", "margin-block-start"):
         top = value
-    elif prop in ("margin", "margin-block") and len(words) > 1 and all(side in ("0", "0px", "auto") for side in words[1:]):
+    elif prop in ("margin", "margin-block") and len(words) > (2 if prop == "margin" else 1) and all(side in ("0", "0px", "auto") for side in words[1:]):
         top = words[0]
     else:
         return True

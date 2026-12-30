@@ -183,6 +183,13 @@
       "undrawn": [
         ".date border-style"
       ]
+    },
+    {
+      "what": "a margin of two values, whose first is the bottom's too",
+      "css": ".date-container { margin: 12px 0; } div.date-container { margin-block: 12px 0; }",
+      "undrawn": [
+        ".date-container margin"
+      ]
     }
   ],
   "margins": [

@@ -92,7 +92,7 @@ export function clockDateUndrawn(part: string, name: string, rawValue: string, c
   // The container's top is drawn. With a shorthand, the other sides have to be none.
   let top: string | undefined;
   if (name === "margin-top" || name === "margin-block-start") top = value;
-  else if ((name === "margin" || name === "margin-block") && words.length > 1 && words.slice(1).every((side) => NONE.has(side))) top = words[0];
+  else if ((name === "margin" || name === "margin-block") && words.length > (name === "margin" ? 2 : 1) /* `margin: 12px 0` sets the bottom too */ && words.slice(1).every((side) => NONE.has(side))) top = words[0];
   if (top === undefined) return true;
   return (
     checkable &&

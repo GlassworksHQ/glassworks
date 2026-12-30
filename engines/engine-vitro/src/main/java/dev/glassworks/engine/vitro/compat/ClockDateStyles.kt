@@ -100,7 +100,8 @@ internal object ClockDateStyles {
         // The container's top is drawn. With a shorthand, the other sides have to be none.
         val top = when (name) {
             "margin-top", "margin-block-start" -> value
-            "margin", "margin-block" -> words.first().takeIf { words.size > 1 && words.drop(1).all { side -> side in NONE } }
+            // `margin: 12px 0` sets the bottom too.
+            "margin", "margin-block" -> words.first().takeIf { words.size > (if (name == "margin") 2 else 1) && words.drop(1).all { side -> side in NONE } }
             else -> null
         } ?: return true
         return checkable && (FUNCTION.findAll(top).any { it.groupValues[1] != "calc" } ||
