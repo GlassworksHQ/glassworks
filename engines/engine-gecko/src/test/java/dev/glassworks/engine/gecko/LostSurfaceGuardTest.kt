@@ -62,6 +62,7 @@ class LostSurfaceGuardTest {
         val next = frames.next()
         now += 12
         frames.through(next)
+        now += 2_000 // no overlap counts any more: only a stall would make the next one wait
         frames.through(lost)
         assertFalse(frame(12))
     }

@@ -868,17 +868,21 @@ holds a mutable bitmap it can't keep as a texture. A frame that may crash draws 
 |---|---|---|
 | A test app, 12 moving `SurfaceView`s, producer disconnected | crashed at the 1st or 2nd loss, 3 of 3 runs | 34 losses, no crash |
 | The same with one `SurfaceView` | 60 losses, no crash: the race is rare | 40 losses, no crash |
-| SurfaceFlinger's thread held up while the screen comes on | crashed at the 1st or 2nd loss, 5 of 5 runs | 84 wakes, 28 losses, no crash |
 | `LostSurfaceGuardDeviceTest`, 12 of our web views | crashed | 20 losses, no crash |
 
-The first two rows ran with the guard in every frame.
+The first two rows had the bitmap in every frame: they show that the wait works. `LostSurfaceGuardDeviceTest` shows it
+with our own view, after a frame that reports late. It doesn't stall a buffer: the main thread sleeps instead. It is run
+by hand, not in CI.
 
-**What it costs, and what it leaves out.** In every moving frame, the guard made frames up to twice as long. So it runs only
-while a web view moves, after a stall or in the first 2 s after the screen or the page came up: 3 of 1,200 ordinary frames.
-A first stall later, in the middle of a scroll, can still crash (seen in a test that forces it). A limit of 30 frames
-instead of 2 s was too short: the wakes crashed.
+**When a frame waits.** In every moving frame, the wait made frames up to twice as long. So a frame has it only after one
+that stalled, or in the first 2 s after the screen or the page came up once frames overlap. A first stall later, in the
+middle of a scroll, can still crash (seen in a test that forces it). A limit of 30 frames instead of 2 s was too short:
+with SurfaceFlinger's thread held up while the screen came on, the app crashed. With 2 s it lived through 84 such wakes
+with 28 losses, measured with a copy of an earlier version of these rules in the test app.
 
-**Not tried:** a real panel. The S1 loses its surface only on some wakes (#3917); nobody has seen it crash there.
+Android 10 doesn't report every frame a pre-draw announces: a traversal with nothing to draw takes its commit callback
+along, and the next frame's replaces it. So the guard numbers its frames, and `SurfaceRecovery` asks again at every
+traversal of a round.
 
 To run it: `am instrument -w -e class dev.glassworks.engine.vitro.ui.LostSurfaceGuardDeviceTest
 dev.glassworks.engine.vitro.test/androidx.test.runner.AndroidJUnitRunner`, with `-e plain true` to see the crash.
