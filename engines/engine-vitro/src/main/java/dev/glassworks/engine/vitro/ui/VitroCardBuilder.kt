@@ -120,11 +120,11 @@ internal fun VitroView.cardSpillChanged(surface: View) {
 }
 
 /** Something in the card [inside] is part of moves with a finger ([moves]), or stopped: see [LayerPool.moves]. */
-internal fun cardMoves(inside: View, moves: Boolean) {
+internal fun cardMoves(inside: View, moves: Boolean, isolateSiblings: Boolean = false, staggerSiblings: Boolean = false) {
     val view = generateSequence(inside.parent) { it.parent }.firstOrNull { it is VitroView } as VitroView? ?: return
     var v: View? = inside
     while (v != null && v !== view) {
-        if (view.layerPool.moves(v, moves)) return
+        if (view.layerPool.moves(v, moves, isolateSiblings, staggerSiblings)) return
         v = v.parent as? View
     }
 }

@@ -75,6 +75,7 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         contentDescription = HaText.ui("ui.card.light.brightness")
         min = 1f
         bubble = SliderBubble(ctx, this)
+        onDragChanged = ::setControlDragging
         // `ha-control-slider` min 1: the slider never turns the light off; `brightness_pct` as HA sends it.
         onRelease = { pct ->
             val p = pct.coerceIn(1, 100)
@@ -227,8 +228,26 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         }
     }
 
+    private val releaseDragLayers = Runnable { applyControlDragLayers(false) }
+
+    private fun setControlDragging(active: Boolean) {
+        removeCallbacks(releaseDragLayers)
+        if (active) applyControlDragLayers(true)
+        else postDelayed(releaseDragLayers, dev.glassworks.engine.vitro.ui.LayerPool.DRAG_COOLDOWN_MS)
+    }
+
+    private fun applyControlDragLayers(active: Boolean) {
+        host.setControlDragging(active)
+        for (v in listOfNotNull(header, bar, favorites, effectBox)) {
+            val want = if (active && v.visibility == VISIBLE && v.width > 0 && v.height > 0 && !hasLayerUnsafeChild(v)) LAYER_TYPE_HARDWARE else LAYER_TYPE_NONE
+            if (v.layerType != want) v.setLayerType(want, null)
+        }
+    }
+
     fun release() {
         released = true
+        removeCallbacks(releaseDragLayers)
+        applyControlDragLayers(false)
         wheel.cancelDrag()
         temp?.cancelDrag()
         ctx.main.removeCallbacks(forgetSent)
@@ -268,6 +287,7 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
                 temp = ColorTempSliderView(ctx.context, minK, maxK, ctx.theme.secondaryTextColor).apply {
                     contentDescription = HaText.ui("ui.card.light.color_temperature")
                     bubble = SliderBubble(ctx, this)
+                    onDragChanged = ::setControlDragging
                     onPreview = { k -> setColor(LightColor.kelvinToArgb(k), k, preview = true) }
                     onRelease = { k -> setColor(LightColor.kelvinToArgb(k), k) }
                 }

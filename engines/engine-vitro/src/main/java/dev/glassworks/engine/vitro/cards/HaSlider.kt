@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.ui.CssColumn
 import dev.glassworks.engine.vitro.ui.DragControl
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.cardMoves
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.platform.Platform
 import kotlin.math.roundToInt
@@ -245,13 +246,17 @@ internal class HaHorizontalSliderView(
         exact = null
         fractionAnimator?.cancel()
         fractionAnimator = null
-        fraction = ((if (mirrored) w - x else x) / w).coerceIn(0f, 1f)
-        targetFraction = fraction
-        active = fraction > 0f || keepBar
+        val next = ((if (mirrored) w - x else x) / w).coerceIn(0f, 1f)
+        val nextActive = next > 0f || keepBar
+        if (next == fraction && next == targetFraction && nextActive == active) return
+        fraction = next
+        targetFraction = next
+        active = nextActive
         invalidate()
     }
 
     override fun onDetachedFromWindow() {
+        setCardMoving(false)
         fractionAnimator?.cancel()
         fractionAnimator = null
         colorAnimator?.cancel()
@@ -331,17 +336,27 @@ internal class HaHorizontalSliderView(
     /** How far across a finger goes before it slides, CSS px. */
     var slideAfter: () -> Float = { SliderTouch.PAN }
 
+    private var movingCard = false
+    private val pctText = IntUnitText("%")
+    private fun setCardMoving(moving: Boolean) {
+        if (movingCard == moving) return
+        movingCard = moving
+        cardMoves(this, moving, isolateSiblings = true)
+    }
+
     private val touch = SliderTouch(
         this, ctx.dp,
         slide = { x ->
+            setCardMoving(true)
             dragTo(x, width.toFloat().coerceAtLeast(1f))
             if (haGeometry) {
-                val text = scale?.dragText(value) ?: HaFormat.formatNumberWithUnit((value * 100f).roundToInt(), "%")
+                val text = scale?.dragText(value) ?: pctText.of((value * 100f).roundToInt())
                 showValue(ctx, x, text, if (showHandle) SliderBubble.Track.START_HANDLE else SliderBubble.Track.START)
             }
             onSliding?.invoke(shown(fraction))
         },
         drop = { x ->
+            setCardMoving(false)
             dragTo(x, width.toFloat().coerceAtLeast(1f))
             exact = scale?.valueAt(value)
             onSliding?.invoke(null)
@@ -350,7 +365,7 @@ internal class HaHorizontalSliderView(
             dev.glassworks.engine.vitro.ui.VitroAccess.valueChanged(this)
         },
         // Nothing was sent: drop the preview and show the value Home Assistant reported.
-        cancel = { setValue(boundFraction, boundActive); invalidate(); onSliding?.invoke(null) },
+        cancel = { setCardMoving(false); setValue(boundFraction, boundActive); invalidate(); onSliding?.invoke(null) },
         threshold = { slideAfter() },
         tapMs = { if (mushroom) SliderTouch.TAP_MS else Long.MAX_VALUE },
     )

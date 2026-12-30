@@ -199,6 +199,9 @@ internal interface MoreInfoHost {
 
     /** HA's `close-child-view`: back to the dialog from the child view showing, if any. */
     fun closeChild() {}
+
+    /** A control inside the dialog started or finished a continuous drag; isolates static sheet chrome on a hardware layer. */
+    fun setControlDragging(dragging: Boolean) {}
 }
 
 /**
