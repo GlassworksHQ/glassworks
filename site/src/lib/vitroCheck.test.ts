@@ -93,10 +93,54 @@ describe("the online check's answer", () => {
     expect(JSON.stringify(body)).not.toContain(SECRET);
   });
 
-  it("keeps the answer small, and counts everything", () => {
-    const { body } = checkDashboard(`views:\n  - title: ${"N".repeat(100_000)}\n    cards:\n${"      - type: custom:x\n".repeat(5000)}`);
-    expect(JSON.stringify(body).length).toBeLessThan(300_000);
-    expect(body).toMatchObject({ views: [{ island_count: 5000, islands_truncated: true }] });
+  const bytes = (body: unknown) => Buffer.byteLength(JSON.stringify(body));
+  type View = { name: string; mode: string; island_count: number; islands: unknown[]; islands_truncated?: true };
+
+  /** One card, `cards` times in a stack, in one view, `views` times: a few kB of YAML. */
+  const multiplied = (cards: number, views: number, type: string, title: string) =>
+    `card: &c\n  type: "custom:${type}"\nstack: &s\n  type: vertical-stack\n  title: "${title}"\n  cards:\n${"    - *c\n".repeat(cards)}` +
+    `view: &v\n  title: "${title}"\n  cards:\n    - *s\nviews:\n${"  - *v\n".repeat(views)}`;
+
+  it.each([
+    ["plain text", "x"],
+    ["letters of more than one byte", "\u6f22"],
+    ["characters JSON escapes", "\\u0001"],
+  ])("keeps the whole answer small when aliases multiply it: %s", (_, char) => {
+    const text = multiplied(200, 100, char.repeat(377), char.repeat(400));
+    const { status, body } = checkDashboard(text);
+    expect(status).toBe(200);
+    expect(bytes(body)).toBeLessThan(CHECK_LIMITS.answerBytes);
+    // the counts stay true, and what is missing is said
+    expect(body).toMatchObject({ verdict: "not_native", cards: { not_native: auditDashboard(text).totals.tier3 } });
+    const views = body.views as View[];
+    expect(views.length === 100 || body.views_truncated).toBe(true);
+    for (const v of views) {
+      expect(v).toMatchObject({ mode: "mixed", island_count: 200 });
+      expect(v.islands_truncated).toBe(v.islands.length < 200 ? true : undefined);
+    }
+    expect(views.some((v) => v.islands_truncated)).toBe(true);
+  });
+
+  it("keeps the whole answer small with many tiny views", () => {
+    const { body } = checkDashboard(`c: &c\n  type: custom:x\nv: &v\n  title: a\n  cards:\n    - *c\n    - *c\nviews:\n${"  - *v\n".repeat(20_000)}`);
+    expect(bytes(body)).toBeLessThan(CHECK_LIMITS.answerBytes);
+    expect(body).toMatchObject({ views_truncated: true, cards: { not_native: 40_000 } });
+  });
+
+  it("keeps the whole answer small with long warnings and parts that aren't there", () => {
+    const long = "\u0001".repeat(380); // six bytes each in JSON
+    const text = `views:\n  - title: "${"\\u0001".repeat(400)}"\n    cards:\n${"      - 1\n".repeat(2000)}${`      - !include ${long}.yaml\n`.repeat(2000)}`;
+    const { body } = checkDashboard(text);
+    expect(body).toMatchObject({ verdict: "incomplete", unchecked_truncated: true, warnings_truncated: true });
+    expect(bytes(body)).toBeLessThan(CHECK_LIMITS.answerBytes);
+  });
+
+  it("answers a large dashboard completely", () => {
+    // 30 views, each with 40 cards of which 20 need a browser view
+    const text = `views:\n${Array.from({ length: 30 }, (_, v) => `  - title: Room ${v}\n    path: room-${v}\n    cards:\n${`      - type: tile\n        entity: light.lamp\n      - type: custom:some-card-nobody-draws\n`.repeat(20)}`).join("")}`;
+    const { body } = checkDashboard(text);
+    expect(JSON.stringify(body)).not.toContain("_truncated");
+    expect((body.views as View[]).map((v) => v.islands.length)).toEqual(Array(30).fill(20));
   });
 });
 
@@ -166,6 +210,12 @@ describe("POST /api/vitro/check", () => {
       expect(spy).not.toHaveBeenCalled();
       spy.mockRestore();
     }
+  });
+
+  it("sends no more than its limit", async () => {
+    const r = await post(`c: &c\n  type: custom:${"x".repeat(377)}\nv: &v\n  title: ${"t".repeat(400)}\n  cards:\n${"    - *c\n".repeat(200)}views:\n${"  - *v\n".repeat(100)}`);
+    expect(r.status).toBe(200);
+    expect((await r.arrayBuffer()).byteLength).toBeLessThan(CHECK_LIMITS.answerBytes);
   });
 
   it("stops reading a body that is too long, whatever its headers say", async () => {
