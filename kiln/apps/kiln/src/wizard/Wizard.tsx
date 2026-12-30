@@ -25,7 +25,31 @@ type Tx = ReturnType<typeof useText>;
 export function benchOf(s: WizardState): BenchDetails {
   const phase = s.ask ? 'Connect ' + s.ask.kind : s.screen === 'setup' ? s.setup.phase
     : s.screen === 'firing' ? s.progress.phase : s.screen;
-  return { log: s.log, phase, fraction: s.screen === 'firing' ? s.progress.overall : undefined };
+  let failure: BenchDetails['failure'];
+  if (s.screen === 'error' && s.failure) {
+    failure = {
+      title: s.failure.title,
+      detail: s.failure.happened ?? s.failure.body,
+      raw: s.failure.raw || undefined,
+      wrote: s.failure.wrote,
+      check: s.failure.diagnosis?.check,
+      during: s.failure.diagnosis?.during,
+      loader: s.failure.diagnosis?.loader,
+      status: s.failure.diagnosis?.status,
+      asset: s.failure.diagnosis?.asset,
+    };
+  } else if (s.screen === 'setup' && s.setup.phase === 'settings' && s.setup.error) {
+    failure = { detail: s.setup.error };
+  } else if (s.screen === 'setup' && s.setup.phase === 'wifi' && s.setup.joining?.error) {
+    let detail = s.setup.joining.error;
+    for (const ssid of [s.setup.joining.ssid, s.setup.on?.ssid]) {
+      if (ssid) detail = detail.replaceAll(ssid, '[redacted]');
+    }
+    failure = { detail };
+  } else if (s.screen === 'connect' && s.loaderRestart?.phase === 'err' && s.loaderRestart.message) {
+    failure = { detail: s.loaderRestart.message };
+  }
+  return { log: s.log, phase, fraction: s.screen === 'firing' ? s.progress.overall : undefined, failure };
 }
 
 /** What a screen reader hears as the wizard moves on. Shared with the standard flow's page (`askTitle`/`pick`: its ask). */

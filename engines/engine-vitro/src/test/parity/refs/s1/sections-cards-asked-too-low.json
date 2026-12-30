@@ -5,7 +5,7 @@
  "pngSha256": "f2cfff88b20df3bce10e17b9d7dd626d7d159e5060b51f5bcacd214c970f2256",
  "captureEnv": 5,
  "textRev": 5,
- "haVersion": "2026.12.2",
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -831,28 +831,6 @@
   },
   {
    "request": {
-    "type": "recorder/get_statistics_metadata",
-    "statistic_ids": [
-     "sensor.living_room_temperature"
-    ]
-   },
-   "events": [],
-   "result": [
-    {
-     "statistic_id": "sensor.living_room_temperature",
-     "display_unit_of_measurement": "°C",
-     "has_mean": true,
-     "mean_type": 1,
-     "has_sum": false,
-     "name": null,
-     "source": "recorder",
-     "statistics_unit_of_measurement": "°C",
-     "unit_class": "temperature"
-    }
-   ]
-  },
-  {
-   "request": {
     "type": "config/auth/list"
    },
    "events": [],
@@ -978,6 +956,28 @@
     }
    ],
    "result": null
+  },
+  {
+   "request": {
+    "type": "recorder/get_statistics_metadata",
+    "statistic_ids": [
+     "sensor.living_room_temperature"
+    ]
+   },
+   "events": [],
+   "result": [
+    {
+     "statistic_id": "sensor.living_room_temperature",
+     "display_unit_of_measurement": "°C",
+     "has_mean": true,
+     "mean_type": 1,
+     "has_sum": false,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "°C",
+     "unit_class": "temperature"
+    }
+   ]
   },
   {
    "request": {

@@ -197,8 +197,11 @@ class EnergyDistributionCardView(ctx: VitroCardContext, private val config: Card
 }
 
 /** The most decimals any gas meter in the shown unit is displayed with, null when none says. */
-internal fun gasPrecision(ctx: VitroCardContext, d: EnergyData): Int? = d.prefs.sources.filter { it.type == "gas" }.mapNotNull { it.stat("stat_energy_from") }
-    .filter { ctx.store[it]?.attributes?.get("unit_of_measurement") == d.gasUnit }
+internal fun gasPrecision(ctx: VitroCardContext, d: EnergyData): Int? = meterPrecision(ctx, d, "gas", d.gasUnit)
+
+/** `getStatsDisplayPrecision` of the meters of [type]: the most decimals of any that is in the shown [unit] itself. */
+internal fun meterPrecision(ctx: VitroCardContext, d: EnergyData, type: String, unit: String?): Int? = d.prefs.sources.filter { it.type == type }.mapNotNull { it.stat("stat_energy_from") }
+    .filter { ctx.store[it]?.attributes?.get("unit_of_measurement") == unit }
     .mapNotNull { dev.glassworks.engine.vitro.data.HaDisplay.registry[it]?.displayPrecision }.maxOrNull()
 
 /** Words that stand alone in an energy card: 14 px on HA's 1.6 line. */

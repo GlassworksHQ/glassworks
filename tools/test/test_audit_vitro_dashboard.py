@@ -5,6 +5,7 @@ import io
 import json
 import time
 import unittest
+import unittest.mock
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -39,6 +40,31 @@ class AuditVitroDashboardTest(unittest.TestCase):
                      "```\n    ```\n- [ ] a\n```", "> ```\n> - [ ] a\n> ```", "- ```\n  - [ ] a\n  ```", "> a\n>\n> [!NOTE]", "> a\n> [!NOTE]",
                      "> - [!NOTE]", "- [ ]", "a\n2. [ ] b", "- - -", "* a\n\n      - [ ] code"):
             self.assertEqual(0, code(text), text)
+
+    def test_template_code_is_named_and_plain_mistakes_are_not(self):
+        for case in json.loads((REPO / "site/src/lib/vitroTemplateCases.json").read_text(encoding="utf-8"))["cases"]:
+            with self.subTest(case=case["what"]):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err), unittest.mock.patch("sys.stdin", io.StringIO(case["yaml"], newline="")):
+                    try:
+                        auditor.load_dashboard("-")
+                        rc = 0
+                    except SystemExit as ex:
+                        rc = ex.code
+                self.assertEqual(2 if "template" in case or "error" in case else 0, rc, err.getvalue())
+                if "template" in case:
+                    self.assertIn(auditor.template_error(case["template"]), err.getvalue())
+                    self.assertIn(auditor.EXPORT_COMMAND, err.getvalue())
+                elif rc:
+                    self.assertIn("error: can't read this as YAML: ", err.getvalue())
+                    self.assertNotIn("template code", err.getvalue())
+
+    def test_an_included_file_is_refused_not_skipped(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as ex:
+            auditor.read_yaml("views:\n  - cards:\n      - !include porch.yaml\n")
+        self.assertEqual(2, ex.exception.code)
+        self.assertIn("!include adds another file", err.getvalue())
 
     def test_empty_views_route_only_the_cards_ha_shows(self):
         path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"

@@ -33,6 +33,7 @@ const checks = [
   'startup',
   'connectStopped',
   'installStopped',
+  'undoStopped',
   'setupStopped',
 ];
 const answerSet = {

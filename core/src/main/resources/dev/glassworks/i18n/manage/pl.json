@@ -60,7 +60,7 @@
   "manage.auth.reload": "Adres Home Assistant tego panelu się zmienił. Odśwież stronę, aby kontynuować.",
   "manage.auth.remote": "Panel loguje się tylko przez Home Assistant w twojej własnej sieci, a jego adres ({base}) do niej nie należy. Użyj kodu na panelu.",
   "manage.auth.response": "Home Assistant odpowiedział: {error}.",
-  "manage.auth.reverify": "Aby to zrobić, wyloguj się i zaloguj ponownie przez Home Assistant.",
+  "manage.auth.reverify": "Home Assistant musi najpierw potwierdzić, że to Ty. Kontynuuj, a potem spróbuj ponownie.",
   "manage.auth.signInAgain": "Zaloguj się ponownie.",
   "manage.auth.temporary": "Wylogowano do ponownego uruchomienia aplikacji: panel nie mógł tego zapisać. Spróbuj ponownie.",
   "manage.auth.tooMany": "Za dużo logowań",

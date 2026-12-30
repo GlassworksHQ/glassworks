@@ -8,6 +8,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.os.Handler
 import android.os.Looper
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.VitroFailures
@@ -252,12 +253,24 @@ internal class HaGridLayout(
         }
     }
 
+    private var heldBack: MutableSet<View>? = null
+
+    /** [child] keeps its place and isn't drawn or touched until cards before it are in ([PreparedSections]). */
+    fun holdBack(child: View, held: Boolean) {
+        val children = heldBack ?: java.util.Collections.newSetFromMap(java.util.IdentityHashMap<View, Boolean>()).also { heldBack = it }
+        if (if (held) children.add(child) else children.remove(child)) invalidate()
+        if (children.isEmpty()) heldBack = null
+    }
+
+    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean =
+        heldBack?.any { ev.x >= it.left && ev.x < it.right && ev.y >= it.top && ev.y < it.bottom } == true || super.onInterceptTouchEvent(ev)
+
     override fun dispatchDraw(canvas: Canvas) {
         if (cull?.allSkipped != true) super.dispatchDraw(canvas)
     }
 
     override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
-        if (failedChildren?.contains(child) == true) return false
+        if (failedChildren?.contains(child) == true || heldBack?.contains(child) == true) return false
         if (cull?.owner?.skips(child) == true) return false
         val saved = canvas.saveCount
         return try {
@@ -272,6 +285,7 @@ internal class HaGridLayout(
     override fun onViewRemoved(child: View) {
         super.onViewRemoved(child)
         failedChildren?.let { if (it.remove(child) && it.isEmpty()) failedChildren = null }
+        heldBack?.remove(child)
         cull?.removed(child)
     }
 

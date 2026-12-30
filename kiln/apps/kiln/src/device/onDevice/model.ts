@@ -67,6 +67,7 @@ export async function loadRelease(line: Line, get: typeof fetch = fetch, stallMs
   const controller = new AbortController();
   const timer = setTimeout(() => { controller.abort(); }, stallMs);
   try {
+    // Main Kiln's /api/release route holds RELEASE_GITHUB_TOKEN; same-origin beta previews share it directly.
     const r = await get(`/api/release/${line}/latest`, { signal: controller.signal });
     if (!r.ok) return { state: 'error', why: t('onDevice.release.status', { status: String(r.status) }) };
     const { release } = (await r.json()) as { release: LatestRelease | null };

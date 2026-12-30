@@ -4,7 +4,8 @@
  "source": "fakeha",
  "pngSha256": "dd2569841dcca442c806f50bfb45fe3f23a5881d4cff244b116fa1f7aca6029f",
  "captureEnv": 4,
- "haVersion": "2026.12.2",
+ "textRev": 5,
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -64,6 +65,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 580,
+    "h": 684
+   },
    "text": "25 minutes ago",
    "x": 233.81,
    "y": 73.19,

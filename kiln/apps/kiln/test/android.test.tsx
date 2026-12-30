@@ -14,9 +14,10 @@ import { usbDemo } from '../src/device/usbDemo';
 import { android, androidSim, ANDROID_BASE, ANDROID_DEMOS, AndroidActivity, type AndroidDemo, androidDemo, androidMode, AndroidSession, AndroidWizard, keptAndroid, SCREEN_LOCK_HELP, SCREEN_LOCK_LINE } from './android-frame';
 import { Screens } from '../src/device/UsbPage';
 import { UsbSession } from '../src/device/usbSession';
+import { kilnFrame as amazonFireTablet } from '@glassworks/amazon-fire-tablet-installer/kiln';
 import { kilnFrame as apolosign } from '@glassworks/apolosign-calendar-installer/kiln';
 
-it.each([android, apolosign])('$id Undo checks the frame before removing a shared home app', async (frame) => {
+it.each([android, apolosign, amazonFireTablet])('$id Undo checks the frame before removing a shared home app', async (frame) => {
   const tablet = new FakeAndroid({ installed: 700 });
   const run = tablet.run.bind(tablet);
   tablet.run = async (cmd) => cmd === 'getprop ro.glassworks.frame.id'

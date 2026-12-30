@@ -307,20 +307,22 @@ argument, link or repository file. The local demo publishes directly to its loca
 
 Ask `gather_beta` for the PR number and Kiln frame ID. Without a matching build it returns the reviewed inputs
 to use in [Kiln beta](../.github/workflows/kiln-beta.yml). Review the commit, then dispatch from **main** with
-the open same-repository PR number, its full head SHA and the frame ID. The workflow takes the installer route from the pinned design.
-The branch must contain the beta banner and report support. The workflow checks the public page before
-recording a successful GitHub deployment. Use **Copy Kiln beta link** beside the PR in Gather or call
-`gather_beta` again. A new commit needs a new build. Already distributed links still point at the old build.
+the open same-repository PR number, its full head SHA and the frame ID. The workflow builds the preview with
+`NEXT_PUBLIC_KILN_BETA_BASE=/beta/<pr>`, verifies it, and records a GitHub deployment pointing at
+`https://kiln.glassworks.dev/beta/<pr><route>`. Main Kiln's `/beta/<pr>` proxy verifies the open PR, head SHA,
+and bot deployment before serving the preview on the main `kiln.glassworks.dev` origin, so backups, ADB keys,
+WebUSB permissions, Refract, and Gather private reports all stay seamless without a separate domain.
 
 The first dispatch can provision the separate, unlinked `glassworks-kiln-beta` project using the team’s
 Kiln deployment credential. It enables public previews only on a newly created project. Keep the GitHub
 environment `kiln-beta` restricted to main. To supply a dedicated token or precreated project, configure
 `VERCEL_KILN_BETA_TOKEN` or `VERCEL_KILN_BETA_PROJECT_ID`. Keep that project free of secrets and production domains.
-The preview uses the existing Refract allowlist. It does not publish new APKs or change the production installer.
+The preview uses the existing Refract allowlist. It does not publish new APKs, send anonymous install stats,
+or change the production installer.
 
-The tester selects **Record test**, runs the install, then selects **Stop and review** and **Save test report**.
-The in-memory report covers this tab and frame only. Save it before a reload. Keep the backup files separately.
-Browser storage belongs to the preview origin, so keep the exact link for a return visit.
+Opening a beta link shows a full-screen notice where the tester can **Start and record test**, continue without
+recording, or return to main Kiln. The local test report dialog includes redacted error details, step timings,
+and recent log lines (even if recording was not started beforehand), with one-click copy and `.txt` download.
 
 ## Device steps
 

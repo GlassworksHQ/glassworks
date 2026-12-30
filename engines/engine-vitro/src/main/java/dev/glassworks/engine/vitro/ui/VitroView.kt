@@ -119,6 +119,7 @@ class VitroView(
     internal val viewCache = ViewCache()
     internal val keptViews = KeptViews(this)
     internal val typedFields = TypedFields(this)
+    internal val idlePreparer = IdleViewPreparer(this)
     private val androidTheme = AndroidTheme(this) { updateTheme(themeCatalog) }
 
     /**
@@ -221,7 +222,9 @@ class VitroView(
         internal set
 
     /** When each view's build runs, and the build in progress ([BuildScheduler]). Main thread. */
-    internal val scheduler = BuildScheduler(this)
+    internal val scheduler = BuildScheduler(this).apply {
+        onOtherViewsStatesReady = idlePreparer::onScreenStateChanged
+    }
 
     /** How long a first build waits for the resources' answer ([BuildScheduler.holdFirstBuildForResourcesMs]). The engine sets it. */
     var holdFirstBuildForResourcesMs: Long
@@ -402,8 +405,14 @@ class VitroView(
     private val screenChecks = LinkedHashSet<Runnable>()
     internal fun addScreenCheck(check: Runnable) { screenChecks += check }
     internal fun removeScreenCheck(check: Runnable) { screenChecks -= check }
+    private var windowOrientation = resources.configuration.orientation
+
     override fun onConfigurationChanged(newConfig: Configuration?) {
         super.onConfigurationChanged(newConfig)
+        if (newConfig != null && windowOrientation != newConfig.orientation) {
+            windowOrientation = newConfig.orientation
+            idlePreparer.invalidatePrepared()
+        }
         androidTheme.changed()
         viewportChanged()
     }
@@ -481,9 +490,14 @@ class VitroView(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val mh = MeasureSpec.getSize(heightMeasureSpec)
         if (MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED && mh > 0) measuredViewportHeightPx = mh
-        if (viewport.page === this) viewport.resized(MeasureSpec.getSize(widthMeasureSpec), mh)
+        val mw = MeasureSpec.getSize(widthMeasureSpec)
+        if (viewport.page === this) viewport.resized(mw, mh)
         val previous = sidebar.inset
-        sidebar.prepare(MeasureSpec.getSize(widthMeasureSpec))
+        sidebar.prepare(mw)
+        // A keyboard changes the height alone. The width can change without moving the dock.
+        if (sidebar.inset != previous || measuredWidth > 0 && mw > 0 && measuredWidth != mw) {
+            idlePreparer.invalidatePrepared()
+        }
         if (sidebar.inset != previous) {
             for (child in insetViews + listOfNotNull(popUps.sheet)) {
                 val lp = child.layoutParams as LayoutParams
@@ -564,6 +578,7 @@ class VitroView(
      * rebuilt with the new server's resources before the new dashboard arrives.
      */
     fun resetForServer() {
+        idlePreparer.reset()
         sidebar.reset()
         scheduler.loading.clear()
         scheduler.forgetWaits()
@@ -707,7 +722,10 @@ class VitroView(
         drawnLocale = Triple(HaLocale.current, HaLocale.timeZone().id, HaText.version)
         scheduler.forgetWaits()
         islands.forgetVerdicts()
-        if (dashboard !== config) dashboardThemes = null
+        if (dashboard !== config) {
+            idlePreparer.reset()
+            dashboardThemes = null
+        }
         dashboard = config
         viewCache.keepSureDrafts()
         themeBackdropOnly = false
@@ -754,19 +772,21 @@ class VitroView(
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         session?.stateDraws?.acted()
+        idlePreparer.onUserActivity()
         return super.dispatchKeyEvent(event)
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (ev.actionMasked == MotionEvent.ACTION_DOWN) Attention.touched()
         session?.stateDraws?.touched(ev.actionMasked != MotionEvent.ACTION_UP && ev.actionMasked != MotionEvent.ACTION_CANCEL)
+        idlePreparer.onTouch(ev)
         popUps.onTouch(ev)
         dev.glassworks.engine.vitro.cards.MiniGraphTouch.onTouch(ev)
         return super.dispatchTouchEvent(ev).also { bottomCover.onTouch(ev, it); clarity?.touched(ev) }
     }
 
     override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
-        if (ev.actionMasked == MotionEvent.ACTION_SCROLL) bottomCover.movedByHand()
+        if (ev.actionMasked == MotionEvent.ACTION_SCROLL) { bottomCover.movedByHand(); idlePreparer.onUserActivity() }
         return super.dispatchGenericMotionEvent(ev)
     }
 
@@ -802,6 +822,7 @@ class VitroView(
         backToParents = null
         val sheet = moreInfo ?: return false
         moreInfo = null
+        idlePreparer.onScreenStateChanged()
         sheet.dismiss()
         updateCamerasCovered()
         return true
@@ -949,7 +970,11 @@ class VitroView(
     var currentUserId: () -> String? = { null }
 
     /** The signed-in user changed (it arrived, or another one signed in): the tabs follow their views' `visible`. */
-    fun userChanged() { session?.scriptForms?.userChanged(); refreshHeader() }
+    fun userChanged() {
+        idlePreparer.onUserChanged()
+        session?.scriptForms?.userChanged()
+        refreshHeader()
+    }
 
     /** Clears generated Home views when the authenticated user, role, or sign-in changes. */
     internal fun clearHomeViews() {
@@ -958,6 +983,7 @@ class VitroView(
         header.menu.close()
         closeMoreInfo()
         header.clear()
+        idlePreparer.reset()
         dashboard = null
         viewBackStack.clear()
         dropBuiltViews(keepIslands = false)
@@ -1008,12 +1034,6 @@ class VitroView(
     internal fun headerBackground(theme: dev.glassworks.engine.vitro.theme.ResolvedTheme): Int =
         theme.headerSurface()
 
-    /**
-     * Entities a build chose a card's class or size for without their state (it hadn't arrived yet).
-     * Internal so VitroViewRouting.kt can reach it; VitroView owns it.
-     */
-    internal val guessedStates = HashSet<String>()
-
     /** How long a view's first build waits for its first states ([BuildScheduler.holdFirstBuildForStatesMs]). The engine sets it. */
     var holdFirstBuildForStatesMs: Long
         get() = scheduler.holdFirstBuildForStatesMs
@@ -1033,7 +1053,8 @@ class VitroView(
      * ([SlicedBuild]). The page counts it ready then.
      */
     val currentViewBuilt: Boolean
-        get() = scheduler.resourceHold == null && !scheduler.hasDeferredRebuild && viewCache[currentViewIndex] != null && scheduler.building?.index != currentViewIndex
+        get() = scheduler.resourceHold == null && !scheduler.hasDeferredRebuild && viewCache[currentViewIndex] != null &&
+            scheduler.building?.index != currentViewIndex && currentViewIndex !in viewCache.unfinished
 
     /**
      * True when the view on screen has a tree on screen, its cards all added or still being added ([SlicedBuild]):
@@ -1061,6 +1082,7 @@ class VitroView(
             updateIslandsShown()
             updateCardsHidden()
             followPeriodicChecks()
+            idlePreparer.onScreenStateChanged()
         }
 
     /**
@@ -1075,6 +1097,7 @@ class VitroView(
             updateIslandsShown()
             updateCardsHidden()
             followPeriodicChecks()
+            idlePreparer.onScreenStateChanged()
         }
 
     /** Whether the panel's screensaver hides the dashboard, whose native cards then wait too. */
@@ -1122,13 +1145,7 @@ class VitroView(
     /** Internal so VitroViewRouting.kt can reach it; VitroView owns it. */
     internal fun buildViewTree(view: ViewConfig, ctx: VitroCardContext): View {
         if (view.type == "panel") return buildPanelView(view, ctx)
-
-        val scroll = ViewportCull.Scroller(context).apply {
-            isFillViewport = true
-            isVerticalScrollBarEnabled = false
-        }
         val widthDp = viewport.widthDp
-
         val layoutCard = view.layoutCardType
         val container: View = when {
             view.isSectionsLayout -> buildSectionsView(view, ctx)
@@ -1150,35 +1167,7 @@ class VitroView(
             })
             else -> buildMasonryLayout(view.cards, ctx, widthDp)
         }
-        // Columns and grid sections draw only the cards near the viewport: the render thread walks only those ([ViewportCull]).
-        // The scroller holds its culling, and nothing else does: a view dropped or rebuilt takes it along.
-        val sectionsView = container as? SectionsViewLayout
-        val cull = if (ScrollPath.cull) ViewportCull(scroll).also { scroll.cull = it } else null
-        if (cull != null || sectionsView?.footer != null) {
-            scroll.setOnScrollChangeListener { _, _, _, _, _ ->
-                cull?.onScrolled()
-                sectionsView?.updateStickyFooter()
-            }
-            scroll.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-                cull?.onLayout()
-                sectionsView?.updateStickyFooter()
-            }
-        }
-        // layout-card's views draw no badges, and a sections view draws its own in its header ([buildSectionsView]).
-        val withBadges = if (view.badges.isNotEmpty() && layoutCard == null && !view.isSectionsLayout) {
-            LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                // hui-masonry-view's `hui-view-badges` (hui-sidebar-view's too), `margin: 4px 8px`: on as many rows as they
-                // need, 8 px under the top (4 and 4) and 8 over the first card (4 and the card's own 4, which the cards' container has above them).
-                addView(buildBadgeBar(view.badges, ctx, wrap = true, side = px(8f)), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8f) })
-                addView(container, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            }
-        } else {
-            container
-        }
-        scroll.addView(withBadges, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        // A subview keeps HA's toolbar, its back arrow, even with the kiosk's header hidden (#1001): fixed, as HA's.
-        return if (view.subview) SubviewFrame(context, subviewBackRow(view, ctx), scroll) else scroll
+        return wrapViewInScroller(view, ctx, layoutCard, container)
     }
 
     /** The cards' hardware layers and their budget ([LayerPool]). Main thread. */
@@ -1206,6 +1195,12 @@ class VitroView(
         session?.stateDraws?.frame() != true || !isLayoutRequested
     }
 
+    /** A dialog or a menu of its own window closed. */
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (hasWindowFocus) idlePreparer.onScreenStateChanged()
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         surfaceRecovery.attach()
@@ -1219,9 +1214,11 @@ class VitroView(
         scheduler.onAttached()
         val retired = fontsFor?.let { !WebFonts.isConfiguredFor(it.first, it.second) } == true
         if (fontsStale || retired) rebuildForFonts()
+        idlePreparer.onScreenStateChanged()
     }
 
     override fun onDetachedFromWindow() {
+        idlePreparer.stop()
         backdropController.releaseForDetach()
         scheduler.onDetached()
         surfaceRecovery.detach()

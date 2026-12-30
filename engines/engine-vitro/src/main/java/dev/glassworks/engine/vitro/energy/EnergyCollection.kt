@@ -54,6 +54,7 @@ class EnergyCollection(
     private var knowsSaved: Boolean = true,
     /** HA's real-time Now tab starts the day before the first hourly statistic arrives. */
     private val midnightRollover: Boolean = false,
+    private val haConfig: () -> JSONObject? = { null },
 ) {
     /** Runs a function on the collection's thread after a delay; the result cancels it. */
     fun interface Scheduler {
@@ -442,7 +443,7 @@ class EnergyCollection(
                     // The first load still needs statistics. Continue with the settings the panel supplied.
                     requestedPrefs != prefsGeneration && latest != null -> withPrefs(latest, false)
                     ok -> {
-                        val p = EnergyPrefs.parse(result as? JSONObject)
+                        val p = EnergyPrefs.parse(result as? JSONObject, haConfig())
                         // Preferences don't depend on the period.
                         prefs = p
                         prefsStale = false
@@ -514,7 +515,8 @@ class EnergyCollection(
         val parts = fetch.parts
         val signals = if (EnergyPart.FOSSIL in parts) co2Entities() else emptyList()
         val meters = prefs.sources.filter { it.type == "gas" && EnergyPart.GAS in parts || it.type == "water" && EnergyPart.WATER in parts }.mapNotNull { it.stat("stat_energy_from") } +
-            (if (EnergyPart.GAS in parts) prefs.deviceConsumptionGas.mapNotNull { it.statConsumption } else emptyList())
+            (if (EnergyPart.GAS in parts) prefs.deviceConsumptionGas.mapNotNull { it.statConsumption } else emptyList()) +
+            (if (prefs.byResource && EnergyPart.WATER in parts) prefs.deviceConsumptionWater.mapNotNull { it.statConsumption } else emptyList())
         val named = if (EnergyPart.NAMES in parts) EnergyRequests.metadataIds(prefs, info).filterNotNull() else emptyList()
         // A statistic of no entity (`energy:gas_total`) has no state to wait for.
         val states = (signals + (meters + named).filter { ENTITY_ID.matches(it) }).toSet()
@@ -558,11 +560,15 @@ class EnergyCollection(
         // In HA's order. A later statistics answer replaces the same statistic's of an earlier one (`{...a, ...b}`).
         val reads = ArrayList<Reading>()
         fun ofRange(to: Read, part: EnergyPart) = if (to == Read.COMPARED) EnergyPart.COMPARE else part
-        val energyIds = EnergyStatIds.referencedStatisticIds(prefs, info, EnergyRequests.ENERGY_TYPES)
-        val gasIds = if (EnergyPart.GAS !in parts || gasUnit !in EnergyRequests.ENERGY_UNITS || gasUnit == "kWh") emptyList()
+        val batches = if (prefs.byResource) ResourceStatistics.batches(prefs, info, gasUnit, waterUnit) else null
+        val energyIds = if (batches == null) EnergyStatIds.referencedStatisticIds(prefs, info, EnergyRequests.ENERGY_TYPES) else emptyList()
+        val gasIds = if (batches != null || EnergyPart.GAS !in parts || gasUnit !in EnergyRequests.ENERGY_UNITS || gasUnit == "kWh") emptyList()
             else (prefs.sources.filter { it.type == "gas" }.map { it.stat("stat_energy_from") } + prefs.deviceConsumptionGas.map { it.statConsumption }).distinct()
-        val waterIds = if (EnergyPart.WATER in parts) EnergyStatIds.referencedStatisticIds(prefs, info, listOf("water")) else emptyList()
+        val waterIds = if (batches == null && EnergyPart.WATER in parts) EnergyStatIds.referencedStatisticIds(prefs, info, listOf("water")) else emptyList()
         fun energy(to: Read, range: Pair<Long, Long?>) {
+            for (batch in batches.orEmpty()) {
+                reads += Reading(ofRange(to, batch.part), to, changes(range, batch.ids.toList(), batch.units))
+            }
             if (energyIds.isNotEmpty()) reads += Reading(ofRange(to, EnergyPart.ENERGY), to, changes(range, energyIds, mapOf("energy" to "kWh", "volume" to gasUnit.takeIf { it in EnergyRequests.VOLUME_UNITS })))
             if (gasIds.isNotEmpty()) reads += Reading(ofRange(to, EnergyPart.GAS), to, changes(range, gasIds, mapOf("energy" to gasUnit)), replaces = gasIds.filterNotNull())
         }

@@ -338,6 +338,7 @@ class VitroSession(
     fun energyCollection(key: String, savedPreset: (() -> String?)? = null, savedCombine: () -> Boolean? = { null }): EnergyCollection = energyCollections[key]?.also { made -> if (savedPreset != null) made.follow(savedPreset(), savedCombine()) } ?:
         EnergyCollection(
             key, callWs, watchConnection,
+            haConfig = haConfig,
             zones = {
                 val local = HaLocale.deviceTimeZone().toZoneId()
                 val server = (haConfig().optString("time_zone").ifEmpty { null } ?: HaLocale.serverTimeZone)

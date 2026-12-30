@@ -1,7 +1,6 @@
 {
   "beta.heading": "Kiln beta · PR #{pr} · {revision}",
   "beta.demo": "Demo",
-  "beta.notice": "Wersja testowa. Czasy i potwierdzone etapy pozostają na urządzeniu. Nic nie jest wysyłane.",
   "beta.record": "Rejestruj test",
   "beta.stop": "Zatrzymaj i sprawdź",
   "beta.report": "Zapisz raport",

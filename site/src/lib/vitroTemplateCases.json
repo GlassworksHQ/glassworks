@@ -1,0 +1,99 @@
+{
+  "about": "Dashboards that aren't plain YAML, for the audit script (test_audit_vitro_dashboard.py): `template` is the line it names as template code, `error` is a mistake that isn't a template's, and neither means the text reads as it is.",
+  "cases": [
+    {
+      "what": "a lovelace_gen dashboard, by its first line",
+      "yaml": "# lovelace_gen\n{% macro lightswitch(entity, x, y) -%}\n- type: state-icon\n  entity: {{entity}}\n  style:\n    left: {{x}}%\n    top: {{y}}%\n{%- endmacro %}\nviews:\n  - title: Cabin\n    cards:\n      - type: picture-elements\n        image: !file /local/cabin/floor.png\n        elements:\n          {{ lightswitch(\"light.cabin_porch\", 20, 35) }}\n",
+      "template": 1
+    },
+    {
+      "what": "the same without that line, by its macro",
+      "yaml": "{% macro lightswitch(entity, x, y) -%}\n- type: state-icon\n  entity: {{entity}}\n  style:\n    left: {{x}}%\n    top: {{y}}%\n{%- endmacro %}\nviews:\n  - title: Cabin\n    cards:\n      - type: picture-elements\n        image: !file /local/cabin/floor.png\n        elements:\n          {{ lightswitch(\"light.cabin_porch\", 20, 35) }}\n",
+      "template": 1
+    },
+    {
+      "what": "a loop around cards",
+      "yaml": "views:\n  - title: Cabin\n    cards:\n      {% for room in rooms %}\n      - type: tile\n        entity: light.{{ room }}\n      {% endfor %}\n",
+      "template": 4
+    },
+    {
+      "what": "a condition after a card, at the card's own column",
+      "yaml": "views:\n  - title: Cabin\n    cards:\n      - type: tile\n        entity: light.porch\n        {% if dim %}\n        features: []\n        {% endif %}\n",
+      "template": 6
+    },
+    {
+      "what": "only an include, which would hide its cards",
+      "yaml": "views:\n  - title: Cabin\n    cards:\n      {% include \"cards.yaml\" %}\n",
+      "template": 4
+    },
+    {
+      "what": "Windows line endings",
+      "yaml": "{% macro lightswitch(entity, x, y) -%}\r\n- type: state-icon\r\n  entity: {{entity}}\r\n  style:\r\n    left: {{x}}%\r\n    top: {{y}}%\r\n{%- endmacro %}\r\nviews:\r\n  - title: Cabin\r\n    cards:\r\n      - type: picture-elements\r\n        image: !file /local/cabin/floor.png\r\n        elements:\r\n          {{ lightswitch(\"light.cabin_porch\", 20, 35) }}\r\n",
+      "template": 1
+    },
+    {
+      "what": "a loop after a Markdown card with a condition of its own",
+      "yaml": "{% set rooms = [1] %}\nviews:\n  - title: Cabin\n    cards:\n      - type: markdown\n        content: |\n          {% if true %}\n          Hi\n          {% endif %}\n",
+      "template": 1
+    },
+    {
+      "what": "a Markdown card's template in a block",
+      "yaml": "views:\n  - title: Cabin\n    cards:\n      - type: markdown\n        content: |\n          {% if is_state('light.porch', 'on') %}\n          Porch light is on\n          {% endif %}\n"
+    },
+    {
+      "what": "a card_mod template in a block",
+      "yaml": "views:\n  - title: Cabin\n    cards:\n      - type: tile\n        entity: light.porch\n        card_mod:\n          style: |\n            ha-card {\n            {% if true %}\n              opacity: 0.5;\n            {% endif %}\n            }\n"
+    },
+    {
+      "what": "a quoted template on one line",
+      "yaml": "views:\n  - title: Cabin\n    cards:\n      - type: markdown\n        content: \"{% if true %}Hi{% endif %}\"\n"
+    },
+    {
+      "what": "a quoted template over several lines",
+      "yaml": "views:\n  - title: Cabin\n    cards:\n      - type: markdown\n        content: \"\n          {% if true %}\n          Hi\n          {% endif %}\"\n"
+    },
+    {
+      "what": "plain text that carries on with a template",
+      "yaml": "views:\n  - title: Cabin\n    cards:\n      - type: markdown\n        content: Hi\n          {% if true %}\n          there\n          {% endif %}\n"
+    },
+    {
+      "what": "Home Assistant's !file and !secret tags in a plain dashboard",
+      "yaml": "views:\n  - title: Cabin\n    cards:\n      - type: picture\n        image: !file /local/cabin/floor.png\n      - type: markdown\n        content: !secret greeting\n"
+    },
+    {
+      "what": "an indentation mistake",
+      "yaml": "views:\n  - title: Cabin\n    cards:\n      - type: tile\n        entity: light.porch\n   badges: []\n",
+      "error": true
+    },
+    {
+      "what": "an indentation mistake after a Markdown template",
+      "yaml": "views:\n  - title: Cabin\n    cards:\n      - type: markdown\n        content: |\n          {% if true %}\n          Hi\n          {% endif %}\n   badges: []\n",
+      "error": true
+    },
+    {
+      "what": "a Markdown template that isn't indented under its key",
+      "yaml": "views:\n  - title: Cabin\n    cards:\n      - type: markdown\n        content: |\n        {% if true %}\n        Hi\n        {% endif %}\n",
+      "error": true
+    },
+    {
+      "what": "a Markdown template that slips out of its block",
+      "yaml": "views:\n  - title: Cabin\n    cards:\n      - type: markdown\n        content: >-\n          Hello\n        {% if true %}\n          there\n        {% endif %}\n      - type: tile\n        entity: light.porch\n",
+      "error": true
+    },
+    {
+      "what": "an indentation mistake after a quoted template",
+      "yaml": "views:\n  - title: Cabin\n    cards:\n      - type: markdown\n        content: '\n          {% if true %}\n          It''s on\n          {% endif %}'\n   badges: []\n",
+      "error": true
+    },
+    {
+      "what": "a value that needs quotes around its template",
+      "yaml": "views:\n  - title: Cabin\n    cards:\n      - type: markdown\n        content: {% if true %}Hi{% endif %}\n",
+      "error": true
+    },
+    {
+      "what": "the word lovelace_gen in a card's text, with an indentation mistake",
+      "yaml": "views:\n  - title: Cabin\n    cards:\n      - type: markdown\n        content: |\n          # lovelace_gen\n          Made with it\n   badges: []\n",
+      "error": true
+    }
+  ]
+}

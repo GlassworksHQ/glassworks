@@ -5,6 +5,7 @@ import { FelDevice } from '@glassworks/fel';
 import { Assets, BackupStore, webUsbDevices } from '@glassworks/kiln-core';
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
+import { withBase } from '../basePath';
 import { frameAssets } from './assets';
 import { DEMOS, demoSession, enterDemo, type Demo } from './demo';
 import type { DemoFrame, KilnFrame } from '@glassworks/kiln-core';
@@ -22,7 +23,7 @@ const DEMO_ON = process.env.NODE_ENV === 'development' || process.env.NEXT_PUBLI
 
 function realSession(frame: KilnFrame): Session {
   // the staged blobs, and the app from its newest release (installer.json `apk`)
-  const staged = new Assets<string>('/assets/');
+  const staged = new Assets<string>(withBase('/assets/'));
   const assets = frameAssets(frame, staged);
   const app = frame.apk;
   // a frame with its own USB (installer.json transport rockusb): its loader at Connect, its installer link after the

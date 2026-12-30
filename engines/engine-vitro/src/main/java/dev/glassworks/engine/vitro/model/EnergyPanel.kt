@@ -107,7 +107,7 @@ internal object EnergyPanel {
     /** Upper bound on runtime entity subscriptions this Energy setup needs. */
     fun runtimeEntityCount(prefs: EnergyPrefs, co2Entities: Collection<String> = emptyList()): Int {
         // Reserve space even for generated cost sensors HA might not create. A partial panel would lose live updates.
-        var generatedCosts = 0
+        var generatedCosts = prefs.fixedCosts.size
         fun hasPrice(raw: JSONObject, entityKey: String, numberKey: String) =
             !(raw.opt(entityKey) as? String).isNullOrEmpty() || (raw.opt(numberKey) as? Number) != null
         for (source in prefs.sources) {

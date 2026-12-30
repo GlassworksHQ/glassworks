@@ -4,7 +4,8 @@
  "source": "fakeha",
  "pngSha256": "9c3e0e9ab6a72751687c4b33f462e5a8e6878348509b57a426ad284b6e927838",
  "captureEnv": 4,
- "haVersion": "2026.12.2",
+ "textRev": 5,
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -51,6 +52,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Hallway Display",
    "x": 72,
    "y": 92.41,
@@ -64,6 +71,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "2 hours ago",
    "x": 72,
    "y": 112.2,
@@ -77,6 +90,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "64%",
    "x": 910.02,
    "y": 103.8,
@@ -90,6 +109,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "History",
    "x": 24,
    "y": 152,
@@ -103,6 +128,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Show more",
    "x": 865.72,
    "y": 155.8,

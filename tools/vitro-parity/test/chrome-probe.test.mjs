@@ -189,34 +189,61 @@ test('overflow requests a tap on the visible trigger and waits for the menu (#32
   assert.equal(byName['overflow-menu'].color, true, 'overflow-menu checks interior colour');
 });
 
-test('the selected overflow trigger waits for its pressed background to clear', async () => {
+test('the selected overflow trigger waits for its pressed background to clear and reports each reason', async () => {
   const opts = { chrome: { action: 'overflow' } };
-  const { dashTrigger, button, base } = setupChrome({ width: 480, height: 2400, dropdownOpen: true });
-  dashTrigger.hasAttribute = (name) => name === 'selected';
-  const pending = (why) => {
+  const { dropdown, dashTrigger, menuEl, button, base } = setupChrome({ width: 480, height: 2400, dropdownOpen: false });
+  const expectReason = async (expected, why) => {
     const state = chromeState(opts);
     assert.ok(state.pending > 0, why);
-    assert.equal(state.overflowTap, undefined);
+    assert.equal(state.overflowReason, expected, why);
+    const dump = await pageProbe({ ...opts, chromeInfo: state });
+    assert.equal(dump.overflowReason, expected, `dump carries overflowReason (${why})`);
+    return state;
   };
+
+  const closed = await expectReason('menu closed', 'dropdown has not opened yet');
+  assert.ok(closed.overflowTap, 'closed menu still requests tap');
+
+  dropdown.open = true;
+  const hidden = await expectReason('menu hidden', 'dropdown open but menu not shown');
+  assert.equal(hidden.overflowTap, undefined);
+
+  dropdown.showMenu();
+  let hasSelected = false;
+  dashTrigger.hasAttribute = (name) => name === 'selected' && hasSelected;
+  const unselected = await expectReason('not selected', 'trigger lacks selected attribute');
+  assert.equal(unselected.overflowTap, undefined);
+
+  hasSelected = true;
   const root = button.shadowRoot;
   button.shadowRoot = null;
-  pending('the inner button has not rendered');
+  assert.equal((await expectReason('no button', 'the inner button has not rendered')).overflowTap, undefined);
   button.shadowRoot = root;
+
   base.active = true;
-  pending('the press has begun but the background is still transparent');
+  assert.equal((await expectReason('still :active', 'the press has begun but the background is still transparent')).overflowTap, undefined);
   base._style.backgroundColor = 'rgb(32, 32, 32)';
-  pending('the dark theme pressed fill covers the selection');
+  assert.equal((await expectReason('still :active', 'the dark theme pressed fill covers the selection while :active')).overflowTap, undefined);
+
   base.active = false;
   base._style.backgroundColor = 'rgba(32, 32, 32, 0.3)';
-  pending('the release transition is still visible');
+  assert.equal((await expectReason('fill not clear (rgba(32, 32, 32, 0.3))', 'the release transition is still visible')).overflowTap, undefined);
+
   base._style.backgroundColor = 'rgba(0, 0, 0, 0)';
   button.after.opacity = '0';
-  pending('the selected circle is missing');
+  assert.equal((await expectReason('not selected (circle opacity 0)', 'the selected circle is missing')).overflowTap, undefined);
+
   button.after.opacity = '0.1';
   const result = await pageProbe({ ...opts, chromeInfo: chromeState(opts) });
   assert.equal(result.chromePending, 0);
   assert.equal(result.overflowTap, undefined);
+  assert.equal(result.overflowReason, undefined);
   assert.equal(dashTrigger.clicks, 0);
+
+  // Missing dropdown wrapper reports no dropdown.
+  dashTrigger.parentNode = null;
+  assert.equal((await expectReason('no dropdown', 'trigger has no enclosing ha-dropdown')).overflowTap, undefined);
+  assert.ok(menuEl);
 });
 
 test('chromeState emits docked sidebar (expanded and collapsed) with colour check and omits hidden toggle (#2211)', async () => {

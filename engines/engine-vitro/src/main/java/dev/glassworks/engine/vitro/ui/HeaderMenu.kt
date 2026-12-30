@@ -42,6 +42,7 @@ internal class HeaderMenu(private val owner: VitroView) {
         owner.removeView(layer)
         owner.blockDashboardFocus(owner.moreInfoOpen)
         layer.restoreTrigger()
+        owner.idlePreparer.onScreenStateChanged()
         return true
     }
 

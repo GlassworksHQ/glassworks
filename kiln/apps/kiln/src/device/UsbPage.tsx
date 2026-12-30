@@ -5,6 +5,7 @@
 // whose Done carries the frame card or "untested device". Off unless the address has ?apk=release (the newest release
 // of the frame's line) or ?apk=local (a file from this computer), or a demo, until its frame.json makes it installable
 // (usbOpen). The frame's words, brands and grants come from its data and its code (kiln-core UsbFrame).
+import { withBase } from '../basePath';
 import { useDisplayFrame } from '../i18n/frameNames';
 import { StoppedInstall } from '../report/CheckDetails';
 import { UsbGuide } from './UsbGuide';
@@ -491,16 +492,34 @@ function Working({ s }: { s: UsbState }) {
   );
 }
 
+const isScreensaverLeft = (x: UsbUndoLeft) => x.what === 'screensaver' || x.what === 'screensaver-overlay';
+
 function UndoLeftNote({ left }: { left: readonly UsbUndoLeft[] }) {
   const t = useKilnT();
   const dev = useDevice();
   const unknown = left.filter((x) => x.why === 'unknown');
   const unconfirmed = left.filter((x) => x.why === 'unconfirmed');
   const lines: string[] = [];
-  if (unknown.length === 1) lines.push(t('usb.undo.leftUnknown', { the: dev.the }));
-  else if (unknown.length > 1) lines.push(t('usb.undo.leftUnknownPlural', { the: dev.the }));
-  if (unconfirmed.length === 1) lines.push(t('usb.undo.leftUnconfirmed', { the: dev.the }));
-  else if (unconfirmed.length > 1) lines.push(t('usb.undo.leftUnconfirmedPlural', { the: dev.the }));
+  if (unknown.length > 0) {
+    if (unknown.every(isScreensaverLeft)) {
+      if (unknown.length === 1) lines.push(t('usb.undo.leftUnknown', { the: dev.the }));
+      else lines.push(t('usb.undo.leftUnknownPlural', { the: dev.the }));
+    } else if (unknown.length === 1) {
+      lines.push(t('usb.undo.leftSettingUnknown', { the: dev.the }));
+    } else {
+      lines.push(t('usb.undo.leftSettingUnknownPlural', { the: dev.the }));
+    }
+  }
+  if (unconfirmed.length > 0) {
+    if (unconfirmed.every(isScreensaverLeft)) {
+      if (unconfirmed.length === 1) lines.push(t('usb.undo.leftUnconfirmed', { the: dev.the }));
+      else lines.push(t('usb.undo.leftUnconfirmedPlural', { the: dev.the }));
+    } else if (unconfirmed.length === 1) {
+      lines.push(t('usb.undo.leftSettingUnconfirmed', { the: dev.the }));
+    } else {
+      lines.push(t('usb.undo.leftSettingUnconfirmedPlural', { the: dev.the }));
+    }
+  }
   if (lines.length === 0) return null;
   return (
     <Note tone="info">
@@ -543,7 +562,7 @@ function Done({ s, session }: { s: UsbState; session: UsbSession }) {
       <Outcome>{t('done.title')}</Outcome>
       <p className="lede">
         {home && f ? t('usb.done.home', { name }) : t('usb.done.installed', { name })}
-        {!home && ` ${t('usb.done.noHome', { the: dev.the })}`}
+        {!home && ` ${dev.noHome ?? t('usb.done.noHome', { the: dev.the })}`}
       </p>
       {f ? (
         <div className="fc">
@@ -631,7 +650,7 @@ export function Screens({ session, base }: { session: UsbSession; base?: string 
   const route = base === undefined || s.screen === 'off' ? undefined : installRoute(dev.id, s);
   useEffect(() => {
     if (route === undefined || base === undefined) return;
-    const want = `${base}${route ? `/${route}` : ''}`;
+    const want = withBase(`${base}${route ? `/${route}` : ''}`);
     if (window.location.pathname.replace(/\/+$/, '') !== want) window.history.replaceState(null, '', `${want}${window.location.search}`);
   }, [base, route]);
   const chip = useBrowserChip();
@@ -655,9 +674,10 @@ export function Screens({ session, base }: { session: UsbSession; base?: string 
         </UplightStageFrame>
       )
       : <DeviceStage spec={usbSpec} frameId={stageFrameId} />;
+  const usbErr = s.error ?? s.connectError ?? s.findError;
   return (
     <UsbFrameContext.Provider value={dev}>
-      <Shell bench={{ log: s.log, phase: s.phases.at(-1)?.step ?? s.screen }} diagnostic={appDiagnostic(s)} steps={rail(s)} level={level(s)} error={s.screen === 'error'} chip={chip} stage={stage}>
+      <Shell bench={{ log: s.log, phase: s.phases.at(-1)?.step ?? s.screen, failure: usbErr ? { detail: usbErr } : undefined }} diagnostic={appDiagnostic(s)} steps={rail(s)} level={level(s)} error={s.screen === 'error'} chip={chip} stage={stage}>
         {chip?.kind === 'bad' ? <Browser>{onDeviceHref(dev, base) && <Link className="btn ghost" href={onDeviceHref(dev, base)!}>{t('usb.downloadApk')}</Link>}</Browser>
           : s.screen === 'off' ? <Off />
           : s.screen === 'find' ? <Find {...p} base={base} />
@@ -723,7 +743,7 @@ function installRoute(id: string, s: UsbState): string | undefined {
 }
 
 /** What the install left to say on the standard flow's Done: the frame card, the screen lock, what didn't apply, the home screen. */
-function UsbOutcome({ session }: { session: UsbSession }) {
+export function UsbOutcome({ session }: { session: UsbSession }) {
   const t = useKilnT();
   const s = useSyncExternalStore(session.subscribe, session.get, session.get);
   const dev = useDisplayFrame(session.frame);
@@ -733,7 +753,7 @@ function UsbOutcome({ session }: { session: UsbSession }) {
   const f = frameOf(s.identified);
   return (
     <UsbFrameContext.Provider value={dev}>
-      {installed.home.state !== 'set' && <p className="small" role="alert">{t('usb.outcome.noHome', { the: dev.the })}</p>}
+      {installed.home.state !== 'set' && <p className="small" role="alert">{dev.noHome ?? t('usb.outcome.noHome', { the: dev.the })}</p>}
       {f ? (
         <div className="fc">
           <div className="spread"><b>{f.name}</b>{!MEASURED.has(f.id) && <span className="ctag">{t('usb.done.notMeasured')}</span>}</div>

@@ -4,8 +4,8 @@
  "source": "fakeha",
  "pngSha256": "37903d43e9c712ee82747868aa26aef1755b76816c8718b2ae503d8a8049977f",
  "captureEnv": 4,
- "textRev": 3,
- "haVersion": "2026.12.2",
+ "textRev": 5,
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -995,6 +995,54 @@
    "result": {
     "issues": []
    }
+  },
+  {
+   "request": {
+    "type": "render_template",
+    "template": "{{ states('sensor.sensor_power') | float(0) | round(0) | int }} W",
+    "variables": {
+     "config": {
+      "tap_action": {
+       "action": "toggle"
+      },
+      "hold_action": {
+       "action": "more-info"
+      },
+      "type": "template",
+      "icon": "mdi:flash",
+      "content": "{{ states('sensor.sensor_power') | float(0) | round(0) | int }} W"
+     },
+     "user": "Sam"
+    },
+    "strict": true
+   },
+   "events": [
+    {
+     "result": "1234 W",
+     "listeners": {
+      "all": false,
+      "domains": [],
+      "entities": [
+       "climate.climate_heat",
+       "cover.cover_open_position",
+       "fan.fan_on_speed",
+       "light.light_off",
+       "light.light_on_color",
+       "light.light_on_dimmed",
+       "lock.lock_locked",
+       "media_player.media_player_playing",
+       "person.home",
+       "sensor.sensor_power",
+       "sensor.sensor_temperature",
+       "switch.switch_off",
+       "switch.switch_on",
+       "weather.sunny"
+      ],
+      "time": false
+     }
+    }
+   ],
+   "result": null
   }
  ]
 }

@@ -5,7 +5,7 @@
  "pngSha256": "708a70349a3e80893002684c75970cc2d6d7d0e21e03d1ef8d1424a87ae28ce5",
  "captureEnv": 5,
  "textRev": 5,
- "haVersion": "2026.12.2",
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -154,6 +154,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 180,
+    "y": 162,
+    "w": 600,
+    "h": 318
+   },
    "text": "ישויות",
    "x": 725.77,
    "y": 169,
@@ -167,6 +173,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 180,
+    "y": 162,
+    "w": 600,
+    "h": 318
+   },
    "text": "Island",
    "x": 678.33,
    "y": 207.39,
@@ -180,6 +192,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 180,
+    "y": 162,
+    "w": 600,
+    "h": 318
+   },
    "text": "Kitchen",
    "x": 675.77,
    "y": 228.78,
@@ -193,6 +211,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 180,
+    "y": 162,
+    "w": 600,
+    "h": 318
+   },
    "text": "תאורה",
    "x": 196,
    "y": 228.78,
@@ -206,6 +230,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 180,
+    "y": 162,
+    "w": 600,
+    "h": 318
+   },
    "text": "2. Ceiling",
    "x": 658.66,
    "y": 272.97,
@@ -219,6 +249,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 180,
+    "y": 162,
+    "w": 600,
+    "h": 318
+   },
    "text": "Kitchen",
    "x": 675.77,
    "y": 294.36,
@@ -232,6 +268,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 180,
+    "y": 162,
+    "w": 600,
+    "h": 318
+   },
    "text": "תאורה",
    "x": 196,
    "y": 294.36,
@@ -245,6 +287,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 180,
+    "y": 162,
+    "w": 600,
+    "h": 318
+   },
    "text": "מכשירים",
    "x": 708.22,
    "y": 330.55,
@@ -258,6 +306,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 180,
+    "y": 162,
+    "w": 600,
+    "h": 318
+   },
    "text": "Kitchen Lights",
    "x": 675.31,
    "y": 368.94,
@@ -271,6 +325,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 180,
+    "y": 162,
+    "w": 600,
+    "h": 318
+   },
    "text": "Kitchen",
    "x": 723.77,
    "y": 390.33,
@@ -284,6 +344,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 180,
+    "y": 162,
+    "w": 600,
+    "h": 318
+   },
    "text": "מרחבים",
    "x": 713.39,
    "y": 426.52,
@@ -297,6 +363,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 180,
+    "y": 162,
+    "w": 600,
+    "h": 318
+   },
    "text": "Kitchen",
    "x": 677.06,
    "y": 465.7,
@@ -1471,6 +1543,7 @@
      "component.hue.entity.sensor.zigbee_connectivity.state.connected": "Connected",
      "component.hue.entity.sensor.zigbee_connectivity.state.connectivity_issue": "Connectivity issue",
      "component.hue.entity.sensor.zigbee_connectivity.state.disconnected": "Disconnected",
+     "component.hue.entity.sensor.zigbee_connectivity.state.pending_discovery": "Pending discovery",
      "component.hue.entity.sensor.zigbee_connectivity.state.unidirectional_incoming": "Unidirectional incoming",
      "component.hue.entity.switch.light_sensor_enabled.name": "Light sensor enabled",
      "component.hue.entity.switch.motion_aware.name": "MotionAware",
@@ -2365,6 +2438,7 @@
      "component.hue.entity.sensor.zigbee_connectivity.state.connected": "מחובר",
      "component.hue.entity.sensor.zigbee_connectivity.state.connectivity_issue": "Connectivity issue",
      "component.hue.entity.sensor.zigbee_connectivity.state.disconnected": "מנותק",
+     "component.hue.entity.sensor.zigbee_connectivity.state.pending_discovery": "Pending discovery",
      "component.hue.entity.sensor.zigbee_connectivity.state.unidirectional_incoming": "Unidirectional incoming",
      "component.hue.entity.switch.light_sensor_enabled.name": "Light sensor enabled",
      "component.hue.entity.switch.motion_aware.name": "MotionAware",

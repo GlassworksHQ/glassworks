@@ -244,7 +244,7 @@ async function afterInstall(p: PanelShell, r: Steps, opts: ProvisionOptions, pha
     const settled = (c: Carried): SwitchResult['signIn'] => (c === 'carry' ? 'lost' : c);
     let wifi: SwitchResult['wifi'] = sw.wifi === 'resend' ? 'lost' : sw.wifi;
     if (sw.secret) {
-      r.step(`Wi-Fi ${sw.secret.ssid} to the new app`);
+      r.step('Saved Wi-Fi to the new app');
       if (await resendWifi(p, sw.secret, (d) => r.detail(d), sleep)) wifi = 'resent';
     }
     switched = { dataKept: sw.dataKept, signIn: settled(carried.signIn), apiKey: settled(carried.apiKey), wifi, ssid: sw.ssid, notes: sw.notes };

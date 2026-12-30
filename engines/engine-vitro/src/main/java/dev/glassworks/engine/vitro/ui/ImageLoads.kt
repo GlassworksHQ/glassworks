@@ -22,8 +22,11 @@ internal object ImageLoads {
 
     private val loads: MutableSet<Load> = ConcurrentHashMap.newKeySet()
 
+    internal var onStartForTests: (() -> Unit)? = null
+
     /** Counts a load in, as [kind] ("image", "svg", …) from [source] (its URL or `data:` URI); [end] counts it out. */
     fun start(kind: String, source: String): Load {
+        onStartForTests?.invoke()
         val load = Load(kind, source)
         loads.add(load)
         VitroCardContext.pendingImageLoads.incrementAndGet()

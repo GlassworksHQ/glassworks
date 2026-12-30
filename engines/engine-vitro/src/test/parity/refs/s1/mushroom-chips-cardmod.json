@@ -4,7 +4,8 @@
  "source": "fakeha",
  "pngSha256": "51768241adfe90904281f2017c053ef8abf10ac68e913846b88e926f12415a69",
  "captureEnv": 4,
- "haVersion": "2026.12.2",
+ "textRev": 5,
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -134,6 +135,42 @@
    "result": {
     "issues": []
    }
+  },
+  {
+   "request": {
+    "type": "render_template",
+    "template": "CO2 {{ states('sensor.living_room_co2') | int(0) }}",
+    "variables": {
+     "config": {
+      "tap_action": {
+       "action": "toggle"
+      },
+      "hold_action": {
+       "action": "more-info"
+      },
+      "type": "template",
+      "icon": "mdi:circle",
+      "content": "CO2 {{ states('sensor.living_room_co2') | int(0) }}",
+      "icon_color": "#34d399"
+     },
+     "user": "Sam"
+    },
+    "strict": true
+   },
+   "events": [
+    {
+     "result": "CO2 512",
+     "listeners": {
+      "all": false,
+      "domains": [],
+      "entities": [
+       "sensor.living_room_co2"
+      ],
+      "time": false
+     }
+    }
+   ],
+   "result": null
   }
  ]
 }

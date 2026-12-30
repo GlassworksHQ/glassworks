@@ -60,7 +60,7 @@
   "manage.auth.reload": "L’indirizzo di Home Assistant per questo pannello è cambiato. Ricarica la pagina per continuare.",
   "manage.auth.remote": "Il pannello può accedere solo tramite un’istanza di Home Assistant sulla tua rete. L’indirizzo configurato ({base}) è esterno alla rete. Usa il codice sul pannello.",
   "manage.auth.response": "Home Assistant ha risposto: {error}.",
-  "manage.auth.reverify": "Per farlo, esci e accedi di nuovo con Home Assistant.",
+  "manage.auth.reverify": "Home Assistant deve prima confermare che sei tu. Continua, poi riprova.",
   "manage.auth.signInAgain": "Accedi nuovamente.",
   "manage.auth.temporary": "Disconnessione valida solo fino al riavvio dell’app: il pannello non ha potuto salvarla. Riprova.",
   "manage.auth.tooMany": "Troppi accessi",

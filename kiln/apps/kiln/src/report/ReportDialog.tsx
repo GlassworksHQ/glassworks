@@ -68,6 +68,7 @@ export function routeTransportFor(ms = REQUEST_MS): ReportTransport {
   return {
     async open() {
       try {
+        // Main Kiln's /api/report holds credentials; same-origin beta previews call it directly.
         const j = await timed('/api/report', { cache: 'no-store' }, async (res) => (res.ok ? ((await res.json()) as { token?: unknown }) : {}), ms);
         return typeof j.token === 'string' ? { token: j.token } : 'off';
       } catch { return 'off'; }

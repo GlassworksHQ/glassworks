@@ -1,23 +1,203 @@
+/* Single sticky container so Beta and Gather strips stack cleanly and Stop sharing stays reachable above report modals. */
+.kiln-top-bars {
+  position: sticky;
+  top: 0;
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+}
+
 .kiln-beta {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px 16px;
-  padding: 10px 20px;
-  background: var(--turn-wash);
+  padding: 9px max(20px, env(safe-area-inset-right)) 9px max(20px, env(safe-area-inset-left));
+  background: linear-gradient(var(--turn-wash), var(--turn-wash)), var(--bg);
   border-bottom: 1px solid var(--edge);
   font-size: 13px;
+  line-height: 1.4;
 }
-.kiln-beta strong { color: var(--turn-ink); }
-.kiln-beta > div { width: min(100%, 840px); }
-.kiln-beta textarea {
+
+.kiln-beta-id {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.kiln-beta-id strong {
+  color: var(--turn-ink);
+  font-weight: 500;
+}
+
+.kiln-beta-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--turn-ink);
+  flex: none;
+}
+
+.kiln-beta-rev {
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--glass);
+  border: 1px solid var(--edge);
+  color: var(--muted);
+  font: 500 11.5px/1.3 var(--f-mono);
+}
+
+.kiln-beta-rec {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bad) 16%, transparent);
+  color: var(--bad);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.kiln-beta-rec-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.kiln-beta-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.kiln-beta-actions .btn.sm {
+  padding: 5px 13px;
+  font-size: 12.5px;
+  min-height: 30px;
+}
+
+.kiln-beta-exit {
+  color: var(--muted);
+  font-size: 12.5px;
+  text-decoration: underline;
+  text-decoration-color: var(--track);
+  text-underline-offset: 4px;
+  white-space: nowrap;
+}
+
+.kiln-beta-exit:hover {
+  color: var(--fg);
+}
+
+/* Initial full-screen welcome dialog sits above the top bars; report review modal sits below .kiln-top-bars so Gather's Stop sharing stays clickable. */
+.kiln-beta-welcome-overlay {
+  z-index: 50;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  backdrop-filter: blur(10px);
+}
+
+.kiln-beta-welcome {
+  z-index: 51;
+  width: min(calc(100vw - 32px), 520px);
+}
+
+.kiln-beta-report-overlay {
+  z-index: 40;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  backdrop-filter: blur(10px);
+}
+
+.kiln-beta-report-sheet {
+  z-index: 41;
+  width: min(calc(100vw - 32px), 720px);
+}
+
+.kiln-beta-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--turn-ink);
+}
+
+.kiln-beta-eyebrow code {
+  font: 500 11.5px/1 var(--f-mono);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--muted);
+}
+
+.kiln-beta-error-box {
+  margin: 14px 0 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--bad) 35%, var(--edge));
+  background: color-mix(in srgb, var(--bad) 10%, var(--glass));
+}
+
+.kiln-beta-error-box strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--fg);
+}
+
+.kiln-beta-error-box p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+  word-break: break-word;
+}
+
+.kiln-beta-textarea {
   width: 100%;
   display: block;
+  margin-top: 14px;
   background: var(--bg);
   color: var(--fg);
-  font: 12px/1.5 var(--f-mono);
+  font: 12px/1.55 var(--f-mono);
   border: 1px solid var(--edge);
-  border-radius: 8px;
-  padding: 12px;
+  border-radius: 12px;
+  padding: 12px 14px;
+  resize: vertical;
+  min-height: 210px;
+}
+
+.kiln-beta-dialog-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin-top: 18px;
+}
+
+html:has(.kiln-beta) { scroll-padding-top: 64px; }
+body:has(.kiln-beta) .rail { top: 60px; }
+html:has(.kiln-beta):has(.gather-sharing) { scroll-padding-top: 116px; }
+body:has(.kiln-beta):has(.gather-sharing) .rail { top: 112px; }
+body:has(.kiln-beta):has(.gather-sharing) .kiln-beta-report-sheet {
+  max-height: calc(100dvh - 140px);
+  top: calc(50% + 52px);
+}
+
+@media (max-width: 640px) {
+  .kiln-beta {
+    padding-block: 10px;
+  }
+  .kiln-beta-dialog-foot {
+    gap: 10px 14px;
+  }
 }

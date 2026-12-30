@@ -12,6 +12,7 @@ import { AssetError, Assets, BCB_BYTES, BackupIntegrityError, BackupRefused, LOA
 import { IMPROV_SOCKET } from '@glassworks/app-adb';
 import { SETUP_SOCKET, type PaneCard, type SetupState } from '@glassworks/setup-channel';
 import { PacketReader, PacketType, Rpc, State as ImprovState, frame as packet, parseResult, strings, type ByteStream } from '@glassworks/improv-serial';
+import { withBase } from '../basePath';
 import { FRAMES, kilnRoute } from '../frames/catalog';
 import { kilnText as t } from '../i18n/kiln';
 import { cap } from '../i18n/made';
@@ -715,7 +716,7 @@ async function selfTest(session: Session) {
     say('bootpatch.wasm loaded; gzip round trip OK');
     say(`isMagiskPatched(demo boot) = ${await isMagiskPatched(demoBootImage())}`);
   } catch (e) { ok = false; say(`FAIL wasm: ${(e as Error).message}`); }
-  const assets = new Assets<string>('/assets/');
+  const assets = new Assets<string>(withBase('/assets/'));
   let list: Awaited<ReturnType<typeof assets.getManifest>>['assets'] = [];
   try {
     list = (await assets.getManifest()).assets;

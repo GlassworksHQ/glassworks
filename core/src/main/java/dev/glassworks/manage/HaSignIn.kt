@@ -75,8 +75,9 @@ interface HaGateway {
  * 1. [start]: a new state and PKCE verifier, kept for [ttlMs], bound to the browser that asked (the
  *    pre-sign-in cookie). The browser goes to HA's own login page; the panel never sees the password.
  * 2. [finish]: the state must match that browser; the code is exchanged, `auth/current_user` must say
- *    `is_admin`, and the refresh token is revoked straight away, whatever the answer. The Manage page
- *    then keeps its own session; no HA token is stored.
+ *    `is_admin`, or the refresh token is revoked straight away. The Manage page then keeps its own session, and
+ *    the administrator's sign-in with it: in memory, and for a remembered browser on disk too, sealed with that
+ *    browser's cookie ([KeptSeal]).
  *
  * `client_id` is `http://<host>/` and the redirect `http://<host>/manage/callback`: same scheme, host and
  * port, which HA's IndieAuth accepts without fetching anything (`components/auth/indieauth.py`).
@@ -98,19 +99,22 @@ class HaSignIn(
     private val cleanup: (() -> Unit) -> Unit = { work -> CLEANUP.execute(work) },
 ) {
     class Pending(val state: String, val verifier: String, val browser: String, val haBase: String, val clientId: String,
-                  val redirectUri: String, val remember: Boolean, val next: String, val createdMs: Long)
+                  val redirectUri: String, val remember: Boolean, val next: String, val createdMs: Long,
+                  /** The session this browser has already and signs in again for: the new one takes its place. */
+                  val replaces: String? = null)
 
     sealed class Result {
         /**
          * [haBase]: the HA address the person was checked against. [kept]: the administrator's Home Assistant sign-in,
          * for All panels to use without a second sign-in (#466); null when HA gave no refresh token.
          */
-        class Ok(val user: HaUser, val remember: Boolean, val next: String, val haBase: String, val kept: Kept? = null) : Result()
+        class Ok(val user: HaUser, val remember: Boolean, val next: String, val haBase: String, val kept: Kept? = null,
+                 val replaces: String? = null) : Result()
         class Failed(val title: String, val text: String) : Result()
     }
 
     /**
-     * An administrator's Home Assistant sign-in, kept in memory for their Manage session (#466): what All panels needs
+     * An administrator's Home Assistant sign-in, kept for their Manage session (#466): what All panels needs
      * so the person signs in once. Never logged; [toString] leaves the token out.
      */
     /**
@@ -126,12 +130,12 @@ class HaSignIn(
     private val pending = LinkedHashMap<String, Pending>()
 
     /** The URL to send the browser to, or why not. */
-    fun start(haBase: String, host: String, browser: String, remember: Boolean, next: String): Pair<String?, String?> {
+    fun start(haBase: String, host: String, browser: String, remember: Boolean, next: String, replaces: String? = null): Pair<String?, String?> {
         val base = haBase.trim().trimEnd('/')
         if (!isLocal(base)) return null to manageText("manage.auth.remote", "base" to base)
         val clientId = "http://$host/"
         val redirect = "http://$host$CALLBACK"
-        val p = Pending(token(24), token(32), browser, base, clientId, redirect, remember, next, clock())
+        val p = Pending(token(24), token(32), browser, base, clientId, redirect, remember, next, clock(), replaces)
         synchronized(pending) {
             prune()
             pending[p.state] = p
@@ -172,7 +176,7 @@ class HaSignIn(
         return when {
             user == null -> Result.Failed(manageText("manage.auth.error"), manageText("manage.auth.unknown"))
             !user.isAdmin -> Result.Failed(manageText("manage.auth.onlyAdmin"), manageText("manage.auth.notAdmin", "name" to user.name))
-            else -> Result.Ok(user, p.remember, p.next, p.haBase, kept)
+            else -> Result.Ok(user, p.remember, p.next, p.haBase, kept, p.replaces)
         }
     }
 

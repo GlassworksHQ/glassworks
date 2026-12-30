@@ -60,7 +60,7 @@
   "manage.auth.reload": "Ha cambiado la dirección de Home Assistant de este panel. Vuelve a cargar la página para continuar.",
   "manage.auth.remote": "El panel solo puede iniciar sesión a través de Home Assistant en tu propia red y la dirección configurada ({base}) está fuera de ella. Usa el código del panel.",
   "manage.auth.response": "Home Assistant respondió: {error}.",
-  "manage.auth.reverify": "Para hacerlo, cierra la sesión y vuelve a iniciarla con Home Assistant.",
+  "manage.auth.reverify": "Home Assistant tiene que confirmar primero que eres tú. Continúa y vuelve a intentarlo.",
   "manage.auth.signInAgain": "Inicia sesión de nuevo.",
   "manage.auth.temporary": "La sesión solo permanecerá cerrada hasta que se reinicie la aplicación: el panel no pudo guardar el cambio. Inténtalo de nuevo.",
   "manage.auth.tooMany": "Demasiados inicios de sesión",

@@ -60,7 +60,7 @@
   "manage.auth.reload": "This panel's Home Assistant address changed. Reload the page to go on.",
   "manage.auth.remote": "The panel only signs in through Home Assistant on your own network, and its address ({base}) isn't. Use the code on the panel.",
   "manage.auth.response": "Home Assistant answered: {error}.",
-  "manage.auth.reverify": "Sign out and sign in with Home Assistant again to do this.",
+  "manage.auth.reverify": "Home Assistant needs to confirm it's you first. Continue, then try again.",
   "manage.auth.signInAgain": "Sign in again.",
   "manage.auth.temporary": "Signed out until the app restarts: the panel couldn't save it. Try again.",
   "manage.auth.tooMany": "Too many sign-ins",

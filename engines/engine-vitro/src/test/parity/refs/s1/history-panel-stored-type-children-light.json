@@ -4,7 +4,8 @@
  "source": "fakeha",
  "pngSha256": "74729c1aeeb28e048e51f2da49321a2227c4bf2eb50b0b825e654c14651d31cb",
  "captureEnv": 4,
- "haVersion": "2026.12.2",
+ "textRev": 5,
+ "haVersion": "2026.12.4",
  "now": 1794499680000,
  "stable": true,
  "viewport": {
@@ -62,6 +63,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 112,
+    "w": 339,
+    "h": 368
+   },
    "text": "Type",
    "x": 40,
    "y": 135.8,
@@ -75,6 +82,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 112,
+    "w": 339,
+    "h": 368
+   },
    "text": "1",
    "x": 83.34,
    "y": 138,
@@ -88,6 +101,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 112,
+    "w": 339,
+    "h": 368
+   },
    "text": "Binary sensor",
    "x": 56,
    "y": 227.8,
@@ -101,6 +120,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 112,
+    "w": 339,
+    "h": 368
+   },
    "text": "Door",
    "x": 88,
    "y": 275.8,
@@ -114,6 +139,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 112,
+    "w": 339,
+    "h": 368
+   },
    "text": "No type",
    "x": 88,
    "y": 323.8,
@@ -127,6 +158,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 112,
+    "w": 339,
+    "h": 368
+   },
    "text": "Sensor",
    "x": 56,
    "y": 371.8,
@@ -140,6 +177,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 112,
+    "w": 339,
+    "h": 368
+   },
    "text": "Integrations",
    "x": 40,
    "y": 446.8,
