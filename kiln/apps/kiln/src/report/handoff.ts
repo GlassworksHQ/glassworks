@@ -10,6 +10,7 @@ import {
   describeReport,
   digest,
   evidenceFor,
+  hasAllowedReportMark,
   lifetime,
   normalizeContact,
   pieceSize,
@@ -23,6 +24,7 @@ import { kilnText as t } from '../i18n/kiln';
 import type { Diagnosis, StartupScreen } from '../wizard/diagnosis';
 import { sha256, type BootEvidence, type BootRef } from './bootEvidence';
 
+export { hasAllowedReportMark };
 export type { Receipt, ReportFacts, FollowUp, RequestKind } from '../../../../../gather/worker/public/kiln-report.mjs';
 
 export function reportFieldProblems(note = '', contact = ''): { note?: boolean; contact?: boolean } {

@@ -10,7 +10,17 @@ import { LogReview } from './LogReview';
 import { ContactField } from './ReportDialog';
 import { ReceiptPanel } from './Receipt';
 import { gatherService } from './gatherService';
-import { HandoffError, newTicket, previewFacts, remember, reportFieldProblems, submit, type Receipt, type Ticket } from './handoff';
+import {
+  HandoffError,
+  hasAllowedReportMark,
+  newTicket,
+  previewFacts,
+  remember,
+  reportFieldProblems,
+  submit,
+  type Receipt,
+  type Ticket,
+} from './handoff';
 import sheet from '../components/DialogSheet.module.css';
 import x from './handoff.module.css';
 import './report.css';
@@ -102,10 +112,9 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, includeEv
           else if (e.field === 'note') setBadFields({ note: true });
           else if (!e.field) {
             // An older Gather worker returns a bare 400 for tabs or joiner/direction marks: point at the field that has them.
-            const newlyAllowed = /[\t\u061c\u200c\u200d\u200e\u200f]/;
             setBadFields({
-              ...(newlyAllowed.test(preview.facts.note ?? '') ? { note: true } : {}),
-              ...(newlyAllowed.test(preview.facts.contact ?? '') ? { contact: true } : {}),
+              ...(hasAllowedReportMark(preview.facts.note) ? { note: true } : {}),
+              ...(hasAllowedReportMark(preview.facts.contact) ? { contact: true } : {}),
             });
           }
         }
