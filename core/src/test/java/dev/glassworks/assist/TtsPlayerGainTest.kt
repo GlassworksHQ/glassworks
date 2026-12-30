@@ -41,6 +41,33 @@ class TtsPlayerGainTest {
         } finally { p.release() }
     }
 
+    /** #5424: another panel goes quiet when this one is heard, so never say so of a sound nobody hears. */
+    @Test fun aSoundIsHeardOnceAndNeverWithTheVolumeOff() {
+        var audible = true
+        val heard = java.util.concurrent.atomic.AtomicInteger()
+        val p = TtsPlayer({ audible })
+        fun play(bytes: Int) {
+            val done = CountDownLatch(1)
+            p.begin(16_000, 2, 1)
+            p.heard { heard.incrementAndGet() }
+            p.write(ByteArray(bytes))
+            p.end { done.countDown() }
+            assertTrue("played", done.await(5, TimeUnit.SECONDS))
+        }
+        try {
+            play(320)
+            assertEquals("a short one, at its end", 1, heard.get())
+            play(32_000)
+            assertEquals("a long one, once", 2, heard.get())
+            audible = false
+            play(32_000)
+            assertEquals("nobody hears it", 2, heard.get())
+            audible = true
+            p.playOnce()
+            assertEquals("a sound nobody asked about", 2, heard.get())
+        } finally { p.release() }
+    }
+
     @Test fun aGainThatFailsToReadPlaysAtFull() {
         val p = TtsPlayer { error("no volume") }
         try {

@@ -103,6 +103,12 @@ class MasterVolume(
      */
     val gain: Float get() = read { if (!fixed() || raises > 0) 1f else if (store.muted) 0f else store.level.coerceIn(0f, 1f) }
 
+    /**
+     * Whether what the app plays now can be heard: the volume isn't at 0 or muted. It asks Android's stream, as a level
+     * above 0 can still round to its step 0.
+     */
+    val audible: Boolean get() = read { if (fixed()) raises > 0 || !store.muted && store.level > 0f else stream.index > 0 }
+
     fun set(level: Float) = write { store.level = level.coerceIn(0f, 1f) }
 
     fun mute(on: Boolean) = write { store.muted = on }

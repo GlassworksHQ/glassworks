@@ -65,8 +65,11 @@ class BlueprintCatalogTest {
         }
     }
 
-    /** Home Assistant's `!input name` as the string `!input name`, so the file parses as plain YAML. */
-    private val yaml = Yaml(object : SafeConstructor(LoaderOptions()) {
+    /**
+     * Home Assistant's `!input name` as the string `!input name`, so the file parses as plain YAML. The reader takes 50
+     * aliases by default. Timers in every room has more, as it repeats its steps; Home Assistant has no limit.
+     */
+    private val yaml = Yaml(object : SafeConstructor(LoaderOptions().apply { maxAliasesForCollections = 200 }) {
         init {
             yamlConstructors[Tag("!input")] = object : AbstractConstruct() {
                 override fun construct(node: Node) = "!input " + (node as ScalarNode).value
@@ -168,10 +171,11 @@ class BlueprintCatalogTest {
         val text = l.yaml.readText()
         val none: () -> Nothing = { error("not called") }
         val timers = TimersPane(
-            TimerChimes({ _, _ -> none() }, none, none), ui = {}, wakeScreen = none, screenChanged = none, screenUsed = none, screenOn = none,
+            TimerChimes({ _, _ -> none() }, { none() }, none), ui = {}, wakeScreen = none, screenChanged = none, screenUsed = none, screenOn = none,
         )
-        for (action in timers.entities()) assertTrue(action.objectId, "origin.node }}_${action.objectId}\"" in text || "item.node }}_${action.objectId}\"" in text)
+        for (action in timers.entities()) assertTrue(action.objectId, "origin.node }}_${action.objectId}\"" in text || "p.node ~ '_${action.objectId}'" in text)
         assertTrue("event_type: ${TimersPane.DISMISSED}\n" in text)
+        assertTrue("event_type: ${TimersPane.RINGING}\n" in text)
         assertTrue("event_type: ${ActionReport.EVENT}\n" in text)
         val dnd = NotificationEntities({ _, _, _ -> }, { false }, {}).doNotDisturb
         assertTrue("'_${dnd.objectId}') or state_attr(s, 'icon') == '${dnd.icon}'" in text)
@@ -181,7 +185,7 @@ class BlueprintCatalogTest {
         val inputs = blueprintBlock(l.yaml)["input"] as Map<String, Map<String, Any?>>
         val options = ((inputs.getValue("language")["selector"] as Map<String, Any?>)["select"] as Map<String, Any?>)["options"] as List<Map<String, String>>
         assertEquals(Languages.all.keys, options.map { it.getValue("value") }.toSet())
-        for (o in options) assertTrue("words in ${o["label"]}", "'${o["value"]}': {'timer': " in text)
+        for (o in options) assertTrue("words in ${o["label"]}", "'${o["value"]}': {'name': " in text)
     }
 
     @Test

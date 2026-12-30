@@ -28,6 +28,8 @@ import java.util.concurrent.Future
  *   that isn't there (any more) is no mistake: somebody was faster, or its minute is over.
  * - The bus event [DISMISSED] says somebody dismissed the done screen here, by a tap or the wake word, with the ids of all the
  *   timers on it in one event. Its minute running out and Home Assistant's own `dismiss_timer` don't fire it.
+ * - The bus event [RINGING] says a chime can really be heard here, with the ids of the timers it rings for. It comes with each
+ *   of the three. Without it Home Assistant can't count on this panel: its sound may be off, its volume at 0 or its speaker busy.
  *
  * [ui] runs a block on the main thread. [wakeScreen], [screenChanged] and [screenUsed] (somebody used the panel, as a
  * touch says) run there. [screenOn] is asked on any thread.
@@ -54,15 +56,15 @@ class TimersPane(
     override fun entities(): List<ApiEntity> = actions
 
     /**
-     * [schedule] runs an action after a delay, [play] starts one chime and returns the length in ms of a sound
-     * of the person's own, else 0 ([TimerChimes]), and [silence] cuts it.
+     * [schedule] runs an action after a delay, [play] starts one chime, runs what it's given once that can be heard and
+     * returns the length in ms of a sound of the person's own, else 0 ([TimerChimes]), and [silence] cuts it.
      * The shell owns the chime player: the wake sound shares it.
      */
     constructor(
         ctx: PaneContext,
         screen: ScreenPolicy,
         schedule: (delayMs: Long, action: () -> Unit) -> Future<*>,
-        play: () -> Long,
+        play: (heard: () -> Unit) -> Long,
         silence: () -> Unit,
     ) : this(
         TimerChimes(schedule, play, silence), mainThread(ctx),
@@ -91,12 +93,18 @@ class TimersPane(
         TimerBoard.onDismissed = { d ->
             chimes.stop()
             val ids = d.timers.map { it.id }.filter { it.isNotEmpty() }
-            if (d.byPerson && ids.isNotEmpty()) report(HomeAssistantEvent(DISMISSED, mapOf("timer_ids" to ids.joinToString(","))))
+            if (d.byPerson) tell(DISMISSED, ids)
         }
+        chimes.onHeard = { tell(RINGING, TimerBoard.done.filter { !it.silenced }.map { it.id }.filter { it.isNotEmpty() }) }
+    }
+
+    private fun tell(event: String, ids: List<String>) {
+        if (ids.isNotEmpty()) report(HomeAssistantEvent(event, mapOf("timer_ids" to ids.joinToString(","))))
     }
 
     override fun stop() {
         TimerBoard.onDismissed = null
+        chimes.onHeard = {}
         chimes.stop()
     }
 
@@ -134,6 +142,9 @@ class TimersPane(
     companion object {
         /** The bus event for a dismissed done screen. Its `timer_ids` are Home Assistant's own ids, with commas between them. */
         const val DISMISSED = "esphome.timer_dismissed"
+
+        /** The bus event for a chime that can be heard, with the same `timer_ids`. */
+        const val RINGING = "esphome.timer_ringing"
 
         private fun mainThread(ctx: PaneContext): (() -> Unit) -> Unit {
             val handler = Handler(ctx.context.mainLooper)

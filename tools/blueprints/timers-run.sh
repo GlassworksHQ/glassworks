@@ -4,7 +4,7 @@
 # stand-ins that keep the badges, notes and done screens the real panels would. Prints one line per check.
 #
 # Read-only: it writes only a temporary folder, deleted at the end, and talks to no device or network.
-# Four parts, each in a Home Assistant of its own, at the same time: about 80 s, as one check waits for a real minute.
+# Nine parts, each in a Home Assistant of its own, at the same time: about 80 s, as two of them wait for a real minute.
 # Needs a Python with Home Assistant core, as ha-check.sh does:
 #   tools/blueprints/timers-run.sh /tmp/ha/bin/python
 set -euo pipefail
@@ -36,18 +36,20 @@ YAML
   (cd "$cfg" && timeout 110 "$PY" -I -m homeassistant -c "$cfg" > "$cfg/out.log" 2>&1) || true
   [ -f "$cfg/result.txt" ] || { tail -40 "$cfg/out.log"; return 1; }
   cat "$cfg/result.txt"
-  # A template that fails, or an action that doesn't exist. What a scene breaks on purpose isn't one.
+  # A template that fails, or an action that doesn't exist. What a scene breaks on purpose isn't one: a panel that is
+  # gone, and in the part "wrong" a notify action with a typo.
   bad=$(grep -E 'ERROR|WARNING' "$cfg/out.log" |
     grep -v -E 'custom integration fake_panels|aiohttp_fast_zlib|is not connected|Timeout waiting for a response' || true)
+  [ "$1" != wrong ] || bad=$(echo "$bad" | grep -v -E 'esphome.typo_a1b2c3_notify|ServiceNotFound exception in shielded future' || true)
   [ -z "$bad" ] || { echo "$bad" | head -20; return 1; }
   grep -q '^ALL DONE' "$cfg/result.txt"
 }
 
-parts=(running away odd minute)
+parts=(running away loud silent dead odd wrong edited minute)
 pids=()
 # A free port for each, all held until the last is known, so no two are the same.
 ports=($("$PY" -I -c 'import socket
-s = [socket.create_server(("127.0.0.1", 0)) for _ in range(4)]
+s = [socket.create_server(("127.0.0.1", 0)) for _ in range(9)]
 print(*(x.getsockname()[1] for x in s))'))
 for i in "${!parts[@]}"; do part "${parts[$i]}" "${ports[$i]}" > "$TMP/${parts[$i]}.txt" 2>&1 & pids+=($!); done
 failed=0

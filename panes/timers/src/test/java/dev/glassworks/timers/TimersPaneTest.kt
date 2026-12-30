@@ -36,11 +36,12 @@ class TimersPaneTest {
     private var changed = 0
     private var used = 0
     private var lit = true
+    private var loud = false
 
     private val pane = TimersPane(
         chimes = TimerChimes(
             schedule = { _, _ -> CompletableFuture<Unit>().also { jobs += it } as Future<*> },
-            play = { played++; 0 },
+            play = { heard -> played++; if (loud) heard(); 0 },
             silence = { silenced++ },
         ),
         ui = { it() },
@@ -182,6 +183,20 @@ class TimersPaneTest {
         assertTrue(pane.dismissByWakeWord())
         assertEquals(listOf("esphome.timer_dismissed", "esphome.timer_dismissed"), events.map { it.event })
         assertEquals(listOf(mapOf("timer_ids" to "p,e"), mapOf("timer_ids" to "r")), events.map { it.data })
+    }
+
+    /** #5424: Home Assistant silences another panel only when this one says so. */
+    @Test
+    fun itSaysItRingsOnlyWhenTheChimeCanBeHeardAndForTheTimersThatStillRing() {
+        pane.start()
+        pane.onEvent(PanelEvent.TimerFinished("Pasta", "p"))
+        assertEquals("sound off, volume 0 or a busy speaker", emptyList<HomeAssistantEvent>(), events)
+        loud = true
+        pane.onEvent(PanelEvent.TimerFinished("Eggs", "e"))
+        call("silence_timer", "p")
+        pane.onEvent(PanelEvent.TimerFinished("Rice", "r"))
+        assertEquals(listOf("esphome.timer_ringing", "esphome.timer_ringing"), events.map { it.event })
+        assertEquals(listOf(mapOf("timer_ids" to "p,e"), mapOf("timer_ids" to "e,r")), events.map { it.data })
     }
 
     /** Otherwise the first panel whose minute is over would end the timer on one that rang later. */

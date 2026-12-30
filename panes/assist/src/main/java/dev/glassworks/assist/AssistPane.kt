@@ -215,11 +215,14 @@ class AssistPane(
         timerSound.close()
     }
 
-    /** Plays the finished-timer sound on [output], unless it is turned off. Returns the length in ms of one of the person's own, else 0. */
-    fun timerChime(output: AudioOutput): Long {
+    /**
+     * Plays the finished-timer sound on [output], unless it is turned off. [onHeard] runs once it can be heard, if it can
+     * ([AudioOutput.heard]). Returns the length in ms of one of the person's own, else 0.
+     */
+    fun timerChime(output: AudioOutput, onHeard: () -> Unit = {}): Long {
         if (!prefs.timerSound) return 0
         val sound = timerSound.sound
-        output.chime(sound)
+        output.chime(sound, onHeard)
         return sound?.millis ?: 0
     }
 

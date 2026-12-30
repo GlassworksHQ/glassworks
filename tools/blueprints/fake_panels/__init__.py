@@ -20,7 +20,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import area_registry as ar, config_validation as cv, device_registry as dr, entity_registry as er, issue_registry as ir
 
 DOMAIN = "fake_panels"
-NEW = "1.4.0-beta.1"
+NEW = "1.3.0-beta.2"
 
 
 class Panel:
@@ -36,18 +36,32 @@ class Panel:
         self.reset()
 
     def reset(self):
-        """A quiet, connected panel with nobody near."""
-        self.up = True
+        """A connected panel with nobody near. [dead]: gone, and Home Assistant doesn't know yet. [mute]: it makes no sound
+        and Home Assistant can't see why, as with its Timer sound off (that switch is disabled at first)."""
+        self.up, self.dead, self.mute, self.chime_from = True, False, False, 0
         self.badges, self.notes, self.done, self.rang, self.calls = {}, {}, {}, [], []
 
     def on_timer(self, event):
         """What the ESPHome connection would bring."""
-        if not self.up:
+        if not self.up or self.dead:
             return
         item = event.item
         if event.event_type == "finished":
             self.done[item.timer_id] = item.name
             self.rang.append((item.name, item.total_duration.total_seconds()))
+            self.hass.async_create_background_task(self.chime(item.timer_id), f"{self.key} chimes")
+
+    async def chime(self, timer_id):
+        """Three chimes 3 s apart. The panel says which timers it rings for once a chime can be heard."""
+        for i in range(3):
+            await asyncio.sleep(0.3)
+            speaker = self.hass.states.get(self.ids["speaker"])
+            if self.done.get(timer_id) in (None, "silenced"):
+                return
+            if i >= self.chime_from and not self.mute and self.version == NEW and speaker.attributes.get("volume_level"):
+                if not speaker.attributes["is_volume_muted"]:
+                    self.hass.bus.async_fire("esphome.timer_ringing", {"device_id": self.device, "timer_ids": timer_id})
+            await asyncio.sleep(2.7)
 
     def notify(self, call):
         """NotifyRequest and the notification center, as far as tags go."""
@@ -64,7 +78,10 @@ class Panel:
             self.notes[tag] = {"title": call.data["title"], "message": call.data["message"], **data}
 
     async def call(self, action, call):
-        """Any of the panel's actions, which answer only while it's connected."""
+        """Any of the panel's actions, which answer only while it's connected. Home Assistant waits 30 s for a dead one."""
+        if self.dead:
+            await asyncio.sleep(30)
+            raise HomeAssistantError("Timeout waiting for a response")
         if not self.up:
             raise HomeAssistantError(f"{self.key} is not connected")
         self.calls.append(action)
@@ -87,19 +104,25 @@ class Panel:
         ids, self.done = ",".join(self.done), {}
         self.hass.bus.async_fire("esphome.timer_dismissed", {"device_id": self.device, "timer_ids": ids})
 
-    def set(self, up=None, someone=None, dnd=None, sound=None, muted=None):
-        """The states Home Assistant holds for it."""
+    def set(self, up=None, someone=None, dnd=None, sound=None, muted=None, volume=0.4, dead=False, mute=False, chime_from=0, sensor="occupancy"):
+        """The states Home Assistant holds for it, as its ESPHome integration does (2026.12.4): the Assist entities stay as they
+        are while the panel is away, and only the panel's own become unavailable."""
         self.up = self.up if up is None else up
+        self.dead, self.mute, self.chime_from = dead, mute, chime_from
         states = self.hass.states
-        states.async_set(self.ids["satellite"], "idle" if self.up else "unavailable")
+        states.async_set(self.ids["satellite"], "idle")
+        states.async_set(self.ids["pipeline"], "preferred")
+        states.async_set(self.ids["vad_sensitivity"], "default")
         off = None if self.up else "unavailable"
         dnd = "on" if dnd else "off"
         states.async_set(self.ids["dnd"], off or dnd, {"icon": "mdi:bell-off-outline"})
-        states.async_set(self.ids["sound"], off or ("off" if sound is False else "on"), {"icon": "mdi:timer-alert-outline"})
-        states.async_set(self.ids["speaker"], off or "idle", {"is_volume_muted": bool(muted), "volume_level": 0.4})
+        if self.key != "hall":  # disabled there, as it is at first
+            states.async_set(self.ids["sound"], off or ("off" if sound is False else "on"), {"icon": "mdi:timer-alert-outline"})
+        states.async_set(self.ids["speaker"], off or "idle", {} if off else {"is_volume_muted": bool(muted), "volume_level": volume})
         if self.sensor:
             mine = off if self.key != "living" else None
-            states.async_set(self.ids["presence"], mine or (someone if isinstance(someone, str) else "on" if someone else "off"))
+            states.async_set(self.ids["presence"], mine or (someone if isinstance(someone, str) else "on" if someone else "off"),
+                             {"device_class": sensor})
 
 
 async def async_setup(hass, config):
@@ -109,7 +132,7 @@ async def async_setup(hass, config):
         Panel(hass, "living", "Living room", "a1b2c2"),
         Panel(hass, "bedroom", "Kid's room", "a1b2c3"),
         Panel(hass, "hall", "Hall", "a1b2c4", sensor=False),
-        Panel(hass, "old", "Office", "a1b2c5", version="1.3.0"),
+        Panel(hass, "old", "Office", "a1b2c5", version="1.3.0-beta.1"),
     ]
     hass.data[DOMAIN] = {p.key: p for p in panels}
     hass.async_create_task(hass.config_entries.flow.async_init(DOMAIN, context={"source": "import"}, data={}))
@@ -148,7 +171,8 @@ async def async_setup_entry(hass, entry):
                 entities.async_update_entity(e.entity_id, area_id=areas.async_get_or_create(p.room).id)
             return e.entity_id
 
-        p.ids = {"satellite": add("assist_satellite", "satellite"), "dnd": add("switch", "dnd"),
+        p.ids = {"satellite": add("assist_satellite", "satellite"), "pipeline": add("select", "pipeline"),
+                 "vad_sensitivity": add("select", "vad_sensitivity"), "dnd": add("switch", "dnd"),
                  "sound": add("switch", "sound"), "speaker": add("media_player", "speaker")}
         if p.sensor:
             # The living room's sensor is another device's, in the same area.
@@ -176,19 +200,19 @@ class Scenes:
         self.runs = []
         hass.bus.async_listen("automation_triggered", lambda e: self.runs.append(e.data["entity_id"]))
 
-    async def automations(self, *names, actions=None):
+    async def automations(self, *names, actions=None, language="en"):
         """(Re)load the automations made from the blueprint; none stops every run."""
         ps = list(self.panels.values())
         made = [{"id": n, "alias": n, "use_blueprint": {"path": "GlassworksHQ/timers-in-every-room.yaml", "input": {
             "panels": [p.device for p in ps],
             # In another order than the panels.
             "notify_actions": actions or [f"esphome.{p.node}_notify" for p in reversed(ps)],
-            "presence": [p.ids["presence"] for p in ps if p.sensor]}}} for n in names]
+            "language": language, "presence": [p.ids["presence"] for p in ps if p.sensor]}}} for n in names]
         path = Path(self.hass.config.path("automations.yaml"))
         await self.hass.async_add_executor_job(path.write_text, yaml.safe_dump(made, allow_unicode=True))
         await self.hass.services.async_call("automation", "reload", blocking=True)
 
-    async def scene(self, name, *names, actions=None, **states):
+    async def scene(self, name, *names, actions=None, language="en", **states):
         """Start clean: fresh runs, no timers, and each panel as [states] says."""
         self.lines.append(f"-- {name}")
         await self.automations()
@@ -197,7 +221,8 @@ class Scenes:
                 await p.timers.async_remove_timer(t.timer_id)
             p.reset()
             p.set(**states.get(p.key, {}))
-        await self.automations(*(names or ("timers",)), actions=actions)
+        await self.automations(*(names or ("timers",)), actions=actions, language=language)
+        await self.settle(0.3)  # the look it takes at the lists when it's new
         self.runs.clear()
 
     async def start(self, p, name="Pasta", seconds=600):
@@ -211,9 +236,8 @@ class Scenes:
         await asyncio.sleep(seconds)
 
     def eq(self, what, got, want):
-        """One check, one line."""
-        assert got == want, f"{what}: expected {want!r}, got {got!r}"
-        self.lines.append(f"ok {what}")
+        """One check, one line. The others go on after one that fails."""
+        self.lines.append(f"ok {what}" if got == want else f"FAILED {what}: expected {want!r}, got {got!r}")
 
     def titles(self):
         """The badges, panel by panel."""
@@ -226,9 +250,13 @@ class Scenes:
     async def run(self, part):
         """One of the parts, which don't depend on each other: each runs in a Home Assistant of its own."""
         await getattr(self, part)(self.k, self.l, self.b, self.h, self.o, {"someone": True}, ["Pasta\u00a0· Kitchen"])
-        repairs = [i.issue_id for (domain, _), i in ir.async_get(self.hass).issues.items() if domain == "automation"]
-        self.eq("nothing under Repairs", repairs, [])
-        self.lines.append("ALL DONE")
+        if part != "wrong":
+            self.eq("nothing under Repairs", self.repairs(), [])
+        self.lines.append("SOME FAILED" if any(line.startswith("FAILED") for line in self.lines) else "ALL DONE")
+
+    def repairs(self):
+        """What Home Assistant says about the automations under Settings → Repairs."""
+        return [i.issue_id for (domain, _), i in ir.async_get(self.hass).issues.items() if domain == "automation"]
 
     async def running(self, k, l, b, h, o, here, pasta):
         """While it runs, and who rings at the end."""
@@ -238,6 +266,7 @@ class Scenes:
         self.eq("a badge on every other panel, none on its own or on an old one", self.titles(), everywhere)
         badge = next(iter(l.badges.values()))
         self.eq("it counts down", (badge["chronometer"], 597 < badge["when"] <= 600), (True, True))
+        self.eq("it goes by itself when nobody refreshes it", badge["timeout"], 150)
         self.eq("its buttons", [a["title"] for a in badge["actions"]], ["+5 min", "Cancel"])
         l.tap(0)
         h.tap(0)
@@ -250,6 +279,7 @@ class Scenes:
         badge = next(iter(l.badges.values()))
         self.eq("paused", (badge["title"], badge["message"], badge["critical_text"][:4], "chronometer" in badge),
                 ("Paused · Pasta", "Kitchen", "19:5", False))
+        self.eq("a paused one goes by itself too", badge.get("timeout"), 150)
         await k.timers.async_unpause_timer(t)
         await self.settle()
         badge = next(iter(l.badges.values()))
@@ -285,6 +315,8 @@ class Scenes:
         await k.timers.async_finish_timer(await self.start(k))
         await self.settle()
         self.eq("the origin rings", (self.ringing(), k.calls), ({"kitchen": ["Pasta"]}, []))
+        await self.settle(6)
+        self.eq("and nobody else, also later", self.ringing(), {"kitchen": ["Pasta"]})
 
         await self.scene("an origin whose sensor is gone or missing", kitchen={"someone": "unavailable"}, living=here)
         await k.timers.async_finish_timer(await self.start(k))
@@ -327,11 +359,91 @@ class Scenes:
             await self.settle()
             self.eq("the note goes with it", (self.ringing(), b.notes), ({}, {}))
 
+    async def loud(self, k, l, b, h, o, here, pasta):
+        """A timer never ends without a sound: who can't be heard doesn't count."""
+        await self.scene("someone at a panel that makes no sound, for a reason nobody can see", living=here | {"mute": True})
+        await k.timers.async_finish_timer(await self.start(k))
+        await self.settle(2)
+        self.eq("the empty origin goes on ringing", self.ringing(), {"kitchen": ["Pasta"], "living": pasta})
+
+        await self.scene("someone at a panel whose first chime is cut", living=here | {"chime_from": 1})
+        await k.timers.async_finish_timer(await self.start(k))
+        await self.settle(2)
+        self.eq("the empty origin goes on ringing", self.ringing()["kitchen"], ["Pasta"])
+        await self.settle(2)
+        self.eq("until the other one is heard", self.ringing(), {"kitchen": ["silenced"], "living": pasta})
+
+        await self.scene("a motion sensor sees nobody at the origin", kitchen={"sensor": "motion"}, living=here | {"sensor": "motion"})
+        await k.timers.async_finish_timer(await self.start(k))
+        await self.settle(2)
+        self.eq("it adds a room and silences none", self.ringing(), {"kitchen": ["Pasta"], "living": pasta})
+
+    async def silent(self, k, l, b, h, o, here, pasta):
+        """An origin nobody can hear."""
+        for what, state in (("muted", {"muted": True}), ("volume 0", {"volume": 0}), ("no sound, and nobody can see why", {"mute": True})):
+            await self.scene(f"nobody home, the origin {what}", kitchen=state, bedroom={"dnd": True})
+            await k.timers.async_finish_timer(await self.start(k))
+            await self.settle(6)
+            self.eq("the others step in, but the quiet one", self.ringing(), {"kitchen": ["silenced"], "living": pasta, "hall": pasta, "old": pasta})
+            h.stop()
+            await self.settle()
+            self.eq("stopped everywhere", self.ringing(), {"old": pasta})
+
+    async def dead(self, k, l, b, h, o, here, pasta):
+        """Panels that are gone before Home Assistant knows."""
+        await self.scene("the only panel with someone is dead, the origin away", living=here | {"dead": True}, bedroom={"dnd": True})
+        t = await self.start(k)
+        k.set(up=False)
+        await k.timers.async_finish_timer(t)
+        await self.settle(6)
+        self.eq("everyone in reach rings", self.ringing(), {"hall": pasta, "old": pasta})
+
+        await self.scene("a dead origin and nobody home", kitchen={"dead": True})
+        await k.timers.async_finish_timer(await self.start(k))
+        await self.settle(6)
+        self.eq("everyone in reach rings", self.ringing(), {"living": pasta, "bedroom": pasta, "hall": pasta, "old": pasta})
+
+        await self.scene("only a panel on Do not disturb can be heard", bedroom={"dnd": True}, kitchen={"mute": True},
+                         living={"mute": True}, hall={"mute": True}, old={"up": False})
+        await k.timers.async_finish_timer(await self.start(k))
+        await self.settle(11)
+        self.eq("it rings there in the end", self.ringing().get("bedroom"), pasta)
+
+        await self.scene("a dead panel among those that ring", kitchen=here, living=here | {"dead": True}, bedroom=here)
+        t = await self.start(k)
+        self.eq("it holds up no badge", self.titles(), {"bedroom": pasta, "hall": pasta})
+        await k.timers.async_finish_timer(t)
+        await self.settle()
+        k.stop()
+        await self.settle(1.5)
+        self.eq("nor the end on the others", (self.ringing(), self.titles()), ({}, {}))
+
+    async def wrong(self, k, l, b, h, o, here, pasta):
+        """Notify actions typed wrong."""
+        notes = []
+        self.hass.services.async_register("persistent_notification", "create", lambda c: notes.append(c.data["message"]))
+        entries = [f"{l.node}_notify", f"esphome.typo_{b.mac.replace(':', '')[-6:]}_notify", "esphome.kitchen", f"esphome.{k.node}_notify",
+                   f"esphome.{h.node}_notify", f"esphome.{o.node}_notify"]
+        await self.scene("an entry without esphome., one that names no panel, and one with a typo", actions=entries, language="de", bedroom=here)
+        t = await self.start(k)
+        self.eq("one message", len(notes), 1)
+        self.eq("it names the panel and the entries, in the panels' language",
+                [w in notes[0] for w in ("My living", entries[0], entries[2], "Aktion", "Kitchen")] if notes else None, [True] * 4 + [False])
+        self.eq("the others work", self.titles(), {"hall": ["Pasta\u00a0· Kitchen"]})
+        await k.timers.async_finish_timer(t)
+        await self.settle()
+        self.eq("it rings where someone is, and the badge goes", (self.ringing(), self.titles()), ({"kitchen": ["silenced"], "bedroom": pasta}, {}))
+        b.stop()
+        await self.settle()
+        self.eq("stopped everywhere", self.ringing(), {})
+        self.eq("Repairs names the one with the typo", ["typo" in i for i in self.repairs()], [True])
+
     async def odd(self, k, l, b, h, o, here, pasta):
         """What goes wrong, and what people do."""
         await self.scene("a panel that stops answering as it rings", living=here)
         t = await self.start(k)
         l.call = _no_answer
+        l.mute = True
         await k.timers.async_finish_timer(t)
         await self.settle()
         del l.call
@@ -363,8 +475,47 @@ class Scenes:
         notes = []
         self.hass.services.async_register("persistent_notification", "create", lambda c: notes.append(c.data["message"]))
         await self.start(k)
-        self.eq("Home Assistant says which panel", (len(notes), "can't show on My hall. " in notes[0]), (1, True))
+        self.eq("Home Assistant says which panel", (len(notes), "can’t show on: My hall." in notes[0]), (1, True))
         self.eq("the others work", sorted(self.titles()), ["bedroom", "living"])
+
+    async def edited(self, k, l, b, h, o, here, pasta):
+        """Editing the automation stops its runs, and with them what keeps the badges up to date."""
+        await self.scene("edited with one timer running and one paused", living=here)
+        t = await self.start(k)
+        await l.timers.async_pause_timer(await self.start(l, "1.50"))
+        await self.settle()
+        for p in (k, l, b, h):
+            p.badges.clear()
+        self.runs.clear()
+        await self.automations("timers", language="de")
+        await self.settle()
+        both = ["Pasta\u00a0· Kitchen", "Pausiert · 1.50"]
+        self.eq("every panel has them back", {p: sorted(v) for p, v in self.titles().items()},
+                {"kitchen": both[1:], "living": both[:1], "bedroom": both, "hall": both})
+        self.eq("one run looks, and each timer has one", len(self.runs), 3)
+        l.tap(0)
+        await self.settle()
+        self.eq("their buttons work", k.timers.timers[0].total_duration.total_seconds() > 890, True)
+        await asyncio.sleep(10)
+        for p in (k, l, b, h):
+            p.badges.clear()
+        self.runs.clear()
+        await self.automations("timers", language="de")
+        await self.settle()
+        self.eq("a reload that changes nothing here starts nothing", (self.runs, self.titles()), ([], {}))
+        await asyncio.sleep(51)
+        self.eq("they are kept up to date every minute", {p: len(v) for p, v in self.titles().items()},
+                {"kitchen": 1, "living": 1, "bedroom": 2, "hall": 2})
+        await k.timers.async_finish_timer(t)
+        await self.settle()
+        self.eq("and it rings where someone is", self.ringing(), {"kitchen": ["silenced"], "living": pasta})
+
+        await self.scene("two automations, both edited", "one", "two")
+        await self.start(k)
+        self.runs.clear()
+        await self.automations("one", "two", language="de")
+        await self.settle()
+        self.eq("each brings back its own", sorted(self.runs), ["automation.one"] * 2 + ["automation.two"] * 2)
 
     async def minute(self, k, l, b, h, o, here, pasta):
         """The one that needs a real minute."""

@@ -110,22 +110,25 @@ Start a pasta timer in the kitchen, walk into the living room, and it's there to
 > **Feature status:** Experimental. It has run in a test Home Assistant with simulated panels, but not on real ones yet.
 
 1. Open **Settings → Panes → Assist** on a panel or the [Manage page](manage.md) and add **Timers in every room** from **Blueprints for Home Assistant**.
-2. Create one automation from it. Pick your panels, and add each panel's notify action, which you'll find in its settings under **Panes → Notifications → Action**. The order doesn't matter. If you forget one, Home Assistant shows a notification that names the panel.
-3. Add your presence sensors, if you have any. A sensor counts for the panel it belongs to and for every panel in the same area.
+2. Create one automation from it. Pick your panels, and add each panel's full notify action, like `esphome.aqara_s1_plus_a1b2c3_notify`. You'll find it in the panel's settings under **Panes → Notifications → Action**. The order doesn't matter. If one is missing or doesn't fit any of the panels, Home Assistant shows a notification that says which. An action with a typo in the panel's name shows up under **Settings → Repairs** instead.
+3. Add your presence sensors, if you have any. A sensor counts for the panel it belongs to and for every panel in the same area. Occupancy and presence sensors work best: a motion sensor adds a room that rings, but never quiets one, because someone sitting still looks like nobody to it.
 4. Pick the language for the few words the automation shows.
 
 What happens then:
 
-- **While it runs,** the other panels show it as a [live activity](notifications.md#live-activities) with its name, the room and the countdown, such as *Pasta · Kitchen*. Tap it to add 5 minutes or cancel it. Pausing or adding time by voice shows everywhere too. A paused timer says so, as *Paused · Pasta*, and names the room when you tap it. A panel that was off or restarting catches up within a minute.
-- **When it ends,** it rings on every panel where someone is. If nobody is at the panel you started it on, that one goes quiet as soon as another panel rings, but keeps the timer on screen. With nobody around, only the panel you started it on rings. If that one is offline, every panel that can be reached rings.
+- **While it runs,** the other panels show it as a [live activity](notifications.md#live-activities) with its name, the room and the countdown, such as *Pasta · Kitchen*. Tap it to add 5 minutes or cancel it. Pausing or adding time by voice shows everywhere too. A paused timer says so, as *Paused · Pasta*, and names the room when you tap it. A panel that was off or restarting catches up within a minute, and a timer nobody updates anymore disappears after two and a half.
+- **When it ends,** it rings on every panel where someone is. If nobody is at the panel you started it on, that one goes quiet once another panel can really be heard, but keeps the timer on screen. With nobody around, only the panel you started it on rings.
+- **A timer never ends in silence if any panel can ring.** Panels tell Home Assistant when their chime can be heard. If nobody hears one within 5 seconds, because a panel is offline, muted, at volume 0 or has its **Timer sound** off, all the other panels ring. If that doesn't help either, the quiet ones ring too.
 - **When you stop it** on one panel, by touch or with the wake word, it ends on all of them. Otherwise each panel stops by itself after a minute, as always.
 
 Good to know:
 
-- **Quiet panels:** A panel doesn't ring for other rooms while its **Do not disturb** is on, its volume is 0 or it is muted. If someone is there, it gets a silent notification instead. The same goes for a panel whose **Timer sound** is off, but only if you've enabled that switch in Home Assistant. Otherwise the panel shows the finished timer without a sound. A quiet panel still rings for its own timers, and for others if it's the only panel that can be reached.
-- **Panels without a presence sensor** show the timers of other rooms but only ring for their own.
-- **Older panels:** Panels before Glassworks 1.4 ring, but don't show running timers from other rooms and don't stop with the others.
+- **Quiet panels:** A panel doesn't ring for other rooms while its **Do not disturb** is on. If someone is there, it gets a silent notification instead. It still rings for its own timers, and for others when no other panel can be heard.
+- **Panels without sound:** A panel that is muted, at volume 0 or has its **Timer sound** off can't ring, not even for its own timers. It shows them, and the other panels ring in its place. Home Assistant only sees **Timer sound** if you've enabled that switch there, but the panel's own report covers it either way.
+- **Panels without a presence sensor** show the timers of other rooms but only ring for their own, or when nobody hears another panel.
+- **Older panels:** Panels before Glassworks 1.3.0 ring, but don't show running timers from other rooms and don't stop with the others. They also can't say whether they were heard, so other panels ring as well.
 - **Your own automations:** To ring in another room, Home Assistant adds a finished timer to that panel's timer list for a moment. An automation of yours that starts when a timer finishes there will see it. To skip those, add this template condition. The name of such a timer has a no-break space before the dot: `{{ '\u00a0· ' not in (trigger.timer.name or '') }}`.
+- **If you edit the automation while a timer runs,** the timer stays, and the other panels show it again right away. Turning the automation off and on is different: running timers don't stay on the other panels after that, but they still ring at the end.
 - **If Home Assistant restarts,** it forgets running timers. That's true with or without this blueprint.
 
 ## Announcements across panels

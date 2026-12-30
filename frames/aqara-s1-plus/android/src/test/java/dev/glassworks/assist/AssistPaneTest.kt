@@ -312,6 +312,7 @@ class AssistPaneTest {
         val begun = ArrayList<Int>()
         val output = object : AudioOutput {
             override fun begin(rate: Int, width: Int, channels: Int) { begun += rate }
+            override fun heard(onHeard: () -> Unit) = onHeard()
             override fun write(pcm: ByteArray) {}
             override fun end(onDone: () -> Unit) {}
             override fun cancel() {}
@@ -319,10 +320,14 @@ class AssistPaneTest {
         val p = pane()
         assertEquals("no sound of its own to wait for", 0L, p.timerChime(output))
         assertEquals("the built-in chime, with no sound added", listOf(Chimes.RATE), begun)
+        var heard = 0
+        p.timerChime(output) { heard++ }
+        assertEquals(1, heard)
         prefs.timerSound = false
-        p.timerChime(output)
+        p.timerChime(output) { heard++ }
         prefs.timerSound = true
-        assertEquals(1, begun.size)
+        assertEquals(2, begun.size)
+        assertEquals("nobody hears a sound that is off", 1, heard)
     }
 
     @Test

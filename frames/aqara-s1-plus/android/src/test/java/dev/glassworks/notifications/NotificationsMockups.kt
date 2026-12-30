@@ -3,6 +3,7 @@ package dev.glassworks.notifications
 import dev.glassworks.TimerBoard
 import dev.glassworks.TimerOverlay
 import dev.glassworks.theme.Themes
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.i18n.Language
 import dev.glassworks.timers.Anchor
 import dev.glassworks.s1.frame.TestFrames
@@ -302,7 +303,7 @@ class NotificationsMockups {
             val found = ArrayList<View>()
             o.findViewsWithText(found, expand, View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
             found.single().performClick()
-            o.findViewsWithText(found.apply { clear() }, notificationText("notifications.collapse"), View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
+            o.findViewsWithText(found.apply { clear() }, Catalog("notifications")("notifications.collapse"), View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
             assertTrue("$name: the card is open", found.isNotEmpty())
         }
         // A picture comes from a worker thread. Each idle is 2 s of the looper's time, and the card collapses after 15.
