@@ -700,6 +700,21 @@ export function patchedKeyFingerprint(dex: Uint8Array): string | undefined {
   return ours.length === 1 ? PATCHED_FP_STRING.exec(ours[0]!)![1] : undefined;
 }
 
+/**
+ * Whose services.jar this is, by what is in it: `original` still has the log line every install replaces, `changed` has a
+ * key fingerprint in its place (`patchedKeyFingerprint`). Neither, both, or a jar that can't be read is `unknown`.
+ */
+export async function servicesJarOrigin(jar: Uint8Array): Promise<'original' | 'changed' | 'unknown'> {
+  try {
+    const dex = await zipEntry(jar, 'classes.dex');
+    if (!dex) return 'unknown';
+    const strings = readDexStrings(dex);
+    const stock = strings.includes(START_CONFIRMATION_LOG_STRING);
+    const ours = strings.filter((x) => x.length === START_CONFIRMATION_LOG_STRING.length && PATCHED_FP_STRING.test(x)).length;
+    return stock && !ours ? 'original' : !stock && ours === 1 ? 'changed' : 'unknown';
+  } catch { return 'unknown'; }
+}
+
 export interface PatchStockServicesJarOptions {
   /**
    * Also apply the two verified Device Owner fixes in `classes.dex`, so stock lets
