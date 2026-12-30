@@ -96,20 +96,23 @@ class BubbleFrameTest {
             if (mod) middle.put("card_mod", JSONObject().put("style", "ha-card { border: 6px solid #ff0000; padding: 2px; }"))
             val layout = if (grid) """"type":"grid","columns":1,"square":false"""
                 else """"type":"vertical-stack""""
-            val config = LovelaceParser.parseCard(JSONObject("""{$layout,"cards":[$button,$middle,$button]}"""))
-            val root = owner.buildCard(config, ctx, false)
-            val row = all(root).filterIsInstance<ViewGroup>().single { if (grid) it is GridCardLayout else it is ExactStackColumn }
-            if (row is GridCardLayout) assertFalse(row.square)
-            fun layoutGroup() {
+            fun buildGroup(): View {
+                val config = LovelaceParser.parseCard(JSONObject("""{$layout,"cards":[$button,$middle,$button]}"""))
+                return owner.buildCard(config, ctx, false)
+            }
+            fun layoutGroup(root: View): ViewGroup {
                 ShadowLooper.idleMainLooper()
                 root.measure(View.MeasureSpec.makeMeasureSpec((324 * dp).toInt(), View.MeasureSpec.EXACTLY),
                     View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
                 root.layout(0, 0, root.measuredWidth, root.measuredHeight)
+                return all(root).filterIsInstance<ViewGroup>().single { if (grid) it is GridCardLayout else it is ExactStackColumn }
             }
-            layoutGroup()
+            val root = buildGroup()
+            val row = layoutGroup(root)
+            if (row is GridCardLayout) assertFalse(row.square)
             if (conditional) {
                 replies.single()(JSONObject().put("result", css))
-                layoutGroup()
+                layoutGroup(root)
             }
             val boxes = (0..2).map { i ->
                 val child = row.getChildAt(i)
@@ -129,13 +132,24 @@ class BubbleFrameTest {
                 assertTrue("border", surface.drawnBorderSides.all { it >= (6 * dp).toInt() })
                 assertEquals("padding", ctx.px(2f), surface.paddingTop)
                 if (conditional) {
-                    replies.single()(JSONObject().put("result", ".bubble-name { transform: rotate(12deg) }"))
-                    layoutGroup()
+                    val unsupported = ".bubble-name { transform: rotate(12deg) }"
+                    replies.single()(JSONObject().put("result", unsupported))
+                    layoutGroup(root)
                     val web = all(row).filterIsInstance<WebIslandCardView>().single()
                     assertTrue("native button released", all(row.getChildAt(1)).none { it is BubbleCardView })
                     assertTrue("web frame border", web.drawnBorderSides.all { it >= (6 * dp).toInt() })
                     assertEquals("the page owns its padding", 0, web.cssPaddingBottomPx)
                     assertEquals("no extra padding around web card", row.getChildAt(1).width, web.width)
+                    middle.put("styles", unsupported)
+                    val direct = layoutGroup(buildGroup())
+                    assertTrue(direct.getChildAt(1) is WebIslandCardView)
+                    assertEquals(ExactHeight.expected(direct.getChildAt(1)), ExactHeight.expected(middleView))
+                    for (i in 0..2) {
+                        val expected = direct.getChildAt(i)
+                        val actual = row.getChildAt(i)
+                        assertEquals("web child $i top", expected.top, actual.top)
+                        assertEquals("web child $i bottom", expected.bottom, actual.bottom)
+                    }
                 }
             }
             return boxes to pixels

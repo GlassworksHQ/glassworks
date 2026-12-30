@@ -1141,7 +1141,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
 
     /**
      * The card is dropped without a detach (it was never attached: [releaseBuildListeners]): what it subscribed to in
-     * its setup ends, as a detach would end it.
+     * its setup ends, as a detach would end it. Set [renew] to false when a different card takes over this slot.
      */
     internal fun endSubscriptions(renew: Boolean = true) {
         subscriptions.forEach { s -> s.handle?.let { runCatching { it() } }; s.handle = null }

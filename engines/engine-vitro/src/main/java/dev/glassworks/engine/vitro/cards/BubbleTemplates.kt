@@ -139,9 +139,16 @@ internal fun renderedBubbleColors(css: String, ctx: VitroCardContext, card: Card
 internal class ConditionalBubble(build: CardBuild, look: BubbleLook) : CardSurface(build.ctx), ExactHeight {
     override val contentInsideBorder: Boolean get() = false
 
+    override val willBeExact: Boolean get() = getChildAt(0)?.let { ExactHeight.expected(it) } ?: false
+
     override val exactHeightPx: Float get() {
-        val inside = getChildAt(0) as? ExactHeight ?: return Float.NaN
-        return inside.exactHeightPx + paddingTop + paddingBottom
+        val inside = getChildAt(0) ?: return Float.NaN
+        return ExactHeight.of(inside, inside.measuredHeight).toFloat() + paddingTop + paddingBottom
+    }
+
+    override val mainHeightPx: Int get() {
+        val inside = getChildAt(0) ?: return -1
+        return ExactHeight.mainOf(inside, inside.measuredHeight) + paddingTop + paddingBottom
     }
 
     init {
