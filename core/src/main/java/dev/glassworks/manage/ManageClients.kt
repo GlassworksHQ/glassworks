@@ -268,6 +268,7 @@ class ClientStore(
 
     /** Every token hash of [c] goes to [set], so a retry still hears why. */
     private fun forgetTokens(c: ManageClient, set: LinkedHashSet<String>) {
+        newest.remove(c.key)
         if (c.oauth == null) remember(set, c.key) else for (t in c.oauth.access) remember(set, t.hash)
     }
 
@@ -421,8 +422,13 @@ class ClientStore(
     private fun tokens(a: JSONArray) = (0 until a.length()).map { i -> a.getJSONObject(i).let { OAuthGrant.Token(it.getString("hash"), it.getLong("until")) } }
 
     private fun save(): Boolean {
-        // A client that's gone leaves no token behind in RAM.
+        if (!write()) return false
+        // A client that's gone leaves no token behind in RAM. Only once that's saved: [add] brings it back otherwise.
         newest.keys.retainAll(clients.keys)
+        return true
+    }
+
+    private fun write(): Boolean {
         val f = file ?: return true
         val arr = JSONArray()
         for (c in clients.values) {

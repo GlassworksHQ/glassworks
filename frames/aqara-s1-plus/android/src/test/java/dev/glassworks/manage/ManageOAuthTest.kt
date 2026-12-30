@@ -287,6 +287,17 @@ class ManageOAuthTest {
         assertEquals(200, renew(id, next.json().getString("refresh_token")).status)
     }
 
+    @Test fun aSignInThatCouldntBeSavedLeavesTheOneBeforeItAlone() {
+        val b = admin()
+        val (id, t) = signedIn(b)
+        val next = renew(id, t.getString("refresh_token")).json().getString("refresh_token")
+        val code = query(connect(b, ask(id)))["code"]!!
+        val blocked = java.io.File(f.dir, "clients.json.tmp").apply { assertTrue(mkdirs()) }
+        assertEquals(500, swap(id, code).status)
+        assertTrue(blocked.delete())
+        assertEquals("a second window still gets the same newest token", next, renew(id, t.getString("refresh_token")).json().getString("refresh_token"))
+    }
+
     @Test fun anAnswerLostAsTheAppRestartsCanBeAskedForAgain() {
         val (id, t) = signedIn()
         assertEquals(200, renew(id, t.getString("refresh_token")).status)

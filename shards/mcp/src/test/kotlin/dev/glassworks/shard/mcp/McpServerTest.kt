@@ -192,6 +192,12 @@ class McpServerTest {
 
     // ------------------------------------------------------------------ Session lifecycle, hijacking & instant revocation
 
+    @Test fun anOlderCoreLeavesTheServerWithoutATitle() {
+        manage.model = null
+        val init = rawMcp("POST", "/mcp", initializeBody(), auth = manage.enroll("Agent", "mcp", setOf("diagnostics")))
+        assertFalse(JSONObject(init.text()).getJSONObject("result").getJSONObject("serverInfo").has("title"))
+    }
+
     @Test fun sessionLifecycleHijackProtectionAndInstantRevocation() {
         val tokenA = manage.enroll("Agent A", "mcp", setOf("diagnostics"))
         val tokenB = manage.enroll("Agent B", "mcp", setOf("diagnostics"))
@@ -202,7 +208,7 @@ class McpServerTest {
         val initJson = JSONObject(init.text()).getJSONObject("result")
         assertEquals("2025-06-18", initJson.getString("protocolVersion"))
         assertEquals("glassworks-mcp", initJson.getJSONObject("serverInfo").getString("name"))
-        assertEquals("clients list it by the panel's name", "Kitchen panel", initJson.getJSONObject("serverInfo").getString("title"))
+        assertEquals("clients list it by the panel's model", "Panel Hub S1 Plus (Glassworks)", initJson.getJSONObject("serverInfo").getString("title"))
 
         // notifications/initialized returns 202 Accepted.
         val notif = rawMcp(
@@ -853,6 +859,9 @@ internal class FakeManageLoopback {
     @Volatile var delayNextMs = 0L
     @Volatile var nextSelfStatus = 0
 
+    /** Null as from an older Core, which doesn't say. */
+    @Volatile var model: String? = "Panel Hub S1 Plus (Glassworks)"
+
     private var http: McpHttpServer? = null
     val port: Int get() = http?.localPort ?: -1
 
@@ -931,7 +940,7 @@ internal class FakeManageLoopback {
                                     .put("scopes", JSONArray(rec.scopes.sorted())),
                             )
                             .put("operations", operationsArray(rec))
-                            .put("panel", "Kitchen panel")
+                            .put("model", model)
                             .toString(),
                     )
                 }

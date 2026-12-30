@@ -53,7 +53,7 @@ Home Assistant's [Model Context Protocol Client](https://www.home-assistant.io/i
 2. Click **Open Home Assistant** and enter the address, then the client ID and secret when it asks. **Name** can be anything.
 3. Home Assistant asks for the address once more. Enter it again and choose **Use existing credentials**.
 4. On the panel's page, pick what Home Assistant may do and click **Connect**.
-5. Click **Link account**. If My Home Assistant asks for your Home Assistant's address first, enter it and click **Save**.
+5. If My Home Assistant asks for your Home Assistant's address, enter it and click **Save**. Then click **Link account**.
 6. In your conversation agent's settings, select the panel under **AI tools**.
 
 Home Assistant doesn't discover MCP servers on the network yet, so the address has to be typed in.

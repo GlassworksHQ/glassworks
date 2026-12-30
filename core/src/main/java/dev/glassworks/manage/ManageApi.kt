@@ -306,7 +306,7 @@ class ManageApi(
                         .put("api", VERSION)
                         .put("schema_version", SCHEMA_VERSION)
                         .put("auth", caller.authJson())
-                        .put("panel", host.name)
+                        .put("model", host.model)
                         .put("operations", operationsMatrix(caller)),
                 )
                 "DELETE" -> revokeClient(req, caller, by, "self")
