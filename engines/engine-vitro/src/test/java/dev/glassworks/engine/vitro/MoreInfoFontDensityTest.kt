@@ -85,7 +85,7 @@ class MoreInfoFontDensityTest {
                     Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
                         val ctx = testContext(controller.get(), theme = testTheme().copy(vars = mapOf(vars)))
                         val at = "$language, $dpi dpi, $vars"
-                        val rows = LogbookRows(ctx, { HaLogbook.Users(emptyMap(), emptyMap(), emptySet()) }, LogbookRows.Layout.TIMELINE, details = LogbookDetails(ctx))
+                        val rows = LogbookRows(ctx, { HaLogbook.Users(names = emptyMap(), persons = emptyMap(), system = emptySet()) }, LogbookRows.Layout.TIMELINE, details = LogbookDetails(ctx))
                         val row = rows.row(entry, true, true, HaLogbook.NameDetail.NONE) as ViewGroup
                         place(row, ctx.px(740f))
                         val time = (0 until row.childCount).map(row::getChildAt).filterIsInstance<TextView>().first()
