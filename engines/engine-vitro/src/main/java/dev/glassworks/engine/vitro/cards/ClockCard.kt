@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.HoldsStill
+import dev.glassworks.engine.vitro.ui.IdleWarmup
 import dev.glassworks.engine.vitro.ui.LocalRelayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import java.text.SimpleDateFormat
@@ -57,9 +58,7 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         raw.truthyText("time_format")?.let { l.copy(timeFormat = it) } ?: l
     }
     private val use12h = HaFormat.useAmPm(locale)
-    /** HA's digits: `Intl.DateTimeFormat(language, {hour, minute, second, hourCycle})`'s parts. */
-    private val timeParts = HaIntl.of(locale.language).dateFormat(if (use12h) "timeSeconds.h12" else "timeSeconds.h23")
-        ?: HaIntl.of("en").dateFormat(if (use12h) "timeSeconds.h12" else "timeSeconds.h23")!!
+    private val timeParts = timeParts(locale, use12h)
     private val hourField = timeParts.tokens.filterIsInstance<HaIntl.DateTemplate.Token.Field>().firstOrNull { it.name.lowercase() in setOf("h", "hh") }?.name ?: "H"
     private val wrapper = FlexColumn(ctx.context)
     private lateinit var hourView: TextView
@@ -927,6 +926,18 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             c.layout(ix, iy, ix + c.measuredWidth, iy + c.measuredHeight)
             val fx = x - ix
             if (c.translationX != fx) c.translationX = fx
+        }
+
+        /** HA's digits: `Intl.DateTimeFormat(language, {hour, minute, second, hourCycle})`'s parts. */
+        private fun timeParts(locale: FrontendLocale, use12h: Boolean): HaIntl.DateTemplate {
+            val name = if (use12h) "timeSeconds.h12" else "timeSeconds.h23"
+            return HaIntl.of(locale.language).dateFormat(name) ?: HaIntl.of("en").dateFormat(name)!!
+        }
+
+        /** What a process's first clock would read on the main thread, for [IdleWarmup]: the styles here and the user's time format. Any thread. */
+        internal fun warm() {
+            val locale = HaLocale.current
+            timeParts(locale, HaFormat.useAmPm(locale))
         }
 
         internal val START_KEYWORDS = setOf("start", "flex-start", "self-start", "left", "baseline", "first baseline")

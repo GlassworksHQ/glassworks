@@ -4,12 +4,12 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
 import android.view.View
 import android.view.ViewGroup
-import dev.glassworks.engine.vitro.ui.VitroCardContext
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
@@ -61,7 +61,7 @@ internal class ChartAside(
  * [widest]: the widest layer there can be, px. Android 6 and 7 throw for a wider one (RenderNode.cpp's `pushLayerUpdate`);
  * later ones paint it without a layer.
  */
-internal class ChartStretch(private val ctx: VitroCardContext, private val widest: () -> Int) : ViewGroup(ctx.context) {
+internal class ChartStretch(context: Context, private val chartDp: Float, private val widest: () -> Int) : ViewGroup(context) {
     private var scene: ChartScene? = null
 
     /** The window the lines were drawn for. */
@@ -82,12 +82,12 @@ internal class ChartStretch(private val ctx: VitroCardContext, private val wides
     var axis: ChartAxis? = null
         private set
 
-    private val lines = object : View(ctx.context) {
+    private val lines = object : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
         override fun onDraw(canvas: Canvas) {
             val s = scene ?: return
-            canvas.scale(ctx.dp * sx, ctx.dp * sy)
+            canvas.scale(chartDp * sx, chartDp * sy)
             canvas.translate(-x0, 0f)
             for (item in s.series) ChartScene.paint(canvas, item, paint)
         }
@@ -141,7 +141,7 @@ internal class ChartStretch(private val ctx: VitroCardContext, private val wides
         x0 = plot.left - pad * plot.width()
         t0 = scene.timeAt(x0)
         val most = widest()
-        lines.layout(0, 0, min(most, ceil(plot.width() * (1 + 2 * pad) * ctx.dp * sx).toInt()), height)
+        lines.layout(0, 0, min(most, ceil(plot.width() * (1 + 2 * pad) * chartDp * sx).toInt()), height)
         if (!shows) {
             lines.setLayerType(if (width > most || height > most) LAYER_TYPE_NONE else LAYER_TYPE_HARDWARE, null)
             visibility = VISIBLE
@@ -155,8 +155,8 @@ internal class ChartStretch(private val ctx: VitroCardContext, private val wides
         val then = scene ?: return
         val was = then.plot ?: return
         val plot = now.plot ?: return
-        val px = ctx.dp * sx
-        val py = ctx.dp * sy
+        val px = chartDp * sx
+        val py = chartDp * sy
         lines.scaleX = (plot.width() / now.span / (was.width() / then.span)).toFloat()
         lines.translationX = now.xOf(t0) * px
         // The plot gets higher as the slider goes, and lower as it comes.

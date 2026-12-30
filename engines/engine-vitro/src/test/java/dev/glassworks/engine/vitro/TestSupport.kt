@@ -233,10 +233,12 @@ class FakeHaServer {
 
     /** Tokens `auth` accepts. Empty means every token is `auth_invalid`. */
     @Volatile var acceptedTokens: Set<String> = setOf(TOKEN)
+    /** The release `auth_ok` names, unless [haConfig] has one: Home Assistant gives the same in both ([release]). */
     @Volatile var haVersion: String = "2026.11.0"
+    private val release get() = haConfig.optString("version").ifEmpty { haVersion }
 
     /** What a new connection hears first. Null sends nothing (the client waits for a greeting). */
-    @Volatile var greeting: () -> JSONObject? = { JSONObject().put("type", "auth_required").put("ha_version", haVersion) }
+    @Volatile var greeting: () -> JSONObject? = { JSONObject().put("type", "auth_required").put("ha_version", release) }
 
     /** Makes [connect] throw, like an unreachable host. */
     @Volatile var refuseConnections: Boolean = false
@@ -689,7 +691,7 @@ class FakeHaServer {
             "auth" ->
                 if (m.optString("access_token") in acceptedTokens) {
                     mark("socket ${sock.n} auth_ok")
-                    sock.push(JSONObject().put("type", "auth_ok").put("ha_version", haVersion))
+                    sock.push(JSONObject().put("type", "auth_ok").put("ha_version", release))
                 } else {
                     sock.push(JSONObject().put("type", "auth_invalid").put("message", "Invalid access token or password"))
                 }

@@ -150,12 +150,13 @@ The private form accepts an optional GitHub username, email address or Discord n
 to follow replies from the receipt. Contact details stay out of the copied summary and anonymous counts.
 
 **Share anonymous install stats** is on by default in hosted Kiln. Uncheck it on the device
-picker or installer to stop sharing in this browser, including any result still pending. Clearing Kiln site
-data restores the default. Each eligible attempt sends at most one result.
-On success Kiln records the elapsed range through installation of the app, before optional dashboard
-setup. Both outcomes include a recognized OS build or firmware version when available. Generic Android
-uses the Android major version. Kiln never sends a raw fingerprint or a free-form build string. Private support
-and anonymous counting have separate controls, endpoints and storage.
+picker, Android landing page or installer to stop sharing in this browser, including any result still pending.
+Clearing Kiln site data restores the default. Each eligible install attempt sends at most one outcome
+(completed, failed or abandoned when canceled or left mid-flow); clicking an APK download button sends an
+anonymous download count with the build line and ABI. On success Kiln records the elapsed range through
+installation of the app, before optional dashboard setup. Submissions include a recognized OS build, firmware
+version or Generic Android major version when available. Kiln never sends a raw fingerprint, filename or
+free-form build string. Private support and anonymous counting have separate controls, endpoints and storage.
 
 ## Commands
 
@@ -308,9 +309,11 @@ already on Wi-Fi can be set up from a laptop with no cable, and one on no networ
 panel's own setup Wi-Fi (#197): then the page starts with the Wi-Fi step. The steps are the wizard's own
 (`src/setup/`: `ChannelSetup` and `steps.tsx`); the page adds pairing with the code on the panel's
 screen (`src/lan/`). It runs the setup channel over the panel's `/setup/channel` WebSocket.
-The page is the panel's own, so it has the panel's look (#63), not Kiln's: `lan/lan.css` sets the tokens
-Kiln's steps read to the panel's colours (always night, one white button, sky to violet for "on"), and
-`src/lan/PanelStack.tsx` draws the Glassworks stack. Kiln's wizard loads neither, so it doesn't change.
+The page has Kiln's Uplight layout (#5425; steps along the top, words left, the panel right, one column on a
+phone) in the panel's colours, not Kiln's: `lan/lan.css` sets the tokens Kiln's steps read (sky to violet for
+"on" and the lamp, one white button, ink by day) and follows the device's light or dark setting.
+`src/lan/PanelStack.tsx` draws the panel on its lamp, which rises with each step, and the Glassworks stack on
+its glass. Kiln's wizard loads neither, so it doesn't change.
 
 ```sh
 npm run build:lan -w @glassworks/kiln-app          # writes core/src/main/assets/setup (committed)
