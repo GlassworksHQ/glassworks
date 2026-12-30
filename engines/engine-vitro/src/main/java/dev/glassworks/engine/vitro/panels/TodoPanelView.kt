@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.cards.pageSize
 import dev.glassworks.engine.vitro.cards.pageWeight
 import dev.glassworks.engine.vitro.compat.CompatChecker
 import dev.glassworks.engine.vitro.compat.CompatReport
+import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaDisplay
@@ -45,6 +46,7 @@ import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.ui.Inter
 import dev.glassworks.web.HaPageStorage
+import org.json.JSONArray
 import org.json.JSONObject
 
 private val T = Catalog("vitro")
@@ -74,6 +76,13 @@ internal class TodoPanelView(
     private var stopWatching: (() -> Unit)? = null
     private var release: (() -> Unit)? = null
     private var followed = emptySet<String>()
+
+    /** Home Assistant's to-do lists while the store has only a dashboard's entities, null until it answers. */
+    private var discovered: Set<String>? = null
+
+    /** The store's lists that weren't in that answer, until Home Assistant sends them again. */
+    private var gone = emptyMap<String, EntityState>()
+    private var generation = 0
     private val refresh = Runnable { if (isAttachedToWindow && !leaving) update() }
     private val timeout = Runnable { if (!initialized && isAttachedToWindow) handOff(originalPath()) }
     override val isLoading get() = !initialized || card?.receivedItems == false
@@ -189,9 +198,33 @@ internal class TodoPanelView(
         stopWatching = { states(); display(); snapshot() }
         update()
         if (!initialized) ctx.main.postDelayed(timeout, 5000L)
+        if (!store.answeredAll) discover()
+    }
+
+    /**
+     * A scoped dashboard has only part of hass.states, and the page can open before the entity registry is in, which
+     * leaves out a list without a registry entry anyway. The registry was asked for first, so it's in with this answer.
+     */
+    private fun discover() {
+        val store = ctx.store
+        val gen = generation
+        ctx.callWs(JSONObject().put("type", "get_states")) { ok, result, _ ->
+            val ids = if (ok && result is JSONArray) stateIds(result, "todo.") else null
+            ctx.main.post {
+                if (gen != generation || leaving || store.answeredAll) return@post
+                if (ids != null) {
+                    discovered = ids
+                    gone = store.orderedIds().filter { it.startsWith("todo.") && it !in ids }.mapNotNull { store[it] }.associateBy { it.entityId }
+                }
+                val lost = if (ids == null) !initialized else gone.keys.any { it == selected }
+                if (lost) handOff(originalPath()) else update()
+            }
+        }
     }
 
     override fun stop() {
+        generation++
+        discovered = null
         stopWatching?.invoke()
         stopWatching = null
         release?.invoke()
@@ -231,7 +264,7 @@ internal class TodoPanelView(
     /** A dashboard may have subscribed to just its own entities. Borrow the rest of this domain until detach. */
     private fun update() {
         val store = ctx.store
-        val ids = HaDisplay.registry.keys.filterTo(linkedSetOf()) { it.startsWith("todo.") }
+        val ids = HaDisplay.registry.keys.filterTo(discovered.orEmpty().toMutableSet()) { it.startsWith("todo.") }
         route.entity?.let(ids::add)
         if (ids != followed) {
             val before = release
@@ -239,21 +272,25 @@ internal class TodoPanelView(
             release = if (ids.isEmpty()) null else ctx.session.followWhile(ids)
             before?.invoke()
         }
-        val next = ctx.todoChoices()
+        val old = if (store.answeredAll) emptyMap() else gone
+        fun current(id: String) = store[id]?.takeIf { it !== old[id] }
+        val next = ctx.todoChoices(old)
         if (choices != next) {
             choices = next
             rebuildPicker()
         }
         if (!initialized || (selected == null && choices.isNotEmpty())) {
             val initial = !initialized
+            // Which list comes first takes them all. A linked one is known.
+            if (route.entity == null && !store.answeredAll && discovered == null) return
             if (ids.any { !store.isAnswered(it) }) return
-            if (route.entity != null && store[route.entity] == null) {
+            if (route.entity != null && current(route.entity) == null) {
                 post { if (isAttachedToWindow) handOff(originalPath()) }
                 return
             }
             initialized = true
             ctx.main.removeCallbacks(timeout)
-            val remembered = ctx.pageStorage()?.optString(SELECTED)?.trim('"')?.takeIf { it.startsWith("todo.") && store[it] != null }
+            val remembered = ctx.pageStorage()?.optString(SELECTED)?.trim('"')?.takeIf { it.startsWith("todo.") && current(it) != null }
             select(route.entity ?: remembered ?: choices.firstOrNull()?.id)
             if (initial && route.add) post {
                 if (isAttachedToWindow && !leaving && add.visibility == VISIBLE && add.isEnabled) addItem()
