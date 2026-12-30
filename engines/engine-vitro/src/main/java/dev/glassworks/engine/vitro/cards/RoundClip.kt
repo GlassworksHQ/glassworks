@@ -58,6 +58,8 @@ internal class RoundClip(private val view: View) {
     fun clipInside(canvas: Canvas, card: HaCardDrawable) = clip(canvas, card.innerPath(path, view.left, view.top))
 
     private fun clip(canvas: Canvas, shape: Path) {
+        // Both unequal corners and the card's inner edge have just overwritten the shared path.
+        pathR = Float.NaN
         off()
         canvas.clipPath(shape)
     }
