@@ -49,7 +49,7 @@ class AssistDefinition(file: SharedPreferences) : PaneDefinition {
         val p = running as? AssistPane ?: return emptyList()
         // Its controls cover the pane's entities; a new one would be listed after them.
         val covers = setOf("mute_microphone", "wake_sound", "voice_overlay", "mic_gain", "wake_word_threshold", "voice_status", "custom_wake_word_url",
-            "timer_sound", "wake_sound_url", "timer_sound_url")
+            "timer_sound", "wake_sound_url", "timer_sound_url", "reply_speaker")
         // Built with the page: a failure the engine retries offers Try again (#458).
         val tryAgain = if (VoiceStatus.retries(p.readiness)) {
             SettingsItem.Action(assistText("assist.model"), { VoiceStatus.retryLine(p.readiness, p.clock()) }, assistText("assist.retry")) { d -> p.retryNow(); d(null) }.keyed("Wake word model")
@@ -66,7 +66,7 @@ class AssistDefinition(file: SharedPreferences) : PaneDefinition {
                 1 -> assistText("assist.word", "word" to words[0])
                 else -> assistText("assist.wordTwo", "first" to words[0], "second" to words[1])
             })
-        }, items = listOf(
+        }, items = listOfNotNull(
             SettingsItem.Status(
                 text = { VoiceStatus.line(p.readiness, prefs.micMuted, p.wakeWords[0], p.clock(), prefs.customWord, p.wakeWords[1]) },
                 ok = { !prefs.micMuted && p.wakeWords.any { it.isNotEmpty() } && p.readiness.let { it == null || it == VoiceReadiness.Ready } },
@@ -101,6 +101,7 @@ class AssistDefinition(file: SharedPreferences) : PaneDefinition {
                 SettingsItem.Switch(assistText("assist.mute"), assistText("assist.muteDetail"), { prefs.micMuted }) { v, d -> prefs.micMuted = v; done(d) }.keyed("Mute microphone"),
                 SettingsItem.Slider(assistText("assist.gain"), { prefs.micGain }, 0.5f, 4f, 0.1f, { String.format(Locale.ROOT, "%.1f×", it) }, detail = assistText("assist.gainDetail")) { v, d -> prefs.micGain = v; done(d) }.keyed("Mic gain"),
             )).keyed("Microphone"),
+            replies(p),
             SettingsItem.Group(assistText("assist.heard"), listOf(
                 SettingsItem.Switch(assistText("assist.overlay"), assistText("assist.overlayDetail"), { prefs.overlay }) { v, d -> prefs.overlay = v; done(d) }.keyed("Voice overlay"),
             )).keyed("On screen"),
@@ -118,6 +119,35 @@ class AssistDefinition(file: SharedPreferences) : PaneDefinition {
                 )
             },
         )))
+    }
+
+    /**
+     * Where the assistant's replies are said ([ReplySpeaker]). The choice is there once Home Assistant has listed a speaker, which
+     * it is asked to only when somebody taps Find: a panel that may not run actions gets a repair notice there for asking.
+     */
+    private fun replies(p: AssistPane): SettingsItem {
+        val r = p.replies
+        val choice = if (r.speakers.isEmpty() && prefs.replySpeaker.isEmpty()) null else SettingsItem.Choice(
+            assistText("assist.replies.on"), { prefs.replySpeaker },
+            {
+                listOf("" to assistText("assist.replies.panel")) + r.speakers +
+                    listOfNotNull(prefs.replySpeaker.takeIf { id -> id.isNotEmpty() && r.speakers.none { it.first == id } }?.let { it to r.name(it) })
+            },
+            perPanel = true, // the speaker of this panel's room
+        ) { v, d -> p.playRepliesOn(v); done(d) }.keyed("reply-speaker")
+        return SettingsItem.Group(assistText("assist.replies.title"), listOfNotNull(
+            choice,
+            SettingsItem.Info(title = { assistText("assist.custom.state") }, detail = { repliesLine(r.status, r.name(prefs.replySpeaker), prefs.replySpeaker, r.listens) }, fixable = { r.status in TO_FIX }).keyed("replies-status"),
+            SettingsItem.Action(assistText("assist.replies.find"), { assistText("assist.replies.findDetail") }, assistText("assist.replies.search")) { d ->
+                r.find { how ->
+                    d(when {
+                        how != ReplySpeaker.Status.READY -> repliesLine(how, "", "")
+                        r.speakers.isEmpty() -> assistText("assist.replies.none")
+                        else -> null
+                    })
+                }
+            }.keyed("find-speakers"),
+        )).keyed("replies")
     }
 
     /** A sound file's address and what plays now (#3590). Saving waits for the download, so the page that comes back says how it went. */
@@ -169,6 +199,24 @@ class AssistDefinition(file: SharedPreferences) : PaneDefinition {
     }
 
     companion object {
+        /** Where replies go now, and why not to the speaker that is picked. */
+        internal fun repliesLine(status: ReplySpeaker.Status, name: String, id: String, listens: Boolean = false): String = when (status) {
+            ReplySpeaker.Status.PANEL -> assistText("assist.replies.onPanel")
+            ReplySpeaker.Status.NOT_CONNECTED -> assistText("assist.replies.notConnected")
+            ReplySpeaker.Status.ASKING -> assistText("assist.replies.asking")
+            ReplySpeaker.Status.NOT_ALLOWED -> assistText("assist.replies.notAllowed")
+            ReplySpeaker.Status.NOT_FOUND -> assistText("assist.replies.notFound", "id" to id)
+            ReplySpeaker.Status.NOT_LISTED -> assistText("assist.replies.notListed")
+            ReplySpeaker.Status.CANNOT_PLAY -> assistText("assist.replies.cannotPlay", "name" to name)
+            ReplySpeaker.Status.OWN -> assistText("assist.replies.own")
+            ReplySpeaker.Status.UNAVAILABLE -> assistText("assist.replies.unavailable", "name" to name)
+            ReplySpeaker.Status.FAILING -> assistText("assist.replies.failing", "name" to name)
+            ReplySpeaker.Status.READY -> if (listens) assistText("assist.replies.ready", "name" to name) else assistText("assist.replies.readyTap", "name" to name)
+        }
+
+        /** What somebody can put right, here or in Home Assistant. */
+        private val TO_FIX = setOf(ReplySpeaker.Status.NOT_ALLOWED, ReplySpeaker.Status.NOT_LISTED, ReplySpeaker.Status.CANNOT_PLAY)
+
         /** The line under the heading. */
         fun status(muted: Boolean, wakeWord: String, custom: CustomWord? = null, second: String = ""): String {
             val words = phrases(wakeWord, second, custom)

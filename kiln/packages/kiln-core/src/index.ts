@@ -20,7 +20,7 @@ export {
   type FrameAccess, type ImageFile, type ImageLink, type ImageRecipe, type ImageStep, type PlannedStep, type RestorePoint, type SafetyStep, type StepKind,
 } from './images';
 export {
-  LoaderStopped, RockUsbDirectInstaller, RockUsbInstaller, RockUsbLoader, RockUsbMaskromLoader, USBPLUG_RESET_TO_LOADER,
+  LoaderNotStarted, LoaderStopped, RockUsbDirectInstaller, RockUsbInstaller, RockUsbLoader, RockUsbMaskromLoader, USBPLUG_RESET_TO_LOADER,
   checkRockUsbDirectLayout, checkRockUsbLayout, webRockUsb, webRockUsbMaskrom, copyAName, copyAState,
   type CopyAState, type LoaderRead, type LoaderStopWhy, type MakeLoader, type RockUsbDirectLayout, type RockUsbLayout,
 } from './rockusb';

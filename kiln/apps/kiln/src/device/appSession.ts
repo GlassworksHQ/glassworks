@@ -9,6 +9,7 @@ import { cap, type DeviceFrame, type DevicePhase, type DeviceReport, type Instal
 import { FRAMES } from '../frames/catalog';
 import { kilnText as t } from '../i18n/kiln';
 import { appFailure, InstallMeasurement } from '../report/installs';
+import type { Stop } from '../report/tries';
 import { cap as capText } from '../i18n/made';
 import { askAdb } from './adbAsk';
 import type { DeviceProgress } from './imageSession';
@@ -46,6 +47,8 @@ export interface AppState {
   phases: DevicePhase[];
   result?: Result;
   error?: string;
+  /** what the error was a stop of, for its private report */
+  stopped?: Stop;
   log: string[];
 }
 
@@ -303,9 +306,9 @@ export class AppSession {
     } catch (e) {
       if (stats.active && !stats.hasVersion && this.panel) await stats.readBuild(this.panel);
       const { phase, code, last } = appFailure(this.state.phases, e);
-      stats.fail(phase, code, last);
+      const stopped = stats.fail(phase, code, last);
       this.log('Stopped', (e as Error).message);
-      this.set({ screen: 'error', error: (e as Error).message });
+      this.set({ screen: 'error', stopped, error: (e as Error).message });
     }
   }
 

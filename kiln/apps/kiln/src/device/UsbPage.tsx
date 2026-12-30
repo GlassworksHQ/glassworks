@@ -655,9 +655,10 @@ function Stopped({ s, session }: { s: UsbState; session: UsbSession }) {
       {untouched && <p className="lede">{tx(s.error)}</p>}
       {repick && <ApkField s={s} session={session} />}
       {repick && blocked && s.apk && <Note tone="bad">{tx(blocked)}</Note>}
+      {s.flow === 'install' && <StoppedInstall again frame={session.frame.id} log={s.log} stopped={s.stopped} />}
       <Foot back={null}>
         <span className="links">
-          {s.flow === 'install' && <StoppedInstall frame={session.frame.id} log={s.log} />}
+          {s.flow === 'install' && <StoppedInstall frame={session.frame.id} log={s.log} stopped={s.stopped} />}
           {s.flow === 'install' && <ReportButton prefill={usbPrefill(dev, s, 'stopped')}>{t('usb.stopped.tell')}</ReportButton>}
           {s.flow === 'install' && !s.release && !repick && <button type="button" className="btn ghost" onClick={() => setRepick(true)}>{t('usb.stopped.repick')}</button>}
         </span>
