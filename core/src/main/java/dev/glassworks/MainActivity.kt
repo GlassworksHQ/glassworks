@@ -404,8 +404,11 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
                 prefs.url.takeIf { it.isNotEmpty() }?.let { page?.load(it) }
             }
         }
-        // The test's page closed with the web context it was in.
-        if (testing && WebContexts.current(this, prefs.homeSpace) != testContext) loadDashboard()
+        // The test's page and its web cards closed with the web context they were in: nothing on it can be shown again.
+        if (testing && WebContexts.current(this, prefs.homeSpace) != testContext) {
+            page?.onSignedOut()
+            loadDashboard()
+        }
         signingInToSetup = signedIn
         setupOverlay?.justSignedIn = signedIn
         try {
