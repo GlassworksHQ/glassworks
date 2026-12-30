@@ -183,7 +183,7 @@ internal class LegacyCoverDialog(
      * slider doesn't look disabled. A theme's color for the state itself still comes first.
      */
     private fun sliderColor(state: EntityState): Int? {
-        if (state.isUnavailable || HaStateActive.of(state, state.state)) return HaStateColor.of(ctx, state)
+        if (state.state == "unavailable" || HaStateActive.of(state, state.state)) return HaStateColor.of(ctx, state)
         return state.deviceClass?.let { HaStateColor.property(ctx, "state-cover-$it-${state.state}-color") }
             ?: HaStateColor.property(ctx, "state-cover-${state.state}-color")
             ?: HaStateColor.of(ctx, state, "open")
