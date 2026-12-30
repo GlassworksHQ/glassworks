@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { AndroidLanding } from '../src/components/AndroidLanding';
 import { StatsChoice } from '../src/report/StatsChoice';
 import { sharesInstalls } from '../src/report/installs';
+import { noteStop, stopsInRow } from '../src/report/tries';
 import { validOutcome } from '../../../../gather/worker/public/install-stats.mjs';
 import { INSTALLERS } from '@glassworks/frames/catalog';
 
@@ -55,6 +56,12 @@ it('offers the opt-out, remembers it on remount and follows other tabs without a
   localStorage.setItem('kiln:share-install-counts:v1', 'yes');
   fireEvent(window, new StorageEvent('storage'));
   expect(control().checked).toBe(true);
+  // an opt-out in another tab: this page forgets its stops too
+  noteStop('generic-android');
+  localStorage.setItem('kiln:share-install-counts:v1', 'no');
+  fireEvent(window, new StorageEvent('storage', { key: 'kiln:share-install-counts:v1' }));
+  expect(control().checked).toBe(false);
+  expect(stopsInRow('generic-android')).toBe(0);
   expect(network).not.toHaveBeenCalled();
 });
 

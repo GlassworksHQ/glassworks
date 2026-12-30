@@ -97,6 +97,7 @@ describe('which try it was', () => {
     run(xl, stop);
     const m = run(xl, stop);
     closed(m); // the list opened to go on after the stop, and was closed
+    m.abandon('connect', 'usbNotPicked');
     m.goesOn('app', 'android');
     m.success();
     expect((await said()).map((x) => [x.result, x.try])).toEqual([['failure', 1], ['failure', 2], ['success', 3]]);
@@ -126,6 +127,15 @@ describe('which try it was', () => {
     stop(m);
     run(xl, stop);
     expect((await said()).map((x) => x.try)).toEqual([1, undefined, 1]);
+  });
+
+  it('with sharing off, another tab\'s change of anything else leaves the stops alone', () => {
+    shareInstalls(false);
+    run(xl, stop);
+    choiceElsewhere({ key: 'something else' });
+    expect(stopsInRow(xl)).toBe(1);
+    choiceElsewhere({ key: null }); // the site's data was cleared there
+    expect(stopsInRow(xl)).toBe(0);
   });
 
   it('a beta counts nothing and notes nothing', async () => {
