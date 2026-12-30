@@ -65,7 +65,7 @@ class TodoPanelTest {
     private var pageContext: String? = null
     private var admin = false
     private var version = "2026.12.0"
-    private var haState = "RUNNING"
+    private var haState: String? = "RUNNING"
     private var epoch = 1L
     private var configRead: ((JSONObject) -> Unit)? = null
     private var dark = true
@@ -100,7 +100,7 @@ class TodoPanelTest {
     private fun context() = VitroCardContext(
         context = activity, store = store, haBase = FakeHaServer.BASE,
         theme = ThemeResolver.resolve(ThemeCatalog(), dark), resources = emptyList(), accessToken = { null },
-        haConfig = { JSONObject().put("version", version).put("state", haState) }, haUser = { JSONObject().put("is_admin", admin) },
+        haConfig = { JSONObject().put("version", version).putOpt("state", haState) }, haUser = { JSONObject().put("is_admin", admin) },
         pageStorage = { JSONObject().put("selectedTodoEntity", remembered?.let { JSONObject.quote(it) }) },
         pageContext = pageContext,
         haConnectionEpoch = { epoch }, watchConfig = { configRead = it; { configRead = null } },
@@ -262,6 +262,13 @@ class TodoPanelTest {
         store.markSnapshot(setOf("light.lamp"))
     }
 
+    /** Every entity followed, and Home Assistant has none. */
+    private fun everythingFollowed() {
+        store.clear()
+        store.resetSnapshot()
+        store.markSnapshot(emptySet())
+    }
+
     private fun registry(vararg ids: String) {
         HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray(ids.map { JSONObject().put("ei", it) })))
         store.renotifyAll()
@@ -276,7 +283,7 @@ class TodoPanelTest {
             idle()
         }
         lists.filter { "todo.$it" in followed }.forEach { list(it, it.replaceFirstChar(Char::uppercase)) }
-        store.markSnapshot(followed.toSet())
+        store.markSnapshot(followed + "light.lamp")
         idle()
     }
 
@@ -332,17 +339,6 @@ class TodoPanelTest {
         show("/todo?entity_id=todo.old")
         answerStates("garden")
         assertEquals(listOf("/todo?entity_id=todo.old"), web)
-    }
-
-    @Test fun aLinkedListShowsWithoutWaitingForEveryState() {
-        onlyTheLampFollowed()
-        list("chores", "Chores")
-        show("/todo?entity_id=todo.chores")
-        assertEquals(listOf("/todo?entity_id=todo.chores"), moves)
-        if (calls.isNotEmpty()) answer!!(false, null, null)
-        idle()
-        assertTrue(web.isEmpty())
-        assertTrue(card.isShown)
     }
 
     @Test fun aLinkedListStillComesByItselfWhenEveryStateIsRefused() {
@@ -423,6 +419,149 @@ class TodoPanelTest {
         config("RUNNING")
         answerStates("garden", "chores")
         assertTrue(shows("Chores"))
+    }
+
+    /** A starting Home Assistant that has no list yet says nothing about whether there's one to add to. */
+    @Test fun openedToAddWhileHomeAssistantStartsItWaitsForAList() {
+        onlyTheLampFollowed()
+        haState = "STARTING"
+        show("/todo?add_item=true")
+        answerStates()
+        assertTrue(root.isLoading)
+        assertTrue(moves.isEmpty())
+        config("RUNNING")
+        answerStates("garden", "chores")
+        assertEquals(listOf("/todo?entity_id=todo.chores"), moves)
+        assertNotNull("the create editor", card.editDialog)
+        assertTrue(web.isEmpty())
+    }
+
+    @Test fun aHomeAssistantStillWithoutAListTakesOverTheAddAfterFiveSeconds() {
+        onlyTheLampFollowed()
+        haState = "STARTING"
+        show("/todo?add_item=true")
+        answerStates()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(6))
+        assertEquals(listOf("/todo?add_item=true"), web)
+        assertTrue(moves.isEmpty())
+    }
+
+    /** As above on a page that follows every entity: it asks for no states of its own. */
+    @Test fun withEveryStateFollowedAddingWaitsForAListToo() {
+        for (comes in listOf(true, false)) {
+            everythingFollowed()
+            haState = "STARTING"
+            show("/todo?add_item=true")
+            assertTrue(root.isLoading)
+            if (comes) {
+                list("chores", "Chores")
+                idle()
+                assertNotNull("the create editor", card.editDialog)
+            } else {
+                config("RUNNING")
+                assertFalse("no list to wait for", root.isLoading)
+            }
+            assertTrue(web.isEmpty())
+        }
+    }
+
+    @Test fun anAnswerBeforeHomeAssistantSaidItRunsIsAskedForAgain() {
+        for (first in listOf(null, "RUNNING")) {
+            onlyTheLampFollowed()
+            // Nothing yet, or what the last connection's config said.
+            haState = first
+            show()
+            answerStates("garden")
+            if (first != null) config("STARTING")
+            config("RUNNING")
+            answerStates("garden", "chores")
+            assertTrue("$first", shows("Chores"))
+        }
+    }
+
+    @Test fun aStartBetweenTheQuestionAndItsAnswerAsksAgain() {
+        onlyTheLampFollowed()
+        haState = "STARTING"
+        show()
+        config("RUNNING")
+        answerStates("garden")
+        answerStates("garden", "chores")
+        assertTrue(shows("Chores"))
+        assertFalse("once", asksStates())
+    }
+
+    @Test fun newEntitiesBetweenTheQuestionAndItsAnswerAskAgain() {
+        onlyTheLampFollowed()
+        registry("todo.garden")
+        show()
+        registry("todo.garden", "sensor.chores_left")
+        answerStates("garden")
+        answerStates("garden", "chores")
+        assertTrue(shows("Chores"))
+        assertFalse("once", asksStates())
+    }
+
+    @Test fun aListTappedBeforeTheAnswerStaysTheOpenOne() {
+        onlyTheLampFollowed()
+        list("garden", "Garden")
+        list("chores", "Chores")
+        remembered = "todo.chores"
+        show()
+        click("Garden")
+        val tapped = card
+        answerStates("garden", "chores")
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(6))
+        assertEquals(listOf("/todo?entity_id=todo.garden"), moves)
+        assertSame(tapped, card)
+        assertTrue(web.isEmpty())
+    }
+
+    @Test fun aTappedListStaysWhenAStartingHomeAssistantDoesNotHaveItYet() {
+        onlyTheLampFollowed()
+        list("garden", "Garden")
+        haState = "STARTING"
+        show()
+        click("Garden")
+        val tapped = card
+        answerStates()
+        assertSame(tapped, card)
+        assertTrue(shows("Garden"))
+        config("RUNNING")
+        answerStates("garden")
+        assertSame(tapped, card)
+        assertTrue(web.isEmpty())
+    }
+
+    @Test fun aTappedListHomeAssistantNoLongerHasOpensOnItsPage() {
+        for (state in listOf("RUNNING", "STARTING")) {
+            onlyTheLampFollowed()
+            list("garden", "Garden")
+            haState = state
+            web.clear()
+            show()
+            click("Garden")
+            answerStates()
+            if (state == "STARTING") {
+                config("RUNNING")
+                answerStates()
+            }
+            assertEquals(state, listOf("/todo?entity_id=todo.garden"), web)
+        }
+    }
+
+    /** From 2027.1 Home Assistant's page looks for a list that takes items and names the one that doesn't, or says there's none. */
+    @Test fun fromJanuaryAnAddTheListDoesNotTakeOpensOnHomeAssistantsPage() {
+        for (path in listOf("/todo?entity_id=todo.garden&add_item=true", "/todo?add_item=true")) for (month in listOf("2026.12.0", "2027.1.0")) {
+            everythingFollowed()
+            if ("garden" in path) list("garden", "Garden", features = 0)
+            version = month
+            web.clear()
+            moves.clear()
+            show(path)
+            val january = month == "2027.1.0"
+            assertEquals("$month $path", if (january) listOf(path) else emptyList(), web)
+            assertEquals("$month $path", if (january) emptyList() else listOf(path.substringBefore("&add").substringBefore("?add")), moves)
+        }
     }
 
     @Test fun aListThatWasGoneIsOfferedOnceHomeAssistantSendsItAgain() {
