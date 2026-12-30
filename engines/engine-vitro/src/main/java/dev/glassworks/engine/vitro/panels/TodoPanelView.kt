@@ -82,8 +82,14 @@ internal class TodoPanelView(
 
     /** The store's lists that weren't in that answer, until Home Assistant sends them again. */
     private var gone = emptyMap<String, EntityState>()
+
+    /** What [discovered] goes with, null until it's asked for: the connection, the entities registered, and [haStarted]. */
+    private class Asked(val epoch: Long, val registered: Set<String>, val started: Boolean)
+    private var asked: Asked? = null
+    private var asking = false
     private var generation = 0
     private val refresh = Runnable { if (isAttachedToWindow && !leaving) update() }
+    private val again = Runnable { discoverAgain() }
     private val timeout = Runnable { if (!initialized && isAttachedToWindow) handOff(originalPath()) }
     override val isLoading get() = !initialized || card?.receivedItems == false
 
@@ -193,9 +199,11 @@ internal class TodoPanelView(
         super.onAttachedToWindow()
         val store = ctx.store
         val states = store.subscribeAny { ids -> if (ids.any { it.startsWith("todo.") }) ctx.main.post(refresh) }
-        val display = store.subscribe(EntityStore.DISPLAY_KEY) { ctx.main.post(refresh) }
+        val display = store.subscribe(EntityStore.DISPLAY_KEY) { ctx.main.post(refresh); ctx.main.post(again) }
         val snapshot = store.subscribeSnapshot { ctx.main.post(refresh) }
-        stopWatching = { states(); display(); snapshot() }
+        // Read on each connection, and again once Home Assistant has started.
+        val config = ctx.watchConfig { ctx.main.post(again) }
+        stopWatching = { states(); display(); snapshot(); config() }
         update()
         if (!initialized) ctx.main.postDelayed(timeout, 5000L)
         if (!store.answeredAll) discover()
@@ -207,24 +215,47 @@ internal class TodoPanelView(
      */
     private fun discover() {
         val store = ctx.store
-        val gen = generation
-        ctx.callWs(JSONObject().put("type", "get_states")) { ok, result, _ ->
+        val gen = ++generation
+        val epoch = ctx.haConnectionEpoch()
+        fun moment() = Asked(epoch, HaDisplay.registry.keys, haStarted())
+        asked = moment()
+        asking = true
+        ctx.callWs(JSONObject().put("type", "get_states")) { ok, result, error ->
             val ids = if (ok && result is JSONArray) stateIds(result, "todo.") else null
             ctx.main.post {
-                if (gen != generation || leaving || store.answeredAll) return@post
+                if (gen != generation) return@post
+                asking = false
+                asked = if (store.answeredAll) null else moment()
+                if (leaving || store.answeredAll) return@post
+                val first = discovered == null
                 if (ids != null) {
                     discovered = ids
                     gone = store.orderedIds().filter { it.startsWith("todo.") && it !in ids }.mapNotNull { store[it] }.associateBy { it.entityId }
                 }
-                val lost = if (ids == null) !initialized else gone.keys.any { it == selected }
+                // A linked list can still come by itself, and a new connection asks again: [timeout] waits for both.
+                val lost = if (ids == null) !initialized && route.entity == null && !AskWhenBack.isLost(error)
+                    // As HA's page, which keeps a list that goes away while it's open.
+                    else first && gone.keys.any { it == selected }
                 if (lost) handOff(originalPath()) else update()
             }
         }
     }
 
+    /** While Home Assistant starts, `get_states` leaves out what isn't loaded yet. */
+    private fun haStarted() = ctx.haConfig().optString("state", "RUNNING") == "RUNNING"
+
+    /** Lists come and go with a new connection, a start and the registry. One without an entry has no event of its own. */
+    private fun discoverAgain() {
+        val last = asked ?: return
+        if (leaving || !haStarted()) return
+        if (last.epoch != ctx.haConnectionEpoch() || !asking && (!last.started || last.registered != HaDisplay.registry.keys)) discover()
+    }
+
     override fun stop() {
         generation++
         discovered = null
+        asked = null
+        asking = false
         stopWatching?.invoke()
         stopWatching = null
         release?.invoke()
@@ -232,6 +263,7 @@ internal class TodoPanelView(
         followed = emptySet()
         popup.dismiss()
         ctx.main.removeCallbacks(refresh)
+        ctx.main.removeCallbacks(again)
         ctx.main.removeCallbacks(timeout)
     }
 
