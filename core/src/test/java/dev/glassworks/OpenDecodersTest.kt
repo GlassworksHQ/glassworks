@@ -115,10 +115,25 @@ class OpenDecodersTest {
         looper.idle()
         assertEquals(listOf("end"), log)
 
-        opened("camera") { opened("camera") { } ; it() } // one that opens again as it goes, and then stays
+        // One that opens again as it goes, and then stays: every one is free for a moment, but the list isn't empty.
+        opened("camera") { opened("camera") { }; it() }
         leave()
-        after(OpenDecoders.LIMIT_MS)
+        after(OpenDecoders.LIMIT_MS - 1)
+        assertEquals("not without it", listOf("end"), log)
+        after(1)
         assertEquals("not a moment later for it", listOf("end", "end"), log)
+    }
+
+    /** Opened on another thread just as the process finds nothing open: it says "leaving" before it looks. */
+    @Test fun leavingIsSaidBeforeTheFirstLook() {
+        var seen: Boolean? = null
+        opened("camera") { done -> thread { seen = OpenDecoders.leaving; opened("audio") { it() } }.join(); done() }
+        leave()
+        assertEquals(true, seen)
+        assertTrue("the new one is asked first", log.isEmpty())
+        looper.idle()
+        assertEquals(listOf("end"), log)
+        assertFalse(OpenDecoders.any)
     }
 
     /** Closed by its owner while the process waits, without an answer: it's free all the same. */

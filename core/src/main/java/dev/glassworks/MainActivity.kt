@@ -2529,6 +2529,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             exitWhenCovered = true
             // The plate covers the dashboard, so its videos can go meanwhile: RestartActivity gives all of this 3 s.
             OpenDecoders.releaseThen { if (stopped) endProcess() }
+            handler.postDelayed(handoffLost, HANDOFF_LOST_MS)
             return
         }
         endProcess(atTheEnd = if (onScreen) ({}) else reopenByAlarm(main))
@@ -2565,10 +2566,23 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     private var exitWhenCovered = false
 
+    /**
+     * Still in front, long after RestartActivity would have ended this process: its window never came, or went again. The
+     * restart goes on without it. Not by onResume, which Android also calls in a handoff that works, after an intent.
+     */
+    private val handoffLost = Runnable {
+        if (!exitWhenCovered || stopped) return@Runnable
+        Log.w(TAG, "restart: setup's last window was never covered, restarting without it")
+        exitWhenCovered = false
+        restartingFromPlate = false
+        killAndRestart()
+    }
+
     override fun onStop() {
         super.onStop()
         stopped = true
         handler.removeCallbacks(deniedRetry)
+        handler.removeCallbacks(handoffLost)
         if (exitWhenCovered) return endProcess()
         if (leavesCovered && !isChangingConfigurations) finish()
     }
@@ -2964,6 +2978,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     }
 
     companion object {
+        /** RestartActivity ends this process 3 s after its own start, which takes a slow panel a few seconds. */
+        private const val HANDOFF_LOST_MS = 8_000L
+
         /** The process's [PanelLanguage], made by the first activity ([startLanguage]). Main thread. */
         private var panelLanguage: PanelLanguage? = null
 

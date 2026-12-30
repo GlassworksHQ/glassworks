@@ -51,6 +51,8 @@ class ExoVideoEngineTest {
         engine.load("http://127.0.0.1:9/video.mp4", 0, emptyMap(), null)
         engine.stop()
         soon("its decoder's end") { !OpenDecoders.any }
+        engine.play()
+        assertFalse("nothing loaded to play", OpenDecoders.any)
         engine.load("http://127.0.0.1:9/video.mp4", 0, emptyMap(), null)
         engine.release()
         assertFalse(OpenDecoders.any)

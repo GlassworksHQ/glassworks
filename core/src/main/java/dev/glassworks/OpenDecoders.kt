@@ -66,18 +66,17 @@ object OpenDecoders {
      */
     fun releaseThen(then: () -> Unit) {
         if (leaving) return
-        if (!any) return then()
+        // Before the first look at the list: one that opens on another thread from here on sees it, and goes too.
         this.then = then
         // First, so nothing a player does below can lose it.
         main.postDelayed(overdue, LIMIT_MS)
         askAll()
+        end()
     }
 
     private val overdue = Runnable {
         // Given up on: an end that comes in two steps (the one of setup) doesn't wait for them again.
-        val left = synchronized(entries) { entries.map { it.kind }.also { entries.clear() } }
-        Log.w(TAG, "Still not free after $LIMIT_MS ms, ending anyway: ${left.joinToString()}")
-        end()
+        end(giveUp = true)
     }
 
     private fun askAll() {
@@ -94,14 +93,21 @@ object OpenDecoders {
     }
 
     private fun free(entry: Entry) {
-        if (synchronized(entries) { entries.remove(entry) } && leaving) main.post { if (!any) end() }
+        if (synchronized(entries) { entries.remove(entry) } && leaving) main.post { end() }
     }
 
-    private fun end() {
-        val then = then ?: return
-        this.then = null
+    /** Runs what [releaseThen] was asked to, unless a decoder is still open: that look and the decision are one step. */
+    private fun end(giveUp: Boolean = false) {
+        val left: List<String>
+        val run = synchronized(entries) {
+            if (entries.isNotEmpty() && !giveUp) return
+            left = entries.map { it.kind }
+            entries.clear()
+            then.also { then = null }
+        } ?: return
         main.removeCallbacks(overdue)
-        then()
+        if (left.isNotEmpty()) Log.w(TAG, "Still not free after $LIMIT_MS ms, ending anyway: ${left.joinToString()}")
+        run()
     }
 
     /** Tests: nothing is open and nothing waits. The process, and so this, outlives each of them. */

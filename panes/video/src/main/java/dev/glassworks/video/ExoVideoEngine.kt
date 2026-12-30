@@ -118,7 +118,14 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
         was?.close()
     }
 
-    override fun play() { player?.let { if (it.playbackState == Player.STATE_IDLE) { opens(it); it.prepare() }; it.play() } }
+    override fun play() {
+        val p = player ?: return
+        if (p.playbackState == Player.STATE_IDLE) {
+            if (p.mediaItemCount > 0) opens(p)
+            p.prepare()
+        }
+        p.play()
+    }
     override fun pause() { player?.pause() }
     override fun seekTo(ms: Long) { player?.seekTo(ms) }
     override fun setSpeed(speed: Float) { player?.setPlaybackSpeed(speed) }

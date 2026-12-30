@@ -115,9 +115,12 @@ class RestartFromIntentTest {
         for (broken in listOf(false, true)) harness().use { h ->
             playing(broken)
             h.deliver(Intent().putExtra("restart", true))
-            assertEquals("it lets the video go first", 0, exits)
-            h.restart() // asked again meanwhile: nothing more
-            h.advance(if (broken) 1 else OpenDecoders.LIMIT_MS)
+            // A broken player has nothing to wait for.
+            if (!broken) {
+                assertEquals("it lets the video go first", 0, exits)
+                h.restart() // asked again meanwhile: nothing more
+                h.advance(OpenDecoders.LIMIT_MS)
+            }
             assertEquals(listOf("RestartActivity"), h.reopenedBy())
         }
     }
@@ -138,15 +141,16 @@ class RestartFromIntentTest {
             val asked = System.currentTimeMillis()
             h.controller.newIntent(Intent().putExtra("restart", true).setClass(h.app, h.activity.javaClass))
 
-            val standby = set().single()
-            val start = shadowOf(standby.operation).savedIntent
-            assertEquals("dev.glassworks.RestartActivity", start.component?.className)
-            assertEquals("it ends this process, if that still runs", android.os.Process.myPid(), start.getIntExtra("dev.glassworks.restart.PID", 0))
-            assertEquals(h.activity.javaClass.name, start.getStringExtra("dev.glassworks.restart.ACTIVITY"))
-            assertTrue("well after the longest wait", standby.triggerAtMs >= asked + 5_000)
-            assertEquals(0, exits)
-
-            h.advance(OpenDecoders.LIMIT_MS)
+            if (!broken) {
+                val standby = set().single()
+                val start = shadowOf(standby.operation).savedIntent
+                assertEquals("dev.glassworks.RestartActivity", start.component?.className)
+                assertEquals("it ends this process, if that still runs", android.os.Process.myPid(), start.getIntExtra("dev.glassworks.restart.PID", 0))
+                assertEquals(h.activity.javaClass.name, start.getStringExtra("dev.glassworks.restart.ACTIVITY"))
+                assertTrue("well after the longest wait", standby.triggerAtMs >= asked + 5_000)
+                assertEquals(0, exits)
+                h.advance(OpenDecoders.LIMIT_MS)
+            }
             assertEquals(1, exits)
             val last = set().single()
             assertEquals("the app itself, in place of the one that stood by", h.activity.javaClass.name, shadowOf(last.operation).savedIntent.component?.className)
@@ -195,5 +199,20 @@ class RestartFromIntentTest {
         assertEquals(0, exits)
         h.advance(OpenDecoders.LIMIT_MS)
         assertEquals(1, exits)
+    }
+
+    /** Its window never comes, or goes again: the app stays in front, and starts again without it after a while. */
+    @Test fun aHandoffThatIsNeverCoveredStillRestartsTheApp() = harness().use { h ->
+        playing(broken = false)
+        dev.glassworks.MainActivity::class.java.getDeclaredField("restartingFromPlate").apply { isAccessible = true }.setBoolean(h.activity, true)
+        h.restart()
+        assertEquals("OpeningActivity", shadowOf(h.app).nextStartedActivity?.component?.className?.substringAfterLast('.'))
+        h.controller.pause().resume() // as after an intent, or once the window has gone
+        h.advance(7_900)
+        assertEquals("RestartActivity ends the process before that, if it runs", 0, exits)
+        h.advance(100)
+        assertEquals(listOf("RestartActivity"), h.reopenedBy())
+        h.advance(10_000)
+        assertEquals("once", 1, exits)
     }
 }
