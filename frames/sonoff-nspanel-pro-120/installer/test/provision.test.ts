@@ -309,3 +309,86 @@ it.runIf(process.env.NSPANEL_APK)('uses the real local APK in a complete simulat
   await undo(p);
   expect(p.visible).toBe(STOCK_HOME);
 }, 30000);
+
+// #5418: Kiln run again on a panel that already has another build of Glassworks.
+const hold = '/data/local/tmp/glassworks-home-hold';
+async function withOther(name: string, code: number, home = app.home) {
+  const p = new SimPanel();
+  await install(p);
+  Object.assign(p, { home, visible: home, other: { apk: new Uint8Array([1, 2, 3]), name, code } });
+  p.props['persist.glassworks.radio_mode'] = 'thread';
+  p.props['sys.glassworks.radio.status'] = 'ok thread: REST :8081 (leader)';
+  p.calls = [];
+  return p;
+}
+const settingsKept = (p: SimPanel) => {
+  expect(p.installed && p.admin).toBe(true);
+  expect(p.calls.join('\n')).not.toMatch(/pm uninstall|pm clear|install [^\n]*-d|remove_admin/);
+};
+
+it('updates another build in place, then checks grants, admin, agent and home as a first install does', async () => {
+  const p = await withOther('0.0.9', 0);
+  const phase = vi.fn();
+  const first = new SimPanel();
+  await install(first);
+  expect(await provision(p, { apk: p.apk, sleep, onPhase: phase })).toEqual({});
+  expect(p.calls.filter(c => c.startsWith('pm install '))).toEqual(['pm install -r /data/local/tmp/glassworks-nspanel120.apk']);
+  settingsKept(p);
+  expect(p.other).toBeUndefined();
+  expect(p.home).toBe(app.home);
+  expect(p.files[hold]).toBeUndefined();
+  expect(phase.mock.calls.map(([x]) => x.step)).toContain('apk');
+  // Everything a first install runs after `pm install`, apart from what is already on: the admin and Location.
+  const after = (q: SimPanel) => q.calls.slice(q.calls.findIndex(c => c.startsWith('pm install ')));
+  const already = /^(dpm set-active-admin|cat |echo |settings put secure location|settings get secure location)/;
+  expect(after(p).filter(c => !already.test(c))).toEqual(after(first).filter(c => !already.test(c)));
+  // the radio keeps its role: neither the app nor Kiln tells it anything new
+  expect(p.props['persist.glassworks.radio_mode']).toBe('thread');
+  // and once more with the same APK: nothing to install
+  p.calls = [];
+  await install(p);
+  expect(p.calls.some(c => c.startsWith('pm install '))).toBe(false);
+  expect(p.home).toBe(app.home);
+});
+
+it('keeps a newer build, says which, and goes on with it', async () => {
+  const p = await withOther('1.4.0', 10400);
+  p.installRefusal = 'INSTALL_FAILED_VERSION_DOWNGRADE: Downgrade detected';
+  const step = vi.fn();
+  expect(await provision(p, { apk: p.apk, sleep, onStep: step })).toEqual({ keptNewer: '1.4.0' });
+  expect(step.mock.calls.map(([, d]) => d).join('\n')).toMatch(/1\.4\.0/);
+  settingsKept(p);
+  expect(p.other).toMatchObject({ code: 10400 });
+  expect(p.calls).toContain(`am start -W -n ${app.home}`);
+  expect(p.home).toBe(app.home);
+  expect(p.files[hold]).toBeUndefined();
+});
+
+it('stops at a build signed with another key and leaves the panel as it was', async () => {
+  const p = await withOther('1.0.0', 10000);
+  p.installRefusal = 'INSTALL_FAILED_UPDATE_INCOMPATIBLE: Package dev.glassworks.nspanel_pro_120 signatures do not match the previously installed version; ignoring!';
+  await expect(install(p)).rejects.toThrow(/signed with another key.*settings are still there/s);
+  settingsKept(p);
+  expect(p.other).toMatchObject({ code: 10000 });
+  expect(p.home).toBe(app.home);
+  // with the hold left behind, the agent would let SONOFF's app run beside Glassworks
+  expect(p.files[hold]).toBeUndefined();
+  expect(p.calls.join('\n')).not.toMatch(/pm grant|set-home-activity|dpm /);
+});
+
+it('an update Android refuses for another reason also leaves the old build, and one stopped halfway can be run again', async () => {
+  const p = await withOther('0.0.9', 0);
+  p.installRefusal = 'INSTALL_FAILED_INSUFFICIENT_STORAGE';
+  await expect(install(p)).rejects.toThrow(/INSUFFICIENT_STORAGE.*still there/s);
+  settingsKept(p);
+  expect(p.files[hold]).toBeUndefined();
+  p.installRefusal = undefined;
+  await install(p);
+  expect(p.other).toBeUndefined();
+
+  // eWeLink still has the screen after a run that stopped: the hold stays until Glassworks takes it
+  const q = await withOther('0.0.9', 0, STOCK_HOME);
+  q.installRefusal = 'INSTALL_FAILED_INSUFFICIENT_STORAGE';
+  await expect(install(q)).rejects.toThrow();
+  expect(q.files[hold]).toBeDefined();
+});

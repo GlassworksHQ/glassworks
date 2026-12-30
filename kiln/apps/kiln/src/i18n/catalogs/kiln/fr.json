@@ -280,6 +280,8 @@
   "done.backup.dumpHint": "Ce fichier ZIP ne peut pas servir pour Annuler et peut contenir des données privées de ton panneau. Garde-le privé. Quitter cet écran supprime cette copie.",
   "done.next.title": "Ensuite, dans Home Assistant",
   "done.undo": "Annuler",
+  "done.keptNewer.title": "{app} {version} était déjà là",
+  "done.keptNewer.body": "Cette version est plus récente que celle qu’installe Kiln. Kiln l’a gardée, avec tes réglages.",
   "done.launchers.title": "Une autre appli peut s’ouvrir par-dessus {app}",
   "done.launchers.body": "{apps} peut se lancer toute seule au démarrage de ton panneau. Kiln l’a laissée intacte. Si elle prend l’écran, désinstalle-la ou désactive son démarrage automatique.",
   "done.backToKiln": "Retour à Kiln",

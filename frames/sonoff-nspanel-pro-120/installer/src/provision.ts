@@ -132,8 +132,6 @@ export async function plan(p: PanelShell, apk: Uint8Array, sleep: (ms: number) =
       homes.on.length !== 1 || homes.on[0] !== design.app.home)
     throw new Refused('Choose the ARM64 NSPanel Pro 120 APK for Android 8.1.');
   const installed = state.installed ? await kioskVersion(p, undefined, app) : undefined;
-  if (state.installed && (!installed || await installedHash(p) !== await sha256Hex(apk)))
-    throw new Refused('Another build is installed. Resume with the same APK or use Undo first.');
   return { app, identified: identify(), abi: APK_ABI, installed,
     device: { abis, sdk: 27, release: '8.1', manufacturer: design.brand, model: design.name } };
 }
@@ -164,6 +162,38 @@ async function home(p: PanelShell, to: 'stock' | 'glassworks', sleep: typeof wai
   await foreground(p, to === 'stock' ? stock : pkg, sleep);
 }
 
+/**
+ * The APK on the panel, over the build that is there, if one is: `pm install -r` keeps its data and settings. Android
+ * decides about that build. It refuses to go back to an older version (then the newer one stays, and its version is the
+ * answer), and to take an app signed with another key. Nothing is ever uninstalled here.
+ */
+async function putApp(p: PanelShell, steps: Steps, o: ProvisionOptions, phase: (p: AppPhase) => void, there?: { name?: string; code: number }): Promise<string | undefined> {
+  const sha = await sha256Hex(o.apk);
+  if (there && await installedHash(p) === sha) return undefined;
+  steps.step(there ? 'Update Glassworks' : 'Install Glassworks');
+  phase({ step: 'apk', apk: 'kiosk', stage: 'copy' });
+  let shown = -1;
+  const out = await steps.tryInstall('glassworks-nspanel120', o.apk, false, () => { phase({ step: 'apk', apk: 'kiosk', stage: 'install' }); }, (done, total) => {
+    const pct = Math.floor((done * 100) / total);
+    if (pct !== shown) { shown = pct; phase({ step: 'apk', apk: 'kiosk', stage: 'copy', pct }); }
+  });
+  if (/Success/.test(out)) {
+    if (await installedHash(p) !== sha) throw new Error('APK read-back failed. Use Undo before continuing.');
+    return undefined;
+  }
+  if (!there) throw new Error(`installing glassworks-nspanel120 failed: ${out.trim()}`);
+  const version = there.name ?? `build ${there.code}`;
+  if (/INSTALL_FAILED_VERSION_DOWNGRADE/.test(out)) {
+    steps.detail(`Glassworks ${version} is on the panel, newer than this one: kept`);
+    return version;
+  }
+  // The panel is as it was. Glassworks keeps the screen it had, and the agent goes on keeping eWeLink stopped beside it.
+  if ((await checkAndroid(p)).home === 'glassworks') await read(p, `rm -f ${HOME_HOLD}`);
+  if (/INSTALL_FAILED_UPDATE_INCOMPATIBLE/.test(out))
+    throw new Error(`Glassworks ${version} on this panel was signed with another key, so Android can't update it. It and its settings are still there. Use the build it came from, or Undo, which removes both.`);
+  throw new Error(`Android couldn't update Glassworks ${version} (${out.trim()}). It and its settings are still there. Try again.`);
+}
+
 export interface ProvisionOptions {
   apk: Uint8Array;
   locale?: string;
@@ -176,7 +206,7 @@ export interface ProvisionOptions {
 }
 
 /**
- * Install the app and give it the screen, keeping eWeLink for Undo. Requires the 120 on Android 8.1
+ * Install or update the app and give it the screen, keeping eWeLink for Undo. Requires the 120 on Android 8.1
  * with authenticated USB debugging and no device owner.
  */
 export async function provision(p: PanelShell, o: ProvisionOptions): Promise<AppResult> {
@@ -185,16 +215,7 @@ export async function provision(p: PanelShell, o: ProvisionOptions): Promise<App
   const checked = await plan(p, o.apk, sleep);
   const steps = new Steps(p, o.onStep);
   await read(p, `touch ${HOME_HOLD}`);
-  if (!checked.installed) {
-    steps.step('Install Glassworks');
-    phase({ step: 'apk', apk: 'kiosk', stage: 'copy' });
-    let shown = -1;
-    await steps.install('glassworks-nspanel120', o.apk, false, () => { phase({ step: 'apk', apk: 'kiosk', stage: 'install' }); }, (done, total) => {
-      const pct = Math.floor((done * 100) / total);
-      if (pct !== shown) { shown = pct; phase({ step: 'apk', apk: 'kiosk', stage: 'copy', pct }); }
-    });
-    if (await installedHash(p) !== await sha256Hex(o.apk)) throw new Error('APK read-back failed. Use Undo before continuing.');
-  }
+  const keptNewer = await putApp(p, steps, o, phase, checked.installed);
   steps.step('Permissions');
   phase({ step: 'home' });
   await p.run(`pm grant ${pkg} android.permission.RECORD_AUDIO`);
@@ -230,7 +251,7 @@ export async function provision(p: PanelShell, o: ProvisionOptions): Promise<App
   }
   await read(p, `rm -f ${HOME_HOLD}`);
   await compileInBackground(steps, app);
-  return {};
+  return keptNewer ? { keptNewer } : {};
 }
 
 /**

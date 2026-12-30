@@ -280,6 +280,8 @@
   "done.backup.dumpHint": "Tego pliku ZIP nie można użyć w Cofnij i może zawierać prywatne dane Twojego panelu. Zachowaj go dla siebie. Opuszczenie tego ekranu usuwa tę kopię.",
   "done.next.title": "Potem w Home Assistant",
   "done.undo": "Cofnij",
+  "done.keptNewer.title": "{app} {version} już tu jest",
+  "done.keptNewer.body": "Ta wersja jest nowsza niż ta, którą instaluje Kiln, więc Kiln ją zachował razem z Twoimi ustawieniami.",
   "done.launchers.title": "Inna aplikacja może otworzyć się nad {app}",
   "done.launchers.body": "{apps} może uruchamiać się sama przy starcie panelu. Kiln zostawił ją bez zmian. Jeśli przejmuje ekran, odinstaluj ją albo wyłącz jej autostart.",
   "done.backToKiln": "Wróć do Kiln",
