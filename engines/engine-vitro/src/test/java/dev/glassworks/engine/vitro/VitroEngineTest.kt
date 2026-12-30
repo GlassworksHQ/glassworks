@@ -1943,6 +1943,14 @@ class VitroEngineTest {
         assertTrue("another one for whoever asked on the first", session.connection() != before)
     }
 
+    @Test fun aPageKnowsTheWebContextItOpenedWith() {
+        val file = activity.getSharedPreferences("homes", 0)
+        file.edit().putString("web_context:", "1:made-up").commit()
+        val session = vitroView(readyPage()).session!!
+        file.edit().putString("web_context:", "2:next").commit()
+        assertEquals("made-up", session.pageContext)
+    }
+
     /** The same Home Assistant after a restart: its release is known again as it signs in, and nothing is drawn again for it. */
     @Test
     fun aRestartKeepsTheViewAndItsDialogOnEveryRelease() {

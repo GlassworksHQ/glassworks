@@ -102,6 +102,29 @@ class GeckoBehaviourPinTest {
         }
     }
 
+    @Test fun aSignOutUnderATestsDashboardLoadsItAgainInTheNewContext() = harness().use { h ->
+        h.signIn("https://homeassistant.local") // moved, no revoke request
+        val test = "http://127.0.0.1:8089/clarity-ref/start"
+        val screen = h.app.glassworks.screen
+        screen.testHold(h.app, 1_800)
+        try {
+            screen.setTestDashboard(h.app, test)
+            h.idle()
+            val before = h.session
+            val same = h.eventsDuring { HaAuth.signInStored("the same page") }
+            assertTrue("a sign-in alone leaves it: $same", same.none { ".load " in it })
+            val done = LinkedBlockingQueue<Boolean>()
+            HaAuth.signOut("test") { done += it }
+            assertEquals(true, done.poll(10, TimeUnit.SECONDS))
+            val loads = h.eventsDuring {}.filter { ".load " in it }
+            assertTrue(h.session !== before)
+            assertEquals(WebContexts.current(h.app, ""), h.session.settings.contextId)
+            assertEquals(listOf("s${GeckoShadows.sessions.size}.load $test"), loads)
+        } finally {
+            screen.testHold(h.app, 0)
+        }
+    }
+
     @Test fun loginBeforePostedReleaseKeepsItsNewSession() = loginAtSignOut(releaseFirst = false)
 
     @Test fun loginAfterPostedReleaseKeepsItsNewSession() = loginAtSignOut(releaseFirst = true)

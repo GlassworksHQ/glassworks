@@ -73,8 +73,8 @@ class HomesSignInTest {
         val asked = CopyOnWriteArrayList<String>()
         /** Requests for this refresh token wait for [go]; [waiting] counts down as one does. */
         @Volatile var slow: String? = null
-        val waiting = CountDownLatch(1)
-        val go = CountDownLatch(1)
+        @Volatile var waiting = CountDownLatch(1)
+        @Volatile var go = CountDownLatch(1)
         /** Refresh tokens it no longer takes. */
         val ended = CopyOnWriteArrayList<String>()
 
@@ -1396,6 +1396,78 @@ class HomesSignInTest {
         assertEquals("test", HaAuth.accessDenied)
         assertFalse(HaAuth.takeLeftHome())
         denied(null)
+    }
+
+    /** A refusal that's on its way when someone signs out ends the sign-in first. [then] runs before the sign-out gets its turn. */
+    private fun panelSignOutBehindAnExpiry(then: () -> Unit) {
+        x.slow = "x-one"
+        x.ended += "x-one"
+        val refused = LinkedBlockingQueue<HaAuth.Access>()
+        HaAuth.accessToken(force = true) { then(); refused += it }
+        assertTrue(x.waiting.await(10, TimeUnit.SECONDS))
+        val done = LinkedBlockingQueue<Boolean>()
+        HaAuth.signOut("queued") { done += it }
+        x.go.countDown()
+        assertTrue((refused.poll(10, TimeUnit.SECONDS) as HaAuth.Access.Failed).signedOut)
+        assertEquals(prefs.auth == null, done.poll(10, TimeUnit.SECONDS))
+    }
+
+    @Test fun aPanelSignOutBehindAnExpiryStillRetiresThePageUnlessSomeoneSignedInAgain() {
+        app.getSharedPreferences("kiosk", 0).edit().clear().commit()
+        try {
+            prefs.setHaUrl(x.base, "manual")
+            for (again in listOf(true, false)) {
+                x.ended.clear(); x.waiting = CountDownLatch(1); x.go = CountDownLatch(1)
+                HaAuth.storeSignIn(x.signIn("one"), "test", notify = false)
+                val before = WebContexts.current(app, "")
+                HaPageStorage.of(app).put(x.base, """{"tab":"mine"}""")
+                panelSignOutBehindAnExpiry { if (again) HaAuth.storeSignIn(x.signIn("two"), "again", notify = false) }
+                finishPageWrites()
+                if (again) {
+                    assertEquals(x.signIn("two"), prefs.auth)
+                    assertEquals("the newer sign-in's page", before, WebContexts.current(app, ""))
+                    assertEquals("mine", HaPageStorage.of(app).items(x.base)?.optString("tab"))
+                    prefs.auth = null
+                } else {
+                    assertNull(prefs.auth)
+                    assertNotEquals(before, WebContexts.current(app, ""))
+                    assertNull(HaPageStorage.of(app).items(x.base))
+                }
+            }
+        } finally {
+            app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket", true).commit()
+        }
+    }
+
+    @Test fun aPocketSignOutBehindAnExpiryStillRetiresThePageUnlessSomeoneSignedInAgain() {
+        val (a, b) = two()
+        val lock = HaAuth::class.java.getDeclaredField("homeLock").apply { isAccessible = true }.get(HaAuth)
+        val expire = HaAuth::class.java.declaredMethods.single { it.name == "clearHomeRefused" }.apply { isAccessible = true }
+        HaPageStorage.of(app).put(x.base, """{"tab":"mine"}""")
+        for (again in listOf(true, false)) {
+            val before = WebContexts.current(app, "")
+            val done = LinkedBlockingQueue<Boolean>()
+            // The sign-out's own thread waits for the lock while the sign-in ends.
+            synchronized(lock) {
+                HaAuth.signOut("queued") { done += it }
+                expire.invoke(HaAuth, a, homes.signIn(a), HaAuth.signInGeneration, "invalid_grant", false)
+                assertNull(homes.signIn(a))
+                if (again) HaAuth.storeSignIn(x.signIn("again"), "test", a, notify = false)
+            }
+            assertEquals(!again, done.poll(10, TimeUnit.SECONDS))
+            finishPageWrites()
+            assertEquals(x.signIn("two"), homes.signIn(b))
+            assertEquals("the other home's", b, WebContexts.current(app, b))
+            if (again) {
+                assertEquals(x.signIn("again"), homes.signIn(a))
+                assertEquals("the newer sign-in's page", before, WebContexts.current(app, ""))
+                assertEquals("mine", HaPageStorage.of(app).items(x.base)?.optString("tab"))
+            } else {
+                assertNull(homes.signIn(a))
+                assertNotEquals(before, WebContexts.current(app, ""))
+                assertCopyRemoved("")
+            }
+        }
     }
 
     @Test fun aSignOutAfterExpiryThatWasNotSavedSaysSo() {

@@ -229,6 +229,8 @@ class VitroSession(
      * when the panel has no copy for this Home Assistant: a web island starts its card's storage from it (#881).
      */
     val pageStorage: () -> JSONObject? = { null },
+    /** The web context this page opened with ([dev.glassworks.web.WebContexts]): what it still says after a sign-out isn't the next one's. */
+    val pageContext: String? = null,
     /**
      * HA's `showToast`: a toast over the page ([HaToast]), which outlives the card or sheet that showed it (an update
      * that failed after its dialog closed). Main thread. The default (tests, no engine) shows nothing.
