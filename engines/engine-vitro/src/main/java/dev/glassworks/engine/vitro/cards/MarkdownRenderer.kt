@@ -1289,6 +1289,11 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             }
             else -> {
                 inlineMargin(sb, s.margin[3])
+                // Minikin scans printable ASCII for '@' and then breaks before dots. An LTR mark keeps the
+                // address intact but lets CSS break-word use the last letter that fits, as on the page (#5032).
+                if (n.tag == "a" && n.attrs["href"]?.startsWith("mailto:", ignoreCase = true) == true &&
+                    n.children.singleOrNull()?.text?.let { '@' in it && it.all { ch -> ch in '!'..'~' } } == true
+                ) sb.append('\u200E')
                 val start = sb.length
                 val mul = alphaMul * s.opacity
                 val code = n.tag == "code"
