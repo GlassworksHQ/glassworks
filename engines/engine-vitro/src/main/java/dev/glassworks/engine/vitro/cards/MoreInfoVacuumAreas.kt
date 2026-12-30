@@ -21,6 +21,8 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.ServiceCallOutcome
 import dev.glassworks.engine.vitro.data.VacuumAreas
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.followPageParagraph
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -40,19 +42,22 @@ import kotlin.math.roundToInt
 internal class VacuumCleanAreasButton(private val ctx: VitroCardContext) : HaSelectMenuBox(ctx.context, selectMenuFill(ctx)) {
     private val icon = MdiIconView(ctx.context)
     private val next = MdiIconView(ctx.context)
+    // more-info-vacuum fixes the button text to the left even when its paragraph reads from the right.
     private val label = cssText(ctx, ctx.pageSize(PageSize.S), ctx.theme.primaryTextColor).apply {
+        followPageParagraph()
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         setCssLetterSpacing(ctx.spacingEm(0.4f, ctx.pageSize(PageSize.S)))
         text = HaText.ui("ui.dialogs.more_info_control.vacuum.cleaning")
-        gravity = Gravity.CENTER_VERTICAL
+        gravity = Gravity.CENTER_VERTICAL or Gravity.LEFT
     }
     private val value = cssText(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor).apply {
+        followPageParagraph()
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         setCssLetterSpacing(ctx.spacingEm(0.25f, ctx.pageSize(PageSize.M)))
         text = HaText.ui("ui.dialogs.more_info_control.vacuum.by_area")
-        gravity = Gravity.CENTER_VERTICAL
+        gravity = Gravity.CENTER_VERTICAL or Gravity.LEFT
     }
 
     init {
@@ -307,7 +312,7 @@ internal class VacuumCleanAreasView(
     private fun sectionView(section: VacuumAreas.Section, label: Boolean, index: Int): View = LinearLayout(ctx.context).apply {
         orientation = VERTICAL
         if (label) {
-            val header = LinearLayout(ctx.context).apply {
+            val header = MirrorLinearLayout(ctx.context).apply {
                 orientation = HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
@@ -317,6 +322,7 @@ internal class VacuumCleanAreasView(
                     LayoutParams(iconSize, iconSize).apply { marginEnd = ctx.px(8f) })
             }
             val name = cssText(ctx, ctx.pageSize(PageSize.M), theme.secondaryTextColor, Inter.MEDIUM).apply {
+                followPageParagraph()
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 text = section.floor?.name ?: HaText.ui("ui.dialogs.more_info_control.vacuum.other_areas")

@@ -65,7 +65,7 @@
       "keep": {
         "title": "Zachowaj moje ustawienia",
         "detail": "Przywraca oryginalne oprogramowanie i aplikacje Aqara, zachowując Wi-Fi i ustawienia panelu.",
-        "restored": "Panel uruchamia się ponownie z oryginalnym oprogramowaniem i aplikacjami Aqara. Wi-Fi i ustawienia zostały zachowane. Aby później zacząć od zera, użyj opcji Przywróć ustawienia fabryczne w ustawieniach zaawansowanych Aqara."
+        "restored": "Panel uruchamia się ponownie z oryginalnym oprogramowaniem i aplikacjami Aqara. Wi-Fi i ustawienia zostały zachowane. Aby później zacząć od zera, użyj opcji Przywróć ustawienia fabryczne w ustawieniach zaawansowanych Aqara. Debugowanie USB jest nadal włączone; przywrócenie ustawień fabrycznych też je wyłączy."
       },
       "giveBack": {
         "lede": "Zostaw panel włączony i podłączony. Kiln usunie Glassworks i ponownie włączy aplikacje Aqara przed przywróceniem Twojej kopii zapasowej.",

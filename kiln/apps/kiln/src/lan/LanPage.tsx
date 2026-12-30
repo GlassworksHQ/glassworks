@@ -96,9 +96,9 @@ function Screen({ lan, v, busy }: { lan: LanSession; v: LanView; busy: boolean }
       const s = v.setup;
       switch (s.phase) {
         case 'wifi': return <Wifi busy={busy} steps={lan} setup={s} />;
-        case 'ha': return <HomeAssistant key="ha" busy={busy} steps={lan} setup={s} />;
-        case 'panes': return <Panes busy={busy} steps={lan} setup={s} />;
-        case 'radio': return <Radio key={s.radio.mode} busy={busy} steps={lan} setup={s} />;
+        case 'ha': return <HomeAssistant key={`ha ${lan.fresh}`} busy={busy} steps={lan} setup={s} />;
+        case 'panes': return <Panes key={`panes ${lan.fresh}`} busy={busy} steps={lan} setup={s} />;
+        case 'radio': return <Radio key={`${s.radio.mode} ${lan.fresh}`} busy={busy} steps={lan} setup={s} />;
         case 'radio-next': return <RadioNext busy={busy} steps={lan} setup={s} />;
         default:
           return <section className="card" aria-labelledby="h"><h2 id="h">{t('lan.connecting')}</h2><div className="bar wait"><i /></div></section>;
