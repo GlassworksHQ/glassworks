@@ -55,6 +55,8 @@ run() { if [[ $DRY -eq 1 ]]; then echo "  + $*"; else "$@"; fi; }
 # Like run, but never fails the script (for idempotent steps such as re-granting).
 try() { if [[ $DRY -eq 1 ]]; then echo "  + $* || true"; else "$@" || true; fi; }
 sh_() { run adb shell "$@"; }
+# What a command said, two spaces in.
+indent() { local nl=$'\n'; printf '  %s\n' "${1//$nl/$nl  }"; }
 
 # ---- Wi-Fi ownership and the signing-key switch (frames/aqara-s1-plus/docs/install.md; frames/aqara-s1-plus/installer/src/switch.ts) ----
 # Android 10 forgets every Wi-Fi network an app saved when that app is uninstalled, and Glassworks
@@ -448,7 +450,7 @@ switch_key() {
   SW_FRESH=1 # from before the install: Android may have it running before `adb install` returns
   out=$(adb install -r -g "$APK" 2>&1) || true
   if ! grep -q Success <<<"$out"; then
-    sed 's/^/  /' <<<"$out"
+    indent "$out"
     # The data copy is the only one left until a restore worked: keep it otherwise, and say where.
     if adb shell pm install -r -g "$OLD_APK" | grep -q Success; then
       if [[ $HAS_ROOT -eq 0 ]]; then
@@ -679,7 +681,7 @@ if [[ $DRY -eq 1 ]]; then
   fi
 else
   out=$(adb install -r -g "$APK" 2>&1) || true
-  sed 's/^/  /' <<<"$out"
+  indent "$out"
   if ! grep -q Success <<<"$out"; then
     if is_downgrade "$out"; then
       keep_newer
@@ -729,7 +731,7 @@ if [[ -n "$KEYBOARD" ]]; then
   if [[ $DRY -eq 1 ]]; then echo "  + adb install -r $KEYBOARD"
   else
     out=$(adb install -r "$KEYBOARD" 2>&1) || true
-    sed 's/^/  /' <<<"$out"
+    indent "$out"
     if is_downgrade "$out"; then echo "  A newer keyboard is already on the panel: kept."
     elif ! grep -q Success <<<"$out"; then echo "ERROR: installing $KEYBOARD failed" >&2; exit 1; fi
   fi
