@@ -333,4 +333,13 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** More Info offers Directions on hosts that can open them. Tapping the title no longer enlarges the dialog. */
     MORE_INFO_DIRECTIONS(2027, 1),
+
+    /** Mobile camera controls and the header respect the safe area while the picture fills the sheet. */
+    MORE_INFO_CAMERA_EDGES(2027, 1),
+
+    /** The temperature unit takes its own width in the weather dialog. */
+    MORE_INFO_WEATHER_UNIT(2027, 1),
+
+    /** A custom registry icon takes precedence over the update picture in More Info. */
+    MORE_INFO_UPDATE_ICON(2027, 1),
 }

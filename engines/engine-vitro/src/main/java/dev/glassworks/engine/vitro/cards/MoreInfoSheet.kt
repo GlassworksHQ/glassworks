@@ -31,6 +31,7 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.PausableTimer
+import dev.glassworks.engine.vitro.ui.SafeArea
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -250,7 +251,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             val filled = fillWindow
             val wasCompact = compact
             viewportDp = w to h
-            header.resize(wideHeader)
+            header.resize(wideHeader, if (edgeCamera != null) safeArea else SafeArea.NONE)
             if (!wide && lastWidth > 0) resetSheetMotion()
             if (filled != fillWindow) panel.style(theme, wide, if (fillWindow) 0f else DialogCorners.dialog(theme) * ctx.dp)
             if (wide) panel.layoutParams = panelParams()
@@ -594,7 +595,26 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private val resizers = mutableListOf<() -> Unit>()
     private var controlPadding = false
 
+    // ha-adaptive-dialog puts the side insets on the header only for the camera's default mobile view.
+    private var edgeCamera: CameraViewport? = null
+    private var safeArea = SafeArea.NONE
+
+    override fun onApplyWindowInsets(insets: android.view.WindowInsets): android.view.WindowInsets {
+        safeArea = SafeArea.of(insets, this)
+        edgeCamera?.let { applyCameraInsets(it) }
+        return super.onApplyWindowInsets(insets)
+    }
+
+    private fun applyCameraInsets(camera: CameraViewport) {
+        header.resize(wideHeader, safeArea)
+        camera.safeArea(safeArea)
+    }
+
     private fun releaseBody() {
+        if (edgeCamera != null) {
+            edgeCamera = null
+            header.resize(wideHeader)
+        }
         fontRefresher.cancelScroll()
         resizers.clear()
         controlPadding = false
@@ -640,6 +660,10 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             val mounted = presenter.mount(host, id, s)
             canBindFirstState = mounted is LateStateBinding
             withWarnings(ctx, body, id, withMembersSection(ctx, body, id, follows, mounted) { members = it })
+        }
+        if (!wide && presenter.padding == MoreInfoPadding.CAMERA && !showingHistory &&
+            HaRelease.has(HaChange.MORE_INFO_CAMERA_EDGES, ctx.haConfig())) {
+            edgeCamera = (body.getChildAt(0) as? CameraViewport)?.also(::applyCameraInsets)
         }
         binding = bound
         releasers += {

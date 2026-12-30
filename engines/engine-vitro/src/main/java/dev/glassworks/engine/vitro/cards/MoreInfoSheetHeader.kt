@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.SafeArea
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -125,8 +126,8 @@ internal class MoreInfoSheetHeader(
         menuButton.visibility = if (hasMenu && ownView) View.VISIBLE else View.GONE
     }
 
-    fun resize(wide: Boolean) {
-        bar.applySides(wide)
+    fun resize(wide: Boolean, safe: SafeArea = SafeArea.NONE) {
+        bar.applySides(wide, safe)
         val lp = titles.layoutParams as LinearLayout.LayoutParams
         val gap = titleGap(wide)
         if (lp.leftMargin == gap) return
@@ -156,9 +157,9 @@ internal class MoreInfoSheetHeader(
         })
     }
 
-    private fun View.applySides(wide: Boolean) {
+    private fun View.applySides(wide: Boolean, safe: SafeArea = SafeArea.NONE) {
         val side = ctx.span(0f, if (wide) 8f else 4f)
-        setPadding(side, 0, side, 0)
+        setPadding(side + safe.left, 0, side + safe.right, 0)
     }
 
     /** ha-dialog-header: 68 px, 8 px sides at (min-width: 450px) and (min-height: 500px) else 4 px, 48 px icon buttons. */
