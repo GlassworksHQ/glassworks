@@ -142,8 +142,8 @@ export default function PrivacyPage() {
         </p>
         <p>
           Each install result can also include the version of Kiln you&rsquo;re using, which is the same for everyone
-          using Kiln at that moment, and your computer&rsquo;s system as one word: Windows, macOS, Linux, ChromeOS, Android or other. We don&rsquo;t send
-          your browser&rsquo;s name or version.
+          using Kiln at that moment, and your computer&rsquo;s system as one word: Windows, macOS, Linux, ChromeOS,
+          Android or other. We don&rsquo;t send your browser&rsquo;s name or version.
         </p>
         <p>
           To tell one install that stopped five times from five installs that stopped once, the open Kiln page counts

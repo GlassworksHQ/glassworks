@@ -147,8 +147,8 @@ keep no order of arrival. When a frame has a single result in a week, someone wi
 entries belong together.
 
 Older Kilns send none of this and still count. Their reason `loaderStart` also stood for errors without a name, so it's
-shown as "cause unknown". A Kiln version more than a day ahead is refused. One older than 60 days, or beyond 60 per frame
-and week, counts as "other".
+shown as "cause unknown". A Kiln version more than a day ahead is refused. One older than 60 days, or beyond 60 per
+frame and week, counts as "other".
 
 **Deploy the Worker before a Kiln that sends something new.** It refuses fields and reasons it doesn't know.
 
