@@ -1058,6 +1058,52 @@ describe('a second install keeps the way back to the original system', () => {
     expect(document.body.textContent).toContain('Restore point found');
   });
 
+  it('says that it is checking while it reads and compares the device: over USB, before the first write, at Try again and after a reload', async () => {
+    const one = rig();
+    await install(one);
+    // the device's answers wait until the test lets them go
+    let go: (() => void)[] = [];
+    const held = { on: false };
+    const gate = async () => { if (held.on) await new Promise<void>((x) => go.push(x)); };
+    const progress = tab();
+    let failed = false;
+    const r = rig({ dev: one.dev, store: one.store, progress, deps: {
+      requestAdb: async () => { const a = one.adb(); const pull = a.pull!.bind(a); return Object.assign(a, { pull: async (...x: Parameters<typeof pull>) => { await gate(); return pull(...x); } }); },
+      requestFastboot: async () => { const fb = one.dev.fastboot(); return { ...fb, partitionSize: async (x: string) => { await gate(); return fb.partitionSize(x); },
+        flashBlob: async (what: string, b: Blob, on?: (x: number) => void) => { if (what === 'userdata' && !failed) { failed = true; throw new Error('the cable came out'); } await fb.flashBlob(what, b, on); } }; },
+    } });
+    const app = () => new AppSession({ frame, connect: async () => { throw new Error('not here'); } }, true);
+    await r.image.startUndo();
+    render(<ImageFlow image={r.image} app={app()} />);
+    /** Runs `what` with the device's answers held: the page says it is checking from the first one until they came. */
+    const seen = async (what: () => Promise<void>) => {
+      held.on = true;
+      let end!: Promise<void>;
+      act(() => { end = what(); });
+      await vi.waitFor(() => expect(go.length).toBeGreaterThan(0));
+      await act(async () => {});
+      expect(screen.getAllByRole('status').map((x) => x.textContent)).toContain('Check the restore point');
+      expect(document.body.textContent).not.toContain('Pick the Mirror');
+      held.on = false;
+      await act(async () => { go.forEach((x) => x()); go = []; await end; });
+      expect(r.image.state.undo?.checking).toBeUndefined();
+    };
+    await seen(() => r.image.undoRestart());
+    expect(r.image.state.undo?.at).toBe('fastboot');
+    await seen(() => r.image.undoFlash());
+    expect(r.image.state.undo?.at).toBe('error');
+    await seen(() => r.image.undoFlash());
+    expect(r.image.state.undo?.at).toBe('startup');
+    cleanup();
+    progress.set({ at: 'undo', image: RECIPE.id, serial: FAKE_SERIAL, digest: 'any', restore: (await one.store.restores())[0]! });
+    // a reload: never "this browser doesn't have one saved" while it still reads the one it has
+    const again = rig({ dev: one.dev, store: one.store, progress });
+    expect(again.image.state.undo).toEqual({ at: 'start', checking: true });
+    render(<ImageFlow image={again.image} app={app()} />);
+    expect(document.body.textContent).not.toContain('This browser doesn\'t have one saved');
+    await act(async () => { await vi.waitFor(() => expect(again.image.state.undo).toEqual({ at: 'start', source: 'browser' })); });
+  });
+
   it('after a stopped install and a reload, a restore point that can\'t be read says why', async () => {
     const one = rig({ fail: (w) => w === 'flash userdata' && one_.n++ === 1 });
     const one_ = { n: 0 };
