@@ -190,7 +190,7 @@ export async function sameSigner(p: PanelShell, app: AppId, apk: Uint8Array): Pr
   const there = line.slice(from + 1, Math.max(from + 1, to)); // cut off before the `]`: part of a hash isn't one
   if (from < 0 || !there || [...there].some((c) => !'0123456789abcdef'.includes(c))) return undefined;
   const certs = apkCertificates(apk);
-  if (!certs.length) return undefined;
+  if (certs.length !== 1) return undefined;
   return certs.some((cert) => (cert.reduce((h, b) => (Math.imul(31, h) + ((b << 24) >> 24)) | 0, 1) >>> 0).toString(16) === there);
 }
 

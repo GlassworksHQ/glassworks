@@ -104,6 +104,8 @@ export class FakeAndroid implements PanelShell {
   installOp: 'allow' | 'default' = 'default';
   private installOpReads = 0;
   admins = new Set<string>();
+  /** The activity on the screen. */
+  front?: string;
   /** the home app Android opens; RESOLVER while it would ask */
   home = LAUNCHER;
   /** the other enabled apps that answer HOME, besides Settings' FallbackHome */
@@ -141,7 +143,7 @@ export class FakeAndroid implements PanelShell {
     if (cmd.startsWith('cmd ') && sdk < 24) return { out: '/system/bin/sh: cmd: not found\n', code: 127 };
     const on = appIsOn(cmd, PKG);
     if (on) return on;
-    if (cmd === `am start -W -n ${this.app.home}`) return ok(`Starting: Intent { cmp=${this.app.home} }\nStatus: ok\nActivity: ${this.app.home}\nComplete\n`);
+    if (cmd === 'dumpsys activity activities') return ok(`  mResumedActivity: ${this.front ? `ActivityRecord{4c1d2e u0 ${this.front} t12}` : 'null'}\n`);
     if (cmd === `cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME -p ${PKG}`) return ok(`priority=0\n${this.app.home}\n`);
     if (cmd === 'pm list packages dev.glassworks.play') return ok(o.play ? 'package:dev.glassworks.play\n' : '');
     if (cmd === `dumpsys package ${PKG}`) {
@@ -185,6 +187,7 @@ export class FakeAndroid implements PanelShell {
     if (cmd === 'am get-current-user') return o.noCurrentUser ? { out: 'Unknown command: get-current-user\n', code: 1 } : ok(o.secondUser ? '10\n' : '0\n');
     if (cmd === 'dumpsys device_policy') return ok(`Current Device Policy Manager state:\n  Enabled Device Admins (User 0, provisioningState: 0):\n${[...this.admins].map((a) => `    ${a}:\n      uid=10123\n`).join('')}`);
     if ((m = /^am start -n (\S+)/.exec(cmd)) && m[1] === this.app.activity) {
+      this.front = this.app.activity;
       if (cmd.endsWith('--ez remove_admin true') && this.app.admin) this.admins.delete(this.app.admin);
       return ok(`Starting: Intent { cmp=${this.app.activity} (has extras) }\n`);
     }

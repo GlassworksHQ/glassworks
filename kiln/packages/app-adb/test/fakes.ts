@@ -162,8 +162,8 @@ export function fakeApk(pkg = 'sh.edm.s1kiosk', o: { utf8?: boolean; libs?: Reco
   return zip([['AndroidManifest.xml', axml(pkg, !!o.utf8, o)], ['classes.dex', new TextEncoder().encode('dex\n035\0')], ...libs, ...(o.extraEntries ?? [])]);
 }
 
-/** [apk] with an APK signature block that names [cert] (v2, or v3): only what Kiln reads of it, no signature. */
-export function signedBy(apk: Uint8Array, cert: Uint8Array, id = 0x7109871a): Uint8Array {
+/** [apk] with an APK signature block that names [cert] (v2, or v3), or several signers: only what Kiln reads of it, no signature. */
+export function signedBy(apk: Uint8Array, cert: Uint8Array | Uint8Array[], id = 0x7109871a): Uint8Array {
   const lp = (...parts: Uint8Array[]) => {
     const n = parts.reduce((x, p) => x + p.length, 0);
     const out = new Uint8Array(4 + n);
@@ -172,7 +172,7 @@ export function signedBy(apk: Uint8Array, cert: Uint8Array, id = 0x7109871a): Ui
     for (const p of parts) { out.set(p, at); at += p.length; }
     return out;
   };
-  const value = lp(lp(lp(lp(), lp(lp(cert)))));
+  const value = lp(...(Array.isArray(cert) ? cert : [cert]).map((c) => lp(lp(lp(), lp(lp(c))))));
   const size = 12 + value.length + 24;
   const block = new Uint8Array(size + 8);
   const v = new DataView(block.buffer);

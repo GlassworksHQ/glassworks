@@ -3,7 +3,7 @@
 // shows no chooser, then hand over to set-up. Undo's "keep its settings" gives the screen back the same way, in
 // reverse. Everything here reads before it writes, and refuses an unexpected panel before changing anything.
 import type { PanelShell } from '@glassworks/adb';
-import { applySettings, apkHome, apkInfo, compileInBackground, dropAdmin, kioskVersion, RADIO_OFF_MS, RADIO_POLL_MS, restoreRadioOff, Steps, type StepFn } from '@glassworks/app-adb';
+import { applySettings, apkHome, apkInfo, compileInBackground, dropAdmin, kioskVersion, q, RADIO_OFF_MS, RADIO_POLL_MS, restoreRadioOff, Steps, type StepFn } from '@glassworks/app-adb';
 import { Refused, sha256Hex, type AppPhase, type AppResult, type UsbGrant, type UsbIdentified, type UsbPlan } from '@glassworks/kiln-core';
 import design from '../../design/frame.json';
 import { APK_ABI, checkAndroid, isStockHome, NSPANEL_APP, STOCK_PACKAGE, UNREADABLE } from './app';
@@ -175,14 +175,15 @@ async function home(p: PanelShell, to: 'stock' | 'glassworks', sleep: typeof wai
 }
 
 /**
- * The hold, then eWeLink as the home screen, in one command, and with Glassworks still the home screen after that, the hold
- * goes again, so the agent goes on repairing it. `nohup`: Kiln's commands have a terminal on Android 8.1, and the shell on
- * it gets SIGHUP when the cable goes (adbd, shell_service.cpp), which could stop it right after the hold. In the foreground
- * it still gives the exit code. Read in Android's source, not tried on a panel.
+ * The hold, then eWeLink as the home screen, in one command. Without eWeLink as the home screen after that (Glassworks,
+ * Android's chooser or another app), the hold goes again, so the agent goes on repairing it. `nohup`: Kiln's commands have
+ * a terminal on Android 8.1, and the shell on it gets SIGHUP when the cable goes (adbd, shell_service.cpp), which could
+ * stop it right after the hold. In the foreground it still gives the exit code. Read in Android's source, not tried on a panel.
  */
 async function holdForStock(p: PanelShell, component: string) {
-  await read(p, `nohup sh -c "touch ${HOME_HOLD}; cmd package set-home-activity '${component}'; ` +
-    `if cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME | grep -q '^${pkg}/'; then rm -f ${HOME_HOLD}; fi" </dev/null >/dev/null 2>&1`);
+  const script = `touch ${HOME_HOLD}; cmd package set-home-activity ${q(component)}; ` +
+    `if ! cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME | grep -q '^${stock}/'; then rm -f ${HOME_HOLD}; fi`;
+  await read(p, `nohup sh -c ${q(script)} </dev/null >/dev/null 2>&1`);
 }
 
 /** Gives the screen back to eWeLink. The hold stays only when eWeLink has it: each try sets it and takes it away again otherwise. */

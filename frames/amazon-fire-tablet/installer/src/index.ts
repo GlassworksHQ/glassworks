@@ -700,29 +700,51 @@ async function restoreFireOsTweaks(shell: PanelShell, onStep?: (step: string, de
   return left;
 }
 
+/** How long Glassworks may take to come to the front, in looks a second apart, and for how many of them it has to stay there. */
+const FRONT_LOOKS = 20, FRONT_STAYS = 4;
+
 /**
- * Before Amazon's launcher goes off: Glassworks is turned on, Android has it as a home app, and it opens. Read anew here,
- * and `am start` alone doesn't say: it exits 0 even when Android couldn't start the app. Throws otherwise.
+ * Whether the app, started before, is on the screen and stays there: the same activity record in several looks, so an app
+ * that crashes, or that Android starts again and again, doesn't count. `am start` can't say: it exits 0 when the app
+ * couldn't start, and with -W it answers at once for an app in front, or waits without an end for one that isn't.
  */
-async function opensAsHome(shell: PanelShell, app: { package: string; home: string }): Promise<void> {
+async function staysInFront(shell: PanelShell, pkg: string, sleep: (ms: number) => Promise<void>): Promise<'yes' | 'never' | 'left'> {
+  let record: string | undefined, seen = 0, ever = false;
+  for (let i = 0; i < FRONT_LOOKS; i++) {
+    if (i) await sleep(1000);
+    const res = await shell.run('dumpsys activity activities');
+    // Android 9 to 11 say mResumedActivity or ResumedActivity, later ones topResumedActivity
+    const line = res.out.split(/\r?\n/).find((l) => /\b(?:mR|topR|R)esumedActivity\s*[:=]/.test(l) && l.includes(` ${pkg}/`));
+    const now = line && /ActivityRecord\{(\w+)/.exec(line)?.[1];
+    seen = now === undefined ? 0 : now === record ? seen + 1 : 1;
+    record = now;
+    ever ||= now !== undefined;
+    if (seen >= FRONT_STAYS) return 'yes';
+  }
+  return ever ? 'left' : 'never';
+}
+
+/**
+ * Before Amazon's launcher goes off: Glassworks is turned on, Android has it as a home app, and it is on the screen and
+ * stays there. Read anew here. Throws otherwise.
+ */
+async function opensAsHome(shell: PanelShell, app: { package: string }, sleep: (ms: number) => Promise<void>): Promise<void> {
   const left = 'so it left Amazon\'s home screen on';
-  let missing: string | undefined;
+  let missing: string | undefined, front: 'yes' | 'never' | 'left' = 'never';
   try {
     const on = await shell.run(`pm list packages -e --user 0 ${app.package}`);
     if (on.code !== 0 || !hasPackageLine(on.out, app.package)) missing = 'it isn\'t turned on';
     else {
       const home = await shell.run(`cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME -p ${app.package}`);
       if (home.code !== 0 || !answerLines(home.out).at(-1)?.startsWith(`${app.package}/`)) missing = 'Android doesn\'t have it as a home app';
-      else {
-        const start = await shell.run(`am start -W -n ${app.home}`);
-        if (start.code !== 0 || !answerLines(start.out).includes('Status: ok')) missing = firstLine(start.out) || 'no answer';
-      }
+      else front = await staysInFront(shell, app.package, sleep);
     }
   } catch (e) {
     if (e instanceof ReadTimeout) throw e;
     throw new Error(`Check the cable, then try again. Glassworks is installed, but Kiln couldn't tell whether it opens (${e instanceof Error ? e.message : String(e)}), ${left}.`, { cause: e });
   }
   if (missing) throw new Error(`Restart the tablet, then try again. Glassworks is installed, but Kiln couldn't confirm that it opens (${missing}), ${left}.`);
+  if (front !== 'yes') throw new Error(`Turn the tablet's screen on, then try again. Glassworks is installed, but it didn't ${front === 'left' ? 'stay in the front' : 'come to the front'}, ${left}.`);
 }
 
 /**
@@ -740,7 +762,7 @@ export async function installFireTablet(p: PanelShell, o: UsbInstallOptions): Pr
   const installed = await installGeneric(shell, {
     ...o,
     onSetHomeFailed: async ({ plan }) => {
-      await opensAsHome(mustAnswer(shell), plan.app);
+      await opensAsHome(mustAnswer(shell), plan.app, o.sleep ?? ((ms) => new Promise((r) => { setTimeout(r, ms); })));
       try {
         const outcome = await saveAndDisablePackage(mustAnswer(shell), FIRE_LAUNCHER_SPEC, o.onStep);
         return outcome === 'disabled' ? { retry: 'Amazon\'s home screen is off' } : 'skip-chooser';

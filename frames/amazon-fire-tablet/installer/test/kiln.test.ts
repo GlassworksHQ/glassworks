@@ -915,7 +915,7 @@ describe('answers that get lost', () => {
 
 describe('a newer Glassworks on the Fire tablet', () => {
   const APP = 'dev.glassworks.generic_android';
-  const OFF = `pm disable-user --user 0 ${FIRE_LAUNCHER_PKG}`;
+  const OFF = `pm disable-user --user 0 ${FIRE_LAUNCHER_PKG}`, FRONT = 'dumpsys activity activities';
   const make = () => { const p = new FakeFireTablet({ installed: 700 }); p.home = `${FIRE_LAUNCHER_PKG}/.Launcher`; p.fireLauncherBlocksHome = true; return p; };
   const install = (p: FakeAndroid) => installFireTablet(p, { apk: fakeGenericApk(), handoff: false, sleep: async () => {} });
 
@@ -937,12 +937,25 @@ describe('a newer Glassworks on the Fire tablet', () => {
   it.each([
     ['it goes off meanwhile', (c: string, n: number) => (c === `pm list packages -e --user 0 ${APP}` && n > 1 ? { out: '', code: 0 } : undefined), /^Restart the tablet, then try again.*it isn't turned on.*so it left Amazon's home screen on\.$/],
     ['it isn\'t a home app', (c: string) => (c.endsWith(` -p ${APP}`) ? { out: 'No activity found\n', code: 0 } : undefined), /^Restart the tablet, then try again.*left Amazon's home screen on\.$/],
-    ['am start fails with exit 0', (c: string) => (c.startsWith('am start -W ') ? { out: 'Starting: Intent { }\nError: Activity class does not exist.\n', code: 0 } : undefined), /^Restart the tablet, then try again.*left Amazon's home screen on\.$/],
-    ['am start has no answer', (c: string) => (c.startsWith('am start -W ') ? { out: '', code: -1 } : undefined), /^Check the cable, then try again.*left Amazon's home screen on\.$/],
+    ['it never comes to the front', (c: string) => (c === FRONT ? { out: '  mResumedActivity: ActivityRecord{1a2b u0 com.example.other/.Main t3}\n', code: 0 } : undefined), /^Turn the tablet's screen on, then try again.*didn't come to the front.*left Amazon's home screen on\.$/],
+    ['the screen is off', (c: string) => (c === FRONT ? { out: '  mResumedActivity: null\n', code: 0 } : undefined), /^Turn the tablet's screen on, then try again.*didn't come to the front/],
+    ['it crashes right after', (c: string, n: number) => (c === FRONT && n > 2 ? { out: '  mResumedActivity: null\n', code: 0 } : undefined), /^Turn the tablet's screen on, then try again.*didn't stay in the front/],
+    ['it crashes and Android starts it again and again', (c: string, n: number) => (c === FRONT ? { out: `  mResumedActivity: ActivityRecord{${n}c u0 ${APP}/.Main t3}\n`, code: 0 } : undefined), /^Turn the tablet's screen on, then try again.*didn't stay in the front/],
+    ['a package that only starts like ours is in front', (c: string) => (c === FRONT ? { out: `  mResumedActivity: ActivityRecord{1a2b u0 ${APP}.other/.Main t3}\n`, code: 0 } : undefined), /didn't come to the front/],
+    ['what is in front has no answer', (c: string) => (c === FRONT ? { out: '', code: -1 } : undefined), /^Check the cable, then try again.*left Amazon's home screen on\.$/],
   ] as const)('Amazon\'s launcher never goes off when Glassworks isn\'t proven to open: %s', async (_, answer, text) => {
     const p = make(), run = p.run.bind(p), asked = new Map<string, number>();
     p.run = async (c) => { const n = (asked.get(c) ?? 0) + 1; asked.set(c, n); const r = await run(c); return answer(c, n) ?? r; };
     await expect(install(p)).rejects.toThrow(text);
     expect(p.cmds).not.toContain(OFF);
+  });
+
+  it.each(['mResumedActivity: ', 'ResumedActivity: ', 'topResumedActivity='])('a slow start is waited for, as each Android names it (%s), and nothing waits without an end', async (name) => {
+    const p = make(), run = p.run.bind(p);
+    let looks = 0;
+    p.run = async (c) => { const r = await run(c); return c === FRONT ? { out: ++looks < 9 ? `  ${name}null\n` : `  ${name}ActivityRecord{1a2b u0 ${APP}/dev.glassworks.Main t3}\n`, code: 0 } : r; };
+    expect((await install(p)).home).toMatchObject({ state: 'set' });
+    expect(p.cmds).toContain(OFF);
+    expect(p.cmds.some((c) => c.startsWith('am start -W'))).toBe(false); // it can wait for ever
   });
 });

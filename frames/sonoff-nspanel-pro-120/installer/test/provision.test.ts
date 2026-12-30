@@ -459,6 +459,16 @@ describe('Glassworks is the home screen already, and the update stops', () => {
     expect(hold in p.files).toBe(!!end);
   });
 
+  it('a rollback that ends on Android\'s chooser leaves no hold: the agent may repair the home screen', async () => {
+    const p = await withOther('0.0.9', 0);
+    const run = p.run.bind(p);
+    let failed = false;
+    p.run = async (cmd) => { if (cmd.startsWith('am start -W -a ') && !failed) { failed = true; return { out: '', code: 1 }; } return run(cmd); };
+    p.chooser = true;
+    await expect(install(p)).rejects.toThrow(/^Reconnect and try again/);
+    expect(p.files[hold]).toBeUndefined();
+  });
+
   it('a hold left by an earlier run goes at once, and a rollback to eWeLink sets it first', async () => {
     const p = await withOther('0.0.9', 0);
     p.files[hold] = '';

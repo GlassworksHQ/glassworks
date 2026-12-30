@@ -634,6 +634,10 @@ describe('the key an installed app was signed with', () => {
     expect(await ask(`signatures=PackageSignatures{1 [${(h >>> 0).toString(16)}]}`, signedBy(fakeApk(APP.package), new Uint8Array(8).fill(255)))).toBe(true);
   });
   it('is unknown when either side doesn\'t say, or names several', async () => {
+    const two = signedBy(fakeApk(APP.package), [cert, new Uint8Array([4, 5])]);
+    expect(apkCertificates(two)).toHaveLength(2);
+    expect(await ask(`signatures=PackageSignatures{1 [${mine}]}`, two)).toBeUndefined();
+    expect(await ask(`signatures=PackageSignatures{1 [${mine}]}`, signedBy(fakeApk(APP.package), [cert, cert]))).toBe(true); // the same one twice
     expect(await ask('')).toBeUndefined();
     expect(await ask('signatures=PackageSignatures{1 []}')).toBeUndefined();
     expect(await ask(`signatures=PackageSignatures{1 [${mine}`)).toBeUndefined(); // cut off: the end of the hash may be missing

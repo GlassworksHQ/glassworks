@@ -69,10 +69,12 @@ def main():
             certs = certificates(f.read())
     except (OSError, ValueError, IndexError, struct.error):
         certs = []
-    if not line or not certs:
+    # v2 and v3 name the same one twice
+    keys = {java_hash(c) for c in certs}
+    if not line or len(keys) != 1:
         print("unknown")
     else:
-        print("same" if line[1] in map(java_hash, certs) else "other")
+        print("same" if line[1] in keys else "other")
     return 0
 
 

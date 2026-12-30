@@ -110,6 +110,8 @@ export class SimPanel implements PanelShell {
   private unplugged = false;
   /** Glassworks is still the home screen after this many tries to give it to eWeLink (the agent repaired it). */
   keepsHome = 0;
+  /** Android asks which home screen to use instead. */
+  chooser = false;
   /** location_providers_allowed, comma-separated; stock off by default. */
   providers = '';
   /** Files under /data/local/tmp, by path. */
@@ -149,13 +151,15 @@ export class SimPanel implements PanelShell {
       return ok(this.props['sys.glassworks.radio.status'] ?? '');
     }
     // the hold and eWeLink in one command: the panel finishes it, whatever happens to the cable
-    const stock = /^(?:nohup sh -c ")?(touch \S+); (cmd package set-home-activity \S+); if cmd package resolve-activity .* \| grep -q '\^([\w.]+)\/'; then (rm -f \S+); fi(?:" <\/dev\/null >\/dev\/null 2>&1)?$/.exec(cmd);
+    const nohup = /^nohup sh -c '(.*)' <\/dev\/null >\/dev\/null 2>&1$/.exec(cmd)?.[1]?.replaceAll("'\\''", "'");
+    const stock = /^(touch \S+); (cmd package set-home-activity \S+); if ! cmd package resolve-activity [^|]* \| grep -q '\^([\w.]+)\/'; then (rm -f \S+); fi$/.exec(nohup ?? cmd);
     if (stock) {
-      const [, touch, set, ours, rm] = stock as unknown as [string, string, string, string, string];
+      const [, touch, set, eWeLink, rm] = stock as unknown as [string, string, string, string, string];
       await this.run(touch);
-      if (!this.cableGoesAtHold || cmd.startsWith('nohup ')) {
+      if (!this.cableGoesAtHold || nohup !== undefined) {
         if (this.keepsHome > 0) this.keepsHome--; else await this.run(set);
-        if (this.home.startsWith(`${ours}/`)) await this.run(rm);
+        if (this.chooser) this.home = 'android/com.android.internal.app.ResolverActivity';
+        if (!this.home.startsWith(`${eWeLink}/`)) await this.run(rm);
       }
       if (!this.cableGoesAtHold) return ok();
       this.unplugged = true;

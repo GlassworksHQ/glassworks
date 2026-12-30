@@ -573,6 +573,15 @@ check "signing-key.py: the same key" test "$(signer "PackageSignatures{8f2a1c0 v
 check "signing-key.py: another key" test "$(signer 'PackageSignatures{8f2a1c0 [dead]}')" = other
 check "signing-key.py: a hash that was cut off" test "$(signer "PackageSignatures{8f2a1c0 [${KEYHASH%?}")" = unknown
 check "signing-key.py: several keys" test "$(signer "PackageSignatures{8f2a1c0 [$KEYHASH, dead]}")" = unknown
+python3 - "$T/two.apk" <<'PY'
+import struct, sys
+lp = lambda *p: struct.pack("<I", sum(map(len, p))) + b"".join(p)
+value = lp(*(lp(lp(lp(), lp(lp(c)))) for c in (b"\1\2\3", b"\4\5")))
+size = 12 + len(value) + 24
+block = struct.pack("<QQI", size, 4 + len(value), 0x7109871A) + value + struct.pack("<Q", size) + b"APK Sig Block 42"
+open(sys.argv[1], "wb").write(block + b"PK\5\6" + bytes(12) + struct.pack("<IH", len(block), 0))
+PY
+check "signing-key.py: an APK with two signers" test "$(signer 'PackageSignatures{8f2a1c0 [7861]}' "$T/two.apk")" = unknown
 check "signing-key.py: an APK that doesn't say" test "$(signer "PackageSignatures{8f2a1c0 [$KEYHASH]}" "$APK")" = unknown
 
 panel; printf 1 > "$T/downgrade"; printf dead > "$T/signature"

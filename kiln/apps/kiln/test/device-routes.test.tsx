@@ -139,6 +139,27 @@ it('a kept newer version is still known when the page is reloaded before set-up 
   again.clear();
 });
 
+it('a second device in the same tab never gets the first one\'s kept version, over a reload either', async () => {
+  const reload = async () => {
+    vi.resetModules();
+    const page = await import('../src/device/DevicePage'), again = (await import('../src/wizard/registry')).registry;
+    at(MIRROR_BASE);
+    const shown = render(<page.DevicePage frame={mirrorFrame} demo={mirrorEntry} base={MIRROR_BASE} />);
+    await vi.waitFor(() => expect(again.get()?.standard).toBe(true));
+    return { page, again, shown };
+  };
+  const device = () => withAppStreams(new FakeMirror({ kiosk: 'app', installed: 600 }), { online: true, radio: false });
+  pageHandOver(MIRROR_BASE)(device(), { keptNewer: '1.4.0' });
+  const first = await reload();
+  expect(first.again.get()!.session.keptNewer).toBe('1.4.0');
+  first.shown.unmount();
+  first.page.pageHandOver(MIRROR_BASE)(device(), {}); // the second one had none
+  const second = await reload();
+  expect(second.again.get()!.session.keptNewer).toBeUndefined();
+  expect(sessionStorage.getItem(`kiln:kept-newer:${MIRROR_BASE}`)).toBeNull();
+  second.again.clear();
+});
+
 describe('the credits on set-up\'s Done', () => {
   it('are the ones the install stood on: none after an in-place install, the frame\'s otherwise, and a reload keeps them', async () => {
     const credits = () => (registry.get()!.session as unknown as { standard: { credits: unknown } }).standard.credits;
