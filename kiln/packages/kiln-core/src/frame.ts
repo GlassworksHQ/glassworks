@@ -7,6 +7,7 @@ import type { AskKind } from './flow';
 import type { Devices } from './flow';
 import type { LoaderDevice, Recipe, StepCredits } from './recipe';
 import type { RecoveryData } from './recovery';
+import type { UsbUndoLeft } from './usb';
 
 /** Done's Silent updates block for one state: a word in the grants list's colours (y on, n neutral, w attention), and one line. */
 export interface SilentWords { word: string; tone: 'y' | 'n' | 'w'; line: string }
@@ -100,6 +101,8 @@ export interface GiveBackResult {
   /** A separate launcher enable step can fail or lose USB after the app is already gone. */
   launcher?: 'enabled' | 'unconfirmed' | 'not-tried';
   adminRetained?: boolean;
+  /** Settings of the device's own that couldn't be confirmed as put back. They never stop Undo; Done names them. */
+  left?: UsbUndoLeft[];
 }
 
 export class LauncherError extends Error {

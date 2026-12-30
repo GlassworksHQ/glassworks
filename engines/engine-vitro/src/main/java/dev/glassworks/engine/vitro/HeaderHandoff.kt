@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro
 
+import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.WebFallback
@@ -81,9 +82,11 @@ internal fun VitroView.bindSidebar(
     header.yamlDashboard = { client()?.panels()?.yamlDashboard(displayed()) == true }
 }
 
-/** What a card on this view can ask of its page: its own history, and the header's menu button. */
-internal fun VitroView.pageControls() = PageControls(back = { pageBack?.invoke() }, toggleMenu = { sidebar.toggle(byCard = true) },
-    assignArea = { header.assignArea(it) })
+/** Navigation available to this view and its More Info sheet. */
+internal fun VitroView.pageControls(host: PageHost) = PageControls(
+    back = { pageBack?.invoke() }, toggleMenu = { sidebar.toggle(byCard = true) }, assignArea = { header.assignArea(it) },
+    directions = { host.openDirections },
+)
 
 internal fun VitroView.bindFrontend(
     refresh: () -> Unit,
