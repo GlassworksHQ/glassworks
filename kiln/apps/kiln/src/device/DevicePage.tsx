@@ -555,6 +555,7 @@ function Failed({ s, session }: { s: AppState; session: AppSession }) {
       <h2 id="h">{s.flow === 'undo' ? t('app.failed.undo') : t('app.failed.install')}</h2>
       <p className="lede">{t('app.failed.lede')}</p>
       <pre className="raw">{s.error}</pre>
+      {s.flow === 'install' && <StoppedInstall again frame={session.frame.id} log={s.log} />}
       <Foot back={{ run: () => void session.again() }} backLabel={t('app.failed.back')}>
         {s.flow === 'install' && <StoppedInstall frame={session.frame.id} log={s.log} />}
         <TroubleReport />

@@ -5,7 +5,7 @@
 import type { AdbKey, PanelShell } from '@glassworks/adb';
 import {
   APP_STORAGE, STORAGE_COPY, StorageNotErased,
-  BackupIntegrityError, BackupRefused, BootMismatchError, BootUnreadableError, INTERRUPTED_BLOCK_BYTES, InstallFlow, LauncherError, LoaderStopped, StaleInterruptedRecordError, WipeFailed, WipeRefused, backupContentKey, backupFile, backupZip, blockHashes, checkRestorable,
+  BackupIntegrityError, BackupRefused, BootMismatchError, BootUnreadableError, INTERRUPTED_BLOCK_BYTES, InstallFlow, LauncherError, LoaderNotStarted, StaleInterruptedRecordError, WipeFailed, WipeRefused, backupContentKey, backupFile, backupZip, blockHashes, checkRestorable,
   backupId, compareBackupsNewestFirst, isBackupIdTaken, isInterruptedRestore, namedBackupZip, readAllFirmwareVersions, readBackupZip, readFirmwareVersion, restoreFromBackup,
   type BackupFile, type BackupMeta, type BackupStore, type BootOverride, type Devices, type InstallerLink, type InstallStop, type InterruptedRestoreRecord, type LoaderDevice, type Recipe,
 } from '@glassworks/kiln-core';
@@ -15,7 +15,7 @@ import { standardOf } from '../standard/frame';
 import { identifyFrame } from '../standard/detectFrame';
 import { OtherFrame, PICK_AUTH_MS, StandardSession, usbSerial } from '../standard/session';
 import { evidence, originalRef, type BootEvidence } from '../report/bootEvidence';
-import { appFailure, failureFacts, InstallMeasurement, type WizardBootStage } from '../report/installs';
+import { appFailure, connectStep, failureFacts, InstallMeasurement, type WizardBootStage } from '../report/installs';
 import type { FailureStop } from './explain';
 import { firstStart, initial, removalNote, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoDone, undoGivenBack, type Flow, type UndoBackupOption, type WizardState } from './state';
 
@@ -146,10 +146,10 @@ export class Session extends StandardSession {
           if (this.s.failure?.pendingReset) {
             this.measurement.discard();
           } else if (!(this.lastError instanceof OtherFrame)) { // a refused device says nothing about this install, which can still go on
-            // refused in the click that picked it, before an install began to count
-            if (this.lastError instanceof LoaderStopped && this.lastError.why === 'android') this.measurement.begin(this.d.frame.id, this.simulated);
-            const { phase, code, last } = failureFacts(this.s, this.lastError, this.bootStage);
-            this.measurement.fail(phase, code, last);
+            // stopped in the click that picked it, before an install began to count
+            if (this.s.failure?.at === 1) this.measurement.begin(this.d.frame.id, this.simulated);
+            const { phase, code, last, step } = failureFacts(this.s, this.lastError, this.bootStage);
+            this.measurement.fail(phase, code, last, step);
           }
         }
         if (screen === 'done') this.measurement.success();
@@ -157,7 +157,7 @@ export class Session extends StandardSession {
       if (!this.measurement.active) return;
       if (screen === 'firing') {
         const last = this.s.wrote ? 'written' : this.s.backupSavedThisRun ? 'backup' : 'connected';
-        this.measurement.progress(this.s.progress.phase, last);
+        this.measurement.progress(this.s.progress.phase, last, connectStep(this.s, undefined, this.bootStage));
       } else if (screen === 'setup') {
         if (this.s.setup.phase === 'waiting') {
           this.measurement.progress('startup', this.s.wrote ? 'written' : 'connected');
@@ -222,8 +222,9 @@ export class Session extends StandardSession {
         ...this.d.devices,
         knownFastboot: async () => {
           await this.closingLink;
-          return this.d.devices.knownFastboot();
+          return this.loaderStarted(this.d.devices.knownFastboot());
         },
+        requestFastboot: () => this.loaderStarted(this.d.devices.requestFastboot()),
         knownAdb: (k) => this.knownAfterInstall(k),
         requestAdb: (k, o) => this.pickedAfterInstall(k, o),
       },
@@ -231,6 +232,14 @@ export class Session extends StandardSession {
       sleep: (ms) => this.sleep(ms).then(() => { if (this.waiting && this.closed) throw new Error('This session was closed.'); }),
     }, this.ui);
     return this.flow;
+  }
+
+  /** The panel came back and showed that it runs its own loader: that is why, should the person give up waiting. */
+  private loaderStarted<T>(link: Promise<T>): Promise<T> {
+    return link.catch((e: unknown) => {
+      if (e instanceof LoaderNotStarted) this.measurement.stuck('loaderStart');
+      throw e;
+    });
   }
 
   // ---- connect, install, restore --------------------------------------------------------------
@@ -1013,6 +1022,7 @@ export class Session extends StandardSession {
 
   /** The App step's work: the app, installed (or updated) with the person's settings by the recipe's setUp. */
   protected override async appStep(opts: AppSettings, at: (p: AppPhase) => void): Promise<AppResult> {
+    this.measurement.goesOn('app', 'android'); // after a stop, here or before
     const p = this.panel!;
     // Bound every shell command (3 min covers a slow 112 MB `pm install`) so a dead adb handle can never hang forever.
     // Delegate each PanelShell method explicitly because Panel's methods live on its prototype, not own properties.
@@ -1036,7 +1046,6 @@ export class Session extends StandardSession {
   }
 
   protected override onAppInstallError(e: unknown): void {
-    if (!this.measurement.active) return;
     const steps = this.s.setup.phase === 'settings' ? this.s.setup.installing ?? [] : [];
     const { phase, code, last } = appFailure(steps, e);
     this.measurement.fail(phase, code, last === 'connected' ? 'android' : last);

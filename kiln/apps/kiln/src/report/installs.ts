@@ -3,6 +3,7 @@ import { INSTALLERS } from '@glassworks/frames/catalog';
 import { AdbAuthTimeout, AdbBusy, type PanelShell } from '@glassworks/adb';
 import {
   AssetError,
+  LoaderNotStarted,
   LoaderStopped,
   OwnFrameRefused,
   ProxyError,
@@ -22,12 +23,15 @@ import {
   usbVersionProp,
   versionSources,
   errors,
+  kilnBuildTime,
+  stepFits,
   timeBucket,
   validOutcome,
   type AbandonReason,
   type ApkAbi,
   type ApkLine,
   type InstallPhase,
+  type InstallStep,
   type Milestone,
   type Outcome,
 } from '../../../../../gather/worker/public/install-stats.mjs';
@@ -35,8 +39,10 @@ import { KeyBlocked } from '../device/usbKey';
 import { NoRelease } from '../release/apk';
 import { usbRefusal } from '../wizard/explain';
 import type { WizardState } from '../wizard/state';
-import { IS_BETA_BUILD } from '../basePath';
+import { IS_BETA_BUILD, KILN_BUILD } from '../basePath';
 import { gatherService } from './gatherService';
+import { clientSystem } from './system';
+import { forgetTries, noteFinish, noteStop, tryOf, type TryRange } from './tries';
 
 const preference = 'kiln:share-install-counts:v1';
 // If storage becomes read-only, an opt-out still takes effect for this page.
@@ -52,6 +58,7 @@ export function sharesInstalls() {
 }
 export function shareInstalls(yes: boolean) {
   const value = yes ? 'yes' : 'no';
+  if (!yes) forgetTries();
   try {
     localStorage.setItem(preference, value);
     if (localStorage.getItem(preference) === value) {
@@ -92,6 +99,7 @@ function errorMessage(error: unknown, raw?: string): string {
 /** Maps a thrown error or plain error message into a closed-set install-stats error code. */
 export function classifyError(error?: unknown, raw?: string): string | undefined {
   if (error instanceof OwnFrameRefused) return 'wrongFrame';
+  if (error instanceof LoaderNotStarted) return 'loaderStart';
   if (error instanceof LoaderStopped) return reason(LOADER_STOPS[error.why]);
   if (error instanceof KeyBlocked) return 'browserKey';
   if (error instanceof UsbDisconnectedError) return 'usbLost';
@@ -127,13 +135,6 @@ export function classifyError(error?: unknown, raw?: string): string | undefined
   if (/did not finish starting/i.test(msg)) return 'startup';
   if (/two reads of /i.test(msg) && /differ/i.test(msg)) return 'bootMismatch';
   if (/Copy A read back differs|Copy B changed/i.test(msg)) return 'verify';
-  if (
-    /didn\x27t start Kiln\x27s temporary loader|still come back filled|still in MaskROM|stock U-Boot Loader is not running/i.test(
-      msg,
-    )
-  ) {
-    return 'loaderStart';
-  }
   if (
     /can\x27t take Kiln\x27s temporary change|Copy A is neither the stock loader|not the size of a loader copy/i.test(msg)
   ) {
@@ -175,8 +176,17 @@ const DOWNLOAD_CODES = new Set(['assetDownload', 'assetMismatch', 'noRelease', '
 const TRANSPORT_CODES = new Set(['usbDenied', 'usbClaimed', 'usbNotPicked', 'usbLost', 'adbAuth']);
 const APK_ERROR_CODES = new Set(['apkConflict', 'apkRestricted', 'storageFull']);
 
-/** The connect step still reads the panel: it hasn't begun to start a loader (kiln-core's bootFromFel, by its progress). */
-const checkingPanel = (s: WizardState) => s.progress.overall < 0.01;
+/** Where the connect part is, by its stage and how far kiln-core's bootFromFel got. */
+export function connectStep(s: WizardState, error?: unknown, stage?: WizardBootStage): InstallStep | undefined {
+  if (s.failure?.at === 1) {
+    const picking = (error instanceof LoaderStopped && error.why === 'android') || classifyError(error) === 'usbNotPicked';
+    return picking ? 'pick' : 'open';
+  }
+  if (stage === 'reconnect') return 'return';
+  if (stage !== 'boot') return undefined;
+  const { overall } = s.progress;
+  return overall < 0.008 ? 'read' : overall < 0.01 ? 'copy' : overall < 0.05 ? 'write' : 'restart';
+}
 
 export function failureFacts(s: WizardState, error?: unknown, stage?: WizardBootStage) {
   const d = s.failure?.diagnosis;
@@ -214,18 +224,19 @@ export function failureFacts(s: WizardState, error?: unknown, stage?: WizardBoot
       : stage === 'reconnect'
       ? 'loaderReconnect'
       : stage === 'boot'
-        ? checkingPanel(s) ? 'deviceCheck' : 'loaderStart'
+        ? 'other'
         : stage === 'waitAdb'
           ? 'startup'
           : phase === 'boot'
-            ? 'loaderStart'
+            ? 'other'
             : phase === 'setup'
               ? 'appUnreachable'
               : phase === 'connect'
                 ? 'deviceCheck'
                 : 'other';
   const code = d?.loader === 'unconfirmed' ? 'loaderRecovery' : reason(checkCode ?? classified ?? fallback);
-  return { phase, last, code };
+  const step = connectStep(s, error, stage);
+  return { phase, last, code, ...(step && stepFits(step, phase) && { step }) };
 }
 
 export type UsbInstallStage = 'check' | 'download' | 'plan' | 'install';
@@ -384,6 +395,8 @@ function sendOutcome(outcome: Outcome) {
     });
 }
 
+export const kilnVersion = () => (kilnBuildTime(KILN_BUILD) === undefined ? {} : { kiln: KILN_BUILD });
+
 /** Counts an anonymous APK download click when sharing is enabled (no filename, URL, or identifier). */
 export function countApkDownload(frame: string | undefined, apkLine: ApkLine, abi: ApkAbi, release?: string) {
   if (IS_BETA_BUILD || !frame || !Object.hasOwn(INSTALLERS, frame)) return;
@@ -406,6 +419,13 @@ export function countApkDownload(frame: string | undefined, apkLine: ApkLine, ab
 export class InstallMeasurement {
   private start?: number;
   private frame = '';
+  private simulated = false;
+  private nth?: TryRange;
+  private step?: InstallStep;
+  /** What stands in its way while it waits, should the person give up: known for sure, not guessed. */
+  private known?: string;
+  /** Known with sharing off too. A stopped one can go on, as another try; after `idle`, nothing is this install's any more. */
+  private state: 'idle' | 'running' | 'stopped' = 'idle';
   private phase: InstallPhase = 'connect';
   private last: Milestone = 'connected';
   private version: { android?: number; firmware?: string; build?: string } = {};
@@ -419,16 +439,22 @@ export class InstallMeasurement {
     initialPhase: InstallPhase = 'connect',
     initialLast: Milestone = 'connected',
   ) {
+    // begun again before it ended: still the same try
+    const same = this.active && this.frame === frame ? this.nth : undefined;
     this.detach();
     this.start = undefined;
     this.version = {};
     this.phase = initialPhase;
     this.last = initialLast;
+    this.step = this.known = this.nth = undefined;
+    this.state = 'running';
+    this.frame = frame;
+    this.simulated = simulated;
     if (IS_BETA_BUILD) return;
     const service = gatherService();
     if (!service || !sharesInstalls() || !Object.hasOwn(INSTALLERS, frame)) return;
     if ((simulated || new URLSearchParams(location.search).has('demo')) && service.startsWith('https:')) return;
-    this.frame = frame;
+    this.nth = same ?? tryOf(frame, 'next');
     this.start = performance.now();
     if (typeof window !== 'undefined') window.addEventListener('pagehide', this.onPageHide);
   }
@@ -438,10 +464,22 @@ export class InstallMeasurement {
   }
 
   /** Tracks the latest active step and milestone so a mid-flow tab close or exit reports where it stopped. */
-  progress(phase: InstallPhase, last?: Milestone) {
+  progress(phase: InstallPhase, last?: Milestone, step?: InstallStep) {
     if (this.start === undefined) return;
     this.phase = phase;
+    this.step = step;
+    if (phase !== 'boot') this.known = undefined;
     if (last !== undefined) this.last = last;
+  }
+
+  /** Going on after a stop is another try, and its finish counts. Nothing for an install that finished, or never began. */
+  goesOn(phase: InstallPhase, last: Milestone) {
+    if (this.state === 'stopped') this.begin(this.frame, this.simulated, phase, last);
+  }
+
+  /** It can't go on for this reason, which giving up now would be counted as. */
+  stuck(code: string) {
+    if (this.active) this.known = code;
   }
 
   get active() {
@@ -572,36 +610,58 @@ export class InstallMeasurement {
   }
 
   success() {
+    if (this.state !== 'idle') noteFinish(this.frame);
+    this.state = 'idle';
     if (this.start === undefined) return;
     this.send({
       frame: this.frame,
       result: 'success',
       ...this.version,
+      ...this.common(),
       duration: timeBucket(performance.now() - this.start),
     });
+    tryOf(this.frame, 'over');
   }
 
-  fail(phase: InstallPhase, code?: string, last: Milestone = 'none') {
+  private common() {
+    return { ...(this.nth && { try: this.nth }), system: clientSystem(), ...kilnVersion() };
+  }
+
+  fail(phase: InstallPhase, code?: string, last: Milestone = 'none', step?: InstallStep) {
     if (code && Object.hasOwn(abandonReasons, code)) {
-      this.abandon(phase, code as AbandonReason, last);
+      this.abandon(phase, code as AbandonReason, last, step);
       return;
     }
-    this.send({ frame: this.frame, result: 'failure', ...this.version, phase, reason: reason(code), last });
+    const why = { reason: reason(code), ...(step && { step }) };
+    if (this.state === 'running') {
+      noteStop(this.frame, { ...why, ...(this.nth && { try: this.nth }) });
+      this.state = 'stopped';
+    }
+    this.send({ frame: this.frame, result: 'failure', ...this.version, ...this.common(), phase, last, ...why });
   }
 
-  abandon(phase: InstallPhase, code: AbandonReason, last: Milestone = 'none') {
-    this.send({ frame: this.frame, result: 'abandoned', ...this.version, phase, reason: code, last });
+  abandon(phase: InstallPhase, code: AbandonReason, last: Milestone = 'none', step?: InstallStep) {
+    this.state = 'idle';
+    // the browser's list was closed: nothing was tried
+    if (code === 'usbNotPicked' && this.nth) {
+      tryOf(this.frame, 'none');
+      this.nth = undefined;
+    }
+    this.send({ frame: this.frame, result: 'abandoned', ...this.version, ...this.common(), phase, reason: code, last, ...(step && { step }) });
   }
 
   abandonCurrent(code: AbandonReason) {
     if (this.start === undefined) return;
-    this.abandon(this.phase, code, this.last);
+    const step = this.step && stepFits(this.step, this.phase) ? this.step : undefined;
+    if (this.known) this.fail(this.phase, this.known, this.last, step);
+    else this.abandon(this.phase, code, this.last, step);
   }
 
   /** Stops tracking this attempt without sending a result (e.g. a waiting factory reset stops before writing). */
   discard() {
     this.detach();
     this.start = undefined;
+    this.state = 'idle';
   }
 
   private send(outcome: Outcome) {

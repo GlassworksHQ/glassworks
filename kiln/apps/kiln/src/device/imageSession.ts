@@ -481,6 +481,8 @@ export class ImageSession {
   /** Connections asked for so far (a restart, a key read, fastboot, adb): a restart changes the state only while it is the latest. */
   private connects = 0;
   private set(patch: Partial<ImageState>) {
+    // Try again after a stop: another try of the same install, whose finish counts
+    if (patch.screen === 'working' && !this.state.undo) this.stats.goesOn('patch', 'connected');
     if (patch.screen === 'error' && !this.state.undo) {
       const step = patch.work?.step ?? this.state.work?.step;
       const { phase, code, last } = imageFailure(

@@ -9,6 +9,9 @@ export const examples = {
     result: 'success',
     firmware: '4.10.0',
     build: 'RD2A.211001.002',
+    try: 1,
+    system: 'macos',
+    kiln: '202612301942-c52a8e6',
     duration: 2,
   },
   failure: {
@@ -16,6 +19,9 @@ export const examples = {
     result: 'failure',
     firmware: '4.10.0',
     build: 'RD2A.211001.002',
+    try: 2,
+    system: 'windows',
+    kiln: '202612301942-c52a8e6',
     phase: 'app',
     reason: 'apkInstall',
     last: 'copied',
@@ -23,9 +29,13 @@ export const examples = {
   abandoned: {
     frame: 'sonoff-nspanel-pro-gen2',
     result: 'abandoned',
+    try: 1,
+    system: 'linux',
+    kiln: '202612301942-c52a8e6',
     phase: 'boot',
     reason: 'tabClosed',
     last: 'connected',
+    step: 'read',
   },
   download: {
     frame: 'generic-android',

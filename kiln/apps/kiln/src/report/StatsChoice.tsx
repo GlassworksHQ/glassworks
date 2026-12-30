@@ -91,6 +91,8 @@ function StatsDetails() {
           </div>
           <ul className={x.facts}>
             <li><ShieldGlyph /><p>{t('stats.privacy')}</p></li>
+            <li><ShieldGlyph /><p>{t('stats.tries')}</p></li>
+            <li><ShieldGlyph /><p>{t('stats.build')}</p></li>
             <li><CheckboxGlyph /><p>{t('stats.setting')}</p></li>
           </ul>
           <div className={x.statsFoot}>
