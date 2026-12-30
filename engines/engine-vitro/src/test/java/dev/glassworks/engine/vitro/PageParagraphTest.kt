@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.TodoItem
 import dev.glassworks.engine.vitro.cards.TodoListCardView
 import dev.glassworks.engine.vitro.cards.VacuumCleanAreasButton
+import dev.glassworks.engine.vitro.cards.WeatherCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
@@ -194,6 +195,17 @@ class PageParagraphTest {
         val labels = all(button).filterIsInstance<TextView>()
         assertEquals(2, labels.size)
         for (label in labels) assertEquals(0f, label.layout.getLineLeft(0) - label.scrollX, 1f)
+    }
+
+    @Test fun weatherNameInheritsDirectionButTheTemperatureStaysLeftToRight() = pages { ctx, rtl ->
+        val id = "weather.home"
+        ctx.store.putLocal(EntityState(id, "sunny", mapOf("temperature" to 22, "temperature_unit" to "C")))
+        val config = JSONObject().put("type", "weather-forecast").put("entity", id).put("name", "Home").put("show_forecast", false)
+        val weather = WeatherCardView(ctx, LovelaceParser.parseCard(config))
+        show(weather, ctx.px(400f))
+        val texts = all(weather).filterIsInstance<TextView>()
+        startsAtPageEdge(texts.single { it.text.toString() == "Home" }, rtl)
+        startsAtPageEdge(texts.single { it.text.toString().startsWith("22") }, false)
     }
 
     private fun todo(ctx: VitroCardContext, version: String, send: (String) -> Unit = {}): TodoListCardView {

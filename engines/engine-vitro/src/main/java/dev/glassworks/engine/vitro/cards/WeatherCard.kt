@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.ui.followPageParagraph
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.HaWeatherSvg
@@ -203,6 +204,9 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         nameState.addView(condition, LinearLayout.LayoutParams(WRAP_CONTENT, (24f * 1.2f * ctx.dp * ctx.theme.fontScale).roundToInt()))
         nameState.addView(nameLine)
         info.addView(nameState, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        // .name-state inherits the page direction. The temperature and its attribute explicitly use ltr.
+        condition.followPageParagraph()
+        name.followPageParagraph()
         condition.gravity = Gravity.CENTER_VERTICAL
         temp.gravity = Gravity.CENTER_VERTICAL
         metricRow = LinearLayout(ctx.context).apply {
