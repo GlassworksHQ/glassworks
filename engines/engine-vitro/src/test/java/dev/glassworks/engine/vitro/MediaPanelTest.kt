@@ -275,7 +275,7 @@ class MediaPanelTest {
         handsOff("search") { answer(folder(listOf(item("a"))).put("can_search", true)); click("Search Library") }
         handsOff("files") { answer(folder(listOf(item("a"))).put("media_content_id", "media-source://media_source/local/.")); all().first { it.contentDescription == "Manage" }.performClick() }
         handsOff("a folder too large to keep") { answer(folder(List(MediaFolder.MOST + 1) { item("$it") })) }
-        handsOff("no media folder yet") { asked.last().second(false, null, JSONObject().put("message", "Media directory does not exist.")) }
+        handsOff("no media folder yet", MediaRoute(PLAYER, listOf(MediaId("", "media-source://media_source/local/.")))) { asked.last().second(false, null, JSONObject().put("message", "Media directory does not exist.")) }
         handsOff("no longer allowed") { answer(songs); panel.accessChanged(false); panel.accessChanged(false) }
         admin = true
         handsOff("collections") { answer(folder(listOf(item("a"))).put("media_content_id", "media-source://collection_image/1")) }

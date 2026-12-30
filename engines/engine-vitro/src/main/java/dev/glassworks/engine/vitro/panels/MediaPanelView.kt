@@ -201,8 +201,8 @@ internal class MediaPanelView(
 
     private fun fail(error: JSONObject?) {
         val words = error?.optString("message").orEmpty()
-        // Home Assistant's page says how to set up a media folder.
-        if (words == NO_FOLDER) return handOff()
+        // A folder of Home Assistant's own files: its page says how to set one up.
+        if (route.folders.lastOrNull()?.id?.startsWith(FILES) == true) return handOff()
         failed = true
         val gone = error?.optString("code") == "entity_not_found" && ctx.store[player]?.state == "unavailable"
         say(null)
@@ -222,7 +222,7 @@ internal class MediaPanelView(
         if (newest && admin && item.id.id.startsWith("media-source://collection_image")) return handOffSoon()
         name(item.title)
         val id = item.id.id
-        manage.visibility = if (id.startsWith("media-source://media_source") || admin && id.startsWith("media-source://image_upload")) VISIBLE else GONE
+        manage.visibility = if (id.startsWith(FILES) || admin && id.startsWith("media-source://image_upload")) VISIBLE else GONE
         header?.let(body::removeView)
         val find = find(folder)
         header = if (!item.canPlay && find == MediaFind.NONE) null else
@@ -453,7 +453,7 @@ internal class MediaPanelView(
 
         /** Folders with at least this many items get a field to filter them by. */
         const val FILTER_FROM = 10
-        const val LOCAL = "media-source://media_source/local/."
-        const val NO_FOLDER = "Media directory does not exist."
+        const val FILES = "media-source://media_source"
+        const val LOCAL = "$FILES/local/."
     }
 }
