@@ -94,9 +94,12 @@ export async function kioskVersion(p: PanelShell, signal: AbortSignal | undefine
 export async function sameSigner(p: PanelShell, app: AppId, apk: Uint8Array): Promise<boolean | undefined> {
   const dump = (await p.run(`dumpsys package ${app.package}`)).out;
   const own = dump.split(`Package [${app.package}]`).at(1) ?? '';
-  const there = /^\s*signatures=PackageSignatures\{\w+ (?:version:\d+, signatures:)?\[([0-9a-f]+)\]/m.exec(own)?.[1];
+  // `signatures=PackageSignatures{<id> [<hash>]}`, or from Android 9 `{<id> version:<n>, signatures:[<hash>], past signatures:[]}`
+  const line = own.split('\n').map((l) => l.trim()).find((l) => l.startsWith('signatures=PackageSignatures{')) ?? '';
+  const there = line.slice(line.indexOf('[') + 1, line.indexOf(']'));
+  if (!line.includes('[') || !there || [...there].some((c) => !'0123456789abcdef'.includes(c))) return undefined;
   const certs = apkCertificates(apk);
-  if (!there || !certs.length) return undefined;
+  if (!certs.length) return undefined;
   return certs.some((cert) => (cert.reduce((h, b) => (Math.imul(31, h) + ((b << 24) >> 24)) | 0, 1) >>> 0).toString(16) === there);
 }
 
