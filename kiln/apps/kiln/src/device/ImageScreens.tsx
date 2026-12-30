@@ -758,6 +758,8 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
       <section className="card" aria-labelledby="h">
         <h2 id="h">{t('image.fastboot.title', { the: d.the })}</h2>
         {kind}
+        {/* beside what it is about: the button waits for it, and the steps are long */}
+        {changed && <label className="check"><input type="checkbox" checked={!!u.understood} disabled={s.connecting} onChange={(e) => f.understandRestore(e.target.checked)} />{' '}{t('image.undo.changed.understand')}</label>}
         {u.restarted ? <>
           <p className="lede">{frameRich(d.words['fastboot.restarted'])}</p>
           <UsbSetup d={d} />
@@ -768,7 +770,6 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
         {u.error && <Note tone="bad">{tx(u.error)}</Note>}
         {!s.connecting && <BrowserAsk listed={d.listed} short={d.short} the={d.the} />}
         {!u.compared && !u.run && <Note tone="turn">{t('image.undo.notCompared', { the: d.the })}</Note>}
-        {changed && <label className="check"><input type="checkbox" checked={!!u.understood} disabled={s.connecting} onChange={(e) => f.understandRestore(e.target.checked)} />{' '}{t('image.undo.changed.understand')}</label>}
         {checking}
         {s.connectError && <Note tone="bad">{tx(s.connectError)}</Note>}
         <Foot busy={s.connecting}>
@@ -780,7 +781,7 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
   return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">{t('image.restoreOriginal')}</h2>
-      <p className="lede">{words?.['inPlace.wayBack']}</p>
+      {!changed && <p className="lede">{words?.['inPlace.wayBack']}</p>}
       {u.source && kind}
       {u.source && u.helped && <Note tone="info">{t('image.undo.file.helped', { the: d.the })}</Note>}
       {u.source === 'browser' && !u.kind && !u.blocked && !u.options && <Note tone="ok" title={t('image.undo.found.title')}>{t('image.undo.found.body')}</Note>}
@@ -800,7 +801,7 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
       {u.error && <Note tone="bad">{tx(u.error)}</Note>}
       {s.connecting && !u.checking && <p className="status work" role="status">{tx(picking(d))}</p>}
       {s.connectError && <Note tone="bad">{tx(s.connectError)}</Note>}
-      {!changed && <p className="small">{t('image.undo.restartNote', { the: d.the })}</p>}
+      {!changed && !u.blocked && <p className="small">{t('image.undo.restartNote', { the: d.the })}</p>}
       {(u.blocked || u.needs || u.error || (!u.source && !u.options)) && !u.checking && <UndoStuck f={f} s={s} the={d.the} />}
       <Foot back={{ run: () => f.backToChoice() }} busy={s.connecting}>
         <button type="button" className="btn ghost" disabled={!u.source || u.blocked || u.checking || s.connecting} onClick={() => f.undoByHand()}>{t('image.undo.byHand')}</button>
