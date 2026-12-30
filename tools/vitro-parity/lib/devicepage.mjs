@@ -1177,7 +1177,10 @@ export async function pageProbe(opts, topLevelViewCards) {
     // More Info owns the whole sheet. A group member's nested ha-card is inside its scroller,
     // so follow the slots up to the dialog and intersect those clips with the visible screen (#2231). A pop-up scrolls
     // its cards the same way: what is past its bottom edge isn't read, as in Vitro's dump (#3362).
-    const sheet = popUpMode ? opts.popUpInfo?.el : opts?.moreInfo && opts.dialog?.el;
+    // The Media page's albums are cards in its list, under which its player's bar lies: they too are read as the
+    // page's clips leave them, up to the page.
+    const mediaPage = panelMode && opts.panelInfo?.el?.localName === 'ha-panel-media-browser' && opts.panelInfo.el;
+    const sheet = popUpMode ? opts.popUpInfo?.el : (opts?.moreInfo && opts.dialog?.el) || mediaPage;
     const energyPanel = panelMode && opts.panelInfo?.el?.localName === 'ha-panel-energy';
     const clip = sheet || energyPanel ? { l: 0, t: 0, r: innerWidth, b: innerHeight } : { l: -1e9, t: -1e9, r: 1e9, b: 1e9 };
     let ell = null;

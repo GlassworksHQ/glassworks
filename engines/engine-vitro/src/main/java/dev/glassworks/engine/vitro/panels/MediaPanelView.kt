@@ -263,9 +263,11 @@ internal class MediaPanelView(
             maxLines = 2
             cssWrap()
             setLine(ctx, MediaRest.notShown(folder.notShown), ctx.pageSize(PageSize.M), 1.6f)
+            // Its box starts at the page's side and is as wide as its words: only lines that wrap are centered in it.
             gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP
             setPadding(ctx.px(16f), ctx.px(8f), ctx.px(16f), 0)
-            body.addView(this, FrameLayout.LayoutParams(MATCH_PARENT, ctx.px(REST), Gravity.BOTTOM))
+            val side = if (pageRtl(this@MediaPanelView)) Gravity.RIGHT else Gravity.LEFT
+            body.addView(this, FrameLayout.LayoutParams(WRAP_CONTENT, ctx.px(REST), Gravity.BOTTOM or side))
         }
         requestLayout()
     }

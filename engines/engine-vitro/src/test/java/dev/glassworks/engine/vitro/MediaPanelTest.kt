@@ -17,6 +17,7 @@ import android.widget.ListView
 import android.widget.SeekBar
 import android.widget.TextView
 import com.sun.net.httpserver.HttpServer
+import dev.glassworks.engine.vitro.cards.TodoText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
@@ -35,6 +36,7 @@ import dev.glassworks.engine.vitro.panels.MediaPanelView
 import dev.glassworks.engine.vitro.panels.MediaPicture
 import dev.glassworks.engine.vitro.panels.MediaPictures
 import dev.glassworks.engine.vitro.panels.MediaPlayerBar
+import dev.glassworks.engine.vitro.panels.MediaRest
 import dev.glassworks.engine.vitro.panels.MediaRoute
 import dev.glassworks.engine.vitro.panels.MediaRow
 import dev.glassworks.engine.vitro.panels.NativePanels
@@ -420,6 +422,57 @@ class MediaPanelTest {
                 val picked = all().filterIsInstance<PickedPlayer>().single()
                 if (rtl) near("picker", 188.0, picked.right) else near("picker", 772.0, picked.left)
                 assertTrue(all().filterIsInstance<MediaHeader>().single().height > 0)
+            }
+        } finally {
+            metrics.density = original
+        }
+    }
+
+    /** `.grid.not-shown` is a flex row: a line that fits stands at the page's side, and only wrapped lines are centered. */
+    @Test fun theLineOfWhatIsHiddenStartsAtThePagesSide() {
+        val metrics = activity.resources.displayMetrics
+        val original = metrics.density
+        try {
+            for (scale in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) for (lang in listOf("en", "he")) {
+                metrics.density = scale
+                HaLocale.set(FrontendLocale(language = lang), notify = false)
+                fun line(width: Int): TextView {
+                    show(width = width)
+                    answer(folder(listOf(item("a"))).put("not_shown", 3), width = width)
+                    val said = MediaRest.notShown(3)
+                    return all().filterIsInstance<TextView>().single { it.text.toString() == said }
+                }
+                val fits = line(960)
+                val where = "$scale $lang"
+                assertTrue(where, fits.width < 700 * scale)
+                if (lang == "he") assertEquals(where, panel.width, left(fits, panel) + fits.width) else assertEquals(where, 0, left(fits, panel))
+                assertEquals(where, 1, fits.lineCount)
+                val wraps = line(200)
+                assertTrue(where, wraps.lineCount > 1)
+                assertEquals(where, panel.width, wraps.width)
+            }
+        } finally {
+            metrics.density = original
+        }
+    }
+
+    /** `-webkit-line-clamp` puts its "…" after the words of its last line, with no letters of the word that wrapped. */
+    @Test fun aLongTitleIsCutAfterTheWordsOfItsLastLine() {
+        val name = "Morning mix with a title too long for its card"
+        val metrics = activity.resources.displayMetrics
+        val original = metrics.density
+        try {
+            for (scale in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) {
+                metrics.density = scale
+                show(MediaRoute(PLAYER, listOf(MediaId("kind", "x"))), 480, 1280)
+                asked.last().second(true, folder(listOf(item("Song", "track")), "playlist", "track", play = true, title = name).put("thumbnail", "/api/image/serve/1"), null)
+                layout(480, 1280)
+                val title = all().filterIsInstance<TodoText>().single { it.isShown }
+                val lines = title.layout.text.toString()
+                assertTrue("$scale $lines", title.isCut && title.lineCount == 2 && lines.endsWith("…"))
+                val kept = lines.removeSuffix("…")
+                assertTrue("$scale $lines", name.startsWith(kept) && name[kept.length] == ' ')
+                assertEquals("read whole", name, title.contentDescription)
             }
         } finally {
             metrics.density = original

@@ -8,7 +8,6 @@ import android.annotation.SuppressLint
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
-import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -17,9 +16,11 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.cards.PageSize
 import dev.glassworks.engine.vitro.cards.PageWeight
+import dev.glassworks.engine.vitro.cards.TodoText
 import dev.glassworks.engine.vitro.cards.applyHaRipple
-import dev.glassworks.engine.vitro.cards.cssBlockText
+import dev.glassworks.engine.vitro.cards.cssWrap
 import dev.glassworks.engine.vitro.cards.pageCssPx
+import dev.glassworks.engine.vitro.cards.pageFont
 import dev.glassworks.engine.vitro.cards.pageSize
 import dev.glassworks.engine.vitro.cards.pageWeight
 import dev.glassworks.engine.vitro.data.HaText
@@ -51,7 +52,7 @@ internal class MediaHeader(
     private val picture: MediaPicture?
     private val frame: FrameLayout?
     private val floating: View?
-    private val title: TextView?
+    private val title: TodoText?
     private val subtitle: TextView?
     private val button: PlayPill?
     private val titleSize = PageSize.XXXXL
@@ -104,8 +105,12 @@ internal class MediaHeader(
                     addView(floating, FrameLayout.LayoutParams(ctx.px(FAB), ctx.px(PILL)))
                 })
             }
-            title = put(cssBlockText(ctx, ctx.pageSize(titleSize), theme.primaryTextColor, ctx.pageWeight(PageWeight.BOLD)).apply {
-                ellipsize = TextUtils.TruncateAt.END
+            // `-webkit-line-clamp`: the last line keeps its own words, and Android's would take letters of the next.
+            title = put(TodoText(context).apply {
+                setTextColor(theme.primaryTextColor)
+                pageFont(ctx, ctx.pageWeight(PageWeight.BOLD))
+                includeFontPadding = false
+                cssWrap()
             })
             subtitle = put(mediaText(ctx, PageSize.L, theme.primaryTextColor, PageWeight.MEDIUM))
             subtitle.setLine(ctx, HaText.ui("ui.components.media-browser.class." + item.mediaClass), ctx.pageSize(PageSize.L), 1.6f)
@@ -242,12 +247,12 @@ internal class MediaHeader(
         if (titleFor != narrow to scrolled) {
             titleFor = narrow to scrolled
             title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, ctx.pageCssPx(size))
-            title.maxLines = if (scrolled) 1 else 2
+            title.clampLines = if (scrolled) 1 else 2
             title.setLine(ctx, item.title, ctx.pageSize(size), CONDENSED)
             title.gravity = Gravity.LEFT or Gravity.TOP
         }
         title.measure(MeasureSpec.makeMeasureSpec(at(width - TITLE_END).coerceAtLeast(1), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-        val high = title.lineCount.coerceIn(1, title.maxLines) * lineHeight(narrow)
+        val high = title.lineCount.coerceIn(1, title.clampLines) * lineHeight(narrow)
         place(title, left, top, width - TITLE_END, high)
         val subtitle = subtitle ?: return top + high
         subtitle.visibility = if (scrolled || subtitle.text.isEmpty()) GONE else VISIBLE
