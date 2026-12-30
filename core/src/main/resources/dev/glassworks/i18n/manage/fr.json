@@ -70,6 +70,7 @@
   "manage.api.serviceMismatch": "Le jeton de ce client n’est pas valable pour ce service.",
   "manage.api.tokenExpired": "Le jeton de ce client a expiré. Enregistre à nouveau le client.",
   "manage.api.tokenRevoked": "Le jeton de ce client a été révoqué.",
+  "manage.api.unauthorized": "Il faut un jeton d’accès approuvé par le propriétaire du panneau.",
   "manage.auth.adminRequired": "Seuls les administrateurs Home Assistant peuvent gérer les panneaux.",
   "manage.auth.again": "Recommence depuis la page Gestion.",
   "manage.auth.back": "Retour à la connexion",

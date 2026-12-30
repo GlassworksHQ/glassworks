@@ -3,7 +3,7 @@
 // shows no chooser, then hand over to set-up. Undo's "keep its settings" gives the screen back the same way, in
 // reverse. Everything here reads before it writes, and refuses an unexpected panel before changing anything.
 import type { PanelShell } from '@glassworks/adb';
-import { applySettings, apkHome, apkInfo, compileInBackground, dropAdmin, kioskVersion, RADIO_OFF_MS, RADIO_POLL_MS, restoreRadioOff, Steps, type StepFn } from '@glassworks/app-adb';
+import { applySettings, apkHome, apkInfo, compileInBackground, dropAdmin, kioskVersion, RADIO_OFF_MS, RADIO_POLL_MS, restoreRadioOff, sameSigner, Steps, type StepFn } from '@glassworks/app-adb';
 import { Refused, sha256Hex, type AppPhase, type AppResult, type UsbGrant, type UsbIdentified, type UsbPlan } from '@glassworks/kiln-core';
 import design from '../../design/frame.json';
 import { APK_ABI, checkAndroid, isStockHome, NSPANEL_APP, STOCK_PACKAGE, UNREADABLE } from './app';
@@ -74,18 +74,21 @@ async function installedHash(p: PanelShell) {
 }
 
 // Same read-only health contract as NsPanelAgent.version(). Undo must also work when the agent is down.
-async function checkAgent(p: PanelShell) {
+async function checkAgent(p: PanelShell, installing = false) {
   const frame = await read(p, 'getprop ro.glassworks.frame.id');
   const state = await read(p, 'getprop init.svc.glassworks_agent');
   const version = await read(p, 'getprop sys.glassworks.agent.version');
   if (frame !== design.id || state !== 'running' || !/^[1-9][0-9]*$/.test(version)) {
     // What Android reported (none of it unit-unique), so a refusal on a real panel says which link broke.
     const seen = `frame ${frame || 'unset'}, agent ${state || 'not started'}, version ${version || 'none'}`;
-    throw new Refused(`Could not confirm the NSPanel frame agent is running (${seen}). Setup stopped. Undo is available.`);
+    const why = `Restart the panel, then try again. Kiln couldn't confirm that the NSPanel frame agent is running (${seen}).`;
+    if (installing) throw new Error(`${why} ${undoNote()}`);
+    throw new Refused(why);
   }
 }
 
-// Keep the agent out of a launcher handover, even if Kiln disconnects halfway through.
+// Keep the agent out of a launcher handover, even if Kiln disconnects halfway through: with this file there, it doesn't
+// repair the home screen. So never while Glassworks is the home screen and stays it.
 const HOME_HOLD = '/data/local/tmp/glassworks-home-hold';
 
 /** Where Kiln notes the location providers it turned on (shell-owned, kept across restarts), so Undo turns off only those. */
@@ -120,8 +123,16 @@ async function locationBack(p: PanelShell): Promise<boolean> {
   return added.length > 0;
 }
 
+/** The way out when trying again doesn't help. */
+const undoNote = (settings = true) => `If that doesn't help, run Undo first and then install again. Undo removes the app${settings ? ' and your settings' : ''}.`;
+
 /** What the install will do, worked out read-only. Throws (and writes nothing) on an APK or panel that doesn't match. */
 export async function plan(p: PanelShell, apk: Uint8Array, sleep: (ms: number) => Promise<void> = wait): Promise<UsbPlan> {
+  return (await look(p, apk, sleep)).plan;
+}
+
+/** [plan], and whether Glassworks is the home screen already. */
+async function look(p: PanelShell, apk: Uint8Array, sleep: (ms: number) => Promise<void>): Promise<{ plan: UsbPlan; ours: boolean }> {
   const state = await inspect(p, sleep);
   await checkAgent(p);
   const abis = (await read(p, 'getprop ro.product.cpu.abilist')).split(',');
@@ -132,10 +143,9 @@ export async function plan(p: PanelShell, apk: Uint8Array, sleep: (ms: number) =
       homes.on.length !== 1 || homes.on[0] !== design.app.home)
     throw new Refused('Choose the ARM64 NSPanel Pro 120 APK for Android 8.1.');
   const installed = state.installed ? await kioskVersion(p, undefined, app) : undefined;
-  if (state.installed && (!installed || await installedHash(p) !== await sha256Hex(apk)))
-    throw new Refused('Another build is installed. Resume with the same APK or use Undo first.');
-  return { app, identified: identify(), abi: APK_ABI, installed,
-    device: { abis, sdk: 27, release: '8.1', manufacturer: design.brand, model: design.name } };
+  if (state.installed && !installed) throw new Refused('Reconnect the panel, then try again. Kiln couldn\'t read which Glassworks is on it.');
+  return { ours: state.home === 'glassworks', plan: { app, identified: identify(), abi: APK_ABI, installed,
+    device: { abis, sdk: 27, release: '8.1', manufacturer: design.brand, model: design.name } } };
 }
 
 async function foreground(p: PanelShell, target: string, sleep: typeof wait) {
@@ -145,7 +155,7 @@ async function foreground(p: PanelShell, target: string, sleep: typeof wait) {
       /\bmResumedActivity:/.test(line) && line.includes(` ${target}/`));
     if (visible) return;
   }
-  throw new Error('Android could not confirm the launcher is running.');
+  throw new Error('Try again. Android could not confirm the launcher is running.');
 }
 
 /** Resolve eWeLink's HOME activity on this firmware (`.MainActivity` on 3.7.0, `com.coolkit...MainActivity` on 4.5.3). */
@@ -164,6 +174,43 @@ async function home(p: PanelShell, to: 'stock' | 'glassworks', sleep: typeof wai
   await foreground(p, to === 'stock' ? stock : pkg, sleep);
 }
 
+/**
+ * The APK on the panel, over the build that is there, if one is: `pm install -r` keeps its data and settings. Android
+ * decides about that build. It refuses to go back to an older version (then the newer one stays, and its version is the
+ * answer), and to take an app signed with another key. Nothing is ever uninstalled here.
+ */
+async function putApp(p: PanelShell, steps: Steps, o: ProvisionOptions, phase: (p: AppPhase) => void, there?: { name?: string; code: number }): Promise<string | undefined> {
+  const sha = await sha256Hex(o.apk);
+  if (there && await installedHash(p) === sha) return undefined;
+  steps.step(there ? 'Update Glassworks' : 'Install Glassworks');
+  phase({ step: 'apk', apk: 'kiosk', stage: 'copy' });
+  let shown = -1;
+  const version = there && (there.name ?? `build ${there.code}`);
+  const kept = version ? ` Glassworks ${version} and its settings are still there.` : '';
+  const full = (why: string) => new Error(`Free up space on the panel, then try again. There's no room for Glassworks (${why}).${kept}`);
+  const out = await steps.tryInstall('glassworks-nspanel120', o.apk, false, () => { phase({ step: 'apk', apk: 'kiosk', stage: 'install' }); }, (done, total) => {
+    const pct = Math.floor((done * 100) / total);
+    if (pct !== shown) { shown = pct; phase({ step: 'apk', apk: 'kiosk', stage: 'copy', pct }); }
+  }).catch((e: unknown) => {
+    throw e instanceof Error && /no space left|ENOSPC/i.test(e.message) ? full(e.message) : e;
+  });
+  if (/Success/.test(out)) {
+    if (await installedHash(p) !== sha) throw new Error(`Try again. The app on the panel isn't the one Kiln sent (APK read-back failed). ${undoNote(!!there)}`);
+    return undefined;
+  }
+  const why = out.trim();
+  if (/INSUFFICIENT_STORAGE/.test(out)) throw full(why);
+  if (!version) throw new Error(`Try again. Android couldn't install Glassworks (${why}).`);
+  const older = /INSTALL_FAILED_VERSION_DOWNGRADE/.test(out);
+  // Android says "older" before it looks at the key. Kept with another key, it could never be updated from here.
+  const alike = older ? await sameSigner(p, app, o.apk) : undefined;
+  if (/INSTALL_FAILED_UPDATE_INCOMPATIBLE/.test(out) || alike === false)
+    throw new Error(`Install the build Glassworks ${version} came from, or run Undo first and then install again. Android can't update it from this one, because it was signed with another key. Your settings are still there; Undo removes them.`);
+  if (!older) throw new Error(`Try again. Android couldn't update Glassworks (${why}).${kept}`);
+  steps.detail(`Glassworks ${version} is on the panel, newer than this one: kept${alike ? '' : ' (its signing key could not be compared)'}`);
+  return version;
+}
+
 export interface ProvisionOptions {
   apk: Uint8Array;
   locale?: string;
@@ -176,25 +223,18 @@ export interface ProvisionOptions {
 }
 
 /**
- * Install the app and give it the screen, keeping eWeLink for Undo. Requires the 120 on Android 8.1
+ * Install or update the app and give it the screen, keeping eWeLink for Undo. Requires the 120 on Android 8.1
  * with authenticated USB debugging and no device owner.
  */
 export async function provision(p: PanelShell, o: ProvisionOptions): Promise<AppResult> {
   const phase = o.onPhase ?? (() => {});
   const sleep = o.sleep ?? wait;
-  const checked = await plan(p, o.apk, sleep);
+  const { plan: checked, ours } = await look(p, o.apk, sleep);
   const steps = new Steps(p, o.onStep);
-  await read(p, `touch ${HOME_HOLD}`);
-  if (!checked.installed) {
-    steps.step('Install Glassworks');
-    phase({ step: 'apk', apk: 'kiosk', stage: 'copy' });
-    let shown = -1;
-    await steps.install('glassworks-nspanel120', o.apk, false, () => { phase({ step: 'apk', apk: 'kiosk', stage: 'install' }); }, (done, total) => {
-      const pct = Math.floor((done * 100) / total);
-      if (pct !== shown) { shown = pct; phase({ step: 'apk', apk: 'kiosk', stage: 'copy', pct }); }
-    });
-    if (await installedHash(p) !== await sha256Hex(o.apk)) throw new Error('APK read-back failed. Use Undo before continuing.');
-  }
+  const undo = undoNote(!!checked.installed);
+  // Glassworks has the screen already: nothing is handed over, and the agent goes on repairing it if Kiln stops here.
+  await read(p, `${ours ? 'rm -f' : 'touch'} ${HOME_HOLD}`);
+  const keptNewer = await putApp(p, steps, o, phase, checked.installed);
   steps.step('Permissions');
   phase({ step: 'home' });
   await p.run(`pm grant ${pkg} android.permission.RECORD_AUDIO`);
@@ -206,7 +246,7 @@ export async function provision(p: PanelShell, o: ProvisionOptions): Promise<App
   const locationMode = await locationOn(p);
   if (!(await read(p, 'dumpsys device_policy')).includes(app.admin)) await p.run(`dpm set-active-admin ${app.admin}`);
   const admin = (await read(p, 'dumpsys device_policy')).includes(app.admin);
-  if (!admin) throw new Error('Screen lock admin was not confirmed. Use Undo to remove the test app.');
+  if (!admin) throw new Error(`Try again. Android didn't confirm the screen lock admin. ${undo}`);
   const grants: UsbGrant[] = [
     { what: 'microphone', result: mic ? 'granted' : 'refused' },
     { what: 'location', result: location ? 'granted' : 'refused' },
@@ -220,17 +260,19 @@ export async function provision(p: PanelShell, o: ProvisionOptions): Promise<App
   steps.step('Home screen');
   await read(p, `am start -W -n ${app.home}`);
   await foreground(p, pkg, sleep);
-  await checkAgent(p);
+  await checkAgent(p, true);
   try {
     await home(p, 'glassworks', sleep);
   } catch {
-    try { await home(p, 'stock', sleep); }
-    catch { throw new Error('Could not verify either launcher. Reconnect and run Undo before restarting.'); }
-    throw new Error('Glassworks did not stay HOME. eWeLink is back. Use Undo to remove the app.');
+    try {
+      await read(p, `touch ${HOME_HOLD}`);
+      await home(p, 'stock', sleep);
+    } catch { throw new Error(`Reconnect and try again before you restart the panel. Kiln couldn't confirm either home screen. ${undo}`); }
+    throw new Error(`Try again. Glassworks didn't stay the home screen, so eWeLink is back. ${undo}`);
   }
   await read(p, `rm -f ${HOME_HOLD}`);
   await compileInBackground(steps, app);
-  return {};
+  return keptNewer ? { keptNewer } : {};
 }
 
 /**

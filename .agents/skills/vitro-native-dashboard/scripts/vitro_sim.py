@@ -794,7 +794,7 @@ def serve_standalone(dashboard_config, slug, port=8091, states=None, themes=None
 
 
 def _run_auditor(dashboard_path):
-    if not os.environ.get("GLASSWORKS_VITRO_COMPAT_DIR"):
+    if not os.environ.get("GLASSWORKS_VITRO_COMPAT_DIR") and not os.path.isfile(os.path.join(HERE, "native-options.json")):
         repo_root = os.path.abspath(os.path.join(HERE, "..", "..", "..", ".."))
         compat_probe = os.path.join(
             repo_root, "engines", "engine-vitro", "src", "main", "resources",

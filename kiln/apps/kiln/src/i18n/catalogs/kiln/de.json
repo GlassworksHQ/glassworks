@@ -326,6 +326,8 @@
   "done.backup.dumpHint": "Diese ZIP-Datei eignet sich nicht für „Rückgängig machen“ und kann private Daten enthalten. Gib sie nicht weiter. Beim Verlassen dieser Seite wird sie entfernt.",
   "done.next.title": "Dann in Home Assistant",
   "done.undo": "Rückgängig machen",
+  "done.keptNewer.title": "{app} {version} war schon da",
+  "done.keptNewer.body": "Diese Version ist neuer als die, die Kiln installiert. Kiln hat sie mit deinen Einstellungen behalten.",
   "done.launchers.title": "Eine andere App könnte sich über {app} legen",
   "done.launchers.body": "Weitere Apps mit Autostart: {apps}. Kiln hat daran nichts geändert. Falls eine App Glassworks verdeckt, deinstalliere sie oder schalte ihren Autostart aus.",
   "done.backToKiln": "Zurück zu Kiln",

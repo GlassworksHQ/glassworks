@@ -326,6 +326,8 @@
   "done.backup.dumpHint": "Deze ZIP kun je niet gebruiken voor Ongedaan maken en hij kan privégegevens van je paneel bevatten. Houd hem privé. Als je dit scherm verlaat, wordt deze kopie verwijderd.",
   "done.next.title": "Daarna, in Home Assistant",
   "done.undo": "Ongedaan maken",
+  "done.keptNewer.title": "{app} {version} stond er al op",
+  "done.keptNewer.body": "Die versie is nieuwer dan de versie die Kiln installeert. Kiln heeft die behouden, met je instellingen.",
   "done.launchers.title": "Een andere app kan over {app} heen openen",
   "done.launchers.body": "{apps} kan vanzelf openen wanneer je paneel opstart. Kiln heeft die met rust gelaten. Als hij het scherm overneemt, verwijder hem dan of zet automatisch starten uit.",
   "done.backToKiln": "Terug naar Kiln",

@@ -344,6 +344,64 @@ class ManageApiExtendedTest {
         assertEquals("token_revoked", json(client(token).get(ManageApi.CAPABILITIES)).getString("code"))
     }
 
+    /** #5456: an agent with only the panel's address gets in by what the refusal says, and only once the owner agrees. */
+    @Test fun aRequestWithoutATokenSaysHowToAskTheOwnerForOne() {
+        val refused = client().get(ManageFleet.HEALTH)
+        assertEquals(401, refused.status)
+        assertEquals("Bearer", refused.headers["WWW-Authenticate"])
+        assertEquals("unauthorized", json(refused).getString("code"))
+        assertEquals(ManageApi.UNAUTHORIZED, json(refused).getString("problem"))
+        assertTrue("Home Assistant isn't asked about nothing", f.userChecks.isEmpty())
+        val guide = json(refused).getJSONObject("enroll")
+        assertEquals("hello says the same", guide.toString(), json(client().get(ManageApi.HELLO)).getJSONObject("enroll").toString())
+        assertEquals("https://www.glassworks.dev/agents/panel.md", guide.getString("docs"))
+        assertEquals("every scope is explained", ManageScope.ALL.map { it.wire }.toSet(), guide.getJSONObject("scopes").keys().asSequence().toSet())
+        assertEquals("the example asks for reading only", "[\"diagnostics\"]", guide.getJSONObject("body").getJSONArray("scopes").toString())
+
+        // Follow it word for word.
+        assertEquals("POST", guide.getString("method"))
+        val start = client().postJson(guide.getString("path"), guide.getJSONObject("body"))
+        assertEquals(202, start.status)
+        val asked = json(start)
+        assertEquals(asked.getString("approval_url"), guide.getJSONObject("approve").getString("path"))
+        val poll = guide.getJSONObject("poll")
+        val body = JSONObject().also { b -> poll.getJSONObject("body").keys().forEach { b.put(it, asked.getString(it)) } }
+        val statuses = poll.getJSONObject("statuses")
+        fun ask(b: JSONObject = body) = client().postJson(poll.getString("path"), b).also { assertTrue("${it.status}", statuses.has("${it.status}")) }
+        assertEquals("the owner hasn't answered", 202, ask().status)
+        val wrong = ask(JSONObject(body.toString()).put("poll_token", "wrong"))
+        assertEquals(401, wrong.status)
+        assertFalse(json(wrong).getString("problem").contains("Home Assistant"))
+
+        val admin = f.Browser().also { it.signInWithHa() }
+        assertEquals(303, admin.post("${guide.getJSONObject("approve").getString("path")}/clients/approve",
+            mapOf("csrf" to admin.csrf(), "id" to asked.getString("request_id"))).status)
+        val token = json(ask()).getString("token")
+        assertEquals(410, ask().status)
+        assertEquals(200, client(token).get(ManageFleet.HEALTH).status)
+        assertEquals("only what was asked for", 403, client(token).postJson(ManageApi.SETTINGS, JSONObject()).status)
+    }
+
+    @Test fun aClientTokenThatEndedSaysHowToAskAgain() {
+        fun refusal(token: String, code: String) {
+            val r = client(token).get(ManageApi.CAPABILITIES)
+            assertEquals(401, r.status)
+            assertEquals("Bearer", r.headers["WWW-Authenticate"])
+            assertEquals(code, json(r).getString("code"))
+            assertEquals(ManageApi.CLIENTS_ENROLL, json(r).getJSONObject("enroll").getString("path"))
+        }
+        refusal(ClientStore.TOKEN_PREFIX + "made-up", "token_refused")
+        val (old, _) = enrollDirect("Short", "diagnostics", ttlSeconds = 300)
+        f.now += 300_000L
+        refusal(old, "token_expired")
+        val (gone, id) = enrollDirect("Gone", "diagnostics")
+        assertEquals(200, client(haAdminToken).delete("${ManageApi.CLIENTS}/$id").status)
+        refusal(gone, "token_revoked")
+        val (bound, _) = enrollDirect("Bound", "diagnostics")
+        f.haBase = "http://192.0.2.99:8123"
+        refusal(bound, "ha_address_changed")
+    }
+
     @Test fun deniedAndExpiredEnrollmentsReportMachineReadableReasons() {
         val r1 = json(client().postJson(ManageApi.CLIENTS_ENROLL, JSONObject()
             .put("name", "Denied Tool").put("scopes", JSONArray(listOf("diagnostics")))))
@@ -765,6 +823,14 @@ class ManageApiExtendedTest {
         assertEquals(401, haViaMcp.status)
         assertEquals("token_refused", json(haViaMcp).getString("code"))
 
+        // MCP clients sign in with OAuth: the shard passes these answers on, so none points them to a manage-api token.
+        val noToken = loopback(null).get(ManageApi.CAPABILITIES)
+        assertEquals(401, noToken.status)
+        assertEquals("unauthorized", json(noToken).getString("code"))
+        assertEquals("token_refused", json(loopback(ClientStore.TOKEN_PREFIX + "made-up").get(ManageApi.CAPABILITIES)).getString("code"))
+        for (r in listOf(noToken, haViaMcp, loopback(ClientStore.TOKEN_PREFIX + "made-up").get(ManageApi.CAPABILITIES), loopback(null).get(ManageApi.HELLO)))
+            assertFalse(r.text(), json(r).has("enroll"))
+
         // 5. Malformed loopback X-Glassworks-Service is refused.
         val badHeader = loopback(mcpToken, serviceHeader = "../bad").get(ManageApi.CAPABILITIES)
         assertEquals(403, badHeader.status)
@@ -793,6 +859,7 @@ class ManageApiExtendedTest {
         val afterRevoke = loopback(mcpToken).get(ManageApi.CAPABILITIES)
         assertEquals(401, afterRevoke.status)
         assertEquals("token_revoked", json(afterRevoke).getString("code"))
+        assertFalse(json(afterRevoke).has("enroll"))
 
         // 7. A non-diagnostics client still gets Core's accurate operations availability matrix on /clients/self.
         val swEnroll = client(haAdminToken).postJson(

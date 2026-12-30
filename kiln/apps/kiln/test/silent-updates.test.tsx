@@ -42,7 +42,7 @@ const until = async (what: string, f: () => boolean) => {
 };
 
 describe('the S1', () => {
-  const s1 = async (demo: 'done' | 'done-old-boot' | 'done-launchers') => {
+  const s1 = async (demo: 'done' | 'done-old-boot' | 'done-launchers' | 'done-kept-newer') => {
     const s = demoSession(s1Demo, demo);
     sessions.push(s);
     render(<Wizard session={s} frame={s1PlusUi} base="/aqara-s1-plus" />);
@@ -68,6 +68,14 @@ describe('the S1', () => {
     cleanup();
     await s1('done');
     expect(screen.queryByText('Another app may open over Glassworks')).toBeNull();
+  });
+
+  it('Done says which newer version was there and stayed, and nothing of it otherwise', async () => {
+    await s1('done-kept-newer');
+    expect(screen.getByText('Glassworks 1.4.0 was already here').closest('.note')?.textContent).toContain('Kiln kept it, with your settings');
+    cleanup();
+    await s1('done');
+    expect(screen.queryByText(/was already here/)).toBeNull();
   });
 
   it("Done in German: the frame's own word for the read-back, in the block and the live region", async () => {

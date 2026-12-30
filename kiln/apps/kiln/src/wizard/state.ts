@@ -186,6 +186,8 @@ export interface DoneState {
   updatesState?: string;
   /** Apps left on the device that may take the screen from ours, by package (AppResult). */
   otherLaunchers?: string[];
+  /** The newer version of the app the device had already, which stayed. */
+  keptNewer?: string;
 }
 
 /**

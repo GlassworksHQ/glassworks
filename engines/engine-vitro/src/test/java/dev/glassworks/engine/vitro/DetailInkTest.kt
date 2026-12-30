@@ -183,6 +183,31 @@ class DetailInkTest {
         assertEquals(before, colors())
     }
 
+    /** 2027.1's names beside the bars: the shown and the hidden one, their circles, and the axis next to them. */
+    @Test fun theNamesBesideTheBarsFollowTheCard() = probe { tile, send ->
+        val ctx = tile.cardContext
+        val devices = listOf(DeviceSlice("Desk", Color.YELLOW, 2.0, null, null))
+        val legend = ChartLegendView(ctx).apply {
+            beside = DeviceBars.BESIDE
+            onToggle = { _, _ -> }
+            hidden = setOf("lamp")
+            setItems(listOf(LegendItem("desk", "Desk", Color.YELLOW, null), LegendItem("lamp", "Lamp", Color.GREEN, null)))
+        }
+        tile.addView(legend)
+        fun colors(): List<Int> {
+            fun name(text: String) = legend.all<TextView>().single { it.text.toString() == text }.currentTextColor
+            fun circle(icon: String) = checkNotNull(legend.all<MdiIconView>().single { it.icon == icon }.tintColor)
+            val bars = DeviceBars.scene(devices, false, 300f, 106f, false, ctx, "L", rows = 2).scene
+            return listOf(name("Desk"), name("Lamp"), circle("mdi:check-circle"), circle("mdi:circle-outline"),
+                bars.texts.first { it.text == "L" }.color, bars.strokes.first().color)
+        }
+        val before = colors()
+        send(true)
+        assertEquals(listOf(Color.RED, Color.BLUE, Color.YELLOW, Color.BLUE, Color.RED, Color.CYAN), colors())
+        send(false)
+        assertEquals(before, colors())
+    }
+
     @Test fun legendOverflowFillIsComputedAtTheRoot() = probe { tile, send ->
         val legend = ChartLegendView(tile.cardContext)
         tile.addView(legend)

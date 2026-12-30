@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { signedBy } from '@glassworks/app-adb/fakes';
 import { provision, unprovision } from '../src';
 import { NSPANEL_APP as app, STOCK_HOME } from '../src/app';
 import { code } from '../src/kiln';
@@ -226,9 +227,16 @@ it('refuses another HOME on install and undo', async () => {
 it('stops before granting admin when installed bytes differ', async () => {
   const p = new SimPanel();
   p.push = async () => { p.apk = new Uint8Array([0]); };
-  await expect(install(p)).rejects.toThrow(/read-back/);
+  const first = await install(p).catch((e: Error) => e.message);
+  expect(first).toMatch(/^Try again\..*read-back.*run Undo first/s);
+  expect(first).not.toMatch(/settings/); // a first install has none to lose
   expect(p.admin).toBe(false);
   expect(p.home).toBe(STOCK_HOME);
+
+  const q = await withOther('0.0.9', 0);
+  const apk = q.apk;
+  q.push = async () => { q.apk = new Uint8Array([0]); };
+  await expect(provision(q, { apk, sleep })).rejects.toThrow(/^Try again\..*read-back.*Undo removes the app and your settings/s);
 });
 
 it('puts stock back after a failed HOME switch and leaves Undo available', async () => {
@@ -309,3 +317,176 @@ it.runIf(process.env.NSPANEL_APK)('uses the real local APK in a complete simulat
   await undo(p);
   expect(p.visible).toBe(STOCK_HOME);
 }, 30000);
+
+// #5418: Kiln run again on a panel that already has another build of Glassworks.
+const hold = '/data/local/tmp/glassworks-home-hold';
+async function withOther(name: string, code: number, home = app.home) {
+  const p = new SimPanel();
+  await install(p);
+  Object.assign(p, { home, visible: home, other: { apk: new Uint8Array([1, 2, 3]), name, code } });
+  p.props['persist.glassworks.radio_mode'] = 'thread';
+  p.props['sys.glassworks.radio.status'] = 'ok thread: REST :8081 (leader)';
+  p.calls = [];
+  return p;
+}
+const settingsKept = (p: SimPanel) => {
+  expect(p.installed && p.admin).toBe(true);
+  expect(p.calls.join('\n')).not.toMatch(/pm uninstall|pm clear|install [^\n]*-d|remove_admin/);
+};
+
+it('updates another build in place, then checks grants, admin, agent and home as a first install does', async () => {
+  const p = await withOther('0.0.9', 0);
+  const phase = vi.fn();
+  const first = new SimPanel();
+  await install(first);
+  expect(await provision(p, { apk: p.apk, sleep, onPhase: phase })).toEqual({});
+  expect(p.calls.filter(c => c.startsWith('pm install '))).toEqual(['pm install -r /data/local/tmp/glassworks-nspanel120.apk']);
+  settingsKept(p);
+  expect(p.other).toBeUndefined();
+  expect(p.home).toBe(app.home);
+  expect(p.files[hold]).toBeUndefined();
+  expect(phase.mock.calls.map(([x]) => x.step)).toContain('apk');
+  // Everything a first install runs after `pm install`, apart from what is already on: the admin and Location.
+  const after = (q: SimPanel) => q.calls.slice(q.calls.findIndex(c => c.startsWith('pm install ')));
+  const already = /^(dpm set-active-admin|cat |echo |settings put secure location|settings get secure location)/;
+  expect(after(p).filter(c => !already.test(c))).toEqual(after(first).filter(c => !already.test(c)));
+  // the radio keeps its role: neither the app nor Kiln tells it anything new
+  expect(p.props['persist.glassworks.radio_mode']).toBe('thread');
+  // and once more with the same APK: nothing to install
+  p.calls = [];
+  await install(p);
+  expect(p.calls.some(c => c.startsWith('pm install '))).toBe(false);
+  expect(p.home).toBe(app.home);
+});
+
+it('keeps a newer build, says which, and goes on with it', async () => {
+  const p = await withOther('1.4.0', 10400);
+  p.installRefusal = 'INSTALL_FAILED_VERSION_DOWNGRADE: Downgrade detected';
+  const step = vi.fn();
+  expect(await provision(p, { apk: p.apk, sleep, onStep: step })).toEqual({ keptNewer: '1.4.0' });
+  expect(step.mock.calls.map(([, d]) => d).join('\n')).toMatch(/1\.4\.0/);
+  settingsKept(p);
+  expect(p.other).toMatchObject({ code: 10400 });
+  expect(p.calls).toContain(`am start -W -n ${app.home}`);
+  expect(p.home).toBe(app.home);
+  expect(p.files[hold]).toBeUndefined();
+});
+
+const otherKey = /^Install the build Glassworks 1\.0\.0 came from, or run Undo first.*signed with another key.*settings are still there; Undo removes them/s;
+it('stops at a build signed with another key and leaves the panel as it was', async () => {
+  const p = await withOther('1.0.0', 10000);
+  p.installRefusal = 'INSTALL_FAILED_UPDATE_INCOMPATIBLE: Package dev.glassworks.nspanel_pro_120 signatures do not match the previously installed version; ignoring!';
+  await expect(install(p)).rejects.toThrow(otherKey);
+  settingsKept(p);
+  expect(p.other).toMatchObject({ code: 10000 });
+  expect(p.home).toBe(app.home);
+  expect(p.calls.join('\n')).not.toMatch(/pm grant|set-home-activity|dpm |touch /);
+});
+
+it('stops at a newer build with another key too: Android 8.1 names the version first', async () => {
+  const p = await withOther('1.0.0', 10000);
+  p.apk = signedBy(p.apk, new Uint8Array([1, 2, 3])); // hashes to 7861
+  p.installRefusal = 'INSTALL_FAILED_VERSION_DOWNGRADE';
+  p.signature = 'b4addb29';
+  await expect(install(p)).rejects.toThrow(otherKey);
+  settingsKept(p);
+  p.signature = '7861';
+  expect(await provision(p, { apk: p.apk, sleep })).toEqual({ keptNewer: '1.0.0' });
+});
+
+it('updates a build with the same version and other contents', async () => {
+  const p = await withOther('0.1.0', 1);
+  await install(p);
+  expect(p.other).toBeUndefined();
+  expect(p.calls.filter(c => c.startsWith('pm install '))).toHaveLength(1);
+});
+
+// The agent doesn't repair the home screen while the hold is there (glassworks_agent.sh va_ensure_home).
+describe('Glassworks is the home screen already, and the update stops', () => {
+  const lost = new Error('the device was disconnected');
+  /** From the first command that matches on, nothing gets through. */
+  const cut = (p: SimPanel, at: RegExp) => {
+    const run = p.run.bind(p);
+    let gone = false;
+    p.run = async (cmd) => { gone ||= at.test(cmd); if (gone) throw lost; return run(cmd); };
+  };
+  it.each([
+    ['during the copy', (p: SimPanel) => { p.push = async () => { cut(p, /./); throw lost; }; }],
+    ['during pm install', (p: SimPanel) => { cut(p, /^pm install /); }],
+    ['at the read-back', (p: SimPanel) => { let n = 0; const run = p.run.bind(p); p.run = async (cmd) => { if (cmd.startsWith('sha256sum ') && ++n === 2) throw lost; return run(cmd); }; }],
+  ])('%s: no hold is left, and the error is the real one', async (_, stop) => {
+    const p = await withOther('0.0.9', 0);
+    stop(p);
+    await expect(install(p)).rejects.toThrow(lost.message);
+    expect(p.files[hold]).toBeUndefined();
+    expect(p.calls).not.toContain(`touch ${hold}`);
+    expect(p.home).toBe(app.home);
+  });
+
+  it('at the admin or the agent: no hold either', async () => {
+    const p = await withOther('0.0.9', 0);
+    p.admin = false;
+    const run = p.run.bind(p);
+    p.run = async (cmd) => cmd.startsWith('dpm ') ? { out: '', code: 1 } : run(cmd);
+    await expect(install(p)).rejects.toThrow(/^Try again\..*Undo removes the app and your settings/s);
+    expect(p.files[hold]).toBeUndefined();
+
+    const q = await withOther('0.0.9', 0);
+    await expect(provision(q, { apk: q.apk, sleep, onPhase: phase => { if (phase.step === 'prefs') q.props['init.svc.glassworks_agent'] = 'stopped'; } }))
+      .rejects.toThrow(/^Restart the panel, then try again\..*frame agent(?!.*Nothing was changed)/s);
+    expect(q.files[hold]).toBeUndefined();
+  });
+
+  it('a hold left by an earlier run goes at once, and a rollback to eWeLink sets it first', async () => {
+    const p = await withOther('0.0.9', 0);
+    p.files[hold] = '';
+    const run = p.run.bind(p);
+    p.run = async (cmd) => cmd === `cmd package set-home-activity '${app.home}'` ? (p.home = 'other.app/.Home', run('true').then(() => ({ out: '', code: 0 }))) : run(cmd);
+    await expect(install(p)).rejects.toThrow(/^Try again\..*eWeLink is back.*Undo removes the app and your settings/s);
+    const at = (c: string) => p.calls.indexOf(c);
+    expect(at(`rm -f ${hold}`)).toBeLessThan(p.calls.findIndex(c => c.startsWith('pm install ')));
+    expect(at(`touch ${hold}`)).toBeGreaterThan(p.calls.findIndex(c => c.startsWith('pm install ')));
+    expect(at(`touch ${hold}`)).toBeLessThan(at(`cmd package set-home-activity '${STOCK_HOME}'`));
+    expect(p.files[hold]).toBeDefined();
+    expect(p.home).toBe(STOCK_HOME);
+  });
+});
+
+it.each([
+  ['Android', (p: SimPanel) => { p.installRefusal = 'INSTALL_FAILED_INSUFFICIENT_STORAGE'; }],
+  ['the copy', (p: SimPanel) => { p.push = async () => { throw new Error('write failed: No space left on device'); }; }],
+])('out of space, says %s: free some up first', async (_, full) => {
+  const p = await withOther('0.0.9', 0);
+  full(p);
+  await expect(install(p)).rejects.toThrow(/^Free up space on the panel, then try again\..*0\.0\.9.*still there/s);
+  settingsKept(p);
+  const q = new SimPanel();
+  full(q);
+  await expect(install(q)).rejects.toThrow(/^Free up space on the panel, then try again\.(?!.*settings)/s);
+});
+
+it('an update Android refuses for another reason leaves the old build, and can be run again', async () => {
+  const p = await withOther('0.0.9', 0);
+  p.installRefusal = 'INSTALL_FAILED_INTERNAL_ERROR';
+  await expect(install(p)).rejects.toThrow(/^Try again\..*INTERNAL_ERROR.*still there/s);
+  settingsKept(p);
+  p.installRefusal = undefined;
+  await install(p);
+  expect(p.other).toBeUndefined();
+
+  // eWeLink has the screen, after an earlier run that stopped: the agent leaves it there until Glassworks is ready
+  const q = await withOther('0.0.9', 0, STOCK_HOME);
+  q.installRefusal = 'INSTALL_FAILED_INTERNAL_ERROR';
+  await expect(install(q)).rejects.toThrow();
+  expect(q.files[hold]).toBeDefined();
+});
+
+it('refuses before writing when Glassworks is there but its version can\'t be read', async () => {
+  const p = await withOther('0.0.9', 0);
+  const run = p.run.bind(p);
+  p.run = async (cmd) => cmd === `dumpsys package ${app.package}` ? { out: '', code: 0 } : run(cmd);
+  const push = vi.spyOn(p, 'push');
+  await expect(install(p)).rejects.toThrow(/^Reconnect the panel, then try again\..*which Glassworks/s);
+  expect(push).not.toHaveBeenCalled();
+  expect(p.files).not.toHaveProperty(hold);
+});

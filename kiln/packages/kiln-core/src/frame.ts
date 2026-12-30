@@ -91,8 +91,9 @@ export interface AppSettings { locale?: string; timezone?: string; clock24: bool
 /**
  * What the frame's setUp tells the wizard back. `switched.wifi` lost: the Wi-Fi step asks for it again.
  * `otherLaunchers`: apps left on the device that may take the screen, by package; Done names them.
+ * `keptNewer`: the device already had this newer version of the app, which stayed; Done says so.
  */
-export interface AppResult { ip?: string; switched?: { wifi: 'kept' | 'resent' | 'lost'; ssid?: string }; otherLaunchers?: string[] }
+export interface AppResult { ip?: string; switched?: { wifi: 'kept' | 'resent' | 'lost'; ssid?: string }; otherLaunchers?: string[]; keptNewer?: string }
 
 export interface GiveBackResult {
   app: 'removed' | 'disabled' | 'running';

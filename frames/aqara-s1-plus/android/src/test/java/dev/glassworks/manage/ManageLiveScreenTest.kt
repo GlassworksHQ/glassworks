@@ -67,7 +67,7 @@ class ManageLiveScreenTest {
         assertTrue("the drawing", html.substringAfter("class=\"scrn\">").startsWith("<svg"))
         assertTrue("a way without scripts", html.contains("href=\"/remote\""))
         val csp = r.headers.getValue("Content-Security-Policy")
-        assertTrue(csp, csp.contains("script-src 'self';") && csp.contains("connect-src 'self';") && csp.contains("img-src blob:;") && csp.contains("frame-ancestors 'none'"))
+        assertTrue(csp, csp.contains("script-src 'self';") && csp.contains("connect-src 'self';") && csp.contains("img-src 'self' blob:;") && csp.contains("frame-ancestors 'none'"))
         assertEquals("no-store", r.headers["Cache-Control"])
         assertTrue("nothing is drawn for a page that's only open", f.asked.isEmpty() && f.watcher == null)
 
