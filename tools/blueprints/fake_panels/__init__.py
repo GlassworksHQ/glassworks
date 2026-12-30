@@ -598,7 +598,7 @@ class Scenes:
     async def minute(self, k, l, b, h, o, here, pasta):
         """The one that needs a real minute."""
         await self.scene("a panel away at the start, and a minute of ringing", living=here, hall={"up": False})
-        t = await self.start(k)
+        await self.start(k)
         self.eq("no badge while it's away", "hall" in self.titles(), False)
         h.set(up=True)
         l.badges.clear()  # and one that restarted
