@@ -116,6 +116,9 @@ class HaDashboardClient(
          */
         fun onAccessKnown() {}
 
+        /** Home Assistant's device list as just read for the cards' names, at first and after each change. Under the close fence, so never after [close]: don't call the client from it. The socket's thread. */
+        fun onDevices(devices: JSONArray) {}
+
         /** The signed-in user's theme settings, initially and on each profile change. */
         fun onUserTheme(theme: ProfileTheme) {}
 

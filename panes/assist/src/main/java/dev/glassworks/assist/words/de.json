@@ -1,4 +1,10 @@
 {
   "name": "Assist",
-  "does": "Aktivierungswort und Anzeige für die Sprachsteuerung."
+  "does": "Aktivierungswort und Anzeige für die Sprachsteuerung.",
+  "blueprints": [
+    {
+      "file": "blueprints/timers-in-every-room.yaml",
+      "summary": "Ein Timer erscheint auf allen Panels, klingelt dort, wo jemand ist, und endet überall gleichzeitig."
+    }
+  ]
 }

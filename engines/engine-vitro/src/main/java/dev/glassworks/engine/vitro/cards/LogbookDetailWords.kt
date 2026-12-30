@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaText
 
 /**
@@ -16,6 +17,8 @@ internal class LogbookDetailWords(
     private val entry: LogbookEntry,
     private val store: (String) -> EntityState?,
     private val action: (domain: String, service: String) -> String,
+    /** [HaChange.LOGBOOK_LOGGED_NAME]. */
+    private val logged: Boolean = false,
 ) {
     /** The entry's own rows. [state] is what it changed to and [before] what from, null when that isn't known or is the same; [event] what else it says. */
     data class Facts(val name: String, val context: String?, val entityId: String?, val before: String?, val state: String?, val event: String?)
@@ -41,7 +44,8 @@ internal class LogbookDetailWords(
     /** `computeLogbookItem`'s name and context: the entity's own with its area and devices, else the entry's name. */
     private fun named(e: LogbookEntry): Pair<String, String?> {
         val s = known(e.entityId)
-        return if (s != null) HaLogbook.entityDisplay(s.entityId, s, HaLogbook.NameDetail.AREA) else (e.name ?: e.entityId.orEmpty()) to null
+        val display = s?.let { HaLogbook.entityDisplay(it.entityId, it, HaLogbook.NameDetail.AREA) }
+        return (HaLogbook.nameOf(e, display?.first, logged) ?: e.entityId.orEmpty()) to display?.second
     }
 
     /** `_renderSubjectRow` and `_transitionValues`. [previous] is the state before, once it's settled. */

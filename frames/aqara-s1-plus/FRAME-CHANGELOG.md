@@ -9,11 +9,22 @@ its first line is what Home Assistant's Frame update card shows.
 
 ## [Unreleased]
 
+## [1.1.6] - 2026-12-30
+
+**Restarts finish a few seconds sooner, and computers you approve for ADB stay approved.**
+
+On an S1 that doesn't have the newer signing keys yet, this update also refreshes the panel's boot image and restarts
+the panel once more. The app downloads the official Magisk app for that first, and the panel checks what it wrote before
+it restarts. Keep the panel powered until it's back. An S1 that already has the keys restarts once.
+
+### Changed
+- **The panel restarts a few seconds sooner.** Glassworks now lets go of the panel's storage when Android shuts down. On
+  our test S1, one restart took about 11 seconds to reach the next start, down from about 13.5. (#4805)
+
 ### Fixed
 - **Computers you approve for ADB in Manage stay approved.** On panels set up before Glassworks 1.1.5, Android's key
   folder could have the wrong permissions, so an approval could be lost after a restart. The frame agent now repairs
-  the folder each time it saves an approval. A new loader also repairs it at every start, once the panel's boot image
-  is refreshed. (#2336)
+  the folder each time it starts and each time it saves an approval. (#2336)
 
 ## [1.1.5] - 2026-12-13
 

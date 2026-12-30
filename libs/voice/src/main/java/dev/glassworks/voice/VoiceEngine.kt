@@ -63,6 +63,10 @@ public class VoiceEngine internal constructor(
     )
 
     @Volatile override var controller: VoiceAssistantController? = null
+        set(value) {
+            field = value
+            value?.microphoneMuted = { muted }
+        }
     @Volatile override var threshold: Float = config.threshold
 
     private val appContext: Context = context.applicationContext
@@ -160,7 +164,7 @@ public class VoiceEngine internal constructor(
             receivedAudio = false
             // [muted] is set first: a frame on its way either sees it and wipes too, or is wiped here.
             wakeAudio.wipe()
-            controller?.dropCheck()
+            controller?.onMuted()
         }
         VoiceLog.i("Microphone ${if (m) "muted (released)" else "unmuted"}")
         later { if (m) stopMic() else startMic() }
@@ -471,8 +475,9 @@ public class VoiceEngine internal constructor(
         val c = controller
         val state = c?.currentState
         val streaming = state == VoiceAssistantController.State.STARTING || state == VoiceAssistantController.State.STREAMING
-        if (streaming) {
+        if (streaming && !muted) {
             c?.onMicAudio(frame.toPcm())
+            if (muted) c?.onMuted() // just now: nothing stays behind
             // For an orb or a meter (after micGain, i.e. what Home Assistant receives).
             if (c?.checking != true) onMicLevel?.invoke(MicLevel.fromRms(MicLevel.rms(frame)))
             for (v in frame) {
@@ -524,8 +529,8 @@ public class VoiceEngine internal constructor(
                     c?.onWakeWord(word.phrase)
                 } else {
                     c?.onWakeWord(word.phrase, WakeWordMatch(asker, word.id, score, cutoff, wakeAudio.take(), frame.toPcm(end)))
-                    if (muted || !running) c?.dropCheck()
                 }
+                if (muted || !running) c?.onMuted()
             }
         }
     }

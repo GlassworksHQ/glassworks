@@ -1884,6 +1884,8 @@ def build(run_dir, apks=(), budgets=None):
     detail = {"synthetic": s and dict(s, js_band=G.band(med(s["js_burst_ms"]), G.JS_BURST), per_run=syn)}
     # Where each view's open went (the kiosk's frame split, Vitro's build split): diagnostics, never graded.
     split = S.open_split(raw_refs)
+    if waits := S.wait_details(raw_refs):
+        detail["vitro_waits"] = waits
     if split:
         detail["open_split"] = split
 
@@ -2591,6 +2593,7 @@ def markdown(rep):
                         for x in bp.get(pos, [])) or "")
                 out.append(f"| {t} | " + " | ".join(cells) + " |")
     out += S.split_markdown(rep["detail"].get("open_split"))
+    out += S.wait_markdown(rep)
     out += ram_markdown(rep.get("ram"))
     s = rep["detail"]["synthetic"]
     if s:

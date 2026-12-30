@@ -633,7 +633,7 @@ class ManageApi(
         val logEntries = if (logLimit == 0) emptyList() else readLogs(logLevel, logSource, logQuery, logLimit, sinceMs = null)
 
         val panelDiag = JSONObject()
-            .put("name", status.name)
+            .put("name", host.name) // not the name people gave the panel: diagnostics end up in public issues
             .put("frame", status.frame)
             .put("model", host.model)
             .put("version", status.version)
