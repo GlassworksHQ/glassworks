@@ -22,10 +22,17 @@ import {
   parseStayAwakeSetting,
   planFireTablet,
   readPackageState,
-  undoFireTablet,
+  undoFireTablet as realUndo,
 } from '../src/index';
 import { kilnFrame } from '../src/kiln';
 import { kilnSim } from '../src/sim';
+
+/** Every Undo here: a setting it left, couldn't tell or couldn't confirm is never named as put back. */
+const undoFireTablet: typeof realUndo = async (...args) => {
+  const r = await realUndo(...args);
+  for (const x of r.left ?? []) expect(r.restored ?? []).not.toContain(x.what);
+  return r;
+};
 
 /** What Android's linker writes into any command's output on some builds. */
 const NOISE = 'WARNING: linker: libexample.so has text relocations. This is wasting memory and prevents security hardening. Please fix.\n';
@@ -663,8 +670,8 @@ describe('amazon-fire-tablet installer', () => {
     // Reconnect and re-run Undo: finishes restoring KSO and all settings.
     tablet.run = orig;
     const second = await undoFireTablet(tablet);
-    expect(second.removed).toEqual([]);
-    expect(second.left).toBeUndefined();
+    expect(second).toEqual({ removed: [], restored: ['kso', 'lockscreen-ads', 'stay-awake', 'screensaver'] });
+    expect((await undoFireTablet(tablet)).restored).toBeUndefined(); // a third time puts nothing back
     expect(tablet.packages.get(FIRE_KSO_PKG)).toBe('enabled');
     expect(tablet.global.get('LOCKSCREEN_AD_ENABLED')).toBe('1');
     expect(tablet.global.get('stay_on_while_plugged_in')).toBe('0');

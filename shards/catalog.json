@@ -85,7 +85,7 @@
       "id": "mcp",
       "name": "MCP Server",
       "description": "Local Model Context Protocol (MCP) server for scoped panel diagnostics and administration, backed by Core's Manage API.",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "publisher": "Glassworks",
       "apiVersion": 2,
       "minSdk": 26,
@@ -96,9 +96,9 @@
       "license": "MIT",
       "source": "https://github.com/GlassworksHQ/glassworks/tree/main/shards/mcp",
       "gwp": {
-        "url": "https://github.com/GlassworksHQ/glassworks/releases/download/shards/mcp/v1.0.0/mcp-1.0.0.gwp",
-        "sha256": "7ae01fbbd9e13a97a9edac3c4101a12e87a80d15b608a4fe660d2444506b26e6",
-        "size": 56332
+        "url": "https://github.com/GlassworksHQ/glassworks/releases/download/shards/mcp/v1.1.0/mcp-1.1.0.gwp",
+        "sha256": "1ee7161fa013b760bfb156a5d898ca2ace448f44e5915a205324cf78d7ee63c2",
+        "size": 63469
       }
     }
   ]

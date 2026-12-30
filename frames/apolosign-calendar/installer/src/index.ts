@@ -223,6 +223,7 @@ async function restoreSetting<T extends string>(
   shell: PanelShell,
   spec: SettingSpec<T>,
   onStep?: (step: string, detail?: string) => void,
+  restored?: string[],
 ): Promise<UsbUndoLeft | undefined> {
   const saved = await readSaved(shell, spec.backupKey, spec.allowed);
   if (!saved.ok) {
@@ -278,6 +279,7 @@ async function restoreSetting<T extends string>(
     onStep?.(`Could not confirm restoring ${spec.label}`, `${applied.reason}; kept saved value`);
     return { what: spec.what, why: 'unconfirmed' };
   }
+  restored?.push(spec.what);
   const cleaned = await removeSavedCopy(shell, spec);
   onStep?.(
     `Restoring ${spec.label}`,
@@ -355,10 +357,10 @@ async function disableVendorScreensaver(shell: PanelShell, onStep?: (step: strin
  * A newer owner choice is kept (with the copy removed), and an unrecognized answer changes nothing.
  * Never throws; returns any settings left as they are so Kiln can tell the owner on the Done screen.
  */
-async function restoreVendorScreensaver(shell: PanelShell, onStep?: (step: string, detail?: string) => void): Promise<UsbUndoLeft[]> {
+async function restoreVendorScreensaver(shell: PanelShell, onStep?: (step: string, detail?: string) => void, restored?: string[]): Promise<UsbUndoLeft[]> {
   const left: UsbUndoLeft[] = [];
   try {
-    const res = await restoreSetting(shell, SCREENSAVER_SPEC, onStep);
+    const res = await restoreSetting(shell, SCREENSAVER_SPEC, onStep, restored);
     if (res) left.push(res);
   } catch (e) {
     const msg = e instanceof Error ? e.message : 'unexpected error';
@@ -373,7 +375,7 @@ async function restoreVendorScreensaver(shell: PanelShell, onStep?: (step: strin
   try {
     const pkg = await hasVendorScreensaver(shell);
     if (pkg === 'present') {
-      const res = await restoreSetting(shell, OVERLAY_SPEC, onStep);
+      const res = await restoreSetting(shell, OVERLAY_SPEC, onStep, restored);
       if (res) left.push(res);
     } else if (pkg === 'absent') {
       const saved = await readSaved(shell, OVERLAY_SPEC.backupKey, OVERLAY_SPEC.allowed);
@@ -427,8 +429,9 @@ export async function undoApolosign(
 ): Promise<UsbUndoResult> {
   const shell = limitReads(p);
   const result = await undoGeneric(shell, { ...o, moreToRestore: true });
-  const left = await restoreVendorScreensaver(shell, o?.onStep);
-  return left.length > 0 ? { ...result, left: [...(result.left ?? []), ...left] } : result;
+  const restored: string[] = [];
+  const left = [...(result.left ?? []), ...await restoreVendorScreensaver(shell, o?.onStep, restored)];
+  return { ...result, ...(restored.length > 0 ? { restored } : {}), ...(left.length > 0 ? { left } : {}) };
 }
 
 /** The outside work each step stands on (kiln-core StepCredits): none, the app and Android's own tools only. */

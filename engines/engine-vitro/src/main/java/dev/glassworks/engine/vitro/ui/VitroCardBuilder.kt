@@ -209,7 +209,7 @@ private val FIXED_PANEL_TERMS = Regex("""(?:[0-9.()\s+*/-]|px|em|rem|pt)++""", R
  * Keep what the cards around it hand down to a card with a theme of its own, but for what HA sets with that theme: it sets it on
  * the card itself, so it wins.
  */
-private fun CardScope.withCardTheme(override: ResolvedTheme): CardScope {
+internal fun CardScope.withCardTheme(override: ResolvedTheme): CardScope {
     val local = override.localRules
     val result = if (theme.cardShape.isEmpty() && cardVars.isEmpty()) withTheme(override) else {
         forChild(cardVars - local.keys, cardLayout).withTheme(override.withCardShape(theme.cardShape - local.keys))
@@ -219,7 +219,7 @@ private fun CardScope.withCardTheme(override: ResolvedTheme): CardScope {
 }
 
 /** The view's own theme named again is set on the card too, over what the cards around it hand down. */
-private fun VitroView.effectiveTheme(card: CardConfig, ctx: VitroCardContext) =
+internal fun VitroView.effectiveTheme(card: CardConfig, ctx: VitroCardContext) =
     if (card.theme == null) ctx.theme else themes().card(ctx.theme, card.theme, ctx.cardVars).let { t ->
         if (t === ctx.theme) t else ctx.scope.beside?.clear?.let(t::withoutCardSurface) ?: t
     }
@@ -270,11 +270,9 @@ internal fun VitroView.makeCard(
     // Corners a template still has to say aren't set yet ([takeCorners]), and the card's own answers need a scope of its own.
     val style = ThemeResolver.cardModStyleString(card.raw.optJSONObject("card_mod"))
     val waits = CardCorners.waits(style)
-    val template = style?.takeIf { ("{{" in it || "{%" in it) && cardModReaches(card, ignoreStackCardMod) }
+    val template = templatedCardMod(card, ignoreStackCardMod)
     // An unanswered Jinja style hasn't run in Home Assistant yet: only the theme's card-mod-card declarations apply before it answers.
-    val staticMod = if (template == null) stackMod else {
-        ThemeResolver.cardStyleForLayout(card.raw, themedCtx.styleVars(), themedCtx.theme, css = null)
-    }
+    val staticMod = if (template == null) stackMod else cardModUntilAnswered(card, themedCtx)
     // `font-family` on the card: every text inside it, the cards it stacks included, inherits it (as from ha-card).
     val fontCtx = staticMod.fontFamily?.let(themedCtx::withFontFamily) ?: themedCtx
     // A stack that is a panel view's one card gives its cards the view's shape back, whatever it sets itself.

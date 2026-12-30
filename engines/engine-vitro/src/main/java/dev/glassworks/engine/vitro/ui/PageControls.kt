@@ -15,4 +15,8 @@ internal class PageControls(
     val toggleMenu: () -> Unit,
     /** HA's own device dialog over its Other devices page, for this device's area. */
     val assignArea: (deviceId: String) -> Unit = {},
-)
+    private val directions: () -> ((Double, Double) -> Boolean)? = { null },
+) {
+    // A page can outlive a pause or a lock. Check the host again when opening the menu and on the tap.
+    val openDirections get() = directions()
+}
