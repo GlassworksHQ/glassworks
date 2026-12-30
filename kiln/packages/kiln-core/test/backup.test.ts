@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   BackupIntegrityError, BackupStore, backupContentKey, backupFile, backupZip, isBackupIdTaken,
-  parseBackupDate, readBackupZip, readFirmwareVersion, sha256sums, type BackupFile, type BackupMeta,
+  parseBackupDate, readAllFirmwareVersions, readBackupZip, readFirmwareVersion, sha256sums, type BackupFile, type BackupMeta,
 } from '../src/backup';
 import { crc32, zipBlob } from '../src/zip';
 import { installFakeIdb } from './fakeIdb';
@@ -137,10 +137,32 @@ describe('BackupStore atomic saving, ordering, integrity, and firmware metadata'
     expect((await store.files(all[0]!))[0]!.data).toEqual(new Uint8Array([8, 9, 10]));
     expect((await store.files(all[1]!))[0]!.data).toEqual(new Uint8Array([5, 6, 7]));
 
-    // ZIP backup.json carries firmware automatically when present
+    // ZIP backup.json carries firmware automatically when present, and readBackupZip returns it
     const zip = backupZip(all[0]!, await store.files(all[0]!));
     const text = new TextDecoder().decode(await zip.arrayBuffer());
     expect(text).toContain('"firmware": "NSPanel120P_3.7.0"');
+    const parsed = await readBackupZip(zip, 'panel-backup');
+    expect(parsed.firmware).toBe('NSPanel120P_3.7.0');
+    // Older ZIP without firmware leaves parsed.firmware undefined
+    const older = all.at(1);
+    if (!older) throw new Error('missing older backup');
+    const oldZip = backupZip(older, await store.files(older));
+    expect((await readBackupZip(oldZip, 'panel-backup')).firmware).toBeUndefined();
+  });
+
+  it('reads all readable firmware properties in order for multi-property matching', async () => {
+    const panel = {
+      run: async (cmd: string) => {
+        const prop = cmd.replace(/^getprop /, '');
+        if (prop === 'ro.build.display.id') return { out: '4.7.0\n', code: 0 };
+        if (prop === 'ro.product.version') return { out: 'ns_relay_4.7.0\n', code: 0 };
+        return { out: 'err\n', code: 1 };
+      },
+    };
+    expect(await readAllFirmwareVersions(panel, ['ro.build.display.id', 'ro.product.version', 'ro.broken'])).toEqual([
+      '4.7.0',
+      'ns_relay_4.7.0',
+    ]);
   });
 
   it('reads firmware version using frame props with ro.build.display.id fallback, ignores non-zero exit codes, and bounds each property separately', async () => {
@@ -159,13 +181,13 @@ describe('BackupStore atomic saving, ordering, integrity, and firmware metadata'
     }), ['ro.product.version'])).toBe('4.7.0');
     expect(await readFirmwareVersion(panel({}), ['ro.product.version'])).toBeUndefined();
 
-    // Point 18: non-zero exit code is ignored even if stdout has text
+    // Non-zero exit code is ignored even if stdout has text
     expect(await readFirmwareVersion(panel({
       'ro.product.version': { out: 'error: permission denied', code: 1 },
       'ro.build.display.id': { out: '4.7.0', code: 0 },
     }), ['ro.product.version'])).toBe('4.7.0');
 
-    // Point 18: one slow property hitting its per-property timeout never cancels the remaining properties
+    // One slow property hitting its per-property timeout never cancels the remaining properties
     const slowFirst = {
       run: (cmd: string, signal?: AbortSignal) => new Promise<{ out: string; code: number }>((resolve, reject) => {
         if (cmd === 'getprop ro.slow.prop') {
@@ -182,13 +204,13 @@ describe('BackupStore atomic saving, ordering, integrity, and firmware metadata'
     const a = await makeRecord('panel-backup-20261112-090000', '2026-11-12T09:00:00Z', { boot: new Uint8Array([1, 2]), vbmeta: new Uint8Array([3]), env: new Uint8Array([10]) });
     const b = await makeRecord('panel-backup-20261220-164500', '2026-12-20T16:45:00Z', { vbmeta: new Uint8Array([3]), boot: new Uint8Array([1, 2]), env: new Uint8Array([99]) });
     const c = await makeRecord('panel-backup-20261221-164500', '2026-12-21T16:45:00Z', { boot: new Uint8Array([9, 9]), vbmeta: new Uint8Array([3]), env: new Uint8Array([99]) });
-    // Full-file fingerprint sees env difference; restore-parts fingerprint collapses a and b (point 5)
+    // Full-file fingerprint sees env difference; restore-parts fingerprint collapses a and b
     expect(backupContentKey(a.meta)).not.toBe(backupContentKey(b.meta));
     expect(backupContentKey(a.meta, ['boot', 'vbmeta'])).toBe(backupContentKey(b.meta, ['boot', 'vbmeta']));
     expect(backupContentKey(a.meta, ['boot', 'vbmeta'])).not.toBe(backupContentKey(c.meta, ['boot', 'vbmeta']));
     expect(backupContentKey(a.meta, ['boot', 'vbmeta', 'missing'])).toBeUndefined();
 
-    // Point 17: impossible dates rejected, unknown dates always sort last behind any real date
+    // Impossible dates rejected, unknown dates always sort last behind any real date
     expect(parseBackupDate({ id: 'panel-backup-20261112-090000', created: '' })?.getFullYear()).toBe(2026);
     expect(parseBackupDate({ id: 'panel-backup-20261301-090000', created: '' })).toBeUndefined(); // month 13
     expect(parseBackupDate({ id: 'panel-backup-20260230-090000', created: '' })).toBeUndefined(); // Feb 30
@@ -231,7 +253,7 @@ describe('BackupStore atomic saving, ordering, integrity, and firmware metadata'
       vbmeta: new Uint8Array([4, 5, 6]),
     });
 
-    // Point 16: synchronous throw on the second file's add() must abort the whole tx so neither meta nor boot commits
+    // Synchronous throw on the second file's add() must abort the whole tx so neither meta nor boot commits
     idb.fake.faults.onSyncWrite = (storeName, _op, key) => {
       if (storeName === 'files' && key.endsWith('/vbmeta')) {
         throw new DOMException('Data cannot be cloned', 'DataCloneError');
@@ -297,5 +319,35 @@ describe('BackupStore atomic saving, ordering, integrity, and firmware metadata'
     expect(await store.file(rec.meta, 'nonexistent')).toBeUndefined();
     const noHash: BackupMeta = { ...rec.meta, files: rec.meta.files.map((f) => ({ ...f, sha256: '' })) };
     expect(await store.file(noHash, 'vbmeta')).toBeUndefined();
+  });
+
+  it('readAllFirmwareVersions retries once on throw or non-zero exit, never retries empty exit 0, and moves on after two failures', async () => {
+    const calls: string[] = [];
+    let throwOnce = true;
+    let nonZeroOnce = true;
+    const panel = {
+      run: async (cmd: string) => {
+        calls.push(cmd);
+        if (cmd === 'getprop persist.sys.ver') {
+          if (throwOnce) { throwOnce = false; throw new Error('timed out'); }
+          return { out: '4.6.20\n', code: 0 };
+        }
+        if (cmd === 'getprop ro.vendor.ver') {
+          if (nonZeroOnce) { nonZeroOnce = false; return { out: '', code: 1 }; }
+          return { out: 'vendor-4.6.20\n', code: 0 };
+        }
+        if (cmd === 'getprop ro.empty.prop') return { out: '\n', code: 0 };
+        if (cmd === 'getprop ro.always.fail') return { out: '', code: 1 };
+        if (cmd === 'getprop ro.build.display.id') return { out: 'BUILD-1\n', code: 0 };
+        return { out: '', code: 0 };
+      },
+    };
+    const versions = await readAllFirmwareVersions(panel, ['persist.sys.ver', 'ro.vendor.ver', 'ro.empty.prop', 'ro.always.fail']);
+    expect(versions).toEqual(['4.6.20', 'vendor-4.6.20', 'BUILD-1']);
+    expect(calls.filter((c) => c === 'getprop persist.sys.ver')).toHaveLength(2);
+    expect(calls.filter((c) => c === 'getprop ro.vendor.ver')).toHaveLength(2);
+    expect(calls.filter((c) => c === 'getprop ro.empty.prop')).toHaveLength(1);
+    expect(calls.filter((c) => c === 'getprop ro.always.fail')).toHaveLength(2);
+    expect(calls.filter((c) => c === 'getprop ro.build.display.id')).toHaveLength(1);
   });
 });

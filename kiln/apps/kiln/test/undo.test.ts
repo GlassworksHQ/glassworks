@@ -3,12 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { s1Plus } from '@glassworks/aqara-s1-plus-installer';
 import { kilnFrame as dahua } from '@glassworks/dahua-vth5341g-installer/kiln';
 import { SIM_LAYOUT, VTH_LAYOUT, vthRecipe } from '@glassworks/dahua-vth5341g-installer';
-import { fakeVth } from '@glassworks/dahua-vth5341g-installer/fakes';
+import { patchBootImage } from '@glassworks/bootpatch';
+import { ARM64_MAGISK, arm64V0Boot, fakeVth } from '@glassworks/dahua-vth5341g-installer/fakes';
 import { LAYOUT, nspanel } from '@glassworks/sonoff-nspanel-pro-120-installer';
 import { backupFile, backupZip, readBackupZip, webRockUsbMaskrom, type BackupMeta } from '@glassworks/kiln-core';
 import { WebUsbRockUsb } from '@glassworks/rockusb';
 import { frame as s1PlusUi } from './s1-frame';
-import { demoBootImage } from '../src/wizard/demo';
 import { Session } from '../src/wizard/session';
 import { initial } from '../src/wizard/state';
 
@@ -30,7 +30,12 @@ async function setup() {
 
 it.each([nspanel.backup, dahua.recipe.backup])('Dahua Undo checks $idPrefix before Remove, even for a renamed ZIP with a restorable v0 boot', async (plan) => {
   expect(LAYOUT.parts.boot.sectors).toBe(VTH_LAYOUT.parts.boot!.sectors);
-  const panel = await fakeVth();
+  const bootLen = (SIM_LAYOUT.parts.boot?.sectors ?? 0) * 512;
+  const stockV0 = arm64V0Boot(Math.min(bootLen, 0x60000));
+  const patchedV0 = (await patchBootImage({ boot: stockV0, headerVersion: 0, magisk: ARM64_MAGISK, overlay: [] })).image;
+  const panel = await fakeVth({ boot: patchedV0 });
+  const boot = new Uint8Array(panel.boot.length);
+  boot.set(stockV0);
   const usb = webRockUsbMaskrom(SIM_LAYOUT);
   const pick = vi.fn(async () => ({ vendorId: 0x2207 }));
   vi.stubGlobal('navigator', { usb: { requestDevice: pick } });
@@ -43,8 +48,6 @@ it.each([nspanel.backup, dahua.recipe.backup])('Dahua Undo checks $idPrefix befo
     loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
     sleep: () => new Promise((resolve) => setTimeout(resolve, 0)),
   });
-  const boot = demoBootImage(panel.boot.length);
-  new DataView(boot.buffer).setUint32(40, 0, true);
   const files = await Promise.all(plan.parts.map((part) => backupFile(part, part === 'boot' ? boot : new Uint8Array(4096))));
   const zip = new File([backupZip({
     id: plan.idPrefix + '-20261112-090000', created: '', bootWasPatched: false,
