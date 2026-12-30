@@ -1,6 +1,6 @@
 // Glassworks on the Wall Display X2i over adb, once the patched Android is up.
 import type { PanelShell } from '@glassworks/adb';
-import { Steps, applySettings, compileInBackground, dropAdmin, grantPermissions, type StepFn } from '@glassworks/app-adb';
+import { Steps, applySettings, compileInBackground, dropAdmin, grantPermissions, isInstalled, type StepFn } from '@glassworks/app-adb';
 import type { AppPhase, AppResult } from '@glassworks/kiln-core';
 import { HOME, VENDOR_ADMIN, VENDOR_APPS, X2I_APP } from './app';
 
@@ -94,9 +94,8 @@ export async function unprovision(
   if (!(await dropAdmin(p, sleep, X2I_APP))) return { app: 'running', note: 'Glassworks kept its device admin, so Android won\'t remove it yet.' };
   let removed = /Success/.test(await r.try(`pm uninstall ${X2I_APP.package}`));
   if (!removed) {
-    // A retry after an earlier partial Undo finds the package already uninstalled; treat an empty `pm path` as removed.
-    const pathOut = await r.try(`pm path ${X2I_APP.package}`);
-    if (!pathOut.includes('package:')) {
+    // A retry after an earlier partial Undo finds the package already uninstalled. A lost connection throws instead.
+    if (!(await isInstalled(p, X2I_APP.package))) {
       removed = true;
     } else {
       const disOut = await r.try(`pm disable-user --user 0 ${X2I_APP.package}`);

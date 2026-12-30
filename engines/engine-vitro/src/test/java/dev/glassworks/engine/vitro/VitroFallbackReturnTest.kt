@@ -2586,7 +2586,7 @@ class VitroFallbackReturnTest {
             awaitMain("the pencil follows") { (pencil(page) != null) == admin }
         }
         reconnectAs(false)
-        view.header.invokeAction(HeaderAction.EDIT_SECURITY)
+        view.header.invokeAction(HeaderAction.EDIT_PANEL)
         idle()
         assertTrue("a tap left over from before opens nothing", fb.opens.isEmpty())
         reconnectAs(true)
@@ -2594,6 +2594,111 @@ class VitroFallbackReturnTest {
         idle()
         assertTrue("the same page", built === view.viewCache[view.currentViewIndex])
         assertTrue(fb.opens.isEmpty())
+    }
+
+    /** Lights, Climate and Maintenance on 2027.1, each with one device in the lounge. */
+    private fun january(version: String = "2027.1.0") {
+        server.haVersion = version
+        server.haConfig.put("version", version)
+        server.otherPanels = summaryPanels
+        server.initialEntities.put("light.lounge_lamp", JSONObject("""{"s":"on","a":{}}""")).put("climate.lounge", JSONObject("""{"s":"heat","a":{}}"""))
+            .put("sensor.remote", JSONObject("""{"s":"83","a":{"device_class":"battery"}}"""))
+    }
+
+    private val hideable = mapOf("light" to "light.lounge_lamp", "climate" to "climate.lounge", "maintenance" to "sensor.remote")
+    /** The panel with [entity] is drawn and has it. The dashboard before it can have the same entity. */
+    private fun shows(page: Page, entity: String) = vitroView(page).run {
+        drawnDashboard() == hideable.entries.single { it.value == entity }.key && dashboard?.source?.contains("\"$entity\"") == true
+    }
+
+    @Test fun anAdminHidesADeviceInHomeAssistantsEditorAndComesBackWithoutIt() {
+        january()
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        for ((panel, entity) in hideable) {
+            val url = "$base/$panel?historyBack=1"
+            page.load(url)
+            awaitMain("native $panel") { host.locations.last() == url && shows(page, entity) && vitroView(page).currentViewOnScreen }
+            pencil(page)!!.performClick()
+            awaitMain("HA's $panel") { fb.opens.any { it.background == Color.BLACK } && fb.fallbackPage().loads.lastOrNull() == url }
+            val fp = fb.fallbackPage()
+            val haHost = fb.fallbackOpen().host
+            val asked = ArrayList<String>()
+            val doc = headerPage(haHost, url) { asked += it.getString("key") }
+            assertEquals("$panel: pressed once", listOf("ui.common.edit"), asked)
+            assertFallback(page, fp)
+            server.systemData[panel] = JSONObject().put("hidden", org.json.JSONArray().put(entity))
+            haHost.onPortMessage(doc, JSONObject().put("type", "headerClosed"))
+            awaitMain("$panel without it") { vitroView(page).isShown && !shows(page, entity) }
+            assertNative(page, fp)
+            assertEquals(url, host.locations.last())
+        }
+        assertEquals("Vitro writes nothing itself", 0, server.commands("frontend/set_system_data").size)
+    }
+
+    /** HA's page tells everyone that it couldn't load them. Vitro hands over only an administrator, who can do something about it. */
+    @Test fun anAdminsPanelWhoseSettingsAreRefusedIsHomeAssistantsPage() {
+        january()
+        server.refuseSystemDataFeeds = hideable.keys
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        for (panel in hideable.keys) {
+            page.load("$base/$panel?historyBack=1")
+            awaitMain("HA's $panel") { fb.opens.any { it.background == Color.BLACK } && fb.fallbackPage().loads.lastOrNull() == "$base/$panel?historyBack=1" }
+            assertFallback(page, fb.fallbackPage())
+        }
+    }
+
+    @Test fun aRefusalWaitsForTheRoleAndAMemberKeepsEveryDevice() {
+        january()
+        server.currentUser = wallUser
+        server.refuseSystemDataFeeds = hideable.keys
+        server.holdTypes += "auth/current_user"
+        val fb = RecordingEngine()
+        val page = page(engine(fb, settings.copy(dashboard = "$base/climate")))
+        page.load("$base/climate")
+        awaitMain("asked who this is") { server.commands("auth/current_user").isNotEmpty() && server.commands("get_panels").isNotEmpty() }
+        repeat(20) { Thread.sleep(10); idle() }
+        assertTrue("nothing is decided yet", vitroView(page).dashboard == null && fb.opens.isEmpty())
+        server.release("auth/current_user")
+        awaitMain("the member's page") { shows(page, "climate.lounge") }
+        assertTrue(fb.opens.isEmpty())
+        assertNull(pencil(page))
+    }
+
+    @Test fun aPencilLeftOverFromBeforeOpensNothingForAMemberOrOnAnotherPage() {
+        january()
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        val view = vitroView(page)
+        view.header.invokeAction(HeaderAction.EDIT_PANEL)
+        idle()
+        assertTrue("not on a Lovelace dashboard", fb.opens.isEmpty())
+        page.load("$base/climate")
+        awaitMain("native Climate") { shows(page, "climate.lounge") && view.currentViewOnScreen }
+        assertTrue(pencil(page) != null)
+        val built = view.viewCache[view.currentViewIndex]
+        server.currentUser = wallUser
+        server.dropConnection()
+        awaitMain("a member now") { view.session?.haUser?.invoke()?.optBoolean("is_admin") == false && pencil(page) == null }
+        view.header.invokeAction(HeaderAction.EDIT_PANEL)
+        repeat(20) { Thread.sleep(10); idle() }
+        assertTrue(fb.opens.isEmpty())
+        assertTrue("the same page", built === view.viewCache[view.currentViewIndex])
+    }
+
+    @Test fun before2027ARefusedFeedIsNeverAskedForAndThePanelsHaveNoPencil() {
+        january("2026.12.2")
+        server.refuseSystemDataFeeds = hideable.keys
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        for ((panel, entity) in hideable) {
+            page.load("$base/$panel")
+            awaitMain("native $panel") { shows(page, entity) && vitroView(page).currentViewOnScreen }
+            assertNull(panel, pencil(page))
+        }
+        assertTrue(fb.opens.isEmpty())
+        assertTrue(server.commands("frontend/subscribe_system_data").none { it.optString("key") in hideable.keys })
     }
 
     @Test fun theMaintenancePanelsBackArrowReturnsToHome() {

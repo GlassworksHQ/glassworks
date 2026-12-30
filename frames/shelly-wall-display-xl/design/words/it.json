@@ -71,7 +71,7 @@
         "lede": "Tieni acceso e collegato il tuo pannello. Kiln rimuove Glassworks e riattiva il launcher di Shelly prima di ripristinare il tuo backup.",
         "giving": "Rimozione di Glassworks",
         "back": "Glassworks è stato rimosso e il launcher di Shelly è di nuovo attivo",
-        "stillOn": "Il launcher di Shelly è di nuovo attivo, ma anche Glassworks è ancora attivo"
+        "stillOn": "Glassworks è ancora attivo"
       }
     },
     "silent": {

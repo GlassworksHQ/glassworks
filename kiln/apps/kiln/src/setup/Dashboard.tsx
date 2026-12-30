@@ -122,6 +122,7 @@ export function Dashboard({ busy, steps, setup, initial, current }: StepProps<'h
     <section className={`card ${s.picker}`} aria-labelledby="h">
       <div className={s.signed}><i/>{host ? t('ha.signedIn.host', { host }) : t('ha.signedIn.title')}</div>
       <h2 id="h">{t('ha.choose')}</h2>
+      {setup.note && !setup.error && <p className={`status ${s.note}`} role="status">{tx(setup.note)}</p>}
       <Radio.Root aria-label={t('ha.engine')} value={engine} disabled={disabled}
         onValueChange={(value) => {
           const next = value === 'vitro' ? 'vitro' : 'browser';

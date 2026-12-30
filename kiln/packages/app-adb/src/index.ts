@@ -5,7 +5,10 @@
 // reference CLI's install.sh.
 import type { PanelShell } from '@glassworks/adb';
 import { ImprovSerialClient } from '@glassworks/improv-serial';
+import { answerLines } from './answer';
 import { apkCertificates } from './apk';
+
+export { answer, answerLines, firstLine } from './answer';
 
 /**
  * Which app the steps below act on: its package, the activity adb starts it with (and whose extras
@@ -95,6 +98,20 @@ export async function sameSigner(p: PanelShell, app: AppId, apk: Uint8Array): Pr
   const certs = apkCertificates(apk);
   if (!there || !certs.length) return undefined;
   return certs.some((cert) => (cert.reduce((h, b) => (Math.imul(31, h) + ((b << 24) >> 24)) | 0, 1) >>> 0).toString(16) === there);
+}
+
+/**
+ * Whether Android still has [pkg], turned off or not. Read-only. For an app it doesn't have, `pm path` prints nothing and
+ * exits 1 (or 0). Everything else throws: an error it prints, or no exit code at all (-1), which is what a lost
+ * connection looks like. An empty answer alone must never pass for "removed".
+ */
+export async function isInstalled(p: PanelShell, pkg: string): Promise<boolean> {
+  const r = await p.run(`pm path ${pkg}`);
+  const lines = answerLines(r.out);
+  if (r.code === 0 && lines.some((l) => l.startsWith('package:'))) return true;
+  if ((r.code === 0 || r.code === 1) && !lines.length) return false;
+  const why = r.code < 0 ? 'the connection ended' : lines.at(0) ?? `exit ${r.code}`;
+  throw new Error(`Could not check whether ${pkg} is still installed (${why}). Reconnect and try again.`);
 }
 
 export async function deviceInfo(p: PanelShell): Promise<{ model: string; sdk: string }> {
