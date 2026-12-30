@@ -3,7 +3,9 @@
 // a file on the device is what the install wrote, the original, or neither. Every serial here is made up.
 import { describe, expect, it } from 'vitest';
 import { sha256Hex } from '../src/bundle';
-import { RestoreRefused, checkRestorePoint, deviceFileState, recordRestoreFiles, restoreFileRecord, type RestoreCheckInput, type RestoredFile } from '../src/restore';
+import {
+  RestoreRefused, checkRestorePoint, deviceFileState, fileStateAmong, originalRestorePoint, readRestorePoint, recordRestoreFiles, restoreMisfit, restoreFileRecord, type KeptRestorePoint, type RestoreCheckInput, type RestoredFile,
+} from '../src/restore';
 import type { NamedPart } from '../src/backup';
 
 const BS = 4096;
@@ -190,5 +192,73 @@ describe('deviceFileState', () => {
     expect(await deviceFileState(f!, fileOf(ORIG.length, 3))).toBe('other');
     // a restore point that doesn't record what the install wrote: only the original fits
     expect(await deviceFileState({ ...f!, written: undefined }, WRITTEN)).toBe('other');
+  });
+});
+
+describe('several restore points of one device', () => {
+  const A = '/system/a.jar', B = '/system/b.zip';
+  const b = (...x: number[]) => Uint8Array.from(x);
+  const at = (block: number) => [{ logical: 0, physical: block * BS, length: BS }];
+  /** Made `day`: for each file, what it was, what the install wrote, and its block. */
+  async function made(day: string, origin: KeptRestorePoint['origin'], ...files: [string, Uint8Array, Uint8Array, number][]): Promise<KeptRestorePoint> {
+    return { made: day, origin, files: files.map(([p, was]) => ({ filename: `${p}.orig`, data: was })),
+      restored: await Promise.all(files.map(async ([p, was, wrote, block]) => ({ path: p, file: `${p}.orig`, size: was.length, sha256: await sha256Hex(was), extents: at(block), written: { sha256: await sha256Hex(wrote) } }))) };
+  }
+  const STOCK = b(1, 0), OURS = b(9, 1), OURS2 = b(9, 2), UPDATED = b(2, 0), ANIM = b(5, 5), OUR_ANIM = b(6, 6);
+  const changed = async (_: string, original: Uint8Array, got: Uint8Array) => original[0] === 1 && got[0] === 9 && got[1]! < 5;
+
+  it('the original one, however old; of two, the newest; never a changed or unknown one; a damaged one only to say so', async () => {
+    const first = await made('2026-01', 'original', [A, STOCK, OURS, 1]), second = await made('2026-02', 'changed', [A, OURS, OURS2, 1]);
+    const updated = await made('2026-03', 'original', [A, UPDATED, OURS, 1]), damaged = await made('2026-04', 'damaged', [A, STOCK, OURS, 1]);
+    expect(originalRestorePoint([first, second])).toBe(first);
+    expect(originalRestorePoint([second, updated, first])).toBe(updated);
+    expect(originalRestorePoint([second, await made('2026-05', 'unknown', [A, STOCK, OURS, 1])])).toBeUndefined();
+    expect(originalRestorePoint([second, damaged])).toBe(damaged);
+    expect(originalRestorePoint([second, damaged, first])).toBe(first);
+  });
+
+  it('an older one with every original file goes before a newer one that holds a file we wrote', async () => {
+    const first = await made('2026-01', 'original', [A, STOCK, OURS, 1], [B, ANIM, OUR_ANIM, 2]);
+    const jarOnly = await made('2026-02', 'original', [A, STOCK, OURS, 1], [B, OUR_ANIM, OUR_ANIM, 2]);
+    expect(originalRestorePoint([jarOnly, first])).toBe(first);
+    expect(originalRestorePoint([jarOnly])).toBe(jarOnly);
+  });
+
+  it('a file on the device: what another restore point records as written there, or proven changed from this original', async () => {
+    const first = await made('2026-01', 'original', [A, STOCK, OURS, 1]);
+    const f = first.restored[0]!;
+    const unproven = b(9, 7);
+    expect(await fileStateAmong(first, f, OURS, [], undefined)).toBe('written');
+    expect(await fileStateAmong(first, f, STOCK, [], undefined)).toBe('original');
+    expect(await fileStateAmong(first, f, OURS2, [], undefined)).toBe('other');
+    expect(await fileStateAmong(first, f, OURS2, [], changed)).toBe('written');
+    expect(await fileStateAmong(first, f, unproven, [], changed)).toBe('other');
+    expect(await fileStateAmong(first, f, unproven, [await made('2026-02', 'changed', [A, OURS, unproven, 1])], changed)).toBe('written');
+    // the same write in other blocks says nothing about these
+    expect(await fileStateAmong(first, f, unproven, [await made('2026-02', 'changed', [A, OURS, unproven, 3])], changed)).toBe('other');
+  });
+
+  it('a later one that found other blocks or another file: the old one no longer fits', async () => {
+    const first = await made('2026-01', 'original', [A, STOCK, OURS, 1]);
+    const undated = { ...await made('', 'changed', [A, b(9, 7), OURS, 1]) };
+    expect(await restoreMisfit(first, [first, await made('2026-02', 'changed', [A, OURS2, OURS, 1])], changed)).toBeUndefined();
+    expect(await restoreMisfit(first, [first, await made('2026-02', 'changed', [A, OURS2, OURS, 4])], changed)).toEqual({ path: A, why: 'moved' });
+    expect(await restoreMisfit(first, [first, await made('2026-02', 'original', [A, UPDATED, OURS, 1])], changed)).toEqual({ path: A, why: 'changed' });
+    expect(await restoreMisfit(first, [first, undated], changed)).toEqual({ path: A, why: 'changed' });
+    // the updated system's own restore point isn't held against the one from before the update
+    const updated = await made('2026-03', 'original', [A, UPDATED, OURS, 4]);
+    expect(await restoreMisfit(updated, [first, updated], changed)).toBeUndefined();
+  });
+
+  it('reads one: its origin from the files inside, and damaged when they are not the ones it records', async () => {
+    const { files, manifest } = await point();
+    const all = [...files, { filename: 'manifest.json', data: new TextEncoder().encode(JSON.stringify({ ...manifest, createdAt: '2026-01' })) }];
+    const files_ = await restored();
+    const read = (x: NamedPart[]) => readRestorePoint(x, { restored: () => files_, origin: async (o) => (o.get('/system/framework/file.jar')?.length === ORIG.length ? 'original' : 'unknown') });
+    expect(await read(all)).toMatchObject({ origin: 'original', made: '2026-01' });
+    expect(await read(all.map((f) => (f.filename === 'file.orig' ? { ...f, data: WRITTEN } : f)))).toMatchObject({ origin: 'damaged' });
+    expect(await read(all.filter((f) => f.filename !== 'restore.sparse'))).toMatchObject({ origin: 'damaged' });
+    expect(await read(files)).toMatchObject({ origin: 'damaged', made: '' });
+    expect(await readRestorePoint(all, { restored: () => { throw new Error('no'); } })).toMatchObject({ origin: 'damaged' });
   });
 });
