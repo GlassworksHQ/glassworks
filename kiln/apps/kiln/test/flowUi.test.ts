@@ -4,7 +4,7 @@ import { s1Plus } from '@glassworks/aqara-s1-plus-installer';
 import { Fastboot } from '@glassworks/fastboot';
 import { FelDevice } from '@glassworks/fel';
 import { FakeBrom, FakeUboot, makeSpl } from '@glassworks/fel/fakes';
-import { BCB_BYTES, wipeMessage, type BackupFile, type BackupMeta } from '@glassworks/kiln-core';
+import { BCB_BYTES, LoaderStopped, wipeMessage, type BackupFile, type BackupMeta } from '@glassworks/kiln-core';
 import { frame as s1PlusUi } from './s1-frame';
 import { demoBootImage } from '../src/wizard/demo';
 import { AskBridge, Declined, flowUi } from '../src/wizard/flowUi';
@@ -18,6 +18,14 @@ function store() {
 }
 
 describe('AskBridge', () => {
+  it('a panel in Android picked in the middle of an install: pick the other one, with no word on what was written', async () => {
+    const st = store();
+    const bridge = new AskBridge(st.dispatch);
+    void bridge.open('fastboot', () => Promise.reject(new LoaderStopped('android', 'the panel still runs Android')), new AbortController().signal);
+    await bridge.click();
+    expect(st.get().ask).toEqual({ kind: 'fastboot', busy: false, error: 'That one is running Android. Click the button again and pick the panel named here.' });
+  });
+
   it('Not now ends a set-up connect ask with Declined, and the sheet goes; an install\'s own asks can\'t be declined', async () => {
     const st = store();
     const bridge = new AskBridge(st.dispatch);

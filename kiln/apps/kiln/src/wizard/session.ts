@@ -5,7 +5,7 @@
 import type { AdbKey, PanelShell } from '@glassworks/adb';
 import {
   APP_STORAGE, STORAGE_COPY, StorageNotErased,
-  BackupIntegrityError, BackupRefused, BootMismatchError, BootUnreadableError, INTERRUPTED_BLOCK_BYTES, InstallFlow, LauncherError, StaleInterruptedRecordError, WipeFailed, WipeRefused, backupContentKey, backupFile, backupZip, blockHashes, checkRestorable,
+  BackupIntegrityError, BackupRefused, BootMismatchError, BootUnreadableError, INTERRUPTED_BLOCK_BYTES, InstallFlow, LauncherError, LoaderStopped, StaleInterruptedRecordError, WipeFailed, WipeRefused, backupContentKey, backupFile, backupZip, blockHashes, checkRestorable,
   backupId, compareBackupsNewestFirst, isBackupIdTaken, isInterruptedRestore, namedBackupZip, readAllFirmwareVersions, readBackupZip, readFirmwareVersion, restoreFromBackup,
   type BackupFile, type BackupMeta, type BackupStore, type BootOverride, type Devices, type InstallerLink, type InstallStop, type InterruptedRestoreRecord, type LoaderDevice, type Recipe,
 } from '@glassworks/kiln-core';
@@ -146,6 +146,8 @@ export class Session extends StandardSession {
           if (this.s.failure?.pendingReset) {
             this.measurement.discard();
           } else if (!(this.lastError instanceof OtherFrame)) { // a refused device says nothing about this install, which can still go on
+            // refused in the click that picked it, before an install began to count
+            if (this.lastError instanceof LoaderStopped && this.lastError.why === 'android') this.measurement.begin(this.d.frame.id, this.simulated);
             const { phase, code, last } = failureFacts(this.s, this.lastError, this.bootStage);
             this.measurement.fail(phase, code, last);
           }
@@ -370,6 +372,7 @@ export class Session extends StandardSession {
     let stop: InstallStop | undefined;
     let fb: InstallerLink | undefined;
     try {
+      this.bootStage = 'key';
       const flow = this.getFlow(await this.keyReady);
       if (this.sessionClosed()) {
         if (this.loader === fel) this.loader = undefined;

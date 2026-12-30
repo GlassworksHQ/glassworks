@@ -223,6 +223,10 @@ internal fun VitroView.effectiveTheme(card: CardConfig, ctx: VitroCardContext) =
         if (t === ctx.theme) t else ctx.scope.beside?.clear?.let(t::withoutCardSurface) ?: t
     }
 
+/** This context for a card of [type], with the text sizes it has: its own or the page's ([ResolvedTheme.sizedFor]). */
+internal fun VitroCardContext.sizedFor(type: String): VitroCardContext =
+    theme.sizedFor(type).let { if (it === theme) this else VitroCardContext(session, scope.withTheme(it)) }
+
 internal fun ResolvedTheme.styleVars(around: Map<String, String>) =
     if (around.isEmpty()) vars else CssVariables(elementInputs, around)
 
@@ -260,7 +264,7 @@ internal fun VitroView.makeCard(
         VitroCardContext(parentCtx.session, parentCtx.scope.forChild(parentCtx.cardVars, parentCtx.cardLayout))
     } else {
         parentCtx
-    }
+    }.sizedFor(card.type)
     // Custom properties set on a card (`ha-card { --vertical-stack-card-gap: 8px }`) inherit into the cards
     // inside it, as they do through the browser's shadow roots; `var()` in them sees the inherited ones.
     val outerVars = themedCtx.cardVars
