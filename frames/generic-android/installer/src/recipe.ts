@@ -16,6 +16,7 @@ import type { PanelShell } from '@glassworks/adb';
 import { Steps, apkInfo, apkPermissions, compileInBackground, dropAdmin, kioskVersion, overlayAllowed, startApp, type ApkInfo, type StepFn } from '@glassworks/app-adb';
 import { parsePreferredHome } from '@glassworks/lululemon-mirror-installer';
 import { SETUP_SOCKET, SetupChannel, type SetupState } from '@glassworks/setup-channel';
+import { answer, answerLines, firstLine } from './answer';
 import { APPS, MIN_API, androidName, appFor, type GenericApp } from './app';
 import { OwnFrameRefused, Refused, type UsbUndoResult } from '@glassworks/kiln-core';
 import { identifyAdb, ownFrame, type Identified } from './devices';
@@ -137,7 +138,7 @@ export interface GenericOptions {
 }
 
 const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-const prop = async (p: PanelShell, k: string) => (await p.run(`getprop ${k}`)).out.trim();
+const prop = async (p: PanelShell, k: string) => answer((await p.run(`getprop ${k}`)).out);
 const HOME_INTENT = '-a android.intent.action.MAIN -c android.intent.category.HOME';
 /** The app's web port: its Manage and setup pages (#34). */
 const WEB_PORT = 8099;
@@ -151,7 +152,7 @@ export async function readDevice(p: PanelShell): Promise<DeviceFacts> {
     manufacturer: await prop(p, 'ro.product.manufacturer'),
     model: await prop(p, 'ro.product.model'),
     fingerprint: await prop(p, 'ro.build.fingerprint'),
-    hardware: await (async () => { const r = await p.run('getprop ro.hardware'); return r.code === 0 ? r.out.trim() : ''; })(),
+    hardware: await (async () => { const r = await p.run('getprop ro.hardware'); return r.code === 0 ? answer(r.out) : ''; })(),
   };
 }
 
@@ -203,8 +204,6 @@ function installError(out: string, app: GenericApp): Error {
   if (/NO_MATCHING_ABIS/.test(out)) return new Refused(`This APK has no code for this device's processor. (${why})`);
   return new Error(`installing ${app.name} failed: ${why}`);
 }
-
-const firstLine = (s: string) => s.trim().split(/\r?\n/).find((l) => l.trim())?.trim() ?? '';
 
 /**
  * Android 13 (API 33): the first where notifications are a runtime permission, off until granted. Below it the
@@ -351,7 +350,7 @@ export async function undoSilentUpdates(p: PanelShell, o: { onStep?: StepFn } = 
 export async function currentHome(p: PanelShell, sdk: number): Promise<string | undefined> {
   if (sdk >= 24) {
     const r = await p.run(`cmd package resolve-activity --brief ${HOME_INTENT}`);
-    const last = r.out.trim().split(/\r?\n/).pop()?.trim() ?? '';
+    const last = answerLines(r.out).at(-1) ?? '';
     if (r.code === 0 && /^[\w.]+\/[\w.$]+$/.test(last)) return last;
     return undefined;
   }
@@ -472,7 +471,8 @@ export function parseScreenLock(dump: string, user?: number): ScreenLock | undef
 async function readScreenLock(r: Steps): Promise<ScreenLock | undefined> {
   const quiet = (cmd: string) => r.p.run(cmd).catch(() => undefined);
   const current = await quiet('am get-current-user');
-  const user = current?.code === 0 && /^\d+$/.test(current.out.trim()) ? Number(current.out.trim()) : undefined;
+  const id = current?.code === 0 ? answer(current.out) : '';
+  const user = /^\d+$/.test(id) ? Number(id) : undefined;
   const res = await quiet('dumpsys lock_settings');
   const lock = res?.code === 0 ? parseScreenLock(res.out, user) : undefined;
   r.detail(`screen lock: ${lock === 'secure' ? 'a PIN, pattern or password' : lock === 'none' ? 'none or swipe' : 'unknown'}`);
@@ -530,11 +530,42 @@ const FIRE_LAUNCHER_PKG = 'com.amazon.firelauncher';
 
 async function isConfirmedNonFireDevice(p: PanelShell): Promise<boolean> {
   const mfg = await p.run('getprop ro.product.manufacturer').catch(() => undefined);
-  const brand = mfg?.code === 0 ? mfg.out.trim() : '';
+  const brand = mfg?.code === 0 ? answer(mfg.out) : '';
   if (!brand || brand.toLowerCase() === 'amazon') return false;
   const pkgs = await p.run(`pm list packages ${FIRE_LAUNCHER_PKG}`).catch(() => undefined);
   if (pkgs?.code !== 0) return false;
   return !pkgs.out.split(/\r?\n/).some((line) => line.trim() === `package:${FIRE_LAUNCHER_PKG}`);
+}
+
+/**
+ * Read-only: whether an enabled app besides [ours] answers HOME. Settings' FallbackHome is only Android's empty stand-in.
+ * `no` needs an answer that lists one of [ours], which is installed: without it, the list isn't whole.
+ */
+export async function otherEnabledHome(p: PanelShell, ours: ReadonlySet<string>): Promise<'yes' | 'no' | 'error'> {
+  const res = await p.run(`cmd package query-activities --brief ${HOME_INTENT}`);
+  if (res.code !== 0) return 'error';
+  let listed = false;
+  for (const line of answerLines(res.out)) {
+    const m = /^([\w.]+)\/([\w.$]+)$/.exec(line);
+    if (!m) continue;
+    const pkg = m.at(1);
+    const cls = m.at(2);
+    if (pkg === undefined || cls === undefined) continue;
+    if (ours.has(pkg)) listed = true;
+    else if (pkg !== 'com.android.settings' || !/(?:^|\.)FallbackHome$/.test(cls)) return 'yes';
+  }
+  return listed ? 'no' : 'error';
+}
+
+/** Refuses when removing Glassworks would take the last home screen, whoever turned the other one off. */
+async function keepLastHome(p: PanelShell): Promise<void> {
+  const other = await otherEnabledHome(p, new Set(APPS.map((a) => a.package))).catch(() => 'error' as const);
+  if (other === 'no') {
+    throw new Refused('No other home app is on, so removing Glassworks would leave this device without a home screen. On an Amazon Fire tablet, use Amazon Fire Tablet Undo (/amazon-fire-tablet). On any other device, turn on or install another launcher first, then retry Undo.');
+  }
+  if (other === 'error' && !(await isConfirmedNonFireDevice(p))) {
+    throw new Refused('Could not check whether another home app is on. Keeping Glassworks installed so the device is not left without a home screen. Reconnect and retry Undo. On an Amazon Fire tablet, use Amazon Fire Tablet Undo (/amazon-fire-tablet).');
+  }
 }
 
 /**
@@ -551,22 +582,23 @@ export async function undoGeneric(p: PanelShell, o: { onStep?: StepFn; sleep?: (
     } catch (e) {
       readErr = e instanceof Error ? e.message : 'read failed';
     }
-    const val = prev?.out.trim() ?? '';
-    if (prev && prev.code === 0 && val === 'enabled') {
+    const lines = answerLines(prev?.out ?? '');
+    if (lines.includes('enabled')) {
       throw new Refused('Kiln disabled Amazon Fire Launcher when installing Glassworks. Use Amazon Fire Tablet Undo (/amazon-fire-tablet) so the stock launcher is re-enabled before Glassworks is removed.');
     }
     if (!prev || prev.code !== 0) {
       if (!(await isConfirmedNonFireDevice(p))) {
-        const why = readErr ?? (firstLine(prev?.out ?? '') || `exit ${prev?.code ?? 'error'}`);
+        const why = readErr ?? lines.at(0) ?? `exit ${prev?.code ?? 'error'}`;
         throw new Refused(`Could not check whether Kiln disabled Amazon Fire Launcher (${why}). Keeping Glassworks installed so the device is not left without a home screen. Reconnect and retry Undo.`);
       }
-    } else if (val !== 'null') {
-      throw new Refused(`Unexpected saved Amazon Fire Launcher state (${firstLine(val) || 'empty'}). Use Amazon Fire Tablet Undo (/amazon-fire-tablet) so the stock launcher is checked before Glassworks is removed.`);
+    } else if (lines.length !== 1 || lines.at(0) !== 'null') {
+      throw new Refused(`Unexpected saved Amazon Fire Launcher state (${lines.join(', ') || 'empty'}). Use Amazon Fire Tablet Undo (/amazon-fire-tablet) so the stock launcher is checked before Glassworks is removed.`);
     }
   }
   const removed: GenericApp[] = [];
   for (const app of APPS) {
     if (!(await kioskVersion(p, undefined, app))) continue;
+    if (!removed.length && !o.allowDisabledVendorLauncher) await keepLastHome(p);
     r.step(`Removing ${app.name}`);
     r.detail(await dropAdmin(p, o.sleep ?? defaultSleep, app) ? 'device admin removed' : 'device admin still active: removing the app may fail');
     await r.try(`am force-stop ${app.package}`);
