@@ -19,8 +19,8 @@ internal fun dashboardsMessage(dashboards: List<DashboardSummary>): JSONObject {
     return JSONObject().put("type", "dashboards").put("json", list.toString())
 }
 
-/** What Home Assistant calls the panel's own device, out of the [devices] the cards' names come from, for its Manage page (#5463). */
-internal fun PageHost.tellOwnDevice(devices: JSONArray) {
+/** What the Home Assistant at [home] calls the panel's own device, out of the [devices] the cards' names come from, for its Manage page (#5463). */
+internal fun PageHost.tellOwnDevice(devices: JSONArray, home: String) {
     val own = (0 until devices.length()).mapNotNull(devices::optJSONObject).singleOrNull(::isAssistDevice)
-    onOwnDevice(own?.let(HaDisplay::deviceNameOf))
+    onOwnDevice(own?.let(HaDisplay::deviceNameOf), home)
 }

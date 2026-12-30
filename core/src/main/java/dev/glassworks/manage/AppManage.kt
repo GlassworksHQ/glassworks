@@ -682,10 +682,3 @@ open class AppManage(
         }
     }
 }
-
-/**
- * What people call the panel Home Assistant lists as [inHome] ([dev.glassworks.KioskPrefs.nameInHome]), or null when nobody
- * named it: [own] is the name the panel gives itself there, which says only its model.
- */
-internal fun givenPanelName(inHome: String?, own: String): String? =
-    inHome?.filter { !it.isISOControl() }?.trim()?.take(PanelScreen.MAX_NAME)?.trim()?.takeUnless { it.isEmpty() || it == own }

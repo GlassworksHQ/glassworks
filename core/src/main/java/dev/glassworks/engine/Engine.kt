@@ -298,9 +298,10 @@ interface PageHost {
 
     /**
      * What Home Assistant calls this panel's own device ([isAssistDevice]), from a device list the engine read for its own
-     * use, each time it reads one; null when the list has no such device. Never ask Home Assistant for this alone. On any thread.
+     * use, each time it reads one; null when the list has no such device. [home]: the origin that list came from, which the
+     * panel may have left meanwhile. Never ask Home Assistant for this alone. On any thread, also with the engine's locks held.
      */
-    fun onOwnDevice(name: String?) {}
+    fun onOwnDevice(name: String?, home: String) {}
     val hasAssistPane: Boolean get() = false
     fun closeAssistPrompt() {}
 

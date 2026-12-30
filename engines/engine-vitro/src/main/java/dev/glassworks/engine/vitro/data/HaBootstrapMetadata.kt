@@ -576,15 +576,14 @@ internal class HaBootstrapMetadata(
     )
 
     private fun applyRegistryDisplay(kind: HassRegistries.Kind, gen: Int, res: JSONObject) {
-        if (res.optBoolean("success", false)) applyDisplay {
+        if (res.optBoolean("success", false) && !res.isNull("result")) applyDisplay {
             when (kind) {
                 HassRegistries.Kind.ENTITIES -> res.optJSONObject("result")?.let(HaDisplay::applyRegistry)
-                HassRegistries.Kind.DEVICES -> res.optJSONArray("result")?.let(HaDisplay::applyDevices)
+                HassRegistries.Kind.DEVICES -> res.optJSONArray("result")?.let { HaDisplay.applyDevices(it); listener.onDevices(it) }
                 HassRegistries.Kind.AREAS -> res.optJSONArray("result")?.let(HaDisplay::applyAreas)
                 HassRegistries.Kind.FLOORS -> res.optJSONArray("result")?.let(HaDisplay::applyFloors)
             }
         }
-        if (kind == HassRegistries.Kind.DEVICES && res.optBoolean("success", false)) res.optJSONArray("result")?.let(listener::onDevices)
         // An area put on a floor: its name needs the floors, read now if they aren't followed yet.
         if (kind == HassRegistries.Kind.AREAS) followFloorsIfNeeded(gen)
         // A new entity may be of an integration whose icons and state words aren't in yet.

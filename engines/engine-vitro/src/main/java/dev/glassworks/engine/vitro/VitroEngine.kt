@@ -1669,7 +1669,7 @@ class VitroEngine(
                 post { vitroView.applyThemeConfig(config) }
             }
 
-            override fun onDevices(devices: JSONArray) { if (generation == clientGeneration) host.tellOwnDevice(devices) }
+            override fun onDevices(devices: JSONArray) { if (generation == clientGeneration) host.tellOwnDevice(devices, origin) }
 
             override fun onUserTheme(theme: ProfileTheme) {
                 warm.userTheme(theme)

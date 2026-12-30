@@ -114,19 +114,19 @@ class DashboardSubscriptionTest {
         say("""[{"id": "lamp", "name": "Lamp"}, {"id": "panel", "name": "Aqara S1 Plus", "name_by_user": null}]""")
         readyPage()
         awaitMain("the panel's name") { host.ownDeviceNames.isNotEmpty() }
-        assertEquals(listOf<String?>("Aqara S1 Plus"), host.ownDeviceNames.toList())
+        assertEquals(listOf<Pair<String?, String>>("Aqara S1 Plus" to base), host.ownDeviceNames.toList())
         assertEquals("no request of its own", 1, server.commands(devices).size)
 
         say("""[{"id": "lamp", "name": "Lamp"}, {"id": "panel", "name": "Aqara S1 Plus", "name_by_user": "Kitchen"}]""")
         changed()
         awaitMain("its new name") { host.ownDeviceNames.size == 2 }
-        assertEquals("Kitchen", host.ownDeviceNames.last())
+        assertEquals("Kitchen" to base, host.ownDeviceNames.last())
         assertEquals("one read per change, as before", 2, server.commands(devices).size)
 
         say("""[{"id": "lamp", "name": "Lamp"}]""") // removed from Home Assistant
         changed()
         awaitMain("no name any more") { host.ownDeviceNames.size == 3 }
-        assertEquals(null, host.ownDeviceNames.last())
+        assertEquals(null to base, host.ownDeviceNames.last())
     }
 
     private val lost = "Connection lost. Reconnecting…"
