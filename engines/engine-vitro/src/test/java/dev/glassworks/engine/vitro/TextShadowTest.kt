@@ -271,19 +271,20 @@ class TextShadowTest {
     /** A shadow's alpha is its own, sharp or blurred: `color: transparent` with a shadow is how people color an emoji. */
     @Test
     fun aSeeThroughTextHasItsWholeShadow() {
-        fun strongest(json: JSONObject, css: String, inner: String? = null): Int {
+        fun strongest(json: JSONObject, css: String, inner: String? = null, letters: Boolean = false): Int {
             val c = config(json.put("type", "markdown").put("text_only", true), css, inner)
             val card = show(MarkdownCardView(testContext(activity, store), c), c)
             val moved = (60 * activity.resources.displayMetrics.density).toInt()
             val bitmap = drawn(card)
-            assertEquals("no letters, $css", 0, bitmap.solid(0 until moved, 20).size)
+            assertEquals("letters, $css", letters, bitmap.solid(0 until moved, 20).isNotEmpty())
             return bitmap.solid(moved until bitmap.height, 0).maxOfOrNull { if (Color.red(it) > 200 && Color.blue(it) < 60) Color.alpha(it) else 0 } ?: 0
         }
         fun words(text: String = "HHHH") = JSONObject().put("content", text)
         assertTrue("sharp", strongest(words(), "ha-card { color: transparent; text-shadow: 0 60px 0 #ffc107; }") > 240)
         assertTrue("a run of its own", strongest(words("*HHHH*"), "ha-card { color: #00f; text-shadow: 0 60px 0 #ffc107; }", "ha-markdown-element em { color: transparent; }") > 240)
-        val solid = strongest(words("*HHHH*"), "ha-card { color: transparent; text-shadow: 0 60px 4px #ffc107; }")
-        assertTrue("blurred: $solid", solid > 100)
+        val solid = strongest(words("*HHHH*"), "ha-card { color: #00f; text-shadow: 0 60px 4px #ffc107; }", letters = true)
+        assertTrue("$solid", solid > 60)
+        assertEquals("blurred", solid.toFloat(), strongest(words("*HHHH*"), "ha-card { color: transparent; text-shadow: 0 60px 4px #ffc107; }").toFloat(), 3f)
         assertEquals("a blurred run of its own", solid.toFloat(), strongest(words("*HHHH*"), "ha-card { color: #00f; text-shadow: 0 60px 4px #ffc107; }", "ha-markdown-element em { color: transparent; }").toFloat(), 3f)
     }
 
