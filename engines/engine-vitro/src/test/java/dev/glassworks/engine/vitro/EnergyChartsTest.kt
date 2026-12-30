@@ -1120,6 +1120,93 @@ class EnergyChartsTest {
         return show(card("power-sources-graph"))
     }
 
+    /** Four areas, the dashed consumption line and zero. The first five-minute reading starts at [six]. */
+    private fun powerWeek(): ZoomableChart {
+        sources = JSONArray()
+            .put(JSONObject().put("type", "grid").put("stat_energy_from", "sensor.in").put("stat_rate", "sensor.grid_power"))
+            .put(JSONObject().put("type", "battery").put("stat_energy_from", "sensor.out").put("stat_rate", "sensor.cell_power"))
+        growth = growth + mapOf(
+            "sensor.grid_power" to List(2016) { 1.0 + 2 * kotlin.math.sin(it / 9.0) },
+            "sensor.cell_power" to List(2016) { kotlin.math.cos(it / 5.0) },
+        )
+        put("sensor.grid_power", "Grid power", "400", "W")
+        put("sensor.cell_power", "Battery power", "-200", "W")
+        ctx.session.energyCollection("energy_lovelace").setPeriod(six, six + 7 * 86_400_000L - 1)
+        return host(show(card("power-sources-graph")))
+    }
+
+    @Test fun aWeekOfPowerMovesAsPixelsAndSettlesOnTheExactLines() {
+        val host = powerWeek()
+        val chart = host.chart
+        assertEquals(4, chart.builtScene!!.fills.size)
+        val fingers = ChartPinches(host, host, "week") { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(17)); idle() }
+        fun picture() = Bitmap.createBitmap(chart.width, chart.height, Bitmap.Config.ARGB_8888).also { chart.draw(Canvas(it)) }
+        fun pinch(from: Pair<Float, Float>, to: Pair<Float, Float>): PowerPlotCanvas {
+            val canvas = PowerPlotCanvas(chart.width * 2, chart.height)
+            val before = fingers.layer?.drawings ?: 0
+            var draws = 0
+            var frames = 0
+            fingers.move(from, to, steps = 54) {
+                val layer = fingers.layer?.takeIf { it.shows } ?: return@move
+                frames++
+                if (layer.drawings - before > draws) {
+                    draws = layer.drawings - before
+                    canvas.record(layer.getChildAt(0))
+                }
+            }
+            fingers.lift()
+            assertFalse(fingers.layer!!.shows)
+            val sharp = picture()
+            val z = host.zoom
+            host.show(20.0, 30.0)
+            frame()
+            idle()
+            host.show(z.start, z.end)
+            frame()
+            idle()
+            assertTrue("the settled plot differs at $z", sharp.sameAs(picture()))
+            canvas.report(z, frames, draws, sharp)
+            assertTrue("the lines moved", frames > 45 && draws in 1..12)
+            return canvas
+        }
+        val inward = pinch(280f to 380f, 80f to 580f)
+        val outward = pinch(80f to 580f, 280f to 380f)
+        for (canvas in listOf(inward, outward)) {
+            assertEquals("no hardware layer around the picture", View.LAYER_TYPE_NONE, canvas.layerType)
+            assertEquals("a new picture per refresh", canvas.refreshes, canvas.pictures)
+            assertEquals("no paths to replay on the render thread", 0, canvas.paths)
+        }
+    }
+
+    @Test fun aFastZoomOutNeverUncoversAnEmptyStripWhileTheGraphThreadIsBusy() {
+        val host = powerWeek()
+        host.show(40.0, 60.0)
+        frame()
+        idle()
+        val fingers = ChartPinches(host, host, "week") { frame(); idle() }
+        fingers.move(80f to 580f, 100f to 560f, steps = 4)
+        val layer = fingers.layer!!
+        assertTrue(layer.shows)
+        val draws = layer.drawings
+        val worker = busy()
+        try {
+            host.show(0.0, 100.0)
+            frame()
+            val plot = host.chart.builtScene!!.plot!!
+            val lines = layer.getChildAt(0)
+            val left = lines.translationX
+            val right = left + lines.scaleX * lines.width
+            assertEquals(draws, layer.drawings)
+            assertTrue("lines $left..$right, plot $plot", left <= plot.left * ctx.dp + 1 && right >= plot.right * ctx.dp - 1)
+        } finally {
+            worker.countDown()
+        }
+        idle()
+        assertTrue("a wider picture arrived", layer.drawings > draws)
+        assertEquals(7 * 86_400_000.0, host.chart.builtScene!!.span, 1.0)
+        fingers.lift()
+    }
+
     /** A step of the old day's zoom that's drawn as the new day comes is too late: the old day isn't seen again. */
     @Test
     fun aLateStepOfThePeriodBeforeIsntShown() {
