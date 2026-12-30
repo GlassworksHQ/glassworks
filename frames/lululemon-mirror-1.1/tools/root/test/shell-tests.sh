@@ -71,10 +71,14 @@ for p in sys.argv[2:]:
   m=dict(n=p,u=u,g=s.st_gid,s=s.st_size,h=s.st_nlink,Y=int(s.st_mtime),i=s.st_ino,d=s.st_dev,a=oct(s.st_mode&0o777)[2:],y=s.st_mtime_ns,z=s.st_ctime_ns)
   print(re.sub(r\"%(.)\",lambda k:str(m[k[1]]),sys.argv[1]))
 sys.exit(rc)" "$f" "$@"'
-  # A bind mount as a hard link: both names are one file, as adbd and the agent see it. umount brings the stock file back.
+  # A bind mount as a hard link: both names are one file, as adbd and the agent see it. /dev/null as a symlink. umount
+  # takes the top layer off and shows what is under it: our file, or in the end the stock one. "shown" collects what
+  # adbd could read right after each mount.
   printf 'STOCK\n' > "$T/adb_keys"; : > "$T/mounts"
-  mock mount 'if [ "$3" = /dev/null ]; then rm -f "$4"; : > "$4"; else ln -f "$3" "$4"; fi && echo "tmpfs $4 tmpfs rw 0 0" >> "$T/mounts"'
-  mock umount 'grep -q " $1 " "$T/mounts" || exit 1; grep -v " $1 " "$T/mounts" > "$T/mounts.new"; mv "$T/mounts.new" "$T/mounts"; rm -f "$1"; printf "STOCK\n" > "$1"; echo "$1" >> "$T/umounts"'
+  mock mount 'rm -f "$4"; if [ "$3" = /dev/null ]; then ln -s /dev/null "$4"; else ln "$3" "$4"; fi && echo "tmpfs $4 tmpfs rw 0 0" >> "$T/mounts"; cat "$4" >> "$T/shown"'
+  mock umount 'grep -q " $1 " "$T/mounts" || exit 1
+    sed "\$d" "$T/mounts" > "$T/mounts.new"; mv "$T/mounts.new" "$T/mounts"; rm -f "$1"
+    if [ -s "$T/mounts" ]; then ln "$T/boot/gw_adb_keys" "$1"; else printf "STOCK\n" > "$1"; fi'
   mock pm 'case "$1" in
     disable-user) echo "$4" >> "$T/pm-disabled"; echo "Package $4 new state: disabled-user" ;;
     list) want=""; for a in "$@"; do case "$a" in list|packages|-U|--show-versioncode) ;; *) want=$a ;; esac; done
@@ -250,12 +254,12 @@ FI=$(fp "$KI"); FA=$(fp "$KA"); FB=$(fp "$KB")
 root_keys() { sort "$T/adb_keys" 2>/dev/null; }
 sorted() { printf '%s\n' "$@" | sort; }
 boot_new() { # a start with this frame's own frame_boot, before the agent runs
-  "$T/bin/umount" "$T/adb_keys" 2>/dev/null; rm -f "$T/boot/gw_adb_keys"; mkdir -p "$T/root"; ln -sfn "$T/agent" "$T/root/agent"
+  : > "$T/mounts"; rm -f "$T/adb_keys" "$T/boot/gw_adb_keys"; printf 'STOCK\n' > "$T/adb_keys"; mkdir -p "$T/root"; ln -sfn "$T/agent" "$T/root/agent"
   HERE="$T/boot" ROOT="$T/root" GW_ADB_KEYS="$T/adb/adb_keys" GW_ADB_ROOT="$T/adb_keys" \
     "$SH" -c '. "'"$ROOT_DIR"'/glassworks_frame.sh"; frame_boot'
 }
 boot_old() { # a start with the boot images up to 1.1.8: no mount once adb-revoked exists
-  "$T/bin/umount" "$T/adb_keys" 2>/dev/null; rm -f "$T/boot/gw_adb_keys"
+  : > "$T/mounts"; rm -f "$T/adb_keys" "$T/boot/gw_adb_keys"; printf 'STOCK\n' > "$T/adb_keys"
   [ -f "$T/agent/adb-revoked" ] || { cp "$T/boot/glassworks_adb_keys" "$T/boot/gw_adb_keys"; "$T/bin/mount" -o bind "$T/boot/gw_adb_keys" "$T/adb_keys"; }
 }
 ask() { printf '%s.000 %s %s\n' "$(date +%s)" "$1" "$2" > "$T/agent/adb-asking"; }
@@ -299,13 +303,39 @@ rm -f "$T/bin/cmp"; agent
 eq "adb keys: the next good pass writes them again" "$(root_keys)" "$(sorted "$KI" "$KB")"
 rm -rf "$T"
 
-# A file that can't even be emptied is covered
+# A file that can't be emptied, or made: /adb_keys is covered, mounted before or not, until writing works again
+stuck() { mock chmod ':'; /bin/chmod 0444 "$T/boot/gw_adb_keys"; }
+unstuck() { rm -f "$T/bin/chmod"; /bin/chmod 0644 "$T/boot/gw_adb_keys"; }
 if [ "$(id -u)" != 0 ]; then
-  mirror; agent; mock chmod ':'; /bin/chmod 0444 "$T/boot/gw_adb_keys"; request remove "$FA"
-  eq "adb keys: a file that can't be emptied is covered" "$(root_keys)" ""
+  mirror; agent; stuck; request remove "$FA"
+  eq "adb keys: can't be emptied, mounted: covered" "$(root_keys)" ""
   eq "adb keys: ...and the agent goes on" "$(cat "$T/pub/adb-result")" "r1 ok removed"
+  agent; agent
+  eq "adb keys: ...one cover, however many passes" "$(wc -l < "$T/mounts" | tr -d ' ')" 2
+  unstuck; agent
+  eq "adb keys: writing works again: the installer's key is back, the removed one isn't" "$(root_keys)" "$KI"
+  eq "adb keys: ...on the mounted file" "$(stat -c %i "$T/adb_keys")" "$(stat -c %i "$T/boot/gw_adb_keys")"
+  rm -rf "$T"
+
+  # adb_auth off: not mounted, and the file still holds the key removed meanwhile
+  mirror; agent; setp persist.glassworks.adb_auth off; agent; stuck; request remove "$FA"
+  has "adb keys: the stale file still has the removed key (test setup)" "$(cat "$T/boot/gw_adb_keys")" "$KA"
+  setp persist.glassworks.adb_auth ""; setp ctl.restart ""; : > "$T/shown"; agent
+  eq "adb keys: can't be emptied, not mounted: covered" "$(root_keys)" ""
+  eq "adb keys: ...from the first moment: the stale file is never mounted" "$(cat "$T/shown")" ""
+  eq "adb keys: ...and adbd restarted, for who came in on the maker's key" "$(prop ctl.restart)" adbd
+  unstuck; agent
+  eq "adb keys: not mounted, writing works again" "$(root_keys)" "$KI"
+  stuck; ask "$FB" "$KB"; request allow "$FB"; setp persist.glassworks.adb_auth off; agent
+  eq "adb keys: adb_auth=off takes the cover away too" "$(root_keys)|$(cat "$T/mounts")" "STOCK|"
   rm -rf "$T"
 fi
+# It can't be made at all (a directory in its place), on an older boot image that didn't mount it
+mirror; printf '%s\n' "$KA" > "$T/adb/adb_keys"; printf '%s\n' "$FI" > "$T/agent/adb-revoked"; boot_old; mkdir "$T/boot/gw_adb_keys"; agent
+eq "adb keys: can't be made: covered, not the maker's" "$(root_keys)" ""
+rmdir "$T/boot/gw_adb_keys"; agent
+eq "adb keys: can be made again" "$(root_keys)" "$KA"
+rm -rf "$T"
 
 # Allowed once
 mirror; ask "$FB" "$KB"; request once "$FB"
@@ -324,7 +354,7 @@ eq "adb keys: Android's file unreadable: the installer's key alone" "$(root_keys
 rm -rf "$T"
 
 # The mount is missing
-mirror; "$T/bin/umount" "$T/adb_keys"; rm -f "$T/boot/gw_adb_keys" "$T/umounts"; agent
+mirror; "$T/bin/umount" "$T/adb_keys"; rm -f "$T/boot/gw_adb_keys"; agent
 eq "adb keys: a missing mount is made" "$(root_keys)" "$(sorted "$KI" "$KA")"
 "$T/bin/umount" "$T/adb_keys"; echo "tmpfs $T/adb_keys tmpfs rw 0 0" > "$T/mounts"; agent
 eq "adb keys: another mount there is left alone" "$(root_keys)" "STOCK"

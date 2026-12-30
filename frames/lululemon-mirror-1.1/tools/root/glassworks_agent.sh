@@ -158,6 +158,13 @@ mirror11_adb_mounted() { grep -q " $ADB_ROOT " "${GWA_MOUNTS:-/proc/mounts}" 2>/
 mirror11_adb_ours() { # /adb_keys is $ADB_RAM
   oi_=$(stat -c %d:%i "$ADB_RAM" 2>/dev/null) && [ -n "$oi_" ] && [ "$oi_" = "$(stat -c %d:%i "$ADB_ROOT" 2>/dev/null)" ]
 }
+mirror11_adb_covered() { mirror11_adb_mounted && [ -c "$ADB_ROOT" ]; }   # our /dev/null is on top
+mirror11_adb_cover() { # nobody gets in: an empty file over whatever /adb_keys shows now
+  mirror11_adb_covered && return 0
+  # Not ours until now: whoever came in on the maker's key goes.
+  mirror11_adb_ours || ADB_KICK=1
+  mount -o bind /dev/null "$ADB_ROOT" 2>/dev/null
+}
 mirror11_adb_sources() { # changes when the wanted keys may have
   mirror11_adb_off && echo off
   stat -c '%n %d:%i:%s %y %z' "$ADB_KEYS" "$ADB_REVOKED" "$ADB_GONE" 2>/dev/null
@@ -182,7 +189,7 @@ mirror11_adb_want() { # the key lines adbd should take, one per computer. ADB_BA
     done < "$wf_"
   done
 }
-mirror11_adb_put() { # file: its keys into $ADB_RAM, in place. On a failure $ADB_RAM is left empty.
+mirror11_adb_put() { # file: its keys into $ADB_RAM, in place. After a failure $ADB_RAM is empty, or can't be trusted.
   [ ! -L "$ADB_RAM" ] || rm -f "$ADB_RAM"
   cmp -s "$1" "$ADB_RAM" && return 0
   cat "$1" 2>/dev/null > "$ADB_RAM"
@@ -190,8 +197,6 @@ mirror11_adb_put() { # file: its keys into $ADB_RAM, in place. On a failure $ADB
   chcon u:object_r:adb_keys_file:s0 "$ADB_RAM" 2>/dev/null
   cmp -s "$1" "$ADB_RAM" && return 0
   true 2>/dev/null > "$ADB_RAM"
-  # Not even emptied: cover it, until the next start.
-  if [ -s "$ADB_RAM" ] && mirror11_adb_ours; then mount -o bind /dev/null "$ADB_ROOT" 2>/dev/null; fi
   return 1
 }
 mirror11_adb_sync() { # [force]: 0 when adbd's file holds exactly the wanted keys (and is mounted, when it should be)
@@ -199,17 +204,26 @@ mirror11_adb_sync() { # [force]: 0 when adbd's file holds exactly the wanted key
   [ -z "$1" ] && [ -n "$ADB_SYNCED" ] && [ "$ADB_SYNCED" = "$ss_|$(mirror11_adb_target)" ] && return 0
   ADB_SYNCED=""; sy_=""; new_=$ADB_RAM.new   # in RAM too: a full /data doesn't lock anyone out
   mirror11_adb_want 2>/dev/null > "$new_" || { true 2>/dev/null > "$new_"; sy_="couldn't list the allowed computers"; }
-  mirror11_adb_put "$new_" || sy_="couldn't write the key file"
+  put_=1; mirror11_adb_put "$new_" || { put_=""; sy_="couldn't write the key file"; }
   for back_ in $ADB_BACK; do
     adb_has "$back_" || continue
     adb_build "$back_" "" && adb_write "$ADB_KEYS.gw.tmp" || sy_="couldn't take a removed computer out of Android's list"
   done
-  # No mount: an older boot image leaves it out once the installer's key is removed, it failed, or adb_auth was off.
-  if ! mirror11_adb_off && ! mirror11_adb_ours; then
-    if mirror11_adb_mounted; then sy_="something else is mounted there"
-    elif [ -f "$ADB_ROOT" ] && [ -f "$ADB_RAM" ] && mount -o bind "$ADB_RAM" "$ADB_ROOT" 2>/dev/null && mirror11_adb_ours; then
+  if mirror11_adb_off; then :   # mirror11_adb_settle lets /adb_keys go
+  elif [ -z "$put_" ]; then
+    # $ADB_RAM may still hold a removed key, or not be there: never mounted like that.
+    mirror11_adb_cover || sy_="couldn't write the key file, nor cover $ADB_ROOT"
+  else
+    if mirror11_adb_covered; then umount "$ADB_ROOT" 2>/dev/null; fi   # writing works again
+    # No mount: an older boot image leaves it out once the installer's key is removed, it failed, or adb_auth was off.
+    if mirror11_adb_ours; then :
+    elif mirror11_adb_mounted; then sy_="something else is mounted there"
+    elif [ -f "$ADB_ROOT" ] && mount -o bind "$ADB_RAM" "$ADB_ROOT" 2>/dev/null && mirror11_adb_ours; then
       ADB_KICK=1   # whoever came in on the maker's key goes
-    else sy_="couldn't mount the key file"; fi
+    else
+      sy_="couldn't mount the key file"
+      mirror11_adb_cover
+    fi
   fi
   rm -f "$new_"
   if [ -n "$sy_" ]; then
@@ -244,7 +258,8 @@ adb_changed() { # see glassworks_agent_lib.sh
   esac
 }
 mirror11_adb_settle() { # after a pass: adb_auth=off lets /adb_keys go, and adbd restarts when it has to
-  if mirror11_adb_off && mirror11_adb_mounted; then umount "$ADB_ROOT" 2>/dev/null && ADB_KICK=1; fi
+  # Twice when the cover is on top.
+  while mirror11_adb_off && mirror11_adb_mounted && umount "$ADB_ROOT" 2>/dev/null; do ADB_KICK=1; done
   [ -z "$ADB_KICK" ] || { ADB_KICK=""; setprop ctl.restart adbd 2>/dev/null; }
 }
 
