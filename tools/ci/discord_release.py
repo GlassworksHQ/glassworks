@@ -17,10 +17,19 @@ import subprocess
 import sys
 import urllib.request
 
-# A release tag: an app line's, a frame's or a library's (docs/releasing.md). Anything else is refused before use.
+# A release tag (docs/releasing.md): an app line's (stable or MAJOR.MINOR.0-beta.1..49), a frame's, a library's,
+# an npm package's, an official shard's, or a pinned blob release's. Anything else is refused before use.
 # A frame id may hold a dot (frames/lululemon-mirror-1.1/v1.1.6): without it here, that frame's releases were never
-# posted (2026-12-14). tools/release/test/test_frame_ids.py runs every real frame's tag through this.
-TAG = re.compile(r'^(?:[a-z0-9][a-z0-9./-]*)?v[0-9]+\.[0-9]+\.[0-9]+$')
+# posted (2026-12-14). tools/release/test/test_frame_ids.py runs every real frame's and app line's tags through this.
+_VER = r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)'
+_BETA = r'(?:[1-9][0-9]*\.(?:0|[1-9][0-9]*)|0\.[1-9][0-9]*)\.0-beta\.(?:[1-9]|[1-4][0-9])'
+_LINE = r'[a-z0-9]+(?:-[a-z0-9]+)*'
+_FRAME = r'[a-z0-9]+(?:[.-][a-z0-9]+)*'
+TAG = re.compile(
+    rf'^(?:(?:{_LINE}-)?v(?:{_VER}|{_BETA})'
+    rf'|frames/{_FRAME}/v{_VER}'
+    rf'|(?:libs|npm|shards|blobs)/{_LINE}/v{_VER})$'
+)
 
 
 def is_release_tag(tag):
