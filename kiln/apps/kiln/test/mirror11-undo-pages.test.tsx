@@ -84,6 +84,20 @@ describe('Mirror 1.1 Undo', () => {
     s.close();
   });
 
+  it('Try again goes back to Connect, since there is no Remove Glassworks step to go back to', async () => {
+    const s = await show('undo');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Continue' })); });
+    await vi.waitFor(() => { expect(s.store.state.screen).toBe('connect'); });
+    await act(async () => {
+      s.store.dispatch({ type: 'start', flow: 'undo', now: Date.now() });
+      s.store.dispatch({ type: 'fail', failure: explain(new DOMException('The device was disconnected.', 'NetworkError'), 2, 'none', false, undefined, 2) });
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(s.store.state).toMatchObject({ screen: 'connect', flow: 'undo' });
+    expect(text()).not.toContain('Remove Glassworks');
+    s.close();
+  });
+
   it.each([
     [true, 'Kiln couldn’t confirm that the app storage was erased', 'Undo isn’t finished, and your original software isn’t back yet. Run Undo again with the same backup'],
     [false, 'Kiln stopped before erasing anything', 'If Kiln stops here again, another try won’t help: ask for help'],

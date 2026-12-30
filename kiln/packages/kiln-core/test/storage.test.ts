@@ -1,7 +1,7 @@
 // Undo on a frame whose original system can't open our app storage (BackupPlan.erasesStorage), and the bootloader message
 // that stops it (BackupPlan.bootMessage).
 import { describe, expect, it } from 'vitest';
-import { APP_STORAGE, PendingReset, StorageNotErased, fmtSize, readBootMessage, restoreFromBackup, wipeMessage, type BackupPlan, type InstallerLink, type PendingResetKind } from '../src';
+import { APP_STORAGE, BackupRefused, PendingReset, SessionClosedError, StorageNotErased, fmtSize, readBootMessage, restoreFromBackup, wipeMessage, type BackupPlan, type InstallerLink, type PendingResetKind } from '../src';
 
 const base: BackupPlan = { parts: ['env', 'boot', 'misc'], restore: ['env', 'boot'], idPrefix: 't', db: 't', isPatched: async (b) => b[0] === 0xee };
 const files = () => new Map([['env', new Uint8Array(8)], ['boot', new Uint8Array(8)]]);
@@ -57,6 +57,31 @@ describe('a plan that erases the app storage', () => {
     const log: string[] = [];
     await undo(plan, fb, keep, log);
     expect(log).toContain('flushed');
+  });
+
+  it('checks once, keeps and erases the storage, and only then says that the restore starts writing', async () => {
+    const { fb, did, keep } = link(new Uint8Array(4096), {});
+    await restoreFromBackup({ ...plan, checkUndo: async () => { did.push('check'); } }, fb, files(), () => {}, undefined, undefined, undefined, undefined,
+      { keepStorage: keep, onWriteStart: () => { did.push('write start'); } });
+    expect(did).toEqual(['check', 'read misc', 'read storage', 'keep 16', 'erase', 'write start', 'write env', 'flush', 'write boot', 'flush', 'restart']);
+  });
+
+  it.each(['checks', 'copy'] as const)('a page closed during the %s stops it with nothing erased', async (during) => {
+    let closed = false;
+    const { fb, did, keep } = link(new Uint8Array(4096), {});
+    const run = restoreFromBackup({ ...plan, checkUndo: async () => { closed = during === 'checks'; } }, fb, files(), () => {}, undefined, undefined, undefined, undefined,
+      { keepStorage: async (d) => { await keep(d); closed = true; }, shouldAbort: () => closed });
+    await expect(run).rejects.toBeInstanceOf(SessionClosedError);
+    expect(did).toEqual(during === 'checks' ? ['read misc'] : ['read misc', 'read storage', 'keep 16']);
+  });
+
+  it.each(['env', 'boot'])('a backup without %s is refused before anything is read, never skipped', async (part) => {
+    const { fb, did, keep } = link(new Uint8Array(4096), {});
+    const backup = files();
+    backup.delete(part);
+    const run = restoreFromBackup(plan, fb, backup, () => {}, undefined, undefined, undefined, undefined, { keepStorage: keep });
+    await expect(run).rejects.toThrow(new BackupRefused(`this backup is missing ${part}`));
+    expect(did).toEqual([]);
   });
 
   it('storage that is empty already has nothing to keep, and is erased all the same', async () => {
