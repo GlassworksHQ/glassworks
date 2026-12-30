@@ -48,8 +48,8 @@ describe("who draws a view", () => {
 
   it("has the engine's own limits, and so has the skill's script", () => {
     const kotlin = readFileSync(join(repo, "engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/compat/IslandBudget.kt"), "utf8");
-    const at = (name: string) => Number(kotlin.match(new RegExp(String.raw`const val ${name} = (\d+)\n`))?.[1]);
-    expect(BROWSER_VIEWS).toEqual({ small: at("SMALL"), medium: at("MEDIUM"), large: at("LARGE") });
+    const limits = new Map([...kotlin.matchAll(/const val (SMALL|MEDIUM|LARGE) = (\d+)$/gm)].map(([, name, count]) => [name, Number(count)]));
+    expect(BROWSER_VIEWS).toEqual({ small: limits.get("SMALL"), medium: limits.get("MEDIUM"), large: limits.get("LARGE") });
     const python = readFileSync(join(repo, ".agents/skills/vitro-native-dashboard/scripts/audit_vitro_dashboard.py"), "utf8");
     expect(Number(python.match(/^MOST_BROWSER_VIEWS = (\d+)$/m)?.[1])).toBe(BROWSER_VIEWS.large);
   });

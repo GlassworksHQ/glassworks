@@ -42,9 +42,14 @@ export function summaryText(t: T, summary: DashboardSummary, partial: boolean): 
   if (option) head.push(t("audit.option", { count: option.cards, option: `\`${option.name}\`` }));
 
   const lines = groups.map((g) => `- ${g.cards} × ${g.type === null ? groupName(t, g) : `\`${g.type}\``}: ${groupReason(t, g)}${g.wholeView ? ` (${t("audit.view.page")})` : ""}`);
+  const withFirst = (kept: number): string[] => {
+    const all = head.concat(lines.slice(0, kept));
+    return kept < lines.length ? all.concat(t("audit.copy.more", { count: lines.length - kept })) : all;
+  };
+  const length = (all: string[]) => all.reduce((sum, line) => sum + line.length + 1, -1);
   // too long for one message: the least frequent are left out
   let kept = lines.length;
-  const text = () => [...head, ...lines.slice(0, kept), ...(kept < lines.length ? [t("audit.copy.more", { count: lines.length - kept })] : [])].join("\n");
-  while (kept > 0 && text().length > MOST_CHARS) kept--;
-  return text().slice(0, MOST_CHARS);
+  while (kept > 0 && length(withFirst(kept)) > MOST_CHARS) kept--;
+  const message = withFirst(kept);
+  return message.join("\n").slice(0, MOST_CHARS);
 }
