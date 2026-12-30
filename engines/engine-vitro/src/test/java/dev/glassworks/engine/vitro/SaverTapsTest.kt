@@ -285,6 +285,61 @@ class SaverTapsTest {
         assertEquals(emptyList<String>(), calls())
     }
 
+    private fun month(): dev.glassworks.engine.vitro.cards.CalendarWeeksView {
+        entity("calendar.family", "off", """{"friendly_name": "Family", "supported_features": 7}""")
+        val today = java.time.LocalDate.now()
+        server.calendarEvents = JSONArray().apply {
+            for (i in 0L..5L) put(JSONObject().put("summary", "Bins $i").put("start", "$today").put("end", "${today.plusDays(1)}"))
+        }
+        val card = card<dev.glassworks.engine.vitro.cards.CalendarCardView>("""{"type": "calendar", "entities": ["calendar.family"]}""")
+        awaitCondition("events", tick = { later(50) }) { all(card).any { it.isClickable && it.contentDescription == "Bins 0" } }
+        return all(card).filterIsInstance<dev.glassworks.engine.vitro.cards.CalendarWeeksView>().single()
+    }
+
+    private fun quiet(what: String, wakes: Int) {
+        assertEquals(what, wakes, this.wakes)
+        assertEquals(what, emptyList<String>(), calls())
+        assertFalse(what, org.robolectric.shadows.ShadowDialog.getLatestDialog()?.isShowing == true)
+        assertEquals("$what opens no popover", null, shadowOf(activity.application).latestPopupWindow?.takeIf { it.isShowing })
+        assertEquals("$what opens nothing under it", null, main.openSheet)
+    }
+
+    /** An event asks for its details and a day for its own view: both are the dashboard's. A finger that slides scrolls nothing. */
+    @Test
+    fun aCalendarsMonthClosesTheScreensaverAndChangesNothing() {
+        var weeks = month()
+        assertEquals("as tall as its events, so nothing to scroll", null, weeks.scroll)
+        tap(at(all(weeks).first { it.isClickable && it.contentDescription == "Bins 0" }))
+        quiet("an event", 1)
+
+        weeks = month()
+        val event = at(all(weeks).first { it.isClickable && it.contentDescription == "Bins 0" })
+        val top = weeks.getChildAt(0).top
+        tap(event, event.first to event.second - 80)
+        quiet("a drag from an event", 1)
+        assertEquals(top, weeks.getChildAt(0).top)
+
+        // The room of a day: no card takes it, so the panel closes the screensaver at once.
+        val corner = IntArray(2).also(weeks::getLocationInWindow).let { it[0] + 4f to it[1] + weeks.height - 4f }
+        assertFalse("a day", takes(corner))
+
+        // And if a finger got to the weeks all the same: a tap turns to the day, a drag does nothing.
+        val now = android.os.SystemClock.uptimeMillis()
+        fun finger(vararg ys: Float) = ys.forEachIndexed { i, y ->
+            val action = if (i == 0) MotionEvent.ACTION_DOWN else if (i == ys.lastIndex) MotionEvent.ACTION_UP else MotionEvent.ACTION_MOVE
+            MotionEvent.obtain(now, now + i * 20L, action, 4f, y, 0).let { weeks.dispatchTouchEvent(it); it.recycle() }
+        }
+        weeks = month()
+        finger(weeks.height - 4f, weeks.height - 60f, weeks.height - 120f)
+        later(1_000)
+        quiet("a drag on the weeks", 0)
+        assertTrue("still the month", weeks.isAttachedToWindow)
+        finger(weeks.height - 4f, weeks.height - 4f)
+        later(1_000)
+        quiet("a tap on the weeks", 0)
+        assertFalse("the day", weeks.isAttachedToWindow)
+    }
+
     /** Any view of a card that takes a finger by itself says what it does there, or is known to change nothing in Home Assistant. */
     @Test
     fun everyControlThatTakesAFingerSaysSo() {
