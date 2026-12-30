@@ -71,8 +71,10 @@ and the stock system starts without Magisk. `boot_b`, with our scripts in it, is
    before 6.
 4. Reads the first 4 MiB of `userdata`, checks them against the helper's SHA-256, and keeps them in this browser next to the
    backups, read back. Kiln shows this as "Saving a copy". They can hold personal data (we haven't looked at what is readable
-   in them), so they are never offered as a backup, sent or put in a report, and nothing writes them back by itself. Only the
-   latest copy stays. Kiln says before Undo that it keeps one, and the last page and the Undo page can delete it.
+   in them), so they are never offered as a backup, sent or put in a report, and nothing writes them back by itself. A new
+   copy takes the place of the earlier ones only when it is whole. If its file system header is already zeroed (an erase that
+   stopped partway, and Undo again), Kiln keeps both. It says before Undo that it keeps a copy, and the last page and the
+   Undo page can delete all of them.
 5. Tries a flushed write on a file in RAM.
 6. **Writes** `userdata`, bytes 0–4095: zeros, flushed.
 7. **Writes** `userdata`, bytes 0–4 MiB: zeros, flushed, read back from the eMMC and compared by SHA-256.

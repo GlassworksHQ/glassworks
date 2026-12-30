@@ -794,31 +794,35 @@ function BackupDownload({ backup, session, stopped = false, proveOriginal = true
 export function StorageCopy({ session, ahead = false }: { session: Session; ahead?: boolean }) {
   const t = useKilnT();
   const { lang } = useLanguage();
-  const [copy, setCopy] = useState<BackupMeta>();
+  const [copies, setCopies] = useState<BackupMeta[]>([]);
   const [state, setState] = useState<'idle' | 'deleting' | 'deleted' | 'failed'>('idle');
   useEffect(() => {
     let on = true;
-    session.storageCopy().then((c) => { if (on) setCopy(c); }, () => {}); // storage that can't be read shows no copy
+    session.storageCopies().then((c) => { if (on) setCopies(c); }, () => {}); // storage that can't be read shows no copy
     return () => { on = false; };
   }, [session]);
   const remove = () => {
     setState('deleting');
-    session.deleteStorageCopy().then(() => { setState('deleted'); setCopy(undefined); }, () => { setState('failed'); });
+    session.deleteStorageCopies().then(() => { setState('deleted'); }, () => { setState('failed'); });
   };
-  if (!ahead && !copy && state !== 'deleted') return null;
-  const size = copy?.files[0]?.size;
+  const oldest = copies.at(-1);
+  if (!ahead && !oldest) return null;
+  const many = copies.length > 1;
+  const facts = oldest && { size: fmtSize(oldest.files[0]?.size ?? 0), date: formatBackupDate(oldest, lang) ?? oldest.id };
   return (
     <>
       {ahead && <p className="small">{t('undo.copy.ahead')}</p>}
-      {copy && (
-        <Note tone="info" title={t('undo.copy.title')}>
-          {t('undo.copy.kept', { size: size ? fmtSize(size) : '', date: formatBackupDate(copy, lang) ?? copy.id })}
+      {facts && state !== 'deleted' && (
+        <Note tone="info" title={many ? t('undo.copy.titleMany') : t('undo.copy.title')}>
+          {many ? t('undo.copy.keptMany', { count: copies.length, ...facts }) : t('undo.copy.kept', facts)}
           <div className={x.undoNoteAct}>
-            <button type="button" className="btn ghost" disabled={state === 'deleting'} onClick={remove}>{t('undo.copy.delete')}</button>
+            <button type="button" className="btn ghost" disabled={state === 'deleting'} onClick={remove}>{many ? t('undo.copy.deleteMany') : t('undo.copy.delete')}</button>
           </div>
         </Note>
       )}
-      <p className="small" role="status">{state === 'deleted' ? t('undo.copy.deleted') : state === 'failed' ? t('undo.copy.failed') : ''}</p>
+      <p className="small" role="status">
+        {state === 'deleted' ? (many ? t('undo.copy.deletedMany') : t('undo.copy.deleted')) : state === 'failed' ? t('undo.copy.failed') : ''}
+      </p>
     </>
   );
 }
