@@ -11,6 +11,7 @@ import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityEvent
 import dev.glassworks.engine.vitro.VitroFailures
 import kotlin.math.abs
 import kotlin.math.min
@@ -163,6 +164,9 @@ internal class HaGridLayout(
          */
         internal var laidHeight = -1
 
+        /** The width spec of a measure that waits, as nobody sees the card ([mayWait]); null: none does. */
+        internal var waitingSpec: Int? = null
+
         /**
          * The whole px the slot covers from a whole-px top: [fixedHeight], or for a slot a fraction of a row tall its
          * exact height rounded, as GeckoView snaps its bottom edge (112.8 px covers 113), so the row under it starts
@@ -307,6 +311,7 @@ internal class HaGridLayout(
     override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
         if (failedChildren?.contains(child) == true || heldBack?.contains(child) == true) return false
         if (cull?.owner?.skips(child) == true) return false
+        finish(child)
         val saved = canvas.saveCount
         return try {
             super.drawChild(canvas, child, drawingTime)
@@ -473,6 +478,14 @@ internal class HaGridLayout(
                 ?: MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
             val span = spans[k].first
             val exactCss = (span * trackCss + (span - 1) * gap / density).toFloat()
+            val ws = MeasureSpec.makeMeasureSpec(cellWidth(col, span, origin), MeasureSpec.EXACTLY)
+            if (lp != null && fixed != null && mayWait(child, lp, ws, exactCss)) {
+                lp.waitingSpec = ws
+                lp.exactWidthCss = exactCss
+                items += HaCssGrid.Item(row, spans[k].second, fixed, lp.fixedExact.takeIf { abs(it - fixed) < 1f }?.toDouble() ?: fixed.toDouble())
+                return@forEachIndexed
+            }
+            lp?.waitingSpec = null
             // A new exact width lays the cell out again, at the same whole width too (#2921 review): what's in it (a
             // horizontal stack's shares) reads it as it measures, which the natural-height cache below would skip.
             if (lp != null && lp.exactWidthCss != exactCss) {
@@ -485,7 +498,6 @@ internal class HaGridLayout(
             if (!sectionWidth.isNaN() && child is HaGridLayout) {
                 child.sectionBounds(0.0, span * trackPx + (span - 1) * gap)
             }
-            val ws = MeasureSpec.makeMeasureSpec(cellWidth(col, span, origin), MeasureSpec.EXACTLY)
             val whole: Int
             val exact: Double
             if (fixed == null && lp != null && lp.naturalHeight >= 0 && lp.naturalWidthSpec == ws && (!child.isLayoutRequested || only && !readsFractionInMeasure(child))) {
@@ -563,7 +575,9 @@ internal class HaGridLayout(
                 val r = rowOf[i]
                 val top = if (exactRows && r < exactPrefix) rowExact[r] else if (exactRows) prefixEnd else (rowTop[r] - paddingTop).toDouble()
                 val f = if (r > exactPrefix || paddingTop + ExactOrigin.snap(fy, top) != rowTop[r]) 0f else ExactOrigin.fraction(fy + paddingTop + top)
-                if (lp.originFractionY != f) {
+                if (lp.originFractionY != f && lp.waitingSpec != null) {
+                    lp.originFractionY = f
+                } else if (lp.originFractionY != f) {
                     lp.originFractionY = f
                     val child = getChildAt(i)
                     val reads = ExactOrigin.relayoutY(child)
@@ -627,6 +641,7 @@ internal class HaGridLayout(
                 val area = areaHeight(rowOf[i], rowSpanOf[i])
                 if (lp?.fixedHeight != null) {
                     setCellExactHeight(child, lp, lp.fixedExact)
+                    if (lp.waitingSpec != null) continue
                     // A fixed slot a fraction of a row tall drawn over the px its exact edges snap to: measured at them, so
                     // what's in it fills them (a card-mod margin's frame lays its card out at the card's measured height).
                     val want = fixedSlotHeight(lp, rowOf[i], fy)
@@ -695,25 +710,79 @@ internal class HaGridLayout(
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         // Exact rows from this grid's fraction now: its parent may have given it a new one since it measured.
         val fy = if (exactRows) ExactOrigin.ofY(this) else 0f
-        for (i in 0 until childCount) {
-            val child = getChildAt(i)
-            if (i >= rowOf.size || rowOf[i] < 0 || child.visibility == GONE) continue
-            val x = contentLeft + ExactOrigin.place(this, child, cellStart(colOf[i], spanOf[i]))
-            val y = if (exactRows && rowOf[i] < exactPrefix) paddingTop + ExactOrigin.snap(fy, rowExact[rowOf[i]]) else rowTop[rowOf[i]]
-            val h = (child.layoutParams as? LayoutParams)?.laidHeight?.takeIf { it >= 0 } ?: child.measuredHeight
-            guard(child, "layout") {
-                child.layout(x, y, x + child.measuredWidth, y + h)
-                val lp = child.layoutParams as? LayoutParams
-                if (lp?.layOutAgainY == true) {
-                    lp.layOutAgainY = false
-                    lp.layOutHeightAgainY = false
-                    ExactOrigin.layOutReaders(child, heightOnly = false)
-                } else if (lp?.layOutHeightAgainY == true) {
-                    lp.layOutHeightAgainY = false
-                    ExactOrigin.layOutReaders(child, heightOnly = true)
-                }
+        for (i in 0 until childCount) layOutCell(i, fy)
+        if ((0 until childCount).any { waits(getChildAt(it)) }) cull?.owner?.finishWaiting()
+    }
+
+    private fun layOutCell(i: Int, fy: Float) {
+        val child = getChildAt(i)
+        if (i >= rowOf.size || rowOf[i] < 0 || child.visibility == GONE) return
+        val lp = child.layoutParams as? LayoutParams
+        val waiting = lp?.waitingSpec != null
+        // One that waits is laid out from scratch later: its fraction is taken then.
+        val start = cellStart(colOf[i], spanOf[i])
+        val x = contentLeft + if (waiting) ExactOrigin.roundHalfUp(ExactOrigin.of(this) + start) else ExactOrigin.place(this, child, start)
+        val y = if (exactRows && rowOf[i] < exactPrefix) paddingTop + ExactOrigin.snap(fy, rowExact[rowOf[i]]) else rowTop[rowOf[i]]
+        if (waiting) {
+            // Moved only. Its height is the slot's, so the culling finds it where it will be.
+            child.offsetLeftAndRight(x - child.left)
+            child.offsetTopAndBottom(y - child.top)
+            return
+        }
+        val h = lp?.laidHeight?.takeIf { it >= 0 } ?: child.measuredHeight
+        guard(child, "layout") {
+            child.layout(x, y, x + child.measuredWidth, y + h)
+            if (lp?.layOutAgainY == true) {
+                lp.layOutAgainY = false
+                lp.layOutHeightAgainY = false
+                ExactOrigin.layOutReaders(child, heightOnly = false)
+            } else if (lp?.layOutHeightAgainY == true) {
+                lp.layOutHeightAgainY = false
+                ExactOrigin.layOutReaders(child, heightOnly = true)
             }
         }
+    }
+
+    /**
+     * Whether [child]'s measure at a new width can wait till somebody sees it (#4784): it isn't drawn ([ViewportCull]), was laid
+     * out before, and its slot's height doesn't depend on it. On a page of 200 cards that was over 240 of 350 measures for a sidebar toggle.
+     */
+    private fun mayWait(child: View, lp: LayoutParams, ws: Int, exactCss: Float): Boolean {
+        val owner = cull?.owner ?: return false
+        // A grid in a grid takes its exact bounds from this one as it's measured ([sectionBounds]).
+        if (!owner.skips(child) || !child.isLaidOut || lp.fixedHeight == 0 || child is HaGridLayout || readsFractionInMeasure(child)) return false
+        // The culling looks at the slot's edges, and one that waits keeps the height it has: a px off is its exact top's rounding.
+        if (canRunPastSlot(child) || abs(child.measuredHeight - (lp.fixedWhole ?: return false)) > 1) return false
+        return lp.waitingSpec != null || child.measuredWidth != MeasureSpec.getSize(ws) || lp.exactWidthCss != exactCss
+    }
+
+    override fun waits(child: View): Boolean = (child.layoutParams as? LayoutParams)?.waitingSpec != null
+
+    /** A keyboard or TalkBack gets to a card that waits: it has its real place first. */
+    override fun requestChildFocus(child: View, focused: View?) {
+        finish(child)
+        super.requestChildFocus(child, focused)
+    }
+
+    override fun onRequestSendAccessibilityEvent(child: View, event: AccessibilityEvent): Boolean {
+        if (event.eventType == AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED) finish(child)
+        return super.onRequestSendAccessibilityEvent(child, event)
+    }
+
+    override fun finish(child: View): Boolean {
+        val lp = child.layoutParams as? LayoutParams ?: return false
+        val ws = lp.waitingSpec ?: return false
+        val i = indexOfChild(child)
+        // Not placed yet: the layout on its way does it.
+        if (i >= rowOf.size || rowOf[i] < 0) return false
+        lp.waitingSpec = null
+        val fy = ExactOrigin.ofY(this)
+        ExactOrigin.place(this, child, cellStart(colOf[i], spanOf[i]))
+        ExactOrigin.relayout(child)
+        guard(child, "measure") { child.measure(ws, MeasureSpec.makeMeasureSpec(fixedSlotHeight(lp, rowOf[i], fy), MeasureSpec.EXACTLY)) }
+        layOutCell(i, fy)
+        cull?.owner?.cardFinished()
+        return true
     }
 
     override fun generateDefaultLayoutParams(): ViewGroup.LayoutParams = LayoutParams(columns)
