@@ -214,7 +214,8 @@ here](#how-we-got-here) has what to expect. Then look at `misc`, and run Undo to
 Leave serial numbers, Wi-Fi names, addresses and long SHA-256 values out of anything you share. The serial console prints the
 Mirror's serial number after `androidboot.serialno=`. In the tool, use **Download Sanitized Log**: it takes out serial numbers,
 MAC and IP addresses, and the rest of every line after `ssid`, `psk` or `password`. Look through it before you share it: a Wi-Fi
-name on a line without one of those words stays in.
+name on a line without one of those words stays in, and so does a serial number whose label arrived garbled over the serial line
+(`androidboot.seialno=…`).
 
 ## Recovery and handback
 

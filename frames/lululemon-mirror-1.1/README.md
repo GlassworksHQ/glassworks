@@ -40,6 +40,9 @@ Mirror's apps then start fresh, without your Wi-Fi or settings. If Undo stops pa
 again without being finished: only Kiln's last page says that it is, so run Undo again. A power cut during Undo has been
 tried only on a simulated Mirror ([how it works, and what is still untested](research/undo.md)).
 
+If Kiln stops and says to ask for help, or anything looks unexpected, [open an issue](https://github.com/GlassworksHQ/glassworks/issues)
+with Kiln's technical log. Leave out serial numbers, Wi-Fi names and addresses.
+
 ## Which Mirror do I have?
 
 Screen size (40" vs 43"), purchase year, and "Studio" branding [cannot identify the board](../lululemon-mirror/research/revisions.md):

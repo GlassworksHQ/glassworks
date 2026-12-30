@@ -462,6 +462,7 @@
     out = out.replace(/(androidboot\.vbmeta\.device=)[^\s'"]+/g, '$1[redacted]');
     out = out.replace(/(androidboot\.vbmeta\.digest=)[^\s'"]+/g, '$1[redacted]');
     out = out.replace(/(serial#=)[^\r\n]+/g, '$1[redacted]');
+    out = out.replace(/(serial[ _-]?number[ \t]*[:=]?).+/gi, '$1[redacted]');
     // Wi-Fi names can hold anything, spaces and quotes too, so the rest of the line goes with them
     out = out.replace(/((?:(?<![A-Za-z])[BbEe]?(?:ssid|SSID|Ssid)|(?<=[a-z])(?:Ssid|SSID))[ \t]*[:=]?).+/g, '$1[redacted]');
     out = out.replace(/(\b\w*(?:psk|passphrase|password)\b[ \t]*[:=]?).+/gi, '$1[redacted]');

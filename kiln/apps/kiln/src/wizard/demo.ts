@@ -648,7 +648,7 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       return;
     case 'error-undo-other-request':
       dispatch({ type: 'start', flow: 'undo', now: Date.now() - 8000 });
-      dispatch({ type: 'fail', failure: explain(new PendingReset('ask-first', 'bootonce-bootloader', 'A request is waiting in misc: bootonce-bootloader. Nothing was written.'), 3, 'none', false, undefined, 2) });
+      dispatch({ type: 'fail', failure: explain(new PendingReset('ask-first', 'bootonce-bootloader', 'misc: bootonce-bootloader'), 3, 'none', false, undefined, 2) });
       return;
     case 'error-pending-reset': {
       install();

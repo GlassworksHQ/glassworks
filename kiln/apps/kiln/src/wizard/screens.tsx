@@ -1464,7 +1464,7 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
           {f.wrote && !f.pendingReset && advice.primaryAction !== 'review' && !startup && <CheckDetails session={session} failure={f} log={s.log} flow={s.flow} includeEvidence={s.flow === 'install'} />}
           {advice.tips.length > 0 && <ol className="tips">{advice.tips.map(([b, tip]) => <li key={b}><b>{b}</b> {tip}</li>)}</ol>}
           {f.raw && <pre className="raw">{f.raw}</pre>}
-          {help && !f.wrote && !f.pendingReset && session.canUndo && advice.primaryAction !== 'by-hand' && advice.primaryAction !== 'choose-backup' && advice.primaryAction !== 'choose-undo' && (
+          {help && !f.wrote && !f.pendingReset && session.canUndo && advice.primaryAction !== 'help' && advice.primaryAction !== 'undo' && advice.primaryAction !== 'by-hand' && advice.primaryAction !== 'choose-backup' && advice.primaryAction !== 'choose-undo' && (
             <button type="button" className={`link ${x.moreUndo}`} onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>
           )}
           {help?.undoCli && !f.pendingReset && <p className="small" ref={byHandRef} tabIndex={-1}>{rich(t, 'failure.cli', { cli: <code>{help.undoCli}</code>, guide: <a className="link" href={help.undo} target="_blank" rel="noopener">{t('failure.cli.guide')}</a> })}</p>}
