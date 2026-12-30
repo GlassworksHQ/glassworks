@@ -12,7 +12,7 @@ with `-w site` (or `npm run <script>` inside `site/`):
 ```sh
 npm install                       # from the repo root; never inside site/
 npm run dev -w site               # http://localhost:3000
-npm run build -w site             # every route is static
+npm run build -w site             # every route is static, but the online Vitro check (/api/vitro/check)
 npm run lint -w site
 npm run typecheck -w site
 npm run brand -w site             # regenerate the mark files, badges and banners in public/brand/

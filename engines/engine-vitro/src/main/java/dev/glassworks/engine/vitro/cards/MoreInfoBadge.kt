@@ -8,6 +8,9 @@ import android.graphics.Canvas
 import android.view.Gravity
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
+import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -35,8 +38,11 @@ internal class MoreInfoBadge(private val ctx: VitroCardContext, private val enti
         // `stateColorCss`, where HA colors the state (an update available is orange), else the icon color: the badge's
         // `--state-inactive-color: initial` keeps an inactive state (a skipped update is off) in that.
         val tint = s?.let { HaStateColor.of(ctx, it, inactiveDefault = false) } ?: ctx.theme.stateIconColor
-        icon.setIcon(MdiIcons.resolveIconName(null, s), tint)
-        picture.bind(ctx, StateBadgeImage.badgePictureUrl(s), entityId)
+        val custom = if (s?.domain == "update" && HaRelease.has(HaChange.MORE_INFO_UPDATE_ICON, ctx.haConfig())) {
+            HaDisplay.registry[entityId]?.icon?.takeIf { it.isNotBlank() }
+        } else null
+        icon.setIcon(MdiIcons.resolveIconName(custom, s), tint)
+        picture.bind(ctx, if (custom == null) StateBadgeImage.badgePictureUrl(s) else null, entityId)
     }
 
     override fun onDraw(canvas: Canvas) {
