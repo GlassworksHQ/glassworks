@@ -29,8 +29,8 @@ object EnergyTotals {
      * `_computeTotalPower`, in watts: what the home's own sensor says, if the settings have one that says a number. Else what comes
      * in from the sun, the grid and the battery, less what goes out. Never less than nothing.
      */
-    fun power(prefs: EnergyPrefs, read: (String) -> Reading?): Double {
-        fun watts(source: EnergyPrefs.Source): Double? = rate(source)?.let(read)?.let { EnergyPowerGraph.watts(it.state, it.unit) }
+    fun power(prefs: EnergyPrefs, read: (String) -> Reading?, january: Boolean): Double {
+        fun watts(source: EnergyPrefs.Source): Double? = rate(source)?.let(read)?.let { EnergyPowerGraph.watts(it.state, it.unit, january) }
         prefs.sources.firstOrNull { it.type == "home" && rate(it) != null }?.let(::watts)?.let { return maxOf(0.0, it) }
         // HA adds the subtotals in this order. A running sum can round differently at half a display unit.
         var solar = 0.0

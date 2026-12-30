@@ -717,10 +717,10 @@ export function SetUp(p: SP) {
     case 'waiting': return <Waiting setup={setup} />;
     case 'settings': return <Settings {...p} setup={setup} />;
     case 'wifi': return <Wifi busy={!!p.s.busy} steps={p.session} setup={setup} />;
-    case 'ha': return <HomeAssistant key="ha" busy={!!p.s.busy} steps={p.session} setup={setup} />;
+    case 'ha': return <HomeAssistant key={`ha ${p.session.fresh}`} busy={!!p.s.busy} steps={p.session} setup={setup} />;
     case 'shards': return <Shards busy={!!p.s.busy} steps={p.session} setup={setup} />;
-    case 'panes': return <Panes busy={!!p.s.busy} steps={p.session} setup={setup} icons={paneIcon} />;
-    case 'radio': return <Radio key={setup.radio.mode} busy={!!p.s.busy} steps={p.session} setup={setup} />;
+    case 'panes': return <Panes key={`panes ${p.session.fresh}`} busy={!!p.s.busy} steps={p.session} setup={setup} icons={paneIcon} />;
+    case 'radio': return <Radio key={`${setup.radio.mode} ${p.session.fresh}`} busy={!!p.s.busy} steps={p.session} setup={setup} />;
     case 'radio-next': return <RadioNext busy={!!p.s.busy} steps={p.session} setup={setup} />;
   }
 }

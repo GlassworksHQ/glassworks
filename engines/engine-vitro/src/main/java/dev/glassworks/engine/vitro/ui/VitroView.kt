@@ -529,7 +529,11 @@ class VitroView(
     override fun onViewAdded(child: View) {
         super.onViewAdded(child)
         if (child !== toasts && toasts.parent === this && indexOfChild(toasts) != childCount - 1) toasts.bringToFront()
+        latestInsets?.let(child::dispatchApplyWindowInsets) // Android sends a view that's added later none.
     }
+
+    private var latestInsets: android.view.WindowInsets? = null
+    override fun dispatchApplyWindowInsets(insets: android.view.WindowInsets) = super.dispatchApplyWindowInsets(insets.also { latestInsets = it })
 
     /**
      * The connection to HA dropped ([message]: HA's "Connection lost. Reconnecting…") or came back (null): HA's toast

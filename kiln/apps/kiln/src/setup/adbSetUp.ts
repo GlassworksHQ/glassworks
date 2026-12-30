@@ -335,6 +335,7 @@ export class AdbSetUp implements SetupSteps, WifiSteps {
     return undefined;
   }
 
+  get fresh(): number { return this.steps.fresh; }
   get panesDraft(): Record<string, boolean> | undefined { return this.steps.panesDraft; }
   set panesDraft(v: Record<string, boolean> | undefined) { this.steps.panesDraft = v; }
   get haAddress(): string | undefined { return this.steps.haAddress; }

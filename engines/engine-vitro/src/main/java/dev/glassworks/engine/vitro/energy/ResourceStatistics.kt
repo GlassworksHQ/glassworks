@@ -48,9 +48,17 @@ internal object ResourceStatistics {
         return if (metric) "m³" else "ft³"
     }
 
-    class Batch(val part: EnergyPart) {
+    class Batch {
+        /** Water's alone while it holds nothing else: refused, any other resource in it is missing too, whichever came first. */
+        var part = EnergyPart.WATER
+            private set
         val ids = linkedSetOf<String>()
         val units = mutableMapOf<String, String>()
+
+        fun add(resource: String, statistics: List<String>) {
+            ids.addAll(statistics)
+            if (resource != "water") part = EnergyPart.ENERGY
+        }
     }
 
     fun batches(prefs: EnergyPrefs, info: EnergyInfo, gas: String, water: String?): List<Batch> {
@@ -64,11 +72,10 @@ internal object ResourceStatistics {
             val ids = EnergyStatIds.referencedStatisticIds(prefs, info, types).filterNotNull()
             if (ids.isEmpty()) continue
             val key = if (unit in EnergyRequests.ENERGY_UNITS) "energy" else "volume"
-            val part = if (resource == "water") EnergyPart.WATER else EnergyPart.ENERGY
             val batch = batches.firstOrNull { it.units[key] == null || it.units[key] == unit }
-                ?: Batch(part).also { batches.add(it) }
+                ?: Batch().also { batches.add(it) }
             batch.units[key] = unit
-            batch.ids.addAll(ids)
+            batch.add(resource, ids)
         }
         return batches
     }
