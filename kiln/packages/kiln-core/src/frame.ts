@@ -138,7 +138,7 @@ export interface FrameCode {
   restoresControllerFirmwareOnRemoval?: boolean;
   /**
    * The maker's name, on a frame whose first start turns the maker's own launcher off before Glassworks is on: only
-   * giveBack turns it back on, so without it the restored device may have no home app. The step and Done say so.
+   * giveBack turns it back on, so without it the restored device may have no home app. The step says when to skip it, and Done how to get the launcher back.
    */
   launcherOffIfSkipped?: string;
   /** Display name when the recipe reports launcher enablement separately. */

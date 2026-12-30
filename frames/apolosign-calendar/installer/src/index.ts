@@ -418,7 +418,7 @@ export async function undoApolosign(
   shell: PanelShell,
   o?: { onStep?: (step: string, detail?: string) => void; sleep?: (ms: number) => Promise<void> },
 ): Promise<UsbUndoResult> {
-  const result = await undoGeneric(shell, o);
+  const result = await undoGeneric(shell, { ...o, moreToRestore: true });
   const left = await restoreVendorScreensaver(shell, o?.onStep);
   return left.length > 0 ? { ...result, left: [...(result.left ?? []), ...left] } : result;
 }

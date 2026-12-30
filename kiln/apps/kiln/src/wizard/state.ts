@@ -166,7 +166,7 @@ export interface UndoState {
 export interface DoneState {
   /** Recovery restored the backup without running Android's radio recovery step. */
   radioSkipped?: boolean;
-  /** Remove Glassworks was skipped on a frame whose own launcher only that step turns back on: the maker's name. */
+  /** Remove Glassworks was skipped on a frame whose own launcher only that step turns back on: the maker's name. Done then says how to get it back, whether it is off or not. */
   launcherOff?: string;
   removal?: UndoState['removal'];
   title: string;
