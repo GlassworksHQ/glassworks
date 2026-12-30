@@ -552,7 +552,7 @@ class MediaPanelTest {
         assertTrue("Nothing playing" in words())
     }
 
-    private fun wait(ms: Long) {
+    private fun pass(ms: Long) {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
         layout(960)
     }
@@ -581,7 +581,7 @@ class MediaPanelTest {
             idle()
             click(name)
             assertEquals(name, 1, services.size)
-            wait(600)
+            pass(600)
             click(name)
             assertEquals("a tap of its own", 2, services.size)
         }
@@ -599,9 +599,9 @@ class MediaPanelTest {
         layout(960)
         assertEquals("nothing at first", emptyList<View>(), inBar())
         val high = bar().height
-        wait(499)
+        pass(499)
         assertEquals(emptyList<View>(), inBar())
-        wait(2)
+        pass(2)
         val spinner = inBar().single() as HaSpinner
         assertEquals("in the middle of the whole bar", panel.width / 2.0, left(spinner, panel) + spinner.width / 2.0, 1.0)
         assertEquals(high, bar().height)
@@ -609,13 +609,13 @@ class MediaPanelTest {
         idle()
         assertEquals("Home Assistant took it, the player hasn't changed yet", 1, inBar().size)
         store.putLocal(EntityState(PLAYER, "playing", mapOf("supported_features" to EVERYTHING, "media_title" to "Song")))
-        wait(0)
+        pass(0)
         again(true, "the player changed")
         assertTrue("Song" in all(bar()).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }.toList())
         click("Song")
-        wait(1999)
+        pass(1999)
         again(false, "still waiting")
-        wait(2)
+        pass(2)
         again(true, "no longer than 2 s")
     }
 
@@ -625,14 +625,14 @@ class MediaPanelTest {
         answer(songs)
         click("Song")
         answers.last()(false)
-        wait(0)
+        pass(0)
         assertTrue(inBar().any { it.contentDescription == "Pause" })
-        wait(5000)
+        pass(5000)
         connection.toList().forEach { it(true) }
         idle()
         assertEquals(1, services.size)
         click("Song")
-        wait(2500)
+        pass(2500)
         click("Song")
         assertEquals(3, services.size)
         answers[1](false)
@@ -650,7 +650,7 @@ class MediaPanelTest {
         connected = true
         epoch++
         connection.toList().forEach { it(true) }
-        wait(5000)
+        pass(5000)
         assertTrue("$services", services.isEmpty())
         click("Song")
         assertEquals(listOf(sent("Song")), services)
