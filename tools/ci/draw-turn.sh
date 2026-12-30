@@ -20,7 +20,8 @@ while read -r id event sha; do
       if grep -qx "$sha" <<< "$full"; then
         why='a full draw (device-full)'
       else
-        left=$(gh api --paginate "repos/$REPO/actions/runs/$id/jobs?per_page=100" -q '.jobs[] | select(.status != "completed") | .name')
+        # Pages of 30: GitHub answers 502 to 100 jobs of a full draw at once.
+        left=$(gh api --paginate "repos/$REPO/actions/runs/$id/jobs?per_page=30" -q '.jobs[] | select(.status != "completed") | .name')
         if grep -qE '^vitro-parity \([0-9]+ of [0-9]{2,}\)$' <<< "$left"; then why='a big draw'; fi
       fi ;;
   esac
