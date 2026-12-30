@@ -453,6 +453,7 @@ class GenericAppTest {
         run(runtime)
         val timers = runtime.panes.single { it.id == "timers" }
         val assist = runtime.panes.filterIsInstance<dev.glassworks.assist.AssistPane>().single()
+        assertEquals("two wake words (#5422)", 2, assist.maxWakeWords)
         dev.glassworks.TimerBoard.reset()
         try {
             timers.onEvent(dev.glassworks.pane.PanelEvent.TimerFinished("Pasta"))

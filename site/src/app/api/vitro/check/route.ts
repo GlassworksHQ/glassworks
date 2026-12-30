@@ -27,6 +27,9 @@ Send YAML or JSON, up to ${CHECK_LIMITS.bytes / 1_000_000} MB. The answer is JSO
   cards      how many cards Vitro draws (built_in, hacs), and what it can't (not_native)
   views      each view's mode: native, mixed (some cards need a browser view), frontend (Home Assistant's
              own page draws all of it) or unknown. "islands" lists the cards that need a browser view, and why
+             "mode_by_limit" is the mode on your panel: it opens at most 12 browser views in one view,
+             6 with 2 GB of memory, 4 below about 1.5 GB. A view that needs more of them ("island_count")
+             opens in Home Assistant's own page, though "mode" says mixed
   warnings   small differences to look at on the panel
   vitro      the Glassworks commit these rules are from
 

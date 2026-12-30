@@ -73,7 +73,7 @@ internal class MushroomTitleCardView(private val ctx: VitroCardContext, private 
         clipChildren = false
         clipToPadding = false
         val vars = ctx.theme.vars
-        basePad = paddingDp(vars["mush-title-padding"], dev.glassworks.engine.vitro.theme.CssLength.HA_ROOT_FONT_PX * ctx.theme.fontScale)
+        basePad = paddingDp(vars["mush-title-padding"], ctx.theme.em)
             ?: floatArrayOf(24f, 12f, 8f, 12f)
         spacingCss = dp("mush-title-spacing", 8f)
         val css = ThemeResolver.cardModStyleString(config.raw.optJSONObject("card_mod"))

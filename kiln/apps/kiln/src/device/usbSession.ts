@@ -16,6 +16,7 @@ import { FRAMES } from '../frames/catalog';
 import { askAdb, nothingPicked } from './adbAsk';
 import { kilnText as t } from '../i18n/kiln';
 import { appFailure, InstallMeasurement, UsbDisconnectedError, usbFailure, type UsbInstallStage } from '../report/installs';
+import type { Stop } from '../report/tries';
 import { detectWrongFrame } from '../standard/detectFrame';
 import type { DeviceProgress } from './imageSession';
 import { NoRelease, apkAbi, apkMode, installable, releaseApk, type ApkFrom, type ListedRelease, type ReleaseApk, type ReleaseLine } from '../release/apk';
@@ -73,6 +74,8 @@ export interface UsbState {
   /** a command that changes the device has had no answer for a while: it may ask something, or the cable may be out */
   slow?: boolean;
   error?: string;
+  /** what the error was a stop of, for its private report */
+  stopped?: Stop;
   /** the device has a frame of its own: the error screen sends the person to its page */
   own?: OwnFrame;
   log: string[];
@@ -417,21 +420,21 @@ export class UsbSession {
         await stats.readUsbVersion(this.device);
       }
       const { phase, code, last } = usbFailure(stage, this.state.phases, e, this.state.release?.state === 'none');
-      stats.fail(phase, code, last);
+      const stopped = stats.fail(phase, code, last);
       if (e instanceof OwnFrameRefused) {
         const device = this.device;
         this.device = undefined;
         try {
           await device?.close?.();
         } catch {
-          this.set({ screen: 'error', error: t('usb.error.release') });
+          this.set({ screen: 'error', stopped, error: t('usb.error.release') });
           return;
         }
         this.d.progress?.set(undefined);
       } else if (!(e instanceof Refused)) this.release();
       this.log('Stopped');
       this.log('', (e as Error).message);
-      this.set({ screen: 'error', error: (e as Error).message, ...(e instanceof OwnFrameRefused ? { own: e.own } : {}) });
+      this.set({ screen: 'error', stopped, error: (e as Error).message, ...(e instanceof OwnFrameRefused ? { own: e.own } : {}) });
     } finally {
       if (this.activeStats === stats) this.activeStats = undefined;
     }

@@ -12,6 +12,9 @@ import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
+import android.net.Uri
+import android.util.Log
+import java.io.File
 import java.net.Inet4Address
 import java.net.Inet6Address
 
@@ -71,11 +74,11 @@ class DefaultNetworkWatch(context: Context) : NetworkWatch {
 }
 
 /**
- * [Ringer] with the panel's ringtone, repeating until the call is answered or ends, or a ring tone when it has none
- * (some panels ship without sounds). It rings as a phone's ringtone does, so Android's Do not disturb settings
- * decide whether it's heard; the call's card shows either way.
+ * [Ringer] with the sound the owner chose, or the panel's ringtone, repeating until the call is answered or ends, or a
+ * ring tone when it has none (some panels ship without sounds). It rings as a phone's ringtone does, so Android's Do not
+ * disturb settings decide whether it's heard; the call's card shows either way.
  */
-class SystemRinger(private val context: Context) : Ringer {
+class SystemRinger(private val context: Context, private val sound: RingSound) : Ringer {
     private var ringtone: Ringtone? = null
     private var player: MediaPlayer? = null
     private var tone: ToneGenerator? = null
@@ -87,29 +90,47 @@ class SystemRinger(private val context: Context) : Ringer {
 
     @Synchronized override fun start() {
         stop()
+        val gain = sound.begin()
+        player = sound.chosen?.let { play(gain) { p -> if (it.startsWith("/")) p.setDataSource(it) else p.setDataSource(context, Uri.parse(it)) } }
+        if (player != null) return
         val uri = RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_RINGTONE)
         if (uri != null && android.os.Build.VERSION.SDK_INT >= 28) {
             val r = RingtoneManager.getRingtone(context, uri)
             if (r != null) {
                 r.audioAttributes = attributes
                 r.isLooping = true
+                r.volume = gain
                 runCatching { r.play() }.onSuccess { ringtone = r }
             }
         } else if (uri != null) {
             // Ringtone can't loop before API 28: a MediaPlayer that repeats until stop.
-            val p = MediaPlayer()
-            runCatching {
-                p.setAudioAttributes(attributes)
-                p.setDataSource(context, uri)
-                p.isLooping = true
-                p.prepare()
-                p.start()
-            }.onSuccess { player = p }.onFailure { p.release() }
+            player = play(gain) { it.setDataSource(context, uri) }
         }
         if (ringtone == null && player == null) {
-            tone = runCatching { ToneGenerator(AudioManager.STREAM_RING, 80) }.getOrNull()
+            tone = runCatching { ToneGenerator(AudioManager.STREAM_RING, (TONE_VOLUME * gain).toInt()) }.getOrNull()
                 ?.also { it.startTone(ToneGenerator.TONE_SUP_RINGTONE) }
         }
+    }
+
+    /** A player that repeats [source] until [stop], or null when it can't. */
+    private fun play(gain: Float, source: (MediaPlayer) -> Unit): MediaPlayer? {
+        val p = MediaPlayer()
+        return runCatching {
+            p.setAudioAttributes(attributes)
+            source(p)
+            p.isLooping = true
+            p.setVolume(gain, gain)
+            p.prepare()
+            p.start()
+            p
+        }.onFailure { p.release() }.getOrNull()
+    }
+
+    @Synchronized override fun volume() {
+        if (ringtone == null && player == null) return
+        val gain = sound.begin()
+        player?.let { runCatching { it.setVolume(gain, gain) } }
+        if (android.os.Build.VERSION.SDK_INT >= 28) ringtone?.volume = gain
     }
 
     @Synchronized override fun stop() {
@@ -119,23 +140,56 @@ class SystemRinger(private val context: Context) : Ringer {
         player = null
         tone?.let { it.stopTone(); it.release() }
         tone = null
+        sound.end()
+    }
+
+    companion object {
+        private const val TONE_VOLUME = 80
+
+        /** The panel's ringtones, as Android's own sound settings list them. Blocks. */
+        fun ringtones(context: Context): List<RingSettings.Tone> = runCatching {
+            val manager = RingtoneManager(context).apply { setType(RingtoneManager.TYPE_RINGTONE) }
+            manager.cursor.use { c ->
+                List(c.count) { n ->
+                    val uri = manager.getRingtoneUri(n).toString()
+                    c.moveToPosition(n)
+                    RingSettings.Tone(c.getString(RingtoneManager.TITLE_COLUMN_INDEX).orEmpty(), uri)
+                }
+            }
+        }.onFailure { Log.w("Glassworks.Intercom", "couldn't read the panel's ringtones", it) }.getOrDefault(emptyList())
+
+        /** Whether Android can play [file]. Blocks. */
+        fun plays(file: File): Boolean {
+            val p = MediaPlayer()
+            return runCatching {
+                p.setDataSource(file.path)
+                p.prepare()
+                p.trackInfo.any { it.trackType == MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_AUDIO }
+            }.getOrDefault(false).also { p.release() }
+        }
     }
 }
 
-/** [CallStream.Stream] on Android's STREAM_VOICE_CALL. A refusal (Do Not Disturb on some devices) leaves it as it was. */
-class VoiceCallStream(context: Context) : CallStream.Stream {
+/** [CallStream.Stream] on one of Android's streams, [type]. A refusal (Do Not Disturb on some devices) leaves it as it was. */
+class AndroidStream(context: Context, private val type: Int) : CallStream.Stream {
     private val audio = context.getSystemService(AudioManager::class.java)
-    override val max: Int get() = runCatching { audio?.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL) ?: 0 }.getOrDefault(0)
+    override val max: Int get() = runCatching { audio?.getStreamMaxVolume(type) ?: 0 }.getOrDefault(0)
     override var index: Int
-        get() = runCatching { audio?.getStreamVolume(AudioManager.STREAM_VOICE_CALL) ?: 0 }.getOrDefault(0)
-        set(v) { runCatching { audio?.setStreamVolume(AudioManager.STREAM_VOICE_CALL, v, 0) } }
+        get() = runCatching { audio?.getStreamVolume(type) ?: 0 }.getOrDefault(0)
+        set(v) { runCatching { audio?.setStreamVolume(type, v, 0) } }
+    // Silent and vibrate are STREAM_RING at 0. Moving it then switches the ringer back on, or Android refuses.
+    override val movable: Boolean
+        get() = type != AudioManager.STREAM_RING || runCatching { audio?.ringerMode == AudioManager.RINGER_MODE_NORMAL }.getOrDefault(false)
 }
 
 /** [CallStream.Store] in the shard's prefs, committed before the stream moves so a crash right after still finds it. */
-class PrefsCallStreamStore(private val prefs: android.content.SharedPreferences) : CallStream.Store {
+class PrefsCallStreamStore(private val prefs: android.content.SharedPreferences, private val key: String = CALL) : CallStream.Store {
     override var raisedFrom: Int
-        get() = prefs.getInt(KEY, -1)
-        set(v) { prefs.edit().apply { if (v < 0) remove(KEY) else putInt(KEY, v) }.commit() }
+        get() = prefs.getInt(key, -1)
+        set(v) { prefs.edit().apply { if (v < 0) remove(key) else putInt(key, v) }.commit() }
 
-    private companion object { const val KEY = "call_stream_raised_from" }
+    companion object {
+        const val CALL = "call_stream_raised_from"
+        const val RING = "ring_stream_raised_from"
+    }
 }

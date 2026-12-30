@@ -776,6 +776,11 @@
   border-color: var(--edge) !important;
 }
 
+.turnText {
+  display: grid;
+  gap: 10px;
+}
+
 .turnEyebrow {
   display: inline-flex;
   align-items: center;

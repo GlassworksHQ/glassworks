@@ -1,0 +1,406 @@
+{
+ "title": "button-card's texts: corners in % and by corner, padding in %, alignment from the grid, justified, initial and flex",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:button-card",
+    "name": "Name",
+    "custom_fields": {
+     "f": "Field"
+    },
+    "show_icon": false,
+    "styles": {
+     "card": [
+      {
+       "height": "96px"
+      }
+     ],
+     "grid": [
+      {
+       "grid-template-areas": "\"f\" \"n\""
+      },
+      {
+       "grid-template-columns": "1fr"
+      },
+      {
+       "grid-template-rows": "auto auto"
+      }
+     ],
+     "custom_fields": {
+      "f": [
+       {
+        "border-radius": "50%"
+       },
+       {
+        "padding": "6px"
+       },
+       {
+        "background-color": "#58c0de"
+       },
+       {
+        "color": "#10243a"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "type": "custom:button-card",
+    "name": "Name",
+    "custom_fields": {
+     "f": "Field"
+    },
+    "show_icon": false,
+    "styles": {
+     "card": [
+      {
+       "height": "96px"
+      }
+     ],
+     "grid": [
+      {
+       "grid-template-areas": "\"f\" \"n\""
+      },
+      {
+       "grid-template-columns": "1fr"
+      },
+      {
+       "grid-template-rows": "auto auto"
+      }
+     ],
+     "custom_fields": {
+      "f": [
+       {
+        "border-radius": "14px 14px 0 0"
+       },
+       {
+        "padding": "6px"
+       },
+       {
+        "background-color": "#58c0de"
+       },
+       {
+        "color": "#10243a"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "type": "custom:button-card",
+    "name": "Name",
+    "custom_fields": {
+     "f": "Field"
+    },
+    "show_icon": false,
+    "styles": {
+     "card": [
+      {
+       "height": "96px"
+      }
+     ],
+     "grid": [
+      {
+       "grid-template-areas": "\"f\" \"n\""
+      },
+      {
+       "grid-template-columns": "1fr"
+      },
+      {
+       "grid-template-rows": "auto auto"
+      }
+     ],
+     "custom_fields": {
+      "f": [
+       {
+        "padding": "4px 10%"
+       },
+       {
+        "text-align": "left"
+       },
+       {
+        "background-color": "#58c0de"
+       },
+       {
+        "color": "#10243a"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "type": "custom:button-card",
+    "name": "Name",
+    "custom_fields": {
+     "f": "Field"
+    },
+    "show_icon": false,
+    "styles": {
+     "card": [
+      {
+       "height": "96px"
+      }
+     ],
+     "grid": [
+      {
+       "grid-template-areas": "\"f\" \"n\""
+      },
+      {
+       "grid-template-columns": "1fr"
+      },
+      {
+       "grid-template-rows": "auto auto"
+      },
+      {
+       "text-align": "right"
+      }
+     ],
+     "custom_fields": {
+      "f": [
+       {
+        "width": "100%"
+       },
+       {
+        "background-color": "#58c0de"
+       },
+       {
+        "color": "#10243a"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "type": "custom:button-card",
+    "name": "Name",
+    "custom_fields": {
+     "f": "Field"
+    },
+    "show_icon": false,
+    "styles": {
+     "card": [
+      {
+       "height": "96px"
+      },
+      {
+       "text-align": "right"
+      }
+     ],
+     "grid": [
+      {
+       "grid-template-areas": "\"f\" \"n\""
+      },
+      {
+       "grid-template-columns": "1fr"
+      },
+      {
+       "grid-template-rows": "auto auto"
+      }
+     ],
+     "custom_fields": {
+      "f": [
+       {
+        "width": "100%"
+       },
+       {
+        "background-color": "#58c0de"
+       },
+       {
+        "color": "#10243a"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "type": "custom:button-card",
+    "name": "Name",
+    "custom_fields": {
+     "f": "Field"
+    },
+    "show_icon": false,
+    "styles": {
+     "card": [
+      {
+       "height": "96px"
+      }
+     ],
+     "grid": [
+      {
+       "grid-template-areas": "\"f\" \"n\""
+      },
+      {
+       "grid-template-columns": "1fr"
+      },
+      {
+       "grid-template-rows": "auto auto"
+      }
+     ],
+     "custom_fields": {
+      "f": [
+       {
+        "width": "100%"
+       },
+       {
+        "text-align": "justify"
+       },
+       {
+        "background-color": "#58c0de"
+       },
+       {
+        "color": "#10243a"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "type": "custom:button-card",
+    "name": "Name",
+    "custom_fields": {
+     "f": "Field"
+    },
+    "show_icon": false,
+    "styles": {
+     "card": [
+      {
+       "height": "96px"
+      }
+     ],
+     "grid": [
+      {
+       "grid-template-areas": "\"f\" \"n\""
+      },
+      {
+       "grid-template-columns": "1fr"
+      },
+      {
+       "grid-template-rows": "auto auto"
+      }
+     ],
+     "custom_fields": {
+      "f": [
+       {
+        "width": "100%"
+       },
+       {
+        "text-align": "initial"
+       },
+       {
+        "background-color": "#58c0de"
+       },
+       {
+        "color": "#10243a"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "type": "custom:button-card",
+    "name": "Name",
+    "custom_fields": {
+     "f": "Field"
+    },
+    "show_icon": false,
+    "styles": {
+     "card": [
+      {
+       "height": "96px"
+      }
+     ],
+     "grid": [
+      {
+       "grid-template-areas": "\"f\" \"n\""
+      },
+      {
+       "grid-template-columns": "1fr"
+      },
+      {
+       "grid-template-rows": "auto auto"
+      }
+     ],
+     "custom_fields": {
+      "f": [
+       {
+        "width": "100%"
+       },
+       {
+        "display": "flex"
+       },
+       {
+        "background-color": "#58c0de"
+       },
+       {
+        "color": "#10243a"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "type": "custom:button-card",
+    "name": "Name",
+    "custom_fields": {
+     "f": "A long text in a narrow field"
+    },
+    "show_icon": false,
+    "styles": {
+     "card": [
+      {
+       "height": "96px"
+      }
+     ],
+     "grid": [
+      {
+       "grid-template-areas": "\"f\" \"n\""
+      },
+      {
+       "grid-template-columns": "1fr"
+      },
+      {
+       "grid-template-rows": "auto auto"
+      }
+     ],
+     "custom_fields": {
+      "f": [
+       {
+        "width": "90px"
+       },
+       {
+        "text-overflow": "unset"
+       },
+       {
+        "background-color": "#58c0de"
+       },
+       {
+        "color": "#10243a"
+       }
+      ]
+     }
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.living_room_lamp": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff",
+     "friendly_name": "Living Room Lamp",
+     "supported_features": 0
+    }
+   }
+  }
+ }
+}

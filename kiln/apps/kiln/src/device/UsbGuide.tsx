@@ -1,4 +1,10 @@
+import type { UsbPlace } from '@glassworks/kiln-core';
 import { Mark } from '../components/Mark';
+
+export const USB_DEBUGGING_SWITCH = 'USB debugging';
+
+/** Where the switch is: the path to the page it is on. */
+export const usbDebugPageOf = (p: UsbPlace) => (p.path.at(-1) === USB_DEBUGGING_SWITCH ? p.path.slice(0, -1) : p.path);
 
 export function UsbGuide() {
   return (

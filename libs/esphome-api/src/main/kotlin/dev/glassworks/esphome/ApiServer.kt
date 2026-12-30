@@ -1201,7 +1201,7 @@ public class ApiServer(
                 }
                 Msg.HOMEASSISTANT_ACTION_RESPONSE -> if (trusted) {
                     synchronized(haCalls) { haCalls.remove(m.uint32(1)) }?.let { done ->
-                        try { done(HomeAssistantActionResult(m.bool(2), m.string(3))) } catch (t: Throwable) {
+                        try { done(HomeAssistantActionResult(m.bool(2), m.string(3), m.string(4))) } catch (t: Throwable) {
                             EspHomeLog.w("a Home Assistant action's result failed", t)
                         }
                     }

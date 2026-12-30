@@ -88,7 +88,8 @@
         "word": "Inte bekräftat",
         "line": "Kiln kunde inte kontrollera detta automatiskt — titta under Inställningar → Enhet på din panel."
       }
-    }
+    },
+    "usbConnectStep": "**Anslut en micro-USB-datakabel** från den här datorn till det interna uttaget längst ned på kretskortet (låt den bakre strömlådan vara bortkopplad) och **vänta tills panelen har startat**."
   },
   "picker": {
     "needs": [

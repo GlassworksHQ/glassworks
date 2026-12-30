@@ -223,12 +223,13 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
         /** As they were when the card was last followed: where only what holds it says it changed, they tell whether it did. */
         private var visibility = 0
         private var culled = false
+        private var drawn = true
 
         /** The last look among the changed ones that picked it ([Ground.among]). */
         var look = 0
 
         /** Whether the card came, went, or is drawn again after it was too far off screen, when nothing it does is told. */
-        val cameOrWent: Boolean get() = card.visibility != visibility || card.culled != culled
+        val cameOrWent: Boolean get() = card.visibility != visibility || card.culled != culled || isDrawn != drawn
 
         /** The sheets are still without what [follow] found: it was out of sight. */
         var waits = false
@@ -257,6 +258,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             looked++
             visibility = card.visibility
             culled = card.culled
+            drawn = isDrawn
             before.set(box)
             val hadSurface = surface
             val hadShadows = shadows
@@ -322,14 +324,17 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             if (on.moved || !card.matrix.isIdentity) return placeMoved(ground)
             matrix = null
             alpha = on.alpha * card.alpha
-            shown = !box.isEmpty && on.shown && card.visibility == View.VISIBLE && (alpha != 0f || moves)
+            shown = !box.isEmpty && on.shown && card.visibility == View.VISIBLE && drawn && (alpha != 0f || moves)
             box.offset(on.x + card.left - parent.scrollX, on.y + card.top - parent.scrollY)
         }
+
+        /** False while the card keeps its place but nothing of it is drawn yet: it waits for its state, or for the cards before it. */
+        private val isDrawn: Boolean get() = card.loadingSlot?.blank != true && (card.parent as? HaGridLayout)?.isHeldBack(card) != true
 
         /** The same, one parent after the other, with how each is moved. */
         private fun placeMoved(ground: View) {
             alpha = 1f
-            shown = !box.isEmpty
+            shown = !box.isEmpty && drawn
             matrix = null
             var x = 0f
             var y = 0f
@@ -339,6 +344,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
                 if (v.visibility != View.VISIBLE) shown = false
                 alpha *= v.alpha
                 val parent = v.parent as? ViewGroup ?: run { shown = false; return }
+                if (parent is HaGridLayout && parent.isHeldBack(v)) shown = false
                 val dx = (v.left - parent.scrollX).toFloat()
                 val dy = (v.top - parent.scrollY).toFloat()
                 if (matrix != null || !v.matrix.isIdentity) {
@@ -410,13 +416,13 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             for (v in changed) {
                 val piece = byCard[v]
                 if (piece != null) pick(piece)
-                if (piece != null || v === view) continue
+                if (piece != null || v === view && v !is HaGridLayout) continue
                 // In a software layer nothing below it is told.
                 val any = v.layerType == View.LAYER_TYPE_SOFTWARE
                 // Most of a column's cards are in the column itself, one after the other.
                 var last: Any? = this
                 var moved = any
-                for (p in within()[v] ?: continue) {
+                for (p in (if (v === view) pieces else within()[v]) ?: continue) {
                     val parent = p.card.parent
                     if (parent !== last) moved = any || parent !is ViewGroup || holders.of(parent).changed
                     last = parent
@@ -427,8 +433,8 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             return picked
         }
 
-        /** Whether a change of [v] may be one of a card's here. */
-        fun concerns(v: View): Boolean = v in byCard || within?.containsKey(v) != false
+        /** Whether a change of [v] may be one of a card's here. A grid that lets go of a card says so only of itself ([HaGridLayout.holdBack]). */
+        fun concerns(v: View): Boolean = v in byCard || v === view && v is HaGridLayout || within?.containsKey(v) != false
 
         private fun within(): Map<View, List<Piece>> = within ?: HashMap<View, ArrayList<Piece>>().also { map ->
             for (p in pieces) {

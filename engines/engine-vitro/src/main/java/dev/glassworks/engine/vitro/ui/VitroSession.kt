@@ -289,6 +289,8 @@ class VitroSession(
     internal var cameraTalk: dev.glassworks.engine.vitro.camera.CameraTalkPage? = null
     /** Unique per-session identifier used to scope unsigned `media-source://` bitmap cache keys without retaining the session. */
     internal val id: Long = nextSessionId.incrementAndGet()
+    /** The text sizes this page's `card_mod` templates answered. */
+    internal val cardModSizes = CardModSizes()
     /** The page the cards are on ([PageControls]), or null without one. */
     internal var page: PageControls? = null
     /** The pictures nothing answered for, asked for again when the connection is back. */

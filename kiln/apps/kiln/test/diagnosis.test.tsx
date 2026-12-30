@@ -124,7 +124,7 @@ describe('local diagnosis', () => {
     const resume = screen.getByRole('button', { name: 'Resume setup' });
     expect(resume.hasAttribute('disabled')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Startup logo' }));
-    expect(screen.getByText(/Give the panel time/)).toBeTruthy();
+    expect(screen.getByText(/Give the panel a few minutes, then resume setup/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Home screen' }));
     expect(screen.getByText(/Allow USB access/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Review check details' }));

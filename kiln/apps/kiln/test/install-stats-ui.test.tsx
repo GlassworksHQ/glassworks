@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { AndroidLanding } from '../src/components/AndroidLanding';
 import { StatsChoice } from '../src/report/StatsChoice';
 import { sharesInstalls } from '../src/report/installs';
+import { noteStop, stopsInRow } from '../src/report/tries';
 import { validOutcome } from '../../../../gather/worker/public/install-stats.mjs';
 import { INSTALLERS } from '@glassworks/frames/catalog';
 
@@ -24,6 +25,9 @@ it('offers the opt-out, remembers it on remount and follows other tabs without a
   const dialog = screen.getByRole('dialog');
   expect(dialog.textContent).toContain('firmware, OS build or Android version');
   expect(dialog.textContent).not.toContain('Gather');
+  expect(dialog.textContent).toContain('sends only a range: 1st, 2nd, 3rd to 5th, or later');
+  expect(dialog.textContent).toContain('It starts again when an install finishes or you reload the page');
+  expect(dialog.textContent).toContain('Windows, macOS, Linux, ChromeOS, Android or other');
   const expected: Record<string, string> = {
     Success: 'success',
     Failure: 'failure',
@@ -36,6 +40,8 @@ it('offers the opt-out, remembers it on remount and follows other tabs without a
     expect(validOutcome(data, INSTALLERS)).toBe(true);
     expect(data.result).toBe(result);
     if (name === 'Download') expect(data.android).toBeTruthy();
+    // the example shows everything a result can say
+    else expect(data).toMatchObject({ try: expect.any(Number), system: expect.any(String), kiln: expect.any(String) });
     if (name === 'Success' || name === 'Failure') expect(data.firmware).toBeTruthy();
   }
   expect(screen.getByRole('link', { name: 'Privacy policy' }).getAttribute('href')).toBe(
@@ -50,6 +56,12 @@ it('offers the opt-out, remembers it on remount and follows other tabs without a
   localStorage.setItem('kiln:share-install-counts:v1', 'yes');
   fireEvent(window, new StorageEvent('storage'));
   expect(control().checked).toBe(true);
+  // an opt-out in another tab: this page forgets its stops too
+  noteStop('generic-android');
+  localStorage.setItem('kiln:share-install-counts:v1', 'no');
+  fireEvent(window, new StorageEvent('storage', { key: 'kiln:share-install-counts:v1' }));
+  expect(control().checked).toBe(false);
+  expect(stopsInRow('generic-android')).toBe(0);
   expect(network).not.toHaveBeenCalled();
 });
 
