@@ -14,7 +14,7 @@ import { SETUP_SOCKET, type PaneCard, type SetupState } from '@glassworks/setup-
 import { PacketReader, PacketType, Rpc, State as ImprovState, frame as packet, parseResult, strings, type ByteStream } from '@glassworks/improv-serial';
 import { withBase } from '../basePath';
 import { FRAMES, kilnRoute } from '../frames/catalog';
-import { noteStop } from '../report/tries';
+import { noteStop, tieStop } from '../report/tries';
 import { kilnText as t } from '../i18n/kiln';
 import { cap } from '../i18n/made';
 import { explain, type Written } from './explain';
@@ -25,7 +25,7 @@ import { Session, type SessionDeps } from './session';
 
 export const DEMOS = ['run', 'selftest', 'connect', 'connect-beta', 'connect-waiting', 'connect-found', 'wrong-device', 'same-panel', 'same-panel-unsure', 'ask-fastboot', 'install', 'install-loader', 'install-backup', 'install-saved', 'ask-adb', 'first-boot', 'app', 'app-update', 'app-installing', 'app-keyboard', 'wifi', 'wifi-new', 'wifi-fail', 'home-assistant', 'home-assistant-signed-in', 'dashboard', 'dashboard-many', 'shards', 'panes', 'panes-busy', 'panes-refused', 'radio', 'radio-next', 'radio-thread', 'radio-thread-old',
   'done', 'done-old-boot', 'done-launchers', 'done-kept-newer', 'undo', 'undo-many', 'undo-damaged', 'undo-earlier', 'undo-checking', 'undo-none', 'undo-changed', 'undo-locked', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-fw-mismatch', 'undo-fw-mismatch-match', 'undo-apps-back', 'undo-in-recovery', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'undo-done-skipped', 'undo-done-disabled', 'undo-disabled', 'undo-launcher-unknown', 'undo-admin', 'error', 'error-written', 'error-loader', 'error-loader-put-back', 'error-loader-copy', 'error-in-android', 'error-no-answer', 'error-stopped-again', 'error-denied', 'error-denied-written', 'error-undo-backup-refused', 'error-undo-wipe-refused', 'error-undo-no-room', 'error-undo-other-request', 'error-undo-denied', 'error-pending-reset', 'error-pending-recovery', 'error-boot-mismatch', 'error-boot-interrupted',
-  'error-no-recovery', 'error-secure-boot', 'error-not-this-panel', 'error-usb-unreliable', 'error-download', 'error-release', 'error-no-release', 'error-not-started', 'error-adb-held',
+  'error-no-recovery', 'error-secure-boot', 'error-not-this-panel', 'error-usb-unreliable', 'error-download', 'error-release', 'error-no-release', 'error-not-started', 'error-not-started-again', 'error-adb-held',
   'error-splash-logo', 'error-backup-verify', 'error-loader-unconfirmed',
   'error-backup-refused', 'error-nothing-picked', 'error-earlier', 'error-unknown', 'error-unknown-written'] as const;
 export type Demo = (typeof DEMOS)[number];
@@ -738,7 +738,11 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       install();
       dispatch({ type: 'fail', failure: explain(e.error, e.at, e.written ?? 'none', e.installed, e.earlier, 1, e.stop) });
       // after the session's own note of this stop, which can't know what a demo pretends
-      if (which === 'error-stopped-again') for (const nth of [1, 2] as const) noteStop(session.standard.id, { reason: 'usbSilent', step: 'read', try: nth });
+      const again = which === 'error-stopped-again' ? { reason: 'usbSilent', step: 'read' } as const : which === 'error-not-started-again' ? { reason: 'startup' } as const : undefined;
+      if (again) {
+        for (const _ of [1, 2]) noteStop(session.standard.id);
+        tieStop(session.store.state.failure!, { ...again, try: 2 });
+      }
     }
   }
 }
@@ -762,6 +766,7 @@ const ERRORS: Partial<Record<Demo, { error: unknown; at: number; written?: Writt
   'error-release': { error: new Error('Couldn\'t download Glassworks 1.0.0 (the download proxy sent nothing for 30 s)'), at: 3, installed: true },
   'error-no-release': { error: new Error('There\'s no Glassworks release to install yet'), at: 3, installed: true },
   'error-not-started': { error: new StartupUnconfirmed(), at: 3, installed: true },
+  'error-not-started-again': { error: new StartupUnconfirmed(), at: 3, installed: true },
   'error-adb-held': { error: new Error('another program holds the panel\'s adb connection: run "adb kill-server" on this computer and try again'), at: 3, installed: true },
   'error-backup-refused': { error: new BackupRefused('this backup has no super partition'), at: 1, earlier: 'written' },
   'error-loader-copy': { error: new BackupRefused(LOADER_STORAGE_ERROR), at: 2 },

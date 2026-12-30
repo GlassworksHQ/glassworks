@@ -12,6 +12,7 @@ import { apiKeyFingerprint, apiKeySocketUp, kioskVersion, q, readApiKey } from '
 import { askAdb, nothingPicked } from './adbAsk';
 import { kilnText as t } from '../i18n/kiln';
 import { imageFailure, InstallMeasurement } from '../report/installs';
+import type { Stop } from '../report/tries';
 import { cap as capText } from '../i18n/made';
 import { pickedNothing } from './say';
 import { hostOs, usbRefusal, usbRefusalText } from '../wizard/explain';
@@ -300,6 +301,8 @@ export interface ImageState {
    */
   notTaken?: boolean;
   error?: string;
+  /** what the error was a stop of, for its private report */
+  stopped?: Stop;
   log: string[];
 }
 
@@ -494,7 +497,7 @@ export class ImageSession {
         },
         this.lastError,
       );
-      this.stats.fail(phase, code, last);
+      patch = { ...patch, stopped: this.stats.fail(phase, code, last) };
     } else if (this.stats.active && patch.work?.step) {
       const { phase, last } = imageFailure(patch.work.step, {});
       this.stats.progress(phase, last);

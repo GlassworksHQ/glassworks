@@ -24,7 +24,7 @@ import {
 } from './handoff';
 import { kilnVersion } from './installs';
 import { clientSystem } from './system';
-import { lastStop, stopsInRow } from './tries';
+import { stopFor, stopsInRow, type Stop } from './tries';
 import sheet from '../components/DialogSheet.module.css';
 import x from './handoff.module.css';
 import './report.css';
@@ -52,12 +52,14 @@ interface ReviewProps {
   log?: readonly string[];
   session?: StandardSession;
   screen?: StartupScreen;
+  /** the measured stop this failure is, if it is one */
+  stopped?: Stop;
 }
 
 /** Two stops in a row, so the report is offered in a card of its own: a third try alone may not help. */
 const stoppedAgain = (frame: string, flow?: 'install' | 'undo') => flow !== 'undo' && stopsInRow(frame) >= 2;
 
-function Review({ frame, session, failure, screen, diagnosis, enabled, includeEvidence = true, log, flow }: ReviewProps) {
+function Review({ frame, session, failure, screen, diagnosis, enabled, includeEvidence = true, log, stopped }: ReviewProps) {
   const t = useKilnT();
   const [delivery, setDelivery] = useState<{ ticket: Ticket; confirmed?: boolean; receipt?: Receipt } | undefined>(() =>
     deliveries.get(failure),
@@ -72,7 +74,7 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, includeEv
   const [source] = useState(() => (enabled && includeEvidence ? session?.reportEvidence : undefined));
   const [excerpt, setExcerpt] = useState('');
   // where this stop was, as the counts would say it; the person sees every line of it below
-  const [stop] = useState(() => (flow === 'undo' ? undefined : { ...lastStop(frame), system: clientSystem(), ...kilnVersion() }));
+  const [stop] = useState(() => stopped && { ...stopped, system: clientSystem(), ...kilnVersion() });
   const fieldProblems = enabled ? reportFieldProblems(note, contact) : {};
   const hasFieldProblem = !!(fieldProblems.note || fieldProblems.contact);
   const preview = enabled
@@ -255,15 +257,15 @@ export function CheckDetails({ again = false, ...props }: Props & { again?: bool
   const diagnosis: Diagnosis = failure.diagnosis ?? { check };
   if (!enabled && !failure.diagnosis) return null;
   if (!props.primary && again !== (enabled && stoppedAgain(session.standard.id, flow))) return null;
-  return <ReportButton {...props} frame={session.standard.id} diagnosis={diagnosis} enabled={enabled} card={again} />;
+  return <ReportButton {...props} frame={session.standard.id} diagnosis={diagnosis} enabled={enabled} card={again} stopped={flow === 'undo' ? undefined : stopFor(failure)} />;
 }
 
 /** Flows without a wizard backup can submit the same private report, without any file capability. */
-export function StoppedInstall({ frame, log, again = false }: { frame: string; log: readonly string[]; again?: boolean }) {
+export function StoppedInstall({ frame, log, stopped, again = false }: { frame: string; log: readonly string[]; stopped?: Stop; again?: boolean }) {
   const service = gatherService();
   if (!service || (service.startsWith('https:') && new URLSearchParams(location.search).has('demo'))) return null;
   if (again !== stoppedAgain(frame)) return null;
-  return <ReportButton frame={frame} failure={log} log={log} diagnosis={{ check: 'installStopped' }} enabled card={again} />;
+  return <ReportButton frame={frame} failure={log} log={log} diagnosis={{ check: 'installStopped' }} enabled card={again} stopped={stopped} />;
 }
 
 function ReportButton({ primary, card, ...props }: ReviewProps & { primary?: boolean; card?: boolean }) {

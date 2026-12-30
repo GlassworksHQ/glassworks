@@ -16,6 +16,7 @@ import { identifyFrame } from '../standard/detectFrame';
 import { OtherFrame, PICK_AUTH_MS, StandardSession, usbSerial } from '../standard/session';
 import { evidence, originalRef, type BootEvidence } from '../report/bootEvidence';
 import { appFailure, connectStep, failureFacts, InstallMeasurement, type WizardBootStage } from '../report/installs';
+import { tieStop } from '../report/tries';
 import type { FailureStop } from './explain';
 import { firstStart, initial, removalNote, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoDone, undoGivenBack, type Flow, type UndoBackupOption, type WizardState } from './state';
 
@@ -149,7 +150,8 @@ export class Session extends StandardSession {
             // stopped in the click that picked it, before an install began to count
             if (this.s.failure?.at === 1) this.measurement.begin(this.d.frame.id, this.simulated);
             const { phase, code, last, step } = failureFacts(this.s, this.lastError, this.bootStage);
-            this.measurement.fail(phase, code, last, step);
+            const stopped = this.measurement.fail(phase, code, last, step);
+            if (this.s.failure) tieStop(this.s.failure, stopped);
           }
         }
         if (screen === 'done') this.measurement.success();
@@ -234,9 +236,12 @@ export class Session extends StandardSession {
     return this.flow;
   }
 
-  /** The panel came back and showed that it runs its own loader: that is why, should the person give up waiting. */
+  /** The panel came back and showed that it runs its own loader: that is why, should the person give up waiting. Until it answers. */
   private loaderStarted<T>(link: Promise<T>): Promise<T> {
-    return link.catch((e: unknown) => {
+    return link.then((answers) => {
+      if (answers) this.measurement.stuck();
+      return answers;
+    }, (e: unknown) => {
       if (e instanceof LoaderNotStarted) this.measurement.stuck('loaderStart');
       throw e;
     });

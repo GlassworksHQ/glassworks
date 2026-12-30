@@ -1556,7 +1556,7 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
       )}
       {!advice.connectNotFound && <DriverNote os={advice.driverOs} line={advice.driver} guide={driverGuide} />}
       {!f.backup?.diagnostic && saved}
-      {!f.pendingReset && advice.primaryAction !== 'review' && !startup && <CheckDetails again session={session} failure={f} log={s.log} flow={s.flow} includeEvidence={s.flow === 'install'} />}
+      {!f.pendingReset && advice.primaryAction !== 'review' && <CheckDetails again session={session} failure={f} log={s.log} flow={s.flow} includeEvidence={s.flow === 'install'} screen={startup ? answer : undefined} />}
       <Collapsible.Root open={open} onOpenChange={setOpen} className="tech">
         {advice.connectNotFound ? (
           <div className={x.notPickedActs}>

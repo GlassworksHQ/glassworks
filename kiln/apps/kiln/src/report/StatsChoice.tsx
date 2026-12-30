@@ -6,7 +6,7 @@ import sheet from '../components/DialogSheet.module.css';
 import { useKilnT } from '../i18n/kiln';
 import { IS_BETA_BUILD } from '../basePath';
 import { gatherService } from './gatherService';
-import { shareInstalls, sharesInstalls } from './installs';
+import { choiceElsewhere, shareInstalls, sharesInstalls } from './installs';
 import { tickets } from './handoff';
 import x from './handoff.module.css';
 
@@ -120,10 +120,14 @@ export function StatsChoice() {
       setSaved(tickets().length > 0);
     };
     load();
-    window.addEventListener('storage', load);
+    const elsewhere = (event: StorageEvent) => {
+      choiceElsewhere(event);
+      load();
+    };
+    window.addEventListener('storage', elsewhere);
     window.addEventListener('kiln-receipt', load);
     return () => {
-      window.removeEventListener('storage', load);
+      window.removeEventListener('storage', elsewhere);
       window.removeEventListener('kiln-receipt', load);
     };
   }, []);

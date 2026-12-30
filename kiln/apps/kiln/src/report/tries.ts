@@ -18,16 +18,22 @@ export function tryOf(frame: string, what: 'next' | 'none' | 'over'): TryRange |
   return now === 1 ? 1 : now === 2 ? 2 : now <= 5 ? 3 : 4;
 }
 
-/** Opting out forgets them. */
-export function forgetTries(): void { tries.clear(); stops.clear(); }
+let forgotten = 0;
+/** Opting out forgets them, those of an install under way too: it remembers `timesForgotten` of when it began. */
+export function forgetTries(): void { tries.clear(); stops.clear(); forgotten++; }
+export const timesForgotten = (): number => forgotten;
 
 export interface Stop { reason: string; step?: InstallStep; try?: TryRange }
 
 // For offering the private report after a second stop. Kept with sharing off too, as nothing of it is ever sent by itself.
-const stops = new Map<string, { row: number; last: Stop }>();
+const stops = new Map<string, number>();
 
-export function noteStop(frame: string, last: Stop): void { stops.set(frame, { row: stopsInRow(frame) + 1, last }); }
+export function noteStop(frame: string): void { stops.set(frame, stopsInRow(frame) + 1); }
 export function noteFinish(frame: string): void { stops.delete(frame); }
 /** How many tries of this frame stopped since the last finished install. */
-export const stopsInRow = (frame: string): number => stops.get(frame)?.row ?? 0;
-export const lastStop = (frame: string): Stop | undefined => stops.get(frame)?.last;
+export const stopsInRow = (frame: string): number => stops.get(frame) ?? 0;
+
+/** The stop a failure on screen is. A failure that was no stop of a measured install has none, and its report says nothing of one. */
+const stopOf = new WeakMap<object, Stop>();
+export function tieStop(failure: object, stop: Stop | undefined): void { if (stop) stopOf.set(failure, stop); }
+export const stopFor = (failure: object): Stop | undefined => stopOf.get(failure);

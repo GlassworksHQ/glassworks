@@ -42,7 +42,7 @@ import type { WizardState } from '../wizard/state';
 import { IS_BETA_BUILD, KILN_BUILD } from '../basePath';
 import { gatherService } from './gatherService';
 import { clientSystem } from './system';
-import { forgetTries, noteFinish, noteStop, tryOf, type TryRange } from './tries';
+import { forgetTries, noteFinish, noteStop, timesForgotten, tryOf, type Stop, type TryRange } from './tries';
 
 const preference = 'kiln:share-install-counts:v1';
 // If storage becomes read-only, an opt-out still takes effect for this page.
@@ -70,6 +70,11 @@ export function shareInstalls(yes: boolean) {
   }
   unsavedOptOut = true;
   return false;
+}
+
+/** The choice was made in another tab (a `storage` event): an opt-out there forgets this page's tries as well. */
+export function choiceElsewhere(event: Pick<StorageEvent, 'key'>): void {
+  if ((event.key === null || event.key === preference) && !sharesInstalls()) forgetTries();
 }
 
 function reason(code: string | undefined) {
@@ -420,7 +425,8 @@ export class InstallMeasurement {
   private start?: number;
   private frame = '';
   private simulated = false;
-  private nth?: TryRange;
+  /** Which try this is, and how often tries had been forgotten when it began: after an opt-out it is none. */
+  private counted?: { nth: TryRange; forgotten: number };
   private step?: InstallStep;
   /** What stands in its way while it waits, should the person give up: known for sure, not guessed. */
   private known?: string;
@@ -446,17 +452,29 @@ export class InstallMeasurement {
     this.version = {};
     this.phase = initialPhase;
     this.last = initialLast;
-    this.step = this.known = this.nth = undefined;
-    this.state = 'running';
+    this.step = this.known = this.counted = undefined;
+    this.state = 'idle';
     this.frame = frame;
     this.simulated = simulated;
-    if (IS_BETA_BUILD) return;
+    if (IS_BETA_BUILD) return; // nothing is counted there, and nothing noted either
+    this.state = 'running';
     const service = gatherService();
     if (!service || !sharesInstalls() || !Object.hasOwn(INSTALLERS, frame)) return;
     if ((simulated || new URLSearchParams(location.search).has('demo')) && service.startsWith('https:')) return;
-    this.nth = same ?? tryOf(frame, 'next');
+    const nth = same ?? tryOf(frame, 'next');
+    this.counted = nth && { nth, forgotten: timesForgotten() };
     this.start = performance.now();
     if (typeof window !== 'undefined') window.addEventListener('pagehide', this.onPageHide);
+  }
+
+  private get nth(): TryRange | undefined {
+    return this.counted?.forgotten === timesForgotten() ? this.counted.nth : undefined;
+  }
+
+  /** It wasn't a try after all. */
+  private untried() {
+    if (this.nth) tryOf(this.frame, 'none');
+    this.counted = undefined;
   }
 
   private detach() {
@@ -477,8 +495,8 @@ export class InstallMeasurement {
     if (this.state === 'stopped') this.begin(this.frame, this.simulated, phase, last);
   }
 
-  /** It can't go on for this reason, which giving up now would be counted as. */
-  stuck(code: string) {
+  /** It can't go on for this reason, which giving up now would be counted as. Without one, it can again. */
+  stuck(code?: string) {
     if (this.active) this.known = code;
   }
 
@@ -627,26 +645,27 @@ export class InstallMeasurement {
     return { ...(this.nth && { try: this.nth }), system: clientSystem(), ...kilnVersion() };
   }
 
-  fail(phase: InstallPhase, code?: string, last: Milestone = 'none', step?: InstallStep) {
+  /** Returns the stop, for the failure on screen (tries.ts `tieStop`); nothing when no measured install stopped here. */
+  fail(phase: InstallPhase, code?: string, last: Milestone = 'none', step?: InstallStep): Stop | undefined {
+    if (this.state !== 'running') return undefined;
     if (code && Object.hasOwn(abandonReasons, code)) {
       this.abandon(phase, code as AbandonReason, last, step);
-      return;
+      return undefined;
     }
     const why = { reason: reason(code), ...(step && { step }) };
-    if (this.state === 'running') {
-      noteStop(this.frame, { ...why, ...(this.nth && { try: this.nth }) });
-      this.state = 'stopped';
-    }
+    // another panel was plugged in and refused: that is no try of this one's install, and no stop of it
+    const refused = code === 'wrongFrame';
+    if (refused) this.untried(); else noteStop(this.frame);
+    const stop = { ...why, ...(this.nth && { try: this.nth }) };
+    this.state = refused ? 'idle' : 'stopped';
     this.send({ frame: this.frame, result: 'failure', ...this.version, ...this.common(), phase, last, ...why });
+    return refused ? undefined : stop;
   }
 
   abandon(phase: InstallPhase, code: AbandonReason, last: Milestone = 'none', step?: InstallStep) {
+    if (this.state !== 'running') return;
     this.state = 'idle';
-    // the browser's list was closed: nothing was tried
-    if (code === 'usbNotPicked' && this.nth) {
-      tryOf(this.frame, 'none');
-      this.nth = undefined;
-    }
+    if (code === 'usbNotPicked') this.untried(); // the browser's list was closed: nothing was tried
     this.send({ frame: this.frame, result: 'abandoned', ...this.version, ...this.common(), phase, reason: code, last, ...(step && { step }) });
   }
 
