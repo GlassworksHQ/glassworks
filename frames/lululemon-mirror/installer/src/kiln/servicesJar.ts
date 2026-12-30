@@ -1,0 +1,42 @@
+// The page's side of servicesJarWorker.ts: patching a whole services.jar takes a second, comparing two takes more, and
+// either would freeze the page meanwhile. One worker per question, gone with its answer.
+import { isPatchedFrom, patchStockServicesJar } from '../stock';
+
+/** The two slow jobs on a services.jar (stock.ts). */
+export interface ServicesJarWork { patch: typeof patchStockServicesJar; patchedFrom: typeof isPatchedFrom }
+export const servicesJarWork: ServicesJarWork = { patch: patchStockServicesJar, patchedFrom: isPatchedFrom };
+
+/** What the worker answers: the job's result, or what the job itself says is wrong with the file. */
+export type Answer = { done: unknown } | { refused: string };
+
+const spawn = () => new Worker(new URL('./servicesJarWorker.ts', import.meta.url), { type: 'module' });
+
+/** servicesJarWork in a worker. A browser that can't start it gets the same from the page itself; a file the job refuses is refused. */
+export function workerServicesJar(start: () => Worker = spawn, here: ServicesJarWork = servicesJarWork): ServicesJarWork {
+  const ask = async (op: keyof ServicesJarWork, args: unknown[]): Promise<Answer | undefined> => {
+    let worker: Worker | undefined;
+    try {
+      const w = worker = start();
+      return await new Promise<Answer>((resolve, reject) => {
+        w.onmessage = (e: MessageEvent<Answer | undefined>) => (e.data && typeof e.data === 'object' && ('done' in e.data || 'refused' in e.data) ? resolve(e.data) : reject(new Error('no answer')));
+        w.onerror = (e) => { e.preventDefault?.(); reject(new Error('the worker didn\'t start')); };
+        w.onmessageerror = () => reject(new Error('no answer'));
+        w.postMessage({ op, args });
+      });
+    } catch {
+      return undefined;
+    } finally {
+      worker?.terminate();
+    }
+  };
+  const run = async <T>(op: keyof ServicesJarWork, args: unknown[], page: () => Promise<T>): Promise<T> => {
+    const a = await ask(op, args);
+    if (!a) return page();
+    if ('refused' in a) throw new Error(a.refused);
+    return a.done as T;
+  };
+  return {
+    patch: (...args) => run('patch', args, () => here.patch(...args)),
+    patchedFrom: (...args) => run('patchedFrom', args, () => here.patchedFrom(...args)),
+  };
+}

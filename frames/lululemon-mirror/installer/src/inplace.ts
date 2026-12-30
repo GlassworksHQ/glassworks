@@ -24,6 +24,7 @@ import {
   SPARSE_BLOCK_SIZE, STOCK_SERVICES_JAR_PATH, STOCK_SYSTEM_PARTITION_BYTES, USB_ALLOW_PERMISSION, buildSurgicalSparseImage, buildSurgicalSparseImageFiles, hideStockBloat, isPatchedFrom, patchStockServicesJar, patchedKeyFingerprint, servicesJarOrigin,
   type FiemapExtent,
 } from './stock';
+import type { ServicesJarWork } from './kiln/servicesJar';
 import { describeMirrorUpdates, readMirrorUpdates } from './updates';
 import { BOOT_ANIMATION_ASSET, ORIGINAL_BOOT, STOCK_BOOT_ANIMATION_PATH, bootInPlaceZip, bootAnimationOrigin } from './bootstill';
 
@@ -324,10 +325,10 @@ export async function keepWifiOn(p: PanelShell): Promise<string> {
 }
 
 /**
- * The Mirror's in-place code. `words`: installer.json `device.words` (the `inPlace.*` keys, checked here). `patchedFrom`:
- * isPatchedFrom off the page (kiln/patchedFrom.ts), as it takes seconds.
+ * The Mirror's in-place code. `words`: installer.json `device.words` (the `inPlace.*` keys, checked here). `jarWork`:
+ * the slow work on services.jar, off the page in Kiln (kiln/servicesJar.ts).
  */
-export function mirrorInPlace(words: Record<string, unknown>, patchedFrom: typeof isPatchedFrom = isPatchedFrom): InPlaceCode {
+export function mirrorInPlace(words: Record<string, unknown>, jarWork: ServicesJarWork = { patch: patchStockServicesJar, patchedFrom: isPatchedFrom }): InPlaceCode {
   return {
     assets: [STOCK_PROBE_ASSETS.apk, STOCK_PROBE_ASSETS.fiemap, STOCK_PROBE_ASSETS.cert],
     buildAssets: [BOOT_ANIMATION_ASSET],
@@ -369,7 +370,7 @@ export function mirrorInPlace(words: Record<string, unknown>, patchedFrom: typeo
       const extents = bundleExtents(meta, jar.length);
       const systemBytes = o.partitionBytes.system;
       if (!systemBytes) throw new Error('Kiln doesn\'t know the system partition\'s size from fastboot.');
-      const patched = await patchStockServicesJar(jar, o.adbKey, { enableDeviceOwner: true });
+      const patched = await jarWork.patch(jar, o.adbKey, { enableDeviceOwner: true });
       // the boot animation, when the bundle carries stock's and Kiln has the compact one: Glassworks' at stock's exact size
       const stock = await bundleBoot(meta);
       const compact = o.assets?.[BOOT_ANIMATION_ASSET];
@@ -424,7 +425,7 @@ export function mirrorInPlace(words: Record<string, unknown>, patchedFrom: typeo
       files: [STOCK_SERVICES_JAR_PATH, STOCK_BOOT_ANIMATION_PATH],
       of: async (path, data) => (path === STOCK_SERVICES_JAR_PATH ? servicesJarOrigin(data) : path === STOCK_BOOT_ANIMATION_PATH ? bootAnimationOrigin(data) : 'unknown'),
     },
-    changedByInstall: async (path, original, got) => path === STOCK_SERVICES_JAR_PATH && patchedFrom(original, got),
+    changedByInstall: async (path, original, got) => path === STOCK_SERVICES_JAR_PATH && jarWork.patchedFrom(original, got),
     appInstall: (p, o) => installInPlace(p, o),
     // no beforeRestore: everything app-install changed is in userdata, which the way back writes fresh (below), so
     // there is nothing to undo over adb first, and the way back works the same when Kiln can't reach adb at all
