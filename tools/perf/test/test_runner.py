@@ -12,6 +12,7 @@ import tempfile
 import time
 import unittest
 import zipfile
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUN = os.path.join(os.path.dirname(HERE), "run.sh")
@@ -556,8 +557,28 @@ class SlowLogDump(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(state, "full_dumps.json")), "a whole-buffer dump")
 
 
+class WebRtcEnvironment(unittest.TestCase):
+    def test_failed_venv_names_the_package_for_this_python(self):
+        import webrtcenv
+
+        failure = subprocess.CalledProcessError(1, "venv")
+        with tempfile.TemporaryDirectory() as cache, mock.patch.object(webrtcenv, "CACHE", cache), \
+                mock.patch.object(subprocess, "run", side_effect=failure):
+            with self.assertRaises(SystemExit) as error:
+                webrtcenv.python()
+        self.assertIn(f"python{sys.version_info.major}.{sys.version_info.minor}-venv", str(error.exception))
+
+
 class FramePackages(unittest.TestCase):
     """Each frame's app package, from its frame data (run.sh and profile.sh take it when --package isn't given)."""
+
+    def test_missing_package_names_both_generic_options(self):
+        tmp = tempfile.mkdtemp()
+        env, _ = fake_env(tmp)
+        p = subprocess.run([RUN, "--frame", "test-frame", "--package", "missing.app", "--out", os.path.join(tmp, "out")],
+                           env=env, capture_output=True, text=True, timeout=30)
+        self.assertEqual(p.returncode, 1, p.stderr)
+        self.assertIn("--package dev.glassworks.generic_android --activity dev.glassworks.MainActivity", p.stderr)
 
     def test_each_frame(self):
         frames = os.path.join(os.path.dirname(os.path.dirname(HERE)), "..", "frames")
@@ -901,12 +922,24 @@ class DeviceOwner(unittest.TestCase):
         self.assertEqual((c["launch"], c["force_stop_ignored"]), ("app-restart", "pid"))
         self.assertGreaterEqual(c["proc_mono"] - c["stop_mono"], 0.5)
 
+    def test_one_missing_process_retries_the_apps_restart_and_times_the_new_process(self):
+        tmp = tempfile.mkdtemp()
+        p, c = refstart(tmp, FAKE_DEVICE_OWNER="silent", FAKE_RESTART_NO_PROC="once",
+                        GW_PERF_FORCE_STOP_GRACE_S="1", GW_PERF_APP_RESTART_WAIT_S="3")
+        self.assertEqual(p.returncode, 0, p.stderr[-2000:])
+        self.assertTrue(c["app_restart_retried"])
+        self.assertEqual(self.commands(tmp).count("--ez restart true"), 2)
+        self.assertEqual(self.commands(tmp).count("am force-stop"), 1)
+        self.assertLess(c["proc_mono"] - c["stop_mono"], 3)
+        self.assertGreater(report.reference_run(c)["start_ms"], 0)
+
     def test_a_restart_that_starts_no_new_process_fails_the_run(self):
         """Not a cold start: the run fails instead of timing the old process."""
         tmp = tempfile.mkdtemp()
         p, c = refstart(tmp, FAKE_DEVICE_OWNER="1", FAKE_RESTART_NO_PROC="1", GW_PERF_APP_RESTART_WAIT_S="3")
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("no new process", c["error"])
+        self.assertEqual(self.commands(tmp).count("--ez restart true"), 2)
         self.assertIsNone(c["proc_mono"])
         self.assertEqual(c["tiers"], {})
 
@@ -1267,6 +1300,12 @@ class SurfaceFlingerHistory(unittest.TestCase):
         self.assertLessEqual(max(out["read_ms"], out["list_ms"]), out["reach_ms"] / 2)
         self.assertEqual(float(p.stdout.strip()), out["poll_s"])
         self.assertIn("a read every 0.3 s", p.stderr)
+
+    def test_blank_check_page_explains_a_successful_reverse_can_still_fail(self):
+        p, out = sfcheck(tempfile.mkdtemp(), "--timeout", "5", FAKE_SF_BLANK="1")
+        self.assertEqual(p.returncode, 2)
+        self.assertIn("even if adb reverse succeeded", out["why"])
+        self.assertIn("--ha-transport lan", p.stderr)
 
     def test_the_check_fails_fast(self):
         p, out = sfcheck(tempfile.mkdtemp(), FAKE_SF_HISTORY="3", GW_PERF_TIME_SCALE="1")
@@ -1796,6 +1835,23 @@ class Restart(unittest.TestCase):
         self.assertTrue(c["tiers"]["heavy"]["done"])
         rep = self.build(self.last_out)
         self.assertEqual(rep["graded"]["reference"]["tiers"]["typical"]["timed_out_tasks"], ["blocking", "camera", "dialog", "open", "scroll", "tap", "updates"])
+
+    def test_vitro_waits_survive_timeout_without_becoming_a_page_or_moving_the_deadline(self):
+        p, c, _ = self.run_short(90, FAKE_VITRO="true", GW_PERF_ENGINE="vitro", FAKE_NEVER_FREE="typical",
+                                 GW_PERF_VIEW_DEADLINE_S="5", GW_PERF_RECOVER_LAUNCH_S="1")
+        self.assertEqual(p.returncode, 0, p.stderr[-1500:])
+        entry = c["tiers"]["typical"]
+        self.assertNotIn("page", entry)
+        self.assertEqual(entry["timed_out_after"], "usable")
+        rep = self.build(self.last_out)
+        samples = rep["detail"]["vitro_waits"][0]["views"]["typical"]
+        self.assertEqual([x["elapsed_ms"] for x in samples], [500, 1000])
+        self.assertNotIn("nonce", samples[0])
+        self.assertIn("typical (timed out)", report.markdown(rep))
+        self.assertEqual(rep["graded"]["reference"]["bad_page_lines"], 0)
+        for e in c["tiers"].values():
+            e.pop("vitro_waits", None)
+        self.assertEqual(report.reference_run(c), rep["graded"]["reference"]["per_run"][0])
 
     def test_a_view_drawn_but_never_free_keeps_its_open_and_blocks_for_the_deadline(self):
         """#264's verifier: rubric 2 times the open to the draw, so a view that draws fast and is never
@@ -2740,6 +2796,7 @@ class Android6Refusals(unittest.TestCase):
         p = subprocess.run([RUN, "--frame", "test-frame", "--runs", "1", "--out", os.path.join(tmp, "out"), "--port", port(85)], env=env, capture_output=True, text=True, timeout=120)
         self.assertEqual(p.returncode, 2, p.stderr[-2000:])
         self.assertIn("give --activity", p.stderr)
+        self.assertIn("--activity dev.glassworks.MainActivity", p.stderr)
         with open(os.path.join(state, "commands.log")) as f:
             self.assertEqual([c for c in f.read().splitlines() if c.startswith("shell am ")], [])
 
@@ -3045,6 +3102,8 @@ class Vitro(unittest.TestCase):
         self.assertEqual(heavy["vitro_build"]["chunks"], 14)
         self.assertTrue(heavy["done"])                       # not the view's last word
         self.assertEqual(self.rep["detail"]["open_split"]["heavy"]["vitro"]["cards_ms"]["entities"], 420.0)
+        self.assertEqual(self.rep["detail"]["vitro_waits"][0]["views"]["heavy"][-1]["live"], 3)
+        self.assertIn("GPU GC NanoUltra", report.markdown(self.rep))
 
     def test_it_is_recorded_as_vitro(self):
         self.assertEqual(self.rep["frame"]["device"]["engine"], "vitro")

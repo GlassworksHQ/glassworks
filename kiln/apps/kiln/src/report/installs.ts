@@ -124,7 +124,9 @@ export function classifyError(error?: unknown, raw?: string): string | undefined
   ) {
     return 'loaderCheck';
   }
-  if (/Cannot verify browser storage|Empty loader backup/i.test(msg)) return 'backupSave';
+  if (/Cannot verify browser storage|Empty loader backup|Could not save the loader in browser storage/i.test(msg)) {
+    return 'backupSave';
+  }
   if (/saved loader does not match/i.test(msg)) return 'backupVerify';
   if (/the chip says |does not look like|ro\.board\.platform/i.test(msg)) return 'wrongPanel';
   if (/partition table|not the layout Kiln expects|can\x27t hold two /i.test(msg)) return 'layout';
@@ -144,7 +146,7 @@ export function classifyError(error?: unknown, raw?: string): string | undefined
   // NotFoundError("The device was disconnected."), which is a disconnect error, never a canceled picker.
   if (
     (error instanceof DOMException && error.name.toLowerCase() === 'networkerror') ||
-    /\bdisconnect|\btransfer|\bLIBUSB|\bstall\b|device was lost|stopped answering|didn\x27t answer|did not answer in time|isn\x27t on USB|USB connection|timed out|not connected/i.test(
+    /\bdisconnect|\btransfer|\bLIBUSB|\bstall\b|device was lost|stopped answering|didn\x27t answer|did not answer in time|isn\x27t on USB|USB connection|connection ended|timed out|not connected/i.test(
       msg,
     )
   ) {

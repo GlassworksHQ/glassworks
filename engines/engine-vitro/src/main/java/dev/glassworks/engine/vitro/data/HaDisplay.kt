@@ -235,6 +235,11 @@ object HaDisplay {
         entries = Entries(out)
     }
 
+    /** A device list's [device] by the name people see: `name_by_user`, else `name`. */
+    internal fun deviceNameOf(device: JSONObject): String? =
+        device.optString("name_by_user").takeIf { it.isNotEmpty() && !device.isNull("name_by_user") }
+            ?: device.optString("name").takeIf { it.isNotEmpty() && !device.isNull("name") }
+
     /** Reads `config/device_registry/list`'s result, keeping each device's display name. */
     fun applyDevices(result: org.json.JSONArray) {
         val out = HashMap<String, String>(result.length() * 2)
@@ -254,8 +259,7 @@ object HaDisplay {
             if (d.has("parent_device_id") && !d.isNull("parent_device_id")) {
                 d.optString("parent_device_id").takeIf { it.isNotEmpty() }?.let { parents[d.optString("id")] = it }
             }
-            val name = d.optString("name_by_user").takeIf { it.isNotEmpty() && !d.isNull("name_by_user") }
-                ?: d.optString("name").takeIf { it.isNotEmpty() && !d.isNull("name") } ?: continue
+            val name = deviceNameOf(d) ?: continue
             out[d.optString("id")] = name
         }
         deviceRegistry = Devices(out, inArea, parents, namingParent, ids, labeled, services)

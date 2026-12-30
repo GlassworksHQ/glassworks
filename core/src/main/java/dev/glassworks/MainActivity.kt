@@ -465,13 +465,13 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         }
         glassworks.screen.stayOn(NOT_READY, notReady)
         // Without touch nothing on the panel can wake its screen during setup, and the person reads it from a
-        // computer's steps: wake it if it was asleep/blacked out and keep it on for as long as the setup screen is up.
+        // computer's steps: wake it if it was asleep/blacked out/dimmed and keep it on for as long as the setup screen is up.
         val noTouchSetup = input == Input.NONE && setupShowing && !setupPreview
         glassworks.screen.stayReadable(SETUP_NO_TOUCH, noTouchSetup)
         // Someone past the PIN types on their phone, not here: the screen going off would lock Wi-Fi setup under them.
         glassworks.screen.stayOn(WIFI_SETUP, wifiSetupUnlocked && setupHotspotRuns())
         val wakeForSetup = noTouchSetup || (!presenceSensor && setupShowing && setupOverlay?.needsHomeAssistant == true && !setupPreview)
-        if (wakeForSetup && !setupWakeHeld && !glassworks.screen.screenOn) {
+        if (wakeForSetup && !setupWakeHeld && (!glassworks.screen.screenOn || glassworks.screen.dimmed)) {
             glassworks.screen.wake(SETUP_NO_TOUCH)
         }
         setupWakeHeld = wakeForSetup
@@ -2184,7 +2184,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
         override fun touch(gesture: dev.glassworks.manage.ManageRemote.Gesture, done: (String?) -> Unit) {
             // On the screensaver a touch only wakes, as a finger's does ([idleTouch]).
-            if (extensionLayer?.screensaverShowing == true) { glassworks.screen.userActivity(); return done(null) }
+            if (extensionLayer?.screensaverShowing == true || glassworks.screen.dimmed) { glassworks.screen.userActivity(); return done(null) }
             if (refusesRemote() == null) glassworks.screen.userActivity()
             remoteTouch.play(gesture, done)
         }
@@ -2214,14 +2214,14 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private val wakeKeys = HashSet<Pair<Int, Int>>()
 
     /**
-     * A key wakes a screen that sleeps with its backlight off, or one of a keyboard the page under the photos, and its repeats/release do nothing else
+     * A key wakes a screen that is dimmed or sleeps with its backlight off, or one of a keyboard the page under the photos, and its repeats/release do nothing else
      * (ScreenPolicy.blackout). On a keyboard any other press counts as use, as a touch does (#4190); a panel's own buttons don't.
      * What would move about the page under the photos or press something there brings it back too, a remote's keys as well (#3985).
      */
     private fun wakesByKey(event: android.view.KeyEvent): Boolean {
         val down = event.action == android.view.KeyEvent.ACTION_DOWN
         val key = event.deviceId to event.keyCode
-        if (glassworks.screen.blackout) {
+        if (glassworks.screen.blackout || glassworks.screen.dimmed) {
             if (down) {
                 wakeKeys += key
                 glassworks.screen.wake("key")
@@ -2275,7 +2275,15 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         return try { behind.touch(ev) { dispatchTouch(ev) } } finally { blackout.after(ev); darkPage.after(ev) }
     }
 
+    /** This touch began on a dimmed screen: it brings the light back and does nothing else, as on a screen that is off. */
+    private var touchUndims = false
+
     private fun dispatchTouch(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+            touchUndims = glassworks.screen.dimmed
+            if (touchUndims) glassworks.screen.wake("touch")
+        }
+        if (touchUndims) return true
         val route = idleTouch.route(ev)
         extensionLayer?.touched(ev, dashboard = route == IdleTouch.Route.NORMAL)
         if (route == IdleTouch.Route.WAKE) {
@@ -2309,7 +2317,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         return super.dispatchTouchEvent(ev)
     }
 
-    /** The touch in a dialog woke a screen that slept with its backlight off, whose black lies under the dialog. */
+    /** The touch in a dialog woke a screen that was dimmed, or slept with its backlight off, whose black lies under the dialog. */
     private var dialogTouchWoke = false
 
     /** As [dispatchTouchEvent] and [blackout] have it for the page. */
@@ -2318,7 +2326,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         val woke = extensionLayer?.consume(ev.actionMasked) == true
         if (down) {
             glassworks.screen.intercom.touched()
-            dialogTouchWoke = !woke && glassworks.screen.blackout
+            dialogTouchWoke = !woke && (glassworks.screen.blackout || glassworks.screen.dimmed)
             if (dialogTouchWoke) glassworks.screen.wake("touch") else glassworks.screen.userActivity()
         }
         return woke || dialogTouchWoke
@@ -2649,6 +2657,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
                 link?.optString(0) == "mac" && link.optString(1).replace(":", "").equals(own, ignoreCase = true)
             }
         }
+        override fun onOwnDevice(name: String?, home: String) = prefs.heardNameInHome(name, home)
 
         override val assistMicMuted: Boolean
             get() = glassworks.paneFile(this@MainActivity, "assist").getBoolean(AssistLauncher.KEY_MIC_MUTED, false)

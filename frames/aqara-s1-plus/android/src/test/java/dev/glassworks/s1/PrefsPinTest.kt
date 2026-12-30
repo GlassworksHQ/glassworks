@@ -112,6 +112,7 @@ class PrefsPinTest {
         val panes = PanePrefs(ctx)
         kiosk.setHaUrl("http://192.0.2.10:8123", "manual")
         kiosk.updateChannel = dev.glassworks.update.UpdateChannel.BETA // #605
+        panes.voice.setWakeWords("okay_nabu", "hey_jarvis") // both words in one edit (#5422)
         kiosk.screenRotation = dev.glassworks.screen.ScreenRotation.PORTRAIT // #1420
         kiosk.saverViewAt = dev.glassworks.screen.SaverView.At.TOP
         kiosk.saverViewWidth = dev.glassworks.screen.SaverView.Width.LARGE
@@ -121,6 +122,8 @@ class PrefsPinTest {
         kiosk.wouldUse("http://192.0.2.66:8123") // another Home Assistant, before the panel offers it
         kiosk.auth = StoredAuth("http://192.0.2.10:8123", "http://192.0.2.20/", "pin-token")
         kiosk.auth
+        kiosk.heardNameInHome("Pin panel", "http://192.0.2.10:8123") // what Home Assistant calls the panel (#5463)
+        kiosk.nameInHome
         kiosk.carryOverRefreshToken("pin-token") // a switch's hand-over (#584): the same file and keys as the sign-in
         kiosk.auth = null
         exerciseSignOut(ctx)
@@ -305,10 +308,11 @@ class PrefsPinTest {
 
         /** Methods with arguments that [exerciseComposite] calls by hand, by class suffix and name. */
         val COMPOSITE = setOf(
-            "KioskPrefs.setHaUrl", "KioskPrefs.setUpdateChannel", "KioskPrefs.setScreenRotation", "KioskPrefs.setSaverViewAt", "KioskPrefs.setSaverViewWidth", "KioskPrefs.shownHost", "KioskPrefs.route", "KioskPrefs.baseOf", "KioskPrefs.wouldUse", "KioskPrefs.setAuth", "KioskPrefs.storeAuth", "KioskPrefs.remoteDebugging", "PanePrefs.paneFile", "KioskPrefs.registerListener", "KioskPrefs.unregisterListener",
+            "KioskPrefs.setHaUrl", "KioskPrefs.setUpdateChannel", "KioskPrefs.setScreenRotation", "KioskPrefs.setSaverViewAt", "KioskPrefs.setSaverViewWidth", "KioskPrefs.shownHost", "KioskPrefs.route", "KioskPrefs.baseOf", "KioskPrefs.wouldUse", "KioskPrefs.heardNameInHome", "KioskPrefs.setAuth", "KioskPrefs.storeAuth", "KioskPrefs.remoteDebugging", "PanePrefs.paneFile", "KioskPrefs.registerListener", "KioskPrefs.unregisterListener",
             ".save", "PrefsSsStore.putRecord", "PrefsSsStore.touchRecord", "PrefsSsStore.removeRecord",
             "CameraPrefs.setUse", "CameraPrefs.setSignIn", "CameraPrefs.onPrivacyChanged", "KioskPrefs.carryOverRefreshToken", "KioskPrefs.carryOverApiKey", "KioskPrefs.markSetupUpAtRestart", "SetupPrefs.markOpening",
             "KioskPrefs.checkCornerHint", "KioskPrefs.setClockSeenAt",
+            "VoicePrefs.setWakeWords",
             "KioskPrefs.setCustomTheme",
             "KioskPrefs.setHaDark",
             "KioskPrefs.setHaColors",

@@ -3,7 +3,7 @@
 FRAME_ID=lululemon-mirror-1.1
 # Never below the newest released frame bundle (FRAME-CHANGELOG.md): Kiln builds this boot image from main, which
 # carries the same files as frame 1.1.7, so 0.1.0 made the app offer 1.1.7 to panels that already had it.
-BOOT_FRAME_VERSION=1.1.7
+BOOT_FRAME_VERSION=1.1.8
 PKG=dev.glassworks.generic_android
 ACTIVITY=$PKG/dev.glassworks.generic.Launcher
 # Mirror 1.1 keeps its 1080x1920 boot animation at /product/media/bootanimation.zip (read from super.img).

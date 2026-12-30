@@ -15,6 +15,7 @@ import type { Fixture } from './faults/panel';
 import { check } from './faults/recorder';
 import { known } from './faults/known';
 import { apps } from './faults/android';
+import { undoLoaderRecoveryFaults } from './faults/undo-recovery';
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: new Date('2026-01-01T12:00:00Z') });
@@ -79,8 +80,13 @@ for (const [id, load] of Object.entries(KILN)) {
         });
       }
     }
+    if (frame.recipe.restoreLoader) {
+      it('Undo keeps temporary loader open after cut/other-browser/close and restores stock loader on healthy mismatch', async () => {
+        await undoLoaderRecoveryFaults(frame);
+      }, 30000);
+    }
     if (id === 'shelly-wall-display-xl') {
-      known('#5179 saves and verifies the loader checkpoint before changing Copy A', /^missing checkpoint$/, async () => {
+      it('#5179 saves and verifies the loader checkpoint before changing Copy A', async () => {
         const clean = await run(frame, await fixture(frame), 'install');
         check(clean.checkpoint === true, 'missing checkpoint');
       });

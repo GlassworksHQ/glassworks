@@ -282,7 +282,8 @@ class S1Panes : AppParts {
             resolveUrl = host::resolveUrl,
             wakeChime = { sound -> chimes.wake.wakeChime(sound) },
             onVoiceEvent = { e -> main.post { onVoiceEvent(runtime, e) } },
-            createInput = { cfg, model, onModelChanged -> VoiceEngine(ctx, cfg, model, onModelChanged) },
+            createInput = { cfg, words, onWordsChanged -> VoiceEngine(ctx, cfg, words, onWordsChanged) },
+            maxWakeWords = runtime.frame.maxWakeWords,
         )
         host.onStop { assistPane.closeSounds() }
         var panes = listOf(
@@ -293,7 +294,7 @@ class S1Panes : AppParts {
                 paneContext,
                 screen,
                 schedule = { ms, action -> exec.schedule({ action() }, ms, TimeUnit.MILLISECONDS) },
-                play = { assistPane.timerChime(chimes.timer) },
+                play = { heard -> assistPane.timerChime(chimes.timer, heard) },
                 silence = chimes.timer::cancel,
             ).also { assistPane.wakeWordTaken = it::dismissByWakeWord },
             NotificationsPane(

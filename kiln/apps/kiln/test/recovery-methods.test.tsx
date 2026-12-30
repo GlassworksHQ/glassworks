@@ -123,4 +123,68 @@ describe('Connect screen recovery methods (Shelly Wall Display X2i)', () => {
     expect(document.body.textContent).toContain('ADB refused reboot:loader');
     expect(embers()).toEqual(['Restart into Loader']);
   });
+
+  it('after automatic restart into Loader during Undo, shows only Connect and collapses manual methods behind "Panel didn’t show up?"', async () => {
+    const s = makeSession();
+    render(<Wizard session={s} frame={x2iFrame} base="/shelly-wall-display-x2i" />);
+    await act(async () => {});
+
+    act(() => {
+      s.store.dispatch({ type: 'undo', patch: { depth: 'keep', appsBack: true, inRecovery: true, tried: true } });
+      s.store.dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
+    });
+
+    expect(screen.getByText(x2iFrame.undo.giveBack.back)).toBeTruthy();
+    expect(screen.getByText('The panel is restarting into recovery mode on its own')).toBeTruthy();
+    expect(embers()).toEqual(['Connect']);
+
+    // Manual method choices, cable note, steps, and recovery animation stay hidden behind the collapsed fallback.
+    expect(screen.queryByRole('radiogroup', { name: 'How to enter recovery mode' })).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Recovery mode steps' })).toBeNull();
+    expect(document.body.textContent).not.toContain('Use a USB-C to USB-A data cable');
+    expect(document.querySelector('.recview')).toBeNull();
+
+    const trigger = screen.getByRole('button', { name: 'Panel didn’t show up?' });
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+
+    // Expanding the fallback reveals both recovery methods, the cable note, and steps while keeping Connect as the one ember button.
+    fireEvent.click(trigger);
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('radiogroup', { name: 'How to enter recovery mode' })).toBeTruthy();
+    expect(screen.getByRole('list', { name: 'Recovery mode steps' })).toBeTruthy();
+    expect(document.body.textContent).toContain('Use a USB-C to USB-A data cable');
+    expect(embers()).toEqual(['Connect']);
+    expect(screen.getByRole('button', { name: 'Restart into Loader' }).className).toMatch(/\bghost\b/);
+
+    // Switching to the 220 kΩ resistor method inside the expanded fallback brings back the bridge diagram.
+    fireEvent.click(screen.getByRole('radio', { name: /Any firmware version/i }));
+    expect(document.querySelector('.recview')).not.toBeNull();
+    expect(embers()).toEqual(['Connect']);
+  });
+
+  it('keeps the full recovery method picker visible during Undo when removal was skipped or reset after a stop', async () => {
+    const s = makeSession();
+    render(<Wizard session={s} frame={x2iFrame} base="/shelly-wall-display-x2i" />);
+    await act(async () => {});
+
+    // Skipped Remove Glassworks: no automatic restart.
+    act(() => {
+      s.store.dispatch({ type: 'undo', patch: { depth: 'keep', appsBack: false, inRecovery: false, skipped: true, tried: true } });
+      s.store.dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
+    });
+
+    expect(screen.queryByRole('button', { name: 'Panel didn’t show up?' })).toBeNull();
+    expect(screen.getByRole('radiogroup', { name: 'How to enter recovery mode' })).toBeTruthy();
+    expect(screen.getByRole('list', { name: 'Recovery mode steps' })).toBeTruthy();
+    expect(document.body.textContent).toContain('Use a USB-C to USB-A data cable');
+    expect(embers()).toEqual(['Restart into Loader']);
+
+    // After a pre-boot stop that cleared appsBack + inRecovery (A2): full picker stays visible.
+    act(() => {
+      s.store.dispatch({ type: 'undo', patch: { appsBack: false, inRecovery: false, skipped: false, tried: false } });
+    });
+    expect(screen.queryByRole('button', { name: 'Panel didn’t show up?' })).toBeNull();
+    expect(screen.getByRole('radiogroup', { name: 'How to enter recovery mode' })).toBeTruthy();
+    expect(embers()).toEqual(['Restart into Loader']);
+  });
 });

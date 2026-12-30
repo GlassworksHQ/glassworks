@@ -522,8 +522,23 @@ Vitro's restart reports engine ready at Vitro's start (`Starting Vitro` in logca
 
 ## Why a view opens slowly
 
-A grade says how long a view took to open and how long its main thread blocked after; it doesn't say why. Three
-things in every run help with that, none of them graded, and `profile.sh` gets them for one view in about a minute.
+A grade says how long a view took to open and how long its main thread blocked afterward. The following diagnostics
+help explain why. None affect the grade.
+
+**Waiting for Vitro.** During the waits for the first screen and a free main thread, the Clarity script writes a
+cumulative `GWWAIT` sample every five seconds and a final sample when the wait ends. Even if the runner times out,
+`detail.vitro_waits` in report.json keeps the samples received for each run and view. The line in report.md picks
+the longest observed wait for usable, giving timeouts priority. A sample never extends the deadline.
+
+`waits` counts completed probes in five bins with upper bounds of 8, 16, 50 and 100 ms, then everything above 100 ms.
+`max_wait_ms` is the longest completed wait. `best_streak_ms` is the longest stretch of answers within 50 ms.
+The last draw traversal, last answered probe and stream sample times are milliseconds since navigation. A stalled
+main thread can leave all three stale or missing. Of the current view's open streams, `live` counts those reporting
+a picture in the second before the sample. A draw does not prove a frame reached the display.
+
+The GPU name comes from SurfaceFlinger when available. Buffer age and swap with damage describe advertised EGL
+extensions on the app's display, falling back to SurfaceFlinger's extension list. Missing lists mean unknown.
+Neither flag measures a buffer's actual age or how much of a frame Android repainted.
 
 **The frame split.** While Clarity opens a reference view, the app splits its own window's frames
 (`dev.glassworks.clarity.ClarityFrames`, Android 8 and later, release builds, no root). From the view's navigation until
@@ -1951,7 +1966,8 @@ notices the refusal from that log line, or, if it never comes, from the app stil
 on the process it had before the stop. It then sends the app's own restart, `--ez restart true`,
 the same one it uses to switch engines. The app ends its process and asks Android to start it again
 0.6 s later, so the restart is a real cold start in a new process. If no new process starts within
-90 s, the run fails rather than time an app that never stopped.
+90 s, the graded run sends the app's restart once more and records `app_restart_retried` in the run
+file. It times only the new process. A second 90 s wait without one fails the run.
 
 The graded restart is timed from the new process's start either way, so both ways of stopping the
 app are graded alike. What differs is the time before that start: the force-stop kills the app at

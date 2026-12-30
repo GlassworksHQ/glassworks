@@ -135,6 +135,11 @@ class HaReleaseTableTest {
             "CLIMATE_RANGE_PUSH" to "2027.1",
             "ENERGY_RESOURCES" to "2027.1",
             "COVER_OPEN_NO_STOP" to "2027.1",
+            "CHART_BAR_ZOOM" to "2027.1",
+            "CALENDAR_WHITE_TEXT" to "2027.1",
+            "LOGBOOK_LOGGED_NAME" to "2027.1",
+            "HISTORY_EXACT_HOURS" to "2027.1",
+            "CHART_NOISE_FLAT" to "2027.1",
             "DURATION_SPLIT" to "2027.1",
             "ENTITY_LOADING" to "2027.1",
             "CALENDAR_LANGUAGES" to "2027.1",
@@ -148,6 +153,7 @@ class HaReleaseTableTest {
             "MORE_INFO_WEATHER_UNIT" to "2027.1",
             "MORE_INFO_UPDATE_ICON" to "2027.1",
             "MORE_INFO_UNAVAILABLE" to "2027.1",
+            "TODO_ADD_FINDS_LIST" to "2027.1",
         )
         val expected = HaChange.values().associate { it.name to (exceptions[it.name] ?: "2026.12") }
         assertEquals(expected, table)

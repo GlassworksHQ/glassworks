@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.span
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.FollowsViewport
@@ -93,7 +94,7 @@ class EmptyStateCardView(ctx: VitroCardContext, private val config: CardConfig) 
         }
         raw.truthyText("title")?.let { title ->
             // `font-size: var(--ha-font-size-xl)`: 20 px in HA's theme.
-            val xl = dev.glassworks.engine.vitro.theme.ThemeResolver.parseDimensionDp(ctx.theme.vars["ha-font-size-xl"], 20f)
+            val xl = ctx.pageSize(PageSize.XL)
             column.addView(cssText(ctx, xl, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
                 text = title
                 gravity = Gravity.CENTER
@@ -103,11 +104,11 @@ class EmptyStateCardView(ctx: VitroCardContext, private val config: CardConfig) 
             }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = gapBefore() })
         }
         raw.truthyText("content")?.let { content ->
-            column.addView(cssText(ctx, 14f, ctx.theme.secondaryTextColor).apply {
+            column.addView(cssText(ctx, ctx.pageSize(PageSize.M), ctx.theme.secondaryTextColor).apply {
                 text = content
                 gravity = Gravity.CENTER
                 cssWrap()
-                lineBox(ctx, this, 14f, 1.6f, cumulative = true)
+                lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.6f, cumulative = true)
             }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = gapBefore() })
         }
         val buttons = raw.optJSONArray("buttons")
@@ -181,7 +182,7 @@ class StartingCardView(ctx: VitroCardContext, @Suppress("unused") private val co
         }
         val spinner = HaSpinner(ctx, 48f).apply { alpha = 0f; animate().alpha(1f).setStartDelay(500L).setDuration(150L).start() }
         column.addView(spinner, LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f)).apply { bottomMargin = ctx.px(20f) })
-        column.addView(cssText(ctx, 14f, ctx.theme.primaryTextColor).apply {
+        column.addView(cssText(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor).apply {
             text = HaText.ui("ui.panel.lovelace.cards.starting.description")
             gravity = Gravity.CENTER
         }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
@@ -191,7 +192,7 @@ class StartingCardView(ctx: VitroCardContext, @Suppress("unused") private val co
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         // `height: calc(100vh - var(--header-height))`.
         val header = dev.glassworks.engine.vitro.theme.ThemeResolver.parseDimensionDp(ctx.theme.vars["header-height"], 56f)
-        val h = (ctx.viewport.heightPx - ctx.px(header)).coerceAtLeast(0)
+        val h = (ctx.viewport.heightPx - ctx.span(0f, header)).coerceAtLeast(0)
         super.measureCard(widthMeasureSpec, MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
     }
 }

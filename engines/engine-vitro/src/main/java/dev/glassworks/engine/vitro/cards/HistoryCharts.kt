@@ -100,10 +100,12 @@ class LineChartSpec(
     val zoom: ChartZoom = ChartZoom.WHOLE,
     /** How it's drawn while fingers move it. */
     val pan: ChartPan? = null,
+    /** Values that differ only by rounding are one value ([HaChange.CHART_NOISE_FLAT]). */
+    val noiseIsFlat: Boolean = false,
 ) {
     /** This with another window, and its y axis at least [paddingYAxis] wide: the same lines, not a copy. */
     fun at(zoom: ChartZoom, paddingYAxis: Float = this.paddingYAxis, pan: ChartPan? = null) = LineChartSpec(
-        lines, xMin, xMax, unit, heightCss, containLabel, minYAxis, maxYAxis, paddingYAxis, minInterval, labelMinutes, fitYData, timeAxisPeriod, zoom, pan,
+        lines, xMin, xMax, unit, heightCss, containLabel, minYAxis, maxYAxis, paddingYAxis, minInterval, labelMinutes, fitYData, timeAxisPeriod, zoom, pan, noiseIsFlat,
     )
 
     /** This as it's drawn while fingers move it, or not ([ChartPan]). */
@@ -112,7 +114,7 @@ class LineChartSpec(
     /** This without the lines the legend has [hidden]: the value axis fits what's left. A climate's fills have no entry, and stay. */
     internal fun without(hidden: Set<String>) = if (hidden.isEmpty()) this else LineChartSpec(
         lines.filter { it.history?.id !in hidden }, xMin, xMax, unit, heightCss, containLabel, minYAxis, maxYAxis, paddingYAxis, minInterval,
-        labelMinutes, fitYData, timeAxisPeriod, zoom,
+        labelMinutes, fitYData, timeAxisPeriod, zoom, noiseIsFlat = noiseIsFlat,
     )
 }
 
@@ -133,7 +135,7 @@ object HaLineChart {
         fun roundY(v: Double, f: (Double) -> Double) = if (kotlin.math.abs(v) < 1) v else f(v)
         val cfgMin = spec.minYAxis?.let { m -> if (spec.fitYData && dMin.isFinite()) min(roundY(dMin, ::floor), m) else m }
         val cfgMax = spec.maxYAxis?.let { m -> if (spec.fitYData && dMax.isFinite()) max(roundY(dMax, ::ceil), m) else m }
-        return HaYBounds.of(dMin, dMax, spec.unit, false, cfgMin, cfgMax)
+        return HaYBounds.of(dMin, dMax, spec.unit, false, cfgMin, cfgMax, spec.noiseIsFlat)
     }
 
     private fun yAxis(spec: LineChartSpec, lines: List<ChartLine>, measure: (String) -> Float = { ChartView.measure(it) }): Triple<ECharts.ValueScale, List<String>, Float> {

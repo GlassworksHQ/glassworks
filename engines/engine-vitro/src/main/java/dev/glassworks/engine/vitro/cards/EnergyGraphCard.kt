@@ -114,7 +114,10 @@ class EnergyGraphCardView internal constructor(
 
     private val column = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
     override val noticeSpot get() = column
-    private val host = ZoomableChart(ctx)
+    // Gecko fits whole app units into each pixel. At 213 dpi a 350 CSS px chart
+    // takes 467 device px. Use that scale for the canvas, its labels and gestures.
+    private val chartDp = 60f / GeckoSnap.perPx(ctx.dp)
+    private val host = ZoomableChart(ctx, chartDp = chartDp)
     private val chart = host.chart
     private var pointed = 0L
     private val legend = ChartLegendView(ctx)
@@ -165,7 +168,7 @@ class EnergyGraphCardView internal constructor(
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         // `_getDefaultHeight`: half its width, 200 px at least and `--chart-max-height` (350) at most.
-        val width = (MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight) / ctx.dp - 32f
+        val width = (MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight) / chartDp - 32f
         host.sizeInCard(this, (width / 2).coerceIn(200f, 350f))
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
         if (message.visibility == View.VISIBLE && words.measuredHeight > message.measuredHeight) messageSpill.spill() else messageSpill.unspill()
@@ -286,7 +289,7 @@ class EnergyGraphCardView internal constructor(
         showLegend()
         aside(lines, make) { drawn ->
             // Text is measured on the main thread only, which is quick; the lines are made aside again.
-            val layout = host.sceneSize()?.takeIf { kind == Kind.POWER }?.let { (w, h) -> drawn.at(host.zoom).Layout(w, h, ctx.dp) } ?: return@aside place(drawn)
+            val layout = host.sceneSize()?.takeIf { kind == Kind.POWER }?.let { (w, h) -> drawn.at(host.zoom).Layout(w, h, chartDp) } ?: return@aside place(drawn)
             val ink = EnergyInk(ctx)
             aside(lines, { layout.scene(ink) }) {
                 last = Drawn(drawn, layout, ink, it)
@@ -304,6 +307,7 @@ class EnergyGraphCardView internal constructor(
             showLegend()
             graph?.let { g -> data?.let { sayNoData(g, it) } }
         }
+        host.bars = kind != Kind.POWER
         host.draw(chart.heightCss, aside(drawn).takeIf { kind == Kind.POWER }) { z, w, h, pan ->
             if (kind == Kind.POWER && pan == null) scene(drawn, z, w, h) else moved(drawn, z, w, h, pan)
         }
@@ -329,7 +333,7 @@ class EnergyGraphCardView internal constructor(
      */
     private fun scene(drawn: EnergyChart, zoom: ChartZoom, w: Float, h: Float): ChartScene {
         val ink = EnergyInk(ctx)
-        val had = last ?: drawn.at(zoom).Layout(w, h, ctx.dp).let { Drawn(drawn, it, ink, it.scene(ink)) }.also { last = it }
+        val had = last ?: drawn.at(zoom).Layout(w, h, chartDp).let { Drawn(drawn, it, ink, it.scene(ink)) }.also { last = it }
         if (had.of === drawn && had.layout.chart.zoom == zoom && had.layout.widthCss == w && had.layout.heightCss == h &&
             had.ink.primary == ink.primary && had.ink.divider == ink.divider) {
             laidOut = had.layout
@@ -338,7 +342,7 @@ class EnergyGraphCardView internal constructor(
         if (!drawing) {
             drawing = true
             val turn = lines.last
-            val layout = drawn.at(zoom).Layout(w, h, ctx.dp)
+            val layout = drawn.at(zoom).Layout(w, h, chartDp)
             GraphWork.run(ctx.main, { runCatching { layout.scene(ink) } }) { made ->
                 drawing = false
                 guarded("energy") {
@@ -358,10 +362,10 @@ class EnergyGraphCardView internal constructor(
         val now = drawn.at(z)
         pan.axis = now.values
         val ink = EnergyInk(ctx)
-        now.Layout(w, h, ctx.dp).let { { it.scene(ink, pan) } }
+        now.Layout(w, h, chartDp).let { { it.scene(ink, pan) } }
     }) { z, w, h, done ->
         val turn = lines.last
-        val layout = drawn.at(z).Layout(w, h, ctx.dp)
+        val layout = drawn.at(z).Layout(w, h, chartDp)
         val ink = EnergyInk(ctx)
         GraphWork.run(ctx.main, { runCatching { layout.scene(ink) } }) { made ->
             guarded("energy") {
@@ -376,7 +380,7 @@ class EnergyGraphCardView internal constructor(
         val now = drawn.at(zoom, pan?.axis)
         if (pan != null && pan.axis == null) pan.axis = now.values
         if (kind == Kind.SOLAR) drawnForecast = forecastColor()
-        return now.Layout(w, h, ctx.dp).also { laidOut = it }.scene(EnergyInk(ctx, drawnForecast), pan)
+        return now.Layout(w, h, chartDp).also { laidOut = it }.scene(EnergyInk(ctx, drawnForecast), pan)
     }
 
     /** The box for a tap at [x] and [y], or for a finger that takes it along. */
@@ -384,12 +388,15 @@ class EnergyGraphCardView internal constructor(
         val layout = laidOut ?: return
         val said = tips
         // A tap that's nowhere asks for the last period there's something to say of.
-        val time = if (x.isNaN()) layout.times.lastOrNull { layout.shows(it) && said?.tip(layout.chart, it) != null } else layout.timeAt(x, y)
+        // Taps, drags and the floating box use page coordinates. Only the plot uses chartDp.
+        val toPage = chartDp / ctx.dp
+        val time = if (x.isNaN()) layout.times.lastOrNull { layout.shows(it) && said?.tip(layout.chart, it) != null }
+        else layout.timeAt(x / toPage, y / toPage)
         val tip = time?.let { said?.tip(layout.chart, it) }
         if (tip == null) return ChartTips.close()
         pointed = time
         val pointer = layout.pointer(time, ctx, forecastColor())
-        if (x.isNaN()) ChartTips.show(ctx, chart, tip, layout.x(time), layout.grid.centerY(), pointer)
+        if (x.isNaN()) ChartTips.show(ctx, chart, tip, layout.x(time) * toPage, layout.grid.centerY() * toPage, pointer)
         else ChartTips.show(ctx, chart, tip, x, y, pointer, again = dragged)
     }
 
@@ -399,7 +406,7 @@ class EnergyGraphCardView internal constructor(
     private fun say(start: Long) {
         val today = HaFormat.formatDate(start) == HaFormat.formatDate(ctx.now())
         words.text = word(if (today) "no_data" else "no_data_period")
-        lineBox(ctx, words, 14f, 1.6f, gecko = true)
+        lineBox(ctx, words, ctx.pageSize(PageSize.M), 1.6f, gecko = true)
         if (kind == Kind.DEVICES) message.visibility = View.GONE
     }
 
@@ -563,7 +570,7 @@ internal const val HEADER_SPACING = -0.012f
  */
 @SuppressLint("ViewConstructor")
 private class ChartHeader(ctx: VitroCardContext, private val title: TextView, private val words: String, private val chips: Chips) : ViewGroup(ctx.context) {
-    private val top = ctx.px(20f)
+    private val top = GeckoSnap.snap(20 * 60, ctx.dp)
     private val spill = CardSpill(this)
 
     /** Where the chips start, device px from the row's start edge. */
@@ -643,7 +650,7 @@ internal class Chips(private val ctx: VitroCardContext) : ViewGroup(ctx.context)
     }
 
     /** A chip's height as a page has it, unrounded: its lines, 4 px over and under them, and its border. */
-    private fun tall(v: TextView) = v.lineCount * 1.2f * 14f * ctx.theme.fontScale * ctx.dp + 8f * ctx.dp + 2 * dev.glassworks.engine.vitro.ui.CardSurface.borderPx(1f, ctx.dp)
+    private fun tall(v: TextView) = v.lineCount * 1.2f * ctx.pageSize(PageSize.M) * ctx.theme.fontScale * ctx.dp + 8f * ctx.dp + 2 * dev.glassworks.engine.vitro.ui.CardSurface.borderPx(1f, ctx.dp)
 
     /** Where each of [rows] starts, and at the end where the last one ends: only the sums are rounded, as on a page. */
     private fun tops(rows: List<List<TextView>>): List<Float> {
@@ -670,12 +677,13 @@ internal class Chips(private val ctx: VitroCardContext) : ViewGroup(ctx.context)
 }
 
 /** `hui-energy-graph-chip`: a total in a rounded border, said in full on a tap. It wraps between words where it has to. */
-internal fun energyChip(ctx: VitroCardContext, words: String, said: String): TextView = cssBlockText(ctx, 14f, ctx.primaryInk, Inter.MEDIUM).apply {
+internal fun energyChip(ctx: VitroCardContext, words: String, said: String): TextView = cssBlockText(ctx, ctx.pageSize(PageSize.M), ctx.primaryInk, Inter.MEDIUM).apply {
     text = words
     tag = words
-    setCssLetterSpacing(HEADER_SPACING * 24f / 14f)
+    // The header's, in px.
+    setCssLetterSpacing(ctx.spacingEm(HEADER_SPACING * ctx.titleSize() * ctx.theme.fontScale, ctx.pageSize(PageSize.M)))
     // The header's line height.
-    lineBox(ctx, this, 14f, 1.2f, cumulative = true, gecko = true)
+    lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.2f, cumulative = true, gecko = true)
     val line = dev.glassworks.engine.vitro.ui.CardSurface.borderPx(1f, ctx.dp)
     setPadding(ctx.px(8f) + line, ctx.px(4f) + line + paddingTop, ctx.px(8f) + line, ctx.px(4f) + line + paddingBottom)
     val edge = GradientDrawable().apply { cornerRadius = 8f * ctx.dp; setStroke(line, ctx.liveColor("divider-color")) }

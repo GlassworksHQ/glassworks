@@ -32,8 +32,8 @@ internal fun EntityState.mediaNumber(key: String): Double? =
 /** HA's MediaProgressController. Only the clock ticks, never a playback write to the entity store. */
 internal class MediaPosition(private val ctx: VitroCardContext, seek: (Int) -> Unit) : LinearLayout(ctx.context) {
     private val referenceColor = if (ctx.theme.dark) 0xFFCCCCCC.toInt() else ctx.theme.secondaryTextColor
-    private val current = cssLine(ctx, 10.5f, referenceColor).apply { gravity = Gravity.START or Gravity.CENTER_VERTICAL }
-    private val end = cssLine(ctx, 10.5f, referenceColor).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL }
+    private val current = cssLine(ctx, 10.5f * (ctx.pageSize(PageSize.M) / 14f), referenceColor).apply { gravity = Gravity.START or Gravity.CENTER_VERTICAL }
+    private val end = cssLine(ctx, 10.5f * (ctx.pageSize(PageSize.M) / 14f), referenceColor).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL }
     private var state: EntityState? = null
     private var duration = 0.0
     private var pending: Int? = null
@@ -60,8 +60,8 @@ internal class MediaPosition(private val ctx: VitroCardContext, seek: (Int) -> U
         // webawesome's slider.styles.js: `#references { margin-block-start: 0.5em }` of the slider's 12 px, then
         // more-info-media_player.ts's `.position-time { margin-top: 8px }` on a `line-height: 1` text (#4006).
         val times = LinearLayout(context).apply { clipChildren = false }
-        times.addView(current, LayoutParams(0, lineBoxPx(ctx, 10.5f, 1f), 1f))
-        times.addView(end, LayoutParams(0, lineBoxPx(ctx, 10.5f, 1f), 1f))
+        times.addView(current, LayoutParams(0, lineBoxPx(ctx, 10.5f * (ctx.pageSize(PageSize.M) / 14f), 1f), 1f))
+        times.addView(end, LayoutParams(0, lineBoxPx(ctx, 10.5f * (ctx.pageSize(PageSize.M) / 14f), 1f), 1f))
         addView(times, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(14f) })
     }
 
@@ -99,7 +99,7 @@ internal class MediaPosition(private val ctx: VitroCardContext, seek: (Int) -> U
     private fun show(text: TextView, time: String) {
         if (text.text.toString() == time) return
         text.text = time
-        lineBox(ctx, text, 10.5f, 1f, gecko = true)
+        lineBox(ctx, text, 10.5f * (ctx.pageSize(PageSize.M) / 14f), 1f, gecko = true)
     }
 
     fun stop() {

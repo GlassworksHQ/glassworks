@@ -60,10 +60,15 @@ interface LightSource {
 
 /** What [ScreenPolicy] reads on every decision. The app keeps these in its own settings file under its own keys. */
 interface ScreenSettings {
-    /** "presence": off after the idle timeout with nobody near. "always": never off. */
+    /**
+     * What the screen does after the idle timeout with nobody near: "presence" turns it off, "dim" lowers it to
+     * [dimBrightness], "always" does nothing.
+     */
     val screenMode: String
-    /** Seconds with nobody near and no touch before the screen turns off; 0 or less never. Home Assistant can change it. */
+    /** Seconds with nobody near and no touch before the screen turns off or dims; 0 or less never. Home Assistant can change it. */
     val idleOffSec: Int
+    /** 0..1 for "dim". 0: the backlight as low as it goes, behind black. */
+    val dimBrightness: Float get() = 0.05f
     /** Read only through [approachWakes]: alone it doesn't say whether approaching wakes the screen. */
     val wakeOnApproach: Boolean
     /** Passed to [PresenceSource.setRange]. */
@@ -76,10 +81,10 @@ interface ScreenSettings {
     var manualBrightness: Float
 
     /**
-     * Whether someone approaching wakes the screen: the "presence" mode with [wakeOnApproach] on. "always" never wakes
+     * Whether someone approaching wakes the screen: the "presence" and "dim" modes with [wakeOnApproach] on. "always" never wakes
      * on approach, so a screen Home Assistant turned off stays off (#601). The settings' wake switch shows this too.
      */
-    val approachWakes: Boolean get() = screenMode == "presence" && wakeOnApproach
+    val approachWakes: Boolean get() = (screenMode == "presence" || screenMode == "dim") && wakeOnApproach
 
     /** Someone approaching leaves the screensaver up, and finds it on a screen they woke. Off: they get the dashboard. */
     val approachKeepsSaver: Boolean get() = false

@@ -22,7 +22,7 @@ import kotlin.math.min
  */
 internal class CoverActionButton(private val ctx: VitroCardContext) : FrameLayout(ctx.context) {
     private val icon = MdiIconView(ctx.context)
-    private val text = cssText(ctx, 12f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
+    private val text = cssText(ctx, ctx.pageSize(PageSize.S), ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
         maxLines = 1
         gravity = Gravity.CENTER
     }

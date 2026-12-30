@@ -8,6 +8,20 @@ hybrid-signed frame bundle ([docs/releasing.md](../../docs/releasing.md)).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-30
+
+**Computers you approve for ADB stay approved, and Glassworks lets go of the panel's storage before a restart.**
+
+### Changed
+- **Restarts should be faster.** On the Shelly Wall Display XL, the same change cut about 4 seconds from shutting down.
+  We haven't measured it on this panel yet. (#4805)
+
+### Fixed
+- **Computers you approve for ADB in Manage stay approved.** The frame agent now repairs the permissions of Android's key
+  folder each time it starts and each time it saves an approval, so an approval isn't lost after a restart. (#2336)
+
+The radio firmware is the same as in 0.1.0.
+
 ## [0.1.0] - 2026-12-21
 
 **First signed frame bundle for the SONOFF NSPanel Pro (Gen 2).**

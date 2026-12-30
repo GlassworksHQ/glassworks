@@ -280,7 +280,8 @@ class GenericParts(pocketOffered: Boolean = true) : AppParts {
             resolveUrl = host::resolveUrl,
             wakeChime = { sound -> chimes.wake.wakeChime(sound) },
             onVoiceEvent = { e -> main.post { onVoiceEvent(runtime, e) } },
-            createInput = { cfg, model, onModelChanged -> VoiceEngine(ctx, cfg, model, onModelChanged) },
+            createInput = { cfg, words, onWordsChanged -> VoiceEngine(ctx, cfg, words, onWordsChanged) },
+            maxWakeWords = runtime.frame.maxWakeWords,
         )
         host.onStop { assist.closeSounds() }
         val panes = listOf(
@@ -290,7 +291,7 @@ class GenericParts(pocketOffered: Boolean = true) : AppParts {
                 paneContext,
                 screen,
                 schedule = { ms, action -> exec.schedule({ action() }, ms, TimeUnit.MILLISECONDS) },
-                play = { assist.timerChime(chimes.timer) },
+                play = { heard -> assist.timerChime(chimes.timer, heard) },
                 silence = chimes.timer::cancel,
             ).also { assist.wakeWordTaken = it::dismissByWakeWord },
             NotificationsPane(

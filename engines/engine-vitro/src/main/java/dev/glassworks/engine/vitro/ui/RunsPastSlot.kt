@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.ui
 
 import android.content.Context
 import android.view.View
+import android.view.ViewGroup
 import android.widget.ScrollView
 import java.util.Collections
 import java.util.WeakHashMap
@@ -19,9 +20,48 @@ internal interface RunsPastSlot {
     val runsPastSlotPx: Int
 }
 
+/** Whether [view], or a card in it, can show past its slot. How far at another width, only a measure says. */
+internal fun canRunPastSlot(view: View): Boolean =
+    view is RunsPastSlot || view is ViewGroup && (0 until view.childCount).any { canRunPastSlot(view.getChildAt(it)) }
+
 /** Tells the scroller this card is in that its [RunsPastSlot.runsPastSlotPx] may be another. Main thread. */
 internal fun <T> T.runsPastSlotChanged() where T : View, T : RunsPastSlot {
     (generateSequence(parent) { it.parent }.firstOrNull { it is ScrollView } as? ReachingScrollView)?.reachFor(this)
+}
+
+/**
+ * What the slot of a card that runs past it does about it: taps there reach the card ([SpillTouch]), and the scroller its end.
+ * [onSpill]: told whether the card runs past the slot, by a card that hands on taps there itself; null has this do it.
+ */
+internal class SlotOverrun<T>(private val slot: T, private val onSpill: ((Boolean) -> Unit)? = null) where T : ViewGroup, T : RunsPastSlot {
+    private val touch = SpillTouch(slot)
+
+    /** What the scroller was last told ([runsPastSlotChanged]). */
+    private var told = 0
+
+    fun measured() {
+        val spills = slot.runsPastSlotPx > 0
+        if (onSpill != null) onSpill.invoke(spills) else if (spills && slot.isAttachedToWindow) touch.start() else touch.stop()
+    }
+
+    /** From the slot's layout. */
+    fun tell() {
+        if (slot.runsPastSlotPx == told) return
+        told = slot.runsPastSlotPx
+        // Not in the middle of the scroller's own layout.
+        slot.post { slot.runsPastSlotChanged() }
+    }
+
+    /** Back in the window (a view shown again), it may not be measured anew. */
+    fun attached() {
+        measured()
+        tell()
+    }
+
+    fun detached() {
+        touch.stop()
+        told = 0
+    }
 }
 
 /**

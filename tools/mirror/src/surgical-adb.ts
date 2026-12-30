@@ -19,9 +19,9 @@
 //   selinux_permissive module is fetched at run time from glassworks-device-bins, pinned by SHA-256.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { Disk, MemoryStore, parseSparseHeader, writeSparse } from '@glassworks/ext4';
+import { Disk, MemoryStore, parseSparseHeader, readSparse, writeSparse } from '@glassworks/ext4';
 import {
-  buildSurgicalSparseImage, patchStockServicesJar as patchStockServicesJarCore,
+  buildSurgicalSparseImage, patchStockServicesJar as patchStockServicesJarCore, servicesJarOrigin,
   SPARSE_BLOCK_SIZE, START_CONFIRMATION_LOG_STRING, STOCK_SERVICES_JAR_PATH, STOCK_SYSTEM_PARTITION_BYTES,
   USERDATA_BYTES, type PatchedServicesJar,
 } from '@glassworks/lululemon-mirror-installer';
@@ -417,6 +417,42 @@ async function validateRestoreSparse(
   }
 }
 
+/**
+ * Why `--undo` won't write this backup back as the original system, if it won't: the services.jar in it was already changed
+ * by an install, or can't be told (`servicesJarOrigin`, the check Kiln uses). Judged by the bytes restore-services.sparse
+ * would write, not by the copy beside it. It names the ways on, so nobody is left without one: the commands that put back
+ * what the backup holds too, but never for one that isn't what its manifest records.
+ */
+async function notOriginalBackup(d: SurgicalAdbDeps, backupDir: string, manifest: BackupManifest): Promise<string | undefined> {
+  const { size, extents, restoreSparse, originalSha256 } = manifest.servicesJar;
+  let origin: Awaited<ReturnType<typeof servicesJarOrigin>> = 'unknown';
+  let whole = false;
+  try {
+    const sparse = await d.readHostFile(`${backupDir}/${restoreSparse}`);
+    const { disk } = await readSparse((async function* () { yield sparse; })(), (h) => new Disk(new MemoryStore(), h.blockSize, h.blocks));
+    const all = new Uint8Array(Math.max(...extents.map((e) => e.logical + e.blocks * SPARSE_BLOCK_SIZE)));
+    for (const e of extents) all.set(await disk.read(e.block, e.blocks), e.logical);
+    const jar = all.subarray(0, size);
+    origin = await servicesJarOrigin(jar);
+    whole = sha256Hex(jar) === originalSha256.toLowerCase();
+  } catch { /* its image or its list of blocks makes no sense: unknown */ }
+  if (origin === 'original') return undefined;
+  const first = 'Nothing was written. Use the backup made while this Mirror still had lululemon\'s own system: its folder with --undo --backup-dir, '
+    + 'or, if Kiln made it, its .zip on Kiln\'s page for going back. ';
+  if (origin === 'unknown' && !whole) {
+    return `can't tell whether the services.jar in ${backupDir} is lululemon's own: it isn't what the backup's manifest records, so the backup is probably damaged. `
+      + `${first}Don't flash the files of this one. Without another backup, ask for help first: https://github.com/GlassworksHQ/glassworks/issues`;
+  }
+  const parts = [manifest.dpmdLib?.restoreSparse, manifest.postBoot?.restoreSparse, restoreSparse].filter((x) => x !== undefined);
+  return (origin === 'changed'
+    ? `the services.jar in ${backupDir} already has Glassworks' changes, so this backup isn't lululemon's original system. `
+    : `can't tell whether the services.jar in ${backupDir} is lululemon's own: the backup is whole, but this tool doesn't know this version. `)
+    + first
+    + 'Without one, you can still put back what this backup holds, which '
+    + `${origin === 'changed' ? 'is not' : 'may not be'} the original system: `
+    + parts.map((x) => `fastboot flash system ${backupDir}/${x}`).join(', then ');
+}
+
 function formatExtents(extents?: readonly FiemapExtent[]): string {
   if (!extents || extents.length === 0) return 'none';
   return extents.map((e) => `block \`${e.block}\` × \`${e.blocks}\` (logical ${e.logical})`).join(', ');
@@ -578,6 +614,13 @@ export async function runStockSurgicalAdb(
         await saveReport();
         return { report, ok: false };
       }
+    }
+    const notOriginal = await notOriginalBackup(d, o.backupDir, manifest);
+    if (notOriginal) {
+      report.stopReason = `refusing --undo: ${notOriginal}`;
+      d.log(`  ${report.stopReason}`);
+      await saveReport();
+      return { report, ok: false };
     }
     const proceed = await d.confirm(
       `Restore original stock system blocks from ${o.backupDir} (and ${o.eraseUserdataOnUndo ? 'erase userdata' : 'keep userdata'})?`,

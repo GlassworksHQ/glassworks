@@ -36,6 +36,7 @@ Screen policy logic lives in `dev/glassworks/screen/ScreenPolicy.kt`, and the S1
 
 - **Wake on approach:** Walking up to the panel wakes the screen automatically and keeps it awake while someone remains in front of it.
 - **Idle screen-off:** Turns the display off after your configured idle timeout with no presence and no touches. This replaces Aqara's stock Do Not Disturb schedule, which the installer disables (`service call A_device_control 7 i32 0 i32 0`).
+- **Dim instead of off:** With **Sleep mode** on **Dim**, the same timeout lowers the dashboard to a brightness you pick instead, down to a black screen. Walking up or touching the panel brings the normal brightness back.
 - **Auto-brightness:** Adjusts window brightness along a smooth logarithmic curve based on room lux, capped by your **Max auto brightness** setting.
 - **Night dimming via Home Assistant:** Glassworks does not run a fixed internal night clock (versions up to 0.4.3 used a built-in 22:00–07:00 schedule). Instead, Home Assistant decides when it is night using the [Panel night mode](../../../docs/blueprints.md) blueprint, which switches **Idle timeout** and **Max auto brightness** between your daytime and nighttime values while preserving any manual overrides you make.
 - **Adjustable presence range:** You can adjust the detection distance in meters from the panel, Manage page, or Home Assistant (requires `WRITE_SECURE_SETTINGS`, which Kiln and the CLI installer grant automatically).

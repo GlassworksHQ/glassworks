@@ -30,7 +30,7 @@ class VoiceAssistantControllerTest {
             override fun setActive(ids: List<String>) {}
         },
         emit = { events += it },
-        onTimerFinished = { name -> throw IllegalStateException(name, IllegalArgumentException("private-cause")) },
+        onTimerFinished = { timer -> throw IllegalStateException(timer.name, IllegalArgumentException("private-cause")) },
         clock = { now },
     )
 

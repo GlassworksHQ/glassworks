@@ -223,6 +223,7 @@ This page is the index of every note. Notes about one device live with its frame
 | [bringup.md](bringup.md) | The end-to-end generic bring-up playbook: recon, backup, boot patch, branding/RROs, app/agent/panes, Kiln recipe, stacked PRs, and Allwinner/Rockchip platform lessons |
 | [TEMPLATE.md](TEMPLATE.md) | Start a new note from this |
 | [microwakeword.md](microwakeword.md) | Replacing openWakeWord with microWakeWord: the Kotlin port of TFLite Micro's audio frontend, the models, test speech, and what is left for the panel |
+| [two-wake-words.md](two-wake-words.md) | Two wake words, each with its own assistant: how Home Assistant tells them apart, run with its own code, and how to measure the second model on the slowest panels |
 | [vitro-custom-rows-web-view.md](vitro-custom-rows-web-view.md) | Custom rows of an `entities` card in one shared web view behind it: which draw, what it costs against a page for each, and why it isn't built |
 | [vitro-bubble-audit.md](vitro-bubble-audit.md) | Bubble Card 3.4.3's merged parts read again branch by branch: eight differences pictures had missed (blank options, a swipe, refused and ordered commands, narrow and wrapped cards), and what differs on purpose |
 | [vitro-bubble-pop-up.md](vitro-bubble-pop-up.md) | Bubble Card 3.4.3's pop-ups drawn natively: both config formats, their measured sizes and colors, what opens and closes one, what Vitro leaves out (blur, the extra Back press), and which still open in HA's frontend |
@@ -342,6 +343,7 @@ This page is the index of every note. Notes about one device live with its frame
 |---|---|
 | [hardware.md](../../frames/lululemon-mirror-1.1/research/hardware.md) | Verified `A53_UART` (1.8 V) stock U-Boot entry, full eMMC/`boot0`/`boot1` backups, locked WebUSB fastboot RAM staging, and live RAM-only Magisk v31.1 (`arm64-v8a`, `u:r:magisk:s0`) + stock `vendor.keymaster-3-0-software` + authorized WebUSB ADB boot (`sys.boot_completed=1`, SELinux Enforcing, `/dev/block/ram0` `/data` leaving `mmcblk2p9` untouched) plus full live hardware recon (verified, 2026-12-12) |
 | [stock-android.md](../../frames/lululemon-mirror-1.1/research/stock-android.md) | Offline `super.img` recon: slot parity (`product_b` missing `AVBf` footer), `co.mirror.elevator` + `com.mirror.services` (`KioskController`) kiosk enforcer, unmodified AOSP `adbd`/`AdbDebuggingManager`, and `/product/media/bootanimation.zip` + `framework-res` RRO branding targets (read, 2026-12-12) |
+| [undo.md](../../frames/lululemon-mirror-1.1/research/undo.md) | Why Undo has to erase the start of `userdata` before it restores the U-Boot environment and `boot_b`, what a stop at each step leaves, and how to clear a waiting recovery request in `misc` (Undo worked on a real Mirror, 2026-12-30; single steps and power cuts only on a simulated one) |
 
 ### Amazon Fire Tablet ([`frames/amazon-fire-tablet/`](../../frames/amazon-fire-tablet/README.md#research-notes))
 

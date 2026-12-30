@@ -103,7 +103,7 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
         gravity = Gravity.CENTER_VERTICAL
     }
     private val openDoneIcon = MdiIconView(ctx.context)
-    private val openDoneText = cssText(ctx, 14f, successColor(), Inter.MEDIUM)
+    private val openDoneText = cssText(ctx, ctx.pageSize(PageSize.M), successColor(), Inter.MEDIUM)
     private var buttonState = ButtonState.NORMAL
     private var askedAt = 0L
     private val buttonReset = Runnable { setButtonState(ButtonState.NORMAL) }
@@ -419,7 +419,7 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
  */
 @SuppressLint("ViewConstructor")
 internal class TextControlButton(private val ctx: VitroCardContext, radiusDp: Float) : FrameLayout(ctx.context) {
-    private val label = cssText(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply { gravity = Gravity.CENTER }
+    private val label = cssText(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor, Inter.MEDIUM).apply { gravity = Gravity.CENTER }
     private val fill = GradientDrawable().apply { cornerRadius = radiusDp * ctx.dp }
     private var color = disabledColor(ctx)
 

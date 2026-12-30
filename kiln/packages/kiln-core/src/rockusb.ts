@@ -109,6 +109,11 @@ export class RockUsbLoader implements LoaderDevice {
   /** What `read` found; the write uses it, so the two can't disagree. */
   found?: LoaderRead;
 
+  /** True when Copy A already held Kiln's temporary loader (or a partial unlock) on arrival. */
+  get hadTemporaryLoader(): boolean {
+    return this.found !== undefined && this.found.state !== 'stock';
+  }
+
   constructor(transport: RockUsbTransport) { this.dev = new RockUsbDevice(transport); }
 
   /** Read-only: the chip, the GPT and its layout, the whole loader partition, and Copy A's state. */
@@ -302,6 +307,10 @@ export class RockUsbInstaller implements InstallerLink {
       await this.dev.close().catch(() => {});
     }
   }
+
+  close(): Promise<void> {
+    return this.dev.close();
+  }
 }
 
 /**
@@ -314,8 +323,9 @@ export function webRockUsb(l: RockUsbLayout, make: MakeLoader): FrameUsb {
     try { return await RockUsbInstaller.open(t, l, make); } catch (e) { await t.close().catch(() => {}); throw e; }
   };
   return {
-    async requestLoader() {
+    async requestLoader(beforeOpen?: () => Promise<void>) {
       const d = await navigator.usb.requestDevice({ filters: rockUsbFilters() });
+      await beforeOpen?.();
       return new RockUsbLoader(await openWebUsbRockUsb(d));
     },
     async knownInstaller() {
@@ -506,6 +516,10 @@ export class RockUsbDirectInstaller implements InstallerLink {
       await this.dev.close().catch(() => {});
     }
   }
+
+  close(): Promise<void> {
+    return this.dev.close();
+  }
 }
 
 export function webRockUsbMaskrom(l: RockUsbDirectLayout): FrameUsb {
@@ -514,8 +528,9 @@ export function webRockUsbMaskrom(l: RockUsbDirectLayout): FrameUsb {
     try { return await RockUsbDirectInstaller.open(t, l); } catch (e) { await t.close().catch(() => {}); throw e; }
   };
   return {
-    async requestLoader() {
+    async requestLoader(beforeOpen?: () => Promise<void>) {
       const d = await navigator.usb.requestDevice({ filters: rockUsbFilters() });
+      await beforeOpen?.();
       return new RockUsbMaskromLoader(await openWebUsbRockUsb(d));
     },
     async knownInstaller() {

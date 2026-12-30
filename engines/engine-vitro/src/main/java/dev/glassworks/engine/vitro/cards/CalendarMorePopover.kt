@@ -288,7 +288,7 @@ internal class CalendarMorePopover(
         val isStart = e.startMs >= dayMs
         val isEnd = e.endMs <= next
         val time = CalendarCardView.timeText(e.startMs, tz).takeIf { !e.allDay && isStart }
-        val fg = if (e.tentative) ctx.theme.primaryTextColor else CalendarCardView.contrast(color)
+        val fg = if (e.tentative) ctx.theme.primaryTextColor else CalendarCardView.contrast(ctx, color)
         fun part(words: String, weight: Int) = textLabel(12f, fg, weight, clip = true).apply {
             text = words
             maxLines = 1
@@ -324,7 +324,7 @@ internal class CalendarMorePopover(
 
     private fun textLabel(sp: Float, color: Int, weight: Int, clip: Boolean = false): TextView =
         (if (clip) GeckoCutText(ctx.context).apply { this.clip = true } else TextView(ctx.context)).apply {
-            val scaled = ctx.scaledSp(sp)
+            val scaled = ctx.scaledSp(ctx.fixedTextSize(sp)) // FullCalendar's own px
             setTextSize(TypedValue.COMPLEX_UNIT_DIP, scaled)
             setTextColor(color)
             cssTypeface = VitroFonts.typeface(ctx.context, weight, scaled)

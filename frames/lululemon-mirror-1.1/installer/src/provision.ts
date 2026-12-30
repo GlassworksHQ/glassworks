@@ -6,7 +6,7 @@
 // advertises and joins Wi-Fi with zero Device Owner required), so we only set active admin if available
 // for screen-off (`dpm.lockNow()`).
 import type { PanelShell } from '@glassworks/adb';
-import { Steps, applySettings, compileInBackground, dropAdmin, grantPermissions, type StepFn } from '@glassworks/app-adb';
+import { Steps, answerLines, applySettings, compileInBackground, dropAdmin, grantPermissions, isInstalled, type StepFn } from '@glassworks/app-adb';
 import type { AppPhase, AppResult } from '@glassworks/kiln-core';
 import { HOME, MIRROR11_APP, VENDOR_APPS } from './app';
 
@@ -35,7 +35,7 @@ export async function provision(p: PanelShell, o: ProvisionOptions, onStep: Step
   const r = new Steps(p, onStep);
   r.step('Install Glassworks');
   o.onPhase?.({ step: 'apk', apk: 'kiosk', stage: 'copy' });
-  await r.install('glassworks', o.apk, true, () => o.onPhase?.({ step: 'apk', apk: 'kiosk', stage: 'install' }));
+  const keptNewer = await r.installOrKeep('glassworks', o.apk, true, MIRROR11_APP, { pushed: () => o.onPhase?.({ step: 'apk', apk: 'kiosk', stage: 'install' }), the: 'the Mirror' });
   o.onPhase?.({ step: 'home' });
   r.step('Mirror\'s apps');
   for (const pkg of VENDOR_APPS) await r.disable(pkg);
@@ -59,7 +59,7 @@ export async function provision(p: PanelShell, o: ProvisionOptions, onStep: Step
   o.onPhase?.({ step: 'start' });
   await applySettings(r, { locale: o.locale, timezone: o.timezone, useTimeZoneAgent: true, clock24: o.clock24, now: o.now }, MIRROR11_APP);
   await compileInBackground(r, MIRROR11_APP);
-  return {};
+  return keptNewer ? { keptNewer } : {};
 }
 
 /**
@@ -79,9 +79,13 @@ export async function unprovision(
     return { app: 'running', note: 'Glassworks kept its device admin, so Android won\'t remove it yet.' };
   }
   const out = await r.try(`pm uninstall ${MIRROR11_APP.package}`);
-  if (/Success/.test(out)) {
+  // a try after a lost connection finds it already gone
+  if (/Success/.test(out) || !(await isInstalled(p, MIRROR11_APP.package))) {
     return { app: 'removed', note: 'Glassworks is removed, and Mirror\'s launcher is the home screen again.' };
   }
-  await r.try(`pm disable-user --user 0 ${MIRROR11_APP.package}`);
+  const off = await r.try(`pm disable-user --user 0 ${MIRROR11_APP.package}`);
+  if (!/new state: disabled/i.test(off) && !answerLines(await r.try(`pm list packages -d ${MIRROR11_APP.package}`)).includes(`package:${MIRROR11_APP.package}`)) {
+    return { app: 'running', note: 'Glassworks could not be removed or turned off.' };
+  }
   return { app: 'disabled', note: 'Glassworks is turned off, and Mirror\'s launcher is the home screen again.' };
 }
