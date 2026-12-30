@@ -147,6 +147,25 @@ class MoreInfoClimateTest {
         checkCommit(sheet, "set_humidity", "humidity", 50.0) { onCommit(50.0) }
     }
 
+    /** `.current` is a flex row: the temperature starts it, on the right in Hebrew, and the mode group under it too. */
+    @Test
+    fun theReadingsAndModesStartOnTheRightInHebrew() {
+        val previous = HaLocale.current
+        try {
+            for (language in listOf("en", "he")) {
+                HaLocale.set(previous.copy(language = language), notify = false)
+                val sheet = open("supported_features" to (1 or 4), "humidity" to 45, "current_humidity" to 52)
+                fun x(v: View) = android.graphics.Rect(0, 0, v.width, v.height).also { sheet.offsetDescendantRectToMyCoords(v, it) }.centerX()
+                val shown = all(sheet).filterIsInstance<TextView>().filter { it.isShown }
+                val temperature = x(shown.first { "25.5" in it.text })
+                val humidity = x(shown.first { "52" in it.text })
+                assertEquals("$language: temperature at $temperature, humidity at $humidity", language == "he", temperature > humidity)
+                val modes = all(sheet).filterIsInstance<HaIconToggleGroup<*>>().single()
+                assertEquals(language, language == "he", modes.toggleLeft(0) > modes.toggleLeft(1))
+            }
+        } finally { HaLocale.set(previous, notify = false) }
+    }
+
     private fun checkCommit(
         sheet: MoreInfoSheet, service: String, key: String, value: Double, finish: ThermostatDialView.() -> Unit,
     ) {

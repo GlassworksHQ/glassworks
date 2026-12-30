@@ -106,6 +106,8 @@ export class FakeAndroid implements PanelShell {
   admins = new Set<string>();
   /** the home app Android opens; RESOLVER while it would ask */
   home = LAUNCHER;
+  /** the other enabled apps that answer HOME, besides Settings' FallbackHome */
+  otherHomes = [LAUNCHER];
   private reads = 0;
   private chooser = false;
   readonly app: GenericApp;
@@ -190,6 +192,10 @@ export class FakeAndroid implements PanelShell {
     if (cmd === 'cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME') {
       this.maybePick();
       return ok(`priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true\n${this.chooser ? RESOLVER : this.home}\n`);
+    }
+    if (cmd === 'cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME') {
+      const homes = [...(this.installed ? [this.app.home] : []), 'com.android.settings/.FallbackHome', ...this.otherHomes];
+      return ok(`${homes.length} activities found:\n${homes.map((h, i) => `  Activity #${i}:\n    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true\n    ${h}\n`).join('')}`);
     }
     if (cmd === 'dumpsys package preferred-activities') { this.maybePick(); return ok(this.preferredDump()); }
     if (cmd.startsWith('dumpsys package ')) return ok(''); // another package: not installed
