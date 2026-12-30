@@ -42,6 +42,7 @@ import dev.glassworks.platform.AppWindow
 import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.hideKeyboard
 import dev.glassworks.engine.onKeyboardCovers
+import dev.glassworks.screen.ScreenReason
 import dev.glassworks.ui.ChoiceTile
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Glass.Companion.AMBER
@@ -194,7 +195,7 @@ class SetupOverlay(
     var presenceSensor: Boolean = runCatching { context.glassworks.presence.ownSensor(context) }.getOrDefault(true)
 
     /** Turns the screen on ([dev.glassworks.screen.ScreenPolicy.wake]). The runtime's, unless a test sets it. */
-    var wakeScreen: (String) -> Unit = { reason -> context.glassworks.screen.wake(reason) }
+    var wakeScreen: (ScreenReason) -> Unit = { reason -> context.glassworks.screen.wake(reason) }
 
     /**
      * Home Assistant hasn't added the panel yet (its step isn't done), so it can't wake the screen, or Home Assistant
@@ -1323,7 +1324,7 @@ class SetupOverlay(
         if (isShowing && visibility == View.VISIBLE) return
         // Nothing else can turn this screen on: no touch, no presence sensor, and Home Assistant hasn't added the panel
         // (#484) or has moved (#467).
-        if (!isShowing && input == Input.NONE && !presenceSensor && needsHomeAssistant) wakeScreen("setup")
+        if (!isShowing && input == Input.NONE && !presenceSensor && needsHomeAssistant) wakeScreen(ScreenReason.SETUP)
         val fresh = visibility != View.VISIBLE
         isShowing = true
         if (fresh) see(0f)

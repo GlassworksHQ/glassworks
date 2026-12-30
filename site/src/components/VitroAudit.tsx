@@ -2,6 +2,8 @@
 
 import { Fragment, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { EXPORT_COMMAND, SAMPLE_DASHBOARD, auditDashboard, auditTemplate, isTemplate, type VitroAuditResult } from "@/lib/vitroCompat";
+import { summarize, type ViewSummary } from "@/lib/vitroSummary";
+import { groupName, groupReason, leadLines, summaryText } from "@/lib/vitroSummaryText";
 import { fillTemplate } from "@/lib/vitroTemplateFill";
 import { useT } from "@/i18n/client";
 import { rich } from "@/i18n/rich";
@@ -59,7 +61,7 @@ export function VitroAudit({ featured = false }: { featured?: boolean }) {
           </>
         ) : (
           <p>
-            Paste your Lovelace YAML or JSON to see which cards Vitro draws itself and which ones would start the web engine, and why. It follows the same rules as
+            Paste your Lovelace YAML or JSON to see which cards Vitro draws itself, which ones open in a small browser view or in Home Assistant’s own page, and why. It follows the same rules as
             the panel, assuming every custom card and card-mod is installed. Scripts and AI agents can read those rules from{" "}
             <a href="/vitro-compat.json">/vitro-compat.json</a> and check dashboards on their own machine.
           </p>
@@ -113,11 +115,11 @@ export function VitroAudit({ featured = false }: { featured?: boolean }) {
             <>
               {result.filled && <p className={s.hint}>{t("audit.template.filled")}</p>}
               {result.unchecked.length > 0 && <MissingParts result={result} />}
-              {featured ? <CardBreakdown result={result} /> : <TechnicalBreakdown result={result} />}
+              <Summary result={result} />
 
               {result.triggers.length > 0 && (
-                <div className={s.group}>
-                  <h3>{featured ? t("audit.why") : "Cards that boot GeckoView"}</h3>
+                <details className={s.group}>
+                  <summary>{t("audit.every", { count: result.triggers.length })}</summary>
                   <ul className={s.list} lang="en">
                     {result.triggers.map((t, i) => (
                       <li key={`${t.path}-${i}`}>
@@ -131,7 +133,7 @@ export function VitroAudit({ featured = false }: { featured?: boolean }) {
                       </li>
                     ))}
                   </ul>
-                </div>
+                </details>
               )}
 
               {result.warnings.length > 0 && (
@@ -223,88 +225,111 @@ function ExportSteps() {
   );
 }
 
-function CardBreakdown({ result }: { result: VitroAuditResult }) {
+/** What works first, then each view, then what keeps cards from Vitro. All but the views' names can be copied. */
+function Summary({ result }: { result: VitroAuditResult }) {
   const t = useT();
-  const { tier1, tier2, tier3 } = result.totals;
-  const native = tier1 + tier2;
-  if (!result.views.length) return result.unchecked.length > 0 ? null : <p className={s.hint}>{t("audit.noViews")}</p>;
+  const summary = useMemo(() => summarize(result), [result]);
+  const { cards, views, groups, option, overlap } = summary;
+  const partial = result.unchecked.length > 0;
+  if (!result.views.length) return partial ? null : <p className={s.hint}>{t("audit.noViews")}</p>;
+  const [lead, ...more] = leadLines(t, summary, partial);
+  const drawn = [
+    { key: "vitro", count: cards.vitro, name: t("audit.by.vitro") },
+    { key: "browser", count: cards.browser, name: t("audit.by.browser") },
+    { key: "page", count: cards.page, name: t("audit.by.page") },
+  ].filter(({ count }) => count > 0);
   return (
     <>
-      {native + tier3 > 0 && (
+      {lead && <p className={s.lead}>{lead}</p>}
+      {more.map((line) => <p key={line} className={s.hint}>{line}</p>)}
+      {drawn.length > 0 && (
         <div className={s.breakdown}>
           <div className={s.meter} aria-hidden="true">
-            <span style={{ flex: native }} />
-            <span style={{ flex: tier3 }} />
+            {drawn.map(({ key, count }) => <span key={key} data-by={key} style={{ flex: count }} />)}
           </div>
-          <span>{t("audit.native.count", { count: native })}</span>
-          <span>{t("audit.web.count", { count: tier3 })}</span>
+          <ul>
+            {drawn.map(({ key, count, name }) => <li key={key} data-by={key}><span>{name}</span> <b>{count}</b></li>)}
+          </ul>
         </div>
       )}
-      {result.views.some((view) => view.checkOnPanel) && (
-        <p className={s.check}>{t("audit.generated")}</p>
-      )}
+      <CopyResult text={summaryText(t, summary, partial)} />
+      {result.views.some((view) => view.checkOnPanel) && <p className={s.check}>{t("audit.generated")}</p>}
       <ul className={s.views}>
         {result.views.map((view, index) => (
           <li key={`${view.name}-${index}`}>
             <span>{view.name}</span>
-            <span>{view.checkOnPanel ? t("audit.onDevice") : view.native ? t("audit.native") : view.tier3 === 0 ? t("audit.partial.view") : t("audit.web.count", { count: view.tier3 })}</span>
+            <ViewResult view={views[index]} />
           </li>
         ))}
       </ul>
+
+      {groups.length > 0 && (
+        <div className={s.group}>
+          <h3>{t("audit.groups")}</h3>
+          <p className={s.hint}>{t("audit.groups.sub")}{overlap && ` ${t("audit.groups.overlap")}`}</p>
+          {option && <p className={s.option}>{rich(t, "audit.option", { option: <code>{option.name}</code> }, { count: option.cards })}</p>}
+          <ol className={s.groups}>
+            {groups.map((g) => (
+              <li key={`${g.type}-${g.reason}-${g.wholeView}`}>
+                <p>
+                  {g.type === null ? <span>{groupName(t, g)}</span> : <code>{g.type}</code>}
+                  {g.type !== null && <b>{t("audit.group.count", { count: g.cards })}</b>}
+                </p>
+                <p className={s.hint} lang={g.reason === null ? undefined : "en"}><Ticked text={groupReason(t, g)} /></p>
+                {g.wholeView && g.type !== null && <p className={s.whole}>{t("audit.group.page")}</p>}
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
     </>
   );
 }
 
-function TechnicalBreakdown({ result }: { result: VitroAuditResult }) {
+function ViewResult({ view }: { view: ViewSummary }) {
   const t = useT();
-  const partial = result.totals.tier3 === 0 && result.unchecked.length > 0;
-  if (partial && !result.views.length) return null;
-  return (
-    <>
-      {!partial && <p className={result.isFullyNative ? s.pass : result.checkOnPanel ? s.check : s.fail}>
-        <strong>{result.isFullyNative ? "PASS" : result.checkOnPanel ? "CHECK ON PANEL" : "FAIL"}</strong>
-        {result.isFullyNative
-          ? " 100% Vitro-native — zero GeckoView triggers"
-          : result.checkOnPanel
-            ? " — zero static GeckoView triggers, but generated views depend on your Home Assistant entities (check Settings → Home Assistant & dashboard → Vitro details on the panel)"
-            : ` ${result.totals.tier3} card${result.totals.tier3 === 1 ? "" : "s"} will boot GeckoView`}
-      </p>}
-      <p className={s.totals}>
-        Tier 1 (core) {result.totals.tier1} · Tier 2 (native HACS) {result.totals.tier2} · Tier 3 (GeckoView) {result.totals.tier3}
-      </p>
+  switch (view.drawnBy) {
+    case "vitro": return <span>{t("audit.view.vitro")}</span>;
+    case "panel": return <span>{t("audit.onDevice")}</span>;
+    case "partial": return <span>{t("audit.partial.view")}</span>;
+    case "page": return <span>{t("audit.view.page")}{view.most && <small>{t("audit.view.many", { count: view.browser, most: view.most })}</small>}</span>;
+    case "browser": return (
+      <span>
+        {t("audit.view.browser", { count: view.browser })}
+        {view.notBelow === 2 && <small>{t("audit.view.memory")}</small>}
+        {view.notBelow === 1.5 && <small>{t("audit.view.memory.small")}</small>}
+      </span>
+    );
+  }
+}
 
-      {result.views.length > 0 ? (
-        <div className={s.tableWrap}>
-          <table className={s.table}>
-            <thead>
-              <tr>
-                <th scope="col">View</th>
-                <th scope="col">Tier 1</th>
-                <th scope="col">Tier 2</th>
-                <th scope="col">Tier 3</th>
-                <th scope="col">Result</th>
-              </tr>
-            </thead>
-            <tbody>
-              {result.views.map((v, i) => (
-                <tr key={`${v.name}-${i}`}>
-                  <th scope="row">
-                    {v.name} <span className={s.faint}>{v.type}</span>
-                  </th>
-                  <td>{v.tier1}</td>
-                  <td>{v.tier2}</td>
-                  <td>{v.tier3}</td>
-                  <td className={v.native ? s.okInk : v.checkOnPanel || v.tier3 === 0 ? s.checkInk : s.workInk}>
-                    {v.native ? "Native" : v.checkOnPanel ? "Check on the panel" : v.tier3 === 0 ? t("audit.partial.view") : "Boots GeckoView"}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <p className={s.hint}>This dashboard has no views yet.</p>
+function CopyResult({ text }: { text: string }) {
+  const t = useT();
+  const [copied, setCopied] = useState<{ text: string; ok: boolean } | null>(null);
+  const state = copied?.text === text ? copied : null;
+  useEffect(() => {
+    if (!copied?.ok) return;
+    const wait = setTimeout(() => { setCopied(null); }, 2200);
+    return () => { clearTimeout(wait); };
+  }, [copied]);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied({ text, ok: true });
+    } catch {
+      setCopied({ text, ok: false });
+    }
+  };
+  return (
+    <div className={s.copy}>
+      <button type="button" className={s.btn} onClick={() => void copy()}>{state?.ok ? t("audit.copied") : t("audit.copy")}</button>
+      <span className={s.hint}>{t("audit.copy.private")}</span>
+      {state?.ok === false && (
+        <label>
+          <span className={s.hint}>{t("audit.copy.failed")}</span>
+          <textarea className={s.input} readOnly rows={8} value={text} onFocus={(e) => { e.target.select(); }} />
+        </label>
       )}
-    </>
+    </div>
   );
 }

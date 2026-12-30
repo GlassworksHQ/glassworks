@@ -651,7 +651,7 @@ class MainActivitySignInTest {
 
     @Test fun deniedLetsTheScreenSleep() = denied {
         val stays = dev.glassworks.screen.ScreenPolicy::class.java.getDeclaredField("stays").apply { isAccessible = true }.get(app.glassworks.screen) as Set<*>
-        assertFalse("on without a presence sensor: $stays", "not ready" in stays)
+        assertFalse("on without a presence sensor: $stays", dev.glassworks.screen.ScreenReason.NOT_READY in stays)
     }
 
     @Test fun deniedSwitchLeftAloneEndsAfterThreeMinutes() = denied { activity ->

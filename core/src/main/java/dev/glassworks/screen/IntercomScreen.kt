@@ -10,7 +10,7 @@ import android.os.SystemClock
 internal class IntercomScreen(private val screen: ScreenPolicy) {
     private var showing = false
     private var until = 0L
-    private var pending: String? = null
+    private var pending: ScreenReason? = null
     private var sleepAt = 0L
 
     fun show(visible: Boolean) {
@@ -18,18 +18,18 @@ internal class IntercomScreen(private val screen: ScreenPolicy) {
         showing = visible
         if (visible) {
             until = SystemClock.elapsedRealtime() + MAX_MS
-            screen.stayOn(REASON, true)
+            screen.stayOn(ScreenReason.INTERCOM, true)
         } else release()
     }
 
     private fun release() {
         until = 0L
-        screen.stayOn(REASON, false)
+        screen.stayOn(ScreenReason.INTERCOM, false)
         // Give someone touching the panel after hangup a chance to cancel a queued off.
         sleepAt = SystemClock.elapsedRealtime() + ScreenPolicy.TICK_MS
     }
 
-    fun deferOff(reason: String): Boolean {
+    fun deferOff(reason: ScreenReason): Boolean {
         val held = until != 0L && screen.screenOn
         pending = reason.takeIf { held }
         return held
@@ -57,7 +57,6 @@ internal class IntercomScreen(private val screen: ScreenPolicy) {
     }
 
     companion object {
-        private const val REASON = "intercom"
         // A lost hangup cannot keep a panel awake indefinitely. Long calls keep their audio.
         const val MAX_MS = 2 * 60 * 60_000L
     }

@@ -224,6 +224,7 @@ internal fun VitroView.buildView(
     scheduler.sliceAll = sliceAll
     // The view's old tree, if it has one, goes first: its islands wait for this build to take them back.
     dropView(index, keepIslands = true)
+    baseCtx.session.cardModSizes.buildStarted(index)
     viewCache.staleViews -= index
     if (viewGate != null) viewCache.viewGates[index] = viewGate
     if (nativeOnly && !foreground) viewCache.preparedNative[index] = PreparedViewInputs(isAdminForBuild())
