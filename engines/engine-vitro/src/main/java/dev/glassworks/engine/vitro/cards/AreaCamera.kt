@@ -31,9 +31,14 @@ internal fun cameraPlaceholder(ctx: VitroCardContext): FrameLayout? {
 
 internal fun picturePlaceholder(ctx: VitroCardContext, iconName: String) = FrameLayout(ctx.context).apply {
     visibility = View.GONE
-    setBackgroundColor(ctx.theme.color("ha-color-fill-neutral-normal-resting"))
-    addView(MdiIconView(ctx.context).apply { setIcon(iconName, ctx.theme.secondaryTextColor) },
-        FrameLayout.LayoutParams(ctx.px(40f), ctx.px(40f), Gravity.CENTER))
+    val icon = MdiIconView(ctx.context)
+    addView(icon, FrameLayout.LayoutParams(ctx.px(40f), ctx.px(40f), Gravity.CENTER))
+    fun paint() {
+        setBackgroundColor(ctx.liveColor("ha-color-fill-neutral-normal-resting"))
+        icon.setIcon(iconName, ctx.secondaryInk)
+    }
+    paint()
+    ctx.onColors(this) { paint() }
 }
 
 /** The area's hui-image. Only the picture needs to intersect the viewport, independently of the tile below. */

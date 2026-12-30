@@ -56,6 +56,19 @@ internal class ZoomableChart(
 
     init {
         addView(chart, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        if (ctx.scope.colors != null) {
+            var text = ctx.primaryInk
+            var divider = ctx.liveColor("divider-color")
+            ctx.onColors(this) {
+                val nextText = ctx.primaryInk
+                val nextDivider = ctx.liveColor("divider-color")
+                if (text != nextText || divider != nextDivider) {
+                    text = nextText
+                    divider = nextDivider
+                    again()
+                }
+            }
+        }
     }
 
     /** Its height without a slider, and its scene for a window, a width and a height, CSS px. */
@@ -306,19 +319,25 @@ internal class ZoomableChart(
     }
 
     /** `.slider-reset`: 24 px at the slider's left on any page, the finger's room up to the slider and a little over it. */
-    private fun smallReset() = reset(18f, ctx.theme.secondaryTextColor, LayoutParams(0, 0, Gravity.BOTTOM or Gravity.LEFT).apply { leftMargin = ctx.px(3f); bottomMargin = ctx.px(BOTTOM + 3f) }).apply {
+    private fun smallReset() = reset(18f, ctx.secondaryInk, LayoutParams(0, 0, Gravity.BOTTOM or Gravity.LEFT).apply { leftMargin = ctx.px(3f); bottomMargin = ctx.px(BOTTOM + 3f) }).apply {
+        ctx.onColors(this) { (getChildAt(0) as MdiIconView).tintColor = ctx.secondaryInk }
         layoutParams = LayoutParams(ctx.px(RESET + 4f), ctx.px(ROOM), Gravity.BOTTOM or Gravity.LEFT)
     }
 
     /** `.zoom-reset` before 2026.11: at the top of the chart's inline end, 32 px, or 22 on a timeline. */
     private fun resetButton(): View {
         val size = ctx.px(if (grows) 22f else 32f)
-        return reset(if (grows) 16f else 24f, ctx.theme.primaryColor, LayoutParams(0, 0, Gravity.CENTER)).apply {
-            background = GradientDrawable().apply {
-                cornerRadius = ctx.px(4f).toFloat()
-                setColor(ctx.theme.plainCardColor)
-                setStroke(ctx.px(1f).coerceAtLeast(1), ctx.theme.dividerColor)
+        return reset(if (grows) 16f else 24f, ctx.liveColor("primary-color"), LayoutParams(0, 0, Gravity.CENTER)).apply {
+            fun paint() {
+                (getChildAt(0) as MdiIconView).tintColor = ctx.liveColor("primary-color")
+                background = GradientDrawable().apply {
+                    cornerRadius = ctx.px(4f).toFloat()
+                    setColor(ctx.colorOverride("card-background-color") ?: ctx.theme.plainCardColor)
+                    setStroke(ctx.px(1f).coerceAtLeast(1), ctx.liveColor("divider-color"))
+                }
             }
+            paint()
+            ctx.onColors(this) { paint() }
             val end = if (pageRtl()) Gravity.LEFT else Gravity.RIGHT
             layoutParams = LayoutParams(size, size, Gravity.TOP or end).apply { setMargins(ctx.px(4f), ctx.px(if (grows) 0f else 16f), ctx.px(4f), 0) }
         }

@@ -295,10 +295,12 @@ internal object ChartTips {
 
         init {
             background = GradientDrawable().apply {
-                setColor(ctx.theme.plainCardColor)
+                val fill = ctx.colorOverride("card-background-color") ?: ctx.theme.plainCardColor
+                val divider = ctx.liveColor("divider-color")
+                setColor(fill)
                 cornerRadius = RADIUS * ctx.dp
                 // Over the box, as a page draws a border: half of a stroke's own is over what's behind the box.
-                setStroke(CardSurface.borderPx(1f, ctx.dp), ctx.theme.run { if (Color.alpha(plainCardColor) == 255) WebIslandPage.over(dividerColor, plainCardColor) else dividerColor })
+                setStroke(CardSurface.borderPx(1f, ctx.dp), if (Color.alpha(fill) == 255) WebIslandPage.over(divider, fill) else divider)
             }
             contentDescription = whole.words
         }
@@ -308,7 +310,7 @@ internal object ChartTips {
             canvas.scale(ctx.dp, ctx.dp)
             canvas.translate(PAD + line, PAD + line)
             val rtl = pageRtl(this)
-            val main = ctx.theme.primaryTextColor
+            val main = ctx.primaryInk
             var y = 0f
             fun put(text: String, x: Float, bold: Boolean, color: Int) {
                 canvas.drawText(if (rtl) "\u200F$text" else text, x, floor((y + BASELINE) * ctx.dp + 0.5f) / ctx.dp, paint.words(text, bold, color))
@@ -322,7 +324,7 @@ internal object ChartTips {
             for ((i, p) in tip.parts.withIndex()) {
                 if (i > 0) y += LINE
                 p.title?.let { middle(it, true, main) }
-                p.under?.let { middle(it, false, ctx.theme.secondaryTextColor) }
+                p.under?.let { middle(it, false, ctx.secondaryInk) }
                 for ((n, r) in p.rows.withIndex()) {
                     val words = rows[i][n]
                     r.color?.let {
@@ -331,7 +333,7 @@ internal object ChartTips {
                     }
                     var x = start(r)
                     val area = words.area
-                    for ((text, color) in listOf(words.name + (if (area == null) words.value else "") to main) + if (area == null) emptyList() else listOf(area to ctx.theme.secondaryTextColor, words.value to main)) {
+                    for ((text, color) in listOf(words.name + (if (area == null) words.value else "") to main) + if (area == null) emptyList() else listOf(area to ctx.secondaryInk, words.value to main)) {
                         val width = ChartView.width(text)
                         put(text, from(x, width), false, color)
                         x += width
