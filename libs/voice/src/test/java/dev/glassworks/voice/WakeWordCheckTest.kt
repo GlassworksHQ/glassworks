@@ -60,8 +60,8 @@ class WakeWordCheckTest {
     private fun subscribe(flags: Int, client: HaClient = ha) { client.subscribe(flags); client.received() }
 
     @After fun stop() {
-        engine.stop()
-        ha.close()
+        if (::engine.isInitialized) engine.stop()
+        if (::ha.isInitialized) ha.close()
         panel.close()
     }
 
@@ -717,6 +717,10 @@ class WakeWordCheckTest {
     /** 2026.12.4 answers before the run starts: an answered check can still start when the tap's request is out. */
     @Test fun anAnsweredChecksLateStartIsNotTheTapsStart() {
         start()
+        anAnsweredCheckStartsLate()
+    }
+
+    private fun anAnsweredCheckStartsLate() {
         wake()
         ha.startResponse()
         ha.received()
@@ -748,12 +752,52 @@ class WakeWordCheckTest {
         assertEquals(emptyList<HaClient.Frame>(), ha.received())
         endOfRound()
 
-        checkTaken()
+        // Home Assistant was asked, but has none of the sound: it doesn't get any, and the next tap is a run of its own.
+        for (answered in listOf(false, true)) {
+            checkTaken()
+            assertTrue(controller.startListening())
+            ha.event(VoiceEventType.RUN_END)
+            ha.received()
+            if (answered) ha.startResponse() else frame()
+            assertEquals(0, ha.received().size)
+            engine.setMuted(true)
+            assertEquals("answered: $answered", listOf(false), ha.received().map { it.message.bool(1) })
+            assertEquals(VoiceEvent.Idle, panel.events.last())
+            assertEquals(State.IDLE, controller.currentState)
+            assertEquals(0, controller.keptChunks)
+            if (!answered) ha.startResponse()
+            assertEquals("nothing after mute", 0, ha.received().size)
+            engine.setMuted(false)
+            panel.events.clear()
+            assertTrue(controller.startListening())
+            ha.event(VoiceEventType.RUN_START)
+            ha.event(VoiceEventType.RUN_END)
+            assertTrue(ha.received().requests().single().bool(1))
+            assertTheTapsRunWorks("answered: $answered")
+            endOfRound()
+        }
+    }
+
+    /** What was sent before stays sent, and the run goes on. What waits for a new subscription is thrown away. */
+    @Test fun mutingThrowsAwayWhatACommandHasNotSentYet() {
+        start(flags = 4)
+        frame()
         assertTrue(controller.startListening())
-        ha.event(VoiceEventType.RUN_END)
+        ha.startResponse()
         ha.received()
+        frame()
+        assertEquals(1, ha.received().size)
+        ha.unsubscribe()
+        ha.received()
+        frame()
+        assertEquals(1, controller.keptChunks)
         engine.setMuted(true)
-        assertTheTapsRunWorks("asked for already: it goes on as before")
+        assertEquals(0, controller.keptChunks)
+        frame() // one that was on its way
+        assertEquals(0, controller.keptChunks)
+        ha.subscribe(12)
+        assertEquals("nothing after mute", 0, ha.received().size)
+        assertEquals(State.STREAMING, controller.currentState)
     }
 
     /** Home Assistant is changing its flags: the stop and the request go out as soon as it has subscribed again. */
@@ -790,6 +834,170 @@ class WakeWordCheckTest {
         ha.subscribe(12)
         assertEquals(listOf(false), ha.received().map { it.message.bool(1) })
         assertQuietAndIdle()
+    }
+
+    /** Somebody ends the check in that gap in another way: Home Assistant hears it with the next subscription. */
+    @Test fun aCancelledCheckBetweenTwoSubscriptionsIsStoppedToo() {
+        val dinner = dev.glassworks.esphome.ProtoWriter().string(1, "http://192.0.2.1/dinner.mp3")
+        for (accepted in listOf(false, true)) {
+            stopsInTheGap("cancel, accepted: $accepted", accepted) { controller.cancel() }
+            endOfRound()
+            stopsInTheGap("announcement, accepted: $accepted", accepted) { ha.send(Msg.VOICE_ASSISTANT_ANNOUNCE_REQUEST, dinner) }
+            controller.cancel()
+            endOfRound()
+        }
+        stopsInTheGap("close", accepted = false) { controller.close() } // last: it takes no run again
+    }
+
+    private fun stopsInTheGap(why: String, accepted: Boolean, end: () -> Unit) {
+        checkTaken()
+        if (accepted) ha.event(VoiceEventType.WAKE_WORD_END)
+        ha.unsubscribe()
+        ha.received()
+        end()
+        assertEquals(why, 0, ha.received().size)
+        ha.subscribe(12)
+        assertEquals(why, listOf(false), ha.received().map { it.message.bool(1) })
+        ha.unsubscribe(); ha.subscribe(4)
+        assertEquals("$why: once", 0, ha.received().size)
+    }
+
+    /** 2026.12.4 may still start a check that an announcement stopped. Nothing of it plays over the announcement. */
+    @Test fun aCheckThatAnAnnouncementStoppedStaysSilent() {
+        start()
+        wake()
+        ha.startResponse()
+        ha.send(Msg.VOICE_ASSISTANT_ANNOUNCE_REQUEST, dev.glassworks.esphome.ProtoWriter().string(1, "http://192.0.2.1/dinner.mp3"))
+        ha.event(VoiceEventType.RUN_START, "url" to "http://192.0.2.1/old.mp3")
+        ha.event(VoiceEventType.TTS_END, "url" to "http://192.0.2.1/old.mp3")
+        ha.event(VoiceEventType.RUN_END)
+        ha.received()
+        assertEquals(listOf(listOf("http://192.0.2.1/dinner.mp3")), panel.played.toList())
+        assertEquals(State.ANNOUNCING, controller.currentState)
+    }
+
+    // What Home Assistant sends between two subscriptions is lost, answers too, so from there on they can't be counted.
+
+    /** The check's answer is lost in the gap, or comes right after it. Either way the next one is the tap's. */
+    @Test fun afterAGapTheNextAnswerIsStillTheTapsOwn() {
+        for (late in listOf(false, true)) for (tapFirst in listOf(false, true)) {
+            val why = "late: $late, tap before the gap: $tapFirst"
+            start()
+            wake()
+            if (tapFirst) assertTrue(controller.startListening())
+            ha.unsubscribe()
+            ha.received()
+            if (!late) ha.startResponse()
+            if (!tapFirst) assertTrue(controller.startListening())
+            subscribe(12)
+            if (late) ha.startResponse()
+            panel.now += 999
+            controller.tick()
+            assertEquals("$why: something old may still answer", 0, ha.received().requests().size)
+            panel.now += 1
+            controller.tick()
+            assertTrue(why, ha.received().requests().single().bool(1))
+            assertTheTapsRunWorks(why)
+            endOfRound()
+        }
+    }
+
+    /** The tap's request was out as well: nobody can tell whose answer comes, so it is stopped and goes out anew. */
+    @Test fun aTapAskedForBeforeTheGapIsAskedForAgain() {
+        for (answers in 0..2) for (startsFirst in listOf(false, true)) {
+            val why = "$answers answers, starts first: $startsFirst"
+            start()
+            wake()
+            assertTrue(controller.startListening())
+            panel.now += 1_000
+            frame()
+            assertTrue(ha.received().requests().last().bool(1))
+            ha.unsubscribe()
+            ha.received()
+            ha.subscribe(12)
+            assertEquals("$why: the stop", listOf(false), ha.received().map { it.message.bool(1) })
+            repeat(answers) { ha.startResponse() }
+            assertEquals("$why: the sound stays", 0, ha.received().size)
+            assertEquals(why, 1, controller.keptChunks)
+            panel.now += 1_000
+            controller.tick()
+            assertTrue(why, ha.received().requests().single().bool(1))
+            assertTheTapsRunWorks(why, startsFirst = startsFirst)
+            endOfRound()
+        }
+    }
+
+    /** Nothing old is left to answer then: the tap's request stays the one it was. */
+    @Test fun aTapWhoseCheckWasAnsweredKeepsItsRequestOverTheGap() {
+        checkTaken()
+        assertTrue(controller.startListening())
+        ha.event(VoiceEventType.RUN_END)
+        assertTrue(ha.received().requests().last().bool(1))
+        ha.unsubscribe()
+        ha.received()
+        ha.subscribe(12)
+        assertEquals(0, ha.received().size)
+        assertTheTapsRunWorks("")
+    }
+
+    /** A RUN_START without its answer, because that was lost, doesn't make this Home Assistant one that starts first. */
+    @Test fun aLostAnswerTeachesNothingAboutTheOrder() {
+        start()
+        wake()
+        ha.unsubscribe()
+        ha.received()
+        ha.startResponse() // lost
+        subscribe(12)
+        ha.event(VoiceEventType.RUN_START)
+        ha.event(VoiceEventType.WAKE_WORD_REJECTED)
+        ha.event(VoiceEventType.RUN_END)
+        ha.received()
+        assertQuietAndIdle()
+        anAnsweredCheckStartsLate()
+    }
+
+    /** Learned from one connection, and that client left between runs: it says nothing about the next one. */
+    @Test fun whatOneConnectionTaughtIsForgottenWithTheNext() {
+        checkTaken(startsFirst = true)
+        ha.event(VoiceEventType.WAKE_WORD_REJECTED)
+        ha.event(VoiceEventType.RUN_END)
+        ha.received()
+        assertQuietAndIdle()
+        ha.unsubscribe()
+        ha.received()
+        ha.close()
+        ha = panel.connect()
+        subscribe(12)
+        anAnsweredCheckStartsLate()
+    }
+
+    /** The connection refused the request: Home Assistant knows nothing of it, so there is nothing to wait for. */
+    @Test fun aCheckThatNeverWentOutHoldsNothingUp() {
+        val sent = ArrayList<Boolean>()
+        val c = VoiceAssistantController(
+            send = { _, p -> sent += dev.glassworks.esphome.ProtoMessage(p.toByteArray()).bool(1); true },
+            player = object : UrlPlayer {
+                override fun play(urls: List<String>, onDone: (Boolean) -> Unit) = Unit
+                override fun stop() = Unit
+            },
+            wakeWords = object : WakeWordCatalog {
+                override fun available() = emptyList<dev.glassworks.esphome.WakeWordInfo>()
+                override fun activeIds() = emptyList<String>()
+                override fun setActive(ids: List<String>) = Unit
+            },
+            emit = {}, clock = { 0L },
+        )
+        val refuses = object : VoiceSubscription {
+            override val flags = 12
+            override val active = true
+            override val connected = true
+            override fun sameClient(other: VoiceSubscription) = other === this
+            override fun send(type: Int, payload: dev.glassworks.esphome.ProtoWriter) = false
+        }
+        c.onSubscribe(refuses, true)
+        assertFalse(c.onWakeWord("Okay Nabu", WakeWordMatch(refuses, "okay_nabu", 0.98f, 0.97f, ByteArray(2_560), ByteArray(0))))
+        assertTrue(c.startListening())
+        assertEquals(listOf(true), sent)
     }
 
     @Test fun twoTapsAreOneRun() {
