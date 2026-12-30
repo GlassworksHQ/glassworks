@@ -2904,13 +2904,13 @@ function vitroReannounce() {
 }
 // The dashboard's script files this page couldn't load (island-shims.js notes them): the panel asks for them again, once
 // for all its cards, and says which one is there now (`addScript`). The page adds that one again, as it was; the browser
-// asks for a file that failed afresh. One that was added again and failed once more is `again`: the panel starts no new
-// round of tries for it.
+// asks for a file that failed afresh (GeckoView 144 doesn't for a module: the panel opens a new page there). The ones that
+// were added again and failed once more are named in `again` too: the panel starts no new tries for them.
 const vitroScripts = window.vitroMissingScripts || { files: new Map() };
 const vitroAddedAgain = new Set();
 function vitroMissing() {
   const files = [...vitroScripts.files.keys()];
-  return files.length ? { type: 'scriptsMissing', files: files.map(vitroHaPath), again: files.every((f) => vitroAddedAgain.has(f)) } : null;
+  return files.length ? { type: 'scriptsMissing', files: files.map(vitroHaPath), again: files.filter((f) => vitroAddedAgain.has(f)).map(vitroHaPath) } : null;
 }
 function vitroAddScript(file) {
   const src = [...vitroScripts.files.keys()].find((f) => vitroHaPath(f) === file);

@@ -5,16 +5,19 @@
 package dev.glassworks.engine.conformance
 
 import android.os.SystemClock
+import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.json.JSONArray
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
  * Web cards whose script file Home Assistant serves only a while after the dashboard (#5450), as after a power cut: they're drawn
- * once it's there, in the pages that waited for it. On this run's real Gecko, since it's the browser that has to ask for a
- * failed file again and that says which script failed: one that ran half and threw didn't, and never runs twice.
+ * once it's there. On this run's real Gecko, since it's the browser that says which script failed (one that ran half and threw
+ * didn't, and never runs twice in a page) and that asks for a failed file again: the current engine does, in the pages that
+ * waited. GeckoView 144 may keep a failed module for as long as its page lives, and then the card gets a new page.
  */
 @RunWith(AndroidJUnit4::class)
 class LateScriptTest : EngineHarness() {
@@ -42,12 +45,27 @@ class LateScriptTest : EngineHarness() {
         ha.files[LATE] = "customElements.define('acme-late-card', $CARD);"
         await("both cards are drawn: ${ha.pages}", LONG_MS) { times("drew-one") == 1 && times("drew-two") == 1 }
         SystemClock.sleep(2_000)
-        assertEquals("each page ran the half script once: none loaded again, none got it twice", 3, times("ran-half"))
-        assertEquals("the cards are the same", 3, ha.pages.count { it.startsWith("/hacsfiles/acme/drew-") })
+        assertEquals("each card is drawn once", 3, ha.pages.count { it.startsWith("/hacsfiles/acme/drew-") })
+        // Each page runs the half script once. The two cards that waited may have a second page on the legacy engine only.
+        val pages = times("ran-half")
+        Log.i("LateScriptTest", "GeckoView ${BuildConfig.GECKO}: $pages pages for 3 cards")
+        assertTrue("$pages pages", if (Subjects.legacyGecko) pages in 3..5 else pages == 3)
+    }
+
+    /** The card's own file is there. One it imports comes late, so the browser runs neither. */
+    @Test fun aCardWhoseImportComesLateIsDrawnToo() {
+        ha.files[LATE] = "import './part.js'; customElements.define('acme-late-card', $CARD);"
+        load(open(), Subjects.dashboard(ha))
+        await("the pages ask for the import", LONG_MS) { ha.missed.count { it == PART } >= 3 }
+        SystemClock.sleep(4_000)
+        assertEquals(0, times("drew-one") + times("drew-two"))
+        ha.files[PART] = "export default 1;"
+        await("both cards are drawn: ${ha.pages}", LONG_MS) { times("drew-one") >= 1 && times("drew-two") >= 1 }
     }
 
     private companion object {
         const val LATE = "/hacsfiles/acme/late.js"
+        const val PART = "/hacsfiles/acme/part.js"
         const val HALF = "/hacsfiles/acme/half.js"
 
         /** A legacy emulator without a graphics card takes its time to start a content process. */

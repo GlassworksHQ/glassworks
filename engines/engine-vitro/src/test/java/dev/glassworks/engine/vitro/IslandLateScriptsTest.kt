@@ -98,6 +98,13 @@ class IslandLateScriptsTest {
     private fun pages() = fallback.opens.indices.filter { fallback.opens[it].background == Color.TRANSPARENT }.map { fallback.pages[it] }
     private fun open() = pages().filterNot { it.closed }
 
+    /** The answers under way are in, and what they lead to has happened. */
+    private fun awaitIdle() {
+        val late = view().session!!.lateScripts
+        val asking = late.javaClass.getDeclaredField("asking").apply { isAccessible = true }
+        awaitMain("nothing is under way") { (asking.get(late) as Set<*>).isEmpty() }
+    }
+
     private fun pass(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
     @Suppress("UNCHECKED_CAST")
@@ -126,7 +133,7 @@ class IslandLateScriptsTest {
     }
 
     private fun misses(card: WebIslandCardView, vararg files: String) {
-        says(card, JSONObject().put("type", "scriptsMissing").put("files", JSONArray(files.toList())).put("again", false))
+        says(card, JSONObject().put("type", "scriptsMissing").put("files", JSONArray(files.toList())).put("again", JSONArray()))
         says(card, JSONObject().put("type", "cardError").put("message", "Custom element doesn't exist: acme-card.").put("waiting", true))
     }
 
@@ -141,7 +148,7 @@ class IslandLateScriptsTest {
         val loads = pages().map { it.loads.size }
 
         pass(2_000)
-        awaitMain("the first try") { asked.size == 1 }
+        awaitMain("the first try") { asked.size == 1 }; awaitIdle()
         assertEquals("not there yet", emptyList<String>(), toOne.added())
         served += HACS
         pass(8_000)
@@ -164,7 +171,7 @@ class IslandLateScriptsTest {
         // Another error is the card's own: its file didn't fail.
         says(two, JSONObject().put("type", "cardError").put("message", "You need to define an entity"))
         assertNotNull(two.failure)
-        for (ms in listOf(2_000L, 8_000L, 50_000L)) { val n = asked.size; pass(ms); awaitMain("a try") { asked.size == n + 1 } }
+        for (ms in listOf(2_000L, 8_000L, 50_000L)) { val n = asked.size; pass(ms); awaitMain("a try") { asked.size == n + 1 }; awaitIdle() }
         pass(WebIslandCardView.SCRIPT_WAIT_MS)
         assertNotNull("the wait is over", one.failure)
         assertEquals("its page closed with it", 1, open().size)
@@ -189,7 +196,7 @@ class IslandLateScriptsTest {
         val (one, two, _) = cards()
         misses(one, HACS); misses(two, HACS)
         pass(2_000)
-        awaitMain("a try") { asked.size == 1 }
+        awaitMain("a try") { asked.size == 1 }; awaitIdle()
         server.dashboardConfig = JSONObject("""{"views": [{"path": "a", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]}]}""")
         server.pushEvent(server.eventSubscriptionId("lovelace_updated")!!, JSONObject().put("event_type", "lovelace_updated"))
         awaitMain("the edit is built") { cards().isEmpty() }
@@ -203,7 +210,7 @@ class IslandLateScriptsTest {
         misses(one, HACS); misses(two, HACS)
         // One of them gave up its wait: it's kept for its file, without a page.
         pass(2_000)
-        awaitMain("a try") { asked.size == 1 }
+        awaitMain("a try") { asked.size == 1 }; awaitIdle()
         two.fail("draw", IllegalStateException("made up"))
         idle()
         page.onSignedOut()
@@ -220,22 +227,127 @@ class IslandLateScriptsTest {
         val one = cards().first()
         misses(one, "/api/services/homeassistant/restart", "https://example.com/tracker.js", "//example.com/x.js", "/local/legacy.js")
         pass(2_000)
-        awaitMain("one try") { asked.isNotEmpty() }
+        awaitMain("one try") { asked.isNotEmpty() }; awaitIdle()
         pass(1_000)
         assertEquals(listOf("/local/legacy.js"), asked)
+    }
+
+    /** The page fails on another script too, one that isn't the dashboard's: that's nothing to try again for. */
+    @Test fun aScriptOfAnotherPlaceStartsNoTries() {
+        served += HACS
+        val one = cards().first()
+        val toOne = bridge(one)
+        fun report(vararg again: String) = says(one, JSONObject().put("type", "scriptsMissing")
+            .put("files", JSONArray(listOf(HACS, "https://example.com/tracker.js"))).put("again", JSONArray(again.toList())))
+        report()
+        repeat(200) {
+            val before = toOne.added().size
+            pass(2_000); awaitIdle()
+            if (toOne.added().size > before) report(HACS)
+        }
+        assertEquals(3, asked.size)
+        assertEquals(3, toOne.added().size)
+    }
+
+    /** It can't put off its end by coming again and again: three minutes in all, whatever comes. */
+    @Test fun aCardGivesUpAtItsLatestEndHoweverOftenItsFileComes() {
+        val one = cards().first()
+        misses(one, HACS)
+        val late = one.javaClass.getDeclaredField("lateScripts").apply { isAccessible = true }.get(one) as dev.glassworks.engine.vitro.ui.LateScriptCard
+        repeat(17) { pass(10_000); assertTrue("given at ${(it + 1) * 10} s", late.addScript(HACS)) }
+        assertNull(one.failure)
+        pass(9_000)
+        assertNull("not before", one.failure)
+        pass(1_500)
+        assertNotNull(one.failure)
+        assertFalse("its page is gone", late.addScript(HACS))
+    }
+
+    /**
+     * GeckoView 144 keeps a module that failed for as long as the document lives, so adding it again fails at once, without asking.
+     * The card gets a new page then, where its error card stood. One that's already drawn stays as it is.
+     */
+    @Test fun aPageThatFailsOnAFileThatIsThereIsReplacedAndNotForever() {
+        val (one, two, other) = cards()
+        val kept = other.islandPageView
+        served += HACS
+        fun fail(card: WebIslandCardView, again: Boolean) = says(card, JSONObject().put("type", "scriptsMissing")
+            .put("files", JSONArray(listOf(HACS))).put("again", JSONArray(if (again) listOf(HACS) else emptyList<String>())))
+        fail(other, false)
+        misses(one, HACS); misses(two, HACS)
+        val opened = pages().size
+        pass(2_000)
+        awaitMain("a try") { asked.size == 1 }; awaitIdle()
+        listOf(one, two, other).forEach { fail(it, true) }
+        pass(300); awaitIdle()
+        val now = cards()
+        assertEquals("two new pages, in one go", opened + 2, pages().size)
+        assertTrue(one !in now && two !in now)
+        assertSame("the drawn card's page stays", kept, now[2].islandPageView)
+
+        // A file that's there and never loads: each new page fails on it as well. It ends with the tries.
+        repeat(120) {
+            for (card in cards().take(2)) if (card.failure == null && card.islandSlotId != null) {
+                slots().getValue(card.islandSlotId!!).onConnected {}
+                fail(card, card in seen); seen += card
+                says(card, JSONObject().put("type", "cardError").put("message", "Custom element doesn't exist: acme-card.").put("waiting", true))
+            }
+            pass(5_000); awaitIdle()
+        }
+        assertTrue("bounded: ${asked.size} requests, ${pages().size} pages", asked.size <= 4 && pages().size <= opened + 8)
+        val end = asked.size to pages().size
+        pass(3_600_000); awaitIdle()
+        assertEquals(end, asked.size to pages().size)
+        assertTrue("error cards in the end", cards().take(2).all { it.failure != null })
+    }
+
+    private val seen = HashSet<WebIslandCardView>()
+
+    /** Built again below the first screen: the page stays where somebody scrolled it, now or when they come back to it. */
+    @Test fun buildingACardAgainKeepsTheScrollPosition() {
+        val lamps = (1..90).joinToString(",") { """{"type": "tile", "entity": "light.lounge_lamp"}""" }
+        for (hidden in listOf(false, true)) {
+            server.dashboardConfig = JSONObject("""{"views": [
+              {"path": "a", "max_columns": 1, "type": "sections", "sections": [{"type": "grid", "cards": [$lamps, {"type": "custom:acme-card", "entity": "light.lounge_lamp", "n": $hidden}]}]},
+              {"path": "b", "cards": [{"type": "tile", "entity": "light.lounge_lamp"}]}]}""")
+            server.pushEvent(server.eventSubscriptionId("lovelace_updated")!!, JSONObject().put("event_type", "lovelace_updated"))
+            awaitMain("the edit is built") { cards().size == 1 && !view().buildInProgress && cards().single().islandConfig.raw.has("n") && cards().single().islandConfig.raw.getBoolean("n") == hidden }
+            fun settle() = repeat(5) { pass(100); awaitIdle() }
+            settle()
+            served.clear()
+            asked.clear()
+            val card = cards().single()
+            slots().getValue(card.islandSlotId!!).onConnected {}
+            misses(card, HACS)
+            repeat(20) { pass(10_000); awaitIdle() }
+            assertNotNull("it gave up", card.failure)
+            view().currentScroll()!!.scrollTo(0, 150)
+            settle()
+            assertEquals("the page is longer than the screen", 150, view().currentScroll()!!.scrollY)
+            served += HACS
+            if (hidden) { page.load("$base/wall-test/b"); idle() }
+            val before = asked.size
+            view().session!!.lateScripts.shown()
+            pass(6_000); awaitIdle()
+            assertEquals("the opening's one try", before + 1, asked.size)
+            if (hidden) page.load("$base/wall-test/a")
+            awaitMain("built again") { cards().single() !== card && !view().buildInProgress }
+            settle()
+            assertEquals("hidden meanwhile: $hidden", 150, view().currentScroll()!!.scrollY)
+        }
     }
 
     /** A page handed to the next build of its card says again what it misses: that card gets the file. */
     @Test fun aPageHandedOverStillGetsItsFile() {
         val other = cards()[2]
-        says(other, JSONObject().put("type", "scriptsMissing").put("files", JSONArray(listOf(HACS))).put("again", false))
+        says(other, JSONObject().put("type", "scriptsMissing").put("files", JSONArray(listOf(HACS))).put("again", JSONArray()))
         view().setUserTheme("night", true)
         idle()
         val next = cards()[2]
         assertNotSame(other, next)
         assertSame(other.islandConfig.raw, next.islandConfig.raw)
         val sent = bridge(next)
-        says(next, JSONObject().put("type", "scriptsMissing").put("files", JSONArray(listOf(HACS))).put("again", false))
+        says(next, JSONObject().put("type", "scriptsMissing").put("files", JSONArray(listOf(HACS))).put("again", JSONArray()))
         served += HACS
         pass(2_000)
         awaitMain("the card that holds the page now passes it on") { sent.added() == listOf(HACS) }

@@ -1108,7 +1108,7 @@ test('a script file that failed is reported, and added again once, as it was, wh
   const missing = { files: new Map([[HACS, 'module'], ['/local/old.js', '']]), changed: null };
   const page = await openPage({ card: plainCard, defineLater: true, missing });
   const said = () => page.ws().sent.filter((m) => m.type === 'scriptsMissing');
-  assert.deepEqual(said(), [{ type: 'scriptsMissing', files: [HACS, '/local/old.js'], again: false }], 'what failed before the bridge opened');
+  assert.deepEqual(said(), [{ type: 'scriptsMissing', files: [HACS, '/local/old.js'], again: [] }], 'what failed before the bridge opened');
   assert.deepEqual(page.scripts, [], 'nothing is added until the panel says so');
 
   page.ws().push({ type: 'addScript', file: HACS });
@@ -1129,9 +1129,9 @@ test('a script file that failed is reported, and added again once, as it was, wh
   // One that fails once more is said as such, and again on the next bridge.
   missing.files.set(HACS, 'module');
   missing.changed();
-  assert.deepEqual(said(), [{ type: 'scriptsMissing', files: [HACS], again: true }]);
+  assert.deepEqual(said(), [{ type: 'scriptsMissing', files: [HACS], again: [HACS] }]);
   await reconnect(page);
-  assert.deepEqual(said(), [{ type: 'scriptsMissing', files: [HACS], again: true }]);
+  assert.deepEqual(said(), [{ type: 'scriptsMissing', files: [HACS], again: [HACS] }]);
 });
 
 test('a page whose scripts all loaded says nothing about them', async () => {

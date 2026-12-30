@@ -7,10 +7,17 @@ package dev.glassworks.engine.vitro.ui
 import android.os.SystemClock
 import android.util.Log
 import android.view.View
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import org.json.JSONObject
 
 /** A web card whose page couldn't load some of the dashboard's script files ([LateScripts]). Main thread. */
 internal interface LateScriptCard {
     val view: View
+
+    /** The same for the card that's built in this one's place. */
+    val key: String
 
     /** The card's page adds [file] again. False without a page (the card gave up its wait): it needs a new one. */
     fun addScript(file: String): Boolean
@@ -21,137 +28,182 @@ internal interface LateScriptCard {
  * them (#5450). After a power cut Home Assistant answers before HACS serves its files, and a page asks for each only once, so
  * its card stayed the error card until somebody reloaded the dashboard.
  *
- * Each missing file is asked for once per try, however many cards miss it: [GAPS_MS] after the first miss, then again from the
- * start when Home Assistant has started (or the connection is a new one). When those tries are over, only a dashboard that
- * comes back on screen asks once more ([shown]). A file that's there now goes back to the cards: their pages add it
- * again, and a card that gave up its wait is built again in its place. A page never lists a script that ran, or ran half and
- * threw, so none runs twice (island-shims.js).
+ * Each missing file has its own count of tries, however many cards miss it: after each of [GAPS_MS], then again from the start
+ * when Home Assistant has started (or the connection is a new one). When they're used up, only two things ask once more: a
+ * dashboard that comes back on screen ([shown]), and a card that never had the file. What a page says about a file it was given
+ * already starts nothing, nor does a card built again for one, so a file that's there and never loads ends like one that's
+ * never there.
+ *
+ * A file that's there now goes back to the cards: their pages add it again, and a card that gave up its wait is built again in its
+ * place. So is one whose page fails on it once more ([renew]). A page never lists a script that ran, or ran half and threw, so
+ * none runs twice (island-shims.js).
  *
  * Listens, and has a timer, only while a card waits. Main thread.
  */
 internal class LateScripts(private val session: VitroSession) {
-    private val waiting = LinkedHashMap<String, LinkedHashSet<LateScriptCard>>()
+    /** One file, for as long as the connection lasts: its count stays when no card misses it any more. */
+    private class Missing {
+        val cards = LinkedHashSet<LateScriptCard>()
+        var left = GAPS_MS.size
+        /** When it's asked for next ([SystemClock.uptimeMillis]), or [NEVER]. */
+        var due = NEVER
+        /** The cards built again for it ([LateScriptCard.key]). */
+        val renewed = HashSet<String>()
+    }
+
+    private val missing = LinkedHashMap<String, Missing>()
     private val asking = HashSet<String>()
     private var timer: Runnable? = null
-    private var due = 0L
     private var unwatch: (() -> Unit)? = null
-
-    /** The next of [GAPS_MS], and the connection it counts for: a new connection starts them again. */
-    private var step = 0
     private var epoch = 0L
     private var running = false
+
+    /** Cards that wait to be built again together ([renew]), and the time up to which that shows them, which is no opening. */
+    private val renewing = LinkedHashSet<LateScriptCard>()
+    private val buildRenewed = Runnable { buildAgain(renewing.toList()).also { renewing.clear() } }
+    private var quietUntil = 0L
+
+    private val now get() = SystemClock.uptimeMillis()
 
     /** Whether Home Assistant (or the host it names) serves [the file][isThere] now. Off the main thread; tests set it. */
     internal var there: (String) -> Boolean = ::isThere
 
     /**
-     * [card]'s page misses [files], all of them (none: it misses nothing any more). [again]: it had them back already and
-     * they failed once more, which starts no tries of its own, so a file that's there and never loads can't keep the panel asking.
+     * [card]'s page misses [files], all of them (none: it misses nothing any more). [again]: the ones among them it was given
+     * already.
      */
-    fun wait(card: LateScriptCard, files: Set<String>, again: Boolean) {
+    fun wait(card: LateScriptCard, files: Set<String>, again: Set<String>) {
         VitroThreads.assertMain("LateScripts.wait")
-        if (waiting.isEmpty() && !again) step = 0
-        drop(card)
-        files.forEach { waiting.getOrPut(it) { LinkedHashSet() } += card }
-        if (waiting.isEmpty()) return stop()
-        if (unwatch == null) {
-            running = isRunning(session.haConfig())
-            unwatch = session.watchConfig { config -> session.main.post { heard(config) } }
+        for ((file, m) in missing) if (file !in files) m.cards -= card
+        if (session.haConnectionEpoch() != epoch) {
+            epoch = session.haConnectionEpoch()
+            missing.values.forEach(::startOver)
         }
-        val now = session.haConnectionEpoch()
-        if (now != epoch) { epoch = now; step = 0 }
-        if (!next() && !again) schedule(GAPS_MS[0])
+        for (file in files) {
+            val m = missing.getOrPut(file, ::Missing)
+            val first = m.cards.add(card) && file !in again && card.key !in m.renewed
+            if (m.due != NEVER || file in asking) continue
+            if (m.left > 0) plan(m) else if (first) m.due = now + GAPS_MS[0]
+        }
+        follow()
     }
 
     /** [card] left the page, or its session ended: nothing is asked for on its account. */
     fun leave(card: LateScriptCard) {
         VitroThreads.assertMain("LateScripts.leave")
-        drop(card)
-        if (waiting.isEmpty()) stop()
+        renewing -= card
+        missing.values.forEach { it.cards -= card }
+        follow()
+    }
+
+    /** A card is on screen again (its dashboard or its view was opened): one try now for each file, ahead of the ones to come. */
+    fun shown() {
+        if (now < quietUntil) return
+        for ((file, m) in missing) {
+            if (m.cards.isEmpty() || file in asking || m.due <= now) continue
+            if (m.due != NEVER) m.left++ // it still comes, after this one
+            m.due = now
+        }
+        follow()
     }
 
     /**
-     * A card is on screen again (its dashboard or its view was opened): one try now, for all of them. It takes the place of a
-     * wait for a later one, which starts over after it: the round loses no try.
+     * [card]'s page added [files] again and fails on them once more, though they were there: the card is built again with a new
+     * page. GeckoView 144 (the legacy build) keeps a module that failed, or whose import did, for as long as its document lasts,
+     * and never asks for it again. Cards that say so together are built together.
      */
-    fun shown() {
-        if (waiting.isEmpty() || asking.isNotEmpty()) return
-        if (timer != null) {
-            if (due <= SystemClock.uptimeMillis()) return
-            stopTimer()
-            step = maxOf(0, step - 1)
-        }
-        schedule(0L)
+    fun renew(card: LateScriptCard, files: Set<String>) {
+        for (file in files) missing[file]?.renewed?.add(card.key)
+        if (renewing.isEmpty()) session.main.postDelayed(buildRenewed, TOGETHER_MS)
+        renewing += card
     }
 
-    private fun drop(card: LateScriptCard) {
-        waiting.values.removeAll { it -= card; it.isEmpty() }
+    private fun startOver(m: Missing) {
+        m.left = GAPS_MS.size
+        m.due = NEVER
+        m.renewed.clear()
     }
 
-    private fun stop() {
-        unwatch?.invoke()
-        unwatch = null
-        stopTimer()
+    private fun plan(m: Missing) {
+        m.due = now + GAPS_MS[GAPS_MS.size - m.left]
+        m.left--
     }
 
-    private fun stopTimer() {
+    /** Listens while a card waits, and has the timer on the next try. */
+    private fun follow() {
         timer?.let(session.main::removeCallbacks)
         timer = null
+        val waiting = missing.values.filter { it.cards.isNotEmpty() }
+        if (waiting.isEmpty()) {
+            unwatch?.invoke()
+            unwatch = null
+            return
+        }
+        if (unwatch == null) {
+            running = isRunning(session.haConfig())
+            unwatch = session.watchConfig { config -> session.main.post { heard(config) } }
+        }
+        val next = waiting.minOf { it.due }
+        if (next != NEVER) timer = Runnable { timer = null; ask() }.also { session.main.postDelayed(it, maxOf(0L, next - now)) }
     }
 
-    private fun isRunning(haConfig: org.json.JSONObject) = haConfig.optString("state", "RUNNING") == "RUNNING"
+    private fun isRunning(haConfig: JSONObject) = haConfig.optString("state", "RUNNING") == "RUNNING"
 
-    private fun heard(config: org.json.JSONObject) {
+    private fun heard(config: JSONObject) {
         if (unwatch == null) return
         val was = running
         running = isRunning(config)
-        val now = session.haConnectionEpoch()
-        if (!running || was && now == epoch) return
-        epoch = now
-        step = 0
-        stopTimer()
-        schedule(0L)
-    }
-
-    /** The next try of the round; false once they're over. */
-    private fun next(): Boolean {
-        if (timer != null || asking.isNotEmpty()) return true
-        if (step == GAPS_MS.size) return false
-        schedule(GAPS_MS[step++])
-        return true
-    }
-
-    private fun schedule(afterMs: Long) {
-        if (timer != null || asking.isNotEmpty()) return
-        due = SystemClock.uptimeMillis() + afterMs
-        timer = Runnable { timer = null; ask() }.also { session.main.postDelayed(it, afterMs) }
+        val connection = session.haConnectionEpoch()
+        if (!running || was && connection == epoch) return
+        epoch = connection
+        missing.forEach { (file, m) -> startOver(m); if (file !in asking) m.due = now }
+        follow()
     }
 
     private fun ask() {
-        asking += waiting.keys
-        for (file in asking.toList()) ImagePool.executor.execute {
-            val found = runCatching { there(file) }.getOrDefault(false)
-            session.main.post { answered(file, found) }
+        for ((file, m) in missing) {
+            if (m.cards.isEmpty() || m.due > now) continue
+            m.due = NEVER
+            asking += file
+            PROBE.execute {
+                val found = runCatching { there(file) }.getOrDefault(false)
+                session.main.post { answered(file, found) }
+            }
         }
+        follow()
     }
 
     private fun answered(file: String, found: Boolean) {
         asking -= file
-        if (found) arrived(file)
-        if (waiting.isNotEmpty()) next()
+        val m = missing[file] ?: return
+        if (found) arrived(file, m)
+        if (m.cards.isNotEmpty() && m.due == NEVER && m.left > 0) plan(m)
+        follow()
     }
 
-    private fun arrived(file: String) {
-        val cards = waiting.remove(file) ?: return
+    private fun arrived(file: String, m: Missing) {
+        val cards = m.cards.toList()
+        if (cards.isEmpty()) return
         Log.i(TAG, "A script file that didn't load is there now: ${cards.size} web cards get it again")
+        m.cards.clear()
         val closed = cards.filterNot { it.addScript(file) }
-        for ((page, theirs) in closed.groupBy { c -> generateSequence(c.view.parent) { it.parent }.firstOrNull { it is VitroView } as VitroView? }) {
-            // Not on a page now (a view prepared ahead): built again when it's shown and the file asked for once more.
-            if (page == null) { waiting.getOrPut(file) { LinkedHashSet() } += theirs; continue }
-            theirs.forEach(::drop)
+        val built = buildAgain(closed)
+        m.renewed += built.map { it.key }
+        // Not on a page now (a view prepared ahead): built again when it's shown and the file asked for once more.
+        m.cards += closed - built
+    }
+
+    /** Builds the views that hold [cards] again. The ones that are on a page. */
+    private fun buildAgain(cards: List<LateScriptCard>): Set<LateScriptCard> {
+        val done = HashSet<LateScriptCard>()
+        for ((page, theirs) in cards.groupBy { c -> generateSequence(c.view.parent) { it.parent }.firstOrNull { it is VitroView } as VitroView? }) {
+            if (page == null) continue
+            theirs.forEach { card -> missing.values.forEach { it.cards -= card } }
+            quietUntil = now + QUIET_MS
             page.buildAgainWith(theirs.map { it.view })
+            done += theirs
         }
-        if (waiting.isEmpty()) stop()
+        return done
     }
 
     /**
@@ -170,8 +222,20 @@ internal class LateScripts(private val session: VitroSession) {
 
     internal companion object {
         private const val TAG = "VitroIsland"
+        private const val NEVER = Long.MAX_VALUE
 
         /** From one try to the next: 2, 10 and 60 seconds after Home Assistant has started, or after the first miss. */
         val GAPS_MS = longArrayOf(2_000L, 8_000L, 50_000L)
+
+        /** The pages of one dashboard say what they miss within a moment of each other. */
+        const val TOGETHER_MS = 300L
+
+        /** How long a rebuild of its own may take to show its cards. */
+        private const val QUIET_MS = 5_000L
+
+        /** One file at a time, on a thread of its own: a host that doesn't answer takes 13 s, and no picture waits for it. */
+        private val PROBE = ThreadPoolExecutor(1, 1, 30, TimeUnit.SECONDS, LinkedBlockingQueue()) { r ->
+            Thread(r, "vitro-late-scripts").apply { isDaemon = true }
+        }.apply { allowCoreThreadTimeOut(true) }
     }
 }

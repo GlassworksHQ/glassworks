@@ -657,7 +657,7 @@ class WebIslandCardView(
             }
             // The late script arrived: the page makes the card, which takes the error card's place.
             "cardDefined" -> report { scriptArrived() }
-            "scriptsMissing" -> report { lateScripts.missing(msg.optJSONArray("files"), msg.optBoolean("again")) }
+            "scriptsMissing" -> report { lateScripts.missing(msg.optJSONArray("files"), msg.optJSONArray("again")) }
             "frame" -> report { loading?.frame(msg.optInt("id")) }
             // The page's document went hidden or visible (island-bridge.js, vitroReportVisibility). Hidden while this
             // card shows it, it paints nothing and its island keeps its last frame: it's asked to show again.

@@ -42,6 +42,7 @@ class LateScriptsTest {
     private val watchers = CopyOnWriteArrayList<(JSONObject) -> Unit>()
     private var config = JSONObject().put("state", "RUNNING")
     private var epoch = 1L
+    private var cards = 0
     private val late by lazy {
         LateScripts(
             testSession(
@@ -51,7 +52,7 @@ class LateScriptsTest {
         ).also { it.there = { file -> asked += file; file in served } }
     }
 
-    private inner class Card(private val page: Boolean = true) : LateScriptCard {
+    private inner class Card(private val page: Boolean = true, override val key: String = "card ${cards++}") : LateScriptCard {
         val got = ArrayList<String>()
         override val view = View(activity)
         override fun addScript(file: String): Boolean { if (page) got += file; return page }
@@ -82,7 +83,7 @@ class LateScriptsTest {
 
     @Test fun oneRequestForAllTheCardsThatMissAFile() {
         val cards = List(5) { Card() }
-        cards.forEach { late.wait(it, setOf(MUSHROOM), again = false) }
+        cards.forEach { late.wait(it, setOf(MUSHROOM), again = emptySet()) }
         pass(2_000)
         assertEquals("one request, not one per card", listOf(MUSHROOM), asked)
         assertTrue(cards.all { it.got.isEmpty() })
@@ -97,7 +98,7 @@ class LateScriptsTest {
     }
 
     @Test fun aFileThatNeverComesIsAskedForThreeTimesThenOnlyWhenADashboardOpensOrHomeAssistantStarts() {
-        late.wait(Card(), setOf(GONE), again = false)
+        late.wait(Card(), setOf(GONE), again = emptySet())
         pass(1_999)
         assertEquals(0, asked.size)
         pass(1); assertEquals("after 2 s", 1, asked.size)
@@ -126,7 +127,7 @@ class LateScriptsTest {
     /** Somebody opens the dashboard while the next try is still most of a minute away. */
     @Test fun anOpeningDoesNotWaitForTheNextTry() {
         val card = Card()
-        late.wait(card, setOf(MUSHROOM), again = false)
+        late.wait(card, setOf(MUSHROOM), again = emptySet())
         pass(2_000); pass(8_000); pass(5_000)
         assertEquals(2, asked.size)
         late.shown(); late.shown(); settle()
@@ -141,19 +142,19 @@ class LateScriptsTest {
     }
 
     @Test fun aNewCardForAFileWhoseTriesAreOverGetsOneTry() {
-        late.wait(Card(), setOf(GONE), again = false)
+        late.wait(Card(), setOf(GONE), again = emptySet())
         pass(2_000); pass(8_000); pass(50_000)
         assertEquals(3, asked.size)
-        late.wait(Card(), setOf(GONE), again = false)
+        late.wait(Card(), setOf(GONE), again = emptySet())
         pass(3_600_000)
         assertEquals(4, asked.size)
     }
 
     @Test fun onlyTheFileThatIsThereGoesBackAndOnlyToTheCardsThatMissIt() {
         val both = Card(); val one = Card(); val other = Card()
-        late.wait(both, setOf(MUSHROOM, GONE), again = false)
-        late.wait(one, setOf(MUSHROOM), again = false)
-        late.wait(other, setOf(GONE), again = false)
+        late.wait(both, setOf(MUSHROOM, GONE), again = emptySet())
+        late.wait(one, setOf(MUSHROOM), again = emptySet())
+        late.wait(other, setOf(GONE), again = emptySet())
         served += MUSHROOM
         pass(2_000)
         assertEquals(listOf(MUSHROOM), both.got)
@@ -167,11 +168,11 @@ class LateScriptsTest {
     @Test fun aFileThatIsThereAndNeverLoadsEndsWithTheRound() {
         served += MUSHROOM
         val card = Card()
-        late.wait(card, setOf(MUSHROOM), again = false)
+        late.wait(card, setOf(MUSHROOM), again = emptySet())
         repeat(50) {
             val before = card.got.size
             pass(60_000)
-            if (card.got.size > before) late.wait(card, setOf(MUSHROOM), again = true)
+            if (card.got.size > before) late.wait(card, setOf(MUSHROOM), again = setOf(MUSHROOM))
         }
         assertEquals(3, asked.size)
         assertEquals(3, card.got.size)
@@ -181,8 +182,8 @@ class LateScriptsTest {
 
     @Test fun aCardThatLeftIsNotWaitedForNorTold() {
         val left = Card(); val stays = Card()
-        late.wait(left, setOf(MUSHROOM), again = false)
-        late.wait(stays, setOf(MUSHROOM), again = false)
+        late.wait(left, setOf(MUSHROOM), again = emptySet())
+        late.wait(stays, setOf(MUSHROOM), again = emptySet())
         late.leave(left)
         served += MUSHROOM
         pass(2_000)
@@ -191,7 +192,7 @@ class LateScriptsTest {
 
         // The last one leaves: no request, no timer, nobody listening, also with a request under way.
         served.clear(); asked.clear()
-        late.wait(stays, setOf(GONE), again = false)
+        late.wait(stays, setOf(GONE), again = emptySet())
         late.leave(stays)
         pass(3_600_000)
         heard("STARTING"); heard("RUNNING"); late.shown(); settle()
@@ -199,28 +200,69 @@ class LateScriptsTest {
         assertTrue(watchers.isEmpty())
         val gone = Card()
         late.there = { file -> asked += file; true }
-        late.wait(gone, setOf(MUSHROOM), again = false)
+        late.wait(gone, setOf("/local/other.js"), again = emptySet())
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(2_000))
         late.leave(gone)
         settle()
         assertEquals("an answer after it left", emptyList<String>(), gone.got)
     }
 
-    /** A page that lost another file since says all of them: no extra request, and the round goes on where it was. */
-    @Test fun aSecondMissingFileJoinsTheRound() {
+    /** Each file has its own tries: a second one a page misses has all of them, and gives the first no more. */
+    @Test fun aSecondMissingFileHasItsOwnTries() {
         val card = Card()
-        late.wait(card, setOf(GONE), again = false)
+        late.wait(card, setOf(GONE), again = emptySet())
         pass(1_000)
-        late.wait(card, setOf(GONE, MUSHROOM), again = false)
+        late.wait(card, setOf(GONE, MUSHROOM), again = emptySet())
         pass(1_000)
-        assertEquals(listOf(MUSHROOM, GONE), asked.sorted())
+        assertEquals(listOf(GONE), asked)
+        pass(1_000)
+        assertEquals(listOf(GONE, MUSHROOM), asked)
         pass(8_000); pass(50_000); pass(3_600_000)
-        assertEquals(6, asked.size)
+        assertEquals(listOf(3, 3), listOf(GONE, MUSHROOM).map { f -> asked.count { it == f } })
+    }
+
+    /** One file is there and never loads, another never comes: the page says both each time, for as long as it lives. */
+    @Test fun aFileThatNeverLoadsBesideOneThatNeverComesEndsToo() {
+        served += MUSHROOM
+        val card = Card()
+        late.wait(card, setOf(MUSHROOM, GONE), again = emptySet())
+        repeat(400) {
+            val before = card.got.size
+            pass(2_000)
+            if (card.got.size > before) late.wait(card, setOf(GONE, MUSHROOM), again = setOf(MUSHROOM))
+        }
+        assertEquals(listOf(3, 3), listOf(GONE, MUSHROOM).map { f -> asked.count { it == f } })
+        // And with a card that's built again for it each time, saying nothing of what the one before it had.
+        val built = Card(key = card.key)
+        late.renew(card, setOf(MUSHROOM)); late.leave(card)
+        late.wait(built, setOf(MUSHROOM, GONE), again = emptySet())
+        pass(3_600_000)
+        assertEquals("one more for the file it didn't come for", 7, asked.size)
+        assertEquals(3, asked.count { it == MUSHROOM })
+    }
+
+    /** One request at a time, and none of them on the threads the pictures load on. */
+    @Test fun aHostThatDoesNotAnswerHoldsUpNothingElse() {
+        val hold = java.util.concurrent.CountDownLatch(1)
+        val threads = CopyOnWriteArrayList<String>()
+        late.there = { threads += Thread.currentThread().name; hold.await(); false }
+        try {
+            late.wait(Card(), (1..5).map { "/local/$it.js" }.toSet(), again = emptySet())
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(2_000))
+            awaitCondition("the first one is asked for", tick = { idle() }) { threads.isNotEmpty() }
+            val pictures = java.util.concurrent.CountDownLatch(8)
+            repeat(8) { dev.glassworks.engine.vitro.ui.ImagePool.executor.execute { pictures.countDown() } }
+            assertTrue("pictures go on", pictures.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            assertEquals("one at a time", 1, threads.size)
+        } finally { hold.countDown() }
+        settle()
+        assertEquals(setOf("vitro-late-scripts"), threads.toSet())
+        assertEquals(5, threads.size)
     }
 
     @Test fun aCardWithoutAPageOrADashboardIsKeptForTheNextOpening() {
         val card = Card(page = false)
-        late.wait(card, setOf(MUSHROOM), again = false)
+        late.wait(card, setOf(MUSHROOM), again = emptySet())
         served += MUSHROOM
         pass(2_000); pass(8_000); pass(50_000); pass(3_600_000)
         assertEquals("bounded, like any other", 3, asked.size)

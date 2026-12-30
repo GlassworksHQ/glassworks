@@ -421,6 +421,8 @@ internal fun VitroView.buildAgainWith(cards: Collection<View>) {
 
 private fun VitroView.buildAgain(views: Set<Int>) {
     for (index in views) {
+        // It comes back scrolled as it is, with the text typed in it, now or when it's shown.
+        keptViews.remember(index)
         if (index == currentViewIndex) renderView(index, forceRebuild = true, pushHistory = false, inPlace = true)
         // A hidden view keeps its tree, live islands and all, and is built again when it's shown: they're handed
         // over then, and only the dead card opens a new page.
