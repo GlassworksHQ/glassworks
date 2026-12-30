@@ -22,9 +22,15 @@ import dev.glassworks.engine.vitro.cards.HaConfirmDialog
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.SidebarPanel
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.HaToast
+import dev.glassworks.engine.vitro.ui.HaToastHost
+import dev.glassworks.engine.vitro.ui.SidebarRows
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroView
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -99,6 +105,42 @@ class PageParagraphTest {
         val label = all(alert).filterIsInstance<TextView>().single { it.text.contains("Unable") }
         assertTrue(label.lineCount > 1)
         startsAtPageEdge(label, rtl)
+    }
+
+    @Test fun toastKeepsEveryParagraphAtThePageEdge() = pages { ctx, rtl ->
+        val host = HaToastHost(activity) { ctx.theme }
+        show(host, ctx.px(360f))
+        val message = if (rtl) "\u05e9\u05dc\u05d5\u05dd\nKitchen" else "Saved\nKitchen"
+        host.show(HaToast(message))
+        repeat(3) { ShadowLooper.idleMainLooper() }
+        val text = all(host).filterIsInstance<TextView>().single { it.text.toString() == message }
+        startsAtPageEdge(text, rtl)
+        assertEquals(message, text.text.toString())
+    }
+
+    @Test fun sidebarEnglishPanelNameAndProfileFollowThePage() = pages { ctx, rtl ->
+        val owner = VitroView(activity, EntityStore(), 0)
+        val panel = requireNotNull(SidebarPanel.of("lights", JSONObject().put("title", "Lights")))
+        val dock = SidebarRows(owner, owner.headerTheme(), false, true, "lights")
+            .build(listOf(panel), JSONObject().put("name", "Sam"), 0, 0)
+        show(dock, ctx.px(256f))
+        for (name in listOf("Lights", "Sam")) {
+            val label = all(dock).filterIsInstance<TextView>().single { it.text.toString() == name }
+            startsAtPageEdge(label, rtl)
+        }
+    }
+
+    @Test fun numericCodeKeepsTheEyeAtTheOppositeEdge() = pages { ctx, rtl ->
+        val dialog = EnterCodeView(ctx, true, "Home", null, {}, {})
+        show(dialog, ctx.px(520f))
+        val input = dialog.codeInput
+        val box = input.parent as ViewGroup
+        val eye = box.getChildAt(box.childCount - 1)
+        if (rtl) assertTrue(eye.right <= input.paddingLeft) else assertTrue(eye.left >= input.width - input.paddingRight)
+        type(input, rtl, "1234")
+        eye.performClick()
+        assertEquals("1234", dialog.code)
+        assertEquals(4, input.selectionEnd)
     }
 
     private fun type(input: EditText, rtl: Boolean, value: String) {
