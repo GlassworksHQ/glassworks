@@ -10,9 +10,12 @@ import {
   firmwareFromVendorProp,
   osBuild,
   timeBucket,
+  kilnBuildTime,
   usbVersion,
+  validOutcome,
   versionLabel,
 } from '../public/install-stats.mjs';
+import { chance, counts, fewest, frameInstalls, jump } from '../public/install-tries.mjs';
 
 const worker = await start();
 after(() => worker.mf.dispose());
@@ -426,7 +429,7 @@ test('counts anonymous APK download clicks and renders them without affecting co
     ui.stats().map(([label, value]) => [label, value]),
     [
       ['Results', '2'],
-      ['Completion rate', '100%'],
+      ['Completion rate', 'Too few'],
       ['Most common stop', 'None'],
       ['APK downloads', '6'],
       ['Frames', '1'],
@@ -495,4 +498,207 @@ test('tracks abandoned installs separately from errors without penalizing comple
   assert.deepEqual(ui.text('.outcome h4'), ['Stopped2', 'Completed8', 'Abandoned4']);
   assert.match(ui.main.textContent, /Start installerDevice picker canceled/);
   assert.match(ui.main.textContent, /Install appTab closed or navigated away/);
+});
+
+// ---- installs, not results: tries, Kiln's build and the computer's system ------------------------------------------
+const xl = 'shelly-wall-display-xl';
+const stamp = (ms) => new Date(ms).toISOString().replace(/\D/g, '').slice(0, 12);
+const buildAt = (ms, commit = 'a82de72') => stamp(ms) + '-' + commit;
+const recent = buildAt(Date.now() - 86400_000);
+const stopped = { result: 'failure', frame: xl, phase: 'boot', reason: 'usbSilent', last: 'connected', step: 'read' };
+const done = { result: 'success', frame: xl, firmware: '2.8.6', duration: 2 };
+const of = async (frame) => (await summary()).installs.find((x) => x.frame === frame);
+
+test('takes the new fields only from their lists, and an older Kiln without them as before', async () => {
+  const frames = { [xl]: [], 'generic-android': [] };
+  const all = { ...stopped, try: 2, kiln: recent, system: 'windows' };
+  assert.ok(validOutcome(all, frames));
+  for (const key of ['try', 'kiln', 'system', 'step']) {
+    const { [key]: _, ...without } = all;
+    assert.ok(validOutcome(without, frames), key);
+  }
+  for (const extra of [
+    { try: 0 }, { try: 5 }, { try: '1' }, { try: null },
+    { system: 'Windows' }, { system: 'Windows 11' }, { system: 'constructor' }, { system: null },
+    { step: 'reading' }, { step: 'toString' }, { step: null },
+    { kiln: 'c52a8e6' }, { kiln: '20261230-c52a8e6' }, { kiln: '202613301942-c52a8e6' }, { kiln: '202602301942-c52a8e6' },
+    { kiln: '202612301942-C52A8E6' }, { kiln: '202612301942-c52a8e6d' }, { kiln: null },
+    { tries: 2 }, { browser: 'Chrome 154' }, { userAgent: 'Mozilla/5.0' }, { error: 'USB read timed out' },
+  ])
+    assert.equal((await post({ ...all, ...extra })).status, 400, JSON.stringify(extra));
+  // a success has no step it stopped at, a closed list is no try, and a download says only which Kiln it came from
+  assert.equal((await post({ ...done, step: 'read' })).status, 400);
+  const closed = { result: 'abandoned', frame: xl, phase: 'connect', reason: 'usbNotPicked', last: 'none', step: 'pick' };
+  assert.equal((await post({ ...closed, try: 1 })).status, 400);
+  const download = { result: 'download', frame: 'generic-android', apkLine: 'generic', abi: 'arm64-v8a' };
+  assert.ok(validOutcome({ ...download, kiln: recent }, frames));
+  for (const extra of [{ try: 1 }, { system: 'linux' }, { step: 'pick' }]) assert.equal((await post({ ...download, ...extra })).status, 400);
+  assert.equal(kilnBuildTime('202612301942-c52a8e6'), Date.UTC(2026, 11, 30, 19, 42));
+});
+
+test('a build from the future is refused, and one older than 60 days is only an older one', async () => {
+  const frame = 'dahua-vth5341g';
+  assert.equal((await post({ ...stopped, frame, try: 1, kiln: buildAt(Date.now() + 2 * 86400_000) })).status, 400);
+  assert.equal((await post({ ...stopped, frame, try: 1, kiln: buildAt(Date.now() - 90 * 86400_000) })).status, 204);
+  assert.deepEqual((await of(frame)).builds, [{ kiln: 'other', started: 1, finished: 0, stopped: 1, left: 0 }]);
+});
+
+test('made-up builds can\'t fill the counts', async () => {
+  const frame = 'sonoff-nspanel-pro-120';
+  for (let i = 0; i < 64; i++) {
+    const kiln = buildAt(Date.now() - 86400_000, i.toString(16).padStart(7, '0'));
+    assert.equal((await post({ ...stopped, frame, try: 1, kiln })).status, 204);
+  }
+  const { builds } = await of(frame);
+  assert.equal(builds.length, 61);
+  assert.equal(builds.find((b) => b.kiln === 'other').started, 4);
+});
+
+test('one install tried again and again is one install', async () => {
+  assert.equal((await post({ ...stopped, try: 1, kiln: recent, system: 'windows' })).status, 204);
+  assert.equal((await post({ ...stopped, try: 2, kiln: recent, system: 'windows' })).status, 204);
+  for (let i = 0; i < 3; i++) assert.equal((await post({ ...stopped, try: 3, kiln: recent, system: 'windows' })).status, 204);
+  assert.equal((await post({ ...stopped })).status, 204); // an older Kiln
+  assert.equal((await post({ ...done, try: 4, kiln: recent, system: 'windows' })).status, 204);
+  assert.equal((await post({ result: 'abandoned', frame: xl, phase: 'boot', reason: 'tabClosed', last: 'connected', try: 1, kiln: recent, system: 'macos' })).status, 204);
+  const own = await of(xl);
+  assert.deepEqual(
+    { ...own, builds: undefined, systems: undefined },
+    { frame: xl, started: 2, finished: 1, after: [0, 0, 0, 1], stopped: 5, left: 1, untracked: 1, builds: undefined, systems: undefined, jump: 'few' },
+  );
+  assert.deepEqual(own.builds, [{ kiln: recent, started: 2, finished: 1, stopped: 5, left: 1 }]);
+});
+
+test('the split by system is only given out from five started installs on', async () => {
+  const frame = 'shelly-wall-display-x1i';
+  const send = (extra) => post({ ...stopped, frame, try: 1, kiln: recent, system: 'windows', ...extra });
+  for (let i = 0; i < fewest - 1; i++) assert.equal((await send({})).status, 204);
+  assert.equal((await of(frame)).systems, 'few');
+  assert.doesNotMatch(JSON.stringify(await summary()), /windows/);
+  assert.equal((await send({ system: 'linux', reason: 'usbDenied' })).status, 204);
+  assert.equal((await send({ result: 'abandoned', reason: 'usbNotPicked', phase: 'connect', last: 'none', step: 'pick', try: undefined })).status, 204);
+  assert.deepEqual((await of(frame)).systems, [
+    { system: 'windows', started: 4, finished: 0, stopped: 4, left: 0, notPicked: 1, reason: 'usbSilent' },
+    { system: 'linux', started: 1, finished: 0, stopped: 1, left: 0, notPicked: 0, reason: 'usbDenied' },
+  ]);
+});
+
+test('firmware, system, build and try never share a count', () => {
+  const version = { firmware: '2.8.6', build: 'vBlake.7a04f24' };
+  const sent = { try: 2, kiln: recent, system: 'chromeos' };
+  assert.deepEqual(counts({ ...stopped, ...version, ...sent }), {
+    result: { ...stopped, ...version },
+    build: { frame: xl, kiln: recent, result: 'failure', try: 2 },
+    system: { frame: xl, system: 'chromeos', result: 'failure', first: false, reason: 'usbSilent' },
+  });
+  assert.deepEqual(counts({ ...done, ...sent, try: 1 }), {
+    result: done,
+    build: { frame: xl, kiln: recent, result: 'success', try: 1 },
+    system: { frame: xl, system: 'chromeos', result: 'success', first: true },
+  });
+  assert.deepEqual(counts(stopped), { result: stopped });
+});
+
+test('the mark finds since which build first tries stop, and only with enough of them', () => {
+  const at = (hour, finished, stops) => ({ kiln: `2026123000${String(hour).padStart(2, '0')}-${String(hour).padStart(7, '0')}`, finished, stopped: stops });
+  // one or two results on each of many builds, as Kiln is deployed
+  const worse = [at(1, 2, 0), at(2, 1, 0), at(3, 2, 0), at(4, 2, 0), at(5, 0, 1), at(6, 0, 2), at(7, 0, 2)];
+  assert.deepEqual(jump(worse), { kiln: worse[4].kiln, before: { kiln: worse[3].kiln, stopped: 0, of: 7 }, after: { stopped: 5, of: 5 } });
+  assert.deepEqual(jump([...worse].reverse()), jump(worse));
+  assert.equal(jump(worse.slice(0, 6)), 'none'); // 3 of 5, before 0 of 5
+  assert.equal(jump([at(1, 2, 0), at(2, 1, 3)]), 'few');
+  assert.equal(jump([at(1, 1, 0), at(2, 0, 11)]), 'few'); // nothing to compare with
+  assert.equal(jump([at(1, 6, 4), at(2, 5, 5)]), 'none');
+  assert.equal(jump([at(1, 0, 7), at(2, 7, 0)]), 'none'); // better isn't marked
+  assert.equal(jump([at(1, 160, 40), at(2, 120, 80)]), 'none'); // surely more, but 20 points
+  assert.equal(jump([at(1, 7, 0), at(2, 2, 3)]), 'none'); // 3 of 5 can still be luck
+  assert.equal(jump([]), 'few');
+  assert.equal(jump([{ kiln: 'other', finished: 9, stopped: 0 }, { kiln: 'unknown', finished: 0, stopped: 9 }]), 'few');
+  assert.ok(Math.abs(chance(5, 5, 0, 7) - 1 / 792) < 1e-9);
+  assert.ok(Math.abs(chance(4, 5, 1, 7) - 36 / 792) < 1e-9);
+  assert.ok(chance(9000, 10_000, 3000, 10_000) < 1e-9);
+});
+
+const fullRow = (frame, extra = {}) => ({
+  frame, started: 9, finished: 8, after: [6, 1, 1, 0], stopped: 5, left: 1, untracked: 0, jump: 'none',
+  builds: [{ kiln: '202612301558-a82de72', started: 9, finished: 8, stopped: 5, left: 1 }],
+  systems: [{ system: 'windows', started: 9, finished: 8, stopped: 5, left: 1, notPicked: 2, reason: 'usbDenied' }], ...extra,
+});
+
+test('the page says how many installs there were, and about one when it was one', (t) => {
+  const rows = [{ ...stopped, count: 11 }, { ...measured, count: 8 }];
+  const ui = page(t, { rows, names: { ...names, [xl]: 'Shelly Wall Display XL' }, installs: [
+    fullRow(xl, { started: 1, finished: 0, after: [0, 0, 0, 0], stopped: 11, left: 0, untracked: 3, jump: 'few', systems: 'few' }),
+    fullRow(measured.frame),
+  ] });
+  const [one, many] = ui.main.querySelectorAll('.installs li');
+  const said = (el) => el.textContent.replace(/\s+/g, ' ');
+  assert.match(said(one), /Shelly Wall Display XL.*Started1.*Finished0.*Stopped tries11/);
+  assert.match(said(one), /11 stopped tries from about 1 install\./);
+  assert.match(said(one), /3 results from an older Kiln have no try number\./);
+  assert.doesNotMatch(said(one), /%/);
+  assert.match(said(many), /Started9.*Finished889%/);
+  assert.match(said(many), /Finished after 1 try: 6 · 2 tries: 1 · 3 to 5 tries: 1/);
+  assert.doesNotMatch(said(many), /from about/);
+});
+
+test('a frame shows its builds and systems, and says when there are too few', (t) => {
+  const rows = [{ ...stopped, count: 5 }];
+  const ui = page(t, { rows, names: { [xl]: 'XL' }, installs: [fullRow(xl)] }, { frame: xl, version: '' });
+  const text = ui.main.querySelector('.results').textContent;
+  assert.match(text, /By Kiln build.*Dec 30, 15:58/s);
+  assert.match(text, /By computer system.*Windows/s);
+  assert.match(text, /Most common stop: USB access denied/);
+  const few = page(t, { rows, names: { [xl]: 'XL' }, installs: [fullRow(xl, { started: 4, systems: 'few' })] }, { frame: xl, version: '' });
+  assert.match(few.main.querySelector('.results').textContent, /Shown from 5 started installs on\. This frame has 4\./);
+  // a version filter can't apply: installs are counted apart from versions
+  const filtered = page(t, { rows: [{ ...done, count: 3 }], names: { [xl]: 'XL' }, installs: [fullRow(xl)] }, { frame: xl, version: 'FW 2.8.6' });
+  assert.equal(filtered.main.querySelectorAll('.installs li').length, 0);
+  assert.match(filtered.main.querySelector('.results').textContent, /counted apart from versions/);
+});
+
+test('a frame that got worse is marked first, with the build and its changes', (t) => {
+  const rows = [{ ...measured, count: 20 }, { ...stopped, count: 5 }];
+  const mark = { kiln: '202612301558-a82de72', before: { kiln: '202612301429-a23cb24', stopped: 0, of: 7 }, after: { stopped: 5, of: 5 } };
+  const ui = page(t, { rows, names: { ...names, [xl]: 'XL' }, installs: [fullRow(measured.frame), fullRow(xl, { jump: mark })] });
+  const [first] = ui.main.querySelectorAll('.installs li');
+  assert.match(first.textContent, /^XL/);
+  assert.match(first.textContent, /Stops more often since Dec 30, 15:58/);
+  assert.match(first.textContent, /5 of 5 first tries stopped, before 0 of 7\./);
+  assert.equal(first.querySelector('a').href, 'https://github.com/GlassworksHQ/glassworks/compare/a23cb24...a82de72');
+  assert.equal(ui.main.querySelectorAll('.mark').length, 1);
+});
+
+test('an older Kiln\'s loader reason isn\'t taken at its word, and no rate stands on fewer than five', (t) => {
+  const old = { ...stopped, reason: 'loaderStart' };
+  delete old.step;
+  const ui = page(t, { rows: [{ ...old, count: 2 }, { ...old, step: 'return', count: 1 }, { ...measured, count: 1 }] });
+  const text = ui.main.querySelector('.results').textContent;
+  assert.match(text, /Loader step \(older Kiln, cause unknown\)/);
+  assert.match(text, /Temporary loader did not start/);
+  assert.deepEqual(ui.stats()[1].slice(1, 3), ['Too few', '1 of 4 completed']);
+  assert.doesNotMatch(text, /%/);
+});
+
+test('many tries of one install give no rate either', (t) => {
+  const one = fullRow(xl, { started: 1, finished: 0, after: [0, 0, 0, 0], stopped: 11, left: 0, untracked: 2, jump: 'few', systems: 'few' });
+  const rows = [{ ...stopped, count: 13 }];
+  const ui = page(t, { rows, names: { [xl]: 'XL' }, installs: [one] });
+  assert.deepEqual(ui.stats()[1].slice(1, 3), ['Too few', '0 of 13 completed']);
+  assert.doesNotMatch(ui.main.querySelector('.results').textContent, /%/);
+  // with enough other installs, all frames together have one again, and this frame still doesn't
+  const more = page(t, { rows: [...rows, { ...measured, count: 20 }], names: { ...names, [xl]: 'XL' }, installs: [one] });
+  assert.equal(more.stats()[1][1], '61%');
+  assert.deepEqual(more.text('.about small'), ['13 results', '20 results · 100% completed']);
+});
+
+test('an unknown stop names the step it was at, never the error', (t) => {
+  const ui = page(t, { rows: [{ ...stopped, reason: 'other', step: 'copy', count: 1 }] });
+  assert.match(ui.text('.path')[0], /Checking the loader.s copies.*Unclassified stop/);
+});
+
+test('counts without the new part, as an older Worker sends them, still show', (t) => {
+  const ui = page(t, mixed);
+  assert.equal(ui.main.querySelectorAll('.installs').length, 0);
+  assert.equal(frameInstalls([], [], []).length, 0);
 });
