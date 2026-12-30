@@ -38,7 +38,7 @@ export type ChannelStream = ConstructorParameters<typeof SetupChannel>[0];
 
 export interface LanDeps {
   /** The panel's HTTP endpoints, on this page's origin. */
-  fetch(path: string, init?: { method: 'POST'; body?: string }): Promise<{ status: number; json(): Promise<Record<string, unknown>> }>;
+  fetch(path: string, init?: { method: 'POST'; body?: string; signal?: AbortSignal }): Promise<{ status: number; json(): Promise<Record<string, unknown>> }>;
   /** Opens the panel's setup channel WebSocket. */
   openStream(): Promise<ChannelStream>;
   openTab?: (url: string) => Window | null;
@@ -52,6 +52,8 @@ export interface LanDeps {
 
 export const PAIR = '/setup/pair';
 export const DONE = '/setup/done';
+/** How long one Done request may take, its body included. The panel only drops the session, so a slow answer is a lost one. */
+export const DONE_MS = 8_000;
 /**
  * The panel's sign-in, started by this page in its own tab (issue 453). The panel binds it to this browser and, once
  * signed in, loads this page again with [BACK_FROM_SIGN_IN]. A path on this page's own host, so the pairing's
@@ -259,13 +261,22 @@ export class LanSession implements SetupSteps, WifiSteps {
   /** Setup is over: the panel ends this browser's session, and only then does the page say Done. */
   private async done(): Promise<void> {
     this.steps.close();
-    // The panel acknowledges an already ended session too. Retry a missing
-    // or unreadable reply once. An explicit refusal goes straight to Try again.
+    // The panel acknowledges an already ended session too. Retry a missing,
+    // unreadable or stalled reply once. An explicit refusal goes straight to Try again.
     // If another tab of this browser paired in between, the retry ends that newer pairing: both send one cookie. Rare,
     // nothing saved is lost, and that tab only has to pair again.
-    const end = async () => {
-      const res = await this.d.fetch(DONE, { method: 'POST' });
+    const ask = async (signal: AbortSignal) => {
+      const res = await this.d.fetch(DONE, { method: 'POST', signal });
       return res.status === 200 && (await res.json()).ok === true;
+    };
+    // Up to DONE_MS for the reply and its body, then the request is aborted: the page never stays busy on a panel gone quiet
+    const end = async () => {
+      const stop = new AbortController();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => { reject(new Error('no answer to Done')); stop.abort(); }, DONE_MS);
+      });
+      try { return await Promise.race([ask(stop.signal), late]); } finally { clearTimeout(timer); }
     };
     const confirmed = await end().catch(end).catch(() => false);
     if (confirmed) this.set({ view: { at: 'done' } });
