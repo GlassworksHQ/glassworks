@@ -751,6 +751,8 @@ internal class HaGridLayout(
         val owner = cull?.owner ?: return false
         // A grid in a grid takes its exact bounds from this one as it's measured ([sectionBounds]).
         if (!owner.skips(child) || !child.isLaidOut || lp.fixedHeight == 0 || child is HaGridLayout || readsFractionInMeasure(child)) return false
+        // The culling looks at the slot's edges, and one that waits keeps the height it has: a px off is its exact top's rounding.
+        if (canRunPastSlot(child) || abs(child.measuredHeight - (lp.fixedWhole ?: return false)) > 1) return false
         return lp.waitingSpec != null || child.measuredWidth != MeasureSpec.getSize(ws) || lp.exactWidthCss != exactCss
     }
 
