@@ -516,8 +516,8 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.pictureElement.cases.conditional.keys.elements.why` | HA's conditional element throws on elements that aren't a list |
 | `defs.stateEntity.why` | a domain whose state HA may show differently |
 | `defs.badgeStateFilter.list.anyOf[1].why` | only HA's evaluateStateFilter operators are drawn, and a regex only in the card |
-| `defs.bubbleText.why` | Bubble renders templates (Jinja or its JavaScript) itself |
-| `defs.bubbleName.why` | Bubble renders templates (Jinja or its JavaScript) and HTML in a name itself |
+| `defs.bubbleText.why` | Bubble handles JavaScript in the web card |
+| `defs.bubbleName.why` | Bubble handles JavaScript and HTML names in the web card |
 | `defs.bubbleIcon.why` | an icon is a set and a name, such as `mdi:lamp` |
 | `defs.bubbleLayout.why` | Vitro draws a pop-up's header in Bubble's normal and large layouts |
 | `defs.bubbleRows.why` | a row size Vitro doesn't lay out |
@@ -528,7 +528,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.bubblePlainSubButton.keys.entity.why` | a kind of entity Vitro hasn't checked on a Bubble Card |
 | `defs.bubblePlainSubButton.keys.width.why` | Vitro reads a sub-button's width as a number |
 | `defs.bubbleSubAttribute.why` | Bubble formats a forecast or a nested attribute its own way |
-| `defs.bubbleStateContent.why` | Bubble formats templates, nested attributes and forecasts itself |
+| `defs.bubbleStateContent.why` | Bubble formats nested attributes and forecasts in the web card |
 | `defs.bubbleSubCondition.why` | a visibility condition Vitro doesn't check on a Bubble Card sub-button |
 | `defs.bubbleInlineSlider.why` | Tap-to-open sliders need a supported entity of their own in a button’s main row. Other sub-button sliders must be always visible. |
 | `defs.bubbleInlineSlider.keys.always_visible.why` | Tap-to-open sliders need a supported entity of their own in a button’s main row. Other sub-button sliders must be always visible. |

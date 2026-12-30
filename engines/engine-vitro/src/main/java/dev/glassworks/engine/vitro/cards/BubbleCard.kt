@@ -147,7 +147,10 @@ class BubbleCardView internal constructor(
 
     private val buttonType: String = if (isMedia) "media-player" else raw.text("button_type") ?: if (config.entity != null) "switch" else "name"
     /** Bubble writes it as HTML: one with a tag is a web card's (`bubbleName`), the characters its references stand for show. */
-    private val ownName: String? = raw.text("name")?.let(ButtonCardCompat::decodeName)
+    private val templates = BubbleTemplates()
+    private var answers: Map<String, String> = emptyMap()
+    private val ownName get() = raw.text("name")?.let { answers[it] ?: ButtonCardCompat.decodeName(it) }
+    private val ownIcon get() = raw.text("icon")?.let { answers[it] ?: it }?.ifEmpty { null }
     private val showName = raw.optBoolean("show_name", true)
     private val showIcon = raw.optBoolean("show_icon", true)
 
@@ -186,7 +189,7 @@ class BubbleCardView internal constructor(
      * start at the nearest.
      */
     private fun withSubButtons(row: View, rowParams: FrameLayout.LayoutParams, subs: BubbleSubButtons, subTop: Float?, ownEnd: Float, subEnd: Float, least: Float, after: () -> Float = { 0f }): FrameLayout {
-        val layer = BubbleSubButtonLayer(ctx, raw, subs, palette, look, subTop, least, spills = raw.opt("card_type") == "separator", wire, BubbleSubButtonLayer.Grid(subGrid, if (large) rowSize(if (raw.opt("card_type") == "separator") BUBBLE_SEPARATOR_ROWS else 1f) else 1f, rowHeightVar ?: 56f, rowGap)).also { subLayer = it; it.after = after; it.row = row }
+        val layer = BubbleSubButtonLayer(ctx, raw, subs, palette, look, subTop, least, spills = raw.opt("card_type") == "separator", wire, BubbleSubButtonLayer.Grid(subGrid, if (large) rowSize(if (raw.opt("card_type") == "separator") BUBBLE_SEPARATOR_ROWS else 1f) else 1f, rowHeightVar ?: 56f, rowGap), templates).also { subLayer = it; it.after = after; it.row = row }
         // On a card narrower than they are, that room reaches past its own icon, which stays (`flex-shrink` has nothing to take there).
         (row as ViewGroup).clipToPadding = false
         return object : FrameLayout(ctx.context) {
@@ -228,6 +231,7 @@ class BubbleCardView internal constructor(
             "sub-buttons" -> buildStandalone()
             else -> buildButton()
         }
+        if (templates.active) renewing { templates.start(ctx) }
     }
 
     private fun dpx(v: Float): Int = (v * ctx.dp).roundToInt()
@@ -258,37 +262,46 @@ class BubbleCardView internal constructor(
             // when it shrinks the name (a 150 px card: 90 px for the name, not 104).
             setPaddingRelative(0, 0, dpx(end), 0)
         }
-        val iconName = raw.text("icon").orEmpty().trim()
         val iconSize = look.number(BubbleStyles.ICON, "--mdc-icon-size") ?: 24f
-        val icon = MdiIconView(ctx.context).apply {
-            setIcon(iconName.ifEmpty { "mdi:blank" }, look.paint(BubbleStyles.ICON, "color", ctx.theme.primaryTextColor) ?: ctx.theme.primaryTextColor)
-            alpha = look.number(BubbleStyles.ICON, "opacity") ?: 1f
-        }
-        // `.with-bottom-buttons`: the icon and the name each on a 36 px line at the top, the line 15 px down.
+        val iconColor = look.paint(BubbleStyles.ICON, "color", ctx.theme.primaryTextColor) ?: ctx.theme.primaryTextColor
+        val icon = MdiIconView(ctx.context).apply { alpha = look.number(BubbleStyles.ICON, "opacity") ?: 1f }
         if (pinned) row.gravity = Gravity.TOP
-        // No icon: `margin: 0px 8px; width: 0px`.
-        if (iconName.isEmpty()) {
-            row.addView(View(ctx.context), LinearLayout.LayoutParams(0, 0).apply { marginStart = dpx(8f); marginEnd = dpx(8f) })
-        } else {
-            row.addView(icon, LinearLayout.LayoutParams(dpx(iconSize), dpx(iconSize)).apply { marginStart = dpx(8f); marginEnd = dpx(22f); if (pinned) topMargin = dpx((36f - iconSize) / 2f) })
-        }
+        row.addView(icon, LinearLayout.LayoutParams(0, 0).apply { marginStart = dpx(8f) })
         val name = raw.text("name").orEmpty()
-        if (name.isNotEmpty()) {
-            // h4.bubble-name: 16 px, 600, on ha-card's 1.6 line, `white-space: nowrap; overflow: hidden; text-overflow:
-            // ellipsis` (v3.4.3 src/cards/separator/styles.css:16-23). The base card's styles make it `display: flex`
-            // (components/base-card/styles.css:241-246), and a flex container draws no "…": GeckoView clips the
-            // line at the h4's box ("Today and to" at 150 px, x-census-bubble-separator-name). `:empty` hides it.
-            val set = look.text(BubbleStyles.NAME, 16f, 600, 1f, ctx.theme.primaryTextColor)
-            val title = (bubbleText(ctx, set) as GeckoCutText).apply {
-                pageParagraph = true
-                maxLines = 1
-                clip = !pinned // `display: initial` there: a block again, which cuts with "…"
-                if (pinned) ellipsize = android.text.TextUtils.TruncateAt.END
-                text = set.show(name, ::pageLocale)
-                if (set.size > 0f) geckoLineBox(ctx, this, set.size, if (pinned) 36f / set.size else 1.6f)
-            }
-            row.addView(title, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dpx(30f) })
+        val set = look.text(BubbleStyles.NAME, 16f, 600, 1f, ctx.theme.primaryTextColor)
+        val title = if (name.isEmpty()) null else (bubbleText(ctx, set) as GeckoCutText).apply {
+            pageParagraph = true
+            maxLines = 1
+            // A flex container clips the text. A pinned title is a block and cuts with an ellipsis.
+            clip = !pinned
+            if (pinned) ellipsize = android.text.TextUtils.TruncateAt.END
+            row.addView(this, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dpx(30f) })
         }
+        fun renderTitle(): Float {
+            val iconName = ownIcon.orEmpty().trim()
+            val label = answers[name] ?: name
+            val empty = iconName.isEmpty()
+            icon.setIcon(iconName.ifEmpty { "mdi:blank" }, iconColor)
+            icon.layoutParams = (icon.layoutParams as LinearLayout.LayoutParams).apply {
+                width = if (empty) 0 else dpx(iconSize)
+                height = width
+                marginEnd = dpx(if (empty) 8f else 22f)
+                if (pinned) topMargin = dpx((36f - iconSize) / 2f)
+            }
+            if (title != null) {
+                title.text = set.show(label, ::pageLocale)
+                if (set.size > 0f) geckoLineBox(ctx, title, set.size, if (pinned) 36f / set.size else 1.6f)
+            }
+            title?.visibility = if (label.isEmpty()) GONE else VISIBLE
+            return (if (empty) 16f else 30f + iconSize) + (if (label.isEmpty()) 0f else 30f) +
+                if (subGrid == BubbleSubButtons.Grid.TWO_ROWS) 20f else 14f
+        }
+        answers = templates.bind(raw, config.entity, null) {
+            val inset = renderTitle()
+            subLayer?.least = inset
+            row.requestLayout()
+        }
+        val inset = renderTitle()
         // `.bubble-line`: 6 px, 6 px corners, 60% opaque, to 14 px before the end.
         val line = View(ctx.context).apply {
             background = GradientDrawable().apply {
@@ -308,7 +321,7 @@ class BubbleCardView internal constructor(
         val blockView: View = if (subs == null) row else withSubButtons(
             row, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT), subs,
             subTop = if (pinned) 0f else null, ownEnd = end, subEnd = end,
-            least = (if (iconName.isEmpty()) 16f else 30f + iconSize) + (if (name.isEmpty()) 0f else 30f) + if (subGrid == BubbleSubButtons.Grid.TWO_ROWS) 20f else 14f,
+            least = inset,
         )
         val wrapped: View = if (containerBg == null && containerBorder == null) {
             blockView
@@ -347,7 +360,7 @@ class BubbleCardView internal constructor(
         val box = FrameLayout(ctx.context).apply { clipChildren = !clear }
         if (subs != null && subs.bottom.isNotEmpty()) {
             val grid = BubbleSubButtonLayer.Grid(null, rowSize(1f), rowHeightVar ?: 56f, rowGap)
-            val layer = BubbleSubButtonLayer(ctx, raw, subs, palette, look, top = null, least = 0f, spills = clear, wire, grid)
+            val layer = BubbleSubButtonLayer(ctx, raw, subs, palette, look, top = null, least = 0f, spills = clear, wire, grid, templates)
             subLayer = layer
             box.addView(layer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
@@ -515,7 +528,7 @@ class BubbleCardView internal constructor(
 
         val content = BubbleStateLine.content(raw, buttonType, eid)
         val ticking: (EntityState, Long) -> String? = { s, now ->
-            if (content != null && BubbleStateLine.ages(s, content)) BubbleStateLine.render(s, content, now, ctx.haConfig()) else null
+            if (content != null && BubbleStateLine.ages(s, content)) BubbleStateLine.render(s, content, now, ctx.haConfig(), eid, answers) else null
         }
         val render: (EntityState?) -> Unit = { s ->
             val now = ctx.now()
@@ -530,7 +543,7 @@ class BubbleCardView internal constructor(
                 stateLine.shown = false
             } else {
                 stateLine.shown = true
-                val text = BubbleStateLine.render(s, content, now, ctx.haConfig(), eid)
+                val text = BubbleStateLine.render(s, content, now, ctx.haConfig(), eid, answers)
                 stateLine.setLine(text)
                 // A line that stands still needs no clock, but for one that ticked until now.
                 if (s != null && BubbleStateLine.ages(s, content) || dev.glassworks.engine.vitro.ui.TimestampText.isTicking(stateLine)) stateLine.tickWith(ctx, s, ticking)
@@ -542,7 +555,7 @@ class BubbleCardView internal constructor(
             val iconColor = look.paint(BubbleStyles.ICON, "color", unset = textColor, inline = true) ?: if (on && !noColor) palette.iconColor(s!!, raw) else ctx.theme.primaryTextColor
             // Bubble's `getIcon` has no icon for an entity that doesn't exist (no state to take one from): the
             // icon's circle stays empty, unless the card sets one. So it does without any entity.
-            val configIcon = raw.text("icon")
+            val configIcon = ownIcon
             val missing = eid == null || s == null && ctx.store.isMissing(eid)
             val blank = missing && configIcon == null
             if (!blank) icon.setIcon(MdiIcons.resolveIconName(configIcon, s), iconColor)
@@ -565,6 +578,7 @@ class BubbleCardView internal constructor(
                 this@BubbleCardView.alpha = if (s?.state == "unavailable") 0.5f else 1f
             }
         }
+        answers = templates.bind(raw, eid, content) { render(eid?.let { ctx.store[it] }) }
         if (eid != null) observe(eid) { s -> render(s) } else render(null)
         // `--bubble-button-background-color`, which a button card's sub-buttons step away from: a transparent black while it's off.
         followSubButtons {
@@ -657,7 +671,7 @@ class BubbleCardView internal constructor(
 
     /** `getImage`: the entity's picture, unless the card names an icon or sets `force_icon`. */
     private fun bubbleImage(s: EntityState): String? {
-        if (raw.optBoolean("force_icon", false) || raw.text("icon") != null) return null
+        if (raw.optBoolean("force_icon", false) || ownIcon != null) return null
         return (s.attributes["entity_picture_local"] as? String)?.takeIf { it.isNotEmpty() } ?: s.entityPicture
     }
 

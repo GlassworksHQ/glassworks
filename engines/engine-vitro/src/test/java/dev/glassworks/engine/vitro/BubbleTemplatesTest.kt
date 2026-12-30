@@ -1,0 +1,128 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.BubbleCardView
+import dev.glassworks.engine.vitro.cards.BubbleTextLine
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class BubbleTemplatesTest {
+    private val activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val store = EntityStore()
+    private val watchers = mutableListOf<() -> Unit>()
+    private var user = "Sam"
+    private val asked = mutableListOf<Ask>()
+
+    private class Ask(val request: JSONObject, private val reply: (JSONObject) -> Unit) {
+        var ended = false
+        val vars get() = request.optJSONObject("variables")
+        fun answer(value: Any) {
+            reply(JSONObject().put("result", value))
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    private fun card(body: String): BubbleCardView {
+        val ctx = testContext(activity, session = testSession(
+            store, haUser = { JSONObject().put("name", user) },
+            subscribeWs = { msg, receive, _ -> Ask(msg, receive).let { a -> asked += a; { a.ended = true } } },
+            watchToken = { w -> watchers += w; { watchers -= w } },
+        ))
+        return BubbleCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"custom:bubble-card", $body}""")))
+    }
+
+    private fun descendants(v: View): List<View> = if (v is ViewGroup) (0 until v.childCount).flatMap { descendants(v.getChildAt(it)) } else listOf(v)
+    private fun lines(v: View) = descendants(v).filterIsInstance<BubbleTextLine>().map { it.line }
+
+    @Test fun textIsLiteralAndEachEntityHasItsOwnRequestEvenBeforeItsStateArrives() {
+        val view = card(""""card_type":"button","entity":"sensor.a","name":"{{ user }}","state_content":["{{ config.entity }}"],
+            "sub_button":[{"entity":"sensor.b","name":"{{ user }}","show_name":true,"state_content":["{{ config.entity }}"]}]""")
+        assertEquals(3, asked.size)
+        val byUser = asked.single { it.vars?.has("user") == true }
+        assertEquals("render_template", byUser.request.getString("type"))
+        assertFalse(byUser.request.getBoolean("strict"))
+        assertEquals(1, byUser.vars!!.length())
+        assertEquals("Sam", byUser.vars!!.getString("user"))
+        assertTrue(lines(view).all(String::isEmpty))
+        byUser.answer("<b>&amp;")
+        val main = asked.single { it.vars?.optString("entity") == "sensor.a" }
+        assertEquals("sensor.a", main.vars!!.getJSONObject("config").getString("entity"))
+        main.answer("last_changed")
+        asked.single { it.vars?.optString("entity") == "sensor.b" }.answer(12.0)
+        assertTrue(lines(view).contains("<b>&amp;"))
+        assertTrue(lines(view).contains("last_changed"))
+        assertTrue(lines(view).contains("<b>&amp; · 12"))
+        main.answer(JSONObject.NULL)
+        assertFalse(lines(view).contains("last_changed"))
+    }
+
+    @Test fun userChangeAndDetachDiscardLateRepliesAndReattachRenews() {
+        val view = card(""""card_type":"button","button_type":"name","name":"{{ user }}"""")
+        val root = FrameLayout(activity)
+        activity.setContentView(root)
+        root.addView(view)
+        val first = asked.single()
+        first.answer("Hello")
+        user = "Alex"
+        watchers.toList().forEach { it() }
+        first.answer("Late")
+        assertTrue(first.ended)
+        assertTrue(lines(view).all(String::isEmpty))
+        assertEquals("Alex", asked.last().vars!!.getString("user"))
+        asked.last().answer("Hi")
+        assertTrue("Hi" in lines(view))
+        root.removeView(view)
+        assertTrue(watchers.isEmpty())
+        assertTrue(asked.all { it.ended })
+        asked.last().answer("Detached")
+        assertFalse("Detached" in lines(view))
+        root.addView(view)
+        asked.last().answer("Back")
+        assertTrue("Back" in lines(view))
+    }
+
+    @Test fun separatorTemplatesWithNoVariablesDoNotSendAnEmptyDictionary() {
+        val view = card(""""card_type":"separator","name":"{{ username }}","icon":"{% if 1 %}mdi:fan{% endif %}"""")
+        assertEquals(2, asked.size)
+        assertTrue(asked.none { it.request.has("variables") })
+        asked.single { it.request.getString("template").startsWith("{{") }.answer(true)
+        assertTrue(descendants(view).filterIsInstance<TextView>().any { it.text.toString() == "true" })
+    }
+
+    @Test fun liveStateAndTemplateUpdatesKeepEachOther() {
+        store.putLocal(EntityState("sensor.a", "1", emptyMap()))
+        val view = card(""""card_type":"button","entity":"sensor.a","state_content":["state","{{ states(entity) }}"]""")
+        val query = asked.single()
+        query.answer("state")
+        assertTrue("1 • state" in lines(view))
+        store.putLocal(EntityState("sensor.a", "2", emptyMap()))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("2 • state" in lines(view))
+        query.answer(JSONObject().put("ok", true))
+        assertTrue("""2 • {"ok":true}""" in lines(view))
+        assertEquals(1, asked.size)
+    }
+}
