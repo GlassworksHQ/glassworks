@@ -657,15 +657,18 @@ async function applyFireOsTweaks(
 async function restoreFireOsTweaks(shell: PanelShell, onStep?: (step: string, detail?: string) => void, restored?: string[]): Promise<UsbUndoLeft[]> {
   const left: UsbUndoLeft[] = [];
   let late = false;
+  const failed = ({ what, label }: Pick<PackageSpec | SettingSpec<string>, 'what' | 'label'>, e: unknown) => {
+    late = e instanceof ReadTimeout;
+    // it is back as it was: only removing the saved copy got no answer
+    if (restored?.includes(what)) { onStep?.(`Restoring ${label}`, 'done (saved key could not be removed)'); return; }
+    const msg = e instanceof Error ? e.message : 'unexpected error';
+    onStep?.(`Could not confirm restoring ${label}`, `${msg}; kept saved value`);
+    left.push({ what, why: 'unconfirmed' });
+  };
   try {
     const res = await restorePackage(shell, FIRE_KSO_SPEC, onStep, restored);
     if (res) left.push(res);
-  } catch (e) {
-    late = e instanceof ReadTimeout;
-    const msg = e instanceof Error ? e.message : 'unexpected error';
-    onStep?.(`Could not confirm restoring ${FIRE_KSO_SPEC.label}`, `${msg}; kept saved record`);
-    left.push({ what: FIRE_KSO_SPEC.what, why: 'unconfirmed' });
-  }
+  } catch (e) { failed(FIRE_KSO_SPEC, e); }
   const restore = async <T extends string>(spec: SettingSpec<T>) => {
     if (late) {
       onStep?.(`Could not confirm restoring ${spec.label}`, 'the tablet stopped answering; kept saved value');
@@ -675,12 +678,7 @@ async function restoreFireOsTweaks(shell: PanelShell, onStep?: (step: string, de
     try {
       const res = await restoreSetting(shell, spec, onStep, restored);
       if (res) left.push(res);
-    } catch (e) {
-      late = e instanceof ReadTimeout;
-      const msg = e instanceof Error ? e.message : 'unexpected error';
-      onStep?.(`Could not confirm restoring ${spec.label}`, `${msg}; kept saved value`);
-      left.push({ what: spec.what, why: 'unconfirmed' });
-    }
+    } catch (e) { failed(spec, e); }
   };
   await restore(LOCKSCREEN_AD_SPEC);
   await restore(STAY_AWAKE_SPEC);

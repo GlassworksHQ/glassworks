@@ -947,6 +947,8 @@ describe('answers that get lost', () => {
     for (const x of lost) {
       if (!ASIDE.includes(x.cmd)) expect(writes(x.after), x.cmd).toEqual([]);
       if (!x.before.some((c) => c.startsWith('pm uninstall'))) expect(x.error?.message, x.cmd).toMatch(/^Check the cable, then run Undo again\..*still installed/);
+      // the last setting is back, and only removing its saved copy got no answer
+      else if (!x.after.length && x.before.at(-1) === `settings delete secure ${PREV_OVERLAY_KEY}`) expect(x.value, x.cmd).toMatchObject({ restored: ['screensaver', 'screensaver-overlay'] });
       else expect(x.error?.message ?? JSON.stringify(x.value), x.cmd).toMatch(/run Undo again to finish|unconfirmed|unknown/);
     }
   });

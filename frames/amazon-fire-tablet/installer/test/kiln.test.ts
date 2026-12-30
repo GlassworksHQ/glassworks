@@ -745,6 +745,8 @@ describe('answers that get lost', () => {
       } else {
         if (!ASIDE.includes(x.cmd)) expect(x.after, x.cmd).toEqual([]);
         if (x.error) expect(x.error.message, x.cmd).toMatch(/run Undo again to finish\. Glassworks was removed/);
+        // the last setting is back, and only removing its saved copy got no answer
+        else if (x.before.at(-1) === `settings delete secure ${PREV_SCREENSAVER_KEY}`) expect(x.value, x.cmd).toMatchObject({ restored: expect.arrayContaining(['kso', 'lockscreen-ads', 'stay-awake', 'screensaver']) });
         else expect(x.value, x.cmd).toMatchObject({ left: expect.arrayContaining([expect.objectContaining({ why: ASIDE.includes(x.cmd) ? 'unknown' : 'unconfirmed' })]) });
       }
     }

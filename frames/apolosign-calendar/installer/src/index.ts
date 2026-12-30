@@ -359,13 +359,18 @@ async function disableVendorScreensaver(shell: PanelShell, onStep?: (step: strin
  */
 async function restoreVendorScreensaver(shell: PanelShell, onStep?: (step: string, detail?: string) => void, restored?: string[]): Promise<UsbUndoLeft[]> {
   const left: UsbUndoLeft[] = [];
+  const failed = ({ what, label }: typeof SCREENSAVER_SPEC | typeof OVERLAY_SPEC, e: unknown) => {
+    // it is back as it was: only removing the saved copy got no answer
+    if (restored?.includes(what)) { onStep?.(`Restoring ${label}`, 'done (saved key could not be removed)'); return; }
+    const msg = e instanceof Error ? e.message : 'unexpected error';
+    onStep?.(`Could not confirm restoring ${label}`, `${msg}; kept saved value`);
+    left.push({ what, why: 'unconfirmed' });
+  };
   try {
     const res = await restoreSetting(shell, SCREENSAVER_SPEC, onStep, restored);
     if (res) left.push(res);
   } catch (e) {
-    const msg = e instanceof Error ? e.message : 'unexpected error';
-    onStep?.(`Could not confirm restoring ${SCREENSAVER_SPEC.label}`, `${msg}; kept saved value`);
-    left.push({ what: SCREENSAVER_SPEC.what, why: 'unconfirmed' });
+    failed(SCREENSAVER_SPEC, e);
     if (e instanceof ReadTimeout) {
       // it stopped answering: nothing more is sent, and both saved values stay for another Undo
       left.push({ what: OVERLAY_SPEC.what, why: 'unconfirmed' });
@@ -392,11 +397,7 @@ async function restoreVendorScreensaver(shell: PanelShell, onStep?: (step: strin
       onStep?.(`Could not confirm restoring ${OVERLAY_SPEC.label}`, `${pkg.error}; kept saved value`);
       left.push({ what: OVERLAY_SPEC.what, why: 'unconfirmed' });
     }
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : 'unexpected error';
-    onStep?.(`Could not confirm restoring ${OVERLAY_SPEC.label}`, `${msg}; kept saved value`);
-    left.push({ what: OVERLAY_SPEC.what, why: 'unconfirmed' });
-  }
+  } catch (e) { failed(OVERLAY_SPEC, e); }
   return left;
 }
 
