@@ -85,7 +85,8 @@ export function simPatchedJar(jar: Uint8Array, adbKey: string): Uint8Array {
   const out = jar.slice();
   out[0] = CHANGED_FIRST;
   out[1] = /other/.test(adbKey) ? SECOND ^ 1 : SECOND;
-  if (/newer/.test(adbKey)) out[2] = out[2]! ^ 1;
+  const third = out.at(2);
+  if (third !== undefined && /newer/.test(adbKey)) out[2] = third ^ 1;
   return out;
 }
 
@@ -126,7 +127,7 @@ export const simInPlaceCode: InPlaceCode = {
     files: [STOCK_SERVICES_JAR_PATH, STOCK_BOOT_ANIMATION_PATH],
     of: async (path, b) => (path === STOCK_BOOT_ANIMATION_PATH ? animationOrigin(b) : jarOrigin(b)),
   },
-  ownWifiGone: async (p) => (await p.run(`pm list packages ${GLASSWORKS.package}`)).out.includes(GLASSWORKS.package) || await p.pull!(STOCK_SERVICES_JAR_PATH).then((x) => jarOrigin(x) === 'changed', () => false),
+  ownWifiGone: async (p) => (await p.run(`pm list packages ${GLASSWORKS.package}`)).out.includes(GLASSWORKS.package) || await p.pull?.(STOCK_SERVICES_JAR_PATH).then((x) => jarOrigin(x) === 'changed', () => false) === true,
   async changedByInstall(path, original, got) {
     const want = simPatchedJar(original, '');
     return path === STOCK_SERVICES_JAR_PATH && isOriginal(original) && got.length === want.length && got.every((x, i) => i === 1 || x === want[i]);
@@ -168,8 +169,8 @@ export const simInPlace: InPlaceSim = {
       // `ls '<path>'`, as toybox answers it: the way back asks when a file won't read, to tell a file that's gone
       async run(this: FakeMirror, cmd: string) {
         // Kiln quotes the path (one shell argument): `ls '<path>'`
-        const ls = /^ls '([^']*)'$/.exec(cmd);
-        if (ls) return shown(ls[1]!) ? { out: `${ls[1]}\n`, code: 0 } : { out: `ls: ${ls[1]}: No such file or directory\n`, code: 1 };
+        const path = /^ls '([^']*)'$/.exec(cmd)?.at(1);
+        if (path !== undefined) return shown(path) ? { out: `${path}\n`, code: 0 } : { out: `ls: ${path}: No such file or directory\n`, code: 1 };
         return FakeMirror.prototype.run.call(this, cmd);
       },
       // adb's sync: the system's files as the last write left them

@@ -760,7 +760,7 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
         <h2 id="h">{t('image.fastboot.title', { the: d.the })}</h2>
         {kind}
         {/* beside what it is about: the button waits for it, and the steps are long */}
-        {changed && <label className="check"><input type="checkbox" checked={!!u.understood} disabled={s.connecting} onChange={(e) => f.understandRestore(e.target.checked)} />{' '}{t('image.undo.changed.understand')}</label>}
+        {changed && <label className="check"><input type="checkbox" checked={!!u.understood} disabled={s.connecting} onChange={(e) => { f.understandRestore(e.target.checked); }} />{' '}{t('image.undo.changed.understand')}</label>}
         {u.restarted ? <>
           <p className="lede">{frameRich(d.words['fastboot.restarted'])}</p>
           <UsbSetup d={d} />
@@ -795,7 +795,7 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
       {!u.source && !u.options && !u.checking && <Note tone="turn" title={t('image.undo.pick.title')}>{u.needs ? t('image.undo.pick.first', { the: d.the }) : t('image.undo.pick.body')}</Note>}
       {u.options && !u.checking && <UndoChoice f={f} u={u} the={d.the} busy={s.connecting} />}
       {u.blocked && !u.checking && <Note tone="turn" title={t('image.undo.blocked.title')}>{t('image.undo.blocked.body', { the: d.the })}{usb && <> {t('image.undo.blocked.usb', { the: d.the })}</>}</Note>}
-      {risky && u.source && !u.checking && <label className="check"><input type="checkbox" checked={!!u.risk} disabled={s.connecting} onChange={(e) => f.takeRisk(e.target.checked)} />{' '}{cap(t('image.undo.blocked.risk', { the: d.the }))}</label>}
+      {risky && u.source && !u.checking && <label className="check"><input type="checkbox" checked={!!u.risk} disabled={s.connecting} onChange={(e) => { f.takeRisk(e.target.checked); }} />{' '}{cap(t('image.undo.blocked.risk', { the: d.the }))}</label>}
       <div className="fields">
         <FilePick
           label={u.source ? t('image.undo.field.another') : t('image.undo.field')}
@@ -811,7 +811,7 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
       {!changed && !risky && <p className="small">{t('image.undo.restartNote', { the: d.the })}</p>}
       {(u.blocked || u.misfit || u.needs || u.error || (!u.source && !u.options)) && !u.checking && <UndoStuck f={f} s={s} the={d.the} />}
       <Foot back={{ run: () => f.backToChoice() }} busy={s.connecting}>
-        <button type="button" className="btn ghost" disabled={!u.source || (risky && !u.risk) || u.checking || s.connecting} onClick={() => f.undoByHand()}>{t('image.undo.byHand')}</button>
+        <button type="button" className="btn ghost" disabled={!u.source || (risky && !u.risk) || u.checking || s.connecting} onClick={() => { f.undoByHand(); }}>{t('image.undo.byHand')}</button>
         <button type="button" className="btn ember" disabled={!usb || u.checking || s.connecting} onClick={() => void f.undoRestart()}>{t('image.undo.restartUsb')}</button>
       </Foot>
     </section>

@@ -339,12 +339,13 @@ async function placeDemo({ frame, sim }: Pick<DeviceEntry, 'frame' | 'sim'>, nam
   if (name === 'place-undo-own') { await image.restoreAfterError(); return done; }
   if (name === 'place-connect') return done;
   if (name.startsWith('place-undo')) {
-    const [kept] = await store.restores();
+    const kept = (await store.restores()).at(0);
     // place-undo-blocked: another restore point of this device that isn't whole; place-undo-choice: one with the same
     // files in other places, as after the maker's system was put back and Glassworks installed again
-    if (name === 'place-undo-blocked') await store.putRestore(kept!.serial, 'broken', [{ filename: 'manifest.json', data: new Uint8Array([1]) }]);
-    if (name === 'place-undo-choice') {
-      await store.putRestore(kept!.serial, 'moved', (await store.getRestore(kept!.serial, kept!.digest))!.map((f) => {
+    if (kept && name === 'place-undo-blocked') await store.putRestore(kept.serial, 'broken', [{ filename: 'manifest.json', data: new Uint8Array([1]) }]);
+    const files = kept && name === 'place-undo-choice' ? await store.getRestore(kept.serial, kept.digest) : undefined;
+    if (kept && files) {
+      await store.putRestore(kept.serial, 'moved', files.map((f) => {
         if (f.filename !== 'manifest.json') return f;
         const m = JSON.parse(new TextDecoder().decode(f.data)) as { createdAt: string; servicesJar: { extents: { physical: number }[] } };
         m.servicesJar.extents = m.servicesJar.extents.map((e) => ({ ...e, physical: e.physical + 4096 * 1000 }));

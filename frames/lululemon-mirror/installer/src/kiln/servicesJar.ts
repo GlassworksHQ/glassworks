@@ -23,10 +23,14 @@ export function workerServicesJar(start: () => Worker = spawn, here: ServicesJar
     try {
       const w = worker = start();
       return await new Promise((resolve, reject) => {
-        w.onmessage = (e: MessageEvent<Answer | undefined>) => (e.data && typeof e.data === 'object' && !('unable' in e.data) && ('done' in e.data || 'refused' in e.data) ? resolve(e.data) : reject(new Error('no answer')));
-        w.onerror = (e) => { e.preventDefault?.(); reject(new Error('the worker didn\'t start')); };
-        w.onmessageerror = () => reject(new Error('no answer'));
-        timer = setTimeout(() => reject(new Error('no answer')), patienceMs);
+        const noAnswer = () => { reject(new Error('no answer')); };
+        w.onmessage = (e: MessageEvent<Answer | undefined>) => {
+          if (e.data && typeof e.data === 'object' && !('unable' in e.data) && ('done' in e.data || 'refused' in e.data)) resolve(e.data);
+          else noAnswer();
+        };
+        w.onerror = (e) => { e.preventDefault(); reject(new Error('the worker didn\'t start')); };
+        w.onmessageerror = noAnswer;
+        timer = setTimeout(noAnswer, patienceMs);
         w.postMessage({ op, args });
       });
     } catch {

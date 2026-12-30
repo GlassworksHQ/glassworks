@@ -415,7 +415,7 @@ export class BackupStore {
           const fileStore = tx.objectStore('files');
           if (o?.replace === 'parts' || o?.replace === 'new-parts') {
             // 'new-parts' never writes over a part the record has: the add fails, and with it the whole transaction
-            const write = o.replace === 'parts' ? 'put' as const : 'add' as const;
+            const over = o.replace === 'parts';
             // IndexedDB serializes overlapping writers. Read the latest index under that lock and
             // leave the other files (and their original checksums) alone, even across tabs.
             const get = metaStore.get(meta.id);
@@ -425,7 +425,10 @@ export class BackupStore {
               const index = new Map(current?.files.map((f) => [f.part, f]));
               for (const f of meta.files) index.set(f.part, f);
               watch(metaStore.put({ ...current, ...meta, files: [...index.values()] }));
-              for (const f of files) watch(fileStore[write](f, `${meta.id}/${f.part}`));
+              for (const f of files) {
+                const key = `${meta.id}/${f.part}`;
+                watch(over ? fileStore.put(f, key) : fileStore.add(f, key));
+              }
             };
           } else if (o?.replace) {
             watch(metaStore.put(meta));

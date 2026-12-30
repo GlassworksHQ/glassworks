@@ -3,15 +3,16 @@ import { loadCompressor } from '@glassworks/bootpatch';
 import { isPatchedFrom, patchStockServicesJar } from '../stock';
 import type { Answer, ServicesJarWork } from './servicesJar'; // types only: that file starts this one
 
-const work: ServicesJarWork = { patch: patchStockServicesJar, patchedFrom: isPatchedFrom };
+type Question = { [K in keyof ServicesJarWork]: { op: K; args: Parameters<ServicesJarWork[K]> } }[keyof ServicesJarWork];
 
-const post = (a: Answer) => (self as unknown as Worker).postMessage(a);
+const answer = (q: Question): Promise<unknown> => (q.op === 'patch' ? patchStockServicesJar(...q.args) : isPatchedFrom(...q.args));
 
-self.onmessage = (e: MessageEvent<{ op: keyof ServicesJarWork; args: unknown[] }>) => {
-  const { op, args } = e.data;
+const post = (a: Answer) => { (self as unknown as Worker).postMessage(a); };
+
+self.onmessage = (e: MessageEvent<Question>) => {
   // the compressor first: without it a good file would look refused, or not the same
   void loadCompressor().then(
-    () => (work[op] as (...x: unknown[]) => Promise<unknown>)(...args).then((done) => post({ done }), (err: Error) => post({ refused: err.message })),
-    (err: Error) => post({ unable: err.message }),
+    () => answer(e.data).then((done) => { post({ done }); }, (err: Error) => { post({ refused: err.message }); }),
+    (err: Error) => { post({ unable: err.message }); },
   );
 };

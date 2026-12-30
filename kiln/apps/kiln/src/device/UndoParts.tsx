@@ -46,7 +46,7 @@ export function UndoChoice({ f, u, the, busy }: { f: ImageSession; u: UndoView; 
   return (
     <>
       <Note tone="turn" title={t('image.undo.ask.title')}>{why} {u.fitAll ? t('image.undo.ask.fitAll', { the }) : usb && t('image.undo.ask.usb', { the })}</Note>
-      <RadioGroup.Root className="brands" value={u.chosen === undefined ? '' : String(u.chosen)} onValueChange={(v) => f.chooseRestore(Number(v))} disabled={busy} aria-label={t('image.undo.ask.title')}>
+      <RadioGroup.Root className="brands" value={u.chosen === undefined ? '' : String(u.chosen)} onValueChange={(v) => { f.chooseRestore(Number(v)); }} disabled={busy} aria-label={t('image.undo.ask.title')}>
         {u.options?.map((x, i) => (
           <RadioGroup.Item key={i} value={String(i)} className="brand-pick">
             {x.kind === 'original' ? t('image.undo.option.original') : x.kind === 'partly' ? t('image.undo.partly.title') : t('image.undo.option.changed')}
@@ -70,7 +70,7 @@ export function UndoStuck({ f, s, the }: { f: ImageSession; s: ImageState; the: 
       <p>
         <button type="button" className="link" onClick={() => void copy()}>{copied ? t('image.undo.stuck.copied') : t('image.undo.stuck.copy')}</button>{' · '}
         <a href="https://github.com/GlassworksHQ/glassworks/issues" target="_blank" rel="noopener">{t('failure.getHelp')}</a>
-        {f.fullImage && <>{' · '}<button type="button" className="link" onClick={() => f.toFullImage()}>{t('image.undo.stuck.toImage')}</button></>}
+        {f.fullImage && <>{' · '}<button type="button" className="link" onClick={() => { f.toFullImage(); }}>{t('image.undo.stuck.toImage')}</button></>}
       </p>
       {copied === false && <pre className="rawlog">{s.log.join('\n')}</pre>}
     </Details>

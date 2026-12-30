@@ -232,7 +232,7 @@ export async function readRestorePoint(files: readonly NamedPart[], o: {
     of.set(f.path, o.origins ? await o.origins.of(f.path, got) : 'original');
   }
   const left = [...of].filter(([, x]) => x !== 'original').map(([path]) => path);
-  const first = o.origins ? of.get(o.origins.files[0]!) ?? 'unknown' : 'original';
+  const first = o.origins ? of.get(o.origins.files.at(0) ?? '') ?? 'unknown' : 'original';
   return as(first === 'original' && left.length ? 'partly' : first, restored, left);
 }
 
@@ -276,7 +276,7 @@ export interface RestoreOption<P extends KeptRestorePoint = KeptRestorePoint> {
  */
 async function sameSystem(p: KeptRestorePoint, q: KeptRestorePoint, changed?: ChangedByInstall): Promise<boolean> {
   if (contradict(p, q)) return false;
-  const f = p.restored[0], g = q.restored[0];
+  const f = p.restored.at(0), g = q.restored.at(0);
   if (!f || !g || f.path !== g.path) return false;
   const [a, aw, b, bw] = [lower(f.sha256), lower(f.written?.sha256), lower(g.sha256), lower(g.written?.sha256)];
   if (a === b || aw === b || bw === a || (!!aw && aw === bw)) return true;
@@ -296,9 +296,11 @@ async function systems<P extends KeptRestorePoint>(points: readonly P[], changed
   const fits = new Set<string>();
   const pair = (i: number, j: number) => (i < j ? `${i} ${j}` : `${j} ${i}`);
   const compare = async (how?: ChangedByInstall) => {
-    for (let i = 0; i < points.length; i++) for (let j = i + 1; j < points.length; j++) if (!fits.has(pair(i, j)) && await sameSystem(points[i]!, points[j]!, how)) fits.add(pair(i, j));
+    for (const [i, p] of points.entries()) for (const [j, q] of points.entries()) if (j > i && !fits.has(pair(i, j)) && await sameSystem(p, q, how)) fits.add(pair(i, j));
   };
-  const clash = (i: number, among: readonly number[]) => among.some((j) => contradict(points[i]!, points[j]!));
+  const clashes = new Set<string>();
+  points.forEach((p, i) => { points.forEach((q, j) => { if (j >= i && contradict(p, q)) clashes.add(pair(i, j)); }); });
+  const clash = (i: number, among: readonly number[]) => among.some((j) => clashes.has(pair(i, j)));
   /** Every largest set of points that hang together without a contradiction. */
   const groups = (): number[][] => {
     const out = new Map<string, number[]>(), been = new Set<string>();
@@ -317,14 +319,14 @@ async function systems<P extends KeptRestorePoint>(points: readonly P[], changed
         set = [...set, ...sure];
       }
     };
-    points.forEach((_, i) => grow([i]));
+    points.forEach((_, i) => { grow([i]); });
     return [...out.values()];
   };
   await compare();
   let all = groups();
   // byte by byte only when the hashes leave more than one
   if (all.length > 1 && changed) { await compare(changed); all = groups(); }
-  return all.map((g) => g.map((i) => points[i]!));
+  return all.map((g) => points.filter((_, i) => g.includes(i)));
 }
 
 /** Whether writing one or the other puts the same files in the same blocks. */
@@ -399,9 +401,9 @@ export function recorded(x: RestoreOption, path: string, sha256: string): boolea
 
 /** What two or more options differ in, to name them by: whose system, where its files lie, another file of it, or which install they were saved before. */
 export function optionsDiffer(options: readonly RestoreOption[]): 'system' | 'place' | 'file' | 'install' {
-  const [x, ...more] = options;
-  if (more.every((y) => y.system === x!.system)) return x!.as === 'changed' ? 'install' : 'file';
-  return more.every((y) => lower(y.point.restored[0]?.sha256) === lower(x!.point.restored[0]?.sha256)) ? 'place' : 'system';
+  const x = options.at(0);
+  if (options.every((y) => y.system === x?.system)) return x?.as === 'changed' ? 'install' : 'file';
+  return options.every((y) => lower(y.point.restored.at(0)?.sha256) === lower(x?.point.restored.at(0)?.sha256)) ? 'place' : 'system';
 }
 
 /** A RAW chunk of a sparse image: the partition byte offset it starts at, and its bytes. */
