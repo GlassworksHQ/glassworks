@@ -4,8 +4,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { PanelShell } from '@glassworks/adb';
-import { ManifestError, Steps, apiKeyFingerprint, apiKeySocketUp, apkCertificates, apkHome, apkInfo, apkPermissions, applySettings, axmlTree, compileInBackground, dropAdmin, grantPermissions, handOverApiKey, handOverDone, handOverSignIn, handoverCarries, isInstalled, kioskVersion, overlayAllowed, otherLaunchers, q, readApiKey, readSignIn, sameSigner, sendWifi, startApp, wifiSsid, zipEntry } from '../src';
-import { FakeKeySocket, HOME_ACTIVITY, app, fakeApk, filter, signedBy, zip, type FakeEl } from './fakes';
+import { ManifestError, OtherKey, Steps, apiKeyFingerprint, apiKeySocketUp, apkCertificates, apkHome, apkInfo, apkPermissions, applySettings, axmlTree, compileInBackground, dropAdmin, grantPermissions, handOverApiKey, handOverDone, handOverSignIn, handoverCarries, isInstalled, kioskVersion, overlayAllowed, otherLaunchers, q, readApiKey, readSignIn, sameSigner, sendWifi, startApp, wifiSsid, zipEntry } from '../src';
+import { FakeKeySocket, HOME_ACTIVITY, app, fakeApk, filter, signedBy, withNewer, zip, type FakeEl } from './fakes';
 
 /** An app with the S1 app's ids, as the S1's provisioning passes it (its commands are pinned there too). */
 const S1 = { package: 'sh.edm.s1kiosk', activity: 'sh.edm.s1kiosk/.MainActivity', admin: 'sh.edm.s1kiosk/.AdminReceiver' };
@@ -601,7 +601,7 @@ describe('a new install', () => {
   const installers = readdirSync(frames).flatMap((id) => ['provision.ts', 'recipe.ts']
     .map((f) => join(frames, id, 'installer/src', f)).filter((f) => existsSync(f))
     .map((f) => ({ id, src: readFileSync(f, 'utf8') })))
-    .filter(({ src }) => /\.(tryInstall|install)\('glassworks|\.(tryInstall|install)\('mirror-app/.test(src));
+    .filter(({ src }) => /\.(?:tryInstall|install|installOrKeep)\('(?:glassworks|mirror-app)/.test(src));
 
   it('compiles the app in the background on every frame but Android 6\'s', () => {
     expect(installers.length).toBeGreaterThanOrEqual(8);
@@ -636,6 +636,7 @@ describe('the key an installed app was signed with', () => {
   it('is unknown when either side doesn\'t say, or names several', async () => {
     expect(await ask('')).toBeUndefined();
     expect(await ask('signatures=PackageSignatures{1 []}')).toBeUndefined();
+    expect(await ask(`signatures=PackageSignatures{1 [${mine}`)).toBeUndefined(); // cut off: the end of the hash may be missing
     expect(await ask(`signatures=PackageSignatures{1 [${mine}, dead]}`)).toBeUndefined();
     expect(await ask(`signatures=PackageSignatures{1 [${mine}]}`, fakeApk(APP.package))).toBeUndefined();
   });
@@ -645,6 +646,46 @@ describe('the key an installed app was signed with', () => {
     expect(more).toEqual([]);
     expect(createHash('sha256').update(only!).digest('hex')).toBe('2f9f08368a2188f7e54ddd45a0ef8c486993ab0816c3e45b8a54ea13710a1f17');
   });
+});
+
+describe('installing over the app that is there', () => {
+  const APP = { package: 'dev.example.app', activity: 'dev.example.app/.Main' };
+  const cert = new Uint8Array([1, 2, 3]);
+  const apk = signedBy(fakeApk(APP.package), cert);
+  const put = (p: PanelShell, log: string[] = []) => new Steps(p, (_, d) => { if (d) log.push(d); }).installOrKeep('glassworks', apk, true, APP, { the: 'the tablet' });
+  const shell = (answer: string, there = true): PanelShell => ({
+    push: async () => {},
+    run: async (cmd) => ({ out: cmd.startsWith('pm install') ? answer : cmd.startsWith('dumpsys') && there ? 'Packages:\n  Package [dev.example.app] (1):\n    versionCode=5\n    versionName=1.2.3\n' : '', code: 0 }),
+  });
+
+  it('keeps a newer one with the same key, and only reads after the refusal', async () => {
+    const p = withNewer(shell(''), APP.package, { signature: '7861' }), log: string[] = [];
+    expect(await put(p, log)).toBe('9.9.9');
+    expect(log).toEqual(['Glassworks 9.9.9 is already there, newer than this one: kept']);
+    expect(p.cmds.slice(1).filter((c) => !/^(rm -f \/data\/local\/tmp\/glassworks\.apk|dumpsys package \S+)$/.test(c))).toEqual([]);
+  });
+  it('keeps one whose key it can\'t compare, and the log says so', async () => {
+    const log: string[] = [];
+    expect(await put(withNewer(shell(''), APP.package), log)).toBe('9.9.9');
+    expect(log.join()).toMatch(/could not be compared/);
+  });
+  it('stops at a newer one with another key: kept, it could never be updated', async () => {
+    await expect(put(withNewer(shell(''), APP.package, { signature: 'b4addb29' }))).rejects.toBeInstanceOf(OtherKey);
+  });
+  it('stops when it can\'t read which one is there', async () => {
+    await expect(put(shell('Failure [INSTALL_FAILED_VERSION_DOWNGRADE]', false))).rejects.toThrow(/^Reconnect the device/);
+  });
+  it.each([
+    ['Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]', true, /^Free up space on the tablet.*Glassworks 1\.2\.3 and its settings are still there/],
+    ['Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]', false, /^Free up space on the tablet[^]*INSUFFICIENT_STORAGE\]\)\.$/],
+    ['Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE]', true, /^Install the build Glassworks 1\.2\.3 came from/],
+    ['Failure [INSTALL_FAILED_DEXOPT]', true, /^Try again\. Android couldn't update Glassworks .*still there/],
+    ['Failure [INSTALL_FAILED_DEXOPT]', false, /^Try again\. Android couldn't install Glassworks \(Failure \[INSTALL_FAILED_DEXOPT\]\)\.$/],
+  ])('%s, an app there: %s', async (out, there, text) => { await expect(put(shell(out, there))).rejects.toThrow(text); });
+  it('says to free up space when the copy already fails for it', async () => {
+    await expect(put({ ...shell(''), push: async () => { throw new Error('write: No space left on device'); } })).rejects.toThrow(/^Free up space/);
+  });
+  it('a clean install answers nothing', async () => { expect(await put(shell('Success\n'))).toBeUndefined(); });
 });
 
 describe('an APK copy that fails', () => {

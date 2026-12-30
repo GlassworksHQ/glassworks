@@ -28,6 +28,16 @@ export function q(s: string): string {
   return `'${s.replace(/'/g, `'\\''`)}'`;
 }
 
+/** Android refused an APK because the app on the device is newer. It checks this before the signing key. */
+export const isDowngrade = (pmOut: string): boolean => pmOut.includes('INSTALL_FAILED_VERSION_DOWNGRADE');
+
+/** The app on the device has another signing key than the APK, so Android will never update it from this one. */
+export class OtherKey extends Error {
+  constructor(there: string) {
+    super(`Install the build ${there} came from, or run Undo first and then install again. Android can't update it from this one, because it was signed with another key. Your settings are still there; Undo removes them.`);
+  }
+}
+
 /** Commands on the device, with the step log. */
 export class Steps {
   constructor(readonly p: PanelShell, private readonly onStep: StepFn = () => {}) {}
@@ -46,6 +56,44 @@ export class Steps {
   async install(name: string, apk: Uint8Array, grant: boolean, pushed?: () => void, copying?: (done: number, total: number) => void) {
     const out = await this.tryInstall(name, apk, grant, pushed, copying);
     if (!/Success/.test(out)) throw new Error(`installing ${name} failed: ${out.trim()}`);
+  }
+  /**
+   * Installs Glassworks over the one that is there, if any: `pm install -r` keeps its data and settings. When the one there
+   * is newer, Android refuses, and that one stays: its version is the answer. Nothing is ever uninstalled here. `the`:
+   * the device in the errors.
+   */
+  async installOrKeep(name: string, apk: Uint8Array, grant: boolean, app: AppId,
+    o: { the?: string; pushed?: () => void; copying?: (done: number, total: number) => void } = {}): Promise<string | undefined> {
+    const the = o.the ?? 'the panel';
+    const there = async () => { const v = await kioskVersion(this.p, undefined, app).catch(() => undefined); return v && `Glassworks ${versionName(v)}`; };
+    const full = async (why: string) => {
+      const kept = await there();
+      return new Error(`Free up space on ${the}, then try again. There's no room for Glassworks (${why}).${kept ? ` ${kept} and its settings are still there.` : ''}`);
+    };
+    let out: string;
+    try { out = await this.tryInstall(name, apk, grant, o.pushed, o.copying); } catch (e) {
+      throw e instanceof Error && /no space left|ENOSPC/i.test(e.message) ? await full(e.message) : e;
+    }
+    if (/Success/.test(out)) return undefined;
+    if (isDowngrade(out)) return this.keepNewer(apk, app);
+    const why = out.trim();
+    if (/INSUFFICIENT_STORAGE/.test(out)) throw await full(why);
+    const kept = await there();
+    if (/UPDATE_INCOMPATIBLE/.test(out)) throw new OtherKey(kept ?? 'the Glassworks on it');
+    throw new Error(`Try again. Android couldn't ${kept ? 'update' : 'install'} Glassworks (${why}).${kept ? ` ${kept} and its settings are still there.` : ''}`);
+  }
+  /**
+   * After a refused downgrade: the version of the app that stays. Read-only. Throws [OtherKey] when it has another key:
+   * kept, it could never be updated from here.
+   */
+  async keepNewer(apk: Uint8Array, app: AppId): Promise<string> {
+    const there = await kioskVersion(this.p, undefined, app);
+    if (!there) throw new Error('Reconnect the device, then try again. Kiln couldn\'t read which Glassworks is on it.');
+    const version = versionName(there);
+    const alike = await sameSigner(this.p, app, apk);
+    if (alike === false) throw new OtherKey(`Glassworks ${version}`);
+    this.detail(`Glassworks ${version} is already there, newer than this one: kept${alike ? '' : ' (its signing key could not be compared)'}`);
+    return version;
   }
   /**
    * pm install -r; returns pm's output either way (the caller decides what a failure means). `pushed`: the APK is on the
@@ -85,6 +133,9 @@ export async function kioskVersion(p: PanelShell, signal: AbortSignal | undefine
   return code ? { name: name === 'null' ? undefined : name, code: Number(code) } : undefined;
 }
 
+/** How a version is named: some builds have only a number. */
+const versionName = (v: { name?: string; code: number }) => v.name ?? `build ${v.code}`;
+
 /**
  * Whether the installed app was signed with [apk]'s key. `dumpsys package` prints the hash of its certificate (AOSP
  * PackageSignatures, Signature.hashCode: Java's Arrays.hashCode of the DER), and the APK names the certificate itself.
@@ -96,8 +147,9 @@ export async function sameSigner(p: PanelShell, app: AppId, apk: Uint8Array): Pr
   const own = dump.split(`Package [${app.package}]`).at(1) ?? '';
   // `signatures=PackageSignatures{<id> [<hash>]}`, or from Android 9 `{<id> version:<n>, signatures:[<hash>], past signatures:[]}`
   const line = own.split('\n').map((l) => l.trim()).find((l) => l.startsWith('signatures=PackageSignatures{')) ?? '';
-  const there = line.slice(line.indexOf('[') + 1, line.indexOf(']'));
-  if (!line.includes('[') || !there || [...there].some((c) => !'0123456789abcdef'.includes(c))) return undefined;
+  const from = line.indexOf('['), to = line.indexOf(']', from);
+  const there = line.slice(from + 1, Math.max(from + 1, to)); // cut off before the `]`: part of a hash isn't one
+  if (from < 0 || !there || [...there].some((c) => !'0123456789abcdef'.includes(c))) return undefined;
   const certs = apkCertificates(apk);
   if (!certs.length) return undefined;
   return certs.some((cert) => (cert.reduce((h, b) => (Math.imul(31, h) + ((b << 24) >> 24)) | 0, 1) >>> 0).toString(16) === there);

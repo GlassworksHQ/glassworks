@@ -437,6 +437,24 @@ describe('Glassworks is the home screen already, and the update stops', () => {
     expect(q.files[hold]).toBeUndefined();
   });
 
+  it.each([['Android keeps Glassworks', false], ['eWeLink has the screen', true]])('the cable goes right after the rollback\'s hold, %s', async (_, taken) => {
+    const p = await withOther('0.0.9', 0);
+    const run = p.run.bind(p);
+    let gone = false;
+    p.run = async (cmd) => {
+      if (gone) throw new Error('unplugged');
+      if (cmd === 'am start -W -a android.intent.action.MAIN -c android.intent.category.HOME') return { out: '', code: 1 }; // starting it fails
+      if (!cmd.startsWith(`touch ${hold};`)) return run(cmd);
+      if (taken) await run(cmd);
+      else await run(cmd.replace(STOCK_HOME, app.home)); // the panel finishes the command, and Glassworks stays
+      gone = true;
+      throw new Error('unplugged');
+    };
+    await expect(install(p)).rejects.toThrow(/^Reconnect and try again/);
+    expect(p.home).toBe(taken ? STOCK_HOME : app.home);
+    expect(hold in p.files).toBe(taken);
+  });
+
   it('a hold left by an earlier run goes at once, and a rollback to eWeLink sets it first', async () => {
     const p = await withOther('0.0.9', 0);
     p.files[hold] = '';

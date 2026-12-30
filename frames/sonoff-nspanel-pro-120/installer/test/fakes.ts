@@ -142,6 +142,15 @@ export class SimPanel implements PanelShell {
       }
       return ok(this.props['sys.glassworks.radio.status'] ?? '');
     }
+    // the hold and eWeLink in one command: the panel finishes it, whatever happens to the cable
+    const stock = /^(touch \S+); (cmd package set-home-activity \S+); if cmd package resolve-activity .* \| grep -q '\^([\w.]+)\/'; then (rm -f \S+); fi$/.exec(cmd);
+    if (stock) {
+      const [, touch, set, ours, rm] = stock as unknown as [string, string, string, string, string];
+      await this.run(touch);
+      await this.run(set);
+      if (this.home.startsWith(`${ours}/`)) await this.run(rm);
+      return ok();
+    }
     if (cmd.startsWith('getprop ')) return ok(this.props[cmd.slice(8)] ?? '');
     if (cmd === 'am get-current-user') return ok('0');
     if (cmd === 'pm list packages -e com.eWeLinkControlPanel') return ok('package:com.eWeLinkControlPanel');

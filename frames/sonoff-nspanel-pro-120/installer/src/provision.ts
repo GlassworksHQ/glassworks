@@ -3,7 +3,7 @@
 // shows no chooser, then hand over to set-up. Undo's "keep its settings" gives the screen back the same way, in
 // reverse. Everything here reads before it writes, and refuses an unexpected panel before changing anything.
 import type { PanelShell } from '@glassworks/adb';
-import { applySettings, apkHome, apkInfo, compileInBackground, dropAdmin, kioskVersion, RADIO_OFF_MS, RADIO_POLL_MS, restoreRadioOff, sameSigner, Steps, type StepFn } from '@glassworks/app-adb';
+import { applySettings, apkHome, apkInfo, compileInBackground, dropAdmin, kioskVersion, RADIO_OFF_MS, RADIO_POLL_MS, restoreRadioOff, Steps, type StepFn } from '@glassworks/app-adb';
 import { Refused, sha256Hex, type AppPhase, type AppResult, type UsbGrant, type UsbIdentified, type UsbPlan } from '@glassworks/kiln-core';
 import design from '../../design/frame.json';
 import { APK_ABI, checkAndroid, isStockHome, NSPANEL_APP, STOCK_PACKAGE, UNREADABLE } from './app';
@@ -175,6 +175,16 @@ async function home(p: PanelShell, to: 'stock' | 'glassworks', sleep: typeof wai
 }
 
 /**
+ * The hold, then eWeLink as the home screen, in one command: when the cable goes in between, the panel still finishes it.
+ * With Glassworks still the home screen after that, the hold goes again, so the agent goes on repairing it.
+ */
+async function holdForStock(p: PanelShell) {
+  const component = await stockHome(p);
+  await read(p, `touch ${HOME_HOLD}; cmd package set-home-activity '${component}'; ` +
+    `if cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME | grep -q '^${pkg}/'; then rm -f ${HOME_HOLD}; fi`);
+}
+
+/**
  * The APK on the panel, over the build that is there, if one is: `pm install -r` keeps its data and settings. Android
  * decides about that build. It refuses to go back to an older version (then the newer one stays, and its version is the
  * answer), and to take an app signed with another key. Nothing is ever uninstalled here.
@@ -185,30 +195,15 @@ async function putApp(p: PanelShell, steps: Steps, o: ProvisionOptions, phase: (
   steps.step(there ? 'Update Glassworks' : 'Install Glassworks');
   phase({ step: 'apk', apk: 'kiosk', stage: 'copy' });
   let shown = -1;
-  const version = there && (there.name ?? `build ${there.code}`);
-  const kept = version ? ` Glassworks ${version} and its settings are still there.` : '';
-  const full = (why: string) => new Error(`Free up space on the panel, then try again. There's no room for Glassworks (${why}).${kept}`);
-  const out = await steps.tryInstall('glassworks-nspanel120', o.apk, false, () => { phase({ step: 'apk', apk: 'kiosk', stage: 'install' }); }, (done, total) => {
-    const pct = Math.floor((done * 100) / total);
-    if (pct !== shown) { shown = pct; phase({ step: 'apk', apk: 'kiosk', stage: 'copy', pct }); }
-  }).catch((e: unknown) => {
-    throw e instanceof Error && /no space left|ENOSPC/i.test(e.message) ? full(e.message) : e;
+  const kept = await steps.installOrKeep('glassworks-nspanel120', o.apk, false, app, {
+    pushed: () => { phase({ step: 'apk', apk: 'kiosk', stage: 'install' }); },
+    copying: (done, total) => {
+      const pct = Math.floor((done * 100) / total);
+      if (pct !== shown) { shown = pct; phase({ step: 'apk', apk: 'kiosk', stage: 'copy', pct }); }
+    },
   });
-  if (/Success/.test(out)) {
-    if (await installedHash(p) !== sha) throw new Error(`Try again. The app on the panel isn't the one Kiln sent (APK read-back failed). ${undoNote(!!there)}`);
-    return undefined;
-  }
-  const why = out.trim();
-  if (/INSUFFICIENT_STORAGE/.test(out)) throw full(why);
-  if (!version) throw new Error(`Try again. Android couldn't install Glassworks (${why}).`);
-  const older = /INSTALL_FAILED_VERSION_DOWNGRADE/.test(out);
-  // Android says "older" before it looks at the key. Kept with another key, it could never be updated from here.
-  const alike = older ? await sameSigner(p, app, o.apk) : undefined;
-  if (/INSTALL_FAILED_UPDATE_INCOMPATIBLE/.test(out) || alike === false)
-    throw new Error(`Install the build Glassworks ${version} came from, or run Undo first and then install again. Android can't update it from this one, because it was signed with another key. Your settings are still there; Undo removes them.`);
-  if (!older) throw new Error(`Try again. Android couldn't update Glassworks (${why}).${kept}`);
-  steps.detail(`Glassworks ${version} is on the panel, newer than this one: kept${alike ? '' : ' (its signing key could not be compared)'}`);
-  return version;
+  if (!kept && await installedHash(p) !== sha) throw new Error(`Try again. The app on the panel isn't the one Kiln sent (APK read-back failed). ${undoNote(!!there)}`);
+  return kept;
 }
 
 export interface ProvisionOptions {
@@ -265,7 +260,7 @@ export async function provision(p: PanelShell, o: ProvisionOptions): Promise<App
     await home(p, 'glassworks', sleep);
   } catch {
     try {
-      await read(p, `touch ${HOME_HOLD}`);
+      await holdForStock(p);
       await home(p, 'stock', sleep);
     } catch { throw new Error(`Reconnect and try again before you restart the panel. Kiln couldn't confirm either home screen. ${undo}`); }
     throw new Error(`Try again. Glassworks didn't stay the home screen, so eWeLink is back. ${undo}`);

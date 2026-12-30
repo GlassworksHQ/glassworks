@@ -13,7 +13,7 @@
 // 6. Hand over to setup over the LAN (#34): the app's setup channel gives its address, Kiln links its page.
 // 7. Read whether the device has a PIN, pattern or password (#522), for Done's advice. Read-only.
 import type { PanelShell } from '@glassworks/adb';
-import { Steps, answer, answerLines, apkInfo, apkPermissions, compileInBackground, dropAdmin, firstLine, isInstalled, kioskVersion, overlayAllowed, startApp, type ApkInfo, type StepFn } from '@glassworks/app-adb';
+import { OtherKey, Steps, answer, answerLines, apkInfo, apkPermissions, compileInBackground, dropAdmin, firstLine, isDowngrade, isInstalled, kioskVersion, overlayAllowed, startApp, type ApkInfo, type StepFn } from '@glassworks/app-adb';
 import { parsePreferredHome } from '@glassworks/lululemon-mirror-installer';
 import { SETUP_SOCKET, SetupChannel, type SetupState } from '@glassworks/setup-channel';
 import { APPS, MIN_API, androidName, appFor, type GenericApp } from './app';
@@ -94,7 +94,7 @@ export interface SilentUpdatesResult {
  */
 export type ScreenLock = 'secure' | 'none';
 
-export interface GenericInstalled { plan: Plan; app: AppVersion; updated: boolean; grants: Grant[]; silentUpdates: SilentUpdatesResult; home: HomeResult; handoff: Handoff; screenLock?: ScreenLock }
+export interface GenericInstalled { plan: Plan; app: AppVersion; updated: boolean; keptNewer?: string; grants: Grant[]; silentUpdates: SilentUpdatesResult; home: HomeResult; handoff: Handoff; screenLock?: ScreenLock }
 
 /** The parts of install the screen follows, in order. `home` with `pick`: waiting for the person's tap. */
 export type GenericPhase =
@@ -197,7 +197,6 @@ function installError(out: string, app: GenericApp): Error {
   if (/UPDATE_INCOMPATIBLE|INCONSISTENT_CERTIFICATES/.test(out)) {
     return new Refused(`${app.name} on this device is signed with another key, so Android won't update it. Uninstall it first (its settings go with it), then install this one. (${why})`);
   }
-  if (/VERSION_DOWNGRADE/.test(out)) return new Refused(`This device has a newer ${app.name} than this APK. (${why})`);
   if (/USER_RESTRICTED/.test(out)) return new Refused(`The device refused an install over USB. Some vendor builds have an "Install via USB" switch in Developer options: turn it on and try again. (${why})`);
   if (/INSUFFICIENT_STORAGE/.test(out)) return new Refused(`The device is out of space for ${app.name}. (${why})`);
   if (/NO_MATCHING_ABIS/.test(out)) return new Refused(`This APK has no code for this device's processor. (${why})`);
@@ -495,10 +494,11 @@ export async function installGeneric(p: PanelShell, o: GenericOptions): Promise<
   r.step(plan.installed ? `Update ${app.name} (${plan.installed.name ?? plan.installed.code})` : `Install ${app.name}`);
   phase({ step: 'apk', stage: 'copy' });
   const out = await r.tryInstall('glassworks', o.apk, true, () => phase({ step: 'apk', stage: 'install' }));
-  if (!/Success/.test(out)) throw installError(out, app);
+  const keptNewer = isDowngrade(out) ? await r.keepNewer(o.apk, app).catch((e: unknown) => { throw e instanceof OtherKey ? new Refused(e.message) : e; }) : undefined;
+  if (!keptNewer && !/Success/.test(out)) throw installError(out, app);
   const version = await kioskVersion(p, undefined, app);
   if (!version) throw new Error(`Android says it installed the APK, but ${app.name} (${app.package}) isn't there.`);
-  r.detail(`${app.name} ${version.name ?? ''} (${version.code}) ${plan.installed ? 'updated' : 'installed'}`);
+  r.detail(`${app.name} ${version.name ?? ''} (${version.code}) ${keptNewer ? 'kept' : plan.installed ? 'updated' : 'installed'}`);
 
   phase({ step: 'grant' });
   const grants = await grant(r, app, o.apk, device.sdk);
@@ -522,7 +522,7 @@ export async function installGeneric(p: PanelShell, o: GenericOptions): Promise<
   }
   const screenLock = await readScreenLock(r);
   await compileInBackground(r, app);
-  return { plan, app: version, updated: !!plan.installed, grants, silentUpdates: silent, home, handoff, ...(screenLock ? { screenLock } : {}) };
+  return { plan, app: version, updated: !!plan.installed && !keptNewer, ...(keptNewer ? { keptNewer } : {}), grants, silentUpdates: silent, home, handoff, ...(screenLock ? { screenLock } : {}) };
 }
 
 const FIRE_LAUNCHER_PKG = 'com.amazon.firelauncher';

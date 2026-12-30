@@ -2,9 +2,12 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
+import { withNewer } from '@glassworks/app-adb/fakes';
 import { describe, expect, it } from 'vitest';
 import { restoreFromBackup, type InstallerLink } from '@glassworks/kiln-core';
 import { Mirror11AdbInstallerLink } from '../src/usb';
+import { MIRROR11_APP } from '../src/app';
+import { provision } from '../src/provision';
 import {
   MIRROR11_GPT_NAMES,
   UBOOT_ENV_SIZE,
@@ -277,4 +280,18 @@ describe('Mirror 1.1 Kiln recipe', () => {
     });
     await expect(errLink.reboot()).rejects.toThrow(/RAM helper op "reboot" failed/);
   });
+});
+
+it('a newer Glassworks stays, with its settings, and set-up goes on with it', async () => {
+  let home = '';
+  const p = withNewer({
+    push: async () => {},
+    run: async (cmd: string) => {
+      if (cmd.startsWith('cmd package set-home-activity ')) home = cmd.split(' ').at(-1)!;
+      return { out: cmd.startsWith('cmd package resolve-activity') ? home : '', code: 0 };
+    },
+  }, MIRROR11_APP.package);
+  expect(await provision(p, { apk: new Uint8Array([1, 2, 3]) })).toEqual({ keptNewer: '9.9.9' });
+  expect(home).toContain(MIRROR11_APP.package);
+  expect(p.cmds.filter((c) => /^pm (?:uninstall|clear)/.test(c))).toEqual([]);
 });

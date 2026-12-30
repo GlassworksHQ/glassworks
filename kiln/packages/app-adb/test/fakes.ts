@@ -1,3 +1,4 @@
+import type { PanelShell } from '@glassworks/adb';
 // A tiny stand-in APK: a zip with only an AndroidManifest.xml in binary XML, naming `pkg`. Enough for
 // apkPackage, the tests and Kiln's demos. Nothing in it would install.
 
@@ -251,4 +252,24 @@ export class FakeKeySocket {
       close: async () => {},
     };
   }
+}
+
+/**
+ * [p] with a newer app on it: Android refuses the APK that comes, as a downgrade. `signature`: the installed app's key as
+ * `dumpsys package` prints it (nothing: it doesn't say). `cmds`: everything that was asked.
+ */
+export function withNewer<T extends PanelShell>(p: T, pkg: string, o: { signature?: string; version?: string } = {}): T & { cmds: string[] } {
+  const run = p.run.bind(p), cmds: string[] = [];
+  return Object.assign(p, {
+    cmds,
+    run: async (cmd: string, signal?: AbortSignal) => {
+      cmds.push(cmd);
+      if (cmd.startsWith('pm install ') && !cmd.includes('keyboard')) return { out: 'Failure [INSTALL_FAILED_VERSION_DOWNGRADE: Downgrade detected]\n', code: 1 };
+      if (cmd === `dumpsys package ${pkg}`) {
+        const was = (await run(cmd, signal)).out.trimEnd().replaceAll(/^\s*(?:versionName|versionCode|signatures)=.*\n?/gm, '');
+        return { out: `${was.includes(`Package [${pkg}]`) ? was : `Packages:\n  Package [${pkg}] (5a1b2c):`}\n    versionCode=99900 minSdk=23 targetSdk=33\n    versionName=${o.version ?? '9.9.9'}\n    signatures=PackageSignatures{8f2a1c0 [${o.signature ?? ''}]}\n`, code: 0 };
+      }
+      return run(cmd, signal);
+    },
+  });
 }

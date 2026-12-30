@@ -5,6 +5,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { withNewer } from '@glassworks/app-adb/fakes';
 import { describe, expect, it } from 'vitest';
 import type { PanelShell } from '@glassworks/adb';
 import { FakeKeySocket } from '@glassworks/app-adb/fakes';
@@ -76,8 +77,6 @@ class SwitchPanel implements PanelShell {
   restoredInto?: 'debug' | 'release';
   /** The last restore's argument: `handover` when the installer marked a hand-over to come (#608). */
   restoreArg?: string;
-  /** The APK is older than the installed app: Android refuses it before it compares keys. */
-  downgrade = false;
   wifiSent: { ssid: string; psk: string }[] = [];
   streams = 0;
   /** Every hand-over socket this panel had, oldest first. */
@@ -120,7 +119,6 @@ class SwitchPanel implements PanelShell {
     if (cmd === 'getprop ro.product.model') return ok('Aqara S1 Plus\n');
     if (cmd === 'getprop ro.build.version.sdk') return ok('29\n');
     if (cmd === 'pm install -r -g /data/local/tmp/glassworks.apk') {
-      if (this.downgrade && this.installed !== 'none') return { out: 'Failure [INSTALL_FAILED_VERSION_DOWNGRADE]\n', code: 1 };
       if (this.installed === 'debug') return { out: MISMATCH, code: 1 };
       if (!this.newInstallWorks) return { out: 'Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]\n', code: 1 };
       this.installed = 'release';
@@ -558,11 +556,12 @@ describe('switching a development build to this one', () => {
     expect(p.guarded).toBe(false);
   });
 
-  it('an older build says so, before any switch, with nothing changed (#608 panel run)', async () => {
-    const p = new SwitchPanel();
-    p.downgrade = true;
-    await expect(provision(p, { kioskApk: new Uint8Array([1]), confirmSwitch: async () => true }, () => {}, noSleep))
-      .rejects.toThrow(/newer version than this one[\s\S]*Nothing was changed/);
+  it('a newer build stays, without any switch, and set-up goes on with it; a newer keyboard stays too', async () => {
+    const p = withNewer(new SwitchPanel(), 'sh.edm.s1kiosk');
+    const run = p.run;
+    p.run = async (cmd, signal) => (cmd === 'pm install -r /data/local/tmp/keyboard.apk' ? { out: 'Failure [INSTALL_FAILED_VERSION_DOWNGRADE]\n', code: 1 } : run(cmd, signal));
+    expect(await provision(p, { kioskApk: new Uint8Array([1]), keyboardApk: new Uint8Array([2]), confirmSwitch: async () => true }, () => {}, noSleep)).toMatchObject({ keptNewer: '9.9.9' });
+    expect(p.cmds.some((c) => c.startsWith('cmd package set-home-activity'))).toBe(true);
     expect(p.cmds.some((c) => c.startsWith('pm uninstall') || c.startsWith('su '))).toBe(false);
     expect(p.installed).toBe('debug');
   });

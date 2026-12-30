@@ -56,6 +56,8 @@ export interface UsbSilentUpdates { state: 'allowed' | 'declined' | 'refused' | 
 
 export interface UsbInstalled {
   plan: UsbPlan;
+  /** The device already had this newer version of the app, which stayed; Done says so. */
+  keptNewer?: string;
   grants: UsbGrant[];
   silentUpdates: UsbSilentUpdates;
   home: { how: 'set-home-activity' | 'chooser'; state: 'set' | 'unconfirmed' };

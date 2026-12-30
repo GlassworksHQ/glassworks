@@ -1,5 +1,6 @@
 // Provisioning over adb on the panel's Android: Glassworks in, Shelly's launcher disabled (never uninstalled), Glassworks
 // read back as HOME so Android shows no chooser; and undo's give-back, the same in reverse.
+import { withNewer } from '@glassworks/app-adb/fakes';
 import { describe, expect, it } from 'vitest';
 import { HOME, PKG, VENDOR_ADMIN, VENDOR_APPS, XL_APP } from '../src/app';
 import { kilnFrame } from '../src/kiln';
@@ -213,4 +214,12 @@ describe('Undo and a lost connection', () => {
     expect(panel.disabled).toEqual(off);
     expect(panel.loaderRebootQueued).toBe(false);
   });
+});
+
+it('a newer Glassworks stays, with its settings, and set-up goes on with it', async () => {
+  const panel = withNewer(new FakeXlAndroid(), PKG);
+  panel.installed.add(PKG);
+  expect(await provision(panel, { apk: new Uint8Array([1, 2, 3]) })).toMatchObject({ keptNewer: '9.9.9' });
+  expect(panel.home).toBe(HOME);
+  expect(panel.cmds.filter((c) => /^pm (?:uninstall|clear)/.test(c))).toEqual([]);
 });
