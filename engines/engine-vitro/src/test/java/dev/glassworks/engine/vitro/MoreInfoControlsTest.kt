@@ -126,13 +126,6 @@ class MoreInfoControlsTest {
     }
 
     @Test
-    fun coverHeaderReadsLikeHomeAssistant() {
-        assertEquals("Closed", VerticalCoverSliderView.stateText(0))
-        assertEquals("Open · 70%", VerticalCoverSliderView.stateText(70))
-        assertEquals("Open", VerticalCoverSliderView.stateText(100))
-    }
-
-    @Test
     fun hsvRoundTripsThroughArgb() {
         assertEquals(LightColor.pack(255, 0, 0), LightColor.hsvToArgb(0f, 1f, 1f))
         assertEquals(LightColor.pack(0, 255, 0), LightColor.hsvToArgb(120f, 1f, 1f))

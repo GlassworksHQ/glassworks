@@ -16,12 +16,15 @@ import dev.glassworks.engine.vitro.cards.CoverFavoritesView
 import dev.glassworks.engine.vitro.cards.CoverLogic
 import dev.glassworks.engine.vitro.cards.CoverMode
 import dev.glassworks.engine.vitro.cards.CoverShapes
+import dev.glassworks.engine.vitro.cards.LegacyCoverDialog
 import dev.glassworks.engine.vitro.cards.MoreInfoCoverView
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.PercentSpring
 import dev.glassworks.engine.vitro.cards.VerticalCoverSliderView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -220,6 +223,19 @@ class MoreInfoCoverTest {
         s.button("Close cover tilt").performClick()
         s.button("Stop cover").performClick()
         assertEquals(listOf("cover.open_cover_tilt", "cover.close_cover_tilt", "cover.stop_cover_tilt"), calls.map { it.first })
+    }
+
+    @Test
+    fun anOpenCoverSaysItsTiltIsZeroFrom202701() {
+        for ((version, state, text) in listOf(
+            Triple("2026.12.4", "open", "Open"), Triple("2027.1.0", "open", "Open · 0%"), Triple("2027.1.0", "closed", "Closed"),
+        )) {
+            val s = sheet(cover(state, 240, "current_tilt_position" to 0), ctx(version))
+            assertTrue("$version $state: ${s.texts()}", text in s.texts())
+        }
+        // The position never adds 0, and an unknown tilt adds nothing.
+        assertTrue("Open" in sheet(cover("open", 15, "current_position" to 0), ctx("2027.1.0")).texts())
+        assertTrue("Open" in sheet(cover("open", 240), ctx("2027.1.0")).texts())
     }
 
     @Test
@@ -519,6 +535,58 @@ class MoreInfoCoverTest {
         assertTrue("15%" in s.texts())
     }
 
+    /** `computeCoverPositionStateDisplay`: an active cover adds its position, never 0 or 100. */
+    @Test fun legacyHeaderAddsThePositionAsHaDoes() {
+        fun text(state: String, position: Number? = null) = LegacyCoverDialog.stateText(cover(state, 15, "current_position" to position))
+        assertEquals("Open · 60%", text("open", 60))
+        assertEquals("Opening · 60%", text("opening", 60))
+        assertEquals("Opening", text("opening", 100))
+        assertEquals("Closing", text("closing", 0))
+        assertEquals("Open", text("open", 0))
+        assertEquals("Open", text("open"))
+        assertEquals("Open · 100%", text("open", 99.6))
+        assertEquals("Closed", text("closed", 30))
+        assertEquals("Unavailable", text("unavailable", 30))
+        assertEquals("Unknown", text("unknown", 30))
+    }
+
+    @Test fun legacyDragShowsItsValueInTheBubbleAndLeavesTheHeader() {
+        val s = sheet(cover("open", 15, "current_position" to 60), ctx("2026.11.3"))
+        val slider = all(s).filterIsInstance<VerticalCoverSliderView>().single()
+        fun finger(action: Int, y: Float) {
+            val e = android.view.MotionEvent.obtain(0, 0, action, slider.width / 2f, slider.height * y, 0)
+            slider.dispatchTouchEvent(e)
+            e.recycle()
+        }
+        finger(android.view.MotionEvent.ACTION_DOWN, 0.4f)
+        finger(android.view.MotionEvent.ACTION_MOVE, 0.8f)
+        assertEquals("20%", slider.bubble!!.showing)
+        assertTrue("the header while dragging: ${s.texts()}", "Open · 60%" in s.texts())
+        finger(android.view.MotionEvent.ACTION_UP, 0.8f)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals(20, calls.single().second!!.getInt("position"))
+        assertTrue("the header after it: ${s.texts()}", "Open · 20%" in s.texts())
+    }
+
+    /** No FLAG_SUPPORTS_RTL here: a panel has none either, so the order must not lean on Android's mirroring. */
+    @Test fun rightToLeftFavoritesAndModesStartOnTheRight() {
+        val before = HaLocale.current
+        try {
+            HaLocale.set(FrontendLocale(language = "he"), notify = false)
+            for ((version, features) in listOf("2026.11.3" to 15, "2026.12.4" to 255)) {
+                val s = sheet(cover("open", features, "current_position" to 60, "current_tilt_position" to 50), ctx(version, favorites(15, 62.5)))
+                fun exact(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
+                s.measure(exact(960), exact(1280))
+                s.layout(0, 0, 960, 1280)
+                val row = all(s).filterIsInstance<CoverFavoritesView>().single()
+                assertEquals("$version favorites, 72 wide and 16 apart", 88, row.getChildAt(0).left - row.getChildAt(1).left)
+                val modes = all(s).filterIsInstance<dev.glassworks.engine.vitro.cards.HaIconToggleGroup<*>>().single()
+                assertEquals(version, 48, modes.toggleLeft(0) - modes.toggleLeft(1))
+                assertEquals("$version: the thumb is under the first toggle", modes.toggleLeft(0) + 4f, modes.thumbLeft, 0.01f)
+            }
+        } finally { HaLocale.set(before, notify = false) }
+    }
+
     @Test fun legacyHorizontalCoversKeepTheSidewaysArrowsUntilDecember() {
         for (kind in listOf("awning", "door", "gate", "curtain")) {
             val s = sheet(cover("open", 11, "device_class" to kind), ctx("2026.11.3"))
@@ -697,6 +765,40 @@ class MoreInfoCoverTest {
         assertTrue("past halfway: it says so", "Opens on release" in s.texts())
         touch(c, android.view.MotionEvent.ACTION_UP, rollerUnits(80.0), 130)
         assertEquals("cover.open_cover", calls.single().first)
+    }
+
+    private fun CoverControlView.drawn(): Double =
+        (CoverControlView::class.java.getDeclaredField("drawnPosition").apply { isAccessible = true }.get(this) as PercentSpring).value
+
+    /** A closed garage door in [version], swiped open, [ms] after the release. */
+    private fun swipedOpen(version: String, ms: Long, then: () -> Unit = {}): CoverControlView {
+        replies.clear()
+        val c = sheet(cover("closed", 3, "device_class" to "garage"), ctx(version)).view()!!.controlView
+        val looper = shadowOf(android.os.Looper.getMainLooper())
+        touch(c, android.view.MotionEvent.ACTION_DOWN, rollerUnits(5.0))
+        touch(c, android.view.MotionEvent.ACTION_MOVE, rollerUnits(95.0), 10)
+        looper.idleFor(java.time.Duration.ofMillis(900))
+        touch(c, android.view.MotionEvent.ACTION_UP, rollerUnits(95.0), 910)
+        then()
+        looper.idleFor(java.time.Duration.ofMillis(ms))
+        return c
+    }
+
+    @Test
+    fun aSwipedCoverWaitsForItsAnswerFrom202701() {
+        val before = dev.glassworks.engine.vitro.cards.AnimatorScale.reader
+        try {
+            dev.glassworks.engine.vitro.cards.AnimatorScale.reader = { 1f }
+            val old = swipedOpen("2026.12.4", 800).drawn()
+            val new = swipedOpen("2027.1.0", 800).drawn()
+            assertTrue("held where the swipe left it: $new, December's springs back: $old", new > 90 && old < 60)
+            val late = swipedOpen("2027.1.0", 4000).drawn()
+            assertTrue("without an answer it goes back: $late", late < 5)
+            val failed = swipedOpen("2027.1.0", 800) { replies.single()(false) }.drawn()
+            assertTrue("a failed command ends the wait: $failed", failed < 60)
+            val answered = swipedOpen("2027.1.0", 800) { store.putLocal(cover("closed", 3, "device_class" to "garage", "changed" to 1)) }.drawn()
+            assertTrue("so does a new state: $answered", answered < 60)
+        } finally { dev.glassworks.engine.vitro.cards.AnimatorScale.reader = before }
     }
 
     @Test

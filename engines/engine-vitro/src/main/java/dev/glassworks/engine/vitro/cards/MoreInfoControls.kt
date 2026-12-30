@@ -17,15 +17,11 @@ import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
 import android.view.MotionEvent
 import android.view.View
-import android.view.Window
-import android.view.WindowManager
 import android.widget.LinearLayout
 import dev.glassworks.engine.onKeyboardCovers
 import dev.glassworks.engine.showForPanel
 import dev.glassworks.engine.vitro.data.HaText
-import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaFormat
-import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeBackground
@@ -43,7 +39,6 @@ import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONArray
 import org.json.JSONObject
-import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -947,18 +942,6 @@ internal class VerticalCoverSliderView(context: Context) : View(context) {
         const val THICKNESS = 130f
         private const val HANDLE_MARGIN = THICKNESS / 8f
         private const val HANDLE_SIZE = 4f
-
-        /** The cover header for a position: "Closed", "Open · 70%", "Open". */
-        fun stateText(value: Number): String {
-            // computeCoverPositionStateDisplay checks the raw endpoints before rounding the percentage.
-            val pct = value.toDouble()
-            fun word(state: String) = HaDisplay.domainStateLabel("cover", state) ?: state.replaceFirstChar { it.titlecase(java.util.Locale.ROOT) }
-            return when {
-                pct <= 0.0 -> word("closed")
-                pct >= 100.0 -> word("open")
-                else -> "${word("open")} · ${HaFormat.formatNumber(CoverLogic.jsRound(pct))}${HaFormat.blankBeforePercent(HaLocale.current)}%"
-            }
-        }
 
         /** The bottom edge of the purple fill for a cover [pct] open on a pill [height] tall. */
         fun fillBottom(pct: Float, height: Float, dp: Float): Float =

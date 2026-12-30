@@ -10,7 +10,6 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.Gravity
@@ -22,7 +21,6 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.LinearLayout
-import android.widget.TextView
 import dev.glassworks.engine.vitro.MoreInfoKind
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaFormat
@@ -30,11 +28,8 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
-import dev.glassworks.engine.vitro.theme.ThemeResolver
-import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
-import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.abs
@@ -220,9 +215,6 @@ internal class MoreInfoCoverView(
         refresh()
     }
 
-    private fun formatValue(v: Double): String =
-        "${HaFormat.formatNumber(CoverLogic.jsRound(v))}${HaFormat.blankBeforePercent(HaLocale.current)}%"
-
     private fun refresh() {
         val s = state
         val m = mode ?: CoverMode.POSITION
@@ -231,7 +223,7 @@ internal class MoreInfoCoverView(
         val dragText = drag?.let { d ->
             val swipe = d.swipe
             when {
-                swipe == null -> formatValue(d.value)
+                swipe == null -> formatPercent(d.value)
                 !swipe.passedHalfway -> null
                 swipe.action == "close" -> HaText.ui("ui.dialogs.more_info_control.cover.closes_on_release")
                 else -> HaText.ui("ui.dialogs.more_info_control.cover.opens_on_release")
@@ -239,8 +231,10 @@ internal class MoreInfoCoverView(
         }
         val stateText = dragText ?: run {
             val display = stateWord(s)
-            val value = CoverLogic.jsRound(CoverLogic.number(s, m.attribute) ?: 0.0)
-            if (value == 0) display else "$display · ${formatValue(value.toDouble())}"
+            val value = CoverLogic.number(s, m.attribute)
+            // From 2027.1 slats at 0 say so while the cover is open: 0 adds nothing only to "Closed".
+            val zeroCounts = m == CoverMode.TILT && s?.state != "closed" && HaRelease.has(HaChange.COVER_TILT_ZERO, ctx.haConfig())
+            if (value == null || CoverLogic.jsRound(value) == 0 && !zeroCounts) display else "$display · ${formatPercent(value)}"
         }
         header.bind(s, stateText, changedText = dragHint(s, m) ?: requestHint(s), accent = dragText != null)
 
@@ -264,23 +258,13 @@ internal class MoreInfoCoverView(
         if (showFavorites) favorites.bind(favoritesOf(entry, m), CoverLogic.currentValue(s, m), s?.state == "unavailable", m)
     }
 
-    /**
-     * HA's `formatEntityState` of a cover: its state's word alone ("Open"), never the position the tile's state display
-     * adds ([EntityState.formattedState]).
-     */
-    private fun stateWord(s: EntityState?): String = when {
-        s == null -> HaText.ui("state.default.unknown")
-        s.isUnavailable -> s.formattedState()
-        else -> dev.glassworks.engine.vitro.data.HaDisplay.stateLabel(s) ?: s.state.replace('_', ' ').replaceFirstChar { it.titlecase(java.util.Locale.ROOT) }
-    }
-
     /** `_dragHint`: while dragging a value, where the cover is now. */
     private fun dragHint(s: EntityState?, m: CoverMode): String? {
         val d = drag ?: return null
         if (d.swipe != null) return null
         val current = CoverLogic.currentValue(s, m)
         return if (current == null) HaText.ui("ui.dialogs.more_info_control.cover.currently_unknown")
-        else HaText.ui("ui.dialogs.more_info_control.cover.currently", "value" to formatValue(current))
+        else HaText.ui("ui.dialogs.more_info_control.cover.currently", "value" to formatPercent(current))
     }
 
     /** `_requestHint`: what was asked for, until the cover gets there. */
@@ -290,7 +274,7 @@ internal class MoreInfoCoverView(
         if (!CoverLogic.supportsSetValue(s, r.mode)) {
             return HaText.ui(if (r.value != 0.0) "ui.dialogs.more_info_control.cover.requested_open" else "ui.dialogs.more_info_control.cover.requested_closed")
         }
-        return HaText.ui("ui.dialogs.more_info_control.cover.requested", "value" to formatValue(r.value))
+        return HaText.ui("ui.dialogs.more_info_control.cover.requested", "value" to formatPercent(r.value))
     }
 
     /** `ha-more-info-cover-buttons`: the mode's Open, Stop and Close the cover supports, each enabled as HA's are. */
@@ -370,6 +354,20 @@ internal class MoreInfoCoverView(
             return out
         }
 
+        /**
+         * HA's `formatEntityState` of a cover: its state's word alone ("Open"), never the position the tile's state display
+         * adds ([EntityState.formattedState]).
+         */
+        fun stateWord(s: EntityState?): String = when {
+            s == null -> HaText.ui("state.default.unknown")
+            s.isUnavailable -> s.formattedState()
+            else -> dev.glassworks.engine.vitro.data.HaDisplay.stateLabel(s) ?: s.state.replace('_', ' ').replaceFirstChar { it.titlecase(java.util.Locale.ROOT) }
+        }
+
+        /** A position or tilt as HA writes it: rounded, with the language's space before the sign. */
+        fun formatPercent(v: Double): String =
+            "${HaFormat.formatNumber(CoverLogic.jsRound(v))}${HaFormat.blankBeforePercent(HaLocale.current)}%"
+
         /** A number as JavaScript writes it: "25", "33.5". */
         fun jsNumber(v: Double): Any = if (v == kotlin.math.floor(v) && !v.isInfinite()) v.toLong() else v
     }
@@ -403,6 +401,13 @@ internal class CoverControlView(private val ctx: VitroCardContext, wide: Boolean
     /** `_drawnPosition`: where the cover is drawn, the drag's value while one moves it (HA #56433). */
     private val drawnPosition = PercentSpring()
     private var drawnMotion = "follow"
+
+    /** `_swipePreviewTimer` (2027.1): the drawing stays where a swipe left it until HA answers, for at most a second. */
+    private var swipePreview = false
+    private val swipePreviewEnd = guardedRunnable("action") {
+        endSwipePreview()
+        startLoop()
+    }
     private val wave = CoverWave()
     var drag: CoverDrag? = null
         private set
@@ -465,6 +470,7 @@ internal class CoverControlView(private val ctx: VitroCardContext, wide: Boolean
 
     fun bind(state: EntityState?, mode: CoverMode, request: CoverRequest?) {
         val first = !bound && state != null
+        if (state !== this.s) endSwipePreview()
         this.s = state
         this.mode = mode
         this.request = request
@@ -556,6 +562,12 @@ internal class CoverControlView(private val ctx: VitroCardContext, wide: Boolean
         val dt = min(100L, (now - lastFrameMs).coerceAtLeast(0L)) / 1000.0
         lastFrameMs = now
         val reduced = reducedLoop
+        if (drawnMotion == "swipe" && request?.mode != CoverMode.POSITION) {
+            endSwipePreview()
+            // The command failed or is done: follow the reported position from where the swipe ended.
+            coverSprings[CoverMode.POSITION.ordinal].jumpTo(drawnPosition.value)
+            drawnMotion = "follow"
+        }
         var changed = false
         for (m in CoverMode.values()) {
             val goal = drawingGoal(m)
@@ -590,6 +602,7 @@ internal class CoverControlView(private val ctx: VitroCardContext, wide: Boolean
 
     /** `_nextDrawnMotion`: a position drag holds the drawing; after one, it springs back to the cover. */
     private fun nextDrawnMotion(): String {
+        if (swipePreview) return "swipe"
         if (drag != null && mode == CoverMode.POSITION) return "drag"
         val afterDrag = drawnMotion != "follow"
         val distance = abs(drawnPosition.value - coverSprings[CoverMode.POSITION.ordinal].value)
@@ -600,7 +613,7 @@ internal class CoverControlView(private val ctx: VitroCardContext, wide: Boolean
         val cover = coverSprings[CoverMode.POSITION.ordinal].value
         drawnMotion = nextDrawnMotion()
         return when (drawnMotion) {
-            "drag" -> drawnPosition.jumpTo(handleSprings[CoverMode.POSITION.ordinal].value)
+            "drag", "swipe" -> drawnPosition.jumpTo(handleSprings[CoverMode.POSITION.ordinal].value)
             "return" -> moveSpring(drawnPosition, cover, dt, reduced, RETURN_STIFFNESS)
             else -> drawnPosition.jumpTo(cover)
         }
@@ -618,6 +631,19 @@ internal class CoverControlView(private val ctx: VitroCardContext, wide: Boolean
             "return" -> moveSpring(handle, coverSprings[m.ordinal].value, dt, reduced, RETURN_STIFFNESS)
             else -> handle.jumpTo(coverSprings[m.ordinal].value)
         }
+    }
+
+    private fun startSwipePreview() {
+        if (!HaRelease.has(HaChange.COVER_SWIPE_PREVIEW, ctx.haConfig())) return
+        removeCallbacks(swipePreviewEnd)
+        swipePreview = true
+        drawnMotion = "swipe"
+        postDelayed(swipePreviewEnd, SWIPE_PREVIEW_MS)
+    }
+
+    private fun endSwipePreview() {
+        removeCallbacks(swipePreviewEnd)
+        swipePreview = false
     }
 
     private fun setDrag(d: CoverDrag?) {
@@ -733,7 +759,10 @@ internal class CoverControlView(private val ctx: VitroCardContext, wide: Boolean
             drop = {
                 val passed = drag?.swipe?.passedHalfway == true
                 setDrag(null)
-                if (passed) onCommand?.invoke(CoverCommand(m, action))
+                if (passed) {
+                    if (m == CoverMode.POSITION) startSwipePreview()
+                    onCommand?.invoke(CoverCommand(m, action))
+                }
             },
             tap = { e ->
                 val p = pointerValue(e, shape)
@@ -790,6 +819,7 @@ internal class CoverControlView(private val ctx: VitroCardContext, wide: Boolean
     }
 
     override fun onDetachedFromWindow() {
+        endSwipePreview()
         removeCallbacks(tick)
         removeCallbacks(keyCommit)
         looping = false
@@ -988,6 +1018,7 @@ internal class CoverControlView(private val ctx: VitroCardContext, wide: Boolean
             }
         }
         const val KEY_COMMIT_DELAY_MS = 500L
+        const val SWIPE_PREVIEW_MS = 1000L
 
         /** A chevron of the moving hint, its arms' ends at [y0] and its point 6 units over them. */
         fun chevronAt(y0: Float) = Path().apply {
@@ -998,100 +1029,5 @@ internal class CoverControlView(private val ctx: VitroCardContext, wide: Boolean
 
         val CHEVRON_BACK = chevronAt(6.5f)
         val CHEVRON_FRONT = chevronAt(-0.5f)
-    }
-}
-
-/** The cover dialog's `ha-icon-button-group` ([HaIconToggleGroup]): position, then tilt. */
-internal class CoverModeGroup(ctx: VitroCardContext) : HaIconToggleGroup<CoverMode>(ctx, listOf(
-    Triple("mdi:arrow-up-down", HaText.ui("ui.card.cover.position"), CoverMode.POSITION),
-    Triple("mdi:angle-acute", HaText.ui("ui.card.cover.tilt_position"), CoverMode.TILT),
-))
-
-/**
- * `ha-more-info-favorites` of `ha-more-info-cover-favorite-positions`: 72 × 36 px pill buttons ("25%", 14 px / 500),
- * 16 px apart, wrapped and centred; the one the cover is at in `--state-cover-active-color` (at 20 %). A tap sets the
- * value; a hold is [onHold]'s (HA's edit mode, for an admin).
- */
-internal class CoverFavoritesView(private val ctx: VitroCardContext) : ViewGroup(ctx.context) {
-    var onApply: ((Double) -> Unit)? = null
-    var onHold: (() -> Unit?)? = null
-    var values: List<Double> = emptyList()
-        private set
-    private var mode = CoverMode.POSITION
-
-    fun bind(favorites: List<Double>, current: Double?, disabled: Boolean, mode: CoverMode) {
-        this.mode = mode
-        if (favorites != values) {
-            values = favorites
-            removeAllViews()
-            favorites.forEach { addView(pill(it)) }
-        }
-        val active = ctx.theme.activeColor("cover")
-        for (i in 0 until childCount) {
-            val v = values[i]
-            val pill = getChildAt(i) as TextView
-            val on = current != null && current == v
-            // Its fill, a positioned `::before`, paints over the bare text too (#4466).
-            val tint = if (on && !disabled) active else disabledColor(ctx)
-            (pill.background as GradientDrawable).setColor(CardSurface.withAlpha(tint, 0.2f))
-            pill.isEnabled = !disabled
-            pill.setTextColor(ButtonCardColors.mixColors(if (disabled) ctx.theme.disabledTextColor else ctx.theme.primaryTextColor, tint, 20f))
-            pill.contentDescription = HaText.ui(
-                if (mode == CoverMode.TILT) "ui.dialogs.more_info_control.cover.favorite_tilt_position.set"
-                else "ui.dialogs.more_info_control.cover.favorite_position.set",
-                "value" to "${MoreInfoCoverView.jsNumber(v)}%",
-            )
-        }
-    }
-
-    private fun pill(v: Double): TextView = cssText(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
-        // `${favorite}%`: JavaScript's number, a fraction kept ("33.5%").
-        text = "${MoreInfoCoverView.jsNumber(v)}%"
-        maxLines = 1
-        gravity = Gravity.CENTER
-        background = GradientDrawable().apply { cornerRadius = 18f * ctx.dp }
-        isClickable = true
-        isFocusable = true
-        applyHaRipple(this, 18f * ctx.dp, ctx.theme.dark)
-        setOnGuardedClick { onApply?.invoke(v) }
-        setOnGuardedLongClick {
-            // No hold for anyone else: a long press is a tap, as HA's action handler without a hold.
-            if (onHold?.invoke() == null) onApply?.invoke(v)
-            true
-        }
-    }
-
-    private val itemW get() = ctx.px(72f)
-    private val itemH get() = ctx.px(36f)
-    private val gap get() = ctx.px(16f)
-
-    /** The rows: as many 72 px items as fit with 16 px gaps. */
-    private fun perRow(width: Int): Int = maxOf(1, (min(width, ctx.px(384f)) + gap) / (itemW + gap))
-
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val width = MeasureSpec.getSize(widthMeasureSpec)
-        for (i in 0 until childCount) {
-            getChildAt(i).measure(MeasureSpec.makeMeasureSpec(itemW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(itemH, MeasureSpec.EXACTLY))
-        }
-        val rows = if (childCount == 0) 0 else (childCount + perRow(width) - 1) / perRow(width)
-        setMeasuredDimension(width, if (rows == 0) 0 else rows * itemH + (rows - 1) * gap)
-    }
-
-    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        val width = r - l
-        val n = perRow(width)
-        var i = 0
-        var y = 0
-        while (i < childCount) {
-            val count = min(n, childCount - i)
-            val rowW = count * itemW + (count - 1) * gap
-            var x = (width - rowW) / 2
-            for (k in 0 until count) {
-                getChildAt(i + k).layout(x, y, x + itemW, y + itemH)
-                x += itemW + gap
-            }
-            i += count
-            y += itemH + gap
-        }
     }
 }

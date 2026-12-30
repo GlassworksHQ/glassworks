@@ -251,7 +251,7 @@ class VitroGodFileRatchetTest {
             "ui/VitroView.kt" to 1282, // raised from 1230: #1515 and #1520 (no native card renders unseen) took it to 1232
             "cards/MoreInfoControls.kt" to 1009,
             // HA 2026.12's cover dialog (#1494), which landed over the line.
-            "cards/MoreInfoCover.kt" to 1130,
+            "cards/MoreInfoCover.kt" to 1083,
             "cards/MoreInfoCoverDrawing.kt" to 864,
             "ui/CardSurface.kt" to 1192,
             "cards/MediaControlCard.kt" to 1160,

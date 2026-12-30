@@ -61,7 +61,6 @@ internal class LegacyCoverDialog(
         slider = if (position) VerticalCoverSliderView(context).apply {
             bubble = SliderBubble(ctx, this)
             contentDescription = HaText.ui("ui.card.cover.position")
-            onChange = { header.bind(ctx.store[entityId], VerticalCoverSliderView.stateText(it)) }
             onRelease = { setPosition(it.toDouble()) }
             control.addView(this, FrameLayout.LayoutParams(ctx.span(0f, VerticalCoverSliderView.THICKNESS), MATCH_PARENT, Gravity.CENTER))
         } else null
@@ -130,14 +129,8 @@ internal class LegacyCoverDialog(
 
     override fun bind(state: EntityState?) {
         val pos = CoverLogic.number(state, "current_position")
-        if (slider?.adjusting != true) {
-            val words = when {
-                state == null -> HaText.ui("state.default.unknown")
-                slider != null && pos != null && state.state == "open" -> VerticalCoverSliderView.stateText(pos)
-                else -> state.formattedState()
-            }
-            header.bind(state, words)
-        }
+        // A drag shows its value in the slider's bubble. The header stays on what HA reported.
+        header.bind(state, stateText(state))
         toggle?.bind(state)
         for (i in 0 until buttons.childCount) {
             val button = buttons.getChildAt(i) as HaControlButton
@@ -161,5 +154,16 @@ internal class LegacyCoverDialog(
             setPercent(pos?.let(CoverLogic::jsRound) ?: 0)
         }
         favorites?.let { bindFavorites(it, state, it.values) }
+    }
+
+    internal companion object {
+        /** `_stateOverride`: an active cover adds its position to its state, except at 0 and 100, checked before rounding. */
+        fun stateText(state: EntityState?): String {
+            if (state == null) return HaText.ui("state.default.unknown")
+            val word = MoreInfoCoverView.stateWord(state)
+            val pos = CoverLogic.number(state, "current_position") ?: CoverLogic.number(state, "current_tilt_position")
+            if (state.isUnavailable || state.state == "closed" || pos == null || pos == 0.0 || pos == 100.0) return word
+            return "$word · ${MoreInfoCoverView.formatPercent(pos)}"
+        }
     }
 }
