@@ -27,7 +27,7 @@
   "beta.unavailable.error": "Kiln no pudo verificar el pull request #{pr} con GitHub ahora mismo. Prueba a recargar en un momento.",
   "beta.unavailable.invalid": "Esta dirección de Kiln beta no corresponde a ninguna vista previa activa.",
   "beta.unavailable.backPanel": "Abrir este panel en el Kiln principal",
-  "beta.unavailable.backHome": "Abrir Kiln principal",
+  "beta.unavailable.backHome": "Abrir el Kiln principal",
   "beta.demo": "Demo",
   "beta.record": "Registrar prueba",
   "beta.stop": "Detener y revisar",

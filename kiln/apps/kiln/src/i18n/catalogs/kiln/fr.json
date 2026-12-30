@@ -389,7 +389,7 @@
   "handoff.log.empty": "Il ne reste plus de lignes à partager. Tu peux tout de même envoyer le rapport sans journal.",
   "handoff.log.discard": "Supprimer l’extrait",
   "handoff.log.privacy": "Ce rapport privé inclut les lignes de journal affichées ci-dessus. Aucun fichier ni somme de contrôle n’est joint. Le rapport et l’extrait expirent ensemble au bout de 24 heures.",
-  "handoff.optional": "Ajouter une note (facultatif)",
+  "handoff.optional": "Ajouter une note (facultative)",
   "handoff.contactWhy": "Seules les personnes ayant accès à ce rapport privé peuvent voir tes coordonnées. Laisse ce champ vide pour suivre les réponses depuis ton reçu.",
   "handoff.contactPreview": "Contact inclus après filtrage : {contact}",
   "handoff.note": "Note",

@@ -17,7 +17,7 @@
   "beta.section.error": "Fout",
   "beta.section.timeline": "Tijdlijn",
   "beta.section.log": "Recente log (geschoond)",
-  "beta.field.wrote": "Geschreven naar paneel: {answer}",
+  "beta.field.wrote": "Geschreven naar het paneel: {answer}",
   "beta.unavailable.brand": "Glassworks Kiln · Beta",
   "beta.unavailable.title": "Kiln beta PR #{pr} is niet beschikbaar",
   "beta.unavailable.notFound": "Kiln-bèta-preview niet gevonden",
