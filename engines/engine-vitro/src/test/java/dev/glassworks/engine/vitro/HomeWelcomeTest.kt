@@ -38,6 +38,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
+import org.robolectric.util.ReflectionHelpers
 
 /** Home's one-time welcome, against ha-panel-home.ts (`_showBanner`, `.banner`) of 20260930.5 to 20261223.0. */
 @RunWith(RobolectricTestRunner::class)
@@ -156,6 +157,16 @@ class HomeWelcomeTest {
                 HaText.install("en", mapOf("ui.panel.home.banner.$missing" to ""))
                 Home().open { assertEquals("no $missing", 0, banners().size); HaText.reset(); leave(); comeBack(); assertEquals(1, banners().size) }
             }
+            // They go while it's up: another version's file couldn't be loaded.
+            Home().open {
+                assertEquals(1, banners().size)
+                HaText.install("en", mapOf("ui.panel.home.banner.learn_more" to "")); view.refreshHeader(); settle()
+                assertEquals("no bar without a word on its button", 0, banners().size)
+                HaText.reset(); view.refreshHeader(); settle()
+                assertEquals("nothing moves when they come", 0, banners().size)
+                leave(); comeBack()
+                assertEquals(1, banners().size)
+            }
         } finally { HaText.reset() }
     }
 
@@ -172,9 +183,35 @@ class HomeWelcomeTest {
             assertEquals(1, banners().size)
         }
         Home().late { leave(); comeBack() }
-        // The screen was off, or Home Assistant's own page was over it.
-        Home().late { banner(view).dispatchWindowVisibilityChanged(View.GONE); view.refreshHeader(); settle() }
-        Home().late { view.visibility = View.GONE; settle(); view.refreshHeader(); view.visibility = View.VISIBLE; settle() }
+        // The screen was off, or Home Assistant's own page was over it. Nothing else tells the bar that.
+        Home().late { banner(view).dispatchWindowVisibilityChanged(View.GONE); settle() }
+        Home().late { view.visibility = View.GONE; settle(); view.visibility = View.VISIBLE; settle() }
+    }
+
+    /** Home made again on the spot (another theme, its live settings after the saved ones) is no opening. */
+    @Test fun buildingHomeAgainMovesNothingEither() {
+        fun VitroView.again() { setDashboard(dashboard!!.copy(), null); setUserTheme("another", true) }
+        Home().apply { config = JSONObject().put("state", "STARTING") }.open {
+            config = JSONObject().put("state", "RUNNING")
+            view.again(); settle()
+            assertEquals(0, banners().size)
+            leave(); comeBack()
+            assertEquals(1, banners().size)
+            view.again(); settle()
+            assertEquals("and one that's there stays", 1, banners().size)
+        }
+    }
+
+    /** Android 9 calls the listeners before a frame it doesn't draw, with the window hidden: nobody has seen the cards by that. */
+    @Test fun aFrameOfAHiddenWindowIsNotSeen() = Home().apply { config = JSONObject().put("state", "STARTING") }.open {
+        val info = ReflectionHelpers.getField<Any>(view, "mAttachInfo")
+        ReflectionHelpers.setField(info, "mWindowVisibility", View.GONE)
+        banner(view).dispatchWindowVisibilityChanged(View.GONE)
+        repeat(2) { view.viewTreeObserver.dispatchOnPreDraw() }
+        config = JSONObject().put("state", "RUNNING"); view.refreshHeader()
+        ReflectionHelpers.setField(info, "mWindowVisibility", View.VISIBLE)
+        settle()
+        assertEquals("with the first frame somebody sees", 1, banners().size)
     }
 
     private fun banner(view: VitroView) = all(view).filterIsInstance<HomeWelcomeBanner>().first()

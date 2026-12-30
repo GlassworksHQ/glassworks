@@ -116,13 +116,16 @@ internal class HomeWelcome(private val owner: VitroView) : ViewTreeObserver.OnPr
     /** Nobody sees Home now: what's known by the time it's back is there with it. */
     fun unseen() {
         seen = false
-        if (!open || watching) return
-        watching = true
-        owner.viewTreeObserver.addOnPreDrawListener(this)
+        if (open && !watching) {
+            watching = true
+            owner.viewTreeObserver.addOnPreDrawListener(this)
+        }
+        sync()
     }
 
     override fun onPreDraw(): Boolean {
-        if (open && (!owner.isShown || owner.viewCache[owner.currentViewIndex] == null)) return true
+        // Android 9 calls this for a window that's hidden too, which [View.isShown] doesn't know.
+        if (open && (!owner.isShown || owner.windowVisibility != View.VISIBLE || owner.viewCache[owner.currentViewIndex] == null)) return true
         owner.viewTreeObserver.removeOnPreDrawListener(this)
         watching = false
         seen = open
@@ -130,7 +133,7 @@ internal class HomeWelcome(private val owner: VitroView) : ViewTreeObserver.OnPr
     }
 
     private fun sync() {
-        if (showing) showing = open && !dismissed
+        if (showing) showing = open && !dismissed && HomeWelcomeRead.hasWords()
         else if (open && !seen) showing = wanted
         banners.toList().forEach { it.sync() }
     }

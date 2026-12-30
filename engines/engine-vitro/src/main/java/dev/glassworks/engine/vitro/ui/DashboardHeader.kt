@@ -108,9 +108,10 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
         }
     }
 
-    fun clear() {
+    /** [gone]: the dashboard goes with it. Without it the same one is built again, which is no opening for the [welcome]. */
+    fun clear(gone: Boolean = false) {
         menu.close()
-        welcome.close()
+        if (gone) welcome.close()
         if (childCount == 0 && visibility == GONE && config == null) return
         removeAllViews()
         navigation = null

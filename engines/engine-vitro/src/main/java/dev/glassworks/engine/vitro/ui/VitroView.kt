@@ -601,7 +601,7 @@ class VitroView(
         webViewIndex = null
         // Nothing of the old server stays on screen while the new one connects: not its tabs, not its backdrop, and
         // a backdrop image still loading from it doesn't land afterwards.
-        header.clear()
+        header.clear(gone = true)
         dashboardThemes = null
         themeCatalog = ThemeCatalog()
         userThemeName = null
@@ -987,7 +987,7 @@ class VitroView(
         scheduler.forgetWaits()
         header.menu.close()
         closeMoreInfo()
-        header.clear()
+        header.clear(gone = true)
         idlePreparer.reset()
         dashboard = null
         viewBackStack.clear()
