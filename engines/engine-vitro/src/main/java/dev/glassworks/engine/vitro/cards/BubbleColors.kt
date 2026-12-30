@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.model.BubblePopUps
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.theme.CssVarCalls
@@ -48,7 +49,7 @@ internal class BubbleColors private constructor(
         own: Map<String, String> = emptyMap(),
         type: String = "button",
         popUpHeader: Boolean = false,
-    ) : this(ctx, ctx.styleVars(own), type, popUpHeader, pageOnly = own.isEmpty() && ctx.cardVars.isEmpty() && ctx.bubblePageTheme === ctx.theme)
+    ) : this(ctx, ctx.styleVars(own), type, popUpHeader, pageOnly = own.isEmpty() && ctx.cardVars.isEmpty() && ctx.bubblePageTheme.sizedFor(BubblePopUps.TYPE) === ctx.theme)
 
     /**
      * Page-level (`<body>`) variables alone: Bubble's scripts read a color to compare or mix with from the page's
@@ -56,7 +57,7 @@ internal class BubbleColors private constructor(
      * where its stylesheets read them on the card.
      */
     private val page: BubbleColors = if (pageOnly) this else {
-        val theme = ctx.bubblePageTheme
+        val theme = ctx.bubblePageTheme.sizedFor(BubblePopUps.TYPE)
         val body = if (theme === ctx.theme && ctx.cardVars.isEmpty()) ctx
             else VitroCardContext(ctx.session, ctx.scope.copy(theme = theme, cardVars = emptyMap()))
         BubbleColors(body, theme.vars, type, popUpHeader, pageOnly = true)
