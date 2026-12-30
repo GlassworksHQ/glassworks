@@ -8,6 +8,18 @@ Assistant's Frame update card shows. Boot images from frame 0.2.0 on carry the v
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-30
+
+**Computers you approve for ADB in Manage stay approved.**
+
+### Fixed
+- **Computers you approve for ADB in Manage stay approved.** The frame agent now repairs the permissions of Android's key
+  folder each time it starts and each time it saves an approval, so an approval isn't lost after a restart. (#2336)
+
+### Changed
+- **The tool that switches the radio between its modes is updated.** The radio firmware itself is the same as in 0.5.1.
+  (#3450)
+
 ## [0.5.1] - 2026-12-16
 
 **Radio role switches no longer stall, Glassworks comes back after a blank screen, and Thread shows when it’s waiting for Home Assistant.**

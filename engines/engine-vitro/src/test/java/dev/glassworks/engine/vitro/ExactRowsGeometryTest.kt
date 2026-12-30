@@ -14,6 +14,8 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.ChartView
+import dev.glassworks.engine.vitro.cards.EnergyGraphCardView
 import dev.glassworks.engine.vitro.cards.EnergySourcesTableCardView
 import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.cards.MoreInfoBody
@@ -119,6 +121,26 @@ class ExactRowsGeometryTest {
     private fun place(view: View, widthPx: Int) {
         view.measure(View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+    }
+
+    @Test fun wideEnergyChartKeepsItsTitleInsetAndCappedHeightAboveTotals() {
+        for (dpi in listOf(160, 213, 240, 320, 420)) {
+            RuntimeEnvironment.setQualifiers("+${dpi}dpi")
+            Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+                val c = ctx(controller.get())
+                val config = LovelaceParser.parseCard(JSONObject("{type:'energy-usage-graph',title:'Electricity'}"))
+                val card = EnergyGraphCardView(c, config, EnergyGraphCardView.Kind.USAGE)
+                place(card, Math.round(800f * c.dp))
+                val chart = all(card).filterIsInstance<ChartView>().single()
+                val border = CardSurface.borderPx(1f, c.dp)
+                // GeckoView uses 45 app units per device pixel at 213 dpi. The chart starts
+                // below 20 CSS px of padding and one 28.8 px line, and ends 350 px later.
+                val scale = 60.0 / Math.round(60f / c.dp)
+                assertEquals("CSS height at $dpi", 350f, chart.heightCss, 0f)
+                assertEquals("chart top at $dpi", border + Math.round(48.8 * c.dp).toInt(), GeckoSnap.topIn(chart, card))
+                assertEquals("chart height at $dpi", Math.round(350 * scale).toInt(), chart.height)
+            }
+        }
     }
 
     @Test fun energySourcesTableAt1xHalfOriginMatchesGeckoBaselinesWithoutTwoPixelDrift() {
