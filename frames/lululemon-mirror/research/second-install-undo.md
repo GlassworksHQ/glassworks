@@ -38,9 +38,12 @@ hotspot stayed off, for one. How does Kiln tell the right one, also when the lat
 - **A restore point that can't be read** could be the one that says the system was replaced. Then Kiln goes back over USB, or once
   that restore point's ZIP is picked. A Mirror that doesn't start may have neither: then the person can take the risk, which the
   page names, and the buttons go.
-- **What USB showed counts for the buttons too.** A file no install here explains keeps them off, after a reload as well, until a
-  ZIP explains it.
-- **Two restore points with a file in different places** never count as one system, even if a third one fits both.
+- **What USB showed counts for the buttons too.** Kiln keeps the hash of each file it read, also when the file fits, in this tab
+  and for each Mirror on its own. A restore point that doesn't record that file stays off, after a reload as well, until a ZIP
+  explains the file or USB reads another one. If the Mirror no longer starts and the ZIP is gone, the person can take the same
+  named risk. Which Mirror it was, only the restore points say: nothing from the serial is kept for this.
+- **Two restore points with a file in different places** never count as one system, even if a third one fits both. The third one
+  then counts for both, so the Mirror's file can't settle it through that one, and Kiln asks.
 
 ## What we tried
 
