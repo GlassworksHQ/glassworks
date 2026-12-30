@@ -31,6 +31,10 @@ internal class WaitingRoom(private val card: CardSurface, private val standIn: (
     private val ctx = card.surfaceContext
     private var shapes: Shapes? = null
 
+    /** Once the card has asked, later state changes leave its estimate alone. */
+    var started = false
+        private set
+
     /** Whether it still waits for the answer, for as long as the card asks for one. */
     private var waits: (() -> Boolean)? = null
     private var counting = false
@@ -43,11 +47,12 @@ internal class WaitingRoom(private val card: CardSurface, private val standIn: (
 
     /** While the card asks, it may wait ([waits]). One behind a condition or on a page nobody sees doesn't ask. */
     fun follow(waits: () -> Boolean): () -> Unit = ctx.whileShown.hold {
+        started = true
         this.waits = waits
         count()
         val stop = {
             this.waits = null
-            stopCount()
+            end()
         }
         stop
     }
@@ -55,26 +60,24 @@ internal class WaitingRoom(private val card: CardSurface, private val standIn: (
     /** Starts the half second: as the card asks, as its state says there's something to wait for, and as it's seen again. */
     fun count() {
         if (counting || shapes != null || card.paused || waits?.invoke() != true) return
+        val loading = ctx.session.loadingSlots ?: return
+        loading.rooms.add(this)
         counting = true
         ctx.main.postDelayed(reveal, 500L)
     }
 
-    private fun stopCount() {
+    /** No timer or shapes while the card is out of sight, even if its page hides while it is scrolled off. */
+    fun setPaused(paused: Boolean) = if (paused) end() else count()
+
+    /** The answer is in, the wait stopped, or the card went away. */
+    fun end() {
+        ctx.session.loadingSlots?.rooms?.remove(this)
         ctx.main.removeCallbacks(reveal)
         counting = false
-    }
-
-    /** [CardSurface.onPausedChanged]: no timer while nobody sees the card, and no shapes on a page that opens again. */
-    fun setPaused(paused: Boolean) = when {
-        !paused -> count()
-        card.hiddenByView -> end()
-        else -> stopCount()
-    }
-
-    /** The answer is in, failed, or may never come. */
-    fun end() {
-        stopCount()
-        shapes?.let { card.overlay.remove(it) }
+        shapes?.let {
+            standIn().removeOnLayoutChangeListener(it.layout)
+            card.overlay.remove(it)
+        }
         shapes = null
     }
 
@@ -84,20 +87,22 @@ internal class WaitingRoom(private val card: CardSurface, private val standIn: (
     private inner class Shapes : Drawable() {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val room = Rect()
-        private var made = Rect()
-        private var pieces: List<Piece> = emptyList()
+        private var pieces = shapesOf(standIn(), ctx.dp)
+        val layout = View.OnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
+            pieces = shapesOf(view, ctx.dp)
+            invalidateSelf()
+        }
 
-        init { setBounds(0, 0, Int.MAX_VALUE / 2, Int.MAX_VALUE / 2) }
+        init {
+            setBounds(0, 0, Int.MAX_VALUE / 2, Int.MAX_VALUE / 2)
+            standIn().addOnLayoutChangeListener(layout)
+        }
 
         override fun draw(canvas: Canvas) {
             val view = standIn()
             if (view.visibility != View.INVISIBLE || view.width == 0 || view.height == 0) return
             room.set(0, 0, view.width, view.height)
             card.offsetDescendantRectToMyCoords(view, room)
-            if (room != made) {
-                made = Rect(room)
-                pieces = shapesOf(view, ctx.dp)
-            }
             paint.color = ctx.componentInk("ha-skeleton-color") ?: ctx.componentInk("ha-color-fill-neutral-normal-resting")
                 ?: ctx.theme.color("ha-color-fill-neutral-normal-resting")
             val saved = canvas.save()

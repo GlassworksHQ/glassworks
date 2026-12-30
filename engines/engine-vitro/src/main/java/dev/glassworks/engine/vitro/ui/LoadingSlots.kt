@@ -35,6 +35,8 @@ import java.util.IdentityHashMap
  */
 internal class LoadingSlots(private val page: VitroView) {
     internal val waits = HashMap<Int, FirstStates>()
+    /** Cards counting down or showing shapes when the dashboard or account changes. */
+    internal val rooms = mutableSetOf<WaitingRoom>()
     private val sizes = android.util.LruCache<SlotKey, List<Piece>>(100)
 
     private fun enabled(): Boolean {
@@ -82,6 +84,8 @@ internal class LoadingSlots(private val page: VitroView) {
     }
 
     fun forget() {
+        rooms.toList().forEach { it.end() }
+        rooms.clear()
         waits.values.forEach { it.stop() }
         waits.clear()
     }

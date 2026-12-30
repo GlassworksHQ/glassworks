@@ -347,7 +347,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         val sub = ctx.whileShown.subscribeWs(JSONObject().put("type", "todo/item/subscribe").put("entity_id", eid), { ev ->
             val parsed = parseItems(ev)
             ctx.main.post {
-                if (!isAttachedToWindow) return@post
+                if (!isAttachedToWindow || first.reservesSpace && itemsSub !== mine.get()) return@post
                 itemsLive = true
                 // Newer than any one-shot read still on its way.
                 fetchGeneration++
@@ -638,15 +638,17 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         // Nothing left to move: the menu that ends the mode would be gone too.
         if (reorder.on && items.all { it.completed }) return reorder.end()
         rows.clear()
+        // Keep pending adds for retries, but size the waiting list from its count alone.
+        val list = if (first.waits) emptyList() else items
         // The mode has the active items and those without a status in one list.
-        val active = sortTodoItems(items.filter { it.active || reorder.on && it.noStatus }, sortMode)
-        val open = if (reorder.on) emptyList() else sortTodoItems(items.filter { it.noStatus }, sortMode)
+        val active = sortTodoItems(list.filter { it.active || reorder.on && it.noStatus }, sortMode)
+        val open = if (reorder.on) emptyList() else sortTodoItems(list.filter { it.noStatus }, sortMode)
         shown = active
         (activeHeader.getChildAt(0) as TextView).run {
             val title = HaText.ui(if (reorder.on) "ui.panel.lovelace.cards.todo-list.reorder_items" else "ui.panel.lovelace.cards.todo-list.unchecked_items")
             if (text.toString() != title) text = title
         }
-        val done = if (hideCompleted) emptyList() else sortTodoItems(items.filter { it.completed }, sortMode)
+        val done = if (hideCompleted) emptyList() else sortTodoItems(list.filter { it.completed }, sortMode)
         val waiting = first.rows
         activeRowsCss = if (waiting > 0) first.fill(activeBox, rows) else fill(activeBox, active)
         noStatusRowsCss = fill(noStatusBox, open)
@@ -654,7 +656,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         rows.releaseRemovedRows()
         // A row that was kept says when it's due as of then.
         if (reorder.on) rows.refreshDue(ctx.now())
-        if (if (items.isEmpty()) first.saysEmpty else active.isEmpty() && open.isEmpty()) {
+        if (if (list.isEmpty()) first.saysEmpty else active.isEmpty() && open.isEmpty()) {
             val emptySize = if (modern) ctx.pageSize(PageSize.M) else 14f
             activeBox.addView(rows.todoLabel(emptySize, ctx.primaryInk).emptyTodoMessage(ctx, modern))
         }

@@ -23,33 +23,35 @@ import dev.glassworks.engine.vitro.ui.pageRtl
  * Before, an empty list stands there. Main thread.
  */
 internal class TodoFirstRead(private val ctx: VitroCardContext, private val room: WaitingRoom) {
-    private val january = HaRelease.hasReported(HaChange.CARD_READ_SPACE, ctx.haConfig())
+    val reservesSpace = HaRelease.hasReported(HaChange.CARD_READ_SPACE, ctx.haConfig())
     var received = false
 
     /** `_itemsFailed`: neither the subscription nor the read after it was answered. The next list that comes shows as ever. */
     private var failed = false
 
-    /** The first count the state gave. A later one would move what's below a second time. */
+    /** The count when the card first asks, or the first count after that. */
     private var count: Int? = null
     private var available = false
 
     /** The list may still come, and nothing in it shows yet. An item added meanwhile is in the answer. */
-    val waits: Boolean get() = january && !received && !failed
+    val waits: Boolean get() = reservesSpace && !received && !failed
 
     /** How many rows stand in for the list's own. */
     val rows: Int get() = if (waits) count ?: 0 else 0
 
     /** A list with no items says so. One that waits only keeps the room for it, if the state is 0. */
-    val saysEmpty: Boolean get() = !january || received || waits && count == 0
+    val saysEmpty: Boolean get() = !reservesSpace || received || waits && count == 0
 
     /** The list's state now; true when the card has to lay its rows out again. */
     fun follow(state: EntityState?): Boolean {
         available = state != null && !state.isUnavailable && state.state != "unknown"
         // An unavailable list may never send its items.
         if (available) room.count() else room.end()
-        if (!waits || count != null) return false
+        if (!waits || room.started && count != null) return false
         val number = state?.state?.let(HaFormat::jsNumber)?.takeIf { it >= 0 && it % 1.0 == 0.0 } ?: return false
-        count = number.coerceAtMost(MAX_ROWS).toInt()
+        val next = number.coerceAtMost(MAX_ROWS).toInt()
+        if (next == count) return false
+        count = next
         return true
     }
 
