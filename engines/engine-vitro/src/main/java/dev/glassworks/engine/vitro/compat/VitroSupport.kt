@@ -68,7 +68,7 @@ object VitroSupport {
         "energy-carbon-consumed-gauge", "energy-date-selection", "energy-compare",
         "energy-usage-graph", "energy-solar-graph", "energy-gas-graph", "energy-water-graph", "energy-devices-detail-graph",
         // From 2027.1 on ([NewerCards]).
-        "energy-heat-graph", "energy-resource-graph",
+        "energy-heat-graph", "energy-resource-graph", "heat-sankey", "energy-resource-sankey", "energy-resource-flow-sankey",
         "energy-devices-graph", "power-sources-graph", "energy-sources-table", "energy-grid-balance",
         "energy-sankey", "power-sankey", "water-sankey", "gas-sankey", "water-flow-sankey", "gas-flow-sankey",
         // HA's Home dashboard's administrator tiles and placeholders (`recovery-mode`, with HA's error log, isn't).
@@ -414,6 +414,7 @@ object VitroSupport {
             "energy-usage-graph", "energy-solar-graph", "energy-gas-graph", "energy-water-graph", "energy-heat-graph", "energy-resource-graph", "energy-devices-detail-graph",
             "energy-devices-graph", "power-sources-graph", "energy-distribution", "energy-sources-table",
             "energy-sankey", "power-sankey", "water-sankey", "gas-sankey", "water-flow-sankey", "gas-flow-sankey",
+            "heat-sankey", "energy-resource-sankey", "energy-resource-flow-sankey",
             "custom:bar-card", "custom:clock-weather-card",
         ),
         "ha-switch-" to setOf("entities"),
