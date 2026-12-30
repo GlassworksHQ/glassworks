@@ -28,7 +28,6 @@ internal object NewerCards {
     private val pending = mapOf(
         "gas" to listOf("gas-total"),
         "water" to listOf("water-total"),
-        "electricity" to listOf("energy-devices-graph", "energy-devices-detail-graph"),
     ).flatMap { (resource, types) ->
         types.map { Option(HaChange.ENERGY_RESOURCES, it, "resource") { value -> value != resource } }
     }
@@ -37,6 +36,7 @@ internal object NewerCards {
     private val newKeys = listOf("hidden_entities", "hide_empty").map { Option(HaChange.HOME_SUMMARY_FILTERS, "home-summary", it) }
     private val newTypes = listOf(
         "energy-heat-graph", "energy-resource-graph", "heat-sankey", "energy-resource-sankey", "energy-resource-flow-sankey",
+        "gas-devices-graph", "gas-devices-detail-graph", "water-devices-graph", "water-devices-detail-graph", "heat-devices-graph", "heat-devices-detail-graph",
     ).associateWith { HaChange.ENERGY_RESOURCES }
     private val newFeatures = mapOf("time-set" to HaChange.TILE_TIME_SET, "timer-progress" to HaChange.TILE_TIMER_PROGRESS)
 
