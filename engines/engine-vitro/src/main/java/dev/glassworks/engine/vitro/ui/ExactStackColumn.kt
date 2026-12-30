@@ -628,10 +628,9 @@ internal class ExactTextBlock(
         text.startLinesAt(ExactOrigin.ofY(this) + topCss * dp - text.paddingTop)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         // Its paddings lose up to 1.4 px at 2.625x, too far from its exact height for what holds it to go on by that (#3493).
-        val lost = (topCss + bottomCss) * dp - text.paddingTop - text.paddingBottom
-        if (lost > 0f && MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.EXACTLY) {
-            setMeasuredDimension(measuredWidth, ExactOrigin.roundHalfUp(measuredHeight + lost.toDouble()))
-        }
+        val cut = (topCss + bottomCss) * dp - text.paddingTop - text.paddingBottom > 0.01f
+        val exact = if (cut && MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.EXACTLY) exactHeightPx else Float.NaN
+        if (!exact.isNaN()) setMeasuredDimension(measuredWidth, ExactOrigin.roundHalfUp(exact.toDouble()))
     }
 }
 
