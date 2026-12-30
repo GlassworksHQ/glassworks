@@ -10,8 +10,10 @@ import android.content.Context
 import android.content.res.Configuration
 import android.util.TypedValue
 import android.view.View
+import android.view.ViewConfiguration
 import android.widget.TextView
 import dev.glassworks.engine.EngineSettings
+import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.PageResources
 import dev.glassworks.engine.vitro.ui.dashboardContext
 import dev.glassworks.engine.vitro.ui.displayHeightDp
@@ -29,6 +31,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
+import kotlin.math.abs
 
 /** The page has GeckoView's scale, a whole number of app units to a device px (#4880), and follows the activity in all else. */
 @RunWith(RobolectricTestRunner::class)
@@ -82,17 +85,21 @@ class PageScaleTest {
         val page = open(420).resources
         assertEquals(1050, page.displayMetrics.widthPixels)
         assertEquals(400, page.configuration.screenWidthDp)
-        assertEquals(402 to 805, page.displayWidthDp to page.displayHeightDp)
+        assertEquals(402.5f, page.displayWidthDp, 0.01f)
+        assertEquals(805f, page.displayHeightDp, 0.01f)
     }
 
     @Test fun aZoomHasGeckoViewsScaleToo() {
         val page = open(240, zoom = 2.625f).resources
         assertEquals(420, page.displayMetrics.densityDpi)
         assertEquals(60f / 23, page.displayMetrics.density, 0f)
-        assertEquals("600 px", 230, page.displayWidthDp)
+        assertEquals("600 px", 230f, page.displayWidthDp, 0.01f)
+        // Another page, a preview or another activity's, is none of this one's business.
+        dashboardContext(activity, null)
+        assertEquals("600 px still", 230f, page.displayWidthDp, 0.01f)
         change("+320dpi")
         assertEquals("the zoom stays when the screen's density changes", 60f / 23, page.displayMetrics.density, 0f)
-        assertEquals("800 px", 306, page.displayWidthDp)
+        assertEquals("800 px", 306.67f, page.displayWidthDp, 0.01f)
         change("+night")
         assertEquals("and so do day and night", Configuration.UI_MODE_NIGHT_YES, page.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK)
     }
@@ -107,7 +114,8 @@ class PageScaleTest {
             assertEquals(Configuration.ORIENTATION_LANDSCAPE, now.configuration.orientation)
             assertEquals(Configuration.UI_MODE_NIGHT_YES, now.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK)
             assertEquals(2100 to 1050, now.displayMetrics.run { widthPixels to heightPixels })
-            assertEquals(805 to 402, now.displayWidthDp to now.displayHeightDp)
+            assertEquals(805f, now.displayWidthDp, 0.01f)
+            assertEquals(402.5f, now.displayHeightDp, 0.01f)
         }
         change("+560dpi")
         for (now in listOf(view.resources, page.resources)) assertEquals(60f / 17, now.displayMetrics.density, 0f)
@@ -125,6 +133,43 @@ class PageScaleTest {
         assertEquals(13f * 2.625f, TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 10f, page.displayMetrics), 0.25f)
         RuntimeEnvironment.setFontScale(1f)
     }
+
+    /** What Android looks up itself, by the resources' inner state: a dimension, and how far a finger may slip. */
+    @Test fun androidsOwnSizesFollowTheScreen() {
+        val page = open(420)
+        val view = View(page)
+        fun slop() = ViewConfiguration.get(page).scaledTouchSlop
+        fun check(dpi: Int) {
+            val own = activity.resources
+            for ((who, at) in mapOf("the page" to page.resources, "a view that was there" to view.resources)) {
+                assertEquals("$who at $dpi", 48f * dpi / 160, at.getDimension(android.R.dimen.app_icon_size), 0.5f)
+                assertEquals("$who at $dpi", own.getDimensionPixelSize(android.R.dimen.app_icon_size), at.getDimensionPixelSize(android.R.dimen.app_icon_size))
+                assertEquals("$who at $dpi", own.getDimensionPixelOffset(android.R.dimen.app_icon_size), at.getDimensionPixelOffset(android.R.dimen.app_icon_size))
+            }
+            assertEquals("$dpi, touch slop", ViewConfiguration.get(activity).scaledTouchSlop, slop())
+        }
+        check(420)
+        val was = slop()
+        change("+560dpi")
+        check(560)
+        assertTrue("more px at 560 dpi than $was", slop() > was)
+        change("+320dpi")
+        check(320)
+        assertTrue("fewer px at 320 dpi than $was", slop() < was)
+    }
+
+    /** `@media (max-width: 870px)` on a page of 870.17: it's wider. */
+    @Test fun aWidthKeepsItsFraction() {
+        RuntimeEnvironment.setQualifiers("w870dp-h600dp-land-420dpi")
+        controller = Robolectric.buildActivity(Activity::class.java).setup()
+        val page = dashboardContext(activity, null).resources
+        page.own().displayMetrics.widthPixels = 2270
+        assertTrue("${page.displayWidthDp}", page.displayWidthDp > 870)
+        page.own().displayMetrics.widthPixels = 2269
+        assertTrue("${page.displayWidthDp}", page.displayWidthDp <= 870)
+    }
+
+    private fun android.content.res.Resources.own() = (this as PageResources).own
 
     /** Read while cards are measured and drawn: nothing new for each read. */
     @Test fun aReadMakesNothingNew() {
@@ -170,6 +215,11 @@ class PageScaleTest {
         for (dpi in 120..640) {
             val scale = geckoScale(dpi / 160f)
             assertEquals("$dpi dpi", dpi / 160f, scale, dpi / 160f * 0.035f)
+            // The whole number of app units nearest Android's, as GeckoView takes it.
+            val units = 60 / scale.toDouble()
+            assertEquals("$dpi dpi", Math.rint(units), units, 1e-4)
+            assertTrue("$dpi dpi: $units", abs(units - 9600.0 / dpi) <= 0.5 + 1e-4)
+            assertEquals("$dpi dpi", GeckoTextCut.appUnitsPerDevPx(dpi / 160f), Math.round(units).toInt())
             assertEquals("$dpi dpi, asked again", scale, geckoScale(scale), 0f)
         }
     }

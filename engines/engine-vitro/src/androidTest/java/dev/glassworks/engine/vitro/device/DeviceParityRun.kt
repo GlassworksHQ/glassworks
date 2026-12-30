@@ -34,7 +34,7 @@ import dev.glassworks.engine.vitro.panels.showRecorderPanel
 import dev.glassworks.engine.vitro.panels.showTodoPanel
 import dev.glassworks.engine.vitro.panels.showCalendarPanel
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.geckoScale
+import dev.glassworks.engine.CssPx
 import org.json.JSONObject
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -128,7 +128,7 @@ class DeviceParityRun {
     private var zoom = 0f
 
     /** Device pixels to a CSS px of the dashboard, on both sides: GeckoView's scale (#4880). */
-    private fun cssPx(activity: ParityActivity): Float = geckoScale(if (zoom > 0f) zoom else activity.resources.displayMetrics.density)
+    private fun cssPx(activity: ParityActivity): Float = CssPx.scale(activity.resources.displayMetrics.density, zoom)
 
     @Test
     fun drawBatches() {

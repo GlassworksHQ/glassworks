@@ -12,7 +12,6 @@ import android.util.TypedValue
 import android.widget.TextView
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.vitro.R
-import java.lang.ref.WeakReference
 import kotlin.math.abs
 
 /*
@@ -20,9 +19,6 @@ import kotlin.math.abs
  * the whole screen, how far a sheet slides in, and what pictures and card layers may hold in memory. A card, a view or a
  * condition asks the page for its size instead.
  */
-
-/** The screen's own resources while the dashboard has a Zoom ([dashboardContext]): its density is asked for each time, as it can change. */
-@Volatile private var screen: WeakReference<Resources>? = null
 
 /**
  * What the dashboard is drawn with: [activity] with Vitro's own few styles over its theme (`VitroTheme`), at the density the
@@ -34,10 +30,9 @@ import kotlin.math.abs
 internal fun dashboardContext(activity: Activity, settings: EngineSettings?): Context {
     val own = activity.resources.displayMetrics
     val dpi = settings?.densityDpi?.takeIf { it > 0 && it != own.densityDpi }
-    screen = if (dpi != null) WeakReference(activity.resources) else null
     if (dpi == null) return PageContext(activity, R.style.VitroTheme).apply { getTheme() }
     val theme = runCatching { activity.packageManager.getActivityInfo(activity.componentName, 0).themeResource }.getOrDefault(0)
-    return PageContext(activity, theme).apply {
+    return PageContext(activity, theme, screen = activity.resources).apply {
         applyOverrideConfiguration(densityAlone(dpi))
         this.theme.applyStyle(R.style.VitroTheme, true)
     }
@@ -57,16 +52,19 @@ internal val Resources.displayHeightPx: Int get() = displayMetrics.heightPixels
 /** The most px a picture can need on a side ([PictureBox.most]), whichever way the screen is turned. */
 internal val Resources.displayLongerPx: Int get() = maxOf(displayWidthPx, displayHeightPx)
 
-/** As media queries see it, whole CSS px. */
-internal val Resources.displayWidthDp: Int get() = atDensity(configuration.screenWidthDp, displayWidthPx)
-internal val Resources.displayHeightDp: Int get() = atDensity(configuration.screenHeightDp, displayHeightPx)
+/** As media queries see it, CSS px: a page 2270 px wide at 2.625x is 870.2 of them, so wider than 870. Whole where the screen is as it comes. */
+internal val Resources.displayWidthDp: Float get() = atDensity(configuration.screenWidthDp, displayWidthPx)
+internal val Resources.displayHeightDp: Float get() = atDensity(configuration.screenHeightDp, displayHeightPx)
+
+/** Android's scale of the screen, which Glassworks' own pieces beside the page have. */
+internal val Resources.screenDensity: Float get() = (this as? PageResources)?.screenDensity ?: displayMetrics.density
 
 /**
  * [dp] of the screen's in the dashboard's: Android leaves a configuration's own sizes alone when the density is overridden.
  * They're whole, up to one short of the screen's [px], which say it exactly unless a system bar takes some of them.
  */
-private fun Resources.atDensity(dp: Int, px: Int): Int {
-    val own = screen?.get()?.displayMetrics?.density ?: (this as? PageResources)?.androidDensity ?: return dp
+private fun Resources.atDensity(dp: Int, px: Int): Float {
+    val own = (this as? PageResources)?.screenDensity ?: return dp.toFloat()
     val shown = if (abs(px - dp * own) < own) px.toFloat() else dp * own
-    return (shown * GeckoTextCut.appUnitsPerDevPx(displayMetrics.density) / 60f).toInt()
+    return shown * GeckoTextCut.appUnitsPerDevPx(displayMetrics.density) / 60f
 }

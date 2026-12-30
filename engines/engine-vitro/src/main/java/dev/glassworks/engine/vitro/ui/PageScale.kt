@@ -9,20 +9,20 @@ import android.content.res.Configuration
 import android.content.res.Resources
 import android.util.DisplayMetrics
 import android.view.ContextThemeWrapper
+import dev.glassworks.engine.CssPx
+
+/** Device px in a CSS px where Android's scale is [density] ([CssPx.scale]). */
+internal fun geckoScale(density: Float): Float = CssPx.scale(density)
 
 /**
- * Device px in a CSS px where Android's scale is [density] (#4880). Gecko counts in app units, 60 to a CSS px, and has a whole
- * number of them in a device px: at 420 dpi 23, so its CSS px is 60/23 device px, 2.609, where Android's dp is 2.625. The same at
- * 160, 240, 320 and 480 dpi.
+ * The page's context: [base]'s resources, or [PageResources] over them where GeckoView's scale isn't Android's or the page has a Zoom
+ * ([screen] is then the screen it's on). Asked each time, as the activity stays through a turn, day and night and another density.
  */
-internal fun geckoScale(density: Float): Float = 60f / GeckoTextCut.appUnitsPerDevPx(density)
-
-/**
- * The page's context: [base]'s resources, or [PageResources] over them where GeckoView's scale isn't Android's. Asked each time,
- * as the activity stays through a turn, day and night and another density.
- */
-internal class PageContext(base: Context, theme: Int) : ContextThemeWrapper(base, theme) {
+internal class PageContext(base: Context, theme: Int, private val screen: Resources? = null) : ContextThemeWrapper(base, theme) {
     @Volatile private var page: PageResources? = null
+
+    /** The last density that is GeckoView's too. */
+    @Volatile private var evenDensity = 0f
     private var themed = false
     private var theming = false
 
@@ -30,33 +30,47 @@ internal class PageContext(base: Context, theme: Int) : ContextThemeWrapper(base
         val own = super.getResources()
         if (theming) return own
         val density = own.displayMetrics.density
-        if (geckoScale(density) == density) return own
+        if (screen == null) {
+            if (density == evenDensity) return own
+            if (geckoScale(density) == density) {
+                evenDensity = density
+                return own
+            }
+        }
         page?.takeIf { it.own === own && it.isCurrent }?.let { return it }
-        return PageResources(own).also { page = it }
+        return PageResources(own, screen ?: own).also { page = it }
     }
 
     /** Made by the resources themselves, which keep it up to date: a theme made by [PageResources] would stay as it was. */
     override fun getTheme(): Resources.Theme {
         if (themed || theming) return super.getTheme()
         theming = true
-        return super.getTheme().also { theming = false; themed = true }
+        try {
+            return super.getTheme().also { themed = true }
+        } finally {
+            theming = false
+        }
     }
 }
 
 /**
- * [own] at GeckoView's scale: what's laid out in the page's CSS px, its texts too, reads it from here. Only the metrics' `density` is
- * other than [own]'s. `densityDpi` stays Android's, by which it decides whether to resize a picture.
+ * [own] at GeckoView's scale, on [screen]: what's laid out in the page's CSS px, its texts too, reads it from here. Only the metrics'
+ * `density` is other than [own]'s. `densityDpi` stays Android's, by which it decides whether to resize a picture.
  * Android's text size setting still counts for sp, which only Glassworks' own messages have.
  *
- * A view keeps the resources it was made with, so the metrics and the configuration are always [own]'s of the moment. What Android
- * itself looks up (a dialog's theme) comes from the assets it was made with: [PageContext] makes a new one when those are others.
+ * What Android looks up itself (a dialog's theme, a picture) goes by the metrics and the configuration it was made with, so
+ * [PageContext] makes a new one once [own] has others ([isCurrent]). A view keeps the one it was made with: what it reads from it
+ * is always [own]'s of the moment.
  */
 @Suppress("DEPRECATION")
-internal class PageResources(val own: Resources) : Resources(own.assets, own.displayMetrics, own.configuration) {
+internal class PageResources(val own: Resources, private val screen: Resources) : Resources(own.assets, own.displayMetrics, own.configuration) {
     private val madeWith = own.assets
-    val isCurrent: Boolean get() = own.assets === madeWith
+    private val madeFor = Configuration(own.configuration)
+    private val madeAt = DisplayMetrics().apply { setTo(own.displayMetrics) }
+    val isCurrent: Boolean get() = own.assets === madeWith && own.displayMetrics == madeAt && own.configuration == madeFor
 
-    val androidDensity: Float get() = own.displayMetrics.density
+    /** Android's scale of the screen, whatever Zoom the page has. */
+    val screenDensity: Float get() = screen.displayMetrics.density
 
     /** What [of] said, and the same at GeckoView's scale. Never changed once made: charts and pictures read it on other threads. */
     private class Scaled(of: DisplayMetrics) {
@@ -78,4 +92,8 @@ internal class PageResources(val own: Resources) : Resources(own.assets, own.dis
 
     @Suppress("USELESS_ELVIS")
     override fun getConfiguration(): Configuration = (own ?: return super.getConfiguration()).configuration
+
+    override fun getDimension(id: Int): Float = own.getDimension(id)
+    override fun getDimensionPixelOffset(id: Int): Int = own.getDimensionPixelOffset(id)
+    override fun getDimensionPixelSize(id: Int): Int = own.getDimensionPixelSize(id)
 }
