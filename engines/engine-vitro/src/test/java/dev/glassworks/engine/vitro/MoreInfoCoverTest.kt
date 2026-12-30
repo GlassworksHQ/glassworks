@@ -774,13 +774,18 @@ class MoreInfoCoverTest {
     private fun swipedOpen(version: String, ms: Long, then: () -> Unit = {}): CoverControlView {
         replies.clear()
         val c = sheet(cover("closed", 3, "device_class" to "garage"), ctx(version)).view()!!.controlView
-        val looper = shadowOf(android.os.Looper.getMainLooper())
+        // idleFor jumps the clock at once, which is one frame. This runs every frame on the way.
+        fun run(millis: Long) = repeat((millis / 16).toInt()) {
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(16))
+        }
+        run(500)
         touch(c, android.view.MotionEvent.ACTION_DOWN, rollerUnits(5.0))
         touch(c, android.view.MotionEvent.ACTION_MOVE, rollerUnits(95.0), 10)
-        looper.idleFor(java.time.Duration.ofMillis(900))
+        run(900)
         touch(c, android.view.MotionEvent.ACTION_UP, rollerUnits(95.0), 910)
+        assertEquals("the swipe sent its command", 1, replies.size)
         then()
-        looper.idleFor(java.time.Duration.ofMillis(ms))
+        run(ms)
         return c
     }
 
@@ -789,6 +794,9 @@ class MoreInfoCoverTest {
         val before = dev.glassworks.engine.vitro.cards.AnimatorScale.reader
         try {
             dev.glassworks.engine.vitro.cards.AnimatorScale.reader = { 1f }
+            // Real frames: unpaused, Robolectric's choreographer moves the clock itself and runs past the second.
+            org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+            org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
             val old = swipedOpen("2026.12.4", 800).drawn()
             val new = swipedOpen("2027.1.0", 800).drawn()
             assertTrue("held where the swipe left it: $new, December's springs back: $old", new > 90 && old < 60)
@@ -798,7 +806,10 @@ class MoreInfoCoverTest {
             assertTrue("a failed command ends the wait: $failed", failed < 60)
             val answered = swipedOpen("2027.1.0", 800) { store.putLocal(cover("closed", 3, "device_class" to "garage", "changed" to 1)) }.drawn()
             assertTrue("so does a new state: $answered", answered < 60)
-        } finally { dev.glassworks.engine.vitro.cards.AnimatorScale.reader = before }
+        } finally {
+            dev.glassworks.engine.vitro.cards.AnimatorScale.reader = before
+            org.robolectric.shadows.ShadowChoreographer.setPaused(false)
+        }
     }
 
     @Test
