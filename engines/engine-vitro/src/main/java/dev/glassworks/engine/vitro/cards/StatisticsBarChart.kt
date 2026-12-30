@@ -49,6 +49,7 @@ class StatisticsBarChart(
     private val fitYData: Boolean = false,
     /** The grid's width ECharts samples for, device px; 0 for all the bars. */
     private val gridPx: Float = 0f,
+    private val noiseIsFlat: Boolean = false,
 ) {
     /** A series' bars: their times, values (NaN: none there) and colors, and whether LTTB samples them or `minmax`. */
     class Bars(val xs: DoubleArray, val ys: DoubleArray, val fill: Int, val border: Int, private val lttb: Boolean = false) {
@@ -127,7 +128,7 @@ class StatisticsBarChart(
         if (minYAxis != null || maxYAxis != null) {
             val lines = series.map { ChartLine(it.xs, it.ys, it.fill) }
             // Only the numbers are wanted here: the labels are measured when the chart is drawn.
-            val axis = HaLineChart.yAxis(LineChartSpec(lines, axisMin, axisMax, unit, 0f, true, minYAxis, maxYAxis, fitYData = fitYData)) { 0f }
+            val axis = HaLineChart.yAxis(LineChartSpec(lines, axisMin, axisMax, unit, 0f, true, minYAxis, maxYAxis, fitYData = fitYData, noiseIsFlat = noiseIsFlat)) { 0f }
             return axis.first to axis.second
         }
         var low = Double.POSITIVE_INFINITY
@@ -137,7 +138,7 @@ class StatisticsBarChart(
             if (v > high) high = v
         }
         if (low > high) return ECharts.ValueScale(0.0, 1.0, emptyList()) to emptyList()
-        val digits = HaYBounds.of(low, high, unit, true, null, null).fractionDigits
+        val digits = HaYBounds.of(low, high, unit, true, null, null, noiseIsFlat).fractionDigits
         val scale = ECharts.valueScale(min(0.0, low), max(0.0, high), null, null, 0.0)
         return scale to scale.ticks.map { HaChartFormat.number(it, if (it == 0.0) 0 else digits, digits) }
     }
@@ -288,7 +289,7 @@ class StatisticsBarChart(
         fun of(input: StatisticsChartData.Input, built: StatisticsChartData.Built, gridPx: Float): StatisticsBarChart {
             val minutes = floor(((input.picked?.end ?: input.nowMs) - built.minX) / 60_000.0)
             val series = built.series.map { Bars(it.xs, it.ys, it.areaColor, it.color, it.lttb) }
-            return StatisticsBarChart(series, built.minX, built.maxX, input.unit, minutes, input.period == "month", input.minYAxis, input.maxYAxis, input.fitYData, gridPx)
+            return StatisticsBarChart(series, built.minX, built.maxX, input.unit, minutes, input.period == "month", input.minYAxis, input.maxYAxis, input.fitYData, gridPx, input.noiseIsFlat)
         }
 
         /**

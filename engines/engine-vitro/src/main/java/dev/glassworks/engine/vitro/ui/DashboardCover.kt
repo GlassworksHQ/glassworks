@@ -65,7 +65,13 @@ internal class DashboardCover(private val owner: VitroView) {
     /** Whether the camera controls are hidden, each time a cover comes or goes. */
     var onHidden: (Boolean) -> Unit = {}
 
-    private fun notifyHidden() = onHidden(covered || dark || assistCovering)
+    /** The screensaver or Assist is over the dashboard, or the screen is off. */
+    val hides: Boolean get() = covered || dark || assistCovering
+
+    private fun notifyHidden() {
+        onHidden(hides)
+        owner.followWaitingLayouts()
+    }
 
     fun setDark(dark: Boolean) {
         if (this.dark == dark && mediaAsleep == dark) return

@@ -7,7 +7,7 @@ import type { FelDevice } from '@glassworks/fel';
 import { backupFile, backupId, isBackupIdTaken, verifyStoredFile, type BackupFile, type BackupMeta, type BackupStore } from './backup';
 import type { BackupPlan, FlashStep, InstallerLink, LoaderDevice, PatchContext, Recipe } from './recipe';
 import { restartAfterVerification } from './rockusb';
-import { PendingReset, WipeFailed, assertNoPendingReset, checkNoPendingReset, checkWipe, queueWipe } from './wipe';
+import { PendingReset, StorageNotErased, WipeFailed, assertNoPendingReset, checkNoPendingReset, checkWipe, queueWipe, readBootMessage, type BootMessage } from './wipe';
 
 /** How long one adb check may take before the connection counts as gone (adbd restarted under it). */
 const ADB_CHECK_MS = 10_000;
@@ -630,6 +630,8 @@ export class SessionClosedError extends Error {
 
 /** Options object passed as the 9th argument to `restoreFromBackup` (kept as a single extensible object for all callers). */
 export interface RestoreOptions {
+  /** Keeps what `erasesStorage` is about to erase. Without it, such a plan is refused. */
+  keepStorage?: (start: Uint8Array) => Promise<void>;
   backupId?: string;
   bootOverride?: BootOverride;
   /** True when the panel already arrived with Kiln's temporary (or partly written) loader. */
@@ -641,7 +643,7 @@ export interface RestoreOptions {
   onCheckProgress?: (done: number, total: number) => void;
   /** Called after every pre-write check has passed and before the first write, with the installed boot just read. */
   onBeforeWrite?: (installedBoot: Uint8Array, backupBoot: Uint8Array) => Promise<void>;
-  /** Called unconditionally right before the first byte of the restore write loop, even on frames without compareBoot. */
+  /** Called unconditionally right before the first byte of the restore write loop, even on frames without compareBoot. After `erasesStorage`'s copy and erase. */
   onWriteStart?: () => void;
   /** Returns true when a mismatched or unreadable installed boot proves an interrupted restore of this backup. */
   isInterrupted?: (installedBoot: Uint8Array, backupBoot: Uint8Array, installedSha256?: string) => Promise<boolean>;
@@ -690,12 +692,19 @@ export async function checkRestorable(plan: BackupPlan, files: ReadonlyMap<strin
  * takes Android's bootloader message (wipe.ts), for undo's factory reset. It is read and checked with the backup, before
  * anything is written, and written last, after every restore part, so a refusal or a failed write leaves the original
  * software back without the reset rather than a reset without the original software.
+ *
+ * A plan that `erasesStorage` has the app storage erased first, after every check: the original system can't open what
+ * ours saved there, so a stop between the two must never leave the original system with ours. What is erased goes to
+ * `opts.keepStorage` before that, and undo stops if it can't be kept. `onProgress` hears of it as the part APP_STORAGE: `read`
+ * for the copy, which writes nothing, and `write` once the erase begins. A
+ * request waiting in the plan's `bootMessage` would send the original system to recovery, so it stops undo as well.
  */
 export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, files: Map<string, Uint8Array>, log: (s: string) => void,
-  onProgress?: (part: string, phase: 'write' | 'verify', done: number, total: number) => void,
+  onProgress?: (part: string, phase: 'read' | 'write' | 'verify', done: number, total: number) => void,
   restoreLoader?: (fb: InstallerLink, log: (s: string) => void) => Promise<void>, wipe?: string,
   pendingResetPart?: string, opts?: RestoreOptions): Promise<void> {
   let wipeRead: Uint8Array | undefined;
+  let storage: { read: () => Promise<Uint8Array>; erase: () => Promise<void>; keep: (start: Uint8Array) => Promise<void> } | undefined;
   let checkedInstalledBoot: Uint8Array | undefined;
   let checkedBackupBoot: Uint8Array | undefined;
   const bootPart = plan.restoreBoot ?? 'boot';
@@ -705,11 +714,17 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
       throw new SessionClosedError();
     }
   };
+  fb.log = log; // what the connection itself has to say, as on an install
   try {
     await checkRestorable(plan, files);
     if (wipe) wipeRead = await checkWipe(fb, wipe);
     else if (pendingResetPart) await checkNoPendingReset(fb, pendingResetPart);
     await plan.checkUndo?.(fb, files);
+    if (plan.erasesStorage) {
+      if (!(fb.readStorage && fb.eraseStorage && opts?.keepStorage)) throw new StorageNotErased('this connection can\'t keep and erase the app storage. Nothing was written.', false);
+      storage = { read: fb.readStorage.bind(fb), erase: fb.eraseStorage.bind(fb), keep: opts.keepStorage };
+    }
+    if (plan.bootMessage) await nothingWaiting(fb, plan.bootMessage, log, plan);
     stopIfAborted();
     if (plan.compareBoot) {
       const backupBoot = files.get(bootPart);
@@ -821,9 +836,26 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
     }
     throw err;
   }
+  if (storage) {
+    onProgress?.(APP_STORAGE, 'read', 0, 1);
+    const refused = (what: string, why?: 'copy') => (e: unknown): never => {
+      throw e instanceof StorageNotErased ? e : new StorageNotErased(`${what}: ${e instanceof Error ? e.message || e.name : String(e)}`, false, why);
+    };
+    const start = await storage.read().catch(refused('couldn\'t read the app storage to keep a copy first'));
+    if (start.some((b) => b !== 0)) {
+      await storage.keep(start).catch(refused('this browser couldn\'t keep a copy of the app storage first', 'copy'));
+      log(`app storage: the ${fmtSize(start.length)} to erase are kept in this browser`);
+    } else log('app storage: already empty');
+    stopIfAborted();
+    onProgress?.(APP_STORAGE, 'write', 0, 1);
+    await storage.erase();
+    onProgress?.(APP_STORAGE, 'verify', 1, 1);
+    log('app storage erased and read back');
+  }
   opts?.onWriteStart?.();
   for (const part of plan.restore) {
     await fb.flashVerified(part, files.get(part)!, (phase, d, t) => onProgress?.(part, phase, d, t));
+    await fb.flushWrites?.();
     log(`${part} restored and verified`);
   }
   if (wipe && wipeRead) {
@@ -835,6 +867,26 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
     }
   }
   await restartAfterVerification(fb.reboot(), log);
+}
+
+/** `onProgress`'s name for the app storage while undo erases it (BackupPlan.erasesStorage). */
+export const APP_STORAGE = 'app storage';
+
+/** Throws unless the bootloader message in `part` could be read and no request waits there. Nothing has been written yet. */
+async function nothingWaiting(fb: InstallerLink, part: string, log: (s: string) => void, plan: BackupPlan): Promise<void> {
+  let m: BootMessage | undefined;
+  try {
+    const data = await fb.readPartition(part);
+    m = readBootMessage(data);
+    const note = plan.bootMessageNote?.(data);
+    if (note) log(`${part}: ${note}`);
+  } catch (e) {
+    throw new StorageNotErased(`couldn't read whether a request is waiting in ${part}: ${e instanceof Error ? e.message : String(e)}`, false);
+  }
+  if (!m) { log(`${part}: no request is waiting`); return; }
+  const request = [m.command, ...m.args].join(' ');
+  log(`${part}: a request is waiting for the next start: ${request}`);
+  throw new PendingReset(m.command === 'boot-recovery' ? 'clear-first' : 'ask-first', request, `A request is waiting in ${part}: ${request}. Nothing was written.`);
 }
 
 /** Throws unless the plan reads and restores boot, reads every part undo writes, can tell a patched boot, and checks only parts undo writes. */

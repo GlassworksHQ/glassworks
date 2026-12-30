@@ -195,6 +195,8 @@ export interface DoneState {
   radioSkipped?: boolean;
   /** Remove Glassworks was skipped on a frame whose own launcher only that step turns back on: the maker's name. Done then says how to get it back, whether it is off or not. */
   launcherOff?: string;
+  /** Undo's log on Done, for a frame whose Undo has more to tell than its parts (BackupPlan.erasesStorage). */
+  showLog?: true;
   /** Settings Undo couldn't confirm are back as they were: named here. */
   left?: readonly UsbUndoLeft[];
   removal?: UndoState['removal'];
@@ -307,6 +309,8 @@ export type Action =
   | { type: 'busy'; busy?: string }
   | { type: 'changed'; by: Changed }
   | { type: 'backup'; backup: SavedBackup }
+  /** A write this attempt had announced was refused before its first byte (kiln-core StorageNotErased). */
+  | { type: 'nothing-written' }
   | { type: 'offered'; steps: SetupOffers }
   | { type: 'wrong-frame'; detected?: DetectedFrame }
   | { type: 'same-panel'; ask?: 'other' | 'unsure' }
@@ -382,6 +386,8 @@ export function reduce(s: WizardState, a: Action): WizardState {
       const wrote = s.wrote || /(flashed|restored) and verified/.test(a.line);
       return { ...s, log, wrote, changed: wrote ? 'written' : s.changed };
     }
+    case 'nothing-written':
+      return { ...s, wrote: false, touched: false, changed: s.changedAtStart };
     case 'partition': {
       const was = s.parts.find(([p]) => p === a.part)?.[1];
       const part: Part = { ...was, ...a.info, state: a.state };

@@ -1636,11 +1636,7 @@ class VitroEngine(
             override fun onDashboards(dashboards: List<DashboardSummary>) {
                 // The dashboards HA's frontend lists for this user, as the web engine reports them: the client left out
                 // an admin-only one for anyone but an administrator.
-                val arr = JSONArray()
-                for (d in dashboards) arr.put(JSONObject().put("url_path", d.urlPath).put("title", d.title))
-                post {
-                    host.onPortMessage(port, JSONObject().put("type", "dashboards").put("json", arr.toString()))
-                }
+                post { host.onPortMessage(port, dashboardsMessage(dashboards)) }
             }
 
             override fun onResources(resources: List<LovelaceResource>) {
@@ -1672,6 +1668,8 @@ class VitroEngine(
                 if (generation == clientGeneration) configWatchers.forEach { runCatching { it(config) } }
                 post { vitroView.applyThemeConfig(config) }
             }
+
+            override fun onDevices(devices: JSONArray) { if (generation == clientGeneration) host.tellOwnDevice(devices, origin) }
 
             override fun onUserTheme(theme: ProfileTheme) {
                 warm.userTheme(theme)

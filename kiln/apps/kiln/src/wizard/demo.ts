@@ -8,7 +8,7 @@ import type { Fastboot } from '@glassworks/fastboot';
 import type { FelDevice } from '@glassworks/fel';
 import { isMagiskPatched, loadCompressor, withVbmetaFlags } from '@glassworks/bootpatch';
 import { BootImageRefused } from '@glassworks/bootpatch/diagnostics';
-import { AssetError, Assets, BCB_BYTES, BackupIntegrityError, BackupRefused, BootMismatchError, LOADER_PUT_BACK, LOADER_STORAGE_ERROR, StartupUnconfirmed, WipeRefused, assertNoPendingReset, checkRestorable, fmtSize, wipeMessage, type BackupFile, type BackupMeta, type InstallStop } from '@glassworks/kiln-core';
+import { AssetError, Assets, BCB_BYTES, BackupIntegrityError, BackupRefused, BootMismatchError, LOADER_PUT_BACK, LOADER_STORAGE_ERROR, PendingReset, STORAGE_COPY, StartupUnconfirmed, StorageNotErased, WipeRefused, assertNoPendingReset, checkRestorable, fmtSize, wipeMessage, type BackupFile, type BackupMeta, type InstallStop } from '@glassworks/kiln-core';
 import { IMPROV_SOCKET } from '@glassworks/app-adb';
 import { SETUP_SOCKET, type PaneCard, type SetupState } from '@glassworks/setup-channel';
 import { PacketReader, PacketType, Rpc, State as ImprovState, frame as packet, parseResult, strings, type ByteStream } from '@glassworks/improv-serial';
@@ -23,7 +23,7 @@ import fixture from './dashboard-demo.json';
 import { Session, type SessionDeps } from './session';
 
 export const DEMOS = ['run', 'selftest', 'connect', 'connect-beta', 'connect-waiting', 'connect-found', 'wrong-device', 'same-panel', 'same-panel-unsure', 'ask-fastboot', 'install', 'install-loader', 'install-backup', 'install-saved', 'ask-adb', 'first-boot', 'app', 'app-update', 'app-installing', 'app-keyboard', 'wifi', 'wifi-new', 'wifi-fail', 'home-assistant', 'home-assistant-signed-in', 'dashboard', 'dashboard-many', 'shards', 'panes', 'panes-busy', 'panes-refused', 'radio', 'radio-next', 'radio-thread', 'radio-thread-old',
-  'done', 'done-old-boot', 'done-launchers', 'done-kept-newer', 'undo', 'undo-many', 'undo-damaged', 'undo-earlier', 'undo-checking', 'undo-none', 'undo-changed', 'undo-locked', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-fw-mismatch', 'undo-fw-mismatch-match', 'undo-apps-back', 'undo-in-recovery', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'undo-done-skipped', 'undo-done-disabled', 'undo-disabled', 'undo-launcher-unknown', 'undo-admin', 'error', 'error-written', 'error-loader', 'error-loader-put-back', 'error-loader-copy', 'error-denied', 'error-denied-written', 'error-undo-backup-refused', 'error-undo-wipe-refused', 'error-undo-denied', 'error-pending-reset', 'error-pending-recovery', 'error-boot-mismatch', 'error-boot-interrupted',
+  'done', 'done-old-boot', 'done-launchers', 'done-kept-newer', 'undo', 'undo-many', 'undo-damaged', 'undo-earlier', 'undo-checking', 'undo-none', 'undo-changed', 'undo-locked', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-fw-mismatch', 'undo-fw-mismatch-match', 'undo-apps-back', 'undo-in-recovery', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'undo-done-skipped', 'undo-done-disabled', 'undo-disabled', 'undo-launcher-unknown', 'undo-admin', 'error', 'error-written', 'error-loader', 'error-loader-put-back', 'error-loader-copy', 'error-denied', 'error-denied-written', 'error-undo-backup-refused', 'error-undo-wipe-refused', 'error-undo-no-room', 'error-undo-other-request', 'error-undo-denied', 'error-pending-reset', 'error-pending-recovery', 'error-boot-mismatch', 'error-boot-interrupted',
   'error-no-recovery', 'error-secure-boot', 'error-not-this-panel', 'error-usb-unreliable', 'error-download', 'error-release', 'error-no-release', 'error-not-started', 'error-adb-held',
   'error-splash-logo', 'error-backup-verify', 'error-loader-unconfirmed',
   'error-backup-refused', 'error-nothing-picked', 'error-earlier', 'error-unknown', 'error-unknown-written'] as const;
@@ -203,10 +203,14 @@ export function demoBootImage(size = 1 << 20): Uint8Array {
   return img;
 }
 
-/** U-Boot's fastboot on the simulated panel: the recipe's partitions, scaled down so the demo is quick. */
-function fakeFastboot(parts: readonly string[]): Fastboot {
+/**
+ * U-Boot's fastboot on the simulated panel: the recipe's partitions, scaled down so the demo is quick. `backup`: the
+ * partitions as this backup has them, for a frame whose Undo compares the two before it writes.
+ */
+function fakeFastboot(parts: readonly string[], backup: readonly BackupFile[] = []): Fastboot {
   const sizes = new Map<string, number>(parts.map((p) => [p, p === 'boot' ? 1 << 20 : 256 << 10]));
   const data = new Map<string, Uint8Array>([['boot', demoBootImage()]]);
+  for (const f of backup) { sizes.set(f.part, f.data.length); data.set(f.part, f.data); }
   const chunked = async (n: number, on?: (d: number, t: number) => void) => {
     for (let i = 1; i <= 8; i++) { await wait(60); on?.((n * i) / 8, n); }
   };
@@ -224,6 +228,8 @@ function fakeFastboot(parts: readonly string[]): Fastboot {
       await chunked(d.length, (x, t) => on?.('verify', x, t));
       data.set(p, d);
     },
+    readStorage: async () => { await wait(200); return new Uint8Array(4096).fill(1); },
+    eraseStorage: async () => { await wait(400); },
     reboot: async () => {},
   };
   return fb as unknown as Fastboot;
@@ -322,6 +328,7 @@ export function demoSession(d: DemoFrame, which: Demo): Session {
       return { part, data, sha256: entry?.sha256 ?? '', crc: 0 };
     })
   );
+  let copyDeleted = false;
   const deps: SessionDeps = {
     recipe: sim.recipe,
     frame,
@@ -340,6 +347,10 @@ export function demoSession(d: DemoFrame, which: Demo): Session {
     backups: {
       save: async (meta, files) => { saved.push({ meta, files }); },
       list: async () => [...saved.map((s) => s.meta), ...demoBackups],
+      storageCopies: async () => (sim.recipe.backup.erasesStorage && !copyDeleted && (which === 'undo-done' || saved.some((s) => s.meta.checkpoint))
+        ? [{ id: `${sim.recipe.backup.idPrefix}-before-undo-20261230-101500`, created: '2026-12-30T10:15:00.000Z', checkpoint: true, bootWasPatched: false, files: [{ part: STORAGE_COPY, size: 4 << 20, sha256: '' }] }]
+        : []),
+      deleteStorageCopies: async (except) => { if (!except) copyDeleted = true; },
       original: async () => [...saved].reverse().find((s) => !s.meta.checkpoint && !s.meta.bootWasPatched)?.meta ?? demoBackups[0],
       files: async (meta) => {
         if (which === 'undo-unreadable') throw new DOMException('The operation failed for reasons unrelated to the database itself.', 'UnknownError');
@@ -353,7 +364,7 @@ export function demoSession(d: DemoFrame, which: Demo): Session {
     loadKey: async () => ({ publicKey: 'QAAAAdemo kiln@demo' }) as never,
     devices: {
       knownFastboot: async () => undefined,
-      requestFastboot: sim.requestInstaller ?? (async () => fakeFastboot(parts)),
+      requestFastboot: sim.requestInstaller ?? (async () => fakeFastboot(parts, sim.recipe.backup.erasesStorage && which.startsWith('undo') && demoBackups[0] ? demoFilesFor(demoBackups[0]) : [])),
       knownAdb: async () => (adbAllowed ? connectedPanel() : undefined),
       requestAdb: async () => { adbAllowed = true; return connectedPanel(); },
     },
@@ -679,6 +690,14 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       dispatch({ type: 'undo', patch: { depth: 'factory', tried: true, skipped: true } });
       dispatch({ type: 'start', flow: 'undo', now: Date.now() - 8000 });
       dispatch({ type: 'fail', failure: explain(new WipeRefused('boot-recovery'), 3, 'none', false, undefined, 2) });
+      return;
+    case 'error-undo-no-room':
+      dispatch({ type: 'start', flow: 'undo', now: Date.now() - 8000 });
+      dispatch({ type: 'fail', failure: explain(new StorageNotErased('this browser couldn\'t keep a copy of the app storage first: QuotaExceededError', false, 'copy'), 3, 'none', false, undefined, 2) });
+      return;
+    case 'error-undo-other-request':
+      dispatch({ type: 'start', flow: 'undo', now: Date.now() - 8000 });
+      dispatch({ type: 'fail', failure: explain(new PendingReset('ask-first', 'bootonce-bootloader', 'misc: bootonce-bootloader'), 3, 'none', false, undefined, 2) });
       return;
     case 'error-pending-reset': {
       install();
