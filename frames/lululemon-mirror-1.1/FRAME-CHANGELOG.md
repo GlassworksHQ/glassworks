@@ -9,6 +9,23 @@ Assistant's Frame update card shows. Boot images from frame 0.1.0 on carry the v
 
 ## [Unreleased]
 
+## [1.1.9] - 2026-12-30
+
+**Computers you approve for ADB in Manage are now also saved where the Mirror's own ADB service looks for them.**
+
+### Fixed
+- **Approved computers are saved in the right place.** The Mirror kept refusing computers you had approved in Manage, after
+  a reconnect or a restart. Its ADB service only looks in one place for allowed computers, and approvals never got there.
+  Now they do, including the ones you approved before this update. This is new, and so far we've only tried it on a
+  simulated Mirror. If your computer is still refused, please tell us.
+- **Mirror's own factory key no longer lets a computer in** while the ADB key check is on. On a Mirror where you removed
+  the installer's computer in Manage, that starts about when the dashboard appears after a restart. Running Kiln again
+  covers those first moments too.
+
+### Changed
+- **To allow a removed computer again, use Manage → Security.** Removing one keeps it from connecting again. A connection
+  that's already open stays until you disconnect it.
+
 ## [1.1.8] - 2026-12-30
 
 **Glassworks lets go of the Mirror's storage before a restart, and its startup text shows in every language.**
