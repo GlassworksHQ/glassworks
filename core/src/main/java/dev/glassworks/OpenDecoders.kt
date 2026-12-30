@@ -83,9 +83,8 @@ object OpenDecoders {
         if (!leaving) return
         for (entry in synchronized(entries) { entries.filter { !it.asked } }) {
             entry.asked = true
-            try {
-                entry.holder.release { free(entry) }
-            } catch (e: Throwable) { // a player's own trouble, whatever it is, never costs the restart
+            // A player's own trouble, whatever it is, never costs the restart.
+            runCatching { entry.holder.release { free(entry) } }.onFailure { e ->
                 Log.w(TAG, "Couldn't release a decoder (${entry.kind}): ${e.javaClass.simpleName}")
                 free(entry)
             }
