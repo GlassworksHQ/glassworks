@@ -196,6 +196,26 @@ class HomeAssistantStatesServerTest {
         assertEquals("not found", result.error)
     }
 
+    @Test fun `an action can ask for a response, and gets it as Home Assistant wrote it`() {
+        val server = server()
+        val results = LinkedBlockingQueue<HomeAssistantActionResult>()
+        PlainClient(server.localPort).use { c ->
+            c.send(Msg.SUBSCRIBE_HA_SERVICES_REQUEST); c.roundTrip()
+            assertTrue(server.callHomeAssistant(HomeAssistantAction("recorder.get_statistics", emptyMap(), "{{ 1 + 1 }}")) { results += it })
+            val asked = c.await(Msg.HOMEASSISTANT_ACTION_REQUEST)
+            assertTrue(asked.bool(7))
+            assertEquals("{{ 1 + 1 }}", asked.string(8))
+            c.send(Msg.HOMEASSISTANT_ACTION_RESPONSE, ProtoWriter().uint32(1, asked.uint32(6)).bool(2, true).bytes(4, """{"response":2}""".toByteArray()))
+            assertTrue(server.callHomeAssistant(HomeAssistantAction("media_player.media_pause")) { results += it })
+            val plain = c.await(Msg.HOMEASSISTANT_ACTION_REQUEST)
+            assertFalse("Home Assistant refuses a response from an action that has none", plain.bool(7))
+            c.send(Msg.HOMEASSISTANT_ACTION_RESPONSE, ProtoWriter().uint32(1, plain.uint32(6)).bool(2, true))
+            c.roundTrip()
+        }
+        assertEquals(listOf("""{"response":2}""", ""), results.map { it.response })
+        assertTrue(results.all { it.success })
+    }
+
     @Test fun `on a device with a key, a client without it hears nothing and runs nothing`() {
         val server = server(NoiseKeys(MemoryKeyStore()))
         val said = LinkedBlockingQueue<Any>()

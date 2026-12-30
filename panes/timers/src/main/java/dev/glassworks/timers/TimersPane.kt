@@ -17,6 +17,7 @@ import dev.glassworks.esphome.ApiEntity
 import dev.glassworks.esphome.EspHomeLog
 import dev.glassworks.esphome.HomeAssistantEvent
 import dev.glassworks.TimerBoard
+import dev.glassworks.screen.ScreenReason
 import java.util.concurrent.Future
 
 /**
@@ -68,7 +69,7 @@ class TimersPane(
         silence: () -> Unit,
     ) : this(
         TimerChimes(schedule, play, silence), mainThread(ctx),
-        wakeScreen = { screen.wake("timer") },
+        wakeScreen = { screen.wake(ScreenReason.TIMER) },
         screenChanged = { screen.onStateChanged?.invoke() },
         screenUsed = { if (screen.screenOn) screen.userActivity() },
         screenOn = { screen.screenOn },

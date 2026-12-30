@@ -52,8 +52,9 @@ internal object VitroDrawing {
 
     /**
      * [view] as its config says Vitro draws it, from the same reasons the view's build reads ([dev.glassworks.engine.vitro.ui.fallbackReason]),
-     * except what only the running dashboard knows: the rows auto-entities matches now, and a custom card an island
-     * found drawing with HA's own elements. Those show once the view is open. Any thread: each answer is the config's.
+     * except what only the running dashboard knows: the rows auto-entities matches now, an icon set that can't be read, and
+     * a custom card an island found drawing with HA's own elements. Those show once the view is open. [learned]: what this
+     * page knows beyond the config ([dev.glassworks.engine.vitro.ui.ViewChecks], and what the session learned). Any thread.
      */
     fun planned(view: ViewConfig, scripts: IslandScripts, budget: Int, haOrigin: String?, learned: (ViewConfig) -> String?): ViewDrawing {
         val frontend = view.webFallbackReason ?: learned(view) ?: WebFallback.haIframeReason(view, haOrigin)

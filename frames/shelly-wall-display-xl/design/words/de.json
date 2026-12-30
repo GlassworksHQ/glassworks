@@ -36,7 +36,7 @@
       },
       "connect": {
         "title": "Mit dem Panel verbinden",
-        "body": "Schließe das Panel an diesen Computer an. Glassworks muss dabei laufen."
+        "body": "Schließe das Panel an diesen Computer an und lass es eingeschaltet."
       }
     },
     "time": {

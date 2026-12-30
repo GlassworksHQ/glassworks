@@ -82,13 +82,13 @@ object SaverView {
         }
     }
 
-    /** The block [prefs] ask for on a screen [screenDp] wide, or null for none. */
-    fun block(prefs: KioskPrefs, screenDp: Int): ViewBlock? {
+    /** The block [prefs] ask for on a screen [screenPx] wide with [dp] px to a dp, or null for none. */
+    fun block(prefs: KioskPrefs, screenPx: Int, dp: Float): ViewBlock? {
         val dashboard = prefs.saverDashboard.ifEmpty { return null }
         return ViewBlock(
             dashboard = dashboard.takeUnless { it == DEFAULT_DASHBOARD },
             view = prefs.saverView.ifEmpty { null },
-            widthDp = if (prefs.saverViewAt == At.FULL) screenDp else minOf(prefs.saverViewWidth.dp, screenDp - 2 * INSET_DP),
+            widthPx = if (prefs.saverViewAt == At.FULL) screenPx else minOf((prefs.saverViewWidth.dp * dp).toInt(), screenPx - 2 * (INSET_DP * dp).toInt()),
             clearCards = prefs.saverViewClear,
         )
     }

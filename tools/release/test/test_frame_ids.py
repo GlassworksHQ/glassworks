@@ -89,6 +89,9 @@ class FrameIds(unittest.TestCase):
                     self.assertTrue(bash_test(cond, 'LINE', name), f'release.yml: {cond}')
                 self.assertTrue(appversion.tag_pattern(name).match(tag), 'check-newer-than-released.sh')
                 self.assertTrue(discord.is_release_tag(tag), 'discord_release.py (the Discord release feed)')
+                beta = line['tag'].replace('{version}', '1.3.0-beta.1')
+                self.assertTrue(appversion.tag_pattern(name).match(beta), 'check-newer-than-released.sh (beta)')
+                self.assertTrue(discord.is_release_tag(beta), 'discord_release.py (beta)')
 
 
 if __name__ == '__main__':

@@ -28,7 +28,7 @@ import org.json.JSONObject
 internal interface CameraViewport {
     fun picture(width: Int, height: Int, video: Boolean)
     fun resize()
-    fun safeArea(area: SafeArea)
+    fun safeArea(area: SafeArea, edgeToEdge: Boolean = true)
 }
 
 /**
@@ -158,22 +158,30 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
             }
 
             private var safe = SafeArea.NONE
+            private var edgeToEdge = false
 
-            override fun safeArea(area: SafeArea) {
-                if (safe == area) return
+            override fun safeArea(area: SafeArea, edgeToEdge: Boolean) {
+                if (safe == area && this.edgeToEdge == edgeToEdge) return
+                val bottomChanged = safe.bottom != area.bottom
                 safe = area
+                this.edgeToEdge = edgeToEdge
                 placeControls()
+                if (fullscreen && microphone && bottomChanged) resize()
             }
 
-            // The picture and its zoom viewport keep the whole width. Only the lower of the
-            // two rows needs space for the system bar. Fullscreen has its own layout.
+            // The picture and its zoom viewport keep the whole width and height.
+            // In fullscreen, the header is gone so the top inset also applies to overlay and badge.
+            // Only the lower of the two rows needs space for the bottom system bar or cutout.
             private fun placeControls() {
-                val area = if (fullscreen) SafeArea.NONE else safe
-                overlay.setPadding(area.left, 0, area.right, if (microphone) 0 else area.bottom)
+                val area = if (fullscreen || edgeToEdge) safe else SafeArea.NONE
+                val top = if (fullscreen) area.top else 0
+                overlay.setPadding(area.left, top, area.right, if (microphone) 0 else area.bottom)
                 val params = badge.layoutParams as FrameLayout.LayoutParams
                 val start = ctx.px(8f) + if (layoutDirection == LAYOUT_DIRECTION_RTL) area.right else area.left
-                if (params.marginStart != start) {
+                val topMargin = ctx.px(8f) + top
+                if (params.marginStart != start || params.topMargin != topMargin) {
                     params.marginStart = start
+                    params.topMargin = topMargin
                     badge.layoutParams = params
                 }
                 row?.apply {
@@ -191,7 +199,7 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
                     row?.visibility = if (show) VISIBLE else GONE
                     resize()
                 }
-                if (safe != SafeArea.NONE) placeControls()
+                placeControls()
             }
 
             override fun resize() {

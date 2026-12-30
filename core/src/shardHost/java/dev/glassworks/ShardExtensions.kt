@@ -14,6 +14,7 @@ import dev.glassworks.pane.DoNotDisturb
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.VoiceMicrophone
+import dev.glassworks.screen.ScreenReason
 import dev.glassworks.shards.FullScreens
 import dev.glassworks.shards.HaArtwork
 import dev.glassworks.shards.HaMediaPlayers
@@ -60,8 +61,8 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
                     override val hasPresence get() = runtime.frame.presence != null
                     override fun addListener(l: () -> Unit) = screen.addListener(l)
                     override fun removeListener(l: () -> Unit) = screen.removeListener(l)
-                    override fun wakeFor(reason: String) = screen.wakeFor(reason)
-                    override fun endWake(reason: String) = screen.endWake(reason)
+                    override fun wakeFor(reason: String) = screen.wakeFor(ScreenReason.shard(reason))
+                    override fun endWake(reason: String) = screen.endWake(ScreenReason.shard(reason))
                 },
                 voiceState = { runtime.voiceState },
                 ownHomeAssistant = homeAssistant,
@@ -200,7 +201,7 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
             overlays.input = runtime.frame.input
             overlays.attach(this, {
                 ShardOverlays.androidQuiet(context) || runtime.panes.any { it is DoNotDisturb && it.doNotDisturb }
-            }, { runtime.screen.wake("shard") }, { hideMenu(); shardPanel.cameInFront() })
+            }, { runtime.screen.wake(ScreenReason.SHARD) }, { hideMenu(); shardPanel.cameInFront() })
             shardPanel.page = page
             shardPanel.covered = covered
             fullScreens.attach(root) {

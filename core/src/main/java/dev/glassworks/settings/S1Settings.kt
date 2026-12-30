@@ -10,6 +10,7 @@ import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import dev.glassworks.screen.ScreenReason
 import dev.glassworks.ui.panelMessage
 import dev.glassworks.dock.DockRow
 import dev.glassworks.frame.friendlyName
@@ -96,7 +97,7 @@ object S1Settings {
                     else Handler(Looper.getMainLooper()).post { runtime.commandSink?.invoke(i) }
                 },
                 screenAwake = {
-                    val wake = { if (!runtime.screen.screenOn || runtime.screen.dimmed) runtime.screen.wake("settings") }
+                    val wake = { if (!runtime.screen.screenOn || runtime.screen.dimmed) runtime.screen.wake(ScreenReason.SETTINGS) }
                     if (Looper.myLooper() == Looper.getMainLooper()) wake() else Handler(Looper.getMainLooper()).post(wake)
                 },
                 closeSetup = { runtime.lanSetup?.close() },

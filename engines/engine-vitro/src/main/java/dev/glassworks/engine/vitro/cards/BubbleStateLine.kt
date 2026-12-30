@@ -106,19 +106,23 @@ internal object BubbleStateLine {
         return out
     }
 
-    fun render(s: EntityState?, content: List<String>, now: Long, haConfig: JSONObject, entityId: String? = s?.entityId): String =
-        parts(s, content, now, haConfig, entityId = entityId).joinToString(SEPARATOR)
+    fun render(
+        s: EntityState?, content: List<String>, now: Long, haConfig: JSONObject,
+        entityId: String? = s?.entityId, answers: Map<String, String> = emptyMap(),
+    ): String = parts(s, content, now, haConfig, entityId = entityId, answers = answers).joinToString(SEPARATOR)
 
     /** renderStateLine: only a sub-button supplies a name. The ID is available even before its state arrives. */
     fun parts(
         s: EntityState?, content: List<String>, now: Long, haConfig: JSONObject,
         capitalTimes: Boolean = true, name: String = "", entityId: String? = s?.entityId,
+        answers: Map<String, String> = emptyMap(),
     ): List<String> {
         if (content.isEmpty()) return emptyList()
         val parts = content.mapNotNull {
             when {
                 it == "name" -> name
                 it == "entity-id" -> entityId
+                it in answers -> answers[it]
                 s == null -> null
                 else -> item(s, it, now, haConfig, capitalTimes)
             }?.takeIf(String::isNotEmpty)
