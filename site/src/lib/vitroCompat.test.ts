@@ -120,6 +120,7 @@ describe("the published compatibility manifest", () => {
     expect(published.cardVariables).toEqual(kotlinSet("CARD_VARIABLES"));
     expect(published.cardVariableReaders).toEqual(kotlinSetMap("CARD_VARIABLE_READERS"));
     expect(published.cascadeProperties).toEqual(kotlinSet("CASCADE_PROPERTIES"));
+    expect(published.clockDateUndrawn).toEqual(kotlinSetMap("CLOCK_DATE_UNDRAWN"));
     expect(published.markdownDisplay).toEqual(kotlinSet("MARKDOWN_DISPLAY"));
     expect(published.pseudoClasses).toEqual(kotlinSet("PSEUDO_CLASSES"));
     expect(published.benignPseudoClasses).toEqual(kotlinStringMap("BENIGN_PSEUDO_CLASSES"));
@@ -1150,6 +1151,21 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(notes).toMatch(/white-space: nowrap[^|]*known gap/);
     // The engine's island reason; the clock is built in, so here it is a note.
     noted(digital("div.time-parts { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1 }"), "`-webkit-line-clamp: 1` isn't drawn natively");
+  });
+
+  // CompatCheckerTest.whatTheClocksDateDoesntDrawIsNamed: the same cases.
+  it("names what the clock doesn't draw on its date", () => {
+    const { cases, margins } = JSON.parse(readFileSync(join(repo, "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/clock-date-style-cases.json"), "utf8")) as {
+      cases: { what: string; css: string; undrawn: string[] }[];
+      margins: { css: string; drawn: boolean }[];
+    };
+    for (const { css, drawn } of margins) expect(native({ type: "clock", card_mod: { style: css } }).length === 0, css).toBe(drawn);
+    for (const { what, css, undrawn } of cases) {
+      const notes = native({ type: "clock", date_format: "long", card_mod: { style: { "hui-clock-card-digital$": css } } });
+      const named = notes.flatMap((n) => [...n.matchAll(/`(\S+) \{ ([\w-]+): [^`]*` isn't drawn natively/g)].map((m) => `${m[1]} ${m[2]}`));
+      expect([...new Set(named)], what).toEqual(undrawn);
+      if (undrawn.length === 0) expect(notes, what).toEqual([]);
+    }
   });
 
   // CompatCheckerTest.aQuotedCommentOpenerDoesNotHideTheRulesAfterIt and ThemeResolverTest.aQuotedCommentOpenerIsTextNotAComment.

@@ -549,7 +549,9 @@ internal fun VitroView.buildCardWithVars(
     val extendsCell = sectionStack(card.type, ctx) && built.paddingTop + built.paddingBottom > 0
     if (margin == null && !extendsCell) return contained
     return marginFrame(context, card, contained, stackMod, ctx).apply {
-        if (margin != null) setPadding(px(margin.left), px(margin.top), px(margin.right), px(margin.bottom))
+        // The clock's on the nearest device px, as GeckoView snaps its edges (24 px at 1.33x is 31.95).
+        fun edge(css: Float) = if (card.type == "clock") Math.round(css * dp) else px(css)
+        if (margin != null) setPadding(edge(margin.left), edge(margin.top), edge(margin.right), edge(margin.bottom))
         addView(contained, LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
 }

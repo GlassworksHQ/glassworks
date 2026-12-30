@@ -3,6 +3,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import re
 import tempfile
 import time
 import unittest
@@ -383,6 +384,22 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 rc, out, err = run_audit({"views": [{"cards": [case["card"]]}]})
                 self.assertEqual(err, "")
                 self.assertEqual("-> NATIVE" in out, case["route"] == "native", out)
+
+    def test_the_clocks_date_matches_engine_shared_cases(self):
+        path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/clock-date-style-cases.json"
+        shared = json.loads(path.read_text(encoding="utf-8"))
+        for case in shared["margins"]:
+            with self.subTest(css=case["css"]):
+                rc, out, err = run_audit({"views": [{"cards": [{"type": "clock", "card_mod": {"style": case["css"]}}]}]})
+                self.assertEqual((rc, err), (0, ""), out)
+                self.assertEqual("WARN" not in out, case["drawn"], out)
+        for case in shared["cases"]:
+            with self.subTest(what=case["what"]):
+                card = {"type": "clock", "date_format": "long", "card_mod": {"style": {"hui-clock-card-digital$": case["css"]}}}
+                rc, out, err = run_audit({"views": [{"cards": [card]}]})
+                self.assertEqual((rc, err), (0, ""), out)
+                self.assertEqual([" ".join(m) for m in re.findall(r"`(\S+) \{ ([\w-]+) \}` isn't drawn natively", out)], case["undrawn"], out)
+                self.assertEqual("WARN" in out, bool(case["undrawn"]), out)
 
     def test_auto_entities_inner_lists_match_engine_shared_cases(self):
         cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"

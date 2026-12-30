@@ -333,6 +333,29 @@ class CompatCheckerTest {
         assertIsland(digital("div.time-parts { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1 }"), "-webkit-line-clamp")
     }
 
+    /** `clock-date-style-cases.json`, as the site's checker and the audit script read it (#5377). */
+    @Test
+    fun whatTheClocksDateDoesntDrawIsNamed() {
+        val text = javaClass.classLoader!!.getResourceAsStream("dev/glassworks/engine/vitro/compat/clock-date-style-cases.json")!!.bufferedReader().use { it.readText() }
+        val cases = JSONObject(text).getJSONArray("cases")
+        assertTrue(cases.length() > 0)
+        val margins = JSONObject(text).getJSONArray("margins")
+        for (i in 0 until margins.length()) {
+            val case = margins.getJSONObject(i)
+            val v = assertNative("""{"type": "clock", "card_mod": {"style": ${style(case.getString("css"))}}}""")
+            assertEquals(case.getString("css") + v.notes, case.getBoolean("drawn"), v.notes.isEmpty())
+        }
+        val named = Regex("""`(\S+) \{ ([\w-]+): [^`]*` isn't drawn natively""")
+        for (i in 0 until cases.length()) {
+            val case = cases.getJSONObject(i)
+            val what = case.getString("what")
+            val v = assertNative("""{"type": "clock", "date_format": "long", "card_mod": {"style": {"hui-clock-card-digital$": ${style(case.getString("css"))}}}}""")
+            val undrawn = case.getJSONArray("undrawn").let { a -> (0 until a.length()).map(a::getString) }
+            assertEquals(what, undrawn, v.notes.flatMap { n -> named.findAll(n).map { it.groupValues[1] + " " + it.groupValues[2] } }.distinct())
+            if (undrawn.isEmpty()) assertEquals(what, emptyList<String>(), v.notes)
+        }
+    }
+
     @Test
     fun mushroomTemplateWithGradientAndTemplatedSheetIsNative() {
         assertNative(

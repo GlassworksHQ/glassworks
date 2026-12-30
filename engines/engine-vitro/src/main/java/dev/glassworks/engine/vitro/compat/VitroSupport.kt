@@ -455,6 +455,50 @@ object VitroSupport {
         "text-overflow", "-webkit-line-clamp", "-webkit-box-orient",
     )
 
+    /**
+     * What the clock doesn't draw on its date (`.date-container`, `.date`, `.date-line`), with the words that change nothing
+     * there. The date takes the text's own styles, `opacity`, `text-align` and the container's `margin-top` (#5377).
+     */
+    val CLOCK_DATE_UNDRAWN: Map<String, Set<String>> = mapOf(
+        "text-transform" to setOf("none"),
+        "text-decoration" to setOf("none"),
+        "text-decoration-line" to setOf("none"),
+        "visibility" to setOf("visible"),
+        "display" to setOf("block", "flow-root"),
+        "width" to setOf("100%", "auto"),
+        "max-width" to setOf("100%", "none"),
+        "height" to setOf("auto"),
+        "background" to setOf("none", "transparent"),
+        "background-color" to setOf("transparent"),
+        "margin" to setOf("0", "0px", "auto"),
+        "margin-top" to setOf("0", "0px"),
+        "margin-right" to setOf("0", "0px", "auto"),
+        "margin-bottom" to setOf("0", "0px"),
+        "margin-left" to setOf("0", "0px", "auto"),
+        "margin-block" to setOf("0", "0px"),
+        "margin-block-start" to setOf("0", "0px"),
+        "margin-block-end" to setOf("0", "0px"),
+        "margin-inline" to setOf("0", "0px", "auto"),
+        "margin-inline-start" to setOf("0", "0px", "auto"),
+        "margin-inline-end" to setOf("0", "0px", "auto"),
+        "padding" to setOf("0", "0px"),
+        "padding-top" to setOf("0", "0px"),
+        "padding-right" to setOf("0", "0px"),
+        "padding-bottom" to setOf("0", "0px"),
+        "padding-left" to setOf("0", "0px"),
+        "padding-block" to setOf("0", "0px"),
+        "padding-block-start" to setOf("0", "0px"),
+        "padding-block-end" to setOf("0", "0px"),
+        "padding-inline" to setOf("0", "0px"),
+        "padding-inline-start" to setOf("0", "0px"),
+        "padding-inline-end" to setOf("0", "0px"),
+        "border" to setOf("none", "0", "0px"),
+        "border-top" to setOf("none", "0", "0px"),
+        "border-right" to setOf("none", "0", "0px"),
+        "border-bottom" to setOf("none", "0", "0px"),
+        "border-left" to setOf("none", "0", "0px"),
+    )
+
     /** `display` values the Markdown renderer lays out (`-webkit-box` as a block, which a line clamp needs). */
     val MARKDOWN_DISPLAY: Set<String> = setOf(
         "none", "block", "inline", "inline-block", "list-item", "table", "table-row", "table-cell", "table-row-group",

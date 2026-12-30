@@ -152,10 +152,12 @@ internal fun CardSurface.coverPadding(child: View) {
 internal open class MarginCardFrame(context: android.content.Context, val inner: View) : FrameLayout(context)
 
 /**
- * [MarginCardFrame] for a stack in a section, which is as tall as its cell, margin included (`:host { height: 100% }`), with
- * its padding and border, [chrome] px, on top: the margin moves it down, and it runs past the cell.
+ * [MarginCardFrame] for a card with `height: 100%` in a slot whose height is definite: it's as tall as the slot, margin
+ * included, so the margin moves it down and it runs past the slot. A stack in a section (`:host { height: 100% }`) has its
+ * padding and border, [chrome] px, on top. [inStacks]: the slot is only definite in some stacks ([definiteInItsStack]).
  */
-internal class StackMarginFrame(context: android.content.Context, inner: View, private val chrome: Int) : MarginCardFrame(context, inner), SpillsPastEdges {
+internal class SlotHeightFrame(context: android.content.Context, inner: View, private val chrome: Int, private val inStacks: Boolean = false) :
+    MarginCardFrame(context, inner), SpillsPastEdges {
     init {
         clipChildren = false
         clipToPadding = false
@@ -163,8 +165,24 @@ internal class StackMarginFrame(context: android.content.Context, inner: View, p
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        if (inStacks && !definiteInItsStack()) return
         val width = (measuredWidth - paddingLeft - paddingRight).coerceAtLeast(0)
         if (childCount > 0) getChildAt(0).measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(measuredHeight + chrome, MeasureSpec.EXACTLY))
+    }
+
+    /**
+     * A horizontal stack and a grid card stretch their cards, which makes their height definite in every view. In a vertical
+     * stack it's definite where the stack's own height is ([HaStack]): in masonry the card is as tall as what's in it.
+     */
+    private fun definiteInItsStack(): Boolean {
+        var p = parent
+        while (p is android.view.ViewGroup) {
+            if (p is HorizontalStackRow || p is GridCardLayout) return true
+            if (p is HaStack) return p.heightIsDefinite
+            if (p is HaGridLayout || p is CardSurface) return false
+            p = p.parent
+        }
+        return false
     }
 }
 
@@ -174,10 +192,15 @@ internal fun sectionStack(type: String, ctx: VitroCardContext) =
 
 /** The frame for [card]'s margin in [ctx], with [mod] its card_mod. */
 internal fun marginFrame(context: android.content.Context, card: dev.glassworks.engine.vitro.model.CardConfig, inner: View, mod: CardModStyle, ctx: VitroCardContext): MarginCardFrame {
-    if (!sectionStack(card.type, ctx)) return MarginCardFrame(context, inner)
+    if (!sectionStack(card.type, ctx)) {
+        // The clock's `ha-card { height: 100% }` (#5378), which only an `!important` height of card-mod's own replaces.
+        val ownHeight = mod.heightImportant && mod.fixedHeight != null && mod.fixedHeight != "100%"
+        return if (card.type != "clock" || ownHeight || mod.positionFixed) MarginCardFrame(context, inner)
+        else SlotHeightFrame(context, inner, 0, inStacks = ctx.cardLayout != "grid")
+    }
     val pad = mod.paddingInsets?.let { ctx.px(it.top) + ctx.px(it.bottom) } ?: 0
     val border = stackBorders(mod, ctx)
-    return StackMarginFrame(context, inner, pad + border[1] + border[3])
+    return SlotHeightFrame(context, inner, pad + border[1] + border[3])
 }
 
 /**

@@ -2427,10 +2427,54 @@ def unsupported_sheet(css, card_type: str, own: bool, classes=frozenset(), has_f
                     return True
             elif (prop == "animation" and value != "none" or prop == "border-image" or unread_side_border(prop, value)
                   or prop.startswith(("border-image-", "animation-"))
+                  or (own and card_type == "clock" and prop.startswith("margin") and CLOCK_MARGIN_UNREAD.search(value))
                   or (prop == "font-weight" and own and card_type == "custom:mushroom-template-card" and has_features)
                   or (card_type == "custom:horizon-card" and prop.startswith("--hc-"))):
                 return True
     return mod and unsupported_mod_placement(placement)
+
+
+# The digital clock's date (the engine's ClockDateStyles; the site has the same in vitroClockDate.ts).
+CLOCK_DATE_PART = re.compile(r"(?:^|[\s>+~])[^\s>+~]*(\.date-container|\.date-line|\.date(?![\w-])|ha-marquee-text)[^\s>+~]*$")
+# The clock leaves out its card's own margin when it's below zero or a share of the width.
+CLOCK_MARGIN_UNREAD = re.compile(r"(?:^|\s)(?:-[\d.]|[\d.]+%)")
+CSS_WIDE = {"initial", "unset", "revert", "revert-layer", "inherit"}
+
+
+def clock_date_part(selector: str):
+    """The part of the date a selector styles, or None when it styles something else."""
+    s, before = selector.strip(), None
+    while s != before:
+        before, s = s, re.sub(r"\([^()]*\)|\[[^\]]*\]", "", s)
+    found = CLOCK_DATE_PART.search(s)
+    return found and found[1]
+
+
+def clock_date_undrawn(css: str) -> list:
+    """What a `hui-clock-card-digital$` sheet sets on the clock's date that Vitro doesn't draw: each part and property."""
+    out, parts, depth = [], [], 0
+    text = JINJA.sub(lambda m: "__tpl__" if m[0].startswith("{{") else " ", strip_css_comments(resolve_media(css, MEDIA_QUERY.search)))
+    for piece, delimiter in css_parts(text):
+        if delimiter == "{":
+            parts = [p for p in map(clock_date_part, (sel for sel, _ in css_parts(piece, ","))) if p]
+        elif depth and parts:
+            name, _, raw = piece.partition(":")
+            prop, value = name.strip().lower(), " ".join(IMPORTANT.sub("", raw).lower().split())
+            harmless = COMPAT["clockDateUndrawn"].get(prop)
+            if harmless is None or value in CSS_WIDE or all(word in harmless for word, _ in css_parts(value, " ") if word):
+                pass
+            else:
+                out += [f"{part} {{ {prop} }}" for part in parts if not clock_date_margin_drawn(part, prop, value)]
+        depth += (delimiter == "{") - (delimiter == "}")
+    return out
+
+
+def clock_date_margin_drawn(part: str, prop: str, value: str) -> bool:
+    """`.date-container`'s top margin is drawn, when its other sides are none."""
+    if part != ".date-container" or prop not in ("margin", "margin-block", "margin-top", "margin-block-start"):
+        return False
+    rest = [side for side, _ in css_parts(value, " ") if side][1:]
+    return prop.endswith(("top", "start")) or bool(rest) and all(side in ("0", "0px", "auto") for side in rest)
 
 
 def card_mod_reason(card: dict, card_type: str):
@@ -2452,6 +2496,10 @@ def card_mod_reason(card: dict, card_type: str):
         unsupported = isinstance(style, str) and unsupported_sheet(style, card_type, True, classes, has_features)
     if unsupported:
         return "card_mod uses an unsupported selector, at-rule or declaration"
+    digital = style.get("hui-clock-card-digital$") if card_type == "clock" and isinstance(style, dict) else None
+    undrawn = clock_date_undrawn(digital) if isinstance(digital, str) else []
+    if undrawn:
+        return "; ".join(f"card_mod `hui-clock-card-digital$` `{p}` isn't drawn natively" for p in dict.fromkeys(undrawn))
     # card-mod's ID for each browser, which only its own script has (CardModTemplate.named).
     texts = style.values() if isinstance(style, dict) else [style]
     jinja = [m[0] for t in texts if isinstance(t, str) if (m := re.search(r"\{[{%].*[}%]\}", t, re.S))]
