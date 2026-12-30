@@ -450,15 +450,14 @@ export function SamePanelScreen({ ask, session, base }: { ask: 'other' | 'unsure
   );
 }
 
-/**
- * 3 · Your turn: a sheet over the step when the browser needs a click. `appLater`: set-up installs the app, so a panel whose
- * own home screen is off already has nothing to show before it, and Android says that it is starting for as long.
- */
-export function YourTurn({ s, session, asks, appLater, the = 'the panel' }: { s: WizardState; session: StandardSession; asks: Partial<Record<AskKind, AskCopy>>; appLater?: boolean; the?: string }) {
+/** 3 · Your turn: a sheet over the step when the browser needs a click. */
+export function YourTurn({ s, session, asks, the = 'the panel' }: { s: WizardState; session: StandardSession; asks: Partial<Record<AskKind, AskCopy>>; the?: string }) {
   const t = useKilnT();
   const tx = useText();
   const ask = s.ask;
   const copy = ask && asks[ask.kind];
+  // before the app is on it, a panel whose own home screen is off already shows Android's "is starting", for as long as that takes
+  const appNext = ask?.kind === 'adb' || (ask?.kind === 'connect' && s.setup.phase === 'waiting' && s.setup.appNext);
   return (
     <Dialog.Root open={!!ask}>
       <Dialog.Portal>
@@ -467,13 +466,17 @@ export function YourTurn({ s, session, asks, appLater, the = 'the panel' }: { s:
           {copy && <>
             <span className={x.turnEyebrow}><i className={`${x.dot} ${x.dotWarn} ${x.dotPulse}`} aria-hidden="true" />{t('wizard.yourTurn')}</span>
             <Dialog.Title asChild><h3>{copy.title}</h3></Dialog.Title>
-            <Dialog.Description>{copy.body}{ask.kind === 'connect' ? '' : ` ${t('ask.modeChanged')}`}</Dialog.Description>
-            {ask.kind === 'adb' && <p>{t('explain.said.installed')} {t('ask.waits', { the })}</p>}
-            {appLater && ask.kind !== 'fastboot' && <p>{t('ask.stillStarting', { the })}</p>}
+            <Dialog.Description asChild>
+              <div className={x.turnText}>
+                <p>{copy.body}{ask.kind === 'connect' ? '' : ` ${t('ask.modeChanged')}`}</p>
+                {ask.kind === 'adb' && <p>{t('explain.said.installed')} {t('ask.waits', { the })}</p>}
+                {appNext && <p>{t('ask.stillStarting', { the })}</p>}
+              </div>
+            </Dialog.Description>
             <div className="confirm-pick"><span>{t('ask.pickDevice')}</span><code>{copy.pick}</code></div>
             <button type="button" className="btn ember pulsing" disabled={ask.busy} onClick={() => void session.asks.click()}>{t('ask.choose', { the })}</button>
             {ask.busy && <p className="status work" role="status">{t('ask.selecting', { the })}</p>}
-            {ask.error && <p className="status err" role="alert">{tx(ask.error)}{ask.kind === 'adb' ? ` ${t('ask.notListed')}` : ''}</p>}
+            {ask.error && <p className="status err" role="alert">{tx(ask.error)}{ask.kind === 'adb' && ask.notPicked ? ` ${t('ask.notListed')}` : ''}</p>}
             {/* set-up's connect only: after a reload with the device off, the person isn't stuck in the sheet */}
             {ask.kind === 'connect' && !ask.busy && session.asks.declinable() && <button type="button" className="link" onClick={() => session.asks.decline()}>{t('ask.notNow')}</button>}
           </>}
