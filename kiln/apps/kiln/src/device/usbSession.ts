@@ -38,7 +38,7 @@ export interface PickedApk { name: string; size: number; sha256: string; package
 /** What WebUSB says about a device that has no adb yet. */
 export interface UsbFacts { vendorId: number; productName?: string }
 
-export type UsbResult = { flow: 'install'; installed: UsbInstalled } | { flow: 'undo'; removed: UsbApp[]; left?: UsbUndoLeft[] };
+export type UsbResult = { flow: 'install'; installed: UsbInstalled } | { flow: 'undo'; removed: UsbApp[]; restored?: string[]; left?: UsbUndoLeft[] };
 
 export interface UsbState {
   screen: UsbScreen;
@@ -359,8 +359,8 @@ export class UsbSession {
     await this.work(async () => {
       const device = await this.checkedDevice();
       this.d.progress?.set({ at: 'written' });
-      const { removed, left } = await this.d.frame.undo(device, { onStep: this.log, sleep: this.d.sleep });
-      return { flow: 'undo', removed, ...(left && left.length > 0 ? { left } : {}) };
+      const { removed, restored, left } = await this.d.frame.undo(device, { onStep: this.log, sleep: this.d.sleep });
+      return { flow: 'undo', removed, ...(restored && restored.length > 0 ? { restored } : {}), ...(left && left.length > 0 ? { left } : {}) };
     });
   }
 

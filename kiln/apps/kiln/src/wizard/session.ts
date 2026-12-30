@@ -1434,7 +1434,7 @@ export class Session extends StandardSession {
         this.dispatch({ type: 'undo', patch: { tried: true, skipped: false, note: { ...note, sub } } });
         return;
       }
-      this.dispatch({ type: 'undo', patch: { appsBack: true, inRecovery: !!r.inRecovery, tried: true, giveBackStarted: true, skipped: false, removal: r.launcher ? note : undefined, note } });
+      this.dispatch({ type: 'undo', patch: { appsBack: true, inRecovery: !!r.inRecovery, tried: true, giveBackStarted: true, skipped: false, removal: r.launcher ? note : undefined, left: r.left, note } });
       this.dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
     } catch (e) {
       if (e instanceof LauncherError && this.d.frame.undoLauncher) {

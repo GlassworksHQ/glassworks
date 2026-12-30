@@ -150,9 +150,11 @@ export interface UsbUndoLeft {
   why: 'unknown' | 'unconfirmed' | 'manual';
 }
 
-/** Result of `UsbFrame.undo`: removed apps, plus anything Undo had to leave in place. */
+/** Result of `UsbFrame.undo`: removed apps, the settings it put back and read back, and anything it had to leave in place. */
 export interface UsbUndoResult {
   removed: UsbApp[];
+  /** By name, as in `UsbUndoLeft.what`. Done says them when no app was left to remove (a try after a lost connection). */
+  restored?: string[];
   left?: UsbUndoLeft[];
 }
 

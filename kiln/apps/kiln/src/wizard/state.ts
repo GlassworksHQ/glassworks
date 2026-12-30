@@ -10,7 +10,7 @@ import { cap } from '../i18n/made';
 import { SET_UP, type SetUpStep } from './routes';
 import type { SilentWords } from '../components/SilentUpdates';
 import type { Diagnosis } from './diagnosis';
-import type { AppPhase, AppSettings, GiveBackResult, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
+import type { AppPhase, AppSettings, GiveBackResult, KilnFrame, UndoDepth, UsbUndoLeft } from '@glassworks/kiln-core';
 
 export type Flow = 'install' | 'undo';
 /**
@@ -161,6 +161,8 @@ export interface UndoState {
   /** `link`: a way forward when undo here can't go on, e.g. undoing by hand */
   /** `usable`: an error that leaves the backup already in use ready, so Continue stays on. */
   note?: { kind: 'busy' | 'ok' | 'err'; title: string; sub: string; link?: { href: string; text: string }; usable?: boolean };
+  /** What the give-back couldn't confirm it put back (GiveBackResult `left`), for Done. */
+  left?: readonly UsbUndoLeft[];
 }
 
 export interface DoneState {
@@ -168,6 +170,8 @@ export interface DoneState {
   radioSkipped?: boolean;
   /** Remove Glassworks was skipped on a frame whose own launcher only that step turns back on: the maker's name. Done then says how to get it back, whether it is off or not. */
   launcherOff?: string;
+  /** Settings Undo couldn't confirm are back as they were: named here. */
+  left?: readonly UsbUndoLeft[];
   removal?: UndoState['removal'];
   title: string;
   body: string;
@@ -593,7 +597,7 @@ export function undoDone(u: UndoState, frame: KilnFrame): DoneState {
   if (u.appsBack && u.removal) {
     return { title: t('undo.restored.title'), body: t('undo.result.restarting'), removal: u.removal };
   }
-  return { title: t('undo.restored.title'), body, ...(skipped && frame.launcherOffIfSkipped ? { launcherOff: frame.launcherOffIfSkipped } : {}) };
+  return { title: t('undo.restored.title'), body, ...(u.appsBack && u.left?.length && undoDepth(u, frame) === 'keep' ? { left: u.left } : {}), ...(skipped && frame.launcherOffIfSkipped ? { launcherOff: frame.launcherOffIfSkipped } : {}) };
 }
 
 /** Whether Undo's Continue goes on to recovery mode: the give-back is behind it, as far as this depth needs. */

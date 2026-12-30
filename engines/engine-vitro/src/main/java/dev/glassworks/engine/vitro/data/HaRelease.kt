@@ -274,6 +274,9 @@ enum class HaChange(val year: Int, val month: Int) {
     /** An alert warns for a missing entity, fills a fixed grid cell and pins its vertical info there. */
     ALERT_GRID_AND_WARNING(2027, 1),
 
+    /** ha-alert estimates the direction of its message when there is no title. */
+    ALERT_MESSAGE_DIRECTION(2027, 1),
+
     /** Home and Lights power buttons target the listed lights after applying the panel's hidden list. */
     ROOM_LIGHT_TARGETS(2027, 1),
 
@@ -333,4 +336,19 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** Lights, Climate and Maintenance have an editor of their own on HA's page, as Security has had since before. */
     SUMMARY_PANEL_EDITORS(2027, 1),
+
+    /** More Info offers Directions on hosts that can open them. Tapping the title no longer enlarges the dialog. */
+    MORE_INFO_DIRECTIONS(2027, 1),
+
+    /** Mobile camera controls and the header respect the safe area while the picture fills the sheet. */
+    MORE_INFO_CAMERA_EDGES(2027, 1),
+
+    /** The temperature unit takes its own width in the weather dialog. */
+    MORE_INFO_WEATHER_UNIT(2027, 1),
+
+    /** A custom registry icon takes precedence over the update picture in More Info. */
+    MORE_INFO_UPDATE_ICON(2027, 1),
+
+    /** Explain confirmed missing and restored entities in place of their controls. */
+    MORE_INFO_UNAVAILABLE(2027, 1),
 }

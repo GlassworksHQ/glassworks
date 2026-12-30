@@ -221,14 +221,14 @@ class HaToastHost(context: Context, private val theme: () -> ResolvedTheme) : Fr
     private fun px(css: Float): Int = Math.round(css * dp)
 
     /** One `ha-toast`. */
-    private inner class ToastView(context: Context, toast: HaToast) : LinearLayout(context) {
+    private inner class ToastView(context: Context, toast: HaToast) : MirrorLinearLayout(context) {
         var onAction: ((() -> Unit) -> Unit)? = null
         var onClose: (() -> Unit)? = null
         private val messageView = TextView(context)
         /** `--wa-shadow-l`, which is `--ha-box-shadow-l`, as under a dialog. */
         var shadow = DialogShadow(theme().dark, dp, 0f)
             private set
-        private val actions = LinearLayout(context).apply {
+        private val actions = MirrorLinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
@@ -236,12 +236,14 @@ class HaToastHost(context: Context, private val theme: () -> ResolvedTheme) : Fr
         init {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            if (rtlByHand(this)) clipToPadding = false // The close button reaches into the smaller, mirrored end inset.
             minimumHeight = px(48f)
             setPadding(px(16f), px(12f), px(16f), px(12f))
             isClickable = true // its own taps stay on it
             VitroAccess.notAControl(this)
             val t = theme()
             messageView.apply {
+                followPageParagraph()
                 setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f * t.fontScale)
                 setTextColor(onNeutralLoud(t))
                 cssTypeface = VitroFonts.typeface(context, Inter.REGULAR, 14f)

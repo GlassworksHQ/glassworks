@@ -23,6 +23,7 @@ import org.json.JSONObject
 internal class MoreInfoActions(
     private val ctx: VitroCardContext,
     private val header: MoreInfoSheetHeader,
+    private val unavailable: UnavailableDialog,
     private val inFrontend: () -> ((entityId: String, view: String, reason: String) -> Unit)?,
     private val leave: () -> Unit,
     private val details: () -> Unit,
@@ -54,7 +55,7 @@ internal class MoreInfoActions(
 
     // The user can arrive after open. Ask once, only if the script editor is within reach.
     private fun requestScriptId(entityId: String) {
-        if (!askedForId && entityId.startsWith("script.")) {
+        if (!askedForId && entityId.startsWith("script.") && !unavailableInfo(ctx, entityId, ctx.store[entityId])) {
             askedForId = true
             val asked = opened
             ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", entityId)) { ok, result, _ ->
@@ -75,6 +76,11 @@ internal class MoreInfoActions(
         header.offer(settings = false, menu = false)
     }
 
+    // Pocket can regain its map handler on resume without an entity or user update.
+    fun visible() {
+        if (id != null && directionsHandler() != null) refresh()
+    }
+
     /** The entity's state, the user or the registry may have changed what there is. */
     fun refresh() {
         header.applyBreadcrumbStyle()
@@ -92,8 +98,12 @@ internal class MoreInfoActions(
             domain = id.substringBefore('.'),
             favorites = entry != null && s != null && MoreInfoRows.hasFavorites(s),
             device = entry?.deviceId != null, service = entry?.deviceId in HaDisplay.deviceRegistry.services,
-            edit = s?.let { MoreInfoRows.editPath(it, uniqueId) },
+            edit = s?.let {
+                val scriptId = if (unavailableInfo(ctx, id, s)) unavailable.entry?.scriptId else uniqueId
+                MoreInfoRows.editPath(it, scriptId)
+            },
             snapshot = id.startsWith("camera.") && HaRelease.has(HaChange.MORE_INFO_CAMERA_SNAPSHOT, ctx.haConfig()),
+            directions = directionsHandler() != null && location(s) != null,
         )
         // Without a way to Home Assistant's pages none of the rows that need one is there.
         val reach = sidebarInView && inFrontend() != null
@@ -104,6 +114,8 @@ internal class MoreInfoActions(
     private fun item(row: Row, about: MoreInfoRows.About): MoreInfoMenu.Item = when (row) {
         // The panel never asks for a snapshot, nor keeps one.
         Row.SNAPSHOT -> MoreInfoMenu.Item(row, "download", HaText.ui("ui.dialogs.more_info_control.camera.download_snapshot")) { ctx.showToast(HaToast.unsupported()) }
+        // January's dialog uses the map overview's localized Directions label.
+        Row.DIRECTIONS -> MoreInfoMenu.Item(row, "directions", HaText.ui("ui.panel.lovelace.cards.map.overview.directions"), ::directions)
         Row.ADD_TO -> view(row, "plus-box-multiple-outline", HaText.ui("ui.dialogs.more_info_control.add_to.item"), "add_to")
         Row.EDIT_FAVORITES -> MoreInfoMenu.Item(row, "pencil", favorites(about.domain)) {
             // The user's role or the registry entry can change while the menu is open.
@@ -117,6 +129,26 @@ internal class MoreInfoActions(
         Row.EDIT -> MoreInfoMenu.Item(row, "pencil-outline", edit(about.domain)) { about.edit?.let(::go) }
         Row.RELATED -> view(row, "link-variant", HaText.ui("ui.dialogs.more_info_control.related"), "related")
         Row.DETAILS -> MoreInfoMenu.Item(row, "information-outline", HaText.ui("ui.dialogs.more_info_control.details"), details)
+    }
+
+    // A person's zone fallback is handled by HA's own person dialog. Keep the coordinates out of the menu.
+    private class Location(val latitude: Double, val longitude: Double)
+
+    private fun location(state: EntityState?): Location? {
+        val attrs = state?.attributes ?: return null
+        val latitude = (attrs["latitude"] as? Number)?.toDouble() ?: return null
+        val longitude = (attrs["longitude"] as? Number)?.toDouble() ?: return null
+        if (latitude !in -90.0..90.0 || longitude !in -180.0..180.0) return null
+        return Location(latitude, longitude)
+    }
+
+    private fun directionsHandler() =
+        if (HaRelease.hasReported(HaChange.MORE_INFO_DIRECTIONS, ctx.haConfig())) ctx.session.page?.openDirections else null
+
+    private fun directions() {
+        val open = directionsHandler() ?: return
+        val point = location(id?.let { ctx.store[it] })
+        if (point == null || !open(point.latitude, point.longitude)) ctx.showToast(HaToast.unsupported())
     }
 
     /** A row that opens Home Assistant's dialog on one of its views; its [label] says why in Settings, Labs. */
