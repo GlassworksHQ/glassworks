@@ -86,6 +86,21 @@ class CardShapeTest {
         assertEquals("a tile's container runs out by the variable", 4f, card.cardTheme.cardBorderWidthDp)
     }
 
+    @Test fun aCardsFallbackColorsLeaveExplicitSurfaceVariablesAlone() {
+        val colors = mapOf("card-background-color" to "lime", "divider-color" to "cyan")
+        fun check(base: ResolvedTheme, fill: Int, border: Int) {
+            val card = base.withCardShape(colors)
+            assertEquals(fill, card.cardBackgroundColor)
+            assertEquals(border, card.cardBorderColor)
+        }
+        val explicit = mapOf(CardShape.BACKGROUND to "red", CardShape.COLOR to "blue")
+        check(page, Color.GREEN, Color.CYAN)
+        check(page.withCardShape(explicit), Color.RED, Color.BLUE)
+        check(ThemeResolver.resolve(ThemeCatalog("mine", themes = mapOf("mine" to ThemeCatalog.ThemeDefinition(explicit)))), Color.RED, Color.BLUE)
+        val reset = explicit.mapValues { "initial" }
+        check(page.withCardShape(explicit).withCardShape(reset), Color.GREEN, Color.CYAN)
+    }
+
     @Test fun thePropertyWins() {
         val card = show(tile("ha-card { background: #112233; border-radius: 6px; --ha-card-background: #223344; --ha-card-border-radius: 28px; }")).single()
         assertEquals(0xFF112233.toInt(), card.fill)

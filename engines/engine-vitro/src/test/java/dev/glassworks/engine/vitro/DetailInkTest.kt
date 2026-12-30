@@ -67,7 +67,7 @@ class DetailInkTest {
             check(root.all<TileCardView>().single()) { styled ->
                 val css = if (!styled) "" else """
                     --ha-color-fill-neutral-quiet-resting: lime; --ha-color-on-neutral-normal: cyan;
-                    --primary-text-color: red; --secondary-text-color: blue; --white-color: lime; --divider-color: cyan;
+                    --primary-text-color: red; --secondary-text-color: blue; --white-color: lime; --divider-color: cyan; --card-background-color: lime;
                     --info-color: cyan; --warning-color: lime; --success-color: magenta; --error-color: blue;
                 """
                 checkNotNull(answer).invoke(":host { $css }")
@@ -76,6 +76,15 @@ class DetailInkTest {
         } finally {
             releaseBuildListeners(root)
         }
+    }
+
+    @Test fun localChartFillAndGridColorsAlsoReachTheCardSurface() = probe { tile, send ->
+        fun colors() = tile.cardTheme.run { cardBackgroundColor to cardBorderColor }
+        val before = colors()
+        send(true)
+        assertEquals(Color.GREEN to Color.CYAN, colors())
+        send(false)
+        assertEquals(before, colors())
     }
 
     @Test fun aBadgesWhiteAndTheForecastAndCameraSecondaryColorFollowTheStack() = probe { tile, send ->
