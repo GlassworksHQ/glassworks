@@ -31,7 +31,7 @@ import { cap, useText } from '../i18n/I18n';
 import { kilnText as t, useKilnT } from '../i18n/kiln';
 import { rich } from '../i18n/rich';
 import { picking } from './say';
-import { UndoChoice, UndoKind, UndoStuck } from './UndoParts';
+import { UndoChoice, UndoDoubts, UndoKind, UndoStuck } from './UndoParts';
 
 type P = { d?: DeviceFrame; f: ImageSession; s: ImageState; m: AppSession; ms: AppState };
 
@@ -674,7 +674,7 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
   const u = s.undo ?? { at: 'start' };
   const words = d.imageFlow.inPlace?.words;
   const changed = u.kind === 'changed';
-  const kind = <UndoKind u={u} the={d.the} />;
+  const kind = <><UndoKind u={u} the={d.the} /><UndoDoubts u={u} the={d.the} /></>;
   const checking = u.checking && <p className="status work" role="status">{t('image.undo.row.check')}</p>;
   const notKept = u.notKept && <Note tone="turn">{t('image.undo.notKept', { the: d.the })}</Note>;
   if (u.at === 'startup' || u.at === 'restart-error') {
@@ -769,7 +769,7 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
         </>}
         {u.error && <Note tone="bad">{tx(u.error)}</Note>}
         {!s.connecting && <BrowserAsk listed={d.listed} short={d.short} the={d.the} />}
-        {!u.compared && !u.run && <Note tone="turn">{t('image.undo.notCompared', { the: d.the })}</Note>}
+        {!u.compared && !u.run && !u.misfit && <Note tone="turn">{t('image.undo.notCompared', { the: d.the })}</Note>}
         {checking}
         {s.connectError && <Note tone="bad">{tx(s.connectError)}</Note>}
         <Foot busy={s.connecting}>
@@ -778,23 +778,28 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
       </section>
     );
   }
+  // over USB Kiln writes only an original: where there is none, that way isn't offered
+  const usb = u.options ? u.options.some((x) => x.kind !== 'changed') && !(u.fitAll && !u.source) : !!u.source && !changed;
   return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">{t('image.restoreOriginal')}</h2>
       {!changed && <p className="lede">{words?.['inPlace.wayBack']}</p>}
+      {u.switched && <Note tone="turn" title={t('image.undo.switched.title')}>{t('image.undo.switched.body')}</Note>}
       {u.source && kind}
       {u.source && u.helped && <Note tone="info">{t('image.undo.file.helped', { the: d.the })}</Note>}
-      {u.source === 'browser' && !u.kind && !u.blocked && !u.options && <Note tone="ok" title={t('image.undo.found.title')}>{t('image.undo.found.body')}</Note>}
+      {u.source === 'browser' && !u.kind && !u.blocked && !u.misfit && !u.options && <Note tone="ok" title={t('image.undo.found.title')}>{t('image.undo.found.body')}</Note>}
       {u.source === 'file' && <Note tone="ok" title={t('image.undo.file.title')}>{u.fileName ?? t('image.undo.file.picked')}</Note>}
       {checking}
       {!u.source && !u.options && !u.checking && <Note tone="turn" title={t('image.undo.pick.title')}>{u.needs ? t('image.undo.pick.first', { the: d.the }) : t('image.undo.pick.body')}</Note>}
       {u.options && !u.checking && <UndoChoice f={f} u={u} the={d.the} busy={s.connecting} />}
-      {u.blocked && !u.checking && <Note tone="turn" title={t('image.undo.blocked.title')}>{t('image.undo.blocked.body', { the: d.the })}</Note>}
+      {u.blocked && !u.checking && <Note tone="turn" title={t('image.undo.blocked.title')}>{t('image.undo.blocked.body', { the: d.the })}{usb && <> {t('image.undo.blocked.usb', { the: d.the })}</>}</Note>}
+      {u.blocked && u.source && u.misfit?.why !== 'unknown' && !u.checking && <label className="check"><input type="checkbox" checked={!!u.risk} disabled={s.connecting} onChange={(e) => f.takeRisk(e.target.checked)} />{' '}{cap(t('image.undo.blocked.risk', { the: d.the }))}</label>}
       <div className="fields">
         <FilePick
           label={u.source ? t('image.undo.field.another') : t('image.undo.field')}
           accept=".zip,application/zip"
           fileName={u.fileName}
+          disabled={s.connecting}
           onFile={(x) => { void f.pickRestoreZip(x); }}
         />
       </div>
@@ -802,10 +807,10 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
       {s.connecting && !u.checking && <p className="status work" role="status">{tx(picking(d))}</p>}
       {s.connectError && <Note tone="bad">{tx(s.connectError)}</Note>}
       {!changed && !u.blocked && <p className="small">{t('image.undo.restartNote', { the: d.the })}</p>}
-      {(u.blocked || u.needs || u.error || (!u.source && !u.options)) && !u.checking && <UndoStuck f={f} s={s} the={d.the} />}
+      {(u.blocked || u.misfit || u.needs || u.error || (!u.source && !u.options)) && !u.checking && <UndoStuck f={f} s={s} the={d.the} />}
       <Foot back={{ run: () => f.backToChoice() }} busy={s.connecting}>
-        <button type="button" className="btn ghost" disabled={!u.source || u.blocked || u.checking || s.connecting} onClick={() => f.undoByHand()}>{t('image.undo.byHand')}</button>
-        <button type="button" className="btn ember" disabled={!(u.options ? u.options.some((x) => x.kind !== 'changed') && !(u.fitAll && !u.source) : u.source && !changed) || u.checking || s.connecting} onClick={() => void f.undoRestart()}>{t('image.undo.restartUsb')}</button>
+        <button type="button" className="btn ghost" disabled={!u.source || (u.blocked && !u.risk) || u.misfit?.why === 'unknown' || u.checking || s.connecting} onClick={() => f.undoByHand()}>{t('image.undo.byHand')}</button>
+        <button type="button" className="btn ember" disabled={!usb || u.checking || s.connecting} onClick={() => void f.undoRestart()}>{t('image.undo.restartUsb')}</button>
       </Foot>
     </section>
   );

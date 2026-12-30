@@ -27,7 +27,7 @@ export {
 export { checkInPlace, mergeRanges, parseSparseWriteRanges, parseSparseWrites, type ByteRange, type InPlaceCheckInput, type SparseWrites } from './inplace';
 export { BCB_BYTES, PendingReset, StorageNotErased, WipeFailed, WipeRefused, assertNoPendingReset, checkNoPendingReset, checkWipe, queueWipe, readBootMessage, wipeMessage, type BootMessage, type PendingResetKind } from './wipe';
 export {
-  RestoreRefused, checkRestorePoint, deviceFileState, fileStateAmong, fittingOptions, optionsDiffer, readRestorePoint, recordRestoreFiles, restoreFileRecord, restoreOptions,
+  RestoreRefused, checkRestorePoint, deviceFileState, fileStateAmong, fittingOptions, optionsDiffer, readRestorePoint, recorded, recordRestoreFiles, restoreFileRecord, restoreOptions,
   type ChangedByInstall, type DeviceFileState, type FileOrigin, type FileOrigins, type KeptRestorePoint, type RestoreCheckInput, type RestoreFileRecord, type RestoreOption, type RestoreOrigin, type RestoredFile,
 } from './restore';
 export {

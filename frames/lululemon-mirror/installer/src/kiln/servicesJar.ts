@@ -6,8 +6,8 @@ import { isPatchedFrom, patchStockServicesJar } from '../stock';
 export interface ServicesJarWork { patch: typeof patchStockServicesJar; patchedFrom: typeof isPatchedFrom }
 export const servicesJarWork: ServicesJarWork = { patch: patchStockServicesJar, patchedFrom: isPatchedFrom };
 
-/** What the worker answers: the job's result, or what the job itself says is wrong with the file. */
-export type Answer = { done: unknown } | { refused: string };
+/** What the worker answers: the job's result, what the job itself says is wrong with the file, or that it can't work there at all. */
+export type Answer = { done: unknown } | { refused: string } | { unable: string };
 
 const spawn = () => new Worker(new URL('./servicesJarWorker.ts', import.meta.url), { type: 'module' });
 
@@ -16,18 +16,21 @@ const PATIENCE_MS = 60_000;
 
 /** servicesJarWork in a worker. Where one can't start or doesn't answer, the page does the same itself; a file the job refuses is refused. */
 export function workerServicesJar(start: () => Worker = spawn, here: ServicesJarWork = servicesJarWork, patienceMs = PATIENCE_MS): ServicesJarWork {
-  const ask = async (op: keyof ServicesJarWork, args: unknown[]): Promise<Answer | undefined> => {
+  let broken = false; // one that failed once fails again: the page doesn't wait for it a second time
+  const ask = async (op: keyof ServicesJarWork, args: unknown[]): Promise<Exclude<Answer, { unable: string }> | undefined> => {
+    if (broken) return undefined;
     let worker: Worker | undefined, timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const w = worker = start();
-      return await new Promise<Answer>((resolve, reject) => {
-        w.onmessage = (e: MessageEvent<Answer | undefined>) => (e.data && typeof e.data === 'object' && ('done' in e.data || 'refused' in e.data) ? resolve(e.data) : reject(new Error('no answer')));
+      return await new Promise((resolve, reject) => {
+        w.onmessage = (e: MessageEvent<Answer | undefined>) => (e.data && typeof e.data === 'object' && !('unable' in e.data) && ('done' in e.data || 'refused' in e.data) ? resolve(e.data) : reject(new Error('no answer')));
         w.onerror = (e) => { e.preventDefault?.(); reject(new Error('the worker didn\'t start')); };
         w.onmessageerror = () => reject(new Error('no answer'));
         timer = setTimeout(() => reject(new Error('no answer')), patienceMs);
         w.postMessage({ op, args });
       });
     } catch {
+      broken = true;
       return undefined;
     } finally {
       clearTimeout(timer);

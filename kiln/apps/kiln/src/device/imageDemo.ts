@@ -20,7 +20,7 @@ export const IMAGE_DEMOS = ['flash-image', 'flash-release', 'flash-release-downl
   'image-wifi', 'image-wifi-writing', 'image-adb', 'image-done-wifi', 'image-done-wifi-unconfirmed',
   ...['place-choose', 'place-start', 'place-fastboot', 'place-confirm', 'place-stage', 'place-join-wifi', 'place-joined', 'place-wifi-unreachable', 'place-receive-lan', 'place-receive-ble', 'place-lna-denied', 'place-receive-file', 'place-restore-point', 'place-restore-offered', 'place-restore-copied',
     'place-fastboot-again', 'place-working', 'place-connect', 'place-first-start', 'place-installing', 'place-done', 'place-error-bundle', 'place-error-lost', 'place-error-not-taken', 'place-error-write',
-    'place-undo', 'place-undo-fastboot', 'place-undo-working', 'place-undo-error', 'place-undo-restart-error', 'place-undo-startup', 'place-undo-done', 'place-undo-refused', 'place-restore-not-original', 'place-undo-not-original', 'place-undo-own', 'place-undo-partly', 'place-undo-blocked', 'place-undo-choice', 'place-run', 'place-resume', 'place-resume-staged',
+    'place-undo', 'place-undo-fastboot', 'place-undo-working', 'place-undo-error', 'place-undo-restart-error', 'place-undo-startup', 'place-undo-done', 'place-undo-refused', 'place-restore-not-original', 'place-undo-not-original', 'place-undo-own', 'place-undo-partly', 'place-undo-blocked', 'place-undo-choice', 'place-undo-misfit', 'place-run', 'place-resume', 'place-resume-staged',
     'place-reinstall-no-bluetooth', 'place-reinstall-no-address'] as const] as const;
 export type ImageDemo = (typeof IMAGE_DEMOS)[number];
 
@@ -274,7 +274,7 @@ async function placeDemo({ frame, sim }: Pick<DeviceEntry, 'frame' | 'sim'>, nam
       if (name === 'place-first-start') return held<PanelShell>();
       if (name === 'place-installing') return { run: () => held(), push: async () => {} } as PanelShell;
       const a = device.adb();
-      if (name === 'place-undo-refused' && undoing) a.pull = async () => new Uint8Array(16384);
+      if ((name === 'place-undo-refused' || name === 'place-undo-misfit') && undoing) a.pull = async () => new Uint8Array(16384);
       return Object.assign(withAppStreams(a, { online: true, radio: false }), a.rebootToBootloader ? { rebootToBootloader: () => a.rebootToBootloader!() } : {});
     },
     adbKey: () => 'QAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= kiln@glassworks',
@@ -355,7 +355,8 @@ async function placeDemo({ frame, sim }: Pick<DeviceEntry, 'frame' | 'sim'>, nam
     await image.startUndo();
     if (['place-undo', 'place-undo-not-original', 'place-undo-partly', 'place-undo-blocked', 'place-undo-choice'].includes(name)) return done;
     // place-undo-refused: something other than Glassworks changed the device's files since; over USB Kiln sees that, and nothing is written
-    if (name === 'place-undo-refused') { undoing = true; await image.undoRestart(); return done; }
+    // place-undo-misfit: the first screen again after that
+    if (name === 'place-undo-refused' || name === 'place-undo-misfit') { undoing = true; await image.undoRestart(); if (name === 'place-undo-misfit') await image.startUndo(); return done; }
     undoing = true;
     image.undoByHand();
     if (name === 'place-undo-fastboot') return done;

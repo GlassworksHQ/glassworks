@@ -16,6 +16,18 @@ export function UndoKind({ u, the }: { u: UndoView; the: string }) {
   return null;
 }
 
+/** What Kiln found, or couldn't look at, that speaks against it or stays after it. */
+export function UndoDoubts({ u, the }: { u: UndoView; the: string }) {
+  const t = useKilnT();
+  return (
+    <>
+      {u.misfit?.why === 'unknown' && <Note tone="bad" title={t('image.undo.misfit.title')}>{t('image.undo.misfit.body', { name: u.misfit.name, the })}</Note>}
+      {u.misfit?.why === 'unplaced' && <Note tone="turn">{t('image.undo.unplaced', { name: u.misfit.name, the })}</Note>}
+      {u.bare && <Note tone="info">{t('image.undo.bare', { the })}</Note>}
+    </>
+  );
+}
+
 /** Several restore points that differ, by what each brings back and when it was made. None is picked for the person. */
 export function UndoChoice({ f, u, the, busy }: { f: ImageSession; u: UndoView; the: string; busy?: boolean }) {
   const t = useKilnT();

@@ -282,6 +282,10 @@ async function sameSystem(p: KeptRestorePoint, q: KeptRestorePoint, changed?: Ch
   return !!was && !!now && (await changed(f.path, was, now) || await changed(f.path, now, was));
 }
 
+/** Whether a file two points of these groups hold lies in different places: then they aren't of one system, whatever a third one says that fits both. */
+const contradict = (a: readonly KeptRestorePoint[], b: readonly KeptRestorePoint[]) =>
+  a.some((p) => b.some((q) => p.restored.some((f) => q.restored.some((g) => g.path === f.path && !samePlace(f, g)))));
+
 /** The restore points here by the system they belong to. The comparison byte by byte takes seconds: only for ones nothing else puts together. */
 async function systems<P extends KeptRestorePoint>(points: readonly P[], changed?: ChangedByInstall): Promise<P[][]> {
   let out: P[][] = [];
@@ -292,6 +296,7 @@ async function systems<P extends KeptRestorePoint>(points: readonly P[], changed
     for (const group of from) {
       const joins: P[][] = [];
       for (const s of out) {
+        if (contradict(s, [...joins.flat(), ...group])) continue;
         let same = false;
         for (const p of s) for (const q of group) same ||= await sameSystem(p, q, how);
         if (same) joins.push(s);
@@ -319,7 +324,12 @@ const sameWrite = (p: KeptRestorePoint, q: KeptRestorePoint) => p.restored.lengt
 export async function restoreOptions<P extends KeptRestorePoint>(points: readonly P[], o: { run?: P; picked?: P; changed?: ChangedByInstall } = {}): Promise<RestoreOption<P>[]> {
   const all = await systems(points.filter((p) => p.origin !== 'damaged' && p.origin !== 'unknown'), o.changed);
   const out: RestoreOption<P>[] = [];
-  for (const system of o.run && all.some((s) => s.includes(o.run!)) ? all.filter((s) => s.includes(o.run!)) : all) {
+  let run = all.filter((s) => o.run && s.includes(o.run));
+  if (o.run && run.length) {
+    // one that fits several systems says nothing about which of them it is: only its own files are sure to go where they were
+    for (const s of all) if (!run.includes(s)) for (const p of s) if (await sameSystem(p, o.run, o.changed)) { run = [[o.run]]; break; }
+  }
+  for (const system of run.length ? run : all) {
     // of ones that put back the same, the run's own or the picked one stands for them
     const order = [o.run, o.picked].filter((x): x is P => !!x && system.includes(x));
     const options = [...new Set([...order, ...system])].map((point): RestoreOption<P> => {
@@ -355,6 +365,12 @@ export async function fittingOptions<P extends KeptRestorePoint>(options: readon
     }
   }
   return { fit, unplaced };
+}
+
+/** Whether `file`, by its SHA-256 on the device, is one the option's system records at `path`: as it was, or as an install wrote it. A file the option doesn't write says nothing. */
+export function recorded(x: RestoreOption, path: string, sha256: string): boolean {
+  const f = x.point.restored.find((y) => y.path === path);
+  return !f || x.system.some((p) => p.restored.some((g) => samePlace(f, g) && (lower(g.sha256) === sha256 || lower(g.written?.sha256) === sha256)));
 }
 
 /** What two or more options differ in, to name them by: whose system, where its files lie, another file of it, or which install they were saved before. */
