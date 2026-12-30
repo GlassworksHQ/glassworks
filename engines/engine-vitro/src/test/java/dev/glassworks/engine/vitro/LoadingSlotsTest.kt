@@ -36,6 +36,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowChoreographer
 import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
@@ -85,7 +86,10 @@ class LoadingSlotsTest {
     }
 
     private fun put(id: String, state: String) = store.putLocal(EntityState(id, state, emptyMap()))
-    @After fun close() { page.closeIslands() }
+    @After fun close() {
+        ShadowChoreographer.reset()
+        page.closeIslands()
+    }
 
     @Test fun oneSlowTileDoesNotHoldItsSiblingOrMoveItWhenItArrives() {
         put(level, "12")
@@ -142,6 +146,28 @@ class LoadingSlotsTest {
         advance(700)
         assertSame(slow, tile(room))
         assertTrue(slow.loadingSlot == null)
+    }
+
+    @Test fun theFirstStateShowsAtOnceAndOnlyLaterOnesFade() {
+        put(level, "12")
+        start()
+        val card = tile(room)
+        // Real 16 ms frames, so a fade can be caught halfway.
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        fun frames(state: String): Pair<Set<Int>, Set<Int>> {
+            put(room, state)
+            advance(64)
+            draw()
+            val first = pixels(card)
+            advance(400)
+            return first to pixels(card)
+        }
+        val (arrived, settled) = frames("on")
+        assertTrue(card.loadingSlot == null)
+        assertEquals("nobody saw the card without its state", settled, arrived)
+        val (changed, faded) = frames("off")
+        assertTrue("a change someone can watch still fades", changed != faded)
     }
 
     @Test fun darkSectionsKeepTheirGridRows() {
