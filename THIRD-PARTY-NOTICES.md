@@ -881,6 +881,19 @@ renders above:
 - **Pagefind** 1.6.0 (MIT, "Copyright (c) Pagefind", https://github.com/Pagefind/pagefind): the docs'
   search. It builds the index after `next build`, and its browser script, WebAssembly and index are
   served under `/_next/static/pagefind/`.
+- **MiniJinja for JavaScript** (`minijinja-js`) 3.1.0 (Apache-2.0, Armin Ronacher,
+  https://github.com/mitsuhiko/minijinja, [`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt), no NOTICE file):
+  fills in the templates of a dashboard pasted into the Vitro checker, in a worker in the visitor's browser. Its
+  script and WebAssembly file are served from the site, and only load for a dashboard with templates. The worker gives
+  the module a memory limit before it runs. The package doesn't
+  list the crates in the WebAssembly file. From its `Cargo.lock` and the names in the file, they are:
+  - MiniJinja and minijinja-contrib 3.1.0 (Apache-2.0)
+  - serde 1.0.228, serde_json 1.0.140, itoa 1.0.18, percent-encoding 2.3.1, indexmap 2.9.0, hashbrown 0.15.3, equivalent
+    1.0.2, unicase 2.8.1, v_htmlescape 0.15.8, js-sys 0.3.106, wasm-bindgen 0.2.129, console_error_panic_hook 0.1.7 and
+    cfg-if 1.0.0 (MIT OR Apache-2.0)
+  - zmij 1.0.23, textwrap 0.16.2 and smawk 0.3.2 (MIT)
+  - unicode-ident 1.0.18 ((MIT OR Apache-2.0) AND Unicode-3.0, [`LICENSES/Unicode-3.0.txt`](LICENSES/Unicode-3.0.txt))
+  - the Rust standard library with its dlmalloc 0.2.14 and hashbrown 0.17.1 (MIT OR Apache-2.0)
 - The docs are rendered from the repo's Markdown at build time with **unified** 11.0.5,
   **remark-parse** 11.0.0, **remark-gfm** 4.0.1, **remark-rehype** 11.1.2, **rehype-raw** 7.0.0,
   **rehype-sanitize** 6.0.0, **rehype-slug** 6.0.0, **rehype-stringify** 10.0.1,
@@ -1018,7 +1031,8 @@ These two are examples for shard authors, and aren't in the app or in a release 
   licence. It is used only to draw test references, in CI and on developers' machines, and is never redistributed:
   not committed, not in an APK, the bundle or a web page.
 - **Jinja2** (BSD-3-Clause, Copyright Pallets, host only): the parity harness's fake HA renders templates with
-  the jinja2 already installed on the computer that captures the references. Nothing of it is in the repo.
+  the jinja2 already installed on the computer that captures the references. `tools/test` compares
+  the site's filled-in templates with it. Nothing of it is in the repo.
 - **PyYAML** (MIT, Copyright Kirill Simonov, Ingy döt Net, host only): the dashboard skill's scripts and their tests read
   YAML with the PyYAML installed on the computer that runs them. Nothing of it is in the repo.
 - **Home Assistant core's icon data** (the `icons.json` of the integrations Clarity's fake Home
