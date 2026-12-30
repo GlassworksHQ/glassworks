@@ -3042,12 +3042,13 @@ class VitroFallbackReturnTest {
     }
 
     @Test fun januaryEnergyOpensAHomeWithHeatAndItsHeatTabFromALink() {
-        januaryWords()
         server.haConfig.put("version", "2027.1.0b0").put("components", org.json.JSONArray().put("energy"))
         server.energyPrefs = januaryWithHeat()
         val fb = RecordingEngine()
         val page = homePanel(fb, summaryPanels + ("home" to "home"))
         val view = vitroView(page)
+        // Signing in to a server forgets the words of the last one.
+        januaryWords()
         summaryTile(page, "energy").performClick()
         awaitMain("Summary") { host.locations.last() == "$base/energy/overview?historyBack=1&backPath=/home" }
         assertEquals(listOf("overview", "electricity", "gas", "water", "heat", "now"), view.dashboard!!.views.map { it.path })
@@ -3159,7 +3160,6 @@ class VitroFallbackReturnTest {
      * no water any more, and heat. The panel ends on [then], with everything else as it was.
      */
     private fun updateWithThePanelOpenOn(tab: String, then: String) {
-        januaryWords()
         gridMeter()
         server.haVersion = "2026.12.2"
         val meters = server.energyPrefs!!.getJSONArray("energy_sources")
@@ -3169,6 +3169,7 @@ class VitroFallbackReturnTest {
         val page = readyPage(fb, "$base/energy/$tab?historyBack=1&backPath=/home")
         val view = vitroView(page)
         assertEquals(listOf("overview", "electricity", "gas", "water"), view.dashboard!!.views.map { it.path })
+        januaryWords()
         after(500)
         val dated = view.session!!.energyCollection("energy_dashboard")
         val day = 86_400_000L

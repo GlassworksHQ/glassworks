@@ -1494,6 +1494,10 @@
     "energyBadge": {
       "keys": {"type": "any", "title": "text", "collection_key": "@energyKey", "visibility": "@visibility"}
     },
+    "meterBadge": {
+      "keys": {"type": "any", "resource": "any", "title": "text", "collection_key": "@energyKey", "visibility": "@visibility"},
+      "note": "resource: read from HA 2027.1 on, where one without a rate is HA's error (NewerCards). Before, HA ignores it"
+    },
     "rateBadge": {
       "keys": {"type": "any", "resource": {"values": ["gas", "water", "heat"]}, "title": "text", "collection_key": "@energyKey", "visibility": "@visibility"},
       "required": ["resource"]
@@ -1501,7 +1505,7 @@
     "badge": {
       "anyOf": [
         {"anyOf": ["@stateEntity"], "note": "a bare entity id: HA's ensureBadgeConfig makes it an entity badge with show_name: true, as Vitro's badge parser does"},
-        {"by": "type", "default": "entity", "cases": {"entity": "@entityBadge", "entity-filter": "@filterBadge", "power-total": "@energyBadge", "gas-total": "@energyBadge", "water-total": "@energyBadge", "energy-rate-total": "@rateBadge"}}
+        {"by": "type", "default": "entity", "cases": {"entity": "@entityBadge", "entity-filter": "@filterBadge", "power-total": "@energyBadge", "gas-total": "@meterBadge", "water-total": "@meterBadge", "energy-rate-total": "@rateBadge"}}
       ]
     },
     "filterBadge": {

@@ -5166,6 +5166,16 @@
           "visibility": "@visibility"
         }
       },
+      "meterBadge": {
+        "keys": {
+          "type": "any",
+          "resource": "any",
+          "title": "text",
+          "collection_key": "@energyKey",
+          "visibility": "@visibility"
+        },
+        "note": "resource: read from HA 2027.1 on, where one without a rate is HA's error (NewerCards). Before, HA ignores it"
+      },
       "rateBadge": {
         "keys": {
           "type": "any",
@@ -5199,8 +5209,8 @@
               "entity": "@entityBadge",
               "entity-filter": "@filterBadge",
               "power-total": "@energyBadge",
-              "gas-total": "@energyBadge",
-              "water-total": "@energyBadge",
+              "gas-total": "@meterBadge",
+              "water-total": "@meterBadge",
               "energy-rate-total": "@rateBadge"
             }
           }
