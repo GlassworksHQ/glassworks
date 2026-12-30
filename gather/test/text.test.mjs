@@ -1,6 +1,7 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
+import { blocks } from '../worker/public/markdown.mjs';
 import { formatted } from '../worker/public/text.mjs';
 
 const { window } = new JSDOM('', { url: 'https://gather.glassworks.dev/' });
@@ -88,6 +89,32 @@ test('code blocks give the exact command', () => {
   for (const stray of ['```', 'use ``` here', '``` ```']) assert.equal(formatted(stray).textContent, stray);
 });
 
+test('a line of a code block ends it only when it is nothing but backticks', () => {
+  const pre = (text) => [...formatted(text).querySelectorAll('pre')].map((e) => e.textContent);
+  assert.deepEqual(pre('```sh\necho ```\nls\n```\nafter'), ['echo ```\nls']);
+  assert.deepEqual(pre('````\necho ````\n```\n`````'), ['echo ````\n```']);
+  // nothing else ends it: people type the backticks right behind the command
+  assert.equal(draw('```\nadb devices\nadb root```\nthen this'), '[|adb devices\nadb root]{p}then this{/p}');
+});
+
+test('a quote keeps its code block', () => {
+  const quoted = '{blockquote}[|adb devices]{/blockquote}';
+  assert.equal(draw('> ```\n> adb devices\n> ```'), quoted);
+  assert.equal(draw('You said:\n> ```\n> adb devices\n> ```\n\nRun this: ```\nadb root\n```'), `{p}You said:{/p}${quoted}{p}Run this:{/p}[|adb root]`);
+  assert.equal(draw('> ```\n\nRun this: ```\nadb root\n```'), '{blockquote}{p}```{/p}{/blockquote}{p}Run this:{/p}[|adb root]');
+});
+
+test('an indented code block loses its own spaces, never a tab', () => {
+  const pre = (text) => formatted(text).querySelector('pre').textContent;
+  assert.equal(pre('1. Save this:\n   ```make\n   all:\n\tcc x.c\n   \tld x.o\n     two\n   ```'), 'all:\n\tcc x.c\n\tld x.o\n  two');
+  assert.equal(pre(' ```\n\tcc x.c\n ```'), '\tcc x.c');
+});
+
+test('a line with a prompt stays whole', () => {
+  for (const text of ['$ echo `date` *a* **b** ~~c~~', '$ curl https://example.com/x', '  $ echo `id`', '$ echo ```\nls\n```'])
+    assert.equal(draw(text), `{p}${text}{/p}`);
+});
+
 test('commands, paths and file names stay as typed', () => {
   for (const text of [
     'adb_keys_file',
@@ -101,6 +128,8 @@ test('commands, paths and file names stay as typed', () => {
     'cat a | grep b | wc -l',
     'C:\\Users\\me\\*.img and \\*not\\*',
     'rm *a* b',
+    'toybox ls *a* b',
+    'cmd package list *a* _b_',
     'find . -name *boot* -print',
     'files *boot*.img and *recovery*.img',
     'src/**/*.js and **/build/**',
@@ -130,9 +159,16 @@ test('commands, paths and file names stay as typed', () => {
 });
 
 test('never loses or moves a letter, whatever the marks', () => {
-  const bits = ['*', '**', '***', '_', '__', '~~', '~', '`', '``', '```', '#', '## ', '> ', '- ', '* ', '|', '|-|', '\\', '[', '](', ')', '!', ' ', '  ', '\n', '\n\n', '    ', 'ab', 'qq', 'De', 'fgh', '.', '/', '$ ', ':'];
   let seed = 7;
   const next = (n) => (seed = (seed * 48271) % 2147483647) % n;
+  // in a code block, not a space or a tab either
+  const inside = ['\t', ' ', '  ', '\n', 'ab', '*', '`', '> ', '- ', '# ', '|', '$ '];
+  for (let i = 0; i < 2000; i++) {
+    const code = 'x' + Array.from({ length: next(20) }, () => inside[next(inside.length)]).join('') + 'y';
+    if (/^[^\S\n]*`{3,}[^\S\n]*$/m.test(code)) continue;
+    assert.equal(formatted('```\n' + code + '\n```').querySelector('pre').textContent, code, JSON.stringify(code));
+  }
+  const bits = ['*', '**', '***', '_', '__', '~~', '~', '`', '``', '```', '#', '## ', '> ', '- ', '* ', '|', '|-|', '\\', '[', '](', ')', '!', ' ', '  ', '\n', '\n\n', '    ', 'ab', 'qq', 'De', 'fgh', '.', '/', '$ ', ':'];
   const letters = (s) => s.replace(/[^A-Za-z]/g, '');
   for (let i = 0; i < 4000; i++) {
     const text = Array.from({ length: 2 + next(24) }, () => bits[next(bits.length)]).join('');
@@ -148,6 +184,10 @@ test('links open https only, and always say where they go', () => {
   assert.equal(inline('[your bank](https://evil.example/login)'), '{a}your bank (evil.example){/a}');
   assert.equal(inline('[https://bank.example](https://evil.example)'), '{a}https://bank.example (evil.example){/a}');
   assert.equal(inline('[https://bank.example/](https://bank.example.evil.example)'), '{a}https://bank.example/ (bank.example.evil.example){/a}');
+  // a name and a port in front of another host
+  assert.equal(inline('[https://evil.example:443@bank.example](https://evil.example)'), '{a}https://evil.example:443@bank.example (evil.example){/a}');
+  assert.equal(inline('[https://evil.example:8443/](https://evil.example)'), '{a}https://evil.example:8443/ (evil.example){/a}');
+  assert.equal(inline('[https://example.com:443/a](https://example.com/b)'), '{a}https://example.com:443/a{/a}');
   assert.equal(inline('[example.com](https://example.com/x) [**b** `c`](https://example.com)'), '{a}example.com{/a} {a}{strong}b{/strong} {code}c{/code} (example.com){/a}');
   assert.equal(inline('![a panel](https://example.com/x.png)'), '{a}a panel (example.com){/a}');
   assert.equal(inline('![](https://example.com/x.png)'), '{a}https://example.com/x.png{/a}');
@@ -197,8 +237,24 @@ test('a hostile message costs no more than a long one', () => {
     return best;
   };
   time(plain);
-  for (const s of ['*', '**', '* ', '*a', '*a ', ' *a**b', '_', '_a ', '~~', '~~a ', '[', '[a](', '[a](https://', '![', '](', '`', '` ', '``` ', '```\n', 'a```sh\n', '`a', '#', '# ', '> ', '>\n', '- ', '- a\n', '  - a\n', '1. a\n', '|', '|-', 'a|b\n-|-\n', '\\', '\n', ' ', 'https://', 'https://)', 'https://a(', ')', '.', '; ', '--- '])
+  for (const s of ['*', '**', '* ', '*a', '*a ', ' *a**b', '_', '_a ', '~~', '~~a ', '[', '[a](', '[a](https://', '![', '](', '`', '` ', '``` ', '```\n', 'a```sh\n', 'a````sh\n', '````\n', '````a\n', '````x\ny```\n', '```x\ny```\n', 'a`````\n', '> ```\n', '`a', '#', '# ', '> ', '>\n', '- ', '- a\n', '  - a\n', '1. a\n', '|', '|-', 'a|b\n-|-\n', '\\', '\n', ' ', 'https://', 'https://)', 'https://a(', ')', '.', '; ', '--- '])
     assert.ok(time(full(s)) < 40, `${JSON.stringify(s)} took ${time(full(s)).toFixed(1)} ms`);
+});
+
+test('blocks that nothing closes are looked for once, whatever their length', () => {
+  const time = (line) => {
+    const text = line.repeat(2000);
+    let best = Infinity;
+    for (let i = 0; i < 7; i++) {
+      const from = performance.now();
+      blocks(text);
+      best = Math.min(best, performance.now() - from);
+    }
+    return best;
+  };
+  const three = time('a```sh\n');
+  // against three, so a slow computer changes nothing: reading the rest for each line took 25 times as long
+  for (const line of ['a````sh\n', 'a``````sh\n']) assert.ok(time(line) < three * 6, `${time(line)} ms, three take ${three} ms`);
 });
 
 test('a code block copies its own text, or selects it', async () => {

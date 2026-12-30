@@ -18,12 +18,11 @@ export function safeLink(raw) {
   if (url.protocol !== 'https:' || url.username || url.password || !url.hostname) return null;
   return { href: url.href, host: url.host };
 }
-/** Whether an address as typed already shows the host it goes to. */
+/** Whether words are the host a link goes to, or an address there that spells it out. */
 function showsHost(text, host) {
-  const typed = text.trim().toLowerCase();
-  if (typed === host) return true;
-  const start = 'https://' + host;
-  return typed.startsWith(start) && (typed.length === start.length || '/?#:\\'.includes(typed[start.length]));
+  const typed = text.trim();
+  const start = typed.toLowerCase();
+  return start === host || (start.startsWith('https://' + host) && safeLink(typed)?.host === host);
 }
 
 const isSpace = (c) => c === undefined || /\s/.test(c);
@@ -41,10 +40,10 @@ function afterClose(c, next) {
 }
 
 const COMMANDS = new Set(
-  ('adb am awk busybox cat cd chmod chown cp curl cut dd df diff docker du dumpsys echo exit export fastboot find for ' +
+  ('adb am awk busybox cat cd chmod chown cmd cp curl cut dd df diff docker du dumpsys echo exit export fastboot find for ' +
     'getprop git grep gunzip gzip head if input insmod jq kill ln logcat ls magisk md5sum mkdir mknod mount mv nc node npm ' +
     'npx pip pm printf ps python python3 reboot rm scp sed setprop settings sh sha256sum sleep sort ssh strings su sudo ' +
-    'svc sync tail tar tee test touch tr umount uname uniq unzip wc wget while wm xargs xxd zip').split(' '),
+    'svc sync tail tar tee test touch toybox tr umount uname uniq unzip wc wget while wm xargs xxd zip').split(' '),
 );
 /** Whether a line looks like a command or has one in it. Its single `*` and `_` stay as typed. */
 function likeCommand(line) {
@@ -113,6 +112,7 @@ function namedLink(line, from) {
 
 /** @returns {Piece[]} */
 export function inline(line, links = true) {
+  if (isPrompt(line)) return [{ kind: 'text', text: line }];
   const ends = codeEnds(line);
   const list = []; // pieces, and marks that may still turn out to be text
   let last = 0;
@@ -121,7 +121,6 @@ export function inline(line, links = true) {
     if (i > last) list.push({ kind: 'text', text: line.slice(last, i) });
     prose += line.slice(last, i);
   };
-  const emphasis = !isPrompt(line);
   for (let i = 0; i < line.length; ) {
     const c = line[i];
     if (c === '`') {
@@ -158,7 +157,7 @@ export function inline(line, links = true) {
         list.push({ kind: 'link', href: link.href, host: link.host, label, text: label ? link.label.trim() : link.url });
         i = last = link.to;
       }
-    } else if (emphasis && isMark(c)) {
+    } else if (isMark(c)) {
       let to = i;
       while (line[to] === c) to++;
       const size = to - i;
@@ -226,20 +225,43 @@ const FENCE = '```';
 const blank = (line) => line === undefined || line.trim() === '';
 const indentOf = (line) => line.length - line.trimStart().length;
 
-/** The backticks a line ends with, if it has no ``` before them. */
-function closing(line) {
-  let from = line.length;
-  while (line[from - 1] === '`') from--;
-  return line.length - from >= 3 && line.indexOf(FENCE) === from ? line.length - from : 0;
+/** How many backticks a line is, with nothing else on it. */
+function ticksOnly(line) {
+  const text = line.trim();
+  let to = 0;
+  while (text[to] === '`') to++;
+  return to === text.length ? to : 0;
+}
+/** The backticks a line of words ends with, if it has no ``` before them. */
+function ticksBehind(line) {
+  const text = line.trimEnd();
+  let from = text.length;
+  while (text[from - 1] === '`') from--;
+  return text.indexOf(FENCE) === from && !isQuote(line) ? text.length - from : 0;
 }
 /**
- * A code block that starts on line `at` (after `before`, words on the same line), or null. `seen.last`: no block that
- * starts after words closes any more, so the rest isn't read again for each of them.
+ * The line after `at` that closes a block of `size` backticks, or -1: one with only as many, and if there is none,
+ * the first one that ends in them. `none` keeps the sizes nothing closes any more, so the rest isn't read again.
  */
-function fenced(lines, at, seen) {
+function closes(lines, at, size, none) {
+  for (const [kind, count] of [['only', ticksOnly], ['behind', ticksBehind]]) {
+    if (size >= (none[kind] ?? Infinity)) continue;
+    for (let i = at + 1; i < lines.length; i++) if (count(lines[i]) >= size) return i;
+    none[kind] = size;
+  }
+  return -1;
+}
+/** `line` without as many of its spaces in front as the block's first line has. A tab is the code's own. */
+function outdent(line, spaces) {
+  let from = 0;
+  while (from < spaces && line[from] === ' ') from++;
+  return line.slice(from);
+}
+/** A code block that starts on line `at` (after `before`, words on the same line), or null. */
+function fenced(lines, at, none) {
   const line = lines[at];
   const start = line.indexOf(FENCE);
-  if (start < 0) return null;
+  if (start < 0 || isPrompt(line)) return null;
   const before = line.slice(0, start);
   let ticks = start;
   while (line[ticks] === '`') ticks++;
@@ -256,25 +278,16 @@ function fenced(lines, at, seen) {
   const word = rest.trim();
   const language = LANGUAGES.has(word.toLowerCase()) ? word : '';
   // "Run this: ```" opens one, a sentence with ``` somewhere in it doesn't
-  if (!blank(before) && ((word && !language) || seen.last)) return null;
-  const indent = blank(before) ? start : 0;
-  const code = word && !language ? [rest.trimStart()] : [];
-  let to = at + 1;
-  let closed = false;
-  for (; to < lines.length && !closed; to++) {
-    const text = lines[to];
-    const end = text.trimEnd();
-    const tail = closing(end);
-    closed = tail >= ticks - start;
-    if (!closed || end.length > tail + indentOf(text)) code.push((closed ? end.slice(0, -tail) : text).slice(Math.min(indentOf(text), indent)));
-  }
-  if (!closed && !blank(before)) {
-    seen.last = ticks - start === 3;
-    return null;
-  }
+  if (!blank(before) && word && !language) return null;
+  const end = closes(lines, at, ticks - start, none);
+  if (end < 0 && !blank(before)) return null;
+  const spaces = blank(before) ? before.length - before.replace(/^ +/, '').length : 0;
+  const code = lines.slice(at + 1, end < 0 ? lines.length : end).map((text) => outdent(text, spaces));
+  if (word && !language) code.unshift(rest.trimStart());
+  if (end >= 0 && !ticksOnly(lines[end])) code.push(outdent(lines[end].trimEnd().slice(0, -ticksBehind(lines[end])), spaces));
   if (code.every(blank)) return null;
-  while (!closed && code.length > 1 && blank(code.at(-1))) code.pop();
-  return { before, code: code.join('\n'), language, to };
+  while (end < 0 && blank(code.at(-1))) code.pop();
+  return { before, code: code.join('\n'), language, to: end < 0 ? lines.length : end + 1 };
 }
 
 /** The mark of a list's line: `- x`, `* x`, `1. x`, `1) x`. */
@@ -357,7 +370,7 @@ function parse(lines, quoted) {
   const out = [];
   let list = null; // the open list, whose items go on
   let into = null; // the text that the next line goes on in
-  const seen = { last: false };
+  const none = {};
   const words = (line, where) => {
     if (into?.where === where) into.lines.push(line);
     else where.push((into = { kind: 'text', lines: [line], where }));
@@ -389,7 +402,8 @@ function parse(lines, quoted) {
     // a command that goes on after a `\` is one command
     const goesOn = afterWords && before.endsWith('\\');
 
-    const code = !goesOn && fenced(lines, i, seen);
+    // in a quote it's the quote's
+    const code = !goesOn && !isQuote(line) && fenced(lines, i, none);
     if (code) {
       let next = code.to;
       while (next < lines.length && blank(lines[next])) next++;
