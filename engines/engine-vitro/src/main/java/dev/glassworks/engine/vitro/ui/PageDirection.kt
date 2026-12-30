@@ -9,8 +9,11 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextDirectionHeuristics
 import android.text.method.TransformationMethod
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaFrontend
 import dev.glassworks.engine.vitro.data.HaLocale
 
@@ -79,6 +82,17 @@ internal fun directionMark(view: View, rtl: Boolean, text: CharSequence, start: 
     return if (rtl) '\u200F' else '\u200E'
 }
 
+/** Use the cut view's own direction handling so ellipses and clips stay at the inline end. */
+internal fun TextView.followPageParagraph() {
+    if (this is GeckoCutText) pageParagraph = true
+    else if (rtlByHand(this)) transformationMethod = PageParagraph
+}
+
+/** ha-input aligns to the page. Leave the editable, selection and password transformation alone. */
+internal fun EditText.alignPageStart() {
+    if (rtlByHand(this)) gravity = (gravity and Gravity.VERTICAL_GRAVITY_MASK) or Gravity.RIGHT
+}
+
 /**
  * Gives a plain TextView's text the page's paragraph direction, as CSS's inherited `direction: rtl` gives HA's line in a
  * right-to-left page: "21.0 °C" reads from the right there, as "C° 21.0" (#3104). It shows the text behind the mark
@@ -88,6 +102,20 @@ internal fun directionMark(view: View, rtl: Boolean, text: CharSequence, start: 
 internal object PageParagraph : TransformationMethod {
     override fun getTransformation(source: CharSequence?, view: View?): CharSequence? {
         if (source.isNullOrEmpty() || view == null || !rtlByHand(view)) return source
+        // Android starts direction detection again after each explicit newline.
+        if ('\n' in source) {
+            var result: SpannableStringBuilder? = null
+            var end = source.length
+            while (end > 0) {
+                val start = source.lastIndexOf('\n', end - 1) + 1
+                if (end > start && directionMark(view, true, source, start, end) != null) {
+                    if (result == null) result = SpannableStringBuilder(source)
+                    result.insert(start, "\u200F")
+                }
+                end = start - 1
+            }
+            return result ?: source
+        }
         val mark = directionMark(view, rtl = true, text = source) ?: return source
         return if (source is Spanned) SpannableStringBuilder(source).insert(0, mark.toString()) else mark + source.toString()
     }

@@ -18,6 +18,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.vitro.R
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.alignPageStart
 import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -50,6 +51,7 @@ internal class AlarmCodeField(private val ctx: VitroCardContext) : MirrorFrameLa
         setTextColor(valueColor)
         setPadding(inset, ctx.px(12f), inset, 0)
         gravity = Gravity.CENTER_VERTICAL or Gravity.START
+        alignPageStart()
         contentDescription = title
         visibility = GONE
         setOnFocusChangeListener { _, focused ->

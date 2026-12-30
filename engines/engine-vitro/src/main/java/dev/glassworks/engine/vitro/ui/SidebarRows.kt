@@ -430,7 +430,10 @@ internal class SidebarRows(
 
     private fun label(value: String, size: Float, weight: Int, ink: Int, view: TextView = TextView(context)) = view.apply {
         text = value
-        isSingleLine = true
+        if (rtlByHand(this)) {
+            maxLines = 1
+            transformationMethod = PageParagraph
+        } else isSingleLine = true
         ellipsize = TextUtils.TruncateAt.END
         gravity = Gravity.START or Gravity.TOP
         includeFontPadding = false
@@ -535,7 +538,7 @@ internal class SidebarLabel(
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
-        shiftX = if (exactStart == null || layoutDirection == View.LAYOUT_DIRECTION_RTL) 0f else exactStart - (containerStart + left)
+        shiftX = if (exactStart == null || pageRtl(this)) 0f else exactStart - (containerStart + left)
     }
 
     override fun onDraw(canvas: Canvas) {

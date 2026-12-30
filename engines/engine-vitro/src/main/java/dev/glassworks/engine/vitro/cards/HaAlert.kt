@@ -46,6 +46,7 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
     // `.main-content`'s 14 px text, wrapped where GeckoView breaks it ([GeckoWrapText]): at a narrow card the alert's
     // lines break as HA's do ("Unable to load" / "history:"), where Android's StaticLayout breaks a line earlier.
     private val text = GeckoWrapText(ctx.context).apply {
+        pageParagraph = true
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, WORDS * ctx.theme.fontScale)
         setTextColor(ctx.theme.primaryTextColor)
         pageFont(ctx, Inter.REGULAR)

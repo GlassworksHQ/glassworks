@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.ActionConfirmation
+import dev.glassworks.engine.vitro.ui.followPageParagraph
 import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -434,11 +435,13 @@ internal class ConfirmView(
     private var fade: android.animation.ValueAnimator? = null
 
     val titleView: TextView = cssText(ctx, 20f, theme.primaryTextColor, Inter.MEDIUM).apply {
+        followPageParagraph()
         text = words.title
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
     val textView: TextView = cssText(ctx, 14f, theme.primaryTextColor).apply {
+        followPageParagraph()
         text = words.text
         cssWrap()
     }

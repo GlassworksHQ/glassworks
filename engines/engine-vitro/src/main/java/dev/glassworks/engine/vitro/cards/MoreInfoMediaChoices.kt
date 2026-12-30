@@ -18,6 +18,8 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.panels.search.FuseIndex
 import dev.glassworks.engine.vitro.panels.search.FuseKey
 import dev.glassworks.engine.vitro.panels.search.MultiTermSearch
+import dev.glassworks.engine.vitro.ui.alignPageStart
+import dev.glassworks.engine.vitro.ui.followPageParagraph
 import dev.glassworks.engine.vitro.ui.HaDropdown
 import org.json.JSONObject
 
@@ -65,6 +67,7 @@ internal class MediaChoices(private val host: MoreInfoHost, private val id: Stri
             setTextColor(ctx.theme.primaryTextColor)
             setHintTextColor(ctx.theme.secondaryTextColor)
             setSingleLine()
+            alignPageStart()
         }
         body.addView(filter, MATCH_PARENT, WRAP_CONTENT)
         val choices = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
@@ -88,6 +91,7 @@ internal class MediaChoices(private val host: MoreInfoHost, private val id: Stri
             }
         }
         fun newRow(value: String) = cssLine(ctx, 16f, ctx.theme.primaryTextColor).apply {
+            followPageParagraph()
             tag = value
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
             isFocusable = true

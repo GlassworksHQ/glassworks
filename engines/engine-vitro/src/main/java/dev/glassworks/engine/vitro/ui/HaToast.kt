@@ -242,6 +242,7 @@ class HaToastHost(context: Context, private val theme: () -> ResolvedTheme) : Fr
             VitroAccess.notAControl(this)
             val t = theme()
             messageView.apply {
+                followPageParagraph()
                 setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f * t.fontScale)
                 setTextColor(onNeutralLoud(t))
                 cssTypeface = VitroFonts.typeface(context, Inter.REGULAR, 14f)

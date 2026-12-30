@@ -18,6 +18,7 @@ import dev.glassworks.engine.Page
 import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
+import dev.glassworks.engine.vitro.ui.followPageParagraph
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -159,6 +160,7 @@ class IframeCardView(
         val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
         raw.text("title")?.let { title ->
             col.addView(TextView(ctx.headerText().context).apply {
+                followPageParagraph()
                 tag = CARD_TITLE
                 val sp = ctx.scaledSp(ctx.titleSize())
                 setTextSize(TypedValue.COMPLEX_UNIT_DIP, sp)
@@ -179,6 +181,7 @@ class IframeCardView(
         val insecure = insecureReason()
         if (insecure != null) {
             frame.addView(TextView(ctx.context).apply {
+                followPageParagraph()
                 text = insecure
                 setTextColor(ctx.theme.primaryTextColor)
                 val p = ctx.px(16f)
@@ -214,6 +217,7 @@ class IframeCardView(
         val opener = ctx.openIslandPage
         if (server == null || opener == null) {
             frame.addView(TextView(ctx.context).apply {
+                followPageParagraph()
                 text = url
                 setTextColor(ctx.theme.secondaryTextColor)
                 val p = ctx.px(16f)

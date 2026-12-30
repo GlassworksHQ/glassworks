@@ -23,8 +23,6 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.SidebarPanel
-import dev.glassworks.engine.vitro.theme.ThemeCatalog
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.HaToast
 import dev.glassworks.engine.vitro.ui.HaToastHost
 import dev.glassworks.engine.vitro.ui.SidebarRows
@@ -53,20 +51,12 @@ class PageParagraphTest {
 
     private fun hebrew() = HaLocale.set(FrontendLocale(language = "he"), notify = false)
 
-    private fun ctx(store: EntityStore) = VitroCardContext(
-        context = activity, haBase = FakeHaServer.BASE, store = store,
-        theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
-        accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-        fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-    ).apply { cardLayout = "grid" }
-
-    private fun show(view: View, widthPx: Int): View {
+    private fun show(view: View, widthPx: Int) {
         val host = FrameLayout(activity)
         activity.setContentView(host)
         host.addView(view, FrameLayout.LayoutParams(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT))
         repeat(3) { ShadowLooper.idleMainLooper() }
         assertEquals("a panel lays every view out left to right", View.LAYOUT_DIRECTION_LTR, view.layoutDirection)
-        return view
     }
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
@@ -77,7 +67,7 @@ class PageParagraphTest {
             RuntimeEnvironment.setQualifiers("+${dpi}dpi")
             for (rtl in listOf(false, true)) {
                 if (rtl) hebrew() else english()
-                check(ctx(EntityStore()), rtl)
+                check(testContext(activity), rtl)
             }
         }
     }

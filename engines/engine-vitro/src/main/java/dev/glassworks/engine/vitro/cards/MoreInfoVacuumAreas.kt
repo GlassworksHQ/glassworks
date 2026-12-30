@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.ServiceCallOutcome
 import dev.glassworks.engine.vitro.data.VacuumAreas
+import dev.glassworks.engine.vitro.ui.followPageParagraph
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -41,6 +42,7 @@ internal class VacuumCleanAreasButton(private val ctx: VitroCardContext) : HaSel
     private val icon = MdiIconView(ctx.context)
     private val next = MdiIconView(ctx.context)
     private val label = cssText(ctx, 12f, ctx.theme.primaryTextColor).apply {
+        followPageParagraph()
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         setCssLetterSpacing(0.4f / 12f)
@@ -48,6 +50,7 @@ internal class VacuumCleanAreasButton(private val ctx: VitroCardContext) : HaSel
         gravity = Gravity.CENTER_VERTICAL
     }
     private val value = cssText(ctx, 14f, ctx.theme.primaryTextColor).apply {
+        followPageParagraph()
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         setCssLetterSpacing(VALUE_LETTER_SPACING_EM)
@@ -317,6 +320,7 @@ internal class VacuumCleanAreasView(
                     LayoutParams(iconSize, iconSize).apply { marginEnd = ctx.px(8f) })
             }
             val name = cssText(ctx, 14f, theme.secondaryTextColor, Inter.MEDIUM).apply {
+                followPageParagraph()
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 text = section.floor?.name ?: HaText.ui("ui.dialogs.more_info_control.vacuum.other_areas")
