@@ -30,6 +30,41 @@ internal fun <T> T.runsPastSlotChanged() where T : View, T : RunsPastSlot {
 }
 
 /**
+ * What the slot of a card that runs past it does about it: taps there reach the card ([SpillTouch]), and the scroller its end.
+ * [onSpill]: told whether the card runs past the slot, by a card that hands on taps there itself; null has this do it.
+ */
+internal class SlotOverrun<T>(private val slot: T, private val onSpill: ((Boolean) -> Unit)? = null) where T : ViewGroup, T : RunsPastSlot {
+    private val touch = SpillTouch(slot)
+
+    /** What the scroller was last told ([runsPastSlotChanged]). */
+    private var told = 0
+
+    fun measured() {
+        val spills = slot.runsPastSlotPx > 0
+        if (onSpill != null) onSpill.invoke(spills) else if (spills && slot.isAttachedToWindow) touch.start() else touch.stop()
+    }
+
+    /** From the slot's layout. */
+    fun tell() {
+        if (slot.runsPastSlotPx == told) return
+        told = slot.runsPastSlotPx
+        // Not in the middle of the scroller's own layout.
+        slot.post { slot.runsPastSlotChanged() }
+    }
+
+    /** Back in the window (a view shown again), it may not be measured anew. */
+    fun attached() {
+        measured()
+        tell()
+    }
+
+    fun detached() {
+        touch.stop()
+        told = 0
+    }
+}
+
+/**
  * A dashboard view's scroller, whose content ends no sooner than the last card's own end ([RunsPastSlot]). Only the content's
  * height changes: the cards keep their places at its top, so what they need can't depend on it, and one more layout settles it.
  */
