@@ -30,16 +30,29 @@ internal interface LaysOutInDefiniteHeight {
  * (#4353). In masonry a stack's height is its cards'.
  */
 internal interface HaStack {
-    var heightIsDefinite: Boolean
+    /** Null for a column or a row that isn't one of HA's stacks: a percentage in it counts for nothing. */
+    var heightIsDefinite: Boolean?
 
     companion object {
-        /** Whether [v]'s nearest layout of cards is such a stack, with nothing but wrappers and a conditional card between them. */
+        /**
+         * Whether the slot HA gives [v] has a definite height, so that a `height: 100%` in it counts. Measured in GeckoView
+         * (#5378): a section's cell, a grid card's cell and a horizontal stack stretch the element they hold, in every
+         * view, and a conditional card hands that on. A vertical stack hands on its own height, which is `100%` and not
+         * stretched: definite in a section, a panel view or a grid card's cell, but not in a horizontal stack in masonry.
+         */
         fun holdsInDefiniteHeight(v: View): Boolean {
             var parent = v.parent
+            var inColumn = false
             while (parent is ViewGroup) {
-                when {
-                    parent is HaStack && parent.heightIsDefinite -> return true
-                    parent is CardSurface || parent is GridCardLayout -> return false
+                when (parent) {
+                    is GridCardLayout, is HaGridLayout -> return true
+                    is ConditionalColumn, is TitledColumn -> Unit
+                    is HaStack -> when (parent.heightIsDefinite) {
+                        true -> return true
+                        null -> return false
+                        false -> if (parent is HorizontalStackRow && !inColumn) return true else inColumn = true
+                    }
+                    is CardSurface -> return false
                 }
                 parent = parent.parent
             }

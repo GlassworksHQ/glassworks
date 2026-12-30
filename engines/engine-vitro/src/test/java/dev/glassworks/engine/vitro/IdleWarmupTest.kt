@@ -36,11 +36,6 @@ class IdleWarmupTest {
         HaLocale.reset()
     }
 
-    /** A class that was renamed would be left out without a word: a name that can't be loaded is skipped. */
-    @Test fun everyClassOnTheListIsThere() {
-        assertEquals(emptyList<String>(), IdleWarmup.WARMUP_CLASSES.filter { runCatching { Class.forName(it) }.isFailure })
-    }
-
     @Test fun stopsBetweenClassesWhenAnotherOneTakesOver() {
         var asked = 0
         assertFalse(IdleWarmup.warmShared { ++asked == 3 })

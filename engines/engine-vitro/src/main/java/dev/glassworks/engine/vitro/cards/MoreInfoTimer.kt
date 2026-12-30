@@ -246,7 +246,7 @@ internal class MoreInfoTimerView(
     }
 
     /** `ha-control-button` as a preset: a 36 px pill, at least 72 px, 8 px inside, 12 px around it in its slot. */
-    private fun presetPill(seconds: Int): TextView = cssText(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
+    private fun presetPill(seconds: Int): TextView = cssText(ctx, ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
         val label = presetLabel(seconds)
         text = label
         maxLines = 1
@@ -465,13 +465,13 @@ internal class TimerDurationField(private val ctx: VitroCardContext) : ViewGroup
     private val line = Paint().apply { style = Paint.Style.FILL }
     private val inputs = List(3) { i -> input(i) }
     private val labels = listOf("hh", "mm", "ss").map { l ->
-        cssText(ctx, 10f, labelColor()).apply {
+        cssText(ctx, ctx.pageSize(PageSize.XS), labelColor()).apply {
             text = "$l*"
             includeFontPadding = false
         }
     }
     private val separators = List(2) {
-        cssText(ctx, 14f, separatorColor()).apply {
+        cssText(ctx, ctx.pageSize(PageSize.M), separatorColor()).apply {
             text = ":"
             gravity = Gravity.CENTER
         }
@@ -506,7 +506,7 @@ internal class TimerDurationField(private val ctx: VitroCardContext) : ViewGroup
     private fun input(index: Int) = TypingField(ctx.context).apply {
         background = null
         setPadding(0, 0, 0, 0)
-        setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f * ctx.theme.fontScale)
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.pageCssPx(PageSize.M))
         pageFont(ctx, Inter.REGULAR)
         includeFontPadding = false
         setTextColor(ctx.theme.primaryTextColor)

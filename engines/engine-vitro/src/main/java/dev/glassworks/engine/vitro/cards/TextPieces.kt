@@ -93,9 +93,9 @@ internal class PiecedValue(override val ctx: VitroCardContext) : FractionalColum
 
     override fun grow() {
         val words = pieces.getOrNull(childCount) ?: return
-        line(14f, if (link) address(words) else text(14f, ctx.theme.primaryTextColor, Inter.REGULAR, words, end = true))
+        line(ctx.pageSize(PageSize.M), if (link) address(words) else text(ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor, Inter.REGULAR, words, end = true))
     }
 
     private fun address(words: String): TextView =
-        AttributeLink.link(text(14f, ctx.theme.primaryTextColor, Inter.REGULAR, words, end = true, view = LinkCutText(ctx.context)), ctx.theme)
+        AttributeLink.link(text(ctx.pageSize(PageSize.M), ctx.theme.primaryTextColor, Inter.REGULAR, words, end = true, view = LinkCutText(ctx.context)), ctx.theme)
 }

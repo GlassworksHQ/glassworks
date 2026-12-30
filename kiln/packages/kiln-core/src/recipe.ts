@@ -22,6 +22,12 @@ export interface LoaderDevice {
  * answers the same calls (`FrameCode.usb`, kiln-core rockusb.ts). Every write is read back before it returns.
  */
 export type InstallerLink = Pick<Fastboot, 'log' | 'getvar' | 'partitionSize' | 'readPartition' | 'flashVerified' | 'reboot'> & {
+  /** The part of the app storage `eraseStorage` erases, as it is now (BackupPlan.erasesStorage). Only reads. */
+  readStorage?(): Promise<Uint8Array>;
+  /** Erases the app storage so Android sets it up fresh, and reads it back (BackupPlan.erasesStorage). Throws `StorageNotErased`. */
+  eraseStorage?(): Promise<void>;
+  /** Has the device's flash keep what was written so far before anything else is written, where a write's read-back doesn't already mean that. */
+  flushWrites?(): Promise<void>;
   close?(): Promise<void>;
 };
 
@@ -157,6 +163,17 @@ export interface BackupPlan {
    * matches the connected device's untouched backup copy). Throw to refuse the backup before writing boot.
    */
   checkUndo?(fb: InstallerLink, files: ReadonlyMap<string, Uint8Array>): Promise<void>;
+  /**
+   * Undo erases the app storage (InstallerLink.eraseStorage) after every check and before its first write, because the
+   * original system can't open what ours saved there. Every run erases it, and the frame's `undo` words say so. What is
+   * erased is read and kept first. The app goes with it, so Undo has no Remove Glassworks step on such a frame: until
+   * every check has passed, nothing on the device has changed.
+   */
+  erasesStorage?: true;
+  /** The partition with Android's bootloader message. Undo reads it and stops before its first write when a request waits there or it can't be read; never written. */
+  bootMessage?: string;
+  /** What else the frame reads out of the bytes of `bootMessage`, as a line for Undo's log. It decides nothing. */
+  bootMessageNote?: (data: Uint8Array) => string;
   /**
    * Optional default-pick tie-breaker when a newer candidate shows signs of an unfinished install (e.g. a partition
    * written by `writesBeforeBoot` before `boot` was touched). Given `candidate` and strictly `older` saved candidates

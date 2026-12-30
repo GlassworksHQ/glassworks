@@ -495,11 +495,11 @@ internal object WeatherForecastHelpers {
         clipChildren = false
         clipToPadding = false
         addView(
-            forecastText(ctx, 12f, boldWeight).apply {
+            forecastText(ctx, ctx.pageSize(PageSize.S), boldWeight).apply {
                 text = label
                 maxLines = 1
                 gravity = Gravity.CENTER
-                openLineBox(ctx, this, 12f, 1f)
+                openLineBox(ctx, this, ctx.pageSize(PageSize.S), 1f)
             },
             LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT),
         )
@@ -531,17 +531,17 @@ internal object WeatherForecastHelpers {
         if (showDayHeader) {
             // HA `.forecast-day-header-slot`: `min-height: calc(var(--ha-font-size-s) + var(--ha-space-1))`.
             val slot = FrameLayout(ctx.context).apply {
-                minimumHeight = (12f * ctx.theme.fontScale * ctx.dp + ctx.px(4f)).roundToInt()
+                minimumHeight = (ctx.pageSize(PageSize.S) * ctx.theme.fontScale * ctx.dp + ctx.px(4f)).roundToInt()
                 clipChildren = false
                 clipToPadding = false
             }
             if (dayHeader != null) {
                 slot.addView(
-                    forecastText(ctx, 12f, boldWeight).apply {
+                    forecastText(ctx, ctx.pageSize(PageSize.S), boldWeight).apply {
                         text = dayHeader
                         maxLines = 1
                         gravity = Gravity.CENTER
-                        openLineBox(ctx, this, 12f, 1f)
+                        openLineBox(ctx, this, ctx.pageSize(PageSize.S), 1f)
                     },
                     FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER_HORIZONTAL or Gravity.TOP).apply {
                         bottomMargin = ctx.px(4f)
@@ -556,11 +556,11 @@ internal object WeatherForecastHelpers {
                 ?: day.datetime.take(10)
         }
         cell.addView(
-            forecastText(ctx, 12f).apply {
+            forecastText(ctx, ctx.pageSize(PageSize.S)).apply {
                 text = labelText
                 maxLines = 1
                 gravity = Gravity.CENTER
-                openLineBox(ctx, this, 12f, 1f)
+                openLineBox(ctx, this, ctx.pageSize(PageSize.S), 1f)
             },
             LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { if (showDayHeader) topMargin = gap },
         )
@@ -589,20 +589,20 @@ internal object WeatherForecastHelpers {
         )
         when {
             day.templow != null -> cell.addView(
-                forecastText(ctx, 14f).apply {
+                forecastText(ctx, ctx.pageSize(PageSize.M)).apply {
                     text = formatTemperatureNumber(day.templow, roundTemperature) + "°"
                     maxLines = 1
                     gravity = Gravity.CENTER
-                    lineBox(ctx, this, 14f, 1.6f)
+                    lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.6f)
                 },
                 LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = gap },
             )
             !hourly -> cell.addView(
-                forecastText(ctx, 14f).apply {
+                forecastText(ctx, ctx.pageSize(PageSize.M)).apply {
                     text = "—"
                     maxLines = 1
                     gravity = Gravity.CENTER
-                    lineBox(ctx, this, 14f, 1.6f)
+                    lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.6f)
                 },
                 LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = gap },
             )
