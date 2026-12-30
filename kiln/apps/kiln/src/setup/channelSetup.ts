@@ -360,7 +360,10 @@ export class ChannelSetup {
     };
     void (async () => {
       try {
-        const st = url === this.channel?.state?.ha.url ? this.channel.state : await this.setAddress(url);
+        const known = url === this.channel?.state?.ha.url ? this.channel.state : undefined;
+        let st = known ?? await this.setAddress(url);
+        // Without a link in what the panel said a moment ago, it may have one by now.
+        if (known && !here && !st.ha.signinUrl) st = await this.request((x) => x.getState());
         if (!still()) { tab?.close(); return; }
         if (here) here();
         else {

@@ -162,6 +162,28 @@ describe('Kiln\'s sign-in', () => {
     k.steps.close();
   });
 
+  it('asks the panel once more before it says the address it knows of has no sign-in link', async () => {
+    const p = panel();
+    const url = 'http://192.0.2.20:8123';
+    Object.assign(p.st, { online: true, ip: undefined });
+    p.st.ha.url = url;
+    delete p.st.ha.signinUrl;
+    const k = kiln(p);
+    await k.steps.homeAssistant();
+    const reads = () => p.asked.filter(m => m.op === 'state').length;
+    const before = reads();
+    k.steps.signIn(url);
+    await vi.waitFor(() => { expect(k.phase()).toMatchObject({ signingIn: false, error: expect.stringMatching(/IPv4/) }); });
+    expect(reads()).toBe(before + 1);
+    // An address from the network since, and no state from the panel yet.
+    p.st.ip = '192.0.2.10';
+    p.st.ha.signinUrl = 'http://192.0.2.10:8099/signin';
+    k.steps.signIn(url);
+    await vi.waitFor(() => { expect(k.win.location.href).toMatch(/then=kiln$/); });
+    expect(p.asked.some(m => m.op === 'set_ha')).toBe(false);
+    k.steps.close();
+  });
+
   it('takes back that the window closed too early when the sign-in arrives after all', async () => {
     vi.useFakeTimers();
     const p = panel();
