@@ -34,7 +34,7 @@ async function open(at?: 'panes' | 'radio', ha: Partial<SetupState['ha']> = {}) 
   const writes = (op: string) => p.asked.filter(o => o === op).length;
   /** Kiln didn't guess: the step is still there, says that the connection dropped, and shows what the panel has. */
   const asked = (phase: string, shows: object = {}) => {
-    expect(page.state.view).toMatchObject({ at: 'setup', setup: { phase, ...shows, error: expect.stringMatching(/^The connection dropped/) } });
+    expect(page.state.view).toMatchObject({ at: 'setup', setup: { phase, ...shows, error: expect.stringMatching(/^Check .+, then try again\. The connection dropped/) } });
     expect(page.state.view).not.toMatchObject({ setup: { busy: true } });
   };
   return { p, page, left, lose, settle, writes, asked };
@@ -226,7 +226,7 @@ it.each(['lost', 'never sent'])('an address save that was %s doesn\'t replace so
   await settle(page.saveHa(found));
   expect(writes('set_ha')).toBe(how === 'lost' ? 1 : 0);
   expect(p.st.ha).toMatchObject({ url: old, dashboard: 'Weather' });
-  expect(page.state.view).toMatchObject({ setup: { phase: 'ha', ha: { dashboard: 'Weather' }, error: expect.stringMatching(/^The connection dropped/) } });
+  expect(page.state.view).toMatchObject({ setup: { phase: 'ha', ha: { dashboard: 'Weather' }, error: expect.stringMatching(/^Check .+, then try again\. The connection dropped/) } });
 });
 
 it('a dashboard picked on the new address by someone else outlasts the rest of this save', async () => {
