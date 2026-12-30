@@ -19,6 +19,7 @@ object EnergyTotals {
     val POWER = setOf("solar", "home", "grid", "battery")
     val GAS = setOf("gas")
     val WATER = setOf("water")
+    val HEAT = setOf("heat")
 
     /** The sensors [types]' sources are read from now. */
     fun sensors(prefs: EnergyPrefs, types: Set<String>): Set<String> = prefs.sources.filter { it.type in types }.mapNotNullTo(LinkedHashSet()) { rate(it) }
@@ -49,6 +50,11 @@ object EnergyTotals {
         }
         return maxOf(0.0, fromGrid + solar + fromBattery - toGrid - toBattery)
     }
+
+    /** 2027.1's `computeTotalPower`: [types]' meters added up in watts, each never less than nothing. */
+    fun metered(prefs: EnergyPrefs, types: Set<String>, read: (String) -> Reading?): Double =
+        prefs.sources.filter { it.type in types }.mapNotNull(::rate).mapNotNull(read)
+            .fold(0.0) { sum, r -> sum + maxOf(0.0, EnergyPowerGraph.watts(r.state, r.unit, january = true) ?: 0.0) }
 
     /**
      * `computeTotalFlowRate`: [types]' sensors added up in the unit of the first that says a number and has one, "" without any.

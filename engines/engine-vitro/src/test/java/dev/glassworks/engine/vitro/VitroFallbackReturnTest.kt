@@ -96,6 +96,7 @@ class VitroFallbackReturnTest {
             }
         }
         server.shutdown()
+        dev.glassworks.engine.vitro.data.HaText.reset()
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
@@ -3040,15 +3041,35 @@ class VitroFallbackReturnTest {
         assertTrue(server.commands("lovelace/config").none { it.opt("url_path") == "energy" })
     }
 
-    @Test fun januaryEnergyKeepsTodaysElectricityButOpensTheWholeMixedPanelInHa() {
+    @Test fun januaryEnergyOpensAHomeWithHeatAndItsHeatTabFromALink() {
+        januaryWords()
         server.haConfig.put("version", "2027.1.0b0").put("components", org.json.JSONArray().put("energy"))
         server.energyPrefs = januaryWithHeat()
         val fb = RecordingEngine()
-        val page = homePanel(fb)
-        assertTrue(fb.opens.isEmpty())
+        val page = homePanel(fb, summaryPanels + ("home" to "home"))
+        val view = vitroView(page)
         summaryTile(page, "energy").performClick()
+        awaitMain("Summary") { host.locations.last() == "$base/energy/overview?historyBack=1&backPath=/home" }
+        assertEquals(listOf("overview", "electricity", "gas", "water", "heat", "now"), view.dashboard!!.views.map { it.path })
+        view.openViewAsTab("heat")
+        awaitMain("Heat") { host.locations.last() == "$base/energy/heat?historyBack=1&backPath=/home" }
+        view.header.navigationView!!.performClick()
+        awaitMain("Home again") { host.locations.last() == "$base/home/overview" }
+        page.load("$base/energy/heat")
+        awaitMain("a link to the tab") { view.dashboard?.views?.getOrNull(view.currentViewIndex)?.path == "heat" }
+        view.header.invokeAction(HeaderAction.EDIT)
+        awaitMain("heat's own settings") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
+        assertEquals("$base/config/energy/heat?historyBack=1", fb.fallbackPage().loads.last())
+    }
+
+    @Test fun januaryEnergyWithASourceVitroDoesNotKnowOpensInHomeAssistant() {
+        server.haConfig.put("version", "2027.1.0b0").put("components", org.json.JSONArray().put("energy"))
+        server.energyPrefs = januaryWithAnUnknownSource()
+        server.otherPanels = summaryPanels
+        val fb = RecordingEngine()
+        page(engine(fb)).load("$base/energy/heat")
         awaitMain("the whole panel in HA") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
-        assertEquals("$base/energy?historyBack=1&backPath=/home", fb.fallbackPage().loads.last())
+        assertEquals("$base/energy/heat", fb.fallbackPage().loads.last())
     }
 
     @Test fun januaryEnergyRechecksTheOpenViewWhenTheFirstSettingsArrive() {
@@ -3073,10 +3094,10 @@ class VitroFallbackReturnTest {
     }
 
     /** Home Assistant restarts as 2027.1 with the same meter. Its config comes last, after the settings were asked for. */
-    private fun updateToJanuary(page: Page, restarted: () -> Unit = {}) {
+    private fun updateToJanuary(page: Page, settings: JSONObject? = null, restarted: () -> Unit = {}) {
         server.haVersion = "2027.1.0"
         server.haConfig.put("version", "2027.1.0")
-        server.energyPrefs = JSONObject("""{
+        server.energyPrefs = settings ?: JSONObject("""{
             "sources":[{"resource":"electricity","type":"meter","stat_energy_from":"sensor.import"}],"devices":[],"fixed_costs":[],
             "energy_sources":[{"type":"grid","stat_energy_from":"sensor.import"}],"device_consumption":[],
             "device_consumption_gas":[],"device_consumption_water":[],"device_consumption_heat":[]
@@ -3133,10 +3154,55 @@ class VitroFallbackReturnTest {
         assertEquals("electricity", view.dashboard?.views?.firstOrNull()?.path)
     }
 
+    /**
+     * The Energy panel stays open on [tab] while Home Assistant is updated, with a day picked and compared. Its settings then have
+     * no water any more, and heat. The panel ends on [then], with everything else as it was.
+     */
+    private fun updateWithThePanelOpenOn(tab: String, then: String) {
+        januaryWords()
+        gridMeter()
+        server.haVersion = "2026.12.2"
+        val meters = server.energyPrefs!!.getJSONArray("energy_sources")
+        for (type in listOf("gas", "water")) meters.put(JSONObject().put("type", type).put("stat_energy_from", "sensor.$type"))
+        server.otherPanels = summaryPanels + ("home" to "home")
+        val fb = RecordingEngine()
+        val page = readyPage(fb, "$base/energy/$tab?historyBack=1&backPath=/home")
+        val view = vitroView(page)
+        assertEquals(listOf("overview", "electricity", "gas", "water"), view.dashboard!!.views.map { it.path })
+        after(500)
+        val dated = view.session!!.energyCollection("energy_dashboard")
+        val day = 86_400_000L
+        val picked = dated.start - 3 * day to dated.start - 2 * day - 1
+        dated.setPeriod(picked.first, picked.second)
+        dated.setCompare(dev.glassworks.engine.vitro.energy.CompareMode.PREVIOUS)
+        dated.refresh()
+        after(500)
+        updateToJanuary(page, JSONObject("""{"devices":[{"resource":"gas","stat_consumption":"sensor.stove"}],"fixed_costs":[],"sources":[
+            {"resource":"electricity","type":"meter","stat_energy_from":"sensor.import"},{"resource":"gas","type":"meter","stat_energy_from":"sensor.gas"},
+            {"resource":"heat","type":"meter","stat_energy_from":"sensor.heat"}]}"""))
+        awaitMain("January's tabs") { view.dashboard!!.views.map { it.path } == listOf("overview", "electricity", "gas", "heat") }
+        after(1_000)
+        assertEquals(then, view.dashboard!!.views[view.currentViewIndex].path)
+        assertEquals("$base/energy/$then?historyBack=1&backPath=/home", host.locations.last())
+        assertTrue("nothing went to Home Assistant's page", fb.opens.isEmpty())
+        val now = view.session!!.energyCollection("energy_dashboard")
+        assertTrue(now.isActive)
+        assertEquals("the picked day", picked, now.start to now.end)
+        assertEquals(dev.glassworks.engine.vitro.energy.CompareMode.PREVIOUS, now.compare)
+        assertTrue(all(view).any { it is dev.glassworks.engine.vitro.cards.EnergyCompareCardView && it.isShown })
+        assertNotNull("read as January's", now.prefs?.resourceDevices)
+        view.header.navigationView!!.performClick()
+        awaitMain("the arrow still returns to Home") { host.locations.last() == "$base/home/overview" }
+    }
+
+    @Test fun theOpenEnergyTabStaysWithItsDayWhenHomeAssistantIsUpdatedToJanuary() = updateWithThePanelOpenOn("gas", then = "gas")
+
+    @Test fun anOpenEnergyTabThatIsGoneAfterTheUpdateToJanuaryGivesWayToTheFirst() = updateWithThePanelOpenOn("water", then = "overview")
+
     @Test fun theSignInSaysTheNewReleaseBeforeTheConfigDoes() {
         decemberEnergy()
         val page = readyPage(RecordingEngine())
-        updateToJanuary(page) { assertEquals("2027.1.0", vitroView(page).session!!.haConfig().optString("version")) }
+        updateToJanuary(page, restarted = { assertEquals("2027.1.0", vitroView(page).session!!.haConfig().optString("version")) })
     }
 
     @Test fun aSidebarRowBelowAViewStaysSelectedAfterTheNavigation() {

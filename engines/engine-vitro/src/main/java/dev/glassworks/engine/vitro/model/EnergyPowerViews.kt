@@ -23,6 +23,36 @@ internal object EnergyPowerViews {
         "water-flow-sankey" to "ui.panel.energy.cards.water_flow_sankey_title",
         "gas-flow-sankey" to "ui.panel.energy.cards.gas_flow_sankey_title",
     )
+    private val tabs = mapOf("gas" to "ui.panel.energy.title.gas", "water" to "ui.panel.energy.title.water")
+
+    /**
+     * The title of a card by its key: the resources' device charts are called as electricity's. Heat's words came with 2027.1, and
+     * the frontend the tests' words are from doesn't have them yet: they're put together, as `localize`'s own callers do.
+     */
+    private fun titleOf(key: String): String? = titles[key] ?: when {
+        key == "energy-heat-graph" || key == "heat-sankey" || key == "heat-flow-sankey" -> CARDS + key.replace('-', '_') + "_title"
+        key.endsWith("-devices-detail-graph") -> "ui.panel.energy.cards.energy_devices_detail_graph_title"
+        key.endsWith("-devices-graph") -> "ui.panel.energy.cards.energy_devices_graph_title"
+        else -> null
+    }
+
+    /**
+     * The card [resource]'s [key] makes: its own type, and since 2027.1 the one all resources share, which names it
+     * (`energy-resource-view-strategy.ts`). `hidden_cards` keeps the older names.
+     */
+    private fun metered(prefs: EnergyPrefs, resource: String, key: String, collection: String): JSONObject {
+        if (!prefs.byResource) return item(key, collection)
+        val type = when (key) {
+            "energy-$resource-graph" -> "energy-resource-graph"
+            "$resource-sankey" -> "energy-resource-sankey"
+            "$resource-flow-sankey" -> "energy-resource-flow-sankey"
+            "$resource-devices-graph" -> "energy-devices-graph"
+            else -> "energy-devices-detail-graph"
+        }
+        return item(type, collection).put("resource", resource)
+    }
+
+    private const val CARDS = "ui.panel.energy.cards."
 
     private fun item(type: String, key: String) = JSONObject().put("type", type).put("collection_key", key)
     private fun grid(cards: JSONArray) = JSONObject().put("type", "grid").put("cards", cards)
@@ -33,17 +63,15 @@ internal object EnergyPowerViews {
         val compare = item("energy-compare", EnergyPanel.DATED).put("grid_options", JSONObject().put("columns", "full"))
         val sections = JSONArray().put(grid(JSONArray().put(compare)).put("column_span", 3))
         for (type in cards) {
-            val actual = when (type) {
-                "energy-gas-graph" -> if (prefs.sources.any { it.type == "gas" }) type else "gas-sankey"
-                "energy-water-graph" -> if (prefs.sources.any { it.type == "water" }) type else "water-sankey"
-                else -> type
-            }
-            val label = text(titles[actual] ?: return null).ifEmpty { return null }
-            val card = item(actual, EnergyPanel.DATED).put("title", label)
-            when (actual) {
-                "energy-sources-table" -> card.put("show_only_totals", true)
-                "power-sources-graph" -> card.put("combine_sources", true).put("show_legend", false)
-                "energy-usage-graph", "energy-gas-graph", "energy-water-graph" -> card.put("combine_sources", true)
+            val resource = EnergyPanel.METERED.firstOrNull { type == "energy-$it-graph" }
+            val graph = resource == null || prefs.sources.any { it.type == resource }
+            val actual = if (graph) type else "$resource-sankey"
+            val label = text(titleOf(actual) ?: return null).ifEmpty { return null }
+            val card = (if (resource == null) item(actual, EnergyPanel.DATED) else metered(prefs, resource, actual, EnergyPanel.DATED)).put("title", label)
+            when {
+                type == "energy-sources-table" -> card.put("show_only_totals", true)
+                type == "power-sources-graph" -> card.put("combine_sources", true).put("show_legend", false)
+                type == "energy-usage-graph" || resource != null && graph -> card.put("combine_sources", true)
             }
             sections.put(grid(JSONArray().put(card)))
         }
@@ -53,17 +81,19 @@ internal object EnergyPowerViews {
     }
 
     fun utility(type: String, prefs: EnergyPrefs, cards: List<String>, areaOf: (String) -> String?, text: (String) -> String): JSONObject? {
-        val gas = type == "gas"
-        val title = text(if (gas) "ui.panel.energy.title.gas" else "ui.panel.energy.title.water").ifEmpty { return null }
+        val title = text(tabs[type] ?: "ui.panel.energy.title.$type").ifEmpty { return null }
         val sectionCards = JSONArray().put(item("energy-compare", EnergyPanel.DATED).put("grid_options", width(36)))
-        val devices = if (gas) prefs.deviceConsumptionGas else prefs.deviceConsumptionWater
+        val devices = prefs.devicesOf(type)
         for (cardType in cards) {
-            val label = text(titles[cardType] ?: return null).ifEmpty { return null }
-            val card = item(cardType, EnergyPanel.DATED).put("title", label)
+            val label = text(titleOf(cardType) ?: return null).ifEmpty { return null }
+            val shared = cardType == "energy-sources-table"
+            val card = (if (shared) item(cardType, EnergyPanel.DATED) else metered(prefs, type, cardType, EnergyPanel.DATED)).put("title", label)
             when (cardType) {
-                "energy-gas-graph", "energy-water-graph" -> card.put("grid_options", width(24))
+                "energy-$type-graph" -> card.put("grid_options", width(24))
+                "$type-devices-detail-graph" -> card.put("grid_options", width(36))
+                "$type-devices-graph" -> card.put("grid_options", width(12))
                 "energy-sources-table" -> card.put("types", JSONArray(listOf(type))).put("grid_options", width(12))
-                "gas-sankey", "water-sankey" -> {
+                "$type-sankey" -> {
                     val group = EnergyPanel.groupDevices(devices, areaOf) { it.statConsumption }
                     card.put("group_by_floor", group).put("group_by_area", group).put("grid_options", width(24))
                 }
@@ -80,14 +110,11 @@ internal object EnergyPowerViews {
         val title = text("ui.panel.energy.title.now").ifEmpty { return null }
         val charts = JSONArray()
         for (type in cards) {
-            val label = text(titles[type] ?: return null).ifEmpty { return null }
-            val card = item(type, EnergyPanel.NOW).put("title", label).put("grid_options", width(36))
-            val flowDevices = when (type) {
-                "power-sankey" -> prefs.deviceConsumption
-                "water-flow-sankey" -> prefs.deviceConsumptionWater
-                "gas-flow-sankey" -> prefs.deviceConsumptionGas
-                else -> null
-            }
+            val label = text(titleOf(type) ?: return null).ifEmpty { return null }
+            val resource = EnergyPanel.METERED.firstOrNull { type == "$it-flow-sankey" }
+            val card = (if (resource == null) item(type, EnergyPanel.NOW) else metered(prefs, resource, type, EnergyPanel.NOW))
+                .put("title", label).put("grid_options", width(36))
+            val flowDevices = if (type == "power-sankey") prefs.deviceConsumption else resource?.let(prefs::devicesOf)
             if (flowDevices != null) {
                 val group = EnergyPanel.groupDevices(flowDevices, areaOf) { it.statRate }
                 card.put("group_by_area", group).put("group_by_floor", group)
@@ -97,8 +124,9 @@ internal object EnergyPowerViews {
         val view = JSONObject().put("title", title).put("type", "sections").put("sections", JSONArray().put(grid(charts)))
         val badges = JSONArray()
         if (power) badges.put(item("power-total", EnergyPanel.NOW))
-        if (prefs.sources.any { it.type == "gas" && !it.stat("stat_rate").isNullOrEmpty() }) badges.put(item("gas-total", EnergyPanel.NOW))
-        if (prefs.sources.any { it.type == "water" && !it.stat("stat_rate").isNullOrEmpty() }) badges.put(item("water-total", EnergyPanel.NOW))
+        for (resource in EnergyPanel.METERED) if (prefs.sources.any { it.type == resource && !it.stat("stat_rate").isNullOrEmpty() }) {
+            badges.put(if (prefs.byResource) item("energy-rate-total", EnergyPanel.NOW).put("resource", resource) else item("$resource-total", EnergyPanel.NOW))
+        }
         val charge = prefs.sources.filter { it.type == "battery" && !it.stat("stat_soc").isNullOrEmpty() }
         for (battery in charge) {
             val badge = JSONObject().put("type", "entity").put("entity", battery.stat("stat_soc"))

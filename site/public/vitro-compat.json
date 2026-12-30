@@ -5166,6 +5166,24 @@
           "visibility": "@visibility"
         }
       },
+      "rateBadge": {
+        "keys": {
+          "type": "any",
+          "resource": {
+            "values": [
+              "gas",
+              "water",
+              "heat"
+            ]
+          },
+          "title": "text",
+          "collection_key": "@energyKey",
+          "visibility": "@visibility"
+        },
+        "required": [
+          "resource"
+        ]
+      },
       "badge": {
         "anyOf": [
           {
@@ -5182,7 +5200,8 @@
               "entity-filter": "@filterBadge",
               "power-total": "@energyBadge",
               "gas-total": "@energyBadge",
-              "water-total": "@energyBadge"
+              "water-total": "@energyBadge",
+              "energy-rate-total": "@rateBadge"
             }
           }
         ]

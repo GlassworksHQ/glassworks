@@ -11,13 +11,15 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.energy.EnergyData
+import dev.glassworks.engine.vitro.energy.EnergyPowerGraph
 import dev.glassworks.engine.vitro.energy.EnergyPrefs
 import dev.glassworks.engine.vitro.energy.EnergyTotals
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.truthyText
 
 /**
- * HA's `hui-power-total-badge`, `hui-gas-total-badge` and `hui-water-total-badge` (frontend 20261125.5): what the home uses now,
+ * HA's `hui-power-total-badge`, `hui-gas-total-badge`, `hui-water-total-badge` (frontend 20261125.5) and, since 2027.1,
+ * `hui-energy-rate-total-badge`, which names its resource (20261223.0): what the home uses now,
  * by the sensors in its energy settings ([EnergyTotals]). A tap does nothing. Until the settings are there, and when Home
  * Assistant doesn't give them, there's an empty badge: no pill, but still one of the row's, with the gap beside it.
  */
@@ -26,6 +28,7 @@ internal class EnergyBadge(ctx: VitroCardContext, private val badge: CardConfig,
         POWER("power-total", EnergyTotals.POWER, "mdi:home-lightning-bolt", "ui.panel.lovelace.cards.energy.power_total_title"),
         GAS("gas-total", EnergyTotals.GAS, "mdi:fire", "ui.panel.lovelace.cards.energy.gas_total_title"),
         WATER("water-total", EnergyTotals.WATER, "mdi:water", "ui.panel.lovelace.cards.energy.water_total_title"),
+        HEAT("energy-rate-total", EnergyTotals.HEAT, "mdi:radiator", "ui.panel.lovelace.cards.energy." + "heat_total_title"), // Not in the pinned frontend's words yet.
     }
 
     // A badge that fails on its data mustn't keep the collection's cards from theirs.
@@ -44,6 +47,7 @@ internal class EnergyBadge(ctx: VitroCardContext, private val badge: CardConfig,
             Kind.POWER -> ctx.theme.color("primary-color")
             Kind.GAS -> ctx.theme.color("energy-gas-color")
             Kind.WATER -> ctx.theme.color("energy-water-color")
+            Kind.HEAT -> ctx.theme.color("energy-heat-color")
         }
         icon.setIcon(kind.icon, color)
         blank()
@@ -77,8 +81,11 @@ internal class EnergyBadge(ctx: VitroCardContext, private val badge: CardConfig,
     private fun draw() {
         val p = prefs ?: return
         val read = { id: String -> ctx.store[id]?.let { EnergyTotals.Reading(it.state, it.attributes["unit_of_measurement"] as? String) } }
-        val text = if (kind == Kind.POWER) EnergyTotals.powerText(EnergyTotals.power(p, read, january), HaLocale.current)
-            else EnergyTotals.flowText(EnergyTotals.flow(p, kind.sources, read), HaLocale.current)
+        val text = when (kind) {
+            Kind.POWER -> EnergyTotals.powerText(EnergyTotals.power(p, read, january), HaLocale.current)
+            Kind.HEAT -> EnergyPowerGraph.short(EnergyTotals.metered(p, kind.sources, read), HaLocale.current)
+            else -> EnergyTotals.flowText(EnergyTotals.flow(p, kind.sources, read), HaLocale.current)
+        }
         if (background == null) {
             background = pillLook
             minimumWidth = pillSizePx
@@ -113,6 +120,18 @@ internal class EnergyBadge(ctx: VitroCardContext, private val badge: CardConfig,
 
     companion object {
         /** The energy badge [badge] is, or null for any other. */
-        fun of(badge: CardConfig, ctx: VitroCardContext): EnergyBadge? = Kind.entries.firstOrNull { it.type == badge.type }?.let { EnergyBadge(ctx, badge, it) }
+        fun of(badge: CardConfig, ctx: VitroCardContext): EnergyBadge? = kind(badge, ctx.haConfig())?.let { EnergyBadge(ctx, badge, it) }
+
+        /** The meters a badge can name since 2027.1 (`resource`), whatever its type. */
+        val RESOURCES = mapOf("gas" to Kind.GAS, "water" to Kind.WATER, "heat" to Kind.HEAT)
+
+        /** What [badge] shows. A `resource` counts from 2027.1, and one HA has no rate for is its error ([NewerCards]). */
+        fun kind(badge: CardConfig, haConfig: org.json.JSONObject): Kind? {
+            if (badge.type == Kind.POWER.type) return Kind.POWER
+            val own = when (badge.type) { Kind.GAS.type -> Kind.GAS; Kind.WATER.type -> Kind.WATER; Kind.HEAT.type -> null; else -> return null }
+            if (!HaRelease.has(HaChange.ENERGY_RESOURCES, haConfig)) return own
+            val named = badge.raw.opt("resource")
+            return if (named == null || named == org.json.JSONObject.NULL) own else RESOURCES[named as? String]
+        }
     }
 }
