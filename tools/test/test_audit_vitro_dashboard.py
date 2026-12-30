@@ -3,6 +3,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import re
 import tempfile
 import time
 import unittest
@@ -399,6 +400,36 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 rc, out, err = run_audit({"views": [{"cards": [case["card"]]}]})
                 self.assertEqual(err, "")
                 self.assertEqual("-> NATIVE" in out, case["route"] == "native", out)
+
+    def test_the_clocks_date_matches_engine_shared_cases(self):
+        path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/clock-date-style-cases.json"
+        shared = json.loads(path.read_text(encoding="utf-8"))
+        for case in shared["margins"]:
+            with self.subTest(css=case["css"]):
+                rc, out, err = run_audit({"views": [{"cards": [{"type": "clock", "card_mod": {"style": case["css"]}}]}]})
+                self.assertEqual((rc, err), (0, ""), out)
+                self.assertEqual("WARN" not in out, case["drawn"], out)
+        for case in shared["cases"]:
+            with self.subTest(what=case["what"]):
+                card = {"type": "clock", "date_format": "long", "card_mod": {"style": {"hui-clock-card-digital$": case["css"]}}}
+                rc, out, err = run_audit({"views": [{"cards": [card]}]})
+                self.assertEqual((rc, err), (0, ""), out)
+                self.assertEqual([" ".join(m) for m in re.findall(r"`(\S+) \{ ([\w-]+) \}` isn't drawn natively", out)], case["undrawn"], out)
+                self.assertEqual("WARN" in out, bool(case["undrawn"]), out)
+
+    def test_a_long_clock_sheet_takes_no_more_than_its_length(self):
+        n = 400_000
+        started = time.perf_counter()
+        for text, part in ((".date" * (n // 5), ".date"), (".date-line" * (n // 10) + " x", None), ("(" * (n // 2) + ")" * (n // 2) + ".date", ".date"),
+                           ("[" * n, None), (".date:is(" * 30_000, ".date"), ("." * n, None)):
+            self.assertEqual(auditor.clock_date_part(text), part, text[:20])
+            auditor.needs_interaction(text)
+        for value in ("1" * n, "a-" * (n // 2), "1.1." * (n // 4), "-" * n, "10px " * (n // 5)):
+            auditor.clock_margin_undrawn(value)
+            auditor.clock_date_leaves_out(".date-container", "margin-top", value)
+        sheet = ".date," * 8_000 + ".date { " + "padding: 4px; " * 4_000 + "}"
+        self.assertEqual(auditor.clock_date_undrawn(sheet), [".date { padding }"])
+        self.assertLess(time.perf_counter() - started, 20)
 
     def test_auto_entities_inner_lists_match_engine_shared_cases(self):
         cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"

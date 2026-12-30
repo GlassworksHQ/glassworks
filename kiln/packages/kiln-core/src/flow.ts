@@ -7,7 +7,7 @@ import type { FelDevice } from '@glassworks/fel';
 import { backupFile, backupId, isBackupIdTaken, verifyStoredFile, type BackupFile, type BackupMeta, type BackupStore } from './backup';
 import type { BackupPlan, FlashStep, InstallerLink, LoaderDevice, PatchContext, Recipe } from './recipe';
 import { restartAfterVerification } from './rockusb';
-import { PendingReset, WipeFailed, assertNoPendingReset, checkNoPendingReset, checkWipe, queueWipe } from './wipe';
+import { PendingReset, StorageNotErased, WipeFailed, assertNoPendingReset, checkNoPendingReset, checkWipe, queueWipe, readBootMessage, type BootMessage } from './wipe';
 
 /** How long one adb check may take before the connection counts as gone (adbd restarted under it). */
 const ADB_CHECK_MS = 10_000;
@@ -23,7 +23,7 @@ export type Phase = 'boot' | 'backup' | 'patch' | 'flash' | 'verify';
 export interface InstallStop {
   check: 'layout' | 'backupRead' | 'bootMismatch' | 'bootInspect' | 'backupSave' | 'backupVerify'
     | 'bootPrepare' | 'appDownload' | 'writePlan' | 'flash' | 'verify' | 'restart';
-  loader?: 'restored' | 'unconfirmed';
+  loader?: 'restored' | 'kept' | 'unconfirmed';
 }
 export type Bar = 'backup' | 'patch' | 'flash' | 'verify';
 /**
@@ -64,7 +64,7 @@ export interface Devices {
 export interface FlowDeps<A extends string> {
   asset(name: A, onProgress?: (done: number, total: number) => void): Promise<Uint8Array>;
   hasAsset(name: A): Promise<boolean>;
-  backups: Pick<BackupStore, 'save' | 'original'> & Partial<Pick<BackupStore, 'files'>>;
+  backups: Pick<BackupStore, 'save' | 'original'> & Partial<Pick<BackupStore, 'files' | 'file' | 'list'>>;
   key: AdbKey;
   devices: Devices;
   sleep?: (ms: number) => Promise<void>;
@@ -98,11 +98,108 @@ export function fmtSize(n: number): string {
 const short = (sha: string) => `${sha.slice(0, 4)}…${sha.slice(-4)}`;
 const stamp = () => new Date().toTimeString().slice(0, 8);
 
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
 /**
  * Logged once a recipe's `restoreLoader` has put back, verified, what its connect step wrote, after `install()` stopped
  * before any main partition: the panel is as it was before this install. The wizard matches it (state.ts).
  */
 export const LOADER_PUT_BACK = 'original loader back and verified: this install left the panel as it was';
+/** Logged when Install or Undo keeps recovery mode open instead of restoring the original loader, because boot may not start. */
+export const LOADER_KEPT = 'stopped before writing boot; keeping recovery mode open so the panel stays reachable';
+/** Fixed BackupRefused message raised by bootFromFel when browser storage fails to save or read back a loader checkpoint. */
+export const LOADER_STORAGE_ERROR = 'Could not save the loader in browser storage. Nothing was written.';
+
+type LoaderRecoveryOutcome = 'none' | 'restored' | 'kept';
+
+/**
+ * Shared loader-recovery rule for both Install and Undo stops before writing `boot`:
+ * - PendingReset never restores the loader or restarts.
+ * - Arrived with the original loader: put the original loader back, except `forceKeep` (interrupted / unreadable / corrupt).
+ * - Arrived with Kiln's temporary (or partly written) loader: put the original loader back ONLY when the installed boot
+ *   is positively whole via `isWholeBoot` (full standard header `id` hash from `@glassworks/bootpatch`). If `isWholeBoot`
+ *   is omitted, there is no proof so the temporary loader is kept. If boot wasn't read yet, read it once; read error or
+ *   no proof keeps the temporary loader and logs `LOADER_KEPT`.
+ *
+ * Known limit: some stock boots do not carry a full standard header `id` (noted on those frames' recipes). If a first
+ * Install there stops after the temporary loader went in and a later try stops early, the screen stays dark until an
+ * install or restore finishes. That is the safe side. Never use "matches a saved backup" as extra proof, because a
+ * backup can be taken from a half-written boot.
+ */
+async function recoverLoaderOnStop(args: {
+  err: unknown;
+  kind: 'install' | 'undo';
+  fb: InstallerLink;
+  bootPart: string;
+  restoreLoader?: (fb: InstallerLink, log: (s: string) => void) => Promise<void>;
+  hadTemporaryLoader?: boolean;
+  installedBoot?: Uint8Array;
+  isWholeBoot?: (boot: Uint8Array) => Promise<boolean> | boolean;
+  forceKeep?: boolean;
+  log: (s: string) => void;
+  onUnconfirmed?: () => void;
+}): Promise<LoaderRecoveryOutcome> {
+  const { err, kind, fb, bootPart, restoreLoader, hadTemporaryLoader, forceKeep, log } = args;
+  if (!restoreLoader) {
+    if (err instanceof StaleInterruptedRecordError) {
+      log('restarting panel into Android so apps can be removed first');
+      await fb.reboot().catch(() => {});
+    }
+    return 'none';
+  }
+  if (err instanceof PendingReset) return 'none';
+
+  let keep = Boolean(forceKeep);
+  if (!keep && hadTemporaryLoader) {
+    let whole = false;
+    if (args.isWholeBoot) {
+      let bootBytes = args.installedBoot;
+      if (!bootBytes) {
+        try {
+          bootBytes = await fb.readPartition(bootPart);
+        } catch {
+          bootBytes = undefined;
+        }
+      }
+      if (bootBytes) {
+        try {
+          whole = Boolean(await args.isWholeBoot(bootBytes));
+        } catch {
+          whole = false;
+        }
+      }
+    }
+    keep = !whole;
+  }
+
+  if (keep) {
+    log(LOADER_KEPT);
+    return 'kept';
+  }
+
+  log(kind === 'install'
+    ? 'install stopped before writing boot; restoring the original loader'
+    : 'undo refused before writing boot; restoring the original loader');
+  try {
+    await restartAfterVerification(restoreLoader(fb, log), log);
+    log(LOADER_PUT_BACK);
+    return 'restored';
+  } catch (restoreErr) {
+    args.onUnconfirmed?.();
+    const why = restoreErr instanceof Error ? restoreErr.message : String(restoreErr);
+    log(`could not restore the original loader automatically: ${why}`);
+    const base = (err instanceof Error ? err.message : String(err))
+      .replace(/\s*Nothing was (?:changed|written)[.;]?/gi, '');
+    if (kind === 'install') {
+      throw new Error(`${base} Automatic loader recovery did not finish (${why}); check the panel and try again.`);
+    }
+    throw new Error(`${base} Kiln couldn't automatically restore the original loader (${why}). Put the panel back in recovery mode and try again.`);
+  }
+}
 
 export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDevice> {
   private readonly sleep: (ms: number) => Promise<void>;
@@ -119,7 +216,7 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
    * When `opts.forUndo` is true, install-only assets (`fel.installAssets`, `fel.brandingAssets`) are skipped so undo
    * never fails on downloads it does not use.
    */
-  async bootFromFel(fel: D, opts?: { forUndo?: boolean }): Promise<void> {
+  async bootFromFel(fel: D, opts?: { forUndo?: boolean; have?: ReadonlyMap<string, Uint8Array> }): Promise<void> {
     fel.log = (l) => this.log(l);
     const writes = this.recipe.fel.writes;
     const p = (overall: number, title: string, sub: string, phasePct = 0, phase: Phase = 'boot') =>
@@ -144,21 +241,66 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
     }
     if (this.recipe.fel.checkpoint) {
       const store = this.d.backups;
-      if (!store.files) throw new BackupRefused('Cannot verify browser storage. Nothing was written.');
       p(0.008, 'Backing up the loader', 'Checking the saved copy before writing');
       const { part, data } = await this.recipe.fel.checkpoint(fel);
       if (!data.length) throw new BackupRefused('Empty loader backup. Nothing was written.');
       const file = await backupFile(part, data);
-      const meta: BackupMeta = {
-        id: backupId(this.recipe.backup.idPrefix + '-loader') + '-' + crypto.randomUUID(),
-        created: new Date().toISOString(), checkpoint: true, bootWasPatched: false,
-        files: [{ part, size: data.length, sha256: file.sha256 }],
-      };
-      await store.save(meta, [file]);
-      const [saved] = await store.files(meta);
-      if (!saved || saved.part !== part || (await backupFile(part, saved.data)).sha256 !== meta.files[0]!.sha256)
-        throw new BackupRefused('The saved loader does not match the panel. Nothing was written.');
-      this.log('Loader saved in this browser and verified');
+      let reused = false;
+
+      // (a) On Undo, reuse the confirmed backup's own loader copy if its bytes match (re-hashed, never trusting recorded hash).
+      const haveBytes = opts?.have?.get(part);
+      if (haveBytes && sameBytes(haveBytes, data) && (await backupFile(part, haveBytes)).sha256 === file.sha256) {
+        this.log('Loader copy already verified in the chosen backup');
+        reused = true;
+      }
+
+      // (b) Reuse an existing saved checkpoint or full backup whose read-back bytes match byte for byte.
+      if (!reused && store.list && (store.file || store.files)) {
+        let records: BackupMeta[] = [];
+        try {
+          records = await store.list();
+        } catch {
+          /* storage listing failed; fall through to save */
+        }
+        for (const rec of records) {
+          const entry = rec.files.find((f) => f.part === part && f.size === data.length && f.sha256 === file.sha256);
+          if (!entry) continue;
+          try {
+            const cand = store.file
+              ? await store.file(rec, part)
+              : (await store.files?.(rec))?.find((f) => f.part === part);
+            if (cand && cand.part === part && sameBytes(cand.data, data) && (await backupFile(part, cand.data)).sha256 === file.sha256) {
+              this.log(`Loader copy already saved in this browser (${rec.id}) and verified`);
+              reused = true;
+              break;
+            }
+          } catch {
+            /* damaged or unreadable stored copy: try the next candidate */
+          }
+        }
+      }
+
+      if (!reused) {
+        if (!store.files) throw new BackupRefused('Cannot verify browser storage. Nothing was written.');
+        const meta: BackupMeta = {
+          id: backupId(this.recipe.backup.idPrefix + '-loader') + '-' + crypto.randomUUID(),
+          created: new Date().toISOString(), checkpoint: true, bootWasPatched: false,
+          files: [{ part, size: data.length, sha256: file.sha256 }],
+        };
+        let saved: BackupFile | undefined;
+        try {
+          await store.save(meta, [file]);
+          saved = (await store.files(meta)).at(0);
+        } catch (e) {
+          const why = e instanceof Error ? e.message : String(e);
+          this.log(`Could not save loader copy in browser storage: ${why}`);
+          throw new BackupRefused('Could not save the loader in browser storage. Nothing was written.', { cause: e });
+        }
+        if (!saved || saved.part !== part || !sameBytes(saved.data, data) || (await backupFile(part, saved.data)).sha256 !== file.sha256) {
+          throw new BackupRefused('The saved loader does not match the panel. Nothing was written.');
+        }
+        this.log('Loader saved in this browser and verified');
+      }
     }
     const title = writes?.title ?? 'Starting the installer on the panel';
     const sub = writes?.sub ?? 'Loading it into memory · nothing is written';
@@ -205,11 +347,18 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
   }
 
   /** Steps 3-8. Returns once the panel is rebooting into the patched Android. */
-  async install(fb: InstallerLink, opts?: { checkPendingReset?: string; onStop?: (stop: InstallStop) => void }): Promise<{ meta: BackupMeta; files: BackupFile[]; bootSha256: string }> {
+  async install(fb: InstallerLink, opts?: { checkPendingReset?: string; hadTemporaryLoader?: boolean; shouldAbort?: () => boolean; onStop?: (stop: InstallStop) => void }): Promise<{ meta: BackupMeta; files: BackupFile[]; bootSha256: string }> {
     checkBackupPlan(this.recipe.backup);
     fb.log = (l) => { this.log(l); };
     let wroteMain = false;
     let check: InstallStop['check'] = 'appDownload';
+    let verifiedBoot: Uint8Array | undefined;
+    const stopIfAborted = () => {
+      if (opts?.shouldAbort?.()) {
+        this.log('session closed before writing; stopping');
+        throw new SessionClosedError();
+      }
+    };
     try {
       // started now, so it downloads while the backup reads; awaited before the first write
       const ahead = this.d.fetchAhead?.();
@@ -217,6 +366,7 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
       // 3: layout
       check = 'layout';
       this.log(await this.recipe.checkLayout(fb));
+      stopIfAborted();
       const pendingResetPart = opts?.checkPendingReset;
       const parts = this.recipe.backup.parts;
       if (pendingResetPart && !parts.includes(pendingResetPart)) {
@@ -257,6 +407,7 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
         check = 'bootMismatch';
         throw new Error('two reads of boot differ: USB is unreliable here. Nothing was changed; try another cable or port.');
       }
+      verifiedBoot = boot.data;
       this.log('boot read twice, hashes match');
       check = 'bootInspect';
       let bootWasPatched: boolean;
@@ -307,6 +458,7 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
       }
 
       // 5: patch
+      stopIfAborted();
       check = 'bootPrepare';
       const ph = (phase: Phase, overall: number, phasePct: number, title: string, sub: string) =>
         this.ui.progress({ overall, phase, phasePct, title, sub, bars: { backup: 1, patch: phase === 'patch' ? phasePct : 1 } });
@@ -320,6 +472,7 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
         log: (l) => this.log(l),
       };
       const image = await this.recipe.patchBoot(ctx);
+      stopIfAborted();
       const patchedSha = (await backupFile('boot', image)).sha256;
       // The same boot back is fine on a re-run (already patched), never on a stock boot.
       if (patchedSha === boot.sha256 && !bootWasPatched) throw new Error('the patch left boot unchanged, so there is nothing to install. Nothing was written.');
@@ -331,6 +484,7 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
         ph('patch', 0.6, 1, 'Preparing the new software', 'Downloading the app');
         await ahead;
         this.log('app downloaded and checked');
+        stopIfAborted();
       }
 
       // 6-7: the frame's other writes; 8: boot, so a failure before it leaves the panel booting; then what a writing
@@ -344,6 +498,7 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
       if (unbacked) throw new Error(`this recipe writes ${unbacked.part} without backing it up and restoring it on undo. Nothing was written.`);
       const steps = [...before, { part: 'boot', data: image, what: 'Writing the new software' }, ...after];
 
+      stopIfAborted();
       const flashTotal = steps.reduce((n, s) => n + s.data.length, 0);
       let flashed = 0;
       wroteMain = true;
@@ -373,22 +528,21 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
       return { meta, files, bootSha256: patchedSha };
     } catch (err) {
       const stop: InstallStop = { check };
-      // Never run restoreLoader on PendingReset: putting the loader back reboots the panel into the waiting request.
-      if (!wroteMain && this.recipe.restoreLoader && !(err instanceof PendingReset)) {
-        this.log('install stopped before writing boot; restoring the original loader');
-        try {
-          const log = (s: string) => { this.log(s); };
-          await restartAfterVerification(this.recipe.restoreLoader(fb, log), log);
-          this.log(LOADER_PUT_BACK);
-          stop.loader = 'restored';
-        } catch (restoreErr) {
-          opts?.onStop?.({ check, loader: 'unconfirmed' });
-          const why = restoreErr instanceof Error ? restoreErr.message : String(restoreErr);
-          this.log(`could not restore the original loader automatically: ${why}`);
-          const base = (err instanceof Error ? err.message : String(err))
-            .replace(/\s*Nothing was (?:changed|written)[.;]?/gi, '');
-          throw new Error(`${base} Automatic loader recovery did not finish (${why}); check the panel and try again.`);
-        }
+      if (!wroteMain) {
+        const outcome = await recoverLoaderOnStop({
+          err,
+          kind: 'install',
+          fb,
+          bootPart: this.recipe.backup.restoreBoot ?? 'boot',
+          restoreLoader: this.recipe.restoreLoader,
+          hadTemporaryLoader: opts?.hadTemporaryLoader,
+          installedBoot: verifiedBoot,
+          isWholeBoot: this.recipe.backup.isWholeBoot,
+          log: (s) => { this.log(s); },
+          onUnconfirmed: () => { opts?.onStop?.({ check, loader: 'unconfirmed' }); },
+        });
+        if (outcome === 'restored') stop.loader = 'restored';
+        else if (outcome === 'kept') stop.loader = 'kept';
       }
       opts?.onStop?.(stop);
       throw err;
@@ -430,6 +584,83 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
 /** A backup undo won't put back. Thrown before anything is written. */
 export class BackupRefused extends Error {}
 
+/** Raised before the first write on Undo when the panel's installed boot image doesn't match the backup's invariant parts. */
+export class BootMismatchError extends Error {
+  constructor(
+    readonly diffs: readonly string[],
+    readonly summary: string,
+    readonly installedSha256: string,
+    readonly interrupted = false,
+    readonly corrupt = false,
+    readonly loaderKept = false,
+  ) {
+    super(`This backup does not match the software on the panel (${summary}). The boot image was not written.`);
+    this.name = 'BootMismatchError';
+  }
+}
+
+/** Raised before the first write on Undo when the panel's installed boot image cannot be parsed to verify a match. */
+export class BootUnreadableError extends Error {
+  constructor(
+    readonly reason: string,
+    readonly installedSha256?: string,
+    readonly interrupted = false,
+    readonly loaderKept = false,
+  ) {
+    super(`Could not verify whether this backup matches the panel (${reason}). The boot image was not written.`);
+    this.name = 'BootUnreadableError';
+  }
+}
+
+/** Raised when Undo skipped Remove Glassworks using an old interrupted-restore record, but Loader finds a whole boot. */
+export class StaleInterruptedRecordError extends Error {
+  constructor() {
+    super('No interrupted restore was found on the panel: its boot image is whole. The boot image was not written.');
+    this.name = 'StaleInterruptedRecordError';
+  }
+}
+
+/** Raised before the first write when the caller's session closed during pre-write checks (loader recovery still runs). */
+export class SessionClosedError extends Error {
+  constructor() {
+    super('Session closed before writing started.');
+    this.name = 'SessionClosedError';
+  }
+}
+
+/** Options object passed as the 9th argument to `restoreFromBackup` (kept as a single extensible object for all callers). */
+export interface RestoreOptions {
+  /** Keeps what `erasesStorage` is about to erase. Without it, such a plan is refused. */
+  keepStorage?: (start: Uint8Array) => Promise<void>;
+  backupId?: string;
+  bootOverride?: BootOverride;
+  /** True when the panel already arrived with Kiln's temporary (or partly written) loader. */
+  hadTemporaryLoader?: boolean;
+  /** True when Connect was reached via a saved interrupted-restore hint (or unverified panel retry): refuse if boot is whole and non-stock. */
+  requireInterrupted?: boolean;
+  /** Returns true when the owning UI session has closed; checked inside the pre-write block so loader recovery still runs before any write. */
+  shouldAbort?: () => boolean;
+  onCheckProgress?: (done: number, total: number) => void;
+  /** Called after every pre-write check has passed and before the first write, with the installed boot just read. */
+  onBeforeWrite?: (installedBoot: Uint8Array, backupBoot: Uint8Array) => Promise<void>;
+  /** Called unconditionally right before the first byte of the restore write loop, even on frames without compareBoot. After `erasesStorage`'s copy and erase. */
+  onWriteStart?: () => void;
+  /** Returns true when a mismatched or unreadable installed boot proves an interrupted restore of this backup. */
+  isInterrupted?: (installedBoot: Uint8Array, backupBoot: Uint8Array, installedSha256?: string) => Promise<boolean>;
+  /** Called when restoring the original loader after a pre-write stop fails (Copy A may be half-written). */
+  onLoaderUnconfirmed?: () => void;
+}
+
+/** Explicit confirmation bound to one panel's installed boot SHA-256 and one backup id. */
+export interface BootOverride {
+  kind: 'mismatch' | 'unreadable';
+  backupId?: string;
+  /** SHA-256 of the installed boot bytes read when confirmed; omitted only when no bytes were available to hash. */
+  installedSha256?: string;
+  /** True when the user confirmed "Continue this restore" on an already-proven interrupted boot. */
+  interrupted?: boolean;
+}
+
 /**
  * Throws BackupRefused unless undo can put this backup back: it has every restore part (boot among
  * them), its boot isn't already patched, and no part the plan can tell is already ours. Call it
@@ -461,34 +692,170 @@ export async function checkRestorable(plan: BackupPlan, files: ReadonlyMap<strin
  * takes Android's bootloader message (wipe.ts), for undo's factory reset. It is read and checked with the backup, before
  * anything is written, and written last, after every restore part, so a refusal or a failed write leaves the original
  * software back without the reset rather than a reset without the original software.
+ *
+ * A plan that `erasesStorage` has the app storage erased first, after every check: the original system can't open what
+ * ours saved there, so a stop between the two must never leave the original system with ours. What is erased goes to
+ * `opts.keepStorage` before that, and undo stops if it can't be kept. `onProgress` hears of it as the part APP_STORAGE: `read`
+ * for the copy, which writes nothing, and `write` once the erase begins. A
+ * request waiting in the plan's `bootMessage` would send the original system to recovery, so it stops undo as well.
  */
 export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, files: Map<string, Uint8Array>, log: (s: string) => void,
-  onProgress?: (part: string, phase: 'write' | 'verify', done: number, total: number) => void,
-  restoreLoader?: (fb: InstallerLink, log: (s: string) => void) => Promise<void>, wipe?: string, pendingResetPart?: string): Promise<void> {
+  onProgress?: (part: string, phase: 'read' | 'write' | 'verify', done: number, total: number) => void,
+  restoreLoader?: (fb: InstallerLink, log: (s: string) => void) => Promise<void>, wipe?: string,
+  pendingResetPart?: string, opts?: RestoreOptions): Promise<void> {
   let wipeRead: Uint8Array | undefined;
+  let storage: { read: () => Promise<Uint8Array>; erase: () => Promise<void>; keep: (start: Uint8Array) => Promise<void> } | undefined;
+  let checkedInstalledBoot: Uint8Array | undefined;
+  let checkedBackupBoot: Uint8Array | undefined;
+  const bootPart = plan.restoreBoot ?? 'boot';
+  const stopIfAborted = () => {
+    if (opts?.shouldAbort?.()) {
+      log('session closed before writing; stopping');
+      throw new SessionClosedError();
+    }
+  };
+  fb.log = log; // what the connection itself has to say, as on an install
   try {
     await checkRestorable(plan, files);
-    await plan.checkUndo?.(fb, files);
     if (wipe) wipeRead = await checkWipe(fb, wipe);
     else if (pendingResetPart) await checkNoPendingReset(fb, pendingResetPart);
-  } catch (err) {
-    // Never run restoreLoader on PendingReset: putting the loader back reboots the panel into the waiting request.
-    if (restoreLoader && !(err instanceof PendingReset)) {
-      log('undo refused before writing boot; restoring the original loader');
+    await plan.checkUndo?.(fb, files);
+    if (plan.erasesStorage) {
+      if (!(fb.readStorage && fb.eraseStorage && opts?.keepStorage)) throw new StorageNotErased('this connection can\'t keep and erase the app storage. Nothing was written.', false);
+      storage = { read: fb.readStorage.bind(fb), erase: fb.eraseStorage.bind(fb), keep: opts.keepStorage };
+    }
+    if (plan.bootMessage) await nothingWaiting(fb, plan.bootMessage, log, plan);
+    stopIfAborted();
+    if (plan.compareBoot) {
+      const backupBoot = files.get(bootPart);
+      if (backupBoot) {
+        // Always read installed boot even when an override was confirmed so an override for one panel
+        // can never skip comparison on another panel. On USB read error, try once more, then fail cleanly.
+        const readOnce = () => fb.readPartition(bootPart, (done, total) => { opts?.onCheckProgress?.(done, total); });
+        let installedBoot: Uint8Array;
+        try {
+          installedBoot = await readOnce();
+        } catch (firstErr) {
+          log(`could not read ${bootPart} to check against this backup (${firstErr instanceof Error ? firstErr.message : String(firstErr)}); trying once more`);
+          installedBoot = await readOnce();
+        }
+        checkedInstalledBoot = installedBoot;
+        checkedBackupBoot = backupBoot;
+        stopIfAborted();
+        const liveSha = installedBoot.length > 0 ? (await backupFile(bootPart, installedBoot)).sha256 : undefined;
+        const cmp = await plan.compareBoot(installedBoot, backupBoot);
+        if (cmp.status === 'match') {
+          if (opts?.requireInterrupted && !cmp.stockAlready) {
+            // Throw stale only when the panel still runs a whole Glassworks-patched boot (e.g. Glassworks
+            // reinstalled elsewhere or another panel). A finished stock boot with trailing leftover bytes from
+            // an earlier larger patched image has `stockAlready: false` yet `isPatched: false`, so carry on.
+            let whole = true;
+            if (plan.isWholeBoot) {
+              try { whole = Boolean(await plan.isWholeBoot(installedBoot)); }
+              catch { whole = false; }
+            }
+            let patched = false;
+            if (whole) {
+              try { patched = Boolean(await plan.isPatched(installedBoot)); }
+              catch { patched = false; }
+            }
+            if (whole && patched) {
+              log(`${bootPart} is whole and still patched (no interrupted restore); stopping before writing so apps can be removed first`);
+              throw new StaleInterruptedRecordError();
+            }
+          }
+          log(cmp.stockAlready
+            ? `${bootPart} already matches this backup`
+            : `${bootPart} matches this backup`);
+        } else if (cmp.status === 'mismatch') {
+          const ov = opts?.bootOverride;
+          const confirmed = Boolean(
+            ov?.kind === 'mismatch'
+            && ov.backupId === opts?.backupId
+            && liveSha !== undefined
+            && ov.installedSha256 === liveSha,
+          );
+          if (confirmed) {
+            log('continuing restore despite boot mismatch (confirmed for this panel and backup)');
+          } else {
+            const interrupted = await opts?.isInterrupted?.(installedBoot, backupBoot, liveSha).catch(() => false) ?? false;
+            const corrupt = Boolean(cmp.corrupt);
+            throw new BootMismatchError(cmp.diffs ?? [], cmp.summary ?? 'the panel software differs from this backup', liveSha ?? '', interrupted, corrupt, false);
+          }
+        } else {
+          if (cmp.which === 'backup' || /^backup boot:/i.test(cmp.reason ?? '')) {
+            throw new BackupRefused(`this backup's boot image can't be read (${cmp.reason ?? 'unknown format'})`);
+          }
+          const ov = opts?.bootOverride;
+          const confirmed = Boolean(
+            ov?.kind === 'unreadable'
+            && ov.backupId === opts?.backupId
+            && (liveSha === undefined ? ov.installedSha256 === undefined : ov.installedSha256 === liveSha),
+          );
+          if (confirmed) {
+            log(`continuing restore after unreadable ${bootPart} (${cmp.reason ?? 'unknown format'}; confirmed)`);
+          } else {
+            const interrupted = await opts?.isInterrupted?.(installedBoot, backupBoot, liveSha).catch(() => false) ?? false;
+            throw new BootUnreadableError(cmp.reason ?? 'unknown format', liveSha, interrupted, false);
+          }
+        }
+      }
+    }
+    stopIfAborted();
+    if (checkedInstalledBoot && checkedBackupBoot && opts?.onBeforeWrite) {
       try {
-        await restartAfterVerification(restoreLoader(fb, log), log);
-      } catch (restoreErr) {
-        const why = restoreErr instanceof Error ? restoreErr.message : String(restoreErr);
-        log(`could not restore the original loader automatically: ${why}`);
-        const base = (err instanceof Error ? err.message : String(err))
-          .replace(/\s*Nothing was (?:changed|written)[.;]?/gi, '');
-        throw new Error(`${base} Kiln couldn't automatically restore the original loader (${why}). Put the panel back in recovery mode and try again.`);
+        await opts.onBeforeWrite(checkedInstalledBoot, checkedBackupBoot);
+      } catch (e) {
+        log(`could not save pre-write restore fingerprint (${e instanceof Error ? e.message : String(e)}); continuing`);
+      }
+    }
+    stopIfAborted();
+  } catch (err) {
+    const forceKeep = (err instanceof BootMismatchError && (err.interrupted || err.corrupt))
+      || err instanceof BootUnreadableError;
+    const outcome = await recoverLoaderOnStop({
+      err,
+      kind: 'undo',
+      fb,
+      bootPart,
+      restoreLoader,
+      hadTemporaryLoader: opts?.hadTemporaryLoader,
+      installedBoot: checkedInstalledBoot,
+      isWholeBoot: plan.isWholeBoot,
+      forceKeep,
+      log,
+      onUnconfirmed: opts?.onLoaderUnconfirmed,
+    });
+    if (outcome === 'kept') {
+      if (err instanceof BootMismatchError) {
+        throw new BootMismatchError(err.diffs, err.summary, err.installedSha256, err.interrupted, err.corrupt, true);
+      }
+      if (err instanceof BootUnreadableError) {
+        throw new BootUnreadableError(err.reason, err.installedSha256, err.interrupted, true);
       }
     }
     throw err;
   }
+  if (storage) {
+    onProgress?.(APP_STORAGE, 'read', 0, 1);
+    const refused = (what: string, why?: 'copy') => (e: unknown): never => {
+      throw e instanceof StorageNotErased ? e : new StorageNotErased(`${what}: ${e instanceof Error ? e.message || e.name : String(e)}`, false, why);
+    };
+    const start = await storage.read().catch(refused('couldn\'t read the app storage to keep a copy first'));
+    if (start.some((b) => b !== 0)) {
+      await storage.keep(start).catch(refused('this browser couldn\'t keep a copy of the app storage first', 'copy'));
+      log(`app storage: the ${fmtSize(start.length)} to erase are kept in this browser`);
+    } else log('app storage: already empty');
+    stopIfAborted();
+    onProgress?.(APP_STORAGE, 'write', 0, 1);
+    await storage.erase();
+    onProgress?.(APP_STORAGE, 'verify', 1, 1);
+    log('app storage erased and read back');
+  }
+  opts?.onWriteStart?.();
   for (const part of plan.restore) {
     await fb.flashVerified(part, files.get(part)!, (phase, d, t) => onProgress?.(part, phase, d, t));
+    await fb.flushWrites?.();
     log(`${part} restored and verified`);
   }
   if (wipe && wipeRead) {
@@ -500,6 +867,26 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
     }
   }
   await restartAfterVerification(fb.reboot(), log);
+}
+
+/** `onProgress`'s name for the app storage while undo erases it (BackupPlan.erasesStorage). */
+export const APP_STORAGE = 'app storage';
+
+/** Throws unless the bootloader message in `part` could be read and no request waits there. Nothing has been written yet. */
+async function nothingWaiting(fb: InstallerLink, part: string, log: (s: string) => void, plan: BackupPlan): Promise<void> {
+  let m: BootMessage | undefined;
+  try {
+    const data = await fb.readPartition(part);
+    m = readBootMessage(data);
+    const note = plan.bootMessageNote?.(data);
+    if (note) log(`${part}: ${note}`);
+  } catch (e) {
+    throw new StorageNotErased(`couldn't read whether a request is waiting in ${part}: ${e instanceof Error ? e.message : String(e)}`, false);
+  }
+  if (!m) { log(`${part}: no request is waiting`); return; }
+  const request = [m.command, ...m.args].join(' ');
+  log(`${part}: a request is waiting for the next start: ${request}`);
+  throw new PendingReset(m.command === 'boot-recovery' ? 'clear-first' : 'ask-first', request, `A request is waiting in ${part}: ${request}. Nothing was written.`);
 }
 
 /** Throws unless the plan reads and restores boot, reads every part undo writes, can tell a patched boot, and checks only parts undo writes. */

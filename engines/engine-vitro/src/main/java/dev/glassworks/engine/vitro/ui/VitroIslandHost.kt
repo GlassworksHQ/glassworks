@@ -343,6 +343,15 @@ internal fun VitroView.updateCardsHidden() {
     viewCache.overlayFrames.values.forEach(::follow)
     popUps.content?.let(::follow)
     OpenWindows.follow(this)
+    followWaitingLayouts()
+}
+
+/** Cards that wait for their layout get it while someone can see their page: nothing covers it and the screen is on ([ViewportCull.follow]). */
+internal fun VitroView.followWaitingLayouts() {
+    val seen = nativeShown && !cover.hides
+    for (root in viewCache.values + listOfNotNull(popUps.content)) {
+        (((root as? SubviewFrame)?.scroll ?: root) as? ViewportCull.Scroller)?.cull?.follow(!seen || root.visibility != VISIBLE)
+    }
 }
 
 /**

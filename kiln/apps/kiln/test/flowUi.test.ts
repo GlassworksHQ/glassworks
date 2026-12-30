@@ -215,7 +215,11 @@ describe('the real InstallFlow through the wizard', () => {
     const stock = (n: string, size: number) => new Uint8Array(size).map((_, i) => (i * 7 + n.length) & 0xff);
     const parts: [string, Uint8Array][] = [['boot', demoBootImage(0x200000)], ['vbmeta', stock('vbmeta', 0x10000)], ['bootloader', stock('bootloader', 0x40000)]];
     const misc = new Uint8Array(0x10000).map((_, i) => (i < BCB_BYTES ? 0 : i & 0xff)); // an empty message, as the panel's is
-    const uboot = new FakeUboot([...parts.map(([n, d]): [string, Uint8Array] => [n, new Uint8Array(d.length).fill(0x55)]), ['misc', misc], ['super', 0x60000000]]);
+    const uboot = new FakeUboot([
+      ...parts.map(([n, d]): [string, Uint8Array] => [n, n === 'boot' ? d.slice() : new Uint8Array(d.length).fill(0x55)]),
+      ['misc', misc],
+      ['super', 0x60000000],
+    ]);
     const meta = { id: 's1-backup-20261202-090000', created: '2026-12-02T09:00:00Z', bootWasPatched: false, files: [] } as unknown as BackupMeta;
     const { s } = session(uboot, { meta, files: parts.map(([part, data]) => ({ part, data }) as BackupFile) });
     await s.openUndo();

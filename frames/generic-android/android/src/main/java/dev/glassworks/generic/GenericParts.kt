@@ -290,7 +290,7 @@ class GenericParts(pocketOffered: Boolean = true) : AppParts {
                 paneContext,
                 screen,
                 schedule = { ms, action -> exec.schedule({ action() }, ms, TimeUnit.MILLISECONDS) },
-                play = { assist.timerChime(chimes.timer) },
+                play = { heard -> assist.timerChime(chimes.timer, heard) },
                 silence = chimes.timer::cancel,
             ).also { assist.wakeWordTaken = it::dismissByWakeWord },
             NotificationsPane(

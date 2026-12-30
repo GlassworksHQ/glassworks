@@ -37,7 +37,7 @@ import kotlin.math.roundToInt
 
 /**
  * The live activities over the dashboard and the screensaver (#3551), inside [NotificationOverlay]: a row of badges at
- * the top centre, with the selected activity expanded in a card just below its badge.
+ * the top centre, or a [column] of two on a small screen, with the selected activity expanded in a card just below its badge.
  *
  * - A badge is drawn as a voice timer's pill ([GlassPill]): the title in small capitals, a large value (the clock, else
  *   the chip text, else the percent), and the progress as the bar along the bottom. At most [MAX_BADGES] show, fewer
@@ -259,17 +259,19 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
     /** The badges in one row at most [room] px wide. */
     private fun row(room: Int): View {
         val gap = pillGap
-        val pills = MutableList(minOf(MAX_BADGES, badges.size)) { badge(badges[it]) }
         val more = plus(badges.size)
         more.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
-        var width = 0
-        for (v in pills) {
-            v.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
-            width += v.measuredWidth + gap
+        fun some(short: Boolean) = MutableList(minOf(MAX_BADGES, badges.size)) { i ->
+            badge(badges[i], short).also { it.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED) }
         }
+        var pills = some(false)
         // Reserve the count only once some badges no longer fit.
-        fun rowWidth() = if (badges.size > pills.size) width + more.measuredWidth else width - gap
-        while (pills.size > 1 && rowWidth() > room) width -= pills.removeAt(pills.lastIndex).measuredWidth + gap
+        fun rowWidth() = pills.sumOf { it.measuredWidth + gap } + if (badges.size > pills.size) more.measuredWidth else -gap
+        // On a small screen, a row of several stays clear of the dashboard's title.
+        val most = if (compact) room - 2 * px(TITLE_ROOM_DP - MARGIN_DP) else room
+        if (compact && pills.size > 1 && rowWidth() > most) pills = some(true)
+        if (compact && badges.size == 2 && rowWidth() > most) return column(some(false), room)
+        while (pills.size > 1 && rowWidth() > most) pills.removeAt(pills.lastIndex)
         if (pills.size == 1) shrink(pills[0], rowWidth() - room)
         if (expandedActivity != null) {
             val index = badges.indexOfFirst { it.activity == expandedActivity }
@@ -291,6 +293,24 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
         }
     }
 
+    /** Two badges whose names are too long to share a row on a small screen: one above the other, with more of each name than in
+     * a row. The card opens in their middle ([anchor] stays null). */
+    private fun column(pills: List<LinearLayout>, room: Int): View {
+        for (v in pills) {
+            if (v.childCount > 1) (v.getChildAt(0) as TextView).maxWidth = px(COLUMN_NAME_MAX_DP)
+            v.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
+            shrink(v, v.measuredWidth - room)
+        }
+        clocks.removeAll { (v, _) -> v !in pills }
+        targets += pills
+        return LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            clipChildren = false
+            pills.forEachIndexed { i, v -> addView(v, LinearLayout.LayoutParams(-2, -2).apply { if (i > 0) topMargin = pillGap }) }
+        }
+    }
+
     /** Takes [over] px off a badge that is too wide alone: its title first, then its value. */
     private fun shrink(pill: LinearLayout, over: Int) {
         var left = over
@@ -303,7 +323,8 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
         }
     }
 
-    private fun badge(e: Entry): LinearLayout = LinearLayout(context).apply {
+    /** [short]: without the room a timer from another panel has in its title. The description and the card keep it. */
+    private fun badge(e: Entry, short: Boolean = false): LinearLayout = LinearLayout(context).apply {
         val l = e.notification.live!!
         val title = e.notification.title.ifEmpty { e.notification.message }
         val value = valueText(e)
@@ -312,7 +333,7 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
         onPill(l.progress)
         addView(if (value == null) g.text(TITLE_ALONE_SP, weight = Inter.MEDIUM).apply { text = title; maxWidth = px(TITLE_ALONE_MAX_DP); oneLine() }
         else g.text(if (compact) GlassPill.COMPACT_NAME_SP else GlassPill.NAME_SP, o.look.glassMu, Inter.MEDIUM).apply {
-            text = title.uppercase(Language.locale)
+            text = (if (short) title.substringBefore(ROOM_MARK) else title).uppercase(Language.locale)
             letterSpacing = if (compact) GlassPill.COMPACT_NAME_SPACING else GlassPill.NAME_SPACING
             maxWidth = px(if (compact) GlassPill.COMPACT_NAME_MAX_DP else GlassPill.NAME_MAX_DP)
             oneLine()
@@ -653,6 +674,12 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
         const val TITLE_ALONE_MAX_DP = 180f
         /** A title or value cut short keeps this much. */
         const val MIN_TITLE_DP = 40f
+        /** What a row of badges leaves free at each side of a small screen, where the dashboard has its title. */
+        const val TITLE_ROOM_DP = 96f
+        /** The longest name in a [column], which still leaves the title of the card below free on a 480 px panel. */
+        const val COLUMN_NAME_MAX_DP = 128f
+        /** Before the room in "Pasta · Kitchen", with a no-break space: the Timers in every room blueprint puts it there (#5424). */
+        const val ROOM_MARK = "\u00a0· "
         /** The card goes beside the timers' dock, or over it, rather than have less than this under it. */
         const val MIN_CARD_DP = 200f
         /** Sideways this far, or up, hides a badge or collapses the card ([Swipe]). */

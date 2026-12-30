@@ -307,6 +307,7 @@ class EnergyGraphCardView internal constructor(
             showLegend()
             graph?.let { g -> data?.let { sayNoData(g, it) } }
         }
+        host.bars = kind != Kind.POWER
         host.draw(chart.heightCss, aside(drawn).takeIf { kind == Kind.POWER }) { z, w, h, pan ->
             if (kind == Kind.POWER && pan == null) scene(drawn, z, w, h) else moved(drawn, z, w, h, pan)
         }
@@ -405,7 +406,7 @@ class EnergyGraphCardView internal constructor(
     private fun say(start: Long) {
         val today = HaFormat.formatDate(start) == HaFormat.formatDate(ctx.now())
         words.text = word(if (today) "no_data" else "no_data_period")
-        lineBox(ctx, words, 14f, 1.6f, gecko = true)
+        lineBox(ctx, words, ctx.pageSize(PageSize.M), 1.6f, gecko = true)
         if (kind == Kind.DEVICES) message.visibility = View.GONE
     }
 
@@ -649,7 +650,7 @@ internal class Chips(private val ctx: VitroCardContext) : ViewGroup(ctx.context)
     }
 
     /** A chip's height as a page has it, unrounded: its lines, 4 px over and under them, and its border. */
-    private fun tall(v: TextView) = v.lineCount * 1.2f * 14f * ctx.theme.fontScale * ctx.dp + 8f * ctx.dp + 2 * dev.glassworks.engine.vitro.ui.CardSurface.borderPx(1f, ctx.dp)
+    private fun tall(v: TextView) = v.lineCount * 1.2f * ctx.pageSize(PageSize.M) * ctx.theme.fontScale * ctx.dp + 8f * ctx.dp + 2 * dev.glassworks.engine.vitro.ui.CardSurface.borderPx(1f, ctx.dp)
 
     /** Where each of [rows] starts, and at the end where the last one ends: only the sums are rounded, as on a page. */
     private fun tops(rows: List<List<TextView>>): List<Float> {
@@ -676,12 +677,13 @@ internal class Chips(private val ctx: VitroCardContext) : ViewGroup(ctx.context)
 }
 
 /** `hui-energy-graph-chip`: a total in a rounded border, said in full on a tap. It wraps between words where it has to. */
-internal fun energyChip(ctx: VitroCardContext, words: String, said: String): TextView = cssBlockText(ctx, 14f, ctx.primaryInk, Inter.MEDIUM).apply {
+internal fun energyChip(ctx: VitroCardContext, words: String, said: String): TextView = cssBlockText(ctx, ctx.pageSize(PageSize.M), ctx.primaryInk, Inter.MEDIUM).apply {
     text = words
     tag = words
-    setCssLetterSpacing(HEADER_SPACING * 24f / 14f)
+    // The header's, in px.
+    setCssLetterSpacing(ctx.spacingEm(HEADER_SPACING * ctx.titleSize() * ctx.theme.fontScale, ctx.pageSize(PageSize.M)))
     // The header's line height.
-    lineBox(ctx, this, 14f, 1.2f, cumulative = true, gecko = true)
+    lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.2f, cumulative = true, gecko = true)
     val line = dev.glassworks.engine.vitro.ui.CardSurface.borderPx(1f, ctx.dp)
     setPadding(ctx.px(8f) + line, ctx.px(4f) + line + paddingTop, ctx.px(8f) + line, ctx.px(4f) + line + paddingBottom)
     val edge = GradientDrawable().apply { cornerRadius = 8f * ctx.dp; setStroke(line, ctx.liveColor("divider-color")) }

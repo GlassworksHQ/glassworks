@@ -489,10 +489,9 @@ internal fun VitroView.buildCardWithVars(
             override fun horizontalStack(b: CardBuild): View = stackHost(card, ctx, ::applyStackPadding, HorizontalStackRow(context, horizontalGap).apply {
                 heightIsDefinite = ctx.viewType in DEFINITE_STACKS
                 gapBetweenShown(horizontalGap, vertical = false)
-                val stretch = card.childCards.size >= 2 || ctx.viewType == "panel"
-                val childH = if (stretch) MATCH_PARENT else WRAP_CONTENT
+                // Each card is stretched to the row (`align-items: normal`), a lone one too.
                 card.childCards.forEach { child ->
-                    addView(wrapVisibility(child, buildCard(child, ctx, false), ctx), LinearLayout.LayoutParams(0, childH, 1f))
+                    addView(wrapVisibility(child, buildCard(child, ctx, false), ctx), LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
                 }
             })
             // HA's `square` is on unless the config turns it off (`square !== false`).
@@ -510,7 +509,7 @@ internal fun VitroView.buildCardWithVars(
                 (view.unwrapMarginFrame() as? LogbookCardView)?.withoutLayout()
                 if (child.visibility.isEmpty() && child.conditionalConditions().isEmpty()) return view
                 // Its inner hui-card hides by the inner card's own conditions while the conditional stays, empty (#3785).
-                return ExactStackColumn(context).apply { addView(wrapVisibility(child, view, ctx), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f)) }
+                return ConditionalColumn(context).apply { addView(wrapVisibility(child, view, ctx), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f)) }
             }
         }
         val b = CardBuild(ctx, card, context, fillViewport, islandGrid, childBuilder, host, hostContext)
@@ -549,7 +548,9 @@ internal fun VitroView.buildCardWithVars(
     val extendsCell = sectionStack(card.type, ctx) && built.paddingTop + built.paddingBottom > 0
     if (margin == null && !extendsCell) return contained
     return marginFrame(context, card, contained, stackMod, ctx).apply {
-        if (margin != null) setPadding(px(margin.left), px(margin.top), px(margin.right), px(margin.bottom))
+        // The clock's on the nearest device px, as GeckoView snaps its edges (24 px at 1.33x is 31.95).
+        fun edge(css: Float) = if (card.type == "clock") Math.round(css * dp) else px(css)
+        if (margin != null) setPadding(edge(margin.left), edge(margin.top), edge(margin.right), edge(margin.bottom))
         addView(contained, LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
 }

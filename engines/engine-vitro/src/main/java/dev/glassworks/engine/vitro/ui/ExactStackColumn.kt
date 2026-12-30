@@ -27,7 +27,7 @@ import dev.glassworks.engine.vitro.cards.hasNoLine
  * reports the same exact height: a parent compares it with the stack's own height ([ExactHeight.of]).
  */
 open class ExactStackColumn(context: Context) : LinearLayout(context), ExactHeight, HandsOnOriginY, HaStack {
-    override var heightIsDefinite = false
+    override var heightIsDefinite: Boolean? = null
 
     /** A card's params: they carry its exact-top fraction ([ExactOrigin.ofY]) and optional exact CSS vertical margins. */
     class CardParams : LinearLayout.LayoutParams, ExactOrigin.CarrierY {
