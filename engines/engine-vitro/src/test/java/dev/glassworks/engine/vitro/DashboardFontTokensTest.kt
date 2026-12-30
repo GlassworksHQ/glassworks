@@ -1,0 +1,131 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.AlarmPanelCardView
+import dev.glassworks.engine.vitro.cards.GaugeCardView
+import dev.glassworks.engine.vitro.cards.GlanceCardView
+import dev.glassworks.engine.vitro.cards.WeatherCardView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+/**
+ * The dashboard's cards draw each text in the size variable Home Assistant's own styles name for it (#4804): `--ha-font-size-scale`
+ * grows them all, one variable only its own texts, and a fixed `px` or `rem` neither.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class DashboardFontTokensTest {
+    private val store = EntityStore().apply {
+        putLocal(EntityState("weather.home", "sunny", mapOf(
+            "friendly_name" to "Home", "temperature" to 12, "temperature_unit" to "°C", "humidity" to 76,
+            "forecast" to listOf(
+                mapOf("datetime" to "2026-12-28T12:00:00+00:00", "condition" to "rainy", "temperature" to 9, "templow" to 3),
+                mapOf("datetime" to "2026-12-29T12:00:00+00:00", "condition" to "cloudy", "temperature" to 8, "templow" to 2),
+            ),
+        )))
+        putLocal(EntityState("sensor.power", "42", mapOf("friendly_name" to "Power")))
+        putLocal(EntityState("alarm_control_panel.house", "disarmed", mapOf("friendly_name" to "House", "code_format" to "number", "supported_features" to 3)))
+    }
+
+    private class Text(val css: Float, val height: Int)
+
+    /** Every shown text of [config]'s card, [width] CSS px wide, by what it says. */
+    private fun texts(config: String, vars: Map<String, String>, dpi: Int = 160, width: Int = 400, heightCss: Int? = null): Map<String, Text> {
+        RuntimeEnvironment.setQualifiers("+${dpi}dpi")
+        return Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            val activity = controller.get()
+            val theme = ThemeResolver.resolve(
+                ThemeCatalog.parse(JSONObject().put("themes", JSONObject().put("T", JSONObject(vars + ("a" to "b")))).put("default_theme", "T").put("default_dark_theme", "T")),
+                dark = true, overrideTheme = "T",
+            )
+            val ctx = testContext(activity, store = store, theme = theme, session = testSession(store = store, haConfig = { JSONObject().put("version", "2026.12.0") }))
+            val card = view(ctx, config)
+            activity.setContentView(card)
+            val exactly = View.MeasureSpec.EXACTLY
+            val h = heightCss?.let { View.MeasureSpec.makeMeasureSpec(ctx.px(it.toFloat()), exactly) } ?: View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            card.measure(View.MeasureSpec.makeMeasureSpec(ctx.px(width.toFloat()), exactly), h)
+            card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+            card.measure(View.MeasureSpec.makeMeasureSpec(ctx.px(width.toFloat()), exactly), h)
+            card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+            all(card).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotBlank() }
+                .associate { it.text.toString().replace('\u00a0', ' ').trim() to Text(it.textSize / ctx.dp, it.height) }
+        }
+    }
+
+    private fun view(ctx: VitroCardContext, config: String): CardSurface = LovelaceParser.parseCard(JSONObject(config)).let {
+        when (it.type) {
+            "weather-forecast" -> WeatherCardView(ctx, it)
+            "gauge" -> GaugeCardView(ctx, it)
+            "glance" -> GlanceCardView(ctx, it)
+            else -> AlarmPanelCardView(ctx, it)
+        }
+    }
+
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } }.orEmpty())
+
+    private fun assertSizes(what: String, config: String, sizes: Map<String, Float>, vars: Map<String, String>, width: Int = 400, heightCss: Int? = null) {
+        for (dpi in listOf(160, 213, 240, 320, 420)) {
+            val shown = texts(config, vars, dpi, width, heightCss)
+            for ((words, css) in sizes) {
+                val text = shown[words] ?: throw AssertionError("$what: no '$words' in ${shown.keys}")
+                assertEquals("$what at $dpi dpi: '$words'", css, text.css, 0.05f)
+                assertTrue("$what at $dpi dpi: '$words' has the height of a line", text.height >= css * dpi / 160f)
+            }
+        }
+    }
+
+    /** [sizes]: each text with its size by default, and Home Assistant's variable for it (null: a fixed size). */
+    private fun follows(config: String, sizes: Map<String, Pair<Float, String?>>, width: Int = 400, heightCss: Int? = null) {
+        assertSizes("default", config, sizes.mapValues { it.value.first }, emptyMap(), width, heightCss)
+        assertSizes("scale", config, sizes.mapValues { (_, s) -> if (s.second == null) s.first else s.first * 1.25f }, mapOf("ha-font-size-scale" to "1.25"), width, heightCss)
+        for (one in sizes.values.mapNotNull { it.second }.toSet()) {
+            assertSizes("only $one", config, sizes.mapValues { (_, s) -> if (s.second == one) 22f else s.first }, mapOf(one to "22px"), width, heightCss)
+        }
+        assertSizes("Vitro's own", config, sizes.mapValues { it.value.first * 1.5f }, mapOf("vitro-font-scale" to "1.5"), width, heightCss)
+    }
+
+    private val s = "ha-font-size-s"
+    private val m = "ha-font-size-m"
+    private val l = "ha-font-size-l"
+    private val xl = "ha-font-size-xl"
+    private val xxl = "ha-font-size-2xl"
+    private val xxxl = "ha-font-size-3xl"
+    private val weather = """{"type":"weather-forecast","entity":"weather.home","show_forecast":false}"""
+
+    @Test fun aWeatherCard() = follows(weather, mapOf("Sunny" to (28f to xxxl), "12" to (28f to xxxl), "°C" to (24f to xxl), "Home" to (14f to m)))
+
+    @Test fun aNarrowWeatherCard() = follows(weather, mapOf("Sunny" to (20f to xl), "12" to (20f to xl), "°C" to (16f to l), "Home" to (14f to m)), width = 340)
+
+    /** `.short .state { font-size: 24px }`: no variable. */
+    @Test fun aShortWeatherCard() = follows(weather, mapOf("Sunny" to (24f to null), "12" to (24f to null), "°C" to (24f to xxl)), heightCss = 80)
+
+    @Test fun aGaugeCard() = follows("""{"type":"gauge","entity":"sensor.power"}""", mapOf("Power" to (14f to m)))
+
+    @Test fun aGlanceCard() = follows("""{"type":"glance","entities":["sensor.power"]}""", mapOf("Power" to (14f to m), "42" to (14f to m)))
+
+    /** Its chip is `0.875rem`, a fixed size. */
+    @Test fun anAlarmPanelCard() = follows("""{"type":"alarm-panel","entity":"alarm_control_panel.house"}""",
+        mapOf("5" to (24f to xxl), "Arm away" to (14f to m), "Disarmed" to (12.25f to null)))
+}

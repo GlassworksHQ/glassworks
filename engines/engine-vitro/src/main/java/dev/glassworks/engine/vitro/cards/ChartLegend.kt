@@ -109,7 +109,7 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
     private var fit = 0
 
     // ha-assist-chip's `.label`: `overflow: hidden; text-overflow: ellipsis; white-space: nowrap` (ha-chip-base.ts:403-407).
-    private val chipLabel = cssText(ctx, CHIP_TEXT, ctx.theme.primaryTextColor, 500).apply {
+    private val chipLabel = cssText(ctx, ctx.fixedTextSize(CHIP_TEXT), ctx.theme.primaryTextColor, 500).apply {
         // The page's paragraph in a right-to-left language, as HA's chip label takes it (#3027).
         (this as? dev.glassworks.engine.vitro.ui.GeckoCutText)?.pageParagraph = true
         maxLines = 1
