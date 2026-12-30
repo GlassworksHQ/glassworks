@@ -458,6 +458,7 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `COVER_OPEN_NO_STOP` | 2027.1 | The open button is off for an open cover that gives no position and has no stop, on tiles, entity rows and in More Info. Tilt and valves keep their rules | `cards/TileFeatures.kt`, `cards/MoreInfoCoverDrawing.kt` |
 | `DURATION_SPLIT` | 2027.1 | Duration sensors count whole sub-units before splitting the value. Negative fractions keep one sign. | `data/HaDuration.kt`, `island/format-duration.js` |
 | `ENTITY_LOADING` | 2027.1 | A refused dashboard state read or a state too large to read ends the loading wait without reporting a missing entity | `data/HaEntitySync.kt`, `data/EntityAnswers.kt`, `ui/BuildScheduler.kt` |
+| `CALENDAR_LANGUAGES` | 2027.1 | "All-day", an empty list and "+2 more" are in Armenian, Tamil, Chinese and Cyrillic Serbian. Earlier versions use English, or Latin Serbian | `cards/FullCalendarLocale.kt` |
 
 Some changes need no gate, because an older Home Assistant never sends what they read: the new release-notes answer, and the `timer_list` domain's colors and dialog.
 

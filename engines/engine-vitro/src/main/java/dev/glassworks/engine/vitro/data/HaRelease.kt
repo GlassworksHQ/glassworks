@@ -327,4 +327,7 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** A failed read ends the wait for a state without saying the entity is absent. */
     ENTITY_LOADING(2027, 1),
+
+    /** The calendar's own words come in Armenian, Cyrillic Serbian, Tamil and Chinese too. */
+    CALENDAR_LANGUAGES(2027, 1),
 }

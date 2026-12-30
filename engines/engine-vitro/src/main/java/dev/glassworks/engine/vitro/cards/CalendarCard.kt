@@ -6,7 +6,9 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.HaIntl
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaFormat
 import android.graphics.Canvas
 import android.graphics.Color
@@ -456,7 +458,7 @@ class CalendarCardView internal constructor(
 
     /** The list's 7 days from the shown one, those with events ([CalendarListView]), or its words for none. */
     private fun listView(tz: TimeZone): View {
-        val words = FullCalendarLocale.of(HaLocale.current.language)
+        val words = FullCalendarLocale.of(HaLocale.current.language, HaRelease.has(HaChange.CALENDAR_LANGUAGES, ctx.haConfig()))
         val (start, end) = range(LIST, anchor, tz)
         val all = feed.all().inHaOrder()
         val days = generateSequence(start) { addDays(it, 1, tz) }.takeWhile { it < end }.mapNotNull { day ->
@@ -878,7 +880,7 @@ class CalendarCardView internal constructor(
                     p.measure(MeasureSpec.makeMeasureSpec(right.roundToInt() - left.roundToInt(), MeasureSpec.EXACTLY), exact(if (cols == 1) dayEventCss(true) else barCss))
                 }
             }
-            val moreWords = FullCalendarLocale.of(HaLocale.current.language)
+            val moreWords = FullCalendarLocale.of(HaLocale.current.language, HaRelease.has(HaChange.CALENDAR_LANGUAGES, ctx.haConfig()))
             moreLinks.forEachIndexed { i, m ->
                 m ?: return@forEachIndexed
                 val n = hiddenCount(i)
