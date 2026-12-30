@@ -1006,6 +1006,51 @@ class WarmStartTest {
         assertEquals("and back", (false to false) to 2, start(late = true, themesLast = true))
     }
 
+    /**
+     * Home Assistant's dashboard can be here before the disk has given the kept look. Built at once, the view was built again
+     * for that look, and after an update a third time for the live themes.
+     */
+    @Test
+    fun aDashboardThatComesBeforeTheDiskAnswersIsFirstBuiltWithTheKeptLook() = beforeTheDisk { builds, vv, disk ->
+        assertEquals("not built yet", 0, builds.size)
+        disk.countDown()
+        awaitMain("the dashboard built") { builds.isNotEmpty() }
+        settle()
+        assertEquals("with the kept themes", "2026.12.4", vv.themeCatalog.haVersion)
+        assertEquals(1, builds.size)
+        server.release("frontend/get_themes")
+        awaitMain("the live themes") { vv.themeCatalog.haVersion == "2027.1.0" }
+        settle()
+        assertEquals("and once more for the new release's themes", 2, builds.size)
+    }
+
+    @Test
+    fun aDiskThatNeverAnswersHoldsTheDashboardOnlyShortly() = beforeTheDisk { builds, _, _ ->
+        assertEquals(0, builds.size)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(350))
+        awaitMain("the dashboard built") { builds.isNotEmpty() }
+    }
+
+    /** A start after an update whose live dashboard is in while the disk's thread is busy, the live themes held. */
+    private fun beforeTheDisk(check: (List<VitroMetrics>, VitroView, CountDownLatch) -> Unit) {
+        keptBy("2026.12.4")
+        release("2027.1.0")
+        server.holdTypes += "frontend/get_themes"
+        val disk = CountDownLatch(1)
+        WarmDashboardCache.of(warmDir).flush { disk.await(20, TimeUnit.SECONDS) }
+        try {
+            val asked = server.answered.count { it == "lovelace/config" }
+            val builds = CopyOnWriteArrayList<VitroMetrics>()
+            val page = open(engine(), builds)
+            page.load(dashboardUrl)
+            awaitMain("the live dashboard") { server.answered.count { it == "lovelace/config" } > asked }
+            settle()
+            check(builds, vitroView(page), disk)
+        } finally {
+            disk.countDown()
+        }
+    }
+
     /** What another sign-in's start, or none, left on disk says nothing about this Home Assistant's release. */
     @Test
     fun theReleaseIsNeverAnotherSignInsNorNeedsAKeptStart() {
