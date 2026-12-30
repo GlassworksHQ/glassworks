@@ -48,10 +48,12 @@ internal class FrontendDashboards {
 
     fun retryFailed() = failed.clear()
 
-    /** Reload: a panel of Home Assistant's that had nothing to show and is [listed] may have by now (Energy, set up since). */
-    fun reload(listed: (panel: String) -> Boolean) {
+    /** Reload: a panel of [origin]'s Home Assistant that had nothing to show and is [listed] may have by now (Energy, set up since). */
+    fun reload(origin: String?, listed: (panel: String) -> Boolean) {
         retryFailed()
-        kept.entries.removeAll { (key, why) -> why == VitroDrawing.NO_CONFIG && key.second.let { it in StrategyPanels.ALL && listed(it!!) } }
+        kept.entries.removeAll { (key, why) ->
+            why == VitroDrawing.NO_CONFIG && key.first == origin && key.second.let { it in StrategyPanels.ALL && listed(it!!) }
+        }
     }
 
     fun clear() {
