@@ -1208,6 +1208,65 @@ def button_card_picture_reason(texts: list) -> str | None:
     return None
 
 
+def _spills(css: str) -> bool:
+    """Whether a style value goes on past its `;` outside quotes and brackets (ButtonCardCss.spills)."""
+    depth, quote = 0, ""
+    text = strip_css_comments(css).strip()
+    for i, c in enumerate(text):
+        if quote:
+            quote = "" if c == quote else quote
+        elif c in "\"'":
+            quote = c
+        elif c in "()":
+            depth += 1 if c == "(" else -1
+        elif c == ";" and depth <= 0:
+            return bool(re.search(r"[^;\s]", text[i:]))
+    return False
+
+
+def _button_card_part(texts: list, part: str, field: str | None = None) -> dict:
+    """A part's styles as a render merges them, the card's then a state's (ButtonCardCss.part)."""
+    out = {}
+    for t in texts:
+        styles = t.get("styles") if isinstance(t.get("styles"), dict) else {}
+        fields = styles.get("custom_fields") if isinstance(styles.get("custom_fields"), dict) else {}
+        own = {}
+        for entry in (styles.get(part) if field is None else fields.get(field)) or []:
+            for k, v in (entry.items() if isinstance(entry, dict) else ()):
+                own.pop(k, None)
+                if v is not None and not _spills(str(v)):
+                    own[k] = re.sub(r"!important$", "", strip_css_comments(str(v)).strip().rstrip("; ")).strip().lower()
+        out.update(own)
+    return out
+
+
+def _button_card_wrapped_text(texts: list) -> bool:
+    """A text over several lines that's justified or in a flex box (ButtonCardCompat.checkWrappedTexts)."""
+    def align(styles):
+        v = styles.get("text-align")
+        return None if v in ("inherit", "unset", "revert") else v
+
+    for look in [texts[:1]] + [[texts[0], st] for st in texts[1:]]:
+        grid = align(_button_card_part(look, "grid"))
+        fields = {f for t in look for f in ((t.get("styles") or {}).get("custom_fields") or {})} if all(
+            isinstance((t.get("styles") or {}), dict) and isinstance((t.get("styles") or {}).get("custom_fields") or {}, dict) for t in look) else set()
+        for styles in [_button_card_part(look, p) for p in ("name", "state", "label")] + [_button_card_part(look, "custom_fields", f) for f in fields]:
+            if styles.get("white-space", "nowrap") in ("nowrap", "pre"):
+                continue
+            if (align(styles) or grid) == "justify" or styles.get("display") in ("flex", "inline-flex"):
+                return True
+    return False
+
+
+def _button_card_style_lists(styles):
+    """The style lists of a `styles:`: each part's, and each custom field's."""
+    for part, value in (styles.items() if isinstance(styles, dict) else ()):
+        if part == "custom_fields" and isinstance(value, dict):
+            yield from (v for v in value.values() if isinstance(v, list))
+        elif isinstance(value, list) and part not in ("tooltip", "spinner"):
+            yield value
+
+
 def button_card_reason(card: dict, templates: dict) -> str | None:
     cfg = expand_button_card(card, templates)
     if cfg is None:
@@ -1273,6 +1332,16 @@ def button_card_reason(card: dict, templates: dict) -> str | None:
     if cfg.get("state") is not None and not isinstance(cfg.get("state"), list):
         return "a state: that isn't a list"
     texts = [cfg] + [st for st in (cfg.get("state") or []) if isinstance(st, dict)]
+    if any(st.get("spinner") for st in texts[1:]):
+        return "a spinner in a state"
+    # Without JavaScript, `operator: template` matches every state in button-card.
+    if any(st.get("operator") == "template" and st.get("value") for st in texts[1:]):
+        return "a template operator without JavaScript"
+    if any(isinstance(v, str) and _spills(v) for t in texts for styles in _button_card_style_lists(t.get("styles"))
+           for entry in styles if isinstance(entry, dict) for v in entry.values()):
+        return "a style value that sets more after its `;`"
+    if _button_card_wrapped_text(texts):
+        return "a wrapped text that's justified or in a flex box"
     # ButtonCardCompat.checkCustomFields: the card's own and each state's.
     for fields in (t["custom_fields"] for t in texts if isinstance(t.get("custom_fields"), dict)):
         for name, v in fields.items():
