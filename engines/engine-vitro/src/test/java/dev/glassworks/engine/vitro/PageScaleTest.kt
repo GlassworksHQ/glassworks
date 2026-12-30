@@ -94,6 +94,8 @@ class PageScaleTest {
         change("+320dpi")
         assertEquals("the zoom stays when the screen's density changes", 60f / 23, page.displayMetrics.density, 0f)
         assertEquals("800 px", 306, page.displayWidthDp)
+        change("+night")
+        assertEquals("and so do day and night", Configuration.UI_MODE_NIGHT_YES, page.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK)
     }
 
     /** The activity isn't made again for these: a view that was there before sees them, through the resources it was made with. */
