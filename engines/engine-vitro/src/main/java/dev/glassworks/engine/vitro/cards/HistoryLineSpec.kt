@@ -19,11 +19,22 @@ internal fun stateHistoryLineSpec(
     names: Map<String, String>, colors: Map<String, Int>, showNames: Boolean, tempUnit: String?,
     minYAxis: Double?, maxYAxis: Double?, fitYData: Boolean,
     now: Long = ctx.now(), state: (String) -> EntityState? = { ctx.store[it] },
+): Pair<LineChartSpec, List<LegendItem>> = scopedHistoryLineSpec(
+    ctx, u, start, end, widthCss, names, colors, showNames, tempUnit, minYAxis, maxYAxis, fitYData, now,
+    graphColor = { HaGraphColors.byIndex(ctx.theme, it) }, themeVar = null, state = state,
+)
+
+/** [stateHistoryLineSpec] using card/stack-scoped graph and state colors resolved from [GraphPalette]. */
+internal fun scopedHistoryLineSpec(
+    ctx: VitroCardContext, u: LineUnit, start: Long, end: Long, widthCss: Double,
+    names: Map<String, String>, colors: Map<String, Int>, showNames: Boolean, tempUnit: String?,
+    minYAxis: Double?, maxYAxis: Double?, fitYData: Boolean, now: Long,
+    graphColor: (Int) -> Int, themeVar: ((String) -> Int?)?, state: (String) -> EntityState? = { ctx.store[it] },
 ): Pair<LineChartSpec, List<LegendItem>> {
     val lines = ArrayList<ChartLine>()
     val legend = ArrayList<LegendItem>()
     val endD = end.toDouble()
-    for ((e, series) in historySeries(ctx, u, end, now, names, colors, showNames, state)) {
+    for ((e, series) in historySeries(ctx, u, end, now, names, colors, showNames, graphColor, themeVar, state)) {
         val current = state(e.entityId)
         val from = statesFrom(e, start)
         for (sr in series) {
@@ -53,11 +64,13 @@ internal fun stateHistoryLineSpec(
 /** [u]'s series up to [end], as HA makes them at [now], before any is left out for the chart's width. */
 internal fun historySeries(
     ctx: VitroCardContext, u: LineUnit, end: Long, now: Long, names: Map<String, String>, colors: Map<String, Int>, showNames: Boolean,
+    graphColor: (Int) -> Int = { HaGraphColors.byIndex(ctx.theme, it) },
+    themeVar: ((String) -> Int?)? = null,
     state: (String) -> EntityState? = { ctx.store[it] },
 ): List<Pair<LineEntity, List<HistorySeries>>> {
     val colorIndex = intArrayOf(0)
     return u.data.map { e ->
-        e to HaHistoryLines.series(e, end.toDouble(), now.toDouble(), names[e.entityId] ?: e.name, colors[e.entityId], showNames, ctx.theme, colorIndex, state(e.entityId))
+        e to HaHistoryLines.series(e, end.toDouble(), now.toDouble(), names[e.entityId] ?: e.name, colors[e.entityId], showNames, ctx.theme, colorIndex, state(e.entityId), graphColor, themeVar)
     }
 }
 

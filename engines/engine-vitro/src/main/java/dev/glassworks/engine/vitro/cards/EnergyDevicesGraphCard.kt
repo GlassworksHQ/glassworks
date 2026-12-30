@@ -53,6 +53,8 @@ class EnergyDevicesGraphCardView internal constructor(
     ctx: VitroCardContext, private val config: CardConfig, private val hostContext: VitroCardContext = ctx, private val resource: String = EnergyPrefs.ELECTRICITY,
 ) : EnergyCardView(ctx, config, setOf(EnergyPart.COMPARE, EnergyPart.NAMES) + deviceParts(resource)) {
     private val modes: List<String> = (config.raw.opt("modes") as? JSONArray)?.let { a -> (0 until a.length()).map { a.opt(it).toString() } }?.ifEmpty { null } ?: listOf(BAR, PIE)
+    internal val hostPalette = EnergyHostPalette(this, hostContext, ctx)
+    private var sliceColors: Map<String, dev.glassworks.engine.vitro.energy.EnergyColor> = emptyMap()
     private val choices = EnergyChoices(ctx, resource)
     private var mode = choices.shape?.takeIf { it in modes } ?: modes[0]
     private val chart = ChartView(ctx.context, ctx.dp)
@@ -121,11 +123,17 @@ class EnergyDevicesGraphCardView internal constructor(
             list.onToggle = ::toggle
         }
         chart.onTapAt(this, ::tapped)
-        ctx.onColors(chart) {
-            chart.redraw()
-            ChartTips.repaint(chart)
-        }
+        ctx.onColors(chart) { refreshPalette() }
         draw()
+    }
+
+    override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) = refreshPalette()
+
+    private fun refreshPalette() {
+        val changed = hostPalette.sync()
+        if (changed && data != null) draw(keepTip = true)
+        else chart.redraw()
+        ChartTips.repaint(chart)
     }
 
     /**
@@ -149,7 +157,10 @@ class EnergyDevicesGraphCardView internal constructor(
             EnergyPrefs.ELECTRICITY -> if (at.compared) "previous_energy_usage" else "energy_usage"
             else -> if (at.compared) "previous_consumption" else "consumption"
         })
-        val row = ChartTip.Row(EnergyChart.see(d.color, if (at.compared) 0x32 else 0x7F), name, said)
+        val alpha = if (at.compared) 0x32 else 0x7F
+        val sourceColor = sliceColors[d.statistic ?: dev.glassworks.engine.vitro.energy.EnergyDeviceGraphs.UNTRACKED]
+        val liveDot = if (hostPalette.isLive && sourceColor != null) ({ EnergyChart.see(hostPalette.colorOf(sourceColor), alpha) }) else null
+        val row = ChartTip.Row(if (liveDot == null) EnergyChart.see(d.color, alpha) else null, name, said, liveDot = liveDot)
         ChartTips.show(ctx, chart, ChartTip(listOf(ChartTip.Part(d.name, listOf(row), under = d.statistic?.let(EnergyChartWords::areaName)))), x, y)
     }
 
@@ -205,7 +216,7 @@ class EnergyDevicesGraphCardView internal constructor(
         if (data != null) draw()
     }
 
-    private fun draw() {
+    private fun draw(keepTip: Boolean = false) {
         val pie = mode == PIE
         glyph.setIcon(if (pie) "mdi:chart-bar" else "mdi:chart-donut", ctx.theme.secondaryTextColor)
         legend.visibility = if (pie) VISIBLE else GONE
@@ -228,11 +239,12 @@ class EnergyDevicesGraphCardView internal constructor(
         val total = all.filter { it.id !in hidden }.fold(0.0) { sum, it -> sum + it.value }
         val most = config.raw.optDouble("max_devices").takeIf { it > 0 }?.toInt() ?: all.size
         val listed = all.sortedByDescending { it.value }.take(most)
+        sliceColors = listed.associate { it.id to it.color }
         val slices = listed.map { v ->
             val id = v.id
             val left = id == EnergyDeviceGraphs.UNTRACKED
             DeviceSlice(
-                if (left) HaText.ui(PREFIX + "untracked_consumption") else called(id), v.color.of(ctx.theme), v.value, v.compared,
+                if (left) HaText.ui(PREFIX + "untracked_consumption") else called(id), hostPalette.colorOf(v.color), v.value, v.compared,
                 // HA opens a bar label from the recorded ID. Pie labels and the legend also need a current state.
                 id.takeIf { !left && ':' !in it && (!pie && named == null || ctx.store[it] != null) }, id.takeIf { !left },
             )
@@ -251,14 +263,13 @@ class EnergyDevicesGraphCardView internal constructor(
         val mobile = mobileSize
         val compared = d.compared != null
         val said = listOf(HaText.ui(PREFIX + "total_energy_usage"), used(total))
-        ChartTips.close(chart)
+        if (!keepTip) ChartTips.close(chart)
         val pieces = shown
         val described = shown.joinToString(", ") { it.name + " " + used(it.value) }.ifEmpty { null }
         answersTaps(described != null)
         chart.setSizedScene { w, h ->
             val drawn = if (pie) {
-                val color = energyHostColor(hostContext, "secondary-text-color", hostContext.secondaryInk)
-                DevicePie(pieces, compared, said, mobile).scene(w, h, ctx, color)
+                DevicePie(pieces, compared, said, mobile).scene(w, h, ctx, hostPalette.secondaryText())
             } else DeviceBars.scene(pieces, compared, w, h, mobile, ctx, unit, listed.size.takeIf { named != null })
             names = drawn.names
             hit = drawn.at

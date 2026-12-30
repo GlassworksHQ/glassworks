@@ -701,13 +701,13 @@ object HaTimelineChart {
      * an `input_select`, `select` or enum sensor by its index among the options; any other value a graph color of its
      * own.
      */
-    fun stateColor(ctx: VitroCardContext, entityId: String, state: String): Int {
+    fun stateColor(ctx: VitroCardContext, entityId: String, state: String, palette: GraphPalette? = null): Int {
         val st = ctx.store[entityId] ?: return Color.TRANSPARENT
-        return stateColor(ctx, st, state)
+        return stateColor(ctx, st, state, palette)
     }
 
     /** A logbook row keeps the entity it was drawn with, even if it disappears before a color answer. */
-    fun stateColor(ctx: VitroCardContext, st: EntityState, state: String): Int {
+    fun stateColor(ctx: VitroCardContext, st: EntityState, state: String, palette: GraphPalette? = null): Int {
         if (state == "unavailable") return Color.TRANSPARENT
         if (state == "unknown") return 0xFF606060.toInt()
         // A person's or tracker's zone (any state but home and not_home): its own `--state-<domain>-<zone>-color` when
@@ -725,16 +725,16 @@ object HaTimelineChart {
             // its device class's first; before, only a zone): `--state-<domain>[-<device class>]-<state>-color`.
             val deviceClass = st.deviceClass?.takeIf { HaRelease.has(HaChange.TIMELINE_THEME_COLORS, ctx.haConfig()) }
             listOfNotNull(deviceClass?.let { "state-${st.domain}-$it-$slug-color" }, "state-${st.domain}-$slug-color")
-                .firstNotNullOfOrNull { ThemeResolver.parseColor(ctx.theme.vars[it]) }?.let { return it }
+                .firstNotNullOfOrNull { palette?.varColor(it) ?: ThemeResolver.parseColor(ctx.theme.vars[it]) }?.let { return it }
         }
         val enumLike = st.domain == "select" || st.domain == "input_select" || (st.domain == "sensor" && st.deviceClass == "enum")
         val options = (st.attributes["options"] as? List<*>)?.map { it.toString() }
         if (enumLike && options != null) {
             val i = options.indexOf(state)
-            if (i >= 0) return HaGraphColors.byIndex(ctx.theme, i)
+            if (i >= 0) return palette?.byIndex(i) ?: resolveGraphColorForContext(ctx, i)
         }
         val index = synchronized(genericColors) { genericColors.getOrPut(state) { genericColors.size } }
-        return HaGraphColors.byIndex(ctx.theme, index)
+        return palette?.byIndex(index) ?: resolveGraphColorForContext(ctx, index)
     }
 }
 

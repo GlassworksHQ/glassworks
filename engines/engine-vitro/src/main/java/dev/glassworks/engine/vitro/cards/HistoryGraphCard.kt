@@ -47,10 +47,8 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
      */
     private val names: Map<String, String>
         get() = entities.mapNotNull { e -> e.nameFor(ctx.store[e.entity])?.takeIf { it.isNotEmpty() }?.let { e.entity to it } }.toMap()
-    private val colors: Map<String, Int> = entities.mapNotNull { e ->
-        (config.raw.optJSONArray("entities")?.let { arr -> (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.firstOrNull { it.text("entity") == e.entity } })
-            ?.text("color")?.takeIf { it.isNotEmpty() }?.let { c -> HaStateColor.theme2hex(ctx.theme, c) }?.let { e.entity to it }
-    }.toMap()
+    internal val graphPalette = GraphPalette(ctx)
+    private val colors: Map<String, Int> get() = graphPalette.entityColors(entityIds, config)
     private val hours: Double = config.raw.optDouble("hours_to_show", 24.0).takeIf { !it.isNaN() && it != 0.0 } ?: 24.0
     private val charts = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
     private val showNames = config.raw.optBoolean("show_names", true)
@@ -162,9 +160,11 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         val end = ctx.now()
         val start = (end - hours * HaGraph.HOUR_MS).toLong()
         val names = this.names
+        val colors = this.colors
+        val (byIdx, byVar) = graphPalette.snapshot()
         val unit = temperatureUnit()
         place(Content(expected, expected.line.map {
-            stateHistoryLineSpec(ctx, it, start, end, chartWidthCss(width), names, colors, showNames, unit, null, null, false, end)
+            scopedHistoryLineSpec(ctx, it, start, end, chartWidthCss(width), names, colors, showNames, unit, null, null, false, end, byIdx, byVar)
         }, names, start, end))
         charts.visibility = INVISIBLE
         room.count()
@@ -277,6 +277,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         content.addView(charts, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         col.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         addView(col, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        ctx.onColors(charts) { if (graphPalette.sync() && history != null && !awaitingStats && failure == null) render() }
         // The legend shows each entity's current state (`state-history-chart-line`, from `hass.states`): a new state
         // shows there at once, before the history stream brings it (an entity gone unavailable reads "Unavailable"),
         // and an entity HA removes has none, so its value leaves the legend. The history itself stays until the stream
@@ -541,6 +542,8 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         val start = (end - hours * HaGraph.HOUR_MS).toLong()
         // The names once per render: the shared axis is sized with the names it draws.
         val names = this.names
+        val colors = this.colors
+        val (byIdx, byVar) = graphPalette.snapshot()
         val states = stateSnapshot()
         for (id in entityIds) legendStates[id] = states[id]?.let { it.state to it.lastUpdated }
         val width = chartWidthCss()
@@ -549,7 +552,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         val max = config.raw.optDouble("max_y_axis").takeIf { !it.isNaN() }
         val fit = config.raw.optBoolean("fit_y_data", false)
         work.run(HistoryWork.light(HistoryWork.values(history), first = firstRead || shown == null), {
-            history.line.map { u -> stateHistoryLineSpec(ctx, u, start, end, width, names, colors, showNames, unit, min, max, fit, now, states::get) }
+            history.line.map { u -> scopedHistoryLineSpec(ctx, u, start, end, width, names, colors, showNames, unit, min, max, fit, now, byIdx, byVar, states::get) }
         }) { lines ->
             when {
                 failure != null -> Unit
@@ -612,7 +615,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
                 fitYData = config.raw.optBoolean("fit_y_data", false), noiseIsFlat = spec.noiseIsFlat), legend, chartKey(history.line[i]))
         }
         val rows = history.timeline
-        val bars = TimelineBars(ctx, rows, start, end)
+        val bars = TimelineBars(ctx, rows, start, end, graphPalette)
         fun timeline(host: ZoomableChart) {
             host.draw(HaTimelineChart.height(rows.size, insideLabels, showNames)) { z, w, _ -> if (blank) ChartScene() else HaTimelineChart.scene(rows, names, start, end, padding, w, ctx, showNames, insideLabels, narrow, z, bars) }
             host.says(taps, "timeline") { TimelineWords(ctx, rows, bars, names, showNames, insideLabels) }

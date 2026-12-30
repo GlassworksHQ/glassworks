@@ -354,6 +354,8 @@ object HaHistoryLines {
     fun series(
         entity: LineEntity, endMs: Double, nowMs: Double, name: String, color: Int?, showNames: Boolean,
         theme: ResolvedTheme, colorIndex: IntArray, current: EntityState?,
+        graphColor: (Int) -> Int = { HaGraphColors.byIndex(theme, it) },
+        themeVar: ((String) -> Int?)? = null,
     ): List<HistorySeries> {
         val domain = entity.entityId.substringBefore('.')
         val data = ArrayList<HistorySeries>()
@@ -369,7 +371,7 @@ object HaHistoryLines {
             prevValues = values
         }
         fun addDataSet(id: String, label: String, clr: Int? = null, fill: Boolean = false) {
-            val c = clr ?: HaGraphColors.byIndex(theme, colorIndex[0]++)
+            val c = clr ?: graphColor(colorIndex[0]++)
             data += HistorySeries(id, entity.entityId, label, c, fill)
         }
         // The name alone until HA's words are in.
@@ -388,7 +390,7 @@ object HaHistoryLines {
             }
             addDataSet("$id-current_temperature", if (showNames) said("ui.card.climate.current_temperature") else "Current temperature")
             for (m in active) {
-                addDataSet("$id-${m.action}", if (showNames) said(m.nameKey) else m.plainName, theme.color(m.cssVar), fill = true)
+                addDataSet("$id-${m.action}", if (showNames) said(m.nameKey) else m.plainName, themeVar?.invoke(m.cssVar) ?: theme.color(m.cssVar), fill = true)
             }
             if (hasTargetRange) {
                 addDataSet("$id-target_temperature_mode", if (showNames) said("ui.card.climate.target_temperature_mode", HaText.ui("ui.card.climate.high")) else "Upper target temperature")
@@ -416,7 +418,7 @@ object HaHistoryLines {
             val hasCurrent = states.any { truthy(it.attributes?.opt("current_humidity")) }
             val hasHumidifying = hasAction && states.any { it.attributes?.opt("action") == "humidifying" }
             val hasDrying = hasAction && states.any { it.attributes?.opt("action") == "drying" }
-            val onColor = theme.color("state-humidifier-on-color")
+            val onColor = themeVar?.invoke("state-humidifier-on-color") ?: theme.color("state-humidifier-on-color")
             addDataSet("$id-target_humidity", if (showNames) said("ui.card.humidifier.target_humidity_entity") else "Target humidity")
             if (hasCurrent) addDataSet("$id-current_humidity", if (showNames) said("ui.card.humidifier.current_humidity_entity") else "Current humidity")
             when {
