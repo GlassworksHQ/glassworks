@@ -1034,6 +1034,37 @@ class WarmStartTest {
         awaitMain("the dashboard built") { builds.isNotEmpty() }
     }
 
+    /** The dashboard's answer waits for the disk, and it's made admin only meanwhile: keeping it must not come after forgetting it. */
+    @Test
+    fun aDashboardRefusedWhileItsAnswerWaitsForTheDiskIsNotKept() {
+        server.currentUser = JSONObject("""{"id": "wall-user", "name": "Wall Panel", "is_owner": false, "is_admin": false}""")
+        firstStart()
+        val disk = CountDownLatch(1)
+        WarmDashboardCache.of(warmDir).flush { disk.await(20, TimeUnit.SECONDS) }
+        try {
+            val engine = engine()
+            val asked = server.answered.count { it == "lovelace/config" }
+            val page = open(engine)
+            page.load(dashboardUrl)
+            awaitMain("the live dashboard") { server.answered.count { it == "lovelace/config" } > asked }
+            settle()
+            assertNull("it waits for the disk", vitroView(page).dashboard)
+            val panels = server.answered.count { it == "get_panels" }
+            server.panelRequireAdmin["wall-test"] = true
+            server.pushPanelsUpdated()
+            awaitMain("the panels read again") { server.answered.count { it == "get_panels" } > panels }
+            settle()
+            disk.countDown()
+            awaitMain("Home Assistant's page") { (engine.fallback as RecordingEngine).pages.any { it.loads.isNotEmpty() } }
+        } finally {
+            disk.countDown()
+        }
+        flushCache()
+        var kept: WarmDashboardCache.Bundle? = null
+        WarmDashboardCache(warmDir, io = { it.run() }).load(WarmDashboardCache.Key.of(base, SIGN_IN)!!, "wall-test") { kept = it }
+        assertNull(kept!!.config)
+    }
+
     private val strategy get() = JSONObject("""{"strategy": {"type": "areas"}}""")
 
     /** Someone saves the dashboard on screen as [config]: Home Assistant says so, and the client reads it again. */
