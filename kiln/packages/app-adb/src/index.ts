@@ -5,8 +5,9 @@
 // reference CLI's install.sh.
 import type { PanelShell } from '@glassworks/adb';
 import { ImprovSerialClient } from '@glassworks/improv-serial';
-import { answerLines } from './answer';
+import { answerLines, firstLine } from './answer';
 import { apkCertificates } from './apk';
+import { ConnectionEnded, ReadTimeout, mustAnswer } from './limits';
 
 export { answer, answerLines, firstLine } from './answer';
 
@@ -26,6 +27,16 @@ export type StepFn = (step: string, detail?: string) => void;
 /** Shell-quotes one argument (single quotes). */
 export function q(s: string): string {
   return `'${s.replace(/'/g, `'\\''`)}'`;
+}
+
+/** Android refused an APK because the app on the device is newer. It checks this before the signing key. */
+export const isDowngrade = (pmOut: string): boolean => pmOut.includes('INSTALL_FAILED_VERSION_DOWNGRADE');
+
+/** The app on the device has another signing key than the APK, so Android will never update it from this one. */
+export class OtherKey extends Error {
+  constructor(readonly there: string) {
+    super(`Install the build ${there} came from, or run Undo first and then install again. Android can't update it from this one, because it was signed with another key. Your settings are still there; Undo removes them.`);
+  }
 }
 
 /** Commands on the device, with the step log. */
@@ -48,7 +59,81 @@ export class Steps {
     if (!/Success/.test(out)) throw new Error(`installing ${name} failed: ${out.trim()}`);
   }
   /**
-   * pm install -r; returns pm's output either way (the caller decides what a failure means). `pushed`: the APK is on the
+   * Installs Glassworks over the one that is there, if any: `pm install -r` keeps its data and settings. When the one there
+   * is newer, Android refuses, and that one stays: its version is the answer. Nothing is ever uninstalled here. Either way
+   * Android can open the app when this returns ([ensureOn]). `the`: the device in the errors.
+   */
+  async installOrKeep(name: string, apk: Uint8Array, grant: boolean, app: AppId,
+    o: { the?: string; pushed?: () => void; copying?: (done: number, total: number) => void } = {}): Promise<string | undefined> {
+    const the = o.the ?? 'the panel';
+    const there = async () => { const v = await kioskVersion(this.p, undefined, app).catch(() => undefined); return v && `Glassworks ${versionName(v)}`; };
+    const full = async (why: string) => {
+      const kept = await there();
+      return new Error(`Free up space on ${the}, then try again. There's no room for Glassworks (${why}).${kept ? ` ${kept} and its settings are still there.` : ''}`);
+    };
+    let out: string;
+    try { out = await this.tryInstall(name, apk, grant, o.pushed, o.copying); } catch (e) {
+      throw e instanceof Error && /no space left|ENOSPC/i.test(e.message) ? await full(e.message) : e;
+    }
+    if (/Success/.test(out) || isDowngrade(out)) {
+      const kept = isDowngrade(out) ? await this.keepNewer(apk, app) : undefined;
+      await this.ensureOn(app, the);
+      return kept;
+    }
+    const why = out.trim();
+    if (/INSUFFICIENT_STORAGE/.test(out)) throw await full(why);
+    const kept = await there();
+    if (/UPDATE_INCOMPATIBLE/.test(out)) throw new OtherKey(kept ?? 'the Glassworks on it');
+    throw new Error(`Try again. Android couldn't ${kept ? 'update' : 'install'} Glassworks (${why}).${kept ? ` ${kept} and its settings are still there.` : ''}`);
+  }
+  /**
+   * After a refused downgrade: the version of the app that stays. Read-only. Throws [OtherKey] when it has another key:
+   * kept, it could never be updated from here.
+   */
+  async keepNewer(apk: Uint8Array, app: AppId): Promise<string> {
+    const p = mustAnswer(this.p);
+    const { there, alike } = await (async () => {
+      const v = await kioskVersion(p, undefined, app);
+      return { there: v, alike: v && await sameSigner(p, app, apk) };
+    })().catch((e: unknown) => {
+      throw e instanceof ConnectionEnded ? new Error(`Check the cable, then try again. The connection ended before Kiln could tell whether the newer Glassworks can stay (${e.cmd}).`, { cause: e }) : e;
+    });
+    if (!there) throw new Error('Reconnect the device, then try again. Kiln couldn\'t read which Glassworks is on it.');
+    const version = versionName(there);
+    if (alike === false) throw new OtherKey(`Glassworks ${version}`);
+    this.detail(`Glassworks ${version} is already there, newer than this one: kept${alike ? '' : ' (its signing key could not be compared)'}`);
+    return version;
+  }
+  /**
+   * Makes sure that Android can open the app, before anything of the maker's is turned off for it: installed and turned on
+   * for the main user, read as an exact line. Our own Undo turns the app off where it can't remove it, and neither a kept
+   * newer app nor, on Android 8.1 to 11, `pm install -r` turns it on again. Then Kiln does, for this package only, and
+   * reads it back. Throws unless Android says that it is on: a lost answer is never a yes.
+   */
+  async ensureOn(app: AppId, the = 'the panel'): Promise<void> {
+    const p = mustAnswer(this.p), pkg = app.package;
+    const listed = async (on: boolean) => {
+      const cmd = `pm list packages ${on ? '-e ' : ''}--user 0 ${pkg}`;
+      const r = await p.run(cmd);
+      if (r.code !== 0) throw new Error(`${cmd}: ${firstLine(r.out) || `exit ${r.code}`}`);
+      return answerLines(r.out).includes(`package:${pkg}`);
+    };
+    let said = '';
+    const ask = async (cmd: string) => { const r = await p.run(`${cmd} --user 0 ${pkg}`); said = firstLine(r.out) || `exit ${r.code}`; };
+    try {
+      if (await listed(true)) return;
+      if (!(await listed(false))) await ask('pm install-existing');
+      if (!(await listed(true))) await ask('pm enable');
+      if (await listed(true)) { this.detail('Glassworks was turned off: on again'); return; }
+    } catch (e) {
+      if (e instanceof ReadTimeout) throw e;
+      throw new Error(`Check the cable, then try again. Kiln couldn't tell whether Glassworks is turned on (${e instanceof Error ? e.message : String(e)}), so it stopped before changing any of ${the}'s own apps.`, { cause: e });
+    }
+    throw new Error(`Restart ${the}, then try again. Android keeps Glassworks turned off (${said}), so Kiln stopped before changing any of ${the}'s own apps. If that doesn't help, turn it on from a computer: adb shell pm enable --user 0 ${pkg}`);
+  }
+  /**
+   * pm install -r; returns pm's output either way (the caller decides what a failure means), and throws without an exit
+   * code: the connection ended, so nobody knows whether Android did it. `pushed`: the APK is on the
    * device. `copying`: bytes copied so far, while it goes over.
    */
   async tryInstall(name: string, apk: Uint8Array, grant: boolean, pushed?: () => void, copying?: (done: number, total: number) => void): Promise<string> {
@@ -56,7 +141,9 @@ export class Steps {
     try {
       await this.p.push(tmp, apk, 0o644, copying);
       pushed?.();
-      return (await this.p.run(`pm install -r ${grant ? '-g ' : ''}${tmp}`)).out;
+      const { out, code } = await this.p.run(`pm install -r ${grant ? '-g ' : ''}${tmp}`);
+      if (code < 0 && !/Success/.test(out)) throw new Error('Check the cable, then try again. The connection ended during the install, so Kiln couldn\'t tell whether the app is on the device.');
+      return out;
     } finally {
       await this.try(`rm -f ${tmp}`).catch(() => {}); // the device may be gone: what stopped it is the error to show
     }
@@ -85,6 +172,9 @@ export async function kioskVersion(p: PanelShell, signal: AbortSignal | undefine
   return code ? { name: name === 'null' ? undefined : name, code: Number(code) } : undefined;
 }
 
+/** How a version is named: some builds have only a number. */
+const versionName = (v: { name?: string; code: number }) => v.name ?? `build ${v.code}`;
+
 /**
  * Whether the installed app was signed with [apk]'s key. `dumpsys package` prints the hash of its certificate (AOSP
  * PackageSignatures, Signature.hashCode: Java's Arrays.hashCode of the DER), and the APK names the certificate itself.
@@ -96,10 +186,11 @@ export async function sameSigner(p: PanelShell, app: AppId, apk: Uint8Array): Pr
   const own = dump.split(`Package [${app.package}]`).at(1) ?? '';
   // `signatures=PackageSignatures{<id> [<hash>]}`, or from Android 9 `{<id> version:<n>, signatures:[<hash>], past signatures:[]}`
   const line = own.split('\n').map((l) => l.trim()).find((l) => l.startsWith('signatures=PackageSignatures{')) ?? '';
-  const there = line.slice(line.indexOf('[') + 1, line.indexOf(']'));
-  if (!line.includes('[') || !there || [...there].some((c) => !'0123456789abcdef'.includes(c))) return undefined;
+  const from = line.indexOf('['), to = line.indexOf(']', from);
+  const there = line.slice(from + 1, Math.max(from + 1, to)); // cut off before the `]`: part of a hash isn't one
+  if (from < 0 || !there || [...there].some((c) => !'0123456789abcdef'.includes(c))) return undefined;
   const certs = apkCertificates(apk);
-  if (!certs.length) return undefined;
+  if (certs.length !== 1) return undefined;
   return certs.some((cert) => (cert.reduce((h, b) => (Math.imul(31, h) + ((b << 24) >> 24)) | 0, 1) >>> 0).toString(16) === there);
 }
 
@@ -198,7 +289,7 @@ const COMPILE_MIN_KB = 300 * 1024;
  * Android 6 compiles the whole app as it installs it, so it is skipped there. The result is in logcat, tag `Kiln`.
  */
 export async function compileInBackground(r: Steps, app: AppId): Promise<void> {
-  const sdk = Number((await r.try('getprop ro.build.version.sdk')).trim());
+  const sdk = Number((await r.try('getprop ro.build.version.sdk').catch(() => '')).trim());
   if (!(sdk >= 24)) return;
   const job = [
     'i=0',
@@ -482,6 +573,8 @@ async function keyRequest(p: PanelShell, line: string, timeoutMs = 10_000): Prom
 export async function apiKeySocketUp(p: PanelShell): Promise<boolean> {
   return Number.parseInt((await p.run(`grep -c ' @glassworks_api_key$' /proc/net/unix`)).out.trim(), 10) > 0;
 }
+
+export { ConnectionEnded, READ_MS, ReadTimeout, SLOW_MS, Unconfirmed, change, changeStopped, isRead, limitReads, mustAnswer, readBack, restoreStopped, stoppedAnswering, type RestoreAt, type Limits } from './limits';
 
 /** What the running app can hand over. */
 export interface Carries { apiKey: boolean; signIn: boolean }

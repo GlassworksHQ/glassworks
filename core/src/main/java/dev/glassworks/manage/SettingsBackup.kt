@@ -7,6 +7,7 @@ package dev.glassworks.manage
 import dev.glassworks.pane.SettingsChange
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
+import dev.glassworks.settings.CoreSettings
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -64,7 +65,11 @@ class SettingsBackup(val name: String, val version: String, val savedMs: Long?, 
         val turnsOn = entries.filter { it.key == SettingsChange.MASTER && it.value == ON }.map { it.section }.toSet()
         val rows = ArrayList<Row>()
         var same = 0
-        entries.forEachIndexed { id, e ->
+        val sleep = sleepMode().takeIf { CoreSettings.SCREEN to CoreSettings.SLEEP_KEY in here }
+        val old = if (sleep == null || screen(CoreSettings.SLEEP_KEY) != null) emptyList() else
+            listOf(Entry(CoreSettings.SCREEN, CoreSettings.SLEEP_KEY, "choice", sleep, CoreSettings.SLEEP_KEY))
+        (entries + old).forEachIndexed { id, e ->
+            if (sleep != null && saidBy(sleep, e)) return@forEachIndexed
             val (section, found) = here[e.section to e.key] ?: (null to null)
             val item = found?.item
             if (section == null || item == null) {
@@ -88,6 +93,19 @@ class SettingsBackup(val name: String, val version: String, val savedMs: Long?, 
         }
         return Plan(rows, same)
     }
+
+    private fun screen(key: String) = entries.firstOrNull { it.section == CoreSettings.SCREEN && it.key == key }?.value
+
+    /**
+     * The file's sleep mode (#5399). On a panel from before it the time says it: above 0 the screen turned off, at 0 it
+     * stayed on, whatever its switch for waking as someone's near said. Null when the file doesn't say.
+     */
+    private fun sleepMode() = screen(CoreSettings.SLEEP_KEY)
+        ?: screen(CoreSettings.IDLE_KEY)?.toIntOrNull()?.let { if (it > 0) CoreSettings.OFF else CoreSettings.NONE }
+
+    /** Whether [sleep] already says what [e] does: the old switch and Never, which would change it again after it. */
+    private fun saidBy(sleep: String, e: Entry) = e.section == CoreSettings.SCREEN &&
+        (e.key == CoreSettings.WAKE_KEY || e.key == CoreSettings.IDLE_KEY && (sleep == CoreSettings.NONE || e.value == "0"))
 
     /** The file. Labels are for a person reading it, and for a panel that lacks the setting. */
     fun json(): JSONObject = JSONObject()

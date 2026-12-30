@@ -8,7 +8,6 @@ import dev.glassworks.assist.VoiceTexts.assistText
 import dev.glassworks.voice.CustomWord
 import dev.glassworks.voice.ModelFailure
 import dev.glassworks.voice.VoiceReadiness
-import dev.glassworks.voice.WakeWords
 
 /**
  * Whether voice is ready, in words (#458): the `voice_status` entity's state, and the line on the Assist
@@ -65,14 +64,20 @@ object VoiceStatus {
      * The line under the Assist page's heading: why voice can't get ready and what to do, else what it
      * listens for ([AssistDefinition.status]). [nowMs] is on the same clock as the retry times.
      */
-    fun line(r: VoiceReadiness?, muted: Boolean, wakeWord: String, nowMs: Long, custom: CustomWord? = null): String = when (r) {
+    fun line(r: VoiceReadiness?, muted: Boolean, wakeWord: String, nowMs: Long, custom: CustomWord? = null, second: String = ""): String = when (r) {
         is VoiceReadiness.ModelFailed -> assistText("assist.modelFailure", "message" to model(r.failure), "retry" to retry(r.retryAtMs, nowMs))
         is VoiceReadiness.EngineFailed -> assistText("assist.engineFailure", "retry" to retry(r.retryAtMs, nowMs))
         VoiceReadiness.MicrophoneNotAllowed -> assistText("assist.permission")
         VoiceReadiness.MicrophoneUnavailable -> assistText("assist.micUnavailable")
-        VoiceReadiness.Starting -> if (muted || wakeWord.isEmpty()) AssistDefinition.status(muted, wakeWord, custom)
-            else assistText("assist.preparing", "word" to (WakeWords.parse(wakeWord, custom)?.phrase ?: wakeWord))
-        VoiceReadiness.Ready, null -> AssistDefinition.status(muted, wakeWord, custom)
+        VoiceReadiness.Starting -> {
+            val words = AssistDefinition.phrases(wakeWord, second, custom)
+            when {
+                muted || words.isEmpty() -> AssistDefinition.status(muted, wakeWord, custom, second)
+                words.size == 1 -> assistText("assist.preparing", "word" to words[0])
+                else -> assistText("assist.preparingTwo", "first" to words[0], "second" to words[1])
+            }
+        }
+        VoiceReadiness.Ready, null -> AssistDefinition.status(muted, wakeWord, custom, second)
     }
 
     /** The Try again row's line: what failed and when it tries on its own. */

@@ -42,6 +42,9 @@ class AqaraS1Plus(private val aqaraCloud: AqaraCloud = AqaraCloud()) : Frame {
 
     override val hardware = Hardware("Aqara", "Panel Hub S1 Plus", "Allwinner A133")
 
+    /** One until a second is measured on this chip (docs/research/two-wake-words.md). */
+    override val maxWakeWords = 1
+
     override val provides = setOf(MICROPHONE, SPEAKER, SILABS_RADIO, S1_WALL_BASE, BLUETOOTH_LE)
 
     override val bootRest = BOOT_REST

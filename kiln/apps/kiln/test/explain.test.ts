@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BackupRefused, WipeFailed, WipeRefused } from '@glassworks/kiln-core';
+import { BackupRefused, PendingReset, WipeFailed, WipeRefused } from '@glassworks/kiln-core';
 import { explain } from '../src/wizard/explain';
 
 describe('a failure, in words', () => {
@@ -85,6 +85,17 @@ describe('a failure, in words', () => {
     const f = explain(new DOMException('No device selected.', 'NotFoundError'), 1, 'none', false, 'apps');
     expect(f.body).toBe('This try wrote nothing, though your panel\'s apps were changed earlier. Unplug your panel, repeat the recovery steps with a USB data cable, and check the one-time USB setup on Windows or Linux. Then use Undo with your backup.');
     expect(f.wrote).toBe(true);
+  });
+
+  it.each(['clear-first', 'ask-first'] as const)('a waiting request (%s): what an earlier step changed is said too', (kind) => {
+    const stop = new PendingReset(kind, 'boot-recovery', 'waiting');
+    const alone = 'Kiln stopped before erasing anything. This try changed nothing on your panel.';
+    const f = explain(stop, 3, 'none');
+    expect(f.happened).toBe(alone);
+    expect(f.wrote).toBe(false);
+    const after = explain(stop, 3, 'none', false, 'apps');
+    expect(after.happened).toBe(`This try wrote nothing, though your panel's apps were changed earlier. ${alone}`);
+    expect(after.wrote).toBe(true);
   });
 
   it('on an installed panel (the setup step), an earlier write changes nothing: the new software is in place', () => {

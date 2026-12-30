@@ -6,7 +6,8 @@ import java.io.File
 /**
  * Configuration of the on-device wake word and voice assistant ([VoiceEngine]).
  *
- * @property threshold     Wake word score (0..1) that counts as a detection.
+ * @property threshold     Wake word score (0..1) that counts as a detection of the first word. The second one uses its
+ *                         model's own ([WakeWord.defaultThreshold]).
  * @property refractoryMs  After a detection, ignore further detections for this long.
  * @property modelsDir     Directory holding the models: microWakeWord's in `micro/` (fetched on first use)
  *                         and any legacy openWakeWord `*.tflite`. `null` means [defaultModelsDir], the app's
@@ -16,6 +17,8 @@ import java.io.File
  * @property maxStreamMs   Safety cap on how long one command is streamed to Home Assistant.
  * @property customWords   The microWakeWord model added by URL ([CustomWords]), offered next to the official words;
  *                         `null` for none. The caller owns it, so it can add and remove the word and show its progress.
+ * @property maxActiveWords How many wake words can be active at once: 1, or 2 for Home Assistant's second wake word select, each
+ *                         with its own assistant. The second model is loaded only while a second word is picked.
  */
 public data class VoiceConfig(
     public val threshold: Float = 0.5f,
@@ -24,7 +27,12 @@ public data class VoiceConfig(
     public val micGain: Float = 1.0f,
     public val maxStreamMs: Long = 15_000L,
     public val customWords: CustomWords? = null,
+    public val maxActiveWords: Int = 1,
 ) {
+    init {
+        require(maxActiveWords in 1..2) { "maxActiveWords is $maxActiveWords, not 1 or 2" }
+    }
+
     /** [modelsDir], or the default app-specific external directory. */
     public fun resolveModelsDir(context: Context): File = modelsDir ?: defaultModelsDir(context)
 
