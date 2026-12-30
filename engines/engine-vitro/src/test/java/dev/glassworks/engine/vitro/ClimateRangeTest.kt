@@ -651,11 +651,19 @@ class ClimateRangeTest {
 
     /** As HA's `pushTargetTemperature`: stepping back leaves the pushed end where it's shown. */
     @Test fun aJanuaryTilePushStaysWhenTheChosenEndStepsBack() {
-        val (_, press) = meetingEnds()
+        val (st, press) = meetingEnds()
         press(true)
         press(false)
         ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
         assertRange(calls.single(), 24.0, 24.5)
+        // Another panel's newer value still wins over the push after the step back.
+        st.putLocal(heatCool("target_temp_low" to 24.0))
+        ShadowLooper.idleMainLooper()
+        press(true)
+        st.putLocal(heatCool("target_temp_low" to 24.0, "target_temp_high" to 26.0))
+        press(false)
+        ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+        assertRange(calls.last(), 24.0, 26.0)
     }
 
     @Test

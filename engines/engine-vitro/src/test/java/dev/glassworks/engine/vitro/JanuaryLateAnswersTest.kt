@@ -162,16 +162,17 @@ class JanuaryLateAnswersTest {
         }
     }
 
-    /** The chart picks its resource as it's made, and only a known release reads `resource`: the card must be made again. */
+    /** The chart picks its resource as it's made, for the newest release while it's unknown: an older one must make the card again. */
     @Test fun aMeterChartReadsItsResourceOnceTheReleaseIsKnown() {
         fun kind(page: Drawn): Any? = page.cards().filterIsInstance<EnergyGraphCardView>().single().let { card ->
             EnergyGraphCardView::class.java.getDeclaredField("kind").apply { isAccessible = true }.get(card)
         }
         val card = """{"type":"energy-gas-graph","resource":"water"}"""
         val late = Drawn(null, card, null)
-        late.cards()
-        late.says("2027.1.0")
-        assertEquals(kind(Drawn(null, card, "2027.1.0")), kind(late))
+        val unknown = kind(late)
+        assertEquals("2026.12 reads no resource", 1, late.says("2026.12.0"))
+        assertNotEquals(unknown, kind(late))
+        assertEquals(kind(Drawn(null, card, "2026.12.0")), kind(late))
     }
 
     /** `withStates` (the energy badges, the Logbook's details) waits three seconds for a state that's only late. */
