@@ -6,6 +6,7 @@ import dev.glassworks.esphome.WakeWordInfo
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.PaneState
 import dev.glassworks.pane.SettingsItem
+import dev.glassworks.pane.copyKey
 import dev.glassworks.platform.AppBuild
 import dev.glassworks.voice.ModelFailure
 import dev.glassworks.voice.VoiceAssistantController
@@ -71,7 +72,7 @@ class AssistReadinessTest {
     private fun section() = AssistDefinition(PanePrefs(app).paneFile("assist")).settings(pane).single()
     private fun status() = section().items.filterIsInstance<SettingsItem.Status>().single()
     private fun tryAgain() = section().items.filterIsInstance<SettingsItem.Group>().flatMap { it.items }
-        .filterIsInstance<SettingsItem.Action>().singleOrNull()
+        .filterIsInstance<SettingsItem.Action>().singleOrNull { it.copyKey == "Wake word model" }
 
     private fun failWith(r: VoiceReadiness) {
         input.readiness = r

@@ -163,6 +163,36 @@ class VoiceOverlayTest {
         assertEquals("Listening", text(voice, "main"))
     }
 
+    /** The reply may still sound on a speaker in the room (#5423): the question stays, and a tap answers it. */
+    @Test fun aQuestionThatWaitsKeepsItsWordsAndATapAnswersIt() {
+        val (_, voice) = stage()
+        var cancels = 0
+        var answers = 0
+        voice.onCancel = { cancels++ }
+        voice.onAnswer = { answers++ }
+        var ui = VoiceUi("idle").on(VoiceEvent.Listening).on(VoiceEvent.Heard("Set a timer"))
+            .on(VoiceEvent.Thinking).on(VoiceEvent.Reply("For how long?", announcement = false)).on(VoiceEvent.Speaking).on(VoiceEvent.Question)
+        voice.update(ui, enabled = true)
+        idle(20_000)
+        assertEquals("it doesn't go by itself", View.VISIBLE, voice.visibility)
+        assertEquals("For how long?", text(voice, "main"))
+        assertEquals("Tap to answer", text(voice, "hint"))
+
+        voice.performClick()
+        assertEquals(1, answers)
+        assertEquals(0, cancels)
+        ui = ui.on(VoiceEvent.Listening)
+        voice.update(ui, enabled = true)
+        idle(400)
+        assertEquals("Listening", text(voice, "main"))
+
+        // Nobody answers: it ends with the controller's Idle.
+        voice.update(ui.on(VoiceEvent.Question), enabled = true)
+        voice.update(ui.on(VoiceEvent.Question).on(VoiceEvent.Idle), enabled = true)
+        idle(500)
+        assertEquals(View.GONE, voice.visibility)
+    }
+
     @Test fun tapCancelsAndIgnoresStaleEventsUntilNextRun() {
         val (_, voice) = stage()
         var cancels = 0
@@ -257,6 +287,24 @@ class VoiceOverlayTest {
         assertFalse(voice.isClickable)
         voice.performClick()
         assertEquals(0, cancels)
+    }
+
+    @Test fun withoutTouchAQuestionAsksForTheWakeWord() {
+        val (_, voice) = stage(touch = false)
+        var answers = 0
+        voice.onAnswer = { answers++ }
+        val ui = VoiceUi("idle").on(VoiceEvent.Listening).on(VoiceEvent.Heard("Set a timer"))
+            .on(VoiceEvent.Thinking).on(VoiceEvent.Reply("For how long?", announcement = false)).on(VoiceEvent.Speaking).on(VoiceEvent.Question)
+        voice.update(ui, enabled = true)
+        idle(400)
+        assertEquals("Say the wake word to answer", text(voice, "hint"))
+        assertEquals(View.VISIBLE, field(voice, "hint").visibility)
+        assertFalse(voice.isClickable)
+        voice.performClick()
+        assertEquals(0, answers)
+        voice.update(ui.on(VoiceEvent.Listening), enabled = true)
+        idle(400)
+        assertEquals(View.GONE, field(voice, "hint").visibility)
     }
 
     @Test fun talkBackStaysQuietDuringListeningPartialsAndAnnouncesAnswersAndErrors() {
