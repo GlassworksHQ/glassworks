@@ -58,7 +58,7 @@
       "keep": {
         "title": "Conservar tus ajustes",
         "detail": "Restaura el software y las aplicaciones originales de Aqara y conserva la configuración de la red Wi-Fi y del panel.",
-        "restored": "Tu panel se está reiniciando con el software y las aplicaciones originales de Aqara. Se han conservado tu red Wi-Fi y tus ajustes. Si más adelante quieres empezar de cero, usa la opción de restablecimiento de fábrica en los ajustes avanzados de Aqara. La depuración USB sigue activada. Ese restablecimiento de fábrica la desactiva, o ejecuta «adb shell settings put global adb_enabled 0» en un ordenador con adb."
+        "restored": "Tu panel se está reiniciando con el software y las aplicaciones originales de Aqara. Se han conservado tu red Wi-Fi y tus ajustes. Si más adelante quieres empezar de cero, usa la opción de restablecimiento de fábrica en los ajustes avanzados de Aqara. La depuración USB sigue activada; ese restablecimiento también la desactiva."
       },
       "giveBack": {
         "lede": "Mantén tu panel encendido y conectado. Kiln quita Glassworks y vuelve a activar las apps de Aqara antes de restaurar tu copia de seguridad.",

@@ -58,7 +58,7 @@
       "keep": {
         "title": "Manter suas configurações",
         "detail": "Restaura o software e os apps originais da Aqara e mantém as configurações do Wi-Fi e do painel.",
-        "restored": "Seu painel está reiniciando com o software e os apps originais da Aqara. A rede Wi-Fi e as configurações foram mantidas. Para começar do zero mais tarde, escolha Restaurar configurações de fábrica nas configurações avançadas da Aqara. A depuração USB continua ativada. Essa restauração de fábrica a desativa, ou execute “adb shell settings put global adb_enabled 0” em um computador com adb."
+        "restored": "Seu painel está reiniciando com o software e os apps originais da Aqara. A rede Wi-Fi e as configurações foram mantidas. Para começar do zero mais tarde, escolha Restaurar configurações de fábrica nas configurações avançadas da Aqara. A depuração USB continua ativada; essa restauração também a desativa."
       },
       "giveBack": {
         "lede": "Mantenha o painel ligado e conectado. O Kiln remove o Glassworks e reativa os apps da Aqara antes de restaurar seu backup.",

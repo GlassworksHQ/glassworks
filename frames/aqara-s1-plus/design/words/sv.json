@@ -58,7 +58,7 @@
       "keep": {
         "title": "Behåll mina inställningar",
         "detail": "Återställer Aqaras ursprungliga programvara och appar och behåller ditt wifi och panelens inställningar.",
-        "restored": "Panelen startar om med Aqaras ursprungliga programvara och appar. Ditt wifi och dina inställningar har behållits. Vill du börja om senare använder du Fabriksåterställning i Aqaras avancerade inställningar. USB-felsökning är fortfarande på. Fabriksåterställningen stänger av den, eller kör ”adb shell settings put global adb_enabled 0” på en dator med adb."
+        "restored": "Panelen startar om med Aqaras ursprungliga programvara och appar. Ditt wifi och dina inställningar har behållits. Vill du börja om senare använder du Fabriksåterställning i Aqaras avancerade inställningar. USB-felsökning är fortfarande på; fabriksåterställningen stänger av den också."
       },
       "giveBack": {
         "lede": "Låt din panel vara på och inkopplad. Kiln tar bort Glassworks och slår på Aqaras appar igen innan din säkerhetskopia återställs.",

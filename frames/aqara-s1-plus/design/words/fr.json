@@ -58,7 +58,7 @@
       "keep": {
         "title": "Conserver tes paramètres",
         "detail": "Restaure le logiciel et les applis d’origine d’Aqara en conservant ton Wi-Fi et les réglages du panneau.",
-        "restored": "Ton panneau redémarre avec le logiciel et les applications d’origine d’Aqara. Ton Wi-Fi et tes paramètres ont été conservés. Pour repartir de zéro plus tard, choisis « Rétablir les paramètres d’usine » dans les paramètres avancés d’Aqara. Le débogage USB est toujours activé. Ce rétablissement des paramètres d’usine le désactive. Tu peux aussi exécuter « adb shell settings put global adb_enabled 0 » sur un ordinateur avec adb."
+        "restored": "Ton panneau redémarre avec le logiciel et les applications d’origine d’Aqara. Ton Wi-Fi et tes paramètres ont été conservés. Pour repartir de zéro plus tard, choisis « Rétablir les paramètres d’usine » dans les paramètres avancés d’Aqara. Le débogage USB est toujours activé ; ce rétablissement le désactive aussi."
       },
       "giveBack": {
         "lede": "Laisse ton panneau allumé et branché. Kiln supprime Glassworks et réactive les applications Aqara avant de restaurer ta sauvegarde.",

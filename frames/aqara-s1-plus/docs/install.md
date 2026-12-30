@@ -245,6 +245,9 @@ Open **Undo install** from Kiln’s home screen or **Undo** on the Done screen. 
 > [!NOTE]
 > If Glassworks saved the panel's Wi-Fi credentials—or the installer cannot verify which app saved them—undo **disables** Glassworks instead of uninstalling it. Android 10 deletes any Wi-Fi networks saved by an app when that app is uninstalled, which would knock the panel offline. A disabled Glassworks app does not run and is no longer the home screen (`adb shell pm enable sh.edm.s1kiosk` re-enables it). If you want to uninstall it completely, run `adb uninstall sh.edm.s1kiosk` and reconnect Wi-Fi through Aqara's settings.
 
+> [!NOTE]
+> After **Keep your settings**, USB debugging is still on. A factory reset from Aqara's Advanced settings should turn it off. To turn it off and keep your settings, run `adb shell settings put global adb_enabled 0` on a computer the panel already allows. adb stops working right after that. We haven't tried either way on a panel yet.
+
 ### Which backup
 
 Always use the backup archive made before Glassworks was installed on your panel's current firmware. Both Kiln and the CLI refuse to restore a backup taken from an already-patched panel (or a backup whose splash partition already contains the Glassworks splash, which can happen if only `boot` and `vbmeta` were restored manually earlier).
