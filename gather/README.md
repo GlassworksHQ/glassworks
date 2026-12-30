@@ -118,9 +118,35 @@ stays unknown. The service validates these formats again. Select a frame to filt
 and completion times follow the frame and version filters. The breakdown lists the frames with the most
 stopped installs first.
 Failures and abandoned runs (closing the tab, leaving the flow or canceling a picker) include a step, fixed
-reason and last confirmed milestone. Successes include an elapsed time range. APK download clicks include the
+reason and last confirmed milestone. When the connect part stops, they can also name where: choosing or opening the
+device, the first read, the loader's copies, writing the loader, restarting or coming back. An error Kiln has no name
+for is only `other` and that place. Successes include an elapsed time range. APK download clicks include the
 build line (`generic` or `legacy`) and ABI (`arm64-v8a` or `armeabi-v7a`). No log text, device identifier,
 build fingerprint, account, receipt, URL, filename, exact timestamp or duration is accepted.
+
+**Installs, not results.** One install that stopped five times isn't five installs that stopped once. Kiln can say with
+a result whether it was the 1st, 2nd, 3rd to 5th or a later try, so first tries count the installs. It can't say that
+two results belong together. After a reload, in another browser or on another computer, an install starts at the 1st
+try again, so the number is about right, not exact. Closing the browser's device list isn't a try.
+
+- **Started** are the first tries. **Finished** are all completed installs, with how many tries they took. **Stopped
+  tries** are all that stopped.
+- **Stops more often since** marks the Kiln build since which first tries stop more often. Kiln is deployed many times a
+  day, so this compares all builds from one on with all before it, never a single one. It needs five first tries on each
+  side, at least 30 points more stops, and a chance under 1 in 100 of being luck. It can still be wrong: look at the
+  changes and the reasons.
+- **By computer system** is given out from five started installs of a frame on, here and in `gather_inbox`. There's no
+  rate for fewer than five installs either. The number is `fewest` in
+  [install-tries.mjs](worker/public/install-tries.mjs).
+
+One result is added to separate weekly counts. The firmware, the computer's system and Kiln's build are never kept
+together, and the try only with Kiln's build. The new counts keep no order of arrival. When a frame has a single result
+in a week, someone with the database could still tell which entries belong together.
+
+Older Kilns send none of this and still count. The page says how many results have no try number. Their reason
+`loaderStart` also stood for errors without a name, so it's shown as "cause unknown".
+
+**Deploy the Worker before a Kiln that sends something new.** It refuses fields and reasons it doesn't know.
 
 The endpoint rejects credentials and referrers. Network infrastructure necessarily sees connections.
 The application uses a shared rate limit for submissions and stores only counters in a separate database.
@@ -366,7 +392,7 @@ publisher cannot become a maintainer.
 | Tool | What to use it for |
 | --- | --- |
 | `gather_workspace` | List frames and active rooms, create a room, join by its public id, check integrations and revisions |
-| `gather_inbox` | List private reports, read one, ask for a built-in check, reply, download a confirmed image, read aggregate install counts |
+| `gather_inbox` | List private reports, read one, ask for a built-in check, reply, download a confirmed image, read aggregate install counts: `installs` has each frame's started and finished installs, by build and by system (`few`: not enough to say) |
 | `gather_manage` | Rename a room, manage invitations, observers and guest pairing, cancel pending steps, manage files and GitHub links, or end a session |
 | `gather_say` | Write to Everyone, the private owner channel (`direct`), or maintainer notes (`notes`) |
 | `gather_read`, `gather_history`, `gather_ask`, `gather_command`, `gather_share`, `gather_stage`, `gather_download` | Use the current seat’s permissions and the same approval, backup and transfer checks as the browser |

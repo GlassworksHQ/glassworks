@@ -5,10 +5,21 @@ export type Milestone =
 export type AbandonReason = 'usbNotPicked' | 'tabClosed' | 'leftFlow';
 export type ApkLine = 'generic' | 'legacy';
 export type ApkAbi = 'arm64-v8a' | 'armeabi-v7a';
-export type Outcome = { frame: string; firmware?: string; build?: string; android?: number } & (
+export type InstallStep = 'pick' | 'open' | 'read' | 'copy' | 'write' | 'restart' | 'return';
+export type ClientSystem = 'windows' | 'macos' | 'linux' | 'chromeos' | 'android' | 'other';
+/** `kiln`: this version of Kiln. `try`: 1st, 2nd, 3rd to 5th, later. Both, `system` and `step` are missing from older Kilns. */
+export type Outcome = {
+  frame: string;
+  firmware?: string;
+  build?: string;
+  android?: number;
+  kiln?: string;
+  system?: ClientSystem;
+  try?: 1 | 2 | 3 | 4;
+} & (
   | { result: 'success'; duration: number }
-  | { result: 'failure'; phase: InstallPhase; reason: string; last: Milestone }
-  | { result: 'abandoned'; phase: InstallPhase; reason: AbandonReason; last: Milestone }
+  | { result: 'failure'; phase: InstallPhase; reason: string; last: Milestone; step?: InstallStep }
+  | { result: 'abandoned'; phase: InstallPhase; reason: AbandonReason; last: Milestone; step?: InstallStep }
   | { result: 'download'; apkLine: ApkLine; abi: ApkAbi }
 );
 export declare function timeBucket(ms: number): number;
@@ -31,6 +42,9 @@ export declare function versionSources(frame: string): {
   firmwarePkg?: string;
   firmwareCmd?: string;
 };
+export declare const steps: Record<InstallStep, string>;
+export declare const systems: Record<ClientSystem, string>;
+export declare function kilnBuildTime(value: unknown): number | undefined;
 export declare const errors: Record<string, string>;
 export declare const abandonReasons: Record<AbandonReason, string>;
 export declare function validOutcome(input: unknown, frames: object): input is Outcome;
