@@ -43,6 +43,8 @@ interface SpillsPastEdges
  * (including `ha-card-background`, border radius/width/color, and container `card-mod` properties).
  */
 open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.context) {
+    internal var loadingSlot: LoadingSlot? = null
+    internal var loadingClosed = false
     internal var surfaceCorners: SurfaceCorners? = null
     internal val surfaceContext: VitroCardContext get() = ctx
     internal val cardScope: CardScope get() = ctx.scope
@@ -304,6 +306,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      */
     internal fun showErrorTile() {
         errorTileShown = true
+        loadingSlot?.release()
         for (s in subscriptions) s.handle?.let { runCatching { it() } }
         subscriptions.clear()
         // What the card runs on its own (a WebSocket stream, a refresh timer) ends too.
@@ -383,7 +386,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      * The card's actions are put away: HA's warning is in its place ([showEntityNotFound]), or the card's own reason
      * (a Mushroom card's `renderNotFound`). No tap, hold or double tap runs then, TalkBack's included.
      */
-    internal open val actionsBlocked: Boolean get() = notFoundWarning != null
+    internal open val actionsBlocked: Boolean get() = loadingSlot != null || notFoundWarning != null
 
     override fun performClick(): Boolean = if (actionsBlocked) false else super.performClick()
 
@@ -515,6 +518,8 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         }
         val saved = canvas.saveCount
         try {
+            loadingSlot?.let { it.draw(canvas); return }
+            loadingClosed = true
             if (outlineClip && (ScrollPath.contentClip || surfaceCorners != null)) applyOutlineClip()
             surfaceCorners?.drawReplacedShadow(canvas, this)
             drawBehindSurface(canvas)
@@ -569,14 +574,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     private fun drawErrorCard(canvas: Canvas) {
         val saved = canvas.saveCount
         try {
-            background?.let { bg ->
-                val b = bg.bounds
-                if (b.left != 0 || b.top != 0 || b.right != width || b.bottom != height) {
-                    bg.setBounds(0, 0, width, height)
-                    invalidateOutline()
-                }
-                bg.draw(canvas)
-            }
+            drawCardBackground(canvas)
             dispatchDraw(canvas)
         } catch (e: Throwable) {
             VitroFailures.containOrThrow(e)
@@ -587,7 +585,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
 
     @Suppress("TooGenericExceptionCaught") // contains StackOverflowError only: VitroFailures.containOrThrow rethrows any other Error
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (failure != null && !errorTileShown) return true
+        if (loadingSlot != null || failure != null && !errorTileShown) return true
         // hui-warning has no action: no tap, hold or ripple while it's in the card's place.
         if (notFoundWarning != null) return false
         return try {
@@ -986,7 +984,9 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         fun draw() {
             val s = ctx.store[entityId]
             sub.drawn = s
-            onState(s)
+            // Its first state is no change anyone saw: it shows at once ([HaMotion.settled]).
+            if (loadingSlot != null) HaMotion.settled { onState(s) } else onState(s)
+            loadingSlot?.updated(entityId)
         }
         sub = Subscription(
             subscribe = { ctx.store.subscribe(entityId) { s -> requestRender(sub, mayWait = StateDraws.mayWait(sub.drawn, s) && numbersWait()) } },
@@ -1142,6 +1142,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      * its setup ends, as a detach would end it.
      */
     internal fun endSubscriptions() {
+        loadingSlot?.cancelRead()
         subscriptions.forEach { s -> s.handle?.let { runCatching { it() } }; s.handle = null }
         subscriptions.removeAll { !it.renewable }
         subscriptionsDropped = true

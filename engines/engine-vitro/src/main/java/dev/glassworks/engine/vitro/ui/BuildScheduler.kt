@@ -31,6 +31,7 @@ import dev.glassworks.engine.vitro.ui.VitroView.Companion.TAG
  */
 internal class BuildScheduler(private val view: VitroView) {
     val routeLog = ViewRouteLog()
+    val loading = LoadingSlots(view)
 
     // ---- Holding a first build ----
 
@@ -166,6 +167,7 @@ internal class BuildScheduler(private val view: VitroView) {
         val all = CardRouter.followsAllEntities(viewCfg)
         fun known() = statesSettled(refs, all)
         if ((refs.isEmpty() && !all) || known()) return false
+        if (!all && loading.begin(index, viewCfg, refs)) return false
         val config = view.dashboard
         lateinit var timeout: Runnable
         lateinit var mine: Wait
@@ -253,18 +255,15 @@ internal class BuildScheduler(private val view: VitroView) {
         stateRebuilds.clear()
     }
 
-    /**
-     * A new dashboard or another Home Assistant: the wait for states in progress ends, every view may wait again, and
-     * no view is built again for the states it guessed.
-     */
+    /** A new dashboard or another Home Assistant: no wait or guessed rebuild goes on, and every view may wait again. */
     fun forgetWaits() {
         VitroThreads.assertMain("BuildScheduler.forgetWaits")
         routeLog.invalidate()
         holding?.cancel?.invoke()
         holding = null
         waited.clear()
-        stateRebuilds.values.forEach { it() }
-        stateRebuilds.clear()
+        loading.forget()
+        forgetStateRebuilds()
     }
 
     /**
@@ -273,6 +272,7 @@ internal class BuildScheduler(private val view: VitroView) {
      */
     fun cancelPending() {
         VitroThreads.assertMain("BuildScheduler.cancelPending")
+        loading.clear()
         routeLog.invalidate(replan = false)
         view.idlePreparer.stop()
         cancelDeferredRebuild()
