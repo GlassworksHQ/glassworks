@@ -9,6 +9,7 @@ package dev.glassworks.engine.vitro.cards
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ContainedCard
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -143,10 +144,17 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
         var cssHeight: ButtonCardCss.Length? = null
         var maxWidth: ButtonCardCss.Length? = null
         var minWidth: ButtonCardCss.Length? = null
+        var maxHeight: ButtonCardCss.Length? = null
+        /** `width: fit-content`: as wide as its content, where it would stretch. */
+        var fitContent = false
+        /** A text's own padding (top, right, bottom, left) with a % in it, which is of its column's width, and what its first and last line add. */
+        var percentPadding: List<ButtonCardCss.Length>? = null
+        var linePadding = 0 to 0
         var marginTop: ButtonCardCss.Length? = null
         var margins: List<ButtonCardCss.Length> = emptyList()
         var fontPx: Float = 16.8f
         var positionAbsolute = false
+        var positionRelative = false
         var insets: List<ButtonCardCss.Length?> = listOf(null, null, null, null)
         var isText = false
         /** What a text's exact paddings add to its whole px, device px; NaN when its lines aren't whole ones. */
@@ -259,6 +267,7 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
         for (v in flow) {
             val p = v.layoutParams as Params
             val areaW = span(colSizes, p.c0, p.c1, cg)
+            pad(v, p, areaW)
             val iw = itemWidth(v, p, areaW, wCss)
             heights[v] = contentHeight(v, p, iw, areaW)
         }
@@ -288,9 +297,9 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
             val ih = when {
                 p.cssHeight != null -> px(p.cssHeight!!.px(areaH / dp, p.fontPx))
                 !p.isText && !p.isField && p.area == "i" -> areaH - m[0] - m[2]
-                align == "stretch" || align == "normal" -> areaH - m[0] - m[2]
+                (align == "stretch" || align == "normal") && !p.auto(0) && !p.auto(2) -> areaH - m[0] - m[2]
                 else -> heights[v]!! - m[0] - m[2]
-            }.coerceAtLeast(0)
+            }.coerceAtMost(p.maxHeight?.let { px(it.px(areaH / dp, p.fontPx)) } ?: Int.MAX_VALUE).coerceAtLeast(0)
             v.measure(MeasureSpec.makeMeasureSpec(iw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(ih, MeasureSpec.EXACTLY))
             val before = span(colSizes, 0, p.c0, cg) + if (p.c0 > 0) cg else 0
             // The columns run from the page's start.
@@ -298,7 +307,8 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
             val ay = contentTop + span(rowSizes, 0, p.r0, rg) + if (p.r0 > 0) rg else 0
             val justify = p.justifySelf?.takeIf { it != "auto" } ?: justifyItems ?: "stretch"
             val farSide = areaW - m[1] - m[3] - iw
-            p.x = ax + m[3] + when (justify) {
+            // An auto margin takes the free room before the alignment does.
+            p.x = ax + m[3] + if (farSide > 0 && (p.auto(1) || p.auto(3))) autoMargin(farSide, p.auto(3), p.auto(1)) else when (justify) {
                 "left" -> 0
                 "right" -> farSide
                 "end", "self-end", "flex-end" -> if (rtl) 0 else farSide
@@ -309,26 +319,43 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
                 }
                 else -> if (rtl) farSide else 0
             }
-            p.y = ay + m[0] + when (align) {
+            val under = areaH - m[0] - m[2] - ih
+            p.y = ay + m[0] + if (under > 0 && (p.auto(0) || p.auto(2))) autoMargin(under, p.auto(0), p.auto(2)) else when (align) {
                 "start", "self-start", "flex-start", "baseline" -> 0
                 "end", "self-end", "flex-end" -> areaH - m[0] - m[2] - ih
                 "center" -> (areaH - m[0] - m[2] - ih) / 2
                 else -> 0
             }
+            if (p.positionRelative) {
+                // Moved from where it was placed. With both sides set, `top` wins, and the one the page starts from.
+                val (t, r, b, l) = p.insets.map { it?.takeIf { i -> !i.isAuto } }
+                val fromRight = r != null && (l == null || rtl)
+                p.x += if (fromRight) -px(r!!.px(areaW / dp, p.fontPx)) else l?.let { px(it.px(areaW / dp, p.fontPx)) } ?: 0
+                p.y += t?.let { px(it.px(areaH / dp, p.fontPx)) } ?: b?.let { -px(it.px(areaH / dp, p.fontPx)) } ?: 0
+            }
         }
-        // Absolutely positioned custom fields sit in the card, not the grid: the card places them (relative to this box).
+        // Absolutely positioned custom fields sit in the card, not the grid: their insets and percentages are of ha-card's
+        // padding box (`position: relative`), which reaches over the card's padding round this grid.
+        val surface = parent as? CardSurface
+        val edge = surface?.contentInsets ?: IntArray(4)
+        val cardLeft = (surface?.paddingLeft ?: 0) - edge[0]
+        val cardTop = (surface?.paddingTop ?: 0) - edge[1]
+        val cardW = w + cardLeft + (surface?.paddingRight ?: 0) - edge[2]
+        val cardH = h + cardTop + (surface?.paddingBottom ?: 0) - edge[3]
         for (v in items.filter { (it.layoutParams as Params).positionAbsolute }) {
             val p = v.layoutParams as Params
-            v.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            pad(v, p, cardW)
+            val own = p.cssWidth?.let { MeasureSpec.makeMeasureSpec((px(it.px(cardW / dp, p.fontPx)) + outsideWidth(v)).coerceAtLeast(0), MeasureSpec.EXACTLY) }
+            v.measure(own ?: MeasureSpec.makeMeasureSpec(cardW, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
             val (t, r, b, l) = p.insets
             p.x = when {
-                l != null -> px(l.px(wCss, p.fontPx))
-                r != null -> w - px(r.px(wCss, p.fontPx)) - v.measuredWidth
+                l != null -> px(l.px(cardW / dp, p.fontPx)) - cardLeft
+                r != null -> cardW - cardLeft - px(r.px(cardW / dp, p.fontPx)) - v.measuredWidth
                 else -> if (rtl) w - v.measuredWidth else 0
             }
             p.y = when {
-                t != null -> px(t.px(h / dp, p.fontPx))
-                b != null -> h - px(b.px(h / dp, p.fontPx)) - v.measuredHeight
+                t != null -> px(t.px(cardH / dp, p.fontPx)) - cardTop
+                b != null -> cardH - cardTop - px(b.px(cardH / dp, p.fontPx)) - v.measuredHeight
                 else -> 0
             }
         }
@@ -402,6 +429,22 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
         return s + gap * (to - from - 1)
     }
 
+    private fun Params.auto(side: Int) = margins.getOrNull(side)?.isAuto == true
+
+    /** Where [free] room puts an item with an auto margin [before] it, [after] it, or both. */
+    private fun autoMargin(free: Int, before: Boolean, after: Boolean) = if (before && after) free / 2 else if (before) free else 0
+
+    /** Gives a text its padding in %, now that the width it's a share of is known. */
+    private fun pad(v: View, p: Params, ofPx: Int) {
+        val (t, r, b, l) = p.percentPadding?.map { px(it.px(ofPx / dp, p.fontPx)) } ?: return
+        val top = t + p.linePadding.first
+        val bottom = b + p.linePadding.second
+        if (v.paddingLeft != l || v.paddingTop != top || v.paddingRight != r || v.paddingBottom != bottom) v.setPadding(l, top, r, bottom)
+    }
+
+    /** What a text's side paddings add to a width of its own, which is its content's: only ha-card is `border-box`. */
+    private fun outsideWidth(v: View) = if (v is TextView) v.paddingLeft + v.paddingRight else 0
+
     private fun marginsPx(p: Params, wCss: Float): IntArray {
         val m = p.margins.takeIf { it.size == 4 } ?: return IntArray(4)
         return IntArray(4) { i -> if (m[i].isAuto) 0 else px(m[i].px(wCss, p.fontPx)) }
@@ -409,7 +452,7 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
 
     private fun maxContentWidth(v: View, p: Params, wCss: Float): Int {
         val m = marginsPx(p, wCss)
-        p.cssWidth?.takeIf { it.unit != "%" }?.let { return px(it.px(0f, p.fontPx)) + m[1] + m[3] }
+        p.cssWidth?.takeIf { it.unit != "%" }?.let { return px(it.px(0f, p.fontPx)) + outsideWidth(v) + m[1] + m[3] }
         if (v is TextView) {
             v.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
             return v.measuredWidth + m[1] + m[3]
@@ -421,12 +464,13 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
     private fun itemWidth(v: View, p: Params, areaW: Int, wCss: Float): Int {
         val m = marginsPx(p, wCss)
         val room = (areaW - m[1] - m[3]).coerceAtLeast(0)
-        val maxW = p.maxWidth?.let { px(it.px(areaW / dp, p.fontPx)) } ?: Int.MAX_VALUE
-        val minW = p.minWidth?.let { px(it.px(areaW / dp, p.fontPx)) } ?: 0
+        val padding = outsideWidth(v)
+        val maxW = p.maxWidth?.let { px(it.px(areaW / dp, p.fontPx)) + padding } ?: Int.MAX_VALUE
+        val minW = p.minWidth?.let { px(it.px(areaW / dp, p.fontPx)) + padding } ?: 0
         val justify = p.justifySelf?.takeIf { it != "auto" } ?: justifyItems ?: "stretch"
         val w = when {
-            p.cssWidth != null -> px(p.cssWidth!!.px(areaW / dp, p.fontPx))
-            justify == "stretch" || justify == "normal" -> room
+            p.cssWidth != null -> px(p.cssWidth!!.px(areaW / dp, p.fontPx)) + padding
+            (justify == "stretch" || justify == "normal") && !p.fitContent && !p.auto(1) && !p.auto(3) -> room
             v is TextView -> {
                 v.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
                 min(v.measuredWidth, room)
@@ -447,7 +491,7 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
                 (if (v.text.isEmpty()) v.paddingTop + v.paddingBottom else v.measuredHeight).also { contentPx[v] = it }
             }
             else -> (v as? NaturalHeight)?.naturalHeight(iw) ?: 0
-        }
+        }.coerceAtMost(p.maxHeight?.takeIf { it.unit != "%" }?.let { px(it.px(0f, p.fontPx)) } ?: Int.MAX_VALUE)
         return inner + m[0] + m[2]
     }
 
@@ -476,6 +520,7 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
         val heights = flow.associateWith { v ->
             val p = v.layoutParams as Params
             val margins = p.margins.takeIf { it.size == 4 }?.let { m -> listOf(m[0], m[2]).sumOf { if (it.isAuto) 0.0 else (it.px(Float.NaN, p.fontPx) * dp).toDouble() }.toFloat() } ?: 0f
+            if (p.maxHeight != null) return Float.NaN
             val own = p.cssHeight?.takeIf { it.unit != "%" }
             // NaN with a vertical margin in %, which is drawn as 0.
             margins + when {

@@ -187,7 +187,7 @@ class ButtonCardExactHeightTest {
     @Test fun whatVitroDoesntDrawAsHaIsNotExact() {
         fun card(more: String) = exact(button("""{"show_icon":false,"name":"Lamp",$more}""").inCell(486))
         for (name in listOf("""{"margin-top":"5%"}""", """{"padding":"5% 0"}""")) assertTrue(name, card(""""styles":{"name":[$name]}""").isNaN())
-        assertTrue("7.1.1 returns the blank card before its ratio's box", exact(button("""{"color_type":"blank-card","aspect_ratio":"3/1"}""").inCell(486)).isNaN())
+        assertEquals("7.1.1 returns the blank card before its ratio's box", 0.0, exact(button("""{"color_type":"blank-card","aspect_ratio":"3/1"}""").inCell(486)), 0.01)
         // `pre-line` collapses blanks, not a new line.
         val style = """"styles":{"card":[{"padding":"0"}],"custom_fields":{"a":[{"white-space":"pre-line"}]}}"""
         assertEquals(35.0, card(""""custom_fields":{"a":"  "},$style"""), 0.01)
