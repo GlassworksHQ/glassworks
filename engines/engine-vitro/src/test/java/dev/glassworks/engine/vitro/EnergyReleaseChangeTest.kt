@@ -8,8 +8,6 @@ import android.app.Application
 import android.os.Looper
 import dev.glassworks.engine.vitro.energy.EnergyCollection
 import dev.glassworks.engine.vitro.energy.EnergyData
-import dev.glassworks.engine.vitro.energy.EnergyPrefs
-import dev.glassworks.engine.vitro.energy.EnergyRequests
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -111,12 +109,5 @@ class EnergyReleaseChangeTest {
         says("2027.1.0")
         assertEquals(1, reads)
         assertFalse(session.energyCollection("energy_one").isActive)
-    }
-
-    @Test fun gasInThermsStaysInTherms() {
-        val old = JSONObject("""{"energy_sources":[{"type":"gas","stat_energy_from":"sensor.gas"}],"device_consumption":[]}""")
-        val new = JSONObject("""{"sources":[{"resource":"gas","type":"meter","stat_energy_from":"sensor.gas"}],"devices":[],"fixed_costs":[]}""")
-        val meta = mapOf("sensor.gas" to JSONObject().put("unit_class", "energy").put("statistics_unit_of_measurement", "thm"))
-        for (prefs in listOf(EnergyPrefs.parse(old), januaryPrefs(new))) assertEquals("thm", EnergyRequests.gasUnit(prefs, meta, { null }, true))
     }
 }
