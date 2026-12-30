@@ -2956,6 +2956,36 @@ class VitroFallbackReturnTest {
         assertEquals(living, fb.fallbackPage().loads.last())
     }
 
+    @Test fun energyStaysNativeWhenHomeAssistantIsUpdatedToJanuaryUnderARunningPanel() {
+        gridMeter()
+        server.haVersion = "2026.12.2"
+        server.dashboardConfig = JSONObject("""{"views":[
+            {"path":"living","cards":[{"type":"energy-sources-table"}]},
+            {"path":"plain","cards":[{"type":"markdown","content":"Hello"}]},
+            {"path":"meters","cards":[{"type":"energy-sources-table"}]}
+        ]}""")
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        awaitMain("December's settings") { server.commands("energy/get_prefs").isNotEmpty() }
+        page.load("$base/wall-test/plain")
+        after(6_000)
+        server.haVersion = "2027.1.0"
+        server.haConfig.put("version", "2027.1.0")
+        server.energyPrefs = januaryEnergy()
+        val asked = server.commands("get_config").size
+        val read = server.commands("energy/get_prefs").size
+        server.holdTypes += "get_config"
+        server.dropConnection()
+        server.awaitReconnect("back after the update", tick = { after(50) }) { server.commands("get_config").size > asked }
+        assertEquals("the sign-in says the release first", "2027.1.0", vitroView(page).session!!.haConfig().optString("version"))
+        server.holdTypes -= "get_config"
+        server.release("get_config")
+        page.load("$base/wall-test/meters")
+        awaitMain("January's settings") { server.commands("energy/get_prefs").size > read }
+        after(1_000)
+        assertTrue(fb.opens.isEmpty())
+    }
+
     @Test fun aSidebarRowBelowAViewStaysSelectedAfterTheNavigation() {
         server.haConfig.put("version", "2027.1.0")
         server.otherPanels = mapOf("wall-test/living" to "lovelace", "wall-test/living/logs" to "lovelace")

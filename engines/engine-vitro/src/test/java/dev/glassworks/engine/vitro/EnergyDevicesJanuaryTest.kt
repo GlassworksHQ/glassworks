@@ -82,6 +82,8 @@ class EnergyDevicesJanuaryTest {
         val named = LovelaceParser.parseCard(JSONObject("""{"type":"energy-devices-graph","resource":"gas"}"""))
         assertEquals("gas", deviceResource(named, config("2027.1.0"), "electricity"))
         assertEquals("electricity", deviceResource(named, config("2026.12.4"), "electricity"))
+        // Only an older release builds the card again once it's known, so before that it's drawn as the newest does.
+        assertEquals("gas", deviceResource(named, JSONObject(), "electricity"))
         fun reason(card: String, version: String) = LovelaceParser.parseView(0, JSONObject("""{"cards":[$card]}""")).let {
             (it.webFallback ?: NewerCards.decision(it, config(version)))?.reason
         }
