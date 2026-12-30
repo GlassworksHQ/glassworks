@@ -89,7 +89,7 @@ import dev.glassworks.web.WebContexts
 import org.json.JSONArray
 import org.json.JSONObject
 
-private enum class PageVisit { LOAD, PUSH, REPLACE }
+private enum class PageVisit { LOAD, PUSH, REPLACE, WEB }
 
 /**
  * Vitro: experimental native Android Lovelace rendering [Engine] for Glassworks.
@@ -772,6 +772,7 @@ class VitroEngine(
                 },
                 callServiceWithError = { d, s, data, target, done -> reqs.callService(d, s, data, target, done = done) },
                 followWhile = follows::follow,
+                openCalendarPage = { if (sameSignIn(sessionSignIn)) loadPage("$haBase/calendar", PageVisit.WEB) },
                 callWs = reqs::call, connection = reqs::connection,
                 navigate = { path -> if (sameSignIn(sessionSignIn)) navigateInPlace(path) },
                 navigateReplace = { path -> if (sameSignIn(sessionSignIn)) navigateInPlace(path, replace = true) },
@@ -990,7 +991,7 @@ class VitroEngine(
             // Only the panel's own Home Assistant has dashboards; `?edit=1` opens HA's editor directly.
             if (!dash || linkState.editView != null) {
                 leaveNativeDashboard()
-                if (linkState.editView == null && onPanelsHa(url) && openNativePanel(url)) return
+                if (visit != PageVisit.WEB && linkState.editView == null && onPanelsHa(url) && openNativePanel(url)) return
                 openInFallback(url, VitroDrawing.NOT_A_DASHBOARD_PAGE)
                 return
             }
@@ -1522,6 +1523,7 @@ class VitroEngine(
                 isNative = { nativeActive && !disposed },
                 openInFrontend = ::openLinkInFrontend,
             ) { currentUrl?.let { assist.open(it, false, "last_used", client) } }
+            if (nativeActive && !disposed && entities.saysEarlyLoss()) reportConnection(false)
         }
 
         /** The listener of the client of [generation]; once that client is replaced or closed, its calls do nothing. */
@@ -1559,7 +1561,7 @@ class VitroEngine(
                 pageWatchers.forEach { it() } // the panel's name came with them
                 post {
                     dropStaleHome(); vitroView.refreshHeader()
-                    vitroView.nativePanel?.run { accessChanged(panelListed(sidebarPath)) }
+                    vitroView.nativePanel?.let { it.accessChanged(panelListed(it.sidebarPath)) }
                     if (fallbackInFront()) {
                         linkState.closeIfCannotEdit(currentOrigin, client)?.let(::finishEdit)
                         fallbackLocation?.let { url ->
@@ -1843,9 +1845,9 @@ class VitroEngine(
                 connectionIs(false, generation)
                 post {
                     pendingHome = null
+                    entities.onDisconnected(drawn = firstPaintReported)
                     if (firstPaintReported) {
                         if (nativeActive) reportConnection(false)
-                        entities.onDisconnected()
                     } else if (nativeActive) {
                         // Only the native dashboard's own load fails: the host is shared with the fallback page,
                         // which may have loaded (or be loading) normally.

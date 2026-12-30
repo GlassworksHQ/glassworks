@@ -541,7 +541,7 @@ object ParityRoute {
             // Without a frame (the route dump), use the case's narrowest frame.
             val width = frame?.width ?: case.frames?.let { ids -> ParityFrame.load().filter { it.id in ids }.minOfOrNull { it.width } }
             val now = frame?.let { ParityReference.find(root, it, case)?.now } ?: dev.glassworks.engine.vitro.VitroClock.now()
-            val why = if (url.substringBefore('?') == "/todo" || url.startsWith("/media-browser/")) {
+            val why = if (url.substringBefore('?') in listOf("/todo", "/calendar") || url.startsWith("/media-browser/")) {
                 dev.glassworks.engine.vitro.panels.NativePanels.frontendReason(url, width?.toFloat() ?: Float.MAX_VALUE)
             } else dev.glassworks.engine.vitro.panels.NativePanels.frontendReason(case.recorderQuery(now), width?.toFloat() ?: Float.MAX_VALUE)
             return if (why == null) NATIVE to null else FRONTEND to "HA's ${url.removePrefix("/").substringBefore('?')} panel: $why"

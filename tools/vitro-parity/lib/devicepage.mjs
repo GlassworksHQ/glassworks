@@ -1611,6 +1611,50 @@ export async function pageProbe(opts, topLevelViewCards) {
     }
   }));
   for (let i = texts.length - 1; i >= 0; i--) if (covered.has(i)) { texts.splice(i, 1); holders.splice(i, 1); }
+  // Text that's there but can't be seen (HiddenText.kt has the same rule for Vitro): its whole box is inside one opaque
+  // rounded shape drawn above it, as the last week's numbers are under the Calendar page's floating button. In part, or
+  // under anything see-through, it's judged like any other.
+  const solidOver = (e, stop, b) => {
+    const st = getComputedStyle(e);
+    if (rgba(st.backgroundColor)?.a !== 1) return false;
+    // One plain box, filled to its edges: a line of text broken in two, a table's part, a fill that stops at the
+    // padding, a cut-out or another corner shape can leave the text in sight.
+    if (st.backgroundClip !== 'border-box' || (st.clip || 'auto') !== 'auto' || st.display.startsWith('table')) return false;
+    if ((st.cornerShape || 'round') !== 'round' || e.getClientRects().length !== 1) return false;
+    const r = e.getBoundingClientRect();
+    if (b.x < r.left || b.y < r.top || b.x + b.w > r.right || b.y + b.h > r.bottom) return false;
+    const radii = [st.borderTopLeftRadius, st.borderTopRightRadius, st.borderBottomLeftRadius, st.borderBottomRightRadius];
+    if (radii.some((v) => !/^[\d.]+px$/.test(v))) return false;
+    const k = Math.min(Math.max(...radii.map(parseFloat)), r.width / 2, r.height / 2);
+    for (const x of [b.x, b.x + b.w]) for (const y of [b.y, b.y + b.h]) {
+      const dx = Math.max(r.left + k - x, x - (r.right - k), 0);
+      const dy = Math.max(r.top + k - y, y - (r.bottom - k), 0);
+      if (Math.hypot(dx, dy) > k) return false;
+    }
+    for (let p = e; p && !stop.has(p); p = up(p)) {
+      if (p.nodeType !== 1) continue;
+      const s = getComputedStyle(p);
+      if (s.opacity !== '1' || s.transform !== 'none' || s.filter !== 'none' || s.mixBlendMode !== 'normal') return false;
+      if ([s.rotate, s.scale, s.translate, s.offsetPath].some((v) => (v || 'none') !== 'none')) return false;
+      if ((s.maskImage || 'none') !== 'none' || (s.clipPath || 'none') !== 'none') return false;
+    }
+    return true;
+  };
+  texts.forEach((t, i) => {
+    const b = t.box;
+    if (!b) return;
+    const own = new Set();
+    for (let e = holders[i]; e; e = up(e)) own.add(e);
+    // What lies on top at the middle and at each corner, up to where it and the text part ways.
+    let over = null;
+    for (const [x, y] of [[0.5, 0.5], [0.02, 0.02], [0.98, 0.02], [0.02, 0.98], [0.98, 0.98]]) {
+      const here = [];
+      for (let e = hit(b.x + b.w * x, b.y + b.h * y); e && !own.has(e); e = up(e)) if (e.nodeType === 1) here.push(e);
+      over = over ? over.filter((e) => here.includes(e)) : here;
+      if (!over.length) return;
+    }
+    if (over.some((e) => solidOver(e, own, b))) t.covered = true;
+  });
   // Whether HA's number formatters agree with its own locale. HA builds them asynchronously each time its locale
   // changes (its profile's language and number format arrive after the page starts), from the locale at that moment,
   // and a page can keep formatters built for the locale before (CI: "3.4 °C" in a German profile whose other texts

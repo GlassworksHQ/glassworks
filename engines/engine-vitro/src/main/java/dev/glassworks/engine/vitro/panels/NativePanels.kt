@@ -17,7 +17,7 @@ import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.blockDashboardFocus
 
 /**
- * History, Activity, To-do lists and a media card's player's media show over the native view on the page's session (#1736).
+ * History, Activity, To-do lists, Calendar and a media card's player's media show over the native view on the page's session (#1736).
  * Home Assistant draws other panels.
  */
 internal object NativePanels {
@@ -29,7 +29,7 @@ internal object NativePanels {
         url: String, widthCss: Float, nowMs: Long = dev.glassworks.engine.vitro.VitroClock.now(),
         words: (String) -> String = { HaText.ui(it) },
     ): String? {
-        if (TodoRoute.parse(url) != null || MediaRoute.parse(url) != null) return null
+        if (TodoRoute.parse(url) != null || calendarRoute(url) || MediaRoute.parse(url) != null) return null
         if (!HistoryQuery.isHistory(url) && !HistoryQuery.isLogbook(url)) return "not a panel Vitro draws"
         return frontendReason(HistoryQuery.of(url, nowMs), widthCss, words)
     }
@@ -65,8 +65,12 @@ internal object NativePanels {
             if (ours) shown() else close(view)
             return ours
         }
-        if (allowed("todo") && TodoRoute.parse(url) != null) {
-            if (!view.showTodoPanel(url, { FrontendUrls.pathOn(origin, it)?.let(toFrontend) }, { moved(it) })) return false
+        if (calendarRoute(url) || TodoRoute.parse(url) != null) {
+            val calendar = calendarRoute(url)
+            if (!allowed(if (calendar) "calendar" else "todo")) return false
+            val frontend = { path: String -> FrontendUrls.pathOn(origin, path)?.let(toFrontend); Unit }
+            val opened = if (calendar) view.showCalendarPanel(url, frontend) else view.showTodoPanel(url, frontend) { moved(it) }
+            if (!opened) return false
             shown()
             return true
         }

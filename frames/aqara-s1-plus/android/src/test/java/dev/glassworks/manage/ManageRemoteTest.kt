@@ -62,7 +62,7 @@ class ManageRemoteTest {
     @Test fun thePageLoadsItsOwnScriptAndTalksToThisPanelOnly() {
         val r = b.get(ManageRemote.PATH)
         val csp = r.headers.getValue("Content-Security-Policy")
-        assertTrue(csp, csp.contains("script-src 'self';") && csp.contains("connect-src 'self';") && csp.contains("img-src blob:;"))
+        assertTrue(csp, csp.contains("script-src 'self';") && csp.contains("connect-src 'self';") && csp.contains("img-src 'self' blob:;"))
         assertTrue(r.text().contains("data-allowed=\"1\""))
     }
 

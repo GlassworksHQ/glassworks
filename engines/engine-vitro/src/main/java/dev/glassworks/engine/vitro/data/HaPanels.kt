@@ -30,7 +30,7 @@ internal class HaPanels private constructor(
     fun panelTitle(path: String?) = titles[key(path)]
 
     /** Whether this user may open Home Assistant's own panel at [path], and it is that one. */
-    fun allows(path: String, admin: Boolean) = components[path] == path &&
+    fun allowsPanel(path: String, admin: Boolean) = components[path] == path &&
         (admin || panel(path)?.optBoolean("require_admin") != true)
 
     /** Only dashboards have lovelace/config. Home and its summaries have their own strategy routes. */
@@ -38,7 +38,7 @@ internal class HaPanels private constructor(
         val path = LovelaceParser.parseRoute(url).first ?: return false
         if (path == HomeDashboardStrategy.PANEL || path in StrategyPanels.ALL || path == "history" || path == "logbook") return false
         val component = components[path] ?: return false
-        if (path == "todo" && component == "todo") return false
+        if ((path == "todo" || path == "calendar") && component == path) return false
         return component.isNotEmpty() && component != "lovelace"
     }
 
@@ -67,6 +67,6 @@ internal class HaPanels private constructor(
 /** A panel must belong to this user on the current connection. */
 internal fun HaDashboardClient?.panelListed(path: String): Boolean {
     if (this == null || !accessKnown()) return false
-    if (path == "todo" || path == "media-browser") return panels()?.allows(path, currentUser.optBoolean("is_admin")) == true
+    if (path == "todo" || path == "calendar" || path == "media-browser") return panels()?.allowsPanel(path, currentUser.optBoolean("is_admin")) == true
     return !StrategyPanels.unlisted(path, panels()?.components)
 }

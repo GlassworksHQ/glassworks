@@ -13,6 +13,7 @@ import dev.glassworks.engine.vitro.panels.showMediaPanel
 import dev.glassworks.engine.vitro.panels.showRecorderPanel
 import dev.glassworks.engine.vitro.panels.RecorderPanelView
 import dev.glassworks.engine.vitro.panels.showTodoPanel
+import dev.glassworks.engine.vitro.panels.showCalendarPanel
 import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -1369,6 +1370,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 val now = ref?.now ?: System.currentTimeMillis()
                 val ok = if (url.substringBefore('?') == "/todo") view.showTodoPanel(url, {}, {})
                 else if (url.startsWith("/media-browser/")) view.showMediaPanel(dev.glassworks.engine.vitro.panels.MediaRoute.parse(url)!!) {}
+                else if (url == "/calendar") view.showCalendarPanel(url, {})
                 else view.showRecorderPanel(url, now, {}, {}, {},
                     query = case.recorderQuery(now),
                     wide = frame.width > dev.glassworks.engine.vitro.panels.NativePanels.NARROW_MAX_CSS,

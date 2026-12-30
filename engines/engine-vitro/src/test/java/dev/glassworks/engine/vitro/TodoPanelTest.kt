@@ -133,10 +133,10 @@ class TodoPanelTest {
     @Test fun onlyListedAndPermittedTodoComponentsAndSupportedLinksAreNative() {
         fun panels(component: String, admin: Boolean) = HaPanels.parse(JSONObject().put("success", true)
             .put("result", JSONObject().put("todo", JSONObject().put("component_name", component).put("require_admin", admin))))!!
-        assertFalse(panels("todo", true).allows("todo", false))
-        assertTrue(panels("todo", true).allows("todo", true))
-        assertTrue(panels("todo", false).allows("todo", false))
-        assertFalse(panels("custom", false).allows("todo", true))
+        assertFalse(panels("todo", true).allowsPanel("todo", false))
+        assertTrue(panels("todo", true).allowsPanel("todo", true))
+        assertTrue(panels("todo", false).allowsPanel("todo", false))
+        assertFalse(panels("custom", false).allowsPanel("todo", true))
         assertTrue(panels("custom", false).frontendPanel("/todo"))
         assertFalse(panels("todo", false).frontendPanel("/todo"))
         assertEquals(TodoRoute("todo.chores", true), TodoRoute.parse("/todo/?entity_id=todo%2Echores&add_item=true"))

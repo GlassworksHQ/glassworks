@@ -54,6 +54,16 @@ internal class HaDropdownPopup : View.OnAttachStateChangeListener {
             menu.addItem(icon, label, danger = false).onPick(window, anchor, action)
         }
 
+    /** A multi-select menu stays up while the user checks several rows. */
+    fun checks(anchor: View, theme: ResolvedTheme, rows: List<View>, footer: Action?) =
+        show(anchor, theme, Placement.Select) { menu, window ->
+            rows.forEach(menu::addCheck)
+            if (footer != null) {
+                menu.addDivider()
+                menu.addItem(footer.icon, footer.label).onPick(window, anchor, footer.run)
+            }
+        }
+
     fun dangerAction(anchor: View, theme: ResolvedTheme, icon: String, label: String, action: () -> Unit) =
         show(anchor, theme, Placement.End) { menu, window ->
             menu.addItem(icon, label, danger = true).onPick(window, anchor, action)

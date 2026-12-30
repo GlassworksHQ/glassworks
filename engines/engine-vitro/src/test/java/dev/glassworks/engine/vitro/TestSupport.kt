@@ -233,10 +233,12 @@ class FakeHaServer {
 
     /** Tokens `auth` accepts. Empty means every token is `auth_invalid`. */
     @Volatile var acceptedTokens: Set<String> = setOf(TOKEN)
+    /** The release `auth_ok` names, unless [haConfig] has one: Home Assistant gives the same in both ([release]). */
     @Volatile var haVersion: String = "2026.11.0"
+    private val release get() = haConfig.optString("version").ifEmpty { haVersion }
 
     /** What a new connection hears first. Null sends nothing (the client waits for a greeting). */
-    @Volatile var greeting: () -> JSONObject? = { JSONObject().put("type", "auth_required").put("ha_version", haVersion) }
+    @Volatile var greeting: () -> JSONObject? = { JSONObject().put("type", "auth_required").put("ha_version", release) }
 
     /** Makes [connect] throw, like an unreachable host. */
     @Volatile var refuseConnections: Boolean = false
@@ -327,6 +329,9 @@ class FakeHaServer {
      * nothing reaches the panel and nothing says so.
      */
     @Volatile var answerPings: Boolean = true
+
+    /** Every calendar's events (`calendar/event/subscribe`). Null: this server knows no calendars. */
+    @Volatile var calendarEvents: org.json.JSONArray? = null
 
     /**
      * `auth/current_user`'s answer, the signed-in user: an administrator unless a test says otherwise; null refuses it
@@ -689,7 +694,7 @@ class FakeHaServer {
             "auth" ->
                 if (m.optString("access_token") in acceptedTokens) {
                     mark("socket ${sock.n} auth_ok")
-                    sock.push(JSONObject().put("type", "auth_ok").put("ha_version", haVersion))
+                    sock.push(JSONObject().put("type", "auth_ok").put("ha_version", release))
                 } else {
                     sock.push(JSONObject().put("type", "auth_invalid").put("message", "Invalid access token or password"))
                 }
@@ -770,6 +775,10 @@ class FakeHaServer {
                 event(sock, id, JSONObject().put("type", m.optString("forecast_type")).put("forecast", forecast))
             }
             "media_player/browse_media" -> mediaFolders[m.optString("media_content_id")]?.let { ok(sock, id, it) } ?: fail(sock, id, "entity_not_found")
+            "calendar/event/subscribe" -> calendarEvents?.let {
+                ok(sock, id, JSONObject.NULL)
+                sock.push(JSONObject().put("id", id).put("type", "event").put("event", JSONObject().put("events", it)))
+            } ?: fail(sock, id, "unknown_command")
             "todo/item/subscribe" -> {
                 ok(sock, id, JSONObject.NULL)
                 event(sock, id, JSONObject().put("items", todoItems))
