@@ -1958,6 +1958,7 @@ class VitroEngineTest {
             server.haVersion = version
             server.haConfig.put("version", version)
             val connected = server.commands("auth").size
+            host.portMessages.clear() // [readyPage] waits for this page's own, not the round's before
             val page = readyPage()
             val view = vitroView(page)
             view.openMoreInfo("light.lounge_lamp")
