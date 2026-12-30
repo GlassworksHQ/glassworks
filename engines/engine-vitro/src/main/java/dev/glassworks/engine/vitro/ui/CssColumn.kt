@@ -147,12 +147,17 @@ internal open class CssColumn(context: Context) : LinearLayout(context), ExactHe
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
-        // Rows in the middle of a height that isn't theirs: what the sizes over and under them lost cancels out, but for a px or more, by half
-        // of which they'd stand too low.
-        val over = if (stretched && centred) lostPx() else 0.0
-        if (stretched && centred && abs(over) < 1) return
+        // Android puts rows in the middle by their whole px, half of what those lost too low. In a height that isn't theirs, less than a px
+        // over and under them cancels out.
+        val low = when {
+            !centred -> 0.0
+            stretched -> lostPx() / 2
+            exactAtPx >= 0 -> ((b - t - exactAtPx) / 2).toDouble()
+            else -> 0.0
+        }
+        if (stretched && centred && abs(low) < 0.5) return
         // The top still shifts when the bottom cancels its rounding error in the total height.
-        var lost = lostTopPx.toDouble() + shiftPx - over / 2
+        var lost = lostTopPx.toDouble() + shiftPx - low
         for (i in 0 until childCount) {
             val c = getChildAt(i)
             if (c.visibility == View.GONE) continue

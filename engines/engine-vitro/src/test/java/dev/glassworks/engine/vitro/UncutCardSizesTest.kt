@@ -57,11 +57,16 @@ class UncutCardSizesTest {
         card.at(324f)
         assertEquals("$dp", 270.4f * dp, card.exactHeightPx - card.paddingTop - card.paddingBottom, 0.05f)
         assertEquals("$dp", 270.4f * dp, (card.height - card.paddingTop - card.paddingBottom).toFloat(), 1f)
-        // In a cell of that height its rows, in the middle, are where they are without one.
+        // Its rows are in the middle: where they are on their own, and half of what a cell has over it further down.
         val column = card.getChildAt(0) as ViewGroup
-        card.measure(View.MeasureSpec.makeMeasureSpec(card.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(card.height, View.MeasureSpec.EXACTLY))
+        fun rows(what: String, down: Int) {
+            for ((i, css) in listOf(32f, 112f, 160f, 198.4f).withIndex()) assertEquals("$dp, $what, row $i", card.paddingTop + css * dp + down, column.top + column.getChildAt(i).top.toFloat(), 1f)
+        }
+        rows("alone", 0)
+        val own = card.height
+        card.measure(View.MeasureSpec.makeMeasureSpec(card.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(own + 40, View.MeasureSpec.EXACTLY))
         card.layout(0, 0, card.measuredWidth, card.measuredHeight)
-        for ((i, css) in listOf(32f, 112f, 160f, 198.4f).withIndex()) assertEquals("$dp, row $i", css * dp, column.getChildAt(i).top.toFloat(), 1f)
+        rows("in a cell", 20)
     }
 
     private class Fixed(context: Context, private val px: Float) : View(context), ExactHeight {
