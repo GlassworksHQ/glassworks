@@ -14,7 +14,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
  * order a page built then has. The cards ready before them show in that order too: one that's further down waits until
  * all above it are there, so nothing on screen moves.
  */
-internal abstract class PreparedPartial(private val ahead: Set<CardConfig>, val stillFits: () -> Boolean) {
+internal abstract class PreparedPartial(private val ahead: Set<CardConfig>) {
     // Record how many ready steps precede each deferred one. Completed steps can be collected.
     private val deferred = ArrayList<Pair<Int, CardStep>>()
     private var build: UnfinishedBuild? = null
@@ -65,8 +65,7 @@ internal abstract class PreparedPartial(private val ahead: Set<CardConfig>, val 
 }
 
 /** A column's cards move up as a gap above them fills, so they leave the layout until then ([MasonryGap]). */
-internal class PreparedMasonry(ahead: Set<CardConfig>, private val columns: List<CardColumn>, columnsMatch: () -> Boolean) :
-    PreparedPartial(ahead, columnsMatch) {
+internal class PreparedMasonry(ahead: Set<CardConfig>, private val columns: List<CardColumn>) : PreparedPartial(ahead) {
     override fun opened(first: (CardConfig) -> Boolean, left: List<CardStep>) = columns.forEach(CardColumn::hidePastGaps)
 }
 
@@ -75,7 +74,7 @@ internal class PreparedMasonry(ahead: Set<CardConfig>, private val columns: List
  * shorter and move what's under it, in later sections too. The cards ready there keep their places and aren't drawn
  * ([HaGridLayout.holdBack]) until all before them are in: what a page built as it opens shows meanwhile, too.
  */
-internal class PreparedSections(ahead: Set<CardConfig>) : PreparedPartial(ahead, { true }) {
+internal class PreparedSections(ahead: Set<CardConfig>) : PreparedPartial(ahead) {
     private class Ready(val order: Int, val config: CardConfig, val view: View)
 
     private val ready = ArrayList<Ready>()
