@@ -191,7 +191,8 @@ describe('what Undo could not put back on the S1', () => {
   it('keeping the settings: Done says USB debugging is still on and how to turn it off', async () => {
     const s = await show(undefined);
     expect(text()).toContain('USB debugging is still on');
-    expect(text()).toContain('adb shell settings put global adb_enabled 0');
+    expect(text()).toContain('that Factory reset turns it off too');
+    expect(text()).not.toContain('adb shell');
     s.close();
     expect(s1PlusUi.undo.factory.restored).not.toContain('USB debugging');
   });
@@ -202,7 +203,8 @@ describe('what Undo could not put back on the S1', () => {
     for (const k of ['undo.done.leftNetworkCheck', 'undo.done.leftKeyTimeout']) expect(text()).toContain(say[k]!);
     s.close();
     const words = JSON.parse(readFileSync(`${process.cwd()}/../../../frames/aqara-s1-plus/design/words/${lang}.json`, 'utf8')) as { words: { undo: { keep: { restored: string } } } };
-    expect(words.words.undo.keep.restored).toContain('adb shell settings put global adb_enabled 0');
+    expect(words.words.undo.keep.restored).not.toMatch(/adb shell|adb_enabled/);
+    expect(words.words.undo.keep.restored).toMatch(/USB/);
   });
 });
 

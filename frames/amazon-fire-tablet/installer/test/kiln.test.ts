@@ -663,8 +663,8 @@ describe('amazon-fire-tablet installer', () => {
     // Reconnect and re-run Undo: finishes restoring KSO and all settings.
     tablet.run = orig;
     const second = await undoFireTablet(tablet);
-    expect(second.removed).toEqual([]);
-    expect(second.left).toBeUndefined();
+    expect(second).toEqual({ removed: [], restored: ['kso', 'lockscreen-ads', 'stay-awake', 'screensaver'] });
+    expect((await undoFireTablet(tablet)).restored).toBeUndefined(); // a third time puts nothing back
     expect(tablet.packages.get(FIRE_KSO_PKG)).toBe('enabled');
     expect(tablet.global.get('LOCKSCREEN_AD_ENABLED')).toBe('1');
     expect(tablet.global.get('stay_on_while_plugged_in')).toBe('0');

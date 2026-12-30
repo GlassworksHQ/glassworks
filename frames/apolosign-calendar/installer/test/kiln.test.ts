@@ -835,8 +835,8 @@ describe('apolosign-calendar installer', () => {
     // Connection returns; Undo runs again with Glassworks already removed and finishes restoring both settings.
     tablet.run = orig;
     const second = await undoApolosign(tablet);
-    expect(second.removed).toEqual([]);
-    expect(second.left).toBeUndefined();
+    expect(second).toEqual({ removed: [], restored: ['screensaver', 'screensaver-overlay'] });
+    expect((await undoApolosign(tablet)).restored).toBeUndefined(); // a third time puts nothing back
     expect(tablet.secure.get('screensaver_enabled')).toBe('1');
     expect(tablet.screensaverOverlay).toBe('allow');
     expect(tablet.secure.has(PREV_SCREENSAVER_KEY)).toBe(false);
@@ -867,8 +867,8 @@ describe('apolosign-calendar installer', () => {
     // Reconnect and run Undo again: Glassworks is already gone, and both settings finish restoring.
     tablet.run = orig;
     const second = await undoApolosign(tablet);
-    expect(second.removed).toEqual([]);
-    expect(second.left).toBeUndefined();
+    expect(second).toEqual({ removed: [], restored: ['screensaver', 'screensaver-overlay'] });
+    expect((await undoApolosign(tablet)).restored).toBeUndefined(); // a third time puts nothing back
     expect(tablet.secure.get('screensaver_enabled')).toBe('1');
     expect(tablet.screensaverOverlay).toBe('allow');
     expect(tablet.secure.has(PREV_SCREENSAVER_KEY)).toBe(false);
