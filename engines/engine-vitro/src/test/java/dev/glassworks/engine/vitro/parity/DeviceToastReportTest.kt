@@ -159,6 +159,7 @@ class DeviceToastReportTest {
         knownJson: String? = null,
         /** Which overlay the screen holds: a `toast`, or a `popup` (a Bubble pop-up, #3362), whose color no region checks. */
         overlay: String = "toast",
+        crashing: Boolean = false,
     ) {
         val dir = tmp.newFolder()
         val outDir = tmp.newFolder()
@@ -227,7 +228,18 @@ class DeviceToastReportTest {
                 .put("slots", vitSlots).put("texts", JSONArray()).put("regions", vitRegs))
         File(bDir, "web.json").writeText(webJson.toString())
         File(bDir, "vitro.json").writeText(vitJson.toString())
-        File(dir, "run-0.json").writeText(JSONObject().put("screenMs", JSONObject().put("b000", 100)).toString())
+        val drawn = JSONObject().put("b000", 100)
+        if (crashing) {
+            // Before the good screen, with two cards, and a dump that can't be read.
+            val crashDir = File(dir, "a000").apply { mkdirs() }
+            for (side in listOf("web", "vitro")) File(bDir, "$side.png").copyTo(File(crashDir, "$side.png"))
+            val sections = JSONArray().put(JSONObject().put("case", "tile-one").put("width", 324)).put(JSONObject().put("case", "tile-two").put("width", 672))
+            File(crashDir, "batch.json").writeText(JSONObject().put("id", "a000").put("cases", JSONArray().put("tile-one").put("tile-two")).put("sections", sections).toString())
+            File(crashDir, "web.json").writeText(JSONObject(webJson.toString()).put("dump", JSONObject()).toString())
+            File(crashDir, "vitro.json").writeText(vitJson.toString())
+            drawn.put("a000", 100)
+        }
+        File(dir, "run-0.json").writeText(JSONObject().put("screenMs", drawn).toString())
 
         val props = listOf("vitro.device.dir", "vitro.device.report", "vitro.device.known", "vitro.device.updateKnown", "vitro.device.pruneKnown", "vitro.device.affected")
         val saved = props.associateWith { System.getProperty(it) }
@@ -238,6 +250,14 @@ class DeviceToastReportTest {
             System.clearProperty("vitro.device.updateKnown")
             System.clearProperty("vitro.device.pruneKnown")
             System.clearProperty("vitro.device.affected")
+            if (crashing) {
+                val failure = assertThrows(AssertionError::class.java) { DeviceParityReportTest().report() }.message.orEmpty()
+                assertTrue(failure, "2 card(s)" in failure && "w324/tile-one: comparing its screen, a000, crashed" in failure && "w672/tile-two" in failure)
+                val cards = JSONObject(File(outDir, "report.json").readText()).getJSONArray("cards").let { a -> (0 until a.length()).map(a::getJSONObject) }
+                assertEquals("no card is missing", setOf("tile-one", "tile-two", caseId), cards.map { it.getString("case") }.toSet())
+                assertEquals("the other screen is judged all the same", "match", cards.single { it.getString("case") == caseId }.getString("verdict"))
+                return
+            }
             DeviceParityReportTest().report()
             val reportJson = JSONObject(File(outDir, "report.json").readText())
             val card = reportJson.getJSONArray("cards").getJSONObject(0)
@@ -251,6 +271,12 @@ class DeviceToastReportTest {
     @Test
     fun matchingToastScreenPassesReport() {
         runReport()
+    }
+
+    /** A screen the comparison throws on fails the run, and hides neither its own cards nor another screen's. */
+    @Test
+    fun aCrashingScreenHidesNothing() {
+        runReport(crashing = true)
     }
 
     @Test
