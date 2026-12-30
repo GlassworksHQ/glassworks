@@ -19,6 +19,9 @@ private val SIZE_NAME = Regex("font-(size|weight)")
 
 /** The title takes this one as the answer comes ([dev.glassworks.engine.vitro.cards.retitle]). */
 private const val TITLE_ONLY = "ha-card-header-font-size"
+private val VAR = Regex("""var\(\s*--([^\s,)]+)""")
+
+private fun isSize(name: String) = SIZE_NAME.containsMatchIn(name) && name != TITLE_ONLY
 private val PAGE_NAMES = PageSize.entries.map { it.variable } + PageWeight.entries.map { it.variable }
 
 /**
@@ -34,8 +37,9 @@ internal class CardModSizes {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Key, Map<String, String>>) = size > MOST
     }
 
-    /** The page whose views are built again, or null without one (tests, More Info). */
+    /** The page whose views are built again, or null without one ([follow]). */
     internal var page: VitroView? = null
+        private set
 
     /** Per view: its cards built with another size than their template answers now. Another card with the same template says nothing about them. */
     private val changed = HashMap<Int, MutableSet<Card>>()
@@ -55,12 +59,12 @@ internal class CardModSizes {
         /** Home Assistant answered with [own], the card's custom properties as written. */
         fun answered(own: Map<String, String>) {
             val now = within(own)
-            val sizes = own.filterKeys { SIZE_NAME.containsMatchIn(it) && it != TITLE_ONLY }.mapValues { (name, raw) -> now.cssVar(name) ?: raw }
+            val sizes = sizesIn(own)
             if (sizes.isEmpty()) kept.remove(key) else kept[key] = sizes
             val view = around.scope.build.viewIndex
             // A view over the screensaver is built each time it opens.
             if (view < 0 || around.scope.beside != null) return
-            val names = vars.keys + sizes.keys
+            val names = (vars.keys + sizes.keys).filterTo(HashSet(), ::isSize)
             if (names.isEmpty() || drawn(within(vars), names) == drawn(now, names)) changed[view]?.remove(this) else {
                 if (dashboard !== page?.dashboard) forget()
                 changed.getOrPut(view) { HashSet() }.add(this)
@@ -75,6 +79,22 @@ internal class CardModSizes {
             PageSize.entries.map(ctx::pageCssPx) + PageWeight.entries.map(ctx::pageWeight) + (names - PAGE_NAMES).sorted().map { ctx.cssVar(it) }
     }
 
+    /**
+     * The sizes in [own] as written, with what they name of it: another card's theme can give a `var()` in them another
+     * value.
+     */
+    private fun sizesIn(own: Map<String, String>): Map<String, String> {
+        val sizes = LinkedHashMap<String, String>()
+        fun take(name: String) {
+            if (name in sizes) return
+            val value = own[name] ?: return
+            sizes[name] = value
+            VAR.findAll(value).forEach { take(it.groupValues[1]) }
+        }
+        own.keys.filter(::isSize).forEach(::take)
+        return sizes
+    }
+
     /** All of view [index] is being built, with the last answers: its cards of before are gone. */
     fun buildStarted(index: Int) {
         changed.remove(index)
@@ -85,6 +105,12 @@ internal class CardModSizes {
         dashboard = page?.dashboard
         changed.clear()
         builtAt.clear()
+    }
+
+    private fun letGo() {
+        page?.mainHandler?.removeCallbacks(look)
+        forget()
+        page = null
     }
 
     private fun lookIn(ms: Long) {
@@ -100,8 +126,7 @@ internal class CardModSizes {
         val views = page.dashboard?.views?.indices ?: return changed.clear()
         changed.keys.retainAll { it in views }
         if (changed.isEmpty()) return
-        if (page.session?.stateDraws?.fingerOn == true || page.sheetOpen || page.typedWithin(TYPED_MS) ||
-            page.scheduler.building != null || page.scheduler.hasDeferredRebuild) return lookIn(BUSY_MS)
+        if (inUse(page) || page.scheduler.building != null || page.scheduler.hasDeferredRebuild) return lookIn(BUSY_MS)
         val now = SystemClock.uptimeMillis()
         // A template that answers another size all the time doesn't build its view all the time.
         val (due, later) = changed.keys.partition { now - (builtAt[it] ?: -APART_MS) >= APART_MS }
@@ -115,14 +140,25 @@ internal class CardModSizes {
         if (due.size > 1) lookIn(BUSY_MS) else later.minOfOrNull { APART_MS - (now - builtAt.getValue(it)) }?.let(::lookIn)
     }
 
-    private companion object {
-        const val MOST = 200
+    /** Somebody would lose what they're at: a finger on a card, a menu or a dialog over it, a half-typed word. */
+    private fun inUse(page: VitroView) = page.session?.stateDraws?.fingerOn == true || page.sheetOpen ||
+        OpenDialogs.any(page) || OpenWindows.holdsCards(page) || page.typedWithin(TYPED_MS)
+
+    companion object {
+        /** [view]'s session is [now] instead of [before]. A view beside the page ([IdleBlock]) shares the page's, and isn't it. */
+        fun follow(view: VitroView, before: VitroSession?, now: VitroSession?) {
+            if (view.context is BesideContext) return
+            if (before !== now) before?.cardModSizes?.let { if (it.page === view) it.letGo() }
+            now?.cardModSizes?.page = view
+        }
+
+        private const val MOST = 200
 
         /** The answers of a view's cards come one after the other. */
-        const val SETTLE_MS = 300L
-        const val BUSY_MS = 500L
-        const val TYPED_MS = 10_000L
-        const val APART_MS = 30_000L
+        private const val SETTLE_MS = 300L
+        private const val BUSY_MS = 500L
+        private const val TYPED_MS = 10_000L
+        private const val APART_MS = 30_000L
     }
 }
 

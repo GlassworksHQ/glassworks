@@ -6,19 +6,26 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.TextView
+import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.ui.BesideContext
+import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -41,9 +48,10 @@ class CardModSizesTest {
     private val mod = """"card_mod":{"style":"ha-card { --ha-font-size-m: {{ states('sensor.size') }}; }"}"""
     private val tile = """{"type":"tile","entity":"sensor.hall",$mod}"""
 
-    private fun page(cards: String = tile): VitroView {
+    private fun page(cards: String = tile, themes: String? = null): VitroView {
         val vv = VitroView(activity, store, 0xFF000000.toInt())
         vv.useTestSession(subscribeTemplate = { _, send -> asked++; open += send; { open -= send } })
+        themes?.let { vv.setThemes(ThemeCatalog.parse(JSONObject().put("themes", JSONObject(it)))) }
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"title":"home","path":"home","cards":[$cards]},
             {"title":"other","path":"other","cards":[{"type":"markdown","content":"Other"}]}]}""")), "home")
         activity.setContentView(vv)
@@ -67,7 +75,8 @@ class CardModSizesTest {
     }
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } }.orEmpty())
-    private fun VitroView.name() = all(viewCache[0]!!).filterIsInstance<TextView>().first { it.text.toString() == "Hall" }.textSize
+    private fun VitroView.names() = all(viewCache[0]!!).filterIsInstance<TextView>().filter { it.text.toString() == "Hall" }.map { it.textSize }
+    private fun VitroView.name() = names().first()
 
     @Test fun theTextsTakeAnAnswersSizeAndTheViewIsBuiltOnce() {
         val vv = page()
@@ -123,38 +132,114 @@ class CardModSizesTest {
 
     @Test fun aViewOffTheScreenIsBuiltForItsNextVisit() {
         val vv = page()
-        val first = vv.viewCache[0]
+        // Left right after the answer.
+        vv.answer("20px", 0)
         vv.navigateToView("other")
-        // The answer was on its way as the view left.
-        val answers = open.toList()
-        vv.answer("20px")
-        answers.forEach { it("ha-card { --ha-font-size-m: 20px; }") }
+        assertNotNull(vv.viewCache[0])
         settle(vv, 1_000)
+        assertNull("dropped", vv.viewCache[0])
         vv.navigateToView("home")
         settle(vv)
+        assertEquals("before Home Assistant answers", 20f, vv.name(), 0.05f)
+    }
+
+    /** A view over the screensaver or in a notification is on the page's session. */
+    @Test fun aViewBesideThePageLeavesThePageItsRebuilds() {
+        val vv = page()
+        val beside = VitroView(BesideContext(activity), store, 0)
+        beside.session = vv.session
+        assertSame(vv, vv.session!!.cardModSizes.page)
         vv.answer("20px")
+        assertEquals("while it's open", 20f, vv.name(), 0.05f)
+        beside.session = null
+        assertSame(vv, vv.session!!.cardModSizes.page)
+        vv.answer("24px", 40_000)
+        assertEquals("and after", 24f, vv.name(), 0.05f)
+    }
+
+    @Test fun aSessionLetsGoOfItsPage() {
+        val vv = page()
+        val session = vv.session!!
+        vv.answer("20px", 0)
+        vv.session = null
+        assertNull(session.cardModSizes.page)
+        settle(vv, 1_000)
+        vv.useTestSession()
+        assertSame(vv, vv.session!!.cardModSizes.page)
+    }
+
+    /** The first card hears its answer while the view still adds cards, the last one is built with it. */
+    @Test fun anAnswerDuringABuildInSlicesReachesTheFirstCard() {
+        val fill = (1..60).joinToString(",") { """{"type":"markdown","content":"Card $it"}""" }
+        val vv = VitroView(activity, store, 0xFF000000.toInt())
+        val slices = ArrayDeque<Runnable>()
+        var clock = 0L
+        vv.scheduler.sliceClock = { clock += 5; clock }
+        vv.scheduler.postSlice = { task, _ -> slices += task; { slices.remove(task); Unit } }
+        vv.useTestSession(subscribeTemplate = { _, send -> asked++; open += send; { open -= send } })
+        activity.setContentView(vv)
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"title":"home","path":"home","cards":[$tile,$fill,$tile]}]}""")), "home")
+        fun drain() { while (vv.buildInProgress) slices.removeFirst().run() }
+        assertTrue("the view still adds cards", vv.buildInProgress)
+        assertEquals("the first one asked, the last isn't there", 1, open.size)
+        open.single()("ha-card { --ha-font-size-m: 20px; }")
+        ShadowLooper.idleMainLooper()
+        drain()
+        assertEquals("the last one is built with it", listOf(14f, 20f), vv.names())
+        ShadowLooper.idleMainLooper(1_000, TimeUnit.MILLISECONDS)
+        drain()
+        assertEquals(listOf(20f, 20f), vv.names())
+    }
+
+    /** `var()` in an answer is read on each card, in its own theme. */
+    @Test fun aSizeByAnotherVariableIsEachCardsOwn() {
+        val by = "\"card_mod\":{\"style\":\"ha-card { --ha-font-size-m: {{ 'var(--big)' }}; }\"}"
+        val tiles = listOf("Large", "Larger").joinToString(",") { """{"type":"tile","entity":"sensor.hall","theme":"$it",$by}""" }
+        val vv = page(tiles, themes = """{"Large":{"big":"20px"},"Larger":{"big":"26px"}}""")
+        open.toList().forEach { it("ha-card { --ha-font-size-m: var(--big); }") }
+        settle(vv, 1_000)
+        assertEquals(listOf(20f, 26f), vv.names())
+        val built = vv.viewCache[0]
+        open.toList().forEach { it("ha-card { --ha-font-size-m: var(--big); }") }
+        settle(vv, 40_000)
+        assertSame("nothing more to build", built, vv.viewCache[0])
+    }
+
+    @Test fun aSizeByTheAnswersOwnVariableIsKeptWithIt() {
+        val vv = page()
+        open.toList().forEach { it("ha-card { --mine: 22px; --ha-font-size-m: var(--mine); }") }
+        settle(vv, 1_000)
+        assertEquals(22f, vv.name(), 0.05f)
+    }
+
+    @Test fun itWaitsForAnOpenMenu() {
+        val vv = page()
+        var there = true
+        OpenWindows.add(OpenWindows.Window(activity, anchor = vv, menu = true, showing = { there }, close = { there = false }))
+        vv.answer("20px", 5_000)
+        assertEquals(14f, vv.name(), 0.05f)
+        there = false
+        settle(vv, 1_000)
         assertEquals(20f, vv.name(), 0.05f)
-        assertNotSame(first, vv.viewCache[0])
     }
 
     /** The card that comes is built with the new size. The one that was there still has the old. */
     @Test fun anotherCardWithTheTemplateLeavesTheFirstOneWaiting() {
         val filter = """{"type":"entity-filter","entities":["sensor.late"],"state_filter":["on"],"show_empty":false,"card":{"type":"vertical-stack","cards":[$tile]}}"""
         val vv = page("$tile,$filter")
-        fun names() = all(vv.viewCache[0]!!).filterIsInstance<TextView>().filter { it.text.toString() == "Hall" }.map { it.textSize }
         vv.answer("20px")
-        assertEquals(listOf(20f), names())
+        assertEquals(listOf(20f), vv.names())
         // The view was just built: the next size waits.
         vv.answer("24px")
         val before = asked
         store.putLocal(EntityState("sensor.late", "on", emptyMap()))
         settle(vv, 1_000)
-        assertEquals("the second card is there", listOf(20f, 24f), names())
+        assertEquals("the second card is there", listOf(20f, 24f), vv.names())
         assertEquals("and asks for itself", before + 1, asked)
         vv.answer("24px")
-        assertEquals(listOf(20f, 24f), names())
+        assertEquals(listOf(20f, 24f), vv.names())
         settle(vv, 40_000)
-        assertEquals(listOf(24f, 24f), names())
+        assertEquals(listOf(24f, 24f), vv.names())
     }
 
     /** A stack has no `ha-card`: only a rule for `:host` is about it, as in Home Assistant. */
@@ -183,8 +268,12 @@ class CardModSizesTest {
         val vv = page("""$tile,{"type":"todo-list","entity":"todo.list"}""")
         fun field() = all(vv.viewCache[0]!!).filterIsInstance<EditText>().first()
         val before = field()
+        assertTrue(before.requestFocus())
         before.setText("Mi")
-        vv.answer("20px", 20_000)
+        (before as TypingField).typedAt = SystemClock.uptimeMillis()
+        vv.answer("20px", 5_000)
+        assertSame("somebody types", before, field())
+        settle(vv, 10_000)
         assertNotSame(before, field())
         assertEquals("Mi", field().text.toString())
         assertEquals(20f, vv.name(), 0.05f)
