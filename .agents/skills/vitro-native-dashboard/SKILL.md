@@ -48,12 +48,14 @@ If a Glassworks panel is reachable on the LAN, inspect it first via Manage API (
 ```sh
 # Optional one-time scoped client enrollment (approve in Manage -> Security):
 python3 .agents/skills/vitro-native-dashboard/scripts/panel_manage.py enroll \
-  --panel http://192.0.2.40:8099 --token-out ~/.config/glassworks/panel.token
+  --panel http://192.0.2.40:8099 --scopes diagnostics --token-out ~/.config/glassworks/panel.token
 
 # Read exact screen pixels, build git_commit, and current Vitro engine state:
 python3 .agents/skills/vitro-native-dashboard/scripts/panel_manage.py info \
   --panel http://192.0.2.40:8099 --token-file ~/.config/glassworks/panel.token
 ```
+
+`diagnostics` is enough for `info` and `audit`. Ask the user before you add `screen` (for `screen`, live screenshots) or `actions` (for `reload`) in step 5: the script asks for all three unless you pass `--scopes`.
 
 Note the panel's `display` (`width × height` and `density`) so you design and preview at its exact aspect ratio, and its `git_commit` so step 4 audits against the exact Vitro rules running on that panel (not just `main`).
 
