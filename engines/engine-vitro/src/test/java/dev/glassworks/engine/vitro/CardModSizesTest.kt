@@ -170,7 +170,7 @@ class CardModSizesTest {
 
     /** The first card hears its answer while the view still adds cards, the last one is built with it. */
     @Test fun anAnswerDuringABuildInSlicesReachesTheFirstCard() {
-        val fill = (1..60).joinToString(",") { """{"type":"markdown","content":"Card $it"}""" }
+        val fill = (1..80).joinToString(",") { """{"type":"markdown","content":"Card $it\n\nline\n\nline"}""" }
         val vv = VitroView(activity, store, 0xFF000000.toInt())
         val slices = ArrayDeque<Runnable>()
         var clock = 0L
@@ -193,14 +193,15 @@ class CardModSizesTest {
 
     /** `var()` in an answer is read on each card, in its own theme. */
     @Test fun aSizeByAnotherVariableIsEachCardsOwn() {
-        val by = "\"card_mod\":{\"style\":\"ha-card { --ha-font-size-m: {{ 'var(--big)' }}; }\"}"
-        val tiles = listOf("Large", "Larger").joinToString(",") { """{"type":"tile","entity":"sensor.hall","theme":"$it",$by}""" }
-        val vv = page(tiles, themes = """{"Large":{"big":"20px"},"Larger":{"big":"26px"}}""")
-        open.toList().forEach { it("ha-card { --ha-font-size-m: var(--big); }") }
+        val by = "\"card_mod\":{\"style\":\"ha-card { --ha-font-size-l: {{ 'var(--big)' }}; }\"}"
+        val cards = listOf("Large", "Larger").joinToString(",") { """{"type":"entity","entity":"sensor.hall","theme":"$it",$by}""" }
+        val vv = page(cards, themes = """{"Large":{"big":"20px"},"Larger":{"big":"26px"}}""")
+        assertEquals(listOf(16f, 16f), vv.names())
+        open.toList().forEach { it("ha-card { --ha-font-size-l: var(--big); }") }
         settle(vv, 1_000)
         assertEquals(listOf(20f, 26f), vv.names())
         val built = vv.viewCache[0]
-        open.toList().forEach { it("ha-card { --ha-font-size-m: var(--big); }") }
+        open.toList().forEach { it("ha-card { --ha-font-size-l: var(--big); }") }
         settle(vv, 40_000)
         assertSame("nothing more to build", built, vv.viewCache[0])
     }
@@ -215,7 +216,7 @@ class CardModSizesTest {
     @Test fun itWaitsForAnOpenMenu() {
         val vv = page()
         var there = true
-        OpenWindows.add(OpenWindows.Window(activity, anchor = vv, menu = true, showing = { there }, close = { there = false }))
+        OpenWindows.add(OpenWindows.Window(activity, anchor = vv.getChildAt(0), menu = true, showing = { there }, close = { there = false }))
         vv.answer("20px", 5_000)
         assertEquals(14f, vv.name(), 0.05f)
         there = false
@@ -226,6 +227,8 @@ class CardModSizesTest {
     /** The card that comes is built with the new size. The one that was there still has the old. */
     @Test fun anotherCardWithTheTemplateLeavesTheFirstOneWaiting() {
         val filter = """{"type":"entity-filter","entities":["sensor.late"],"state_filter":["on"],"show_empty":false,"card":{"type":"vertical-stack","cards":[$tile]}}"""
+        // With a state, so that its arrival isn't a guess that builds the view again.
+        store.putLocal(EntityState("sensor.late", "off", emptyMap()))
         val vv = page("$tile,$filter")
         vv.answer("20px")
         assertEquals(listOf(20f), vv.names())
