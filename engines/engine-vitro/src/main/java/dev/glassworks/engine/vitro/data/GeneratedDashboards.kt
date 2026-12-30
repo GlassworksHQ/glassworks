@@ -566,6 +566,7 @@ internal class GeneratedDashboards(
         // ha-home-summary-panel-base.ts: the page on screen stays until Home Assistant runs, as its states come back an integration at a time.
         if (!isEnergy && waitsForStart(mine) { shownPanel.isShown(panel) }) return done(null, null)
         fun commands(config: JSONObject) = if (isEnergy) EnergyPanelRead.commands() else SummaryPanelRead.commands(panel, config, settings)
+        var starts = core.starts
         val results = HashMap<String, JSONObject?>()
         val left = java.util.concurrent.atomic.AtomicInteger()
         lateinit var ask: (Map<String, JSONObject>) -> Unit
@@ -577,6 +578,8 @@ internal class GeneratedDashboards(
                 // Checked again as the reads end: the panels may have gone, or be a new connection's not answered yet.
                 if (!panelListed(panel, mine, panelsNow, done)) return@settle
                 val config = if (isEnergy) core.answer ?: return@settle done(null, null) else core.current
+                // Home Assistant has started during the reads: its states may lack what came last, so everything is read again.
+                if (!isEnergy && core.starts != starts) return@settle ask(commands(config).also { starts = core.starts })
                 // The first read has nothing for [configChanged] to compare with. If the config came meanwhile and needs
                 // more (Maintenance's energy settings), ask for that too: each command goes out once, so this ends.
                 val more = commands(config) - all.keys

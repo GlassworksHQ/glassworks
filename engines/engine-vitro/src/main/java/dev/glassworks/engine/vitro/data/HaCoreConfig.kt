@@ -35,6 +35,10 @@ internal class HaCoreConfig(private val onRunning: () -> Unit = {}, private val 
      */
     val starting: Boolean get() = answer.let { it == null || it.optString("state", "RUNNING") != "RUNNING" }
 
+    /** How often Home Assistant has started on a connection that knew it was starting: what was read before may lack what came last. */
+    @Volatile var starts = 0
+        private set
+
     /** Home Assistant's `component_loaded`, which its frontend's `subscribeConfig` follows too. */
     fun componentLoaded(component: String) {
         if (!starting) return
@@ -70,7 +74,9 @@ internal class HaCoreConfig(private val onRunning: () -> Unit = {}, private val 
                 if (HaDashboardClient.isTransportError(res)) return@request
                 val config = res.takeIf { it.optBoolean("success") }?.optJSONObject("result")?.let(::resolved)
                 if (config != null) read = config
+                val began = answer != null && starting
                 answer = config ?: resolved(JSONObject())
+                if (began && !starting) starts++
                 onConfig(config)
                 if (!starting) onRunning()
             }
