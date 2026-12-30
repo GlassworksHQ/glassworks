@@ -2104,3 +2104,34 @@ test("a panel view's card that drew without its layout is told again, and the pa
   // Drawn once more, at the panel's height; a card without a layout of its own is left alone.
   assert.deepEqual(await state(), [['sankey-like', 900, 1], ['own-idea', 400, 0]]);
 });
+
+test('visible text: one that an opaque shape hides whole is marked, one that shows at all is not (#1736)', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async (t) => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 500, height: 300 } });
+  const covered = async (style, below = false) => {
+    const number = '<span style="position:absolute;left:100px;top:100px;font:12px/20px sans-serif">12</span>';
+    const shape = `<div style="position:absolute;left:60px;top:90px;width:120px;height:48px;${style}"></div>`;
+    await page.setContent(`<style>body{margin:0}</style><home-assistant></home-assistant><masonry-layout><hui-card><ha-card style="display:block;position:relative;width:400px;height:200px">${below ? shape + number : number + shape}</ha-card></hui-card></masonry-layout>`);
+    const dump = await page.evaluate(`(${probeSource(topLevelViewCards)})(${JSON.stringify({ referenceBatch: 'b001' })})`);
+    const text = dump.texts.find((x) => x.visible === '12');
+    assert.ok(text, `the text stays: ${style}`);
+    return text.covered === true;
+  };
+  assert.equal(await covered('background:#00f;border-radius:24px'), true);
+  assert.equal(await covered('background:#00f'), true);
+  assert.equal(await covered('background:#00f;border-radius:24px', true), false, 'under the text');
+  assert.equal(await covered('background:#00f;left:105px'), false, 'in part');
+  assert.equal(await covered('background:#00f;border-radius:24px;left:98px'), false, 'in the round corner');
+  assert.equal(await covered('background:rgba(0,0,255,.5)'), false, 'see-through');
+  assert.equal(await covered('background:#00f;opacity:.5'), false, 'faded');
+  assert.equal(await covered('background:linear-gradient(90deg,#00f,transparent)'), false, 'a gradient');
+  assert.equal(await covered('background:#00f;visibility:hidden'), false, 'hidden');
+  // Its box covers the text, its paint may not.
+  assert.equal(await covered('background:#00f;background-clip:content-box;padding:8px;box-sizing:border-box'), false, 'only its content is filled');
+  assert.equal(await covered('background:#00f;background-clip:padding-box;border:6px solid transparent;box-sizing:border-box'), false, 'its border is clear');
+  assert.equal(await covered('background:#00f;clip:rect(0 80px 48px 0)'), false, 'clipped');
+  assert.equal(await covered('background:#00f;rotate:2deg'), false, 'turned');
+  assert.equal(await covered('background:#00f;scale:1.2'), false, 'scaled');
+});

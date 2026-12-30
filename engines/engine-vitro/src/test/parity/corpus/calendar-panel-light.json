@@ -1,0 +1,87 @@
+{
+ "title": "Calendar panel, light (#1736)",
+ "frames": [],
+ "device_viewports": [
+  "phone",
+  "narrow",
+  "compact",
+  "wide"
+ ],
+ "dark": false,
+ "route": "native",
+ "panel": "/calendar",
+ "fixture": {
+  "admin": true,
+  "panels": [
+   "calendar"
+  ],
+  "states": {
+   "calendar.family": {
+    "state": "off",
+    "attributes": {
+     "friendly_name": "Family",
+     "supported_features": 7
+    }
+   },
+   "calendar.work": {
+    "state": "off",
+    "attributes": {
+     "friendly_name": "Work",
+     "supported_features": 0
+    }
+   },
+   "calendar.missing": {
+    "state": "unavailable",
+    "attributes": {
+     "friendly_name": "Away",
+     "supported_features": 0
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "calendar.family",
+    "pl": "local_calendar",
+    "en": "Family",
+    "op": {
+     "calendar": {
+      "color": "purple"
+     }
+    }
+   },
+   {
+    "ei": "calendar.work",
+    "pl": "local_calendar",
+    "en": "Work"
+   },
+   {
+    "ei": "calendar.missing",
+    "pl": "local_calendar",
+    "en": "Away"
+   }
+  ],
+  "calendar": {
+   "calendar.family": [
+    {
+     "summary": "School break",
+     "start": "@D+1",
+     "end": "@D+4"
+    },
+    {
+     "summary": "Museum trip",
+     "start": "@D+0 14:30",
+     "end": "@D+0 15:30",
+     "location": "Lobby"
+    }
+   ],
+   "calendar.work": [
+    {
+     "summary": "Planning",
+     "start": "@D+0 09:00",
+     "end": "@D+0 09:30",
+     "status": "tentative"
+    }
+   ]
+  }
+ }
+}

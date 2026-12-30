@@ -196,6 +196,6 @@ export class LanRun {
     }
     const expected = saved.includes('set_radio') ? 'radio-next' : saved.includes('panes.set') ? 'radio'
       : saved.includes('ha.set_dashboard') ? 'panes' : 'ha';
-    check(s.phase === expected || (s.phase === 'ha' && s.note?.includes('already signed in')), `expected ${expected} or the signed-in note after reconnect`);
+    check(s.phase === expected || (s.phase === 'ha' && s.note?.includes('kept what you\'ve set so far')), `expected ${expected} or the kept-settings note after reconnect`);
   }
 }

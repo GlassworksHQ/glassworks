@@ -781,6 +781,41 @@ class VitroFallbackReturnTest {
         }
     }
 
+    @Test fun calendarUsesTheListedPanelAndBackRestoresTheDashboard() {
+        server.otherPanels = mapOf("calendar" to "calendar")
+        server.initialEntities.put("calendar.home", JSONObject("""{"s":"off","a":{"friendly_name":"Home"}}"""))
+        server.initialEntities.put("calendar.guest", JSONObject("""{"s":"off","a":{"friendly_name":"Guest"}}"""))
+        server.entityRegistryDisplay = JSONObject("""{"entities":[{"ei":"calendar.home","pl":"local_calendar"}]}""")
+        val fb = RecordingEngine()
+        val page = warmPage(fb)
+        val owner = vitroView(page)
+        page.load("$base/calendar")
+        awaitMain("calendar events") {
+            server.commands("calendar/event/subscribe").map { it.optString("entity_id") }.toSet() == setOf("calendar.home", "calendar.guest")
+        }
+        assertEquals("calendar", owner.overlayPanel?.sidebarPath)
+        assertTrue(fb.opens.none { it.background == Color.BLACK })
+        assertEquals("$base/calendar", host.locations.last())
+        page.goBack()
+        idle()
+        assertNull(owner.overlayPanel)
+        assertEquals(living, host.locations.last())
+        owner.session!!.openCalendarPage()
+        idle()
+        assertNull(owner.overlayPanel)
+        assertTrue(fb.opens.any { it.background == Color.BLACK })
+    }
+
+    @Test fun anUnlistedCalendarPanelStaysInHomeAssistant() {
+        val fb = RecordingEngine()
+        val page = warmPage(fb)
+        page.load("$base/calendar")
+        idle()
+        assertNull(vitroView(page).overlayPanel)
+        assertTrue(fb.opens.any { it.background == Color.BLACK })
+        assertTrue(server.commands("calendar/event/subscribe").isEmpty())
+    }
+
     @Test fun theTodoPanelUsesTheExistingSessionAndBackRestoresDashboardFocus() {
         server.otherPanels = mapOf("todo" to "todo")
         server.initialEntities.put("todo.chores", JSONObject("""{"s":"1","a":{"friendly_name":"Chores","supported_features":127}}"""))
