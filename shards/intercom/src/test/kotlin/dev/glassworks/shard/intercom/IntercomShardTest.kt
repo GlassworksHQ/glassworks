@@ -92,7 +92,16 @@ class IntercomShardTest {
 
     private val sip = FakeSip()
     private val network = FakeNetwork()
-    private val ringer = object : Ringer { override fun start() {} ; override fun stop() {} }
+    private val ringing = java.util.Collections.synchronizedList(ArrayList<String>())
+    private val ringer = object : Ringer {
+        override fun start() { ringing += "ring" }
+        override fun stop() { ringing += "off" }
+        override fun volume() { ringing += "volume" }
+    }
+    private var ringSound: RingSound? = null
+    private val ringStream = FakeStream(max = 7, index = 6)
+    private val ringStore = FakeStore()
+    private val downloads = java.util.Collections.synchronizedList(ArrayList<String>())
     private class FakeStream(override val max: Int = 5, override var index: Int = 1) : CallStream.Stream
     private class FakeStore(override var raisedFrom: Int = -1) : CallStream.Store
     private val callStream = FakeStream()
@@ -109,9 +118,13 @@ class IntercomShardTest {
         override fun done(name: String?, outcome: Pairing.Outcome) {}
     }
     private var hasCamera = false
-    private fun intercom(net: NetworkWatch = network) = IntercomShard({ sip }, { net }, { ringer }, sdk = 34,
+    private fun intercom(net: NetworkWatch = network) = IntercomShard({ sip }, { net }, { _, sound -> ringSound = sound; ringer }, sdk = 34,
         makeCallStream = { CallStream(callStream, callStore) }, makeIdentity = { me }, makeNetworkPanels = { networkPanels },
-        makePairingUi = { _, _ -> pairingUi }, nowMs = { clock }, hasCamera = { hasCamera })
+        makePairingUi = { _, _ -> pairingUi }, nowMs = { clock }, hasCamera = { hasCamera },
+        makeRing = { c, changed ->
+            val own = OwnSound(c.prefs, c.files, changed, { true }) { u -> downloads += u.toString(); throw java.io.IOException("no network here") }
+            RingSettings(c.prefs, { c.words }, ringStream, CallStream(ringStream, ringStore), own) { listOf(RingSettings.Tone("Kuma", "content://a/1")) }
+        })
     private val shard = intercom()
 
     private fun settle() {
@@ -354,6 +367,36 @@ class IntercomShardTest {
         assertEquals(-1, callStore.raisedFrom)
     }
 
+    @Test fun `the ring's settings reach the ringer, the address its download, and Play rings without a call`() {
+        // The app died while it rang last time: Android's ring stream is still at full.
+        ringStream.index = 7
+        ringStore.raisedFrom = 3
+        prefs.values["ringtone"] = "title:Kuma"
+        shard.start(context)
+        settle()
+        assertEquals("the start put it back", 3, ringStream.index)
+        waitFor("the panel's ringtones") { sections.last().any { s -> s is Setting.Choice && s.options.any { it.value == "title:Kuma" } } }
+        assertEquals("content://a/1", ringSound!!.chosen)
+
+        shard.onEvent(ShardEvent.SettingChanged("ring_volume"))
+        waitFor("the volume") { "volume" in ringing }
+        prefs.values["ringtone_address"] = "http://192.0.2.5/ring.mp3"
+        shard.onEvent(ShardEvent.SettingChanged("ringtone_address"))
+        waitFor("the download") { downloads.toList() == listOf("http://192.0.2.5/ring.mp3") }
+        waitFor("why it failed, in the settings") {
+            sections.last().filterIsInstance<Setting.ShownWhen>().any { w -> w.settings.any { it is Setting.Note && "problem.download" in it.text } }
+        }
+
+        ringing.clear()
+        shard.onEvent(ShardEvent.ButtonPressed("ring_try"))
+        waitFor("the ring") { ringing.toList() == listOf("ring") }
+        assertTrue("over the panel's other audio", context.speaker.isHeld)
+        assertTrue("nobody rang", sent.isEmpty())
+        shard.stop()
+        assertEquals(listOf("ring", "off"), ringing.toList())
+        assertFalse(context.speaker.isHeld)
+    }
+
     @Test fun `a panel that booted before its Wi-Fi registers once when it comes up with the same address`() {
         val offline = FakeNetwork(first = emptyList())
         val s = intercom(offline)
@@ -416,7 +459,7 @@ class IntercomShardTest {
         // Its own agent for panels, beside the (absent) server account.
         assertTrue(sipLog.toString(), sipLog.any { it.startsWith("local \"Panel\" <sip:gw-panel@panel.invalid>") })
         waitFor("Kitchen in the settings") { sections.last().any { it is Setting.Button && it.title == "Kitchen" } }
-        val button = sections.last().filterIsInstance<Setting.Button>().single()
+        val button = sections.last().filterIsInstance<Setting.Button>().single { it.key != "ring_try" }
         assertEquals("call_${kitchen.id.take(12)}", button.key)
         assertTrue("not this panel's own record", sections.last().none { it is Setting.Button && it.title == "Panel" })
 
@@ -520,7 +563,7 @@ class IntercomShardTest {
         waitFor("Kitchen paired") { sections.last().any { it is Setting.Button && it.key.startsWith("remove_") } }
         val remove = sections.last().filterIsInstance<Setting.Button>().single { it.key.startsWith("remove_") }
         shard.onEvent(ShardEvent.ButtonPressed(remove.key))
-        waitFor("Kitchen removed") { sections.last().none { it is Setting.Button } }
+        waitFor("Kitchen removed") { sections.last().none { it is Setting.Button && it.key != "ring_try" } }
         assertEquals("[]", prefs.values["paired_panels"])
         val proof = CallSignature.header(kitchen, me.id, "in1", clock / 1000, "sha-256 DD")
         sip.listener(SipEvent.Incoming("in1", "sip:gw-panel@10.0.0.40", "Kitchen", PanelCall("10.0.0.40", proof, "sha-256 DD")))
