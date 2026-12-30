@@ -540,4 +540,90 @@ describe('undo', () => {
       }
     }
   });
+
+  describe('the last home screen', () => {
+    const QUERY = 'cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME';
+    /** [p] with its answer to the home-app query replaced; an Error is thrown. */
+    const answering = (p: FakeAndroid, answer: { code: number; out: string } | Error) => {
+      const run = p.run.bind(p);
+      p.run = async (cmd) => {
+        if (cmd !== QUERY) return run(cmd);
+        if (answer instanceof Error) throw answer;
+        return answer;
+      };
+      return p;
+    };
+    const refused = async (p: FakeAndroid, why: RegExp) => {
+      const err: unknown = await undoGeneric(p, { sleep: noSleep }).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(Refused);
+      expect((err as Error).message).toMatch(why);
+      expect(p.installed).toBeDefined();
+      expect(p.cmds.filter((c) => WRITES.test(c))).toEqual([]);
+    };
+
+    it.each(['Amazon', 'Google'])('keeps Glassworks when no other app answers HOME (%s): Settings\' FallbackHome is not a home app', async (manufacturer) => {
+      const p = new FakeAndroid({ installed: 700, manufacturer });
+      p.otherHomes = [];
+      await refused(p, /no other home app is on.*Amazon Fire Tablet Undo \(\/amazon-fire-tablet\).*turn on or install another launcher/i);
+    });
+
+    it('keeps the legacy build too', async () => {
+      const p = new FakeAndroid({ installed: 600, sdk: 25, release: '7.1.1' });
+      p.otherHomes = [];
+      await refused(p, /no other home app is on/i);
+    });
+
+    it.each(['com.amazon.firelauncher/.Launcher', 'com.example.launcher/com.example.launcher.Main$Home'])('removes Glassworks when %s is on', async (home) => {
+      const p = new FakeAndroid({ installed: 700, manufacturer: 'Amazon' });
+      p.otherHomes = [home];
+      expect((await undoGeneric(p, { sleep: noSleep })).removed).toEqual([GENERIC]);
+    });
+
+    it.each<[string, { code: number; out: string } | Error]>([
+      ['refused', { code: 255, out: 'SecurityException: denied\n' }],
+      ['empty', { code: 0, out: '' }],
+      ['without Glassworks itself, so not the whole list', { code: 0, out: 'com.android.settings/.FallbackHome\n' }],
+      ['lost', new Error('read failed')],
+    ])('an answer that is %s: goes on only where it is confirmed not to be a Fire tablet', async (_, answer) => {
+      const other = answering(new FakeAndroid({ installed: 700 }), answer);
+      expect((await undoGeneric(other, { sleep: noSleep })).removed).toEqual([GENERIC]);
+      await refused(answering(new FakeAndroid({ installed: 700, manufacturer: 'Amazon' }), answer), /could not check whether another home app is on/i);
+    });
+
+    it('Android 6 has no such query: goes on as before', async () => {
+      const p = new FakeAndroid({ installed: 600, sdk: 23, release: '6.0.1', manufacturer: 'LENOVO' });
+      p.otherHomes = [];
+      expect((await undoGeneric(p, { sleep: noSleep })).removed).toEqual([LEGACY]);
+    });
+
+    it('asks nothing when Glassworks is not installed', async () => {
+      const p = new FakeAndroid();
+      p.otherHomes = [];
+      expect((await undoGeneric(p, { sleep: noSleep })).removed).toEqual([]);
+    });
+  });
+
+  it('knows an Amazon device past adb\'s linker warnings: a saved state it can\'t read still keeps Glassworks', async () => {
+    const p = new FakeAndroid({ installed: 700, manufacturer: 'Amazon' });
+    const run = p.run.bind(p);
+    p.run = async (cmd) => {
+      if (cmd === 'settings get secure glassworks_prev_firelauncher_state') return { code: 255, out: 'SecurityException: denied\n' };
+      const r = await run(cmd);
+      return { ...r, out: NOISE + r.out };
+    };
+    await expect(undoGeneric(p, { sleep: noSleep })).rejects.toThrow(/Could not check whether Kiln disabled Amazon Fire Launcher/);
+    expect(p.installed).toBe(700);
+  });
+});
+
+describe('adb\'s linker warnings around every answer', () => {
+  it.each(['api23', 'api26', 'api34'])('%s: the same install as without them', async (level) => {
+    const want = await run(LEVELS[level]!);
+    const p = new FakeAndroid(LEVELS[level]!);
+    const plain = p.run.bind(p);
+    const noise = 'WARNING: linker: libexample.so has text relocations. This is wasting memory and prevents security hardening. Please fix.\n';
+    p.run = async (cmd) => { const r = await plain(cmd); return { ...r, out: noise + r.out + noise }; };
+    const got = await installGeneric(p, { apk: apkFor(LEVELS[level]!.sdk!), haUrl: HA, sleep: noSleep, homeTimeoutMs: 60_000, setupTries: 2 });
+    expect(got).toEqual(want.res);
+  });
 });
