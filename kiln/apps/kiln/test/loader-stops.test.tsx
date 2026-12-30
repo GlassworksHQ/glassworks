@@ -250,7 +250,7 @@ describe('the private report after a second stop', () => {
     expect(about.compareDocumentPosition(document.querySelector('.report-preview')!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING); // said before the text
     for (const line of ['First read · No answer over USB', 'Try · 2 tries', 'Computer · Other system']) expect(dialog.textContent).toContain(line);
     expect(reports).toEqual([]);
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send privately to Gather' })); for (let i = 0; i < 20; i++) await new Promise((r) => { setImmediate(r); }); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send privately to Gather' })); for (const end = performance.now() + 10_000; !reports.length && performance.now() < end;) await new Promise((r) => { setImmediate(r); }); });
     expect(reports[0]?.facts).toMatchObject({ frame: 'shelly-wall-display-xl', stop: { reason: 'usbSilent', step: 'read', try: 2, system: 'other' } });
     expect(reports[0]?.facts).not.toHaveProperty('contact');
   });

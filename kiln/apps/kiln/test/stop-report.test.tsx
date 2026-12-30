@@ -49,11 +49,17 @@ afterEach(() => { cleanup(); registry.clear(); vi.useRealTimers(); vi.unstubAllG
 const card = () => screen.queryByRole('button', { name: 'See the report' });
 const link = () => screen.queryByRole('button', { name: 'Review for Gather' });
 const choose = (name: string) => { fireEvent.click(screen.getByRole('button', { name })); };
+/** Until `done`, by the real clock: hashing takes its own time on a busy computer, whatever the simulated one says. */
+const until = async (done: () => boolean) => {
+  const end = process.hrtime.bigint() + 10_000_000_000n;
+  while (!done() && process.hrtime.bigint() < end) await new Promise((r) => { setImmediate(r); });
+  await new Promise((r) => { setImmediate(r); });
+};
 /** Opens the report, sends it, and gives what was shown and what was sent. */
 async function send(open: HTMLElement) {
   await act(async () => { fireEvent.click(open); });
-  const shown = document.querySelector('.report-preview')!.textContent;
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send privately to Gather' })); for (let i = 0; i < 20; i++) await new Promise((r) => { setImmediate(r); }); });
+  const shown = document.querySelector('.report-preview')!.textContent, before = reports.length;
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send privately to Gather' })); await until(() => reports.length > before); });
   return { shown, facts: reports.at(-1)! };
 }
 
