@@ -137,7 +137,7 @@ class HaGraphTest {
         assertEquals(1014.5, scale.min, 1e-9)
         assertEquals(1018.5, scale.max, 1e-9)
         assertEquals(9, scale.ticks.size)
-        val b = HaYBounds.of(1015.0, 1018.0, "hPa", false, null, null)
+        val b = HaYBounds.of(1015.0, 1018.0, "hPa", false, null, null, true)
         assertNull(b.fixMin)
         assertEquals(1, b.fractionDigits)
         assertEquals("1,018.5", HaChartFormat.number(1018.5, 1, 1))
@@ -146,8 +146,25 @@ class HaGraphTest {
         assertEquals("-3", HaChartFormat.number(-2.5, 0, 0))
         assertEquals("100", HaChartFormat.number(100.0, 0, 0))
         // A percentage close to 100 is pinned there; a positive series close to 0 is pinned at 0.
-        assertEquals(100.0, HaYBounds.of(50.0, 99.5, "%", false, null, null).fixMax!!, 0.0)
-        assertEquals(0.0, HaYBounds.of(0.5, 40.0, "W", false, null, null).fixMin!!, 0.0)
+        assertEquals(100.0, HaYBounds.of(50.0, 99.5, "%", false, null, null, true).fixMax!!, 0.0)
+        assertEquals(0.0, HaYBounds.of(0.5, 40.0, "W", false, null, null, true).fixMin!!, 0.0)
+    }
+
+    /** Averages of one value differ in their last digits: a flat line's axis, not one number on every tick. */
+    @Test
+    fun roundingNoiseIsAFlatLine() {
+        val noise = 21.4 + 3.552713678800501e-15
+        assertTrue(noise != 21.4)
+        fun of(a: Double, b: Double, unit: String? = "°C", january: Boolean = true) = HaYBounds.of(a, b, unit, false, null, null, january).let { listOf(it.fixMin, it.fixMax, it.fractionDigits) }
+        assertEquals(of(21.4, 21.4), of(21.4, noise))
+        assertEquals(listOf(10.0, 35.0, 0), of(21.4, noise))
+        assertEquals("below zero too", listOf(-35.0, -10.0, 0), of(-21.4 - 1e-14, -21.4))
+        assertEquals("the ceiling holds", 100.0, of(99.0, 99.0 + 1e-12, "%")[1])
+        // Before 2027.1 only one value is flat.
+        assertEquals(of(21.4, 21.4), of(21.4, 21.4, january = false))
+        assertEquals(listOf(null, null, 1), of(21.4, noise, january = false))
+        // A change a person could mean isn't noise.
+        assertTrue(of(21.4, 21.4001) != of(21.4, 21.4))
     }
 
     @Test
