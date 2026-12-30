@@ -32,9 +32,11 @@ import dev.glassworks.speaker.SendspinPane
 import dev.glassworks.sendspin.SendspinPlayer
 import dev.glassworks.speaker.MusicView
 import dev.glassworks.speaker.AirPlaySpeaker
+import dev.glassworks.device.HomeAssistantLink
 import dev.glassworks.device.UrlPlayer
 import dev.glassworks.assist.AssistPane
 import dev.glassworks.assist.SpeakerMedia
+import dev.glassworks.voice.VoiceInput
 import java.util.TimeZone
 import dev.glassworks.radio.FixedReadout
 import dev.glassworks.radio.HelperFacts
@@ -173,14 +175,18 @@ class PaneFixtures(private val app: Application) {
     }
 
     /** Listening for [first] and [second], if any, with one timer running. */
-    fun voice(first: String = "okay_nabu", second: String = "", maxWakeWords: Int = 2): AssistPane {
+    fun voice(
+        first: String = "okay_nabu", second: String = "", maxWakeWords: Int = 2,
+        homeAssistant: HomeAssistantLink = HomeAssistantLink.None,
+        input: () -> VoiceInput = { error("not started in the mock-ups") },
+    ): AssistPane {
         PanePrefs(app).voice.apply { micMuted = false; micGain = 1.5f; wakeSound = true; overlay = true; setWakeWords(first, second) }
         val p = AssistPane(
             ctx,
             player = object : UrlPlayer { override fun play(urls: List<String>, onDone: (Boolean) -> Unit) {}; override fun stop() {} },
             speaker = object : SpeakerMedia { override val playing = false; override val announcing = false; override fun pause() {}; override fun resume() {} },
-            resolveUrl = { it }, wakeChime = {}, onVoiceEvent = {}, createInput = { _, _, _ -> error("not started in the mock-ups") },
-            maxWakeWords = maxWakeWords,
+            resolveUrl = { it }, wakeChime = {}, onVoiceEvent = {}, createInput = { _, _, _ -> input() },
+            maxWakeWords = maxWakeWords, homeAssistant = homeAssistant,
         )
         p.onEvent(PanelEvent.TimersChanged(listOf(PanelTimer("1", "Pasta", 900, 360, true))))
         return p

@@ -1,8 +1,9 @@
 # Replies on a Home Assistant speaker
 
 **Status: built for one kind of speaker, another Glassworks panel
-([#5423](https://github.com/GlassworksHQ/glassworks/issues/5423)).** The rest is read in Home Assistant 2026.12.4's source.
-No real speaker has been tried yet, so the timings are starting values.
+([#5423](https://github.com/GlassworksHQ/glassworks/issues/5423)).** That one is
+[measured between two emulated panels](../../research/replies-on-a-speaker.md). The rest is read in Home Assistant
+2026.12.4's source. No real speaker has been tried yet, so the timings are starting values.
 
 Ask the panel, hear the answer from the good speaker in the room. A setting on the Assist pane, **Play replies on**: this
 panel (default), or one media player from Home Assistant. Only Assist's replies move. Chimes, announcements and timers stay
@@ -208,10 +209,11 @@ sound. Only the test sentences are recorded, with nobody in the room.
 
 ### Another Glassworks panel, in software
 
-This one doesn't have to wait for speakers: a throwaway Home Assistant in a container, with two emulated panels. One asks,
-the other's media player speaks, over the real ESPHome integration. The sound is taken from the emulator's audio output, so
-its real start and end are known without a microphone. Same sentences, same table, and the numbers go to `docs/research/`.
-It also has to show the panel's own player being refused, a missing permission, and a connection that drops in between.
+Done on 2026-12-30 ([results](../../research/replies-on-a-speaker.md)). This one didn't have to wait for speakers: a
+throwaway Home Assistant in a container, with two emulated panels. One asks, the other's media player speaks, over the real
+ESPHome integration. The sound is taken from the emulator's audio output, so its real start and end are known without a
+microphone. It also covered the panel's own player being refused, a missing permission, and a connection that drops in
+between.
 
 **The emulator can't show a real panel's audio delay:** the time its sound hardware adds after the app is done. So the 1 s
 before the panel listens stays an assumption for now. A run from one real panel to another in January turns it into a
