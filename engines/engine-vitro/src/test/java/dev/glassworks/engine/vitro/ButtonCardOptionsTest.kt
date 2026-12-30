@@ -105,7 +105,7 @@ class ButtonCardOptionsTest {
     @Test fun autoRowsWithoutRoomShareIt() {
         val pad = """{"padding": "6px"}"""
         middles("two of 21 px", 10.5, 31.5, rows(42, "auto auto", pad))
-        middles("the name's is full at 22 px, the field's takes the rest", 17.25, 45.75, rows(57, "auto auto", pad))
+        middles("the name's is full at 22 px, the field's takes the rest", 14.0, 39.0, rows(50, "auto auto", pad))
         middles("with room, each is as tall as its text", 17.0, 45.0, rows(56, "auto auto", pad))
         middles("only an auto row gives", 10.0, 31.0, rows(42, "auto min-content", pad))
         middles("neither gives", 17.0, 45.0, rows(42, "min-content min-content", pad))
