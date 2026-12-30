@@ -12,6 +12,7 @@ import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
@@ -34,7 +35,7 @@ class LoadingSlotsSizeTest {
     private val room = "light.room"
     private val below = """{"type":"tile","entity":"sensor.below"}"""
 
-    private inner class Page(view: String) {
+    private inner class Page(view: String, theme: JSONObject? = null) {
         private val activity = Robolectric.buildActivity(Activity::class.java).setup().visible().get()
         private val store = EntityStore()
         val page = VitroView(activity, store, 0xff111111.toInt())
@@ -44,6 +45,8 @@ class LoadingSlotsSizeTest {
             store.putLocal(EntityState("sensor.below", "1", emptyMap()))
             page.useTestSession(testSession(store = store, haConfig = { JSONObject().put("version", "2027.1.0") }))
             page.holdFirstBuildForStatesMs = 1_000
+            if (theme != null) page.setThemes(ThemeCatalog.parse(JSONObject().put("default_theme", "Large")
+                .put("default_dark_theme", "Large").put("themes", JSONObject().put("Large", theme))))
             activity.setContentView(page, FrameLayout.LayoutParams(400, 1200))
             page.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[$view]}""")), null)
             layout()
@@ -82,8 +85,8 @@ class LoadingSlotsSizeTest {
         if (rows != null) c.put("grid_options", JSONObject("""{"columns":12,"rows":$rows}"""))
     }.let { """{"type":"sections","max_columns":1,"sections":[{"type":"grid","cards":[$it,$below]}]}""" }
 
-    private fun staysInPlace(view: String) {
-        val p = Page(view)
+    private fun staysInPlace(view: String, theme: JSONObject? = null) {
+        val p = Page(view, theme)
         assertTrue("built while it waits: $view", p.built)
         assertEquals("one card waits: $view", 1, p.waiting.size)
         val before = p.places()
@@ -93,8 +96,8 @@ class LoadingSlotsSizeTest {
         p.close()
     }
 
-    private fun waitsForTheState(view: String) {
-        val p = Page(view)
+    private fun waitsForTheState(view: String, theme: JSONObject? = null) {
+        val p = Page(view, theme)
         assertTrue("not built on a guess: $view", !p.built)
         p.arrive()
         assertTrue("built with its state: $view", p.built)
@@ -129,6 +132,18 @@ class LoadingSlotsSizeTest {
     @Test fun aCardThatGrowsWithItsStateKeepsMasonryWaiting() = otherSize.forEach { waitsForTheState(masonry(it)) }
 
     @Test fun aCardThatGrowsWithItsStateKeepsAnAutoRowWaiting() = otherSize.forEach { waitsForTheState(section(it, "\"auto\"")) }
+
+    /** The unit comes with the state. Larger than the 28 px value, it makes the line taller. */
+    @Test fun anEntityCardWaitsOnlyWhereItsUnitIsLargerThanItsValue() {
+        fun size(px: Int) = JSONObject().put("ha-font-size-l", "${px}px")
+        val entity = """{"type":"entity","entity":"$room"}"""
+        for (layout in listOf<(String) -> String>(::masonry, { section(it, "\"auto\"") })) {
+            staysInPlace(layout(entity), size(18))
+            waitsForTheState(layout(entity), size(40))
+            waitsForTheState(layout("""{"type":"entity","entity":"$room","card_mod":{"style":"ha-card { --ha-font-size-l: 40px; }"}}"""))
+        }
+        staysInPlace(section(entity, "4"), size(40))
+    }
 
     @Test fun columnsAsWideAsTheirTextWait() {
         for (type in listOf("sidebar", "custom:grid-layout")) waitsForTheState("""{"type":"$type","cards":[${sameSize[0]},$below]}""")
