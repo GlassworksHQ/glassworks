@@ -672,11 +672,24 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
         private var kept: Any? = null
         private var stale = true
 
-        /** The shadows changed. */
+        /** The shadows changed. Always asks for a redraw, during a resize too. */
         fun renew() {
             renewed++
             stale = true
-            invalidateSelf()
+            super.invalidateSelf()
+        }
+
+        /** The view gives new bounds as it draws, so asking for a redraw then would draw the whole page twice (#4784). [inner] asks too. */
+        private var resizing = false
+
+        override fun setBounds(left: Int, top: Int, right: Int, bottom: Int) {
+            resizing = true
+            super.setBounds(left, top, right, bottom)
+            resizing = false
+        }
+
+        override fun invalidateSelf() {
+            if (!resizing) super.invalidateSelf()
         }
 
         override fun onBoundsChange(bounds: Rect) { inner?.bounds = bounds }
@@ -691,6 +704,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
 
         /** The glass or the picture in here changed. Below Android 10 the shadows are recorded again with it. */
         override fun invalidateDrawable(who: Drawable) {
+            if (resizing) return
             recorded++
             invalidateSelf()
         }

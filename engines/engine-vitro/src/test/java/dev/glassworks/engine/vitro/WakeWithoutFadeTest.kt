@@ -89,9 +89,9 @@ class WakeWithoutFadeTest {
         assertEquals(blue, icon.tintColor)
     }
 
-    /** A card whose condition turns while the screen is off has turned before the wake: no fade is left for it (`crossfade`). */
+    /** A card whose condition turned while the screen was off turns at once on the wake, before a frame and with no fade (`crossfade`). */
     @Test
-    fun aConditionalCardHasFlippedBeforeTheWake() {
+    fun aConditionalCardFlipsAtOnceOnTheWake() {
         fun tile() = all(page).filterIsInstance<TileCardView>().single()
         light(214, 40, 40)
         val page = page("""{"type": "tile", "entity": "light.desk", "visibility": [{"condition": "state", "entity": "input_boolean.shown", "state": "on"}]}""")
@@ -99,7 +99,7 @@ class WakeWithoutFadeTest {
         assertEquals("hidden at first", View.GONE, tile().visibility)
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
-        // Two frames of the 300 ms a fade takes: enough for the layout the last change asked for, which holds back what's posted after it.
+        // Two frames of the 300 ms a fade takes.
         fun turn(on: Boolean) {
             store.putLocal(EntityState("input_boolean.shown", if (on) "on" else "off", emptyMap()))
             frames(2)
@@ -107,9 +107,15 @@ class WakeWithoutFadeTest {
 
         page.activityShown = false
         turn(true)
+        assertEquals("nothing is done with the screen off", View.GONE, tile().visibility)
+        page.activityShown = true
         assertEquals("there in full, with no fade", View.VISIBLE to 1f, tile().visibility to tile().alpha)
+        page.activityShown = false
         turn(false)
+        assertEquals("nor now", View.VISIBLE, tile().visibility)
+        page.activityShown = true
         assertEquals("and gone", View.GONE, tile().visibility)
+        page.activityShown = false
         turn(true)
         page.activityShown = true
         assertEquals("nothing left to fade on the wake", View.VISIBLE to 1f, tile().visibility to tile().alpha)

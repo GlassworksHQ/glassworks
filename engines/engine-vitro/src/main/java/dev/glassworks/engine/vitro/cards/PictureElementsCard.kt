@@ -167,6 +167,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
 
     /** Conditional elements' children whose conditions read the clock or the user: checked each second, and as the card resumes. */
     private val timedChecks = ArrayList<() -> Unit>()
+    private val stateBadges = ArrayList<PictureStateBadge>()
 
     /** Those whose conditions read the window's width (HA's media query listener): checked as it changes. */
     private val screenChecks = ArrayList<() -> Unit>()
@@ -197,6 +198,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
 
     override fun onPausedChanged(paused: Boolean) {
         super.onPausedChanged(paused)
+        for (badge in stateBadges) badge.waits = paused
         if (timedChecks.isEmpty()) return
         ctx.main.removeCallbacks(timedTick)
         if (!paused && isAttachedToWindow) {
@@ -576,7 +578,8 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
     private fun stateBadge(el: PictureElement, bindOwnActions: Boolean = true): View {
         // HA's label badge with its name under it ([PictureStateBadge], #3331). A tap on the label hanging under a
         // badge without a name misses it, as in HA: the element's box (its host's rect) doesn't reach the overflow.
-        val badge = PictureStateBadge(elementCtx(el), el.raw)
+        val badge = PictureStateBadge(elementCtx(el), el.raw).also { it.waits = paused }
+        stateBadges += badge
         if (bindOwnActions) bindActions(badge, el, "more-info")
         val eid = el.entity ?: return badge
         observe(eid) { s -> badge.bind(s, warnsMissing(eid, s)) }

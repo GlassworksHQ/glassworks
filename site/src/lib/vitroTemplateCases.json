@@ -1,5 +1,5 @@
 {
-  "about": "Dashboards that aren't plain YAML, for the audit script (test_audit_vitro_dashboard.py): `template` is the line it names as template code, `error` is a mistake that isn't a template's, and neither means the text reads as it is.",
+  "about": "Dashboards that aren't plain YAML, for the site checker (vitroCompat.test.ts) and the audit script (test_audit_vitro_dashboard.py). `cases`: `template` is the line both name as template code, `error` is a mistake that isn't a template's, `unchecked` is what Home Assistant puts in that isn't in the text. `fill`: `filled` is what jinja2 makes of it. `fail`: the line that can't be filled in, and what it needs.",
   "cases": [
     {
       "what": "a lovelace_gen dashboard, by its first line",
@@ -58,7 +58,10 @@
     },
     {
       "what": "Home Assistant's !file and !secret tags in a plain dashboard",
-      "yaml": "views:\n  - title: Cabin\n    cards:\n      - type: picture\n        image: !file /local/cabin/floor.png\n      - type: markdown\n        content: !secret greeting\n"
+      "yaml": "views:\n  - title: Cabin\n    cards:\n      - type: picture\n        image: !file /local/cabin/floor.png\n      - type: markdown\n        content: !secret greeting\n",
+      "unchecked": [
+        "!secret greeting"
+      ]
     },
     {
       "what": "an indentation mistake",
@@ -94,6 +97,183 @@
       "what": "the word lovelace_gen in a card's text, with an indentation mistake",
       "yaml": "views:\n  - title: Cabin\n    cards:\n      - type: markdown\n        content: |\n          # lovelace_gen\n          Made with it\n   badges: []\n",
       "error": true
+    },
+    {
+      "what": "a normal dashboard with templates in its text",
+      "yaml": "views:\n  - title: Cabin\n    cards:\n      - type: markdown\n        content: \"{{ states('sensor.cabin') }} {% raw %}\"\n      - type: markdown\n        content: |\n          {{ states(\"light.cabin_porch\") }}\n          {% for l in states.light %}\n          - {{ l.name }}\n          {% endfor %}\n      - type: custom:mushroom-template-card\n        primary: \"{{ state_attr('climate.cabin', 'temperature') }} °C\"\n"
+    },
+    {
+      "what": "an included card",
+      "yaml": "views:\n  - title: Cabin\n    cards:\n      - !include porch.yaml\n      - type: tile\n        entity: light.porch\n",
+      "unchecked": [
+        "!include porch.yaml"
+      ]
+    },
+    {
+      "what": "an included view",
+      "yaml": "views:\n  - !include views/cabin.yaml\n",
+      "unchecked": [
+        "!include views/cabin.yaml"
+      ]
+    },
+    {
+      "what": "all views in another file",
+      "yaml": "title: Cabin\nviews: !include_dir_list views\n",
+      "unchecked": [
+        "!include_dir_list views"
+      ]
+    },
+    {
+      "what": "button-card templates in another file",
+      "yaml": "button_card_templates: !include_dir_merge_named templates\nviews:\n  - title: Cabin\n    cards:\n      - type: tile\n        entity: light.porch\n",
+      "unchecked": [
+        "!include_dir_merge_named templates"
+      ]
+    },
+    {
+      "what": "a tag in a list on one line",
+      "yaml": "views:\n  - title: Cabin\n    cards:\n      - type: grid\n        cards: [!include porch.yaml, {type: tile, entity: light.porch}]\n",
+      "unchecked": [
+        "!include porch.yaml"
+      ]
+    },
+    {
+      "what": "text that only looks like a tag",
+      "yaml": "views:\n  - title: Cabin\n    cards:\n      - type: markdown\n        content: \"!important: close the porch\"\n"
+    },
+    {
+      "what": "a player's background behind !file, which takes no spaces",
+      "yaml": "views:\n  - title: Cabin\n    cards:\n      - type: custom:mini-media-player\n        entity: media_player.cabin\n        background: !file /local/cabin/dusk.png\n"
+    },
+    {
+      "what": "the same on one line, and in quotes",
+      "yaml": "views:\n  - title: Cabin\n    cards:\n      - {type: custom:mini-media-player, entity: media_player.cabin, background: !file /local/cabin/dusk.png}\n      - type: custom:mini-media-player\n        entity: media_player.cabin\n        background: !file \"/local/cabin/dusk.png\"\n"
+    },
+    {
+      "what": "a quoted text on one line that only looks like a tag",
+      "yaml": "views:\n  - title: Cabin\n    cards:\n      - {type: markdown, content: \"!important: close the porch\"}\n"
+    }
+  ],
+  "fill": [
+    {
+      "what": "a floor plan: a macro with defaults, called with and without names, in a loop over tuples",
+      "yaml": "# lovelace_gen\n{% macro spot(entity, x, y, size=24, tap=\"toggle\") -%}\n- type: state-icon\n  entity: {{ entity }}\n  tap_action:\n    action: {{ tap }}\n  style:\n    left: {{ x }}%\n    top: {{ y }}%\n    \"--mdc-icon-size\": {{ size }}px\n{%- endmacro %}\n{% set lights = [(\"light.cabin_porch\", 20, 35), (\"light.cabin_loft\", 61.5, 40)] -%}\nviews:\n  - title: Cabin\n    path: cabin\n    cards:\n      - type: picture-elements\n        image: !file /local/cabin/floor.png\n        elements:\n          {%- for entity, x, y in lights %}\n          {{ spot(entity, x, y) | indent(10) }}\n          {%- endfor %}\n          {{ spot(\"lock.cabin_door\", y=80, x=50, tap=\"more-info\") | indent(10) }}\n",
+      "native": true,
+      "filled": "# lovelace_gen\n\nviews:\n  - title: Cabin\n    path: cabin\n    cards:\n      - type: picture-elements\n        image: !file /local/cabin/floor.png\n        elements:\n          - type: state-icon\n            entity: light.cabin_porch\n            tap_action:\n              action: toggle\n            style:\n              left: 20%\n              top: 35%\n              \"--mdc-icon-size\": 24px\n          - type: state-icon\n            entity: light.cabin_loft\n            tap_action:\n              action: toggle\n            style:\n              left: 61.5%\n              top: 40%\n              \"--mdc-icon-size\": 24px\n          - type: state-icon\n            entity: lock.cabin_door\n            tap_action:\n              action: more-info\n            style:\n              left: 50%\n              top: 80%\n              \"--mdc-icon-size\": 24px"
+    },
+    {
+      "what": "list items from a loop, with every way to trim around them",
+      "yaml": "# lovelace_gen\nviews:\n  - title: Cabin\n    cards:\n    {%- for name in [\"porch\", \"loft\"] %}\n    {#- one tile each #}\n      - type: tile\n        entity: light.cabin_{{ name }}\n        {%- if loop.first %}\n        name: {{ name | title }} ({{ loop.index }} of {{ loop.length }})\n        {%- endif %}\n    {% endfor %}\n",
+      "native": true,
+      "filled": "# lovelace_gen\nviews:\n  - title: Cabin\n    cards:\n      - type: tile\n        entity: light.cabin_porch\n        name: Porch (1 of 2)\n    \n      - type: tile\n        entity: light.cabin_loft\n    "
+    },
+    {
+      "what": "a set block, a namespace and arithmetic",
+      "yaml": "# lovelace_gen\n{% set ns = namespace(x=0) %}\n{% set name %}Porch {{ 1 + 1 }}{% endset %}\nviews:\n  - title: Cabin\n    cards:\n      - type: tile\n        entity: light.cabin_porch\n        name: {{ name }}\n      - type: picture-elements\n        image: /local/cabin/floor.png\n        elements:\n          {% for i in range(3) %}{% set ns.x = ns.x + 10 * i %}\n          - {type: state-badge, entity: sensor.cabin_{{ i }}, style: {left: \"{{ ns.x / 4 }}%\", top: \"{{ (ns.x * 1.5) | round(1) }}%\"}}\n          {% endfor %}\n",
+      "native": true,
+      "filled": "# lovelace_gen\n\n\nviews:\n  - title: Cabin\n    cards:\n      - type: tile\n        entity: light.cabin_porch\n        name: Porch 2\n      - type: picture-elements\n        image: /local/cabin/floor.png\n        elements:\n          \n          - {type: state-badge, entity: sensor.cabin_0, style: {left: \"0.0%\", top: \"0.0%\"}}\n          \n          - {type: state-badge, entity: sensor.cabin_1, style: {left: \"2.5%\", top: \"15.0%\"}}\n          \n          - {type: state-badge, entity: sensor.cabin_2, style: {left: \"7.5%\", top: \"45.0%\"}}\n          "
+    },
+    {
+      "what": "raw keeps Home Assistant's own template, and the rest is filled in",
+      "yaml": "# lovelace_gen\nviews:\n  - title: Cabin\n    cards:\n      - type: markdown\n        content: |\n          {% raw %}It's {{ states(\"sensor.cabin\") }}{% if is_state(\"light.cabin_porch\", \"on\") %}, porch on{% endif %}{% endraw %} in the {{ \"cabin\" | upper }}\n",
+      "native": true,
+      "filled": "# lovelace_gen\nviews:\n  - title: Cabin\n    cards:\n      - type: markdown\n        content: |\n          It's {{ states(\"sensor.cabin\") }}{% if is_state(\"light.cabin_porch\", \"on\") %}, porch on{% endif %} in the CABIN"
+    },
+    {
+      "what": "a macro around a block of cards, with a caller",
+      "yaml": "# lovelace_gen\n{% macro column(title) %}\n      - type: vertical-stack\n        title: {{ title }}\n        cards:{{ caller() }}\n{%- endmacro %}\nviews:\n  - title: Cabin\n    cards:\n{%- call column(\"Lights\") %}\n          - {type: tile, entity: light.cabin_porch}\n          - {type: tile, entity: light.cabin_loft}\n{%- endcall %}\n",
+      "native": true,
+      "filled": "# lovelace_gen\n\nviews:\n  - title: Cabin\n    cards:\n      - type: vertical-stack\n        title: Lights\n        cards:\n          - {type: tile, entity: light.cabin_porch}\n          - {type: tile, entity: light.cabin_loft}"
+    },
+    {
+      "what": "lovelace_gen's fromjson, and an anchor's name used again",
+      "yaml": "# lovelace_gen\nviews:\n  - title: Cabin\n    cards:\n{% for card in '[{\"e\": \"light.cabin_porch\", \"n\": \"Porch\"}, {\"e\": \"light.cabin_loft\", \"n\": \"Loft\"}]' | fromjson %}\n      - type: tile\n        entity: &e {{ card.e }}\n        name: {{ card.n }}\n        tap_action:\n          action: more-info\n          entity: *e\n{% endfor %}\n",
+      "native": true,
+      "filled": "# lovelace_gen\nviews:\n  - title: Cabin\n    cards:\n\n      - type: tile\n        entity: &e light.cabin_porch\n        name: Porch\n        tap_action:\n          action: more-info\n          entity: *e\n\n      - type: tile\n        entity: &e light.cabin_loft\n        name: Loft\n        tap_action:\n          action: more-info\n          entity: *e\n"
+    },
+    {
+      "what": "without the first line, by its macro",
+      "yaml": "{% macro tile(e) %}{type: tile, entity: {{ e }}}{% endmacro %}\nviews:\n  - title: Cabin\n    cards:\n      - {{ tile(\"light.cabin_porch\") }}\n",
+      "native": true,
+      "filled": "\nviews:\n  - title: Cabin\n    cards:\n      - {type: tile, entity: light.cabin_porch}"
+    },
+    {
+      "what": "a card Vitro doesn't draw, from a macro",
+      "yaml": "# lovelace_gen\n{% macro gauge(e) %}{type: \"custom:cabin-gauge\", entity: {{ e }}}{% endmacro %}\nviews:\n  - title: Cabin\n    cards:\n      - {{ gauge(\"sensor.cabin\") }}\n",
+      "native": false,
+      "filled": "# lovelace_gen\n\nviews:\n  - title: Cabin\n    cards:\n      - {type: \"custom:cabin-gauge\", entity: sensor.cabin}"
+    },
+    {
+      "what": "a value from configuration.yaml",
+      "yaml": "# lovelace_gen\nviews:\n  - title: {{ _global.title }}\n    cards:\n      - type: tile\n        entity: light.cabin_porch\n",
+      "unchecked": [
+        "_global.title"
+      ],
+      "filled": "# lovelace_gen\nviews:\n  - title: \n    cards:\n      - type: tile\n        entity: light.cabin_porch"
+    },
+    {
+      "what": "a name the file doesn't set, such as an include's argument",
+      "yaml": "# lovelace_gen\nviews:\n  - title: Cabin\n    cards:\n      - type: tile\n        entity: light.{{ room }}\n",
+      "unchecked": [
+        "room"
+      ],
+      "filled": "# lovelace_gen\nviews:\n  - title: Cabin\n    cards:\n      - type: tile\n        entity: light."
+    },
+    {
+      "what": "an included file with arguments",
+      "yaml": "# lovelace_gen\nviews:\n  - title: Cabin\n    cards:\n      - !include [lights/tile.yaml, {entity: light.cabin_{{ \"porch\" }}}]\n      - !include\n        - lights/tile.yaml\n        - entity: light.cabin_loft\n",
+      "unchecked": [
+        "!include lights/tile.yaml"
+      ],
+      "filled": "# lovelace_gen\nviews:\n  - title: Cabin\n    cards:\n      - !include [lights/tile.yaml, {entity: light.cabin_porch}]\n      - !include\n        - lights/tile.yaml\n        - entity: light.cabin_loft"
+    },
+    {
+      "what": "a file included by the template",
+      "yaml": "# lovelace_gen\nviews:\n  - title: Cabin\n    cards:\n      - type: tile\n        entity: light.cabin_porch\n      {% include \"cabin/more-cards.yaml\" %}\n",
+      "unchecked": [
+        "cabin/more-cards.yaml"
+      ],
+      "filled": "# lovelace_gen\nviews:\n  - title: Cabin\n    cards:\n      - type: tile\n        entity: light.cabin_porch\n      "
+    }
+  ],
+  "fail": [
+    {
+      "what": "a filter Jinja doesn't have",
+      "yaml": "# lovelace_gen\nviews:\n  - title: {{ 'cabin' | shout }}\n",
+      "line": 3
+    },
+    {
+      "what": "a block that isn't closed",
+      "yaml": "# lovelace_gen\nviews:\n  - title: Cabin{% if porch %}",
+      "line": 3
+    },
+    {
+      "what": "a way to JavaScript's or Python's own code",
+      "yaml": "# lovelace_gen\nviews:\n  - title: {{ ''.constructor.constructor('return 1')() }}\n",
+      "line": 3
+    },
+    {
+      "what": "the same through a class",
+      "yaml": "# lovelace_gen\nviews:\n\n  - title: {{ ''.__class__.__mro__[1].__subclasses__() }}\n",
+      "line": 4
+    },
+    {
+      "what": "macros from another file",
+      "yaml": "# lovelace_gen\n{% from 'cabin/macros.yaml' import tile %}\nviews:\n  - cards:\n      - {{ tile('light.cabin_porch') }}\n",
+      "line": 5,
+      "missing": [
+        "cabin/macros.yaml"
+      ]
+    },
+    {
+      "what": "a loop without an end in sight",
+      "yaml": "# lovelace_gen\n{% for a in range(9999) %}{% for b in range(9999) %}{% for c in range(9999) %}{% endfor %}{% endfor %}{% endfor %}\nviews: []\n",
+      "slow": true
+    },
+    {
+      "what": "more text than a dashboard has",
+      "yaml": "# lovelace_gen\n{% for a in range(3000) %}{{ 'x' * 1000 }}{% endfor %}\nviews: []\n",
+      "slow": true
     }
   ]
 }
