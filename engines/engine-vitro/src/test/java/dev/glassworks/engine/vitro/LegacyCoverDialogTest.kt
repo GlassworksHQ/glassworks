@@ -173,21 +173,21 @@ class LegacyCoverDialogTest {
 
     /** `--state-cover-inactive-color` is the open color on the position control, so only an unavailable cover is gray. */
     @Test fun aClosedOrUnknownCoversSliderHasTheOpenColor() {
-        fun track(cover: String, position: Int?, version: String, vars: Map<String, String> = emptyMap()): Int {
+        fun bar(cover: String, position: Int?, version: String, vars: Map<String, String> = emptyMap()): Int {
             val slider = all(sheet(1024, 800, position, false, version, cover, vars = vars)).filterIsInstance<VerticalCoverSliderView>().single()
             val bitmap = Bitmap.createBitmap(slider.width, slider.height, Bitmap.Config.ARGB_8888)
             slider.draw(Canvas(bitmap))
             return bitmap.getPixel(slider.width / 2, 10).also { bitmap.recycle() }
         }
         for (version in listOf("2026.10.4", "2026.11.3")) {
-            val open = track("open", 30, version)
-            assertEquals("a tint", 51, Color.alpha(open))
-            assertEquals("closed on $version", open, track("closed", 0, version))
-            assertEquals("unknown on $version", open, track("unknown", null, version))
-            assertNotEquals("unavailable on $version", open, track("unavailable", null, version))
+            val open = bar("open", 30, version)
+            assertEquals("the bar hangs from the top", 255, Color.alpha(open))
+            assertEquals("closed on $version", open, bar("closed", 0, version))
+            assertEquals("unknown on $version", open, bar("unknown", null, version))
+            assertNotEquals("unavailable on $version", open, bar("unavailable", null, version))
             // A theme's inactive color is what the control replaces. Its color for the state itself wins.
-            assertEquals("inactive on $version", open, track("unknown", null, version, mapOf("state-cover-inactive-color" to "#00ff00")))
-            val own = track("closed", 0, version, mapOf("state-cover-closed-color" to "#00ff00"))
+            assertEquals("inactive on $version", open, bar("unknown", null, version, mapOf("state-cover-inactive-color" to "#00ff00")))
+            val own = bar("closed", 0, version, mapOf("state-cover-closed-color" to "#00ff00"))
             assertTrue("closed's own color on $version: ${Integer.toHexString(own)}", Color.green(own) > 250 && Color.red(own) < 5)
         }
     }
