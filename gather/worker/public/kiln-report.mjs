@@ -95,7 +95,12 @@ function validStop(stop) {
 }
 function describeStop({ reason, step, try: nth, kiln, system }) {
   const at = [places[step], errors[reason]].filter(Boolean).join(' · ');
-  return [at, nth && 'Try · ' + tryRanges[nth - 1], system && 'Computer · ' + systems[system], kiln && 'Kiln · ' + kiln].filter(Boolean);
+  return [
+    at,
+    nth && 'Try · ' + tryRanges[nth - 1],
+    system && 'Computer · ' + systems[system],
+    kiln && 'Kiln · ' + kiln,
+  ].filter(Boolean);
 }
 
 // Reject unrelated fields instead of storing an opaque blob.

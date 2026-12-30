@@ -25,7 +25,8 @@ export class InstallCounts extends DurableObject {
     // Tries by Kiln's build, and by the computer's system: never together, nor with the device's version. WITHOUT ROWID
     // keeps them sorted by what they count, so no order says which rows came with the same result.
     this.sql.exec(
-      'CREATE TABLE IF NOT EXISTS tries (week INTEGER, kind TEXT, bucket TEXT, n INTEGER, PRIMARY KEY (week,kind,bucket)) WITHOUT ROWID',
+      'CREATE TABLE IF NOT EXISTS tries (week INTEGER, kind TEXT, bucket TEXT, n INTEGER, ' +
+        'PRIMARY KEY (week,kind,bucket)) WITHOUT ROWID',
     );
   }
 
@@ -67,7 +68,8 @@ export class InstallCounts extends DurableObject {
   known(week, bucket) {
     const names = this.sql
       .exec(
-        "SELECT DISTINCT json_extract(bucket,'$.kiln') AS kiln FROM tries WHERE week = ? AND kind = 'build' AND json_extract(bucket,'$.frame') = ?",
+        "SELECT DISTINCT json_extract(bucket,'$.kiln') AS kiln FROM tries " +
+          "WHERE week = ? AND kind = 'build' AND json_extract(bucket,'$.frame') = ?",
         week,
         bucket.frame,
       )

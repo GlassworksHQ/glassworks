@@ -95,14 +95,18 @@ const totals = (rows) => ({
   left: sum(rows, (row) => row.result === 'abandoned' && row.reason !== 'usbNotPicked'),
 });
 
-/** Each frame's installs, from the weekly counts (counts) with a `count` each. Frames only older Kilns installed are left out. */
+/**
+ * Each frame's installs, from the weekly counts (counts) with a `count` each. Frames only older Kilns installed are left
+ * out.
+ */
 export function frameInstalls(results, builds, systems) {
   return by(builds, 'frame')
     .map(([frame, own]) => {
       const all = totals(own);
       const results_ = results.filter((row) => row.frame === frame && row.result !== 'download');
       const mine = systems.filter((row) => row.frame === frame);
-      const real = (kiln) => (kilnBuildTime(kiln) === undefined ? '' : 'z') + kiln; // newest first, then those without a time
+      // newest first, then those without a time
+      const real = (kiln) => (kilnBuildTime(kiln) === undefined ? '' : 'z') + kiln;
       const perBuild = by(own, 'kiln').sort(([a], [b]) => (real(a) < real(b) ? 1 : -1));
       return {
         frame,
@@ -126,7 +130,9 @@ export function frameInstalls(results, builds, systems) {
 function bySystem(rows) {
   return by(rows, 'system')
     .map(([system, own]) => {
-      const reasons = by(own.filter(is('failure')), 'reason').sort((a, b) => sum(b[1]) - sum(a[1]) || (a[0] < b[0] ? -1 : 1));
+      const reasons = by(own.filter(is('failure')), 'reason').sort(
+        (a, b) => sum(b[1]) - sum(a[1]) || (a[0] < b[0] ? -1 : 1),
+      );
       return {
         system,
         ...totals(own),

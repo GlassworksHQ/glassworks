@@ -133,7 +133,12 @@ function summary(rows, { frame, version }, nameOf, starts) {
     stat('Results', number(all + abandonedCount), resultDetail),
     completion,
     cause
-      ? stat('Most common stop', cause[0], number(total(cause[1])) + ' of ' + number(stopped) + ' stopped tries', 'words')
+      ? stat(
+          'Most common stop',
+          cause[0],
+          number(total(cause[1])) + ' of ' + number(stopped) + ' stopped tries',
+          'words',
+        )
       : stat('Most common stop', 'None', 'Nothing stopped in this period', 'words'),
   ];
   if (abandonedCount) {
@@ -382,7 +387,12 @@ const plural = (n, one, many) => number(n) + ' ' + (n === 1 ? one : many);
 function buildName(kiln) {
   const at = kilnBuildTime(kiln);
   if (at === undefined) return kiln === 'other' ? 'Other builds' : 'Build unknown';
-  const time = new Date(at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC' });
+  const time = new Date(at).toLocaleTimeString('en-US', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone: 'UTC',
+  });
   return day(at) + ', ' + time;
 }
 const commit = (kiln) => kiln.slice(-7);
@@ -492,7 +502,14 @@ function splits(own) {
   const builds = box('panel', box('head', part('h2', 'By Kiln build'), part('small', 'Newest first, UTC')));
   const newest = own.builds.slice(0, shownBuilds);
   builds.append(
-    table('Build', newest.map((b) => ({ name: buildName(b.kiln), detail: kilnBuildTime(b.kiln) === undefined ? '' : commit(b.kiln), own: b }))),
+    table(
+      'Build',
+      newest.map((b) => ({
+        name: buildName(b.kiln),
+        detail: kilnBuildTime(b.kiln) === undefined ? '' : commit(b.kiln),
+        own: b,
+      })),
+    ),
   );
   if (own.builds.length > shownBuilds)
     builds.append(part('small', 'And ' + plural(own.builds.length - shownBuilds, 'more build.', 'more builds.')));
@@ -565,7 +582,9 @@ export function installs(view, data, chosen = { frame: '', version: '' }) {
   const intro = part('p', 'Anonymous install results from Kiln over four calendar weeks.');
   const note = part(
     'p',
-    'Owners can turn sharing off in Kiln. A first try is counted again after a reload or in another browser, so installs are about right, not exact. Results count every try. Counts are weekly aggregates only. No raw device logs, report links or individual installation records.',
+    'Owners can turn sharing off in Kiln. A first try is counted again after a reload or in another browser, ' +
+      'so installs are about right, not exact. Results count every try. Counts are weekly aggregates only. ' +
+      'No raw device logs, report links or individual installation records.',
     'fine',
   );
   if (!rows.length) {
