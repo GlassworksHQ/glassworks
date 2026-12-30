@@ -148,8 +148,8 @@ export default function PrivacyPage() {
         <p>
           To tell one install that stopped five times from five installs that stopped once, the open Kiln page counts
           your tries and sends only a range: 1st, 2nd, 3rd to 5th, or later. Kiln doesn&rsquo;t save this number. It
-          starts again when an install finishes or you reload the page. It contains no ID, so nothing marks two results
-          as yours.
+          starts again when an install finishes or you reload the page. We save no ID or address with a result, so we
+          can&rsquo;t tell whether two results came from the same person.
         </p>
         <ul className={s.list}>
           <li>On success, Kiln includes an elapsed time range.</li>
