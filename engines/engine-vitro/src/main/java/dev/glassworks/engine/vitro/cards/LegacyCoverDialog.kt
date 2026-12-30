@@ -84,6 +84,8 @@ internal class LegacyCoverDialog(
                 buttons.visibility = if (lift) GONE else VISIBLE
             }
         }
+        // more-info-cover renders nothing between the gaps for a cover that can't do anything.
+        if (!position && !open && !close && !stop) control.visibility = GONE
         MoreInfoFlex.addGap(this)
 
         favorites = if (!position) null else CoverFavoritesView(ctx).apply {
@@ -170,12 +172,19 @@ internal class LegacyCoverDialog(
         }
         slider?.apply {
             isEnabled = state != null && state.state != "unavailable"
-            // HA sets --state-cover-inactive-color to the open color on the position control.
-            val color = state?.let { HaStateColor.of(ctx, it, if (it.state == "closed") "open" else it.state) }
-            setColor(color ?: ctx.theme.activeColor("cover"))
+            setColor(state?.let(::sliderColor) ?: ctx.theme.activeColor("cover"))
             setPercent(pos?.let(CoverLogic::jsRound) ?: 0)
         }
         favorites?.let { bindFavorites(it, state, it.values) }
+    }
+
+    /**
+     * ha-state-control-cover-position gives `--state-cover-inactive-color` the open color, so a closed or unknown cover's
+     * slider doesn't look disabled. A theme's color for the state itself still comes first.
+     */
+    private fun sliderColor(state: EntityState): Int? {
+        if (state.state == "unavailable" || HaStateActive.of(state, state.state)) return HaStateColor.of(ctx, state)
+        return HaStateColor.own(ctx, state.domain, state.deviceClass, state.state) ?: HaStateColor.of(ctx, state, "open")
     }
 
     internal companion object {

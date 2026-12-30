@@ -325,6 +325,9 @@ class FakeHaServer {
      */
     @Volatile var answerPings: Boolean = true
 
+    /** Every calendar's events (`calendar/event/subscribe`). Null: this server knows no calendars. */
+    @Volatile var calendarEvents: org.json.JSONArray? = null
+
     /**
      * `auth/current_user`'s answer, the signed-in user: an administrator unless a test says otherwise; null refuses it
      * (`unknown_command`).
@@ -463,6 +466,9 @@ class FakeHaServer {
 
     /** `frontend/get_system_data` keys that fail (`home_assistant_error`) while set. */
     @Volatile var failSystemDataKeys: Set<String> = emptySet()
+
+    /** `frontend/subscribe_system_data` keys that are refused (`home_assistant_error`) while set. */
+    @Volatile var refuseSystemDataFeeds: Set<String> = emptySet()
 
     /** `config/area_registry/list` and `get_config` fail (`unknown_error`) while set. */
     @Volatile var failAreaRegistry: Boolean = false
@@ -763,6 +769,10 @@ class FakeHaServer {
                 ok(sock, id, JSONObject.NULL)
                 event(sock, id, JSONObject().put("type", m.optString("forecast_type")).put("forecast", forecast))
             }
+            "calendar/event/subscribe" -> calendarEvents?.let {
+                ok(sock, id, JSONObject.NULL)
+                sock.push(JSONObject().put("id", id).put("type", "event").put("event", JSONObject().put("events", it)))
+            } ?: fail(sock, id, "unknown_command")
             "todo/item/subscribe" -> {
                 ok(sock, id, JSONObject.NULL)
                 event(sock, id, JSONObject().put("items", todoItems))
@@ -784,7 +794,7 @@ class FakeHaServer {
                 if (key in failSystemDataKeys) fail(sock, id, "home_assistant_error")
                 else ok(sock, id, JSONObject().put("value", systemData[key] ?: JSONObject.NULL))
             }
-            "frontend/subscribe_system_data" -> {
+            "frontend/subscribe_system_data" -> if (m.optString("key") in refuseSystemDataFeeds) fail(sock, id, "home_assistant_error") else {
                 ok(sock, id, JSONObject.NULL)
                 event(sock, id, JSONObject().put("value", systemData[m.optString("key")] ?: JSONObject.NULL))
             }

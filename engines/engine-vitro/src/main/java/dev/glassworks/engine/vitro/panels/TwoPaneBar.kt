@@ -5,6 +5,10 @@
 package dev.glassworks.engine.vitro.panels
 
 import android.graphics.Canvas
+import android.graphics.ColorFilter
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
@@ -13,16 +17,37 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.GeckoMiddleIcon
 import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.cards.baselineAt
+import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.headerBorder
+import dev.glassworks.engine.vitro.ui.headerSurface
 import dev.glassworks.engine.vitro.ui.pageRtl
 
 /** ha-top-app-bar-fixed .title uses the viewport breakpoint, even when the pane has less room. */
 internal fun View.insetPanelTitle(ctx: VitroCardContext, viewportWidth: Int) {
     val gap = ctx.px(if (viewportWidth / ctx.dp > NativePanels.NARROW_MAX_CSS) 24f else 8f)
     if (pageRtl(this)) setPadding(0, 0, gap, 0) else setPadding(gap, 0, 0, 0)
+}
+
+/** The bar's surface with `--app-header-border-bottom` inside its height, along the bottom edge. */
+internal class PanelBarSurface(ctx: VitroCardContext) : Drawable() {
+    private val fill = Paint().apply { color = ctx.theme.headerSurface() }
+    private val rule = headerBorder(ctx.theme.vars["app-header-border-bottom"], ctx.theme.vars["divider-color"])
+    private val line = Paint().apply { color = rule.second }
+    private val size = CardSurface.borderPx(rule.first, ctx.dp)
+
+    override fun draw(canvas: Canvas) {
+        canvas.drawRect(bounds, fill)
+        canvas.drawRect(bounds.left.toFloat(), (bounds.bottom - size).toFloat(), bounds.right.toFloat(), bounds.bottom.toFloat(), line)
+    }
+
+    override fun setAlpha(alpha: Int) = Unit
+    override fun setColorFilter(filter: ColorFilter?) = Unit
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 }
 
 /** ha-dropdown's trigger is an inline ha-button in the title line, with a chevron in its end slot. */

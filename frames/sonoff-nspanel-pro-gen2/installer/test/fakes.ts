@@ -200,6 +200,7 @@ export class FakeGen2Android implements PanelShell {
     const ok = (out = '') => ({ out, code: 0 });
     let m: RegExpExecArray | null;
     if (/^pm install /.test(cmd)) { this.installed.add(PKG); return ok('Success\n'); }
+    if ((m = /^pm path (\S+)$/.exec(cmd)) && m[1]) return this.installed.has(m[1]) ? ok(`package:/data/app/${m[1]}/base.apk\n`) : { out: '', code: 1 };
     if ((m = /^pm list packages -d (\S+)$/.exec(cmd)) && m[1]) return ok(this.disabled.has(m[1]) ? `package:${m[1]}\n` : '');
     if ((m = /^pm disable-user --user 0 (\S+)$/.exec(cmd)) && m[1]) { this.disabled.add(m[1]); return ok(`Package ${m[1]} new state: disabled-user\n`); }
     if ((m = /^pm enable (\S+)$/.exec(cmd)) && m[1]) { this.disabled.delete(m[1]); return ok(`Package ${m[1]} new state: enabled\n`); }

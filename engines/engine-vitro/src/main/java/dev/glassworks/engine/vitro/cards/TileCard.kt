@@ -152,7 +152,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     private fun badge(): FrameLayout = unavailableBadge ?: FrameLayout(ctx.context).apply {
         visibility = GONE
         background = tileBadgeFill
-        val icon = MdiIconView(ctx.context).apply { setIcon("mdi:exclamation-thick", Color.WHITE) }
+        val icon = MdiIconView(ctx.context)
         tileBadgeIcon = icon
         val badgeIconPx = ctx.px(mushroomSizes?.badgeIconSizeDp ?: 12f)
         val badgePx = ctx.px(mushroomSizes?.badgeSizeDp ?: 16f)
@@ -491,6 +491,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
                 val s = config.entity?.let { ctx.store[it] }
                 updateBadge(s, s?.isActive == true)
                 renderTileBadge(s)
+                if (blinkColor != null) paintTileIcon(ctx.liveColor("error-color"))
             }
         }
     }
@@ -885,7 +886,6 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         if (!isAttachedToWindow) return
         blinksStarted++
         timerBlink?.cancel()
-        val error = ctx.theme.color("error-color")
         var showingError = false
         timerBlink = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 1000L
@@ -895,7 +895,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
                     val on = a.animatedFraction < 1f && timerBlinkShowsError((a.animatedValue as Float) * 1000f)
                     if (on != showingError) {
                         showingError = on
-                        paintTileIcon(if (on) error else null)
+                        paintTileIcon(if (on) ctx.liveColor("error-color") else null)
                     }
                 }
             }
@@ -1004,9 +1004,9 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         fun show(icon: String?, color: Int?) {
             val badge = badge()
             badge.visibility = VISIBLE
-            tileBadgeFill.setColor(color ?: ctx.theme.primaryColor)
+            tileBadgeFill.setColor(color ?: ctx.liveColor("primary-color"))
             val glyph = tileBadgeIcon!!
-            if (icon != null) { glyph.visibility = VISIBLE; glyph.setIcon(icon, Color.WHITE) }
+            if (icon != null) { glyph.visibility = VISIBLE; glyph.setIcon(icon, if (isTile) ctx.liveColor("white-color") else Color.WHITE) }
             else glyph.visibility = INVISIBLE
         }
         unavailableBadge?.contentDescription = null

@@ -717,10 +717,10 @@ export function SetUp(p: SP) {
     case 'waiting': return <Waiting setup={setup} />;
     case 'settings': return <Settings {...p} setup={setup} />;
     case 'wifi': return <Wifi busy={!!p.s.busy} steps={p.session} setup={setup} />;
-    case 'ha': return <HomeAssistant key="ha" busy={!!p.s.busy} steps={p.session} setup={setup} />;
+    case 'ha': return <HomeAssistant key={`ha ${p.session.fresh}`} busy={!!p.s.busy} steps={p.session} setup={setup} />;
     case 'shards': return <Shards busy={!!p.s.busy} steps={p.session} setup={setup} />;
-    case 'panes': return <Panes busy={!!p.s.busy} steps={p.session} setup={setup} icons={paneIcon} />;
-    case 'radio': return <Radio key={setup.radio.mode} busy={!!p.s.busy} steps={p.session} setup={setup} />;
+    case 'panes': return <Panes key={`panes ${p.session.fresh}`} busy={!!p.s.busy} steps={p.session} setup={setup} icons={paneIcon} />;
+    case 'radio': return <Radio key={`${setup.radio.mode} ${p.session.fresh}`} busy={!!p.s.busy} steps={p.session} setup={setup} />;
     case 'radio-next': return <RadioNext busy={!!p.s.busy} steps={p.session} setup={setup} />;
   }
 }
@@ -829,7 +829,21 @@ export function Done({ s, session, frame, children, proveOriginal = true }: SP &
           </div>
         </div>
       )}
+      {isUndo && !!d.left?.length && (
+        <Note tone="info">
+          {d.left.some((l) => l.what === 'network-check') && <span>{t('undo.done.leftNetworkCheck')} </span>}
+          {d.left.some((l) => l.what === 'adb-key-timeout') && <span>{t('undo.done.leftKeyTimeout')}</span>}
+        </Note>
+      )}
+      {isUndo && d.launcherOff && (
+        <Note tone="info" title={t('undo.done.launcherOff', { maker: d.launcherOff })}>
+          {t('undo.done.launcherOffBody', { maker: d.launcherOff, app: frame.app })}
+        </Note>
+      )}
       {d.updates && <SilentUpdates words={shownUpdates(d, frame.silent) ?? null} />}
+      {d.keptNewer && (
+        <Note tone="info" title={t('done.keptNewer.title', { app: frame.app, version: d.keptNewer })}>{t('done.keptNewer.body')}</Note>
+      )}
       {!!d.otherLaunchers?.length && (
         <Note tone="turn" title={t('done.launchers.title', { app: frame.app })}>
           {rich(t, 'done.launchers.body', { apps: <code>{d.otherLaunchers.join(', ')}</code> })}
@@ -1198,7 +1212,9 @@ export function UndoRemove({ s, session, frame }: P) {
         </div>
       )}
       {!canGoOn && canSkip && (
-        <p className="small">{wipes ? t('undo.remove.skipWipes', { the, app: frame.app }) : t('undo.remove.skip', { the, app: frame.app })}</p>
+        <p className="small">{wipes ? t('undo.remove.skipWipes', { the, app: frame.app })
+          : frame.launcherOffIfSkipped ? t('undo.remove.skipLauncher', { maker: frame.launcherOffIfSkipped, app: frame.app })
+          : t('undo.remove.skip', { the, app: frame.app })}</p>
       )}
       <div className={x.undoActs}>
         {canGoOn ? (

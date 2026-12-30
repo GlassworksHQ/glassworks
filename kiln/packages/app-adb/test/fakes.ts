@@ -161,6 +161,36 @@ export function fakeApk(pkg = 'sh.edm.s1kiosk', o: { utf8?: boolean; libs?: Reco
   return zip([['AndroidManifest.xml', axml(pkg, !!o.utf8, o)], ['classes.dex', new TextEncoder().encode('dex\n035\0')], ...libs, ...(o.extraEntries ?? [])]);
 }
 
+/** [apk] with an APK signature block that names [cert] (v2, or v3): only what Kiln reads of it, no signature. */
+export function signedBy(apk: Uint8Array, cert: Uint8Array, id = 0x7109871a): Uint8Array {
+  const lp = (...parts: Uint8Array[]) => {
+    const n = parts.reduce((x, p) => x + p.length, 0);
+    const out = new Uint8Array(4 + n);
+    new DataView(out.buffer).setUint32(0, n, true);
+    let at = 4;
+    for (const p of parts) { out.set(p, at); at += p.length; }
+    return out;
+  };
+  const value = lp(lp(lp(lp(), lp(lp(cert)))));
+  const size = 12 + value.length + 24;
+  const block = new Uint8Array(size + 8);
+  const v = new DataView(block.buffer);
+  v.setBigUint64(0, BigInt(size), true);
+  v.setBigUint64(8, BigInt(4 + value.length), true);
+  v.setUint32(16, id, true);
+  block.set(value, 20);
+  v.setBigUint64(size - 16, BigInt(size), true);
+  block.set(new TextEncoder().encode('APK Sig Block 42'), size - 8);
+  const end = apk.length - 22;
+  const cd = new DataView(apk.buffer, apk.byteOffset).getUint32(end + 16, true);
+  const out = new Uint8Array(apk.length + block.length);
+  out.set(apk.subarray(0, cd));
+  out.set(block, cd);
+  out.set(apk.subarray(cd), cd + block.length);
+  new DataView(out.buffer).setUint32(end + block.length + 16, cd + block.length, true);
+  return out;
+}
+
 /**
  * The app's secret hand-over socket (core SecretHandover, `@glassworks_api_key`), simulated for a PanelShell fake:
  * answer `run` with `shell(cmd)` first and `openStream` with `open`. `key` and `signIn` (base64) are what the app
