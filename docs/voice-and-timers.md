@@ -158,7 +158,7 @@ Home Assistant creates the standard Assist entities on your panel's device page 
 | **Play replies on** (`text`) | No | The entity ID of the media player that says the assistant's [replies](#hearing-replies-on-another-speaker), or empty for this panel. |
 | **Voice overlay** (`switch`) | No | Shows the full-screen voice overlay while listening, thinking, and speaking (on by default). |
 | **Mic gain** (`number`, 0.5–4x) | No | Adjusts microphone gain before wake word detection and speech streaming. |
-| **Wake word threshold** (`number`, 0.10–0.99) | No | Sets detection sensitivity for the active wake word, or [the first of two](#two-wake-words-each-with-its-own-assistant). Lower values make the panel more sensitive; switching wake words resets this to the new model's default cutoff. |
+| **Wake word threshold** (`number`, 0.10–0.99) | No | Sets detection sensitivity for the active wake word, or the first of two. [A word picked only under **Wake word 2**](#two-wake-words-each-with-its-own-assistant) may use its model's own threshold instead. Lower values make the panel more sensitive; switching wake words resets this to the new model's default cutoff. |
 | **Custom wake word URL** (`text`) | No | The address of your own [microWakeWord manifest](#adding-your-own-wake-word). Setting it downloads and adds the word; clearing it removes the word. |
 
 To enable any disabled entity, open the panel's device page in Home Assistant, expand the hidden entities list, select the entity, and turn on **Enabled**. All of these settings can also be adjusted directly in **Settings → Panes → Assist** on the panel or on the [Manage page](manage.md).
