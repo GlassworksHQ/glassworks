@@ -13,7 +13,7 @@ Two cases need extra care.
 
 ## Tier 1 built-in cards
 
-`alarm-panel`, `alert`, `area`, `button`, `calendar`, `clock`, `conditional`, `date`, `discovered-devices`, `empty-state`, `energy-carbon-consumed-gauge`, `energy-compare`, `energy-date-selection`, `energy-devices-detail-graph`, `energy-devices-graph`, `energy-distribution`, `energy-gas-graph`, `energy-grid-balance`, `energy-grid-neutrality-gauge`, `energy-heat-graph`, `energy-resource-flow-sankey`, `energy-resource-graph`, `energy-resource-sankey`, `energy-sankey`, `energy-self-sufficiency-gauge`, `energy-solar-consumed-gauge`, `energy-solar-graph`, `energy-sources-table`, `energy-usage-graph`, `energy-water-graph`, `entities`, `entity`, `entity-button`, `entity-filter`, `gas-flow-sankey`, `gas-sankey`, `gauge`, `glance`, `grid`, `heading`, `heat-sankey`, `history-graph`, `home-summary`, `horizontal-stack`, `humidifier`, `iframe`, `light`, `logbook`, `markdown`, `media-control`, `picture`, `picture-elements`, `picture-entity`, `picture-glance`, `plant-status`, `power-sankey`, `power-sources-graph`, `repairs`, `section`, `sensor`, `shopping-list`, `shortcut`, `starting`, `statistic`, `statistics-graph`, `thermostat`, `tile`, `todo-list`, `toggle-group`, `updates`, `vertical-stack`, `water-flow-sankey`, `water-sankey`, `weather-forecast`
+`alarm-panel`, `alert`, `area`, `button`, `calendar`, `clock`, `conditional`, `date`, `discovered-devices`, `empty-state`, `energy-carbon-consumed-gauge`, `energy-compare`, `energy-date-selection`, `energy-devices-detail-graph`, `energy-devices-graph`, `energy-distribution`, `energy-gas-graph`, `energy-grid-balance`, `energy-grid-neutrality-gauge`, `energy-heat-graph`, `energy-resource-flow-sankey`, `energy-resource-graph`, `energy-resource-sankey`, `energy-sankey`, `energy-self-sufficiency-gauge`, `energy-solar-consumed-gauge`, `energy-solar-graph`, `energy-sources-table`, `energy-usage-graph`, `energy-water-graph`, `entities`, `entity`, `entity-button`, `entity-filter`, `gas-devices-detail-graph`, `gas-devices-graph`, `gas-flow-sankey`, `gas-sankey`, `gauge`, `glance`, `grid`, `heading`, `heat-devices-detail-graph`, `heat-devices-graph`, `heat-sankey`, `history-graph`, `home-summary`, `horizontal-stack`, `humidifier`, `iframe`, `light`, `logbook`, `markdown`, `media-control`, `picture`, `picture-elements`, `picture-entity`, `picture-glance`, `plant-status`, `power-sankey`, `power-sources-graph`, `repairs`, `section`, `sensor`, `shopping-list`, `shortcut`, `starting`, `statistic`, `statistics-graph`, `thermostat`, `tile`, `todo-list`, `toggle-group`, `updates`, `vertical-stack`, `water-devices-detail-graph`, `water-devices-graph`, `water-flow-sankey`, `water-sankey`, `weather-forecast`
 
 ## Tier 2 custom cards with native option rules
 
@@ -115,6 +115,7 @@ Two cases need extra care.
 - For `shortcut`, give a navigation or action button its own `label` and `icon`. An Assist shortcut can open HA's dialog temporarily if the panel can't handle the request.
 - For `todo-list` or `shopping-list`, set `item_tap_action: toggle`. HA's default opens an edit dialog. For `entity-filter`, put the title under `card:`. Check each row against the row domains above, even if its domain works on a tile.
 - Pick a line chart for `statistics-graph` and keep `area` free of card features. Both digital and analog `clock` cards are native; `date_format` presets (`full`, `long`, `medium`, `short`) and `separator-comma` require HA 2026.12 for both `clock` and `date` cards (older HA versions ignore them).
+- These energy cards need Home Assistant 2027.1 or later: `energy-heat-graph`, `energy-resource-graph`, `heat-sankey`, `energy-resource-sankey`, `energy-resource-flow-sankey`, `gas-devices-graph`, `gas-devices-detail-graph`, `water-devices-graph`, `water-devices-detail-graph`, `heat-devices-graph`, `heat-devices-detail-graph`. On an older one their view opens in Home Assistant's frontend, which doesn't have them.
 - In `markdown`, use headings, tables, lists, quotes, rules, `<font color>`, `<center>` and inline `<ha-icon>`. HA renders Jinja2 templates via `render_template`. Task lists show read-only checkboxes in Vitro. Embedded audio or video and `<details>` send the view to HA's frontend.
 - For `data:` pictures use PNG, JPEG, GIF or WebP up to 2 MB, or a simple SVG with shapes, groups and Roboto text.
 
@@ -307,8 +308,8 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `energy-carbon-consumed-gauge` — `collection_key`
 - `energy-compare` — `collection_key`
 - `energy-date-selection` — `collection_key`, `disable_compare: true | false`, `opening_direction: auto | right | left | center | inline`, `show_combine_sources: true | false`, `vertical_opening_direction: auto | up | down`
-- `energy-devices-detail-graph` — `collection_key`, `expand_legend: true | false`, `max_devices`, `title`
-- `energy-devices-graph` — `collection_key`, `expand_legend: true | false`, `hide_compound_stats: true | false`, `max_devices`, `modes`, `title`
+- `energy-devices-detail-graph` — `collection_key`, `expand_legend: true | false`, `max_devices`, `resource: electricity | gas | water | heat`, `title`
+- `energy-devices-graph` — `collection_key`, `expand_legend: true | false`, `hide_compound_stats: true | false`, `max_devices`, `modes`, `resource: electricity | gas | water | heat`, `title`
 - `energy-distribution` — `collection_key`, `link_dashboard: true | false`, `title`
 - `energy-gas-graph` — `collection_key`, `combine_sources: true | false`, `resource: gas | water | heat`, `title`
 - `energy-grid-balance` — `collection_key`, `title`
@@ -328,12 +329,16 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `entity` — `attribute`, `double_tap_action`, `entity`, `footer`, `hold_action`, `icon`, `name`, `state_color: false`, `tap_action`, `unit`
 - `entity-button` when `show_state: false | true` — `color`, `double_tap_action`, `entity`, `hold_action`, `icon`, `icon_height`, `name`, `show_icon: true | false`, `show_name: true | false`, `state_color: true | false`, `tap_action`
 - `entity-filter` — `card`, `conditions`, `entities`, `show_empty: true | false`, `state_filter`
+- `gas-devices-detail-graph` — `collection_key`, `expand_legend: true | false`, `max_devices`, `resource: electricity | gas | water | heat`, `title`
+- `gas-devices-graph` — `collection_key`, `expand_legend: true | false`, `hide_compound_stats: true | false`, `max_devices`, `modes`, `resource: electricity | gas | water | heat`, `title`
 - `gas-flow-sankey` — `collection_key`, `combine_sources: true | false`, `group_by_area: true | false`, `group_by_floor: true | false`, `layout: auto | vertical | horizontal`, `max_devices`, `resource: gas | water | heat`, `show_untracked: true | false`, `show_values: true | false`, `title`
 - `gas-sankey` — `collection_key`, `combine_sources: true | false`, `group_by_area: true | false`, `group_by_floor: true | false`, `layout: auto | vertical | horizontal`, `max_devices`, `resource: gas | water | heat`, `show_untracked: true | false`, `show_values: true | false`, `title`
 - `gauge` — `attribute`, `double_tap_action`, `entity`, `hold_action`, `max`, `min`, `name`, `needle: true | false`, `segments`, `severity`, `tap_action`, `unit`
 - `glance` — `color`, `columns` (whole numbers from 1 to 2,147,483,647), `entities`, `show_icon: true | false`, `show_name: true | false`, `show_state: true | false`, `state_color: true | false`, `title`
 - `grid` — `cards`, `columns` (whole numbers from 1 to 2,147,483,647), `square`, `title`
 - `heading` — `badges`, `entities`, `heading`, `heading_style: title | subtitle`, `icon`, `tap_action`
+- `heat-devices-detail-graph` — `collection_key`, `expand_legend: true | false`, `max_devices`, `resource: electricity | gas | water | heat`, `title`
+- `heat-devices-graph` — `collection_key`, `expand_legend: true | false`, `hide_compound_stats: true | false`, `max_devices`, `modes`, `resource: electricity | gas | water | heat`, `title`
 - `heat-sankey` — `collection_key`, `combine_sources: true | false`, `group_by_area: true | false`, `group_by_floor: true | false`, `layout: auto | vertical | horizontal`, `max_devices`, `resource: gas | water | heat`, `show_untracked: true | false`, `show_values: true | false`, `title`
 - `history-graph` — `entities`, `expand_legend: true | false`, `fit_y_data: true | false`, `hours_to_show`, `label_position: side | below`, `logarithmic_scale: false`, `max_y_axis`, `min_y_axis`, `show_names: true | false`, `split_device_classes: false | true`, `title`
 - `home-summary` — `alert_entities`, `double_tap_action`, `hidden_entities`, `hide_empty: true | false | "true" | "" | 0`, `hold_action`, `summary: alerts | light | climate | security | media_players | maintenance | energy | persons`, `tap_action`, `vertical: true | false | "true" | "" | 0`
@@ -364,6 +369,8 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `toggle-group` — `color`, `entities`, `title`, `vertical: true | false | "true" | "" | 0`
 - `updates` — `double_tap_action`, `hide_empty: true | false | "true" | "" | 0`, `hold_action`, `tap_action`, `vertical: true | false | "true" | "" | 0`
 - `vertical-stack` — `cards`, `title`
+- `water-devices-detail-graph` — `collection_key`, `expand_legend: true | false`, `max_devices`, `resource: electricity | gas | water | heat`, `title`
+- `water-devices-graph` — `collection_key`, `expand_legend: true | false`, `hide_compound_stats: true | false`, `max_devices`, `modes`, `resource: electricity | gas | water | heat`, `title`
 - `water-flow-sankey` — `collection_key`, `combine_sources: true | false`, `group_by_area: true | false`, `group_by_floor: true | false`, `layout: auto | vertical | horizontal`, `max_devices`, `resource: gas | water | heat`, `show_untracked: true | false`, `show_values: true | false`, `title`
 - `water-sankey` — `collection_key`, `combine_sources: true | false`, `group_by_area: true | false`, `group_by_floor: true | false`, `layout: auto | vertical | horizontal`, `max_devices`, `resource: gas | water | heat`, `show_untracked: true | false`, `show_values: true | false`, `title`
 - `weather-forecast` when `show_forecast: false` — `double_tap_action`, `entity`, `forecast_slots`, `forecast_type`, `hold_action`, `name`, `round_temperature: true | false`, `secondary_info_attribute`, `show_current`, `tap_action`

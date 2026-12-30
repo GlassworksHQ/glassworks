@@ -61,6 +61,10 @@ ${agentGuides.map((g) => `- [${g.title}](${SITE}${g.url}): ${g.about}`).join("\n
 
 In short, for a panel: \`GET http://<panel>:8099/manage/api/hello\` needs no token and answers \`"glassworks": true\`. For the rest, \`POST http://<panel>:8099/manage/api/clients/enroll\` asks the owner for a token. They approve your code at \`http://<panel>:8099/security\`, and you collect the token from \`POST http://<panel>:8099/manage/api/clients/enroll/poll\`. Newer app versions explain this in an \`enroll\` object, in \`hello\` and in a \`401\`. Older ones don't, and the steps are the same.
 
+To check a dashboard for Vitro without a panel, you can use our server. **This sends the dashboard to us.** We check it and forget it, and don't store or log it. Ask its owner first, and take out passwords, tokens and private addresses. To keep it on your own computer, use the script in the Vitro guide.
+
+\`curl -sS --data-binary @dashboard.yaml ${SITE}/api/vitro/check\`
+
 - [Manage API](${SITE}/docs/manage-api): Every endpoint, scope and error code.
 - [MCP Server](${SITE}/docs/mcp): If the owner turned on the panel's MCP Server shard, connect an MCP client to \`http://<panel>:8100/mcp\`. It has its own sign-in, and a Manage API token doesn't work there.
 
