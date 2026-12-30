@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdbAuthTimeout, AdbBusy } from '@glassworks/adb';
+import { OtherKey } from '@glassworks/app-adb';
 import { AssetError, OwnFrameRefused, ProxyError, Refused, WrongImage } from '@glassworks/kiln-core';
 import {
   appFailure,
@@ -607,5 +608,11 @@ describe('optional install counts', () => {
         duration: 0,
       },
     ]);
+  });
+
+  it('puts the shared install step\'s errors where they belong, by their own words', () => {
+    expect(classifyError(new OtherKey('Glassworks 1.4.0'))).toBe('apkConflict');
+    expect(classifyError(new Error('Free up space on the panel, then try again. There\'s no room for Glassworks (Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]).'))).toBe('storageFull');
+    expect(classifyError(new Error('Check the cable, then try again. The connection ended during the install, so Kiln couldn\'t tell whether the app is on the device.'))).toBe('usbLost');
   });
 });
