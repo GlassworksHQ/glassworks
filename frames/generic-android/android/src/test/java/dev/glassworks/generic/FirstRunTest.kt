@@ -254,9 +254,108 @@ class FirstRunTest {
             BootReceiver().onReceive(app, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
             assertNull("nothing starts by itself meanwhile", shadowOf(app).nextStartedService)
             assertTrue("$before, found: $found", tapIcon())
+            assertEquals("the question changes nothing", if (found) base else null, KioskPrefs(app).haBase)
             FirstRun.pickPocket(app, true)
             assertNull("Pocket's setup looks for a home, and takes none for picked", KioskPrefs(app).haBase)
         }
+    }
+
+    /**
+     * The settings as a release leaves them on a phone it was opened on once, by their names on disk: 1.2.0, or 1.3.0-beta.1
+     * over it. It found Home Assistant on the network by itself, and its login page is up behind setup. Of beta.1's own,
+     * `extras_answered` is true then: it took the found address for a panel that was set up.
+     */
+    private fun leftBy(version: String) {
+        clearStorage()
+        val beta = version == "1.3.0-beta.1"
+        app.getSharedPreferences("kiosk", 0).edit().run {
+            putString("ha_url", base); putString("ha_url_source", "mdns"); if (beta) { putString("ha_url_id", "made-up-id"); putBoolean("ha_url_chosen", false) }
+            putBoolean("wifi_seen", true); putBoolean("corner_hint_checked", true); putBoolean("setup_device_steps_migrated", true)
+            putString("device_mac", "02:00:00:A1:B2:C3"); commit()
+        }
+        app.getSharedPreferences("setup", 0).edit().run {
+            putBoolean("this_device_migrated", true); putBoolean("dashboard_answered", false)
+            if (beta) { putBoolean("extras_answered", true); putString("first_run", "settled") }
+            commit()
+        }
+        update()
+    }
+    private val releases = listOf("1.2.0", "1.3.0-beta.1")
+    private fun stored() = app.getSharedPreferences("kiosk", 0).all.filterKeys { it.startsWith("ha_url") || it.startsWith("overlay_") || it == "dashboards" }
+
+    @Test fun aPhoneThatOnlyFoundHomeAssistantIsAsked() {
+        for (release in releases) {
+            leftBy(release)
+            val had = stored()
+            assertTrue(release, tapIcon())
+            assertTrue("$release: again until it's answered", tapIcon())
+            assertEquals("$release: and nothing goes meanwhile", had, stored())
+        }
+    }
+
+    /**
+     * Someone signed in inside Home Assistant's own page, or it's a trusted network. Home Assistant was in touch once, so
+     * setup never asked to add the panel: it shows its dashboard for good, and the app has a found address, no sign-in and
+     * nothing of setup. What it does have is what the page told it, once it was connected.
+     */
+    @Test fun aPanelThatIsSignedInOnlyInItsPageIsNeverAsked() {
+        val page = mapOf("overlay_ha_dark" to "dark", "overlay_ha_colors" to "#03a9f4,#ff9800,#111111", "dashboards" to """[{"url_path":"hall","title":"Hall"}]""")
+        for (release in releases) for (told in listOf(page.keys) + page.keys.map(::setOf)) {
+            leftBy(release)
+            app.getSharedPreferences("kiosk", 0).edit().run { told.forEach { putString(it, page.getValue(it)) }; commit() }
+            val had = stored()
+            BootReceiver().onReceive(app, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
+            assertEquals("$release, $told: it comes back by itself", KioskService::class.java.name, shadowOf(app).nextStartedService?.component?.className)
+            assertFalse("$release, $told", tapIcon())
+            assertEquals("$release, $told: with its address", had, stored())
+            assertTrue("it may still be Pocket", FirstRun.offers(app))
+        }
+    }
+
+    /** Home Assistant has no dashboards but its own: an empty list says as little as none. */
+    @Test fun anEmptyListOfDashboardsIsNoTrace() {
+        leftBy("1.2.0")
+        app.getSharedPreferences("kiosk", 0).edit().putString("dashboards", "[]").commit()
+        assertTrue(tapIcon())
+    }
+
+    /** What the app found by itself is nobody's work: "Wall panel" goes on with it and has nothing to warn about. */
+    @Test fun aFoundAddressIsNothingToGiveUp() {
+        for (release in releases) {
+            leftBy(release)
+            assertTrue(tapIcon())
+            setup() // made again, as after a restart of the phone
+            val a = setup()
+            tap(a, "Wall panel")
+            assertTrue("$release: no second question", a.isFinishing)
+            assertEquals("$release: the panel keeps it", base, KioskPrefs(app).haBase)
+            assertFalse(tapIcon())
+        }
+    }
+
+    /** One that someone picked in Pocket's setup is their work, also after Back and once the app was ended. */
+    @Test fun aPickedHomeDoesntGoWithoutAWord() {
+        assertTrue(tapIcon())
+        FirstRun.pickPocket(app, true)
+        assertTrue(KioskPrefs(app).setHaUrl(base, HaDiscovery.SOURCE_MDNS, chosen = true)) // as the setup keeps it
+        FirstRun.pickPocket(app, false)
+        assertTrue(tapIcon())
+        val a = setup()
+        tap(a, "Wall panel")
+        idle(700)
+        assertTrue(texts(a).toString(), "Start again as a wall panel?" in texts(a))
+        tap(a, "Use as a wall panel")
+        assertNull(KioskPrefs(app).haBase)
+        assertFalse(tapIcon())
+    }
+
+    /** Kiln comes along while the question waits: a found address doesn't hold it up, and stays the panel's. */
+    @Test fun aFoundAddressDoesntKeepTheQuestionOnAPreparedPanel() {
+        leftBy("1.2.0")
+        assertTrue(tapIcon())
+        shadowOf(app).grantPermissions(Manifest.permission.WRITE_SECURE_SETTINGS)
+        assertFalse(tapIcon())
+        assertEquals(base, KioskPrefs(app).haBase)
     }
 
     /** #5530, as it happened: an older version was a panel, its storage was cleared, and the new one was installed over it. */
@@ -471,6 +570,8 @@ class FirstRunTest {
     private fun wasPocketAndUpdated() {
         KioskPrefs(app).setHaUrl(base, HaDiscovery.SOURCE_MANUAL)
         assertTrue(PocketMode.choose(app, app.glassworks, pocket = true))
+        PocketMode.syncEntries(app, app.glassworks.app.pocket) // as Pocket's start does
+        assertEquals(listOf(2, 1), entries())
         update()
         clearStorage()
     }
@@ -478,8 +579,8 @@ class FirstRunTest {
     @Test fun aWallPanelPickedAfterThatIsOne() {
         wasPocketAndUpdated()
         tap(setup(), "Wall panel")
-        assertEquals("the panel's own entry is back, and it's how it can be the home screen", listOf(1, 2), entries())
         assertFalse(tapIcon())
+        assertEquals("the panel's own entry is back, and it's how it can be the home screen", listOf(1, 2), entries())
         clearStorage()
         assertTrue("with everything gone, nobody has set it up", tapIcon())
     }
@@ -528,7 +629,7 @@ class FirstRunTest {
         assertTrue(PocketMode.on(app))
         assertEquals("$base/lovelace/hall", KioskPrefs(app).urlSetting)
         assertEquals(auth, KioskPrefs(app).auth)
-        assertEquals("Pocket's icon", listOf(2, 1), entries())
+        assertEquals("the icons wait for the restart", listOf(0, 0), entries())
         assertFalse(FirstRun.open(app))
     }
 
@@ -567,10 +668,11 @@ class FirstRunTest {
         admin()
         assertTrue(homeScreen in said() && deviceAdmin in said())
         assertEquals(PocketActivity::class.java, use(pocketRow(a)!!))
+        PocketMode.syncEntries(app, app.glassworks.app.pocket)
         assertEquals("the panel's entry goes, and the home screen with it", listOf(2, 1), entries())
         assertTrue(PocketMode.choose(app, app.glassworks, pocket = false))
-        assertEquals("and back", listOf(1, 2), entries())
         assertFalse(tapIcon())
+        assertEquals("and back", listOf(1, 2), entries())
     }
 
     /** What Kiln did doesn't undo what someone picked by hand since. */
