@@ -184,9 +184,7 @@ internal class LegacyCoverDialog(
      */
     private fun sliderColor(state: EntityState): Int? {
         if (state.state == "unavailable" || HaStateActive.of(state, state.state)) return HaStateColor.of(ctx, state)
-        return state.deviceClass?.let { HaStateColor.property(ctx, "state-cover-$it-${state.state}-color") }
-            ?: HaStateColor.property(ctx, "state-cover-${state.state}-color")
-            ?: HaStateColor.of(ctx, state, "open")
+        return HaStateColor.own(ctx, state.domain, state.deviceClass, state.state) ?: HaStateColor.of(ctx, state, "open")
     }
 
     internal companion object {
