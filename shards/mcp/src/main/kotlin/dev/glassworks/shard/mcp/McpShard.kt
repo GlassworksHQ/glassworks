@@ -111,6 +111,7 @@ class McpShard internal constructor(
             bridge = bridgeFactory(managePort),
             ownHosts = ::ownHosts,
             tools = McpTools(docs),
+            managePort = managePort,
             onSessionsChanged = { updateUi() },
         )
         val http = McpHttpServer(port = port, handler = proto::handle, bindAddress = bindAddress)
@@ -223,6 +224,8 @@ class McpShard internal constructor(
                     "active_sessions" to sessionCount.toString(),
                     "requests_total" to requests.toString(),
                     "auth_failures" to authFailures.toString(),
+                    // Core offers its sign-in only when the shard sends clients there.
+                    "sign_in" to "oauth",
                     "protocol_version" to McpProtocol.DEFAULT_PROTOCOL_VERSION,
                 ),
             ),

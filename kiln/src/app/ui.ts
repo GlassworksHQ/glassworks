@@ -1010,7 +1010,7 @@ class Installer {
   private radioNextSteps(mode: string): boolean {
     const btn = $('#finish') as HTMLButtonElement;
     const state = this.setup?.state;
-    const ip = state?.ip ?? this.ip ?? '<panel IP>';
+    const ip = state?.ip ?? this.ip ?? 'PANEL_IP';
     const ha = state?.ha.url ? new URL(state.ha.url).origin : '';
     type Step = { title: string; body: string; kv?: [string, string, boolean?][]; link?: string };
     const zhaAdd = ha ? `${ha}/config/zha/add` : 'https://my.home-assistant.io/redirect/integration/?domain=zha';
