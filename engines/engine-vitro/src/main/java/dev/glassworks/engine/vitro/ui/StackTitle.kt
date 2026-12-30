@@ -33,6 +33,9 @@ private fun titleMoved(stack: View, from: HorizontalStackRow?, to: HorizontalSta
     to?.invalidate()
 }
 
+/** What a conditional card shows when its own card has conditions too: the card may hide while its slot stays (#3785). */
+internal class ConditionalColumn(context: Context) : ExactStackColumn(context)
+
 /** [stackHost]'s column, which keeps the exact heights. Its first child is the title. */
 internal class TitledColumn(context: Context) : ExactStackColumn(context), TitledStack {
     override var titleDrawer: HorizontalStackRow? = null
