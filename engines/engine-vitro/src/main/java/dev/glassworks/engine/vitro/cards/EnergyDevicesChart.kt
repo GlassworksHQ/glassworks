@@ -60,9 +60,12 @@ private class DeviceText(private val density: Float, size: Float = 12f, private 
     fun cut(name: String, room: Float) = ZrText.truncate(name, room.toDouble(), { width(it).toDouble() }, ::letter)
 }
 
-/** HA's devices chart in bars (hui-energy-devices-graph-card.ts): ECharts' category axis down the side, the largest first. */
+/**
+ * HA's devices chart in bars (hui-energy-devices-graph-card.ts): ECharts' category axis down the side, the largest first. Since
+ * 2027.1 the names are a legend beside it, with [rows] entries: the hidden devices' come last and have no bar.
+ */
 internal object DeviceBars {
-    fun scene(devices: List<DeviceSlice>, compared: Boolean, widthCss: Float, heightCss: Float, mobile: Boolean, ctx: VitroCardContext, unit: String = "kWh"): DeviceScene {
+    fun scene(devices: List<DeviceSlice>, compared: Boolean, widthCss: Float, heightCss: Float, mobile: Boolean, ctx: VitroCardContext, unit: String = "kWh", rows: Int? = null): DeviceScene {
         val t = ctx.theme
         val s = ChartScene()
         // A name is cut at `measureTextWidth(name, 12) + 5`, at most 100 px on a phone and 200 elsewhere, but takes only its own
@@ -85,8 +88,10 @@ internal object DeviceBars {
         val room = whole - before - past
         // `expandOrShrinkRect`: with no room left the grid is a line where the two would meet by their shares.
         val left = EDGE + if (room >= 0f) before else whole * before / (before + past)
-        val grid = RectF(left, EDGE, left + max(0f, room), heightCss - 8f - ChartText.X_LABEL_H)
-        shown = numbersShown(numbers, span, grid.width(), shown)
+        // The legend's rows are laid out from this grid, so no label moves it (`outerBoundsMode: "none"`).
+        val grid = if (rows != null) RectF(BESIDE_LEFT, BESIDE.top, max(BESIDE_LEFT, widthCss - RIGHT), heightCss - BESIDE.bottom)
+            else RectF(left, EDGE, left + max(0f, room), heightCss - 8f - ChartText.X_LABEL_H)
+        shown = numbersShown(numbers, span, grid.width(), if (rows != null) null else shown)
         fun x(v: Double) = (grid.left + fraction(v) * grid.width()).toFloat()
         fun snap(at: Float) = ECharts.subPixel(at.toDouble(), 1f)
         fun line(x0: Float, y0: Float, x1: Float, y1: Float) = s.stroke(ChartScene.Stroke(Path().apply { moveTo(x0, y0); lineTo(x1, y1) }, t.dividerColor, 1f, null))
@@ -95,7 +100,7 @@ internal object DeviceBars {
         snap(grid.bottom).let { line(grid.left, it, grid.right, it) }
         for (v in scale.ticks) snap(x(v)).let { line(it, grid.bottom, it, grid.bottom + 5f) }
 
-        val place = grid.height() / max(1, devices.size)
+        val place = grid.height() / max(1, rows ?: devices.size)
         val bar = if (compared) 10f else 20f
         // Two bars, a tenth of one apart.
         val first = if (compared) -bar * 1.05f else -bar / 2
@@ -114,7 +119,7 @@ internal object DeviceBars {
         fun middle(i: Int) = grid.top + (i + 0.5f) * place
         devices.forEachIndexed { i, d -> bars += bar(d, middle(i), first, d.value, 0x7F, 0xFF) to DeviceScene.Hit(d, false) }
         if (compared) devices.forEachIndexed { i, d -> d.compared?.let { bars += bar(d, middle(i), bar * 0.05f, it, 0x32, 0x7F) to DeviceScene.Hit(d, true) } }
-        devices.forEachIndexed { i, d ->
+        if (rows == null) devices.forEachIndexed { i, d ->
             s.text(ChartScene.Text(written[i], grid.left - NAME_GAP, middle(i), Paint.Align.RIGHT, t.primaryTextColor, false, rtl = pageRtl()))
             if (d.opens != null) hits += RectF(EDGE, middle(i) - place / 2, grid.left - NAME_GAP, middle(i) + place / 2) to d.opens
         }
@@ -146,6 +151,9 @@ internal object DeviceBars {
         text.substringBefore('.').reversed().chunked(3).joinToString(",").reversed() + if ('.' in text) "." + text.substringAfter('.') else ""
     }
 
+    /** The grid of 2027.1's bars, from the top and the end of the chart. */
+    val BESIDE = ChartLegendView.Beside(top = 0f, bottom = 24f)
+    private const val BESIDE_LEFT = 8f
     private const val EDGE = 5f
     private const val RIGHT = 40f
     private const val NAME_GAP = 5f

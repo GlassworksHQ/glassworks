@@ -131,7 +131,7 @@ class EnergyChartsTest {
         VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = EntityStore(),
             theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
-            haConfig = { JSONObject().put("time_zone", "America/Chicago").put("location_name", "Home").put("currency", currency) },
+            haConfig = { JSONObject().put("version", "2026.12.4").put("time_zone", "America/Chicago").put("location_name", "Home").put("currency", currency) },
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = { opened += it },
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, callWs = ::answer, now = { now },
         )

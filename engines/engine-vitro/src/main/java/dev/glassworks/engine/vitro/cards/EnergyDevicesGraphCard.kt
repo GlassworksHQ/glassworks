@@ -8,14 +8,17 @@ import android.annotation.SuppressLint
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.energy.EnergyData
 import dev.glassworks.engine.vitro.energy.EnergyDeviceGraphs
@@ -54,6 +57,12 @@ class EnergyDevicesGraphCardView internal constructor(
     private var mode = choices.shape?.takeIf { it in modes } ?: modes[0]
     private val chart = ChartView(ctx.context, ctx.dp)
     private val legend = ChartLegendView(ctx)
+
+    /** 2027.1's names of the bars, which hide and show them as the donut's legend does its slices. */
+    private val beside = if (!HaRelease.has(HaChange.ENERGY_RESOURCES, ctx.haConfig())) null else ChartLegendView(ctx).apply {
+        beside = DeviceBars.BESIDE
+        visibility = GONE
+    }
     private val glyph = MdiIconView(ctx.context)
     private var data: EnergyData? = null
     private val column = CssColumn(ctx.context)
@@ -102,13 +111,15 @@ class EnergyDevicesGraphCardView internal constructor(
         }, ctx.cssRow(MATCH_PARENT, inside = if (modes.size > 1) listOf(20f, 48f) else listOf(20f)))
         column.addView(CssColumn(ctx.context).apply {
             cssPadding(ctx, ctx.px(16f), if (title == null) 16f else 0f, ctx.px(16f), 16f)
-            addView(chart, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(if (beside == null) chart else BarsBesideNames(ctx, beside, chart), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(legendBox, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         addView(column, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         legend.expanded = truthy(config.raw.opt("expand_legend"))
-        legend.onLabel = { ctx.openMoreInfo(it) }
-        legend.onToggle = ::toggle
+        for (list in listOfNotNull(legend, beside)) {
+            list.onLabel = { ctx.openMoreInfo(it) }
+            list.onToggle = ::toggle
+        }
         chart.onTapAt(this, ::tapped)
         draw()
     }
@@ -192,6 +203,8 @@ class EnergyDevicesGraphCardView internal constructor(
         glyph.setIcon(if (pie) "mdi:chart-bar" else "mdi:chart-donut", ctx.theme.secondaryTextColor)
         legend.visibility = if (pie) VISIBLE else GONE
         legendBox.visibility = legend.visibility
+        val named = beside.takeIf { !pie }
+        beside?.visibility = if (named != null) VISIBLE else GONE
         legend.padWhenEmpty = true
         val d = data
         val local = collection?.calendar()?.first?.local
@@ -213,13 +226,18 @@ class EnergyDevicesGraphCardView internal constructor(
             DeviceSlice(
                 if (left) HaText.ui(PREFIX + "untracked_consumption") else called(id), v.color.of(ctx.theme), v.value, v.compared,
                 // HA opens a bar label from the recorded ID. Pie labels and the legend also need a current state.
-                id.takeIf { !left && ':' !in it && (!pie || ctx.store[it] != null) }, id.takeIf { !left },
+                id.takeIf { !left && ':' !in it && (!pie && named == null || ctx.store[it] != null) }, id.takeIf { !left },
             )
         }
         entries = listed.size
         legendIds = listed.map { it.id }
         legend.hidden = hidden
         if (pie) legend.setItems(listed.zip(slices) { v, s -> LegendItem(v.id, s.name, EnergyChart.see(s.color, 0x7F), used(v.value), s.opens != null) })
+        if (named != null) {
+            named.hidden = hidden
+            val (gone, there) = listed.zip(slices).partition { it.first.id in hidden }
+            named.setItems((there + gone).map { (v, s) -> LegendItem(v.id, s.name, EnergyChart.see(s.color, 0x7F), null, s.opens != null) })
+        }
         // Hidden devices are gone from the bars too.
         shown = listed.zip(slices).filter { it.first.id !in hidden }.map { it.second }
         val mobile = mobileSize
@@ -230,7 +248,7 @@ class EnergyDevicesGraphCardView internal constructor(
         val described = shown.joinToString(", ") { it.name + " " + used(it.value) }.ifEmpty { null }
         answersTaps(described != null)
         chart.setSizedScene { w, h ->
-            val drawn = if (pie) DevicePie(pieces, compared, said, mobile).scene(w, h, ctx) else DeviceBars.scene(pieces, compared, w, h, mobile, ctx, unit)
+            val drawn = if (pie) DevicePie(pieces, compared, said, mobile).scene(w, h, ctx) else DeviceBars.scene(pieces, compared, w, h, mobile, ctx, unit, listed.size.takeIf { named != null })
             names = drawn.names
             hit = drawn.at
             // The bars' names and the axis' numbers alone don't say how much each took.
@@ -288,6 +306,30 @@ internal object HeatDevicesGraphCardSpec : CardSpec(
     build = { EnergyDevicesGraphCardView(ctx, card, deviceResource(card, ctx.haConfig(), "heat")) },
     masonry = MasonrySize.Static { 3 },
 )
+
+/** `.has-axis-legend`: the [names] left of the [chart], in a right-to-left page too, and the chart in what they leave. */
+@SuppressLint("ViewConstructor")
+private class BarsBesideNames(private val ctx: VitroCardContext, private val names: ChartLegendView, private val chart: ChartView) : ViewGroup(ctx.context) {
+    init {
+        addView(names)
+        addView(chart)
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        val height = MeasureSpec.makeMeasureSpec((chart.heightCss * ctx.dp).roundToInt(), MeasureSpec.EXACTLY)
+        if (names.visibility != GONE) names.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST), height)
+        chart.measure(MeasureSpec.makeMeasureSpec(max(0, width - besides), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        setMeasuredDimension(width, chart.measuredHeight)
+    }
+
+    private val besides get() = if (names.visibility == GONE) 0 else names.measuredWidth
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        if (names.visibility != GONE) names.layout(0, 0, names.measuredWidth, names.measuredHeight)
+        chart.layout(besides, 0, besides + chart.measuredWidth, chart.measuredHeight)
+    }
+}
 
 /**
  * The flex row of the card's [title] and its button: a title gives way to the button down to its longest word, which is never

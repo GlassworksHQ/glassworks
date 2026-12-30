@@ -87,6 +87,44 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
     var padWhenEmpty: Boolean = false
         set(v) { if (field != v) { field = v; requestLayout() } }
 
+    /**
+     * 2027.1's legend beside a chart of bars (`.axis-legend`), left of it in every language: a row an entry, together as high as
+     * the bars' grid, which starts [Beside.top] under the legend's top and ends [Beside.bottom] over its end (CSS px). As wide
+     * as its widest entry, 200 px or two fifths of the chart's room at most, and with no chip.
+     */
+    internal class Beside(val top: Float, val bottom: Float)
+    internal var beside: Beside? = null
+        set(v) { field = v; requestLayout() }
+
+    private fun rowHeight(b: Beside, height: Int): Float = (height - (b.top + b.bottom) * ctx.dp) / max(1, entries.size)
+
+    private fun measureBeside(b: Beside, room: Int, height: Int) {
+        val cap = min(200f * ctx.dp, room * 0.4f)
+        val row = MeasureSpec.makeMeasureSpec(max(0f, rowHeight(b, height)).toInt(), MeasureSpec.EXACTLY)
+        var widest = 0f
+        for ((sh, li) in shrinks.zip(entries)) {
+            val most = floor(max(0f, cap - sh.around)).toInt()
+            if (sh.label.maxWidth != most) sh.label.maxWidth = most
+            widest = max(widest, min(cap, sh.around + CssFlex.width(sh.label)))
+            li.measure(MeasureSpec.makeMeasureSpec(ceil(cap).toInt(), MeasureSpec.AT_MOST), row)
+        }
+        fit = entries.size
+        setMeasuredDimension(Math.round(widest), height)
+    }
+
+    private fun layOutBeside(b: Beside, width: Int, height: Int) {
+        val rowH = rowHeight(b, height)
+        val rtl = dev.glassworks.engine.vitro.ui.pageRtl(this)
+        entries.forEachIndexed { i, c ->
+            val exact = origin() + b.top * ctx.dp + i * rowH
+            val top = ExactOrigin.roundHalfUp(exact.toDouble())
+            val x = if (rtl) width - exactWidth(c) else 0f
+            c.layout(Math.round(x), top, Math.round(x) + c.measuredWidth, top + c.measuredHeight)
+            centerIn(c as ViewGroup, exact, top)
+            placeTexts(c, x)
+        }
+    }
+
     /** Called when the chip expands or collapses the legend, for a card that keeps the state across redraws. */
     var onExpandedChange: ((Boolean) -> Unit)? = null
 
@@ -337,6 +375,7 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
+        beside?.let { return measureBeside(it, w, MeasureSpec.getSize(heightMeasureSpec)) }
         val itemSpec = MeasureSpec.makeMeasureSpec(itemH, MeasureSpec.EXACTLY)
         val entrySpec = MeasureSpec.makeMeasureSpec(entryH, MeasureSpec.EXACTLY)
         for (sh in shrinks) {
@@ -398,6 +437,7 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
                 c.layout(0, 0, 0, 0)
             }
         }
+        beside?.let { return layOutBeside(it, r - l, b - t) }
         var y = topPad.toFloat()
         val w = r - l
         // The `ul` wraps from the inline start: from the right in a right-to-left page (#3027). The rows are placed by hand,
