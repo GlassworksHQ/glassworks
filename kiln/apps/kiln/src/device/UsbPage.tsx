@@ -830,10 +830,11 @@ export function UsbPage({ frame: dev, demo: sim, base }: { frame: UsbFrame; demo
     const isSetup = !!step && STANDARD_STEPS.includes(step);
     return <UsbReadingGuide dev={displayDev} base={base} pathname={path || undefined} support={support} initialSection={isSetup ? 'guide-setup' : undefined} />;
   }
-  return <ActiveUsbPage frame={dev} demo={sim} base={base} path={path} />;
+  return <ActiveUsbPage frame={dev} demo={sim} base={base} />;
 }
 
-function ActiveUsbPage({ frame: dev, demo: sim, base, path }: { frame: UsbFrame; demo?: { sim: UsbSim }; base: string; path: string }) {
+function ActiveUsbPage({ frame: dev, demo: sim, base }: { frame: UsbFrame; demo?: { sim: UsbSim }; base: string }) {
+  const path = usePathname() ?? '';
   const [start] = useState(() => {
     const m = usbMode(location.search, DEMO_ON && !!sim, USB_DEMOS, usbOpen(dev));
     if (m.demo) return { m, demo: m.demo as UsbDemo, search: location.search };

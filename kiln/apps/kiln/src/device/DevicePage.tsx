@@ -578,11 +578,7 @@ export function DevicePage({ frame, demo: sim, base }: { frame: DeviceFrame; dem
   const support = useInstallSupport(frame.id, path);
   const openedInstaller = useInstallerOpened(frame.id);
   const displayFrame = useDisplayFrame(frame);
-  const hasActiveSession = useSyncExternalStore(
-    registry.subscribe,
-    () => Boolean(registry.activity(base) || registry.get()?.base === base),
-    () => false,
-  );
+  const hasActiveSession = Boolean(registry.activity(base) || registry.get()?.base === base);
   if (support === undefined) return null;
   if (!support.canInstall || (support.preferGuide && !openedInstaller && !hasActiveSession)) {
     const sub = stripBase(path || (typeof window !== 'undefined' ? window.location.pathname : '')).slice(base.length).replace(/^\/+|\/+$/g, '');
@@ -601,10 +597,11 @@ export function DevicePage({ frame, demo: sim, base }: { frame: DeviceFrame; dem
       />
     );
   }
-  return <ActiveDevicePage frame={frame} demo={sim} base={base} path={path} />;
+  return <ActiveDevicePage frame={frame} demo={sim} base={base} />;
 }
 
-function ActiveDevicePage({ frame, demo: sim, base, path }: { frame: DeviceFrame; demo?: DeviceEntry; base: string; path: string }) {
+function ActiveDevicePage({ frame, demo: sim, base }: { frame: DeviceFrame; demo?: DeviceEntry; base: string }) {
+  const path = usePathname() ?? '';
   /** The install's end: what this page hands the device to (set below). Sessions kept from an earlier visit reach it too. */
   const handRef = useRef<HandOver | undefined>(undefined);
   const handOver = pageHandOver(base);

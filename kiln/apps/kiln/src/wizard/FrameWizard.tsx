@@ -76,8 +76,7 @@ export function FrameWizard({ frame, demo, base }: { frame: KilnFrame; demo?: De
   const support = useInstallSupport(frame.id, path);
   const openedInstaller = useInstallerOpened(frame.id);
   const displayFrame = useDisplayFrame(frame);
-  const activeEntry = useSyncExternalStore(registry.subscribe, registry.get, registry.get);
-  const hasActiveSession = activeEntry?.base === base;
+  const hasActiveSession = registry.get()?.base === base;
   if (support === undefined) return null;
   if (!support.canInstall || (support.preferGuide && !openedInstaller && !hasActiveSession)) {
     const isUndo = path.startsWith(`${base}/undo`);
@@ -94,10 +93,11 @@ export function FrameWizard({ frame, demo, base }: { frame: KilnFrame; demo?: De
       />
     );
   }
-  return <ActiveFrameWizard frame={frame} demo={demo} base={base} path={path} />;
+  return <ActiveFrameWizard frame={frame} demo={demo} base={base} />;
 }
 
-function ActiveFrameWizard({ frame, demo, base, path }: { frame: KilnFrame; demo?: DemoFrame; base: string; path: string }) {
+function ActiveFrameWizard({ frame, demo, base }: { frame: KilnFrame; demo?: DemoFrame; base: string }) {
+  const path = usePathname() ?? '';
   const current = useCallback((): Entry => {
     const e = registry.get();
     // a snapshot runs during render: the registry tells its other listeners once this render is over
