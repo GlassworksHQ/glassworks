@@ -20,7 +20,7 @@ import kotlin.math.sqrt
  * rotation at [durationMs] per turn, only while [on] and visible (attached, shown, on screen, not paused, and Android's
  * animations enabled). Otherwise the icon stands upright at 0 deg. Main thread.
  */
-internal class MushroomSpin(private val view: View) {
+internal class MushroomSpin(private val view: View, initialPaused: Boolean = false) {
     var on = false
         set(value) {
             if (field == value) return
@@ -28,23 +28,21 @@ internal class MushroomSpin(private val view: View) {
             sync()
         }
 
-    /** Turn duration in ms (`fanSpinDurationMs`). Updating while spinning restarts smoothly from the current angle. */
+    /** Turn duration in ms (`fanSpinDurationMs`). Updating while spinning re-checks visibility/animations via [sync]. */
     var durationMs = 1_000L
         set(value) {
             val clamped = value.coerceAtLeast(1L)
             if (field == clamped) return
             field = clamped
-            val running = animator
-            if (running != null) {
-                val angle = view.rotation % 360f
-                animator = null
-                running.cancel()
-                start(angle)
-            }
+            val running = animator ?: return
+            val angle = view.rotation % 360f
+            animator = null
+            running.cancel()
+            sync(fromAngle = angle)
         }
 
     /** The card waits (`CardSurface.paused`). */
-    var paused = false
+    var paused = initialPaused
         set(value) {
             if (field == value) return
             field = value
@@ -68,10 +66,14 @@ internal class MushroomSpin(private val view: View) {
         view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (watching && animator == null) sync() }
     }
 
-    fun sync() {
+    fun sync(fromAngle: Float = 0f) {
         watch(on && view.isAttachedToWindow)
         if (watching) watch.follow()
-        if (watching && !paused && watch.onScreen && view.windowVisibility == View.VISIBLE && AnimatorScale.animating(view.context)) start() else stop()
+        if (watching && !paused && watch.onScreen && view.windowVisibility == View.VISIBLE && AnimatorScale.animating(view.context)) {
+            start(fromAngle)
+        } else {
+            stop()
+        }
     }
 
     private fun watch(want: Boolean) {
@@ -92,10 +94,12 @@ internal class MushroomSpin(private val view: View) {
     }
 
     private fun stop() {
-        val running = animator ?: return
-        animator = null
-        running.cancel()
-        view.rotation = 0f
+        val running = animator
+        if (running != null) {
+            animator = null
+            running.cancel()
+        }
+        if (view.rotation != 0f) view.rotation = 0f
     }
 }
 
@@ -112,7 +116,7 @@ internal fun fanSpinDurationMs(s: EntityState): Long {
 internal fun syncMushroomFanSpin(card: TileCardView, icon: View, config: CardConfig, s: EntityState?) {
     if (config.type != "custom:mushroom-fan-card" || !config.raw.optBoolean("icon_animation", false)) return
     val spins = s != null && mushroomActive(s)
-    if (spins && card.fanSpin == null) card.fanSpin = MushroomSpin(icon)
+    if (spins && card.fanSpin == null) card.fanSpin = MushroomSpin(icon, card.paused)
     card.fanSpin?.let {
         if (spins) it.durationMs = fanSpinDurationMs(s)
         it.on = spins

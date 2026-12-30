@@ -86,9 +86,9 @@ class MushroomFanCardView(ctx: VitroCardContext, config: CardConfig) : MushroomS
         val icon = MdiIcons.resolveIconName(null, s)
         if (on) setShape(icon, color, true) else setShapeDisabled(icon)
         val spins = iconAnimation && s != null && mushroomActive(s)
-        if (spins && spin == null) spin = MushroomSpin(shapeIcon)
+        if (spins && spin == null) spin = MushroomSpin(shapeIcon, paused)
         spin?.let {
-            if (spins) it.durationMs = fanSpinDurationMs(s!!)
+            if (spins) it.durationMs = fanSpinDurationMs(s)
             it.on = spins
         }
         // `getPercentage`: whole.

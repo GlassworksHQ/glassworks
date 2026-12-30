@@ -849,10 +849,16 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     }
 
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
-        super.onVisibilityChanged(changedView, visibility); syncContent(); if (pulsing || pulseAnimator != null) syncPulse(); fanSpin?.sync()
+        super.onVisibilityChanged(changedView, visibility)
+        syncContent()
+        if (pulsing || pulseAnimator != null) syncPulse()
+        fanSpin?.sync()
     }
 
-    override fun onWindowVisibilityChanged(visibility: Int) { super.onWindowVisibilityChanged(visibility); fanSpin?.sync() }
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        fanSpin?.sync()
+    }
 
     override fun onPausedChanged(paused: Boolean) {
         super.onPausedChanged(paused)
@@ -1333,15 +1339,6 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     }
 }
 
-internal object MushroomEntityCardSpec : CardSpec(
-    type = "custom:mushroom-entity-card",
-    build = { TileCardView(ctx, card) },
-    masonry = MushroomBaseSizes.MASONRY,
-    gridMinimums = MushroomBaseSizes.GRID_MINIMUMS,
-    gridDefaults = MushroomBaseSizes.GRID_DEFAULTS,
-    emptyWithoutEntity = true,
-)
-
 internal object MushroomTemplateCardSpec : CardSpec(
     type = "custom:mushroom-template-card",
     build = { TileCardView(ctx, card) },
@@ -1375,31 +1372,4 @@ internal object MushroomTemplateCardSpec : CardSpec(
         // `rows: 0` with nothing to show: a 0 px slot ([of]).
         else HaGridSize(columns, rows + if (extra) 1 else 0)
     },
-)
-
-internal object TileCardSpec : CardSpec(
-    type = "tile",
-    // hui-tile-card's setConfig throws without an entity, and HA shows its error card in the tile's place.
-    configError = { if (entity == null) "Specify an entity" else null },
-    build = { TileCardView(ctx, card) },
-    // hui-tile-card's getCardSize: 1, one more when vertical, and the feature rows below the info.
-    masonry = MasonrySize.Static {
-        1 + (if (raw.optBoolean("vertical", false)) 1 else 0) +
-            dev.glassworks.engine.vitro.ui.HaGridSize.tileFeatureLayout(raw).second
-    },
-    // hui-tile-card's getGridOptions: `min_columns` 6 (12 with inline features, 3 when vertical) and `min_rows`
-    // its own rows, so a smaller `grid_options` is clamped up to them.
-    gridMinimums = {
-        val (inline, rows) = tileFeatureLayout(card.raw)
-        val vertical = card.raw.optBoolean("vertical", false)
-        HaGridSize(if (vertical) 3 else if (inline) 12 else 6, 1 + rows + if (vertical) 1 else 0)
-    },
-    gridDefaults = {
-        val vertical = raw.optBoolean("vertical", false)
-        // Inline, the first feature sits beside the info; the others go below in up to two columns. HA's
-        // `columns` stays 6, and its `min_columns` of 12 clamps it ([minimums]).
-        val (_, featureRows) = tileFeatureLayout(raw)
-        HaGridSize(6, 1 + featureRows + if (vertical) 1 else 0)
-    },
-    fullHeight = true,
 )

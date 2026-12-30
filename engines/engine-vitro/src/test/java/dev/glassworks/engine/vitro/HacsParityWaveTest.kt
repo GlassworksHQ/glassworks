@@ -337,6 +337,7 @@ class HacsParityWaveTest {
         idle()
         assertTrue("10" in card.texts())
         card.click("Increase")
+        assertTrue("debounced: nothing sent before the 2 s wait ends", calls.isEmpty())
         ShadowLooper.idleMainLooper(2000, java.util.concurrent.TimeUnit.MILLISECONDS)
         assertEquals("input_number.set_value", calls.last().service)
         assertEquals(11.0, calls.last().data.getDouble("value"), 0.0)

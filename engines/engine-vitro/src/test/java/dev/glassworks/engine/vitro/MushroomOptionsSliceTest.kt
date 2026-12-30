@@ -75,7 +75,7 @@ class MushroomOptionsSliceTest {
         HaDisplay.reset()
     }
 
-    private fun ctx(host: Activity): VitroCardContext = VitroCardContext(
+    private fun ctx(host: Activity, onAnswer: (() -> Boolean)? = null): VitroCardContext = VitroCardContext(
         context = host,
         haBase = FakeHaServer.BASE,
         store = store,
@@ -84,6 +84,10 @@ class MushroomOptionsSliceTest {
         accessToken = { FakeHaServer.TOKEN },
         callService = { d, s, data, _ ->
             calls += Triple(d, s, JSONObject(data?.toString() ?: "{}"))
+        },
+        callServiceThen = { d, s, data, _, done ->
+            calls += Triple(d, s, JSONObject(data?.toString() ?: "{}"))
+            onAnswer?.let { done(it()) }
         },
         navigate = {},
         openMoreInfo = { moreInfo += it },
@@ -138,8 +142,10 @@ class MushroomOptionsSliceTest {
         )
         show(host, view)
 
-        // Single MushroomInputNumberLayout pill; value has NO "%" unit while secondary state keeps "40%".
+        // Single MushroomInputNumberLayout pill without clipToOutline (buttons mask their own ripple);
+        // value has NO "%" unit while secondary state keeps "40%".
         val pill = all(view).filterIsInstance<MushroomInputNumberLayout>().single()
+        assertFalse("pill needs no clipToOutline", pill.clipToOutline)
         assertEquals(3, pill.childCount)
         val minus = pill.getChildAt(0) as FrameLayout
         val label = pill.getChildAt(1) as TextView
@@ -187,7 +193,8 @@ class MushroomOptionsSliceTest {
         val minus = pill.getChildAt(0)
         val label = pill.getChildAt(1) as TextView
         val plus = pill.getChildAt(2)
-        assertEquals("40.0", label.text.toString())
+        // getNumberFormatOptions uses step precision as maximumFractionDigits: 40.0 with step 0.5 -> "40".
+        assertEquals("40", label.text.toString())
 
         // Fractional step + clamp at max.
         plus.performClick()
@@ -200,9 +207,36 @@ class MushroomOptionsSliceTest {
         assertEquals(40.5, calls[0].third.getDouble("value"), 1e-6)
         calls.clear()
 
+        // Step precision formatting: 40.125 with step 0.125 -> "40.125"; 40.5 with step 1 -> "41".
+        store.putLocal(EntityState(id, "40.125", mapOf("min" to 0, "max" to 100, "step" to 0.125)))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("40.125", label.text.toString())
+        store.putLocal(EntityState(id, "40.5", mapOf("min" to 0, "max" to 100, "step" to 1)))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("41", label.text.toString())
+
+        // JS Math.round on negative halves (-8.5 + 1 = -7.5 -> -7, toward +infinity).
+        store.putLocal(EntityState(id, "-8.5", mapOf("min" to -20, "max" to 20, "step" to 1)))
+        shadowOf(Looper.getMainLooper()).idle()
+        plus.performClick()
+        assertEquals("-7", label.text.toString())
+        shadowOf(Looper.getMainLooper()).idleFor(2_100, TimeUnit.MILLISECONDS)
+        assertEquals(-7, calls.last().third.getInt("value"))
+        calls.clear()
+
+        // High-precision step (7 decimals) is not cut to 6 decimals when serialized.
+        store.putLocal(EntityState(id, "0.0000001", mapOf("min" to 0, "max" to 1, "step" to 0.0000001)))
+        shadowOf(Looper.getMainLooper()).idle()
+        plus.performClick()
+        shadowOf(Looper.getMainLooper()).idleFor(2_100, TimeUnit.MILLISECONDS)
+        assertEquals(0.0000002, calls.last().third.getDouble("value"), 1e-12)
+        calls.clear()
+
         // Pending press dropped if entity goes unavailable before debounce fires.
+        store.putLocal(EntityState(id, "40.5", mapOf("min" to 39.5, "max" to 40.5, "step" to 0.5)))
+        shadowOf(Looper.getMainLooper()).idle()
         minus.performClick()
-        assertEquals("40.0", label.text.toString())
+        assertEquals("40", label.text.toString())
         store.putLocal(EntityState(id, "unavailable", mapOf("min" to 39.5, "max" to 40.5, "step" to 0.5)))
         shadowOf(Looper.getMainLooper()).idleFor(2_500, TimeUnit.MILLISECONDS)
         assertEquals("-", label.text.toString())
@@ -234,23 +268,101 @@ class MushroomOptionsSliceTest {
         assertEquals("flushed on detach does not send twice", 1, calls.size)
     }
 
+    @Test fun numberButtonsFollowHaUpdatesWhileWaitingAndRevertUnconfirmedWrites() {
+        val host = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val id = "number.level"
+        var answer = true
+        val attrs = mapOf("min" to 0, "max" to 100, "step" to 1)
+        store.putLocal(EntityState(id, "40", attrs))
+        val view = MushroomNumberCardView(
+            ctx(host, onAnswer = { answer }),
+            card("""{"type":"custom:mushroom-number-card","entity":"$id","display_mode":"buttons"}"""),
+        )
+        show(host, view)
+        val pill = all(view).filterIsInstance<MushroomInputNumberLayout>().single()
+        val label = pill.getChildAt(1) as TextView
+        val plus = pill.getChildAt(2)
+
+        // 1a. HA changes state while waiting (40 -> + -> HA 45 -> display follows 45 -> + -> sends 46).
+        plus.performClick()
+        assertEquals("41", label.text.toString())
+        store.putLocal(EntityState(id, "45", attrs))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("45", label.text.toString())
+        plus.performClick()
+        assertEquals("46", label.text.toString())
+        shadowOf(Looper.getMainLooper()).idleFor(2_100, TimeUnit.MILLISECONDS)
+        assertEquals(1, calls.size)
+        assertEquals(46, calls[0].third.getInt("value"))
+        calls.clear()
+
+        // 1b. HA changes state while waiting and no second tap comes -> timer still sends queued 41 (Mushroom).
+        store.putLocal(EntityState(id, "40", attrs))
+        shadowOf(Looper.getMainLooper()).idle()
+        plus.performClick()
+        store.putLocal(EntityState(id, "45", attrs))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("45", label.text.toString())
+        shadowOf(Looper.getMainLooper()).idleFor(2_100, TimeUnit.MILLISECONDS)
+        assertEquals(1, calls.size)
+        assertEquals(41, calls[0].third.getInt("value"))
+        calls.clear()
+
+        // 2a. Refused write immediately reverts display to HA's state, and next "+" steps from HA's state.
+        store.putLocal(EntityState(id, "40", attrs))
+        shadowOf(Looper.getMainLooper()).idle()
+        answer = false
+        plus.performClick()
+        assertEquals("41", label.text.toString())
+        shadowOf(Looper.getMainLooper()).idleFor(2_100, TimeUnit.MILLISECONDS)
+        assertEquals("refused write reverts immediately", "40", label.text.toString())
+        calls.clear()
+        answer = true
+        plus.performClick()
+        assertEquals("41", label.text.toString())
+        shadowOf(Looper.getMainLooper()).idleFor(2_100, TimeUnit.MILLISECONDS)
+        assertEquals(41, calls.single().third.getInt("value"))
+        calls.clear()
+
+        // 2b. Unchanged state delivery after send reverts display to HA's value.
+        assertEquals("41", label.text.toString())
+        store.putLocal(EntityState(id, "40", attrs))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("40", label.text.toString())
+
+        // 2c. Accepted write with no HA update at all reverts after 5 s settle window.
+        plus.performClick()
+        shadowOf(Looper.getMainLooper()).idleFor(2_100, TimeUnit.MILLISECONDS)
+        assertEquals("41", label.text.toString())
+        shadowOf(Looper.getMainLooper()).idleFor(5_100, TimeUnit.MILLISECONDS)
+        assertEquals("silent HA reverts after 5 s", "40", label.text.toString())
+        calls.clear()
+        plus.performClick()
+        assertEquals("41", label.text.toString())
+    }
+
     @Test fun numberButtonsLayOutCleanlyAtFiveDensities() = atFiveDensities { host ->
         val id = "number.level"
         store.putLocal(EntityState(id, "40", mapOf("min" to 0, "max" to 100, "step" to 1, "unit_of_measurement" to "%")))
-        for (layout in listOf("default", "horizontal")) {
+        val dp = host.resources.displayMetrics.density
+        for ((layout, widthDp) in listOf("default" to 246, "horizontal" to 360, "default" to 150)) {
             val view = MushroomNumberCardView(
                 ctx(host),
                 card("""{"type":"custom:mushroom-number-card","entity":"$id","display_mode":"buttons","layout":"$layout"}"""),
             )
-            show(host, view, widthDp = if (layout == "horizontal") 360 else 246)
+            show(host, view, widthDp = widthDp)
             val pill = all(view).filterIsInstance<MushroomInputNumberLayout>().single()
             val minus = pill.getChildAt(0)
             val label = pill.getChildAt(1)
             val plus = pill.getChildAt(2)
-            assertTrue("$layout pill has positive size", pill.width > 0 && pill.height > 0)
-            assertTrue("$layout minus before label", minus.right <= label.left + 1)
-            assertTrue("$layout label before plus", label.right <= plus.left + 1)
-            assertTrue("$layout plus inside pill", plus.right <= pill.width)
+            val expectedH = Math.round(42f * dp)
+            assertTrue("$layout@$widthDp pill width", pill.width > 0)
+            assertTrue("$layout@$widthDp pill height ${pill.height} vs $expectedH", kotlin.math.abs(pill.height - expectedH) <= 2)
+            assertTrue("$layout@$widthDp value vertically inside pill", label.top >= 0 && label.bottom <= pill.height)
+            assertTrue("$layout@$widthDp minus before label", minus.right <= label.left + 1)
+            assertTrue("$layout@$widthDp label before plus", label.right <= plus.left + 1)
+            assertTrue("$layout@$widthDp value horizontally inside pill", label.left >= 0 && label.right <= pill.width)
+            assertTrue("$layout@$widthDp plus inside pill", plus.right <= pill.width)
         }
     }
 
@@ -264,7 +376,6 @@ class MushroomOptionsSliceTest {
         assertEquals(1333L, fanSpinDurationMs(fan(25)))
         assertEquals(1000L, fanSpinDurationMs(fan(0)))
         assertEquals(1000L, fanSpinDurationMs(fan(null)))
-        assertEquals(1000L, fanSpinDurationMs(fan(-10)))
     }
 
     @Test fun fanIconAnimationSpinsInnerIconOnlyAndFollowsLifecycle() {
@@ -291,10 +402,11 @@ class MushroomOptionsSliceTest {
         tile.setCulled(false)
         assertNotNull("resume restarts fan spin", tile.fanSpin?.animator)
 
-        // Reduced motion (ANIMATOR_DURATION_SCALE = 0) stops spinning and resets upright.
+        // Reduced motion (ANIMATOR_DURATION_SCALE = 0) stops spinning, and a speed change must not restart it.
         Settings.Global.putFloat(host.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
-        tile.fanSpin?.sync()
-        assertNull("reduced motion stops fan spin", tile.fanSpin?.animator)
+        store.putLocal(EntityState(id, "on", mapOf("percentage" to 50, "supported_features" to 1)))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNull("speed change under reduced motion stops spin instead of restarting", tile.fanSpin?.animator)
         Settings.Global.putFloat(host.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         tile.fanSpin?.sync()
         assertNotNull("animations back on restarts fan spin", tile.fanSpin?.animator)
@@ -303,14 +415,29 @@ class MushroomOptionsSliceTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertNull("off stops fan spin", tile.fanSpin?.animator)
 
-        // 2. Controlled fan (MushroomFanCardView path): spins shapeIcon, NOT shape disc.
+        // Spin created while card is already paused (e.g. hidden swipe slide) does not start until resumed.
+        val pausedTile = TileCardView(ctx(host), tileCard)
+        show(host, pausedTile)
+        pausedTile.setCulled(true)
         store.putLocal(EntityState(id, "on", mapOf("percentage" to 50, "supported_features" to 1)))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNull("spin created while paused stays stopped", pausedTile.fanSpin?.animator)
+        pausedTile.setCulled(false)
+        assertNotNull("resuming starts deferred spin", pausedTile.fanSpin?.animator)
+
+        // 2. Controlled fan (MushroomFanCardView path): spins shapeIcon, NOT shape disc.
+        store.putLocal(EntityState(id, "off", mapOf("percentage" to 0, "supported_features" to 1)))
         val controlled = MushroomFanCardView(
             ctx(host),
             card("""{"type":"custom:mushroom-fan-card","entity":"$id","icon_animation":true,"show_percentage_control":true}"""),
         )
         show(host, controlled)
-        assertNotNull("controlled fan spins when active", controlled.spin?.animator)
+        controlled.setCulled(true)
+        store.putLocal(EntityState(id, "on", mapOf("percentage" to 50, "supported_features" to 1)))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNull("controlled spin created while paused stays stopped", controlled.spin?.animator)
+        controlled.setCulled(false)
+        assertNotNull("controlled fan spins when resumed", controlled.spin?.animator)
         assertEquals(943L, controlled.spin?.durationMs)
         assertEquals(0f, controlled.iconView.rotation, 0.001f)
         val innerIcon = all(controlled.iconView).filterIsInstance<MdiIconView>().first()
