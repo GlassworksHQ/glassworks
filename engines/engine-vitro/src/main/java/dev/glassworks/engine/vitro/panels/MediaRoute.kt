@@ -45,9 +45,12 @@ internal data class MediaRoute(val player: String, val folders: List<MediaId> = 
                 val text = decode(part) ?: return null
                 val comma = text.indexOf(',')
                 if (comma < 0) return null
-                MediaId(text.substring(0, comma), text.substring(comma + 1)).takeUnless { it.id.startsWith(TTS) || it.id.startsWith(MANUAL) } ?: return null
+                MediaId(text.substring(0, comma), text.substring(comma + 1)).takeIf(::ours) ?: return null
             })
         }.getOrNull()
+
+        /** Not text to speech or manual entry, which have a page of their own in Home Assistant. */
+        fun ours(id: MediaId) = !id.id.startsWith(TTS) && !id.id.startsWith(MANUAL)
 
         /** decodeURIComponent: a plus is a plus, and bytes that aren't UTF-8 are no address. */
         private fun decode(part: String): String? = URLDecoder.decode(part.replace("+", "%2B"), "UTF-8")

@@ -64,6 +64,13 @@ internal class MediaPlayerBar(
     private val artSlot = PictureSlot()
     private val popup = HaDropdownPopup()
 
+    /** Something was sent to play. The bar is empty until the player's state changes, then until [EXPECTED_MS] at most. */
+    var expects = false
+        private set
+    private var spins = false
+    private val spin = Runnable { spins = true; state?.let(::bind) }
+    private val arrive = Runnable(::arrived)
+
     private val info = put(FrameLayout(context).apply {
         applyHaRipple(this, 0f, theme.dark)
         setOnClickListener { ctx.openMoreInfo(player) }
@@ -139,8 +146,40 @@ internal class MediaPlayerBar(
     /** 57 px and, over them, the 11 the page keeps clear for the slider on a phone. */
     fun high() = if (narrow) NARROW + CLEAR else WIDE
 
+    /** `showResolvingNewMediaPicked`: empty at once, and a spinner when it takes a while. */
+    fun expect() {
+        arrived()
+        expects = true
+        ctx.main.postDelayed(spin, SPIN_MS)
+        ctx.main.postDelayed(arrive, EXPECTED_MS)
+        state?.let(::bind)
+    }
+
+    /** The player is back in its bar: it changed, Home Assistant refused, or nothing was heard for too long. */
+    fun arrived() {
+        ctx.main.removeCallbacks(spin)
+        ctx.main.removeCallbacks(arrive)
+        spins = false
+        if (!expects) return
+        expects = false
+        for (part in listOf(info, title, secondary, chosen)) part.visibility = VISIBLE
+        picture.visibility = if (art == null) GONE else VISIBLE
+        state?.let(::bind)
+    }
+
+    private fun empty() {
+        clock.stop()
+        slider.cancelEdit()
+        popup.dismiss()
+        for (i in 0 until childCount) getChildAt(i).visibility = GONE
+        spinner.visibility = if (spins) VISIBLE else GONE
+        requestLayout()
+    }
+
     fun bind(s: EntityState) {
+        val changed = s !== state
         state = s
+        if (expects) return if (changed) arrived() else empty()
         val media = Player.cleanupMediaTitle(listOf("media_title", "media_content_id").firstNotNullOfOrNull { (s.attributes[it] as? String)?.ifEmpty { null } })
         val about = Player.mediaDescription(s)
         val nothing = if (s.state != "playing" && s.state != "on") HaText.ui("ui.card.media_player.nothing_playing") else ""
@@ -202,7 +241,7 @@ internal class MediaPlayerBar(
     private fun showArt(got: Bitmap?) {
         art = got
         picture.setImageBitmap(got)
-        picture.visibility = if (got == null) GONE else VISIBLE
+        picture.visibility = if (got == null || expects) GONE else VISIBLE
         requestLayout()
     }
 
@@ -237,6 +276,8 @@ internal class MediaPlayerBar(
     }
 
     fun stop() {
+        ctx.main.removeCallbacks(spin)
+        ctx.main.removeCallbacks(arrive)
         clock.stop()
         slider.cancelEdit()
         popup.dismiss()
@@ -246,6 +287,10 @@ internal class MediaPlayerBar(
     override fun arrange(width: Float): Float {
         val top = (if (narrow) CLEAR else 0f) + 1
         val high = high() - top
+        if (expects) {
+            if (spinner.visibility == VISIBLE) place(spinner, (width - SPINNER) / 2, top + (high - SPINNER) / 2, SPINNER, SPINNER)
+            return high()
+        }
         val pickWide = wide(chosen)
         val controlsLeft: Float
         val controlsWide: Float
@@ -319,6 +364,8 @@ internal class MediaPlayerBar(
         const val NARROW = 57f
         const val CLEAR = 11f
         private const val MOST = 10
+        private const val SPIN_MS = 500L
+        private const val EXPECTED_MS = 2000L
         private const val SPINNER = 48f
         private const val VOLUME = 188f
         private const val VOLUME_SET = 4

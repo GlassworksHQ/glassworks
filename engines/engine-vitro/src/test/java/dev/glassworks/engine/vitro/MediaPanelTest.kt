@@ -17,6 +17,7 @@ import android.widget.ListView
 import android.widget.SeekBar
 import android.widget.TextView
 import com.sun.net.httpserver.HttpServer
+import dev.glassworks.engine.vitro.cards.HaSpinner
 import dev.glassworks.engine.vitro.cards.TodoText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -66,6 +67,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.net.InetSocketAddress
+import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -86,6 +88,9 @@ class MediaPanelTest {
     private val web = mutableListOf<String>()
     private val services = mutableListOf<String>()
     private val connection = mutableListOf<(Boolean) -> Unit>()
+    private val answers = mutableListOf<(Boolean) -> Unit>()
+    private val toasts = mutableListOf<String>()
+    private var connected = true
     private var epoch = 1L
     private var version = "2027.1.0"
     private var admin = false
@@ -111,9 +116,10 @@ class MediaPanelTest {
         context = activity, store = store, haBase = base, theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(), accessToken = { TOKEN },
         haConfig = { JSONObject().put("version", version) }, haUser = { JSONObject().put("is_admin", admin) },
         callService = { domain, service, data, _ -> services += "$domain.$service $data" },
+        callServiceThen = { domain, service, data, _, done -> services += "$domain.$service $data"; answers += done },
         callWs = { msg, done -> if (msg.getString("type") == "media_player/browse_media") asked += msg to done else done(true, JSONObject().put("token", "t"), null) },
         navigate = { moves += it }, pageStorage = { JSONObject().apply { stored?.let { put("mediaBrowserPreferredLayout", JSONObject.quote(it)) } } },
-        haConnected = { true }, haConnectionEpoch = { epoch }, watchConnection = { connection += it; { connection -= it } },
+        haConnected = { connected }, showToast = { toasts += it.message }, haConnectionEpoch = { epoch }, watchConnection = { connection += it; { connection -= it } },
         openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
     )
 
@@ -275,11 +281,7 @@ class MediaPanelTest {
             idle()
             assertEquals(what, listOf(route.path), web)
         }
-        val inside = MediaRoute(PLAYER, listOf(MediaId("kind", "x")))
-        val songs = folder(listOf(item("Song", "track", play = true, expand = false), item("Mix", "playlist", play = true)), "album", "track", play = true)
-        handsOff("a song", inside) { answer(songs); click("Song") }
-        handsOff("Play on a folder's row", inside) { answer(songs); click("Play media") }
-        handsOff("Play in the header", inside) { answer(songs); click("Play") }
+        handsOff("text to speech", inside) { answer(folder(listOf(item("Voice", expand = false, id = "media-source://tts/cloud")), "album", "track")); click("Voice") }
         handsOff("another player") { answer(songs); all().filterIsInstance<PickedPlayer>().single().performClick() }
         handsOff("search") { answer(folder(listOf(item("a"))).put("can_search", true)); click("Search Library") }
         handsOff("files") { answer(folder(listOf(item("a"))).put("media_content_id", "media-source://media_source/local/.")); all().first { it.contentDescription == "Manage" }.performClick() }
@@ -548,6 +550,122 @@ class MediaPanelTest {
         layout(400, 800)
         assertFalse(all().any { it.isShown && it.contentDescription == "Pause" })
         assertTrue("Nothing playing" in words())
+    }
+
+    private fun wait(ms: Long) {
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+        layout(960)
+    }
+
+    private fun bar() = all().filterIsInstance<MediaPlayerBar>().single()
+    private fun inBar() = all(bar()).filter { it !== bar() && it.isShown }.toList()
+    private fun sent(id: String, type: String = "kind") =
+        "media_player.play_media " + JSONObject().put("entity_id", PLAYER).put("media_content_id", id).put("media_content_type", type)
+
+    private val songs get() = folder(listOf(item("Song", "track", play = true, expand = false), item("Mix", "playlist", play = true)), "album", "track", play = true, title = "Album")
+    private val inside = MediaRoute(PLAYER, listOf(MediaId("kind", "x")))
+
+    /** `play_media` with the item's id and type, to the player the page was opened for, once for each tap. */
+    @Test fun aTapPlaysOnceOnThePlayerItCameWith() {
+        for ((name, id) in listOf("Song" to "Song", "Play media" to "Mix", "Play" to "Album")) {
+            services.clear()
+            show(inside)
+            answer(songs)
+            click(name)
+            click(name)
+            assertEquals(name, listOf(sent(id)), services)
+            answers.last()(true)
+            idle()
+            // Its state is there at once, and the second tap of a double tap still isn't another song.
+            store.putLocal(EntityState(PLAYER, "playing", mapOf("supported_features" to EVERYTHING, "media_title" to name)))
+            idle()
+            click(name)
+            assertEquals(name, 1, services.size)
+            wait(600)
+            click(name)
+            assertEquals("a tap of its own", 2, services.size)
+        }
+        assertTrue(web.isEmpty() && moves.isEmpty() && toasts.isEmpty())
+    }
+
+    /** ha-bar-media-player's `_newMediaExpected`: an empty bar, a spinner after 500 ms, and the player again after 2 s at most. */
+    @Test fun theBarIsEmptyUntilThePlayerChanges() {
+        show(inside)
+        answer(songs)
+        fun pause() = inBar().any { it.contentDescription == "Pause" }
+        fun again(expected: Boolean, why: String) = assertEquals(why, expected, pause() && inBar().any { it is PickedPlayer })
+        again(true, "before")
+        click("Song")
+        layout(960)
+        assertEquals("nothing at first", emptyList<View>(), inBar())
+        val high = bar().height
+        wait(499)
+        assertEquals(emptyList<View>(), inBar())
+        wait(2)
+        val spinner = inBar().single() as HaSpinner
+        assertEquals("in the middle of the whole bar", panel.width / 2.0, left(spinner, panel) + spinner.width / 2.0, 1.0)
+        assertEquals(high, bar().height)
+        answers.last()(true)
+        idle()
+        assertEquals("Home Assistant took it, the player hasn't changed yet", 1, inBar().size)
+        store.putLocal(EntityState(PLAYER, "playing", mapOf("supported_features" to EVERYTHING, "media_title" to "Song")))
+        wait(0)
+        again(true, "the player changed")
+        assertTrue("Song" in all(bar()).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }.toList())
+        click("Song")
+        wait(1999)
+        again(false, "still waiting")
+        wait(2)
+        again(true, "no longer than 2 s")
+    }
+
+    /** Refused: the player is back at once, and nothing is sent again. A late refusal doesn't end the next one's wait. */
+    @Test fun aRefusalEndsTheWaitAndIsNotTriedAgain() {
+        show(inside)
+        answer(songs)
+        click("Song")
+        answers.last()(false)
+        wait(0)
+        assertTrue(inBar().any { it.contentDescription == "Pause" })
+        wait(5000)
+        connection.toList().forEach { it(true) }
+        idle()
+        assertEquals(1, services.size)
+        click("Song")
+        wait(2500)
+        click("Song")
+        assertEquals(3, services.size)
+        answers[1](false)
+        layout(960)
+        assertEquals(emptyList<View>(), inBar())
+    }
+
+    @Test fun withoutAConnectionATapSaysSoAndIsNotKept() {
+        show(inside)
+        answer(songs)
+        connected = false
+        click("Song")
+        assertEquals(listOf("Connection lost. Reconnecting…"), toasts)
+        assertTrue(inBar().any { it.contentDescription == "Pause" })
+        connected = true
+        epoch++
+        connection.toList().forEach { it(true) }
+        wait(5000)
+        assertTrue("$services", services.isEmpty())
+        click("Song")
+        assertEquals(listOf(sent("Song")), services)
+    }
+
+    /** Leaving while it waits: nothing more is sent, and nothing runs on. */
+    @Test fun leavingWhileItWaitsSendsNothingMore() {
+        show(inside)
+        answer(songs)
+        click("Song")
+        (panel.parent as ViewGroup).removeView(panel)
+        answers.last()(false)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
+        assertEquals(1, services.size)
+        assertTrue(web.isEmpty())
     }
 
     @Test fun noReleaseShowsStopBesidePause() {

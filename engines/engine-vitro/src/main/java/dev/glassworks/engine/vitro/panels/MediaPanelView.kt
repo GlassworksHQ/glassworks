@@ -8,6 +8,7 @@ import android.annotation.SuppressLint
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -29,10 +30,12 @@ import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaOversize
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.data.ServiceCallOutcome
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.BottomCover
 import dev.glassworks.engine.vitro.ui.EndRoom
 import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.HaToast
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.SafeArea
@@ -49,8 +52,8 @@ import org.json.JSONObject
 
 /**
  * ha-panel-media-browser for the one player it was opened for. It keeps the folder on screen and the one it was opened from,
- * as Home Assistant's page does, and for the others only how far they were scrolled. What it doesn't do itself (playing on
- * another player, searching, managing files) opens Home Assistant's page at the same folder, before anything is sent.
+ * as Home Assistant's page does, and for the others only how far they were scrolled. It plays on that player alone, once for
+ * each tap. What it doesn't do itself (another player, searching, managing files) opens Home Assistant's page at the same folder, before anything is sent.
  */
 @SuppressLint("ViewConstructor")
 internal class MediaPanelView(
@@ -73,6 +76,7 @@ internal class MediaPanelView(
     private val places = HashMap<MediaRoute, Pair<Int, Int>>()
     private var filter = ""
     private var asked = 0
+    private var playedAt = -SAME_TAP_MS
     private val again = AskWhenBack(ctx)
 
     private val pictures: MediaPictures = MediaPictures(ctx, ::askAgain)
@@ -344,7 +348,24 @@ internal class MediaPanelView(
         if (item.canExpand) ctx.navigate(route.child(item.id).path) else play(item)
     }
 
-    override fun play(item: MediaItem) = handOff()
+    /**
+     * One `media_player.play_media` on this connection, never sent again and never kept for the next one. A second tap while the
+     * bar still waits, or right after the first, is the same one.
+     */
+    override fun play(item: MediaItem) {
+        if (leaving) return
+        if (!MediaRoute.ours(item.id)) return handOff()
+        val now = SystemClock.uptimeMillis()
+        if (playerBar.expects || now - playedAt < SAME_TAP_MS) return
+        if (!ctx.haConnected()) return ctx.showToast(HaToast(HaText.ui("ui.notification_toast.connection_lost")))
+        playedAt = now
+        playerBar.expect()
+        val data = JSONObject().put("entity_id", player).put("media_content_id", item.id.id).put("media_content_type", item.id.type)
+        ctx.callServiceWithOutcome("media_player", "play_media", data, null, ctx.session.connection()) { outcome ->
+            // The toast with Home Assistant's own words comes with the refusal.
+            if (outcome != ServiceCallOutcome.ACCEPTED && playedAt == now) playerBar.arrived()
+        }
+    }
 
     private fun handOffSoon() {
         post { if (isAttachedToWindow) handOff() }
@@ -483,6 +504,9 @@ internal class MediaPanelView(
 
         /** Folders with at least this many items get a field to filter them by. */
         const val FILTER_FROM = 10
+
+        /** The second tap of a double tap. */
+        const val SAME_TAP_MS = 500L
         const val FILES = "media-source://media_source"
         const val LOCAL = "$FILES/local/."
     }

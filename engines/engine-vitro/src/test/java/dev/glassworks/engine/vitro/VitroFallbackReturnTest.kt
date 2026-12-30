@@ -886,6 +886,43 @@ class VitroFallbackReturnTest {
         assertNull(owner.overlayPanel)
     }
 
+    /** One `play_media` for a tap, on the connection of that moment: a refusal isn't tried again, and a tap without one isn't kept. */
+    @Test fun aSongIsSentOnceAndNeverKeptForTheNextConnection() {
+        val player = "media_player.lounge"
+        server.otherPanels = mapOf("media-browser" to "media-browser")
+        server.initialEntities.put(player, JSONObject("""{"s":"idle","a":{"friendly_name":"Lounge","supported_features":147968}}"""))
+        server.dashboardConfig = JSONObject(FakeHaServer.DASHBOARD_JSON.replaceFirst("""{"type": "tile", "entity": "light.lounge_lamp"}""", """{"type": "media-control", "entity": "$player"}"""))
+        server.mediaFolders = mapOf("" to JSONObject("""{"title":"Lounge","media_class":"directory","media_content_type":"dir","media_content_id":"",
+            "can_play":false,"can_expand":true,"children_media_class":"track","children":[
+            {"title":"Song","media_class":"track","media_content_type":"song","media_content_id":"song/1","can_play":true,"can_expand":false}]}"""))
+        val fb = RecordingEngine()
+        val owner = vitroView(warmPage(fb))
+        ParityViews.all(owner).first { it.contentDescription == "Browse media" }.performClick()
+        awaitMain("the folder") { owner.overlayPanel?.isLoading == false }
+        fun tap() = ParityViews.all(owner.overlayPanel!!).first { it.isShown && it.contentDescription == "Song" }.performClick()
+        fun calls() = server.commands("call_service")
+        server.callServiceError = JSONObject().put("code", "home_assistant_error").put("message", "The speaker is off.")
+        tap()
+        awaitMain("the call") { calls().size == 1 }
+        assertEquals("play_media", calls()[0].getString("service"))
+        val data = calls()[0].getJSONObject("service_data")
+        assertEquals(setOf("entity_id", "media_content_id", "media_content_type"), data.keys().asSequence().toSet())
+        assertEquals(listOf(player, "song/1", "song"), listOf("entity_id", "media_content_id", "media_content_type").map(data::getString))
+        awaitMain("the refusal") { ParityViews.all(owner.overlayPanel!!).any { it.isShown && it is dev.glassworks.engine.vitro.panels.PickedPlayer } }
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3))
+        val lost = owner.session!!
+        server.refuseConnections = true
+        server.dropConnection()
+        awaitMain("the lost connection") { !lost.haConnected() }
+        tap()
+        idle()
+        server.refuseConnections = false
+        awaitMain("the next connection") { owner.session!!.haConnected() }
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3))
+        assertEquals("the tap without a connection is gone, the refused one too", 1, calls().size)
+        assertTrue("still this page", fb.opens.isEmpty() || owner.overlayPanel != null)
+    }
+
     /** A tap that opens Home Assistant's page, and another folder tapped before that page is there or gone back to after it. */
     @Test fun aMediaFolderIsStillVitrosAfterATapOpenedHomeAssistants() {
         val player = "media_player.lounge"
@@ -902,15 +939,16 @@ class VitroFallbackReturnTest {
         val owner = vitroView(page)
         val root = "$base/media-browser/$player"
         fun tap(name: String) = ParityViews.all(owner.overlayPanel!!).first { it.isShown && it.contentDescription == name }.performClick()
+        fun pick() = ParityViews.all(owner.overlayPanel!!).filterIsInstance<dev.glassworks.engine.vitro.panels.PickedPlayer>().first().performClick()
         ParityViews.all(owner).first { it.contentDescription == "Browse media" }.performClick()
         awaitMain("the first folder") { owner.overlayPanel?.isLoading == false }
-        tap("Song")
+        pick()
         assertEquals(root, fb.pages.single().loads.last())
         tap("inside")
         awaitMain("the folder tapped while Home Assistant's page was opening") { owner.overlayPanel?.isLoading == false }
         assertEquals("$root/dir%2Cinside", host.locations.last())
         assertTrue(ParityViews.all(owner.overlayPanel!!).any { it.isShown && it.contentDescription == "deeper" })
-        tap("Song")
+        pick()
         idle()
         page.goBack()
         awaitMain("the folder above, not the dashboard") { owner.overlayPanel?.isLoading == false }
