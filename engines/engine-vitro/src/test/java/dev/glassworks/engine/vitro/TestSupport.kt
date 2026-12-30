@@ -309,6 +309,12 @@ class FakeHaServer {
     @Volatile var configError: String? = null
     @Volatile var initialEntities: JSONObject = JSONObject(ENTITIES_JSON)
     @Volatile var history: JSONObject = JSONObject("""{"states": {}}""")
+    /** Commands of integrations Home Assistant hasn't loaded yet: `unknown_command`, as while it starts. */
+    @Volatile var notLoaded: Set<String> = emptySet()
+
+    /** `history/stream`'s first event; null: `unknown_command`. */
+    @Volatile var historyStream: JSONObject? = null
+
     /** `history/history_during_period` answers with an error. */
     @Volatile var failHistory: Boolean = false
     @Volatile var templateResult: Any = "21.5 °C"
@@ -695,6 +701,7 @@ class FakeHaServer {
     private fun answer(sock: Socket, m: JSONObject) {
         answered += m.optString("type")
         val id = m.optInt("id", -1)
+        if (m.optString("type") in notLoaded) return fail(sock, id, "unknown_command")
         when (m.optString("type")) {
             "auth" ->
                 if (m.optString("access_token") in acceptedTokens) {
@@ -788,6 +795,10 @@ class FakeHaServer {
                 ok(sock, id, JSONObject.NULL)
                 event(sock, id, JSONObject().put("items", todoItems))
             }
+            "history/stream" -> historyStream?.let {
+                ok(sock, id, JSONObject.NULL)
+                event(sock, id, JSONObject(it.toString()))
+            } ?: fail(sock, id, "unknown_command")
             "history/history_during_period" ->
                 if (failHistory) fail(sock, id, "unknown_error") else ok(sock, id, history.optJSONObject("states") ?: JSONObject())
             "render_template" -> if (failTemplate) fail(sock, id, "template_error") else {
