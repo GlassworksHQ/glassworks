@@ -458,6 +458,8 @@
  "ui.dialogs.date-picker.title": "Выберите дату",
  "ui.dialogs.date-picker.today": "Сегодня",
  "ui.dialogs.enter_code.input_label": "Код",
+ "ui.dialogs.entity_registry.editor.enabled_delay_confirm": "Объекты будут добавлены в Home Assistant через {delay} секунд",
+ "ui.dialogs.entity_registry.editor.enabled_restart_confirm": "Перезапустите Home Assistant, чтобы завершить изменение объектов",
  "ui.dialogs.entity_registry.editor.entity_disabled": "Этот объект деактивирован.",
  "ui.dialogs.entity_registry.editor.unavailable": "Этот объект недоступен",
  "ui.dialogs.generic.default_confirmation_title": "Вы уверены?",

@@ -307,10 +307,9 @@ internal class MoreInfoUnavailable(
                     error = T("vitro.more_info.enable_refused")
                 } else {
                     entry = answer
-                    val editor = "ui.dialogs.entity_registry.editor"
                     notice = when {
-                        restart -> HaText.ui("$editor.enabled_restart_confirm")
-                        delay > 0 -> HaText.ui("$editor.enabled_delay_confirm", "delay" to delay)
+                        restart -> HaText.ui("ui.dialogs.entity_registry.editor.enabled_restart_confirm")
+                        delay > 0 -> HaText.ui("ui.dialogs.entity_registry.editor.enabled_delay_confirm", "delay" to delay)
                         else -> null
                     }
                 }

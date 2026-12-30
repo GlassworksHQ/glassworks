@@ -458,6 +458,8 @@
  "ui.dialogs.date-picker.title": "Datum auswählen",
  "ui.dialogs.date-picker.today": "Heute",
  "ui.dialogs.enter_code.input_label": "Code",
+ "ui.dialogs.entity_registry.editor.enabled_delay_confirm": "Die aktivierten Entitäten werden in {delay} Sekunden zu Home Assistant hinzugefügt",
+ "ui.dialogs.entity_registry.editor.enabled_restart_confirm": "Starte Home Assistant neu, um die Aktivierung der Entitäten abzuschließen",
  "ui.dialogs.entity_registry.editor.entity_disabled": "Diese Entität ist deaktiviert.",
  "ui.dialogs.entity_registry.editor.unavailable": "Diese Entität ist nicht verfügbar.",
  "ui.dialogs.generic.default_confirmation_title": "Bist du sicher?",

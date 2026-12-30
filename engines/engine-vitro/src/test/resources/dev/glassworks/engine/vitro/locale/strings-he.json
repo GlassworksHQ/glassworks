@@ -458,6 +458,8 @@
  "ui.dialogs.date-picker.title": "בחירת תאריך",
  "ui.dialogs.date-picker.today": "היום",
  "ui.dialogs.enter_code.input_label": "קוד",
+ "ui.dialogs.entity_registry.editor.enabled_delay_confirm": "הישויות המופעלות יתווספו ל-Home Assistant בעוד {delay} שניות",
+ "ui.dialogs.entity_registry.editor.enabled_restart_confirm": "יש להפעיל מחדש את Home Assistant כדי להפוך את היישויות לזמינות",
  "ui.dialogs.entity_registry.editor.entity_disabled": "ישות זו מושבתת.",
  "ui.dialogs.entity_registry.editor.unavailable": "ישות זו אינה זמינה.",
  "ui.dialogs.generic.default_confirmation_title": "בוודאות?",
