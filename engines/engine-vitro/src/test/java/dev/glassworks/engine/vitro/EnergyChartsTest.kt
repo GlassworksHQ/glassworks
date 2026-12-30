@@ -27,9 +27,11 @@ import dev.glassworks.engine.vitro.cards.DeviceBars
 import dev.glassworks.engine.vitro.cards.DevicePie
 import dev.glassworks.engine.vitro.cards.DeviceSlice
 import dev.glassworks.engine.vitro.cards.EnergyChart
+import dev.glassworks.engine.vitro.cards.EnergyInk
 import dev.glassworks.engine.vitro.cards.EnergyDevicesGraphCardView
 import dev.glassworks.engine.vitro.cards.EnergyGaugeCardView
 import dev.glassworks.engine.vitro.cards.EnergyGraphCardView
+import dev.glassworks.engine.vitro.cards.LiveColors
 import dev.glassworks.engine.vitro.cards.GraphWork
 import dev.glassworks.engine.vitro.cards.EnergyTip
 import dev.glassworks.engine.vitro.cards.HaAlert
@@ -992,7 +994,7 @@ class EnergyChartsTest {
     fun barsWithoutCornersAreDrawnAsTheirOwnShape() {
         val hour = 3_600_000L
         val bars = EnergySeries("a", "A", "s", EnergyColor("--energy-solar-color"), false, (0..23).map { EnergyPoint(six + it * hour + hour / 2, 1.0 + it) })
-        val scene = EnergyChart(listOf(bars), EnergyAxis(six, six + 24 * hour, null), "kWh").Layout(480f, 240f).scene(chartTestContext(six + 24 * hour))
+        val scene = EnergyChart(listOf(bars), EnergyAxis(six, six + 24 * hour, null), "kWh").Layout(480f, 240f).scene(EnergyInk(chartTestContext(six + 24 * hour)))
         val path = scene.fills.single().path
         assertFalse(path.isEmpty)
         val simple = android.graphics.Path::class.java.getField("isSimplePath").getBoolean(path)
@@ -1009,7 +1011,43 @@ class EnergyChartsTest {
         val l = EnergyChart(listOf(line), EnergyAxis(six, six + 24 * hour, null), "kW").at(ChartZoom(42.0, 60.0)).Layout(480f, 240f)
         // From ten past ten to twenty past two: the full hours from 11 to 14, and 10 and 15.
         assertEquals((10..15).map { six + it * hour }, l.times)
-        assertEquals("a pointer only in the plot", listOf(false, true, true, true, true, false), l.times.map { l.pointer(it, ctx.theme).strokes.isNotEmpty() })
+        assertEquals("a pointer only in the plot", listOf(false, true, true, true, true, false), l.times.map { l.pointer(it, ctx).strokes.isNotEmpty() })
+    }
+
+    @Test
+    fun powerAxesAndAnOpenTooltipTakeTheLastColorAnswer() {
+        sources = JSONArray().put(JSONObject().put("type", "grid").put("stat_energy_from", "sensor.in").put("stat_rate", "sensor.grid_power"))
+        growth = growth + mapOf("sensor.grid_power" to listOf(0.4, 0.5))
+        put("sensor.grid_power", "Grid power", "400", "W")
+        val live = LiveColors(null, emptyMap(), ctx.theme)
+        ctx.scope.colors = live
+        val card = show(card("power-sources-graph"))
+        val chart = chart(card)
+        chart.performClick()
+        val words = checkNotNull(tip())
+        fun fill(): Int {
+            val box = all(checkNotNull(ChartTips.placed).first).filterIsInstance<ChartTips.Box>().single()
+            return (box.background as android.graphics.drawable.GradientDrawable).color!!.defaultColor
+        }
+        val before = fill()
+        val busy = busy()
+        try {
+            live.answer(card, mapOf("primary-text-color" to "red"))
+            live.answer(card, mapOf("primary-text-color" to "black", "divider-color" to "blue",
+                "info-color" to "cyan", "card-background-color" to "white"))
+            assertEquals(words, tip())
+            assertEquals(Color.WHITE, fill())
+            assertEquals(Color.CYAN, chart.over!!.strokes.first().color)
+        } finally {
+            busy.countDown()
+        }
+        idle()
+        assertEquals(Color.BLACK, chart.builtScene!!.texts.first().color)
+        assertEquals(Color.BLUE, chart.builtScene!!.strokes.first().color)
+        live.answer(card, emptyMap())
+        idle()
+        assertEquals(before, fill())
+        assertEquals(ctx.theme.primaryTextColor, chart.builtScene!!.texts.first().color)
     }
 
     /** Its data is there before its place is: the first frame has the chart, whatever the graph thread is at. */

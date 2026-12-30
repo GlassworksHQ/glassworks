@@ -65,7 +65,7 @@ internal class ZoomableChart(
                 if (text != nextText || divider != nextDivider) {
                     text = nextText
                     divider = nextDivider
-                    again()
+                    if (scene == null) chart.redraw() else again()
                 }
             }
         }
@@ -332,7 +332,7 @@ internal class ZoomableChart(
                 (getChildAt(0) as MdiIconView).tintColor = ctx.liveColor("primary-color")
                 background = GradientDrawable().apply {
                     cornerRadius = ctx.px(4f).toFloat()
-                    setColor(ctx.colorOverride("card-background-color") ?: ctx.theme.plainCardColor)
+                    setColor(ctx.localFill("card-background-color", ctx.theme.plainCardColor))
                     setStroke(ctx.px(1f).coerceAtLeast(1), ctx.liveColor("divider-color"))
                 }
             }

@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.ui.CssBackgroundDrawable
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.drawnBorderPx
 import dev.glassworks.engine.vitro.ui.withCardShape
+import dev.glassworks.engine.vitro.ui.withoutCardSurface
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -99,6 +100,18 @@ class CardShapeTest {
         check(ThemeResolver.resolve(ThemeCatalog("mine", themes = mapOf("mine" to ThemeCatalog.ThemeDefinition(explicit)))), Color.RED, Color.BLUE)
         val reset = explicit.mapValues { "initial" }
         check(page.withCardShape(explicit).withCardShape(reset), Color.GREEN, Color.CYAN)
+    }
+
+    @Test fun thePhotoOverlayStaysClearWithALocalFill() {
+        val overlay = page.withoutCardSurface().withCardShape(mapOf("card-background-color" to "red", "divider-color" to "blue"))
+        assertEquals(Color.TRANSPARENT, overlay.cardBackgroundColor)
+        assertEquals(Color.TRANSPARENT, overlay.cardBorderColor)
+    }
+
+    @Test fun resettingBothFallbacksUsesTheLiteralHaCardDefaults() {
+        val reset = page.withCardShape(mapOf("card-background-color" to "initial", "divider-color" to "initial"))
+        assertEquals(Color.WHITE, reset.cardBackgroundColor)
+        assertEquals(0xffe0e0e0.toInt(), reset.cardBorderColor)
     }
 
     @Test fun thePropertyWins() {

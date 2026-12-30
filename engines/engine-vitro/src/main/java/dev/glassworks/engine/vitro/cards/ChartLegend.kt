@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.LaysOutFromOriginY
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
+import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.cssNoOptionalLigatures
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
@@ -128,14 +129,18 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(Math.round(8f * ctx.dp), 0, Math.round(8f * ctx.dp), 0)
-            background = android.graphics.drawable.GradientDrawable().apply {
+            // The default comes from --rgb-primary-text-color at the root, before a card sets its text.
+            fun fill() = ctx.componentInk("ha-assist-chip-filled-container-color")
+                ?: CardSurface.withAlpha(ctx.theme.primaryTextColor, 0.15f)
+            val pillFill = android.graphics.drawable.GradientDrawable().apply {
                 cornerRadius = 12f * ctx.dp
-                setColor(inkOpacity(ctx.primaryInk, 0.15f))
+                setColor(fill())
             }
+            background = pillFill
             ctx.onColors(this) {
                 chipLabel.setTextColor(ctx.primaryInk)
                 chipIcon.tintColor = ctx.primaryInk
-                (background as android.graphics.drawable.GradientDrawable).setColor(inkOpacity(ctx.primaryInk, 0.15f))
+                pillFill.setColor(fill())
             }
             isClickable = true
             setGuardedClickListener {

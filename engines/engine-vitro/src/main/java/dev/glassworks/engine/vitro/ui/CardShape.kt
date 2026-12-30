@@ -75,7 +75,12 @@ internal object CardShape {
                 it.isEmpty() || it.equals("initial", ignoreCase = true) || CssVarCalls.contains(it)
             }
             if (name !in out.cardShape && name in theme.themeDeclared && name in theme.vars) return
-            val v = specified(name) ?: fallback?.let(::specified).orEmpty()
+            val v = specified(name) ?: when {
+                fallback == null || fallback !in out.cardShape -> ""
+                // Both variables are missing. ha-card.ts supplies literal defaults here.
+                fallback == FILL -> specified(fallback) ?: "white"
+                else -> specified(fallback) ?: "#e0e0e0"
+            }
             if (v.lowercase(Locale.ROOT) !in KEPT_WORDS) use(v)
         }
         value(BACKGROUND, FILL) { v ->

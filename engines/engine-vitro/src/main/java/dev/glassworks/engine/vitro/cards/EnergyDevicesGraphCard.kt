@@ -108,6 +108,10 @@ class EnergyDevicesGraphCardView internal constructor(ctx: VitroCardContext, pri
         legend.onLabel = { ctx.openMoreInfo(it) }
         legend.onToggle = ::toggle
         chart.onTapAt(this, ::tapped)
+        ctx.onColors(chart) {
+            chart.redraw()
+            ChartTips.repaint(chart)
+        }
         draw()
     }
 

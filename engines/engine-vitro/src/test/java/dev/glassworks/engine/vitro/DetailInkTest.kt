@@ -12,9 +12,15 @@ import android.os.Looper
 import android.view.View
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ChartLegendView
+import dev.glassworks.engine.vitro.cards.ChartScene
 import dev.glassworks.engine.vitro.cards.ChartTip
 import dev.glassworks.engine.vitro.cards.ChartTips
 import dev.glassworks.engine.vitro.cards.ChartZoomSlider
+import dev.glassworks.engine.vitro.cards.DeviceBars
+import dev.glassworks.engine.vitro.cards.DevicePie
+import dev.glassworks.engine.vitro.cards.DeviceSlice
+import dev.glassworks.engine.vitro.cards.EnergyChart
+import dev.glassworks.engine.vitro.cards.EnergyInk
 import dev.glassworks.engine.vitro.cards.HaAlert
 import dev.glassworks.engine.vitro.cards.HaLineChart
 import dev.glassworks.engine.vitro.cards.LegendItem
@@ -22,8 +28,13 @@ import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.cards.TileForecastCommon
 import dev.glassworks.engine.vitro.cards.ZoomableChart
 import dev.glassworks.engine.vitro.cards.cameraPlaceholder
+import dev.glassworks.engine.vitro.cards.historyEntry
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.energy.EnergyAxis
+import dev.glassworks.engine.vitro.energy.EnergyColor
+import dev.glassworks.engine.vitro.energy.EnergyPoint
+import dev.glassworks.engine.vitro.energy.EnergySeries
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.parity.ParityViews
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
@@ -123,7 +134,9 @@ class DetailInkTest {
     @Test fun aShownChartRepaintsItsUnitAndDividerAndKeepsTheSeriesColor() = probe { tile, send ->
         val ctx = tile.cardContext
         val host = ZoomableChart(ctx)
-        tile.addView(host)
+        val entry = historyEntry(ctx, host, timeline = false, first = false)
+        tile.addView(entry)
+        val divider = (entry as android.view.ViewGroup).getChildAt(0)
         host.draw(160f) { _, w, h -> HaLineChart.blankStatisticsScene("hPa", w, h, ctx) }
         host.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(160, View.MeasureSpec.EXACTLY))
         host.layout(0, 0, 360, 160)
@@ -140,11 +153,66 @@ class DetailInkTest {
         repeat(2) {
             send(true)
             assertEquals(listOf(Color.RED, Color.CYAN, Color.RED, Color.BLUE, Color.YELLOW), colors())
+            assertEquals(Color.CYAN, (divider.background as android.graphics.drawable.ColorDrawable).color)
             host.again()
             assertEquals(Color.RED, colors().first())
         }
         send(false)
         assertEquals(before, colors())
+    }
+
+    @Test fun energyAxesAndDeviceLabelsFollowTheCard() = probe { tile, send ->
+        val ctx = tile.cardContext
+        val series = EnergySeries("a", "A", "s", EnergyColor("--energy-solar-color"), false,
+            (0..23).map { EnergyPoint(it * 3600000L + 1800000L, 1.0 + it) })
+        val layout = EnergyChart(listOf(series), EnergyAxis(0L, 86400000L, null), "kWh").Layout(480f, 240f)
+        val devices = listOf(DeviceSlice("Desk", Color.YELLOW, 2.0, null, null))
+        fun colors(): List<Int> {
+            val chart = layout.scene(EnergyInk(ctx))
+            val bars = DeviceBars.scene(devices, false, 480f, 300f, false, ctx).scene
+            val pie = DevicePie(devices, false, listOf("Total"), false).scene(480f, 300f, ctx).scene
+            return listOf(chart.texts.first { it.text == "kWh" }.color, chart.strokes.first().color,
+                layout.pointer(layout.times.first(), ctx).strokes.first().color,
+                bars.texts.first().color, bars.strokes.first().color, pie.texts.first { it.text == "Desk" }.color,
+                pie.texts.first { it.text == "Total" }.color, pie.order.filterIsInstance<ChartScene.Text>().first { it.border > 0f }.color)
+        }
+        val before = colors()
+        send(true)
+        assertEquals(listOf(Color.RED, Color.CYAN, Color.CYAN, Color.RED, Color.CYAN, Color.RED, Color.BLUE, Color.GREEN), colors())
+        send(false)
+        assertEquals(before, colors())
+    }
+
+    @Test fun legendOverflowFillIsComputedAtTheRoot() = probe { tile, send ->
+        val legend = ChartLegendView(tile.cardContext)
+        tile.addView(legend)
+        legend.setItems((1..12).map { LegendItem("$it", "Office $it", Color.YELLOW, null) })
+        legend.measure(View.MeasureSpec.makeMeasureSpec(180, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+        legend.layout(0, 0, 180, legend.measuredHeight)
+        val icon = legend.all<MdiIconView>().single { it.icon == "mdi:chevron-down" }
+        val pill = (icon.parent as View).background as GradientDrawable
+        val fill = pill.color!!.defaultColor
+        send(true)
+        assertEquals(Color.RED, icon.tintColor)
+        assertEquals(fill, pill.color!!.defaultColor)
+    }
+
+    @Test fun blankAxisWithoutZoomAlsoRepaints() = probe { tile, send ->
+        val ctx = tile.cardContext
+        val host = ZoomableChart(ctx)
+        tile.addView(host)
+        host.chart.heightCss = 160f
+        host.chart.setSizedScene { w, h -> HaLineChart.blankStatisticsScene("hPa", w, h, ctx) }
+        host.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(160, View.MeasureSpec.EXACTLY))
+        host.layout(0, 0, 360, 160)
+        send(true)
+        assertEquals(Color.RED, host.chart.builtScene!!.texts.single().color)
+    }
+
+    @Test fun invalidTooltipFillIsNeverTheTextColor() {
+        val ctx = testContext(activity, store, cardVars = mapOf("card-background-color" to "not-a-color"))
+        val tip = ChartTips.Box(ctx, ChartTip(listOf(ChartTip.Part("Office", emptyList()))), 320f)
+        assertEquals(Color.TRANSPARENT, (tip.background as GradientDrawable).color!!.defaultColor)
     }
 
     @Test fun zoomControlsKeepTheirCurrentRangeWhileTheColorsChange() = probe { tile, send ->

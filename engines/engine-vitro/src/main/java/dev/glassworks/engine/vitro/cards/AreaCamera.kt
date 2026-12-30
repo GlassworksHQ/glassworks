@@ -34,7 +34,7 @@ internal fun picturePlaceholder(ctx: VitroCardContext, iconName: String) = Frame
     val icon = MdiIconView(ctx.context)
     addView(icon, FrameLayout.LayoutParams(ctx.px(40f), ctx.px(40f), Gravity.CENTER))
     fun paint() {
-        setBackgroundColor(ctx.liveColor("ha-color-fill-neutral-normal-resting"))
+        setBackgroundColor(ctx.localFill("ha-color-fill-neutral-normal-resting", ctx.theme.color("ha-color-fill-neutral-normal-resting")))
         icon.setIcon(iconName, ctx.secondaryInk)
     }
     paint()

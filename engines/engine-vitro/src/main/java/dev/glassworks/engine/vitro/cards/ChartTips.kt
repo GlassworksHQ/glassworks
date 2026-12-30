@@ -112,6 +112,11 @@ internal object ChartTips {
 
     fun isOver(chart: ChartView) = owner === chart
 
+    /** A popup is outside the card tree visited when a template answers. */
+    fun repaint(chart: ChartView) {
+        if (isOver(chart)) (placed?.first as? Shadowed)?.box?.repaint()
+    }
+
     /** The box on screen is one that was [keep]t. */
     val kept: Boolean get() = shown != null && owner == null
 
@@ -213,7 +218,7 @@ internal object ChartTips {
 
     /** The box in [room] for its shadow, ECharts' own: `1px 2px 10px rgba(0, 0, 0, .2)`. */
     @SuppressLint("ViewConstructor")
-    private class Shadowed(box: Box, room: Int, dp: Float) : FrameLayout(box.context) {
+    private class Shadowed(val box: Box, room: Int, dp: Float) : FrameLayout(box.context) {
         private val shadow = BoxShadows(listOf(BoxShadow(1f, 2f, 10f, 0f, 0x33000000)), dp)
         private val radii = FloatArray(8) { RADIUS * dp }
         private val edge = RectF()
@@ -294,15 +299,20 @@ internal object ChartTips {
         val heightCss = (tip.parts.sumOf { lines(it) } + tip.parts.size - 1) * LINE + 2 * (PAD + line)
 
         init {
+            contentDescription = whole.words
+            repaint()
+        }
+
+        fun repaint() {
             background = GradientDrawable().apply {
-                val fill = ctx.colorOverride("card-background-color") ?: ctx.theme.plainCardColor
+                val fill = ctx.localFill("card-background-color", ctx.theme.plainCardColor)
                 val divider = ctx.liveColor("divider-color")
                 setColor(fill)
                 cornerRadius = RADIUS * ctx.dp
                 // Over the box, as a page draws a border: half of a stroke's own is over what's behind the box.
                 setStroke(CardSurface.borderPx(1f, ctx.dp), if (Color.alpha(fill) == 255) WebIslandPage.over(divider, fill) else divider)
             }
-            contentDescription = whole.words
+            invalidate()
         }
 
         override fun onDraw(canvas: Canvas) {
