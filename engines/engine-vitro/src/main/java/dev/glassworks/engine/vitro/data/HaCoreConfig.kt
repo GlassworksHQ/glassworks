@@ -11,8 +11,11 @@ import org.json.JSONObject
  * `get_config` again on every `core_config_updated` (Home Assistant fires it once it has started, and when its core
  * config is edited). A read Home Assistant refuses changes nothing: the last good config stays, and the next event or
  * connection reads it again.
+ *
+ * Both callbacks run on the socket's thread: [onRunning] after each answer that says Home Assistant isn't [starting], and
+ * [onLoaded] with each component it loads while it is.
  */
-internal class HaCoreConfig {
+internal class HaCoreConfig(private val onRunning: () -> Unit = {}, private val onLoaded: (component: String) -> Unit = {}) {
     /** Most panels keep the last good config. Energy must wait for this connection's answer before it can route. */
     val current: JSONObject get() = read ?: before
     @Volatile private var read: JSONObject? = null
@@ -23,6 +26,17 @@ internal class HaCoreConfig {
 
     @Volatile var answer: JSONObject? = null
         private set
+
+    /**
+     * Home Assistant is still starting, as far as this connection knows: it answers before every integration is loaded
+     * (bootstrap.py: `frontend` in stage 0). One that hasn't answered yet may be; one that doesn't say has started.
+     */
+    val starting: Boolean get() = answer.let { it == null || it.optString("state", "RUNNING") != "RUNNING" }
+
+    /** Home Assistant's `component_loaded`, which its frontend's `subscribeConfig` follows too. */
+    fun componentLoaded(component: String) {
+        if (starting) onLoaded(component)
+    }
 
     /** `auth_ok`'s release: known before anything is asked, so nothing is drawn for another one first. */
     fun signedIn(version: String) {
@@ -53,6 +67,7 @@ internal class HaCoreConfig {
                 if (config != null) read = config
                 answer = config ?: resolved(JSONObject())
                 onConfig(config)
+                if (!starting) onRunning()
             }
         }
         read()

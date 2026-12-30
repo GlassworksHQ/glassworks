@@ -189,6 +189,8 @@ class HaDashboardClient(
      */
     private val displayPending = AtomicInteger(0)
 
+    private val core = HaCoreConfig(onRunning = ::resendHeld, onLoaded = { component -> resendWaiting { it == component } })
+
     /**
      * What HA tells once per connection and on change ([HaBootstrapMetadata]): its version and config, the user and
      * their panels, the dashboards and the requested one's config, resources, themes, language and strings, and the
@@ -206,6 +208,7 @@ class HaDashboardClient(
         fileProbe = fileProbe,
         requester = this,
         displayIds = { entities.displayIds() },
+        core = core,
     )
 
     /** Invoked on the reader thread (under no lock) once every live `subscribe_entities` part has settled. */
@@ -221,6 +224,7 @@ class HaDashboardClient(
         onSnapshot = { ids -> metadata.loadDisplayFor(ids) },
         onEveryEntityTooLarge = { listener.onEveryEntityTooLarge() },
         onSnapshotsSettled = { onEntitySnapshotsSettled?.invoke() },
+        onStates = { resendWaiting { id -> store.delivered(id)?.let { it.state != "unavailable" } == true } },
         viewSnapshots = listener as? ViewSnapshotListener,
     )
 
@@ -527,7 +531,7 @@ class HaDashboardClient(
      * A subscription a card holds for as long as it shows, whatever happens to the connection: HA's frontend
      * (home-assistant-js-websocket, `resubscribe`) sends every live subscription again on a new connection, and so does
      * this client ([onAuthenticated]). [wireId] and [gen] are its id on the connection ([HaWsTransport.generation]) it was last
-     * sent on; -1 while it waits for one. Guarded by the object's own lock.
+     * sent on; -1 while it waits for one, or for Home Assistant to load what it [needs] ([heldFailed]). Guarded by the object's own lock.
      */
     private class Held(
         val message: () -> JSONObject,
@@ -539,6 +543,9 @@ class HaDashboardClient(
         var wireId = -1
         var gen = -1
         var ended = false
+
+        /** The entity it's about, whose state comes once its integration is set up, or its command's integration. */
+        var needs = ""
     }
 
     /** Every held subscription not ended yet, sent or waiting for a connection. */
@@ -570,17 +577,28 @@ class HaDashboardClient(
                 h.onEvent(ev, first.getAndSet(false))
             }
             if (id > 0) {
+                // Refused again on this connection, it waits until Home Assistant runs.
+                h.needs = if (h.gen == gen) "" else msg.optString("entity_id").ifEmpty { msg.optString("type").substringBefore('/') }
                 h.wireId = id
                 h.gen = gen
             }
         }
     }
 
-    /** Home Assistant turned [h] down: it ends, and its owner hears it once. A lost connection only sends it again. */
+    /**
+     * Home Assistant turned [h] down: it ends, and its owner hears it once. A lost connection only sends it again. So does
+     * a command Home Assistant doesn't know while it starts: its integration may not be loaded yet. It goes out again once
+     * what it [Held.needs] is there ([resendWaiting]), and at the latest when Home Assistant runs.
+     */
     private fun heldFailed(h: Held, error: JSONObject?) {
-        if (error?.optString("code") in setOf(DISCONNECTED, SEND_FAILED)) return
+        val code = error?.optString("code")
+        if (code in setOf(DISCONNECTED, SEND_FAILED)) return
         h.monitor.locked {
             if (h.ended) return
+            if (code == "unknown_command" && core.starting) {
+                h.wireId = -1
+                return
+            }
             h.ended = true
         }
         held -= h
@@ -596,7 +614,13 @@ class HaDashboardClient(
         wire?.let(transport::unsubscribe)
     }
 
-    /** A new connection: every held subscription goes out on it. */
+    /** While Home Assistant starts: the held subscriptions it didn't know whose need is [there] by now go out again. */
+    private fun resendWaiting(there: (need: String) -> Boolean) {
+        if (!core.starting) return
+        for (h in ArrayList(held)) if (h.monitor.locked { h.needs.takeIf { h.wireId < 0 } }?.let(there) == true) sendHeld(h)
+    }
+
+    /** A new connection, or Home Assistant runs: every held subscription that isn't on the connection goes out on it. */
     private fun resendHeld() {
         // Copied through toArray, not toList(): a card may stop its subscription on another thread meanwhile, and toList()
         // of a one-element set throws when that element goes between its size and next() (#1132).

@@ -238,6 +238,12 @@ While music plays, the panel's own [audio tab](sendspin.md#show-whats-playing) s
 | The energy summary of the Home dashboard, beside a card with its `collection_key` (`energy_home_dashboard`) | It shares that collection, so a period picked there is shown as today's energy (read in the source, not tried) | It has a collection of its own, always today's | The summary means today | #4057, `HomeSummaryCardTest` |
 | The power graph with its solar, battery or grid sources drawn as one, in a theme that names their color with a word (`energy-solar-color: red`) | The line has that color, but the area under it has none it can draw (read in the source, not tried) | The area has the line's color | An area without its color looks broken | #4217, `EnergyChartsTest` |
 
+## While Home Assistant restarts
+
+| What | Home Assistant | Vitro | Why | Issue and test |
+|---|---|---|---|---|
+| Forecasts, to-do lists and the History page after a reconnect that comes before their integration is loaded | Its subscriptions are refused and not sent again, so they stop updating until the page is reloaded (read in `connection.ts` and `data/history.ts`, not tried) | Sends them once more when their integration has loaded, and at the latest when Home Assistant runs | Nobody reloads a wall panel | `HaDashboardClientTest.aHeldSubscriptionOutlivesARestartThatHasntLoadedItsIntegrationYet`, `HistoryPanelViewTest` |
+
 ## Custom cards
 
 | What | Home Assistant | Vitro | Why | Issue and test |
