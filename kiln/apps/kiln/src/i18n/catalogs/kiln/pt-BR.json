@@ -659,6 +659,8 @@
   "image.undo.chooseInstall": "Escolher outra instalação",
   "image.undo.error.title": "A restauração foi interrompida",
   "image.undo.error.safe": "Mantenha {the} conectado e verifique se ele reiniciou. O Kiln salvou o ponto de restauração neste navegador.",
+  "image.undo.error.safeNotKept": "Mantenha {the} conectado e verifique se ele reiniciou.",
+  "image.undo.notKept": "Este navegador não conseguiu salvar este ponto de restauração. Guarde o arquivo ZIP até ver a tela inicial original: sem ele, você não poderá tentar novamente depois de recarregar a página.",
   "image.undo.error.fix": "Se {the} ainda estiver no modo fastboot, clique em Tentar novamente. Você também pode restaurar o sistema mais tarde neste navegador ou com um arquivo ZIP salvo.",
   "image.undo.row.check": "Verificar o ponto de restauração",
   "image.undo.row.write": "Restaurar as partes originais do sistema",

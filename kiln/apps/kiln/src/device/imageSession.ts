@@ -135,8 +135,8 @@ export interface ImageDeps {
  * the writes changed (the frame's build said), which Kiln reads back over adb before the app's install, after a reload
  * too. `undo`: its way back has
  * started writing (`serial`, the device it writes; `digest`, the restore image's SHA-256; `restore`, where this browser
- * keeps that restore point; `wrote`, the partitions written so far), so a reload or a retry goes on with the same way
- * back on the same device, never with the install it is undoing.
+ * keeps that restore point, if it could), so a reload or a retry goes on with the same way back on the same device,
+ * never with the install it is undoing.
  */
 export type ProgressMark = { at: 'written' | 'flashed' | 'staged' | 'received' | 'undo'; image?: string; secret?: string; serial?: string; digest?: string; bundle?: string;
   wrote?: string[]; began?: string[]; restore?: { serial: string; digest: string }; own?: boolean; readBack?: ReadBackFile[];
@@ -228,6 +228,8 @@ export interface UndoView {
   helped?: boolean;
   /** This run's own restore point after a stopped install, with no original one: back to before this install, no further. */
   own?: boolean;
+  /** This browser couldn't keep the picked zip (no room, say): the person holds the only copy, so the page says to keep it. */
+  notKept?: boolean;
   /** A check before the first write found the restore point doesn't fit: why. Nothing was written (restore.ts). */
   refused?: string;
   x?: number;
@@ -422,7 +424,7 @@ export class ImageSession {
   /** The way back's restore point: the restore image, its partition and manifest. */
   private undoFiles?: { files: NamedPart[]; sparse: NamedPart; manifest?: Record<string, unknown> };
   /** The way back's writes done so far, on the device with this serial, for the restore image with this SHA-256 (also in the `undo` mark). */
-  private undoWrote?: { serial: string; digest: string; parts: string[] };
+  private undoWrote?: { serial: string; digest: string };
   /** The way back's restore point among the device's others, which say what a later install wrote (restore.ts). */
   private undoPoint?: KnownRestore;
   private undoPoints: readonly KnownRestore[] = [];
@@ -490,8 +492,8 @@ export class ImageSession {
         if (Array.isArray(mark.readBack)) this.readBack = mark.readBack.filter((x): x is ReadBackFile => typeof x?.path === 'string' && typeof x?.sha256 === 'string');
       }
     } else if (inPlace && mark?.at === 'undo') {
-      // the way back had started writing: it opens again, on the restore point this browser kept; what it wrote already
-      // isn't written again (undoFlash), and the install it was undoing never resumes
+      // the way back had started writing: it opens again, on the restore point this browser kept, and writes all of it
+      // again (undoFlash); the install it was undoing never resumes
       this.state = { ...this.state, screen: 'undo', picked: wrote.id, files: waiting(wrote), changed: true, undo: { at: 'start' } };
       // that way back's own restore point, never another one this browser kept (another device's, say); gone, the
       // person picks its download
@@ -1751,31 +1753,26 @@ export class ImageSession {
         after = await wayBack.build({ partitionBytes });
         for (const x of wayBack.partitions) if (!after.writes[x]) throw new Error(`The way back made no ${x} to write. Nothing was written.`);
       }
-      // the way back's checkpoint, before its first write: a reload opens the way back again (never the install it undoes),
-      // and a retry with this restore point on this device (checked above) writes only what isn't written yet
-      // a retry reuses what was written only on the same device with the same restore point: two devices with the same
-      // stock blocks have the same restore image, so the digest alone doesn't say whose writes they were
-      const done = new Set(this.undoWrote?.digest === digest && this.undoWrote.serial === serial ? this.undoWrote.parts
-        : mark?.at === 'undo' && mark.digest === digest && mark.serial === serial && Array.isArray(mark.wrote) ? mark.wrote : []);
-      // a zip the person picked is kept in this browser first, so a reload goes on with this restore point, not another
+      // a zip the person picked is kept in this browser first, so a reload goes on with this restore point, not another.
+      // A browser that can't keep it (no room, say) doesn't stop the way back: the person holds the zip, and the page says so
+      let notKept = false;
       if (!this.undoKey) {
-        const key = { serial, digest: `restore-${digest}` };
-        this.undoKey = { serial, digest: await this.store().putRestore(key.serial, key.digest, u.files) };
+        try {
+          this.undoKey = { serial, digest: await this.store().putRestore(serial, `restore-${digest}`, u.files) };
+        } catch (e) {
+          notKept = true;
+          this.log('', `not kept in this browser, so the ZIP is the only copy: ${(e as Error).message}`);
+        }
       }
-      const restore = this.undoKey;
-      const checkpoint = () => {
-        this.undoWrote = { serial, digest, parts: [...done] };
-        this.d.progress?.set({ at: 'undo', image: this.recipe.id, serial, digest, restore, ...(this.state.undo?.own ? { own: true } : {}), wrote: [...done] });
-      };
-      checkpoint();
-      this.set({ connecting: false, undo: { ...this.state.undo!, at: 'working', x: 0 } });
+      // the way back's checkpoint, before its first write: a reload opens the way back again, never the install it
+      // undoes. A retry writes everything again: the device may have started, or another computer installed on it, since
+      this.undoWrote = { serial, digest };
+      this.d.progress?.set({ at: 'undo', image: this.recipe.id, serial, digest, ...(this.undoKey ? { restore: this.undoKey } : {}), ...(this.state.undo?.own ? { own: true } : {}) });
+      this.set({ connecting: false, undo: { ...this.state.undo!, at: 'working', x: 0, notKept: notKept || undefined } });
       const parts = 1 + (wayBack?.partitions.length ?? 0);
       const write = async (what: string, n: number, blob: () => Blob, first: () => void) => {
-        if (done.has(what)) { this.log(`Writing ${what}`); this.log('', 'already written by an earlier try, so not written again'); return; }
         first();
         await fb.flashBlob(what, blob(), (x) => this.set({ undo: { ...this.state.undo!, x: (n + x) / parts } }));
-        done.add(what);
-        checkpoint();
       };
       await write(partition, 0, () => new Blob([u.sparse.data as Uint8Array<ArrayBuffer>]), () => {
         this.log(`Writing the restore point to ${partition}`);

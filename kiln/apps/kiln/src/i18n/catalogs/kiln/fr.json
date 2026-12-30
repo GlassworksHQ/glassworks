@@ -659,6 +659,8 @@
   "image.undo.chooseInstall": "Choisir une autre installation",
   "image.undo.error.title": "La restauration s’est arrêtée",
   "image.undo.error.safe": "Laisse {the} branché et vérifie s’il a redémarré. Kiln a enregistré le point de restauration dans ce navigateur.",
+  "image.undo.error.safeNotKept": "Laisse {the} branché et vérifie s’il a redémarré.",
+  "image.undo.notKept": "Ce navigateur n’a pas pu enregistrer ce point de restauration. Garde le fichier ZIP jusqu’à ce que tu voies l’écran de démarrage d’origine : sans lui, tu ne pourras pas réessayer après un rechargement de la page.",
   "image.undo.error.fix": "Si {the} est toujours en mode fastboot, clique sur « Réessayer ». Tu peux aussi restaurer le système plus tard depuis ce navigateur ou avec un fichier ZIP enregistré.",
   "image.undo.row.check": "Vérifier le point de restauration",
   "image.undo.row.write": "Restaurer les parties d’origine du système",

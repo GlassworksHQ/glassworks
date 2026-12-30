@@ -673,6 +673,7 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
   const u = s.undo ?? { at: 'start' };
   const words = d.imageFlow.inPlace?.words;
   const own = u.own && <Note tone="info" title={t('image.undo.own.title')}>{t('image.undo.own.body', { the: d.the })}</Note>;
+  const notKept = u.notKept && <Note tone="turn">{t('image.undo.notKept')}</Note>;
   if (u.at === 'startup' || u.at === 'restart-error') {
     const failed = u.at === 'restart-error';
     return (
@@ -681,6 +682,7 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
         <p className="lede">{cap(t('image.undo.startup.written', { the: d.the }))} {failed ? t('image.undo.startup.retry') : t('image.undo.done.lede', { the: d.the })}</p>
         <p className="small">{t('image.undo.done.checked')} {cap(t('image.undo.done.unreadable', { the: d.the }))}</p>
         {own}
+        {notKept}
         {s.connectError && <Note tone="bad">{tx(s.connectError)}</Note>}
         <Foot back={null} busy={s.connecting}>
           {failed ? <button type="button" className="btn ghost" disabled={s.connecting} onClick={() => { void f.undoFlash(); }}>{t('common.tryAgain')}</button>
@@ -724,8 +726,8 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
   if (u.at === 'error') {
     return (
       <Problem title={t('image.undo.error.title')} safeTone="info"
-        safe={cap(t('image.undo.error.safe', { the: d.the }))}
-        fix={t('image.undo.error.fix', { the: d.the })}
+        safe={cap(u.notKept ? t('image.undo.error.safeNotKept', { the: d.the }) : t('image.undo.error.safe', { the: d.the }))}
+        fix={u.notKept ? t('image.undo.notKept') : t('image.undo.error.fix', { the: d.the })}
         details={<>{u.error && <pre className="raw">{u.error}</pre>}<pre className="rawlog">{[...s.log].reverse().join('\n') || t('log.empty')}</pre></>}>
         <Foot back={null}><button type="button" className="btn ember" onClick={() => void f.undoFlash()}>{t('common.tryAgain')}</button></Foot>
       </Problem>
@@ -739,6 +741,7 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
         <h2 id="h">{u.own ? t('image.undo.own.title') : t('image.undo.working.title')}</h2>
         <Hands the={d.the} />
         {own}
+        {notKept}
         <Progress rows={rows} label={t('image.undo.working.progress')} />
         <Log s={s} />
       </section>

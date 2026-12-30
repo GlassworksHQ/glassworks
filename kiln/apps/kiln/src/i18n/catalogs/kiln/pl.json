@@ -659,6 +659,8 @@
   "image.undo.chooseInstall": "Wybierz inną instalację",
   "image.undo.error.title": "Przywracanie się zatrzymało",
   "image.undo.error.safe": "Nie odłączaj {the.gen} i sprawdź, czy uruchomił się ponownie. Kiln zapisał punkt przywracania w tej przeglądarce.",
+  "image.undo.error.safeNotKept": "Nie odłączaj {the.gen} i sprawdź, czy uruchomił się ponownie.",
+  "image.undo.notKept": "Ta przeglądarka nie mogła zapisać tego punktu przywracania. Zachowaj plik ZIP, dopóki nie zobaczysz oryginalnego ekranu startowego: bez niego nie spróbujesz ponownie po odświeżeniu strony.",
   "image.undo.error.fix": "Jeśli {the} nadal jest w trybie fastboot, kliknij „Spróbuj ponownie”. Możesz też przywrócić system później z tej przeglądarki lub z zapisanego pliku ZIP.",
   "image.undo.row.check": "Sprawdź punkt przywracania",
   "image.undo.row.write": "Przywróć oryginalne części",

@@ -659,6 +659,8 @@
   "image.undo.chooseInstall": "Andere Installation wählen",
   "image.undo.error.title": "Die Wiederherstellung wurde angehalten",
   "image.undo.error.safe": "Lass {the.acc} angeschlossen und sieh nach, ob der Neustart geklappt hat. Kiln hat den Wiederherstellungspunkt in diesem Browser gespeichert.",
+  "image.undo.error.safeNotKept": "Lass {the.acc} angeschlossen und sieh nach, ob der Neustart geklappt hat.",
+  "image.undo.notKept": "Dieser Browser konnte diesen Wiederherstellungspunkt nicht speichern. Behalte die ZIP-Datei, bis du den ursprünglichen Startbildschirm siehst: Ohne sie kannst du es nach dem Neuladen der Seite nicht noch einmal versuchen.",
   "image.undo.error.fix": "Wenn {the} noch im Fastboot-Modus ist, klicke auf „Erneut versuchen“. Du kannst das System auch später über diesen Browser oder aus einer gespeicherten ZIP-Datei wiederherstellen.",
   "image.undo.row.check": "Den Wiederherstellungspunkt prüfen",
   "image.undo.row.write": "Die Originalteile zurückschreiben",

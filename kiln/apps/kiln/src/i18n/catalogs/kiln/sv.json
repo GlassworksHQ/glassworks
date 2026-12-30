@@ -659,6 +659,8 @@
   "image.undo.chooseInstall": "Välj en annan installation",
   "image.undo.error.title": "Återställningen stoppades",
   "image.undo.error.safe": "Låt {the} vara ansluten och kontrollera om den har startat om. Kiln har sparat återställningspunkten i den här webbläsaren.",
+  "image.undo.error.safeNotKept": "Låt {the} vara ansluten och kontrollera om den har startat om.",
+  "image.undo.notKept": "Den här webbläsaren kunde inte spara återställningspunkten. Behåll zip-filen tills du ser den ursprungliga startskärmen: utan den kan du inte försöka igen när sidan har laddats om.",
   "image.undo.error.fix": "Om {the} fortfarande är i fastboot-läge klickar du på Försök igen. Du kan också återställa systemet senare från den här webbläsaren eller med en sparad zip-fil.",
   "image.undo.row.check": "Kontrollera återställningspunkten",
   "image.undo.row.write": "Lägg tillbaka originaldelarna",
