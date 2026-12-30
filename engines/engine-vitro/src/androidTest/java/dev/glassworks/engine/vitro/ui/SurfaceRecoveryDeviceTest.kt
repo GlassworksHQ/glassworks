@@ -150,15 +150,15 @@ class SurfaceRecoveryDeviceTest {
         }
         throw NoSuchMethodException(name)
     }
-
-    /** Lets this test process reach hidden fields (API 28 and 29): VMRuntime.setHiddenApiExemptions, reached reflectively. */
-    private fun exemptHiddenApis(): Boolean = runCatching {
-        val forName = Class::class.java.getDeclaredMethod("forName", String::class.java)
-        val getDeclaredMethod = Class::class.java.getDeclaredMethod("getDeclaredMethod", String::class.java, arrayOf<Class<*>>()::class.java)
-        val runtime = forName.invoke(null, "dalvik.system.VMRuntime") as Class<*>
-        val getRuntime = getDeclaredMethod.invoke(runtime, "getRuntime", null) as java.lang.reflect.Method
-        val exempt = getDeclaredMethod.invoke(runtime, "setHiddenApiExemptions", arrayOf(Array<String>::class.java)) as java.lang.reflect.Method
-        exempt.invoke(getRuntime.invoke(null), arrayOf("L"))
-        true
-    }.getOrDefault(false)
 }
+
+/** Lets this test process reach hidden fields (API 28 and 29): VMRuntime.setHiddenApiExemptions, reached reflectively. */
+internal fun exemptHiddenApis(): Boolean = runCatching {
+    val forName = Class::class.java.getDeclaredMethod("forName", String::class.java)
+    val getDeclaredMethod = Class::class.java.getDeclaredMethod("getDeclaredMethod", String::class.java, arrayOf<Class<*>>()::class.java)
+    val runtime = forName.invoke(null, "dalvik.system.VMRuntime") as Class<*>
+    val getRuntime = getDeclaredMethod.invoke(runtime, "getRuntime", null) as java.lang.reflect.Method
+    val exempt = getDeclaredMethod.invoke(runtime, "setHiddenApiExemptions", arrayOf(Array<String>::class.java)) as java.lang.reflect.Method
+    exempt.invoke(getRuntime.invoke(null), arrayOf("L"))
+    true
+}.getOrDefault(false)

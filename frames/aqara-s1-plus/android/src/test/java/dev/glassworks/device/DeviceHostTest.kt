@@ -19,6 +19,8 @@ import dev.glassworks.platform.AppBuild
 import dev.glassworks.update.GithubRelease
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -67,7 +69,9 @@ class DeviceHostTest {
     private class Speaker : AudioOutput {
         var rate = 0
         var done: (() -> Unit)? = null
-        override fun begin(rate: Int, width: Int, channels: Int) { this.rate = rate }
+        var heard: (() -> Unit)? = null
+        override fun begin(rate: Int, width: Int, channels: Int) { this.rate = rate; heard = null }
+        override fun heard(onHeard: () -> Unit) { heard = onHeard }
         override fun write(pcm: ByteArray) {}
         override fun end(onDone: () -> Unit) { done = onDone }
         override fun cancel() { rate = 0; done = null }
@@ -132,6 +136,15 @@ class DeviceHostTest {
         assertEquals(Chimes.RATE, speaker.rate)
         TimerBoard.dismissFinished()
         assertEquals(0, speaker.rate)
+    }
+
+    /** #5424: the panel says it rings only when the player says the chime can be heard. */
+    @Test fun aChimeADoorbellTakesThePlaceOfIsNotReportedAsHeard() = finishedTimer { speaker, doorbell ->
+        assertNotNull("the first chime is asked about", speaker.heard)
+        doorbell()
+        exec.advance(3_000)
+        assertEquals(16_000, speaker.rate)
+        assertNull("the refused repeat asks nothing", speaker.heard)
     }
 
     @Test fun aTimerRepeatWaitsForTheCurrentNotificationToFinish() = finishedTimer { speaker, doorbell ->

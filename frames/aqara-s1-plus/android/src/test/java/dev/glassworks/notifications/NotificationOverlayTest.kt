@@ -184,6 +184,37 @@ class NotificationOverlayTest {
         assertTrue(views(overlay).any { it.contentDescription == "Washer" && it.isShown })
     }
 
+    /** Two timers from other rooms on a small square panel (#5424): nothing on the dashboard's title, and both can be read. */
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // real text widths: the plain mode's letters are 1 px wide
+    fun twoBadgesOnASquarePanelLeaveTheTitleFree() {
+        fun send(title: String, tag: String, extra: String) =
+            center.handle("", title, """{"live_update":true,"tag":"$tag","critical_text":"$extra"}""")
+        fun pill(title: String): View {
+            Mockup.layout(overlay.rootView, 480, 480)
+            return views(overlay).single { it.isShown && it.contentDescription?.startsWith(title) == true }
+        }
+        fun name(title: String) = (pill(title) as ViewGroup).getChildAt(0) as TextView
+        send("Paused · Rice", "b", "4:33")
+        send("Pasta\u00a0· Kitchen", "a", "7:32")
+        assertEquals("the room goes first", listOf("PASTA", "PAUSED · RICE"), listOf("Pasta", "Paused").map { name(it).text.toString() })
+        for (n in listOf("Pasta", "Paused")) assertEquals("$n is not cut", 0, name(n).layout.getEllipsisCount(0))
+        assertEquals("a screen reader still says it", "Pasta\u00a0· Kitchen, 7:32", pill("Pasta").contentDescription)
+        assertEquals(bounds(pill("Pasta")).top, bounds(pill("Paused")).top)
+        assertTrue("${bounds(pill("Pasta"))}", bounds(pill("Pasta")).left >= 96 && bounds(pill("Paused")).right <= 384)
+
+        send("Pausiert · Kartoffelgratin mit Bergkäse", "b", "1:12:33")
+        send("Kartoffelgratin mit Bergkäse\u00a0· Arbeitszimmer im Dachgeschoss", "a", "1:11:53")
+        val (one, two) = listOf(pill("Kartoffel"), pill("Pausiert")).map(::bounds)
+        assertTrue("one above the other: $one $two", two.top >= one.bottom + 6)
+        assertTrue("$one $two", minOf(one.left, two.left) >= 96 && maxOf(one.right, two.right) <= 384)
+        assertTrue("enough of the name to know the timer", name("Pausiert").layout.getEllipsisStart(0) >= "PAUSIERT · KAR".length)
+        pill("Pausiert").performClick()
+        Mockup.layout(overlay.rootView, 480, 480)
+        val card = bounds(views(overlay).single { it.javaClass.simpleName == "ExpandedCard" })
+        assertTrue("the card is below both: $card", card.top >= two.bottom + 6 && card.bottom <= 480)
+    }
+
     @Test @Config(qualifiers = "w1440dp-h720dp-land-mdpi")
     fun shardsAndNotificationsOnAWidePanel() = shardAndNotification(1440, 720)
 

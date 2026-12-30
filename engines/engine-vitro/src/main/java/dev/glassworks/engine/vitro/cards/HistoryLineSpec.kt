@@ -47,7 +47,7 @@ internal fun stateHistoryLineSpec(
     }
     // The same bounds as the chart drawn, so the shared y-axis width is measured from its labels.
     return LineChartSpec(lines, start, end, u.unit, defaultHistoryChartHeight(widthCss), false,
-        minYAxis, maxYAxis, fitYData = fitYData) to legend
+        minYAxis, maxYAxis, fitYData = fitYData, noiseIsFlat = HaRelease.has(HaChange.CHART_NOISE_FLAT, ctx.haConfig())) to legend
 }
 
 /** [u]'s series up to [end], as HA makes them at [now], before any is left out for the chart's width. */

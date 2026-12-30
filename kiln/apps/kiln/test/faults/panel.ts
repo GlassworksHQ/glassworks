@@ -10,6 +10,8 @@ export interface Fixture {
   asset?(name: string): Uint8Array;
   patched: Uint8Array;
   copy?: string;
+  /** Why the device wouldn't start with these partitions, if it wouldn't: checked wherever a run stops, or has `finished`. */
+  wontStart?(parts: Parts, finished: boolean): string | undefined;
 }
 
 export function clone(parts: Parts): Parts {
@@ -44,16 +46,29 @@ export class Panel {
     const files = this.backups.files.bind(this.backups);
     this.backups.files = async (meta: BackupMeta) => {
       const result = await files(meta);
-      if (meta.checkpoint) {
-        const stock = this.stock(fixture.copy!);
-        this.checkpoint = result.some(f => equal(f.data.slice(-stock.length), stock));
-      } else this.checkedMain = true;
+      this.sawLoaderCopy(result);
+      if (!meta.checkpoint) this.checkedMain = true;
       if (!meta.checkpoint && !meta.bootWasPatched && this.plan.parts.every(part => result.some(f => f.part === part))
         && this.plan.restore.every(part => result.some(f => f.part === part && equal(f.data, this.stock(part))))) {
         this.saved.add(meta.id);
       }
       return result;
     };
+    // A later connect reuses a copy an earlier one saved: it reads that one part back.
+    const file = this.backups.file.bind(this.backups);
+    this.backups.file = async (meta: BackupMeta, part: string) => {
+      const result = await file(meta, part);
+      if (result) this.sawLoaderCopy([result]);
+      return result;
+    };
+  }
+
+  /** The stock loader came back from storage in this session, from its own checkpoint or from a full backup. */
+  private sawLoaderCopy(read: { data: Uint8Array }[]) {
+    const { copy } = this.fixture;
+    if (!copy) return;
+    const stock = this.stock(copy);
+    if (read.some(f => equal(f.data.slice(-stock.length), stock))) this.checkpoint = true;
   }
 
   stock(name: string) {
@@ -113,6 +128,8 @@ export class Panel {
 
   assertState(success: boolean, expected?: Parts) {
     const { disk, plan, flow } = this;
+    const stuck = this.fixture.wontStart?.(disk.parts, success);
+    check(!stuck, stuck ?? '');
     if (flow !== 'factory') check(!disk.resets, 'settings erased');
     if (this.wipe) check(equal(this.bytes(this.wipe).subarray(2048), this.stock(this.wipe).subarray(2048)), 'changed misc outside reset request');
     for (const [part, data] of this.fixture.stock) {

@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.cards.ZoomableChart
 import dev.glassworks.engine.vitro.cards.linesShown
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import org.json.JSONArray
 import org.json.JSONObject
@@ -190,9 +191,10 @@ class StatisticsZoomTest {
     private val now = start + 48 * hour
     private val store = EntityStore()
     private var answer = JSONObject()
+    private var version = "2026.12.1"
     private val activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val ctx by lazy {
-        testContext(activity, store, session = testSession(store = store, now = { now }, haConfig = { JSONObject().put("version", "2026.12.1") },
+        testContext(activity, store, session = testSession(store = store, now = { now }, haConfig = { JSONObject().put("version", version) },
             callWs = { msg, done -> if (msg.optString("type") == "recorder/statistics_during_period") done(true, answer, null) else done(false, null, null) }), viewIndex = -1)
     }
 
@@ -238,6 +240,41 @@ class StatisticsZoomTest {
             assertNotNull(type, all(card).singleOrNull { it is ChartZoomSlider && it.isShown })
             val lo = chart.chart.builtScene!!.let { it.timeAt(it.plot!!.left) }
             assertTrue("$type: 40 % on", lo > start + 15 * hour)
+        }
+    }
+
+    /** Two fingers a tenth of the way apart, then all the way: from 2027.1 at least a quarter of the bars shows. */
+    private fun pinchedSpan(type: String): Double {
+        val chart = host(card(type))
+        ChartPinches(chart, chart, type) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20)) }.run {
+            move(230f to 270f, 60f to 440f)
+            lift()
+        }
+        return chart.zoom.end - chart.zoom.start
+    }
+
+    @Test fun aPinchLeavesAlmostNoBarsUntilJanuary() {
+        assertTrue(pinchedSpan("bar") < 20)
+    }
+
+    @Test fun aPinchLeavesAQuarterOfTheBarsFromJanuary() {
+        version = "2027.1.0"
+        assertEquals(25.0, pinchedSpan("bar"), 1e-6)
+    }
+
+    @Test fun aPinchOnALineStaysFree() {
+        version = "2027.1.0"
+        assertTrue(pinchedSpan("line") < 20)
+    }
+
+    @Test fun theBarUnderTheBarsStopsAtAQuarterToo() {
+        for ((v, least) in listOf("2026.12.1" to 1f, "2027.1.0" to 25f)) {
+            version = v
+            val fresh = testContext(activity, store, session = testSession(store = store, now = { now }, haConfig = { JSONObject().put("version", v) }), viewIndex = -1)
+            val chart = ZoomableChart(fresh).apply { bars = true }
+            chart.show(40.0, 80.0)
+            val end = all(chart).filterIsInstance<ChartZoomSlider>().single().let { s -> (0 until s.childCount).map(s::getChildAt).single { it.contentDescription == HaText.ui("ui.components.history_charts.zoom_end") } }
+            assertEquals(v, 40f + least, end.createAccessibilityNodeInfo().rangeInfo.min, 0.01f)
         }
     }
 

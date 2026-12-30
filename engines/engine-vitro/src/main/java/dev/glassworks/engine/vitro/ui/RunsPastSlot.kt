@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.ui
 
 import android.content.Context
 import android.view.View
+import android.view.ViewGroup
 import android.widget.ScrollView
 import java.util.Collections
 import java.util.WeakHashMap
@@ -18,6 +19,10 @@ internal interface RunsPastSlot {
     /** How far its content runs past the bottom of the card's view, px, whether or not there's room for it; 0 for not at all. */
     val runsPastSlotPx: Int
 }
+
+/** Whether [view], or a card in it, can show past its slot. How far at another width, only a measure says. */
+internal fun canRunPastSlot(view: View): Boolean =
+    view is RunsPastSlot || view is ViewGroup && (0 until view.childCount).any { canRunPastSlot(view.getChildAt(it)) }
 
 /** Tells the scroller this card is in that its [RunsPastSlot.runsPastSlotPx] may be another. Main thread. */
 internal fun <T> T.runsPastSlotChanged() where T : View, T : RunsPastSlot {

@@ -13,40 +13,94 @@ export const PANE_FILES: readonly PaneInfo[] = [
     ],
     "status": "stable",
     "docs": "docs/esphome.md#voice-assistant",
+    "blueprints": [
+      {
+        "file": "blueprints/timers-in-every-room.yaml",
+        "summary": "A timer shows on all your panels, rings where someone is, and stops everywhere at once."
+      }
+    ],
     "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"9\" y=\"3\" width=\"6\" height=\"11\" rx=\"3\"/><path d=\"M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21\"/></svg>",
     "source": "panes/assist/src/main/java/dev/glassworks/assist",
     "words": {
       "de": {
         "name": "Assist",
-        "does": "Aktivierungswort und Anzeige für die Sprachsteuerung."
+        "does": "Aktivierungswort und Anzeige für die Sprachsteuerung.",
+        "blueprints": [
+          {
+            "file": "blueprints/timers-in-every-room.yaml",
+            "summary": "Ein Timer erscheint auf allen Panels, klingelt dort, wo jemand ist, und endet überall gleichzeitig."
+          }
+        ]
       },
       "es": {
         "name": "Assist",
-        "does": "Palabra de activación y capa de voz."
+        "does": "Palabra de activación y capa de voz.",
+        "blueprints": [
+          {
+            "file": "blueprints/timers-in-every-room.yaml",
+            "summary": "Un temporizador aparece en todos los paneles, suena donde hay alguien y se detiene en todos a la vez."
+          }
+        ]
       },
       "fr": {
         "name": "Assist",
-        "does": "Mot d’activation et surimpression vocale."
+        "does": "Mot d’activation et surimpression vocale.",
+        "blueprints": [
+          {
+            "file": "blueprints/timers-in-every-room.yaml",
+            "summary": "Un minuteur s’affiche sur tous les panneaux, sonne là où il y a quelqu’un et s’arrête partout en même temps."
+          }
+        ]
       },
       "it": {
         "name": "Assist",
-        "does": "Parola di attivazione e interfaccia vocale in sovrimpressione."
+        "does": "Parola di attivazione e interfaccia vocale in sovrimpressione.",
+        "blueprints": [
+          {
+            "file": "blueprints/timers-in-every-room.yaml",
+            "summary": "Un timer appare su tutti i pannelli, suona dove c’è qualcuno e si ferma ovunque nello stesso momento."
+          }
+        ]
       },
       "nl": {
         "name": "Assist",
-        "does": "Activeringswoord en een overlay voor spraakbediening."
+        "does": "Activeringswoord en een overlay voor spraakbediening.",
+        "blueprints": [
+          {
+            "file": "blueprints/timers-in-every-room.yaml",
+            "summary": "Een timer staat op al je panelen, gaat af waar iemand is en stopt overal tegelijk."
+          }
+        ]
       },
       "pl": {
         "name": "Assist",
-        "does": "Słowo wybudzające i nakładka do sterowania głosem."
+        "does": "Słowo wybudzające i nakładka do sterowania głosem.",
+        "blueprints": [
+          {
+            "file": "blueprints/timers-in-every-room.yaml",
+            "summary": "Minutnik widać na wszystkich panelach, dzwoni tam, gdzie ktoś jest, i wyłącza się wszędzie naraz."
+          }
+        ]
       },
       "pt-BR": {
         "name": "Assist",
-        "does": "Palavra de ativação e sobreposição de voz."
+        "does": "Palavra de ativação e sobreposição de voz.",
+        "blueprints": [
+          {
+            "file": "blueprints/timers-in-every-room.yaml",
+            "summary": "Um temporizador aparece em todos os painéis, toca onde há alguém e para em todos ao mesmo tempo."
+          }
+        ]
       },
       "sv": {
         "name": "Assist",
-        "does": "Väckningsord och ett fönster som visar vad du säger och svaret du får."
+        "does": "Väckningsord och ett fönster som visar vad du säger och svaret du får.",
+        "blueprints": [
+          {
+            "file": "blueprints/timers-in-every-room.yaml",
+            "summary": "En timer syns på alla paneler, ringer där någon är och stoppas överallt samtidigt."
+          }
+        ]
       }
     }
   },

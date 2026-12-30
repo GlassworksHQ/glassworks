@@ -38,7 +38,7 @@
 }
 
 .input:focus-visible + .btn {
-  outline: 2px solid var(--sky);
+  outline: 2px solid var(--ink-sky);
   outline-offset: 2px;
 }
 

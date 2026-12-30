@@ -276,7 +276,7 @@ describe('Mirror 1.1 concatenated U-Boot RAM layout planner', () => {
 });
 
 describe('Mirror 1.1 RAM helper scripts safety & syntax', () => {
-  it('uses u:r:magisk:s0 (never u:r:su:s0), avoids toybox-incompatible conv=fsync, and passes sh -n', () => {
+  it('uses u:r:magisk:s0 (never u:r:su:s0), uses conv=fsync only in Undo\'s own steps, and passes sh -n', () => {
     const activeRc = RAMHELPER_RC.split(/\r?\n/).filter((l) => !/^\s*#/.test(l)).join('\n');
     expect(activeRc).not.toMatch(/\bu:r:su:s0\b/);
     expect(activeRc).toContain('u:r:magisk:s0');
@@ -291,10 +291,17 @@ describe('Mirror 1.1 RAM helper scripts safety & syntax', () => {
       ['ramhelper_ops.sh', RAMHELPER_OPS_SH],
     ] as const) {
       expect(script.startsWith('#!/system/bin/sh\n'), `${name} shebang`).toBe(true);
-      expect(script, `${name} must not use conv=fsync (Android 10 toybox dd)`).not.toContain('conv=fsync');
+      // PR #5005 kept it out of the install's steps as something toybox's dd doesn't take. Android 10's does, by its source
+      // (research/undo.md), but those steps have run on a real Mirror as they are. Undo's try it on a file in RAM first.
+      const install = script.replace(/\n {6}# The three steps below are Undo's alone[\s\S]*?\n(?= {6}reboot\))/, '\n');
+      expect(install, `${name}: the install's steps`).not.toMatch(/conv=\S*fsync/);
       // Verify POSIX shell syntax with /bin/sh -n
       execFileSync('/bin/sh', ['-n'], { input: script, stdio: ['pipe', 'pipe', 'pipe'] });
     }
+    // tried before the first write to the eMMC, on a file in the helper's RAM
+    const erase = RAMHELPER_OPS_SH.slice(RAMHELPER_OPS_SH.indexOf('erase-userdata)'));
+    expect(erase.indexOf('of="$K/flush.probe"')).toBeGreaterThan(0);
+    expect(erase.indexOf('of="$K/flush.probe"')).toBeLessThan(erase.indexOf('of="$dst"'));
   });
 
   it('ramhelper_prep.sh rewrites only /data to /dev/block/ram0 while preserving globs and other fstab entries', () => {

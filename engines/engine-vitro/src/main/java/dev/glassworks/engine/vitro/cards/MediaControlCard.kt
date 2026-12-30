@@ -76,14 +76,16 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
     private val eid = config.entity
     private val background = MediaBackgroundView()
     private val stateIcon = MdiIconView(ctx.context)
-    private val nameView = label(14f, Inter.REGULAR)
+    /** What `--ha-font-size-m` makes of its 14 px: the title is 1.2em of it. */
+    private val textScale = ctx.pageCssPx(PageSize.M) / 14f
+    private val nameView = label(ctx.pageSize(PageSize.M), Inter.REGULAR)
     private val moreIcon = MdiIconView(ctx.context)
     private val more = button(moreIcon, MORE_CSS, MORE_ICON_CSS).apply { contentDescription = HaText.ui("ui.panel.lovelace.editor.action-editor.actions.more-info") }
     // `.media-info`: `text-overflow: ellipsis; white-space: nowrap; overflow: hidden` (hui-media-control-card.ts:804-808),
     // the title in hui-marquee's `.marquee-inner` (`text-overflow: ellipsis; overflow: hidden`, hui-marquee.ts:70-76).
-    private val titleView = label(16.8f, Inter.REGULAR, cut = true)
-    private val descriptionView = label(14f, Inter.REGULAR, cut = true)
-    private val nameRow = MediaNameRow(nameView, ctx.dp)
+    private val titleView = label(16.8f * (ctx.pageSize(PageSize.M) / 14f), Inter.REGULAR, cut = true)
+    private val descriptionView = label(ctx.pageSize(PageSize.M), Inter.REGULAR, cut = true)
+    private val nameRow = MediaNameRow(nameView, ctx.dp, textScale)
     private val mediaInfo = MediaInfoColumn(nameRow, descriptionView, ctx.dp)
     private val start = GeckoCenterRow(ctx.context)
     private val end = GeckoCenterRow(ctx.context)
@@ -101,7 +103,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
     override val exactHeightPx: Float
         get() = mediaControlExactHeightPx(measuredHeight, nameRow.measuredHeight, nameRow.lineHeightPx, nameRow.exactLinePx,
             lower.visibility == VISIBLE && titleControls.visibility == VISIBLE && mediaInfo.visibility == VISIBLE, mediaInfo.measuredHeight, ctx.dp,
-            descriptionView.visibility == VISIBLE) + nameRow.insetRemainderPx
+            descriptionView.visibility == VISIBLE, textScale) + nameRow.insetRemainderPx
 
     private var last: EntityState? = null
     private var narrow = false
@@ -158,9 +160,10 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         // `.media-info`: hui-marquee (`font-size: 1.2em`, 1em tall: 20.16 px), `margin-bottom: 4px`, then the 22.4 px
         // line under it, 46.56 px in all. Chrome snaps the block's edges, not each line's height: at 1.5x it's 70 px,
         // where lines rounded one by one gave 30 + 6 + 33 = 69 (#1048).
-        val titlePx = (MARQUEE_CSS * ctx.dp).roundToInt()
-        val titleGapPx = ((MARQUEE_CSS + 4f) * ctx.dp).roundToInt() - titlePx
-        val descriptionPx = ((MARQUEE_CSS + 4f + DESCRIPTION_LINE_CSS) * ctx.dp).roundToInt() - titlePx - titleGapPx
+        val marquee = MARQUEE_CSS * textScale
+        val titlePx = (marquee * ctx.dp).roundToInt()
+        val titleGapPx = ((marquee + 4f) * ctx.dp).roundToInt() - titlePx
+        val descriptionPx = ((marquee + 4f + DESCRIPTION_LINE_CSS * textScale) * ctx.dp).roundToInt() - titlePx - titleGapPx
         mediaInfo.addView(titleView, LinearLayout.LayoutParams(MATCH_PARENT, titlePx).apply { bottomMargin = titleGapPx })
         mediaInfo.addView(descriptionView, LinearLayout.LayoutParams(MATCH_PARENT, descriptionPx))
         titleControls.addView(mediaInfo, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { marginStart = ctx.px(CONTROLS_REACH_CSS) })
@@ -274,7 +277,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
             nameView.text = name
             // A name that wraps (a 150 px card's "Living Room" over "Speaker") stacks its 22.4 px lines unrounded, each
             // baseline where GeckoView snaps it: the second 1 device px higher than the rounded 34 px first line puts it.
-            lineBox(ctx, nameView, 14f, 1.6f, gecko = true)
+            lineBox(ctx, nameView, ctx.pageSize(PageSize.M), 1.6f, gecko = true)
         }
         moreIcon.setIcon("mdi:dots-vertical", fg)
         sizeMoreInfo(narrow && !veryNarrow)
@@ -332,7 +335,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
                     setGuardedClickListener { eid?.let { if (ctx.scope.lookOnly) ctx.openMoreInfo(it) else GroupSpeakersDialog.show(ctx, it) } }
                 }
                 val members = (s.attributes["group_members"] as? List<*>)?.size ?: 0
-                if (members > 1) join.addView(label(12f, Inter.REGULAR).showGroupCount(ctx, members), FrameLayout.LayoutParams(WRAP_CONTENT, ctx.px(16f), Gravity.TOP or Gravity.END))
+                if (members > 1) join.addView(label(ctx.pageSize(PageSize.XS), Inter.REGULAR).showGroupCount(ctx, members), FrameLayout.LayoutParams(WRAP_CONTENT, ctx.px(maxOf(16f, 1.6f * ctx.pageCssPx(PageSize.XS))), Gravity.TOP or Gravity.END))
                 end.addView(join, LinearLayout.LayoutParams(ctx.px(endSize), ctx.px(endSize)))
             }
         }

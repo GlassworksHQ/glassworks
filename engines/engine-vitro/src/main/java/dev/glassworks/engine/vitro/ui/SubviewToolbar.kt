@@ -54,7 +54,7 @@ internal fun VitroView.subviewBackRow(view: ViewConfig, ctx: VitroCardContext): 
         setOnClickListener { if (!subviewBack(ctx.navigateReplace)) pageBack?.invoke() }
     }
     val sidebarToggle = if (panel) SidebarToggle(this, theme, panel = true) else null
-    val size = if (panel) 20f else theme.headerSize(true)
+    val size = theme.headerSize(true)
     val title = TextView(context).apply {
         text = view.title
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, size)
@@ -67,7 +67,7 @@ internal fun VitroView.subviewBackRow(view: ViewConfig, ctx: VitroCardContext): 
     }
     val buttons = HeaderButtons(this, theme, panel)
     return SubviewToolbar(
-        this, panel, border, borderColor, px(height), backButton, sidebarToggle, title, buttons,
+        this, panel, border, borderColor, span(dp, 0f, height), backButton, sidebarToggle, title, buttons,
     ).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
