@@ -765,10 +765,10 @@ class CalendarPanelTest {
         click("Month")
         val grid = all(panel).filterIsInstance<CalendarWeeksView>().single()
         val forward = android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
-        assertTrue(grid.accessibilityNodeProvider.performAction(-1, forward, null))
-        repeat(9) { grid.accessibilityNodeProvider.performAction(-1, forward, null) }
+        assertTrue(grid.accessibilityNodeProvider!!.performAction(-1, forward, null))
+        repeat(9) { grid.accessibilityNodeProvider!!.performAction(-1, forward, null) }
         assertFalse(grid.canScrollVertically(1))
-        repeat(9) { grid.accessibilityNodeProvider.performAction(-1, android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD, null) }
+        repeat(9) { grid.accessibilityNodeProvider!!.performAction(-1, android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD, null) }
         assertFalse(grid.canScrollVertically(-1))
         grid.isFocusableInTouchMode = true
         assertTrue(grid.requestFocus())
