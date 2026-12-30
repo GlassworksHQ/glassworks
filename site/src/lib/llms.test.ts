@@ -50,4 +50,7 @@ it("points an agent with only a panel's address at the guides, and never at an i
     expect(pages.has(page), page).toBe(true);
   }
   expect(txt).not.toContain("skills add");
+  // where the dashboard goes is said before the command that sends it
+  expect(txt.indexOf("This sends the dashboard to us")).toBeGreaterThan(0);
+  expect(txt.indexOf("This sends the dashboard to us")).toBeLessThan(txt.indexOf("https://www.glassworks.dev/api/vitro/check"));
 });
