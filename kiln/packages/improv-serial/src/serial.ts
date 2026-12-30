@@ -141,6 +141,11 @@ export interface ByteStream {
   close(): Promise<void>;
 }
 
+/** The device answered and said no. Its message is the device's. */
+export class ImprovRefused extends Error {
+  override name = 'ImprovRefused';
+}
+
 export class ImprovSerialClient {
   private reader = new PacketReader();
   private waiters: { match: (p: Packet) => boolean; resolve: (p: Packet) => void }[] = [];
@@ -173,7 +178,7 @@ export class ImprovSerialClient {
   private next(match: (p: Packet) => boolean, timeoutMs: number, what: string): Promise<Packet> {
     const queued = this.inbox.findIndex(match);
     if (queued >= 0) return Promise.resolve(this.inbox.splice(queued, 1)[0]!);
-    return new Promise((resolve, reject) => {
+    const answer = new Promise<Packet>((resolve, reject) => {
       const w = { match, resolve: (p: Packet) => { clearTimeout(t); resolve(p); } };
       const t = setTimeout(() => {
         this.waiters.splice(this.waiters.indexOf(w), 1);
@@ -181,6 +186,8 @@ export class ImprovSerialClient {
       }, timeoutMs);
       this.waiters.push(w);
     });
+    answer.catch(() => {}); // a write that fails leaves nobody waiting for it
+    return answer;
   }
 
   private errorOrNot(p: Packet): string | undefined {
@@ -239,9 +246,9 @@ export class ImprovSerialClient {
     try {
       await this.io.write(wifiSettings(ssid, psk));
       const p = await done;
-      if (p.type === PacketType.State) throw new Error(stateMessage(State.Stopped, this.device));
+      if (p.type === PacketType.State) throw new ImprovRefused(stateMessage(State.Stopped, this.device));
       const err = this.errorOrNot(p);
-      if (err) throw new Error(err);
+      if (err) throw new ImprovRefused(err);
       return parseResult(p.data).strings[0] ?? '';
     } finally {
       this.onState = prev;

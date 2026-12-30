@@ -24,7 +24,10 @@ function untilAbort<T>(p: Promise<T>, signal: AbortSignal | undefined, late: (v:
   });
 }
 
-/** Runs `cmd` and returns its output (stdout + stderr) and exit code; `signal` rejects it at once. */
+/**
+ * Runs `cmd` and returns its output (stdout + stderr) and exit code; `signal` rejects it at once. Code -1: the stream ended
+ * before the command said one, which is what a pulled cable can look like. It may have run or not.
+ */
 export async function run(spawner: Spawner, cmd: string, signal?: AbortSignal): Promise<{ out: string; code: number }> {
   signal?.throwIfAborted();
   // a process that arrives after the abort is closed, so nothing keeps running on the panel
@@ -32,5 +35,6 @@ export async function run(spawner: Spawner, cmd: string, signal?: AbortSignal): 
   const text = await untilAbort(proc.output.pipeThrough(new TextDecoderStream()).pipeThrough(new ConcatStringStream()), signal);
   const i = text.lastIndexOf(RC);
   if (i < 0) return { out: text, code: -1 };
-  return { out: text.slice(0, i), code: Number.parseInt(text.slice(i + RC.length), 10) };
+  const code = Number.parseInt(text.slice(i + RC.length), 10);
+  return { out: text.slice(0, i), code: Number.isNaN(code) ? -1 : code };
 }

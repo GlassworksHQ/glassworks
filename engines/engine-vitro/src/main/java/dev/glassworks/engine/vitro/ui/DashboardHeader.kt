@@ -132,7 +132,7 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
             theme = style
             backArrow = wantBack
             words = HaText.version
-            setBackgroundColor(owner.headerBackground(style))
+            setBackgroundColor(headerBackground(style))
             val (size, color) = headerBorder(style.vars["app-header-border-bottom"], style.vars["divider-color"])
             border = if (size > 0f) (dp * size).toInt().coerceAtLeast(1) else 0
             rule.color = color
@@ -148,7 +148,7 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
                 val scroll = TabScroll(context)
                 strip = scroll
                 addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, barHeight))
-                scroll.addControls(this, owner.headerBackground(style), style.headerText(), px(21))
+                scroll.addControls(this, headerBackground(style), style.headerText(), px(21))
                 dashboard.views.forEachIndexed { i, view ->
                     if (!view.subview) scroll.row.addView(tab(i, view, style), LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, barHeight))
                 }
@@ -409,3 +409,12 @@ private class TabScroll(context: Context) : HorizontalScrollView(context) {
         else if (tab.right > scrollX + width) scrollTo(tab.right - width, 0)
     }
 }
+
+/**
+ * HA's toolbar behind the view tabs (`hui-root`'s `.header`, frontend 20261125.1): `--app-header-background-color`,
+ * with no fallback of its own. HA's theme sets it to `--sidebar-background-color`, which it sets to
+ * `--card-background-color`: the theme variable, never the card-only `--ha-card-background` or a card-mod style, so
+ * a theme with transparent cards keeps its toolbar (Greptile on #952). Past those, HA's own card background.
+ */
+internal fun headerBackground(theme: ResolvedTheme): Int =
+    theme.headerSurface()

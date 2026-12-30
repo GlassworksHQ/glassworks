@@ -22,7 +22,7 @@ import type { AppPhase, DemoFrame } from '@glassworks/kiln-core';
 import fixture from './dashboard-demo.json';
 import { Session, type SessionDeps } from './session';
 
-export const DEMOS = ['run', 'selftest', 'connect', 'connect-beta', 'connect-waiting', 'connect-found', 'wrong-device', 'ask-fastboot', 'install', 'install-loader', 'install-backup', 'install-saved', 'ask-adb', 'first-boot', 'app', 'app-update', 'app-installing', 'app-keyboard', 'wifi', 'wifi-new', 'wifi-fail', 'home-assistant', 'home-assistant-signed-in', 'dashboard', 'dashboard-many', 'shards', 'panes', 'panes-busy', 'panes-refused', 'radio', 'radio-next', 'radio-thread', 'radio-thread-old',
+export const DEMOS = ['run', 'selftest', 'connect', 'connect-beta', 'connect-waiting', 'connect-found', 'wrong-device', 'same-panel', 'same-panel-unsure', 'ask-fastboot', 'install', 'install-loader', 'install-backup', 'install-saved', 'ask-adb', 'first-boot', 'app', 'app-update', 'app-installing', 'app-keyboard', 'wifi', 'wifi-new', 'wifi-fail', 'home-assistant', 'home-assistant-signed-in', 'dashboard', 'dashboard-many', 'shards', 'panes', 'panes-busy', 'panes-refused', 'radio', 'radio-next', 'radio-thread', 'radio-thread-old',
   'done', 'done-old-boot', 'done-launchers', 'done-kept-newer', 'undo', 'undo-many', 'undo-damaged', 'undo-earlier', 'undo-checking', 'undo-none', 'undo-changed', 'undo-locked', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-fw-mismatch', 'undo-fw-mismatch-match', 'undo-apps-back', 'undo-in-recovery', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'undo-done-skipped', 'undo-done-disabled', 'undo-disabled', 'undo-launcher-unknown', 'undo-admin', 'error', 'error-written', 'error-loader', 'error-loader-put-back', 'error-loader-copy', 'error-denied', 'error-denied-written', 'error-undo-backup-refused', 'error-undo-wipe-refused', 'error-writes-refused', 'error-writes-stopped', 'error-undo-no-room', 'error-undo-other-request', 'error-undo-denied', 'error-pending-reset', 'error-pending-recovery', 'error-boot-mismatch', 'error-boot-interrupted',
   'error-no-recovery', 'error-secure-boot', 'error-not-this-panel', 'error-usb-unreliable', 'error-download', 'error-release', 'error-no-release', 'error-not-started', 'error-adb-held',
   'error-splash-logo', 'error-backup-verify', 'error-loader-unconfirmed',
@@ -406,6 +406,11 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       dispatch({ type: 'start', flow: 'install', now: Date.now() });
       progress(0.01, 'boot', t('wizard.firing.start'), '');
       return;
+    case 'same-panel': // Try again found another panel of this model
+    case 'same-panel-unsure': // one that Kiln can't tell from the first
+      dispatch({ type: 'go', screen: 'setup', flow: 'install' });
+      dispatch({ type: 'same-panel', ask: which === 'same-panel' ? 'other' : 'unsure' });
+      return;
     case 'wrong-device': {
       const other = FRAMES.find((f) => f.id !== frame.id && f.kind === 'full' && kilnRoute(f))
         ?? FRAMES.find((f) => f.id !== frame.id && kilnRoute(f));
@@ -716,7 +721,7 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       other.set(new TextEncoder().encode('bootonce-bootloader'));
       let err: unknown;
       try { assertNoPendingReset(other, 'misc'); } catch (e) { err = e; }
-      dispatch({ type: 'fail', failure: explain(err, 3, 'none', false, undefined, 2) });
+      dispatch({ type: 'fail', failure: explain(err, 3, 'none', false, 'apps', 2) });
       return;
     }
     case 'error-undo-denied':

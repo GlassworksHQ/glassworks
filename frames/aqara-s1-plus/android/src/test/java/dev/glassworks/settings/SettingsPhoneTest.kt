@@ -27,6 +27,7 @@ class SettingsPhoneTest {
 
     private fun open(): KioskSettingsOverlay {
         val a = Mockup.activity()
+        KioskPrefs(a).screenMode = "presence" // its idle timeout is a row then
         val o = KioskSettingsOverlay(a)
         a.setContentView(o, ViewGroup.LayoutParams(-1, -1))
         o.show(MenuFixture.model(a, radioDefinition(a, FixedReadout(null, running = true))))
@@ -60,8 +61,8 @@ class SettingsPhoneTest {
         Mockup.idle(); lay(o)
         assertTrue(o.pageShown)
         assertTrue(shown(o, "‹  Settings"))
-        assertTrue("the page's rows", shown(o, "Turn off when idle"))
-        val page = generateSequence(Mockup.label(o, "Turn off when idle") as View) { it.parent as? View }.first { it is android.widget.ScrollView }
+        assertTrue("the page's rows", shown(o, "Idle timeout"))
+        val page = generateSequence(Mockup.label(o, "Idle timeout") as View) { it.parent as? View }.first { it is android.widget.ScrollView }
         assertTrue("the page takes the screen's width: ${page.width} of ${o.width}", page.width == o.width)
         o.back()
         Mockup.idle(); lay(o)
@@ -107,7 +108,7 @@ class SettingsPhoneTest {
         val o = open()
         o.previewSection("screen")
         Mockup.idle(); lay(o)
-        row(o, "Turn off when idle").performClick()
+        row(o, "Idle timeout").performClick()
         Mockup.idle()
         val card = generateSequence(Mockup.label(o, "Cancel") as View) { it.parent as? View }.first { (it.parent as? View)?.isClickable == true && it.isClickable }
         Mockup.layout(o, 720, 1280)
@@ -262,13 +263,14 @@ class SettingsPhoneTest {
     @Config(qualifiers = "w960dp-h480dp-land-hdpi")
     fun aPanelShowsBoth() {
         val a = Mockup.activity()
+        KioskPrefs(a).screenMode = "presence" // its idle timeout is a row then
         val o = KioskSettingsOverlay(a)
         a.setContentView(o, ViewGroup.LayoutParams(-1, -1))
         o.show(MenuFixture.model(a, radioDefinition(a, FixedReadout(null, running = true))))
         o.previewSection("screen")
         Mockup.idle(); lay(o)
         assertTrue(o.pageShown)
-        assertTrue(shown(o, "Turn off when idle"))
+        assertTrue(shown(o, "Idle timeout"))
         assertTrue("the sidebar beside it", row(o, "About").isShown)
         assertFalse(shown(o, "‹  Settings"))
     }
