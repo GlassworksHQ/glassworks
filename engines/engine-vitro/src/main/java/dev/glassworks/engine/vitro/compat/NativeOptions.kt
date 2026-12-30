@@ -53,7 +53,8 @@ private val T = Catalog("vitro")
  * - `{"paint": "color"}`: a color of a card's own CSS ([CssPaint]): a CSS color name, hex, `rgb()`, `hsl()`, `hwb()`, or a
  *   `var()` of one. With `"background"` also `none`, with `"border"` a width in px, `solid` and a color, `none` or 0.
  * - `{"sheet": {".selector": {"keys": {"property": spec}}}}`: a text of flat CSS ([CssSheet]) with these selectors alone, each with
- *   these properties and values. One thing outside the lists and none of it is drawn.
+ *   these properties and values. With `"controlLine": "jinja"` check all branches together, skipping only standalone
+ *   control tags. One thing outside the lists and none of it is drawn.
  * - `{"gap": "why"}`: never drawn exactly, so it always falls back.
  *
  * Any spec object may carry `"why"`, a short reason the checker quotes, and `"note"`, the longer evidence for whoever
@@ -294,9 +295,8 @@ object NativeOptions {
                 spec.has("paint") -> if (value !is String || !painted(value, spec.getString("paint"))) fail(path, why = why)
                 spec.has("sheet") -> {
                     // Bubble lets HA choose declarations. Check all branches together before routing the card.
-                    val css = if (value is String && spec.has("controlLine") && value.length <= CssSheet.MAX_LENGTH) {
-                        val control = patternRegex(spec.getString("controlLine"))
-                        value.split('\n').joinToString("\n") { if (control.matches(it)) "" else it }
+                    val css = if (value is String && spec.opt("controlLine") == "jinja" && value.length <= CssSheet.MAX_LENGTH) {
+                        value.split('\n').joinToString("\n") { if (JINJA_CONTROL_LINE.matches(it)) "" else it }
                     } else value
                     sheetProblem(css, spec.getJSONObject("sheet"))?.let { fail(path, it, why) }
                 }
@@ -452,6 +452,7 @@ object NativeOptions {
     /** A template or a JavaScript one in an entity id: what it gives isn't known here, and Vitro would look for it as written. */
     private val ENTITY_TEMPLATE = Regex("""\{\{|\{%|\[\[\[""")
     private val SAFE = Regex("""^[A-Za-z0-9_:+\-]{1,48}$""")
+    private val JINJA_CONTROL_LINE = Regex("""[\x20\t]*\{%[\x20\t]*(?:(?:if|elif)[\x20\t][^{}%\r\n]+|set[\x20\t]+[A-Za-z_][A-Za-z_0-9]*[\x20\t]*=[^{}%\r\n]+|(?:else|endif)[\x20\t]*)%\}[\x20\t]*\r?""")
     private val CSS_NAME = Regex("""[.:]?[A-Za-z0-9_-]{1,64}""")
     private const val SUB_BUTTON_PATTERN = ".bubble-sub-button-*"
     private val SUB_BUTTON_INDEX = Regex("""\.bubble-sub-button-[1-9][0-9]{0,3}""")

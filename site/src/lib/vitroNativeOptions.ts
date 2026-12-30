@@ -42,6 +42,8 @@ export interface HaReads {
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
 const has = (o: Obj, k: string) => Object.prototype.hasOwnProperty.call(o, k);
 
+const JINJA_CONTROL_LINE = /^[\x20\t]*\{%[\x20\t]*(?:(?:if|elif)[\x20\t][^{}%\r\n]+|set[\x20\t]+[A-Za-z_][A-Za-z_0-9]*[\x20\t]*=[^{}%\r\n]+|(?:else|endif)[\x20\t]*)%\}[\x20\t]*\r?$/;
+
 /** Values that can be named in a reason: a key, a type, an enum value. Never a path, a URL or an entity id. */
 const SAFE = /^[A-Za-z0-9_:+-]{1,48}$/;
 
@@ -152,9 +154,8 @@ export class Walk {
       const names = new Set((this.resolve("@cssNamedOpaque") as { values: string[] }).values);
       if (typeof value !== "string" || !cssPaint(value, String(spec.paint), names)) this.fail(path, null, why);
     } else if (has(spec, "sheet")) {
-      const control = typeof spec.controlLine === "string" ? new RegExp(spec.controlLine) : null;
-      const css = control && typeof value === "string" && value.length <= 4000
-        ? value.split("\n").map((line) => control.test(line) ? "" : line).join("\n")
+      const css = spec.controlLine === "jinja" && typeof value === "string" && value.length <= 4000
+        ? value.split("\n").map((line) => JINJA_CONTROL_LINE.test(line) ? "" : line).join("\n")
         : value;
       const problem = this.sheetProblem(css, spec.sheet as Obj);
       if (problem !== null) this.fail(path, problem, why);

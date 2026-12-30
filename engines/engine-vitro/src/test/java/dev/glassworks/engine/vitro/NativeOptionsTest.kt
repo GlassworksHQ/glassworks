@@ -299,10 +299,7 @@ class NativeOptionsTest {
                         "paint" -> assertTrue("$at: a paint", spec.getString("paint") in setOf("color", "background", "border", "mix"))
                         "sheet" -> {
                             if (spec.has("controlLine")) {
-                                val tag = Regex(spec.getString("controlLine"))
-                                assertTrue("$at: conditional", tag.matches("{% if active %}"))
-                                assertFalse("$at: keep CSS", tag.matches("color: red;"))
-                                assertFalse("$at: expressions need the web card", tag.matches("{{ css }}"))
+                                assertEquals("$at: unknown sheet control", "jinja", spec.get("controlLine"))
                             }
                             spec.getJSONObject("sheet").let { s -> s.keys().forEach { walk(s.get(it), "$at {$it}") } }
                         }
