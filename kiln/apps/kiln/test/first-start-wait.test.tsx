@@ -5,6 +5,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AdbAuthTimeout, AdbBusy } from '@glassworks/adb';
 import { StartupUnconfirmed } from '@glassworks/kiln-core';
 import { kilnFrame as nspanel } from '@glassworks/sonoff-nspanel-pro-gen2-installer/kiln';
 import { kilnFrame as xl } from '@glassworks/shelly-wall-display-xl-installer/kiln';
@@ -44,7 +45,11 @@ describe('while Kiln waits for the pick', () => {
     expect(t.s.store.state.ask?.kind).toBe('adb');
     page(t);
     expect(screen.getByRole('dialog').textContent).toContain('The new software is already on your panel. Take your time: Kiln waits until you pick the panel.');
-    expect(screen.getByRole('dialog').textContent).toContain('Does its screen still say it’s starting? That stays until Glassworks is installed.');
+    expect(screen.getByRole('dialog').textContent).toContain('Does its screen still say it’s starting? That’s fine. Pick the panel, and Kiln goes on.');
+    // a screen reader reads all of it when the sheet opens
+    const read = document.getElementById(screen.getByRole('dialog').getAttribute('aria-describedby')!)!.textContent;
+    expect(read).toContain('Kiln waits until you pick the panel.');
+    expect(read).toContain('That’s fine.');
     expect(screen.getByRole('dialog').textContent).not.toContain('Not in the list yet?');
     t.usb.pick = undefined; // the list closed with nothing picked
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Pick the panel' })); await pass(100); });
@@ -66,12 +71,54 @@ describe('while Kiln waits for the pick', () => {
     await pass(3000);
     expect(s.store.state.ask?.kind).toBe('connect');
     render(<Wizard session={s} frame={nspanel} base="/first-start" />);
-    expect(screen.getByRole('dialog').textContent).toContain('Does its screen still say it’s starting? That stays until Glassworks is installed. Pick the panel, and Kiln goes on.');
+    expect(screen.getByRole('dialog').textContent).toContain('Does its screen still say it’s starting? That’s fine. Pick the panel, and Kiln goes on.');
     expect(screen.getByRole('dialog').textContent).not.toContain('already on your panel'); // nobody knows that on a new page
     expect(screen.getByRole('dialog').textContent).toContain('Plug it into this computer and leave it switched on.');
     expect(screen.getByRole('dialog').textContent).not.toMatch(/Glassworks running|switched USB modes/); // neither may be so
     expect(behind()).not.toMatch(/so far/);
     s.close();
+  });
+
+  it.each([
+    ['nobody allowed it', new AdbAuthTimeout()], ['another program holds it', new AdbBusy()], ['anything else', new Error('That is another panel.')],
+  ])('it was in the list, and %s: no word about the list', async (_, why) => {
+    const t = await installed();
+    await pass(30_000);
+    page(t);
+    vi.spyOn((t.s.asks as unknown as { pending: { action: () => Promise<unknown> } }).pending, 'action').mockRejectedValue(why);
+    await act(async () => { void t.s.asks.click(); await pass(100); });
+    expect(screen.getByRole('alert').textContent).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).not.toContain('Not in the list yet?');
+  });
+
+  it.each(['wifi', 'home-assistant', 'panes'])('a panel that has Glassworks, connected again for /%s, isn\'t said to be starting', async (route) => {
+    const s = freshPage({ on: [] });
+    void s.route(route);
+    await pass(3000);
+    expect(s.store.state.ask?.kind).toBe('connect');
+    render(<Wizard session={s} frame={nspanel} base="/first-start" />);
+    expect(screen.getByRole('dialog').textContent).not.toContain('still say it’s starting');
+    s.close();
+  });
+
+  it('nor after set-up stopped at a later step: the app is on it', async () => {
+    const s = freshPage({ on: [] });
+    (s as unknown as { stopped: string }).stopped = 'wifi';
+    void s.route('resume');
+    await pass(3000);
+    expect(s.store.state.ask?.kind).toBe('connect');
+    render(<Wizard session={s} frame={nspanel} base="/first-start" />);
+    expect(screen.getByRole('dialog').textContent).not.toContain('still say it’s starting');
+    s.close();
+  });
+
+  it('calls the device what its frame calls it', async () => {
+    const t = await installed();
+    await pass(30_000);
+    cleanup();
+    render(<Wizard session={t.s} frame={{ ...nspanel, the: 'the mirror' }} base="/first-start" />);
+    expect(screen.getByRole('dialog').textContent).toContain('Kiln waits until you pick the mirror.');
+    expect(screen.getByRole('button', { name: 'Pick the mirror' })).toBeTruthy();
   });
 
   it('picked while it still starts, the clock begins at the pick', async () => {
@@ -99,10 +146,10 @@ describe('when Android didn\'t start', () => {
     expect(note()).toBeNull();
     choose('Startup logo');
     expect(note()).not.toBeNull();
-    // a panel whose own home screen is off never shows one before Glassworks is on it
-    expect(screen.getByText(/Don’t wait for a home screen\./)).toBeTruthy();
+    // some panels never show one before Glassworks is on them, others do
+    expect(screen.getByText(/You don’t need to wait for a home screen\./)).toBeTruthy();
     choose('A message that it’s starting');
-    expect(screen.getByText('Resume setup now. That message stays until Glassworks is installed, so don’t wait for a home screen.')).toBeTruthy();
+    expect(screen.getByText('Resume setup now. You don’t need to wait for a home screen: some panels show this message until Glassworks is installed.')).toBeTruthy();
     expect(note()).toBeNull(); // it started: its power is fine
     choose('Home screen');
     expect(note()).toBeNull();

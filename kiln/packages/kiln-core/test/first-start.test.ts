@@ -18,6 +18,8 @@ interface Panel {
   drops?: number;
   off?: number | (() => number);
   stays?: number;
+  /** At this moment the clock stands `by` further at once: the computer slept, or its clock was set. */
+  jumps?: { at: number; by: number };
   /** It stays connected and answers no check. */
   mute?: boolean;
 }
@@ -53,7 +55,10 @@ async function firstStart(o: Panel) {
     () => { end = { how: 'connected', at: Date.now() }; },
     (e: unknown) => { end = { how: e instanceof StartupUnconfirmed ? 'unconfirmed' : String(e), at: Date.now() }; },
   );
-  for (let i = 0; i < 40 * 60 && !end; i++) await vi.advanceTimersByTimeAsync(SEC);
+  for (let i = 0; i < 40 * 60 && !end; i++) {
+    await vi.advanceTimersByTimeAsync(SEC);
+    if (o.jumps && i === o.jumps.at / SEC) vi.setSystemTime(Date.now() + o.jumps.by);
+  }
   return { how: end?.how ?? 'still waiting', at: end?.at ?? Date.now(), asked, reads, log };
 }
 
@@ -114,6 +119,35 @@ describe('the first start after an install', () => {
     const r = await firstStart({ known: true, drops: 20 * SEC, off, stays: 6 * MIN, booted: 12 * MIN });
     expect(moved).toBe(true);
     expect(r.how).toBe('connected');
+  });
+
+  it.each([['in the first seconds', 5], ['between two checks', 60]])('the computer sleeps for an hour %s: the panel is asked after it, and gets its time', async (_, at) => {
+    const jumps = { at: at * SEC, by: 60 * MIN };
+    expect(await firstStart({ known: true, booted: 0, jumps: { ...jumps, at: 5 * SEC } })).toMatchObject({ how: 'connected' });
+    vi.setSystemTime(0);
+    expect(await firstStart({ known: true, booted: 63 * MIN, jumps })).toMatchObject({ how: 'connected' });
+    vi.setSystemTime(0);
+    const never = await firstStart({ known: true, booted: Infinity, jumps });
+    expect(never.how).toBe('unconfirmed');
+    expect(never.at / MIN).toBeCloseTo(66.25, 0);
+  });
+
+  it('the clock is set back an hour: still six minutes, not an hour more', async () => {
+    const r = await firstStart({ known: true, booted: Infinity, jumps: { at: 60 * SEC, by: -60 * MIN } });
+    expect(r.how).toBe('unconfirmed');
+    expect(r.at / MIN).toBeCloseTo(-53.75, 0);
+  });
+
+  it('keeps restarting and is off USB for over a minute each time: it gets more time three times, then it stops', async () => {
+    const r = await firstStart({ known: true, booted: Infinity, drops: 20 * SEC, off: 100 * SEC });
+    expect(r.how).toBe('unconfirmed');
+    expect(r.at).toBeGreaterThan(8 * MIN);
+    expect(r.at).toBeLessThan(16 * MIN);
+  });
+
+  it('picked late for the fourth time, a panel that has started is still asked, and connected', async () => {
+    const r = await firstStart({ picks: 7 * MIN, booted: 28 * MIN, drops: 10 * SEC, stays: 28 * MIN });
+    expect(r).toMatchObject({ how: 'connected', asked: 4 });
   });
 
   it('dropped once and picked again late: the time the person took isn\'t counted', async () => {
