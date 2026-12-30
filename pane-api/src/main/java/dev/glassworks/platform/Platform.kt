@@ -219,6 +219,12 @@ open class PlatformApi(
     val lostSurfaceCrashesSurfaceViews: Boolean get() = apiLevel == 29
 
     /**
+     * A frame HWUI drew into its scratch buffer, because the window's own didn't come, is reported as committed though it
+     * never reached the screen (#5481). Vitro's surface recovery looks twice there.
+     */
+    val scratchFramesReportAsCommitted: Boolean get() = apiLevel == 29
+
+    /**
      * A view can keep Android's Back swipe off a part of itself near the screen's side (`setSystemGestureExclusionRects`,
      * Android 10, which brought the swipe). Below it there's no such swipe.
      */
