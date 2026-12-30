@@ -6095,6 +6095,85 @@ class HaDashboardClientTest {
         assertEquals(1, server.commands("render_template").size)
     }
 
+    /** The Energy page is open, and Home Assistant restarts: it's back with nothing of Energy loaded yet. */
+    private fun energyWhileStarting(): HaDashboardClient {
+        gridEnergy()
+        val c = connected(dashboardPath = "energy")
+        haStarts("NOT_RUNNING")
+        server.otherPanels = emptyMap()
+        server.dropConnection()
+        awaitConnection(2, "Energy isn't loaded") { c.panels()?.components?.containsKey("energy") == false }
+        return c
+    }
+
+    /** `energy` lists its panel as it loads (its `async_setup`), a moment before Home Assistant's config says it's loaded. */
+    private fun energyListed(c: HaDashboardClient) {
+        server.otherPanels = mapOf("energy" to "energy")
+        server.pushPanelsUpdated()
+        awaitCondition("Energy's panel is listed") { c.panels()?.components?.containsKey("energy") == true }
+        c.roundTrip()
+        c.roundTrip()
+    }
+
+    private val energyPages get() = listener.configs.count { it.first == "energy" }
+
+    @Test
+    fun theOpenEnergyPageStaysWhileHomeAssistantRestarts() {
+        val c = energyWhileStarting()
+        energyListed(c)
+        haStarts("STARTING")
+        c.configUpdated()
+        assertEquals("handed to Home Assistant's page", emptyList<Pair<String?, String>>(), listener.failedConfigs.toList())
+        val pages = energyPages
+        haStarts("RUNNING", "energy")
+        c.configUpdated()
+        awaitCondition("read again once it runs") { energyPages > pages }
+        assertEquals("electricity", listener.configs.last().second.views.single().path)
+        assertEquals(emptyList<Pair<String?, String>>(), listener.failedConfigs.toList())
+    }
+
+    /** Home Assistant sends no new config when an integration has loaded, and `RUNNING` waits for the slowest one. */
+    @Test
+    fun theOpenEnergyPageGoesOnAsSoonAsEnergyIsLoaded() {
+        val c = energyWhileStarting()
+        energyListed(c)
+        val pages = energyPages
+        haStarts("NOT_RUNNING", "energy")
+        val asked = server.commands("get_config").size
+        componentLoaded("sensor")
+        componentLoaded("energy")
+        awaitCondition("read again while the rest still loads") { energyPages > pages }
+        c.roundTrip()
+        assertEquals("the config, once, besides the round trip's", asked + 2, server.commands("get_config").size)
+        assertEquals(emptyList<Pair<String?, String>>(), listener.failedConfigs.toList())
+    }
+
+    @Test
+    fun theOpenEnergyPageGoesToHomeAssistantWhenItRunsWithoutEnergy() {
+        val c = energyWhileStarting()
+        energyListed(c)
+        haStarts("RUNNING")
+        c.configUpdated()
+        awaitCondition("Energy isn't set up any more") { listener.failedConfigs.isNotEmpty() }
+        assertEquals(listOf("energy" to HaDashboardClient.CONFIG_NOT_FOUND), listener.failedConfigs.toList())
+    }
+
+    @Test
+    fun energyOpenedWhileHomeAssistantStartsWaitsForIt() {
+        gridEnergy()
+        haStarts("NOT_RUNNING")
+        val c = newClient()
+        c.start("energy")
+        awaitCondition("the panel list and registries") { c.panels() != null && server.commands("config/area_registry/list").isNotEmpty() }
+        c.roundTrip()
+        c.roundTrip()
+        assertTrue("${listener.failedConfigs}", listener.failedConfigs.isEmpty() && listener.configs.isEmpty())
+        haStarts("RUNNING", "energy")
+        c.configUpdated()
+        awaitCondition("the page") { energyPages == 1 }
+        assertTrue(listener.failedConfigs.isEmpty())
+    }
+
     @Test
     fun aRefusedTemplateSubscriptionReportsErrorOnceAndIsNotSentAgain() {
         val c = connected()
