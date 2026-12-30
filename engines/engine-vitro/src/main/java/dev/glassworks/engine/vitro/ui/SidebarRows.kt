@@ -28,8 +28,10 @@ import dev.glassworks.engine.SidebarRow
 import dev.glassworks.engine.vitro.cards.CssCorners
 import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.cards.HaLogbook
+import dev.glassworks.engine.vitro.cards.PageSize
 import dev.glassworks.engine.vitro.cards.RoundClip
 import dev.glassworks.engine.vitro.cards.applyHaRipple
+import dev.glassworks.engine.vitro.cards.pageCssPx
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.SidebarPanel
@@ -494,7 +496,7 @@ internal class SidebarRows(
             owner.cardContext(theme, -1)?.let { ctx -> SmallPicture(ctx, this) { width to height }.load(pic) { it?.let(::setImageBitmap) } }
         }
         val letters = HaLogbook.initials((user.opt("name") as? String).orEmpty())
-        return label(letters, if (letters.length > 2) 12f else 14f, 400,
+        return label(letters, theme.pageCssPx(if (letters.length > 2) PageSize.S else PageSize.M), 400,
             theme.color("text-light-primary-color"), SidebarLabel(context, centerAu = center)).apply { gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP; background = shape }
     }
 }
