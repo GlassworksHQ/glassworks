@@ -1,0 +1,199 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Rect
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.CustomButtonCardView
+import dev.glassworks.engine.vitro.compat.ButtonCardCompat
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper.idleMainLooper
+import kotlin.math.abs
+
+/**
+ * Options of button-card 7.1.1 the checker passes as drawn natively, against what `src/button-card.ts` and
+ * `src/styles.ts` do with them. At mdpi a dp is a CSS px.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class ButtonCardOptionsTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val store = EntityStore()
+
+    private fun reasons(json: String) = LinkedHashSet<String>().also { ButtonCardCompat.check(JSONObject(json), it, LinkedHashSet()) }
+
+    /** A card 200 px wide in a page 40 px larger on every side. The checker must pass it: it's drawn natively. */
+    private fun button(options: String, native: Boolean = true): CustomButtonCardView {
+        val json = """{"type": "custom:button-card", $options}"""
+        if (native) assertEquals("drawn natively", emptySet<String>(), reasons(json))
+        val v = CustomButtonCardView(testContext(activity, store), LovelaceParser.parseCard(JSONObject(json)))
+        val page = FrameLayout(activity).apply { clipChildren = false; clipToPadding = false; setPadding(40, 40, 40, 40) }
+        page.addView(v, FrameLayout.LayoutParams(200, ViewGroup.LayoutParams.WRAP_CONTENT))
+        activity.setContentView(page)
+        idleMainLooper()
+        page.measure(View.MeasureSpec.makeMeasureSpec(280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
+        page.layout(0, 0, 280, 600)
+        return v
+    }
+
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+    private fun text(root: View, t: String) = all(root).filterIsInstance<TextView>().single { it.visibility == View.VISIBLE && it.text.toString() == t }
+    private fun box(root: View, v: View): Rect {
+        var x = 0; var y = 0
+        var cur: View? = v
+        while (cur != null && cur !== root) { x += cur.left; y += cur.top; cur = cur.parent as? View }
+        return Rect(x, y, x + v.width, y + v.height)
+    }
+    private fun near(what: String, expected: Int, actual: Int, tol: Int = 1) = assertTrue("$what: HA $expected, Vitro $actual", abs(expected - actual) <= tol)
+
+    private fun corner(v: View): Int {
+        val bmp = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+        v.background.setBounds(0, 0, v.width, v.height)
+        v.background.draw(Canvas(bmp))
+        return Color.alpha(bmp.getPixel(0, 0))
+    }
+
+    private fun field(vararg styles: String) =
+        """"name": "N", "custom_fields": {"f": "F"}, "styles": {"grid": [{"grid-template-areas": "\"f\" \"n\""}, {"grid-template-columns": "1fr"}, {"grid-template-rows": "auto auto"}], "custom_fields": {"f": [${styles.joinToString { "{$it}" }}]}}"""
+
+    // --- text parts ---
+
+    @Test fun aTextsRadiusInPercentIsRound() {
+        val v = text(button(field(""""background-color": "red"""", """"border-radius": "50%"""", """"padding": "4px"""")), "F")
+        assertEquals("the corner is outside the circle", 0, corner(v))
+    }
+
+    @Test fun aTextsRadiusByCornerIsRound() {
+        val v = text(button(field(""""background-color": "red"""", """"border-radius": "12px 12px 0 0"""", """"padding": "4px"""")), "F")
+        assertEquals("the top left corner is cut", 0, corner(v))
+    }
+
+    @Test fun aTextsPaddingInPercentIsOfItsColumn() {
+        val v = text(button(field(""""padding": "0 10%"""", """"text-align": "left"""")), "F")
+        // 10% of the 198 px between the card's borders.
+        near("left", 20, v.paddingLeft)
+    }
+
+    @Test fun aFieldWithFitContentIsAsWideAsItsText() {
+        val v = text(button(field(""""background-color": "red"""", """"width": "fit-content"""")), "F")
+        assertTrue("${v.width} px", v.width < 60)
+    }
+
+    @Test fun theGridsTextAlignReachesTheFields() {
+        val v = text(button(""""name": "N", "custom_fields": {"f": "F"}, "styles": {"grid": [{"grid-template-areas": "\"f\" \"n\""}, {"text-align": "left"}]}"""), "F")
+        assertEquals(Gravity.START, v.gravity and Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK)
+    }
+
+    @Test fun oneJustifiedLineSitsAtTheStart() {
+        val v = text(button(field(""""text-align": "justify"""")), "F")
+        assertEquals(Gravity.START, v.gravity and Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK)
+    }
+
+    @Test fun anInitialTextAlignIsTheStart() {
+        val v = text(button(field(""""text-align": "initial"""")), "F")
+        assertEquals(Gravity.START, v.gravity and Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK)
+    }
+
+    @Test fun aFlexFieldsTextSitsAtTheStart() {
+        val v = text(button(field(""""display": "flex"""")), "F")
+        assertEquals(Gravity.START, v.gravity and Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK)
+    }
+
+    @Test fun anAutoMarginPushesTheNameOver() {
+        val card = button(""""name": "N", "styles": {"name": [{"margin-left": "auto"}]}""")
+        // CSS Grid 8.4: an auto margin takes the free space before `justify-self: center` does.
+        near("right", 199, box(card, text(card, "N")).right)
+    }
+
+    // --- where a field goes ---
+
+    @Test fun anAbsoluteFieldIsPlacedInTheCardNotInsideItsPadding() {
+        val card = button(field(""""position": "absolute"""", """"top": "0"""", """"left": "0""""))
+        // ha-card is the nearest positioned box, so 0 is inside its 1 px border, over its `4%` padding.
+        near("top", 1, box(card, text(card, "F")).top)
+    }
+
+    @Test fun anAbsoluteFieldHasItsWidth() {
+        val card = button(field(""""position": "absolute"""", """"top": "0"""", """"left": "0"""", """"width": "50px"""", """"background-color": "red""""))
+        near("width", 50, text(card, "F").width)
+    }
+
+    @Test fun aFieldKeepsItsOwnGridArea() {
+        // `{...styles, 'grid-area': key}`: the field's name goes over a `grid-area` of its styles.
+        val card = button(field(""""grid-area": "n""""))
+        assertTrue(box(card, text(card, "F")).bottom <= box(card, text(card, "N")).top)
+    }
+
+    // --- the card, the icon and the picture ---
+
+    @Test fun aCardWithVisibleOverflowShowsWhatIsOutsideIt() {
+        val v = button(""""name": "N", "custom_fields": {"f": "F"}, "styles": {"card": [{"overflow": "visible"}, {"height": "100px"}],
+            "custom_fields": {"f": [{"position": "absolute"}, {"top": "-20px"}, {"left": "20px"}, {"padding": "10px"}, {"background-color": "red"}]}}""")
+        val page = v.parent as View
+        val bmp = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
+        page.draw(Canvas(bmp))
+        val f = box(page, text(v, "F"))
+        assertTrue("it starts over the card", f.top < 40)
+        assertEquals(Color.RED, bmp.getPixel(f.left + 3, 40 - 3))
+    }
+
+    @Test fun anIconKeepsToItsMaxWidth() {
+        store.putLocal(EntityState("light.a", "on", emptyMap()))
+        val card = button(""""entity": "light.a", "show_name": false, "styles": {"icon": [{"width": "60px"}, {"max-width": "30px"}]}""")
+        near("width", 30, all(card).filterIsInstance<MdiIconView>().first { it.visibility == View.VISIBLE }.width)
+    }
+
+    @Test fun anImageCellKeepsToItsMaxHeight() {
+        store.putLocal(EntityState("light.a", "on", emptyMap()))
+        val card = button(""""entity": "light.a", "show_name": false, "styles": {"card": [{"height": "100px"}], "img_cell": [{"max-height": "30px"}]}""")
+        near("height", 30, (all(card).filterIsInstance<MdiIconView>().first { it.visibility == View.VISIBLE }.parent as View).height)
+    }
+
+    @Test fun aBlankCardIgnoresItsAspectRatio() {
+        // `_blankCardColoredHtml` returns before the `#aspect-ratio` box is made.
+        assertTrue(button(""""color_type": "blank-card", "aspect_ratio": "1/1"""").measuredHeight < 10)
+    }
+
+    @Test fun aCardWithABlankEntityIsNotATapTarget() {
+        val card = button(""""entity": null, "name": "N"""")
+        assertEquals(false, all(card).filterIsInstance<CardSurface>().first().isClickable)
+    }
+
+    // --- options of a `state:` entry the checker doesn't look at ---
+
+    @Test fun aSpinnerInAStateIsNamed() {
+        // `_getSpinner` reads `configState?.spinner` before the card's own.
+        assertNotEquals(emptySet<String>(), reasons("""{"type": "custom:button-card", "entity": "light.a", "state": [{"value": "on", "spinner": true}]}"""))
+    }
+
+    @Test fun aTemplateOperatorWithoutJavascriptIsNamed() {
+        // `_getTemplateOrValue` gives text as it is, and any text matches.
+        assertNotEquals(emptySet<String>(), reasons("""{"type": "custom:button-card", "entity": "light.a", "state": [{"operator": "template", "value": "yes", "color": "red"}]}"""))
+    }
+}
