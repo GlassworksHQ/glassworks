@@ -67,7 +67,11 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         needleStroke = ctx.theme.plainCardColor,
     )
     // hui-gauge-card's `.title`: `overflow: hidden; text-overflow: ellipsis; white-space: nowrap` (hui-gauge-card.ts:384-394).
-    private val nameView = graphLabel(ctx, 14f, ctx.primaryInk, cut = true).apply {
+    private val nameCss = ctx.pageSize(PageSize.M)
+
+    /** Its line, `--ha-line-height-expanded` (2). */
+    private val nameLine = 2f * nameCss * ctx.theme.fontScale
+    private val nameView = graphLabel(ctx, nameCss, ctx.primaryInk, cut = true).apply {
         gravity = Gravity.CENTER
         maxLines = 1
         ellipsize = android.text.TextUtils.TruncateAt.END
@@ -85,7 +89,7 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         // `ha-card { padding: var(--ha-space-3); justify-content: center }`.
         col.setPadding(ctx.px(12f), ctx.px(12f), ctx.px(12f), ctx.px(12f))
         col.addView(dial, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        col.addView(nameView, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(28f)))
+        col.addView(nameView, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(nameLine)))
         addView(col, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         ctx.onColors(this) {
             nameView.setTextColor(ctx.primaryInk)
@@ -112,7 +116,7 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             val border = 2 * drawnBorderPx
             warning?.let { return it.exactHeightPx }
             if (paddingTop + paddingBottom != border) return Float.NaN
-            val nameCss = if (nameView.text.isEmpty()) 0f else NAME_LINE
+            val nameCss = if (nameView.text.isEmpty()) 0f else nameLine
             val width = ExactOrigin.exactWidthOf(this)
                 ?: (measuredWidth - 1f).takeIf { it - border >= (GAUGE_MAX_WIDTH + 2 * GAUGE_PADDING) * ctx.dp } ?: return Float.NaN
             return gaugeExactHeightPx(width, border, nameCss, ctx.dp)
@@ -121,7 +125,7 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         // A fixed grid height: the gauge also fits the height the name leaves (`100cqh * 100 / 55`).
         dial.maxHeightPx = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
-            val nameH = (nameView.layoutParams as? LinearLayout.LayoutParams)?.height ?: ctx.px(28f)
+            val nameH = (nameView.layoutParams as? LinearLayout.LayoutParams)?.height ?: ctx.px(nameLine)
             (MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom - ctx.px(12f) * 2 - nameH).coerceAtLeast(0)
         } else {
             Int.MAX_VALUE
@@ -171,7 +175,7 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         nameView.text = (config.name(s) ?: s?.displayName ?: config.entity)?.orNoLine()
         // `p.title` with an empty name (`name: ""`, `" "`) has no line box: 0 px, and the gauge takes the room.
         (nameView.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
-            val h = if (nameView.text.isEmpty()) 0 else ctx.px(28f)
+            val h = if (nameView.text.isEmpty()) 0 else ctx.px(nameLine)
             if (lp.height != h) { lp.height = h; nameView.requestLayout() }
         }
         val attribute = raw.text("attribute")
@@ -315,10 +319,9 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     }
 }
 
-/** `ha-gauge { max-width: 250px }`, the card's `padding: var(--ha-space-3)` and its name's line, CSS px. */
+/** `ha-gauge { max-width: 250px }` and the card's `padding: var(--ha-space-3)`, CSS px. */
 private const val GAUGE_MAX_WIDTH = 250f
 private const val GAUGE_PADDING = 12f
-private const val NAME_LINE = 28f
 
 /**
  * A gauge card's height as GeckoView lays it out, device px, [widthPx] wide with [borderPx] of border top and bottom:

@@ -252,7 +252,7 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
                     if (touch) marginStart = Math.round(11f * ctx.dp)
                     marginEnd = Math.round(4f * ctx.dp)
                 })
-            val label = cssText(ctx, 12f, if (off) ctx.theme.secondaryTextColor else ctx.theme.primaryTextColor).apply {
+            val label = cssText(ctx, ctx.pageSize(PageSize.S), if (off) ctx.theme.secondaryTextColor else ctx.theme.primaryTextColor).apply {
                 (this as? dev.glassworks.engine.vitro.ui.GeckoCutText)?.pageParagraph = true
                 cssNoOptionalLigatures()
                 text = it.name
@@ -265,9 +265,9 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
                     if (toggle != null) setOnLongClickListener { _ -> toggle(it.id, true); true }
                 }
             }
-            lineBox(ctx, label, 12f, 1.2f)
+            lineBox(ctx, label, ctx.pageSize(PageSize.S), 1.2f)
             val value = it.value?.takeIf { v -> v.isNotEmpty() }?.let { v ->
-                cssText(ctx, 12f, ctx.theme.secondaryTextColor).apply {
+                cssText(ctx, ctx.pageSize(PageSize.S), ctx.theme.secondaryTextColor).apply {
                     (this as? dev.glassworks.engine.vitro.ui.GeckoCutText)?.pageParagraph = true
                     text = v
                     maxLines = 1
