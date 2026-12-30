@@ -23,8 +23,16 @@ public sealed interface WakeWord {
     /** What Home Assistant's wake word select stores. */
     public val id: String
 
-    /** The phrase sent to Home Assistant with a detection. */
+    /** The phrase, as a person says it. */
     public val phrase: String
+
+    /** The threshold it starts with: its model's cutoff, or 0.5 for an openWakeWord one. */
+    public val defaultThreshold: Float
+        get() = when (this) {
+            is Micro -> model.cutoff
+            is Custom -> word.model.cutoff
+            is Legacy -> 0.5f
+        }
 
     /** A microWakeWord word, from one of the official [model]s. */
     public data class Micro(
@@ -57,6 +65,13 @@ public sealed interface WakeWord {
                 .joinToString(" ") { w -> w.replaceFirstChar { it.uppercaseChar() } }
     }
 }
+
+/**
+ * The name Home Assistant's select shows for this word. A request has to name the word exactly so: Home Assistant looks the
+ * phrase up in its selects, and one it doesn't find gets the first assistant (esphome/assist_satellite.py
+ * handle_pipeline_start, 2026.12.4).
+ */
+internal val WakeWord.offeredName: String get() = if (this is WakeWord.Legacy) "$phrase (openWakeWord)" else phrase
 
 /** The wake words the library knows: the official microWakeWord models, and how stored ids read. */
 public object WakeWords {

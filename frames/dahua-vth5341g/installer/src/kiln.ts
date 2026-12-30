@@ -31,6 +31,7 @@ export const code = {
     };
   },
   updateStates: Object.keys(UPDATE_STATES),
+  rebootsToRecoveryOnRemoval: true,
   giveBack: (p: PanelShell, on: (step: string, detail?: string) => void) =>
     unprovision(p, on, undefined, undefined, { rebootToLoader: true }),
 };

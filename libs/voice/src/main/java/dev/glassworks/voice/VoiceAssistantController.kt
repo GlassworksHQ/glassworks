@@ -10,10 +10,16 @@ public interface WakeWordCatalog {
     /** Every word the device can listen for. */
     public fun available(): List<WakeWordInfo>
 
-    /** The ids of the words it listens for now. */
+    /** How many words it can listen for at once. */
+    public val maxActive: Int get() = 1
+
+    /** The ids of the words it listens for now, as Home Assistant should read them. */
     public fun activeIds(): List<String>
 
-    /** Listens for [ids] from now on (Home Assistant's pick). */
+    /**
+     * Listens for [ids] from now on (Home Assistant's pick), at most [maxActive]. Home Assistant has two selects on every
+     * device and may send two for one place. In any order, and the same one twice when it was picked in both.
+     */
     public fun setActive(ids: List<String>)
 }
 
@@ -29,7 +35,8 @@ public interface WakeWordCatalog {
  *       INTENT_START, INTENT_PROGRESS{tts_start_streaming=1} (start playing RUN_START url early),
  *       INTENT_END{conversation_id, continue_conversation}, TTS_START{text}, TTS_END{url}, RUN_END
  * [playback done]    dev -> VoiceAssistantAnnounceFinished{success}   (HA: tts_response_finished)
- *                    continue_conversation=1 -> start again without a wake word
+ *                    continue_conversation=1 -> start again without a wake word (with two active, the request names the
+ *                    one that began it: Home Assistant picks the assistant by it)
  * HA -> VoiceAssistantAnnounceRequest{media_id, preannounce_media_id, start_conversation}
  *                    play -> VoiceAssistantAnnounceFinished
  * ```
@@ -201,6 +208,8 @@ public class VoiceAssistantController(
     private var conversationId = ""
     private var conversationAt = Long.MIN_VALUE / 2
     private var continueConversation = false
+    /** The wake word that began this conversation, or null: a tap or an announcement did. */
+    private var conversationWord: String? = null
     private var runStartUrl: String? = null
     private var streamingTts = false
     private var playGen = 0
@@ -326,19 +335,29 @@ public class VoiceAssistantController(
 
     internal fun returnMicrophone() = synchronized(lock) { microphoneLent = false }
 
-    private fun startRun(phrase: String?, fx: MutableList<() -> Unit>, match: WakeWordMatch? = null): Boolean {
+    /** [followUp]: the assistant asked something, and the answer goes to the same one. */
+    private fun startRun(phrase: String?, fx: MutableList<() -> Unit>, match: WakeWordMatch? = null, followUp: Boolean = false): Boolean {
         if (closed || microphoneLent) return false
         if (!subscribed && leaving == null) {
             fx += { emit(VoiceEvent.Error("Home Assistant is not connected")) }
             return false
         }
+        if (!followUp) conversationWord = phrase
+        // Home Assistant picks the assistant by the phrase on every run, and takes the first without one (esphome/
+        // assist_satellite.py handle_pipeline_start, 2026.12.4). ESPHome repeats it too. With one word in the first select
+        // there is one assistant, and the phrase would only start Home Assistant's 2 s guard against two panels hearing it.
+        // That guard can refuse a follow-up that does name its word: when a run with the same phrase began less than 2 s
+        // ago, here or on another panel (assist_pipeline accept_wake_word, WAKE_WORD_COOLDOWN). The question is over then,
+        // with duplicate_wake_up_detected, and the word has to be said again. Rare, as the reply is played in between, and
+        // better than the other assistant getting the answer.
+        val named = phrase ?: conversationWord?.takeIf { followUp && wakeWords.activeIds().size > 1 }
         val conv = if (clock() - conversationAt < CONVERSATION_TIMEOUT_MS) conversationId else ""
         val req = ProtoWriter()
             .bool(1, true)
             .string(2, conv)
             .uint32(3, VoiceRequestFlag.USE_VAD)
             .message(4, ProtoWriter().uint32(1, 0).uint32(2, 0).float(3, 1f))
-            .string(5, phrase)
+            .string(5, named)
         val checked = match?.takeIf { it.owner === wakeWordAudioSubscription }
         preroll.clear()
         runStartUrl = null
@@ -849,10 +868,11 @@ public class VoiceAssistantController(
             if (gen != playGen) return@locked
             // ESPHome sends this after media-player playback, for TTS responses as well.
             send(Msg.VOICE_ASSISTANT_ANNOUNCE_FINISHED, ProtoWriter().bool(1, ok))
+            val followUp = state == State.RESPONDING && continueConversation
             // Muted, there is nobody to listen to. Mute that comes just after this ends the new run ([onMuted]).
-            val again = (startConversation || (state == State.RESPONDING && continueConversation)) && !microphoneMuted()
+            val again = (startConversation || followUp) && !microphoneMuted()
             setState(State.IDLE)
-            if (!(again && ok && startRun(null, this))) add { emit(VoiceEvent.Idle) }
+            if (!(again && ok && startRun(null, this, followUp = followUp))) add { emit(VoiceEvent.Idle) }
         }
     }
 
@@ -901,11 +921,12 @@ public class VoiceAssistantController(
 
     /** The wake words on offer and the active ones, for Home Assistant's wake word select. */
     override fun configuration(): VoiceConfiguration =
-        VoiceConfiguration(wakeWords.available(), wakeWords.activeIds(), maxActive = 1).also { onConfigurationRead() }
+        VoiceConfiguration(wakeWords.available(), wakeWords.activeIds(), wakeWords.maxActive).also { onConfigurationRead() }
 
     /** Home Assistant picked the wake words to listen for. */
     override fun setActiveWakeWords(ids: List<String>) {
         VoiceLog.i("voice: HA set active wake words (${ids.size})")
-        wakeWords.setActive(ids.take(1))
+        // All of them: which one a one-word panel keeps depends on the select it is from, not on its place in the list.
+        wakeWords.setActive(ids)
     }
 }

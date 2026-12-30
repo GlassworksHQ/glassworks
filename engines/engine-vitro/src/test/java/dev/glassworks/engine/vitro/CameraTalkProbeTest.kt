@@ -193,6 +193,192 @@ class CameraTalkProbeTest {
         }
     }
 
+    @Test @Config(qualifiers = "w400dp-h820dp-port-mdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun portraitFullscreenCameraControlsClearTheCutout() = fullscreenCameraEdges(400, 820, portrait = true)
+
+    @Test @Config(qualifiers = "w820dp-h400dp-land-mdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun landscapeFullscreenCameraControlsClearTheCutout() = fullscreenCameraEdges(820, 400, portrait = false)
+
+    @Test @Config(qualifiers = "w920dp-h520dp-land-mdpi")
+    fun wideLandscapeFullscreenCameraControlsClearTheCutout() = fullscreenCameraEdges(920, 520, portrait = false)
+
+    @Test @Config(qualifiers = "w400dp-h820dp-port-tvdpi")
+    fun portraitFullscreenCameraInsetsOnTv() = fullscreenCameraEdges(400, 820, portrait = true)
+
+    @Test @Config(qualifiers = "w400dp-h820dp-port-hdpi")
+    fun portraitFullscreenCameraInsetsOnHdpi() = fullscreenCameraEdges(400, 820, portrait = true)
+
+    @Test @Config(qualifiers = "w400dp-h820dp-port-xhdpi")
+    fun portraitFullscreenCameraInsetsOnXhdpi() = fullscreenCameraEdges(400, 820, portrait = true)
+
+    @Test @Config(qualifiers = "w400dp-h820dp-port-420dpi")
+    fun portraitFullscreenCameraInsetsOn420dpi() = fullscreenCameraEdges(400, 820, portrait = true)
+
+    @Test @Config(qualifiers = "w820dp-h400dp-land-tvdpi")
+    fun landscapeFullscreenCameraInsetsOnTv() = fullscreenCameraEdges(820, 400, portrait = false)
+
+    @Test @Config(qualifiers = "w820dp-h400dp-land-hdpi")
+    fun landscapeFullscreenCameraInsetsOnHdpi() = fullscreenCameraEdges(820, 400, portrait = false)
+
+    @Test @Config(qualifiers = "w820dp-h400dp-land-xhdpi")
+    fun landscapeFullscreenCameraInsetsOnXhdpi() = fullscreenCameraEdges(820, 400, portrait = false)
+
+    @Test @Config(qualifiers = "w820dp-h400dp-land-420dpi")
+    fun landscapeFullscreenCameraInsetsOn420dpi() = fullscreenCameraEdges(820, 400, portrait = false)
+
+    private fun fullscreenCameraEdges(widthDp: Int, heightDp: Int, portrait: Boolean) {
+        val density = activity.resources.displayMetrics.density
+        fun px(value: Int) = (value * density).toInt()
+        val w = px(widthDp)
+        val h = px(heightDp)
+        val leftInset = if (portrait) 0 else px(36)
+        val topInset = if (portrait) px(48) else px(20)
+        val rightInset = if (portrait) 0 else px(44)
+        val bottomInset = px(24)
+        val cutout = if (portrait) {
+            DisplayCutout(Insets.of(0, topInset, 0, 0), null, Rect(w / 2 - px(50), 0, w / 2 + px(50), topInset), null, null)
+        } else {
+            DisplayCutout(
+                Insets.of(leftInset, 0, rightInset, 0),
+                Rect(0, h / 2 - px(40), leftInset, h / 2 + px(40)),
+                null,
+                Rect(w - rightInset, h / 2 - px(40), w, h / 2 + px(40)),
+                null,
+            )
+        }
+        val insets = WindowInsets.Builder()
+            .setDisplayCutout(cutout)
+            .setInsets(WindowInsets.Type.statusBars(), Insets.of(0, topInset, 0, 0))
+            .setInsets(WindowInsets.Type.navigationBars(), Insets.of(0, 0, 0, bottomInset))
+            .build()
+        for (release in listOf("2027.1.0", "2026.12.0")) {
+            val sheet = camera(release, talk = true)
+            val views = all(sheet)
+            val frame = views.single { it is CameraViewport } as ViewGroup
+            val overlay = views.filterIsInstance<CameraPlayerOverlay>().single()
+            val badge = views.filterIsInstance<dev.glassworks.engine.vitro.cards.CameraStreamBadge>().single()
+            val full = all(overlay).single { it.contentDescription == "Full screen" }
+            val sound = all(overlay).single { it.contentDescription == "Mute" }
+            val reset = all(overlay).single { it.contentDescription == "Reset zoom" }
+            val row = views.filterIsInstance<CameraTalkRow>().single()
+            fun layout() {
+                sheet.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+                sheet.layout(0, 0, w, h)
+            }
+            sheet.dispatchApplyWindowInsets(insets)
+            overlay.hasSound(true)
+            layout()
+            (frame as CameraViewport).picture(1280, 720, video = false)
+            overlay.setFullscreen(true)
+            layout()
+
+            // Talk inactive: fullscreen fills the entire screen, picture edge to edge, controls clear all four insets.
+            val image = frame.getChildAt(0) as ImageView
+            val streamHost = frame.getChildAt(1)
+            val orient = if (portrait) "port" else "land-$widthDp"
+            if (density == 1f && release == "2027.1.0" && widthDp != 920 && System.getProperty("vitro.mockupDir") != null) {
+                fullscreenPicture(sheet, image, "fs-$orient-video", leftInset, topInset, rightInset, bottomInset)
+                row.probeMicrophone(State.ON, 0.6f)
+                idle()
+                layout()
+                fullscreenPicture(sheet, image, "fs-$orient-talk", leftInset, topInset, rightInset, bottomInset)
+                row.probeMicrophone(State.OFF, 0f)
+                idle()
+                layout()
+            }
+            assertEquals("$release $orient video width", w, image.width)
+            assertEquals("$release $orient video height", h, image.height)
+            assertEquals("$release $orient stream width", w, streamHost.width)
+            assertEquals("$release $orient stream height", h, streamHost.height)
+            assertEquals("$release $orient talk row hidden", View.GONE, row.visibility)
+            assertEquals("$release $orient badge top", px(8) + topInset, badge.top)
+            assertEquals("$release $orient badge left", px(8) + leftInset, badge.left)
+            assertEquals("$release $orient exit right", px(8) + rightInset, frame.width - full.right)
+            assertEquals("$release $orient exit bottom", px(8) + bottomInset, frame.height - full.bottom)
+            assertEquals("$release $orient sound left", px(8) + leftInset, sound.left)
+            assertEquals("$release $orient sound bottom", px(8) + bottomInset, frame.height - sound.bottom)
+
+            // Zoomed in fullscreen: top-end reset/minimap group also clears the top and right cutouts.
+            overlay.zoomMiddle()
+            layout()
+            val group = reset.parent as View
+            assertEquals("$release $orient zoom group top", px(8) + topInset, group.top)
+            assertEquals("$release $orient zoom group right", px(8) + rightInset, frame.width - group.right)
+
+            // Talk active (CONNECTING and ON): Stop stays visible, on-screen, and clear of cutouts; picture stays edge to edge.
+            for (mic in listOf(State.CONNECTING, State.ON)) {
+                row.probeMicrophone(mic, if (mic == State.ON) 0.6f else 0f)
+                idle()
+                layout()
+                val rowHeight = px(72) + bottomInset
+                assertEquals("$release $orient $mic talk visible", View.VISIBLE, row.visibility)
+                assertEquals("$release $orient $mic video width", w, image.width)
+                assertEquals("$release $orient $mic video height", h - rowHeight, image.height)
+                assertEquals("$release $orient $mic frame height", h - rowHeight, frame.height)
+                assertEquals("$release $orient $mic row height", rowHeight, row.height)
+                assertEquals("$release $orient $mic row bottom on screen", h, frame.height + row.height)
+                assertEquals("$release $orient $mic exit right", px(8) + rightInset, frame.width - full.right)
+                assertEquals("$release $orient $mic exit bottom", px(8), frame.height - full.bottom)
+                assertEquals("$release $orient $mic stop right", px(16) + rightInset, row.width - row.button.right)
+                assertEquals("$release $orient $mic stop bottom", (px(72) - px(40) + 1) / 2 + bottomInset, row.height - row.button.bottom)
+                assertTrue("$release $orient $mic stop clears left", row.button.left >= leftInset + px(16))
+            }
+
+            // Stopping Talk hides the row and restores bottom safe inset on overlay controls.
+            row.probeMicrophone(State.OFF, 0f)
+            idle()
+            layout()
+            assertEquals("$release $orient off row gone", View.GONE, row.visibility)
+            assertEquals("$release $orient off exit bottom", px(8) + bottomInset, frame.height - full.bottom)
+
+            // Exiting fullscreen restores non-fullscreen insets (2027.1 mobile keeps edge insets with top=0; 2026.12/wide clears).
+            overlay.setFullscreen(false)
+            layout()
+            val expectedNonFullRight = if (release == "2027.1.0" && widthDp != 920) rightInset else 0
+            assertEquals("$release $orient non-full badge top", px(8), badge.top)
+            assertEquals("$release $orient non-full exit right", px(8) + expectedNonFullRight, frame.width - full.right)
+            sheet.dismiss()
+            idle()
+        }
+    }
+
+    private fun fullscreenPicture(
+        sheet: View,
+        image: ImageView,
+        name: String,
+        left: Int,
+        top: Int,
+        right: Int,
+        bottom: Int,
+    ) {
+        val dir = System.getProperty("vitro.mockupDir") ?: return
+        val w = 1280
+        val h = 720
+        val picture = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val canvas = Canvas(picture)
+        canvas.drawColor(0xff2c4d68.toInt())
+        paint.color = 0xff7eb3be.toInt()
+        for (x in 0..w step 64) canvas.drawLine(x.toFloat(), 0f, x.toFloat(), h.toFloat(), paint)
+        for (y in 0..h step 64) canvas.drawLine(0f, y.toFloat(), w.toFloat(), y.toFloat(), paint)
+        paint.color = 0xffe4ad51.toInt()
+        canvas.drawCircle(w / 2f, h / 2f, 110f, paint)
+        image.setImageBitmap(picture)
+        val result = Bitmap.createBitmap(sheet.width, sheet.height, Bitmap.Config.ARGB_8888)
+        val screen = Canvas(result)
+        sheet.draw(screen)
+        paint.color = 0x88c92a42.toInt()
+        if (top > 0) screen.drawRect(0f, 0f, sheet.width.toFloat(), top.toFloat(), paint)
+        if (left > 0) screen.drawRect(0f, 0f, left.toFloat(), sheet.height.toFloat(), paint)
+        if (right > 0) screen.drawRect((sheet.width - right).toFloat(), 0f, sheet.width.toFloat(), sheet.height.toFloat(), paint)
+        if (bottom > 0) screen.drawRect(0f, (sheet.height - bottom).toFloat(), sheet.width.toFloat(), sheet.height.toFloat(), paint)
+        val file = java.io.File(dir, "camera-$name.png")
+        file.parentFile?.mkdirs()
+        file.outputStream().use { result.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
     private fun cameraPicture(sheet: View, image: ImageView, w: Int, h: Int, name: String) {
         val dir = System.getProperty("vitro.mockupDir") ?: return
         val picture = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
