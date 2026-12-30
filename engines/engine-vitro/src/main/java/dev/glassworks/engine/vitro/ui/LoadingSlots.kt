@@ -28,6 +28,7 @@ import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.model.defaultOn
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.ThemeBackground
+import dev.glassworks.engine.vitro.theme.ThemeResolver
 import java.util.Collections
 import java.util.IdentityHashMap
 
@@ -67,10 +68,11 @@ internal class LoadingSlots(private val page: VitroView) {
         val large = PageSize.L
         val ctx = page.cardContext(page.resolveViewTheme(view), view.index, view.type) ?: return false
         val theme = page.effectiveTheme(card, ctx)
-        // The card's own style or the theme's for every card (`card-mod-card`): what it comes to is known only once the card is built.
-        val styles = theme.vars.filterKeys { it.startsWith("card-mod-card") }.values + card.raw.opt("card_mod")?.toString().orEmpty()
-        if (styles.any { large.variable in it }) return false
-        val own = if (theme === ctx.theme) ctx else VitroCardContext(ctx.session, ctx.scope.withCardTheme(theme))
+        // What a template comes to is known only once Home Assistant answers it.
+        val css = listOfNotNull(ThemeResolver.cardModStyleString(card.raw.optJSONObject("card_mod")), theme.themeDeclared["card-mod-card"])
+        if (css.any { large.variable in it && ("{{" in it || "{%" in it) }) return false
+        val scope = if (theme === ctx.theme) ctx.scope else ctx.scope.withCardTheme(theme)
+        val own = VitroCardContext(ctx.session, scope.withLocalVars(page.layoutStyle(card, ctx).declarations))
         return own.pageSize(large) <= ENTITY_VALUE_PX
     }
 
