@@ -133,7 +133,7 @@ internal fun TileCardView.buildMediaPlayerDropdownFeature(
         gravity = (if (rtlByHand(this)) Gravity.LEFT else Gravity.START) or Gravity.CENTER_VERTICAL
     }
     val valueView = cutTextView(ctx, 14f, ctx.primaryInk, Inter.REGULAR).apply {
-        pageTextSize(ctx, 14f)
+        pageTextSize(ctx, ctx.pageSize(PageSize.M))
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         setCssLetterSpacing(HaSelectMenuBox.VALUE_LETTER_SPACING_EM)

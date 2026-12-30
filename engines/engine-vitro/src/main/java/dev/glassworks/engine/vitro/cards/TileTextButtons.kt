@@ -133,7 +133,7 @@ internal class TextButtonGroup(private val ctx: VitroCardContext) : ViewGroup(ct
  */
 @SuppressLint("ViewConstructor")
 internal class FeatureTextButton(private val ctx: VitroCardContext) : FrameLayout(ctx.context) {
-    private val label: TextView = cssLine(ctx, 14f, ctx.primaryInk, ctx.pageWeight(PageWeight.MEDIUM)).apply {
+    private val label: TextView = cssLine(ctx, ctx.pageSize(PageSize.M), ctx.primaryInk, ctx.pageWeight(PageWeight.MEDIUM)).apply {
         maxLines = Int.MAX_VALUE
         ellipsize = null
         cssWrap()

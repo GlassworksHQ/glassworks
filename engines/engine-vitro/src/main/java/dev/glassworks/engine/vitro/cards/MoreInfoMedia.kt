@@ -442,7 +442,7 @@ internal class MediaCover(
     private val shadow = MediaCoverShadow(ctx.dp, radius)
     private val image = ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_XY }
     private val note = MdiIconView(context).apply { setIcon("mdi:music-note", ctx.theme.secondaryTextColor) }
-    private val label = cssLine(ctx, 21f, ctx.theme.secondaryTextColor)
+    private val label = cssLine(ctx, 21f * (ctx.pageSize(PageSize.M) / 14f), ctx.theme.secondaryTextColor)
     private val tile = FrameLayout(context).apply {
         clipToOutline = true
         addView(image, MATCH_PARENT, MATCH_PARENT)

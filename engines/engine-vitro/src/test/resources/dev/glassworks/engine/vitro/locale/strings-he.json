@@ -552,6 +552,8 @@
  "ui.dialogs.more_info_control.vacuum.stop": "עצירה",
  "ui.dialogs.more_info_control.valve.edit_mode": "עריכת מועדפים",
  "ui.dialogs.more_info_control.valve.favorite_position.set": "הגדרת מיקום ל-{value}",
+ "ui.dialogs.more_info_control.valve.switch_mode.button": "מעבר למצב לחצן",
+ "ui.dialogs.more_info_control.valve.switch_mode.position": "מעבר למצב מיקום",
  "ui.dialogs.more_info_control.zone.graph_unit": "אנשים באזור",
  "ui.dialogs.update_backup.create": "יצירה",
  "ui.dialogs.update_backup.text": "פעולה זו תיצור גיבוי לפני ההתקנה.",

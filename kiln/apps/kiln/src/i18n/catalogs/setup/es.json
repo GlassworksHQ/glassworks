@@ -57,6 +57,7 @@
   "ha.signIn.here": "Abriendo la página de inicio de sesión de Home Assistant. Volverás aquí automáticamente cuando inicies sesión.",
   "ha.signIn.window": "Inicia sesión en Home Assistant en la ventana que se ha abierto. Cuando el panel haya iniciado sesión, pasarás al siguiente paso automáticamente.",
   "ha.error.noSignInPage": "La página de inicio de sesión de tu panel aún no está lista. Comprueba que tiene Wi-Fi y vuelve a intentarlo.",
+  "ha.error.needsIPv4": "Tu panel está conectado. Para iniciar sesión desde Kiln, el panel necesita que la red le asigne una dirección IPv4.",
   "ha.error.popUpBlocked": "Tu navegador ha bloqueado la ventana de inicio de sesión. Permite las ventanas emergentes para esta página y vuelve a intentarlo.",
   "ha.signIn.closed": "La ventana de inicio de sesión se cerró antes de que el panel se autenticara. Inicia sesión de nuevo.",
   "radio.status": "Estado: {status}",

@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
@@ -30,7 +31,8 @@ import org.json.JSONObject
 internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, protected val entityId: String) : LinearLayout(ctx.context), LateStateBinding {
     protected var unit = ThermostatCardView.temperatureUnit(ctx)
         private set
-    protected val current = LinearLayout(ctx.context).apply { orientation = HORIZONTAL }
+    // The first reading is on the right in a right-to-left page.
+    protected val current = MirrorLinearLayout(ctx.context).apply { orientation = HORIZONTAL }
     private val controls = LinearLayout(ctx.context).apply {
         orientation = VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL

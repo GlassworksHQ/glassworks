@@ -68,7 +68,7 @@ internal object EnergyTip {
             transformationMethod = PageParagraph
             gravity = if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
             this.text = words
-            lineBox(ctx, this, 14f, 1.2f, gecko = true)
+            lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.2f, gecko = true)
             setPadding(ctx.px(7f), ctx.px(3.5f), ctx.px(7f), ctx.px(3.5f))
             maxWidth = ctx.px(236f)
             background = GradientDrawable().apply {

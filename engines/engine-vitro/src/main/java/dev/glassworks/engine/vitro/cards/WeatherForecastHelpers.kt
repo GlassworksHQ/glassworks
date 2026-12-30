@@ -575,7 +575,7 @@ internal object WeatherForecastHelpers {
                     text = formatTemperatureNumber(day.templow, roundTemperature) + "°"
                     maxLines = 1
                     gravity = Gravity.CENTER
-                    lineBox(ctx, this, 14f, 1.6f)
+                    lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.6f)
                 },
                 LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = gap },
             )
@@ -584,7 +584,7 @@ internal object WeatherForecastHelpers {
                     text = "—"
                     maxLines = 1
                     gravity = Gravity.CENTER
-                    lineBox(ctx, this, 14f, 1.6f)
+                    lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.6f)
                 },
                 LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = gap },
             )

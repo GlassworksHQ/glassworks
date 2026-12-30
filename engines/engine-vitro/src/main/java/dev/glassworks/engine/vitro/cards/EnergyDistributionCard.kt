@@ -221,7 +221,7 @@ internal fun energyMessage(ctx: VitroCardContext, words: String): GeckoWrapText 
     includeFontPadding = false
     gravity = if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
     text = words
-    lineBox(ctx, this, 14f, 1.6f, gecko = true)
+    lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.6f, gecko = true)
 }
 
 internal object EnergyDistributionCardSpec : CardSpec(

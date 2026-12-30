@@ -34,6 +34,7 @@ import dev.glassworks.engine.vitro.cards.ScrollableFades
 import dev.glassworks.engine.vitro.cards.borderNeutralQuiet
 import dev.glassworks.engine.vitro.cards.lineBox
 import dev.glassworks.engine.vitro.cards.pageCssPx
+import dev.glassworks.engine.vitro.cards.pageSize
 import dev.glassworks.engine.vitro.cards.stateColorBrightness
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
@@ -435,7 +436,7 @@ internal class TargetPickerView(
     /** `ha-section-title`: 4 px 16 px inside, bold, secondary, on the neutral quiet fill. */
     private fun titleView(text: String): View = recorderText(ctx, 14f, theme.secondaryTextColor, 700).apply {
         this.text = text
-        lineBox(ctx, this, 14f, 1.6f)
+        lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.6f)
         setPadding(ctx.px(16f), ctx.px(4f), ctx.px(16f), ctx.px(4f))
         setBackgroundColor(theme.color("ha-color-fill-neutral-quiet-resting"))
         layoutParams = android.widget.AbsListView.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
@@ -458,7 +459,7 @@ internal class TargetPickerView(
             text = words
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
-            lineBox(ctx, this, 14f, 1.6f)
+            lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.6f)
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
     }
 
@@ -508,14 +509,14 @@ internal class TargetPickerView(
         texts.addView(recorderText(ctx, 14f, theme.primaryTextColor).apply {
             text = r.primary
             maxLines = 1
-            lineBox(ctx, this, 14f, 1.6f, gecko = true)
+            lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.6f, gecko = true)
         })
         r.secondary?.takeIf { it.isNotEmpty() }?.let { s ->
             texts.addView(recorderText(ctx, 12f, theme.secondaryTextColor).apply {
                 text = s
                 maxLines = 1
                 // Stack from primary's exact bottom (22.4 px at 1x, 33.6 at 1.5x) so both baseline and combined height match GeckoView (#4908).
-                lineBox(ctx, this, 12f, 1.6f, gecko = true, origin = primaryH - primaryH.roundToInt())
+                lineBox(ctx, this, ctx.pageSize(PageSize.S), 1.6f, gecko = true, origin = primaryH - primaryH.roundToInt())
             })
         }
         row.addView(texts, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))

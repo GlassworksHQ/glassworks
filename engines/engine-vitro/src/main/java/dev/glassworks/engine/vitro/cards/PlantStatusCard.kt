@@ -258,20 +258,20 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
             val problem = problems.contains(item)
             // `.attributes div { text-align: center }`: the value and the unit wrap where CSS breaks a line, each line
             // centered in the reading's column.
-            val value = smallText(ctx, 14f, if (problem) errorColor() else ctx.cardInk, if (problem) ctx.pageWeight(PageWeight.BOLD) else Inter.REGULAR).apply {
+            val value = smallText(ctx, ctx.pageSize(PageSize.M), if (problem) errorColor() else ctx.cardInk, if (problem) ctx.pageWeight(PageWeight.BOLD) else Inter.REGULAR).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
                 wraps()
             }
             ctx.onColors(value) { value.setTextColor(if (problem) errorColor() else ctx.cardInk) }
             cell.addView(value, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            val uom = smallText(ctx, 14f, ctx.secondaryInk).apply {
+            val uom = smallText(ctx, ctx.pageSize(PageSize.M), ctx.secondaryInk).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
                 wraps()
                 (this as? GeckoCutText)?.pageParagraph = true
                 text = ((s.attributes["unit_of_measurement_dict"] as? Map<*, *>)?.get(item) as? String).orEmpty()
                 // An empty `.uom` is a block with no line.
                 if (text.isEmpty()) visibility = View.GONE
-                lineBox(ctx, this, 14f, 1.6f, cumulative = true)
+                lineBox(ctx, this, ctx.pageSize(PageSize.M), 1.6f, cumulative = true)
             }
             ctx.onColors(uom) { uom.setTextColor(ctx.secondaryInk) }
             cell.addView(uom, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
