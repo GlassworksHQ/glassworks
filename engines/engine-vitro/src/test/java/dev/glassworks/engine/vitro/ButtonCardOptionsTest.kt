@@ -10,6 +10,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Rect
+import android.os.Looper.getMainLooper
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -30,9 +32,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper.idleMainLooper
+import java.time.Duration
 import kotlin.math.abs
 
 /**
@@ -70,6 +74,7 @@ class ButtonCardOptionsTest {
         while (cur != null && cur !== root) { x += cur.left; y += cur.top; cur = cur.parent as? View }
         return Rect(x, y, x + v.width, y + v.height)
     }
+    private fun icon(root: View) = all(root).filterIsInstance<MdiIconView>().first { it.visibility == View.VISIBLE }
     private fun near(what: String, expected: Int, actual: Int, tol: Int = 1) = assertTrue("$what: HA $expected, Vitro $actual", abs(expected - actual) <= tol)
 
     private fun corner(v: View): Int {
@@ -108,6 +113,38 @@ class ButtonCardOptionsTest {
     @Test fun theGridsTextAlignReachesTheFields() {
         val v = text(button(""""name": "N", "custom_fields": {"f": "F"}, "styles": {"grid": [{"grid-template-areas": "\"f\" \"n\""}, {"text-align": "left"}]}"""), "F")
         assertEquals(Gravity.START, v.gravity and Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK)
+    }
+
+    @Test fun theCardsTextAlignStopsAtTheGrid() {
+        // `#container { text-align: center }` stands between ha-card and the texts.
+        val v = text(button(""""name": "N", "styles": {"card": [{"text-align": "right"}], "name": [{"width": "100%"}]}"""), "N")
+        assertEquals(Gravity.CENTER_HORIZONTAL, v.gravity and Gravity.HORIZONTAL_GRAVITY_MASK)
+    }
+
+    @Test fun aPaddingInPercentSettlesInOnePass() {
+        for (padding in listOf("0 50%", "10%", "0 25% 0 8px")) {
+            val card = button(""""name": "N", "custom_fields": {"f": "Field"}, "styles": {"grid": [{"grid-template-areas": "\"f n\""}, {"grid-template-columns": "auto auto"}, {"grid-template-rows": "auto"}],
+                "custom_fields": {"f": [{"padding": "$padding"}]}}""")
+            val f = text(card, "Field")
+            var asked = 0
+            val page = object : FrameLayout(activity) { override fun requestLayout() { asked++; super.requestLayout() } }
+            (card.parent as ViewGroup).removeView(card)
+            page.addView(card, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            // As a parent does that tries another width first.
+            fun pass(other: Int) {
+                for (w in listOf(other, 200)) page.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
+                page.layout(0, 0, 200, 600)
+            }
+            fun look() = listOf(f.left, f.width, f.height, f.paddingLeft, card.measuredHeight)
+            pass(150)
+            val first = look()
+            asked = 0
+            for (other in 151..156) {
+                pass(other)
+                assertEquals("$padding: the same after another pass", first, look())
+            }
+            assertEquals("$padding: measuring asks for no new pass", 0, asked)
+        }
     }
 
     @Test fun oneJustifiedLineSitsAtTheStart() {
@@ -156,6 +193,14 @@ class ButtonCardOptionsTest {
         near("width", 70, text(button(field(""""width": "50px"""", """"padding": "0 10px"""")), "F").width)
     }
 
+    @Test fun anUnsetTextOverflowHasNoEllipsis() {
+        // `text-overflow` isn't inherited, so every such word is `clip`, over `.ellipsis`.
+        for (word in listOf("unset", "initial", "inherit", "revert", "clip")) {
+            assertEquals(word, null, text(button(field(""""text-overflow": "$word"""")), "F").ellipsize)
+        }
+        assertEquals(TextUtils.TruncateAt.END, text(button(field(""""color": "red"""")), "F").ellipsize)
+    }
+
     @Test fun aFieldKeepsItsOwnGridArea() {
         // `{...styles, 'grid-area': key}`: the field's name goes over a `grid-area` of its styles.
         val card = button(field(""""grid-area": "n""""))
@@ -178,13 +223,56 @@ class ButtonCardOptionsTest {
     @Test fun anIconKeepsToItsMaxWidth() {
         store.putLocal(EntityState("light.a", "on", emptyMap()))
         val card = button(""""entity": "light.a", "show_name": false, "styles": {"icon": [{"width": "60px"}, {"max-width": "30px"}]}""")
-        near("width", 30, all(card).filterIsInstance<MdiIconView>().first { it.visibility == View.VISIBLE }.width)
+        near("width", 30, icon(card).width)
+    }
+
+    @Test fun anIconKeepsToItsMaxHeight() {
+        store.putLocal(EntityState("light.a", "on", emptyMap()))
+        val card = button(""""entity": "light.a", "show_name": false, "styles": {"icon": [{"height": "60px"}, {"max-height": "30px"}]}""")
+        near("height", 30, icon(card).height)
+    }
+
+    @Test fun anImageCellsPaddingIsOutsideItsWidth() {
+        store.putLocal(EntityState("light.a", "on", emptyMap()))
+        fun card(vararg cell: String) = button(""""entity": "light.a", "show_name": false, "size": "50%", "styles": {"img_cell": [${cell.joinToString { "{$it}" }}]}""")
+        val sized = icon(card(""""width": "50px"""", """"padding": "0 10px""""))
+        near("cell", 70, (sized.parent as View).width)
+        near("icon", 25, sized.width)
+        // `width: 100%` from the sheet too: the padding goes past the column on both sides, and the icon stays as large.
+        val plain = card(""""opacity": "1"""")
+        val padded = card(""""padding": "0 20px"""")
+        assertEquals("icon", icon(plain).width, icon(padded).width)
+        near("its place", box(plain, icon(plain)).left, box(padded, icon(padded)).left)
     }
 
     @Test fun anImageCellKeepsToItsMaxHeight() {
         store.putLocal(EntityState("light.a", "on", emptyMap()))
         val card = button(""""entity": "light.a", "show_name": false, "styles": {"card": [{"height": "100px"}], "img_cell": [{"max-height": "30px"}]}""")
-        near("height", 30, (all(card).filterIsInstance<MdiIconView>().first { it.visibility == View.VISIBLE }.parent as View).height)
+        near("height", 30, (icon(card).parent as View).height)
+    }
+
+    @Test fun anIconsWidthInPercentIsOfTheCell() {
+        // Read off the real button-card in a browser: 50% of the 200 px cell's content, or of the cell with its 20 px paddings.
+        store.putLocal(EntityState("light.a", "on", emptyMap()))
+        fun width(card: String) = icon(button(""""entity": "light.a", "show_name": false, "styles": {"card": [{"padding": "0"}, {"border": "none"}$card],
+            "img_cell": [{"padding": "0 20px"}], "icon": [{"width": "50%"}, {"height": "40px"}]}""")).width
+        near("a card as tall as its content", 100, width(""))
+        near("a card with a height, where the icon is absolute", 120, width(""", {"height": "160px"}"""))
+        val tall = button(""""entity": "light.a", "show_name": false, "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "160px"}],
+            "img_cell": [{"padding": "20px 0"}], "icon": [{"height": "50%"}]}""")
+        near("half of the cell's 160 px and its paddings", 100, icon(tall).height)
+        near("in the middle of the card", 30, box(tall, icon(tall)).top)
+    }
+
+    @Test fun anImageCellsPaddingIsOutsideItsMaxHeight() {
+        store.putLocal(EntityState("light.a", "on", emptyMap()))
+        fun card(vararg cell: String) = button(""""entity": "light.a", "name": "N", "styles": {"img_cell": [${cell.joinToString { "{$it}" }}]}""")
+        fun cell(card: View) = (icon(card).parent as View).height
+        near("with padding", 40, cell(card(""""max-height": "30px"""", """"padding": "5px 0"""")))
+        // `height` over `max-height`: the cell and its row are the smaller one.
+        val both = card(""""height": "60px"""", """"max-height": "30px"""", """"padding": "5px 0"""")
+        near("with a height", 40, cell(both))
+        assertEquals("its row", card(""""height": "30px"""", """"padding": "5px 0"""").measuredHeight, both.measuredHeight)
     }
 
     @Test fun aBlankCardIgnoresItsAspectRatio() {
@@ -197,11 +285,38 @@ class ButtonCardOptionsTest {
         assertEquals(false, all(card).filterIsInstance<CardSurface>().first().isClickable)
     }
 
+    // --- the lock ---
+
+    private fun lock(options: String) = button(""""name": "N", "lock": {"enabled": true, $options}""").getChildAt(1) as ViewGroup
+
+    @Test fun aLocksDurationInQuotesIsRead() {
+        // `duration * 1000`: JavaScript reads the number in the text.
+        val overlay = lock(""""duration": "2"""")
+        overlay.performClick()
+        assertEquals("unlocked", false, overlay.isClickable)
+        shadowOf(getMainLooper()).idleFor(Duration.ofMillis(1500))
+        assertEquals("still unlocked", false, overlay.isClickable)
+        shadowOf(getMainLooper()).idleFor(Duration.ofMillis(1000))
+        assertEquals("locked again after 2 s", true, overlay.isClickable)
+    }
+
+    @Test fun aBlankLockIconDrawsNothing() {
+        // `{lock_icon: DEFAULT, ...template.lock}`: a blank option goes over the default, and `ha-icon` draws nothing.
+        assertEquals(View.INVISIBLE, lock(""""lock_icon": null""").getChildAt(0).visibility)
+        assertEquals(View.VISIBLE, lock(""""unlock": "tap"""").getChildAt(0).visibility)
+    }
+
     // --- options of a `state:` entry the checker doesn't look at ---
 
     @Test fun aSpinnerInAStateIsNamed() {
         // `_getSpinner` reads `configState?.spinner` before the card's own.
         assertNotEquals(emptySet<String>(), reasons("""{"type": "custom:button-card", "entity": "light.a", "state": [{"value": "on", "spinner": true}]}"""))
+    }
+
+    @Test fun aTooltipInAStateIsNoted() {
+        val notes = LinkedHashSet<String>()
+        ButtonCardCompat.check(JSONObject("""{"type": "custom:button-card", "entity": "light.a", "state": [{"value": "on", "tooltip": "On"}]}"""), LinkedHashSet(), notes)
+        assertTrue("$notes", notes.any { "state[0].tooltip" in it })
     }
 
     @Test fun aTemplateOperatorWithoutJavascriptIsNamed() {
