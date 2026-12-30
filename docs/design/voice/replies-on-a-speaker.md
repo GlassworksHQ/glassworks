@@ -64,8 +64,9 @@ panel says itself doesn't open the microphone either ("When the speaker doesn't 
 
 How the panel learns the kind: the ESPHome link can ask for an action's response and have Home Assistant render a template
 with it (`wants_response`, `response_template`). The action is `recorder.get_statistics` for a statistic that doesn't exist,
-which changes nothing. The template (`speakers.jinja`) lists all media players (up to 250) with their name, area, features, their
-device's model and IDs, and the players in them. If Home Assistant can't answer it, for example without its Recorder, nobody knows
+which changes nothing. The template (`speakers.jinja`) lists all media players with their name, area, features, their
+device's model and IDs, and the players in them. It stops at 250, with ESPHome's first: this panel's own is one of those, and
+without it a group with the panel in it would look like any other. If Home Assistant can't answer it, for example without its Recorder, nobody knows
 whose player it is, and replies stay on the panel.
 
 ## Two different ends
