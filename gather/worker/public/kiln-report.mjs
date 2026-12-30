@@ -1,9 +1,37 @@
 // Kiln and Gather share this closed vocabulary. No command, arbitrary byte range or path is a request.
+import { errors, kilnBuildTime, steps as places, systems, tryRanges } from './install-stats.mjs';
+
 export const maxBoot = 64 * 1024 * 1024;
 export const pieceSize = 4 * 1024 * 1024;
 export const lifetime = 24 * 60 * 60 * 1000;
 export const digest = (value) => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 export const reportId = (value) => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
+// Ordinary writing needs tabs/newlines (multi-line), joiners (ZWNJ/ZWJ for scripts and joined emoji),
+// and weak direction marks (ALM/LRM/RLM). Bidi overrides/isolates and all other control/format chars stay refused.
+const allowedMarks = /\u061c|\u200c|\u200d|\u200e|\u200f/g;
+const allowedInText = /\t|\n|\u061c|\u200c|\u200d|\u200e|\u200f/g;
+const newlyAllowedInReport = /\t|\u061c|\u200c|\u200d|\u200e|\u200f/;
+export const hasAllowedReportMark = (value) => typeof value === 'string' && newlyAllowedInReport.test(value);
+export const normalizeContact = (value) => value.replaceAll('\t', ' ');
+export function validReportText(value, maxLength, multiline = true) {
+  return (
+    typeof value === 'string' &&
+    !!value.trim() &&
+    value.length <= maxLength &&
+    !/[\p{Cc}\p{Cf}]/u.test(value.replace(multiline ? allowedInText : allowedMarks, ''))
+  );
+}
+// Reject text whose allowed marks or tabs hide something redact() would catch without them.
+export function cleanReportText(value, maxLength, multiline, redact) {
+  if (typeof value !== 'string') return false;
+  const normalized = multiline ? value : normalizeContact(value);
+  if (!validReportText(normalized, maxLength, multiline)) return false;
+  if (redact(value) !== value || redact(normalized) !== normalized) return false;
+  const withoutMarks = value.replace(allowedMarks, '');
+  const asSpaces = withoutMarks.replaceAll('\t', ' ');
+  const withoutTabs = withoutMarks.replaceAll('\t', '');
+  return redact(asSpaces) === asSpaces && redact(withoutTabs) === withoutTabs;
+}
 export const knownKeys = (object, names) =>
   !!object &&
   typeof object === 'object' &&
@@ -52,6 +80,29 @@ export function evidenceFor(check, during, loader, copy) {
   return 'none';
 }
 
+// Where it stopped, in the words of the anonymous counts (install-stats.mjs), which are never joined with a report.
+const listed = (list, key) => key === undefined || (typeof key === 'string' && Object.hasOwn(list, key));
+function validStop(stop) {
+  if (!knownKeys(stop, ['reason', 'step', 'try', 'kiln', 'system'])) return false;
+  const nth = stop.try;
+  return (
+    listed(errors, stop.reason) &&
+    listed(places, stop.step) &&
+    listed(systems, stop.system) &&
+    (nth === undefined || (Number.isInteger(nth) && nth >= 1 && nth <= tryRanges.length)) &&
+    (stop.kiln === undefined || kilnBuildTime(stop.kiln) !== undefined)
+  );
+}
+function describeStop({ reason, step, try: nth, kiln, system }) {
+  const at = [places[step], errors[reason]].filter(Boolean).join(' · ');
+  return [
+    at,
+    nth && 'Try · ' + tryRanges[nth - 1],
+    system && 'Computer · ' + systems[system],
+    kiln && 'Kiln · ' + kiln,
+  ].filter(Boolean);
+}
+
 // Reject unrelated fields instead of storing an opaque blob.
 export function validReport(data, files) {
   if (
@@ -68,6 +119,7 @@ export function validReport(data, files) {
       'note',
       'contact',
       'excerpt',
+      'stop',
     ])
   )
     return false;
@@ -84,7 +136,8 @@ export function validReport(data, files) {
     return false;
   if (typeof frame !== 'string' || !Object.hasOwn(files, frame) || !checks.includes(check)) return false;
   if (during !== undefined && !steps.includes(during)) return false;
-  if (loader !== undefined && !['restored', 'unconfirmed'].includes(loader)) return false;
+  if (loader !== undefined && !['restored', 'kept', 'unconfirmed'].includes(loader)) return false;
+  if (data.stop !== undefined && !validStop(data.stop)) return false;
   if (copy !== evidenceFor(check, during, loader, copy)) return false;
   if (screen !== undefined && (check !== 'startup' || !['home', 'logo', 'blank'].includes(screen))) return false;
   if (
@@ -102,8 +155,9 @@ export function validReport(data, files) {
     if (status !== undefined && (!Number.isInteger(status) || status < 400 || status > 599)) return false;
   }
   return (
-    (data.note === undefined || (typeof data.note === 'string' && data.note.length <= 600)) &&
-    (data.contact === undefined || (typeof data.contact === 'string' && data.contact.length <= 120))
+    (data.note === undefined || validReportText(data.note, 600, true)) &&
+    (data.contact === undefined ||
+      (typeof data.contact === 'string' && validReportText(normalizeContact(data.contact), 120, false)))
   );
 }
 
@@ -122,6 +176,7 @@ export function describeReport(data, words) {
   if (loader) lines.push(t(loader));
   if (screen) lines.push(t('observed.' + screen));
   if (copy !== 'none') lines.push(t('copy.' + copy));
+  if (data.stop) lines.push(...describeStop(data.stop));
   return { title: t('frame', { frame }), body: lines.join('\n') };
 }
 

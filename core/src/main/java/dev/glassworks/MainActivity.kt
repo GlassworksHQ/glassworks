@@ -19,6 +19,7 @@ import android.util.Log
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import dev.glassworks.screen.ScreenReason
 import dev.glassworks.ui.panelMessage
 import dev.glassworks.ui.showVitroOffNotice
 import dev.glassworks.manage.manageText
@@ -132,11 +133,11 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     /** Black over everything while the screen sleeps with its backlight off, and the touch that wakes it. */
     private val blackout by lazy {
-        dev.glassworks.screen.BlackoutLayer(this, wake = { glassworks.screen.wake("touch") }, onBlack = { cover.black = it }) { behind.dark = it; page?.setDark(it) }
+        dev.glassworks.screen.BlackoutLayer(this, wake = { glassworks.screen.wake(ScreenReason.TOUCH) }, onBlack = { cover.black = it }) { behind.dark = it; page?.setDark(it) }
     }
 
     /** Black while the display is off, until the screensaver is there for who walks up ([dev.glassworks.screen.ScreenPolicy.onDarkPage]). */
-    private val darkPage by lazy { dev.glassworks.screen.BlackoutLayer(this, wake = { glassworks.screen.wake("touch") }, onBlack = {}) {} }
+    private val darkPage by lazy { dev.glassworks.screen.BlackoutLayer(this, wake = { glassworks.screen.wake(ScreenReason.TOUCH) }, onBlack = {}) {} }
     private val showDarkPage: (Boolean) -> Unit = { darkPage.show(it, root) }
     private var page: Page? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -462,16 +463,16 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
                 prefs.haBase == null || !(prefs.haSeen || SetupSignals.haSubscribed || prefs.apiEncryption || prefs.haSetupSkipped)
             else -> true
         }
-        glassworks.screen.stayOn(NOT_READY, notReady)
+        glassworks.screen.stayOn(ScreenReason.NOT_READY, notReady)
         // Without touch nothing on the panel can wake its screen during setup, and the person reads it from a
         // computer's steps: wake it if it was asleep/blacked out/dimmed and keep it on for as long as the setup screen is up.
         val noTouchSetup = input == Input.NONE && setupShowing && !setupPreview
-        glassworks.screen.stayReadable(SETUP_NO_TOUCH, noTouchSetup)
+        glassworks.screen.stayReadable(ScreenReason.SETUP_NO_TOUCH, noTouchSetup)
         // Someone past the PIN types on their phone, not here: the screen going off would lock Wi-Fi setup under them.
-        glassworks.screen.stayOn(WIFI_SETUP, wifiSetupUnlocked && setupHotspotRuns())
+        glassworks.screen.stayOn(ScreenReason.SETUP_HOTSPOT, wifiSetupUnlocked && setupHotspotRuns())
         val wakeForSetup = noTouchSetup || (!presenceSensor && setupShowing && setupOverlay?.needsHomeAssistant == true && !setupPreview)
         if (wakeForSetup && !setupWakeHeld && (!glassworks.screen.screenOn || glassworks.screen.dimmed)) {
-            glassworks.screen.wake(SETUP_NO_TOUCH)
+            glassworks.screen.wake(ScreenReason.SETUP_NO_TOUCH)
         }
         setupWakeHeld = wakeForSetup
     }
@@ -1949,8 +1950,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         val command = intent.getStringExtra("screen") ?: return
         intent.removeExtra("screen")
         when (command) {
-            "off" -> glassworks.screen.sleep("intent")
-            "on" -> glassworks.screen.wake("intent")
+            "off" -> glassworks.screen.sleep(ScreenReason.INTENT)
+            "on" -> glassworks.screen.wake(ScreenReason.INTENT)
         }
     }
 
@@ -2183,19 +2184,19 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
         override fun touch(gesture: dev.glassworks.manage.ManageRemote.Gesture, done: (String?) -> Unit) {
             // On the screensaver a touch only wakes, as a finger's does ([idleTouch]).
-            if (extensionLayer?.screensaverShowing == true || glassworks.screen.dimmed) { glassworks.screen.userActivity(); return done(null) }
-            if (refusesRemote() == null) glassworks.screen.userActivity()
+            if (extensionLayer?.screensaverShowing == true || glassworks.screen.dimmed) { glassworks.screen.userActivity(ScreenReason.REMOTE_CONTROL); return done(null) }
+            if (refusesRemote() == null) glassworks.screen.userActivity(ScreenReason.REMOTE_CONTROL)
             remoteTouch.play(gesture, done)
         }
 
         override fun press(key: dev.glassworks.manage.PanelScreen.Key, done: (String?) -> Unit) {
-            if (key == dev.glassworks.manage.PanelScreen.Key.WAKE) { glassworks.screen.wake("remote_control"); return done(null) }
+            if (key == dev.glassworks.manage.PanelScreen.Key.WAKE) { glassworks.screen.wake(ScreenReason.REMOTE_CONTROL); return done(null) }
             if (key == dev.glassworks.manage.PanelScreen.Key.BACK && resumed && !hasWindowFocus() && !showsPrivate()) {
                 // A list or a dialog of a card's own is in front, in a window no touch here reaches: Back closes it, as at the panel.
                 return dev.glassworks.platform.AppWindows.back(window.decorView) { closed -> done(if (closed) null else manageText("manage.remote.covered")) }
             }
             refusesRemote(key)?.let { return done(it) }
-            glassworks.screen.userActivity()
+            glassworks.screen.userActivity(ScreenReason.REMOTE_CONTROL)
             if (key == dev.glassworks.manage.PanelScreen.Key.BACK) onBackPressed() else goHome()
             done(null)
         }
@@ -2223,7 +2224,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         if (glassworks.screen.blackout || glassworks.screen.dimmed) {
             if (down) {
                 wakeKeys += key
-                glassworks.screen.wake("key")
+                glassworks.screen.wake(ScreenReason.KEY)
             }
             return true
         }
@@ -2280,7 +2281,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private fun dispatchTouch(ev: MotionEvent): Boolean {
         if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
             touchUndims = glassworks.screen.dimmed
-            if (touchUndims) glassworks.screen.wake("touch")
+            if (touchUndims) glassworks.screen.wake(ScreenReason.TOUCH)
         }
         if (touchUndims) return true
         val route = idleTouch.route(ev)
@@ -2326,7 +2327,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         if (down) {
             glassworks.screen.intercom.touched()
             dialogTouchWoke = !woke && (glassworks.screen.blackout || glassworks.screen.dimmed)
-            if (dialogTouchWoke) glassworks.screen.wake("touch") else glassworks.screen.userActivity()
+            if (dialogTouchWoke) glassworks.screen.wake(ScreenReason.TOUCH) else glassworks.screen.userActivity()
         }
         return woke || dialogTouchWoke
     }
@@ -2960,9 +2961,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         glassworks.screen.onTestDashboard = null
         glassworks.screen.onIdleTimeout = null
         glassworks.screen.onBlackout = null
-        glassworks.screen.stayOn(NOT_READY, false)
-        glassworks.screen.stayReadable(SETUP_NO_TOUCH, false)
-        glassworks.screen.stayOn(WIFI_SETUP, false)
+        glassworks.screen.stayOn(ScreenReason.NOT_READY, false)
+        glassworks.screen.stayReadable(ScreenReason.SETUP_NO_TOUCH, false)
+        glassworks.screen.stayOn(ScreenReason.SETUP_HOTSPOT, false)
         glassworks.commandSink = null
         // Only this activity's own: a recreated one may have given its already.
         if (glassworks.screen.onDarkPage === showDarkPage) glassworks.screen.onDarkPage = null
@@ -3038,10 +3039,6 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         private const val SETTINGS_TICK_MS = 2_000L
         /** Abandoned account switch returns to "Not allowed" after this long without touch or typing (#4789). */
         internal const val SWITCH_IDLE_MS = 3 * 60_000L
-        /** The [dev.glassworks.screen.ScreenPolicy.stayOn] reason while setup or the connecting screen is up (#449). */
-        private const val NOT_READY = "not ready"
-        private const val SETUP_NO_TOUCH = "setup without touch"
-        private const val WIFI_SETUP = "setup-hotspot"
         /** `--es setup_step welcome`. */
         private const val WELCOME = "welcome"
         /** `--es setup_step moves`. */

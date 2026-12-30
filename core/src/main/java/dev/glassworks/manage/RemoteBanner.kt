@@ -16,6 +16,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import dev.glassworks.platform.OverlayWindow
 import dev.glassworks.screen.ScreenPolicy
+import dev.glassworks.screen.ScreenReason
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.GlassPill
 import dev.glassworks.ui.Inter
@@ -47,10 +48,10 @@ class RemoteBanner(
         if (view != null) raise = null
         view?.let { wm.takeDown(it, softly = who == null && touch) }
         view = null
-        screen.stayReadable(REASON, who != null, keepOn = !watches)
+        screen.stayReadable(ScreenReason.REMOTE_CONTROL, who != null, keepOn = !watches)
         if (who == null) return
         before()
-        if (!watches) screen.wake(REASON)
+        if (!watches) screen.wake(ScreenReason.REMOTE_CONTROL)
         attach(who, watches, stop)
     }
 
@@ -72,14 +73,12 @@ class RemoteBanner(
         }.onFailure {
             // Nobody at the panel would know: it ends.
             Log.w(AppManage.TAG, "can't show that a browser controls the panel, so it stops", it)
-            screen.stayReadable(REASON, false)
+            screen.stayReadable(ScreenReason.REMOTE_CONTROL, false)
             stop()
         }
     }
 
     companion object {
-        private const val REASON = "remote_control"
-
         // The service owns one banner. If a code arrives during a session, Android puts the
         // newest overlay on top. Replace the banner above it before retiring the old window.
         @Volatile private var raise: (() -> Unit)? = null

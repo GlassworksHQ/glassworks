@@ -28,6 +28,7 @@ Per transport (each a view of home.py's dashboard, one live picture-entity card)
              stream started still running
 """
 import argparse
+from collections import Counter
 import json
 import os
 import re
@@ -68,7 +69,11 @@ DROP_S = 20
 RECOVER_S = 30
 # ha-webrtc's WebRtcRuntime.LINGER_MS: how long libwebrtc's shared parts outlive the last WebRTC player.
 WEBRTC_LINGER_S = 30
+# Singleton shared threads: at most one may stay after close; two or more is still a leak.
+# - "vitro-snapshot-": ImageFetch.kt's single-thread disconnect executor ("vitro-snapshot-close", cut to 15 chars
+#   by Android), started on the first cancelled request.
 SHARED_THREADS = re.compile(r"^(vitro-img|ExoPlayer:Backg|HwBinder[:_]|Binder[:_]|ConnectivityMan|ConnectivityThr)")
+SINGLE_SHARED_THREADS = frozenset({"vitro-snapshot-"})
 
 
 class Fail(AssertionError):
@@ -315,7 +320,7 @@ def run_transport(dev, fake, probe, name, base_url, budget_ms, out, seam_require
     dev.run("logcat", "-c")
     dev.open(f"{url}/none", fresh=True)
     time.sleep(4)
-    baseline = set(dev.threads())
+    baseline = dev.threads()
     probe.poll()
     # Every device reaches the fake as 127.0.0.1 (adb reverse): a stream it serves now, with this app on a view
     # without a camera, is another client's (an emulator left on a camera view), and would count as this one's.
@@ -366,8 +371,8 @@ def run_transport(dev, fake, probe, name, base_url, budget_ms, out, seam_require
     r["render"] = check_motion(dev)
     dev.png(os.path.join(out, f"{name}-playing.png"))
     assert_rendered(r["render"], name)
-    stream_threads = sorted(t for t in set(dev.threads()) - baseline)
-    r["stream_threads"] = stream_threads
+    during = dev.threads()
+    r["stream_threads"] = sorted(Counter(during) - Counter(baseline))
     if name in WEBRTC:
         r["audio"] = check_silent(name, dev.threads(), dev.shell("dumpsys audio", check=False), fake.cameras(), cam)
 
@@ -450,7 +455,7 @@ def run_transport(dev, fake, probe, name, base_url, budget_ms, out, seam_require
     # player, for one that comes soon after: they must be gone by then.
     deadline = time.monotonic() + (WEBRTC_LINGER_S + 10 if name in WEBRTC else 0)
     while True:
-        leaked = sorted(t for t in (set(dev.threads()) - baseline) & set(stream_threads) if not SHARED_THREADS.search(t))
+        leaked = leaked_threads(baseline, during, dev.threads())
         if not leaked or time.monotonic() >= deadline:
             break
         time.sleep(2.0)
@@ -512,6 +517,23 @@ def drop_and_recover(dev, fake, probe, cam, kind, out, r):
     dev.png(os.path.join(out, "webrtc-recovered.png"))
     assert_rendered(d["render"], "webrtc after HA came back")
     return hit["id"]
+
+
+def leaked_threads(baseline, during, after):
+    """Threads the stream started that outlived it, excluding SHARED_THREADS pools and at most one copy of each
+    SINGLE_SHARED_THREADS entry."""
+    base, dur, end = Counter(baseline), Counter(during), Counter(after)
+    started = dur - base
+    leaked = []
+    for t, count in sorted(end.items()):
+        if SHARED_THREADS.search(t):
+            continue
+        if t in SINGLE_SHARED_THREADS:
+            if count > 1:
+                leaked.append(t)
+        elif t in started and count > base[t]:
+            leaked.append(t)
+    return leaked
 
 
 def live_streams(cams):

@@ -223,6 +223,10 @@ internal fun VitroView.effectiveTheme(card: CardConfig, ctx: VitroCardContext) =
         if (t === ctx.theme) t else ctx.scope.beside?.clear?.let(t::withoutCardSurface) ?: t
     }
 
+/** This context for a card of [type], with the text sizes it has: its own or the page's ([ResolvedTheme.sizedFor]). */
+internal fun VitroCardContext.sizedFor(type: String): VitroCardContext =
+    theme.sizedFor(type).let { if (it === theme) this else VitroCardContext(session, scope.withTheme(it)) }
+
 internal fun ResolvedTheme.styleVars(around: Map<String, String>) =
     if (around.isEmpty()) vars else CssVariables(elementInputs, around)
 
@@ -260,7 +264,7 @@ internal fun VitroView.makeCard(
         VitroCardContext(parentCtx.session, parentCtx.scope.forChild(parentCtx.cardVars, parentCtx.cardLayout))
     } else {
         parentCtx
-    }
+    }.sizedFor(card.type)
     // Custom properties set on a card (`ha-card { --vertical-stack-card-gap: 8px }`) inherit into the cards
     // inside it, as they do through the browser's shadow roots; `var()` in them sees the inherited ones.
     val outerVars = themedCtx.cardVars
@@ -280,7 +284,10 @@ internal fun VitroView.makeCard(
     val own = if (CardCorners.NAMES.none { it in set }) set else {
         set - (CardCorners.NAMES - CardShape.settled(set, CardCorners.NAMES) { ThemeResolver.cardStyle(card.raw, themedCtx.styleVars(), settledCss) }.keys)
     }
-    val scope = if (own.isEmpty()) outerVars else outerVars + own
+    // Its texts are built in the sizes a template answered last.
+    val sizes = template?.let { themedCtx.session.cardModSizes.of(card, it, VitroCardContext(fontCtx.session, fontCtx.scope.withLocalVars(own))) }
+    val withSizes = if (sizes == null || sizes.vars.isEmpty()) own else own + sizes.vars
+    val scope = if (withSizes.isEmpty()) outerVars else outerVars + withSizes
     // The card's own scope: the custom properties in force for it and its `layout`, fixed for as long as the card
     // lives (a getter that reads them after the build sees what the build did). Shared when nothing changes.
     val wrapper = card.type == "custom:stack-in-card" || card.type == "custom:vertical-stack-in-card" || card.type == "custom:mod-card"
@@ -297,6 +304,7 @@ internal fun VitroView.makeCard(
                 val parent = inherited ?: outerVars.takeIf { vars -> vars.isNotEmpty() }?.let { vars -> LiveColors(null, vars, fontCtx.theme) }
                 it.scope.colors = LiveColors(parent, staticMod.rawCustomProperties, fontCtx.theme)
                 it.scope.ownColors = true
+                it.scope.colors?.sizes = sizes
             }
             it.scope.corners.templated = waits
             it.scope.corners.inherit(fontCtx.scope, scope)

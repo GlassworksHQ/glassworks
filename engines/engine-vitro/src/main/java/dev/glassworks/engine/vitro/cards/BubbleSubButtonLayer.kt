@@ -51,12 +51,12 @@ internal class BubbleSubButtonLayer(
     /** Where the buttons at the end start from the top, CSS px; null: centered. */
     private val top: Float?,
     /** The nearest they come to the card's start, CSS px: past that they run out of its end. */
-    private val least: Float,
+    var least: Float,
     /** They show, and take a tap, where they run past the card (a separator's `overflow: visible`). */
     private val spills: Boolean,
     private val wire: BubbleSubButtonView.Wire,
     /** The card's layout puts the ones at its end in a grid, [Grid.rowSize] rows of the card tall (`--row-size`), each [Grid.rowHeight] with [Grid.rowGap] apart. */
-    grid: Grid,
+    grid: Grid, templates: BubbleTemplates,
 ) : ViewGroup(ctx.context), FollowsViewport {
     class Grid(val kind: BubbleSubButtons.Grid?, val rowSize: Float, val rowHeight: Float, val rowGap: Float)
 
@@ -67,7 +67,7 @@ internal class BubbleSubButtonLayer(
     var openSlider: BubbleSubSlider? = null
 
     val views: Map<BubbleSubButtons.Button, BubbleSubButtonView> = subs.all.associateWith { b ->
-        BubbleSubButtonView(ctx, card, b, colors, look, wire, inBottom = subs.bottom.any { b in it.buttons }, atStart = grid.kind == BubbleSubButtons.Grid.TWO_ROWS).also(::addView)
+        BubbleSubButtonView(ctx, card, b, colors, look, wire, templates, inBottom = subs.bottom.any { b in it.buttons }, atStart = grid.kind == BubbleSubButtons.Grid.TWO_ROWS).also(::addView)
     }
 
     /** The ones at the card's end, without those along its bottom. */
@@ -130,7 +130,9 @@ internal class BubbleSubButtonLayer(
         super.onDetachedFromWindow()
     }
 
-    private val layout = BubbleSubLayout(subs, grid.kind, grid.rowSize, grid.rowHeight, grid.rowGap) { b -> views.getValue(b).takeIf { it.visibility != GONE }?.naturalWidth() }
+    private val layout = BubbleSubLayout(
+        subs, grid.kind, grid.rowSize, grid.rowHeight, grid.rowGap, style = { views.getValue(it).cssSize },
+    ) { b -> views.getValue(b).takeIf { it.visibility != GONE }?.naturalWidth() }
 
     /** What the card has after the ones at its end, CSS px: a media player's own buttons. */
     var after: () -> Float = { 0f }
@@ -172,7 +174,7 @@ internal class BubbleSubButtonLayer(
 internal class BubbleSubButtonView(
     private val ctx: VitroCardContext, private val card: JSONObject, private val button: BubbleSubButtons.Button, private val colors: BubbleColors,
     private val look: BubbleLook,
-    private val wire: Wire, private val inBottom: Boolean,
+    private val wire: Wire, templates: BubbleTemplates, private val inBottom: Boolean,
     /** Its content keeps to its start instead of its middle (`.rows-2 .bubble-sub-button { justify-content: start }`). */
     private val atStart: Boolean,
 ) : FrameLayout(ctx.context) {
@@ -202,6 +204,11 @@ internal class BubbleSubButtonView(
     private val openSlider get() = (parent as? BubbleSubButtonLayer)?.openSlider?.takeIf { it.belongsTo(this) }
     val holds = button.slider || BubbleMenu.isMenu(raw, entity) || wire.action(raw.optJSONObject("hold_action"), "none", entity).action != "none"
     private val selectors = if (button.index > 0) arrayOf(BubbleStyles.SUB_BUTTON, BubbleStyles.subButton(button.index)) else arrayOf(BubbleStyles.SUB_BUTTON)
+    // An explicit width is inline. The two-row layout's height rule has two classes.
+    val cssSize = if (inlineSub) null else BubbleSubLayout.Size(
+        look.number(selectors, "width", inline = button.width != null),
+        look.number(selectors, "height", inline = atStart),
+    )
     private val subBorder = if (inlineSub) null else look.border(selectors)
     private val borderPx = subBorder?.widthPx(ctx.dp) ?: 0
     private val borderCss = borderPx / ctx.dp
@@ -213,15 +220,18 @@ internal class BubbleSubButtonView(
         "media-player" -> cardEntity
         else -> null
     }
-    private val slider = if (inlineSub) {
+    private val slider: BubbleSliderFrame? = if (inlineSub) {
         val id = entity.orEmpty()
         val model = BubbleSlider(raw, id, ctx.haConfig().optJSONObject("unit_system")?.optString("temperature") == "°C")
         BubbleSliderFrame(ctx, raw, model, colors, radius * ctx.dp, id,
-            { raw.text("name") ?: ctx.store[id]?.friendlyName ?: id }, role = BubbleSliderFrame.Role.INLINE, look = look, host = blockingHost)
+            { resolvedName ?: ctx.store[id]?.friendlyName ?: id }, role = BubbleSliderFrame.Role.INLINE, look = look, host = blockingHost)
     } else null
 
     private val withInfo = slider?.withInfo == true
     private val content = if (inlineSub && !withInfo) null else BubbleStateLine.subContent(raw)
+    private val answers = templates.bind(raw, entity, content) { render((parent as? BubbleSubButtonLayer)?.cardColor) }
+    private val resolvedName: String? get() = raw.nullishText("name")?.let { answers[it] ?: ButtonCardCompat.decodeName(it) }
+    private val resolvedIcon get() = raw.text("icon")?.let { answers[it] ?: it }?.ifEmpty { null }
     private val showsIcon = (!inlineSub || withInfo) && raw.optBoolean("show_icon", true)
     private val textLook = (if (inlineSub) BubbleLook.NONE else look).text(selectors, 12f, 400, 1f, ctx.theme.primaryTextColor, readOpacity = false)
     private val scrolls = (raw.opt("scrolling_effect") ?: card.opt("scrolling_effect")) != false
@@ -283,7 +293,7 @@ internal class BubbleSubButtonView(
         val radius = colors.overlayRadius(layer.large, layer.rowHeight) * ctx.dp
         val slider = BubbleSliderFrame(ctx, raw,
             BubbleSlider(raw, id, ctx.haConfig().optJSONObject("unit_system")?.optString("temperature") == "°C"),
-            colors, radius, id, { raw.text("name") ?: ctx.store[id]?.friendlyName ?: id },
+            colors, radius, id, { resolvedName ?: ctx.store[id]?.friendlyName ?: id },
             role = BubbleSliderFrame.Role.OVERLAY, look = look, host = blockingHost)
         slider.render(ctx.store[id], layer.cardColor, colors.lightSliderHost(card, cardEntity?.let { ctx.store[it] }))
         BubbleSubSlider(ctx, this, layer, colors, slider, radius).show()
@@ -293,7 +303,7 @@ internal class BubbleSubButtonView(
         val tap = wire.action(raw.optJSONObject("tap_action"), "more-info", entity)
         val hold = wire.action(raw.optJSONObject("hold_action"), "none", entity)
         val double = wire.action(raw.optJSONObject("double_tap_action"), "none", entity).takeIf { it.action != "none" }
-        val label = { raw.text("name")?.let(ButtonCardCompat::decodeName) ?: line.wholeText.toString().ifEmpty { null } ?: entity?.let { ctx.store[it]?.friendlyName ?: it } ?: bubbleActionLabel(tap) }
+        val label = { resolvedName ?: line.wholeText.toString().ifEmpty { null } ?: entity?.let { ctx.store[it]?.friendlyName ?: it } ?: bubbleActionLabel(tap) }
         if (opensSlider) {
             wire.menu(this, hold, double, entity, radius * ctx.dp, label, ::openSubSlider)
             return
@@ -319,9 +329,9 @@ internal class BubbleSubButtonView(
             fitNumber()
             val color = ctx.theme.primaryTextColor
             line.setTextColor(color)
-            val name = if (!showsIcon) null else raw.text("icon") ?: s?.let { MdiIcons.resolveIconName(null, it) }
+            val name = if (!showsIcon) null else resolvedIcon ?: s?.let { MdiIcons.resolveIconName(null, it) }
             if (name == null) icon.visibility = GONE else {
-                icon.setIcon(name, color)
+                icon.setIcon(name, look.paint(BubbleStyles.SUB_ICON, "color", unset = color) ?: color)
                 icon.visibility = VISIBLE
             }
             check()
@@ -345,8 +355,9 @@ internal class BubbleSubButtonView(
             "white_temp" -> "mdi:thermometer"
             else -> null
         } else null
-        val name = if (!showsIcon) "" else raw.text("icon") ?: sliderIcon ?: s?.let { menu?.selectedIcon(it) ?: MdiIcons.resolveIconName(null, it) }.orEmpty()
-        if (name.isEmpty()) icon.visibility = GONE else { icon.setIcon(name, textColor); icon.visibility = if (pictureShown != null) GONE else VISIBLE }
+        val name = if (!showsIcon) "" else resolvedIcon ?: sliderIcon ?: s?.let { menu?.selectedIcon(it) ?: MdiIcons.resolveIconName(null, it) }.orEmpty()
+        val iconColor = look.paint(BubbleStyles.SUB_ICON, "color", unset = textColor) ?: textColor
+        if (name.isEmpty()) icon.visibility = GONE else { icon.setIcon(name, iconColor); icon.visibility = if (pictureShown != null) GONE else VISIBLE }
         arrow?.setIcon("mdi:chevron-down", textColor)
         menu?.refresh()
         check()
@@ -393,16 +404,16 @@ internal class BubbleSubButtonView(
 
     /** `buildDisplayedState`: the name, then the state line's parts, its first letter a capital. */
     private fun text(s: EntityState?, now: Long): String {
-        val name = raw.nullishText("name")?.let(ButtonCardCompat::decodeName) ?: s?.attributes?.get("friendly_name") as? String ?: ""
+        val name = resolvedName ?: s?.attributes?.get("friendly_name") as? String ?: ""
         val parts = ArrayList<String>()
         if (raw.optBoolean("show_name", false) && name.isNotEmpty() && name != "unknown") parts += name
-        if (content != null) parts += BubbleStateLine.parts(s, content, now, ctx.haConfig(), capitalTimes = false, name = name, entityId = entity)
+        if (content != null) parts += BubbleStateLine.parts(s, content, now, ctx.haConfig(), capitalTimes = false, name = name, entityId = entity, answers = answers)
         return parts.joinToString(" · ").replaceFirstChar { it.uppercaseChar() }
     }
 
     /** `getSubButtonImage`: the entity's picture, unless the sub-button has an icon of its own. */
     private fun pictureOf(s: EntityState): String? {
-        if (raw.optBoolean("force_icon", false) || raw.text("icon") != null) return null
+        if (raw.optBoolean("force_icon", false) || resolvedIcon != null) return null
         return (s.attributes["entity_picture_local"] as? String)?.takeIf { it.isNotEmpty() } ?: s.entityPicture
     }
 
@@ -432,7 +443,14 @@ internal class BubbleSubButtonView(
     private val hasImage get() = picture.visibility == VISIBLE
     private val hasIcon get() = icon.visibility == VISIBLE
     /** `.icon-with-state` and `.icon-without-state`; a picture is 20 px. */
-    private val iconSize get() = if (hasImage) 20f else if (!hasIcon) 0f else if (hasText) 16f else 20f
+    private val cssIconSize = look.subIconSize()
+    private val iconSize get() = when {
+        hasImage -> 20f
+        !hasIcon -> 0f
+        cssIconSize != null -> cssIconSize
+        hasText -> 16f
+        else -> 20f
+    }
     private val gap get() = if (iconSize > 0f && hasText && !vertical) 4f else 0f
     private val fullPicture get() = hasImage && !hasText && arrow == null
     /** `.bubble-dropdown-container`, with the arrow in its middle. */
@@ -478,11 +496,12 @@ internal class BubbleSubButtonView(
         val held = if (fits || natural * (1f - room / (natural + arrowRoom)) <= 0.5f) natural else line.overflowWidth() / ctx.dp
         arrowWidth = if (fits) arrowRoom else arrowRoom * room / (held + arrowRoom)
         textWidth = if (fits) minOf(natural, room) else room - arrowWidth
+        line.subButtonBox(textWidth, natural)
         line.refits = arrowRoom > 0f && held != natural
         // Rounded up, so that a text that fits isn't cut for the part of a px it is wider than the view. One that scrolls ends
         // where its box does, each edge on its device px.
         val at = box.x + textX
-        val wide = if (scrolls && textWidth < natural) snap(at + textWidth) - snap(at) else kotlin.math.ceil(textWidth * ctx.dp - 0.01f).toInt()
+        val wide = if (scrolls && natural > textWidth + 0.5f) snap(at + textWidth) - snap(at) else kotlin.math.ceil(textWidth * ctx.dp - 0.01f).toInt()
         nameBox.measure(exactly(wide), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         icon.measure(exactly(dpx(iconSize)), exactly(dpx(iconSize)))
         if (fullPicture) {

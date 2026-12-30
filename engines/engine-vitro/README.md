@@ -476,6 +476,7 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `MORE_INFO_WEATHER_UNIT` | 2027.1 | The temperature unit takes its own width in the weather dialog. | `cards/MoreInfoWeather.kt` |
 | `MORE_INFO_UPDATE_ICON` | 2027.1 | A custom registry icon takes precedence over the update picture in More Info. | `cards/MoreInfoBadge.kt` |
 | `MORE_INFO_UNAVAILABLE` | 2027.1 | More Info explains why an entity is missing or restored and shows its last known state when available. | `cards/MoreInfoUnavailable.kt` |
+| `TODO_ADD_FINDS_LIST` | 2027.1 | A link that adds a to-do item to a list that takes none, or with no list at all, opens Home Assistant's page. It picks a list that takes items and names the one that doesn't, or says there's none. Before, no editor opens | `panels/TodoPanelView.kt` |
 
 Some changes need no gate, because an older Home Assistant never sends what they read: the new release-notes answer, and the `timer_list` domain's colors and dialog.
 

@@ -57,15 +57,15 @@ All libraries share one banner drawing, so only its name and one-line descriptio
 
 1. Add the library to `site/src/lib/libraries.json`: its `name`, which is the folder name (e.g.
    `esphome-api`), a one-line `description`, and its `status` (the stage its README's badge shows).
-2. Run `npm run brand -w site` and commit the new SVGs in `site/public/brand/`. Open a PR with them
-   on their own, before the README that uses them.
-3. Once that is merged and deployed, put the banner snippet from
-   [/brand#banners](https://www.glassworks.dev/brand#banners) at the top of the library's README,
-   with the file name swapped for `banner-library-<name>`.
+2. Run `npm run brand -w site` and commit the new SVGs in `site/public/brand/`.
+3. Put the banner snippet from [/brand#banners](https://www.glassworks.dev/brand#banners) at the
+   top of the library's README, with the file name swapped for `banner-library-<name>`. The SVGs
+   and the README link can land together in one PR.
 
 CI checks step 3: `tools/check-brand-images.py` (in the scripts job) fails while a README points at
-a banner or badge that glassworks.dev doesn't serve yet. On a pull request, only an image on a line it
-adds or changes fails; one that's missing already is a warning there, and fails on `main` and in the nightly.
+a banner or badge that glassworks.dev doesn't serve yet. On a pull request, an image whose file in
+`site/public/brand/` is added or updated in the same PR is treated as pending deployment, and one
+that's missing already is only a warning; `main` and nightly runs still fail until the site deploys it.
 
 Don't draw a banner or badge by hand, and don't recolour one. If one is missing, add it to the
 generator.
@@ -79,7 +79,7 @@ has no hue of its own: a frame is hardware, the bottom plate of the stack.
 1. Give the frame's `frame.json` a `brand` (the maker's part of `name`, if any) and a `tagline`.
 2. Run `npm run brand -w site` and commit the new SVGs in `site/public/brand/` in the same PR. The
    site's build fails if a frame's banner isn't the one its `frame.json` gives.
-3. Once that is merged and deployed, put the banner at the top of the frame's README, with the file name
+3. Put the banner at the top of the frame's README in the same PR, with the file name
    `banner-frame-<id>`.
 
 The frame's README also carries its Clarity badge, `https://www.glassworks.dev/frames/<id>/clarity-on-dark.svg`
@@ -95,10 +95,9 @@ its `src/main/shard/icon.svg`, and a short tagline (at most 50 characters) in
 
 1. Add the shard's tagline to `site/src/lib/shard-banners.json`.
 2. Run `npm run brand -w site` and commit the new SVGs in `site/public/brand/`. The site's build
-   fails if an official shard's banner isn't what its catalog entry and icon draw. Open a PR with
-   the SVGs before a README links them (`tools/check-brand-images.py`).
-3. Once that is merged and deployed, put the banner at the top of `shards/<id>/README.md`, with the
-   file name `banner-shard-<id>`.
+   fails if an official shard's banner isn't what its catalog entry and icon draw.
+3. Put the banner at the top of `shards/<id>/README.md` in the same PR, with the file name
+   `banner-shard-<id>`.
 
 ## Credit for the work a frame stands on
 
