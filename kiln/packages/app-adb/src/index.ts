@@ -96,7 +96,8 @@ export class Steps {
     return version;
   }
   /**
-   * pm install -r; returns pm's output either way (the caller decides what a failure means). `pushed`: the APK is on the
+   * pm install -r; returns pm's output either way (the caller decides what a failure means), and throws without an exit
+   * code: the connection ended, so nobody knows whether Android did it. `pushed`: the APK is on the
    * device. `copying`: bytes copied so far, while it goes over.
    */
   async tryInstall(name: string, apk: Uint8Array, grant: boolean, pushed?: () => void, copying?: (done: number, total: number) => void): Promise<string> {
@@ -104,7 +105,9 @@ export class Steps {
     try {
       await this.p.push(tmp, apk, 0o644, copying);
       pushed?.();
-      return (await this.p.run(`pm install -r ${grant ? '-g ' : ''}${tmp}`)).out;
+      const { out, code } = await this.p.run(`pm install -r ${grant ? '-g ' : ''}${tmp}`);
+      if (code < 0 && !/Success/.test(out)) throw new Error('Check the cable, then try again. The connection ended during the install, so Kiln couldn\'t tell whether the app is on the device.');
+      return out;
     } finally {
       await this.try(`rm -f ${tmp}`).catch(() => {}); // the device may be gone: what stopped it is the error to show
     }

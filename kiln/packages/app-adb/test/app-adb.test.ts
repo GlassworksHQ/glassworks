@@ -685,6 +685,13 @@ describe('installing over the app that is there', () => {
   it('says to free up space when the copy already fails for it', async () => {
     await expect(put({ ...shell(''), push: async () => { throw new Error('write: No space left on device'); } })).rejects.toThrow(/^Free up space/);
   });
+  it('a connection that ends during the install is no refusal: nobody knows whether the app is on', async () => {
+    const asked: string[] = [];
+    const ends = (out: string): PanelShell => ({ push: async () => {}, run: async (cmd) => { asked.push(cmd); return cmd.startsWith('pm install') ? { out, code: -1 } : { out: '', code: -1 }; } });
+    await expect(put(ends(''))).rejects.toThrow(/^Check the cable, then try again\. The connection ended during the install, so Kiln couldn't tell whether the app is on the device\.$/);
+    expect(asked.map((c) => c.split(' ')[0])).toEqual(['pm', 'rm']);
+    expect(await put(ends('Success\n'))).toBeUndefined(); // Android had said it by then
+  });
   it('a clean install answers nothing', async () => { expect(await put(shell('Success\n'))).toBeUndefined(); });
 });
 
