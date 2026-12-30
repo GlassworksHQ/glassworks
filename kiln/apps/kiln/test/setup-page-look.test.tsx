@@ -99,6 +99,14 @@ describe('the rail is the panel\'s own steps (#453)', () => {
     expect(counter(c)).toBe('4 of 5');
   });
 
+  it('a panel that lost only the last request stands at Done, not at the first step', () => {
+    const c = page({ at: 'lost', error: 'Your settings are saved.', again: 'done' }, NO_RADIO);
+    expect(counter(c)).toBe('4 of 4');
+    expect(steps(c)).toEqual(['Pair with the panel done', 'Wi-Fi done', 'Home Assistant done', 'Done bad']);
+    expect(plates(c)).toEqual(['ps-outline', 'ps-outline', 'ps-outline']);
+    expect(c.querySelector('.uplight-lamp')!.className).toContain('off');
+  });
+
   it('a panel with a radio lists it', () => {
     const c = page(setup('radio'));
     expect(steps(c)).toEqual(['Pair with the panel done', 'Wi-Fi done', 'Home Assistant done', 'Radio now', 'Done todo']);

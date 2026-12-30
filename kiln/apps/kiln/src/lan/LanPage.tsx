@@ -17,7 +17,7 @@ import { StarOnGitHub } from '../components/StarOnGitHub';
 const NAV = { uplight: true };
 
 function stepOf(v: LanView): RailStep {
-  if (v.at === 'done') return 'done';
+  if (v.at === 'done' || (v.at === 'lost' && v.again === 'done')) return 'done'; // only the last request got lost
   if (v.at !== 'setup') return 'pair';
   if (v.setup.phase === 'wifi') return 'wifi';
   if (v.setup.phase === 'panes') return 'panes';
