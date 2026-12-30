@@ -58,6 +58,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.panels.browseMedia
 
 /**
  * Native HA `media-control` card, as HA 2026's `hui-media-control-card` draws it.
@@ -318,7 +319,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
                 end.addView(button(MdiIconView(ctx.context).apply { setIcon("mdi:play-box-multiple", fg) }, endSize, 24f).apply {
                     contentDescription = HaText.ui("ui.card.media_player.browse_media")
                     // HA's media panel takes the player in its path and plays the selection on that player.
-                    setGuardedClickListener { ctx.navigate("/media-browser/${s.entityId}") }
+                    setGuardedClickListener { ctx.browseMedia(s.entityId) }
                 }, LinearLayout.LayoutParams(ctx.px(endSize), ctx.px(endSize)))
             }
             if (features and GROUPING != 0) {

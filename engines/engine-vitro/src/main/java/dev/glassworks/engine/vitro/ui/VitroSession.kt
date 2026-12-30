@@ -264,6 +264,9 @@ class VitroSession(
     /** Process-wide sign-in number (`HaAuth.signInGeneration`) this session was created for; null in standalone card tests. */
     val signIn: Long? = null,
 ) {
+    /** The player whose media card opened the media page last: the only one that page is Vitro's to draw for. */
+    internal var browsedPlayer: String? = null
+
     /** The page's window ([VitroView.viewport], which sets it here), which media queries, `vw` and `vh` ask for; null for a card outside a page (tests). */
     internal var viewport: HostViewport? = null
 

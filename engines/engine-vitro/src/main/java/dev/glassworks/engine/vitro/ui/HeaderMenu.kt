@@ -286,6 +286,15 @@ internal class HaDropdown(
         return item
     }
 
+    /** The layout a page shows now (`.selected_menu_item`): an item of [addItem] in the primary color. */
+    fun markItem(item: View) {
+        item.isSelected = true
+        for (i in 0 until (item as ViewGroup).childCount) when (val part = item.getChildAt(i)) {
+            is MdiIconView -> part.tintColor = theme.primaryColor
+            is TextView -> part.setTextColor(theme.primaryColor)
+        }
+    }
+
     /** A `wa-divider` between groups: 1 px of the menu's border color, a quarter of its text size over and under it. */
     fun addDivider() {
         val space = Math.round(size * .25f * dp)

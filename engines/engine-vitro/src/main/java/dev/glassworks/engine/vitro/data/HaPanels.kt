@@ -29,8 +29,9 @@ internal class HaPanels private constructor(
     fun yamlDashboard(path: String?) = key(path) in yaml
     fun panelTitle(path: String?) = titles[key(path)]
 
-    fun allowsTodo(admin: Boolean) = components["todo"] == "todo" &&
-        (admin || panel("todo")?.optBoolean("require_admin") != true)
+    /** Whether this user may open Home Assistant's own panel at [path], and it is that one. */
+    fun allows(path: String, admin: Boolean) = components[path] == path &&
+        (admin || panel(path)?.optBoolean("require_admin") != true)
 
     /** Only dashboards have lovelace/config. Home and its summaries have their own strategy routes. */
     fun frontendPanel(url: String): Boolean {
@@ -66,6 +67,6 @@ internal class HaPanels private constructor(
 /** A panel must belong to this user on the current connection. */
 internal fun HaDashboardClient?.panelListed(path: String): Boolean {
     if (this == null || !accessKnown()) return false
-    if (path == "todo") return panels()?.allowsTodo(currentUser.optBoolean("is_admin")) == true
+    if (path == "todo" || path == "media-browser") return panels()?.allows(path, currentUser.optBoolean("is_admin")) == true
     return !StrategyPanels.unlisted(path, panels()?.components)
 }

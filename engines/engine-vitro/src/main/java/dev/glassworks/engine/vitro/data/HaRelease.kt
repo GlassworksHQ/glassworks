@@ -213,6 +213,15 @@ enum class HaChange(val year: Int, val month: Int) {
     /** A timer's `finishes_at` in `state_content` is a date and time. */
     TIMER_FINISHES_AT(2026, 12),
 
+    /** A media folder of ten or more has a field to filter it by. */
+    MEDIA_PAGE_FILTER(2026, 11),
+
+    /** The media page's list rows are 48 px, or 64 with pictures, and its player button gives way to the controls. */
+    MEDIA_PAGE_ROWS(2026, 12),
+
+    /** The media page's first folder can be searched or filtered too, and collections have their own buttons. */
+    MEDIA_PAGE_ROOT_SEARCH(2027, 1),
+
     /** The to-do list's rows are `ha-list-item-option`s: 12 px above and below, a 1.6 line height. */
     TODO_LIST_ROWS(2026, 12),
 

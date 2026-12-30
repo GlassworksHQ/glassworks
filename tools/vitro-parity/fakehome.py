@@ -342,6 +342,8 @@ def panels():
     extra_panels = {
         "todo": {"component_name": "todo", "icon": "mdi:clipboard-list", "title": "todo", "config": None,
                  "url_path": "todo", "require_admin": False, "config_panel_domain": None},
+        "media-browser": {"component_name": "media-browser", "icon": "mdi:play-box-multiple", "title": "media_browser",
+                          "config": None, "url_path": "media-browser", "require_admin": False, "config_panel_domain": None},
         "light": {"component_name": "light", "icon": "mdi:lamps", "title": "light", "config": None,
                   "url_path": "light", "require_admin": False, "config_panel_domain": None},
         "climate": {"component_name": "climate", "icon": "mdi:home-thermometer", "title": "climate", "config": None,
@@ -1079,6 +1081,16 @@ def _todo(c, m):
     _sub(c, m, {"items": resolve(items)})
 
 
+def _browse_media(c, m):
+    """media_player/browse_media: the case's `media` folders of the player, by content id ("" is the root). A folder
+    given as a string is what Home Assistant answers when the player can't open it."""
+    folder = ((fixture().get("media") or {}).get(m.get("entity_id")) or {}).get(m.get("media_content_id") or "")
+    if not isinstance(folder, dict):
+        return c.result(m["id"], None, success=False, error={"code": "unknown_error" if folder else "entity_not_found",
+                                                             "message": folder or "Entity not found"})
+    c.result(m["id"], folder)
+
+
 def _forecast(c, m):
     fc = ((fixture().get("forecast") or {}).get(m.get("entity_id")) or {}).get(m.get("forecast_type"))
     if fc is None:
@@ -1283,6 +1295,7 @@ HANDLERS = {
     # in its new shape with the entity's messages (none in the corpus).
     "update/release_notes": lambda c, m: c.result(m["id"], _release_notes(m)),
     "todo/item/subscribe": _todo,
+    "media_player/browse_media": _browse_media,
     # The sidebar's notification count: a case's `notifications` (notification_id -> HA's notification), sent as HA's
     # first event (`type: current`), else none (#2999).
     "persistent_notification/subscribe": lambda c, m: (c.result(m["id"]), c.event(m["id"], {

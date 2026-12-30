@@ -34,17 +34,15 @@ internal class MediaPosition(private val ctx: VitroCardContext, seek: (Int) -> U
     private val referenceColor = if (ctx.theme.dark) 0xFFCCCCCC.toInt() else ctx.theme.secondaryTextColor
     private val current = cssLine(ctx, 10.5f, referenceColor).apply { gravity = Gravity.START or Gravity.CENTER_VERTICAL }
     private val end = cssLine(ctx, 10.5f, referenceColor).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL }
-    private var state: EntityState? = null
     private var duration = 0.0
-    private var pending: Int? = null
-    private var since = 0L
     private val slider = MediaSlider(ctx, volume = false) {
-        pending = it
-        since = ctx.now()
-        refresh()
+        clock.seek(it)
         seek(it)
     }
-    private val tick = Runnable { refresh() }
+    private val clock: MediaClock = MediaClock(ctx) { value ->
+        show(current, mediaTime(value.toInt().coerceAtLeast(0)))
+        slider.bind(duration.toInt(), value.roundToInt())
+    }
 
     init {
         orientation = VERTICAL
@@ -66,12 +64,54 @@ internal class MediaPosition(private val ctx: VitroCardContext, seek: (Int) -> U
     }
 
     fun bind(s: EntityState, seconds: Double) {
-        state = s
         duration = seconds
         slider.isEnabled = Player.isActive(s) && s.supports(Player.SEEK)
         slider.alpha = if (slider.isEnabled) 1f else 0.5f
         if (!slider.isEnabled) slider.cancelEdit()
-        show(end, time(seconds.toInt()))
+        show(end, mediaTime(seconds.toInt()))
+        clock.bind(s, seconds)
+    }
+
+    private fun show(text: TextView, time: String) {
+        if (text.text.toString() == time) return
+        text.text = time
+        lineBox(ctx, text, 10.5f, 1f, gecko = true)
+    }
+
+    fun stop() {
+        clock.stop()
+        slider.cancelEdit()
+    }
+
+    companion object {
+        const val EXTRA_TOUCH_DP = 14f
+    }
+}
+
+/** HA's `formatMediaTime`. */
+internal fun mediaTime(seconds: Int): String {
+    fun pad(v: Int) = v.toString().padStart(2, '0')
+    val hours = if (seconds >= 3600) pad(seconds / 3600) + ":" else ""
+    return hours + pad(seconds / 60 % 60) + ":" + pad(seconds % 60)
+}
+
+/** Where a player is, second by second while it plays. A seek shows at once, until the player says so or five seconds passed. */
+internal class MediaClock(private val ctx: VitroCardContext, private val show: (Double) -> Unit) {
+    private var state: EntityState? = null
+    private var duration = 0.0
+    private var pending: Int? = null
+    private var since = 0L
+    private val tick = Runnable { refresh() }
+
+    fun seek(seconds: Int) {
+        pending = seconds
+        since = ctx.now()
+        refresh()
+    }
+
+    fun bind(s: EntityState, seconds: Double) {
+        state = s
+        duration = seconds
         refresh()
     }
 
@@ -90,33 +130,15 @@ internal class MediaPosition(private val ctx: VitroCardContext, seek: (Int) -> U
             val target = (it + if (playing) elapsed / 1000.0 else 0.0).coerceAtMost(duration)
             if (reported == null || elapsed > 5000 || abs(value - target) <= 2) pending = null else value = target
         }
-        show(current, time(value.toInt().coerceAtLeast(0)))
-        slider.bind(duration.toInt(), value.roundToInt())
+        show(value)
         ctx.main.removeCallbacks(tick)
         if (playing) ctx.main.postDelayed(tick, 1000)
     }
 
-    private fun show(text: TextView, time: String) {
-        if (text.text.toString() == time) return
-        text.text = time
-        lineBox(ctx, text, 10.5f, 1f, gecko = true)
-    }
-
     fun stop() {
         ctx.main.removeCallbacks(tick)
-        slider.cancelEdit()
         state = null
         pending = null
-    }
-
-    companion object {
-        const val EXTRA_TOUCH_DP = 14f
-    }
-
-    private fun time(seconds: Int): String {
-        fun pad(v: Int) = v.toString().padStart(2, '0')
-        val hours = if (seconds >= 3600) pad(seconds / 3600) + ":" else ""
-        return hours + pad(seconds / 60 % 60) + ":" + pad(seconds % 60)
     }
 }
 

@@ -164,6 +164,9 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
         return best
     }
 
+    /** The color of a message that has one of its own (an `.error` inside the alert). */
+    fun setInk(color: Int) = text.setTextColor(color)
+
     fun bind(message: String) {
         fittedFor = null
         write(message)
