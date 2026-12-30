@@ -22,6 +22,7 @@ internal class TrialVideoOutput(context: Context, scaling: VideoScaling) : Video
 
     @Volatile private var useSurface = false
     @Volatile private var initialized = false
+    private var closed = false
     var onSurfacePicture: ((Boolean) -> Unit)? = null
     @Volatile override var onDrawn: FrameDrawn? = null
 
@@ -57,10 +58,19 @@ internal class TrialVideoOutput(context: Context, scaling: VideoScaling) : Video
         }
     }
 
+    /** The player closes the view on main before it queues EGL teardown on the worker. */
+    fun closeOnMain() {
+        closed = true
+        fallBack()
+        onSurfacePicture = null
+    }
+
     override fun release() {
         try {
-            useSurface = false
-            if (initialized) surface.release()
+            if (initialized) {
+                initialized = false
+                surface.release()
+            }
         } finally {
             texture.release()
         }
@@ -68,9 +78,12 @@ internal class TrialVideoOutput(context: Context, scaling: VideoScaling) : Video
 
     /** Main thread. Only switch after a real texture picture. Surface alpha stays zero up to its first swap. */
     fun switchToSurface(enabled: Boolean): Boolean {
-        useSurface = enabled && initialized && texture.drawnOnce && texture.isOpaque && rendering
+        // Success on either arm requires both renderers and the opaque texture fallback.
+        val ready = !closed && initialized && texture.drawnOnce && texture.isOpaque && rendering
+        useSurface = enabled && ready
+        if (!useSurface) surface.alpha = 0f
         surface.visibility = if (useSurface) View.VISIBLE else View.GONE
-        return useSurface
+        return ready
     }
 
     fun fallBack() {

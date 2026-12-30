@@ -1159,7 +1159,9 @@ def cmd_coldstart(dev, a):
     stop, paused, kick = threading.Event(), threading.Event(), threading.Event()
 
     def poll():
-        if SF_POLL_S:
+        # The trial needs overlapping histories even on devices with the default one-second poll.
+        interval = min(SF_POLL_S or 0.7, 0.7) if layer else SF_POLL_S
+        if interval:
             # As often as the window reads go (#643), from one read's start to the next: a shorter history than
             # a second loses the frames the open and the restart are timed to.
             due, k = C.mono(), 0
@@ -1172,12 +1174,10 @@ def cmd_coldstart(dev, a):
                     if p:
                         period[0] = p
                         presents.update(ts)
-                due += SF_POLL_S
+                due += interval
                 stop.wait(C.real(max(0.0, due - C.mono())))
             return
         while not stop.is_set():
-            if layer:
-                layer.sample(dev)
             if not paused.is_set():
                 p, ts = dev.sf()
                 if p:

@@ -84,8 +84,9 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
     /** Main thread. Disable synchronously before leaving the measured window. */
     public fun trialSurface(enabled: Boolean, onPicture: ((Boolean) -> Unit)?): Boolean {
         val output = video as? TrialVideoOutput ?: return false
+        if (closed || !active) return false
         output.onSurfacePicture = onPicture
-        return output.switchToSurface(enabled && active && !closed)
+        return output.switchToSurface(enabled)
     }
 
     private var thread: HandlerThread? = null
@@ -346,6 +347,7 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
     public fun close() {
         if (closed) return
         closed = true
+        (video as? TrialVideoOutput)?.closeOnMain()
         preparation?.cancel()
         preparation = null
         listener = null

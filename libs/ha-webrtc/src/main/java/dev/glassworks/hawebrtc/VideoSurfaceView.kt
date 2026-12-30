@@ -82,7 +82,7 @@ internal class VideoSurfaceView(
     private val drawnQueued = AtomicBoolean(false)
     private val reportDrawn = Runnable {
         drawnQueued.set(false)
-        if (!surfaceAlive || !drawnOnce || reportedGen != surfaceGen) return@Runnable
+        if (visibility != VISIBLE || !surfaceAlive || !drawnOnce || reportedGen != surfaceGen) return@Runnable
         // The surface has a picture: the hole can open.
         if (alpha != 1f) alpha = 1f
         val w = frameWidth

@@ -113,6 +113,8 @@ class VideoTextureViewDrawTest {
         texture.frameSize(1280, 720)
         shadowOf(Looper.getMainLooper()).idle()
         texture.onSurfaceTextureUpdated(image)
+        assertTrue(trial.switchToSurface(false))
+        assertEquals(android.view.View.GONE, surface.visibility)
         assertTrue(trial.switchToSurface(true))
         assertEquals(0f, surface.alpha, 0f)
         assertEquals(android.view.View.VISIBLE, texture.visibility)
@@ -125,6 +127,12 @@ class VideoTextureViewDrawTest {
         texture.onDrawn?.onDrawn(1280, 720)
         assertEquals(3, frames)
         assertEquals(listOf(true, false), callbacks)
+        assertTrue(trial.switchToSurface(true))
+        surface.alpha = 1f
+        trial.closeOnMain()
+        assertEquals(android.view.View.GONE, surface.visibility)
+        assertEquals(0f, surface.alpha, 0f)
+        assertFalse(trial.switchToSurface(true))
         image.release()
     }
 

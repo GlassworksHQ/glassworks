@@ -15,6 +15,7 @@ import dev.glassworks.engine.vitro.clarity.ClarityCameras
 import dev.glassworks.engine.vitro.clarity.MeasuredCameraStream
 import dev.glassworks.engine.vitro.clarity.MirrorCameraOutput
 import dev.glassworks.engine.vitro.clarity.MirrorCameraTrial
+import dev.glassworks.engine.vitro.clarity.MirrorFrameTotals
 import dev.glassworks.engine.vitro.clarity.hierarchyProblem
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -43,18 +44,21 @@ class MirrorCameraTrialTest {
     private class Output(activity: Activity) : CameraStream, MirrorCameraOutput {
         override val view = FrameLayout(activity)
         override var listener: CameraStream.Listener? = null
+        var available = true
         var switched = false
         override fun start() = Unit
         override fun setActive(active: Boolean) = Unit
         override fun close() = Unit
         override fun trialSurface(enabled: Boolean, onPicture: ((Boolean) -> Unit)?): Boolean {
+            if (!available) return false
             switched = enabled
             if (enabled) onPicture?.invoke(true)
-            return enabled
+            return true
         }
     }
 
     @Test fun onlyTheExplicitSingleCameraSessionIsEligible() {
+        assertNull(MirrorCameraTrial.create(JSONObject().put("view", "typical").put("mirror_camera", "surface")))
         assertTrue(MirrorCameraTrial.requested(true, "typical", "surface"))
         assertTrue(MirrorCameraTrial.requested(true, "typical", "texture"))
         assertFalse(MirrorCameraTrial.requested(false, "typical", "surface"))
@@ -63,7 +67,22 @@ class MirrorCameraTrialTest {
         assertFalse(MirrorCameraTrial.requested(true, "typical", ""))
     }
 
-    @Test fun squareTrialChecksTheActualPageAndFallsBackBeforeTheNextDraw() {
+    @Test fun aDroppedReportCanStraddleEitherWindowBoundary() {
+        val totals = MirrorFrameTotals(100.0)
+        totals.frame(-10.0, 400, 3)
+        totals.frame(10.0, 100, 0)
+        totals.frame(50.0, 200, 1)
+        assertEquals(1, totals.result().getInt("missed"))
+        totals.frame(120.0, 300, 1)
+        assertTrue(totals.result().isNull("missed"))
+        assertEquals(2, totals.result().getInt("window_frames"))
+        val start = MirrorFrameTotals(100.0)
+        start.frame(-20.0, 400, 3)
+        start.frame(10.0, 400, 1)
+        assertTrue(start.result().isNull("missed"))
+    }
+
+    @Test fun squareTrialRestoresOnExitAndFallsBackWhenCovered() {
         Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
             val activity = controller.get()
             val entity = "camera.one"
@@ -107,13 +126,33 @@ class MirrorCameraTrialTest {
                 assertEquals("card_style", invalid.finish().getString("fallback"))
                 assertFalse(output.switched)
             }
+            val clip = card.outlineClip
+            output.available = false
+            for (arm in listOf("texture", "surface")) {
+                val rejected = prepare(arm)
+                rejected.start(view, 30000.0)
+                val result = rejected.finish()
+                assertEquals("output_unavailable", result.getString("fallback"))
+                assertFalse(result.has("start_ns"))
+                assertFalse(card.stripRadius)
+                assertEquals(clip, card.outlineClip)
+            }
+            output.available = true
             val control = prepare("texture")
             assertTrue(card.stripRadius)
             assertFalse(output.switched)
             assertTrue(control.finish().isNull("fallback"))
+            assertFalse(card.stripRadius)
+            assertEquals(clip, card.outlineClip)
+            val interrupted = prepare()
+            interrupted.close()
+            interrupted.close()
+            assertFalse(card.stripRadius)
+            assertEquals(clip, card.outlineClip)
+            assertFalse(output.switched)
             val scroll = prepare()
             assertTrue(output.switched)
-            scroll.onScrollChanged()
+            org.robolectric.util.ReflectionHelpers.callInstanceMethod<Unit>(output.view.viewTreeObserver, "dispatchOnScrollChanged")
             assertFalse(output.switched)
             assertEquals("scroll", scroll.finish().getString("fallback"))
             val trial = prepare()
@@ -121,7 +160,7 @@ class MirrorCameraTrialTest {
             trial.start(view, 30000.0)
             view.overlayLayer.addView(View(activity))
             ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
-            trial.onPreDraw()
+            assertFalse(card.stripRadius)
             assertFalse(output.switched)
             assertEquals("covered", trial.finish().getString("fallback"))
         }

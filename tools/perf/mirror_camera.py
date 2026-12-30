@@ -6,7 +6,6 @@
 import math
 import os
 import subprocess
-import time
 
 import perflib as P
 
@@ -21,15 +20,10 @@ class LayerReads:
 
     def __init__(self, arm):
         self.arm = arm
-        self.due = 0
         self.ranges = []
         self.layer = None
 
     def sample(self, dev):
-        now = time.monotonic()
-        if now < self.due:
-            return
-        self.due = now + 0.7
         try:
             layers = P.surfaceview_layers if self.arm == "surface" else P.window_layers
             names = layers(dev.sh("dumpsys SurfaceFlinger --list", timeout=3), dev.package)
@@ -76,6 +70,14 @@ def visible(sample, arm, window_ms):
     return {"changes": len(offsets), "max_gap_ms": round(max(gaps), 1)}
 
 
+def number(value, minimum=0):
+    return type(value) in (float, int) and math.isfinite(value) and value >= minimum
+
+
+def count(value):
+    return type(value) is int and value > 0
+
+
 def row(arm, run, observation=None):
     entry = (run.get("tiers") or {}).get("typical") or {}
     camera = entry.get("camera") or {}
@@ -83,16 +85,30 @@ def row(arm, run, observation=None):
     streams = camera.get("streams") or []
     stream = streams[0] if len(streams) == 1 else {}
     taps = entry.get("input") or {}
-    sf = run.get("mirror_layer")
+    sf = run.get("mirror_layer") or {}
+    observed = visible(observation, arm, camera.get("window_ms"))
     error = trial.get("fallback")
-    if trial.get("arm") != arm or arm == "surface" and not trial.get("warm"):
+    if arm not in ("texture", "surface") or trial.get("arm") != arm:
         error = error or "trial not confirmed"
-    elif not error and (run.get("error") or entry.get("error") or stream.get("occluded") or
-                        stream.get("separate") or not stream.get("frames") or not taps.get("taps") or taps.get("inp_ms") is None or
-                        not trial.get("window_frames") or trial.get("missed") != 0 or not sf or not sf.get("presents")):
+    elif not error and not (
+        count(run.get("run")) and not run.get("error") and not entry.get("error")
+        and trial.get("ready") is True and trial.get("warm") is (arm == "surface")
+        and "fallback" in trial and trial["fallback"] is None and count(trial.get("start_ns"))
+        and count(trial.get("window_frames")) and number(trial.get("window_fps")) and trial["window_fps"] > 0
+        and number(trial.get("command_ms_s")) and number(trial.get("missed")) and trial["missed"] == 0
+        and camera.get("path") == "web_rtc" and camera.get("window_ms") == 30000
+        and camera.get("expected") == camera.get("found") == 1 and camera.get("fps") == 15
+        and stream.get("path") == "web_rtc" and stream.get("found") is True and stream.get("sessions") == 1
+        and stream.get("occluded") is False and stream.get("separate") is False and count(stream.get("frames"))
+        and count(taps.get("taps")) and number(taps.get("inp_ms"))
+        and sf.get("layer") == ("video" if arm == "surface" else "window")
+        and count(sf.get("presents")) and number(sf.get("max_gap_ms"))
+    ):
         error = "incomplete measurements"
+    if observation is not None and observed is None:
+        error = error or "invalid visible sample"
     return dict(arm=arm, run=run.get("run"), error=error, callbacks=stream.get("frames"),
-                visible=visible(observation, arm, camera.get("window_ms")),
+                visible=observed,
                 layer=sf, window_fps=trial.get("window_fps"), command_ms_s=trial.get("command_ms_s"),
                 inp_ms=taps.get("inp_ms"), missed=trial.get("missed"))
 

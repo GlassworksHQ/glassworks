@@ -5,6 +5,8 @@
 package dev.glassworks.engine.vitro.clarity
 
 import android.graphics.Rect
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
@@ -21,12 +23,12 @@ interface MirrorCameraOutput {
 
 /** A single, non-graded Clarity window. A failed guard latches the texture until the next run. Main thread only. */
 class MirrorCameraTrial private constructor(private val arm: String) :
-    ViewTreeObserver.OnPreDrawListener, ViewTreeObserver.OnScrollChangedListener,
+    ViewTreeObserver.OnGlobalLayoutListener, ViewTreeObserver.OnScrollChangedListener,
     ViewTreeObserver.OnWindowFocusChangeListener, View.OnAttachStateChangeListener {
     companion object {
         private val FIXTURE_KEYS = setOf("type", "entity", "camera_view", "show_name", "show_state")
         var supported = false
-        val creating get() = supported && ClarityCameras.current?.trial != null
+        val creating get() = supported && ClarityCameras.current?.trial?.closed == false
         internal fun requested(allowed: Boolean, tier: String, arm: String) =
             allowed && tier == "typical" && arm in setOf("texture", "surface")
 
@@ -42,7 +44,10 @@ class MirrorCameraTrial private constructor(private val arm: String) :
     private var observer: ViewTreeObserver? = null
     private var problem: (() -> String?)? = null
     private var reason: String? = null
-    private var pictures = 0
+    private val main = Handler(Looper.getMainLooper())
+    @Volatile private var closed = false
+    private var ready = false
+    private var warm = false
     private var window: MirrorWindow? = null
 
     internal fun square(cards: Collection<Pair<CardConfig, View>>) {
@@ -54,8 +59,9 @@ class MirrorCameraTrial private constructor(private val arm: String) :
             raw.optBoolean("show_name", true) || raw.optBoolean("show_state", true) ||
             raw.keys().asSequence().any { it !in FIXTURE_KEYS }) return reject("card_style")
         entity = config.entity
-        candidate.makeSeamless(keepBackground = true, keepRadius = false, keepBoxShadow = true, keepMargin = true)
+        if (candidate.seamless || candidate.stripRadius) return reject("card_style")
         card = candidate
+        candidate.makeSeamless(keepBackground = true, keepRadius = false, keepBoxShadow = true, keepMargin = true)
     }
 
     internal fun arm(view: VitroView, cameras: ClarityCameras) {
@@ -78,42 +84,65 @@ class MirrorCameraTrial private constructor(private val arm: String) :
         output = adapter
         target.addOnAttachStateChangeListener(this)
         observer = player.viewTreeObserver.apply {
-            addOnPreDrawListener(this@MirrorCameraTrial)
+            addOnGlobalLayoutListener(this@MirrorCameraTrial)
             addOnScrollChangedListener(this@MirrorCameraTrial)
             addOnWindowFocusChangeListener(this@MirrorCameraTrial)
         }
-        if (arm == "surface") {
-            val switched = adapter.trialSurface(true) { if (it) pictures++ else reject("surface_lost") }
-            if (!switched) reject("output_unavailable")
+        ready = adapter.trialSurface(arm == "surface") { if (it) warm = true else reject("surface_lost") }
+        if (!ready) return reject("output_unavailable")
+        main.postDelayed(guard, 250)
+    }
+
+    // Texture playback draws the window more often. Never charge a hierarchy walk per draw.
+    private val guard = object : Runnable {
+        override fun run() {
+            if (closed) return
+            problem?.invoke()?.let { return reject(it) }
+            main.postDelayed(this, 250)
         }
     }
 
     internal fun start(view: View, duration: Double) {
-        if (arm == "surface" && pictures == 0) reject("surface_did_not_warm_up")
-        if (Platform.hasFrameMetrics) window = MirrorWindow.open(view, duration)
+        if (closed || !ready) return
+        if (arm == "surface" && !warm) return reject("surface_did_not_warm_up")
+        if (Platform.hasFrameMetrics) window = MirrorFrameMetrics.open(view, duration)
     }
 
     internal fun finish(): JSONObject {
-        problem?.invoke()?.let(::reject)
         val result = window?.result() ?: JSONObject()
-        close()
-        return result.put("arm", arm).put("warm", pictures > 0).put("fallback", reason ?: JSONObject.NULL)
+        try {
+            problem?.invoke()?.let(::reject)
+            return result.put("arm", arm).put("ready", ready).put("warm", warm).put("fallback", reason ?: JSONObject.NULL)
+        } finally {
+            close()
+        }
     }
 
     internal fun close() {
-        output?.trialSurface(false, null)
-        output = null
+        if (closed) return
+        closed = true
+        main.removeCallbacks(guard)
         problem = null
         card?.removeOnAttachStateChangeListener(this)
-        card = null
         observer?.takeIf { it.isAlive }?.apply {
-            removeOnPreDrawListener(this@MirrorCameraTrial)
+            removeOnGlobalLayoutListener(this@MirrorCameraTrial)
             removeOnScrollChangedListener(this@MirrorCameraTrial)
             removeOnWindowFocusChangeListener(this@MirrorCameraTrial)
         }
         observer = null
-        window?.close()
-        window = null
+        try {
+            output?.trialSurface(false, null)
+        } finally {
+            output = null
+            window?.close()
+            window = null
+            // Only the plain, unstyled reference card can enter. Rebuild its original rounded theme drawable.
+            card?.let {
+                it.makeSeamless(keepBackground = true, keepRadius = true, keepBoxShadow = true, keepMargin = true)
+                it.applyTheme(it.cardTheme)
+            }
+            card = null
+        }
     }
 
     private fun reject(why: String) {
@@ -121,9 +150,8 @@ class MirrorCameraTrial private constructor(private val arm: String) :
         close()
     }
 
-    override fun onPreDraw(): Boolean {
+    override fun onGlobalLayout() {
         problem?.invoke()?.let(::reject)
-        return true
     }
 
     override fun onScrollChanged() = reject("scroll")

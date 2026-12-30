@@ -1865,8 +1865,8 @@ def build(run_dir, apks=(), budgets=None):
     raw_refs = [read_json(p) for p in files("refstart-*.json")]
     for run in raw_refs:
         camera = ((run.get("tiers") or {}).get("typical") or {}).get("camera") or {}
-        if run.get("mirror_camera") or camera.get("mirror_trial"):
-            device.setdefault("mirror_camera", run.get("mirror_camera") or camera["mirror_trial"].get("arm") or "unknown")
+        if run.get("mirror_camera") or "mirror_trial" in camera:
+            device.setdefault("mirror_camera", run.get("mirror_camera") or (camera["mirror_trial"] or {}).get("arm") or "unknown")
     refs = [reference_run(c) for c in raw_refs]
     plan = read_json(os.path.join(run_dir, "plan.json")) if os.path.exists(os.path.join(run_dir, "plan.json")) else {}
     attempted = max(len(refs), plan.get("runs") or 0) if refs or plan.get("runs") else 0
@@ -1894,7 +1894,12 @@ def build(run_dir, apks=(), budgets=None):
         detail["mirror_camera"] = []
         for run in raw_refs:
             path = os.path.join(run_dir, f"mirror-visible-{run.get('run')}.json")
-            sample = read_json(path) if os.path.isfile(path) else None
+            sample = None
+            if os.path.isfile(path):
+                try:
+                    sample = read_json(path) or {}
+                except (ValueError, OSError):
+                    sample = {}  # Mark bad optional evidence without losing the trial report.
             detail["mirror_camera"].append(M.row(device["mirror_camera"], run, sample))
     split = S.open_split(raw_refs)
     if waits := S.wait_details(raw_refs):

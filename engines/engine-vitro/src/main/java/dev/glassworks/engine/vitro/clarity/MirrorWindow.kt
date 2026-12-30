@@ -13,26 +13,48 @@ import android.view.View
 import android.view.Window
 import org.json.JSONObject
 
-/** Only instantiated on API 26+. Use the same monotonic interval as the camera, even when taps run long. */
-internal class MirrorWindow private constructor(private val window: Window, private val durationMs: Double) {
-    private val start = System.nanoTime()
+internal interface MirrorWindow {
+    fun result(): JSONObject
+    fun close()
+}
+
+internal class MirrorFrameTotals(private val durationMs: Double) {
+    private var previousMs: Double? = null
     private var frames = 0
     private var commands = 0L
     private var missed = 0
-    private val listener = Window.OnFrameMetricsAvailableListener { _, metrics, dropped ->
-        val time = (metrics.getMetric(FrameMetrics.INTENDED_VSYNC_TIMESTAMP) - start) / 1e6
-        if (time >= 0 && time < durationMs) {
-            frames++
-            val ns = metrics.getMetric(FrameMetrics.COMMAND_ISSUE_DURATION)
-            if (ns >= 0) commands += ns else missed++
-            missed += dropped
+    private var uncertain = false
+
+    fun frame(timeMs: Double, commandNs: Long, dropped: Int) {
+        // Android attaches a gap to the next delivered frame, possibly just after the timed window.
+        val previous = previousMs
+        previousMs = timeMs
+        if (timeMs < 0) return
+        if (dropped > 0 && (previous == null || previous < durationMs)) {
+            // No timestamps within a gap that straddles either boundary. Never claim complete coverage.
+            if (previous == null || previous < 0 || timeMs >= durationMs) uncertain = true else missed += dropped
         }
+        if (timeMs >= durationMs) return
+        frames++
+        if (commandNs >= 0) commands += commandNs else missed++
     }
 
     fun result(): JSONObject = JSONObject().put("window_frames", frames).put("window_fps", frames * 1000 / durationMs)
-        .put("command_ms_s", commands / 1000.0 / durationMs).put("missed", missed).put("start_ns", start)
+        .put("command_ms_s", commands / 1000.0 / durationMs).put("missed", if (uncertain) JSONObject.NULL else missed)
+}
 
-    fun close() {
+/** Loaded only behind the API 26 guard. No FrameMetrics types on the ordinary Clarity path. */
+internal class MirrorFrameMetrics private constructor(private val window: Window, durationMs: Double) : MirrorWindow {
+    private val start = System.nanoTime()
+    private val totals = MirrorFrameTotals(durationMs)
+    private val listener = Window.OnFrameMetricsAvailableListener { _, metrics, dropped ->
+        val time = (metrics.getMetric(FrameMetrics.INTENDED_VSYNC_TIMESTAMP) - start) / 1e6
+        totals.frame(time, metrics.getMetric(FrameMetrics.COMMAND_ISSUE_DURATION), dropped)
+    }
+
+    override fun result(): JSONObject = totals.result().put("start_ns", start)
+
+    override fun close() {
         runCatching { window.removeOnFrameMetricsAvailableListener(listener) }
     }
 
@@ -41,7 +63,7 @@ internal class MirrorWindow private constructor(private val window: Window, priv
             var ctx = view.context
             while (ctx is ContextWrapper && ctx !is Activity) ctx = ctx.baseContext
             val window = (ctx as? Activity)?.window ?: return null
-            val sample = MirrorWindow(window, durationMs)
+            val sample = MirrorFrameMetrics(window, durationMs)
             return runCatching {
                 window.addOnFrameMetricsAvailableListener(sample.listener, Handler(Looper.getMainLooper()))
                 sample

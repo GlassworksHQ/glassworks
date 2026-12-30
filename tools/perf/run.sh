@@ -128,6 +128,13 @@ done
 case "$HA_TRANSPORT" in adb|lan|auto) ;; *) echo "--ha-transport is adb, lan or auto" >&2; exit 2 ;; esac
 [ "$HA_TRANSPORT" = lan ] && [ "$WEBRTC_TRANSPORT" = adb ] && {
   echo "--webrtc-transport adb goes through adb reverse, which --ha-transport lan doesn't use: lan-turn, lan-udp or auto" >&2; exit 2; }
+if [ -n "${GW_PERF_MIRROR_CAMERA:-}" ]; then
+  case "$GW_PERF_MIRROR_CAMERA:$FRAME:$ENGINE:$REF:$IDLE_ONLY" in
+    texture:lululemon-mirror-1.1:vitro:1:|surface:lululemon-mirror-1.1:vitro:1:)
+      echo "Mirror 1.1 camera diagnostic ($GW_PERF_MIRROR_CAMERA), typical only, no grade" >&2 ;;
+    *) echo "Mirror camera diagnostic requires texture or surface, Mirror 1.1 and a Vitro reference run" >&2; exit 2 ;;
+  esac
+fi
 TURN_PORT=$((PORT + 1))
 OUT="${OUT:-perf-$FRAME-$(date +%Y%m%d-%H%M%S)}"
 mkdir -p "$OUT"
@@ -232,13 +239,6 @@ if [ -n "$ENGINE" ] && [ "$ENGINE" != "${SAID_ENGINE:-web}" ]; then
   python3 -c 'import json,sys; sys.exit(0 if json.loads(sys.argv[1])["changed"] else 1)' "$ENG_OUT" || ENGINE_WAS=""
 fi
 ENGINE="${ENGINE:-${SAID_ENGINE:-web}}"
-if [ -n "${GW_PERF_MIRROR_CAMERA:-}" ]; then
-  case "$GW_PERF_MIRROR_CAMERA:$FRAME:$ENGINE:$REF:$IDLE_ONLY" in
-    texture:lululemon-mirror-1.1:vitro:1:|surface:lululemon-mirror-1.1:vitro:1:)
-      log "Mirror 1.1 camera diagnostic ($GW_PERF_MIRROR_CAMERA), typical only, no grade" ;;
-    *) echo "Mirror camera diagnostic requires texture or surface, Mirror 1.1 and a Vitro reference run" >&2; exit 2 ;;
-  esac
-fi
 export GW_PERF_ENGINE="$ENGINE"
 if [ "$ENGINE" = vitro ]; then
   # Vitro draws no web page: the animation test page and your own dashboard's restart time GeckoView's page loads.
@@ -575,11 +575,13 @@ if [ "$REF" = 1 ]; then
     # Protocol 6: then the camera pages' HLS copies, the fallback (detail, not graded).
     if run refstart --run "$k" --settle "$COLD_SETTLE" --url "$HA_URL" \
       --vsync "$VSYNC" --taps "$TAPS" --between-quiet "$BETWEEN_QUIET" --fallback "$FALLBACK"; then
-      # RAM at idle on the typical reference dashboard, opened with no nonce: nothing is timed and
-      # the live updates stay off (docs/perf.md, "RAM").
-      log "idle on the typical reference dashboard $k/$RUNS"
-      run idle --label ref-idle --run "$k" --url "$HA_URL/clarity-ref/typical" \
-        --settle "$IDLE_SETTLE" --window "$IDLE_WINDOW"
+      if [ -z "${GW_PERF_MIRROR_CAMERA:-}" ]; then
+        # RAM at idle on the typical reference dashboard, opened with no nonce: nothing is timed and
+        # the live updates stay off (docs/perf.md, "RAM").
+        log "idle on the typical reference dashboard $k/$RUNS"
+        run idle --label ref-idle --run "$k" --url "$HA_URL/clarity-ref/typical" \
+          --settle "$IDLE_SETTLE" --window "$IDLE_WINDOW"
+      fi
     else
       log "graded run $k failed; see refstart-$k.json"
     fi
