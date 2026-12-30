@@ -21,10 +21,7 @@ internal class EnergyResources(prefs: EnergyPrefs) {
         val type = card.type
         if (type == "home-summary") return unknown && card.raw.opt("summary") == "energy"
         if (type == "energy-compare" || type == "energy-date-selection") return false
-        if (unknown) return type.startsWith("energy-") || type in otherCards
-        if (!heat || type != "energy-sources-table") return false
-        val types = card.raw.optJSONArray("types") ?: return true
-        return (0 until types.length()).any { types.opt(it) == "heat" }
+        return unknown && (type.startsWith("energy-") || type in otherCards)
     }
 
     companion object {

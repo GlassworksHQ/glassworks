@@ -10790,7 +10790,8 @@
                 "battery",
                 "home",
                 "gas",
-                "water"
+                "water",
+                "heat"
               ]
             }
           },

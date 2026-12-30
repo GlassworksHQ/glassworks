@@ -113,6 +113,27 @@ class EnergyResourceGraphTest {
         assertEquals(listOf(null, null), decimals(old))
     }
 
+    @Test fun heatHasItsOwnRowsAndTotalAfterWaterAndCountsInTheTotalCosts() {
+        fun rows(types: Set<String>?, totals: Boolean = false) = EnergySourcesTable(
+            EnergyData(0, 86_399_999, prefs, info, used, emptyMap(), gasUnit = "m³", waterUnit = "L"),
+            names, { key, _ -> key.substringAfterLast('.') }, "", types, totals, false,
+        ) { "kWh" to 1 }.rows
+        val all = rows(null)
+        assertEquals(listOf("sensor.gas", "gas_total", "sensor.water", "water_total", "District", "sensor.boiler", "Monthly", "heat_total", "total_costs"), all.map { it.label })
+        val total = all.single { it.label == "heat_total" }
+        assertEquals(7.5, total.energy!!, 1e-9)
+        assertEquals("kWh", total.unit)
+        assertEquals(1, total.precision)
+        assertEquals(1.55, total.cost!!, 1e-9)
+        assertNull("a meter without a price", all.single { it.label == "sensor.boiler" }.cost)
+        assertEquals(EnergyColor("--energy-heat-color", 1), all.single { it.label == "sensor.boiler" }.color)
+        assertEquals(4.05, all.last().cost!!, 1e-9)
+        assertEquals(listOf("heat_total"), rows(setOf("heat"), totals = true).map { it.label })
+        // An answer from before 2027.1 has no such type.
+        val old = EnergyPrefs.parse(JSONObject("""{"energy_sources":[{"type":"heat","stat_energy_from":"sensor.heat"}],"device_consumption":[]}"""), december)
+        assertTrue(EnergySourcesTable(EnergyData(0, 1, old, info, used, emptyMap()), names, { k, _ -> k }, "", null, false, false) { null to null }.rows.isEmpty())
+    }
+
     private fun kind(card: String, config: JSONObject, own: Kind?) = Kind.metered(LovelaceParser.parseCard(JSONObject(card)), config, own)
 
     @Test fun aNamedResourceWinsOverTheCardsOwnFromJanuaryOn() {
