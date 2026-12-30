@@ -36,6 +36,7 @@ import dev.glassworks.engine.vitro.ui.SectionsViewLayout
 import dev.glassworks.engine.vitro.ui.ViewportCull
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.renderView
+import dev.glassworks.engine.vitro.ui.dashboardContext
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -562,22 +563,23 @@ class OffscreenMeasureTest {
     /** A cell as wide in whole px as before, whose stack's cards share a new exact width, stops waiting before its turn. */
     private fun aStackThatNoLongerWaits() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
         val activity = a.get()
-        val dp = activity.resources.displayMetrics.density
+        val page = dashboardContext(activity, null) // the page's scale, by which its cells and stacks count
+        val dp = page.resources.displayMetrics.density
         val gap = Math.round(8 * dp)
 
         class Section(width: Int) {
-            val stack = HorizontalStackRow(activity, gap).apply {
+            val stack = HorizontalStackRow(page, gap).apply {
                 dividerDrawable = GradientDrawable().apply { setSize(gap, 0) }
                 showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
-                repeat(3) { addView(View(activity), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)) }
+                repeat(3) { addView(View(page), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)) }
             }
-            val grid = HaGridLayout(activity, 12, 8 * dp, gap, false).apply {
+            val grid = HaGridLayout(page, 12, 8 * dp, gap, false).apply {
                 cullsChildren = true
-                addView(View(activity), HaGridLayout.LayoutParams(12, 3_000))
-                addView(FrameLayout(activity).apply { addView(stack) }, HaGridLayout.LayoutParams(7, 100))
+                addView(View(page), HaGridLayout.LayoutParams(12, 3_000))
+                addView(FrameLayout(page).apply { addView(stack) }, HaGridLayout.LayoutParams(7, 100))
             }
             val cell = grid.getChildAt(1)
-            val scroll = ViewportCull.Scroller(activity).apply { addView(grid) }
+            val scroll = ViewportCull.Scroller(page).apply { addView(grid) }
             val cull = ViewportCull(scroll).also { scroll.cull = it }
 
             init {
