@@ -723,8 +723,8 @@ describe("a dashboard with template code in it", () => {
   });
 
   it("gives the audit script's export line", () => {
-    const literals = (name: string) => [...python.match(new RegExp(`^${name} = \\(\\n((?:    '.*'\\n)+)\\)`, "m"))![1].matchAll(/'(.*)'/g)].map((m) => m[1]).join("");
-    expect(literals("EXPORT_COMMAND")).toBe(EXPORT_COMMAND);
+    const literal = python.match(/^EXPORT_COMMAND = \(\n((?: {4}'.*'\n)+)\)/m)![1];
+    expect([...literal.matchAll(/'(.*)'/g)].map((m) => m[1]).join("")).toBe(EXPORT_COMMAND);
   });
 });
 

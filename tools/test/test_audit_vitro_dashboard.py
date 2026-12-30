@@ -78,7 +78,8 @@ class AuditVitroDashboardTest(unittest.TestCase):
         """vitroCompat.test.ts holds MiniJinja to the same texts."""
         import jinja2
 
-        plain = jinja2.Environment(loader=jinja2.FunctionLoader(lambda name: ""))
+        # lovelace_gen's jinja2 doesn't escape, and YAML isn't HTML
+        plain = jinja2.Environment(loader=jinja2.FunctionLoader(lambda name: ""), autoescape=jinja2.select_autoescape(default_for_string=False))
         plain.filters["fromjson"] = json.loads
         for case in self.template_cases()["fill"]:
             with self.subTest(case=case["what"]):
