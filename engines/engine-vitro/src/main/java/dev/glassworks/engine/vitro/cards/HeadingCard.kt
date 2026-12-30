@@ -53,7 +53,7 @@ import dev.glassworks.engine.vitro.ui.styleVars
 
 /** Native HA `heading` card (`custom:mushroom-title-card` is [MushroomTitleCardView]). */
 class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : LinearLayout(ctx.context), ExactHeight, FollowsViewport, WaitsWithPage {
-    private val states = PageStates(ctx.store, ctx.main)
+    private val states = PageStates(this, ctx)
     override val waits: Boolean get() = states.waits
 
     override fun setPageHidden(hidden: Boolean) {

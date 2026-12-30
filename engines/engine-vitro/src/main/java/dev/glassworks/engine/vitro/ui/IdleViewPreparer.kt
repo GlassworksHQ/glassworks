@@ -291,8 +291,8 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         val headroom = (snap.availMem - snap.threshold).coerceAtLeast(0L)
         val (maxViews, capBytes) = when {
             snap.totalMem <= LOW_RAM_BYTES -> LOW_RAM_MAX_VIEWS to LOW_RAM_CAP_BYTES
-            snap.totalMem <= MID_RAM_BYTES -> MID_RAM_MAX_VIEWS to MID_RAM_CAP_BYTES
-            else -> DEFAULT_MAX_VIEWS to DEFAULT_CAP_BYTES
+            snap.totalMem <= MID_RAM_BYTES -> MAX_VIEWS to MID_RAM_CAP_BYTES
+            else -> MAX_VIEWS to DEFAULT_CAP_BYTES
         }
         val maxBytes = (headroom / 4L).coerceAtMost(capBytes)
         return if (maxBytes < MIN_VIEW_BYTES) Budget(0, 0L) else Budget(maxViews, maxBytes)
@@ -682,10 +682,10 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         /** Pause after [onLowMemory] before idle preparation may start again. */
         const val LOW_MEMORY_COOLDOWN_MS = 30 * 60_000L
 
-        const val DEFAULT_MAX_VIEWS = 4
+        /** Above 1.2 GB the bytes decide, and this only ends the list: six light pages take about 25 MiB of the 64 or 90. */
+        const val MAX_VIEWS = 6
         const val DEFAULT_CAP_BYTES = 90L shl 20
         const val MID_RAM_BYTES = 2_200L shl 20
-        const val MID_RAM_MAX_VIEWS = 3
         const val MID_RAM_CAP_BYTES = 64L shl 20
         const val LOW_RAM_BYTES = 1_200L shl 20
         const val LOW_RAM_MAX_VIEWS = 2

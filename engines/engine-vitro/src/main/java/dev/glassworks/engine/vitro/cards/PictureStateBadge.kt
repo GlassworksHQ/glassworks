@@ -111,10 +111,20 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
     /** A timer's time left, once a second while it runs (`_startInterval`). */
     private val tick = Runnable { refreshTimer() }
 
+    /** Its card waits: scrolled away, its page hidden, or under the screensaver. The timer stops, and is right as it goes on. */
+    var waits = false
+        set(value) {
+            if (field == value) return
+            field = value
+            refreshTimer()
+        }
+
+    private val seen get() = !waits && isShown && windowVisibility == VISIBLE
+
     private fun refreshTimer() {
         val timer = state ?: return
         if (timer.domain != "timer" || timer.state != "active" || missing) return
-        if (isShown && windowVisibility == VISIBLE) bind(timer, false) else removeCallbacks(tick)
+        if (seen) bind(timer, false) else removeCallbacks(tick)
     }
 
     /**
@@ -163,7 +173,7 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
         missing = gone
         if (s != null && !gone) compute(s)
         titleLayout = null
-        if (s?.domain == "timer" && s.state == "active" && !gone && isShown && windowVisibility == VISIBLE) {
+        if (s?.domain == "timer" && s.state == "active" && !gone && seen) {
             postDelayed(tick, 1_000L)
         }
         requestLayout()

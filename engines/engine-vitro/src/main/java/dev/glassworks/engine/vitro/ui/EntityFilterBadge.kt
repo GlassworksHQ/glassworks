@@ -22,7 +22,7 @@ internal class EntityFilterBadge(
     config: CardConfig,
     private val build: (CardConfig) -> View?,
 ) : BadgeWrapRow(ctx.context, ctx.px(8f), Gravity.CENTER_HORIZONTAL), WaitsWithPage {
-    private val states = PageStates(ctx.store, ctx.main)
+    private val states = PageStates(this, ctx)
     override val waits: Boolean get() = states.waits
 
     override fun setPageHidden(hidden: Boolean) = if (hidden) states.hide() else states.show()

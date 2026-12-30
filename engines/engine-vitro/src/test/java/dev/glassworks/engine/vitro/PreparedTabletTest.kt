@@ -192,14 +192,6 @@ class PreparedTabletTest {
         val warm = Tablet(warm = true)
         warm.asked.clear()
         idle(20_000)
-        if (warm.index(path) !in warm.owner.viewCache.preparedViews) {
-            // The fifth page: its turn comes as one of the four has been opened.
-            warm.owner.navigateToView("controls")
-            idle(1_000)
-            warm.owner.navigateToView("home")
-            warm.asked.clear()
-            idle(20_000)
-        }
         assertEquals(waits, warm.waiting(path))
         assertTrue("$path is prepared", warm.index(path) in warm.owner.viewCache.preparedViews && warm.index(path) !in warm.owner.viewCache.unfinished)
         assertEquals("nothing is asked meanwhile", emptyList<String>(), warm.asked)
@@ -226,9 +218,9 @@ class PreparedTabletTest {
     @Test fun shoppingIsReadyWhole() = opensAsAFreshOne("shopping", emptyList())
     @Test fun mediaStacksAreReadyWhole() = opensAsAFreshOne("media", emptyList())
 
-    /** What the limits leave of the four links today. */
-    @Test fun howManyOfTheFourLinksAreReady() {
-        for ((total, expected) in listOf(1_024L to 2, 2_048L to 3, 4_096L to 4)) {
+    /** Two links on 1 GB. With more, all four and the page nothing links to. */
+    @Test fun howManyOfTheFivePagesAreReady() {
+        for ((total, expected) in listOf(1_024L to 2, 2_048L to 5, 4_096L to 5)) {
             val tablet = Tablet(warm = true, totalMb = total)
             idle(20_000)
             val bytes = tablet.owner.viewCache.preparedViews.associate { tablet.owner.dashboard!!.views[it].path to tablet.owner.idlePreparer.estimateTreeBytes(it) / 1_048_576.0 }
