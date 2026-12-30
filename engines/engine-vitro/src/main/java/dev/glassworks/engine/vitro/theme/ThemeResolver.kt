@@ -42,6 +42,13 @@ data class EdgeInsetsDp(
     val bottom: Float,
 )
 
+/**
+ * Custom cards that give their texts sizes in `px` or `rem`, which no text size of Home Assistant's changes: Bubble Card
+ * 3.4.3 (`base-card/styles.css`), button-card (`styles.ts`, 1.2rem), clock-weather-card (`styles.ts`) and Mushroom 5.3.0
+ * (`utils/theme.ts`).
+ */
+private val OWN_SIZES = listOf("custom:bubble-card", "custom:button-card", "custom:clock-weather-card", "custom:mushroom-")
+
 /** Parsed container-level `card-mod` styles that Vitro can apply natively without a browser. */
 data class CardModStyle(
     val backgroundColor: Int? = null,
@@ -215,8 +222,8 @@ data class ResolvedTheme(
      */
     val themeVarNames: Set<String>? = null,
     /**
-     * Text size multiplier: `--vitro-font-scale`, else HA's `--ha-font-size-m` over its 14 px default,
-     * clamped to 0.7..2.2. Cards apply it through [dev.glassworks.engine.vitro.ui.VitroCardContext.scaledSp].
+     * Text size multiplier: `--vitro-font-scale`, else the page's text size over its 14 px default (HA's `--ha-font-size-m`,
+     * which `--ha-font-size-scale` is in unless the theme sets it), clamped to 0.7..2.2. Cards apply it through [dev.glassworks.engine.vitro.ui.VitroCardContext.scaledSp].
      */
     val fontScale: Float = 1f,
     /**
@@ -249,12 +256,19 @@ data class ResolvedTheme(
     val cardShadowCss: String? = null,
     val cardBorderRadiusCss: String? = null,
 ) {
-    // Only legacy callers use M as a multiplier. A scale supplied directly on the theme
-    // (without an M override) still applies to the whole page.
-    internal val vitroFontScale = if ("ha-font-size-m" in vars) ThemeResolver.explicitFontScale(vars) ?: 1f else fontScale
-    internal val haFontScale = vars["ha-font-size-scale"]?.trim()?.let { value ->
-        CssNumber.read(value.lowercase())?.toFloat()
-    }?.takeIf { it.isFinite() && it > 0f } ?: 1f
+    private val setsPageSize = "ha-font-size-m" in vars || "ha-font-size-scale" in vars
+
+    // Only legacy callers use the page's text size as a multiplier. A scale supplied directly on the theme
+    // (without a size of Home Assistant's) still applies to the whole page.
+    internal val vitroFontScale = if (setsPageSize) ThemeResolver.explicitFontScale(vars) ?: 1f else fontScale
+    internal val haFontScale = ThemeResolver.haFontScale(vars)
+
+    private val withOwnSizes by lazy { scaled(vitroFontScale) }
+    private val withPageSizes by lazy { if (setsPageSize) scaled(ThemeResolver.parseFontScale(vars)) else this }
+    private fun scaled(scale: Float) = if (scale == fontScale) this else copy(fontScale = scale)
+
+    /** This theme for a card of [type]: one with text sizes of its own ([OWN_SIZES]) doesn't follow the page's, a card in it does again. */
+    internal fun sizedFor(type: String): ResolvedTheme = if (OWN_SIZES.any(type::startsWith)) withOwnSizes else withPageSizes
 
     /** This theme with each shape its cards asked for ([cardShape]), the last 32: a template can go through any number of them. */
     internal val shapes: LinkedHashMap<Map<String, String>, ResolvedTheme> by lazy {
@@ -790,18 +804,22 @@ object ThemeResolver {
 
     internal fun hasStandaloneFixed(spec: String): Boolean = CssBackground.hasStandaloneFixed(spec)
 
+    internal fun haFontScale(vars: Map<String, String>): Float =
+        vars["ha-font-size-scale"]?.trim()?.let { CssNumber.read(it.lowercase())?.toFloat() }?.takeIf { it.isFinite() && it > 0f } ?: 1f
+
     internal fun explicitFontScale(vars: Map<String, String>): Float? =
         vars["vitro-font-scale"]?.trim()?.removeSuffix("x")?.toFloatOrNull()
             ?.takeIf { it.isFinite() && it > 0f }?.coerceIn(MIN_FONT_SCALE, MAX_FONT_SCALE)
 
     /**
      * Reads the theme's legacy text scale: `--vitro-font-scale` (a plain multiplier such as `1.25`), else HA's
-     * `--ha-font-size-m` (px or rem) divided by HA's default of 14 px. Clamped to 0.7..2.2; 1 when neither is set.
+     * `--ha-font-size-m` (px or rem) divided by HA's default of 14 px, else `--ha-font-size-scale`, which that default is
+     * multiplied by. Clamped to 0.7..2.2; 1 when none is set.
      */
     fun parseFontScale(vars: Map<String, String>): Float {
         explicitFontScale(vars)?.let { return it }
         val px = parseDimensionDp(vars["ha-font-size-m"], -1f)
-        if (!px.isFinite() || px <= 0f) return 1f
+        if (!px.isFinite() || px <= 0f) return haFontScale(vars).coerceIn(MIN_FONT_SCALE, MAX_FONT_SCALE)
         return (px / HA_DEFAULT_FONT_SIZE_PX).coerceIn(MIN_FONT_SCALE, MAX_FONT_SCALE)
     }
 

@@ -1510,6 +1510,10 @@ class LovelaceModelTest {
         assertEquals(1.1f, scale("""{"vitro-font-scale": "1.1", "ha-font-size-m": "28px"}"""), 0.001f)
         assertEquals(2f, scale("""{"vitro-font-scale": "big", "ha-font-size-m": "28px"}"""), 0.001f)
         assertEquals(1f, scale("""{"ha-font-size-m": "large"}"""), 0.001f)
+        // The page's 14 px have HA's scale in them. A size of the theme's own hasn't.
+        assertEquals(1.25f, scale("""{"ha-font-size-scale": "1.25"}"""), 0.001f)
+        assertEquals(1.5f, scale("""{"ha-font-size-scale": "1.25", "ha-font-size-m": "21px"}"""), 0.001f)
+        assertEquals(1f, scale("""{"ha-font-size-scale": "big"}"""), 0.001f)
         // var() chains resolve first.
         assertEquals(1.5f, scale("""{"my-size": "21px", "ha-font-size-m": "var(--my-size)"}"""), 0.001f)
     }
