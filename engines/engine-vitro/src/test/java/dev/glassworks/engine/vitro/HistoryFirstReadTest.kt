@@ -150,6 +150,17 @@ class HistoryFirstReadTest {
         assertTrue(p.all(p.card).filterIsInstance<TextView>().any { it.isShown && "Busy" in it.text })
     }
 
+    @Test fun historyWaitsHalfASecondFromTheLastState() {
+        val p = page(listOf("sensor.office", "sensor.attic"), all = states.take(1))
+        p.idle(700)
+        assertFalse(p.card.room.shows)
+        p.store.putLocal(states[1])
+        p.idle(400)
+        assertFalse(p.card.room.shows)
+        p.idle(200)
+        assertTrue(p.card.room.shows)
+    }
+
     @Test fun anEntityThatIsGoneHoldsTheRoomOfOneLine() {
         val p = page(listOf("sensor.office"), all = emptyList())
         p.store.markSnapshot(setOf("sensor.office"))

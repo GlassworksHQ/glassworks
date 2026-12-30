@@ -183,6 +183,74 @@ class WaitingRoomTest {
         assertEquals(resized, visits)
     }
 
+    @Test fun errorTilesRemoveAllThreeOverlays() {
+        val p = page()
+        val cards = p.cards().keys
+        val rooms = listOf(cards.filterIsInstance<TodoListCardView>().single().room,
+            cards.filterIsInstance<HistoryGraphCardView>().single().room,
+            cards.filterIsInstance<WeatherCardView>().single().room)
+        p.idle(600)
+        assertTrue(rooms.all { it.shows })
+        for (card in cards) card.fail("test", IllegalStateException("test"))
+        p.idle()
+        assertTrue(rooms.none { it.shows })
+        p.picture()
+    }
+
+    @Test fun drawingAfterTheWaitingPartWasRemovedIsSafe() {
+        val p = page()
+        val todo = p.cards().keys.filterIsInstance<TodoListCardView>().single()
+        p.idle(600)
+        assertTrue(todo.room.shows)
+        todo.removeAllViews()
+        p.picture()
+        assertTrue(todo.failure == null)
+    }
+
+    @Test fun aConditionCanHideAndShowTheCardBeforeItsSubscriptionEnds() {
+        val gate = "input_boolean.gate"
+        val p = FirstReadPage("2027.1.0", """{"type":"todo-list","entity":"todo.home",
+            "visibility":[{"condition":"state","entity":"input_boolean.gate","state":"on"}]}""",
+            states = listOf(EntityState("todo.home", "1", emptyMap()), EntityState(gate, "on", emptyMap()))).also { open = it }
+        val manager = shadowOf(p.activity.getSystemService(AccessibilityManager::class.java)).apply { setEnabled(true) }
+        val todo = p.cards().keys.filterIsInstance<TodoListCardView>().single()
+        fun switch(state: String, ms: Long) {
+            p.store.putLocal(EntityState(gate, state, emptyMap()))
+            p.idle(ms)
+        }
+        switch("off", 700)
+        assertFalse(todo.isShown)
+        assertFalse(todo.room.shows)
+        assertFalse(manager.sentAccessibilityEvents.any { it.eventType == AccessibilityEvent.TYPE_ANNOUNCEMENT })
+        switch("on", 600)
+        assertTrue(todo.room.shows)
+        assertEquals(1, p.subscriptions("todo/item/subscribe").size)
+        switch("off", 700)
+        assertFalse(todo.room.shows)
+        p.idle(5_000)
+        assertFalse(todo.room.shows)
+    }
+
+    @Test fun missingEntitiesStayClearWhenThePageComesBack() {
+        val p = page()
+        val cards = p.cards().keys
+        val todo = cards.filterIsInstance<TodoListCardView>().single()
+        val weather = cards.filterIsInstance<WeatherCardView>().single()
+        val ids = setOf("todo.home", "weather.home")
+        val states = ids.map { requireNotNull(p.store[it]) }
+        p.store.markSnapshot(ids)
+        p.store.applyCompressedEvent(JSONObject().put("r", JSONArray(ids)))
+        p.idle(600)
+        assertTrue(todo.entityNotFoundView != null && weather.entityNotFoundView != null)
+        p.page.cover.set(true)
+        p.page.cover.set(false)
+        p.idle(600)
+        assertFalse(todo.room.shows || weather.room.shows)
+        states.forEach(p.store::putLocal)
+        p.idle(600)
+        assertTrue(todo.room.shows && weather.room.shows)
+    }
+
     @Test fun answersBeforeHalfASecondShowNoShapes() {
         val p = page()
         p.asked.first { it.type == "todo/item/subscribe" }.event(JSONObject("""{"items":[]}"""))
