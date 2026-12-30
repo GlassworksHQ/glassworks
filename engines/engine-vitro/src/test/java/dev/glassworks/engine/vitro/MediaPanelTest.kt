@@ -366,7 +366,7 @@ class MediaPanelTest {
     /** Home Assistant's pictures come from [answer] while [use] runs. */
     private fun pictures(answer: HttpHandler, hold: CountDownLatch, use: (port: Int) -> Unit) {
         val workers = Executors.newCachedThreadPool()
-        val server = HttpServer.create(InetSocketAddress(0), 0).apply {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
             executor = workers
             createContext("/", answer)
             start()
