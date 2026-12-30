@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isRead, undoGeneric } from '@glassworks/generic-android-installer';
-import { FakeAndroid, fakeGenericApk, loseEach, type FakeAndroidOptions } from '@glassworks/generic-android-installer/fakes';
+import { FakeAndroid, fakeGenericApk, loseEach, type Cut, type FakeAndroidOptions } from '@glassworks/generic-android-installer/fakes';
 import {
   AMAZON_USB_VID,
   FIRE_KSO_PKG,
@@ -768,9 +768,9 @@ describe('answers that get lost', () => {
   });
 
 
-  const HOW = [['no answer', undefined], ['a lost connection', new Error('disconnected')]] as const;
+  const HOW = [['no answer', undefined], ['a lost connection', new Error('disconnected')], ['a stream that ended', 'ended'], ['a stream that ended before the command ran', 'ended before']] as const;
   /** Every command of [act] cut off or lost, one at a time, each with its log. The changes themselves are never lost without an answer: those wait. */
-  const eachCut = async (make: () => FakeAndroid, act: (p: FakeAndroid, onStep: (s: string, d?: string) => void) => Promise<unknown>, cut?: Error) => {
+  const eachCut = async (make: () => FakeAndroid, act: (p: FakeAndroid, onStep: (s: string, d?: string) => void) => Promise<unknown>, cut?: Cut) => {
     const logs: string[][] = [];
     const lost = await loseEach(make, (p) => { const log: string[] = []; logs.push(log); return act(p, (s, d) => log.push(d === undefined ? s : `${s}: ${d}`)); }, (c) => (cut ? !c.startsWith('push ') : isRead(c)), advance, cut);
     return lost.map((x, i) => ({ ...x, log: logs[i + 1]!, text: logs[i + 1]!.join('\n') }));
@@ -799,7 +799,8 @@ describe('answers that get lost', () => {
     const after = lost.filter((x) => x.before.includes(LAUNCHER_OFF) && !x.before.includes('dumpsys lock_settings') && /firelauncher|set-home|resolve-activity/.test(x.cmd));
     expect(after.length).toBeGreaterThanOrEqual(cut ? 4 : 3);
     for (const x of after) {
-      expect(x.after, x.cmd).toEqual([]);
+      // setting the home screen without an exit code is followed by the read that decides
+      expect(x.after.filter((c) => !isRead(c)), x.cmd).toEqual([]);
       expect(x.error?.message, x.cmd).toMatch(/^Check the cable, then run this again\. Glassworks is installed.*Amazon's home screen/);
     }
   });

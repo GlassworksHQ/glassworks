@@ -1,7 +1,7 @@
 // Apolosign Digital Calendar installer recipe: thin wrapper around @glassworks/generic-android-installer
 // for the 15.6", 21.5", and 27" RK3576 wall calendars (Android 15-16, no root, no camera).
 import type { PanelShell } from '@glassworks/adb';
-import { Unconfirmed, answer, answerLines, change, changeStopped, firstLine, installGeneric, isInstalled, limitReads, planInstall, readBack, restoreStopped, stoppedAnswering, undoGeneric, type RestoreAt } from '@glassworks/generic-android-installer';
+import { Unconfirmed, answer, answerLines, change, changeStopped, firstLine, installGeneric, isInstalled, limitReads, mustAnswer, planInstall, readBack, restoreStopped, stoppedAnswering, undoGeneric, type RestoreAt } from '@glassworks/generic-android-installer';
 import type { UsbDebugSteps, UsbIdentified, UsbInstallOptions, UsbInstalled, UsbPlan, UsbUndoLeft, UsbUndoResult } from '@glassworks/kiln-core';
 
 const ANDROID_DOCS = {
@@ -422,7 +422,7 @@ export async function installApolosign(p: PanelShell, o: UsbInstallOptions): Pro
       ? (phase) => { onPhase(phase.step === 'granted' ? { ...phase, grants: phase.grants.filter((g) => g.what !== 'camera') } : phase); }
       : undefined,
   });
-  await disableVendorScreensaver(shell, o.onStep);
+  await disableVendorScreensaver(mustAnswer(shell), o.onStep);
   return {
     ...installed,
     plan: { ...installed.plan, identified: identifyApolosign() },
@@ -438,7 +438,7 @@ export async function undoApolosign(
   const shell = limitReads(p);
   const result = await undoGeneric(shell, { ...o, moreToRestore: true });
   const restored: string[] = [];
-  const left = [...(result.left ?? []), ...await restoreVendorScreensaver(shell, o?.onStep, restored)];
+  const left = [...(result.left ?? []), ...await restoreVendorScreensaver(mustAnswer(shell), o?.onStep, restored)];
   return { ...result, ...(restored.length > 0 ? { restored } : {}), ...(left.length > 0 ? { left } : {}) };
 }
 

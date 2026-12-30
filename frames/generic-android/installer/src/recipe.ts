@@ -13,7 +13,7 @@
 // 6. Hand over to setup over the LAN (#34): the app's setup channel gives its address, Kiln links its page.
 // 7. Read whether the device has a PIN, pattern or password (#522), for Done's advice. Read-only.
 import type { PanelShell } from '@glassworks/adb';
-import { Steps, answer, answerLines, apkInfo, apkPermissions, ReadTimeout, compileInBackground, dropAdmin, firstLine, isInstalled, kioskVersion, limitReads, overlayAllowed, startApp, type ApkInfo, type StepFn } from '@glassworks/app-adb';
+import { ConnectionEnded, Steps, answer, answerLines, apkInfo, apkPermissions, ReadTimeout, compileInBackground, dropAdmin, firstLine, isInstalled, kioskVersion, limitReads, mustAnswer, overlayAllowed, startApp, type ApkInfo, type StepFn } from '@glassworks/app-adb';
 import { parsePreferredHome } from '@glassworks/lululemon-mirror-installer';
 import { SETUP_SOCKET, SetupChannel, type SetupState } from '@glassworks/setup-channel';
 import { APPS, MIN_API, androidName, appFor, type GenericApp } from './app';
@@ -600,13 +600,14 @@ export async function undoGeneric(shell: PanelShell, o: { onStep?: StepFn; sleep
 /** What Undo knows so far. `there`: Android said that the app is on the device. */
 interface Found { removed: GenericApp[]; there?: true }
 
-/** [e], or when a read timed out, how far Undo got and that running it again finishes it. `app`: only what was really read. */
+/** [e], or when a read got no answer, how far Undo got and that running it again finishes it. `app`: only what was really read. */
 export function whereUndoStopped(e: unknown, app: 'removed' | 'there' | 'unknown'): unknown {
-  if (!(e instanceof ReadTimeout)) return e;
+  if (!(e instanceof ReadTimeout || e instanceof ConnectionEnded)) return e;
+  const silent = `The device didn't answer${e instanceof ReadTimeout ? ' in time' : ''} (${e.cmd})`;
   return new ReadTimeout(e.cmd, 0, app === 'unknown'
-    ? `Check the cable, then run Undo again. The device didn't answer in time (${e.cmd}), so Kiln couldn't check what's left to undo. Nothing was removed this time.`
+    ? `Check the cable, then run Undo again. ${silent}, so Kiln couldn't check what's left to undo. Nothing was removed this time.`
     : app === 'removed' ? `Check the cable, then run Undo again to finish. Glassworks was removed, but the device didn't answer after that (${e.cmd}).`
-    : `Check the cable, then run Undo again. The device didn't answer in time (${e.cmd}), so Glassworks is still installed.`);
+    : `Check the cable, then run Undo again. ${silent}, so Glassworks is still installed.`);
 }
 
 async function undoWith(p: PanelShell, o: NonNullable<Parameters<typeof undoGeneric>[1]>, found: Found): Promise<UsbUndoResult> {
@@ -649,9 +650,11 @@ async function undoWith(p: PanelShell, o: NonNullable<Parameters<typeof undoGene
     found.there = true;
     if (!removed.length && !o.allowDisabledVendorLauncher) await keepLastHome(p);
     r.step(`Removing ${app.name}`);
-    r.detail(await dropAdmin(p, o.sleep ?? defaultSleep, app) ? 'device admin removed' : 'device admin still active: removing the app may fail');
+    r.detail(await dropAdmin(mustAnswer(p), o.sleep ?? defaultSleep, app) ? 'device admin removed' : 'device admin still active: removing the app may fail');
     await r.try(`am force-stop ${app.package}`);
-    const out = await r.try(`pm uninstall ${app.package}`);
+    const { out, code } = await p.run(`pm uninstall ${app.package}`);
+    // no exit code: Android may have done it, or not
+    if (code < 0) throw new Error(`Check the cable, then run Undo again. The connection ended while ${app.name} was being removed, so Kiln couldn't tell whether it's gone.`);
     if (!/Success/.test(out)) throw new Error(`${app.name} could not be removed: ${firstLine(out) || 'no answer'}. Open Settings → Security → Device admin apps, turn ${app.name} off, then try again.`);
     removed.push(app);
   }

@@ -36,6 +36,28 @@ export class Unconfirmed extends Error {
   constructor(message: string, readonly late: boolean, readonly sent = true) { super(message); }
 }
 
+/** The stream of a command ended without its exit code: that is no answer, whatever it printed until then. */
+export class ConnectionEnded extends Error {
+  override name = 'ConnectionEnded';
+  constructor(readonly cmd: string) { super(`the connection ended (${cmd})`); }
+}
+
+/**
+ * [p] for steps where only an answer counts: a command without an exit code (-1) throws [ConnectionEnded], like a
+ * connection that fails outright, instead of passing for one that failed on the device. Not for a command that ends its
+ * own shell, or a caller that has its own words for -1.
+ */
+export const mustAnswer = (p: PanelShell): PanelShell => ({
+  push: (...a) => p.push(...a),
+  ...(p.pull ? { pull: p.pull.bind(p) } : {}),
+  ...(p.openStream ? { openStream: p.openStream.bind(p) } : {}),
+  run: async (cmd, signal) => {
+    const r = await p.run(cmd, signal);
+    if (r.code < 0) throw new ConnectionEnded(cmd);
+    return r;
+  },
+});
+
 const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** The change itself. Without an answer (the connection was lost), it may have happened. */

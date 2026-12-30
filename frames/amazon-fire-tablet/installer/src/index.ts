@@ -11,7 +11,7 @@
 // - Undo re-enables and verifies com.amazon.firelauncher BEFORE uninstalling Glassworks when Kiln
 //   disabled it, refusing to uninstall Glassworks if the stock launcher cannot be confirmed enabled.
 import type { PanelShell } from '@glassworks/adb';
-import { ReadTimeout, Unconfirmed, answer, answerLines, change, changeStopped, firstLine, installGeneric, limitReads, otherEnabledHome, planInstall, readBack, restoreStopped, stoppedAnswering, undoGeneric, whereUndoStopped, type RestoreAt } from '@glassworks/generic-android-installer';
+import { ReadTimeout, Unconfirmed, answer, answerLines, change, changeStopped, firstLine, installGeneric, limitReads, mustAnswer, otherEnabledHome, planInstall, readBack, restoreStopped, stoppedAnswering, undoGeneric, whereUndoStopped, type RestoreAt } from '@glassworks/generic-android-installer';
 import { Refused, type StepCredits, type UsbDebugSteps, type UsbIdentified, type UsbInstallOptions, type UsbInstalled, type UsbPlan, type UsbUndoLeft, type UsbUndoResult } from '@glassworks/kiln-core';
 
 const AMAZON_ADB_DOCS = {
@@ -714,7 +714,7 @@ export async function installFireTablet(p: PanelShell, o: UsbInstallOptions): Pr
     ...o,
     onSetHomeFailed: async () => {
       try {
-        const outcome = await saveAndDisablePackage(shell, FIRE_LAUNCHER_SPEC, o.onStep);
+        const outcome = await saveAndDisablePackage(mustAnswer(shell), FIRE_LAUNCHER_SPEC, o.onStep);
         return outcome === 'disabled' ? { retry: 'Amazon\'s home screen is off' } : 'skip-chooser';
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
@@ -725,7 +725,7 @@ export async function installFireTablet(p: PanelShell, o: UsbInstallOptions): Pr
     },
   });
   const adminGranted = installed.grants.some((g) => g.what === 'device-admin' && g.result === 'granted');
-  await applyFireOsTweaks(shell, { allowStayAwake: adminGranted, onStep: o.onStep });
+  await applyFireOsTweaks(mustAnswer(shell), { allowStayAwake: adminGranted, onStep: o.onStep });
   return {
     ...installed,
     plan: { ...installed.plan, identified: identifyFireTablet({ model: installed.plan.device.model }) },
@@ -747,7 +747,7 @@ export async function undoFireTablet(
   const restored: string[] = [];
   const preLeft = await ensureFireLauncherBeforeUninstall(shell, o?.onStep, restored).catch((e: unknown) => { throw whereUndoStopped(e, 'unknown'); });
   const result = await undoGeneric(shell, { ...o, allowDisabledVendorLauncher: true, moreToRestore: true });
-  const postLeft = await restoreFireOsTweaks(shell, o?.onStep, restored);
+  const postLeft = await restoreFireOsTweaks(mustAnswer(shell), o?.onStep, restored);
   const allLeft = [...(result.left ?? []), ...(preLeft ? [preLeft] : []), ...postLeft];
   return { ...result, ...(restored.length > 0 ? { restored } : {}), ...(allLeft.length > 0 ? { left: allLeft } : {}) };
 }

@@ -28,6 +28,21 @@ it('Undo: a lost read before the app is removed stops it, one after it is only r
   }
 });
 
+it.each(['ended', 'ended before'] as const)('Undo: a stream that closes without an exit code (%s) is never an answer', async (cut) => {
+  const lost = await loseEach(() => new FakeAndroid({ installed: 700 }), (p) => { log.length = 0; return undoGeneric(p, { onStep: (_, d) => { if (d) log.push(d); } }).finally(() => { logs.push([...log]); }); }, () => true, advance, cut);
+  const at = (r: RegExp) => { const i = lost.findIndex((x) => r.test(x.cmd)); return { ...lost[i]!, log: logs[i + 1]! }; };
+  // the app may still be the admin: nothing is removed on that
+  const admin = at(/^dumpsys device_policy$/);
+  expect(admin.after).toEqual([]);
+  expect(admin.log).not.toContain('device admin removed');
+  expect(admin.error?.message).toMatch(/^Check the cable, then run Undo again\..*so Glassworks is still installed\.$/);
+  // and it may be gone by now, or not
+  const gone = at(/^pm uninstall /);
+  expect(gone.after).toEqual([]);
+  expect(gone.error?.message).toMatch(/^Check the cable, then run Undo again\. The connection ended while Glassworks was being removed, so Kiln couldn't tell whether it's gone\.$/);
+});
+const log: string[] = [], logs: string[][] = [];
+
 it('Undo with settings to restore says that the app is gone and to finish', async () => {
   const lost = await loseEach(() => new FakeAndroid({ installed: 700 }), (p) => undoGeneric(p, { moreToRestore: true }), (c) => c === `dumpsys package ${LEGACY.package}`, advance);
   expect(lost.at(-1)?.error?.message).toMatch(/^Check the cable, then run Undo again to finish\. Glassworks was removed/);
