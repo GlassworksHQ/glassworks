@@ -365,16 +365,58 @@ class AssistCustomWordTest {
         prefs.setWakeWords("okay_nabu", word.model.id)
         page().let {
             assertTrue(it, "“Hey Computer”. With two wake words" in it)
-            assertTrue(it, "Home Assistant's second check of wake words is off for both of them, because it can't check “Hey Computer”." in it)
+            assertTrue(it, "If you use Home Assistant's second check of wake words, it's off for both of them, because it can't check “Hey Computer”." in it)
         }
         prefs.setWakeWords("", "hey_jarvis")
-        assertTrue("alone in the second place", "Listening for “Hey Jarvis”" in page())
+        page().let {
+            assertTrue("alone in the second place", "Listening for “Hey Jarvis”" in it)
+            assertTrue(it, "“Hey Jarvis” is the second wake word and uses its model's own threshold, so this has no effect right now." in it)
+            assertTrue(it, "If Home Assistant shows no wake word for this panel, pick “Hey Jarvis” there again." in it)
+        }
+        prefs.setWakeWords("okay_nabu", "")
+        assertFalse("Home Assistant takes this one by itself", "pick “Okay Nabu” there again" in page())
     }
 
-    @Test fun aPanelThatListensForOneSaysNothingOfASecond() {
+    @Test fun oneWordInBothPlacesIsOneWord() {
+        // The engine stores it so when Home Assistant may have the word in either of its selects.
+        prefs.setWakeWords("hey_jarvis", "hey_jarvis")
+        assertEquals("hey_jarvis" to "", words())
+        assertEquals(listOf("hey_jarvis", ""), pane.wakeWords)
+        val page = manage().get("/assist").text().replace("&#39;", "'")
+        assertTrue(page, "Listening for “Hey Jarvis”" in page)
+        assertTrue("it can be picked here", "Listening%2FWake+word" in page)
+        assertFalse("the threshold is its own", "has no effect" in page)
+        assertTrue(page, "pick “Hey Jarvis” there again" in page)
+        pane.useWakeWord("alexa")
+        assertEquals("a pick here is the first select's", listOf("alexa", ""), prefs.wakeWordPlaces)
+        prefs.setWakeWords("custom_gone", "custom_gone")
+        pane.start()
+        assertEquals("a custom word that went away", listOf("hey_jarvis", ""), prefs.wakeWordPlaces)
+    }
+
+    /**
+     * The names of Home Assistant's own selects, `wake_word_n` and `pipeline_n` in esphome/translations of the 2026.12.4
+     * wheel, not ours. Italian and Polish have none there, so Home Assistant shows English. tools/voice/ha_two_wake_words.py
+     * compares them with another version's.
+     */
+    @Test fun theSelectsAreNamedAsHomeAssistantNamesThem() {
+        val names = mapOf(
+            "en" to ("Wake word 2" to "Assistant 2"), "de" to ("Aktivierungswort 2" to "Assistent 2"), "es" to ("Palabra de activación 2" to "Assistant 2"),
+            "fr" to ("Mot de réveil 2" to "Assistant 2"), "it" to ("Wake word 2" to "Assistant 2"), "nl" to ("Wake word 2" to "Assistent 2"),
+            "pl" to ("Wake word 2" to "Assistant 2"), "pt-BR" to ("Palavra de ativação 2" to "Assistente 2"), "sv" to ("Väckningsord 2" to "Assistent 2"),
+        )
+        for ((language, name) in names) {
+            val texts = org.json.JSONObject(AssistDefinition::class.java.getResource("/dev/glassworks/i18n/assist/$language.json")!!.readText())
+            for (key in listOf("assist.second.none", "assist.second.one")) assertTrue("$language $key", name.first in texts.getString(key))
+            assertTrue(language, name.second in texts.getString("assist.second.none"))
+        }
+    }
+
+    @Test fun aPanelThatListensForOneSaysWhyHomeAssistantsSecondPickJumpsBack() {
         pane = pane(maxWakeWords = 1)
         val page = manage().get("/assist").text()
-        assertFalse(page, "Second wake word" in page)
+        assertTrue(page, "This panel listens for one wake word. Home Assistant shows Wake word 2 for every panel, but a pick there jumps back." in page)
+        assertFalse("nothing to add here", "Assistant 2" in page)
         assertTrue(page, "Listening%2FWake+word" in page)
     }
 

@@ -224,6 +224,7 @@ public final class dev/glassworks/voice/ShareableVoiceInput$DefaultImpls {
 	public static fun retryNow (Ldev/glassworks/voice/ShareableVoiceInput;)V
 	public static fun setOnMicLevel (Ldev/glassworks/voice/ShareableVoiceInput;Lkotlin/jvm/functions/Function1;)V
 	public static fun setOnReadiness (Ldev/glassworks/voice/ShareableVoiceInput;Lkotlin/jvm/functions/Function1;)V
+	public static fun setWords (Ldev/glassworks/voice/ShareableVoiceInput;Ljava/util/List;)V
 }
 
 public abstract interface class dev/glassworks/voice/UrlPlayer {
@@ -344,6 +345,7 @@ public final class dev/glassworks/voice/VoiceEngine : dev/glassworks/voice/Share
 	public fun setOnMicLevel (Lkotlin/jvm/functions/Function1;)V
 	public fun setOnReadiness (Lkotlin/jvm/functions/Function1;)V
 	public fun setThreshold (F)V
+	public fun setWords (Ljava/util/List;)V
 	public fun start (Z)V
 	public fun stop ()V
 	public fun yieldMicrophone ()Z
@@ -442,6 +444,7 @@ public abstract interface class dev/glassworks/voice/VoiceInput : dev/glassworks
 	public abstract fun setOnMicLevel (Lkotlin/jvm/functions/Function1;)V
 	public abstract fun setOnReadiness (Lkotlin/jvm/functions/Function1;)V
 	public abstract fun setThreshold (F)V
+	public abstract fun setWords (Ljava/util/List;)V
 	public abstract fun start (Z)V
 	public abstract fun stop ()V
 }
@@ -459,6 +462,7 @@ public final class dev/glassworks/voice/VoiceInput$DefaultImpls {
 	public static fun retryNow (Ldev/glassworks/voice/VoiceInput;)V
 	public static fun setOnMicLevel (Ldev/glassworks/voice/VoiceInput;Lkotlin/jvm/functions/Function1;)V
 	public static fun setOnReadiness (Ldev/glassworks/voice/VoiceInput;Lkotlin/jvm/functions/Function1;)V
+	public static fun setWords (Ldev/glassworks/voice/VoiceInput;Ljava/util/List;)V
 }
 
 public abstract interface class dev/glassworks/voice/VoiceInput$Releasable : dev/glassworks/voice/VoiceInput {
@@ -474,6 +478,7 @@ public final class dev/glassworks/voice/VoiceInput$Releasable$DefaultImpls {
 	public static fun retryNow (Ldev/glassworks/voice/VoiceInput$Releasable;)V
 	public static fun setOnMicLevel (Ldev/glassworks/voice/VoiceInput$Releasable;Lkotlin/jvm/functions/Function1;)V
 	public static fun setOnReadiness (Ldev/glassworks/voice/VoiceInput$Releasable;Lkotlin/jvm/functions/Function1;)V
+	public static fun setWords (Ldev/glassworks/voice/VoiceInput$Releasable;Ljava/util/List;)V
 }
 
 public abstract interface class dev/glassworks/voice/VoiceReadiness {

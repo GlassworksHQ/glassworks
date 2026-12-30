@@ -458,6 +458,19 @@ class AssistPaneTest {
         assertEquals(listOf("hey_jarvis"), input.active.last())
     }
 
+    @Test
+    fun oneWordThatMayBeEitherSelectsReachesTheEngineAsItWasStored() {
+        for (max in listOf(1, 2)) {
+            maxWakeWords = max
+            val p = started()
+            created!!.third(listOf("alexa", "alexa"))
+            assertEquals(listOf("alexa", ""), p.wakeWords)
+            p.stop()
+            started().stop()
+            assertEquals(listOf("alexa", "alexa"), created!!.second)
+        }
+    }
+
     // ---- lifecycle
 
     @Test

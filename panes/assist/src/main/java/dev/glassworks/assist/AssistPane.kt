@@ -331,6 +331,15 @@ class AssistPane(
     /** The first word and, where the panel can listen for one, the second; "" for none. */
     val wakeWords: List<String> get() = listOf(prefs.wakeWord, if (maxWakeWords > 1) prefs.secondWakeWord else "")
 
+    /** [wakeWords] for the engine, which also needs to know of one word in both places ([VoicePrefs.wakeWordPlaces]). */
+    private val places: List<String> get() = prefs.wakeWordPlaces.takeIf { it[0] == it[1] } ?: wakeWords
+
+    /**
+     * The one word the panel listens for, if Home Assistant's first select won't take it by itself: it is the second
+     * select's, or might be. A Home Assistant the panel was just added to then shows no wake word for it.
+     */
+    val wordToPickAgain: String? get() = places.let { (first, second) -> second.takeIf { it.isNotEmpty() && (first.isEmpty() || first == it) } }
+
     /** Guards [rereads] and [rereadUntil] together: a late read must not clear a newer pick's count (CodeRabbit on #249). */
     private val rereadLock = Any()
 
@@ -383,7 +392,7 @@ class AssistPane(
         wakeSound.load()
         timerSound.load()
         val cfg = VoiceConfig(threshold = prefs.threshold, micGain = prefs.micGain, customWords = customWords, maxActiveWords = maxWakeWords)
-        val engine = createInput(cfg, wakeWords) { ids -> prefs.setWakeWords(ids[0], ids.getOrElse(1) { "" }) }
+        val engine = createInput(cfg, places) { ids -> prefs.setWakeWords(ids[0], ids.getOrElse(1) { "" }) }
         engine.onError = { msg -> dispatch(VoiceEvent.Error(msg, local = true)) }
         engine.onMicLevel = { VoiceLevels.mic = it }
         readiness = engine.readiness
@@ -460,7 +469,7 @@ class AssistPane(
             VoicePrefs.KEY_MIC_GAIN -> engine.setGain(prefs.micGain)
             VoicePrefs.KEY_WAKE_THRESHOLD, VoicePrefs.KEY_WAKE_CUTOFF -> engine.threshold = prefs.threshold
             VoicePrefs.KEY_WAKE_WORD, VoicePrefs.KEY_WAKE_WORD_2 -> {
-                engine.setActive(wakeWords.filter { it.isNotEmpty() })
+                engine.setWords(places)
                 engine.threshold = prefs.threshold
             }
         }

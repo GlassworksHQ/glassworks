@@ -17,8 +17,8 @@ public interface WakeWordCatalog {
     public fun activeIds(): List<String>
 
     /**
-     * Listens for [ids] from now on (Home Assistant's pick), at most [maxActive]. In any order, and the same one twice when
-     * it was picked in both of Home Assistant's selects.
+     * Listens for [ids] from now on (Home Assistant's pick), at most [maxActive]. Home Assistant has two selects on every
+     * device and may send two for one place. In any order, and the same one twice when it was picked in both.
      */
     public fun setActive(ids: List<String>)
 }
@@ -253,8 +253,12 @@ public class VoiceAssistantController(
         }
         if (!followUp) conversationWord = phrase
         // Home Assistant picks the assistant by the phrase on every run, and takes the first without one (esphome/
-        // assist_satellite.py handle_pipeline_start, 2026.12.4). ESPHome repeats it too. With one word there is one
-        // assistant, and the phrase would only start Home Assistant's 2 s guard against two panels hearing it.
+        // assist_satellite.py handle_pipeline_start, 2026.12.4). ESPHome repeats it too. With one word in the first select
+        // there is one assistant, and the phrase would only start Home Assistant's 2 s guard against two panels hearing it.
+        // That guard can refuse a follow-up that does name its word: when a run with the same phrase began less than 2 s
+        // ago, here or on another panel (assist_pipeline accept_wake_word, WAKE_WORD_COOLDOWN). The question is over then,
+        // with duplicate_wake_up_detected, and the word has to be said again. Rare, as the reply is played in between, and
+        // better than the other assistant getting the answer.
         val named = phrase ?: conversationWord?.takeIf { followUp && wakeWords.activeIds().size > 1 }
         val conv = if (clock() - conversationAt < CONVERSATION_TIMEOUT_MS) conversationId else ""
         val req = ProtoWriter()
@@ -690,6 +694,7 @@ public class VoiceAssistantController(
     /** Home Assistant picked the wake words to listen for. */
     override fun setActiveWakeWords(ids: List<String>) {
         VoiceLog.i("voice: HA set active wake words (${ids.size})")
-        wakeWords.setActive(ids.take(wakeWords.maxActive))
+        // All of them: which one a one-word panel keeps depends on the select it is from, not on its place in the list.
+        wakeWords.setActive(ids)
     }
 }

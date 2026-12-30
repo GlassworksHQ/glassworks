@@ -392,7 +392,8 @@ class WakeWordCheckTest {
     }
 
     /** Even if Home Assistant asks, one of these goes the way it always did. */
-    @Test fun aLegacyWordSkipsTheCheck() = skipsTheCheck("Computer") { start(word = "computer_v0.1") }
+    /** It goes by the name in Home Assistant's select, which picks the assistant by it (#5422). */
+    @Test fun aLegacyWordSkipsTheCheck() = skipsTheCheck("Computer (openWakeWord)") { start(word = "computer_v0.1") }
 
     /** Also one whose phrase is an official word's, which Home Assistant would ask for by its name. */
     @Test fun aCustomWordSkipsTheCheck() = skipsTheCheck("Hey Jarvis") {

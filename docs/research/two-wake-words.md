@@ -35,28 +35,55 @@ ok   then select 1 cleared, sent: ['okay_nabu']
 ok   then select 2 cleared, sent: []
 ok   same word in both, sent: ['okay_nabu', 'okay_nabu']
 ok   same word in both, assistant: 1
+ok   one-word panel, selects: ['Okay Nabu', 'no_wake_word']
+ok   one-word panel, select 2 picked, sent: ['okay_nabu', 'hey_jarvis']
+ok   one-word panel, select 2 picked, read: ['Okay Nabu', 'no_wake_word']
+ok   0 words, options: [1, 1]
 ok   no phrase, assistant: 1
 ok   second phrase, assistant: 2
 ok   check wanted, id twice: True
 ok   check wanted, with a word it can't check: False
+ok   12288 picks, 2 words, picks lost: 0
+--   of them labeled the other way round on the panel: 184
+ok   12288 picks, 1 word, picks lost: 0
+ok   select names our Assist page has wrong: []
 ```
 
-2026.10.4 gives the same, without the last two lines: it has no wake word check.
+2026.10.4 gives the same without the two lines about the check, which it doesn't have. It names the selects differently in
+Dutch, Swedish and Portuguese. The dev checkout has no translations to compare.
 
-- **Both selects are always there.** They don't look at `max_active_wake_words`, except for 0. On a panel that listens for
-  one, a pick in the second goes back to *No wake word* when Home Assistant reads the panel's answer.
-- **It sends a list of ids, not which select each is from**, in the order they were picked. The panel puts a word it already
-  has back in its place (`placeWakeWords`).
+- **Both selects are always there, and a panel can't hide the second.** `select.py` makes `VOICE_ASSISTANT_SELECT_COUNT`
+  (2) of them for every device with a voice assistant. They look at `max_active_wake_words` only for less than 1, and then
+  both lose their words. On a panel that listens for one, a second pick goes back to *No wake word* when Home Assistant
+  reads the panel's answer, right after the pick. The Assist page there says so. A person can disable the two entities in
+  Home Assistant.
+- **It sends a list of ids, not which select each is from**, in the order they were picked, a changed one in place
+  and a cleared one gone. So each list is one pick away from the last, and the panel works out which select it was
+  (`SelectPicks`). Sometimes that can't be known: one word after none, or after the same word in both.
 - **It picks the assistant by the phrase** in each request: the first select that shows it, else the first assistant. So a
   follow-up question has to name the word again, or the first assistant gets the answer. ESPHome's `voice_assistant.cpp`
   repeats it too.
 - **Its first select takes over the panel's word when exactly one is active, its second never does.** So a second word
   picked on the panel would get the first assistant. That's why it is picked in Home Assistant only.
-- **With only the second select set, one id would move the word to the first select** at the next connect, and with it to the
-  first assistant. The panel lists the id twice then (`VoiceEngine.activeIds`). Nothing trips over it: the selects above
+- **With only the second select set, one id would move the word to the first select** right after the pick, and with it to the
+  first assistant. The panel lists the id twice then, and also when it can't know which select has the word
+  (`VoiceEngine.activeIds`). Nothing trips over it: the selects above
   stay, aioesphomeapi passes the list on as it is, `assist_satellite/set_wake_words` checks the ids it is sent and not the
   panel's, and Home Assistant sends a repeat itself for the same word in both selects. The voice setup dialog in the
   frontend reads the first entry.
+- **Every sequence of four picks keeps what was picked.** The script makes them all, with a copy of `SelectPicks` as the panel,
+  from a panel with one word. On a panel that listens for one, a pick in the first select always gets through. What's left:
+  after both selects were empty, the panel may show its two words the other way round, and use the threshold slider for the
+  second. The assistants are still right, because Home Assistant picks them by the phrase.
+- **A Home Assistant that doesn't know the panel yet shows no wake word for an id listed twice,** though the panel listens for
+  it: after the panel was removed and added again, for example. Nothing in the protocol tells the panel. So it lists the id
+  once whenever the word is surely the first select's, or was picked on the panel, and otherwise the Assist page says to pick
+  it again.
+- **The phrase must be the select's name for the word, exactly.** An openWakeWord one is `Hey Mycroft (openWakeWord)` there. A
+  phrase the selects don't show gets the first assistant.
+- **A follow-up that names its word can be refused.** Home Assistant drops a run whose phrase began another one less than 2 s
+  ago, here or on another panel (`accept_wake_word`, `WAKE_WORD_COOLDOWN`). It takes a reply shorter than that, or somebody
+  saying the same word to another panel at that moment. The question is over then, and the word has to be said again.
 - **The wake word check needs every active word to be one it can check.** One custom word turns it off for the other too.
 
 ## The slow panels

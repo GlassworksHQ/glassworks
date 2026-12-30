@@ -63,7 +63,8 @@ public class VoiceEngine internal constructor(
 
     /**
      * As above, for up to [VoiceConfig.maxActiveWords] words: the first and the second, "" for none. [onActiveWordsChanged]
-     * gets the same two places when Home Assistant picks.
+     * gets the same two places when Home Assistant picks. Store both as they are, also with a limit of one word: the same
+     * id twice is one word that Home Assistant may have in either of its selects, and it has to be told so at each connect.
      */
     public constructor(context: Context, config: VoiceConfig, initialWords: List<String>, onActiveWordsChanged: (List<String>) -> Unit) :
         this(context, config, initialWords, onActiveWordsChanged, loadDetector = null)
@@ -80,15 +81,15 @@ public class VoiceEngine internal constructor(
         awaitMicReader: (Thread) -> Unit = { it.join(Microphone.STOP_WAIT_MS) },
         loadDetector: ((WakeWord) -> WakeDetector)?,
     ) : this(
-        context, config, listOf(initialWord), { onActiveWordChanged(it.first()) }, retryDelay, download, launchMicrophone, awaitMicReader, loadDetector,
+        context, config, listOf(initialWord), OneWord(initialWord, onActiveWordChanged), retryDelay, download, launchMicrophone, awaitMicReader, loadDetector,
     )
 
     /**
-     * A loaded model and the word it detects. [checkable]: an official one, which Home Assistant may check a second time.
-     * [cutoff]: its own threshold, for the second word.
+     * A loaded model and the word it detects, by its [name] in Home Assistant ([offeredName]). [checkable]: an official one, which
+     * Home Assistant may check a second time. [cutoff]: its own threshold, for the second word.
      */
     private class Loaded(
-        val id: String, val phrase: String, val detector: WakeDetector, val version: String, val checkable: Boolean, val cutoff: Float,
+        val id: String, val name: String, val detector: WakeDetector, val version: String, val checkable: Boolean, val cutoff: Float,
     )
 
     /** The first word's place or the second's: its model, and how loading it goes. */
@@ -126,8 +127,11 @@ public class VoiceEngine internal constructor(
     private val wakeAdmission = Any()
     private val places = List(config.maxActiveWords) { Place(it) }
 
+    /** Which of Home Assistant's selects has which word. Under itself: it is asked and told on several threads. */
+    private val picks = SelectPicks(initialWords, config.maxActiveWords)
+
     /** The word of each of [places], "" for none. */
-    @Volatile private var active: List<String> = places.map { initialWords.getOrElse(it.index) { "" } }
+    @Volatile private var active: List<String> = wordsOf(picks.places)
 
     /** For every microWakeWord model, while there is one. Under wwLock. */
     private var features: MicroFeatures? = null
@@ -238,22 +242,24 @@ public class VoiceEngine internal constructor(
             listOfNotNull(custom?.let { WakeWordInfo(it.model.id, it.model.phrase, it.languages) }) +
             legacyFiles().map { WakeWord.Legacy(TfliteWakeWord.modelName(it.name)) }
                 .filter { it.id != custom?.model?.id }
-                .map { WakeWordInfo(it.id, "${it.phrase} (openWakeWord)") }
+                .map { WakeWordInfo(it.id, it.offeredName) }
     }
 
     override val maxActive: Int get() = config.maxActiveWords
 
     /**
-     * A second word without a first is listed twice. Home Assistant's first select takes over a word that is the only
-     * active one (esphome/select.py async_satellite_config_updated), and the word would change its assistant at the next
-     * connect. Listed twice, both selects stay as the person left them. Home Assistant 2026.10.4, 2026.12.4 and 2027.1's
-     * dev branch take the repeat, and send one themselves for the same word in both selects: run with their own code,
+     * One word that may be the second select's is listed twice. Home Assistant's first select takes over a word that is the
+     * only active one (esphome/select.py async_satellite_config_updated), and the word would change its assistant. Listed
+     * twice, both selects stay as the person left them. Home Assistant 2026.10.4, 2026.12.4 and 2027.1's dev branch take the
+     * repeat, and send one themselves for the same word in both selects: run with their own code,
      * docs/research/two-wake-words.md.
+     *
+     * One that is surely the first select's, picked on the panel, or a new panel's is listed once, so a Home Assistant that
+     * doesn't know the panel yet shows it. After a repeat it would show no word in either select until somebody picks.
      */
     override fun activeIds(): List<String> {
-        val words = active
-        val used = words.filter { it.isNotEmpty() }
-        return if (words[0].isEmpty() && used.isNotEmpty()) used + used else used
+        val (first, second) = synchronized(picks) { picks.places }
+        return listOf(first.ifEmpty { second }, second).filter { it.isNotEmpty() }
     }
 
     override fun setActive(ids: List<String>) {
@@ -261,12 +267,34 @@ public class VoiceEngine internal constructor(
         val (offered, unknown) = ids.filter { it.isNotEmpty() }.partition { it in known }
         for (id in unknown) VoiceLog.w("Unknown wake word '$id'; ignoring")
         if (offered.isEmpty() && unknown.isNotEmpty()) return
-        val next = placeWakeWords(active, offered, places.size)
-        if (next == active) return
-        active = next
-        onActiveWordsChanged(next)
-        if (running) later { loadAfresh() }
+        val places = synchronized(picks) {
+            val before = picks.places
+            picks.accept(offered.take(2)) // it has two selects
+            picks.places.takeIf { it != before }
+        } ?: return
+        val changed = take(places)
+        onActiveWordsChanged(places)
+        if (changed && running) later { loadAfresh() }
     }
+
+    override fun setWords(words: List<String>) {
+        val places = synchronized(picks) {
+            // What it stored after Home Assistant's pick comes back here: nothing new, and the order of the list stays known.
+            if (picks.places == listOf(words.getOrElse(0) { "" }, words.getOrElse(1) { "" })) return
+            picks.set(words)
+            picks.places
+        }
+        if (take(places) && running) later { loadAfresh() }
+    }
+
+    /** Whether that changes what it listens for. */
+    private fun take(picked: List<String>): Boolean {
+        val next = wordsOf(picked)
+        return (next != active).also { active = next }
+    }
+
+    /** The words to listen for: one that is in both places once. */
+    private fun wordsOf(picked: List<String>): List<String> = picked.distinct().let { words -> places.map { words.getOrElse(it.index) { "" } } }
 
     /** openWakeWord models already on the panel (0.4 and earlier fetched them). */
     private fun legacyFiles(): List<File> =
@@ -373,7 +401,7 @@ public class VoiceEngine internal constructor(
         // Every load, even one that finds its model and downloads nothing.
         ModelFetcher.sweep(if (word is WakeWord.Micro) microDir else modelsDir)
         val failed: Pair<String, (Long) -> VoiceReadiness> = try {
-            val next = Loaded(id, word.phrase, load(word), versionOf(word), checkable = word is WakeWord.Micro, cutoff = word.defaultThreshold)
+            val next = Loaded(id, word.offeredName, load(word), versionOf(word), checkable = word is WakeWord.Micro, cutoff = word.defaultThreshold)
             if (!install(place, next)) { closeQuietly(next); return }
             place.lastError = null
             place.failures = 0
@@ -620,12 +648,12 @@ public class VoiceEngine internal constructor(
             synchronized(wakeAdmission) {
                 if (muted || !running) return
                 refractoryUntil = now + config.refractoryMs
-                VoiceLog.i("Wake word '${word.phrase}' detected (score %.3f)".format(score))
+                VoiceLog.i("Wake word '${word.name}' detected (score %.3f)".format(score))
                 if (asker == null || !word.checkable) {
                     wakeAudio.wipe()
-                    c?.onWakeWord(word.phrase)
+                    c?.onWakeWord(word.name)
                 } else {
-                    c?.onWakeWord(word.phrase, WakeWordMatch(asker, word.id, score, cutoff, wakeAudio.take(), frame.toPcm(end)))
+                    c?.onWakeWord(word.name, WakeWordMatch(asker, word.id, score, cutoff, wakeAudio.take(), frame.toPcm(end)))
                     if (muted || !running) c?.dropCheck()
                 }
             }
@@ -642,3 +670,12 @@ private const val MIC_READ_FAILURES = 3
  */
 internal fun versionOfWord(word: WakeWord): String =
     (word as? WakeWord.Custom)?.word?.model?.let { "${it.sha256}:${it.cutoff}:${it.window}" }.orEmpty()
+
+/** The callback for an app that stores one word: only when that one changes, not where Home Assistant has it. */
+private class OneWord(private var word: String, private val changed: (String) -> Unit) : (List<String>) -> Unit {
+    override fun invoke(places: List<String>) {
+        if (places.first() == word) return
+        word = places.first()
+        changed(word)
+    }
+}

@@ -2,11 +2,18 @@
 """What Home Assistant does when a panel reports one wake word id twice (MIT). Host only: no Home Assistant runs.
 
 For docs/research/two-wake-words.md (#5422). It takes the methods below out of Home Assistant's own source, unchanged, and
-runs them on small stand-ins for the entity classes around them. Reads files only.
+runs them on small stand-ins for the entity classes around them. Then it makes every sequence of four picks with [Picks], a
+copy of libs/voice SelectPicks.kt, on the other end. Reads files only.
 
-  tools/voice/ha_two_wake_words.py <homeassistant/components directory of a core checkout>
+  tools/voice/ha_two_wake_words.py <homeassistant/components directory of a core checkout or an unpacked wheel>
+
+The wheel (`pip download --no-deps homeassistant==<version>`) also has the translations, which a checkout hasn't: with them,
+the names our Assist page gives the selects are compared too. Those are the newest version's: an older one may differ.
 """
 import ast
+import functools
+import itertools
+import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace as NS
@@ -15,17 +22,22 @@ NONE = "no_wake_word"
 WORDS = [NS(id=i, wake_word=w) for i, w in (("okay_nabu", "Okay Nabu"), ("hey_jarvis", "Hey Jarvis"), ("alexa", "Alexa"))]
 
 
-def source(root, file, names, extra):
-    """The functions called [names] in [file], as Home Assistant wrote them; decorators go, `self` is ours."""
-    tree = ast.parse((root / file).read_text())
-    found = {n.name: n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name in names}
-    missing = set(names) - set(found)
-    scope = dict(extra)
+@functools.lru_cache(None)
+def compiled(path, names):
+    """The functions called [names] in [path], as Home Assistant wrote them; decorators go, `self` is ours."""
+    found = {n.name: n for n in ast.walk(ast.parse(path.read_text())) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name in names}
     for n in found.values():
         n.decorator_list, n.returns = [], None
         for a in n.args.args + n.args.kwonlyargs:
             a.annotation = None
-        exec(compile(ast.Module([n], []), file, "exec"), scope)
+    return [compile(ast.Module([n], []), path.name, "exec") for n in found.values()], set(names) - set(found)
+
+
+def source(root, file, names, extra):
+    code, missing = compiled(root / file, tuple(names))
+    scope = dict(extra)
+    for c in code:
+        exec(c, scope)
     return scope, missing
 
 
@@ -70,6 +82,95 @@ class HomeAssistant:
         return self.sent[-1]
 
 
+class Picks:
+    """What the panel makes of Home Assistant's lists: libs/voice SelectPicks.kt, line for line."""
+
+    def __init__(self, first, most):
+        self.most, self.places = most, [first, ""]
+        self.possible = [((0, first),)]
+
+    def after(self, way, ids):
+        had = [w for _, w in way]
+        if len(ids) == len(had):
+            changed = [i for i in range(len(ids)) if ids[i] != had[i]]
+            return [tuple((s, ids[i]) for i, (s, _) in enumerate(way))] if len(changed) == 1 or (not changed and len(ids) != 1) else []
+        if len(ids) == len(had) + 1:
+            return [way + ((s, ids[-1]),) for s in ([1 - way[0][0]] if way else [0, 1])] if ids[:-1] == had else []
+        rests = [way[:i] + way[i + 1:] for i in range(len(way))] if len(ids) == len(had) - 1 else []
+        return [r for r in rests if [w for _, w in r] == ids]
+
+    def fresh(self, ids):
+        if len(ids) < 2:
+            return [((0, ids[0]),), ((1, ids[0]),)] if ids else [()]
+        ways = [((0, ids[0]), (1, ids[1])), ((1, ids[0]), (0, ids[1]))]
+        return sorted(ways, key=lambda way: -sum(self.places[s] == w for s, w in way))
+
+    def accept(self, ids):
+        ways = list(dict.fromkeys(w for way in self.possible for w in self.after(way, ids))) or self.fresh(ids)
+        ways = list(dict.fromkeys(ways + [w[::-1] for w in ways if len(w) == 2]))
+        if self.most < 2 and len(set(ids)) > 1:
+            now = self.places[0]
+            keep = now if now in ids and not self.places[1] else next(i for i in ids if i != now)
+            ways = list(dict.fromkeys(tuple(p for p in way if p[1] == keep) for way in ways))
+        self.possible = ways
+        words = list(dict.fromkeys(w for way in ways for _, w in way))
+        if len(words) == 2:
+            self.places = [dict(ways[0]).get(s, "") for s in (0, 1)]
+        elif not words:
+            self.places = ["", ""]
+        else:
+            selects = {tuple(s for s, _ in way) for way in ways}
+            self.places = [words[0], ""] if selects == {(0,)} else ["", words[0]] if selects == {(1,)} and self.most > 1 else words * 2
+
+    def active(self):
+        """VoiceEngine.activeIds."""
+        first, second = self.places
+        return [i for i in (first or second, second) if i]
+
+
+def every_pick(root, most, length=4):
+    """Every sequence of [length] picks: how many, how many the selects didn't keep, and how many the panel labels the other way round."""
+    ids = {w.wake_word: w.id for w in WORDS} | {NONE: ""}
+    picks = [(s, w) for s in (0, 1) for w in ids]
+    count = lost = swapped = 0
+    for sequence in itertools.product(picks, repeat=length):
+        ha, panel = HomeAssistant(root, [NONE, NONE]), Picks("okay_nabu", most)
+        shown = list(ha.read(panel.active(), most))
+        for select, word in sequence:
+            if shown[select] == word:
+                continue
+            want = list(shown)
+            want[select] = word
+            panel.accept(list(ha.pick(select, word)))
+            shown = list(ha.read(panel.active(), most))
+            count += 1
+            if most > 1:
+                lost += shown != want
+                swapped += "" not in panel.places and len(set(panel.places)) == 2 and panel.places != [ids[w] for w in want]
+            else:
+                lost += (select == 0 and shown[0] != word) or any(ids[w] not in panel.active() for w in shown if w != NONE)
+    return count, lost, swapped
+
+
+def names(root):
+    """The selects as Home Assistant calls them in our languages against assist.second.* of the Assist page; None without translations."""
+    ours = Path(__file__).resolve().parents[2] / "panes/assist/src/main/resources/dev/glassworks/i18n/assist"
+    theirs = root / "esphome/translations"
+    if not theirs.is_dir():
+        return None
+    english = json.loads((theirs / "en.json").read_text())["entity"]["select"]
+    wrong = []
+    for file in sorted(ours.glob("*.json")):
+        texts = json.loads(file.read_text())
+        own = theirs / file.name
+        select = json.loads(own.read_text()).get("entity", {}).get("select", {}) if own.is_file() else {}
+        word, assistant = ((select.get(k, {}).get("name") or english[k]["name"]).replace("{index}", "2") for k in ("wake_word_n", "pipeline_n"))
+        for key, name in (("none", word), ("none", assistant), ("one", word)):
+            if name not in texts[f"assist.second.{key}"]:
+                wrong.append(f"{file.stem} {key}: {name}")
+    return wrong
+
+
 def main(root):
     def check(what, got, want):
         print(("ok   " if got == want else "FAIL ") + what + f": {got}")
@@ -97,6 +198,13 @@ def main(root):
     ok &= check("same word in both, sent", both.pick(1, "Okay Nabu"), ["okay_nabu", "okay_nabu"])
     ok &= check("same word in both, assistant", pick(["Okay Nabu", "Okay Nabu"], "Okay Nabu"), 1)
 
+    # A panel that listens for one word (max_active_wake_words 1): select 2 is there, and a second pick goes back at the next read.
+    single = HomeAssistant(root, ["Okay Nabu", NONE])
+    ok &= check("one-word panel, selects", single.read(["okay_nabu"], most=1), ["Okay Nabu", NONE])
+    ok &= check("one-word panel, select 2 picked, sent", single.pick(1, "Hey Jarvis"), ["okay_nabu", "hey_jarvis"])
+    ok &= check("one-word panel, select 2 picked, read", single.read(["okay_nabu"], most=1), ["Okay Nabu", NONE])
+    ok &= check("0 words, options", [len(s._attr_options) for s in single.selects if single.read(["okay_nabu"], most=0)], [1, 1])
+
     # A follow-up question: without the phrase it goes to the first assistant.
     ok &= check("no phrase, assistant", pick(["Okay Nabu", "Hey Jarvis"], ""), 1)
     ok &= check("second phrase, assistant", pick(["Okay Nabu", "Hey Jarvis"], "Hey Jarvis"), 2)
@@ -112,6 +220,19 @@ def main(root):
             return scope["_wake_word_audio_wanted"](NS(hass=None, _satellite_config=NS(active_wake_words=active, available_wake_words=WORDS)))
         ok &= check("check wanted, id twice", wanted(["okay_nabu"] * 2), True)
         ok &= check("check wanted, with a word it can't check", wanted(["okay_nabu", "alexa"]), False)
+
+    # The panel's own bookkeeping on the other end.
+    for most in (2, 1):
+        count, lost, swapped = every_pick(root, most)
+        ok &= check(f"{count} picks, {most} word{'s' * (most > 1)}, picks lost", lost, 0)
+        if most > 1:
+            print(f"--   of them labeled the other way round on the panel: {swapped}")
+
+    wrong = names(root)
+    if wrong is None:
+        print("--   no translations here: the select names aren't compared")
+    else:
+        ok &= check("select names our Assist page has wrong", wrong, [])
     return ok
 
 

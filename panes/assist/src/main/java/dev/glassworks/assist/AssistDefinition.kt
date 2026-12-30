@@ -77,10 +77,18 @@ class AssistDefinition(file: SharedPreferences) : PaneDefinition {
                 // With two, Home Assistant's selects wouldn't follow a pick made here ([AssistPane.useWakeWord]).
                 if (two) SettingsItem.Info(title = { assistText("assist.wakeWord") }, detail = { phrase(p.wakeWords[0]) ?: assistText("assist.noSelection") }).keyed("first-wake-word")
                 else SettingsItem.Choice(assistText("assist.wakeWord"), { prefs.wakeWord }, { wakeWords(prefs.wakeWord, prefs.customWord) }) { v, d -> p.useWakeWord(v); done(d) }.keyed("Wake word"),
-                if (p.maxWakeWords < 2) null else SettingsItem.Info(title = { assistText("assist.second.title") }, detail = { secondLine(p.wakeWords[0], p.wakeWords[1], prefs.customWord) }).keyed("second-wake-word"),
+                // Home Assistant shows its second select on every panel, whatever the panel says it can do (docs/research/two-wake-words.md).
+                SettingsItem.Info(title = { assistText("assist.second.title") }, detail = {
+                    (if (p.maxWakeWords < 2) assistText("assist.second.one") else secondLine(p.wakeWords[0], p.wakeWords[1], prefs.customWord)) +
+                        (p.wordToPickAgain?.let { " " + assistText("assist.second.again", "word" to phrase(it).orEmpty()) } ?: "")
+                }).keyed("second-wake-word"),
                 SettingsItem.Slider(assistText("assist.threshold"), { prefs.threshold }, 0.1f, 0.99f, 0.01f, { v ->
                     String.format(Locale.ROOT, "%.2f", v) + if (kotlin.math.abs(v - prefs.defaultThreshold) < 0.005f) assistText("assist.default") else ""
-                }, detail = assistText("assist.thresholdDetail") + (if (two && p.wakeWords[0].isNotEmpty()) " " + assistText("assist.second.threshold", "first" to phrase(p.wakeWords[0]).orEmpty(), "second" to phrase(p.wakeWords[1]).orEmpty()) else "")) { v, d -> prefs.threshold = v; done(d) }.keyed("Threshold"),
+                }, detail = assistText("assist.thresholdDetail") + when {
+                    !two -> ""
+                    p.wakeWords[0].isEmpty() -> " " + assistText("assist.second.thresholdAlone", "word" to phrase(p.wakeWords[1]).orEmpty())
+                    else -> " " + assistText("assist.second.threshold", "first" to phrase(p.wakeWords[0]).orEmpty(), "second" to phrase(p.wakeWords[1]).orEmpty())
+                }) { v, d -> prefs.threshold = v; done(d) }.keyed("Threshold"),
             )).keyed("Listening"),
             customWordGroup(p),
             SettingsItem.Group(assistText("assist.microphone"), listOf(

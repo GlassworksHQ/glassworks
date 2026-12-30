@@ -39,7 +39,13 @@ class VoicePrefs(private val sp: SharedPreferences) {
      * The id of the second word, with an assistant of its own (#5422); "" = none, as on every panel until somebody picks
      * one in Home Assistant. It uses its model's own threshold.
      */
-    val secondWakeWord: String get() = sp.getString(KEY_WAKE_WORD_2, null).orEmpty()
+    val secondWakeWord: String get() = wakeWordPlaces[1].takeIf { it != wakeWord }.orEmpty()
+
+    /**
+     * Both as the engine gave them ([setWakeWords]), for the engine and nobody else: the same id twice is one word, and Home
+     * Assistant has it in both of its selects or in one the panel can't tell.
+     */
+    val wakeWordPlaces: List<String> get() = listOf(wakeWord, sp.getString(KEY_WAKE_WORD_2, null).orEmpty())
 
     /** Both words in one edit, so nobody reads one of them beside the other's old value. */
     fun setWakeWords(first: String, second: String) {

@@ -52,8 +52,9 @@ The panel answers each word with its own assistant, and a follow-up question sta
 - **You pick the second word in Home Assistant,** and the first one there too while you use two. Home Assistant doesn't take a second word from the panel, so a pick on the panel would get the wrong assistant.
 - **Tapping to talk uses the first assistant.**
 - **Your own wake word can be either of the two.** If you remove it or replace it with another phrase, a second word is cleared, and you pick again in Home Assistant.
-- **Wake word threshold is for the first word.** The second uses its model's own.
-- **The second check of wake words (below) needs both words to be ones Home Assistant can check.** With your own word as one of them, it is off for both.
+- **Wake word threshold is for the first word.** The second uses its model's own, also while it is the only one you use.
+- **Removed the panel from Home Assistant and added it again?** If both wake word selects then say **No wake word** while the panel still listens, pick the word there again.
+- **The second check of wake words (below), if you use it, needs both words to be ones Home Assistant can check.** With your own word as one of them, it is off for both.
 - **Some panels listen for one word for now:** the Aqara S1 Plus, SONOFF NSPanel Pro 120 and NSPanel Pro (Gen 2), Dahua VTH5341G-W, and Shelly Wall Display X1i and X2i. We want to [measure what a second one costs](research/two-wake-words.md) on them first. Home Assistant shows the second select there too, but it goes back to **No wake word**.
 
 ### Fewer false wake-ups (Home Assistant 2026.12)

@@ -101,7 +101,7 @@ class TwoWakeWordsTest {
     private lateinit var panel: VoicePanel
     private lateinit var ha: HomeAssistant
 
-    private fun start(first: String = "okay_nabu", second: String = "", max: Int = 2, selects: Int = 2, flags: Int = 4, threshold: Float = 0.97f) {
+    private fun start(first: String = "okay_nabu", second: String = "", max: Int = 2, selects: Int = 2, flags: Int = 4, threshold: Float = 0.97f, options: MutableList<String> = MutableList(selects) { none }) {
         val config = VoiceConfig(threshold = threshold, refractoryMs = 0, modelsDir = dir, customWords = customWords, maxActiveWords = max)
         engine = VoiceEngine(RuntimeEnvironment.getApplication(), config, listOf(first, second), { stored += it }, retryDelay = { 50L }, launchMicrophone = {}) { word ->
             loads += word.id
@@ -111,7 +111,7 @@ class TwoWakeWordsTest {
         panel = VoicePanel(engine)
         engine.controller = panel.controller
         engine.start(muted = false)
-        connect(flags, selects)
+        connect(flags, selects, options)
     }
 
     private fun connect(flags: Int = 4, selects: Int = 2, options: MutableList<String> = MutableList(selects) { none }) {
@@ -237,12 +237,12 @@ class TwoWakeWordsTest {
     @Test fun theSameWordInBothIsOneModelAndTheFirstAssistant() {
         start()
         pick(2, "Okay Nabu")
-        assertEquals("nothing to change", emptyList<List<String>>(), stored.toList())
-        assertEquals(listOf("okay_nabu"), loads.toList())
+        assertEquals(listOf(listOf("okay_nabu", "okay_nabu")), stored.toList())
+        assertEquals("nothing to load", listOf("okay_nabu"), loads.toList())
         assertEquals(1, assistantFor("okay_nabu"))
         pick(2, "Hey Jarvis")
         pick(1, "Hey Jarvis")
-        assertEquals("the second's word is the first's now", listOf("hey_jarvis", ""), stored.last())
+        assertEquals("the second's word is the first's now", listOf("hey_jarvis", "hey_jarvis"), stored.last())
         assertEquals("and its model moved with it", listOf("okay_nabu", "hey_jarvis"), loads.toList())
         assertFalse(detectors.getValue("hey_jarvis").closed)
         assertEquals(1, assistantFor("hey_jarvis"))
@@ -273,7 +273,10 @@ class TwoWakeWordsTest {
         start()
         pick(2, "Hey Mycroft (openWakeWord)")
         assertEquals(listOf("okay_nabu", "hey_mycroft_v0.1"), stored.last())
-        assertEquals("openWakeWord's 0.5", "Hey Mycroft", say("hey_mycroft_v0.1" to 0.5f).request().string(5))
+        assertEquals("openWakeWord's 0.5, and the name as the select has it", "Hey Mycroft (openWakeWord)", say("hey_mycroft_v0.1" to 0.5f).request().string(5))
+        panel.controller.cancel()
+        ha.client.received()
+        assertEquals(2, assistantFor("hey_mycroft_v0.1"))
     }
 
     // ---- loading
@@ -351,21 +354,26 @@ class TwoWakeWordsTest {
 
     // ---- everything else is as it was
 
-    /** A Home Assistant with one select sends one id or none, and gets what it always got. */
+    /** Up to 2025.9 (esphome/select.py): one select without a "no wake word", which shows the first active one. It sends one id. */
     @Test fun anOlderHomeAssistantSeesTheSamePanel() {
         start(first = "hey_jarvis", selects = 1)
         assertEquals(listOf("hey_jarvis"), ha.active)
-        assertEquals(listOf("Hey Jarvis"), ha.options)
-        for ((option, id) in listOf("Alexa" to "alexa", none to "", "Okay Nabu" to "okay_nabu")) {
-            pick(1, option)
+        for (id in listOf("alexa", "okay_nabu")) {
+            ha.set(id)
+            ha.read()
             assertEquals(listOf(id, ""), stored.last())
-            assertEquals(listOfNotNull(id.ifEmpty { null }), ha.active)
-            assertEquals(option, ha.options[0])
+            assertEquals(listOf(id), ha.active)
         }
         ha.set("not_a_word")
         ha.read()
         assertEquals("an unknown one is ignored", listOf("okay_nabu"), ha.active)
-        assertEquals(1, assistantFor("okay_nabu"))
+        // None, as its set_wake_words command can send.
+        ha.set()
+        ha.read()
+        assertEquals(emptyList<String>(), ha.active)
+        ha.set("alexa")
+        ha.read()
+        assertEquals("the one it shows", "alexa", ha.active.first())
     }
 
     @Test fun aPanelThatListensForOneRefusesTheSecond() {
@@ -379,22 +387,156 @@ class TwoWakeWordsTest {
         assertEquals(listOf("alexa"), ha.active)
     }
 
+    // ---- which select has which word
+
     @Test fun homeAssistantsListIsPutBackInItsPlaces() {
-        fun place(first: String, second: String, vararg ids: String) = placeWakeWords(listOf(first, second), ids.toList(), 2)
+        fun place(first: String, second: String, vararg ids: String) = SelectPicks(listOf(first, second), 2).apply { accept(ids.toList()) }.places
         // It sends its selects' picks in the order they were made, not the selects'.
         assertEquals(listOf("a", "b"), place("a", "b", "b", "a"))
         assertEquals(listOf("c", "b"), place("a", "b", "b", "c"))
         assertEquals(listOf("a", "c"), place("a", "b", "c", "a"))
-        assertEquals(listOf("a", "b"), place("a", "", "b", "a"))
+        assertEquals(listOf("a", "b"), place("a", "", "a", "b"))
+        assertEquals("after another Home Assistant's order too", listOf("a", "b"), place("a", "", "b", "a"))
         assertEquals(listOf("a", "b"), place("", "b", "b", "a"))
-        assertEquals(listOf("c", "d"), place("a", "b", "c", "d"))
-        assertEquals(listOf("c", ""), place("a", "b", "c"))
-        assertEquals(listOf("a", ""), place("", "", "a"))
-        assertEquals(listOf("a", ""), place("a", "b", "a", "a"))
-        assertEquals(listOf("b", ""), place("a", "b", "b", "b"))
-        assertEquals(listOf("", ""), place("a", "b"))
-        assertEquals(listOf("a"), placeWakeWords(listOf("a"), listOf("b", "a"), 1))
-        assertEquals(listOf("b"), placeWakeWords(listOf("a"), listOf("b"), 1))
+        assertEquals("nothing known of either", listOf("c", "d"), place("a", "b", "c", "d"))
+        assertEquals("the second was cleared", listOf("a", ""), place("a", "b", "a"))
+        assertEquals("the first was cleared", listOf("", "b"), place("a", "b", "b"))
+        assertEquals(listOf("c", ""), place("a", "", "c"))
+        assertEquals(listOf("", "c"), place("", "b", "c"))
+        assertEquals(listOf("", ""), place("a", ""))
+        // One word in both, or in one that can't be told.
+        for (it in listOf(place("", "", "a"), place("a", "a", "a"), place("a", "b", "a", "a"), place("a", "", "a"))) assertEquals(listOf("a", "a"), it)
+    }
+
+    /** One step on: what the person sees in the selects, by themselves, and what the panel says it has. */
+    private class Selects(val max: Int, val picks: SelectPicks = SelectPicks(listOf("a", ""), max)) {
+        val shown = mutableListOf("a", "")
+        private val shared = linkedMapOf(0 to "a")
+        fun reported() = picks.places.let { (first, second) -> listOf(first.ifEmpty { second }, second).filter { it.isNotEmpty() } }
+        fun pick(select: Int, word: String) {
+            shown[select] = word
+            if (word.isEmpty()) shared.remove(select) else shared[select] = word
+            picks.accept(shared.values.toList())
+            val active = reported()
+            for (i in 0..1) {
+                if (i == 0 && active.size == 1 && shown[i].isEmpty()) shown[i] = active[0]
+                if (shown[i] !in active) shown[i] = ""
+                if (shown[i].isEmpty()) shared.remove(i) else shared[i] = shown[i]
+            }
+        }
+    }
+
+    private fun everyFourPicks(max: Int, check: (Selects, Int, String, List<String>) -> Unit) {
+        val picks = listOf(0, 1).flatMap { s -> listOf("", "a", "b", "c").map { s to it } }
+        for (n in 0 until picks.size * picks.size * picks.size * picks.size) {
+            val ha = Selects(max)
+            var rest = n
+            repeat(4) {
+                val (select, word) = picks[rest % picks.size]
+                rest /= picks.size
+                if (ha.shown[select] == word) return@repeat // no pick
+                val want = ha.shown.toMutableList().also { it[select] = word }
+                ha.pick(select, word)
+                check(ha, select, word, want)
+            }
+        }
+    }
+
+    @Test fun whateverIsPickedTheSelectsKeepIt() = everyFourPicks(max = 2) { ha, _, _, want ->
+        assertEquals(want, ha.shown)
+        assertEquals(want.filter { it.isNotEmpty() }.toSet(), ha.reported().toSet())
+        if (ha.reported().size == 1) assertEquals("reported once, so the first select's", "", want[1])
+    }
+
+    @Test fun onAPanelThatListensForOneTheFirstSelectAlwaysGetsThrough() = everyFourPicks(max = 1) { ha, select, word, _ ->
+        if (select == 0) assertEquals(word, ha.shown[0])
+        assertTrue("one word at most", ha.reported().distinct().size <= 1)
+        for (shown in ha.shown) assertTrue("no select shows a word it doesn't listen for", shown.isEmpty() || shown in ha.reported())
+        if (word.isNotEmpty()) assertTrue(ha.reported().isNotEmpty())
+    }
+
+    @Test fun theSecondOfTheSameWordInBothStaysWhenTheFirstChanges() {
+        start(threshold = 0.5f)
+        pick(2, "Okay Nabu")
+        pick(1, "Hey Jarvis")
+        assertEquals(listOf("Hey Jarvis", "Okay Nabu"), ha.options)
+        assertEquals("as the selects show it", listOf("hey_jarvis", "okay_nabu"), stored.last())
+        assertEquals(1, assistantFor("hey_jarvis"))
+        assertEquals(2, assistantFor("okay_nabu"))
+        assertEquals("the second word needs its model's 0.97, not the slider's 0.5", 0, say("okay_nabu" to 0.96f).size)
+        assertEquals("Hey Jarvis", say("hey_jarvis" to 0.6f).request().string(5))
+    }
+
+    @Test fun clearingTheFirstOfTheSameWordInBothSticks() {
+        start()
+        pick(2, "Okay Nabu")
+        pick(1, none)
+        repeat(2) {
+            assertEquals("it doesn't jump back", listOf(none, "Okay Nabu"), ha.options)
+            assertEquals(2, assistantFor("okay_nabu"))
+            reconnect()
+        }
+    }
+
+    @Test fun aWordPickedInTheSecondSelectAloneIsOnlyThere() {
+        for (max in listOf(2, 1)) {
+            start(first = "", max = max)
+            pick(2, "Hey Jarvis")
+            assertEquals(listOf(none, "Hey Jarvis"), ha.options)
+            assertEquals(2, assistantFor("hey_jarvis"))
+            assertEquals("the panel can't tell which select it is", listOf("hey_jarvis", "hey_jarvis"), stored.last())
+            assertEquals("one model", listOf("hey_jarvis"), loads.toList())
+            stop()
+            // The app starts again with what it stored.
+            val options = ha.options
+            start(first = stored.last()[0], second = stored.last()[1], max = max, options = options)
+            assertEquals(listOf(none, "Hey Jarvis"), ha.options)
+            assertEquals(2, assistantFor("hey_jarvis"))
+            stop()
+            loads.clear()
+        }
+    }
+
+    @Test fun aNewHomeAssistantShowsTheWordOrTakesItAgain() {
+        start()
+        pick(1, "Alexa")
+        ha.client.close()
+        connect() // another one, or this one after the panel was removed: its selects are empty
+        assertEquals("picked in the first select", listOf("Alexa", none), ha.options)
+        pick(2, "Hey Jarvis")
+        pick(1, none)
+        ha.client.close()
+        connect()
+        assertEquals("the second's can't be put there by a panel", listOf(none, none), ha.options)
+        pick(1, "Hey Jarvis")
+        assertEquals("so the Assist page says to pick it again", listOf("Hey Jarvis", none), ha.options)
+        assertEquals(1, assistantFor("hey_jarvis"))
+    }
+
+    @Test fun aWordPickedOnThePanelIsReportedOnce() {
+        start(first = "")
+        pick(2, "Hey Jarvis")
+        engine.setWords(listOf("alexa", ""))
+        settled()
+        assertEquals("the app has it: it isn't told", listOf("hey_jarvis", "hey_jarvis"), stored.last())
+        assertEquals(listOf("alexa"), engine.activeIds())
+        ha.read().read() // the panel has Home Assistant connect twice (AssistPane.useWakeWord)
+        assertEquals(listOf("Alexa", none), ha.options)
+        // What it stored comes back to it, and changes nothing.
+        pick(2, "Okay Nabu")
+        val loaded = loads.size
+        engine.setWords(stored.last())
+        settled()
+        assertEquals(loaded, loads.size)
+    }
+
+    @Test fun onAPanelThatListensForOneTheFirstSelectIsNeverStuck() {
+        start(max = 1)
+        pick(1, none)
+        pick(2, "Hey Jarvis")
+        pick(1, "Okay Nabu")
+        assertEquals(listOf("Okay Nabu", none), ha.options)
+        assertEquals(1, assistantFor("okay_nabu"))
     }
 
     // ---- one front end
