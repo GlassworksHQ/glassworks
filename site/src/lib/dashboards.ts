@@ -66,7 +66,7 @@ export function dashboardPrompt(d: (typeof dashboards)[number]) {
 ${fetchSkill}
 Read glassworks/${SKILL_DIR}/SKILL.md and run its scripts from the glassworks folder. If it disagrees with this prompt, follow this prompt.
 - My home: use the Home Assistant access you have, or ha_snapshot.py. If a script needs a token, I’ll save it in a file myself and give you the path. Don’t open or print that file.
-- My panel: ask if I have a Glassworks panel, and its address. With my yes, enroll with only the diagnostics scope. Then panel_manage.py can read its screen size and audit against the version it runs.
+- My panel: ask if I have a Glassworks panel, and its address. With my yes, run panel_manage.py enroll with --scopes diagnostics (without it, the script also asks for screenshots and actions). Then it can read its screen size and audit against the version it runs.
 - Always ask first before you enroll, reload a panel or save a dashboard.
 
 2. Look up the relevant areas, entity IDs and capabilities if you have Home Assistant access. Otherwise ask me these questions together, skipping anything already answered:
@@ -84,7 +84,9 @@ Artwork: ${themeRepo}/examples/${d.slug}/www/${d.artwork}
 ${d.slug === "rooms" ? rooms : lakeHouse}
 
 4. Edit the original YAML with file tools if available. Map rooms, lights, climate, media and sensors consistently across cards, conditions, entity lists and action targets. Remove unsupported controls and empty containers instead of inventing devices. Preserve YAML types, aliases and the original card types. Parse the result and check every reference against the confirmed IDs.
-With the skill, also audit the result and fix every Tier 3 line. Without a panel, the audit uses Vitro’s newest code, which can be ahead of the version on my panel. ${preview}
+If you have the skill from step 1:
+- Audit the result and fix every Tier 3 line. Without a panel, the audit uses Vitro’s newest code, which can be ahead of the version on my panel.
+- ${preview}
 Tell me what you could not verify.
 
 5. Return the complete Lovelace YAML as a downloadable file or a single code block, with no omissions. Summarize changes and give short steps for the required themes, artwork under www/${d.artwork}, helpers and cards. In the theme step, have me check that configuration.yaml has "themes: !include_dir_merge_named themes" under "frontend:". If it is missing, I add it (without a second "frontend:" key) and restart Home Assistant once. Otherwise Reload themes is enough. If you didn’t run the audit, ask me to check the YAML at ${SITE}/vitro#vitro-check before pasting it into a new dashboard’s Raw configuration editor. Explain how to undo by deleting only that dashboard and keeping shared files and helpers.`;

@@ -33,7 +33,7 @@ it.each(dashboards)("offers one prompt, the original $title YAML and a manual se
 it.each(dashboards)("gives an assistant with tools the skill and everything its audit reads, for $title", async d => {
   const prompt = dashboardPrompt(d);
   const repo = join(__dirname, "../../..");
-  const paths = prompt.match(/sparse-checkout set --no-cone (.+)/)?.[1].replaceAll('"', "").split(" ") ?? [];
+  const paths = prompt.match(/sparse-checkout set --no-cone (.+)/)?.[1].replaceAll('"', "").split(/\s+/).filter(Boolean) ?? [];
   const fetched = (file: string) => paths.some(p => file.startsWith(p.replace(/\*$/, "")));
   const skill = ".agents/skills/vitro-native-dashboard";
   const auditor = `${skill}/scripts/audit_vitro_dashboard.py`;
@@ -44,7 +44,13 @@ it.each(dashboards)("gives an assistant with tools the skill and everything its 
     expect(existsSync(join(repo, file)), file).toBe(true);
     expect(fetched(file), file).toBe(true);
   }
-  for (const [script] of prompt.matchAll(/\w+\.py/g)) expect(existsSync(join(repo, skill, "scripts", script)), script).toBe(true);
+  for (const [script] of prompt.matchAll(/\w+\.py/g)) {
+    expect(existsSync(join(repo, skill, "scripts", script)), script).toBe(true);
+    expect(fetched(`${skill}/scripts/${script}`), script).toBe(true);
+  }
+  expect(prompt).toContain("panel_manage.py enroll with --scopes diagnostics");
+  // the audit and the preview are only for an assistant that did step 1
+  expect(prompt.match(/If you have the skill from step 1:\n- Audit [^\n]+\n- [^\n]*vitro_sim\.py[^\n]+\nTell me/)).not.toBeNull();
   expect(prompt).toContain("If you can’t run commands, skip to step 2.");
   expect(prompt).toContain("Never ask me to paste a password or token here.");
   expect(prompt).toContain("Always ask first before you enroll, reload a panel or save a dashboard.");
