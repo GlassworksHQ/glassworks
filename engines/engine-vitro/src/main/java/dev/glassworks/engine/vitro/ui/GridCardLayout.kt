@@ -99,6 +99,15 @@ class GridCardLayout(
     /** [exactTrack] for a card in one ([ExactOrigin.exactWidthOf]), or null while it isn't known. */
     internal val exactTrackPx: Float? get() = exactTrack.takeIf { !it.isNaN() }?.toFloat()
 
+    /** What the gap lost to whole px: 0.87 of the 20.87 px that 8 CSS px are at 2.625x (#3493). */
+    internal var gapLostPx = 0f
+        set(value) { if (field != value) { field = value; requestLayout() } }
+    private val gapPx: Float get() = gap + gapLostPx
+    private val wholeGap: Int get() = ExactOrigin.roundHalfUp(gapPx.toDouble())
+
+    /** The rows' tops the last measure settled on, from the grid's padding. */
+    private var rowTop = IntArray(0)
+
     private var colLeft = IntArray(0)
     private var colRight = IntArray(0)
     private var rowHeight = IntArray(0)
@@ -174,7 +183,7 @@ class GridCardLayout(
     private fun exactTrackIn(width: Int, n: Int): Double {
         val exact = ExactOrigin.exactWidthOf(this, width)?.takeIf { ExactOrigin.knowsWidth(this) } ?: return Double.NaN
         val dp = resources.displayMetrics.density.toDouble()
-        return floor((exact - paddingLeft - paddingRight - gap.toDouble() * (n - 1)) / n / dp * 60 + 0.5) / 60 * dp
+        return floor((exact - paddingLeft - paddingRight - gapPx.toDouble() * (n - 1)) / n / dp * 60 + 0.5) / 60 * dp
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -185,7 +194,7 @@ class GridCardLayout(
         val specWidth = MeasureSpec.getSize(widthMeasureSpec)
         val inner = (specWidth - padX).coerceAtLeast(0)
         // `minmax(0, 1fr)`: equal tracks of what the gaps leave, edges rounded so the tracks tile the width exactly.
-        val track = max(0f, (inner - gap.toFloat() * (n - 1)) / n)
+        val track = max(0f, (inner - gapPx * (n - 1)) / n)
         this.track = track
         exactTrack = exactTrackIn(specWidth, n)
         // Empty tracks affect the width, but only occupied columns need coordinates.
@@ -193,8 +202,8 @@ class GridCardLayout(
         // The square grid's ::before shares cell one with the first card and stays when every card hides.
         val cells = if (square) max(1, cards.size) else cards.size
         val occupied = min(n, cells)
-        colLeft = IntArray(occupied) { (it * (track + gap)).roundToInt() }
-        colRight = IntArray(occupied) { (it * (track + gap) + track).roundToInt() }
+        colLeft = IntArray(occupied) { (it * (track + gapPx)).roundToInt() }
+        colRight = IntArray(occupied) { (it * (track + gapPx) + track).roundToInt() }
 
         val rows = if (cells == 0) 0 else 1 + (cells - 1) / n
         val childHeightSpec = getChildMeasureSpec(heightMeasureSpec, padY, LayoutParams.WRAP_CONTENT)
@@ -214,18 +223,19 @@ class GridCardLayout(
                 if (r == 0 || !square) aim(cards[i], if (at.isNaN()) fy else ExactOrigin.fraction(fy + paddingTop + at), setHeight = false)
                 measureOwn(i)
             }
-            at += OwnHeight.tallest(inRow.map { own(cards[it]) }) + gap
+            at += OwnHeight.tallest(inRow.map { own(cards[it]) }) + gapPx
         }
         val heightMode = MeasureSpec.getMode(heightMeasureSpec)
         val available = MeasureSpec.getSize(heightMeasureSpec) - padY
         val heights = IntArray(rows)
+        val tops = IntArray(rows)
         var content = 0
         // Each row's exact height while none is stretched past it.
         var rowExact: DoubleArray? = null
         var settled = false
         for (pass in 0..cards.size) {
             val exact = if (settled) break else exactRows(cards, n, rows)
-            val total = exact?.let { it.sum() + gap * (rows - 1).coerceAtLeast(0) } ?: Double.NaN
+            val total = exact?.let { it.sum() + gapPx.toDouble() * (rows - 1).coerceAtLeast(0) } ?: Double.NaN
             exactHeightPx = (padY + total).toFloat()
             settled = true
             if (exact == null) {
@@ -237,6 +247,7 @@ class GridCardLayout(
                     for (r in 0 until rows) heights[r] += free / rows + (if (r < free % rows) 1 else 0)
                     content = available
                 }
+                for (r in 1 until rows) tops[r] = tops[r - 1] + heights[r - 1] + wholeGap
                 for (i in cards.indices) if (aim(cards[i], fy, Float.NaN)) { measureOwn(i); settled = false }
                 continue
             }
@@ -247,13 +258,15 @@ class GridCardLayout(
             for (r in 0 until rows) {
                 val f = ExactOrigin.fraction(fy + paddingTop + top)
                 val height = exact[r] + share
-                heights[r] = ExactOrigin.snap(fy, top + height) - ExactOrigin.snap(fy, top)
+                tops[r] = ExactOrigin.snap(fy, top)
+                heights[r] = ExactOrigin.snap(fy, top + height) - tops[r]
                 for (i in r * n until min(cards.size, (r + 1) * n)) if (aim(cards[i], f, height.toFloat())) { measureOwn(i); settled = false }
-                top += height + gap
+                top += height + gapPx
             }
             content = ExactOrigin.snap(fy, total + share * rows)
         }
         rowHeight = heights
+        rowTop = tops
         cards.forEachIndexed { i, v ->
             val c = i % n
             val w = colRight[c] - colLeft[c]
@@ -285,7 +298,7 @@ class GridCardLayout(
         cards.forEachIndexed { i, v -> heights[i / n] = max(heights[i / n], own(v).let { if (exactHeightPx.isNaN()) it.px else it.main }) }
         // `1fr` rows: all as tall as the tallest, and the `::before` makes that at least a column's width.
         if (square && heights.isNotEmpty()) heights.fill(max(heights.max(), colRight[0] - colLeft[0]))
-        return heights.sum() + gap * (heights.size - 1).coerceAtLeast(0)
+        return heights.sum() + wholeGap * (heights.size - 1).coerceAtLeast(0)
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -293,11 +306,9 @@ class GridCardLayout(
         // `display: grid` runs from the inline start: the right in a right-to-left page ([pageRtl]).
         val rtl = pageRtl(this)
         val innerRight = (r - l) - paddingRight
-        var top = paddingTop
         shown().forEachIndexed { i, v ->
-            val row = i / n
             val c = i % n
-            if (c == 0 && row > 0) top += rowHeight[row - 1] + gap
+            val top = paddingTop + rowTop[i / n]
             val left = if (rtl) innerRight - colRight[c] else paddingLeft + colLeft[c]
             val laid = (v.layoutParams as CellParams).laidHeight
             v.layout(left, top, left + v.measuredWidth, top + if (laid >= 0) laid else v.measuredHeight)

@@ -6,9 +6,13 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.content.Context
 import android.view.View
 import dev.glassworks.engine.vitro.cards.EmptyStateCardView
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.GridCardLayout
 import dev.glassworks.engine.vitro.ui.dashboardContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -34,12 +38,35 @@ class UncutCardSizesTest {
     }
 
     /** 32, a 64 px icon, 16, a 32 px line, 16, a 22.4 px line, 16, a 40 px button and 32. */
-    private fun sizes() {
+    private fun emptyState() {
         val card = EmptyStateCardView(testContext(page), LovelaceParser.parseCard(JSONObject(
             """{"type": "empty-state", "content_only": true, "icon": "mdi:home", "title": "Welcome", "content": "Nothing here", "buttons": [{"text": "Edit"}]}""")))
         card.at(324f)
         assertEquals("$dp", 270.4f * dp, card.exactHeightPx - card.paddingTop - card.paddingBottom, 0.05f)
         assertEquals("$dp", 270.4f * dp, (card.height - card.paddingTop - card.paddingBottom).toFloat(), 1f)
+    }
+
+    private class Fixed(context: Context, private val px: Float) : View(context), ExactHeight {
+        override val exactHeightPx get() = px
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) = setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), px.roundToInt())
+    }
+
+    /** Five rows of 56 px and the 8 px between them: every row starts and ends where GeckoView draws it. */
+    private fun gridRows() {
+        val gap = (8 * dp).toInt()
+        val grid = GridCardLayout(page, 2, gap, square = false).apply {
+            gapLostPx = 8 * dp - gap
+            repeat(10) { addView(Fixed(page, 56 * dp)) }
+        }.at(324f)
+        assertEquals("$dp", 312 * dp, grid.exactHeightPx, 0.05f)
+        assertEquals("$dp", (312 * dp).roundToInt(), grid.height)
+        assertEquals("$dp", (0..4).map { ExactOrigin.roundHalfUp(64.0 * it * dp) }, (0..4).map { grid.getChildAt(2 * it).top })
+        assertEquals("$dp", ExactOrigin.roundHalfUp((grid.width + 8.0 * dp) / 2), grid.getChildAt(1).left)
+    }
+
+    private fun sizes() {
+        emptyState()
+        gridRows()
     }
 
     @Test @Config(qualifiers = "mdpi") fun at1() = sizes()
