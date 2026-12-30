@@ -59,9 +59,10 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
      * lines) in an 8 px-padded `mwc-list`. Measured on HA's own render (the parity corpus' `todo-list`).
      */
     private val modern = HaRelease.has(HaChange.TODO_LIST_ROWS, ctx.haConfig())
-    private val titleView = cssBlockText(ctx.headerText(), ctx.titleSize(), ctx.titleColor()).apply {
+    /** `ha-card`'s own title size. Vitro's multiplier leaves the older list alone, its title too. */
+    private val titleCss: Float get() = if (modern) ctx.titleSize() else ctx.titleSize() / ctx.theme.vitroFontScale
+    private val titleView = cssBlockText(ctx.headerText(), titleCss, ctx.titleColor()).apply {
         tag = CARD_TITLE
-        if (!modern) setTextSize(TypedValue.COMPLEX_UNIT_DIP, ctx.titleSize())
     }
     private val activeMenu = HaDropdownPopup()
     private val activeHeader = sectionHeader(HaText.ui("ui.panel.lovelace.cards.todo-list.unchecked_items")) { anchor ->
@@ -148,7 +149,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         titleView.visibility = if (config.title != null) VISIBLE else GONE
         titleView.text = config.title.orEmpty()
         titleView.setCssLetterSpacing(-0.012f)
-        if (config.title != null) lineBox(ctx, titleView, ctx.titleSize(), 1.2f, gecko = true)
+        if (config.title != null) lineBox(ctx, titleView, titleCss, 1.2f, gecko = true)
         col.addView(titleView, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         addRow = LinearLayout(ctx.context).apply {
@@ -564,7 +565,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     private fun snapList() {
         val d = ctx.dp
         // The title's 28.8 px line box and 20 + 24 px around it, the add row's 16 + 56 + 8, the list's top padding.
-        var y = ((if (titleView.visibility == VISIBLE) 44f + (if (config.title.orEmpty().collapses()) 0f else 1.2f * ctx.titleSize() * (if (modern) ctx.theme.fontScale else 1f)) else 0f) +
+        var y = ((if (titleView.visibility == VISIBLE) 44f + (if (config.title.orEmpty().collapses()) 0f else 1.2f * titleCss * ctx.theme.fontScale) else 0f) +
             (if (addRow.visibility == VISIBLE) 80f else 0f) + (if (modern) TODO_LIST_TOP else 16f)) * d
         fun box(v: View, hPx: Float, count: Int = 1) {
             if (v is TodoRow) v.snap(y, hPx)

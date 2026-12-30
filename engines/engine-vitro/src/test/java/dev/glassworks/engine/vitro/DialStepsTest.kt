@@ -433,12 +433,22 @@ class DialStepsTest {
 
     @Test
     fun theEndsNeverCrossWhileAPressWaits() {
+        config.put("version", "2026.12.0")
         val d = dialIn(card(range(20.0, 24.0)))
         d.select(ClimateHandle.HIGH)
         d.nudge(-1)
         store.putLocal(range(26.0, 28.0))
         ShadowLooper.idleMainLooper()
         assertEquals(true, "26.0 °C, 26.0 °C" in said(d))
+        after(1000) // Sent now, not by the next card as it replaces this one: that would change its range.
+        // From 2027.1 the end pressed for stays, and pushes the other.
+        config.put("version", "2027.1.0")
+        val pushes = dialIn(card(range(20.0, 24.0)))
+        pushes.select(ClimateHandle.HIGH)
+        pushes.nudge(-1)
+        store.putLocal(range(26.0, 28.0))
+        ShadowLooper.idleMainLooper()
+        assertEquals(true, "23.5 °C, 23.5 °C" in said(pushes))
     }
 
     @Test fun releaseSendsBeforeTheNextDialogCanWrite() {

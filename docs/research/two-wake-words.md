@@ -127,7 +127,13 @@ process 6.5 to 8.1%, at 1.512 GHz. **"Main process under 10% of a core" doesn't 
 So the limit is on the `voice-mic` thread, converted to the full clock: `share × average clock ÷ 1512 MHz`. The average is over
 the whole window, and the clock may be higher just while `voice-mic` works, so this can read too low. The share itself can't:
 a panel whose unconverted share is within the limit passes. If only the converted one is, it needs a run at a fixed clock
-(with root, the `performance` governor for the test; put the old one back after it). Proposed, for the A35 and the A53 alike:
+(with root, the `performance` governor for the test; put the old one back after it).
+
+That works for the total, not for what the second word adds: 7% at 408 MHz and 8% at 1512 MHz look like 1% more, and are 6%.
+So the increase only counts between two windows at one and the same clock: a fixed one, or when the counters show that both
+windows stayed at the same one all the time.
+
+Proposed, for the A35 and the A53 alike:
 
 | | Limit | Why |
 |---|---|---|

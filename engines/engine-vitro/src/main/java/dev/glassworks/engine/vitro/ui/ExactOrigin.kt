@@ -64,9 +64,9 @@ internal object ExactOrigin {
     }
 
     /**
-     * 1/9600 device px. An app unit (1/60 CSS px) is `densityDpi` of them, so every position GeckoView lays out is a
-     * whole number of them, thirds and 40ths of a px included. Rounding happens on those whole numbers, never on a
-     * float a hair short of a tie (#2921 review: 1/3 px is 0.33333334 as a Float).
+     * 1/9600 device px. An app unit (1/60 CSS px) is 160 of them at 1x, 240 at 1.5x, so every position GeckoView lays out is a
+     * whole number of them, 40ths of a px included. At a scale such as 60/23 it isn't, but half a px still is. Rounding
+     * happens on those whole numbers, never on a float a hair short of a tie (#2921 review: 1/3 px is 0.33333334 as a Float).
      */
     private const val UNIT = 9600L
 

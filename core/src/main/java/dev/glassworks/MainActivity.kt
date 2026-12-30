@@ -102,7 +102,6 @@ import dev.glassworks.web.LocalName
 import dev.glassworks.web.LocalRoute
 import dev.glassworks.web.WebContexts
 import org.json.JSONObject
-import kotlin.system.exitProcess
 
 private val T = Catalog("panel")
 
@@ -650,7 +649,18 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         }
         // Improv-aware from the start: KioskService (which registers the provider) starts after this.
         wifiStatus = ImprovWifiStatus(this) { wifiSetupUnlocked }
-        root = android.widget.FrameLayout(this)
+        root = object : android.widget.FrameLayout(this) {
+            override fun drawChild(canvas: android.graphics.Canvas, child: View, drawingTime: Long): Boolean {
+                val menu = settingsOverlay
+                if (menu != null && menu.isOpaqueCover &&
+                    menu.left <= 0 && menu.top <= 0 && menu.right >= width && menu.bottom >= height &&
+                    child.z < menu.z
+                ) {
+                    return false
+                }
+                return super.drawChild(canvas, child, drawingTime)
+            }
+        }
         setContentView(root.apply {
             // startSession adds the page at index 0, under everything. The old page's picture goes right over it.
             addView(pageHold, android.widget.FrameLayout.LayoutParams(-1, -1))
@@ -2411,6 +2421,11 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         onRestart = ::restartProcess
         lock = glassworks.pinLock(this@MainActivity)
         theme = { prefs.ownTheme }
+        onShowingChanged = { showing ->
+            if (showing) root.hideKeyboard()
+            behind.settings = showing
+            cover.settings = showing
+        }
     }.also { menu ->
         settingsOverlay = menu
         val before = root.indexOfChild(threadJoinOverlay)
@@ -2514,6 +2529,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
      * where the app may.
      */
     private fun killAndRestart() {
+        if (OpenDecoders.leaving || exitWhenCovered) return // asked again meanwhile
         VitroSentinel.restarting() // the app's own restart isn't a failed start: a start that stayed up clears its strikes
         // the setup screen comes back first in the new process, so the dashboard never shows in between
         prefs.markSetupUpAtRestart(setupShowing && !setupPreview && setupOverlay?.model?.step != SetupFlow.DONE)
@@ -2524,36 +2540,67 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         val plate = if (restartingFromPlate && inFront && screenLit()) setupOverlay?.lastPlate() else null
         val onScreen = inFront && RestartActivity.start(this, main, restartingFromPlate, plate)
         Log.i(TAG, "restarting: ${if (onScreen) "reopened by RestartActivity" else "reopened by an alarm"}")
-        if (!onScreen) {
-            val pi = PendingIntent.getActivity(
-                this, 0,
-                Intent(this, main).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-                Platform.backgroundStartOptions(),
-            )
-            (getSystemService(ALARM_SERVICE) as AlarmManager)
-                .set(AlarmManager.RTC, System.currentTimeMillis() + 600, pi)
-        }
         // Let Android put the handoff window on screen before taking ours away. Its own bounded
         // wait still covers a process that never gets onStop.
         if (onScreen && restartingFromPlate) {
             exitWhenCovered = true
+            // The plate covers the dashboard, so its videos can go meanwhile: RestartActivity gives all of this 3 s.
+            OpenDecoders.releaseThen { if (stopped) endProcess() }
+            handler.postDelayed(handoffLost, HANDOFF_LOST_MS)
             return
         }
+        endProcess(atTheEnd = if (onScreen) ({}) else reopenByAlarm(main))
+    }
+
+    /**
+     * Ends the process once its videos are gone, with [atTheEnd] as its last step. On screen, RestartActivity is on its way
+     * already: the new process starts meanwhile, and it ends this one if this hangs.
+     */
+    private fun endProcess(atTheEnd: () -> Unit = {}) = OpenDecoders.releaseThen {
+        atTheEnd()
         finishAffinity()
         RestartActivity.exit()
     }
 
+    /**
+     * An alarm opens [activity], where nothing of ours is on screen to do it. It's set by what this returns, as the process'
+     * last step, so it can't come while this one still runs. Until then another one stands by, in case this process hangs or
+     * crashes: RestartActivity, whose own process ends one that hangs before it opens the app. One takes the other's place.
+     */
+    private fun reopenByAlarm(activity: Class<out Activity>): () -> Unit {
+        val alarms = getSystemService(ALARM_SERVICE) as AlarmManager
+        fun setFor(inMs: Long, start: Intent) = PendingIntent.getActivity(
+            this, 0, start.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            Platform.backgroundStartOptions(),
+        ).also { alarms.set(AlarmManager.RTC, System.currentTimeMillis() + inMs, it) }
+        val standby = setFor(5_000, RestartActivity.intent(this, activity.name, android.os.Process.myPid(), requestedOrientation))
+        return {
+            alarms.cancel(standby)
+            setFor(600, Intent(this, activity))
+        }
+    }
+
     private var exitWhenCovered = false
+
+    /**
+     * Still in front, long after RestartActivity would have ended this process: its window never came, or went again. The
+     * restart goes on without it. Not by onResume, which Android also calls in a handoff that works, after an intent.
+     */
+    private val handoffLost = Runnable {
+        if (!exitWhenCovered || stopped) return@Runnable
+        Log.w(TAG, "restart: setup's last window was never covered, restarting without it")
+        exitWhenCovered = false
+        restartingFromPlate = false
+        killAndRestart()
+    }
 
     override fun onStop() {
         super.onStop()
         stopped = true
         handler.removeCallbacks(deniedRetry)
-        if (exitWhenCovered) {
-            finishAffinity()
-            exitProcess(0)
-        }
+        handler.removeCallbacks(handoffLost)
+        if (exitWhenCovered) return endProcess()
         if (leavesCovered && !isChangingConfigurations) finish()
     }
 
@@ -2948,6 +2995,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     }
 
     companion object {
+        /** RestartActivity ends this process 3 s after its own start, which takes a slow panel a few seconds. */
+        private const val HANDOFF_LOST_MS = 8_000L
+
         /** The process's [PanelLanguage], made by the first activity ([startLanguage]). Main thread. */
         private var panelLanguage: PanelLanguage? = null
 

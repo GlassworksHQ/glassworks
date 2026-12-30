@@ -44,6 +44,7 @@ export function previewFacts(
   note = '',
   contact = '',
   excerpt = '',
+  stop?: ReportFacts['stop'],
 ) {
   if (!Object.hasOwn(INSTALLERS, frame)) return;
   const assets = Object.values(INSTALLERS[frame]?.flows ?? {}).flatMap((f) =>
@@ -57,6 +58,7 @@ export function previewFacts(
   if (d.status && Number.isInteger(d.status) && d.status >= 400 && d.status <= 599) facts.status = d.status;
   if (d.asset && (d.asset === 'manifest.json' || assets.includes(d.asset))) facts.asset = d.asset;
   if (screen && d.check === 'startup') facts.screen = screen;
+  if (stop) facts.stop = stop;
   if (note.trim()) {
     const cleanNote = redact(note.trim()).slice(0, 600);
     if (!cleanReportText(cleanNote, 600, true, redact)) return;
