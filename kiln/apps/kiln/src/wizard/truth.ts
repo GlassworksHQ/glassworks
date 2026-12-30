@@ -641,6 +641,8 @@ export function failureAdvice(
   // the same try would stop at the same place: the way on is the Undo page (an older copy to delete), or someone's help
   const copyFull = titleKey === 'explain.storageCopy.title';
   const cantFlush = fixKey === 'explain.storageRefused.fixFlush';
+  // the install's last look before its first write: installing again is the way on, also after an earlier try that wrote
+  const writesRefused = titleKey === 'explain.writesRefused.title';
   const appOutcome = s.undo?.appOutcome;
   const appRemovedPreBootStop = Boolean(
     s.flow === 'undo'
@@ -808,7 +810,7 @@ export function failureAdvice(
     primaryAction = 'help';
   } else if (copyFull) {
     primaryAction = 'undo';
-  } else if (copyRefused) {
+  } else if (copyRefused || writesRefused) {
     primaryAction = 'retry';
     secondaryUndo = Boolean((f.wrote || f.loaderKept) && s.flow === 'install' && canUndo);
   } else if (s.flow === 'install' && !f.wrote && !s.touched && !s.wrote && f.diagnosis && needsReview(f.diagnosis)) {

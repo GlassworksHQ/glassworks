@@ -111,6 +111,8 @@
   "explain.storageRefused.title": "Kiln s’est arrêté avant d’effacer quoi que ce soit",
   "explain.storageRefused.fix": "Débranche ton panneau et ne le rebranche que lorsque la page l’indique : s’il démarre avant, l’annulation peut s’arrêter à nouveau. Relance « Annuler » avec la même sauvegarde. Si Kiln s’arrête encore ici, un nouvel essai n’y changera rien : demande de l’aide et joins le journal technique.",
   "explain.storageRefused.fixFlush": "Un nouvel essai s’arrêterait au même endroit : ton panneau ne peut pas confirmer qu’il a vraiment enregistré ce que Kiln écrit. Débranche-le et rebranche-le : il démarre comme avant cette tentative. Demande ensuite de l’aide et joins le journal technique.",
+  "explain.writesRefused.title": "Kiln s’est arrêté avant d’écrire quoi que ce soit",
+  "explain.writesRefused.fix": "Débranche ton panneau et ne le rebranche que lorsque la page l’indique : s’il démarre avant, Kiln peut s’arrêter à nouveau. Relance ensuite l’installation. Si Kiln s’arrête encore ici, un nouvel essai n’y changera rien : demande de l’aide et joins le journal technique.",
   "explain.storageCopy.title": "Ce navigateur n’a pas pu enregistrer la copie",
   "explain.storageCopy.fix": "Fais-lui de la place : libère de l’espace sur cet ordinateur ou supprime une ancienne copie sur la page « Annuler ». Si c’est une fenêtre privée, télécharge ta sauvegarde et utilise plutôt une fenêtre normale. Relance ensuite « Annuler » avec la même sauvegarde.",
   "explain.backupRefused.title": "Cette sauvegarde ne peut pas annuler l’installation",

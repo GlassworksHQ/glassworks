@@ -499,6 +499,8 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
       const steps = [...before, { part: 'boot', data: image, what: 'Writing the new software' }, ...after];
 
       stopIfAborted();
+      if (fb.checkWrites) this.log(await fb.checkWrites());
+      stopIfAborted();
       const flashTotal = steps.reduce((n, s) => n + s.data.length, 0);
       let flashed = 0;
       wroteMain = true;
@@ -518,6 +520,7 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
             bars: { backup: 1, patch: 1, flash: write, verify },
           });
         });
+        await fb.flushWrites?.(); // on the device for good before the next step counts on it
         flashed += s.data.length;
         this.log(`${s.part} flashed and verified`);
       }

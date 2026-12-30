@@ -111,6 +111,8 @@
   "explain.storageRefused.title": "Kiln stopped before erasing anything",
   "explain.storageRefused.fix": "Unplug your panel, and plug it in only when the page says so: if it starts on its own first, Undo may stop again. Run Undo again with the same backup. If Kiln stops here again, another try won’t help: ask for help and include the technical log.",
   "explain.storageRefused.fixFlush": "Another try would stop at the same place: your panel can’t confirm that it really stored what Kiln writes. Unplug it and plug it in again, and it starts as it did before this try. Then ask for help and include the technical log.",
+  "explain.writesRefused.title": "Kiln stopped before writing anything",
+  "explain.writesRefused.fix": "Unplug your panel, and plug it in only when the page says so: if it starts on its own first, Kiln may stop again. Then install again. If Kiln stops here again, another try won’t help: ask for help and include the technical log.",
   "explain.storageCopy.title": "This browser couldn’t save the copy",
   "explain.storageCopy.fix": "Make room for it: free up space on this computer, or delete an older copy on the Undo page. If this is a private window, download your backup and use a normal window instead. Then run Undo again with the same backup.",
   "explain.backupRefused.title": "This backup can't undo the install",

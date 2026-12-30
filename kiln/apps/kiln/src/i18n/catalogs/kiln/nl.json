@@ -111,6 +111,8 @@
   "explain.storageRefused.title": "Kiln is gestopt voordat er iets werd gewist",
   "explain.storageRefused.fix": "Trek de stekker uit je paneel en steek hem er pas weer in als de pagina het zegt: start het eerder uit zichzelf, dan kan ongedaan maken opnieuw stoppen. Start ‘Ongedaan maken’ opnieuw met dezelfde back-up. Stopt Kiln hier weer, dan helpt nog een poging niet: vraag om hulp en stuur het technische logboek mee.",
   "explain.storageRefused.fixFlush": "Nog een poging zou op dezelfde plek stoppen: je paneel kan niet bevestigen dat het echt heeft opgeslagen wat Kiln schrijft. Trek de stekker eruit en steek hem er weer in, dan start het zoals vóór deze poging. Vraag daarna om hulp en stuur het technische logboek mee.",
+  "explain.writesRefused.title": "Kiln is gestopt voordat er iets werd geschreven",
+  "explain.writesRefused.fix": "Trek de stekker uit je paneel en steek hem er pas weer in als de pagina het zegt: start het eerder uit zichzelf, dan kan Kiln opnieuw stoppen. Installeer daarna opnieuw. Stopt Kiln hier weer, dan helpt nog een poging niet: vraag om hulp en stuur het technische logboek mee.",
   "explain.storageCopy.title": "Deze browser kon de kopie niet opslaan",
   "explain.storageCopy.fix": "Maak er ruimte voor: maak ruimte vrij op deze computer of verwijder een oudere kopie op de pagina ‘Ongedaan maken’. Is dit een privévenster, download dan je back-up en gebruik een gewoon venster. Start daarna ‘Ongedaan maken’ opnieuw met dezelfde back-up.",
   "explain.backupRefused.title": "Deze back-up kan de installatie niet ongedaan maken",
