@@ -74,11 +74,19 @@ internal class HaClient(port: Int) : AutoCloseable {
     override fun close() = socket.close()
 }
 
-/** A panel with nothing but its voice assistant, for [HaClient] to connect to. */
-internal class VoicePanel : AutoCloseable {
+/** A panel with nothing but its voice assistant, for [HaClient] to connect to. [words]: none, unless the test has some. */
+internal class VoicePanel(words: WakeWordCatalog = NoWords) : AutoCloseable {
+    private object NoWords : WakeWordCatalog {
+        override fun available() = emptyList<WakeWordInfo>()
+        override fun activeIds() = emptyList<String>()
+        override fun setActive(ids: List<String>) = Unit
+    }
+
     val events = java.util.Collections.synchronizedList(ArrayList<VoiceEvent>())
     val played = java.util.Collections.synchronizedList(ArrayList<List<String>>())
     @Volatile var finishPlayback: ((Boolean) -> Unit)? = null
+    /** Replies sound on a speaker that never says when it is quiet. */
+    @Volatile var elsewhere = false
     @Volatile var now = 0L
     private val identity = DeviceIdentity("test-panel", "Test Panel", "", "2026.12.3", "test", "Test", "JVM", 0)
     val server = ApiServer(0, { identity }, emptyList(), keys = null, bindAddress = InetAddress.getLoopbackAddress())
@@ -86,13 +94,11 @@ internal class VoicePanel : AutoCloseable {
         send = server::sendVoice,
         player = object : UrlPlayer {
             override fun play(urls: List<String>, onDone: (Boolean) -> Unit) { played += urls; finishPlayback = onDone }
+            override fun playReply(url: String, onDone: (ReplyEnd) -> Unit) =
+                play(listOf(url)) { ok -> onDone(if (!ok) ReplyEnd.FAILED else if (elsewhere) ReplyEnd.UNSURE else ReplyEnd.QUIET) }
             override fun stop() = Unit
         },
-        wakeWords = object : WakeWordCatalog {
-            override fun available() = emptyList<WakeWordInfo>()
-            override fun activeIds() = emptyList<String>()
-            override fun setActive(ids: List<String>) = Unit
-        },
+        wakeWords = words,
         emit = { events += it },
         clock = { now },
     )

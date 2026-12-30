@@ -98,6 +98,8 @@ class CallsTest {
     private val callerAtRing = ArrayList<String?>()
     private var publishedCaller: String? = null
     private lateinit var calls: Calls
+    /** What waits for a try of the ring to have played long enough. */
+    private val waiting = ArrayList<() -> Unit>()
     /** The call's audio opening and closing ([CallStream]), with what the agent did just before. */
     private val audio = ArrayList<String>()
     init {
@@ -105,7 +107,7 @@ class CallsTest {
             changed = { published++; publishedCaller = calls.lastCaller },
             rang = { rings++; callerAtRing += publishedCaller }, log = {},
             audio = { open -> audio += if (open) "open, after ${log.lastOrNull()}" else "closed, after ${log.lastOrNull()}" },
-            clock = { 1_000L })
+            clock = { 1_000L }, later = { ms, action -> assertEquals(6_000L, ms); waiting += action })
     }
 
     /** Waits for what's queued on the calls' thread. */
@@ -120,6 +122,75 @@ class CallsTest {
         changed = {}, rang = {}, log = {}, gate = gate,
         elapsedMs = { now }, actionConfig = { peer -> configured.takeIf { SipConfig.matchesCaller(peer, "gate") } },
         actionPressed = { presses++ })
+
+    @Test fun `trying the ring plays it for a moment, and a second press stops it sooner`() {
+        calls.tryRing()
+        settle()
+        assertEquals(listOf("take speaker", "ring"), log)
+        assertEquals("no call for anyone to see", 0, published + rings + screenLog.size)
+        waiting.single()()
+        settle()
+        assertEquals(listOf("take speaker", "ring", "ringer off", "release speaker"), log)
+
+        log.clear()
+        calls.tryRing()
+        calls.tryRing()
+        settle()
+        assertEquals(listOf("take speaker", "ring", "ringer off", "release speaker"), log)
+        // The stopped try's timer runs out during the next one, which keeps playing.
+        calls.tryRing()
+        settle()
+        log.clear()
+        waiting[1]()
+        settle()
+        assertEquals(emptyList<String>(), log)
+        waiting[2]()
+        settle()
+        assertEquals(listOf("ringer off", "release speaker"), log)
+    }
+
+    @Test fun `another ringtone chosen while the ring is tried out plays at once, and never touches a call's`() {
+        calls.ringtoneChanged()
+        settle()
+        assertEquals(emptyList<String>(), log)
+        calls.tryRing()
+        calls.ringtoneChanged()
+        settle()
+        assertEquals(listOf("take speaker", "ring", "ring"), log)
+        sip.send(SipEvent.Incoming("a", "sip:door@192.0.2.10", null))
+        log.clear()
+        calls.ringtoneChanged()
+        settle()
+        assertEquals(emptyList<String>(), log)
+    }
+
+    @Test fun `a call that comes while the ring is tried out keeps ringing, with the speaker`() {
+        calls.tryRing()
+        settle()
+        log.clear()
+        sip.send(SipEvent.Incoming("a", "sip:door@192.0.2.10", null))
+        assertEquals(listOf("take microphone", "ring"), log)
+        waiting.single()()
+        calls.tryRing()
+        settle()
+        assertEquals("the try's end and another press leave the call's ring alone", listOf("take microphone", "ring"), log)
+        assertTrue(speaker.isHeld)
+    }
+
+    @Test fun `a call placed while the ring is tried out quiets it first`() {
+        calls.tryRing()
+        settle()
+        log.clear()
+        assertNull(calls.dial("sip:101@192.0.2.10"))
+        assertEquals(listOf("take microphone", "ringer off", "dial sip:101@192.0.2.10"), log)
+        assertTrue(speaker.isHeld)
+    }
+
+    @Test fun `the shard stopping ends a try of the ring`() {
+        calls.tryRing()
+        thread.submit { calls.endNow() }.get(5, TimeUnit.SECONDS)
+        assertEquals(listOf("take speaker", "ring", "ringer off", "release speaker"), log)
+    }
 
     @Test fun `a single press for the accepted SIP caller fires before or after answering, ignoring a double tap`() {
         val c = withButton()

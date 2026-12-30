@@ -296,7 +296,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
     if (this.panel) return true;
     this.began = true;
     this.dispatch({ type: 'go', screen: 'setup', flow: 'install' });
-    this.setupPhase({ phase: 'waiting', note: t('standard.connecting', { the: this.standard.the }) });
+    this.setupPhase({ phase: 'waiting', note: t('standard.connecting', { the: this.standard.the }), ...(this.appNext() ? { appNext: true } : {}) });
     // the browser's list, cancelled when the session closes (the registry replaced it): nothing waits for a click then
     const asking = new AbortController();
     this.asking = asking;
@@ -364,6 +364,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
 
   /** The standard flow's routes: /set-up (and its old alias), /set-up/wifi, /home-assistant, /shards, /panes, /radio. */
   async route(r: string): Promise<void> {
+    this.atSetUp = r === 'resume';
     if (['wifi', 'home-assistant', 'shards', 'panes', 'radio'].includes(r)) {
       if (!(await this.connectPanel())) return;
       // from Done or an error too: a step that can't start says so only on set-up's screen
@@ -381,6 +382,13 @@ export class StandardSession implements SetupSteps, WifiSteps {
 
   /** The set-up step a failure stopped at (`fail`): Try again (`/set-up`) goes back to it. */
   private stopped?: Setup['phase'];
+
+  /** The route entered last was /set-up itself, not one of its later steps. */
+  private atSetUp = false;
+  /** Whether set-up goes on with installing the app, as far as is known before the device is connected. */
+  private appNext(): boolean {
+    return this.atSetUp && !this.applies() && !this.hasApp && (!this.stopped || this.stopped === 'settings' || this.stopped === 'waiting');
+  }
 
   /** `/set-up` on a connected device: the step that stopped, if one did; else its App step, or the next it has. */
   protected async resume(): Promise<void> {

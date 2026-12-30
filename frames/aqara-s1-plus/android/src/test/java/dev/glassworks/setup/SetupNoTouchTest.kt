@@ -9,6 +9,7 @@ import dev.glassworks.frame.Input
 import dev.glassworks.ui.Mockup
 import org.robolectric.RuntimeEnvironment
 import dev.glassworks.s1.frame.TestFrames
+import dev.glassworks.screen.ScreenReason
 import dev.glassworks.ui.LightInPlace
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -111,14 +112,14 @@ class SetupNoTouchTest {
     }
 
     @Test fun theSetupScreenWakesAScreenNothingElseCanWakeOnceEachTimeItAppears() {
-        val wakes = ArrayList<String>()
+        val wakes = ArrayList<ScreenReason>()
         val s = screen(SetupFlow.HA, theMirror()) { it.presenceSensor = false; it.wakeScreen = { r -> wakes += r } }
-        assertEquals(listOf("setup"), wakes)
+        assertEquals(listOf(ScreenReason.SETUP), wakes)
         s.render(model(SetupFlow.HA, signedIn = true))
-        assertEquals("not again while it stays up", listOf("setup"), wakes)
+        assertEquals("not again while it stays up", listOf(ScreenReason.SETUP), wakes)
         s.hide()
         s.render(model(SetupFlow.HA))
-        assertEquals("again when it comes back", listOf("setup", "setup"), wakes)
+        assertEquals("again when it comes back", listOf(ScreenReason.SETUP, ScreenReason.SETUP), wakes)
     }
 
     /** A Mirror's inputs: no touch, Home Assistant known, signed in from the phone, up for 10 minutes. */
@@ -129,10 +130,10 @@ class SetupNoTouchTest {
     )
 
     /** The screen as the app draws it for [i], with what woke it. */
-    private fun wakesFor(i: SetupInputs, wifi: WifiSetupStatus.Snapshot, panelIp: String?): List<String> {
+    private fun wakesFor(i: SetupInputs, wifi: WifiSetupStatus.Snapshot, panelIp: String?): List<ScreenReason> {
         val d = SetupState.decide(i)
         assertTrue(d.reasons.toString(), d.show)
-        val wakes = ArrayList<String>()
+        val wakes = ArrayList<ScreenReason>()
         screen(d.step, theMirror(), wifi = wifi, panelIp = panelIp, done = d.done, signedIn = i.signedIn) {
             it.presenceSensor = false; it.wakeScreen = { r -> wakes += r }
         }
@@ -140,19 +141,19 @@ class SetupNoTouchTest {
     }
 
     @Test fun aMirrorSignedInAfterAReinstallAndNotAddedYetWakes() {
-        assertEquals(listOf("setup"), wakesFor(mirror, online, ip))
+        assertEquals(listOf(ScreenReason.SETUP), wakesFor(mirror, online, ip))
     }
 
     @Test fun aMirrorThatIsSetUpAndLosesWifiStaysDark() {
         val setUp = mirror.copy(haSeen = true, apiKeySet = true, online = false, offlineForMs = 31_000)
-        assertEquals("a Wi-Fi drop at night", emptyList<String>(), wakesFor(setUp, offline, null))
+        assertEquals("a Wi-Fi drop at night", emptyList<ScreenReason>(), wakesFor(setUp, offline, null))
     }
 
     @Test fun aScreenThatCanBeWokenOtherwiseIsLeftAlone() {
-        val wakes = ArrayList<String>()
+        val wakes = ArrayList<ScreenReason>()
         screen(SetupFlow.HA, theMirror()) { it.presenceSensor = true; it.wakeScreen = { r -> wakes += r } }
         screen(SetupFlow.HA, TestFrames.s1()) { it.presenceSensor = false; it.wakeScreen = { r -> wakes += r } }
-        assertEquals(emptyList<String>(), wakes)
+        assertEquals(emptyList<ScreenReason>(), wakes)
     }
 
     @Test fun withoutWifiItSaysToUseKiln() {

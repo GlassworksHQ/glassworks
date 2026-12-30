@@ -36,7 +36,6 @@ import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.SidebarPanel
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
-import dev.glassworks.engine.vitro.theme.CssLength
 import dev.glassworks.engine.vitro.theme.CssRadiusReader
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONObject
@@ -65,7 +64,7 @@ internal class SidebarRows(
 ) {
     private val context = owner.context
     private val compactAvatar = owner.themeCatalog.has(HaChange.SIDEBAR_COMPACT_AVATAR)
-    private val em = CssLength.HA_ROOT_FONT_PX * theme.fontScale
+    private val em = theme.em
     private fun length(name: String, fallback: Float) =
         theme.vars[name]?.let { CssRadiusReader.length(it, em) }?.takeIf { it.isFinite() && it >= 0f } ?: fallback
     private val avatarSize = if (compactAvatar) length("ha-space-8", 32f) else 40f

@@ -32,7 +32,7 @@
       },
       "connect": {
         "title": "Połącz się z Mirrorem",
-        "body": "Podłącz Mirror 1.1 do tego komputera przez USB, gdy działa Glassworks."
+        "body": "Podłącz go do tego komputera i zostaw włączony."
       }
     },
     "time": {
@@ -45,7 +45,7 @@
     "recoverySteps": [
       "**Otwórz tylną pokrywę** i podłącz **adapter USB-TTL 1,8 V** (115200 8N1) do `A53_UART` (TX, RX, GND).",
       "**Podłącz kabel danych USB** z portu USB Mirrora do tego komputera.",
-      "**Kliknij Połącz poniżej** i wybierz port szeregowy USB-TTL.",
+      "**Kliknij Połącz** i wybierz port szeregowy USB-TTL.",
       "**Włącz Mirror**: Kiln wysyła Enter, aby przerwać autoboot i złapać `u-boot=>`. (Jeśli uruchomi się dalej niż U-Boot, wyłącz i włącz go jeszcze raz albo złap `u-boot=>` w terminalu i zamknij go przed kliknięciem Połącz.)"
     ],
     "drivers": {

@@ -1,6 +1,6 @@
 // What a failure means for the person at the panel: what happened, whether anything was written, and
 // the one most likely fix. Prefer the failed check to a guess based on an error's wording.
-import { BackupRefused, BootMismatchError, BootUnreadableError, PendingReset, StorageNotErased, WipeFailed, WipeRefused, WritesRefused, type InstallStop } from '@glassworks/kiln-core';
+import { BackupRefused, BootMismatchError, BootUnreadableError, LoaderStopped, PendingReset, StorageNotErased, WipeFailed, WipeRefused, WritesRefused, type InstallStop } from '@glassworks/kiln-core';
 import { kilnText as t } from '../i18n/kiln';
 import { KeyBlocked } from '../device/usbKey';
 import { diagnose, diagnosisAdvice } from './diagnosis';
@@ -50,6 +50,9 @@ export function usbRefusalText(r: UsbRefusal, the: string, shown = false): strin
 // built when asked for, so each text is made (made.ts) when a screen may show it
 const rules = (): Rule[] => [
   { test: (e) => e instanceof KeyBlocked, title: t('explain.keyBlocked.title'), fix: t('explain.keyBlocked.fix') },
+  // the connect step's reads, before any write: what to do comes first, and the frame's own steps follow (Failure)
+  { test: (e) => e instanceof LoaderStopped && e.why === 'android', title: t('explain.inAndroid.title'), fix: t('explain.inAndroid.fix') },
+  { test: (e) => e instanceof LoaderStopped, title: t('explain.loaderStopped.title'), fix: t('explain.loaderStopped.fix') },
   // undo's factory reset (kiln-core wipe.ts), first: their messages carry the device's own words, which other rules match
   { test: (e) => e instanceof WipeRefused, title: t('explain.wipeRefused.title'), fix: t('explain.wipeRefused.fix') },
   { test: (e) => e instanceof WipeFailed, title: t('explain.wipeFailed.title'), fix: t('explain.wipeFailed.fix') },
@@ -229,6 +232,7 @@ export function explain(
     raw: rule && named('NotFoundError')(e) ? '' : raw,
     at,
     ...(connectHelp ? { connectHelp: true } : {}),
+    ...(e instanceof LoaderStopped ? { startOver: e.why === 'android' ? 'android' as const : 'again' as const } : {}),
     ...(loaderKept ? { loaderKept: true } : {}),
     ...(recoveryOpen ? { recoveryOpen: true } : {}),
     ...(bootCheckStop ? { bootCheckStop } : {}),

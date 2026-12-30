@@ -139,12 +139,14 @@ class IdleBlockTest {
         (page.view.parent as ViewGroup).addView(block)
         assertTrue(texts(block).toString(), texts(block).any { "8.5" in it })
         assertTrue("the page keeps its dashboard", main.dashboard === before && main.dashboardShown)
+        assertTrue("and the rebuilds for a template's text sizes (#5488)", main.session!!.cardModSizes.page === main)
         main.store.putLocal(dev.glassworks.engine.vitro.data.EntityState("sensor.garden", "9.5", mapOf("friendly_name" to "Garden", "unit_of_measurement" to "°C")))
         later(500)
         assertTrue(texts(block).toString(), texts(block).any { "9.5" in it })
         (block.parent as ViewGroup).removeView(block)
         a.handle.close()
         a.handle.close()
+        assertTrue(main.session!!.cardModSizes.page === main)
         awaitCondition("its entity is let go", tick = { later(50) }) { main.store["sensor.garden"] == null }
     }
 

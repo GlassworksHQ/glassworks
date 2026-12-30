@@ -36,6 +36,7 @@ import dev.glassworks.engine.vitro.parity.ParityViews
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CarrierParams
 import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.ExactStackColumn
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -228,7 +229,7 @@ class CardModPaddingTest {
         val config = config("""{"type":"weather-forecast","entity":"weather.home","show_forecast":false}""")
         val width = px(150f)
         // At this width the icon, 4 px gap and two 24 px lines stack inside the column's 16 px ends.
-        val columnHeight = 2 * px(16f) + px(48f) + px(4f) + 2 * Math.round(24f * 1.2f * dp)
+        val columnHeight = ExactOrigin.roundHalfUp(2 * 16.0 * dp + px(48f) + px(4f) + 2 * Math.round(24f * 1.2f * dp))
         val stackCard = WeatherCardView(this, config)
         val stack = ExactStackColumn(activity).apply {
             addView(stackCard, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
