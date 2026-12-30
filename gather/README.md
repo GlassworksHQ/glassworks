@@ -117,8 +117,10 @@ version or OS build. Generic Android uses the Android major version. A missing o
 stays unknown. The service validates these formats again. Select a frame to filter by version. The totals, weekly trend
 and completion times follow the frame and version filters. The breakdown lists the frames with the most
 stopped installs first.
-Failures include a step, fixed reason and last confirmed milestone. Successes include an elapsed time
-range. No log text, device identifier, build fingerprint, account, receipt, URL, exact timestamp or duration is accepted.
+Failures and abandoned runs (closing the tab, leaving the flow or canceling a picker) include a step, fixed
+reason and last confirmed milestone. Successes include an elapsed time range. APK download clicks include the
+build line (`generic` or `legacy`) and ABI (`arm64-v8a` or `armeabi-v7a`). No log text, device identifier,
+build fingerprint, account, receipt, URL, filename, exact timestamp or duration is accepted.
 
 The endpoint rejects credentials and referrers. Network infrastructure necessarily sees connections.
 The application uses a shared rate limit for submissions and stores only counters in a separate database.

@@ -33,7 +33,12 @@ function realSession(frame: KilnFrame): Session {
     recipe: frame.recipe,
     frame,
     devices: usb ? { ...webUsbDevices, knownFastboot: usb.knownInstaller, requestFastboot: usb.requestInstaller } : webUsbDevices,
-    requestFel: usb ? () => usb.requestLoader() : () => FelDevice.request(),
+    requestFel: usb ? (beforeOpen) => usb.requestLoader(beforeOpen) : async (beforeOpen) => {
+      const picked = FelDevice.request();
+      const dev = await picked;
+      await beforeOpen?.();
+      return dev;
+    },
     asset: (n, p) => assets.asset(n, p),
     hasAsset: (n) => assets.hasAsset(n),
     fetchAhead: assets.fetchAhead,

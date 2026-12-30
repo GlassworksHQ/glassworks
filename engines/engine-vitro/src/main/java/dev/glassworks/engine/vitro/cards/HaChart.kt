@@ -335,11 +335,14 @@ object HaChartFormat {
     fun yFractionDigits(min: Double, max: Double, includeZero: Boolean = false): Int {
         val lo = if (includeZero) min(min, 0.0) else min
         val hi = if (includeZero) max(max, 0.0) else max
-        val range = hi - lo
-        if (!range.isFinite() || range <= 0) return 1
-        val magnitude = max(abs(lo), abs(hi))
-        if (range <= magnitude * 1e-10) return 1
-        return ECharts.precision(ECharts.nice(range / 5, true))
+        if (isNegligibleRange(lo, hi)) return 1
+        return ECharts.precision(ECharts.nice((hi - lo) / 5, true))
+    }
+
+    /** Nothing, or only the rounding noise of summed or averaged readings (`isNegligibleRange`). */
+    fun isNegligibleRange(min: Double, max: Double): Boolean {
+        val range = max - min
+        return !range.isFinite() || range <= 0 || range <= max(abs(min), abs(max)) * 1e-10
     }
 }
 
@@ -349,15 +352,16 @@ object HaChartFormat {
  */
 class HaYBounds(val fixMin: Double?, val fixMax: Double?, val fractionDigits: Int) {
     companion object {
-        fun of(dataMin: Double, dataMax: Double, unit: String?, includeZero: Boolean, cfgMin: Double?, cfgMax: Double?): HaYBounds {
+        fun of(dataMin: Double, dataMax: Double, unit: String?, includeZero: Boolean, cfgMin: Double?, cfgMax: Double?, noiseIsFlat: Boolean): HaYBounds {
             val naturalMax = if (unit == "%") 100.0 else null
             var min = cfgMin
             var max = cfgMax
             var gap = 0.0
             if (!includeZero && dataMin.isFinite() && dataMax.isFinite()) {
-                if (dataMin == dataMax) {
-                    var lo = dataMin
-                    var hi = dataMax
+                // Before 2027.1 only one value is flat: HA zooms in on the noise and writes one number on every tick.
+                if (if (noiseIsFlat) HaChartFormat.isNegligibleRange(dataMin, dataMax) else dataMin == dataMax) {
+                    var lo = dataMin + (dataMax - dataMin) / 2
+                    var hi = lo
                     if (lo != 0.0) {
                         val e = abs(lo)
                         if (cfgMax == null) { hi += e / 2; lo -= e / 2 } else lo -= e / 2
@@ -564,7 +568,10 @@ class ChartView(context: Context, private val density: Float) : View(context) {
             val p = v.parent as? View ?: return own
             val lp = v.layoutParams
             if (lp is dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams && !lp.exactWidthCss.isNaN()) {
-                val exact = lp.exactWidthCss - (v.width - width) / density
+                // The grid measures CSS pixels at page density. An Energy canvas can have its own scale.
+                val pageDp = p.resources.displayMetrics.density
+                val cell = lp.exactWidthCss * (pageDp / density)
+                val exact = cell - (v.width - width) / density
                 // The cell's own rounding, never another layout: within a device px of the view's.
                 return if (kotlin.math.abs(exact - own) * density < 1f) exact else own
             }
