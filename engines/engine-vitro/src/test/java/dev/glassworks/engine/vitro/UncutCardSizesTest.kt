@@ -9,15 +9,19 @@ import android.app.Application
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.view.View
 import dev.glassworks.engine.vitro.cards.EmptyStateCardView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.GlanceCardView
+import dev.glassworks.engine.vitro.cards.cssBlockText
+import dev.glassworks.engine.vitro.cards.lineBox
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.ExactTextBlock
 import dev.glassworks.engine.vitro.ui.GridCardLayout
 import dev.glassworks.engine.vitro.ui.dashboardContext
 import org.json.JSONObject
@@ -101,7 +105,21 @@ class UncutCardSizesTest {
         }
     }
 
+    /** A stack's title on one line and on more: 24, 28.8 a line and 16. */
+    private fun titles() {
+        for (width in listOf(324f, 150f)) {
+            val text = cssBlockText(testContext(page), 24f, Color.WHITE).apply {
+                text = "Layout child"
+                testContext(page).let { setPadding(it.px(16f), it.px(24f), it.px(16f), it.px(16f)); lineBox(it, this, 24f, 1.2f, gecko = true) }
+            }
+            val block = ExactTextBlock(page, text, 24f, 16f).at(width)
+            assertEquals("$dp at $width", (40 + 28.8f * text.lineCount) * dp, block.exactHeightPx, 0.05f)
+            assertEquals("$dp at $width", block.exactHeightPx.toDouble(), ExactHeight.of(block, block.measuredHeight), 0.01)
+        }
+    }
+
     private fun sizes() {
+        titles()
         glance()
         fieldLines()
         emptyState()
