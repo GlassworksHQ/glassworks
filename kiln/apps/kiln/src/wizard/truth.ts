@@ -16,12 +16,13 @@ import { needsReview } from './diagnosis';
 
 export type ClientOs = 'win' | 'linux' | 'cros' | 'mac' | 'other';
 export type BackupStatus = 'none' | 'loader-only' | 'in-progress' | 'saved';
-export type FailurePrimaryAction = 'undo' | 'retry' | 'choose-backup' | 'choose-undo' | 'by-hand' | 'review' | 'finish-factory' | 'help';
+export type FailurePrimaryAction = 'undo' | 'retry' | 'choose-backup' | 'continue-restore' | 'choose-undo' | 'by-hand' | 'review' | 'finish-factory' | 'help';
 export type UndoPrimaryAction = 'continue' | 'choose-file' | 'wait';
 
 type KilnT = ReturnType<typeof useKilnT>;
 type TextFn = ReturnType<typeof useText>;
 export type TruthFrame = Pick<KilnFrame, 'drivers' | 'help' | 'recovery' | 'recoveryHelp' | 'recoveryMethods' | 'recipe' | 'short'> & {
+  app?: KilnFrame['app'];
   wayBack?: KilnFrame['wayBack'];
   undo?: KilnFrame['undo'];
 };
@@ -102,7 +103,8 @@ export function isConnectNotFound(f: WizardState['failure'], flow: WizardState['
  * copy fails its check, the engine raises BackupRefused too, on Undo as well: it's about that copy, never the backup to restore.
  * The sentences are matched whole: a recipe that refuses the chosen backup's loader ends its own with "Nothing was written." too.
  */
-const LOADER_COPY_REFUSED = /^(Cannot verify browser storage|Empty loader backup|The saved loader does not match the panel|Incomplete loader read)\. Nothing was written\.$/;
+const LOADER_STORAGE_REFUSED = /^(Cannot verify browser storage|Could not save the loader in browser storage|The saved loader does not match the panel)\. Nothing was written\.$/;
+const LOADER_COPY_REFUSED = /^(Cannot verify browser storage|Could not save the loader in browser storage|Empty loader backup|The saved loader does not match the panel|Incomplete loader read)\. Nothing was written\.$/;
 export function isLoaderCopyRefused(f: WizardState['failure']): boolean {
   return Boolean(f && madeKey(f.title) === 'explain.backupRefused.title' && LOADER_COPY_REFUSED.test(f.raw));
 }
@@ -567,6 +569,7 @@ export interface FailureAdvice {
   primaryAction: FailurePrimaryAction;
   secondaryUndo: boolean;
   secondaryRetry: boolean;
+  secondaryChooseBackup: boolean;
   /** Restoring by hand, offered next to the leading action: opens More help, where the frame's own command is. */
   secondaryByHand: boolean;
   title: string;
@@ -586,7 +589,7 @@ export interface FailureAdvice {
  */
 export function failureAdvice(
   s: Pick<WizardState, 'flow' | 'progress' | 'backup' | 'backupSavedThisRun' | 'touched' | 'wrote' | 'ask' | 'failure'> & {
-    undo?: Partial<Pick<WizardState['undo'], 'ready'>>;
+    undo?: Partial<Pick<WizardState['undo'], 'ready' | 'appsBack' | 'appOutcome'>>;
   },
   os: ClientOs,
   frame: Partial<TruthFrame> | undefined,
@@ -604,6 +607,7 @@ export function failureAdvice(
       primaryAction: 'retry',
       secondaryUndo: false,
       secondaryRetry: false,
+      secondaryChooseBackup: false,
       secondaryByHand: false,
       title: '',
       happened: '',
@@ -620,21 +624,51 @@ export function failureAdvice(
   const happenedKey = madeKey(f.happened);
   const fixKey = madeKey(f.fix);
 
-  const happened = s.flow === 'undo' && happenedKey === 'explain.said.written' ? t('failure.undo.written')
-    : s.flow === 'undo' && happenedKey === 'explain.said.maybe' ? t('failure.undo.maybe')
-    : tx(f.happened ?? '');
-
   const connectNotFound = isConnectNotFound(f, s.flow);
   const isDenied = titleKey === 'explain.denied.title';
   const isClaimed = titleKey === 'explain.claimed.title';
   const loaderCopyRefused = isLoaderCopyRefused(f);
+  const loaderStorageRefused = Boolean(loaderCopyRefused && LOADER_STORAGE_REFUSED.test(f.raw));
   // on an install nothing is restored, so a refused copy is always one Kiln just made: try again
   const copyRefused = titleKey === 'explain.backupRefused.title' && (loaderCopyRefused || s.flow === 'install');
+  const isBootCheckStop = Boolean(
+    f.bootCheckStop
+    || titleKey === 'explain.bootMismatch.title'
+    || titleKey === 'explain.bootUnreadable.title',
+  );
   const isBackupRefused = titleKey === 'explain.backupRefused.title' && !copyRefused;
   const isStorage = titleKey === 'explain.storage.title' || titleKey === 'explain.storageRefused.title' || titleKey === 'explain.storageCopy.title';
   // the same try would stop at the same place: the way on is the Undo page (an older copy to delete), or someone's help
   const copyFull = titleKey === 'explain.storageCopy.title';
   const cantFlush = fixKey === 'explain.storageRefused.fixFlush';
+  const appOutcome = s.undo?.appOutcome;
+  const appRemovedPreBootStop = Boolean(
+    s.flow === 'undo'
+    && (isBootCheckStop || isBackupRefused)
+    && !f.bootCheckStop?.interrupted
+    && (appOutcome === 'removed' || appOutcome === 'disabled')
+    && !s.wrote
+    && !s.touched
+    && happenedKey !== 'explain.said.written'
+    && happenedKey !== 'explain.said.maybe'
+    && happenedKey !== 'explain.said.earlierWrote',
+  );
+  const appName = frame?.app ?? t('landing.android.brandPrefix');
+  const happened = appRemovedPreBootStop
+    ? (f.loaderKept || f.bootCheckStop?.loaderKept
+      ? (appOutcome === 'disabled'
+        ? t('explain.said.bootStopDisabledLoaderKept', { app: appName })
+        : t('explain.said.bootStopRemovedLoaderKept', { app: appName }))
+      : f.recoveryOpen
+        ? (appOutcome === 'disabled'
+          ? t('explain.said.bootStopDisabledRecoveryOpen', { app: appName })
+          : t('explain.said.bootStopRemovedRecoveryOpen', { app: appName }))
+        : (appOutcome === 'disabled'
+          ? t('explain.said.bootStopDisabled', { app: appName })
+          : t('explain.said.bootStopRemoved', { app: appName })))
+    : s.flow === 'undo' && happenedKey === 'explain.said.written' ? t('failure.undo.written')
+    : s.flow === 'undo' && happenedKey === 'explain.said.maybe' ? t('failure.undo.maybe')
+    : tx(f.happened ?? '');
   const isWipeRefused = titleKey === 'explain.wipeRefused.title' || happenedKey === 'explain.said.wipeRefused';
   const isWipeFailed = titleKey === 'explain.wipeFailed.title';
   const pendingReset = f.pendingReset;
@@ -679,14 +713,28 @@ export function failureAdvice(
       fix = pendingReset.kind === 'clear-first' ? t('explain.pendingReset.first.fix')
         : pendingReset.kind === 'ask-first' ? t('explain.pendingReset.ask.fix') : t('explain.pendingReset.other.fix');
     }
+  } else if (isBootCheckStop) {
+    fix = appRemovedPreBootStop
+      ? (f.bootCheckStop?.kind === 'unreadable' || titleKey === 'explain.bootUnreadable.title'
+        ? t('explain.bootUnreadable.fixAfterRemove')
+        : t('explain.bootMismatch.fixAfterRemove'))
+      : tx(f.fix ?? '');
+  } else if (f.loaderKept && s.flow === 'install') {
+    fix = tx(f.fix ?? '');
   } else if (isBackupRefused) {
     fix = t('explain.backupRefused.fixUndo');
   } else if (copyRefused) {
-    fix = f.wrote && s.flow === 'install' ? t('explain.fix.retryNoBackup') : t('explain.backupRefused.fixInstallClean');
+    fix = loaderStorageRefused
+      ? t('explain.loaderStorage.fix')
+      : f.wrote && s.flow === 'install'
+        ? t('explain.fix.retryNoBackup')
+        : t('explain.backupRefused.fixInstallClean');
   } else if (isWipeRefused) {
     fix = t('explain.wipeRefused.fix');
   } else if (isWipeFailed) {
     fix = t('explain.wipeFailed.fix');
+  } else if (f.loaderKept) {
+    fix = tx(f.fix ?? '');
   } else if (!isStorage) { // an erase that failed keeps its own fix
     if (isDenied) {
       const replacement = isSerialConnect
@@ -740,11 +788,17 @@ export function failureAdvice(
   let primaryAction: FailurePrimaryAction;
   let secondaryUndo = false;
   let secondaryRetry = false;
+  let secondaryChooseBackup = false;
   let secondaryByHand = false;
 
   if (pendingReset) {
     primaryAction = canFinishFactory ? 'finish-factory' : 'help';
     secondaryRetry = pendingReset.kind === 'clear-first';
+  } else if (f.bootCheckStop?.interrupted) {
+    primaryAction = 'continue-restore';
+    secondaryChooseBackup = true;
+  } else if (isBootCheckStop) {
+    primaryAction = 'choose-backup';
   } else if (isBackupRefused) {
     primaryAction = 'choose-backup';
     secondaryByHand = true;
@@ -756,12 +810,13 @@ export function failureAdvice(
     primaryAction = 'undo';
   } else if (copyRefused) {
     primaryAction = 'retry';
-    secondaryUndo = Boolean(f.wrote && s.flow === 'install' && canUndo);
+    secondaryUndo = Boolean((f.wrote || f.loaderKept) && s.flow === 'install' && canUndo);
   } else if (s.flow === 'install' && !f.wrote && !s.touched && !s.wrote && f.diagnosis && needsReview(f.diagnosis)) {
     primaryAction = 'review';
+    secondaryUndo = Boolean(f.loaderKept && canUndo);
   } else {
     primaryAction = f.wrote && !wroteBeforeBackup ? 'undo' : 'retry';
-    secondaryUndo = wroteBeforeBackup && canUndo;
+    secondaryUndo = (wroteBeforeBackup || Boolean(f.loaderKept && s.flow === 'install')) && canUndo;
     secondaryRetry = primaryAction === 'undo';
   }
 
@@ -777,6 +832,7 @@ export function failureAdvice(
     primaryAction,
     secondaryUndo,
     secondaryRetry,
+    secondaryChooseBackup,
     secondaryByHand,
     title: loaderCopyRefused ? t('failure.loaderCopy.title') : tx(f.title),
     happened,

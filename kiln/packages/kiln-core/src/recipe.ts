@@ -13,6 +13,8 @@ import type { BackupMeta } from './backup';
 export interface LoaderDevice {
   log: (line: string) => void;
   close?(): Promise<void>;
+  /** True when the panel already held Kiln's temporary loader on arrival (an earlier run stopped before restoring stock). */
+  readonly hadTemporaryLoader?: boolean;
 }
 
 /**
@@ -26,6 +28,7 @@ export type InstallerLink = Pick<Fastboot, 'log' | 'getvar' | 'partitionSize' | 
   eraseStorage?(): Promise<void>;
   /** Has the device's flash keep what was written so far before anything else is written, where a write's read-back doesn't already mean that. */
   flushWrites?(): Promise<void>;
+  close?(): Promise<void>;
 };
 
 /**
@@ -101,9 +104,23 @@ export interface Recipe<A extends string, O, R, D extends LoaderDevice = FelDevi
    * device, verified, and restarts into the device's own software. Never called once flashing has started, so
    * recovery access stays available after an incomplete write.
    */
-  restoreLoader?(fb: InstallerLink, log: (line: string) => void): Promise<void>;
+  restoreLoader?: (fb: InstallerLink, log: (line: string) => void) => Promise<void>;
   /** Installs and sets up the app over adb once the patched Android is up. */
   setUp(panel: PanelShell, opts: O, ctx: SetUpContext<A>): Promise<R>;
+}
+
+/** Outcome of comparing an installed boot image against a backup boot image before restoring. */
+export interface BootCompareResult {
+  status: 'match' | 'mismatch' | 'unreadable';
+  /** True when the installed boot already matches the backup byte for byte. */
+  stockAlready?: boolean;
+  diffs?: readonly string[];
+  summary?: string;
+  reason?: string;
+  /** For `unreadable`: whether the panel's installed boot or the chosen backup's boot failed to parse. */
+  which?: 'installed' | 'backup';
+  /** True when the installed boot image fails its own header `id` digest check (half-written or damaged). */
+  corrupt?: boolean;
 }
 
 export interface BackupPlan {
@@ -114,7 +131,7 @@ export interface BackupPlan {
   /** Partition name undo writes back for the boot image when install patches an alternate slot (defaults to `'boot'`). */
   restoreBoot?: string;
   /** Optional reader for earlier backup formats. Validate the archive before deriving any missing restore parts. */
-  readUndoBackup?(zip: Blob): Promise<{ id: string; files: Map<string, Uint8Array> }>;
+  readUndoBackup?(zip: Blob): Promise<{ id: string; files: Map<string, Uint8Array>; firmware?: string }>;
   /** Backup ids, and the zip's name, are `<idPrefix>-YYYYMMDD-HHMMSS`. */
   idPrefix: string;
   /** The IndexedDB database that keeps backups. It holds people's only copy of their original software: never rename it. */
@@ -124,6 +141,17 @@ export interface BackupPlan {
    * original software: undo refuses it, and a patch may give the same boot back.
    */
   isPatched(boot: Uint8Array): Promise<boolean>;
+  /**
+   * Compares the panel's current boot image against the backup's boot image before the first write on Undo.
+   * Only checks parts that patching never modifies (kernel, DTB, os_version, non-logo RSCE entries).
+   */
+  compareBoot?: (installed: Uint8Array, backup: Uint8Array) => BootCompareResult | Promise<BootCompareResult>;
+  /**
+   * Whole-boot verifier (`isWholeBootImage` from `@glassworks/bootpatch`) used when a panel arrived with Kiln's
+   * temporary loader: returns true only when the installed boot parses and matches its full standard header `id`
+   * digest. If omitted, Kiln has no proof and keeps the temporary loader.
+   */
+  isWholeBoot?: (boot: Uint8Array) => boolean | Promise<boolean>;
   /**
    * Restore parts besides boot that an install rewrites, each with a test for this installer's own
    * copy (`what` names the part for people, e.g. "splash"). Undo refuses a backup where one is ours:

@@ -114,6 +114,7 @@ export function diagnosisReport(frame: string, d: Diagnosis, screen?: StartupScr
     if (d.header.region === 'beforeFooter') lines.push(t('diagnosis.beforeFooter'));
   }
   if (d.loader === 'restored') lines.push(t('diagnosis.restored'));
+  if (d.loader === 'kept') lines.push(t('diagnosis.kept'));
   if (d.loader === 'unconfirmed') lines.push(t('diagnosis.unconfirmed'));
   if (d.check === 'startup' && screen) {
     if (screen === 'home') lines.push(t('diagnosis.observed.home'));
