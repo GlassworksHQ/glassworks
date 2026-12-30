@@ -287,7 +287,7 @@ internal class LoadingSlot(
             pieces = null
         }
         val saved = pieces ?: (wait.sizes.get(requireNotNull(measured)) ?: when {
-            card is TileCardView && !config.raw.has("features") -> piecesOf(card)
+            card is TileCardView && !config.raw.has("features") || card is StandsIn -> piecesOf(card)
             else -> emptyList()
         }).also { pieces = it }
         if (saved.isEmpty()) return
@@ -303,15 +303,36 @@ internal data class Piece(val x: Float, val y: Float, val width: Float, val heig
     fun draw(canvas: Canvas, paint: Paint) = canvas.drawRoundRect(x, y, x + width, y + height, radius, radius, paint)
 }
 
+/**
+ * A card that lays out the room its first read will fill. [standIn] is that part of it, INVISIBLE until the answer is in: no
+ * paint, touch, focus or TalkBack.
+ */
+internal interface StandsIn {
+    val standIn: View
+}
+
+/** One view in the place of several, such as a list's rows: the shapes they'd have, from its own top left corner. */
+internal interface StandInShapes {
+    fun shapes(): List<Piece>
+}
+
 private fun piecesOf(card: CardSurface): List<Piece> {
     val parts = ArrayList<Piece>()
     val dp = card.surfaceContext.dp
     fun visit(v: View, x: Float, y: Float) {
-        if (v.visibility != View.VISIBLE || v.width <= 0 || v.height <= 0) return
+        val shows = v.visibility == View.VISIBLE || v.visibility == View.INVISIBLE && v === (card as? StandsIn)?.standIn
+        if (!shows || v.width <= 0 || v.height <= 0) return
         when {
+            v is StandInShapes -> v.shapes().mapTo(parts) { it.copy(x = x + it.x, y = y + it.y) }
             v is MdiIconView || card is TileCardView && v === card.iconFrame -> {
                 val size = minOf(v.width.toFloat(), v.height.toFloat(), 40f * dp)
                 parts += Piece(x + (v.width - size) / 2, y + (v.height - size) / 2, size, size, size / 2)
+            }
+            v is TextView && card is StandsIn && !v.text.isNullOrEmpty() && v.layout != null -> {
+                // The words it has are the ones that will show: where they are and as wide.
+                val h = minOf(v.height.toFloat(), v.textSize * 0.75f)
+                val w = v.layout.getLineWidth(0).coerceAtMost(v.width.toFloat())
+                parts += Piece(x + v.totalPaddingLeft + v.layout.getLineLeft(0), y + v.totalPaddingTop + (v.layout.height - h) / 2, w, h, 4f * dp)
             }
             v is TextView -> {
                 val h = minOf(v.height.toFloat(), v.textSize * 0.75f)
