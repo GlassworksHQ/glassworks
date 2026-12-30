@@ -10,9 +10,11 @@ import android.graphics.Bitmap
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ListView
+import android.widget.SeekBar
 import android.widget.TextView
 import com.sun.net.httpserver.HttpServer
 import dev.glassworks.engine.vitro.data.EntityState
@@ -21,6 +23,7 @@ import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.panels.MediaCell
 import dev.glassworks.engine.vitro.panels.MediaClass
 import dev.glassworks.engine.vitro.panels.MediaColumns
@@ -39,6 +42,7 @@ import dev.glassworks.engine.vitro.panels.PickedPlayer
 import dev.glassworks.engine.vitro.panels.canBrowse
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.HaDropdown
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
@@ -53,6 +57,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -434,6 +439,46 @@ class MediaPanelTest {
         layout(400, 800)
         assertFalse(all().any { it.isShown && it.contentDescription == "Pause" })
         assertTrue("Nothing playing" in words())
+    }
+
+    /** An open popup's content, laid out over the whole window. */
+    private fun popup(): View = shadowOf(RuntimeEnvironment.getApplication()).latestPopupWindow.contentView.also {
+        val root = panel.rootView
+        repeat(2) { _ ->
+            it.measure(exactly(root.width), exactly(root.height))
+            it.layout(0, 0, root.width, root.height)
+            idle()
+        }
+    }
+
+    @Test fun theVolumeStandsOverItsButtonAndSendsOnRelease() {
+        show()
+        answer(folder(listOf(item("a"))))
+        val button = all().first { it.isShown && it.contentDescription == "Volume" }
+        click("Volume")
+        val menu = popup() as HaDropdown
+        val d = activity.resources.displayMetrics.density
+        assertEquals(220 * d, menu.surface.width.toFloat(), 1.5f)
+        assertEquals(36 * d, menu.surface.height.toFloat(), 1.5f)
+        val at = IntArray(2).also(button::getLocationOnScreen)
+        assertEquals(at[0] + button.width / 2f, menu.surface.left + menu.surface.width / 2f, 1.5f)
+        val slider = all(menu).filterIsInstance<SeekBar>().single()
+        slider.performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null)
+        assertEquals(listOf("""media_player.volume_set {"entity_id":"$PLAYER","volume_level":0.02}"""), services)
+    }
+
+    @Test fun theLayoutMenuRunsWithThePageAndKeepsTheChoice() {
+        for (lang in listOf("en", "he")) {
+            HaLocale.set(FrontendLocale(language = lang), notify = false)
+            show()
+            answer(folder(List(3) { item("Album $it") }))
+            click(HaText.ui("ui.common.menu"))
+            val row = all(popup()).filterIsInstance<ViewGroup>().first { it.childCount == 2 && it.getChildAt(0) is MdiIconView }
+            assertEquals(lang, lang == "he", row.getChildAt(0).left > row.getChildAt(1).left)
+            all(popup()).first { it.contentDescription == HaText.ui("ui.components.media-browser.list") }.performClick()
+            layout(960)
+            assertEquals(3, all().filterIsInstance<MediaRow>().count())
+        }
     }
 
     @Test fun nothingListensOnceItIsGone() {
