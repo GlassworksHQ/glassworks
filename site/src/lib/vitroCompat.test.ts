@@ -21,6 +21,7 @@ import {
 } from "./vitroCompat";
 import { kotlin, kotlinCardModSheets, kotlinSet, kotlinSetMap, kotlinStringMap } from "./vitroSupportSource";
 import { shadowKind } from "./vitroCssShadow";
+import { clockDatePart, clockDateUndrawn, clockMarginUndrawn } from "./vitroClockDate";
 import { renderTemplate } from "./vitroTemplate";
 import { cssPaint } from "./vitroCssPaint";
 import { cssCustomPropertyName, cssVarNames, findCssVarClose, findCssVarComma, hasCssVar } from "./vitroCss";
@@ -1166,6 +1167,21 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
       expect([...new Set(named)], what).toEqual(undrawn);
       if (undrawn.length === 0) expect(notes, what).toEqual([]);
     }
+  });
+
+  // CompatCheckerTest.aLongClockSelectorTakesNoMoreThanItsLength.
+  it("reads a long selector and value of the clock's date once", () => {
+    const n = 400_000;
+    const started = performance.now();
+    expect(clockDatePart(".date".repeat(n / 5))).toBe(".date");
+    expect(clockDatePart(`${".date-line".repeat(n / 10)} x`)).toBeUndefined();
+    expect(clockDatePart(`${"(".repeat(n / 2)}${")".repeat(n / 2)}.date`)).toBe(".date");
+    expect(clockDatePart("[".repeat(n))).toBeUndefined();
+    for (const value of ["1".repeat(n), "a-".repeat(n / 2), "1.1.".repeat(n / 4), "-".repeat(n), "10px ".repeat(n / 5)]) {
+      clockMarginUndrawn(value);
+      clockDateUndrawn(".date-container", "margin-top", value, true);
+    }
+    expect(performance.now() - started).toBeLessThan(4000);
   });
 
   // CompatCheckerTest.aQuotedCommentOpenerDoesNotHideTheRulesAfterIt and ThemeResolverTest.aQuotedCommentOpenerIsTextNotAComment.

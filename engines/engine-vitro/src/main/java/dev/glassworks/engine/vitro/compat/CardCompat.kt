@@ -469,11 +469,11 @@ object CardCompat {
             val honored = verdicts.filterIsInstance<Sel.Honored>()
             if (honored.isEmpty()) continue
             val host = honored.any { it.host }
-            val dateParts = honored.mapNotNull { it.datePart }
+            val dateParts = honored.mapNotNullTo(LinkedHashSet()) { it.datePart }
             for ((name, value) in decls) for (part in dateParts) {
-                if (ClockDateStyles.undrawn(part, name, value)) propertyReasons += undrawnReason(key, "`$part { $name: ${loggable(value)} }`", NOT_DRAWN)
+                if (ClockDateStyles.undrawn(part, name, value, checkable(value))) propertyReasons += undrawnReason(key, "`$part { $name: ${loggable(value)} }`", NOT_DRAWN)
             }
-            val others = if (dateParts.size == honored.size) decls.filterNot { ClockDateStyles.settles(it.first) } else decls
+            val others = if (dateParts.isNotEmpty() && honored.all { it.datePart != null }) decls.filterNot { ClockDateStyles.settles(it.first) } else decls
             checkDeclarations(type, key, others, sheet, host, if (host) hostPlacement else emptyMap(), ignoresFontWeight, propertyReasons, notes)
         }
     }
@@ -679,7 +679,7 @@ object CardCompat {
             // `width: 300px !important` is placed at 300px); a winning calc() is still checked below.
             if (host && name in PLACEMENT && value != hostPlacement[name]) continue
             // A templated or var() value can't be checked here: the property alone decides.
-            val checkable = TPL !in value && !CssVarCalls.contains(rawValue)
+            val checkable = checkable(rawValue)
             if (name.startsWith("--")) {
                 if (type == "custom:horizon-card" && name.startsWith("--hc-")) {
                     reasons += unsupportedHere(key, shown())
@@ -721,6 +721,8 @@ object CardCompat {
             }
         }
     }
+
+    private fun checkable(value: String) = TPL !in value.lowercase(Locale.ROOT) && !CssVarCalls.contains(value)
 
     private fun undrawnReason(key: String, subject: String, why: String) = "card_mod `$key` $subject $why"
 

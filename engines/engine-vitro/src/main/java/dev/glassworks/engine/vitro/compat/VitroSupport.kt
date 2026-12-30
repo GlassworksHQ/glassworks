@@ -492,11 +492,17 @@ object VitroSupport {
         "padding-inline" to setOf("0", "0px"),
         "padding-inline-start" to setOf("0", "0px"),
         "padding-inline-end" to setOf("0", "0px"),
-        "border" to setOf("none", "0", "0px"),
-        "border-top" to setOf("none", "0", "0px"),
-        "border-right" to setOf("none", "0", "0px"),
-        "border-bottom" to setOf("none", "0", "0px"),
-        "border-left" to setOf("none", "0", "0px"),
+        "border" to setOf("none", "hidden", "0", "0px"),
+        "border-top" to setOf("none", "hidden", "0", "0px"),
+        "border-right" to setOf("none", "hidden", "0", "0px"),
+        "border-bottom" to setOf("none", "hidden", "0", "0px"),
+        "border-left" to setOf("none", "hidden", "0", "0px"),
+        // A width or a color alone draws no border: the style does.
+        "border-style" to setOf("none", "hidden"),
+        "border-top-style" to setOf("none", "hidden"),
+        "border-right-style" to setOf("none", "hidden"),
+        "border-bottom-style" to setOf("none", "hidden"),
+        "border-left-style" to setOf("none", "hidden"),
     )
 
     /** `display` values the Markdown renderer lays out (`-webkit-box` as a block, which a line clamp needs). */

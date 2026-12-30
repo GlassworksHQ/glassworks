@@ -686,28 +686,53 @@
     ],
     "border": [
       "none",
+      "hidden",
       "0",
       "0px"
     ],
     "border-top": [
       "none",
+      "hidden",
       "0",
       "0px"
     ],
     "border-right": [
       "none",
+      "hidden",
       "0",
       "0px"
     ],
     "border-bottom": [
       "none",
+      "hidden",
       "0",
       "0px"
     ],
     "border-left": [
       "none",
+      "hidden",
       "0",
       "0px"
+    ],
+    "border-style": [
+      "none",
+      "hidden"
+    ],
+    "border-top-style": [
+      "none",
+      "hidden"
+    ],
+    "border-right-style": [
+      "none",
+      "hidden"
+    ],
+    "border-bottom-style": [
+      "none",
+      "hidden"
+    ],
+    "border-left-style": [
+      "none",
+      "hidden"
     ]
   },
   "markdownDisplay": [

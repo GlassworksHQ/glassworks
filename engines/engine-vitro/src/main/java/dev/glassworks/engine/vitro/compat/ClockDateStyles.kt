@@ -4,48 +4,93 @@
 
 package dev.glassworks.engine.vitro.compat
 
-import dev.glassworks.engine.vitro.cards.CssSelector
+import dev.glassworks.engine.vitro.theme.splitCss
 import java.util.Locale
 
 /**
  * What a card-mod rule on the digital clock's date asks for that Vitro doesn't draw ([VitroSupport.CLOCK_DATE_UNDRAWN]).
  * The site's checker and the audit script read the same table, and `clock-date-style-cases.json` holds all three to it.
+ * Each text is read once from start to end, so a long one takes no more than its length.
  */
 internal object ClockDateStyles {
-    private val PART = Regex("""(?:^|[\s>+~])[^\s>+~]*(\.date-container|\.date-line|\.date(?![\w-])|ha-marquee-text)[^\s>+~]*$""")
-    private val GROUP = Regex("""\([^()]*\)|\[[^\]]*]""")
-    private val UNREAD_MARGIN = Regex("""(?:^|\s)(?:-[\d.]|[\d.]+%)""")
+    private const val CONTAINER = ".date-container"
+    private const val MARQUEE = "ha-marquee-text"
+    private val PARTS = setOf(CONTAINER, ".date", ".date-line")
     private val SPACES = Regex("""\s+""")
     private val WIDE = setOf("initial", "unset", "revert", "revert-layer", "inherit")
     private val NONE = setOf("0", "0px", "auto")
 
+    /** A length's sign, number and unit. */
+    private val LENGTH = Regex("""(?<![\w.])(-?)(\d+(?:\.\d+)?|\.\d+)([a-z]+|%)?""")
+    private val FUNCTION = Regex("""(?<![\w-])([a-z][\w-]*)\(""")
+
+    /** The units `MdCascade.length` reads for the date's own margin, and `CssLength.parse` for the card's. */
+    private val DATE_UNITS = setOf("px", "em", "rem", "pt")
+    private val CARD_UNITS = setOf("px", "em", "rem")
+
     /** HA's marquee keeps a line whole and cuts it at its box, whatever these say. */
     private val NO_EFFECT = setOf("white-space", "text-overflow")
 
-    /** The part of the date [selector] styles, or null when it styles something else. */
+    /** The part of the date [selector] styles, by its last compound outside brackets; null when it styles something else. */
     fun part(selector: String): String? {
-        var s = selector.trim()
-        while (GROUP.containsMatchIn(s)) s = GROUP.replace(s, "")
-        return PART.find(s)?.groupValues?.get(1)
+        val s = selector.trim()
+        var found: String? = null
+        var depth = 0
+        var starts = true
+        var i = 0
+        while (i < s.length) {
+            val c = s[i]
+            var next = i + 1
+            when {
+                c == '\\' -> next++
+                c == '(' || c == '[' -> depth++
+                c == ')' || c == ']' -> depth = maxOf(depth - 1, 0)
+                depth > 0 -> Unit
+                c.isWhitespace() || c == '>' || c == '+' || c == '~' -> found = null
+                c == '.' || starts && isName(c) -> {
+                    while (next < s.length && isName(s[next])) next++
+                    val name = s.substring(i, next)
+                    if (name in PARTS || name == MARQUEE) found = name
+                }
+            }
+            starts = depth == 0 && (c.isWhitespace() || c == '>' || c == '+' || c == '~')
+            i = next
+        }
+        return found
     }
 
-    /** Whether the clock leaves out its card's own margin [value]: one below zero or a share of the width (`CssLength.parseEdgeInsets`). */
-    fun marginUndrawn(value: String): Boolean = UNREAD_MARGIN.containsMatchIn(value)
+    private fun isName(c: Char) = c.isLetterOrDigit() || c == '-' || c == '_'
+
+    /**
+     * Whether the clock leaves out its card's own margin [value]: `CssLength.parseEdgeInsets` takes no length below zero, no
+     * share of the page or the width, and no function, and drops the whole value for one.
+     */
+    fun marginUndrawn(value: String): Boolean {
+        if (FUNCTION.containsMatchIn(value)) return true
+        val lengths = LENGTH.findAll(value).toList()
+        if (lengths.none { isSome(it) }) return false
+        return lengths.any { it.groupValues[1].isNotEmpty() && isSome(it) || it.groupValues[3].let { unit -> unit.isNotEmpty() && unit !in CARD_UNITS } }
+    }
+
+    private fun isSome(length: MatchResult) = length.groupValues[2].any { it in '1'..'9' }
 
     /** Whether [undrawn] answers for [name], so the clock's general checks don't. */
     fun settles(name: String): Boolean = name in VitroSupport.CLOCK_DATE_UNDRAWN || name in NO_EFFECT
 
-    fun undrawn(part: String, name: String, rawValue: String): Boolean {
+    /** [checkable]: [rawValue] has no `var()` and no template, whose length nobody knows here. */
+    fun undrawn(part: String, name: String, rawValue: String, checkable: Boolean): Boolean {
         val harmless = VitroSupport.CLOCK_DATE_UNDRAWN[name] ?: return false
         val value = rawValue.trim().lowercase(Locale.ROOT).replace(SPACES, " ")
-        val words = CssSelector.splitTopLevel(value, ' ')
+        val words = splitCss(value, ' ')
         if (words.all { it in harmless } || value in WIDE) return false
-        if (part != ".date-container") return true
-        return when (name) {
-            "margin-top", "margin-block-start" -> false
-            // Its top is drawn: the other sides have to be none.
-            "margin", "margin-block" -> words.drop(1).let { rest -> rest.isEmpty() || rest.any { it !in NONE } }
-            else -> true
-        }
+        if (part != CONTAINER) return true
+        // The container's top is drawn. With a shorthand, the other sides have to be none.
+        val top = when (name) {
+            "margin-top", "margin-block-start" -> value
+            "margin", "margin-block" -> words.first().takeIf { words.size > 1 && words.drop(1).all { side -> side in NONE } }
+            else -> null
+        } ?: return true
+        return checkable && (FUNCTION.findAll(top).any { it.groupValues[1] != "calc" } ||
+            LENGTH.findAll(top).any { isSome(it) && it.groupValues[3].isNotEmpty() && it.groupValues[3] !in DATE_UNITS })
     }
 }

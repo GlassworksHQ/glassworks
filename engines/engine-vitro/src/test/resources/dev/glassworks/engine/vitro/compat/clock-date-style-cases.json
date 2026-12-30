@@ -85,6 +85,64 @@
         ".date padding",
         ".date-line padding"
       ]
+    },
+    {
+      "what": "only while it's touched",
+      "css": ".date:hover { text-transform: uppercase; } .date-container:active .date { padding: 4px; } .date:is(:hover, :focus) { padding: 4px; }",
+      "undrawn": []
+    },
+    {
+      "what": "at rest too",
+      "css": ".date:not(:hover) { text-transform: uppercase; } .date-line:is(:hover, .date-line) { padding: 4px; }",
+      "undrawn": [
+        ".date text-transform",
+        ".date-line padding"
+      ]
+    },
+    {
+      "what": "a border by its longhands",
+      "css": ".date { border-style: solid; border-width: 2px; } .date-container { border-top-style: dashed; border-top-color: red; }",
+      "undrawn": [
+        ".date border-style",
+        ".date-container border-top-style"
+      ]
+    },
+    {
+      "what": "a border without a style is none",
+      "css": ".date { border-width: 2px; border-left-color: red; border-bottom-style: hidden; }",
+      "undrawn": []
+    },
+    {
+      "what": "a share of the width over the date",
+      "css": ".date-container { margin-top: 10%; }",
+      "undrawn": [
+        ".date-container margin-top"
+      ]
+    },
+    {
+      "what": "a share of the page over the date",
+      "css": ".date-container { margin: 2vh 0 0; } div.date-container { margin-block-start: calc(1vw + 4px); }",
+      "undrawn": [
+        ".date-container margin",
+        ".date-container margin-block-start"
+      ]
+    },
+    {
+      "what": "a length it can't work out",
+      "css": ".date-container { margin-top: clamp(4px, 2em, 20px); }",
+      "undrawn": [
+        ".date-container margin-top"
+      ]
+    },
+    {
+      "what": "lengths it can",
+      "css": ".date-container { margin-top: calc(4px + 0.5em); } div.date-container { margin-top: 1.5rem; } .clock-container + .date-container { margin: 0% 0 0; }",
+      "undrawn": []
+    },
+    {
+      "what": "a space only the page knows",
+      "css": ".date-container { margin-top: var(--gap); } div.date-container { margin-top: {{ 4 + 4 }}px; }",
+      "undrawn": []
     }
   ],
   "margins": [
@@ -115,6 +173,34 @@
     {
       "css": "ha-card { margin-top: var(--gap); }",
       "drawn": true
+    },
+    {
+      "css": "ha-card { margin: var(--gap) -4px; }",
+      "drawn": true
+    },
+    {
+      "css": "ha-card { margin: {{ 4 }}px 5%; }",
+      "drawn": true
+    },
+    {
+      "css": "ha-card { margin-top: 2vh; }",
+      "drawn": false
+    },
+    {
+      "css": "ha-card { margin-top: calc(8px + 4px); }",
+      "drawn": false
+    },
+    {
+      "css": "ha-card { margin: 0.5em 1rem 0; }",
+      "drawn": true
+    },
+    {
+      "css": "ha-card { margin-top: .5rem; }",
+      "drawn": true
+    },
+    {
+      "css": "ha-card { margin: 4px 0%; }",
+      "drawn": false
     }
   ]
 }

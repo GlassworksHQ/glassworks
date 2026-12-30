@@ -2228,13 +2228,13 @@ function checkSheet(card: Obj, type: string, key: string, rawCss: string, sheet:
     const ignoresFontWeight =
       type === "custom:mushroom-template-card" &&
       (!("features" in card) || card.features == null || (Array.isArray(card.features) && card.features.length === 0));
-    const dateParts = honored.flatMap((v) => (v.datePart === undefined ? [] : [v.datePart]));
+    const dateParts = new Set(honored.flatMap((v) => (v.datePart === undefined ? [] : [v.datePart])));
     for (const { name, value } of decls) {
       for (const part of dateParts) {
-        if (clockDateUndrawn(part, name, value)) propertyReasons.add(`card_mod \`${key}\` \`${part} { ${name}: ${shownValue(value)} }\` isn't drawn natively`);
+        if (clockDateUndrawn(part, name, value, isCheckable(value))) propertyReasons.add(`card_mod \`${key}\` \`${part} { ${name}: ${shownValue(value)} }\` isn't drawn natively`);
       }
     }
-    const others = dateParts.length === honored.length ? decls.filter((d) => !clockDateSettles(d.name)) : decls;
+    const others = dateParts.size > 0 && honored.every((v) => v.datePart !== undefined) ? decls.filter((d) => !clockDateSettles(d.name)) : decls;
     checkDeclarations(type, key, others, sheet, host, host ? hostPlacement : {}, ignoresFontWeight, propertyReasons, notes);
   }
 }
@@ -2273,6 +2273,9 @@ function undrawnShape(name: string, value: string): boolean {
   return value.startsWith("calc(") ? value.includes("%") : /^[^"'].*[%/]|^[^"']\S*\s+\S|^[^"'a-z]*\d(?!px|r?em|[\d.])[a-z]/.test(value);
 }
 
+/** A templated or var() value can't be checked here: the property alone decides. */
+const isCheckable = (value: string): boolean => !value.toLowerCase().includes(TPL) && !hasCssVar(value);
+
 /** Checks one rule's declarations against what Vitro draws for its sheet (CardCompat.checkDeclarations). */
 function checkDeclarations(
   type: string,
@@ -2298,7 +2301,7 @@ function checkDeclarations(
     // On the card itself only the placement that wins the cascade counts.
     if (host && PLACEMENT.has(name) && value !== hostPlacement[name]) continue;
     // A templated or var() value can't be checked here: the property alone decides.
-    const checkable = !value.includes(TPL) && !hasCssVar(rawValue);
+    const checkable = isCheckable(rawValue);
     if (name.startsWith("--")) {
       if (type === "custom:horizon-card" && name.startsWith("--hc-")) {
         reasons.add(`card_mod \`${key}\` ${shown()} isn't supported here`);

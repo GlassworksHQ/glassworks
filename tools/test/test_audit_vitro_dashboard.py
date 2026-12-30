@@ -401,6 +401,20 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 self.assertEqual([" ".join(m) for m in re.findall(r"`(\S+) \{ ([\w-]+) \}` isn't drawn natively", out)], case["undrawn"], out)
                 self.assertEqual("WARN" in out, bool(case["undrawn"]), out)
 
+    def test_a_long_clock_sheet_takes_no_more_than_its_length(self):
+        n = 400_000
+        started = time.perf_counter()
+        for text, part in ((".date" * (n // 5), ".date"), (".date-line" * (n // 10) + " x", None), ("(" * (n // 2) + ")" * (n // 2) + ".date", ".date"),
+                           ("[" * n, None), (".date:is(" * 30_000, ".date"), ("." * n, None)):
+            self.assertEqual(auditor.clock_date_part(text), part, text[:20])
+            auditor.needs_interaction(text)
+        for value in ("1" * n, "a-" * (n // 2), "1.1." * (n // 4), "-" * n, "10px " * (n // 5)):
+            auditor.clock_margin_undrawn(value)
+            auditor.clock_date_leaves_out(".date-container", "margin-top", value)
+        sheet = ".date," * 8_000 + ".date { " + "padding: 4px; " * 4_000 + "}"
+        self.assertEqual(auditor.clock_date_undrawn(sheet), [".date { padding }"])
+        self.assertLess(time.perf_counter() - started, 20)
+
     def test_auto_entities_inner_lists_match_engine_shared_cases(self):
         cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
         cases = json.loads(cases_path.read_text(encoding="utf-8"))["cards"]

@@ -8,6 +8,7 @@ import dev.glassworks.engine.vitro.cards.CssSelector
 import dev.glassworks.engine.vitro.compat.CardCompat
 import dev.glassworks.engine.vitro.compat.CardRoute
 import dev.glassworks.engine.vitro.compat.CardVerdict
+import dev.glassworks.engine.vitro.compat.ClockDateStyles
 import dev.glassworks.engine.vitro.compat.CompatChecker
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.VitroSupport
@@ -354,6 +355,22 @@ class CompatCheckerTest {
             assertEquals(what, undrawn, v.notes.flatMap { n -> named.findAll(n).map { it.groupValues[1] + " " + it.groupValues[2] } }.distinct())
             if (undrawn.isEmpty()) assertEquals(what, emptyList<String>(), v.notes)
         }
+    }
+
+    @Test
+    fun aLongClockSelectorTakesNoMoreThanItsLength() {
+        val n = 400_000
+        val started = System.nanoTime()
+        assertEquals(".date", ClockDateStyles.part(".date".repeat(n / 5)))
+        assertEquals(null, ClockDateStyles.part(".date-line".repeat(n / 10) + " x"))
+        assertEquals(".date", ClockDateStyles.part("(".repeat(n / 2) + ")".repeat(n / 2) + ".date"))
+        assertEquals(null, ClockDateStyles.part("[".repeat(n)))
+        for (value in listOf("1".repeat(n), "a-".repeat(n / 2), "1.1.".repeat(n / 4), "-".repeat(n), "10px ".repeat(n / 5))) {
+            ClockDateStyles.marginUndrawn(value)
+            ClockDateStyles.undrawn(".date-container", "margin-top", value, checkable = true)
+        }
+        val ms = (System.nanoTime() - started) / 1_000_000
+        assertTrue("$ms ms", ms < 10_000)
     }
 
     @Test
