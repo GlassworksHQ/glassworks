@@ -135,20 +135,163 @@ mirror11_debloat_apply() {
   return 0
 }
 
+# The computers allowed over ADB, in /adb_keys too. The Mirror 1.1's libadbd.so doesn't know $ADB_KEYS (2026-12-30,
+# research/stock-android.md): adbd refuses computers that are only in there. frame_boot (glassworks_frame.sh) mounts
+# $BOOT/gw_adb_keys, a file in RAM, over /adb_keys, and adbd reads that at each connection. So the agent keeps that file
+# equal to the installer's key plus $ADB_KEYS, minus what was removed on Manage. Nothing is written to a partition.
+#   - Mounted whenever adbd checks keys, empty too: the stock /adb_keys under it holds the maker's own key, which must
+#     not count. Only persist.glassworks.adb_auth=off takes the mount away.
+#   - Rewritten in place: a new file moved over it would leave the mount on the old one. Emptied first, so a write cut
+#     short leaves fewer keys, never a removed one, and the next pass (or the next agent) writes it again.
+#   - $ADB_GONE keeps the fingerprints removed on Manage ($ADB_REVOKED the installer's): Android remembers keys itself
+#     and can write one back. Such a key is taken out of $ADB_KEYS again, so it stays out under any agent. Allowing that
+#     computer again takes Manage, not Android's own dialog.
+#   - Keys allowed once are never in $ADB_KEYS, so never here.
+# `true >`, not `: >`: a redirection that fails on `:`, a special builtin, would end this script.
+ADB_ROOT=${GWA_ADB_ROOT:-/adb_keys}
+ADB_RAM=$BOOT/gw_adb_keys
+ADB_GONE=$DIR/adb-removed
+ADB_SYNCED=""; ADB_SYNC_SAID=""; ADB_KICK=""; ADB_BACK=""
+
+mirror11_adb_off() { [ "$(getprop "$ADB_AUTH_PROP" 2>/dev/null)" = off ]; }
+mirror11_adb_mounted() { grep -q " $ADB_ROOT " "${GWA_MOUNTS:-/proc/mounts}" 2>/dev/null; }
+mirror11_adb_ours() { # /adb_keys is $ADB_RAM
+  oi_=$(stat -c %d:%i "$ADB_RAM" 2>/dev/null) && [ -n "$oi_" ] && [ "$oi_" = "$(stat -c %d:%i "$ADB_ROOT" 2>/dev/null)" ]
+}
+mirror11_adb_covered() { # our cover is on top: /dev/null itself, not just any device
+  mirror11_adb_mounted && ci_=$(stat -Lc %d:%i /dev/null 2>/dev/null) && [ -n "$ci_" ] &&
+    [ "$ci_" = "$(stat -Lc %d:%i "$ADB_ROOT" 2>/dev/null)" ]
+}
+mirror11_adb_cover() { # nobody gets in: an empty file over whatever /adb_keys shows now
+  mirror11_adb_covered && return 0
+  if mirror11_adb_mounted; then mount -o bind /dev/null "$ADB_ROOT" 2>/dev/null; return; fi
+  # The stock file showed: whoever came in on the maker's key goes.
+  mount -o bind /dev/null "$ADB_ROOT" 2>/dev/null && ADB_KICK=1
+}
+mirror11_adb_show() { # $ADB_RAM, just written, on top. The stock file never shows on the way: 1 leaves things as they were
+  # Another mount is right under the cover, ours as a rule: uncovered. So at most three pile up while umount works. If
+  # umount fails too, each round of a failed and a good write adds two, until a restart: no limit, or nobody gets in.
+  while mirror11_adb_covered && [ "$(grep -c " $ADB_ROOT " "${GWA_MOUNTS:-/proc/mounts}" 2>/dev/null)" -gt 1 ]; do
+    umount "$ADB_ROOT" 2>/dev/null || break
+  done
+  mirror11_adb_ours && return 0
+  if mirror11_adb_covered; then   # over the cover, which stays: under it is the stock file
+    mount -o bind "$ADB_RAM" "$ADB_ROOT" 2>/dev/null && mirror11_adb_ours && return 0
+    sy_="couldn't mount the key file"; return 1
+  fi
+  if mirror11_adb_mounted; then sy_="something else is mounted there"; return 1; fi
+  # The stock file shows: an older boot image doesn't mount once the installer's key is removed, it failed, or adb_auth
+  # was off.
+  if [ -f "$ADB_ROOT" ] && mount -o bind "$ADB_RAM" "$ADB_ROOT" 2>/dev/null && mirror11_adb_ours; then
+    ADB_KICK=1; return 0
+  fi
+  sy_="couldn't mount the key file"
+  mirror11_adb_cover; return 1
+}
+mirror11_adb_sources() { # changes when the wanted keys may have
+  mirror11_adb_off && echo off
+  stat -c '%n %d:%i:%s %y %z' "$ADB_KEYS" "$ADB_REVOKED" "$ADB_GONE" 2>/dev/null
+}
+mirror11_adb_target() { stat -c '%n %d:%i:%s %y' "$ADB_RAM" "$ADB_ROOT" 2>/dev/null; }
+mirror11_adb_want() { # the key lines adbd should take, one per computer. ADB_BACK: removed ones that are in $ADB_KEYS
+  wn_=" "; ADB_BACK=""
+  for wf_ in "$BOOT/glassworks_adb_keys" "$ADB_KEYS"; do
+    [ -f "$wf_" ] && [ ! -L "$wf_" ] || continue
+    while IFS= read -r wk_ || [ -n "$wk_" ]; do
+      adb_line_ok "$wk_" || continue
+      wp_=$(adb_fp "$wk_") || continue
+      case "$wn_" in *" $wp_ "*) continue ;; esac
+      wn_="$wn_$wp_ "
+      if grep -qxF "$wp_" "$ADB_GONE" 2>/dev/null; then ADB_BACK="$ADB_BACK $wp_"; continue; fi
+      if adb_revoked "$wp_"; then
+        # Without the app, firstboot may have put the installer's key back for a new install: left in Android's list.
+        [ ! -d "$APP_DATA" ] || ADB_BACK="$ADB_BACK $wp_"
+        continue
+      fi
+      printf '%s\n' "$wk_" || return 1
+    done < "$wf_"
+  done
+}
+mirror11_adb_put() { # file: its keys into $ADB_RAM, in place. After a failure $ADB_RAM is empty, or can't be trusted.
+  [ ! -L "$ADB_RAM" ] || rm -f "$ADB_RAM"
+  cmp -s "$1" "$ADB_RAM" && return 0
+  cat "$1" 2>/dev/null > "$ADB_RAM"
+  chmod 0644 "$ADB_RAM" 2>/dev/null
+  # adbd reads either: at each start Magisk's daemon labels frame_boot's file system_file, and the installer's key works.
+  chcon u:object_r:adb_keys_file:s0 "$ADB_RAM" 2>/dev/null || chcon u:object_r:system_file:s0 "$ADB_RAM" 2>/dev/null
+  cmp -s "$1" "$ADB_RAM" && return 0
+  true 2>/dev/null > "$ADB_RAM"
+  return 1
+}
+mirror11_adb_sync() { # [force]: 0 when adbd's file holds exactly the wanted keys (and is mounted, when it should be)
+  ss_=$(mirror11_adb_sources)
+  [ -z "$1" ] && [ -n "$ADB_SYNCED" ] && [ "$ADB_SYNCED" = "$ss_|$(mirror11_adb_target)" ] && return 0
+  ADB_SYNCED=""; sy_=""; new_=$ADB_RAM.new   # in RAM too: a full /data doesn't lock anyone out
+  mirror11_adb_want 2>/dev/null > "$new_" || { true 2>/dev/null > "$new_"; sy_="couldn't list the allowed computers"; }
+  put_=1; mirror11_adb_put "$new_" || { put_=""; sy_="couldn't write the key file"; }
+  for back_ in $ADB_BACK; do
+    adb_has "$back_" || continue
+    adb_build "$back_" "" && adb_write "$ADB_KEYS.gw.tmp" || sy_="couldn't take a removed computer out of Android's list"
+  done
+  if mirror11_adb_off; then :   # mirror11_adb_settle lets /adb_keys go
+  elif [ -z "$put_" ]; then
+    # $ADB_RAM may still hold a removed key, or not be there: never mounted like that.
+    mirror11_adb_cover || sy_="couldn't write the key file, nor cover $ADB_ROOT"
+  else mirror11_adb_show
+  fi
+  rm -f "$new_"
+  if [ -n "$sy_" ]; then
+    [ "$sy_" = "$ADB_SYNC_SAID" ] || say "adb: $ADB_ROOT: $sy_"
+    ADB_SYNC_SAID=$sy_; return 1
+  fi
+  ADB_SYNC_SAID=""; ADB_SYNCED="$ss_|$(mirror11_adb_target)"
+}
+mirror11_adb_ram_has() { # fingerprint
+  [ -f "$ADB_RAM" ] || return 1
+  while IFS= read -r rk_ || [ -n "$rk_" ]; do [ "$(adb_fp "$rk_")" = "$1" ] && return 0; done < "$ADB_RAM"
+  return 1
+}
+mirror11_adb_gone() { # fingerprint add|drop
+  if [ "$2" = drop ] && ! grep -qxF "$1" "$ADB_GONE" 2>/dev/null; then return 0; fi
+  if { grep -vxF "$1" "$ADB_GONE" 2>/dev/null; [ "$2" != add ] || echo "$1"; } > "$ADB_GONE.tmp" &&
+    if [ "$2" = add ]; then grep -qxF "$1" "$ADB_GONE.tmp"; else ! grep -qxF "$1" "$ADB_GONE.tmp"; fi &&
+    chmod 600 "$ADB_GONE.tmp" && mv -f "$ADB_GONE.tmp" "$ADB_GONE"; then
+    return 0
+  fi
+  rm -f "$ADB_GONE.tmp"
+  return 1
+}
+adb_changed() { # see glassworks_agent_lib.sh
+  case "$1" in
+    allow)
+      mirror11_adb_gone "$2" drop && mirror11_adb_sync force || return 1
+      # adb_auth=off: /adb_keys isn't ours then.
+      mirror11_adb_off || mirror11_adb_ram_has "$2" ;;
+    remove)
+      # The installer's is in $ADB_REVOKED already. As before, its removal ends the connections there are.
+      if adb_installer "$2"; then ADB_KICK=1; else mirror11_adb_gone "$2" add || return 1; fi
+      # A failed write leaves the file empty: only the key still being in there is a failure.
+      mirror11_adb_sync force
+      ! mirror11_adb_ram_has "$2" || ! mirror11_adb_ours ;;
+  esac
+}
+mirror11_adb_settle() { # after a pass: adb_auth=off lets /adb_keys go, and adbd restarts when it has to
+  # Every layer of ours, down to the stock file or to another program's mount.
+  while mirror11_adb_off && { mirror11_adb_covered || { mirror11_adb_mounted && mirror11_adb_ours; }; }; do
+    umount "$ADB_ROOT" 2>/dev/null || break
+    ADB_KICK=1
+  done
+  [ -z "$ADB_KICK" ] || { ADB_KICK=""; setprop ctl.restart adbd 2>/dev/null; }
+}
+
 tz_start
 portal_start
 ov_apply
 mirror11_debloat_apply
 adb_harden
 adb_restore
+mirror11_adb_sync
 adb_start
-mirror11_adb_revoke_sync() {
-  if [ -f "$DIR/adb-revoked" ] || [ "$(getprop persist.glassworks.adb_auth 2>/dev/null)" = off ]; then
-    if grep -q ' /adb_keys ' /proc/mounts 2>/dev/null; then
-      umount /adb_keys 2>/dev/null && setprop ctl.restart adbd 2>/dev/null
-    fi
-  fi
-}
 
 # File-based app -> agent request bridge for SELinux Enforcing user builds:
 # Stock Mirror 1.1 (verified live 2026-12-12) denies unprivileged setprop on persist.glassworks.* (0x18)
@@ -199,7 +342,8 @@ while true; do
   mirror11_poll_requests
   adb_harden
   adb_request
-  mirror11_adb_revoke_sync
+  mirror11_adb_sync
+  mirror11_adb_settle
   adb_dialog_close
   adb_list
   bt_publish

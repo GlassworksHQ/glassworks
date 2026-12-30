@@ -57,7 +57,7 @@ internal class Holders(private val ground: View) {
         val up = of(parent)
         h.settle(
             v, up.x + v.left - parent.scrollX, up.y + v.top - parent.scrollY, up.alpha * v.alpha,
-            shown = up.shown && v.visibility == View.VISIBLE, moved = up.moved || !v.matrix.isIdentity,
+            shown = up.shown && v.visibility == View.VISIBLE && (parent as? HaGridLayout)?.isHeldBack(v) != true, moved = up.moved || !v.matrix.isIdentity,
         )
         return h
     }

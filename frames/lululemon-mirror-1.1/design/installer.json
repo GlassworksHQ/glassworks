@@ -48,13 +48,15 @@
     },
     "recoveryNote": {
       "title": "Use 1.8 V UART only — never 3.3 V or 5 V",
-      "body": "The A53_UART header on the NXP i.MX8M Mini board is strictly 1.8 V logic. Connect TX, RX, and GND with a 1.8 V USB-TTL adapter alongside a USB data cable to this computer."
+      "body": "The A53_UART header on the NXP i.MX8M Mini board is strictly 1.8 V logic. Connect TX, RX, and GND with a 1.8 V USB-TTL adapter alongside a USB data cable to this computer.",
+      "scope": "power"
     },
+    "kilnFromStep": 2,
     "recoverySteps": [
       "**Open the rear cover** and connect a **1.8 V USB-TTL adapter** (115200 8N1) to `A53_UART` (TX, RX, GND).",
       "**Connect the USB data cable** from the Mirror's USB port to this computer.",
-      "**Click Connect below** and choose your USB-TTL serial port.",
-      "**Power on the Mirror** — Kiln sends Enter to interrupt autoboot and catch `u-boot=>` (if it boots past U-Boot, power-cycle once more or catch `u-boot=>` in a terminal and close it before clicking Connect)."
+      "**Click Connect** and choose your USB-TTL serial port.",
+      "**Power on the Mirror** — Kiln sends Enter to interrupt autoboot and catch `u-boot=>` (if it boots past U-Boot, power-cycle once more or catch `u-boot=>` in a terminal and close it before connecting)."
     ],
     "felPick": "1.8 V USB-TTL Serial Port (A53_UART)",
     "drivers": {

@@ -570,11 +570,12 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
     val ofPage = scheduler.buildingIndex >= 0
     val row = MasonryColumnsLayout(context) { px(if ((if (ofPage) viewport.widthDp else widthDp) < 600) 600f else 500f) }.apply { applyViewPadding(this, ctx) }
     val columns = (0 until count).map { cardColumn(ctx) }
-    val masonry = if (mixed) PreparedMasonry(ahead.orEmpty(), columns) {
-        val current = HaMasonry.place(cards, viewport.widthDp, states, sidebar.docked) { shownNow(it, ctx) }
-        current.first.contentEquals(placement)
-    } else null
-    inputs?.partial = masonry
+    inputs?.partial = if (mixed) PreparedMasonry(ahead.orEmpty(), columns) else null
+    // Home Assistant deals the cards as the page opens: a condition may have turned since.
+    if (scheduler.sliceAll) inputs?.stillFits = {
+        val now = CardStates(store, ::peekState, ctx.haConfig())
+        HaMasonry.place(placed.map { it.value }, viewport.widthDp, now, sidebar.docked) { shownNow(it, ctx) }.first.contentEquals(placement)
+    }
     columns.forEach { row.addView(it, LinearLayout.LayoutParams(0, WRAP_CONTENT)) }
     val viewIndex = scheduler.buildingIndex
     // hui-masonry-view._updateColumns counts viewport media queries, then

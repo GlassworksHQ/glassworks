@@ -370,6 +370,7 @@ class VitroView(
     /** The engine replaces the session for [cardContext] on origin changes and clears it on close. Main thread. */
     var session: VitroSession? = null
         set(value) {
+            CardModSizes.follow(this, field, value)
             field?.energyChecks?.remove(this)
             field?.scriptForms?.leave(this)
             if (field != null && field !== value) { field?.loadingSlots = null; scheduler.loading.clear() }
