@@ -134,7 +134,7 @@ function useGuideClient(frameId: string, routePath?: string, given?: InstallSupp
 
 /** Tracks which section is in view and mirrors its `#guide-*` hash passively so a screen-sleep or reload keeps your place. */
 function useActiveSection(ids: readonly string[], initialSection?: string) {
-  const [active, setActive] = useState(() => (initialSection && ids.includes(initialSection) ? initialSection : ids[0] ?? ''));
+  const [active, setActive] = useState(() => (initialSection && ids.includes(initialSection) ? initialSection : ids.at(0) ?? ''));
 
   useEffect(() => {
     const hash = window.location.hash.replace(/^#/, '');
@@ -205,7 +205,7 @@ function onTabListKeyDown<T extends string>(
   else if (key === 'end') nextIdx = ids.length - 1;
   if (nextIdx === undefined) return;
   e.preventDefault();
-  const nextId = ids[nextIdx];
+  const nextId = ids.at(nextIdx);
   if (nextId === undefined) return;
   select(nextId);
   document.getElementById(`${tabPrefix}-tab-${nextId}`)?.focus();
@@ -619,7 +619,7 @@ export function WizardReadingGuide({
                     tabIndex={m.id === method?.id ? 0 : -1}
                     onClick={() => { setMethodId(m.id); }}
                     onKeyDown={(e) => {
-                      const currentId = method?.id ?? methodIds[0];
+                      const currentId = method?.id ?? methodIds.at(0);
                       if (currentId !== undefined) onTabListKeyDown(e, methodIds, currentId, setMethodId, 'method');
                     }}
                   >
@@ -718,7 +718,7 @@ export function WizardReadingGuide({
       ? t('undo.remove.skipLauncher', { maker: frame.launcherOffIfSkipped, app: frame.app })
       : t('undo.remove.skip', { the, app: frame.app });
 
-  const primaryUndoDetail = frame.undo[undoDepths[0] ?? 'keep'].detail;
+  const primaryUndoDetail = frame.undo[undoDepths.at(0) ?? 'keep'].detail;
 
   return (
     <Shell
@@ -856,7 +856,7 @@ export function WizardReadingGuide({
                   ))}
                 </div>
               ) : (
-                <p className="small">{frame.undo[undoDepths[0] ?? 'keep'].restored}</p>
+                <p className="small">{frame.undo[undoDepths.at(0) ?? 'keep'].restored}</p>
               )}
               {frame.help.undoCli ? (
                 <Collapsible.Root open={cliOpen} onOpenChange={setCliOpen} className={g.disclosure}>

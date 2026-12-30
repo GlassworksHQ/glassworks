@@ -26,7 +26,7 @@ const GF_EXP = new Uint8Array(512);
 const GF_LOG = new Uint8Array(256);
 
 function byteAt(arr: Uint8Array | readonly number[], i: number): number {
-  return arr[i] ?? 0;
+  return arr.at(i) ?? 0;
 }
 
 {
@@ -258,7 +258,7 @@ export function encodeQr(text: string): { size: number; modules: Uint8Array } | 
       for (let c = 0; c < size; c++) {
         if (!fixed[r * size + c] && maskBit(mask, r, c)) {
           const idx = r * size + c;
-          candidate[idx] = (candidate[idx] ?? 0) ^ 1;
+          candidate[idx] = byteAt(candidate, idx) ^ 1;
         }
       }
     }
