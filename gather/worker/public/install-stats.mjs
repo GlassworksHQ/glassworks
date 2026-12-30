@@ -211,6 +211,17 @@ export const steps = {
   restart: 'Restarting',
   return: 'Coming back after the restart',
 };
+// The parts of an install each of them can be in: writing the loader already counts as a write.
+const stepPhases = {
+  pick: ['connect'],
+  open: ['connect'],
+  read: ['boot'],
+  copy: ['boot'],
+  write: ['boot', 'flash'],
+  restart: ['boot', 'flash'],
+  return: ['boot'],
+};
+export const stepFits = (step, phase) => allowed(steps, step) && stepPhases[step].includes(phase);
 export const systems = {
   windows: 'Windows',
   macos: 'macOS',
@@ -314,13 +325,13 @@ export function validOutcome(event, frames) {
   if (event.firmware !== undefined && event.build !== undefined && event.firmware === event.build) return false;
   if (event.kiln !== undefined && kilnBuildTime(event.kiln) === undefined) return false;
   if (event.system !== undefined && !allowed(systems, event.system)) return false;
-  if (event.step !== undefined && !allowed(steps, event.step)) return false;
+  if (event.step !== undefined && !stepFits(event.step, event.phase)) return false;
   if (event.try !== undefined && (!Number.isInteger(event.try) || event.try < 1 || event.try > tryRanges.length))
     return false;
   // closing the browser's list tries nothing
   if (event.reason === 'usbNotPicked' && event.result === 'abandoned' && event.try !== undefined) return false;
-  const version = ['result', 'frame', 'firmware', 'build', 'android', 'kiln'];
-  const common = [...version, 'system', 'try'];
+  const version = ['result', 'frame', 'firmware', 'build', 'android'];
+  const common = [...version, 'kiln', 'system', 'try'];
   if (event.result === 'success') {
     return (
       knownKeys(event, [...common, 'duration']) &&

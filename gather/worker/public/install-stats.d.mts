@@ -44,6 +44,8 @@ export declare function versionSources(frame: string): {
 };
 export declare const steps: Record<InstallStep, string>;
 export declare const systems: Record<ClientSystem, string>;
+/** Whether this part of an install can stop at this step; Gather refuses any other pair. */
+export declare function stepFits(step: InstallStep, phase: InstallPhase): boolean;
 export declare function kilnBuildTime(value: unknown): number | undefined;
 export declare const errors: Record<string, string>;
 export declare const abandonReasons: Record<AbandonReason, string>;

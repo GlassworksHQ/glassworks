@@ -5,13 +5,14 @@ import { kilnBuildTime } from './install-stats.mjs';
 
 /** Below this many, nothing is split by the computer's system, and nothing is compared or given as a percentage. */
 export const fewest = 5;
-/** What counts as worse: this much more often, and this unlikely to be luck. */
-const muchMore = 0.3;
+/** What counts as worse: at least this many points more in 100, and this unlikely to be luck. */
+const muchMore = 30;
 const luck = 0.01;
 
 /**
  * One result as the separate weekly counts it is added to. The version of the device, the computer's system and
- * Kiln's build are never kept together, and the number of the try only with Kiln's build.
+ * Kiln's build are never kept together. The number of the try stays with Kiln's build; with the system, only whether it
+ * was the first.
  */
 export function counts(input) {
   const { try: nth, kiln, system, ...result } = input;
@@ -25,10 +26,15 @@ export function counts(input) {
         system,
         result: result.result,
         ...(nth && { first: nth === 1 }),
-        ...((result.result === 'failure' || result.reason === 'usbNotPicked') && { reason: result.reason }),
+        ...((result.result === 'failure' || result.reason === 'usbNotPicked') && { reason: known(result) }),
       },
     }),
   };
+}
+
+// A loader reason without its step is what older Kilns said about any error they had no name for.
+function known({ reason, step }) {
+  return reason === 'loaderStart' && !step ? 'other' : reason;
 }
 
 const sum = (rows, test = () => true) => rows.reduce((n, row) => (test(row) ? n + row.count : n), 0);
@@ -53,7 +59,8 @@ export function chance(a, n, b, m) {
 
 /**
  * Since which build first tries stop more often. Kiln is deployed many times a day, so one build has a result or two:
- * this compares all builds from one on with all before it. `few`: there is nothing to compare yet.
+ * this compares all builds from one on with all before it. A first try that was left counts on neither side. `few`:
+ * there is nothing to compare yet.
  */
 export function jump(builds) {
   const known = builds
@@ -70,7 +77,8 @@ export function jump(builds) {
     const after = all(known.slice(i));
     if (before.of < fewest || after.of < fewest) continue;
     if (best === 'few') best = 'none';
-    if (after.stopped / after.of - before.stopped / before.of < muchMore) continue;
+    // in whole numbers: 0.7 - 0.4 isn't quite 0.3
+    if (100 * (after.stopped * before.of - before.stopped * after.of) < muchMore * before.of * after.of) continue;
     const p = chance(after.stopped, after.of, before.stopped, before.of);
     if (p >= least) continue;
     least = p;
@@ -94,7 +102,8 @@ export function frameInstalls(results, builds, systems) {
       const all = totals(own);
       const results_ = results.filter((row) => row.frame === frame && row.result !== 'download');
       const mine = systems.filter((row) => row.frame === frame);
-      const perBuild = by(own, 'kiln').sort(([a], [b]) => (a < b ? 1 : -1));
+      const real = (kiln) => (kilnBuildTime(kiln) === undefined ? '' : 'z') + kiln; // newest first, then those without a time
+      const perBuild = by(own, 'kiln').sort(([a], [b]) => (real(a) < real(b) ? 1 : -1));
       return {
         frame,
         ...all,

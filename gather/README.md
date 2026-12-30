@@ -119,7 +119,7 @@ and completion times follow the frame and version filters. The breakdown lists t
 stopped installs first.
 Failures and abandoned runs (closing the tab, leaving the flow or canceling a picker) include a step, fixed
 reason and last confirmed milestone. When the connect part stops, they can also name where: choosing or opening the
-device, the first read, the loader's copies, writing the loader, restarting or coming back. An error Kiln has no name
+device, the first read, the loader's copies, sending the loader, restarting or coming back. An error Kiln has no name
 for is only `other` and that place. Successes include an elapsed time range. APK download clicks include the
 build line (`generic` or `legacy`) and ABI (`arm64-v8a` or `armeabi-v7a`). No log text, device identifier,
 build fingerprint, account, receipt, URL, filename, exact timestamp or duration is accepted.
@@ -129,22 +129,26 @@ a result whether it was the 1st, 2nd, 3rd to 5th or a later try, so first tries 
 two results belong together. After a reload, in another browser or on another computer, an install starts at the 1st
 try again, so the number is about right, not exact. Closing the browser's device list isn't a try.
 
-- **Started** are the first tries. **Finished** are all completed installs, with how many tries they took. **Stopped
-  tries** are all that stopped.
+- **Started** are the first tries. **Finished** are the completed installs, with how many tries they took. **Stopped
+  tries** are all that stopped. A result that doesn't say which try it was is in none of them; the page says how many.
+- Everything below that panel counts **every try**, as before. With a version chosen there's a rate only from five
+  finished installs of it, since installs are counted apart from versions.
 - **Stops more often since** marks the Kiln build since which first tries stop more often. Kiln is deployed many times a
   day, so this compares all builds from one on with all before it, never a single one. It needs five first tries on each
-  side, at least 30 points more stops, and a chance under 1 in 100 of being luck. It can still be wrong: look at the
-  changes and the reasons.
+  side, at least 30 points more stops, and a chance under 1 in 100 of being luck. First tries that were left count on
+  neither side. It can still be wrong: look at the changes and the reasons.
 - **By computer system** is given out from five started installs of a frame on, here and in `gather_inbox`. There's no
   rate for fewer than five installs either. The number is `fewest` in
   [install-tries.mjs](worker/public/install-tries.mjs).
 
 One result is added to separate weekly counts. The firmware, the computer's system and Kiln's build are never kept
-together, and the try only with Kiln's build. The new counts keep no order of arrival. When a frame has a single result
-in a week, someone with the database could still tell which entries belong together.
+together. The range of tries stays with Kiln's build; with the system, only whether it was the first. The new counts
+keep no order of arrival. When a frame has a single result in a week, someone with the counts could still tell which
+entries belong together.
 
-Older Kilns send none of this and still count. The page says how many results have no try number. Their reason
-`loaderStart` also stood for errors without a name, so it's shown as "cause unknown".
+Older Kilns send none of this and still count. Their reason `loaderStart` also stood for errors without a name, so it's
+shown as "cause unknown". A Kiln version more than a day ahead is refused. One older than 60 days, or beyond 60 per frame
+and week, counts as "other".
 
 **Deploy the Worker before a Kiln that sends something new.** It refuses fields and reasons it doesn't know.
 

@@ -89,15 +89,17 @@ function stat(label, value, detail, cls = '') {
   return box('stat ' + cls, part('span', label), part('strong', value), part('small', detail));
 }
 
-// As far as the counts say: results of older Kilns, and of frames without a try number, count as an install each.
-function installsIn(rows, starts) {
+// As far as the counts say: a result that doesn't say which try it was counts as an install of its own. Installs are
+// counted apart from versions, so of one version only the finished ones are known to be separate.
+function installsIn(rows, starts, version) {
+  if (version) return total(only(rows, 'success'));
   return groups(rows, (row) => row.frame).reduce((n, [frame, some]) => {
     const own = starts.find((x) => x.frame === frame);
     return n + (own ? own.started + own.untracked : total(some));
   }, 0);
 }
 
-function summary(rows, frame, nameOf, starts) {
+function summary(rows, { frame, version }, nameOf, starts) {
   const done = total(only(rows, 'success'));
   const stops = only(rows, 'failure');
   const stopped = total(stops);
@@ -110,16 +112,18 @@ function summary(rows, frame, nameOf, starts) {
     ? number(done) +
       ' of ' +
       number(all) +
-      ' completed' +
+      ' tries finished' +
       (abandonedCount ? ' (excl. ' + number(abandonedCount) + ' abandoned)' : '')
     : 'No completed or failed installs yet';
-  const completion = stat('Completion rate', rate(done, all, installsIn([...only(rows, 'success'), ...stops], starts)), completionDetail);
-  if (all) completion.append(share(done, stopped));
+  const known = installsIn([...only(rows, 'success'), ...stops], starts, version);
+  const completion = stat('Tries that finished', rate(done, all, known), completionDetail);
+  if (all && known >= fewest) completion.append(share(done, stopped));
   const [cause] = groups(stops, reasonOf);
   const installRows = rows.filter((row) => row.result !== 'download');
   const [largest] = groups(installRows.length ? installRows : rows, frame ? versionLabel : (row) => nameOf(row.frame));
   const kinds = groups(rows, frame ? versionLabel : (row) => row.frame).length;
   const resultDetail =
+    'Every try: ' +
     number(done) +
     '\u00a0completed, ' +
     number(stopped) +
@@ -129,7 +133,7 @@ function summary(rows, frame, nameOf, starts) {
     stat('Results', number(all + abandonedCount), resultDetail),
     completion,
     cause
-      ? stat('Most common stop', cause[0], number(total(cause[1])) + ' of ' + number(stopped) + ' stopped installs', 'words')
+      ? stat('Most common stop', cause[0], number(total(cause[1])) + ' of ' + number(stopped) + ' stopped tries', 'words')
       : stat('Most common stop', 'None', 'Nothing stopped in this period', 'words'),
   ];
   if (abandonedCount) {
@@ -326,7 +330,7 @@ function outcome(label, cls, rows, render, empty) {
   return box('outcome', title, rows.length ? render(rows) : part('p', empty));
 }
 
-function breakdown(rows, nameOf, starts) {
+function breakdown(rows, nameOf, starts, version) {
   const list = groups(rows, (row) => row.frame).sort(
     (a, b) =>
       total(only(b[1], 'failure')) - total(only(a[1], 'failure')) ||
@@ -334,7 +338,7 @@ function breakdown(rows, nameOf, starts) {
   );
   const section = part('section', '', 'breakdown');
   const head = box('head', part('h2', 'By frame'));
-  if (list.length > 1) head.append(part('small', 'Most stopped first'));
+  head.append(part('small', list.length > 1 ? 'Every try, most stopped first' : 'Every try'));
   section.append(head);
   for (const [frame, own] of list) {
     const done = only(own, 'success');
@@ -342,7 +346,7 @@ function breakdown(rows, nameOf, starts) {
     const abandoned = only(own, 'abandoned');
     const downloaded = only(own, 'download');
     const resultCount = total(done) + total(stopped);
-    const known = installsIn([...done, ...stopped], starts);
+    const known = installsIn([...done, ...stopped], starts, version);
     const abandonedCount = total(abandoned);
     const downloadCount = total(downloaded);
     const extraOutcomes = (abandonedCount ? 1 : 0) + (downloadCount ? 1 : 0);
@@ -351,8 +355,8 @@ function breakdown(rows, nameOf, starts) {
     if (resultCount > 0) {
       parts.push(
         number(resultCount) +
-          (resultCount === 1 ? ' result' : ' results') +
-          (known < fewest ? '' : ' · ' + rate(total(done), resultCount, known) + ' completed'),
+          (resultCount === 1 ? ' try' : ' tries') +
+          (known < fewest ? '' : ' · ' + rate(total(done), resultCount, known) + ' finished'),
       );
     }
     if (abandonedCount > 0) parts.push(number(abandonedCount) + ' abandoned');
@@ -360,7 +364,7 @@ function breakdown(rows, nameOf, starts) {
       parts.push(number(downloadCount) + (downloadCount === 1 ? ' APK download' : ' APK downloads'));
     }
     const about = box('about', part('h3', nameOf(frame)), part('small', parts.join(' · ')));
-    if (resultCount > 0) about.append(share(total(done), total(stopped)));
+    if (resultCount > 0 && known >= fewest) about.append(share(total(done), total(stopped)));
     card.append(
       about,
       outcome('Stopped', 'failure', stopped, stops, 'No stopped installs.'),
@@ -384,7 +388,7 @@ function buildName(kiln) {
 const commit = (kiln) => kiln.slice(-7);
 
 function markOf({ jump }) {
-  if (typeof jump !== 'object') return;
+  if (!jump || typeof jump !== 'object') return;
   const { kiln, before, after } = jump;
   const mark = box('mark', part('b', 'Stops more often since ' + buildName(kiln) + ' UTC'));
   const text = part(
@@ -398,12 +402,14 @@ function markOf({ jump }) {
       number(before.of) +
       '. ',
   );
-  const link = part('a', 'What changed in Kiln');
-  link.href =
-    'https://github.com/GlassworksHQ/glassworks/compare/' + commit(before.kiln) + '...' + commit(kiln);
-  link.target = '_blank';
-  link.rel = 'noreferrer';
-  text.append(link);
+  // the same commit deployed again changed nothing
+  if (commit(before.kiln) !== commit(kiln)) {
+    const link = part('a', 'What changed in Kiln');
+    link.href = 'https://github.com/GlassworksHQ/glassworks/compare/' + commit(before.kiln) + '...' + commit(kiln);
+    link.target = '_blank';
+    link.rel = 'noreferrer';
+    text.append(link);
+  }
   mark.append(text);
   return mark;
 }
@@ -449,8 +455,8 @@ function install(own, nameOf) {
   if (own.untracked)
     notes.push(
       own.untracked === 1
-        ? '1 result from an older Kiln has no try number.'
-        : number(own.untracked) + ' results from an older Kiln have no try number.',
+        ? '1 more result doesn’t say which try it was, so it isn’t in these numbers.'
+        : number(own.untracked) + ' more results don’t say which try they were, so they aren’t in these numbers.',
     );
   for (const note of notes) item.append(part('p', note));
   return item;
@@ -459,7 +465,7 @@ function install(own, nameOf) {
 function table(first, rows) {
   const body = part('table', '', 'split');
   const head = part('tr');
-  for (const label of [first, 'Started', 'Finished', 'Stopped', 'Left']) {
+  for (const label of [first, 'Started', 'Finished', 'Stopped tries', 'Left']) {
     const cell = part('th', label);
     cell.scope = 'col';
     head.append(cell);
@@ -489,7 +495,7 @@ function splits(own) {
     table('Build', newest.map((b) => ({ name: buildName(b.kiln), detail: kilnBuildTime(b.kiln) === undefined ? '' : commit(b.kiln), own: b }))),
   );
   if (own.builds.length > shownBuilds)
-    builds.append(part('small', 'And ' + plural(own.builds.length - shownBuilds, 'older build.', 'older builds.')));
+    builds.append(part('small', 'And ' + plural(own.builds.length - shownBuilds, 'more build.', 'more builds.')));
   if (own.jump === 'few')
     builds.append(
       part('small', 'Too few to compare builds. That takes ' + number(fewest) + ' first tries before and after.'),
@@ -499,6 +505,7 @@ function splits(own) {
     by.append(
       part('p', 'Shown from ' + number(fewest) + ' started installs on. This frame has ' + number(own.started) + '.'),
     );
+  else if (!own.systems.length) by.append(part('p', 'No result has said its computer system yet.'));
   else
     by.append(
       table(
@@ -520,14 +527,18 @@ function splits(own) {
 
 /** Installs by their first tries, above the results. Nothing at all from a Worker that doesn't count them yet. */
 function starts(all, chosen, nameOf) {
+  if (!all) return [];
   const own = all.filter((x) => !chosen.frame || x.frame === chosen.frame);
-  if (!own.length) return [];
   const panel = box('panel', box('head', part('h2', 'Installs'), part('small', 'Counted by first tries')));
   if (chosen.version) {
     panel.append(part('p', 'Installs are counted apart from versions. Choose all versions to see them.'));
     return [panel];
   }
-  const worse = (x) => typeof x.jump === 'object';
+  if (!own.length) {
+    panel.append(part('p', 'None of these results says which try it was. Newer versions of Kiln do.'));
+    return [panel];
+  }
+  const worse = (x) => !!x.jump && typeof x.jump === 'object';
   const list = part('ul', '', 'installs');
   own.sort((a, b) => worse(b) - worse(a) || b.stopped - a.stopped || b.started - a.started);
   for (const x of own) list.append(install(x, nameOf));
@@ -594,10 +605,10 @@ export function installs(view, data, chosen = { frame: '', version: '' }) {
         : number(downloadCount) + (downloadCount === 1 ? ' APK download' : ' APK downloads');
     status.textContent = summaryText + ' since ' + day(from) + ', UTC';
     results.replaceChildren(
-      ...starts(data.installs ?? [], chosen, nameOf),
-      summary(shown, chosen.frame, nameOf, data.installs ?? []),
+      ...starts(data.installs, chosen, nameOf),
+      summary(shown, chosen, nameOf, data.installs ?? []),
       box('panels', trend(weeks.filter(matches), from), durations(only(shown, 'success'))),
-      breakdown(shown, nameOf, data.installs ?? []),
+      breakdown(shown, nameOf, data.installs ?? [], chosen.version),
     );
   }
   function choose(frame, version) {
