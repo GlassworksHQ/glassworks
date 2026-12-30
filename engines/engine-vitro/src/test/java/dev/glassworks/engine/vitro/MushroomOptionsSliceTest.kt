@@ -355,7 +355,8 @@ class MushroomOptionsSliceTest {
             val minus = pill.getChildAt(0)
             val label = pill.getChildAt(1)
             val plus = pill.getChildAt(2)
-            val expectedH = Math.round(42f * dp)
+            // Mushroom 5.3.0: --control-height is 42 dp in default layout and 36 dp (--icon-size) in horizontal layout.
+            val expectedH = Math.round((if (layout == "horizontal") 36f else 42f) * dp)
             assertTrue("$layout@$widthDp pill width", pill.width > 0)
             assertTrue("$layout@$widthDp pill height ${pill.height} vs $expectedH", kotlin.math.abs(pill.height - expectedH) <= 2)
             assertTrue("$layout@$widthDp value vertically inside pill", label.top >= 0 && label.bottom <= pill.height)

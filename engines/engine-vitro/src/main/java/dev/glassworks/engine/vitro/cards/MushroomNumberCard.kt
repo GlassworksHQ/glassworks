@@ -19,9 +19,12 @@ import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.i18n.Catalog
 import org.json.JSONObject
 import java.math.BigDecimal
 import java.math.RoundingMode
+
+private val T = Catalog("vitro")
 
 /**
  * Native `custom:mushroom-number-card` (Mushroom 5.3.0) for `number` and `input_number`: a slider
@@ -64,8 +67,8 @@ class MushroomNumberCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
                     }
                     return btn to iv
                 }
-                val (mBtn, mIcon) = stepper("mdi:minus", "Decrease", -1)
-                val (pBtn, pIcon) = stepper("mdi:plus", "Increase", +1)
+                val (mBtn, mIcon) = stepper("mdi:minus", T("vitro.climate.decrease"), -1)
+                val (pBtn, pIcon) = stepper("mdi:plus", T("vitro.climate.increase"), +1)
                 minus = mBtn
                 minusIcon = mIcon
                 plus = pBtn
