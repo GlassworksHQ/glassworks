@@ -443,14 +443,14 @@ class ReplySpeakerTest {
     @Test fun aReplyNeverComesBackToThisPanel() {
         val own = player(OWN, mac = "02:00:00:00:00:01")
         val mine = mapOf(
-            "its own player" to arrayOf(player(KITCHEN, mac = "020000000001")),
-            "in Music Assistant, by its ID there" to arrayOf(other(KITCHEN, ids = listOf(MUSIC_ID))),
-            "in Music Assistant, by its MAC" to arrayOf(other(KITCHEN, ids = listOf("up020000000001"))),
-            "a group with it" to arrayOf(own, other(KITCHEN, members = listOf(BEDROOM, OWN))),
-            "a group in a group" to arrayOf(own, other(KITCHEN, members = listOf(BEDROOM)), other(BEDROOM, members = listOf(KITCHEN, OWN))),
+            "its own player" to players(player(KITCHEN, mac = "020000000001")),
+            "in Music Assistant, by its ID there" to players(other(KITCHEN, ids = listOf(MUSIC_ID))),
+            "in Music Assistant, by its MAC" to players(other(KITCHEN, ids = listOf("up020000000001"))),
+            "a group with it" to players(own, other(KITCHEN, members = listOf(BEDROOM, OWN))),
+            "a group in a group" to players(own, other(KITCHEN, members = listOf(BEDROOM)), other(BEDROOM, members = listOf(KITCHEN, OWN))),
         )
         for ((what, list) in mine) {
-            ready(list = players(*list))
+            ready(list = list)
             assertEquals(what, ReplySpeaker.Status.OWN, replies.status)
             assertTrue(what, replies.streamsReplies)
             assertTrue("$what isn't offered either", replies.speakers.isEmpty())
