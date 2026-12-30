@@ -113,8 +113,37 @@ panel_wifi() {
   if [[ $WIFI_OWNER == unknown ]] && ! adb shell ip -4 -o addr show wlan0 2>/dev/null | grep -q 'inet '; then WIFI_OWNER=none; fi
   return 0
 }
-global() { adb shell settings get global "$1" | tr -d '\r' || true; }
+# Android's network check, which "Block Aqara cloud" turned off. Only the frame agent knows its old value: with the block off
+# it puts that back, and says off even if that failed, so the value decides. As networkCheckBack in installer/src/provision.ts.
+block_prop() { adb shell getprop persist.glassworks.aqara_block | tr -d '\r' || true; }
 aqara_block() { adb shell getprop sys.glassworks.aqara.block | tr -d '\r' || true; } # the frame agent's word on it
+net_value() { adb shell "timeout 10 settings get global captive_portal_mode" | tr -d '\r' || true; } # 0: off, "null": unset (on)
+NET_VALUE="" NET_PROP="" NET_OFF=0
+net_check_back() { # [again]: once before Glassworks goes, and once after it is gone. 20 s at most; never a reason to stop.
+  local prop status again=0 tries=20 settle=1 i
+  prop=$(block_prop) status=$(aqara_block)
+  # The app may have written the block on just before it was stopped, and the agent not have seen it yet
+  if [[ ${1:-} == again ]]; then
+    if [[ $NET_VALUE == 0 || -z $NET_VALUE ]]; then tries=6; fi
+    if [[ $prop != off && ( $NET_OFF -eq 1 || $NET_PROP == off ) ]]; then again=1; [[ $tries -eq 6 ]] || settle=8; fi
+  fi
+  NET_PROP=$prop NET_VALUE=$(net_value)
+  if [[ $again -eq 0 && ( $NET_VALUE != 0 || -z $status || $status == off ) ]]; then return 0; fi
+  adb shell setprop persist.glassworks.aqara_block off || return 0
+  NET_OFF=1
+  for ((i = 1; i <= tries; i++)); do
+    sleep 1
+    if [[ $i -ge $settle && $(aqara_block) == off ]]; then break; fi
+  done
+  NET_VALUE=$(net_value)
+}
+net_check_warn() {
+  case $NET_VALUE in
+    0) echo "  To turn Android's network check back on, run: adb shell settings delete global captive_portal_mode" >&2
+      echo "  It is still off, and without it the panel won't notice when a Wi-Fi network needs you to sign in." >&2 ;;
+    "") echo "  WARNING: could not read Android's network check (adb shell settings get global captive_portal_mode; 0 is off)" >&2 ;;
+  esac
+}
 # Glassworks is gone, by a package listing that worked (a failed listing says nothing).
 absent() { local l; l=$(adb shell pm list packages "$PKG") || return 1; ! tr -d '\r' <<<"$l" | grep -qx "package:$PKG"; }
 wifi_at_risk() { [[ $WIFI_OWNER == kiosk || $WIFI_OWNER == unknown ]]; }
@@ -492,14 +521,7 @@ if [[ $UNDO -eq 1 ]]; then
   try adb shell service call A_device_control 7 i32 1 i32 0
   try adb shell pm enable com.baidu.input_auto
   try adb shell ime set com.baidu.input_auto/.ImeService
-  # "Block Aqara cloud" turned Android's network check off, and only the frame agent knows its old value: with the
-  # block off it puts that back. 20 s at most; never a reason to stop.
-  if [[ $DRY -eq 1 ]]; then echo "  + adb shell setprop persist.glassworks.aqara_block off   # if the frame agent's block is on"
-  elif [[ $(global captive_portal_mode) == 0 && -n $(aqara_block) && $(aqara_block) != off ]]; then
-    adb shell setprop persist.glassworks.aqara_block off || true
-    for _ in $(seq 1 20); do [[ $(aqara_block) == off ]] && break; sleep 1; done
-    [[ $(aqara_block) == off ]] || echo "  WARNING: could not confirm that Android's network check is back (adb shell settings get global captive_portal_mode)" >&2
-  fi
+  if [[ $DRY -eq 1 ]]; then echo "  + adb shell setprop persist.glassworks.aqara_block off   # if the frame agent's block is on"; else net_check_back; fi
   # Remove the kiosk (it restarts itself as a foreground service, so stopping it is not enough);
   # fall back to disabling it. Reinstall with this script.
   try adb shell am force-stop "$PKG"
@@ -529,6 +551,7 @@ if [[ $UNDO -eq 1 ]]; then
     elif ! absent; then APP_AFTER_UNDO=failed
     fi # pm refuses both for a package that isn't there: an earlier --undo that stopped at the HOME check removed it
   fi
+  if [[ $DRY -eq 0 ]]; then net_check_back again; net_check_warn; fi
   # Radio (frames/aqara-s1-plus/docs/radio.md): the app kept Aqara's radio services stopped ("Off" mode) and blocked
   # ha_master, Aqara's cloud link. Start them in provider-first order; they are init services, so a
   # reboot would bring them back as well.

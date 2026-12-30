@@ -592,7 +592,7 @@ export function undoDone(u: UndoState, frame: KilnFrame): DoneState {
   if (u.appsBack && u.removal) {
     return { title: t('undo.restored.title'), body: t('undo.result.restarting'), removal: u.removal };
   }
-  return { title: t('undo.restored.title'), body, ...(u.appsBack && u.left?.length ? { left: u.left } : {}), ...(skipped && frame.launcherOffIfSkipped ? { launcherOff: frame.launcherOffIfSkipped } : {}) };
+  return { title: t('undo.restored.title'), body, ...(u.appsBack && u.left?.length && undoDepth(u, frame) === 'keep' ? { left: u.left } : {}), ...(skipped && frame.launcherOffIfSkipped ? { launcherOff: frame.launcherOffIfSkipped } : {}) };
 }
 
 /** Whether Undo's Continue goes on to recovery mode: the give-back is behind it, as far as this depth needs. */
