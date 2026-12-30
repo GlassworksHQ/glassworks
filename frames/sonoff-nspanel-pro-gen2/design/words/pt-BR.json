@@ -14,6 +14,7 @@
         "back": "O Glassworks foi desinstalado ou desativado",
         "stillOn": "O Glassworks ainda está ativo"
       }
-    }
+    },
+    "usbConnectStep": "**Conecte um cabo de dados USB-C** deste computador à porta interna inferior direita (mantenha a base traseira de relés desconectada) e **aguarde o painel iniciar**."
   }
 }

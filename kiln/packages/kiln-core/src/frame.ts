@@ -20,11 +20,13 @@ export interface RecoveryMethod {
   title: string;
   detail: string;
   steps: string[];
-  note?: { title: string; body: string; link?: { text: string; href: string } };
+  note?: { title: string; body: string; scope?: 'power' | 'cable' | 'recovery'; link?: { text: string; href: string } };
   /** Whether to show the frame's animated recovery diagram beside `steps` (defaults to false when methods are used). */
   showRecovery?: boolean;
   /** Optional browser-assisted action before Connect (`adb-loader` calls `Panel.rebootToLoader()` over WebUSB ADB). */
   action?: 'adb-loader';
+  /** 0-based index of the first step in `steps` that requires Kiln to be open (used to place the browser handoff before it). */
+  kilnFromStep?: number;
 }
 
 /** What Kiln's screens say for a frame: its installer.json `words`. */
@@ -64,8 +66,14 @@ export interface FrameWords {
    * beside the drawing, to tick off. Without them, the drawing's chips alone.
    */
   recoverySteps?: string[];
-  /** Optional hardware warning shown prominently on the Connect screen (e.g. a USB cable requirement). */
-  recoveryNote?: { title: string; body: string; link?: { text: string; href: string } };
+  /** 0-based index of the first step in `recoverySteps` that requires Kiln to be open (used to place the browser handoff before it). */
+  kilnFromStep?: number;
+  /** Number of leading steps in `recoverySteps` needed to physically reach an internal USB port (shown before ADB Undo steps). */
+  usbAccessSteps?: number;
+  /** Step appended after `usbAccessSteps` on Undo step 2 to plug the internal USB cable in and let the panel boot normally. */
+  usbConnectStep?: string;
+  /** Optional hardware warning shown prominently on the Connect screen (e.g. a USB cable requirement or mains warning). */
+  recoveryNote?: { title: string; body: string; scope?: 'power' | 'cable' | 'recovery'; link?: { text: string; href: string } };
   /** Optional troubleshooting note shown on the error screen only after Connect fails (e.g. Android "No command"). */
   recoveryHelp?: { title: string; body: string };
   /**
@@ -147,6 +155,8 @@ export interface FrameCode {
   launcherOffIfSkipped?: string;
   /** Display name when the recipe reports launcher enablement separately. */
   undoLauncher?: string;
+  /** True when `giveBack()` automatically restarts the panel into recovery mode (`inRecovery: true`). */
+  rebootsToRecoveryOnRemoval?: boolean;
   /**
    * Undo's `keep` depth: the device's own apps back, ours removed or disabled. `inRecovery`: it also restarted the device
    * into recovery mode by itself (e.g. `reboot:bootloader` where that lands in the loader), so the person needn't.
@@ -289,8 +299,25 @@ export function frameWords(w: unknown, silent: readonly string[]): FrameWords {
   if (o.recoverySteps !== undefined && (!Array.isArray(o.recoverySteps) || !o.recoverySteps.length || o.recoverySteps.some((x) => typeof x !== 'string' || !x))) {
     throw new Error('installer.json words.recoverySteps: one non-empty line per step');
   }
+  if (o.kilnFromStep !== undefined) {
+    if (!Number.isInteger(o.kilnFromStep) || o.kilnFromStep < 0 || !o.recoverySteps || o.kilnFromStep >= o.recoverySteps.length) {
+      throw new Error('installer.json words.kilnFromStep: must be a valid index into recoverySteps');
+    }
+  }
+  if (o.usbAccessSteps !== undefined) {
+    if (!Number.isInteger(o.usbAccessSteps) || o.usbAccessSteps < 1 || !o.recoverySteps || o.usbAccessSteps > o.recoverySteps.length) {
+      throw new Error('installer.json words.usbAccessSteps: must be a valid prefix length of recoverySteps');
+    }
+  }
+  if (o.usbConnectStep !== undefined && (typeof o.usbConnectStep !== 'string' || !o.usbConnectStep)) {
+    throw new Error('installer.json words.usbConnectStep: must be a non-empty string');
+  }
   if (o.recoveryNote !== undefined) {
     need(o.recoveryNote, 'recoveryNote.', ['title', 'body']);
+    const scope: unknown = o.recoveryNote.scope;
+    if (scope !== undefined && scope !== 'power' && scope !== 'cable' && scope !== 'recovery') {
+      throw new Error(`installer.json words.recoveryNote.scope: unknown scope ${String(scope)}`);
+    }
     if (o.recoveryNote.link !== undefined) need(o.recoveryNote.link, 'recoveryNote.link.', ['text', 'href']);
   }
   if (o.recoveryHelp !== undefined) {
@@ -320,6 +347,10 @@ export function frameWords(w: unknown, silent: readonly string[]): FrameWords {
       const action: unknown = m.action;
       if (action !== undefined && action !== 'adb-loader') {
         throw new Error(`installer.json words.${p}action: unknown action ${String(action)}`);
+      }
+      const kilnFromStep: unknown = m.kilnFromStep;
+      if (kilnFromStep !== undefined && (typeof kilnFromStep !== 'number' || !Number.isInteger(kilnFromStep) || kilnFromStep < 0 || kilnFromStep >= m.steps.length)) {
+        throw new Error(`installer.json words.${p}kilnFromStep: must be a valid index into steps`);
       }
     }
   }

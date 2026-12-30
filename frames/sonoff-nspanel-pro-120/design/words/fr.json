@@ -92,7 +92,8 @@
         "word": "Non confirmées",
         "line": "Kiln n’a pas pu vérifier cela tout seul — regarde dans Paramètres → Appareil sur ton panneau."
       }
-    }
+    },
+    "usbConnectStep": "**Branchez un câble de données micro-USB** depuis cet ordinateur sur la prise interne au bas de la carte (laissez le boîtier d’alimentation arrière débranché) et **attendez que le panneau démarre**."
   },
   "picker": {
     "needs": [
