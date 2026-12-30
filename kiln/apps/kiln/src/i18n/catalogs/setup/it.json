@@ -57,6 +57,7 @@
   "ha.signIn.here": "Apertura della pagina di accesso a Home Assistant. Dopo l’accesso tornerai qui automaticamente.",
   "ha.signIn.window": "Accedi a Home Assistant nella finestra che si è aperta. La procedura proseguirà automaticamente quando il pannello avrà effettuato l’accesso.",
   "ha.error.noSignInPage": "La pagina di accesso del tuo pannello non è ancora pronta. Controlla che sia connesso al Wi-Fi e riprova.",
+  "ha.error.needsIPv4": "Il pannello è connesso. Per accedere da Kiln, la rete deve assegnare al pannello un indirizzo IPv4.",
   "ha.error.popUpBlocked": "Il browser ha bloccato la finestra di accesso. Consenti i pop-up per questa pagina, poi riprova.",
   "ha.signIn.closed": "La finestra si è chiusa prima che il pannello completasse l’accesso. Accedi di nuovo.",
   "radio.status": "Stato: {status}",
