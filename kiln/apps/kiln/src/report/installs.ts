@@ -137,7 +137,7 @@ export function classifyError(error?: unknown, raw?: string): string | undefined
   if (/NO_MATCHING_ABIS/i.test(msg)) return 'unsupportedDevice';
 
   if (/secure boot is enabled/i.test(msg)) return 'secureBoot';
-  if (/did not finish starting/i.test(msg)) return 'startup';
+  if (/did(?: not|n\x27t) finish starting/i.test(msg)) return 'startup';
   if (/two reads of /i.test(msg) && /differ/i.test(msg)) return 'bootMismatch';
   if (/Copy A read back differs|Copy B changed/i.test(msg)) return 'verify';
   if (
@@ -230,15 +230,11 @@ export function failureFacts(s: WizardState, error?: unknown, stage?: WizardBoot
       ? 'loaderReconnect'
       : stage === 'boot'
         ? 'other'
-        : stage === 'waitAdb'
-          ? 'startup'
-          : phase === 'boot'
-            ? 'other'
-            : phase === 'setup'
-              ? 'appUnreachable'
-              : phase === 'connect'
-                ? 'deviceCheck'
-                : 'other';
+        : phase === 'setup'
+          ? 'appUnreachable'
+          : phase === 'connect'
+            ? 'deviceCheck'
+            : 'other';
   const code = d?.loader === 'unconfirmed' ? 'loaderRecovery' : reason(checkCode ?? classified ?? fallback);
   const step = connectStep(s, error, stage);
   return { phase, last, code, ...(step && stepFits(step, phase) && { step }) };
@@ -351,7 +347,9 @@ export function imageFailure(
     return {
       phase: 'startup',
       code:
-        classified && (TRANSPORT_CODES.has(classified) || classified === 'wrongPanel') ? classified : 'startup',
+        classified && (TRANSPORT_CODES.has(classified) || classified === 'wrongPanel' || classified === 'startup')
+          ? classified
+          : 'other',
       last: 'written',
     };
   }

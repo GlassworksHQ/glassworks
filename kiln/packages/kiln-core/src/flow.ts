@@ -11,6 +11,10 @@ import { PendingReset, StorageNotErased, WipeFailed, assertNoPendingReset, check
 
 /** How long one adb check may take before the connection counts as gone (adbd restarted under it). */
 const ADB_CHECK_MS = 10_000;
+/** Off USB for longer than this during its first start, a panel isn't just restarting: someone moved it, or picked it late. */
+const AWAY_MS = 60_000;
+/** What such a panel gets at least, to finish starting, from the moment it is back. */
+const BACK_MS = 3 * 60_000;
 
 /** A timeout proves only that Kiln never saw Android report a completed startup. */
 export class StartupUnconfirmed extends Error {
@@ -549,25 +553,34 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
     }
   }
 
-  /** Step 9: the patched Android authorizes this browser's key on first boot. */
+  /**
+   * Step 9: the patched Android authorizes this browser's key on first boot. `timeoutMs` is the panel's time to start. A
+   * panel that is soon back is still starting, or keeps restarting, so that time counts. One that was away for over a minute
+   * was picked late, or moved to another socket: that time doesn't count, however long it is, and the panel gets three
+   * minutes at least from there.
+   */
   async connectAdb(timeoutMs = 6 * 60_000): Promise<PanelShell> {
-    const until = Date.now() + timeoutMs;
+    let until = Date.now() + timeoutMs;
     await this.sleep(15_000);
     while (Date.now() < until) {
+      const from = Date.now();
       // Allowed before (a re-run, or the same browser): found without a click.
       const p = await this.findOrAsk('adb', () => this.d.devices.knownAdb(this.d.key), () => this.d.devices.requestAdb(this.d.key), 10_000);
+      const now = Date.now(), away = now - from;
+      if (away > AWAY_MS) until = Math.max(until + away, now + BACK_MS);
       this.log('adb connected; waiting for Android to finish starting');
+      let answers = true;
       while (Date.now() < until) {
         // adbd can restart while Android starts (a frame's rc closing network adb restarts it): the
         // connection then answers nothing, so each check has its own deadline and a dead one means connecting again.
         const r = await p.run('getprop sys.boot_completed', AbortSignal.timeout(ADB_CHECK_MS)).catch(() => undefined);
-        if (!r) break;
+        if (!r) { answers = false; break; }
         if (r.out.trim() === '1') return p;
         await this.sleep(2000);
       }
-      this.log('adb stopped answering (adbd restarted?); connecting again');
+      this.log(answers ? 'Android isn\'t ready yet' : 'adb stopped answering (adbd restarted?); connecting again');
       await Promise.race([p.close?.().catch(() => {}), this.sleep(1000)]);
-      await this.sleep(2000);
+      if (!answers) await this.sleep(2000);
     }
     throw new StartupUnconfirmed();
   }
