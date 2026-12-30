@@ -86,7 +86,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
     internal var planBuilds: Int = 0
         private set
 
-    private val memory = PreparedViewMemory(owner)
+    private val memory = PreparedViewMemory(owner) { clock() }
     private val tick = Runnable { onIdleTick() }
 
     /** Looks again after memory was short, on a panel nobody touches. */
@@ -396,6 +396,8 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         ticksRun++
         if (!canScheduleNow()) return
         if (waitForDrops()) return
+        val settles = memory.settledAt - clock()
+        if (settles > 0 && !memoryInfo().lowMemory) return retryTick(settles)
         // Android has nothing to spare: the panel may be left alone until it has.
         if (currentBudget().maxViews == 0) retryIn(LOW_MEMORY_COOLDOWN_MS) else owner.mainHandler.removeCallbacks(retry)
         // Only prepare once the currently shown view has finished building.
@@ -570,6 +572,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         val buildT0 = if (timing != null) System.nanoTime() else 0L
         preparedUserId = plan.userId
         val route = plan.routes[target] ?: return
+        memory.starts(target, budget)
         val built = owner.buildView(target, viewCfg, theme, iconWeb = route.islands, sliceAll = true, nativeOnly = true) ?: return
         if (timing != null) timing("buildView", target, System.nanoTime() - buildT0)
         if (!memory.measure(target, currentBudget())) return scheduleLater(NEXT_VIEW_DELAY_MS)
