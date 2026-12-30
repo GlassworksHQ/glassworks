@@ -75,7 +75,7 @@ internal fun VitroView.fallbackDecision(
         popUps.openCardReason(view)?.let { return WebFallback.Decision(it) }
     }
     return view.webFallback
-        ?: NewerCards.decision(view, session?.haConfig?.invoke(), energy)
+        ?: newerCards(view, energy)
         ?: view.iconColors.fixed.firstNotNullOfOrNull { iconColorDecision(view, it.cards, it.colors) }
         ?: iconRoute?.fallback
         ?: analogFaceThemeDecision(view)
@@ -94,8 +94,15 @@ internal fun VitroView.fallbackDecision(
         }
 }
 
+/**
+ * [NewerCards] for a view people made. The Energy panel's are generated for the release and only of cards Vitro draws: when Home
+ * Assistant goes back a release, the last one's stay until the new ones are there.
+ */
+private fun VitroView.newerCards(view: ViewConfig, energy: dev.glassworks.engine.vitro.energy.EnergyResources?): WebFallback.Decision? =
+    if (header.isEnergyPanel) null else NewerCards.decision(view, session?.haConfig?.invoke(), energy)
+
 /** [NewerCards], for a view that isn't open yet. */
-internal fun VitroView.newerCardReason(view: ViewConfig): String? = NewerCards.decision(view, session?.haConfig?.invoke(), session?.energyResources)?.reason
+internal fun VitroView.newerCardReason(view: ViewConfig): String? = newerCards(view, session?.energyResources)?.reason
 
 /** Cheap config check first. Only inspect generated cards when some possible color needs the browser. */
 private fun VitroView.matchedDecision(view: ViewConfig, scripts: IslandScripts): WebFallback.Decision? {

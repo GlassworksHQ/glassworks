@@ -4076,10 +4076,16 @@ class HaDashboardClientTest {
         c.roundTrip()
         assertFalse("it waits for the words", decided())
         server.energyPrefs = JSONObject("""{"devices":[],"fixed_costs":[],"sources":[{"resource":"heat","type":"meter","stat_energy_from":"sensor.heat"}]}""")
-        val sockets = server.connectUrls.size
+        // The next connection has nothing of its own yet as the words arrive.
+        server.holdTypes += listOf("get_panels", "config/entity_registry/list_for_display", "energy/get_prefs")
+        val panels = server.commands("get_panels").size
         server.dropConnection()
-        server.awaitReconnect("the next connection") { server.connectUrls.size > sockets && c.haVersion.isNotEmpty() }
+        server.awaitReconnect("the next connection") { server.commands("get_panels").size > panels }
         hold.countDown()
+        assertTrue(HaFrontend.awaitIdle())
+        c.roundTrip()
+        assertFalse("the last connection's panel", decided())
+        for (type in listOf("get_panels", "config/entity_registry/list_for_display", "energy/get_prefs")) server.release(type)
         awaitCondition("the next connection's panel") { decided() }
         assertTrue(listener.failedConfigs.isEmpty())
         assertEquals("only what this one said", listOf(listOf("heat")), energyViews().distinct())
