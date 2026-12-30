@@ -93,6 +93,7 @@ class SetupStage(context: Context) : View(context) {
         set(v) {
             if (v === field) return
             field = v
+            devices = emptyList() // they stand elsewhere now
             settle()
             if (lampCame && scene == null) lampComes(still = true) // the welcome is up, and has another size
         }
@@ -646,13 +647,7 @@ class SetupStage(context: Context) : View(context) {
     private fun link(on: Boolean?) {
         if (on == null) { devices.forEach { clock.to(it.gone, 1f, 260f, LINEAR) }; if (clock.still) devices = emptyList(); return }
         if (devices.isEmpty() || devices.first().gone.goal > 0f) {
-            // Around the stack: as far from it as the screen is wide, where they're over the words.
-            val k = if (max(shape.width, shape.height) > 1_000f) 1.48f else if (shape.over) .86f * min(1f, shape.width / 390f) else min(shape.rest.unit / 1.9f, 1.48f)
-            val least = (if (shape.scale > 1f) 29f else 21f) + 6f // never past the edge
-            devices = DEVICES.map { (icon, wide, tall) ->
-                val (x, y) = (if (shape.over) tall else wide).let { (x, y) -> besideBack(shape.rest.x + x * k, max(least, shape.rest.y + y * k), least - 6f) }
-                Device(icon, x * dp, y * dp)
-            }
+            devices = shape.around.zip(DEVICES) { at, icon -> Device(icon, at.x * dp, at.y * dp) }
             devices.forEachIndexed { j, d -> clock.to(d.t, 1f, 520f, LINEAR, 300f + 70f * j) }
         }
         devices.forEachIndexed { j, d ->
@@ -662,13 +657,7 @@ class SetupStage(context: Context) : View(context) {
     }
 
     /** Where those are (tests). */
-    val around: List<android.graphics.RectF> get() = ((if (shape.scale > 1f) 29f else 21f) * dp).let { r -> devices.map { android.graphics.RectF(it.x - r, it.y - r, it.x + r, it.y + r) } }
-
-    /** Where a tile goes that is [half] of its width to each side: beside the back arrow or under it, whichever is closer, never in a finger's way. */
-    private fun besideBack(x: Float, y: Float, half: Float): Pair<Float, Float> {
-        val free = StageShape.BACK_ENDS + 6f + half
-        return if (x >= free || y >= free) x to y else if (free - x <= free - y) free to y else x to free
-    }
+    val around: List<android.graphics.RectF> get() = (shape.tile / 2 * dp).let { r -> devices.map { android.graphics.RectF(it.x - r, it.y - r, it.x + r, it.y + r) } }
 
     // ---- the last plate becomes the dashboard
 
@@ -874,7 +863,7 @@ class SetupStage(context: Context) : View(context) {
     private val glass = StagePaint.Glass()
     private val lineInk = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
     private val dotInk = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Inter.typeface(context, Inter.MEDIUM, 13.5f) }
+    private val text = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Inter.typeface(context, Inter.MEDIUM, 13.5f) }
     private val phoneMark = LineIcon.PHONE.drawable(Color.WHITE)
 
     /** How much of the lamp's light reaches plate [i]. */
@@ -979,7 +968,8 @@ class SetupStage(context: Context) : View(context) {
             c.drawLine(x + 5 * dp, y, x + (5 + 12 * min(1f, p.label.now * 1.6f)) * dp, y, lineInk)
             text.textSize = s
             text.color = StagePaint.fade(0xFFC9C9D1.toInt(), k)
-            c.drawText(p.name, x + 23 * dp, y + s * .35f, text)
+            // Never into the words.
+            c.drawText(android.text.TextUtils.ellipsize(p.name, text, shape.namesEnd * dp - x - 23 * dp, android.text.TextUtils.TruncateAt.END).toString(), x + 23 * dp, y + s * .35f, text)
         }
     }
 
@@ -1017,7 +1007,7 @@ class SetupStage(context: Context) : View(context) {
     private fun device(c: Canvas, d: Device) {
         val a = min(1f, d.t.now) * (1 - d.gone.now)
         if (a <= 0f) return
-        val s = (if (shape.scale > 1f) 58f else 42f) * dp * mix(.7f, 1f, SETTLE(min(1f, d.t.now)))
+        val s = shape.tile * dp * mix(.7f, 1f, SETTLE(min(1f, d.t.now)))
         val k = a * mix(.5f, 1f, d.line.now)
         dotInk.color = StagePaint.fade(0xFF1A1D27.toInt(), k)
         c.drawRoundRect(d.x - s / 2, d.y - s / 2, d.x + s / 2, d.y + s / 2, s * .3f, s * .3f, dotInk)
@@ -1164,10 +1154,7 @@ class SetupStage(context: Context) : View(context) {
         private const val MOST_RINGS = 6
         private val NOTHING: Bitmap by lazy { Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888) }
 
-        /** Around the stack: beside the words, and over them. */
-        private val DEVICES = listOf(
-            Triple(LineIcon.BULB, -150f to -150f, -190f to -52f), Triple(LineIcon.PERSON, 132f to -168f, 186f to -60f), Triple(LineIcon.WARM, -176f to 30f, -178f to 44f),
-            Triple(LineIcon.BLIND, 168f to -20f, 188f to 40f), Triple(LineIcon.DOOR, -116f to 168f, -120f to -92f),
-        )
+        /** What stands around the stack, in the order of [StageShape.around]: a small screen has room for the first ones. */
+        private val DEVICES = listOf(LineIcon.BULB, LineIcon.PERSON, LineIcon.WARM, LineIcon.BLIND, LineIcon.DOOR)
     }
 }
