@@ -239,7 +239,11 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             lastWidth = width
             lastHeight = height
         }
-        val top = if (!wide) SHEET_TOP else if (fillWindow) 0f else DIALOG_MARGIN / 2f
+        val top = when {
+            !wide -> maxOf(SHEET_TOP, panel.safeTop / ctx.dp)
+            fillWindow -> 0f
+            else -> DIALOG_MARGIN / 2f
+        }
         val end = top + MoreInfoSheetHeader.HEIGHT_DP
         header.bar.layoutParams.height = ctx.span(top, end)
         body.startAt(if (panel.fullscreen) 0f else end)
@@ -606,6 +610,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     private fun applyCameraInsets(camera: CameraViewport) {
+        panel.safeTop = safeArea.top
         header.resize(wideHeader, safeArea)
         camera.safeArea(safeArea)
     }
@@ -613,6 +618,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private fun releaseBody() {
         if (edgeCamera != null) {
             edgeCamera = null
+            panel.safeTop = 0
             header.resize(wideHeader)
         }
         fontRefresher.cancelScroll()
@@ -664,6 +670,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         if (!wide && presenter.padding == MoreInfoPadding.CAMERA && !showingHistory &&
             HaRelease.has(HaChange.MORE_INFO_CAMERA_EDGES, ctx.haConfig())) {
             edgeCamera = (body.getChildAt(0) as? CameraViewport)?.also(::applyCameraInsets)
+            // The sheet can join a window that already received its insets.
+            requestApplyInsets()
         }
         binding = bound
         releasers += {

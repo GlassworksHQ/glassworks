@@ -127,7 +127,7 @@ class MoreInfoActionsTest {
         version = "2027.1.0"
         noMenu()
         directions = { _, _ -> error("unexpected directions") }
-        for (release in listOf("2026.10.0", "2026.11.0", "2026.12.0")) {
+        for (release in listOf("", "2026.10.0", "2026.11.0", "2026.12.0")) {
             version = release
             noMenu()
         }
@@ -146,16 +146,7 @@ class MoreInfoActionsTest {
             directions = if (enabled) ({ _, _ -> error("stale handler") }) else null
             val popup = menu(sheet)
             assertEquals(enabled, "Directions" in rows(popup))
-            System.getProperty("vitro.mockupDir")?.let { dir ->
-                shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(400))
-                val scene = android.graphics.Bitmap.createBitmap(sheet.width, sheet.height, android.graphics.Bitmap.Config.ARGB_8888)
-                val canvas = android.graphics.Canvas(scene)
-                sheet.draw(canvas)
-                popup.contentView.draw(canvas)
-                val file = java.io.File(dir, "directions-$enabled.png")
-                file.parentFile?.mkdirs()
-                file.outputStream().use { scene.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-            }
+            sheet.moreInfoPicture("directions-$enabled", popup.contentView)
             if (enabled) {
                 directions = null
                 all(popup.contentView).single { it.contentDescription == "Directions" }.performClick()
@@ -184,6 +175,17 @@ class MoreInfoActionsTest {
         all(popup.contentView).single { it.contentDescription == "Directions" }.performClick()
         idleMainLooper()
         assertTrue(calls == 1 && went.isEmpty())
+    }
+
+    @Test fun anOpenMenuCannotLaunchDirectionsAfterChangingToAnOlderServer() {
+        version = "2027.1.0"
+        directions = { _, _ -> error("stale server") }
+        locate(0, 0)
+        val sheet = open("sensor.power")
+        val popup = menu(sheet)
+        version = "2026.12.0"
+        all(popup.contentView).single { it.contentDescription == "Directions" }.performClick()
+        assertTrue(sheet.failure == null && notices.isEmpty() && went.isEmpty())
     }
 
     @Test fun aLocationThatDisappearsWhileTheMenuIsOpenCannotLaunchDirections() {
@@ -219,6 +221,7 @@ class MoreInfoActionsTest {
             assertEquals(earlier, (title.parent as View).performClick())
             idleMainLooper()
             assertEquals(earlier, sheet.surface.width > width)
+            sheet.moreInfoPicture("title-$release")
             sheet.dismiss()
         }
     }

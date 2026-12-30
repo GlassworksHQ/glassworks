@@ -176,10 +176,18 @@ class CameraTalkProbeTest {
                     assertEquals(name, (px(72) - px(40) + 1) / 2 + bottom, row.height - row.button.bottom)
                 }
             }
+            val top = px(64)
+            val notch = DisplayCutout(Insets.of(0, top, 0, 0), null, Rect(w / 2 - 40, 0, w / 2 + 40, top), null, null)
+            sheet.dispatchApplyWindowInsets(WindowInsets.Builder().setDisplayCutout(notch).build())
+            layout()
+            // The surface rounds its 48 dp margin. The child controls use whole pixels from ctx.px.
+            val margin = Math.round(48f * density)
+            assertEquals(if (jan) top else margin, sheet.surface.top)
             sheet.dispatchApplyWindowInsets(WindowInsets.Builder().build())
             layout()
             assertEquals(px(8), frame.width - full.right)
             assertEquals(side, header.paddingLeft)
+            assertEquals(margin, sheet.surface.top)
             sheet.dismiss()
             idle()
         }

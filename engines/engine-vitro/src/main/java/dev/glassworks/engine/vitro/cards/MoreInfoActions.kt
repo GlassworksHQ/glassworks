@@ -94,8 +94,7 @@ internal class MoreInfoActions(
             device = entry?.deviceId != null, service = entry?.deviceId in HaDisplay.deviceRegistry.services,
             edit = s?.let { MoreInfoRows.editPath(it, uniqueId) },
             snapshot = id.startsWith("camera.") && HaRelease.has(HaChange.MORE_INFO_CAMERA_SNAPSHOT, ctx.haConfig()),
-            directions = HaRelease.has(HaChange.MORE_INFO_DIRECTIONS, ctx.haConfig()) &&
-                location(s) != null && ctx.session.page?.openDirections != null,
+            directions = directionsHandler() != null && location(s) != null,
         )
         // Without a way to Home Assistant's pages none of the rows that need one is there.
         val reach = sidebarInView && inFrontend() != null
@@ -134,8 +133,11 @@ internal class MoreInfoActions(
         return Location(latitude, longitude)
     }
 
+    private fun directionsHandler() =
+        if (HaRelease.hasReported(HaChange.MORE_INFO_DIRECTIONS, ctx.haConfig())) ctx.session.page?.openDirections else null
+
     private fun directions() {
-        val open = ctx.session.page?.openDirections ?: return
+        val open = directionsHandler() ?: return
         val point = location(id?.let { ctx.store[it] })
         if (point == null || !open(point.latitude, point.longitude)) ctx.showToast(HaToast.unsupported())
     }

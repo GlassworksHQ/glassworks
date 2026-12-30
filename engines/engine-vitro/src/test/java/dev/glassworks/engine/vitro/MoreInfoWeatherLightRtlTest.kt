@@ -108,9 +108,15 @@ class MoreInfoWeatherLightRtlTest {
         return all(sheet).filterIsInstance<MoreInfoWeatherView>().single() to ctx
     }
 
-    @Test fun januaryFitsTheWholeTemperatureUnitInsideANarrowHeader() {
-        for (lang in listOf("en", "he")) {
-            val ctx = ctx(lang, version = "2027.1.0")
+    @Test @Config(qualifiers = "mdpi") fun narrowWeather() = checkNarrowHeader()
+    @Test @Config(qualifiers = "tvdpi") fun narrowWeatherTv() = checkNarrowHeader()
+    @Test @Config(qualifiers = "hdpi") fun narrowWeatherHdpi() = checkNarrowHeader()
+    @Test @Config(qualifiers = "xhdpi") fun narrowWeatherXhdpi() = checkNarrowHeader()
+    @Test @Config(qualifiers = "420dpi") fun narrowWeather420dpi() = checkNarrowHeader()
+
+    private fun checkNarrowHeader() {
+        for (lang in listOf("en", "he")) for (release in listOf("2026.12.0", "2027.1.0")) {
+            val ctx = ctx(lang, version = release)
             store.putLocal(EntityState(WEATHER, "sunny", mapOf(
                 "friendly_name" to "Cabin", "temperature" to -123.45, "temperature_unit" to "°F",
             )))
@@ -119,8 +125,11 @@ class MoreInfoWeatherLightRtlTest {
             val header = unit.parent as ViewGroup
             val number = all(header).filterIsInstance<TextView>().single { it.text.endsWith('\u00a0') }
             assertEquals(number.right, unit.left)
-            if (lang == "en") assertEquals(header.width, unit.right) else assertEquals(0, number.left)
-            assertTrue(number.left >= 0 && unit.right <= header.width)
+            if (lang == "he") assertEquals(0, number.left)
+            else if (release == "2026.12.0") assertEquals(header.width - ctx.px(24f), number.right)
+            else assertEquals(header.width, unit.right)
+            if (release == "2027.1.0") assertTrue(number.left >= 0 && unit.right <= header.width)
+            header.moreInfoPicture("weather-$lang-$release-${ctx.dp}")
             sheet.dismiss()
         }
     }

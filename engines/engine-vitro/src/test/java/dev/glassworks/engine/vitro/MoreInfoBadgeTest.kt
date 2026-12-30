@@ -103,10 +103,14 @@ class MoreInfoBadgeTest {
         val entry = JSONObject().put("ei", "update.radio").put("ic", "mdi:antenna")
         try {
             HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray().put(entry)))
-            badge("update.radio", "2026.12.0", "entity_picture" to "/dec.png").settle("/dec.png")
+            badge("update.radio", "2026.12.0", "entity_picture" to "/dec.png").apply {
+                settle("/dec.png")
+                moreInfoPicture("update-december")
+            }
             val jan = badge("update.radio", "2027.1.0", "icon" to "mdi:home", "entity_picture" to "/jan.png")
             assertEquals("mdi:antenna", all(jan).filterIsInstance<MdiIconView>().single().icon)
             assertTrue(jan.icon())
+            jan.moreInfoPicture("update-january")
             badge("update.other", "2027.1.0", "entity_picture" to "/plain.png").settle("/plain.png")
             assertTrue(asked.none { it.startsWith("/jan.png") })
         } finally {

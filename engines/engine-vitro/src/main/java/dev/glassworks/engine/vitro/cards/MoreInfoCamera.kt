@@ -160,6 +160,7 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
             private var safe = SafeArea.NONE
 
             override fun safeArea(area: SafeArea) {
+                if (safe == area) return
                 safe = area
                 placeControls()
             }
@@ -170,8 +171,11 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
                 val area = if (fullscreen) SafeArea.NONE else safe
                 overlay.setPadding(area.left, 0, area.right, if (microphone) 0 else area.bottom)
                 val params = badge.layoutParams as FrameLayout.LayoutParams
-                params.marginStart = ctx.px(8f) + if (layoutDirection == LAYOUT_DIRECTION_RTL) area.right else area.left
-                badge.layoutParams = params
+                val start = ctx.px(8f) + if (layoutDirection == LAYOUT_DIRECTION_RTL) area.right else area.left
+                if (params.marginStart != start) {
+                    params.marginStart = start
+                    badge.layoutParams = params
+                }
                 row?.apply {
                     minimumHeight = ctx.px(CameraTalkRow.HEIGHT_DP) + area.bottom
                     setPadding(area.left, 0, area.right, area.bottom)
