@@ -47,7 +47,7 @@
     ],
     "drivers": {
       "win": "Als USB Device (1f3a:efe8) niet verschijnt of niet opent, gebruik dan Zadig om eenmalig het WinUSB-stuurprogramma toe te wijzen, haal je paneel los en zet het weer in herstelmodus.",
-      "linux": "Als USB Device (1f3a:efe8) niet verschijnt of niet opent, voeg dan eenmalig een udev-regel toe voor 1f3a:efe8 / 1f3a:1010, haal je paneel los en sluit het weer aan."
+      "linux": "Als USB Device (1f3a:efe8) niet verschijnt of niet opent, voeg dan eenmalig een udev-regel toe voor 1f3a:efe8 / 1f3a:1010, haal je paneel los en zet het weer in herstelmodus."
     },
     "undo": {
       "factory": {

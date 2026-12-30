@@ -54,7 +54,7 @@
     ],
     "drivers": {
       "win": "Jeśli USB Device (1f3a:efe8) nie pojawia się albo nie chce się otworzyć, użyj programu Zadig, żeby raz przypisać mu sterownik WinUSB, a potem odłącz panel i uruchom go ponownie w trybie odzyskiwania.",
-      "linux": "Jeśli USB Device (1f3a:efe8) nie pojawia się albo nie chce się otworzyć, dodaj jednorazową regułę udev dla 1f3a:efe8 / 1f3a:1010, a potem odłącz panel i podłącz go z powrotem."
+      "linux": "Jeśli USB Device (1f3a:efe8) nie pojawia się albo nie chce się otworzyć, dodaj jednorazową regułę udev dla 1f3a:efe8 / 1f3a:1010, a potem odłącz panel i uruchom go ponownie w trybie odzyskiwania."
     },
     "undo": {
       "factory": {
