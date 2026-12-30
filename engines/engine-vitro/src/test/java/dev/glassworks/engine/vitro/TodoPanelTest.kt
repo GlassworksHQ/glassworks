@@ -65,6 +65,9 @@ class TodoPanelTest {
     private var pageContext: String? = null
     private var admin = false
     private var version = "2026.12.0"
+    private var haState = "RUNNING"
+    private var epoch = 1L
+    private var configRead: ((JSONObject) -> Unit)? = null
     private var dark = true
     private lateinit var root: TodoPanelView
     private val card get() = all(root).filterIsInstance<TodoListCardView>().single()
@@ -97,9 +100,10 @@ class TodoPanelTest {
     private fun context() = VitroCardContext(
         context = activity, store = store, haBase = FakeHaServer.BASE,
         theme = ThemeResolver.resolve(ThemeCatalog(), dark), resources = emptyList(), accessToken = { null },
-        haConfig = { JSONObject().put("version", version) }, haUser = { JSONObject().put("is_admin", admin) },
+        haConfig = { JSONObject().put("version", version).put("state", haState) }, haUser = { JSONObject().put("is_admin", admin) },
         pageStorage = { JSONObject().put("selectedTodoEntity", remembered?.let { JSONObject.quote(it) }) },
         pageContext = pageContext,
+        haConnectionEpoch = { epoch }, watchConfig = { configRead = it; { configRead = null } },
         navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         callService = { _, _, _, _ -> error("Unexpected service") },
         callWs = { msg, done -> calls += msg; answer = done },
@@ -266,12 +270,23 @@ class TodoPanelTest {
 
     /** Home Assistant, which has [lists], answers what the page asked: every state, then the ones it follows. */
     private fun answerStates(vararg lists: String) {
-        if (calls.lastOrNull()?.optString("type") == "get_states") {
+        if (asksStates()) {
+            calls.clear()
             answer!!(true, JSONArray((lists.map { "todo.$it" } + "light.lamp").map { JSONObject().put("entity_id", it).put("state", "1") }), null)
             idle()
         }
         lists.filter { "todo.$it" in followed }.forEach { list(it, it.replaceFirstChar(Char::uppercase)) }
         store.markSnapshot(followed.toSet())
+        idle()
+    }
+
+    private fun asksStates() = calls.lastOrNull()?.optString("type") == "get_states"
+
+    /** Home Assistant's config is in: on a new connection ([reconnected]), or because it changed. */
+    private fun config(state: String = "RUNNING", reconnected: Boolean = false) {
+        if (reconnected) epoch++
+        haState = state
+        configRead?.invoke(JSONObject().put("state", state))
         idle()
     }
 
@@ -328,6 +343,133 @@ class TodoPanelTest {
         idle()
         assertTrue(web.isEmpty())
         assertTrue(card.isShown)
+    }
+
+    @Test fun aLinkedListStillComesByItselfWhenEveryStateIsRefused() {
+        onlyTheLampFollowed()
+        show("/todo?entity_id=todo.chores")
+        calls.clear()
+        answer!!(false, null, null)
+        idle()
+        assertTrue(web.isEmpty())
+        answerStates("chores")
+        assertEquals(listOf("/todo?entity_id=todo.chores"), moves)
+        assertTrue(card.isShown)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(6))
+        assertTrue(web.isEmpty())
+    }
+
+    @Test fun withoutALinkARefusalHandsOverAtOnceAndALostConnectionAsksAgain() {
+        onlyTheLampFollowed()
+        show()
+        calls.clear()
+        answer!!(false, null, JSONObject().put("code", "disconnected"))
+        idle()
+        assertTrue(web.isEmpty())
+        config(reconnected = true)
+        assertTrue(asksStates())
+        answer!!(false, null, JSONObject().put("code", "unauthorized"))
+        idle()
+        assertEquals(listOf("/todo"), web)
+    }
+
+    @Test fun aListAddedWhileTheConnectionWasGoneComesWithTheNextOne() {
+        onlyTheLampFollowed()
+        registry("todo.garden")
+        show()
+        answerStates("garden")
+        config(reconnected = true)
+        answerStates("garden", "chores")
+        assertTrue(shows("Garden"))
+        assertTrue(shows("Chores"))
+        assertEquals("the open list stays", listOf("/todo?entity_id=todo.garden"), moves)
+        config()
+        assertFalse("asked once a connection", asksStates())
+    }
+
+    @Test fun aListAddedWithNewEntitiesComesWhileThePageIsOpen() {
+        onlyTheLampFollowed()
+        registry("todo.garden")
+        show()
+        answerStates("garden")
+        store.renotifyAll()
+        idle()
+        assertFalse("new names or icons ask nothing", asksStates())
+        registry("todo.garden", "sensor.chores_left")
+        answerStates("garden", "chores")
+        assertTrue(shows("Chores"))
+    }
+
+    /** `get_states` leaves out what a starting Home Assistant hasn't loaded, so the lists shown stay until it has. */
+    @Test fun aRestartKeepsTheListsUntilHomeAssistantHasStarted() {
+        onlyTheLampFollowed()
+        show()
+        answerStates("garden", "chores")
+        config("NOT_RUNNING", reconnected = true)
+        assertFalse(asksStates())
+        assertTrue(shows("Chores"))
+        config("RUNNING")
+        answerStates("garden", "chores", "shopping")
+        assertTrue(shows("Garden"))
+        assertTrue(shows("Shopping"))
+        assertTrue(web.isEmpty())
+    }
+
+    @Test fun openedWhileHomeAssistantStartsItAsksAgainOnceItHas() {
+        onlyTheLampFollowed()
+        haState = "STARTING"
+        show()
+        answerStates("garden")
+        config("RUNNING")
+        answerStates("garden", "chores")
+        assertTrue(shows("Chores"))
+    }
+
+    @Test fun aListThatWasGoneIsOfferedOnceHomeAssistantSendsItAgain() {
+        onlyTheLampFollowed()
+        list("old", "Old")
+        registry("todo.garden")
+        show()
+        answerStates("garden")
+        assertFalse(shows("Old"))
+        list("old", "Old", "2")
+        idle()
+        assertTrue(shows("Old"))
+    }
+
+    @Test fun anAnswerToAPageThatClosedDoesNotReachTheReopenedOne() {
+        onlyTheLampFollowed()
+        show()
+        val late = answer!!
+        val frame = root.parent as ViewGroup
+        frame.removeView(root)
+        idle()
+        frame.addView(root)
+        idle()
+        late(true, JSONArray("""[{"entity_id":"todo.old","state":"1"}]"""), null)
+        idle()
+        assertFalse("todo.old" in followed)
+        assertTrue(root.isLoading)
+        answerStates("garden")
+        layout(960)
+        assertEquals(listOf("/todo?entity_id=todo.garden"), moves)
+        assertTrue(shows("Garden"))
+    }
+
+    @Test fun theStatesAreReadOffTheMainThread() {
+        onlyTheLampFollowed()
+        show()
+        val readers = mutableSetOf<Thread>()
+        val states = object : JSONArray("""[{"entity_id":"todo.garden","state":"1"}]""") {
+            override fun length(): Int { readers += Thread.currentThread(); return super.length() }
+            override fun optJSONObject(index: Int): JSONObject? { readers += Thread.currentThread(); return super.optJSONObject(index) }
+        }
+        val socket = Thread { answer!!(true, states, null) }
+        socket.start()
+        socket.join()
+        idle()
+        assertEquals(setOf(socket), readers)
+        assertTrue("todo.garden" in followed)
     }
 
     @Test fun editingWhileTheListChangesDoesNotResendOrOverwriteAnotherField() {
