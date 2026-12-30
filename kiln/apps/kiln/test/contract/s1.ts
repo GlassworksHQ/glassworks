@@ -189,6 +189,7 @@ function world(k: Knobs): World {
         if (s.screen === 'done') return { end: 'done', goal: appIn && home === ACT };
         // "your turn": the sheet's button, once per sheet
         if (s.ask && !s.ask.busy && !s.ask.error) return clicks.act(`ask ${asks}`, () => session.asks.click());
+        if (s.samePanel) return clicks.act('same panel', () => { session.answerSamePanel('same'); }); // after a reload, Kiln can't tell
         if (s.screen === 'connect' && s.flow === 'install') return clicks.act('connect', () => session.click('connect', () => session.connectFel()));
         if (s.screen === 'setup') {
           const st = s.setup;
