@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { start } from './raw.mjs';
-import { lifetime, maxBoot, pieceSize } from '../public/kiln-report.mjs';
+import { lifetime, maxBoot, pieceSize, validReport } from '../public/kiln-report.mjs';
 
 const worker = await start();
 after(() => worker.mf.dispose());
@@ -296,4 +296,21 @@ test('a stop that left the panel in recovery mode can be reported', async () => 
   const { id } = await ok(c.create({ frame: 'shelly-wall-display-xl', check: 'backupRead', during: 'backupRead', loader: 'kept', copy: 'none' }));
   const { body } = await ok(c.team(id));
   assert.match(body, /kept the panel in recovery mode/);
+});
+
+test('a report says where it stopped, on which Kiln and system, from fixed lists only', async () => {
+  const stop = { reason: 'usbSilent', step: 'read', try: 2, kiln: '202612301942-c52a8e6', system: 'windows' };
+  const facts = { frame: 'shelly-wall-display-xl', check: 'connectStopped', copy: 'none' };
+  const c = client();
+  const { id } = await ok(c.create({ ...facts, stop }));
+  assert.match((await ok(c.team(id))).body, /First read · No answer over USB\nTry · 2 tries\nComputer · Windows\nKiln · 202612301942-c52a8e6$/);
+  const files = { [facts.frame]: [] };
+  assert.ok(validReport(facts, files));
+  assert.ok(validReport({ ...facts, stop: {} }, files));
+  for (const extra of [
+    { reason: 'USB read timed out' }, { reason: 'constructor' }, { step: 'reading' }, { try: 0 }, { try: 5 },
+    { kiln: 'c52a8e6' }, { system: 'Windows 11' }, { serial: 'example' }, { userAgent: 'Mozilla/5.0' },
+  ])
+    assert.equal(validReport({ ...facts, stop: { ...stop, ...extra } }, files), false, JSON.stringify(extra));
+  assert.equal(validReport({ ...facts, stop: 'usbSilent' }, files), false);
 });
