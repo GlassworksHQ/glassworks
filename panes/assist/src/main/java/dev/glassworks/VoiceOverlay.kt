@@ -61,7 +61,7 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
     /** The overlay started appearing (true) or going (false); TimerOverlay and screen policy follow it. */
     var onShowingChanged: ((Boolean) -> Unit)? = null
 
-    /** A touch screen: shows tap hints and takes taps to cancel/close. Without touch (Mirror), hides hints and ignores taps. */
+    /** A touch screen: shows tap hints and takes taps to cancel/close. Without touch (Mirror), hides them and ignores taps; a question says how to answer. */
     var touch: () -> Boolean = { true }
 
     /** The overlays' theme now: read when attached, when shown, and when settings change. */
@@ -563,6 +563,10 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
         val canTap = isTouch()
         isClickable = active && canTap
         when {
+            !canTap && phase == Phase.QUESTION -> { // the only way to answer there
+                hint.text = assistText("assist.sayAnswer")
+                hint.visibility = View.VISIBLE
+            }
             !canTap -> hint.visibility = View.GONE
             phase == Phase.QUESTION -> {
                 hint.text = assistText("assist.tapAnswer")

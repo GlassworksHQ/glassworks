@@ -91,6 +91,19 @@ class ReplyElsewhereTest {
         assertFalse("only once", controller.answerQuestion())
     }
 
+    /** What a panel without touch asks for. */
+    @Test fun theWakeWordAnswersAQuestionInTheSameConversation() {
+        reply()
+        done!!(ReplyEnd.UNSURE)
+        now += 29_000
+        assertTrue(controller.onWakeWord("Hey Jarvis"))
+        val answer = requests().last()
+        assertEquals("c1", answer.string(2))
+        assertEquals("Hey Jarvis", answer.string(5))
+        assertEquals(VoiceEvent.WakeDetected, events.last())
+        assertFalse(controller.answerQuestion())
+    }
+
     @Test fun anUnansweredQuestionGoesAfterHalfAMinute() {
         reply()
         done!!(ReplyEnd.UNSURE)

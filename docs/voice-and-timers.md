@@ -119,8 +119,8 @@ Things to know:
 
 - **Only the assistant's replies move.** The wake sound, timers and announcements stay on the panel you talk to.
 - **A reply starts a little later,** as the panel first gets all of it to know how long it is.
-- **When the assistant asks you something,** the panel listens by itself only once it knows the speaker is quiet. When it can't tell, for example because music was playing there, the question stays on the screen for 30 seconds. **Tap to answer.**
-- **If the speaker doesn't play it,** the panel says the reply itself after a few seconds, and after a question it waits for a tap. After three in a row, replies stay on the panel until the speaker's state in Home Assistant changes.
+- **When the assistant asks you something,** the panel listens by itself only once it knows the speaker is quiet. When it can't tell, for example because music was playing there, the question stays on the screen for 30 seconds. **Tap to answer,** or say the same wake word again, which is how it works on screens without touch, such as the Mirror.
+- **If the speaker doesn't play it,** the panel says the reply itself after a few seconds, and after a question it waits for a tap or the wake word. After three in a row, replies stay on the panel until the speaker's state in Home Assistant changes.
 - **Everyone in that room hears the answer.**
 - **To set it from Home Assistant**, enable the **Play replies on** (`text`) entity. It takes the media player's entity ID.
 

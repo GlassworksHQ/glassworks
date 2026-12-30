@@ -115,13 +115,14 @@ action never counts. What to expect from each kind once it is tested, as far as 
 The overlay keeps the question on screen for 30 s with **Tap to answer**. A tap goes on with the same conversation and the
 same assistant, also when it was the second wake word's; the controller needs a way in for that, as a plain tap starts with
 the first assistant. A tap is the person's own choice, so it works while the speaker still talks. The wake word works
-too, as always.
+too, in the same conversation. On a panel without touch, such as the Mirror, the question says so: **Say the wake word to
+answer**. With two wake words it's the one that was used before, as each has its own assistant.
 
 While Home Assistant checks a wake word a second time, the question stays: a word nobody said changes nothing, an accepted one
 takes its place, and a tap ends the check. With the microphone muted there is no question, and muting takes a waiting one away.
 
-The setting says it up front: *"When the assistant asks you something, the panel may wait for a tap before it listens. Not
-every speaker says when it's done."*
+The setting says it up front: *"When the assistant asks you something, the panel may wait for a tap or the wake word before
+it listens."*
 
 ## When the speaker doesn't answer
 

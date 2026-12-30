@@ -289,6 +289,24 @@ class VoiceOverlayTest {
         assertEquals(0, cancels)
     }
 
+    @Test fun withoutTouchAQuestionAsksForTheWakeWord() {
+        val (_, voice) = stage(touch = false)
+        var answers = 0
+        voice.onAnswer = { answers++ }
+        val ui = VoiceUi("idle").on(VoiceEvent.Listening).on(VoiceEvent.Heard("Set a timer"))
+            .on(VoiceEvent.Thinking).on(VoiceEvent.Reply("For how long?", announcement = false)).on(VoiceEvent.Speaking).on(VoiceEvent.Question)
+        voice.update(ui, enabled = true)
+        idle(400)
+        assertEquals("Say the wake word to answer", text(voice, "hint"))
+        assertEquals(View.VISIBLE, field(voice, "hint").visibility)
+        assertFalse(voice.isClickable)
+        voice.performClick()
+        assertEquals(0, answers)
+        voice.update(ui.on(VoiceEvent.Listening), enabled = true)
+        idle(400)
+        assertEquals(View.GONE, field(voice, "hint").visibility)
+    }
+
     @Test fun talkBackStaysQuietDuringListeningPartialsAndAnnouncesAnswersAndErrors() {
         val (_, voice) = stage()
         val main = field(voice, "main") as TextView
