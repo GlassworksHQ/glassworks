@@ -145,6 +145,26 @@ class ReplyElsewhereTest {
         assertFalse(controller.answerQuestion())
     }
 
+    /** Nobody could be heard answering. */
+    @Test fun aMutedMicrophoneLeavesNoQuestion() {
+        var muted = true
+        controller.microphoneMuted = { muted }
+        for (end in listOf(ReplyEnd.UNSURE, ReplyEnd.QUIET)) {
+            reply()
+            done!!(end)
+            assertEquals("$end", State.IDLE to VoiceEvent.Idle, controller.currentState to events.last())
+            assertFalse(controller.answerQuestion())
+        }
+        muted = false
+        reply()
+        done!!(ReplyEnd.UNSURE)
+        assertEquals(VoiceEvent.Question, events.last())
+        muted = true
+        controller.onMuted()
+        assertEquals(VoiceEvent.Idle, events.last())
+        assertFalse(controller.answerQuestion())
+    }
+
     @Test fun aLateEndOfACancelledReplyAsksNothing() {
         reply()
         val late = done!!

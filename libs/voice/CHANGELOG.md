@@ -24,6 +24,9 @@ publish the matching section below as the release notes.
   word. `VoiceAssistantController` emits nothing until Home Assistant accepts the word, then `Listening` without
   `WakeDetected`. A rejected word, or no answer in 6 seconds, ends without an event. Custom and openWakeWord words
   skip the check, and without the flag nothing changes.
+  `startListening()` and `VoiceEngine.yieldMicrophone()` end a check that is still running: nothing shows it, and nobody
+  may have said the word. The new run emits `Listening` at once, and nothing Home Assistant still sends about the
+  stopped one reaches it.
 - **An app can play the assistant's replies somewhere else,** such as on a speaker in the room. `UrlPlayer.playReply` gets them
   apart from announcements and says how each ended: `ReplyEnd.UNSURE` when the sound may still go on. The microphone then
   stays closed, and after a question the new `VoiceEvent.Question` comes in place of `Idle`:
@@ -45,6 +48,9 @@ publish the matching section below as the release notes.
 - **Another client that takes over the voice subscription ends the run of the one before it.** The run used to go on, with
   its audio going to the new client. A client that unsubscribes and subscribes again on the same connection within a second,
   as Home Assistant does to change its flags, keeps its run.
+- **`setMuted(true)` throws away the sound that wasn't sent yet.** A run that sent none ends with `Idle`, also one Home
+  Assistant hasn't answered yet. One that did goes on with what Home Assistant has. While muted, a reply or an
+  announcement that asks for a follow-up ends with `Idle` too.
 
 ## [0.3.0] - 2026-12-27
 

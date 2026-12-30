@@ -116,6 +116,9 @@ same assistant, also when it was the second wake word's; the controller needs a 
 the first assistant. A tap is the person's own choice, so it works while the speaker still talks. The wake word works
 too, as always.
 
+While Home Assistant checks a wake word a second time, the question stays: a word nobody said changes nothing, an accepted one
+takes its place, and a tap ends the check. With the microphone muted there is no question, and muting takes a waiting one away.
+
 The setting says it up front: *"When the assistant asks you something, the panel may wait for a tap before it listens. Not
 every speaker says when it's done."*
 

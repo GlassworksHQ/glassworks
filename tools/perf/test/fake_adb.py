@@ -302,7 +302,8 @@ def shell(cmd):
         elif m and state("session_up.json", True) and "/sfcheck.html" in m.group(1):
             # The SurfaceFlinger check's page draws every frame (#643), as a real one does: for 20 s, or until the next
             # intent replaces it (above), however long a busy test machine takes to read it.
-            save("sfcheck_paint.json", [now(), now() + 20])
+            if not os.environ.get("FAKE_SF_BLANK"):
+                save("sfcheck_paint.json", [now(), now() + 20])
         elif m and state("session_up.json", True):
             nonce = re.search(r"nonce=(\w+)", m.group(1))
             if nonce:
@@ -1154,6 +1155,7 @@ def logcat(fmt):
     if os.environ.get("FAKE_SCREEN_SLEEP_S"):
         threading.Thread(target=screen_timeout, args=(float(os.environ["FAKE_SCREEN_SLEEP_S"]),), daemon=True).start()
     # A cap, so no fake logcat outlives its test for long; the runner ends it before that.
+    restart_failure = os.environ.get("FAKE_RESTART_NO_PROC")
     end = now() + 600
     while now() < end:
         if state("lockdown.json"):
@@ -1180,7 +1182,9 @@ def logcat(fmt):
                 # A late line for the process that was already running (a relaunch after a stop whose lines were
                 # lost): it is not the restart's process.
                 line("ActivityManager", f"Start proc {PIDS[PKG]}:{PKG}/u0a83 for activity {{{PKG}/{PKG}.MainActivity}}", pid=1918)
-            if not os.environ.get("FAKE_RESTART_NO_PROC"):
+            if restart_failure == "once":
+                restart_failure = None
+            elif not restart_failure:
                 line("ActivityManager", f"Process {PKG} (pid 4242) has died: fore TOP", pid=1918)
                 save("session_up.json", False)
                 C.sleep(0.6)                  # the app's alarm starts the new process

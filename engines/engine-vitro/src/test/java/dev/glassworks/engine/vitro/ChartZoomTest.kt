@@ -70,6 +70,23 @@ class ChartZoomTest {
         assertZoom(40.0, 42.5, narrow.moved(Part.END, 2.0))
     }
 
+    /** ECharts' `minSpan` (`InsideZoomView`, `sliderMove`): the start stays where the fingers put it, the end is moved out. */
+    @Test fun aBarChartShowsAtLeastAQuarter() {
+        val least = ChartZoom.MIN_BARS
+        assertZoom(25.0, 75.0, ChartZoom.WHOLE.pinched(2.0, 0.5, least))
+        assertZoom(45.0, 70.0, ChartZoom.WHOLE.pinched(10.0, 0.5, least))
+        assertZoom(75.0, 100.0, ChartZoom.WHOLE.pinched(10.0, 1.0, least))
+        assertZoom(0.0, 25.0, ChartZoom.WHOLE.pinched(1e9, 0.0, least))
+        assertZoom(0.0, 50.0, ChartZoom(0.0, 25.0).pinched(0.5, 0.0, least))
+        val z = ChartZoom(40.0, 80.0)
+        assertZoom(55.0, 80.0, z.moved(Part.START, 50.0, least))
+        assertZoom(40.0, 65.0, z.moved(Part.END, -50.0, least))
+        assertZoom(60.0, 100.0, z.moved(Part.RANGE, 50.0, least))
+        assertZoom(75.0, 100.0, ChartZoom(90.0, 95.0).widened(least))
+        assertZoom(10.0, 35.0, ChartZoom(10.0, 12.0).widened(least))
+        assertEquals(z, z.widened(least))
+    }
+
     @Test fun aPressBesideTheRangeCentersItThere() {
         assertZoom(10.0, 30.0, ChartZoom(40.0, 60.0).centeredOn(20.0))
         assertZoom(80.0, 100.0, ChartZoom(40.0, 60.0).centeredOn(99.0))

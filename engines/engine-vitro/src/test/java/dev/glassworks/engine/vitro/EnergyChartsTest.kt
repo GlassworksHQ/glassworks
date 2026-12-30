@@ -991,8 +991,8 @@ class EnergyChartsTest {
         growth = growth + ("sensor.in" to listOf(20.0, 1.0))
         val c = show(card("energy-usage-graph"))
         assertTrue("${top(c)}", top(c) >= 20)
-        // From a quarter to seven: the hour with 20 kWh is past the start.
-        host(c).show(28.0, 45.0)
+        // A quarter of the day, from a quarter to seven: the hour with 20 kWh is past the start.
+        host(c).show(28.0, 53.0)
         idle()
         assertTrue("3.5 kWh at most: ${top(c)}", top(c) < 5)
         assertEquals("still from zero", 0.0, chart(c).builtScene!!.texts.mapNotNull { it.text.toDoubleOrNull() }.filter { it >= 0 }.min(), 0.0)
@@ -1002,7 +1002,7 @@ class EnergyChartsTest {
         growth = growth + ("sensor.in" to listOf(20.0, 9.0))
         ctx.session.energyCollection("energy_lovelace").refresh()
         idle()
-        assertEquals(ChartZoom(28.0, 45.0), host(c).zoom)
+        assertEquals(ChartZoom(28.0, 53.0), host(c).zoom)
         assertTrue("${top(c)}", top(c) > 9)
     }
 
