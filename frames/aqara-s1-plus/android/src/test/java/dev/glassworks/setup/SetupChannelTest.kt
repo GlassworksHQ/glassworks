@@ -160,6 +160,19 @@ class SetupChannelTest {
         assertEquals(setOf("url", "signedIn"), bare.getJSONObject("ha").keyNames())
     }
 
+    /** Kiln tells a panel with IPv6 alone from an offline one by exactly this (#5224). An older Kiln reads only the link. */
+    @Test
+    fun aPanelWithoutIPv4IsOnlineAndHasNoSignInLink() {
+        val ha = "http://homeassistant.local:8123"
+        fun said(online: Boolean) =
+            ChannelState(null, ChannelState.Ha(null, ha, false, ChannelState.signinUrl(null, ha)), online = online).toJson()
+        for (online in listOf(true, false)) {
+            assertEquals(setOf("ha", "online"), said(online).keyNames())
+            assertEquals(online, said(online).get("online"))
+            assertEquals(setOf("url", "signedIn"), said(online).getJSONObject("ha").keyNames())
+        }
+    }
+
     @Test
     fun saysWhetherTheScreenTakesATap() {
         val ha = ChannelState.Ha(null, "", false, null)

@@ -500,7 +500,7 @@ class WebIslandCardView(
                 }
             }
             // The earlier build's page, if its slot is still there: the slot now answers to this card.
-            val kept = adopted?.takeIf { server.replaceSlot(it.slotId, handler) }
+            val kept = adopted?.takeIf { it.page.canReuseDocument && server.replaceSlot(it.slotId, handler) }
             // What the page read while it waited for this card (its parked slot kept the ids): this card follows them.
             kept?.let { carryWatched(it.watchedEntities) }
             if (adopted != null && kept == null) adopted.close()

@@ -44,6 +44,7 @@ import java.util.concurrent.atomic.AtomicReference
 abstract class EngineHarness {
     /** The engine under test, built fresh for each test as an app builds it at start. */
     protected abstract fun subject(ha: FakeHomeAssistant): Subject
+    protected open fun server() = FakeHomeAssistant()
 
     protected val instrumentation = InstrumentationRegistry.getInstrumentation()
     protected val context: Context = instrumentation.targetContext
@@ -51,10 +52,10 @@ abstract class EngineHarness {
     protected lateinit var subject: Subject
     protected val engine get() = subject.engine
     protected val host = RecordingHost()
-    private lateinit var scenario: ActivityScenario<HostActivity>
+    protected lateinit var scenario: ActivityScenario<HostActivity>
 
     @Before fun setUp() {
-        ha = FakeHomeAssistant()
+        ha = server()
         subject = subject(ha)
         scenario = ActivityScenario.launch(HostActivity::class.java)
     }

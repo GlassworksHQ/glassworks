@@ -227,7 +227,7 @@ class IframeCardView(
             ctx.main.post { if (!pageActive) page?.setActive(false) }
         }
         // The earlier build's page, if its slot is still there: it already shows this very frame.
-        val kept = adopted?.takeIf { server.replaceSlot(it.slotId, handler) }
+        val kept = adopted?.takeIf { it.page.canReuseDocument && server.replaceSlot(it.slotId, handler) }
         if (adopted != null && kept == null) adopted.close()
         val (id, slotUrl) = if (kept != null) kept.slotId to "" else server.registerSlot(handler)
         slotId = id

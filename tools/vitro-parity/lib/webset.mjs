@@ -50,22 +50,51 @@ export const say = (text) => {
 export const FRESH = "every screen of Home Assistant's page is drawn afresh";
 export const line = (e) => String(e?.message ?? e).split('\n')[0];
 
+/** GitHub gave no answer: that says nothing about whether a set is there. */
+export class GitHubError extends Error {}
+
+/** The pauses before a read is tried again, ms. GW_GH_PAUSES (a comma list) is for the tests. */
+const PAUSES = (process.env.GW_GH_PAUSES ?? '2000,5000,10000').split(',').map(Number);
+
+/** What another try can mend: a server error, no answer in time, no connection. Not a refusal (403, 404). */
+const PASSING = /HTTP 5\d\d|timed? ?out|ETIMEDOUT|ECONNRESET|connection re(?:set|fused)|unexpected EOF|error connecting|TLS handshake/i;
+
+/**
+ * `gh api [args]`, read again after a passing error. [what] names the read in the [GitHubError] of one that gave no answer
+ * at all. [to] is a file for the answer.
+ */
+export function ghApi(what, args, { timeout = 60_000, pauses = PAUSES, to = null } = {}) {
+  for (let tries = 1; ; tries++) {
+    const out = to === null ? 'pipe' : openSync(to, 'w');
+    try {
+      return execFileSync('gh', ['api', ...args], { encoding: 'utf8', maxBuffer: 16 << 20, timeout, stdio: ['ignore', out, 'pipe'] });
+    } catch (e) {
+      const said = String(e.stderr ?? '').trim().split('\n').pop() || (e.code === 'ETIMEDOUT' ? `no answer in ${timeout / 1000} s` : line(e));
+      const again = (e.code === 'ETIMEDOUT' || PASSING.test(said)) && tries <= pauses.length;
+      console.error(`${what}, try ${tries}: ${said}${again ? '; asking again' : ''}`);
+      if (!again) throw new GitHubError(`${what}: ${said}${tries > 1 ? `, ${tries} times` : ''}`);
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, pauses[tries - 1]);
+    } finally {
+      if (out !== 'pipe') closeSync(out);
+    }
+  }
+}
+
 /** GitHub's answers about [repo]'s Actions, each asked once: `artifacts` by name, and the newest `set` for a key. */
 export function github(repo) {
   const known = new Map();
   const once = (what, get) => { if (!known.has(what)) known.set(what, get()); return known.get(what); };
-  const ask = (path) => once(path, () => JSON.parse(execFileSync('gh', ['api', `repos/${repo}/actions/${path}`], { maxBuffer: 16 << 20, timeout: 60_000 })));
-  // A full run has more jobs than one page lists.
-  const storedBy = (id) => once(`stored ${id}`, () => execFileSync('gh', ['api', '--paginate', `repos/${repo}/actions/runs/${id}/jobs?per_page=100`,
-    '-q', `.jobs[] | select(.name == "${STORING_JOB}") | .conclusion`], { encoding: 'utf8', timeout: 60_000 }).trim());
+  const ask = (path) => once(path, () => JSON.parse(ghApi(path.split('?')[0], [`repos/${repo}/actions/${path}`])));
+  // A full run has over 90 jobs. GitHub answered 502 to a page of 100 of them, every time, and 30 in 5 s (2026-12-30).
+  const storedBy = (id) => once(`stored ${id}`, () => ghApi(`the jobs of run ${id}`, ['--paginate', `repos/${repo}/actions/runs/${id}/jobs?per_page=30`,
+    '-q', `.jobs[] | select(.name == "${STORING_JOB}") | .conclusion`]).trim());
   const artifacts = (name) => ask(`artifacts?name=${name}&per_page=20`).artifacts;
   return { artifacts, set: (key) => pickSet(key, artifacts(NAME + key), (id) => ask(`runs/${id}`), storedBy) };
 }
 
 /** Artifact [id] of [repo] as a zip file at [zip]. */
 export function downloadTo(repo, id, zip) {
-  const out = openSync(zip, 'w');
-  try { execFileSync('gh', ['api', `repos/${repo}/actions/artifacts/${id}/zip`], { stdio: ['ignore', out, 'inherit'], timeout: 300_000 }); } finally { closeSync(out); }
+  ghApi(`artifact ${id}`, [`repos/${repo}/actions/artifacts/${id}/zip`], { to: zip, timeout: 300_000, pauses: PAUSES.slice(0, 1) });
 }
 
 /** Gets the artifact into [folder], whole and checked, or not at all. */

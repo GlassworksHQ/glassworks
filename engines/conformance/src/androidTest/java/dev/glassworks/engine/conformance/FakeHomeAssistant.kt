@@ -27,8 +27,11 @@ import java.util.concurrent.CopyOnWriteArrayList
  *
  * One thread per connection; [stop] closes them all.
  */
-class FakeHomeAssistant {
-    private val server = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
+class FakeHomeAssistant(port: Int = 0) {
+    private val server = ServerSocket().apply {
+        reuseAddress = true
+        bind(java.net.InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), 16)
+    }
     private val open = Collections.synchronizedSet(HashSet<Socket>())
     @Volatile private var stopped = false
 
@@ -76,6 +79,8 @@ class FakeHomeAssistant {
             if (path.substringBefore('?') == "/api/websocket" && key != null) {
                 websocket(key, input, out)
             } else {
+                val length = headers["content-length"]?.toIntOrNull() ?: 0
+                repeat(length) { if (input.read() < 0) throw EOFException() }
                 http(path, out)
             }
         } catch (e: Exception) {
@@ -97,7 +102,15 @@ class FakeHomeAssistant {
             return
         }
         pages += p
+        if (p == "/auth/token") {
+            val error = """{"error":"invalid_grant"}"""
+            out.write(("HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\n" +
+                "Content-Length: ${error.length}\r\nConnection: close\r\n\r\n$error").toByteArray())
+            out.flush()
+            return
+        }
         val body = when (p) {
+            "/storage/write", "/storage/read" -> STORAGE
             KEYBOARD_PAGE -> KEYBOARD
             TYPING_PAGE -> TYPING
             else -> PAGE.replace("PATH", p.replace("<", "&lt;"))
@@ -247,6 +260,33 @@ class FakeHomeAssistant {
         private const val KEYBOARD = "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width, user-scalable=no, viewport-fit=cover, initial-scale=1'>" +
             "<body style='margin:0;background:#8bc'><div style='position:fixed;left:0;right:0;bottom:0;background:#fff;padding:8px'><input id=f style='font-size:18px;padding:8px;width:60%'></div>" +
             "<script>const f=document.getElementById('f');let last='';setInterval(()=>{const r=f.getBoundingClientRect(),now='/said/'+[innerHeight,Math.round(r.top),Math.round(r.bottom),document.activeElement.tagName].join('/');if(now!==last){last=now;fetch(now)}},200)</script>"
+
+        // Each page reports both values only after the IndexedDB transaction commits.
+        private const val STORAGE = """<!doctype html><body>Storage<script>
+            const probe = location.search.slice(1);
+            const report = value => fetch("/result/" + probe + "/" + value);
+            const write = location.pathname === "/storage/write";
+            const key = "synthetic";
+            const open = indexedDB.open("storage-test", 1);
+            open.onupgradeneeded = () => open.result.createObjectStore("settings");
+            open.onerror = () => report("open-error");
+            open.onsuccess = () => {
+              const db = open.result;
+              const tx = db.transaction("settings", write ? "readwrite" : "readonly");
+              const store = tx.objectStore("settings");
+              if (write) {
+                localStorage.setItem(key, location.host);
+                store.put(location.host, key);
+              }
+              const read = store.get(key);
+              tx.onabort = () => report("aborted");
+              tx.oncomplete = () => {
+                db.close();
+                const state = v => v == null ? "empty" : v === location.host ? "kept" : "wrong";
+                report(state(localStorage.getItem(key)) + "-" + state(read.result));
+              };
+            };
+        </script>"""
 
         /** The page a browser engine shows: a colored band and a line of text, so a capture isn't one flat color. */
         private const val PAGE = """<!doctype html><html><head><meta charset="utf-8">
