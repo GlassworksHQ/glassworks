@@ -104,6 +104,8 @@ async function withFakeDom(rootChildren, fn) {
     fonts: { ready: Promise.resolve() },
     querySelector: (s) => docEl.querySelector(s),
     querySelectorAll: (s) => docEl.querySelectorAll(s),
+    // No layout here, so nothing lies over a text.
+    elementFromPoint: () => null,
     createRange() {
       return {
         selectNodeContents() {},

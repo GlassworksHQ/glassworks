@@ -24,6 +24,12 @@ def run_audit(data: dict) -> tuple[int, str, str]:
 
 
 class AuditVitroDashboardTest(unittest.TestCase):
+    def test_a_card_of_a_newer_home_assistant_says_so(self):
+        for kind, noted in (("heat-devices-graph", True), ("energy-heat-graph", True), ("energy-devices-graph", False)):
+            rc, out, _ = run_audit({"views": [{"path": "home", "cards": [{"type": kind}]}]})
+            self.assertEqual(rc, 0, out)
+            self.assertEqual("needs Home Assistant 2027.1" in out, noted, out)
+
     def test_markdown_alerts_and_task_lists_stay_native(self):
         """The same texts as CompatCheckerTest and vitroCompat.test.ts."""
         def code(content):

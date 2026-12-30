@@ -1,9 +1,26 @@
 # Local Manage API
 
-Every Glassworks panel serves a local management HTTP API under `http://<panel-ip>:8099/manage/api/`. It powers [All panels](manage.md#other-panels-through-home-assistant) and lets authorized local tools discover a panel, inspect capabilities and redacted diagnostics, preview and apply allowed settings changes, and verify state across disconnects and restarts without parsing HTML or using ADB.
+Every Glassworks panel serves a local management HTTP API under `http://<panel-ip>:8099/manage/api/`. It powers [All panels](manage.md#other-panels-through-home-assistant) and lets authorized local tools discover a panel, inspect capabilities and redacted diagnostics, preview and apply allowed settings changes, and verify state across disconnects and restarts without parsing HTML or using ADB. If you use an AI agent, give it <https://www.glassworks.dev/agents/panel.md>, which has everything it needs.
 
 > [!NOTE]
 > Normal home control stays in Home Assistant over ESPHome ([Principles](principles.md)). The Manage API is for local panel administration and diagnostics only—nothing gets installed in Home Assistant, and there is no cloud service or fleet-wide secret.
+
+## Get access
+
+You need the panel's address and a yes from its owner. Nothing else, and no code from this repo. An AI agent or script does this:
+
+1. **Check that it's a panel.** `GET http://192.0.2.40:8099/manage/api/hello` answers `"glassworks": true`.
+2. **Ask for a token.** Ask only for the [scopes](#scopes) you need. `expires_in` is in seconds.
+   ```sh
+   curl -s http://192.0.2.40:8099/manage/api/clients/enroll -H 'Content-Type: application/json' \
+     -d '{"name":"My AI agent","scopes":["diagnostics"],"expires_in":604800,"service":"manage-api"}'
+   ```
+   The answer has a `request_id`, a `poll_token` (keep it private) and a `verification_code`.
+3. **Ask the owner to approve.** Give them the `verification_code` and `http://192.0.2.40:8099/security`. They sign in as a Home Assistant administrator, check that the code matches, and approve or deny. They have 10 minutes.
+4. **Collect the token.** Send `{"request_id":"...","poll_token":"..."}` to `POST /manage/api/clients/enroll/poll` every 2 seconds. `202` means the owner hasn't answered yet. `200` has the `token`, once: save it in a file only you can read. `403` means no, and `410` means the request ran out.
+5. **Use it.** Send `Authorization: Bearer gwc_...` with every request, such as `GET /manage/api/health`.
+
+The panel says this too. `hello`, and a `401` for a request with no token or with a `gwc_...` token that no longer works, carry an `enroll` object with the paths, an example body, the scopes, what each poll status means and, in `docs`, the address of a guide an AI agent can read. App versions released before it don't have `enroll`, but the steps are the same.
 
 ## Compatibility policy
 
@@ -56,6 +73,8 @@ Two authentication mechanisms are accepted on `/manage/api/*`. Browser session c
      - Client calls `POST /manage/api/clients/enroll` with `{ "name", "scopes", "expires_in", "service" }`. Returns `202 Accepted` with `request_id`, `poll_token`, `verification_code`, `approval_url: "/security"`, and `expires_at`.
      - Owner signs into Manage → **Security** as a Home Assistant administrator, verifies `verification_code`, requested scopes, expiry duration, and service, and clicks **Approve** or **Deny**.
      - Client polls `POST /manage/api/clients/enroll/poll` with `{ "request_id", "poll_token" }` (`202` pending, `200` approved with one-shot token, `403` `enrollment_denied`, `410` `enrollment_expired`).
+   - **Sign-in for MCP clients:** while the MCP Server shard runs, Core also serves OAuth 2.1 at `/.well-known/oauth-authorization-server` and `/oauth/*`, for `"service": "mcp"` only ([MCP Server](mcp.md#3-connect-an-app)).
+   - **On a page:** **Manage → Security → Create a token**.
 3. **Inspection and revocation:**
    - **Manage → Security** lists every enrolled client (name, scopes, approver, expiry) with one-click **Revoke**.
    - **API:** `GET /manage/api/clients` (HA admin), `GET /manage/api/clients/self`, `DELETE /manage/api/clients/<id>` (HA admin, or `self` for the caller), `POST /manage/api/clients/revoke`.
@@ -74,7 +93,7 @@ Both `application/x-www-form-urlencoded` and `application/json` request bodies a
 
 | Method & Path | Scope | Purpose |
 |---|---|---|
-| `GET /manage/api/hello` | Public | Minimal panel identity (`api`, `glassworks`, `model`) |
+| `GET /manage/api/hello` | Public | Minimal panel identity (`api`, `glassworks`, `model`) and how to [get access](#get-access) (`enroll`) |
 | `GET /manage/api/capabilities` | `diagnostics` | Panel metadata (including `git_commit` and `display` pixels/density when available), caller auth/scopes, feature flags, operation matrix, all panes, installed & offered shards |
 | `GET /manage/api/settings` | `diagnostics` | Settings sections and items with types, allowed values, `writable`, `write_only`, `local_only`. Optional `?section=<id>&key=<key>` filters |
 | `POST /manage/api/settings/preview` | `diagnostics` | Non-mutating validation & preview through Core's `SettingsChange.validate`. Reports `current`, `proposed`, `changed`, `restarts`, `requires_confirmation`, `panel_step_required`, `reason_code` |
@@ -89,7 +108,7 @@ Both `application/x-www-form-urlencoded` and `application/json` request bodies a
 | `POST /manage/api/screen` | `screen` | Capture JPEG snapshot (`size=small\|full`) |
 | `POST /manage/api/clients` | HA Admin | Direct scoped client enrollment |
 | `GET /manage/api/clients` | HA Admin | List enrolled clients (metadata only) |
-| `GET /manage/api/clients/self` | Authenticated | Inspect caller identity, granted scopes, and permitted `operations` availability matrix |
+| `GET /manage/api/clients/self` | Authenticated | Inspect caller identity, granted scopes, permitted `operations` availability matrix, and the panel's `model` |
 | `DELETE /manage/api/clients/<id>` | HA Admin / self | Revoke a client immediately |
 | `POST /manage/api/clients/enroll` | Public (rate-limited) | Start owner-approved enrollment request |
 | `POST /manage/api/clients/enroll/poll` | `poll_token` | Poll enrollment request status and collect one-shot token |
@@ -123,7 +142,7 @@ Both `application/x-www-form-urlencoded` and `application/json` request bodies a
 
 Every JSON error includes a stable `code` alongside the localized `problem` string so clients never parse translated UI copy:
 
-- **Auth:** `unauthorized`, `token_refused`, `token_expired`, `token_revoked`, `not_admin`, `ha_admin_required`, `ha_not_configured`, `ha_address_changed`, `ha_busy`, `insufficient_scope`, `service_mismatch`, `rate_limited`
+- **Auth:** `unauthorized` (no token, or a wrong `poll_token`), `token_refused` (Home Assistant didn't confirm the token, or the panel doesn't know this `gwc_...` token), `token_expired`, `token_revoked`, `not_admin`, `ha_admin_required`, `ha_not_configured`, `ha_address_changed`, `ha_busy`, `insufficient_scope`, `service_mismatch`, `rate_limited`
 - **Routing & storage:** `not_found`, `method_not_allowed`, `persistence_failed`
 - **Validation & policy:** `invalid_json`, `invalid_request`, `setting_missing`, `too_long`, `invalid_characters`, `not_available`, `invalid_number`, `invalid_color`, `invalid_decimal`, `invalid_boolean`, `out_of_range`, `invalid_option`, `invalid_time_range`, `unsupported_item`, `per_panel_protected`, `write_only_credential`, `physical_approval_required`, `local_only`, `confirmation_required`, `approval_expired`, `approval_mismatch`, `idempotency_conflict`, `apply_failed`
 - **Enrollment:** `enrollment_pending`, `enrollment_denied`, `enrollment_expired`, `client_not_found`, `invalid_client_name`, `invalid_scope`, `invalid_service`, `invalid_ttl`

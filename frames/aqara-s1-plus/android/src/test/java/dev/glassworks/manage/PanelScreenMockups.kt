@@ -36,6 +36,28 @@ class PanelScreenMockups {
                 addView(RemoteBanner.build(a, "Alex", stop), android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL))
             }))
         }
+        for ((name, host, dismiss) in listOf(
+            Triple("adb-banner", "alex@laptop", {}),
+            Triple("adb-banner-unnamed", null, {}),
+            Triple("adb-banner-no-touch", "alex@laptop", null),
+        )) {
+            Mockup.save(name, Mockup.show(android.widget.FrameLayout(a).apply {
+                setBackgroundColor(0xFF2B3040.toInt())
+                addView(AdbRequestBanner.build(a, host, dismiss), android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL))
+            }))
+        }
+    }
+
+    /** The ADB request banner fits inside a narrow screen without clipping its Dismiss button. */
+    @Test @Config(qualifiers = "w360dp-h640dp-port-xhdpi") fun theAdbBannerFitsItsWindow() {
+        val v = AdbRequestBanner.build(Mockup.activity(), "alex@workstation.local", {}) as android.view.ViewGroup
+        val most = { px: Int -> android.view.View.MeasureSpec.makeMeasureSpec(px, android.view.View.MeasureSpec.AT_MOST) }
+        v.measure(most(720), most(1280))
+        v.layout(0, 0, v.measuredWidth, v.measuredHeight)
+        val pill = v.getChildAt(0) as android.view.ViewGroup
+        org.junit.Assert.assertTrue("${pill.top}..${pill.bottom} in ${v.height}", pill.top >= 0 && pill.bottom <= v.height && pill.left >= 0 && pill.right <= v.width)
+        val dismiss = pill.getChildAt(pill.childCount - 1)
+        org.junit.Assert.assertTrue("Dismiss is all there: ${dismiss.right} in ${pill.width}", dismiss.right <= pill.width && dismiss.width >= dismiss.minimumWidth && dismiss.width > 60)
     }
 
     /** The whole pill is in its window (an emulator run cut its lower edge off, 2026-12-24), a long name on a phone too. */

@@ -30,8 +30,12 @@ import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.followPageParagraph
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.inlineLeft
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.displayHeightDp
@@ -217,7 +221,7 @@ internal class CameraStreamInfo(
             addProtocols(other)
         }
         val arrow = icon("mdi:chevron-down")
-        addView(LinearLayout(context).apply {
+        addView(MirrorLinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = ctx.px(48f)
             isFocusable = true
@@ -233,7 +237,7 @@ internal class CameraStreamInfo(
         addView(list)
     }
 
-    private fun protocolRow(kind: CameraStreamKind) = LinearLayout(context).apply {
+    private fun protocolRow(kind: CameraStreamKind) = MirrorLinearLayout(context).apply {
         gravity = Gravity.CENTER_VERTICAL
         setPadding(0, ctx.px(12f), 0, ctx.px(12f))
         val (glyph, description) = when (kind) {
@@ -299,7 +303,7 @@ internal class CameraStreamInfo(
 
             override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
                 fun place(v: View, start: Int, top: Int) {
-                    val x = if (layoutDirection == LAYOUT_DIRECTION_RTL) width - start - v.measuredWidth else start
+                    val x = inlineLeft(pageRtl(this), width, start, v.measuredWidth)
                     v.layout(x, top, x + v.measuredWidth, top + v.measuredHeight)
                 }
                 place(title, 0, if (wrap) 0 else (height - title.measuredHeight) / 2)
@@ -326,6 +330,7 @@ internal class CameraStreamInfo(
     private fun text(
         value: String, size: Float = 14f, color: Int = secondary, weight: Int = Inter.REGULAR, line: Float? = null,
     ) = cssText(ctx, size, color, weight).apply {
+        followPageParagraph()
         text = value
         cssWrap()
         val fm = paint.fontMetrics

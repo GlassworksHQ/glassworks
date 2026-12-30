@@ -12,10 +12,13 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ButtonCardView
+import dev.glassworks.engine.vitro.cards.ENTITY_VALUE_PX
 import dev.glassworks.engine.vitro.cards.EntityCardView
 import dev.glassworks.engine.vitro.cards.GaugeCardView
+import dev.glassworks.engine.vitro.cards.PageSize
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.cards.componentInk
+import dev.glassworks.engine.vitro.cards.pageSize
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
@@ -35,6 +38,8 @@ import java.util.IdentityHashMap
  */
 internal class LoadingSlots(private val page: VitroView) {
     internal val waits = HashMap<Int, FirstStates>()
+    /** Cards counting down or showing shapes when the dashboard or account changes. */
+    internal val rooms = mutableSetOf<WaitingRoom>()
     private val sizes = android.util.LruCache<SlotKey, List<Piece>>(100)
 
     private fun enabled(): Boolean {
@@ -46,7 +51,7 @@ internal class LoadingSlots(private val page: VitroView) {
         if (!enabled()) return false
         val pending = refs.filterTo(HashSet()) { !page.store.isSettled(it) }
         val waiting = Collections.newSetFromMap(IdentityHashMap<CardConfig, Boolean>())
-        CardRouter.viewRoots(config).forEach { if (it.card.entity in pending && keepsItsSize(config, it)) waiting += it.card }
+        CardRouter.viewRoots(config).forEach { if (it.card.entity in pending && keepsItsSize(config, it) && unitFits(config, it)) waiting += it.card }
         // Anything else that reads one of them would be built on a guess.
         if (CardRouter.scanReferencedEntities(config, primaryOf = waiting).any { it in pending }) return false
         waits[index]?.stop()
@@ -54,19 +59,30 @@ internal class LoadingSlots(private val page: VitroView) {
         return true
     }
 
+    /**
+     * An entity card's unit comes with its state, on the value's line. At the theme's or the card's own size it can be larger than
+     * the value and make the card taller, where its slot doesn't hold it.
+     */
+    private fun unitFits(view: ViewConfig, root: CardRouter.ViewRoot): Boolean {
+        if (root.card.type != "entity" || holdsAnything(root)) return true
+        val card = root.card.asRefused() ?: root.card
+        val large = PageSize.L
+        val ctx = page.cardContext(page.resolveViewTheme(view), view.index, view.type) ?: return false
+        val theme = page.effectiveTheme(card, ctx)
+        if (theme.themeDeclared["card-mod-card"]?.let { large.variable in it && ("{{" in it || "{%" in it) } == true) return false
+        // As the card is built ([makeCard]): without its own style while a template in it is unanswered. The answer can then still
+        // bring another size, by that variable or through one of the style's own.
+        val template = templatedCardMod(card, inModCard = false)
+        if (template != null && (large.variable in template || SETS_VARIABLE.containsMatchIn(template))) return false
+        val themed = VitroCardContext(ctx.session, if (theme === ctx.theme) ctx.scope else ctx.scope.withCardTheme(theme))
+        val mod = if (template == null) cardModAround(card, theme, themed.styleVars(), inModCard = false) else cardModUntilAnswered(card, themed)
+        val own = VitroCardContext(ctx.session, themed.scope.withLocalVars(mod.declarations))
+        return own.pageSize(large) <= ENTITY_VALUE_PX
+    }
+
     private fun first(config: ViewConfig, pending: MutableSet<String>) =
         FirstStates(page, page.viewCache.viewKey(config), pending, sizes,
             config.background == null && config.backgroundObject == null)
-
-    fun forRead(card: CardSurface, config: CardConfig): LoadingSlot? {
-        val index = card.cardScope.build.viewIndex
-        val view = page.dashboard?.views?.getOrNull(index) ?: return null
-        if (!enabled() || !opened(index)) return null
-        // An earlier visit's wait is over: this read has a half second of its own.
-        val wait = waits[index]?.takeUnless(FirstStates::over) ?: first(view, HashSet()).also { waits[index] = it }
-        val pending = config.entity?.takeIf { it in wait.pending && !page.store.isSettled(it) }
-        return LoadingSlot(wait, card, config, pending).also { card.loadingSlot = it }
-    }
 
     /** A page made while the panel rests has nobody waiting for it: its cards get no slot and no timer. */
     private fun opened(index: Int) = index == page.currentViewIndex
@@ -85,7 +101,15 @@ internal class LoadingSlots(private val page: VitroView) {
         }
     }
 
+    /** Says once for view [index] that something on it loads, whether whole cards wait or only a part of one ([WaitingRoom]). */
+    fun announce(index: Int) {
+        val view = page.dashboard?.views?.getOrNull(index) ?: return
+        waits.getOrPut(index) { first(view, HashSet()) }.announce()
+    }
+
     fun forget() {
+        rooms.toList().forEach { it.end() }
+        rooms.clear()
         waits.values.forEach { it.stop() }
         waits.clear()
     }
@@ -96,8 +120,14 @@ internal class LoadingSlots(private val page: VitroView) {
     }
 
     companion object {
+        /** A custom property a style sets, its name a template's perhaps. */
+        private val SETS_VARIABLE = Regex("""--[\w-]*(?:\s*:|\{[{%])""")
+
         // These cards update their primary binding through CardSurface.observe.
         private val LOCAL = setOf("tile", "entity", "button", "gauge")
+
+        /** A section's slot of a fixed number of rows holds whatever the card shows. */
+        private fun holdsAnything(root: CardRouter.ViewRoot) = root.section != null && HaGridSize.of(root.card).rows != null
 
         /** Whether [root]'s card is as large before its entity's state as with it, so nothing moves when the state comes. */
         private fun keepsItsSize(view: ViewConfig, root: CardRouter.ViewRoot): Boolean {
@@ -106,8 +136,7 @@ internal class LoadingSlots(private val page: VitroView) {
             if (card.type !in LOCAL) return false
             // Their columns are as wide as the text in them.
             if (view.type == "sidebar" || view.layoutCardType != null) return false
-            // A section's slot of a fixed number of rows holds whatever the card shows.
-            if (root.section != null && HaGridSize.of(card).rows != null) return true
+            if (holdsAnything(root)) return true
             return when (card.type) {
                 // A feature shows only for a state that supports it. A vertical tile is as tall as its lines: the name must be sure to show.
                 "tile" -> (raw.optJSONArray("features")?.length() ?: 0) == 0 &&
@@ -135,8 +164,6 @@ internal class FirstStates(
 ) {
     private val deadline = SystemClock.uptimeMillis() + 500L
     private val attached = LinkedHashSet<LoadingSlot>()
-    // A read can start in a constructor, before the view is attached.
-    val reads = mutableSetOf<LoadingSlot>()
     private var announced = false
     var stopped = false
         private set
@@ -146,9 +173,6 @@ internal class FirstStates(
         elapsed = true
         attached.forEach { it.reveal() }
     }
-
-    /** Nothing it waited for is left, so it only has an old deadline. */
-    fun over() = attached.isEmpty() && reads.isEmpty() && pending.all(page.store::isSettled)
 
     fun add(slot: LoadingSlot) {
         if (stopped || !attached.add(slot)) return
@@ -171,7 +195,7 @@ internal class FirstStates(
         stopped = true
         page.mainHandler.removeCallbacks(reveal)
         // A card whose view stays up shows what it has, rather than nothing.
-        (attached + reads).forEach { it.release() }
+        attached.toList().forEach { it.release() }
         attached.clear()
     }
 }
@@ -181,11 +205,8 @@ internal class LoadingSlot(
     private val wait: FirstStates,
     private val card: CardSurface,
     private val config: CardConfig,
-    private val id: String?,
+    private val id: String,
 ) : View.OnAttachStateChangeListener {
-    var read: InitialRead? = null
-        private set
-    private var stateReady = id == null
     private val focusable = card.isFocusable
     private val descendants = card.descendantFocusability
     private val ctx = card.surfaceContext
@@ -204,21 +225,12 @@ internal class LoadingSlot(
     override fun onViewAttachedToWindow(v: View) {
         if (wait.stopped) return release()
         wait.add(this)
-        if (id != null && ctx.store.isSettled(id)) updated(id)
+        if (ctx.store.isSettled(id)) updated(id)
     }
 
     override fun onViewDetachedFromWindow(v: View) {
         wait.remove(this)
-        cancelRead()
     }
-
-    fun beginRead(): () -> Unit {
-        if (wait.stopped) return {}
-        val current = read ?: InitialRead(ctx.session) { finish(it) }.also { read = it; wait.reads.add(this) }
-        return current.begin()
-    }
-
-    fun cancelRead() { if (read != null) finish() }
 
     /** Ends the wait for good, without keeping the card's shape: it failed, or nobody waits any longer. */
     fun release() = finish(learn = false)
@@ -226,14 +238,11 @@ internal class LoadingSlot(
     fun updated(entity: String) {
         if (entity != id || !ctx.store.isSettled(entity)) return
         wait.pending.remove(entity)
-        stateReady = true
-        if (read?.pending != true) finish()
+        finish()
     }
 
-    private fun finish(force: Boolean = true, learn: Boolean = true) {
-        if (card.loadingSlot !== this || !force && !stateReady) return
-        read?.close()
-        wait.reads.remove(this)
+    private fun finish(learn: Boolean = true) {
+        if (card.loadingSlot !== this) return
         wait.remove(this)
         card.removeOnAttachStateChangeListener(this)
         card.loadingSlot = null
@@ -242,7 +251,7 @@ internal class LoadingSlot(
         card.descendantFocusability = descendants
         card.isFocusable = focusable
         card.invalidate()
-        if (learn && id?.let { ctx.store[it] != null } != false && plain() && card.isAttachedToWindow) {
+        if (learn && ctx.store[id] != null && plain() && card.isAttachedToWindow) {
             if (!card.isLayoutRequested && card.isLaidOut) return remember()
             card.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
                 override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
@@ -273,7 +282,7 @@ internal class LoadingSlot(
         card.invalidate()
     }
 
-    private fun answered() = read?.pending != true && id != null && ctx.store.isSettled(id)
+    private fun answered() = ctx.store.isSettled(id)
 
     fun draw(canvas: Canvas) {
         if (!wait.elapsed || wait.stopped || answered()) return

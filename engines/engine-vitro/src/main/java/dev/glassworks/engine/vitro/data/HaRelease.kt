@@ -138,6 +138,15 @@ enum class HaChange(val year: Int, val month: Int) {
      */
     DEFAULT_NAME_FROM_REGISTRY(2026, 11),
 
+    /** FullCalendar 7 places bars before dots in the panel's narrow month. */
+    CALENDAR_MONTH_ORDER(2026, 11),
+
+    /** A calendar's day and week headers have the day of the month: "Thursday 12", "Thu 12". */
+    CALENDAR_HEADER_DATES(2026, 11),
+
+    /** The calendar panel's wide picker uses end checkboxes and a filled create button. */
+    CALENDAR_LIST_OPTIONS(2026, 12),
+
     /** Home rooms leave tile names to the cards and label their area power buttons. */
     HOME_AREA_NAMES(2026, 11),
 
@@ -274,6 +283,9 @@ enum class HaChange(val year: Int, val month: Int) {
     /** An alert warns for a missing entity, fills a fixed grid cell and pins its vertical info there. */
     ALERT_GRID_AND_WARNING(2027, 1),
 
+    /** ha-alert estimates the direction of its message when there is no title. */
+    ALERT_MESSAGE_DIRECTION(2027, 1),
+
     /** Home and Lights power buttons target the listed lights after applying the panel's hidden list. */
     ROOM_LIGHT_TARGETS(2027, 1),
 
@@ -322,6 +334,36 @@ enum class HaChange(val year: Int, val month: Int) {
     /** A failed read ends the wait for a state without saying the entity is absent. */
     ENTITY_LOADING(2027, 1),
 
+    /** The calendar's own words come in Armenian, Cyrillic Serbian, Tamil and Chinese too. */
+    CALENDAR_LANGUAGES(2027, 1),
+
+    /** A cover's More Info writes its tilt at 0 % while the cover is open. */
+    COVER_TILT_ZERO(2027, 1),
+
+    /** After a swipe, a cover's drawing waits up to a second for the new state instead of springing back. */
+    COVER_SWIPE_PREVIEW(2027, 1),
+
     /** Build cards independently while their first states load. */
     CARD_PLACEHOLDERS(2027, 1),
+
+    /** A card takes the room its own first read will fill: a list's rows, a graph's charts, a forecast's days. */
+    CARD_READ_SPACE(2027, 1),
+
+    /** Lights, Climate and Maintenance have an editor of their own on HA's page, as Security has had since before. */
+    SUMMARY_PANEL_EDITORS(2027, 1),
+
+    /** More Info offers Directions on hosts that can open them. Tapping the title no longer enlarges the dialog. */
+    MORE_INFO_DIRECTIONS(2027, 1),
+
+    /** Mobile camera controls and the header respect the safe area while the picture fills the sheet. */
+    MORE_INFO_CAMERA_EDGES(2027, 1),
+
+    /** The temperature unit takes its own width in the weather dialog. */
+    MORE_INFO_WEATHER_UNIT(2027, 1),
+
+    /** A custom registry icon takes precedence over the update picture in More Info. */
+    MORE_INFO_UPDATE_ICON(2027, 1),
+
+    /** Explain confirmed missing and restored entities in place of their controls. */
+    MORE_INFO_UNAVAILABLE(2027, 1),
 }

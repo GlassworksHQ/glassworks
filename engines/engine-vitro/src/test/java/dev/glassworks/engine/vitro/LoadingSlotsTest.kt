@@ -22,7 +22,6 @@ import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.ui.VitroView
-import dev.glassworks.engine.vitro.ui.beginInitialRead
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -46,7 +45,6 @@ class LoadingSlotsTest {
     private val activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().visible().get() }
     private val store = EntityStore()
     private val page by lazy { VitroView(activity, store, 0xff111111.toInt()) }
-    private var connection: ((Boolean) -> Unit)? = null
     private val room = "light.room"
     private val level = "sensor.level"
     private val tiles = """[{"type":"tile","entity":"light.room"},{"type":"tile","entity":"sensor.level"}]"""
@@ -66,8 +64,7 @@ class LoadingSlotsTest {
         view: String = """{"cards":$tiles}""",
         hass: JSONObject = JSONObject().put("version", version),
     ) {
-        page.useTestSession(testSession(store = store, haConfig = { hass },
-            watchConnection = { watcher -> connection = watcher; ({ connection = null }) }))
+        page.useTestSession(testSession(store = store, haConfig = { hass }))
         page.holdFirstBuildForStatesMs = 1000
         val config = LovelaceParser.parseDashboard(JSONObject("""{"views":[$view]}"""))
         root.addView(page)
@@ -262,158 +259,6 @@ class LoadingSlotsTest {
         assertFalse(store.isMissing(level))
     }
 
-    private fun reading(): Pair<TileCardView, () -> Unit> {
-        put(level, "45")
-        start()
-        val card = tile(room)
-        val done = card.beginInitialRead(card.config)
-        put(room, "on")
-        draw()
-        assertTrue(card.loadingSlot != null)
-        assertTrue(tile(level).loadingSlot == null)
-        return card to done
-    }
-
-    @Test fun theCardCanFinishWithDataAfterItsEntityArrives() {
-        val (card, done) = reading()
-        advance(550)
-        assertTrue(pixels(card).size > 1)
-        done()
-        assertTrue(card.loadingSlot == null)
-        assertTrue(connection == null)
-        card.beginInitialRead(card.config)
-        assertTrue(card.loadingSlot == null)
-    }
-
-    @Test fun anEmptyAnswerBeforeTheEntityStillWaitsForTheEntity() {
-        start()
-        val card = tile(room)
-        val empty = card.beginInitialRead(card.config)
-        empty()
-        assertTrue(card.loadingSlot != null)
-        put(room, "off")
-        draw()
-        assertTrue(card.loadingSlot == null)
-    }
-
-    @Test fun readErrorReleasesEvenIfTheStateWasAlreadyThere() {
-        put(room, "off")
-        put(level, "15")
-        start()
-        val original = tile(room)
-        // A new card starting a read from its constructor, with a settled dashboard.
-        val card = TileCardView(original.surfaceContext, original.config)
-        val failed = card.beginInitialRead(card.config)
-        root.addView(card)
-        draw()
-        assertTrue(card.loadingSlot != null)
-        failed()
-        assertTrue(card.loadingSlot == null)
-        pixels(original)
-        original.beginInitialRead(original.config)
-        assertTrue(original.loadingSlot == null)
-    }
-
-    @Test fun disconnectReleasesAndReconnectCannotRestartTheWait() {
-        val (card, done) = reading()
-        requireNotNull(connection)(false)
-        advance()
-        assertTrue(card.loadingSlot == null)
-        assertTrue(connection == null)
-        done()
-        card.beginInitialRead(card.config)
-        assertTrue(card.loadingSlot == null)
-    }
-
-    @Test fun detachReleasesAndAStaleReplyCannotRestartTheWait() {
-        val (card, done) = reading()
-        root.removeView(page)
-        assertTrue(card.loadingSlot == null)
-        assertTrue(connection == null)
-        root.addView(page)
-        done()
-        assertTrue(card.loadingSlot == null)
-    }
-
-    @Test fun overlappingReadsShareTheFirstDeadline() {
-        val (card, old) = reading()
-        advance(6000)
-        card.beginInitialRead(card.config)
-        old()
-        assertTrue(card.loadingSlot != null)
-        advance(4000)
-        assertTrue(card.loadingSlot == null)
-        assertTrue(connection == null)
-    }
-
-    @Test fun theNewestAnswerWinsEvenWhenTheOlderOneComesLast() {
-        val (card, old) = reading()
-        val latest = card.beginInitialRead(card.config)
-        latest()
-        assertTrue(card.loadingSlot == null)
-        old()
-        assertTrue(card.loadingSlot == null)
-    }
-
-    @Test fun aReadCanFinishInTheViewCache() {
-        put(level, "22")
-        start(view = """{"path":"living","cards":$tiles},{"path":"other","cards":[{"type":"tile","entity":"sensor.level"}]}""")
-        val firstTree = requireNotNull(page.viewCache[0])
-        val card = tile(room)
-        val done = card.beginInitialRead(card.config)
-        put(room, "on")
-        draw()
-        assertTrue(card.loadingSlot != null)
-        page.navigateToView("other")
-        draw()
-        assertSame(firstTree, page.viewCache[0])
-        done()
-        page.navigateToView("living")
-        draw()
-        assertSame(firstTree, page.viewCache[0])
-        assertSame(card, tile(room))
-        assertTrue(card.loadingSlot == null)
-        assertTrue(pixels(card).size > 1)
-        assertTrue(connection == null)
-    }
-
-    private fun checkStopped(stop: () -> Unit) {
-        put(room, "off")
-        put(level, "20")
-        start()
-        val original = tile(room)
-        val card = TileCardView(original.surfaceContext, original.config)
-        card.isFocusable = true
-        val accessibility = card.importantForAccessibility
-        val descendants = card.descendantFocusability
-        val done = card.beginInitialRead(card.config)
-        root.addView(card)
-        draw()
-        val timer = requireNotNull(card.loadingSlot?.read?.limit)
-        val handler = card.surfaceContext.main
-        assertTrue(handler.hasCallbacks(timer))
-        assertFalse(card.isFocusable)
-        assertTrue(connection != null)
-        stop()
-        assertTrue(card.isAttachedToWindow)
-        assertFalse(handler.hasCallbacks(timer))
-        assertTrue(connection == null)
-        assertTrue(card.loadingSlot == null)
-        assertTrue(card.isFocusable)
-        assertEquals(descendants, card.descendantFocusability)
-        assertEquals(accessibility, card.importantForAccessibility)
-        done()
-        assertTrue(card.loadingSlot == null)
-    }
-
-    @Test fun stoppingTheViewWaitRestoresTheCardEvenBeforeDetach() {
-        checkStopped { page.scheduler.forgetWaits() }
-    }
-
-    @Test fun swappingSessionsReleasesTheOldReadImmediately() {
-        checkStopped { page.useTestSession(haConfig = { JSONObject().put("version", "2027.1.0") }) }
-    }
-
     private fun assertOpen(card: TileCardView) {
         assertTrue(card.loadingSlot == null)
         assertTrue(card.importantForAccessibility != View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS)
@@ -439,8 +284,6 @@ class LoadingSlotsTest {
         val card = TileCardView(original.surfaceContext, original.config)
         card.fail("test", IllegalStateException("made up"))
         page.scheduler.loading.bind(0, card.config, card)
-        assertOpen(card)
-        card.beginInitialRead(card.config)
         assertOpen(card)
     }
 

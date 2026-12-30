@@ -14,7 +14,6 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.VitroView
-import dev.glassworks.engine.vitro.ui.beginInitialRead
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -52,12 +51,15 @@ class AccessHoldTest {
         return HaGridLayout(activity, 1, 0, 0, stretch = false).also { it.addView(card, HaGridLayout.LayoutParams(1)) } to card
     }
 
+    /** [card] waits for its state, which the page asked for too. */
+    private fun waits(card: CardSurface) = page.scheduler.loading.bind(0, (card as TileCardView).config, card)
+
     private fun bothAtOnce(heldFirst: Boolean, heldLast: Boolean) {
         for (mode in listOf(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO, View.IMPORTANT_FOR_ACCESSIBILITY_YES, hidden)) {
             val (grid, card) = card(mode)
             val focus = card.descendantFocusability
             if (heldFirst) grid.holdBack(card, true)
-            val done = card.beginInitialRead((card as TileCardView).config)
+            waits(card)
             assertNotNull(card.loadingSlot)
             if (!heldFirst) grid.holdBack(card, true)
             assertEquals(hidden, card.importantForAccessibility)
@@ -68,8 +70,6 @@ class AccessHoldTest {
             assertEquals("back as it was", mode, card.importantForAccessibility)
             assertEquals(focus, card.descendantFocusability)
             assertEquals(true, card.isFocusable)
-            done()
-            assertEquals(mode, card.importantForAccessibility)
         }
     }
 
@@ -81,7 +81,7 @@ class AccessHoldTest {
     @Test fun aCardThatChoosesAnotherMeanwhileKeepsItsOwn() {
         val (grid, card) = card(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO)
         grid.holdBack(card, true)
-        card.beginInitialRead((card as TileCardView).config)
+        waits(card)
         card.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         card.loadingSlot!!.release()
         grid.holdBack(card, false)

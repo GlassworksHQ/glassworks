@@ -200,8 +200,24 @@ export class InstallMeasurement {
     }
   }
 
-  /** Reads recognized OS build and vendor firmware over the existing authorized ADB connection. */
+  /**
+   * Reads recognized OS build and vendor firmware over the existing authorized ADB connection. An install waits for
+   * this, so it never rejects and ends after 3 s even when a command outlives its own deadline.
+   */
   async readBuild(panel: Pick<PanelShell, 'run'>) {
+    if (!this.active) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<void>((resolve) => { timer = setTimeout(resolve, 3000); });
+    try {
+      await Promise.race([this.readVersions(panel), late]);
+    } catch {
+      /* the version stays unknown */
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private async readVersions(panel: Pick<PanelShell, 'run'>) {
     const attempt = this.start;
     if (attempt === undefined || !sharesInstalls()) return;
     const { buildProps, firmwareProps: fwProps, firmwarePkg, firmwareCmd } = versionSources(this.frame);

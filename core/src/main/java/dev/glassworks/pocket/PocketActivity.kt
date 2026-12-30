@@ -1614,6 +1614,10 @@ class PocketActivity : Activity() {
      */
     private class PageOfItsHome(private val host: PageHost) : PageHost by host {
         var closed = false
+        override val openDirections: ((Double, Double) -> Boolean)?
+            get() = if (closed) null else host.openDirections?.let { open ->
+                { lat, lon -> !closed && open(lat, lon) }
+            }
         override fun redirect(url: String) = if (closed) null else host.redirect(url)
         override fun trusts(url: String) = !closed && host.trusts(url)
         override fun onPageStart(url: String) { if (!closed) host.onPageStart(url) }
@@ -1629,8 +1633,18 @@ class PocketActivity : Activity() {
 
     private var thisPage: PageOfItsHome? = null
 
+    private fun canOpenDirections(): Boolean {
+        if (!resumed || handedOver || isFinishing) return false
+        val lock = getSystemService(android.app.KeyguardManager::class.java) ?: return false
+        return !lock.isKeyguardLocked && !lock.isDeviceLocked
+    }
+
     private val pageHost = object : PageHost {
         override fun sidebarRows() = this@PocketActivity.sidebarRows()
+        private val launchDirections = { lat: Double, lon: Double ->
+            canOpenDirections() && openPocketDirections(lat, lon, ::startActivity)
+        }
+        override val openDirections get() = launchDirections.takeIf { canOpenDirections() }
         override fun trusts(url: String) = TrustedPages.trusts(url, HaAuth.signedInBase, prefs.secureHosts())
         override fun redirect(url: String): String? = auth.redirect(url)
         override fun onTyped() = resetSwitchIdle()

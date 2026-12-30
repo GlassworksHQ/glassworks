@@ -51,7 +51,9 @@ mkdir -p "$GPIO" "$BIN" "$(dirname "$TAMPER")" \
   "$SYS/class/devfreq/ff400000.gpu" \
   "$SYS/devices/platform/ff400000.gpu" \
   "$SYS/class/devfreq/dmc" \
-  "$SYS/module/8189es/parameters"
+  "$SYS/module/8189es/parameters" \
+  "$SYS/power"
+: > "$SYS/power/wake_lock"
 echo "1023" > "$TAMPER"
 for f in \
   "$SYS/devices/system/cpu/cpu0/cpufreq/scaling_governor" \
@@ -83,7 +85,7 @@ for g in 13 17 99 101 103 104 105 108 110 111; do
 done
 cat > "$BIN/rmmod" <<'EOF'
 #!/bin/sh
-echo "rmmod $*" >> "$MOCK_LOG"
+echo "rmmod $* held=$(cat "$GW_SYS_ROOT/power/wake_lock" 2>/dev/null)" >> "$MOCK_LOG"
 exit 0
 EOF
 chmod +x "$BIN/rmmod"
@@ -99,7 +101,7 @@ MOCK_LOG="$T/mock.log" PATH="$BIN:$PATH" \
     echo "FRAME_ID=$FRAME_ID BOOT_FRAME_VERSION=$BOOT_FRAME_VERSION PKG=$PKG"
   ' _ "$ROOT/glassworks_frame.sh" > "$T/out.txt"
 
-assert_eq "$(cat "$T/out.txt")" "FRAME_ID=dahua-vth5341g BOOT_FRAME_VERSION=1.0.0 PKG=dev.glassworks.dahua_vth5341g" "frame config loaded"
+assert_eq "$(cat "$T/out.txt")" "FRAME_ID=dahua-vth5341g BOOT_FRAME_VERSION=1.0.1 PKG=dev.glassworks.dahua_vth5341g" "frame config loaded"
 check "debloat module.prop written" grep -q '^id=glassworks_dahua_debloat$' "$MOD/module.prop"
 check "debloat system.prop sets heapstartsize=32m" grep -qx 'dalvik.vm.heapstartsize=32m' "$MOD/system.prop"
 check "debloat system.prop sets heapminfree=8m" grep -qx 'dalvik.vm.heapminfree=8m' "$MOD/system.prop"
@@ -119,7 +121,7 @@ assert_eq "$(cat "$SYS/module/8189es/parameters/rtw_smart_ps")" "0" "Wi-Fi 8189e
 assert_eq "$(find "$MOD/system/app" -name .replace | wc -l | tr -d ' ')" "4" "4 /system/app .replace markers"
 assert_eq "$(find "$MOD/system/priv-app" -name .replace | wc -l | tr -d ' ')" "18" "18 /system/priv-app .replace markers"
 check "CustomerSettings kept unmasked" test ! -e "$MOD/system/priv-app/CustomerSettings"
-check "lamydriver unloaded via rmmod" grep -qx 'rmmod lamydriver' "$T/mock.log"
+check "lamydriver unloaded via rmmod, with the wake lock already held" grep -qx 'rmmod lamydriver held=glassworks_frame' "$T/mock.log"
 assert_eq "$(cat "$GPIO/gpio13/direction")" "out" "gpio13 configured as output"
 assert_eq "$(cat "$GPIO/gpio17/direction")" "out" "gpio17 configured as output"
 assert_eq "$(cat "$GPIO/gpio99/direction")" "in" "gpio99 configured as input"
@@ -130,7 +132,7 @@ assert_eq "$perm13" "-rw-------" "gpio13/value is mode 0600 (not world-writable)
 # Re-running dahua_export_gpios when gpio13 is already 'out' must not rewrite direction (which would reset value low)
 chmod 0444 "$GPIO/gpio13/direction"
 MOCK_LOG="$T/mock.log" PATH="$BIN:$PATH" \
-  GW_DAHUA_DEBLOAT_MOD="$MOD" GW_GPIO_ROOT="$GPIO" GW_IIO_TAMPER="$TAMPER" \
+  GW_DAHUA_DEBLOAT_MOD="$MOD" GW_SYS_ROOT="$SYS" \
   "$SH" -c '. "$1"; dahua_export_gpios' _ "$ROOT/glassworks_frame.sh"
 assert_eq "$(cat "$GPIO/gpio13/direction")" "out" "gpio13 direction skipped when already out"
 chmod 0644 "$GPIO/gpio13/direction"
@@ -151,11 +153,13 @@ adb_list() { :; }
 loops_stop() { echo "stopped" >> "$AGENT_LOG"; }
 adb_sleep() { :; }
 EOF
+: > "$SYS/power/wake_lock"
 AGENT_LOG="$T/agent.log" MOCK_LOG="$T/mock.log" PATH="$BIN:$PATH" \
   GW_AGENT_LIB="$T/agent_stub.sh" GW_FRAME_SH="$ROOT/glassworks_frame.sh" \
-  GW_DAHUA_DEBLOAT_MOD="$MOD" GW_GPIO_ROOT="$GPIO" GW_IIO_TAMPER="$TAMPER" GWA_ONCE=1 \
+  GW_DAHUA_DEBLOAT_MOD="$MOD" GW_SYS_ROOT="$SYS" GWA_ONCE=1 \
   "$SH" "$ROOT/glassworks_agent.sh"
 check "agent announced itself" grep -q "announce" "$T/agent.log"
+assert_eq "$(cat "$SYS/power/wake_lock")" "glassworks_frame" "agent holds the wake lock"
 check "agent applied overlays" grep -q "ov_apply" "$T/agent.log"
 check "agent exited cleanly after GWA_ONCE=1" grep -q "stopped" "$T/agent.log"
 
@@ -275,7 +279,7 @@ EOF
       GWA_DIR="$ADB_T/dir" GWA_PUB="$ADB_T/pub" GWA_APP_DATA="$ADB_T/appdata" \
       GWA_ADB_KEYS="$ADB_T/misc/adb_keys" GWA_RESETPROP="$ADB_T/bin/resetprop" \
       GWA_ADB_SETTLE=0 GWA_ADB_RETRY=1 GWA_TZ_SLEEP=60 GWA_PORTAL_SLEEP=60 \
-      GW_GPIO_ROOT="$GPIO" GW_IIO_TAMPER="$TAMPER" \
+      GW_SYS_ROOT="$SYS" \
       "$@" "$SH" "$ROOT/glassworks_agent.sh"
   }
 

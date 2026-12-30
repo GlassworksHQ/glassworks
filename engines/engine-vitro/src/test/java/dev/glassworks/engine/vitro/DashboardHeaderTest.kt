@@ -387,7 +387,7 @@ class DashboardHeaderTest {
                         }
                         assertEquals(case, listOf(px(48f), px(48f), px(12f)), listOf(pencil.width, pencil.height, end(pencil)))
                         assertEquals("$case: the title gives way", px(12f) + px(48f) + px(24f), end(bar.titleView))
-                        assertTrue(case, pencil.isClickable && pencil.isFocusable && pencil.contentDescription == HeaderAction.EDIT_SECURITY.label)
+                        assertTrue(case, pencil.isClickable && pencil.isFocusable && pencil.contentDescription == HeaderAction.EDIT_PANEL.label)
                         val icons = ParityViews.all(bar).filterIsInstance<MdiIconView>().filter { it.isShown }.toList()
                         assertEquals("$case: Back and the pencil only", 2, icons.size)
                         assertEquals("$case: on one line", 1, icons.map { v -> IntArray(2).also(v::getLocationInWindow)[1] }.distinct().size)
@@ -400,6 +400,30 @@ class DashboardHeaderTest {
             }
         } finally {
             dev.glassworks.engine.vitro.data.HaLocale.set(prevLocale)
+        }
+    }
+
+    /** ha-home-summary-panel-base.ts: Security's pencil is older, the other three panels have one from 2027.1. */
+    @Test fun eachPanelsPencilComesWithItsReleaseForAdministratorsOnly() {
+        val releases = mapOf("2026.10.4" to false, "2026.12.2" to false, "2027.1.0b0" to true, "2027.1.0" to true, "" to false)
+        for (panel in listOf("light", "climate", "maintenance", "security")) for (admin in listOf(true, false)) for (fullScreen in listOf(true, false)) {
+            dashboard("""{"title":"Home"},{"title":"Panel","path":"panel","subview":true}""", admin = admin) {
+                drawnDashboard = { panel }
+                val config = JSONObject()
+                val user = JSONObject().put("id", "wall").put("is_admin", admin)
+                useTestSession(testSession(store = store, haConfig = { config }, haUser = { user }, pageUrl = { "http://192.0.2.10:8123/$panel?historyBack=1" }))
+                hideHeader = fullScreen
+                navigateToView("panel")
+                for ((version, january) in releases) {
+                    config.put("version", version)
+                    refreshHeader()
+                    measureAt(480, 480)
+                    val case = "$panel on '$version', admin $admin, full screen $fullScreen"
+                    val icons = ParityViews.all(this).filterIsInstance<dev.glassworks.engine.vitro.ui.SubviewToolbar>().single()
+                        .let { ParityViews.all(it).filterIsInstance<MdiIconView>().filter { v -> v.isShown }.map { v -> v.icon }.toList() }
+                    assertEquals(case, listOfNotNull("mdi:arrow-left", "mdi:pencil".takeIf { admin && (january || panel == "security") }), icons)
+                }
+            }
         }
     }
 
