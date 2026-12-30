@@ -7,8 +7,13 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.view.View
 import dev.glassworks.engine.vitro.cards.EmptyStateCardView
+import dev.glassworks.engine.vitro.cards.EntitiesCardView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
@@ -16,6 +21,7 @@ import dev.glassworks.engine.vitro.ui.GridCardLayout
 import dev.glassworks.engine.vitro.ui.dashboardContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -64,7 +70,28 @@ class UncutCardSizesTest {
         assertEquals("$dp", ExactOrigin.roundHalfUp((grid.width + 8.0 * dp) / 2), grid.getChildAt(1).left)
     }
 
+    /** The 1 px line under each text field: 2 or 3 device px at 2.625x, by where its row falls. Rows of 64 px and 8 between them, 16 px in. */
+    private fun fieldLines() {
+        val store = EntityStore().apply {
+            repeat(6) { putLocal(EntityState("input_text.t$it", "Text", mapOf("friendly_name" to "Name", "min" to 0, "max" to 100, "mode" to "text"))) }
+        }
+        val rows = (0 until 6).joinToString { "\"input_text.t$it\"" }
+        val card = EntitiesCardView(testContext(page, store), LovelaceParser.parseCard(JSONObject("""{"type": "entities", "entities": [$rows]}"""))).at(324f)
+        val picture = Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888).also { card.draw(Canvas(it)) }
+        val x = (250 * dp).toInt()
+        for (i in 0 until 6) {
+            val from = card.paddingTop + (16.0 + 72 * i) * dp
+            val top = ExactOrigin.roundHalfUp(from + 55 * dp)
+            val end = ExactOrigin.roundHalfUp(from + 56 * dp)
+            val line = picture.getPixel(x, top)
+            assertEquals("$dp, line $i", List(end - top) { line }, (top until end).map { picture.getPixel(x, it) })
+            assertNotEquals("$dp, over line $i", line, picture.getPixel(x, top - 1))
+            assertNotEquals("$dp, under line $i", line, picture.getPixel(x, end))
+        }
+    }
+
     private fun sizes() {
+        fieldLines()
         emptyState()
         gridRows()
     }
