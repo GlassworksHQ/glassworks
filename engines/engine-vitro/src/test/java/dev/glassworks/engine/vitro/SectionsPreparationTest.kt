@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.IdleViewPreparer
+import dev.glassworks.engine.vitro.ui.SectionsViewLayout
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.readyAhead
 import org.json.JSONArray
@@ -73,7 +74,7 @@ class SectionsPreparationTest {
     private val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
     private val drawn = ArrayList<String>()
 
-    private inner class Page(config: JSONObject, val store: EntityStore = EntityStore()) {
+    private inner class Page(config: JSONObject, val store: EntityStore = EntityStore(), dock: String? = null) {
         private val window = Robolectric.buildActivity(Activity::class.java).setup().get()
         val owner = VitroView(window, store, Color.BLACK)
         val frames = ArrayDeque<Runnable>()
@@ -84,7 +85,10 @@ class SectionsPreparationTest {
         val height = (800 * density).roundToInt()
 
         init {
-            owner.useTestSession()
+            if (dock == null) owner.useTestSession() else {
+                owner.useTestSession(testSession(store = store, pageStorage = { JSONObject().put("dockedSidebar", JSONObject.quote(dock)) }))
+                owner.applyKiosk(JSONObject().put("hideHeader", true).put("hideSidebar", false))
+            }
             owner.resourcesList = emptyList()
             owner.idlePreparer.runWarmup = { it() }
             owner.idlePreparer.memoryInfo = { IdleViewPreparer.MemorySnapshot(1_024L shl 20, 128L shl 20, 2_048L shl 20, false) }
@@ -167,7 +171,7 @@ class SectionsPreparationTest {
         extra = ""","max_columns":3""",
     )
 
-    private fun cold(config: JSONObject) = Page(config).apply {
+    private fun cold(config: JSONObject, dock: String? = null) = Page(config, dock = dock).apply {
         owner.idlePreparer.stop()
         owner.navigateToView("room")
         layout()
@@ -250,6 +254,55 @@ class SectionsPreparationTest {
         assertTrue(held.key in warm.frame())
         tap()
         assertEquals(1, held.taps)
+    }
+
+    private fun all(v: View): Sequence<View> = sequence {
+        yield(v)
+        if (v is ViewGroup) for (i in 0 until v.childCount) yieldAll(all(v.getChildAt(i)))
+    }
+
+    /** The sidebar opens or closes while cards are still to come: the page ends as one opened at that width, with every card once (#4784). */
+    @Test fun aSidebarToggleWhileCardsAreHeldBackLosesNone() {
+        for ((from, to) in listOf("docked" to "auto", "auto" to "docked")) {
+            val expected = cold(mixed(30), to)
+            for (chunks in listOf(0, 1, 4)) {
+                val case = "$from to $to after $chunks chunks"
+                val warm = Page(mixed(30), dock = from).apply { prepare() }
+                warm.owner.navigateToView("room")
+                warm.layout()
+                repeat(chunks) { warm.step() }
+                fun grid() = all(warm.owner.viewCache.getValue(1)).filterIsInstance<SectionsViewLayout>().single()
+                fun blocks() = all(warm.owner.viewCache.getValue(1)).filterIsInstance<Block>().map { it.key }.toList()
+                assertTrue("$case: still filling in", 1 in warm.owner.viewCache.unfinished && blocks().size < expected.made.size)
+                val ready = blocks().toSet()
+                val scroll = warm.owner.currentScroll()!!
+                val drawn = HashSet<String>()
+                for (y in 0..scroll.getChildAt(0).height step warm.height / 2) {
+                    scroll.scrollTo(0, y)
+                    drawn += warm.frame().keys
+                }
+                assertTrue("$case: ready cards are held back", (ready - drawn).isNotEmpty())
+                scroll.scrollTo(0, 0)
+                val columns = grid().columnCount
+
+                warm.owner.sidebar.toggle()
+                repeat(4) {
+                    warm.layout()
+                    idle(300)
+                    while (warm.frames.isNotEmpty()) warm.step()
+                }
+                assertNull(case, warm.owner.viewCache.unfinished[1])
+                assertEquals(case, if (to == "auto") 2 to 3 else 3 to 2, columns to grid().columnCount)
+                assertEquals("$case: every card once", expected.made.keys.sorted(), blocks().sorted())
+                assertEquals(case, expected.places(), warm.places())
+                val seen = HashSet<String>()
+                for (y in 0..warm.owner.currentScroll()!!.getChildAt(0).height step warm.height / 2) {
+                    warm.owner.currentScroll()!!.scrollTo(0, y)
+                    seen += warm.frame().keys
+                }
+                assertEquals("$case: none stays hidden", expected.made.keys.toSortedSet(), seen.toSortedSet())
+            }
+        }
     }
 
     /** Somebody flings into the part still being filled in: a card that was drawn stays, and none jumps under the finger. */

@@ -22,6 +22,7 @@ import dev.glassworks.secrets.SecretPrefs
 import dev.glassworks.secrets.SecretStore
 import dev.glassworks.web.LocalName
 import dev.glassworks.web.HaPageData
+import dev.glassworks.web.WebContexts
 import java.net.URI
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
@@ -159,6 +160,7 @@ class Homes internal constructor(
 ) {
     private val app = context.applicationContext ?: context
     private val sp = SecretFiles.open(context, FILE, secrets)
+    internal val webContextFile get() = sp.raw
 
     private class State(
         val homes: List<Home> = emptyList(),
@@ -237,10 +239,13 @@ class Homes internal constructor(
     fun signIn(id: String): StoredAuth? = signIns()?.get(id)
 
     /** Keeps [auth] as the home [id]'s sign-in; null removes it. Throws [SignInNotStored] when that couldn't be saved. */
-    fun keepSignIn(id: String, auth: StoredAuth?) = synchronized(lock) {
+    fun keepSignIn(id: String, auth: StoredAuth?, retire: Boolean = false) = synchronized(lock) {
         val s = state()
         val kept = signIns()
         val home = s.home(id)
+        val reset = if (retire && home != null) {
+            WebContexts.Rotation(app, sp.raw, home.space, kept?.get(id)?.haBase ?: home.base, s.homes.size == 1)
+        } else null
         val saved = kept != null && home != null && when {
             // Another sign-in may be another Home Assistant's: every alternate has to prove itself again.
             auth != null -> {
@@ -253,9 +258,9 @@ class Homes internal constructor(
                     there != null -> home.movedTo(there, signedIn = true, replaced = null)
                     else -> home.unverified().copy(localOnly = false)
                 }.copy(used = true)
-                save(s.with(homes = s.homes.map { if (it.id == id) signed else it }), kept + (id to auth))
+                save(s.with(homes = s.homes.map { if (it.id == id) signed else it }), kept + (id to auth), reset = reset)
             }
-            id in kept -> save(s, kept - id)
+            id in kept || reset != null -> save(s, kept - id, reset = reset)
             else -> true
         }
         if (!saved) throw SignInNotStored(if (auth == null) T("auth.store.cant_remove") else T("auth.store.cant_store"))
@@ -281,7 +286,15 @@ class Homes internal constructor(
         val replaced = replace ?: home.base.takeIf { signIn == null || where == null }
         val next = home.movedTo(destination, signIn != null, replaced)
         val moved = if (promote) next.copy(hiddenSuggestions = home.hiddenSuggestions + home.where) else next
-        save(s.with(homes = s.homes.map { if (it.id == id) moved else it }), (signIn ?: kept[id]?.copy(haBase = url))?.let { kept + (id to it) })
+        val old = kept[id]
+        val reset = if (old != null && signIn != null && old.refreshToken != signIn.refreshToken) {
+            WebContexts.Rotation(app, sp.raw, home.space, old.haBase, s.homes.size == 1)
+        } else null
+        save(
+            s.with(homes = s.homes.map { if (it.id == id) moved else it }),
+            (signIn ?: old?.copy(haBase = url))?.let { kept + (id to it) },
+            reset = reset,
+        )
     }
 
     /** The homes someone is signed in to, by when they were last open, the current one first. */
@@ -317,7 +330,11 @@ class Homes internal constructor(
         val recent = if (s.recent.firstOrNull() == id) signedInBeside(id)?.let { listOf(it.id) + (left - it.id) } ?: left else left
         // What someone chose was the open one: with that gone it's nobody's choice any more.
         val picked = s.picked.takeIf { s.recent.firstOrNull() != id }
-        if (!save(s.with(homes = s.homes - home, recent = recent, lent = s.lent.takeIf { it != id }, picked = picked), if (id in kept) kept - id else null, gone = listOf(home.space))) return false
+        val reset = if (home.used) {
+            WebContexts.Rotation(app, sp.raw, home.space, kept[id]?.haBase ?: home.base, s.homes.size == 1)
+        } else null
+        val next = s.with(homes = s.homes - home, recent = recent, lent = s.lent.takeIf { it != id }, picked = picked)
+        if (!save(next, if (id in kept) kept - id else null, gone = listOf(home.space), reset = reset)) return false
         HaPageData.forgetSpace(app, home.space)
         true
     }
@@ -417,9 +434,19 @@ class Homes internal constructor(
 
     /** Every home, sign-in and cache, for a factory reset. False when something couldn't be removed. */
     internal fun clear(): Boolean = synchronized(lock) {
-        val spaces = all.map { it.space }.filter { it.isNotEmpty() }
+        val s = state()
+        val kept = signIns()
+        val spaces = s.homes.map { it.space }.filter { it.isNotEmpty() }
+        // After a sign-out a home's pages aren't under its space any more, and the next first home gets the app's own place again.
+        val resets = s.homes.filter { it.used }.map {
+            WebContexts.Rotation(app, sp.raw, it.space, kept?.get(it.id)?.haBase ?: it.base, s.homes.size == 1)
+        }
+        val e = sp.edit().remove(KEY_HOMES).remove(KEY_SIGN_INS).putGone(gone + spaces)
+        resets.forEach { it.save(e) }
+        if (!stored(e, resets)) return false
+        resets.forEach { it.saved() }
         spaces.forEach { HaPageData.forgetSpace(app, it) }
-        stored(sp.edit().remove(KEY_HOMES).remove(KEY_SIGN_INS).putGone(gone + spaces))
+        true
     }
 
     // ---- on disk
@@ -445,18 +472,23 @@ class Homes internal constructor(
      * Commits [e]. When that couldn't be written, nothing has changed: Android keeps it in memory all the same, where the next
      * look would find a home open, or a sign-in moved or gone, that is still as it was on disk.
      */
-    private fun stored(e: SharedPreferences.Editor): Boolean {
+    private fun stored(e: SharedPreferences.Editor, resets: List<WebContexts.Rotation> = emptyList()): Boolean {
         val before = sp.raw.all
         if (e.commit()) return true
         val back = sp.raw.edit()
         for (key in listOf(KEY_HOMES, KEY_SIGN_INS, KEY_GONE)) (before[key] as String?).let { if (it == null) back.remove(key) else back.putString(key, it) }
+        resets.forEach { it.rollback(back) }
         back.commit()
         return false
     }
 
     /** [signIns] null leaves them as they are, [gone] joins [spacesGone] and [taken] leaves it. One commit for all of it. */
-    private fun save(s: State, signIns: Map<String, StoredAuth>? = null, gone: List<String> = emptyList(), taken: String? = null): Boolean {
+    private fun save(
+        s: State, signIns: Map<String, StoredAuth>? = null, gone: List<String> = emptyList(),
+        taken: String? = null, reset: WebContexts.Rotation? = null,
+    ): Boolean {
         val e = sp.edit().putString(KEY_HOMES, encode(s))
+        reset?.save(e)
         if (taken != null || gone.any { it.isNotEmpty() }) e.putGone(this.gone + gone.filter { it.isNotEmpty() } - setOfNotNull(taken))
         when {
             signIns == null -> Unit
@@ -465,7 +497,8 @@ class Homes internal constructor(
                 for ((id, a) in signIns) put(id, JSONObject().put("ha_base", a.haBase).put("client_id", a.clientId).put("refresh_token", a.refreshToken))
             }.toString())
         }
-        if (!stored(e)) return false
+        if (!stored(e, listOfNotNull(reset))) return false
+        reset?.saved()
         // Later, and on the main thread: here the store is locked, and a listener that waits for another thread would hang.
         if (listeners.isNotEmpty()) main.post { listeners.forEach { runCatching(it) } }
         return true

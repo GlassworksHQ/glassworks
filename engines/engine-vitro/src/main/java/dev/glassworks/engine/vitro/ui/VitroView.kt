@@ -370,11 +370,13 @@ class VitroView(
     /** What [dev.glassworks.engine.vitro.icons.IconSets] reads this view's icons with ([followIcons]). */
     internal var iconSets: dev.glassworks.engine.vitro.icons.IconSets.Host? = null
 
-    /** Every [cardContext] uses this session. The engine replaces it on origin changes and clears it on close. */
+    /** The engine replaces the session for [cardContext] on origin changes and clears it on close. Main thread. */
     var session: VitroSession? = null
         set(value) {
             field?.energyChecks?.remove(this)
             field?.scriptForms?.leave(this)
+            if (field != null && field !== value) { field?.loadingSlots = null; scheduler.loading.clear() }
+            value?.loadingSlots = scheduler.loading
             field = value.also(::followIcons)
             value?.energyChecks?.put(this) { leaveForFrontend() }
             value?.stateDraws?.sheetOpen = { sheetOpen }
@@ -578,6 +580,7 @@ class VitroView(
     fun resetForServer() {
         idlePreparer.reset()
         sidebar.reset()
+        scheduler.loading.clear()
         scheduler.forgetWaits()
         islands.forgetVerdicts()
         closeMoreInfo()

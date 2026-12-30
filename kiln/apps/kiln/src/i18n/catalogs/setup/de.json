@@ -57,6 +57,7 @@
   "ha.signIn.here": "Die Anmeldung bei Home Assistant wird geöffnet. Sobald du angemeldet bist, kommst du automatisch hierher zurück.",
   "ha.signIn.window": "Melde dich im geöffneten Fenster bei Home Assistant an. Dieser Schritt geht von selbst weiter, sobald das Panel angemeldet ist.",
   "ha.error.noSignInPage": "Die Anmeldeseite auf deinem Panel ist noch nicht bereit. Schau, ob es im WLAN ist, und versuch es noch mal.",
+  "ha.error.needsIPv4": "Dein Panel ist verbunden. Für die Anmeldung über Kiln braucht es eine IPv4-Adresse von deinem Netzwerk.",
   "ha.error.popUpBlocked": "Dein Browser hat das Anmeldefenster blockiert. Erlaube Pop-ups für diese Seite und versuch es noch mal.",
   "ha.signIn.closed": "Das Anmeldefenster wurde geschlossen, bevor das Panel angemeldet war. Melde dich erneut an.",
   "radio.status": "Status: {status}",

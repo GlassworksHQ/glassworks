@@ -57,6 +57,7 @@
   "ha.signIn.here": "Ouverture de la page de connexion à Home Assistant. Tu reviendras ici automatiquement une fois connecté.",
   "ha.signIn.window": "Connecte-toi à Home Assistant dans la fenêtre qui vient de s’ouvrir. La configuration se poursuivra automatiquement dès que le panneau sera connecté.",
   "ha.error.noSignInPage": "La page de connexion de ton panneau n’est pas encore prête. Vérifie qu’il est en Wi-Fi, puis réessaie.",
+  "ha.error.needsIPv4": "Ton panneau est connecté. Pour te connecter depuis Kiln, il faut que ton réseau attribue une adresse IPv4 au panneau.",
   "ha.error.popUpBlocked": "Ton navigateur a bloqué la fenêtre de connexion. Autorise les fenêtres pop-up pour cette page, puis réessaie.",
   "ha.signIn.closed": "La fenêtre de connexion s’est fermée avant que le panneau ne soit connecté. Connecte-toi à nouveau.",
   "radio.status": "État : {status}",

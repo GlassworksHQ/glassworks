@@ -11,6 +11,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.widget.FrameLayout
+import java.util.Collections
+import java.util.WeakHashMap
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -226,14 +228,36 @@ internal class SafeAreaHost(context: Context, private val reservedLeft: () -> In
             for (i in 0 until childCount) target(getChildAt(i))?.applyBottomCover(value)
         }
 
-    override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
+    /** The window's insets as they last came. */
+    private var latest: WindowInsets? = null
+
+    /** Views that were hidden as [latest] came. */
+    private val missed = Collections.newSetFromMap(WeakHashMap<View, Boolean>())
+
+    /**
+     * Only for the view on screen: Android would go through every card of the hidden ones too (#4867). One that's hidden now gets
+     * them as it's measured to be shown ([onMeasure]), also if they're the same as before: something in it may have asked for them.
+     * Its bottom inset it has right away, as it may be laid out before that ([IdleViewPreparer]). A view added later gets the
+     * insets that come after it, as in any layout, and reads the ones there are from [safe].
+     */
+    override fun dispatchApplyWindowInsets(insets: WindowInsets): WindowInsets {
+        latest = insets
         val area = SafeArea.of(insets, this)
         if (area != safe) {
             safe = area
             for (i in 0 until childCount) target(getChildAt(i))?.applyBottomInset(safe.bottom)
             requestLayout()
         }
-        return super.onApplyWindowInsets(insets)
+        for (i in 0 until childCount) {
+            val child = getChildAt(i)
+            if (child.visibility != GONE) give(child, insets) else missed += child
+        }
+        return insets
+    }
+
+    private fun give(child: View, insets: WindowInsets) {
+        missed -= child
+        child.dispatchApplyWindowInsets(insets)
     }
 
     override fun onViewAdded(child: View) {
@@ -248,6 +272,10 @@ internal class SafeAreaHost(context: Context, private val reservedLeft: () -> In
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val left = if (reservedLeft() == 0) safe.left else 0
         if (left != paddingLeft || safe.right != paddingRight) setPadding(left, paddingTop, safe.right, paddingBottom)
+        val insets = latest
+        if (insets != null && missed.isNotEmpty()) {
+            for (i in 0 until childCount) getChildAt(i).let { if (it.visibility != GONE && it in missed) give(it, insets) }
+        }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 

@@ -134,11 +134,12 @@ internal class PageMessages(context: Context, private val prefs: KioskPrefs, pri
      * engine uses it (Vitro on): with Vitro off, the app keeps no copy of HA's storage.
      */
     private fun onPageStorage(m: JSONObject, sender: PagePort) {
-        if (!host.keepsPageStorage) return
+        if (!host.keepsPageStorage || !auth.current || auth.signInNumber != HaAuth.signInGeneration) return
         val url = sender.url
         if (!sender.topLevel || url == null || !FrontendUrls.sameOrigin(url, prefs.haBase)) return
         val json = m.optString("json").ifEmpty { return }
-        HaPageStorage.putLater(app, url, json, m.optLong("at").takeIf { it > 0 } ?: System.currentTimeMillis())
+        val at = m.optLong("at").takeIf { it > 0 } ?: System.currentTimeMillis()
+        HaPageStorage.putLater(app, url, json, at, sender.storageContext)
     }
 
     /**

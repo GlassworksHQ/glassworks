@@ -1002,6 +1002,7 @@ class RecordingSurfaceView(activity: Activity, private val sized: Boolean) : and
 
 class RecordingPage(activity: Activity, private val paintsTo: PageHost? = null, private val helper: Boolean = false) : Page {
     override val view: View = FrameLayout(activity)
+    override var canReuseDocument = true
     val loads = CopyOnWriteArrayList<String>()
     val posted = CopyOnWriteArrayList<JSONObject>()
     var reloads = 0

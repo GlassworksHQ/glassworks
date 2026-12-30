@@ -236,7 +236,7 @@ class VitroGodFileRatchetTest {
          * when a split takes its file down (the test says to what), and remove it once the file is within [MAX_LINES].
          */
         val CEILINGS: Map<String, Int> = mapOf(
-            "cards/MoreInfoSheet.kt" to 1515,
+            "cards/MoreInfoSheet.kt" to 1264,
             "cards/MarkdownRenderer.kt" to 1739,
             "VitroEngine.kt" to 1886,
             "cards/ThermostatDial.kt" to 1441, // lowered from 1479: ClimateTargets and RingTouch moved out (#3642, #3706)
@@ -251,7 +251,7 @@ class VitroGodFileRatchetTest {
             "ui/VitroView.kt" to 1282, // raised from 1230: #1515 and #1520 (no native card renders unseen) took it to 1232
             "cards/MoreInfoControls.kt" to 1009,
             // HA 2026.12's cover dialog (#1494), which landed over the line.
-            "cards/MoreInfoCover.kt" to 1130,
+            "cards/MoreInfoCover.kt" to 1083,
             "cards/MoreInfoCoverDrawing.kt" to 864,
             "ui/CardSurface.kt" to 1192,
             "cards/MediaControlCard.kt" to 1160,
