@@ -8,8 +8,8 @@ import dev.glassworks.engine.vitro.model.EnergyPanel
 import org.json.JSONObject
 
 /**
- * `hass.config` on one connection, as home-assistant-js-websocket's `subscribeConfig` keeps it: `get_config`, then
- * `get_config` again on every `core_config_updated` (Home Assistant fires it once it has started, and when its core
+ * `hass.config` on one connection, as home-assistant-js-websocket's `subscribeConfig` keeps it: `get_config`, and
+ * again on every `core_config_updated` (Home Assistant fires it once it has started, and when its core
  * config is edited). A read Home Assistant refuses changes nothing: the last good config stays, and the next event or
  * connection reads it again.
  *
@@ -75,7 +75,8 @@ internal class HaCoreConfig(private val onRunning: () -> Unit = {}, private val 
                 if (!starting) onRunning()
             }
         }
-        ask()
+        // Its changes first: one that comes right after the first answer, such as Home Assistant's start, isn't missed.
         transport.subscribe(JSONObject().put("type", "subscribe_events").put("event_type", "core_config_updated")) { _ -> ask() }
+        ask()
     }
 }
