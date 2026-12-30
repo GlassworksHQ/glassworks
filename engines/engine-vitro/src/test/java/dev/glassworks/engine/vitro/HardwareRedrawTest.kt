@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.ui.ContainedCard
 import dev.glassworks.engine.vitro.ui.VideoRedraw
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.tidyMoreInfo
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -782,6 +783,102 @@ class HardwareRedrawTest {
         val plain = row { ctx -> Spiller(ctx).apply { addView(Reaching(ctx, 50), android.widget.FrameLayout.LayoutParams(100, 100)) } }
         settle(plain)
         assertEquals(0, plain.island.spill.recordings)
+    }
+
+    @Test fun shellUsesHardwareLayerOnlyWhileModalCoversItAndHasNoSurfaceChild() {
+        store.putLocal(EntityState("light.hall", "on", mapOf("friendly_name" to "Hall", "brightness" to 180, "supported_color_modes" to listOf("brightness"))))
+        val vv = dashboard(JSONObject().put("type", "tile").put("entity", "light.hall"))
+        assertEquals(View.LAYER_TYPE_NONE, vv.shell.layerType)
+        vv.openMoreInfo("light.hall")
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertEquals("shell cached behind open MoreInfoSheet", View.LAYER_TYPE_HARDWARE, vv.shell.layerType)
+        vv.closeMoreInfo()
+        vv.tidyMoreInfo()
+        assertEquals("shell layer released once sheet closes", View.LAYER_TYPE_NONE, vv.shell.layerType)
+
+        // A SurfaceView or TextureView descendant inside shell disables shell layering so live video surfaces never go blank.
+        val surface = android.view.SurfaceView(activity)
+        vv.shell.addView(surface)
+        vv.openMoreInfo("light.hall")
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertEquals(View.LAYER_TYPE_NONE, vv.shell.layerType)
+        vv.closeMoreInfo()
+        vv.tidyMoreInfo()
+        vv.shell.removeView(surface)
+
+        // A visible IslandCard (web card / iframe) disables shell layering even before GeckoView mounts a SurfaceView,
+        // while a hidden GONE IslandCard on an inactive cached tab does not block layering on the active tab.
+        val webCard = object : View(activity), dev.glassworks.engine.vitro.cards.IslandCard {
+            override val islandConfig = dev.glassworks.engine.vitro.model.CardConfig("iframe", JSONObject())
+            override fun holds(pages: Set<dev.glassworks.engine.Page>) = false
+            override fun setShown(shown: Boolean) = Unit
+            override fun handOff(): dev.glassworks.engine.vitro.cards.WebIslandCardView.Island? = null
+            override fun release() = Unit
+        }
+        vv.shell.addView(webCard)
+        vv.openMoreInfo("light.hall")
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertEquals("visible IslandCard blocks shell layer", View.LAYER_TYPE_NONE, vv.shell.layerType)
+        vv.closeMoreInfo()
+        vv.tidyMoreInfo()
+
+        webCard.visibility = View.GONE
+        vv.openMoreInfo("light.hall")
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertEquals("hidden cached-tab IslandCard does not block shell layer", View.LAYER_TYPE_HARDWARE, vv.shell.layerType)
+
+        // A late-attaching video TextureView (LiveCameraFeed.open) lifts an already-active shell hardware layer immediately.
+        val lateCamera = android.view.TextureView(activity)
+        vv.shell.addView(lateCamera)
+        dev.glassworks.engine.vitro.ui.LayerPool.liftLayersAbove(lateCamera)
+        assertEquals("late-attaching camera TextureView lifts shell layer", View.LAYER_TYPE_NONE, vv.shell.layerType)
+        vv.shell.removeView(lateCamera)
+        vv.closeMoreInfo()
+        vv.tidyMoreInfo()
+
+        // A short one-shot transition or tap ripple (~200 ms) behind the scrim does not trip the sustained burst guard,
+        // and 2 Hz multi-card update bursts keep the shell layer active, while sustained >= 4 Hz redraws spanning >= 450 ms
+        // (e.g. 5 Hz live stream or 15 fps analog seconds hand) drop the layer for the rest of the modal session.
+        val liveChild = View(activity)
+        vv.shell.addView(liveChild, android.widget.LinearLayout.LayoutParams(40, 40))
+        hardwareFrame(vv)
+        vv.openMoreInfo("light.hall")
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        hardwareFrame(vv)
+        assertEquals(View.LAYER_TYPE_HARDWARE, vv.shell.layerType)
+        repeat(6) {
+            liveChild.invalidate()
+            hardwareFrame(vv)
+            org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(36))
+        }
+        assertEquals("short one-shot 200 ms transition keeps shell hardware layer", View.LAYER_TYPE_HARDWARE, vv.shell.layerType)
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(1000))
+
+        repeat(6) {
+            // Multiple invalidations in the same burst collapse into one redraw frame.
+            liveChild.invalidate()
+            liveChild.invalidate()
+            liveChild.invalidate()
+            hardwareFrame(vv)
+            org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(500))
+        }
+        assertEquals("2 Hz live dashboard keeps shell hardware layer", View.LAYER_TYPE_HARDWARE, vv.shell.layerType)
+
+        repeat(4) {
+            liveChild.invalidate()
+            hardwareFrame(vv)
+            org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(200))
+        }
+        assertEquals("5 Hz rapid invalidation drops shell hardware layer", View.LAYER_TYPE_NONE, vv.shell.layerType)
+        vv.closeMoreInfo()
+        vv.tidyMoreInfo()
+
+        // Reopening a modal after closing resets the burst guard so a quiet dashboard layers again.
+        vv.openMoreInfo("light.hall")
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertEquals("shell layer guard resets on next modal open", View.LAYER_TYPE_HARDWARE, vv.shell.layerType)
+        vv.closeMoreInfo()
+        vv.tidyMoreInfo()
     }
 
     companion object {

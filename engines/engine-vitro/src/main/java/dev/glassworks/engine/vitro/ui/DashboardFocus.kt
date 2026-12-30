@@ -4,12 +4,26 @@
 
 package dev.glassworks.engine.vitro.ui
 
+import android.annotation.TargetApi
+import android.content.Context
+import android.graphics.Rect
+import android.graphics.Region
+import android.os.Build
+import android.os.SystemClock
+import android.view.SurfaceView
+import android.view.TextureView
+import android.view.View
 import android.view.View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
 import android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
 import android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
 import android.view.ViewGroup
 import android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS
 import android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
+import android.view.ViewParent
+import android.webkit.WebView
+import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.cards.IslandCard
+import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.panels.nativePanel
 
 /** A dashboard camera view (`!foreground`) whose drawing pauses while a sheet or modal dialog covers it. */
@@ -102,6 +116,106 @@ internal fun VitroView.blockDashboardFocus(block: Boolean) {
     sidebar.importantForAccessibility = if (coverDock) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_NO
     idlePreparer.onScreenStateChanged()
     updateCamerasCovered()
+    updateShellLayer()
+}
+
+private const val MAX_SHELL_LAYER_PIXELS = 2_073_600L
+
+/**
+ * Dashboard shell container under modal overlays ([VitroView.shell]). Skips [gatherTransparentRegion] walks when an
+ * overlay surface sits above it, and tracks descendant redraw bursts while hardware-layered so a rapidly updating
+ * dashboard (≥ 4 distinct redraw frames/sec, e.g. 5 Hz live sensors or a smooth analog seconds hand) drops the
+ * full-screen shell FBO instead of re-rasterizing it on every tick.
+ */
+internal class ShellLayout(
+    context: Context,
+    private val surfaces: DashboardSurfaces,
+) : LinearLayout(context) {
+    init { orientation = VERTICAL }
+
+    /** True once the current modal cover saw ≥ [BUSY_REDRAWS] distinct redraw frames within [BUSY_WINDOW_MS]. */
+    internal var layerBusy = false
+        private set
+
+    private var windowStartMs = 0L
+    private var lastRedrawMs = 0L
+    private var redrawCount = 0
+
+    internal fun resetLayerGuard() {
+        layerBusy = false
+        windowStartMs = 0L
+        lastRedrawMs = 0L
+        redrawCount = 0
+    }
+
+    private fun noteChildInvalidation() {
+        if (layerType != LAYER_TYPE_HARDWARE || layerBusy) return
+        val now = SystemClock.uptimeMillis()
+        // Collapse multiple cards invalidating in the same frame/burst into one redraw.
+        if (redrawCount > 0 && now - lastRedrawMs < REDRAW_COALESCE_MS) return
+        lastRedrawMs = now
+        if (redrawCount == 0 || now - windowStartMs >= BUSY_WINDOW_MS) {
+            windowStartMs = now
+            redrawCount = 1
+        } else if (++redrawCount >= BUSY_REDRAWS && now - windowStartMs >= BUSY_MIN_SPAN_MS) {
+            layerBusy = true
+            setLayerType(LAYER_TYPE_NONE, null)
+        }
+    }
+
+    @TargetApi(Build.VERSION_CODES.O)
+    override fun onDescendantInvalidated(child: View, target: View) {
+        super.onDescendantInvalidated(child, target)
+        noteChildInvalidation()
+    }
+
+    @Deprecated("ViewGroup's, deprecated in API 26, where onDescendantInvalidated takes over")
+    override fun invalidateChildInParent(location: IntArray, dirty: Rect): ViewParent? {
+        noteChildInvalidation()
+        return super.invalidateChildInParent(location, dirty)
+    }
+
+    // A surface in the overlay above the dashboard doesn't need a walk through the cards below it.
+    override fun gatherTransparentRegion(region: Region?): Boolean =
+        surfaces.canSkip(this, region) || super.gatherTransparentRegion(region)
+
+    private companion object {
+        const val REDRAW_COALESCE_MS = 32L
+        const val BUSY_MIN_SPAN_MS = 450L
+        const val BUSY_WINDOW_MS = 1_000L
+        const val BUSY_REDRAWS = 4
+    }
+}
+
+private fun VitroView.hasAttachedMoreInfo(): Boolean =
+    (0 until childCount).any { getChildAt(it) is MoreInfoSheet }
+
+private fun hasShellLayerBlocker(v: View): Boolean {
+    if (v.visibility != View.VISIBLE) return false
+    if (v is SurfaceView || v is TextureView || v is WebView || v is IslandCard) return true
+    if (v is ViewGroup) {
+        for (i in 0 until v.childCount) if (hasShellLayerBlocker(v.getChildAt(i))) return true
+    }
+    return false
+}
+
+/**
+ * Caches the dashboard [VitroView.shell] on a hardware layer while a modal sheet, pop-up or sidebar covers it so
+ * animating the overlay or dragging controls inside it does not re-rasterize unlayered dashboard cards behind the scrim.
+ */
+internal fun VitroView.updateShellLayer() {
+    val cover = isAttachedToWindow && (moreInfo != null || popUps.sheet != null || sidebar.open || hasAttachedMoreInfo())
+    if (!cover) shell.resetLayerGuard()
+    val want = if (
+        cover &&
+        !shell.layerBusy &&
+        shell.width > 0 && shell.height > 0 &&
+        shell.width.toLong() * shell.height <= MAX_SHELL_LAYER_PIXELS &&
+        !hasShellLayerBlocker(shell)
+    ) View.LAYER_TYPE_HARDWARE else View.LAYER_TYPE_NONE
+    if (shell.layerType != want) {
+        shell.setLayerType(want, null)
+    }
 }
 
 /**

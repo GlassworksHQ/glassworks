@@ -71,13 +71,7 @@ class VitroView(
     internal var viewport = HostViewport(resources, this)
 
     private val surfaces = DashboardSurfaces()
-    internal val shell = object : LinearLayout(context) {
-        init { orientation = VERTICAL }
-
-        // A surface in the overlay above the dashboard doesn't need a walk through the cards below it.
-        override fun gatherTransparentRegion(region: Region?): Boolean =
-            surfaces.canSkip(this, region) || super.gatherTransparentRegion(region)
-    }
+    internal val shell = ShellLayout(context, surfaces)
 
     /**
      * The theme's backdrop when it is a picture (gradients, layers, an image): its own view under everything, on a
@@ -1231,6 +1225,7 @@ class VitroView(
         super.onDetachedFromWindow()
         // A detach can cut a sheet's exit short (its animation is cancelled, so it never calls back): finish it here.
         tidyMoreInfo()
+        if (shell.layerType == LAYER_TYPE_HARDWARE) shell.setLayerType(LAYER_TYPE_NONE, null)
     }
 
     companion object {
