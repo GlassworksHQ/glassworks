@@ -2441,10 +2441,150 @@ def unsupported_sheet(css, card_type: str, own: bool, classes=frozenset(), has_f
                     return True
             elif (prop == "animation" and value != "none" or prop == "border-image" or unread_side_border(prop, value)
                   or prop.startswith(("border-image-", "animation-"))
+                  or (own and card_type == "clock" and prop.startswith("margin") and clock_margin_undrawn(value))
                   or (prop == "font-weight" and own and card_type == "custom:mushroom-template-card" and has_features)
                   or (card_type == "custom:horizon-card" and prop.startswith("--hc-"))):
                 return True
     return mod and unsupported_mod_placement(placement)
+
+
+# The digital clock's date (the engine's ClockDateStyles; the site has the same in vitroClockDate.ts). Each text is read
+# once from start to end, so a long one takes no more than its length.
+CLOCK_DATE_PARTS = {".date-container", ".date", ".date-line"}
+CLOCK_MARQUEE = "ha-marquee-text"
+CLOCK_PICKS = re.compile(r":(?:is|where)$", re.I)
+CLOCK_CSS_NAME = re.compile(r"[\w-]*")
+CLOCK_CSS_LENGTH = re.compile(r"(?<![\w.])(-?)(\d+(?:\.\d+)?|\.\d+)([a-z]+|%)?")
+CLOCK_CSS_FUNCTION = re.compile(r"(?<![\w-])([a-z][\w-]*)\(")
+CSS_WIDE = {"initial", "unset", "revert", "revert-layer", "inherit"}
+DEEPEST_SELECTOR = 8
+
+
+def clock_date_part(selector: str):
+    """The part of the date a selector styles, by its last compound; None when it styles something else.
+
+    A date class in an `:is()` or a `:where()` counts, whatever else is in it, and so does a selector with an escape,
+    which isn't read here.
+    """
+    s, found, depth, picks, starts, i = selector.strip(), None, 0, False, True, 0
+    if "\\" in s:
+        return ".date"
+    while i < len(s):
+        c, after = s[i], i + 1
+        between = c.isspace() or c in ">+~"
+        if c in "\"'":
+            after = s.find(c, after) + 1 or len(s)
+        elif c in "([":
+            if depth == 0:
+                picks = bool(CLOCK_PICKS.search(s[max(i - 6, 0):i]))
+            depth += 1
+        elif c in ")]":
+            depth = max(depth - 1, 0)
+        elif depth == 0 and between:
+            found = None
+        elif picks and depth and c == "." or depth == 0 and (c == "." or starts and (c.isalnum() or c in "-_")):
+            after = CLOCK_CSS_NAME.match(s, after).end()
+            if s[i:after] in CLOCK_DATE_PARTS:
+                found = s[i:after]
+            elif s[i:after].lower() == CLOCK_MARQUEE:
+                found = CLOCK_MARQUEE
+        starts = depth == 0 and between
+        i = after
+    return found
+
+
+def needs_interaction(selector: str, level: int = 0) -> bool:
+    """Whether a selector never matches at rest (CardCompat.requiresInteraction): `.date:hover`, `:is(:hover, :focus)`."""
+    if level > DEEPEST_SELECTOR:
+        return False
+    depth = start = 0
+    name = pseudo = ""
+    for i, c in enumerate(selector):
+        if c in "([":
+            if depth == 0:
+                start, name = i + 1, pseudo if c == "(" else ""
+            depth += 1
+        elif c in ")]" and depth:
+            depth -= 1
+            if depth == 0 and name in ("is", "where") and all(
+                    needs_interaction(part, level + 1) for part, _ in css_parts(selector[start:i], ",")):
+                return True
+        if depth == 0:
+            if c == ":":
+                pseudo = CLOCK_CSS_NAME.match(selector, i + 1)[0].lower()
+                if pseudo in COMPAT["benignPseudoClasses"] and selector[i - 1:i] != ":":
+                    return True
+            elif not (c.isalnum() or c in "-_"):
+                pseudo = ""
+    return False
+
+
+def is_checkable(value: str) -> bool:
+    """A value with a template or `var()` can't be worked out here."""
+    return "__tpl__" not in value and "var(" not in value
+
+
+def is_some_length(length) -> bool:
+    return any(c in "123456789" for c in length[2])
+
+
+def clock_margin_undrawn(value: str) -> bool:
+    """Whether the clock leaves out its card's own margin: below zero, a share of the page or the width, or a function."""
+    if not is_checkable(value):
+        return False
+    if CLOCK_CSS_FUNCTION.search(value):
+        return True
+    lengths = list(CLOCK_CSS_LENGTH.finditer(value))
+    return any(map(is_some_length, lengths)) and any(
+        n[1] and is_some_length(n) or n[3] and n[3] not in ("px", "em", "rem") for n in lengths)
+
+
+def clock_date_undrawn(css: str) -> list:
+    """What a `hui-clock-card-digital$` sheet sets on the clock's date that Vitro doesn't draw: each part and property."""
+    out, parts, depth, rule = {}, [], 0, []
+    text = JINJA.sub(lambda m: "__tpl__" if m[0].startswith("{{") else " ", strip_css_comments(resolve_media(css, MEDIA_QUERY.search)))
+    for piece, delimiter in css_parts(text):
+        if delimiter == "{":
+            styled = [sel for sel, _ in css_parts(piece, ",") if "__tpl__" not in sel and not needs_interaction(sel)]
+            parts = [p for p in dict.fromkeys(map(clock_date_part, styled)) if p]
+            rule = []
+        elif depth and parts:
+            name, _, raw = piece.partition(":")
+            prop, value = name.strip().lower(), " ".join(IMPORTANT.sub("", raw).lower().split())
+            rule.append((prop, value))
+        if delimiter == "}":
+            out.update({f"{part} {{ {prop} }}": None for prop, value in rule for part in parts
+                        if value and clock_date_leaves_out(part, prop, value) and not clock_border_has_no_width(prop, value, rule)})
+            rule = []
+        depth += (delimiter == "{") - (delimiter == "}")
+    return list(out)
+
+
+def clock_border_has_no_width(prop: str, value: str, rule: list) -> bool:
+    """A border that shows nothing, as its rule itself gives it no width. A style alone is 3 px wide."""
+    if not prop.startswith("border"):
+        return False
+    if not prop.endswith("-style"):
+        return any(word in ("0", "0px") for word in value.split())
+    return any(name in ("border-width", prop[:-5] + "width") and v and set(v.split()) <= {"0", "0px"} for name, v in rule)
+
+
+def clock_date_leaves_out(part: str, prop: str, value: str) -> bool:
+    harmless = COMPAT["clockDateUndrawn"].get(prop)
+    words = [word for word, _ in css_parts(value, " ") if word]
+    if harmless is None or value in CSS_WIDE or all(word in harmless for word in words):
+        return False
+    if part != ".date-container":
+        return True
+    # The container's top is drawn. With a shorthand, the other sides have to be none.
+    if prop in ("margin-top", "margin-block-start"):
+        top = value
+    elif prop in ("margin", "margin-block") and len(words) > (2 if prop == "margin" else 1) and all(side in ("0", "0px", "auto") for side in words[1:]):
+        top = words[0]
+    else:
+        return True
+    return is_checkable(value) and (any(f != "calc" for f in CLOCK_CSS_FUNCTION.findall(top)) or any(
+        is_some_length(n) and n[3] and n[3] not in ("px", "em", "rem", "pt") for n in CLOCK_CSS_LENGTH.finditer(top)))
 
 
 def card_mod_reason(card: dict, card_type: str):
@@ -2466,6 +2606,10 @@ def card_mod_reason(card: dict, card_type: str):
         unsupported = isinstance(style, str) and unsupported_sheet(style, card_type, True, classes, has_features)
     if unsupported:
         return "card_mod uses an unsupported selector, at-rule or declaration"
+    digital = style.get("hui-clock-card-digital$") if card_type == "clock" and isinstance(style, dict) else None
+    undrawn = clock_date_undrawn(digital) if isinstance(digital, str) else []
+    if undrawn:
+        return "; ".join(f"card_mod `hui-clock-card-digital$` `{p}` isn't drawn natively" for p in undrawn)
     # card-mod's ID for each browser, which only its own script has (CardModTemplate.named).
     texts = style.values() if isinstance(style, dict) else [style]
     jinja = [m[0] for t in texts if isinstance(t, str) if (m := re.search(r"\{[{%].*[}%]\}", t, re.S))]
