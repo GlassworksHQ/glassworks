@@ -150,6 +150,36 @@ class HaGraphTest {
         assertEquals(0.0, HaYBounds.of(0.5, 40.0, "W", false, null, null).fixMin!!, 0.0)
     }
 
+    /** Averages of one value differ in their last digits: a flat line's axis, not one number on every tick. */
+    @Test
+    fun roundingNoiseIsAFlatLine() {
+        val noise = 21.4 + 3.552713678800501e-15
+        assertTrue(noise != 21.4)
+        fun of(a: Double, b: Double, unit: String? = "°C") = HaYBounds.of(a, b, unit, false, null, null).let { listOf(it.fixMin, it.fixMax, it.fractionDigits) }
+        assertEquals(of(21.4, 21.4), of(21.4, noise))
+        assertEquals(listOf(10.0, 35.0, 0), of(21.4, noise))
+        assertEquals("below zero too", listOf(-35.0, -10.0, 0), of(-21.4 - 1e-14, -21.4))
+        assertEquals("the ceiling holds", 100.0, of(99.0, 99.0 + 1e-12, "%")[1])
+        // A change a person could mean isn't noise.
+        assertTrue(of(21.4, 21.4001) != of(21.4, 21.4))
+    }
+
+    /** `subHours`: a fraction of an hour counts, and a clock change doesn't. */
+    @Test
+    fun theWindowStartsExactlyItsHoursAgo() {
+        val now = 1_795_457_280_000L
+        assertEquals(now - 5_400_000L, HaGraph.hoursBefore(now, 1.5))
+        assertEquals(now - 24 * 3_600_000L, HaGraph.hoursBefore(now, 24.0))
+        val zone = java.util.TimeZone.getDefault()
+        try {
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("America/New_York"))
+            val afterChange = 1_793_555_999_000L + 12 * 3_600_000L
+            assertEquals(afterChange - 24 * 3_600_000L, HaGraph.hoursBefore(afterChange, 24.0))
+        } finally {
+            java.util.TimeZone.setDefault(zone)
+        }
+    }
+
     @Test
     fun timeTicksFollowTheClock() {
         // 2026-11-23 18:08 to 2026-11-24 18:08 UTC: every 4 hours from midnight, midnight the most important.

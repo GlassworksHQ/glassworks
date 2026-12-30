@@ -335,11 +335,14 @@ object HaChartFormat {
     fun yFractionDigits(min: Double, max: Double, includeZero: Boolean = false): Int {
         val lo = if (includeZero) min(min, 0.0) else min
         val hi = if (includeZero) max(max, 0.0) else max
-        val range = hi - lo
-        if (!range.isFinite() || range <= 0) return 1
-        val magnitude = max(abs(lo), abs(hi))
-        if (range <= magnitude * 1e-10) return 1
-        return ECharts.precision(ECharts.nice(range / 5, true))
+        if (isNegligibleRange(lo, hi)) return 1
+        return ECharts.precision(ECharts.nice((hi - lo) / 5, true))
+    }
+
+    /** Nothing, or only the rounding noise of summed or averaged readings (`isNegligibleRange`). */
+    fun isNegligibleRange(min: Double, max: Double): Boolean {
+        val range = max - min
+        return !range.isFinite() || range <= 0 || range <= max(abs(min), abs(max)) * 1e-10
     }
 }
 
@@ -355,9 +358,10 @@ class HaYBounds(val fixMin: Double?, val fixMax: Double?, val fractionDigits: In
             var max = cfgMax
             var gap = 0.0
             if (!includeZero && dataMin.isFinite() && dataMax.isFinite()) {
-                if (dataMin == dataMax) {
-                    var lo = dataMin
-                    var hi = dataMax
+                // Before 2027.1 HA zooms in on the noise and writes one number on every tick.
+                if (HaChartFormat.isNegligibleRange(dataMin, dataMax)) {
+                    var lo = dataMin + (dataMax - dataMin) / 2
+                    var hi = lo
                     if (lo != 0.0) {
                         val e = abs(lo)
                         if (cfgMax == null) { hi += e / 2; lo -= e / 2 } else lo -= e / 2

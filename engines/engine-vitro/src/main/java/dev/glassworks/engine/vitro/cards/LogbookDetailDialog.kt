@@ -14,7 +14,9 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.Window
 import android.view.WindowManager
 import dev.glassworks.engine.vitro.VitroFailures
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import java.lang.ref.WeakReference
@@ -38,7 +40,7 @@ internal class LogbookDetailDialog(
     private var snapshot: (() -> Unit)? = null
     private val load = LogbookDetailLoad(ctx, entry, users) { render() }
     private val names = HaConfirmDialog.ServiceNames.of(ctx.haBase)
-    private val words = LogbookDetailWords(entry, { ctx.store[it] }, ::action)
+    private val words = LogbookDetailWords(entry, { ctx.store[it] }, ::action, HaRelease.has(HaChange.LOGBOOK_LOGGED_NAME, ctx.haConfig()))
 
     /** The dialog's content, for tests. */
     internal var view: LogbookDetailView? = null

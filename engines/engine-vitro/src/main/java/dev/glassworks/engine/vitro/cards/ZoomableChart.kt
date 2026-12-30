@@ -41,6 +41,16 @@ internal class ZoomableChart(
 
     /** Asked each time: the chart may be there before Home Assistant has said its release. */
     private val hasSlider get() = HaRelease.has(HaChange.HISTORY_ZOOM_BAR, ctx.haConfig())
+
+    /** It draws bars: Home Assistant 2027.1 shows at least a quarter of them (`_hasBarSeries`). */
+    var bars = false
+        set(value) {
+            field = value
+            slider?.minRange = minRange
+            zoom = zoom.widened(least)
+        }
+    private val least get() = if (bars && HaRelease.has(HaChange.CHART_BAR_ZOOM, ctx.haConfig())) ChartZoom.MIN_BARS else 0.0
+    private val minRange get() = maxOf(least, ChartZoom.MIN_RANGE)
     private var naturalCss = 0f
     private var scene: ((ChartZoom, Float, Float) -> ChartScene)? = null
     private var slider: ChartZoomSlider? = null
@@ -117,7 +127,7 @@ internal class ZoomableChart(
         }, zoom = { zoom }, onZoom = {
             held = false
             change(it)
-        }, onEnd = { touched = false; settleLater() }, drag = drag, onTap = { x, y -> onTap(x / ctx.dp, y / ctx.dp) })
+        }, onEnd = { touched = false; settleLater() }, drag = drag, least = { least }, onTap = { x, y -> onTap(x / ctx.dp, y / ctx.dp) })
         chart.setOnTouchListener { _, ev ->
             if (ev.actionMasked == MotionEvent.ACTION_DOWN) touched = true
             touch.onTouch(ev)
@@ -274,6 +284,7 @@ internal class ZoomableChart(
         button?.visibility = if (zoom.isZoomed) VISIBLE else GONE
         if (shows && slider == null) slider = ChartZoomSlider(ctx, ::change, { held = false; change(ChartZoom.WHOLE) }, ::hold).also {
             it.visibility = GONE
+            it.minRange = minRange
             addView(it, LayoutParams(MATCH_PARENT, ctx.px(ChartZoomSlider.HEIGHT), Gravity.BOTTOM or Gravity.LEFT).apply { leftMargin = ctx.px(RESET + 4f); bottomMargin = ctx.px(BOTTOM) })
         }
         slider?.zoom = zoom

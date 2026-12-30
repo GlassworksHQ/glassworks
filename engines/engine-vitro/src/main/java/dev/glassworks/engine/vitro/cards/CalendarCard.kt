@@ -4,7 +4,9 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaIntl
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaFormat
@@ -702,7 +704,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
          * fc-classic-pKG`, theme.css; HA 20261125.1 pins fullcalendar 7.1.5, package.json:100, and adds nothing on the
          * title, ha-full-calendar.ts:835-842) ([GeckoCutText.clip]).
          */
-        private fun barView(e: CalendarEvent, words: String = e.summary, weight: Int = Inter.REGULAR): TextView = calendarLabel(ctx, 12f, if (e.tentative) null else contrast(colorOf(e.calendarId)), weight, clip = true).apply {
+        private fun barView(e: CalendarEvent, words: String = e.summary, weight: Int = Inter.REGULAR): TextView = calendarLabel(ctx, 12f, if (e.tentative) null else contrast(ctx, colorOf(e.calendarId)), weight, clip = true).apply {
             text = words
             maxLines = 1
             setHorizontallyScrolling(true)
@@ -1194,8 +1196,12 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             return baseline - link.baseline
         }
 
-        /** The text color that shows on an event's color [bg] (HA's getContrastedColorHex). */
-        internal fun contrast(bg: Int): Int = if (HaGraphColors.luminosity(bg) > 0.179) Color.BLACK else Color.WHITE
+        /** The text color that shows on an event's color [bg] (HA's getContrastedColorHex, from 2027.1 with `MIN_WHITE_TEXT_CONTRAST`). */
+        internal fun contrast(ctx: VitroCardContext, bg: Int): Int {
+            val light = HaGraphColors.luminosity(bg)
+            val white = HaRelease.has(HaChange.CALENDAR_WHITE_TEXT, ctx.haConfig()) && 1.05 / (light + 0.05) >= 4
+            return if (white || light <= 0.179) Color.WHITE else Color.BLACK
+        }
 
         const val MONTH = "dayGridMonth"
         const val DAY = "dayGridDay"

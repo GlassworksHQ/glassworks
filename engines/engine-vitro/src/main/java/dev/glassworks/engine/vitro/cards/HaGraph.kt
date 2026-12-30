@@ -60,6 +60,9 @@ object HaGraph {
     /** `new Date(x).getTime()`: a time value is truncated toward zero to whole milliseconds. */
     fun jsDateMs(x: Double): Long = x.toLong()
 
+    /** date-fns' `subHours`: exactly [hours] earlier, whatever the clock did meanwhile. Before 2027.1 HA cut a fraction off. */
+    fun hoursBefore(now: Long, hours: Double): Long = jsDateMs(now - hours * HOUR_MS)
+
     /** JavaScript's `Number(string)`: NaN for anything that isn't a whole numeric literal (`""` is 0). */
     fun jsNumber(s: String): Double = HaFormat.jsNumberOrNaN(s)
 

@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.ui.plainCardColor
 import android.graphics.Color
 import android.text.TextUtils
@@ -170,7 +172,7 @@ internal class LogbookRows(
         // `computeLogbookItem`: `entityDisplay` with the entity's state, else the row's own name; `_entityName` then
         // falls back to the entity's formatted name, else its id.
         val display = if (id != null && s != null) HaLogbook.entityDisplay(id, s, detail) else null
-        val subject = display?.first ?: entityName(e).orEmpty()
+        val subject = HaLogbook.nameOf(e, display?.first, HaRelease.has(HaChange.LOGBOOK_LOGGED_NAME, ctx.haConfig())) ?: entityName(e).orEmpty()
         // Gecko clips the first letters when even one letter and the ellipsis cannot fit.
         val subjectView = ClippedNameText(ctx.context, ctx.dp).apply {
             sizeForTheme(primarySize)
@@ -367,7 +369,7 @@ internal class LogbookRows(
         val said = valueOf(e)
         val value = said?.text.orEmpty()
         val display = if (id != null && s != null) HaLogbook.entityDisplay(id, s, detail) else null
-        val subject = display?.first ?: entityName(e).orEmpty()
+        val subject = HaLogbook.nameOf(e, display?.first, HaRelease.has(HaChange.LOGBOOK_LOGGED_NAME, ctx.haConfig())) ?: entityName(e).orEmpty()
         val primary = LogbookValueText(ctx.context).apply {
             sizeForTheme(primarySize)
             followName()

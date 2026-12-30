@@ -276,6 +276,7 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
             showLegend()
             graph?.let { g -> data?.let { sayNoData(g, it) } }
         }
+        host.bars = kind != Kind.POWER
         host.draw(chart.heightCss, aside(drawn).takeIf { kind == Kind.POWER }) { z, w, h, pan ->
             if (kind == Kind.POWER && pan == null) scene(drawn, z, w, h) else moved(drawn, z, w, h, pan)
         }

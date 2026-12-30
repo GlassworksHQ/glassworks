@@ -316,6 +316,15 @@ enum class HaChange(val year: Int, val month: Int) {
     /** An open cover that gives no position and can't be stopped is fully open: its open button is off. */
     COVER_OPEN_NO_STOP(2027, 1),
 
+    /** A bar chart zooms to a quarter of its time at most. */
+    CHART_BAR_ZOOM(2027, 1),
+
+    /** Text on an event's color is white from a contrast of 4, also where black would contrast more. */
+    CALENDAR_WHITE_TEXT(2027, 1),
+
+    /** An activity entry without a state keeps the name it was logged with. */
+    LOGBOOK_LOGGED_NAME(2027, 1),
+
     /** A duration sensor splits whole sub-units before applying the sign. */
     DURATION_SPLIT(2027, 1),
 

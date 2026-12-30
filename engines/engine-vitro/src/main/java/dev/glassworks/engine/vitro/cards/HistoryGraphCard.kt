@@ -24,7 +24,6 @@ import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.Calendar
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -216,10 +215,8 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         val col = HistoryColumn()
         config.title?.let {
             col.addView(cardHeader(ctx, it) {
-                // The header's link: the history panel for these entities from the window's start (local hours).
-                val cal = Calendar.getInstance().apply { timeInMillis = ctx.now() }
-                cal.set(Calendar.HOUR_OF_DAY, (cal.get(Calendar.HOUR_OF_DAY) - hours).toInt())
-                ctx.navigate(historyPath(entityIds, cal.timeInMillis))
+                // The header's link: the history panel for these entities from the window's start.
+                ctx.navigate(historyPath(entityIds, HaGraph.hoursBefore(ctx.now(), hours)))
             }.also { row -> titleRow = row })
         }
         val content = LinearLayout(ctx.context).apply {
@@ -370,12 +367,10 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
     /** `_fetchStatistics`, for each time the card asks: an answer counts while [gen] is the current one. */
     private fun askStatistics(gen: Int) {
         val now = ctx.now()
-        // _fetchStatistics: from an hour before the window (setHours on the local clock) to now, hourly.
-        val cal = Calendar.getInstance().apply { timeInMillis = now }
-        cal.set(Calendar.HOUR_OF_DAY, (cal.get(Calendar.HOUR_OF_DAY) - hours - 1).toInt())
+        // _fetchStatistics: from an hour before the window to now, hourly.
         val stats = JSONObject()
             .put("type", "recorder/statistics_during_period")
-            .put("start_time", HaGraph.isoString(cal.timeInMillis))
+            .put("start_time", HaGraph.isoString(HaGraph.hoursBefore(now, hours + 1)))
             .put("end_time", HaGraph.isoString(now))
             .put("statistic_ids", JSONArray(entityIds))
             .put("period", "hour")
