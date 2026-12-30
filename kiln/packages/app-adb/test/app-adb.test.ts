@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { PanelShell } from '@glassworks/adb';
-import { ManifestError, Steps, apiKeyFingerprint, apiKeySocketUp, apkHome, apkInfo, apkPermissions, applySettings, axmlTree, compileInBackground, dropAdmin, grantPermissions, handOverApiKey, handOverDone, handOverSignIn, handoverCarries, kioskVersion, overlayAllowed, otherLaunchers, q, readApiKey, readSignIn, sendWifi, startApp, wifiSsid, zipEntry } from '../src';
+import { ManifestError, Steps, apiKeyFingerprint, apiKeySocketUp, apkHome, apkInfo, apkPermissions, applySettings, axmlTree, compileInBackground, dropAdmin, grantPermissions, handOverApiKey, handOverDone, handOverSignIn, handoverCarries, isInstalled, kioskVersion, overlayAllowed, otherLaunchers, q, readApiKey, readSignIn, sendWifi, startApp, wifiSsid, zipEntry } from '../src';
 import { FakeKeySocket, HOME_ACTIVITY, app, fakeApk, filter, zip, type FakeEl } from './fakes';
 
 /** An app with the S1 app's ids, as the S1's provisioning passes it (its commands are pinned there too). */
@@ -15,6 +15,32 @@ class Shell implements PanelShell {
   async run(cmd: string) { this.cmds.push(cmd); return this.answer(cmd); }
   async push(path: string) { this.cmds.push(`push ${path}`); }
 }
+
+describe('isInstalled', () => {
+  const NOISE = 'WARNING: linker: libexample.so has text relocations. This is wasting memory and prevents security hardening. Please fix.\n';
+  const PATH = 'package:/data/app/sh.edm.s1kiosk-1/base.apk\n';
+  it.each<[string, { out: string; code: number }, boolean | RegExp]>([
+    ['the app\'s path', { out: PATH, code: 0 }, true],
+    ['its path among linker warnings', { out: NOISE + PATH + NOISE, code: 0 }, true],
+    ['nothing, exit 1: how Android answers for an unknown package', { out: '', code: 1 }, false],
+    ['nothing, exit 0', { out: '\r\n', code: 0 }, false],
+    ['only a linker warning, exit 1', { out: NOISE, code: 1 }, false],
+    ['nothing and no exit code: adb was cut off', { out: '', code: -1 }, /the connection ended/],
+    ['half an answer and no exit code', { out: PATH, code: -1 }, /the connection ended/],
+    ['nothing, with a code Android doesn\'t use here', { out: '', code: 255 }, /exit 255/],
+    ['an error with exit 1', { out: `${NOISE}Error: Could not access the Package Manager.  Is the system running?\n`, code: 1 }, /\(Error: Could not access the Package Manager/],
+    ['something else with exit 0', { out: 'Killed\n', code: 0 }, /\(Killed\)/],
+  ])('%s', async (_, answer, want) => {
+    const s = new Shell(() => answer);
+    if (want instanceof RegExp) await expect(isInstalled(s, S1.package)).rejects.toThrow(want);
+    else expect(await isInstalled(s, S1.package)).toBe(want);
+    expect(s.cmds).toEqual(['pm path sh.edm.s1kiosk']);
+  });
+
+  it('a connection that throws stays that error', async () => {
+    await expect(isInstalled(new Shell(() => { throw new Error('USB disconnected'); }), S1.package)).rejects.toThrow('USB disconnected');
+  });
+});
 
 describe('Glassworks over adb', () => {
   it('starts the app with the URL and language quoted, or with neither', async () => {

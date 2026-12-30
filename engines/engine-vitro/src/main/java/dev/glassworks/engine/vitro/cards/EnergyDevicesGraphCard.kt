@@ -45,7 +45,7 @@ import org.json.JSONArray
  * and the devices the donut's legend hides, are remembered on the panel once chosen. HA's cards write the shape they start
  * with too, so one that is only a donut makes the bars after it on the page donuts: here each keeps its own.
  */
-class EnergyDevicesGraphCardView internal constructor(ctx: VitroCardContext, private val config: CardConfig) :
+class EnergyDevicesGraphCardView internal constructor(ctx: VitroCardContext, private val config: CardConfig, private val hostContext: VitroCardContext = ctx) :
     EnergyCardView(ctx, config, setOf(EnergyPart.COMPARE, EnergyPart.NAMES)) {
     private val modes: List<String> = (config.raw.opt("modes") as? JSONArray)?.let { a -> (0 until a.length()).map { a.opt(it).toString() } }?.ifEmpty { null } ?: listOf(BAR, PIE)
     private val choices = EnergyChoices(ctx)
@@ -108,6 +108,10 @@ class EnergyDevicesGraphCardView internal constructor(ctx: VitroCardContext, pri
         legend.onLabel = { ctx.openMoreInfo(it) }
         legend.onToggle = ::toggle
         chart.onTapAt(this, ::tapped)
+        ctx.onColors(chart) {
+            chart.redraw()
+            ChartTips.repaint(chart)
+        }
         draw()
     }
 
@@ -225,7 +229,10 @@ class EnergyDevicesGraphCardView internal constructor(ctx: VitroCardContext, pri
         val described = shown.joinToString(", ") { it.name + " " + EnergySums.kWh(it.value, HaLocale.current) }.ifEmpty { null }
         answersTaps(described != null)
         chart.setSizedScene { w, h ->
-            val drawn = if (pie) DevicePie(pieces, compared, said, mobile).scene(w, h, ctx) else DeviceBars.scene(pieces, compared, w, h, mobile, ctx)
+            val drawn = if (pie) {
+                val color = energyHostColor(hostContext, "secondary-text-color", hostContext.secondaryInk)
+                DevicePie(pieces, compared, said, mobile).scene(w, h, ctx, color)
+            } else DeviceBars.scene(pieces, compared, w, h, mobile, ctx)
             names = drawn.names
             hit = drawn.at
             // The bars' names and the axis' numbers alone don't say how much each took.
@@ -262,7 +269,7 @@ class EnergyDevicesGraphCardView internal constructor(ctx: VitroCardContext, pri
 
 internal object EnergyDevicesGraphCardSpec : CardSpec(
     type = "energy-devices-graph",
-    build = { EnergyDevicesGraphCardView(ctx, card) },
+    build = { EnergyDevicesGraphCardView(ctx, card, hostContext) },
     masonry = MasonrySize.Static { 3 },
 )
 

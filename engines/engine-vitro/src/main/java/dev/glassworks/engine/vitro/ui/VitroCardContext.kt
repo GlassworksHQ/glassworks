@@ -461,6 +461,9 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     internal fun loadSnapshot(rawUrl: String, request: SnapshotFetch, maxDim: Int = MAX_IMAGE_DIM, done: (Bitmap?) -> Unit) =
         fetchImage(rawUrl, public = false, fullColor = false, done = { done(it.bitmap) }, snapshot = request, maxDim = maxDim)
 
+    internal fun loadSnapshot(rawUrl: String, request: SnapshotFetch, box: PictureBox?, done: (Bitmap?) -> Unit) =
+        fetchImage(rawUrl, public = false, fullColor = false, done = { done(it.bitmap) }, snapshot = request, box = box)
+
     private fun fetchImage(
         rawUrl: String, public: Boolean, fullColor: Boolean, done: (LoadedPicture) -> Unit, snapshot: SnapshotFetch? = null, maxDim: Int = MAX_IMAGE_DIM,
         box: PictureBox? = null, choose: ((Int, Int) -> Boolean)? = null, shared: ByteArray? = null, reveal: Boolean = false,

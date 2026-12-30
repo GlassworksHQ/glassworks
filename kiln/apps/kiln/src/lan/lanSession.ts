@@ -158,6 +158,7 @@ export class LanSession implements SetupSteps, WifiSteps {
     this.set({ view: { at: 'setup', setup } });
   }
 
+  get fresh(): number { return this.steps.fresh; }
   get panesDraft() { return this.steps.panesDraft; }
   set panesDraft(v: Record<string, boolean> | undefined) { this.steps.panesDraft = v; }
   get haAddress() { return this.steps.haAddress; }
@@ -258,13 +259,16 @@ export class LanSession implements SetupSteps, WifiSteps {
   /** Setup is over: the panel ends this browser's session, and only then does the page say Done. */
   private async done(): Promise<void> {
     this.steps.close();
-    try {
+    // The panel acknowledges an already ended session too. Retry a missing
+    // or unreadable reply once. An explicit refusal goes straight to Try again.
+    // If another tab of this browser paired in between, the retry ends that newer pairing: both send one cookie. Rare,
+    // nothing saved is lost, and that tab only has to pair again.
+    const end = async () => {
       const res = await this.d.fetch(DONE, { method: 'POST' });
-      if (res.status !== 200 || (await res.json()).ok !== true) throw new Error('the panel didn\'t confirm');
-    } catch {
-      this.lose(new Error(t('lan.error.notClosed')), 'done');
-      return;
-    }
-    this.set({ view: { at: 'done' } });
+      return res.status === 200 && (await res.json()).ok === true;
+    };
+    const confirmed = await end().catch(end).catch(() => false);
+    if (confirmed) this.set({ view: { at: 'done' } });
+    else this.lose(new Error(t('lan.error.notClosed')), 'done');
   }
 }

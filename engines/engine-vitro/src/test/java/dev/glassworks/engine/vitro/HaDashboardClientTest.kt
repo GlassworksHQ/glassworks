@@ -309,6 +309,7 @@ class HaDashboardClientTest {
         assertEquals("nothing else is known yet", 0, c.haConfig.length())
         server.release("get_config")
         awaitCondition("a config without a release") { c.haConfig.has("location_name") }
+        c.roundTrip()
         assertEquals("its keys are the server's own", named.toString(), JSONObject(c.haConfig.toString()).toString())
         assertEquals(listOf(false, false), listOf(january(c), durations()))
         fun next(config: JSONObject) {
@@ -316,6 +317,8 @@ class HaDashboardClientTest {
             server.haConfig = config
             server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
             awaitCondition("read again") { c.haConfig !== before }
+            // The client publishes the config before it applies it. It handles one answer at a time, so a later one has to wait.
+            c.roundTrip()
         }
         next(JSONObject(named.toString()).put("version", "2027.1.0"))
         assertEquals("the config's own wins", listOf(true, true), listOf(january(c), durations()))
@@ -327,7 +330,9 @@ class HaDashboardClientTest {
         val asked = server.answered.count { it == "get_config" }
         server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
         awaitCondition("refused") { server.answered.count { it == "get_config" } > asked }
-        assertTrue(last === c.haConfig && january(c))
+        c.roundTrip()
+        assertTrue("a refusal keeps the config", last === c.haConfig)
+        assertEquals("and its release", listOf(true, true), listOf(january(c), durations()))
         dev.glassworks.engine.vitro.data.HaLocale.reset()
     }
 
@@ -3200,8 +3205,20 @@ class HaDashboardClientTest {
         assertLightCommands("light", """{"entity_id":["light.lounge_lamp","light.hidden"]}""")
     }
 
+    /** Home Assistant's page tells an administrator that it couldn't load the settings (#5318). A member's page has no such word. */
+    @Test fun januaryLightsRefusedToAnAdministratorAreHomeAssistantsPage() {
+        loungeLights("2027.1.0")
+        server.refuseSystemDataFeeds = setOf("light")
+        val c = connected()
+        c.fetchDashboard("light")
+        awaitCondition("HA's page") { listener.failedConfigs.isNotEmpty() }
+        assertEquals(listOf("light" to "home_assistant_error"), listener.failedConfigs.toList())
+        assertTrue(listener.configs.none { it.first == "light" })
+    }
+
     @Test fun januaryLightsKeepTheirTilesButRefuseRoomCommandsIfHaRejectsTheSubscription() {
         loungeLights("2027.1.0")
+        server.currentUser = JSONObject().put("id", "wall").put("is_admin", false)
         val c = connected()
         val type = "frontend/subscribe_system_data"
         server.holdTypes += type

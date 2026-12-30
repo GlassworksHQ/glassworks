@@ -6,7 +6,9 @@ package dev.glassworks.engine.vitro.ui
 
 import android.view.View
 import dev.glassworks.engine.vitro.cards.EnergyFeed
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.energy.EnergyData
 import dev.glassworks.engine.vitro.energy.EnergyPrefs
@@ -28,6 +30,7 @@ internal class EnergyBadge(ctx: VitroCardContext, private val badge: CardConfig,
 
     // A badge that fails on its data mustn't keep the collection's cards from theirs.
     private val feed = EnergyFeed(ctx, EnergyFeed.key(ctx, badge), energy = false) { d -> runGuarded("energy") { show(d) } }
+    private val january = HaRelease.has(HaChange.ENERGY_RESOURCES, ctx.haConfig())
     private var prefs: EnergyPrefs? = null
 
     /** The sensors it follows, and what ends that. */
@@ -74,7 +77,7 @@ internal class EnergyBadge(ctx: VitroCardContext, private val badge: CardConfig,
     private fun draw() {
         val p = prefs ?: return
         val read = { id: String -> ctx.store[id]?.let { EnergyTotals.Reading(it.state, it.attributes["unit_of_measurement"] as? String) } }
-        val text = if (kind == Kind.POWER) EnergyTotals.powerText(EnergyTotals.power(p, read), HaLocale.current)
+        val text = if (kind == Kind.POWER) EnergyTotals.powerText(EnergyTotals.power(p, read, january), HaLocale.current)
             else EnergyTotals.flowText(EnergyTotals.flow(p, kind.sources, read), HaLocale.current)
         if (background == null) {
             background = pillLook

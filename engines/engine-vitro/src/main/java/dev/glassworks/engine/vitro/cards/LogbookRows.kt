@@ -438,7 +438,11 @@ internal class LogbookRows(
         val eid = e.entityId
         // `createHistoricState`: the entity's state object as it was at the row (HA has one only while it has the entity).
         val historic = if (eid != null && e.state != null && !missing) (s ?: EntityState(eid, e.state, emptyMap())).copy(state = e.state) else null
+        // `renderLogbookGlyph` for an entity Home Assistant no longer has: a state-badge with nothing to draw. Only once it
+        // said so ([missing]); until then the row has its domain's icon.
+        val gone = missing && cat == "entity" && !e.state.isNullOrEmpty() && e.icon.isNullOrEmpty()
         val icon = when {
+            gone -> "mdi:alert"
             cat == "automation" -> if (e.domain == "script" || eid?.startsWith("script.") == true) "mdi:script-text" else "mdi:robot"
             historic != null -> MdiIcons.resolveIconName(e.icon, historic)
             else -> e.icon ?: domainIcon(e.domain ?: eid?.substringBefore('.') ?: "homeassistant")
@@ -453,11 +457,11 @@ internal class LogbookRows(
         val node = LogbookGlyphNode(ctx.context, color, ctx.theme.plainCardColor, ctx.theme.dividerColor,
             ctx.liveColor("orange-color"),
             squircle = cat != "entity", unavailable = historic?.state == "unavailable", trimTop = firstOfDay, trimBottom = lastOfDay)
-        val glyph = MdiIconView(ctx.context).apply { setIcon(icon, color) }
+        val glyph = MdiIconView(ctx.context).apply { setIcon(icon, if (gone) SpecialRows.MISSING_BADGE else color) }
         ctx.onColors(node) {
             val next = glyphColor()
             node.recolor(next, ctx.liveColor("orange-color"))
-            glyph.tintColor = next
+            if (!gone) glyph.tintColor = next
         }
         node.addView(glyph, FrameLayout.LayoutParams(ctx.span(0f, 24f), ctx.span(0f, 24f), Gravity.CENTER))
         return node

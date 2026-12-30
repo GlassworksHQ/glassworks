@@ -201,7 +201,8 @@ internal object TileForecastCommon {
     }
 
     fun makeLabelView(ctx: VitroCardContext, text: String): TextView =
-        cssText(ctx, LABEL_SIZE_CSS, ctx.theme.secondaryTextColor, 400).apply {
+        cssText(ctx, LABEL_SIZE_CSS, ctx.secondaryInk, 400).apply {
+            ctx.onColors(this) { setTextColor(ctx.secondaryInk) }
             this.text = text
             maxLines = 1
             gravity = Gravity.CENTER
@@ -361,7 +362,8 @@ internal abstract class ForecastFeatureView(
     protected val daysToShow: Int = TileForecastCommon.parsePositiveInt(config, "days_to_show", TileForecastCommon.DEFAULT_DAYS_TO_SHOW)
     protected val hoursToShow: Int = TileForecastCommon.parsePositiveInt(config, "hours_to_show", TileForecastCommon.DEFAULT_HOURS_TO_SHOW)
     protected val showLabels: Boolean = config.opt("show_labels") != false
-    protected val customColor: Int? = HaStateColor.cssColor(ctx, config.text("color"))
+    private val colorName = config.text("color")
+    protected val customColor: Int? get() = HaStateColor.cssColor(ctx, colorName)
 
     protected var stateObj: EntityState? = null
         private set
@@ -381,7 +383,8 @@ internal abstract class ForecastFeatureView(
     protected val labelsRow = ForecastLabelsRow(ctx).apply {
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
     }
-    private val infoView = textView(ctx, 12f, ctx.theme.secondaryTextColor, Inter.REGULAR).apply {
+    private val infoView = textView(ctx, 12f, ctx.secondaryInk, Inter.REGULAR).apply {
+        ctx.onColors(this) { setTextColor(ctx.secondaryInk) }
         gravity = Gravity.START or Gravity.CENTER_VERTICAL
         visibility = GONE
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
@@ -393,6 +396,7 @@ internal abstract class ForecastFeatureView(
         // `pointer-events: none !important`: taps fall through to the tile.
         isClickable = false
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        ctx.onColors(barsHost) { barsHost.getChildAt(0)?.invalidate() }
         addView(infoView, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addView(
             barsHost,
