@@ -12,11 +12,13 @@ import android.view.View
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.cards.AlarmPanelCardView
 import dev.glassworks.engine.vitro.cards.CalendarCardView
+import dev.glassworks.engine.vitro.cards.EntityCardView
 import dev.glassworks.engine.vitro.cards.GaugeCardView
 import dev.glassworks.engine.vitro.cards.GlanceCardView
 import dev.glassworks.engine.vitro.cards.MediaControlCardView
 import dev.glassworks.engine.vitro.cards.MoreInfoSheetHeader
 import dev.glassworks.engine.vitro.cards.MoreInfoStateCard
+import dev.glassworks.engine.vitro.cards.PictureStateBadge
 import dev.glassworks.engine.vitro.cards.ThermostatCardView
 import dev.glassworks.engine.vitro.cards.WeatherCardView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -40,7 +42,7 @@ import org.robolectric.shadows.ShadowLooper
 
 /** Cards and More Info's top at `--ha-font-size-scale` 1 and 1.25 (#4804), for a PR's pictures. Only with `-PvitroMockupDir=<dir>`. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class, qualifiers = "w1600dp-h1200dp-hdpi")
+@Config(sdk = [34], application = Application::class, qualifiers = "w1700dp-h1200dp-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class FontSizeMockups {
     private val dir: String? = System.getProperty("vitro.mockupDir")
@@ -50,6 +52,8 @@ class FontSizeMockups {
         putLocal(EntityState("sensor.heat", "21.5", mapOf("friendly_name" to "Hall", "unit_of_measurement" to "°C")))
         putLocal(EntityState("climate.hall", "heat", mapOf("friendly_name" to "Hall", "hvac_modes" to listOf("off", "heat"), "temperature" to 21, "current_temperature" to 19, "min_temp" to 7, "max_temp" to 35, "supported_features" to 1)))
         putLocal(EntityState("media_player.den", "playing", mapOf("friendly_name" to "Den", "media_title" to "Quiet evening", "media_artist" to "The Lamps", "media_content_type" to "music", "supported_features" to 21421)))
+        putLocal(EntityState("media_player.hall", "playing", mapOf("friendly_name" to "Hall", "media_title" to "Quiet evening", "media_artist" to "The Lamps", "media_content_type" to "music", "supported_features" to 545709, "group_members" to listOf("media_player.hall", "media_player.den"))))
+        putLocal(EntityState("sensor.water", "1234.5", mapOf("friendly_name" to "Water meter", "unit_of_measurement" to "L")))
         putLocal(EntityState("alarm_control_panel.house", "disarmed", mapOf("friendly_name" to "House", "code_format" to "number", "supported_features" to 3)))
         putLocal(EntityState("calendar.family", "off", mapOf("friendly_name" to "Family")))
         putLocal(EntityState("binary_sensor.hall", "on", mapOf("friendly_name" to "Hall", "device_class" to "motion"), 1_795_540_000.0))
@@ -70,6 +74,12 @@ class FontSizeMockups {
         fun config(json: String) = LovelaceParser.parseCard(JSONObject(json))
         val header = MoreInfoSheetHeader(ctx, true, { false }, {}, {}).apply { setTitle("binary_sensor.hall", store["binary_sensor.hall"], "Details") }
         val state = MoreInfoStateCard(ctx, "binary_sensor.hall").apply { bind(store["binary_sensor.hall"]!!) }
+        val badges = LinearLayout(activity).apply {
+            for (id in listOf("sensor.heat", "sensor.water", "binary_sensor.hall")) addView(
+                PictureStateBadge(ctx, JSONObject().put("type", "state-badge").put("entity", id)).also { it.bind(store[id], gone = false) },
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = ctx.px(24f) },
+            )
+        }
         val columns = listOf(
             listOf(
                 header.bar to 68, state to null,
@@ -85,6 +95,12 @@ class FontSizeMockups {
                 CalendarCardView(ctx, config("""{"type":"calendar","entities":["calendar.family"]}""")) to 440,
                 AlarmPanelCardView(ctx, config("""{"type":"alarm-panel","entity":"alarm_control_panel.house"}""")) to null,
             ),
+            listOf(
+                EntityCardView(ctx, config("""{"type":"entity","entity":"sensor.heat"}""")) to null,
+                EntityCardView(ctx, config("""{"type":"entity","entity":"sensor.water"}""")) to null,
+                MediaControlCardView(ctx, config("""{"type":"media-control","entity":"media_player.hall"}""")) to 240,
+                badges to null,
+            ),
         )
         val root = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
         for (cards in columns) root.addView(LinearLayout(activity).apply {
@@ -92,7 +108,7 @@ class FontSizeMockups {
             for ((v, height) in cards) addView(v, LinearLayout.LayoutParams(ctx.px(400f), height?.let { ctx.px(it.toFloat()) } ?: LinearLayout.LayoutParams.WRAP_CONTENT).apply { setMargins(ctx.px(8f), ctx.px(8f), ctx.px(8f), 0) })
         })
         activity.setContentView(root)
-        val (w, h) = ctx.px(1248f) to ctx.px(1080f)
+        val (w, h) = ctx.px(1664f) to ctx.px(1080f)
         repeat(2) {
             ShadowLooper.idleMainLooper()
             root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
