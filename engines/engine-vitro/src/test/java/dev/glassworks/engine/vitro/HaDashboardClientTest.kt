@@ -3969,6 +3969,53 @@ class HaDashboardClientTest {
     @Test fun coldEnergyWaitsForTheFragmentMissingFromAnOlderCache() = delayedEnergyWords(true)
     @Test fun coldEnergyHandsOverAfterTheFragmentFetchFails() = delayedEnergyWords(false)
 
+    @Test fun aHomeWithHeatWaitsForJanuarysWordsAfterAnUpdate() = heatWithDecembersWords(true)
+    @Test fun aHomeWithHeatIsHandedOverOnceWhenJanuarysWordsCannotBeRead() = heatWithDecembersWords(false)
+
+    /** The panel still has the words of the frontend from before the update: every tab's but heat's. */
+    private fun heatWithDecembersWords(succeeds: Boolean) {
+        gridEnergy()
+        server.haVersion = "2027.1.0"
+        server.haConfig.put("version", "2027.1.0")
+        server.energyPrefs = januaryWithHeat()
+        val release = java.util.concurrent.CountDownLatch(1)
+        val pending = java.util.concurrent.CountDownLatch(1)
+        val cache = HaFrontend.cacheDir
+        HaFrontend.cacheDir = null
+        HaFrontend.fetch = { url ->
+            when {
+                url.endsWith("/") -> "/frontend_latest/app.abc123.js"
+                url.endsWith(".js") -> """const r=JSON.parse('{"fragments":["energy"],"translations":{"en":{"hash":"j1"}}}');"""
+                url.endsWith("/energy/en-j1.json") -> {
+                    pending.countDown()
+                    release.await(15, TimeUnit.SECONDS)
+                    if (succeeds) """{"ui":{"panel":{"energy":{"title":{"heat":"Heat"},"cards":{"energy_heat_graph_title":"Heat consumption"}}}}}""" else null
+                }
+                else -> "{}"
+            }?.toByteArray()
+        }
+        try {
+            val c = connected()
+            assertTrue(pending.await(10, TimeUnit.SECONDS))
+            c.fetchDashboard("energy")
+            awaitCondition("the settings are in") { server.commands("frontend/get_system_data").isNotEmpty() }
+            c.roundTrip()
+            c.roundTrip()
+            assertTrue("Home Assistant's page isn't opened yet", listener.failedConfigs.isEmpty())
+            release.countDown()
+            awaitCondition("a decision after the words") { listener.configs.any { it.first == "energy" } || listener.failedConfigs.isNotEmpty() }
+            if (succeeds) {
+                assertTrue(listener.failedConfigs.isEmpty())
+                assertEquals("Heat", listener.configs.last().second.views.single { it.path == "heat" }.title)
+            } else assertEquals("energy", listener.failedConfigs.single().first)
+        } finally {
+            release.countDown()
+            HaFrontend.awaitIdle()
+            HaFrontend.cacheDir = cache
+            HaText.reset()
+        }
+    }
+
     private fun delayedEnergyWords(succeeds: Boolean) {
         gridEnergy()
         val release = java.util.concurrent.CountDownLatch(1)
