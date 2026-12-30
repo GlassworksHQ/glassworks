@@ -2,6 +2,7 @@
 // with Mirror 1.1's recipe hardware steps on a fake panel (WebSerial U-Boot -> RAM helper ADB -> patched boot_b +
 // 4 KiB 0x400000 U-Boot env -> real provisioning over ADB). Downloads go through kiln-core's Assets so its stall
 // watchdog is exercised.
+import { appIsOn } from '@glassworks/app-adb/fakes';
 import { vi } from 'vitest';
 import type { PanelShell } from '@glassworks/adb';
 import {
@@ -95,6 +96,8 @@ function world(k: Knobs): World {
     ...sim,
     async run(cmd, signal) {
       // not `simulated`: Kiln checks which panel this is, and waits for the app's sockets, as on a real one
+      const on = appIn ? appIsOn(cmd, mirror11Ui.appId.package) : undefined;
+      if (on) return on;
       if (cmd === 'getprop ro.glassworks.frame.id') return { out: `${mirror11Ui.id}\n`, code: 0 };
       if (/^grep -c .* \/proc\/net\/unix$/.test(cmd)) return { out: '1\n', code: 0 };
       if (/^pm install /.test(cmd)) {

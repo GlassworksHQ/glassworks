@@ -3,6 +3,7 @@
 // fake, not assumed). Downloads go through kiln-core's Assets, so its stall
 // watchdog is the one under test. A reload is a new page load: fresh modules, the same sessionStorage, the same
 // backups (IndexedDB) and the same panel.
+import { appIsOn } from '@glassworks/app-adb/fakes';
 import { vi } from 'vitest';
 import type { PanelShell } from '@glassworks/adb';
 import { ACT, s1Plus, type AssetName, type Provisioned, type SetUpOptions } from '@glassworks/aqara-s1-plus-installer';
@@ -51,6 +52,8 @@ function world(k: Knobs): World {
     ...sim,
     async run(cmd, signal) {
       // not `simulated`: Kiln checks which panel this is, and waits for the app's sockets, as on a real one
+      const on = appIn ? appIsOn(cmd, s1PlusUi.appId.package) : undefined;
+      if (on) return on;
       if (cmd === 'getprop ro.glassworks.frame.id') return { out: `${s1PlusUi.id}\n`, code: 0 };
       if (/^grep -c .* \/proc\/net\/unix$/.test(cmd)) return { out: '1\n', code: 0 };
       if (/^pm install /.test(cmd)) {

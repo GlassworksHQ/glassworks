@@ -171,7 +171,6 @@ export function simulatedPanel({ frame, sim }: DemoFrame, wifiFails = false, onl
   const out = (cmd: string) => cmd === 'getprop sys.boot_completed' || cmd.startsWith('grep -c') ? '1\n'
     : cmd.startsWith('getprop ') && prop(cmd) ? `${prop(cmd)}\n`
     : cmd === `pm path ${pkg}` && app ? `package:/data/app/${pkg}-1/base.apk\n`
-    : cmd === `pm list packages -e --user 0 ${pkg}` && app ? `package:${pkg}\n`
     : cmd === `dumpsys package ${pkg}` && app ? `    versionCode=${app.code} minSdk=26 targetSdk=34\n    versionName=${app.name}\n`
     : cmd === 'dumpsys wifi' && net.online ? dumpsysWifi(pkg)
     : cmd.startsWith('ip -4') && net.online ? `3: wlan0    inet ${IP}/24 brd 192.0.2.255 scope global wlan0\n` : '';
