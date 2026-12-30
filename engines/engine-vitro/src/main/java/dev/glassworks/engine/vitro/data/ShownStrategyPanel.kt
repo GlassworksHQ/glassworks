@@ -20,8 +20,10 @@ internal class ShownStrategyPanel {
     private var shown: String? = null
     private var awaiting = false
 
+    /** Nothing is shown any more, and nothing waits to take its place. */
     fun clear() {
         shown = null
+        awaiting = false
     }
 
     fun starting(panel: String?) {
@@ -29,10 +31,7 @@ internal class ShownStrategyPanel {
         awaiting = false
     }
 
-    fun stop() {
-        shown = null
-        awaiting = false
-    }
+    fun stop() = clear()
 
     fun delivered(panel: String?) {
         if (panel != null) shown = panel
@@ -46,7 +45,7 @@ internal class ShownStrategyPanel {
     }
 
     fun failed(panel: String?) {
-        if (panel != null) shown = null
+        if (panel != null) clear()
     }
 
     private fun inputsKnown(panel: String?, panelsKnown: Boolean, coreKnown: Boolean): Boolean =
