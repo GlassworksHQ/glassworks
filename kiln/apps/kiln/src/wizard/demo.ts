@@ -739,9 +739,10 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       dispatch({ type: 'fail', failure: explain(e.error, e.at, e.written ?? 'none', e.installed, e.earlier, 1, e.stop) });
       // after the session's own note of this stop, which can't know what a demo pretends
       const again = which === 'error-stopped-again' ? { reason: 'usbSilent', step: 'read' } as const : which === 'error-not-started-again' ? { reason: 'startup' } as const : undefined;
-      if (again) {
+      const { failure } = session.store.state;
+      if (again && failure) {
         for (const _ of [1, 2]) noteStop(session.standard.id);
-        tieStop(session.store.state.failure!, { ...again, try: 2 });
+        tieStop(failure, { ...again, try: 2 });
       }
     }
   }

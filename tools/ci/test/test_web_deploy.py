@@ -386,13 +386,11 @@ class Workflow(unittest.TestCase):
             env = dict(os.environ, TZ='America/Los_Angeles', GIT_AUTHOR_DATE='2026-12-24T08:00:00Z', GIT_COMMITTER_DATE='2026-12-30T20:42:40+0100',
                        GIT_AUTHOR_NAME='t', GIT_AUTHOR_EMAIL='t@example.invalid', GIT_COMMITTER_NAME='t', GIT_COMMITTER_EMAIL='t@example.invalid',
                        GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
-
-            def run(*a, **k):
-                return subprocess.run(a, cwd=d, env=dict(env, **k), check=True, capture_output=True, text=True).stdout.strip()
-            run('git', 'init', '-q')
-            run('git', 'commit', '-q', '--allow-empty', '-m', 'x')
-            sha = run('git', 'rev-parse', 'HEAD')
-            self.assertEqual(run('bash', '-euo', 'pipefail', '-c', name + '; printf %s "$build"', COMMIT=sha), '202612301942-' + sha[:7])
+            Path(d, 'name.sh').write_text('\n'.join((
+                'git init -q', 'git commit -q --allow-empty -m x', 'COMMIT=$(git rev-parse HEAD)', name, 'echo "$COMMIT $build"')))
+            out = subprocess.run(['bash', '-euo', 'pipefail', 'name.sh'], cwd=d, env=env, check=True, capture_output=True, text=True).stdout
+            sha, build = out.split()
+            self.assertEqual(build, '202612301942-' + sha[:7])
 
     def test_each_job_records_its_upload_around_the_deploy_step(self):
         for project in wd.ENVIRONMENTS:
