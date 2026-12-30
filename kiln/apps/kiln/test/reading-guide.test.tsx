@@ -380,11 +380,23 @@ describe('reading guide covers every frame in ENGINE', () => {
         expect(noteEl!.closest('[hidden]')).toBeNull();
         expect(noteEl!.compareDocumentPosition(usbBox) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       }
-      // Safety must-fix: internal-USB panels show how to open the cover BEFORE USB handoff in step 2
+      // Safety must-fix: internal-USB panels show how to open the cover (+ plug in USB) BEFORE USB handoff in step 2
       if (!skipsRemove && entry.frame.usbAccessSteps) {
-        const accessSteps = view!.container.querySelectorAll('#guide-remove [data-steps="pre-usb"] .isteps li');
-        expect(accessSteps.length).toBe(entry.frame.usbAccessSteps);
+        const accessSteps = [...view!.container.querySelectorAll('#guide-remove [data-steps="pre-usb"] .isteps li')];
+        const expectedCount = entry.frame.usbAccessSteps + (entry.frame.usbConnectStep ? 1 : 0);
+        expect(accessSteps.length).toBe(expectedCount);
         expect(accessSteps[0]!.compareDocumentPosition(usbBox) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        // Last access step before picking the ADB device must plug in the USB cable (and wait to start when needed)
+        expect(accessSteps.at(-1)!.textContent).toMatch(/USB/i);
+      }
+
+      // Recovery-only notes (scope === 'recovery', e.g. TP1-TP2 bridge) must NOT appear in Step 2 Remove Glassworks
+      if (!skipsRemove && entry.frame.recoveryNote?.scope === 'recovery') {
+        expect(view!.container.querySelector('#guide-remove')!.textContent).not.toContain(entry.frame.recoveryNote.title);
+      }
+      // Power/cable notes (scope === 'power' | 'cable') MUST appear unfolded in Step 2 Remove Glassworks
+      if (!skipsRemove && (entry.frame.recoveryNote?.scope === 'power' || entry.frame.recoveryNote?.scope === 'cable')) {
+        expect(view!.container.querySelector('#guide-remove')!.textContent).toContain(entry.frame.recoveryNote.title);
       }
 
       // Item 3 + safety wording: frames that reboot automatically into recovery fold manual hardware steps
@@ -394,6 +406,16 @@ describe('reading guide covers every frame in ENGINE', () => {
         expect(view!.container.querySelectorAll('#guide-recovery .isteps li').length).toBe(0);
         fireEvent.click(screen.getByRole('button', { name: /Panel didn’t show up\?/i }));
         expect(view!.container.querySelectorAll('#guide-recovery .isteps li').length).toBeGreaterThan(0);
+        if (entry.frame.recoveryNote?.scope === 'recovery') {
+          expect(view!.container.querySelector('#guide-recovery')!.textContent).toContain(entry.frame.recoveryNote.title);
+        }
+      } else if (!skipsRemove && entry.frame.usbAccessSteps) {
+        // Already opened in step 2 (e.g. NSPanel Gen 2): step 3 starts with unplugging USB, not re-unscrewing the case
+        const recSection = view!.container.querySelector('#guide-recovery')!;
+        expect(recSection.textContent).toMatch(/Skipped step 2\? Open the panel first/i);
+        const recSteps = [...recSection.querySelectorAll('.isteps li')].map((li) => li.textContent ?? '');
+        expect(recSteps[0]).toMatch(/Unplug the USB cable/i);
+        expect(recSteps.join(' ')).not.toMatch(/Remove the 4 corner screws/i);
       } else {
         expect(view!.container.querySelectorAll('#guide-recovery .isteps li').length).toBeGreaterThanOrEqual(3);
       }
@@ -575,6 +597,41 @@ describe('review findings: targeted regressions', () => {
   it('Re-check #6: Original Mirror community-image note mentions using a USB mouse to choose Allow', () => {
     const { container } = render(<DeviceReadingGuide frame={mirrorFrame} base={MIRROR_BASE} pathname={MIRROR_BASE} />);
     expect(container.textContent).toMatch(/choose Allow with a USB mouse/i);
+  });
+
+  it('Round 4 step order: NSPanel Pro 120, Gen 2, and Dahua Undo step 2/3 order and note scoping', async () => {
+    // 1. NSPanel Pro 120: step 2 opens cover, plugs in micro-USB + waits to start before px30_evb
+    const ns120 = await KILN['sonoff-nspanel-pro-120']!();
+    if (ns120.kind !== 'wizard') throw new Error('expected wizard');
+    const v120 = render(<WizardReadingGuide frame={ns120.frame} base="/sonoff-nspanel-pro-120" pathname="/sonoff-nspanel-pro-120/undo" undo />);
+    const s2_120 = [...v120.container.querySelectorAll('#guide-remove .isteps li')].map((el) => el.textContent ?? '');
+    expect(s2_120.length).toBe(4);
+    expect(s2_120[0]).toMatch(/Disconnect all power/i);
+    expect(s2_120[3]).toMatch(/Plug a micro-USB data cable.*wait for the panel to start/i);
+    cleanup();
+
+    // 2. Dahua: step 2 has NO TP1-TP2 bridge note; opening "Panel didn't show up?" reveals it
+    const dahua = await KILN['dahua-vth5341g']!();
+    if (dahua.kind !== 'wizard') throw new Error('expected wizard');
+    const vDahua = render(<WizardReadingGuide frame={dahua.frame} base="/dahua-vth5341g" pathname="/dahua-vth5341g/undo" undo />);
+    expect(vDahua.container.querySelector('#guide-remove')!.textContent).not.toMatch(/Release the TP1–TP2 bridge/i);
+    expect(vDahua.container.querySelector('#guide-recovery')!.textContent).not.toMatch(/Release the TP1–TP2 bridge/i);
+    fireEvent.click(screen.getByRole('button', { name: /Panel didn’t show up\?/i }));
+    expect(vDahua.container.querySelector('#guide-recovery')!.textContent).toMatch(/Release the TP1–TP2 bridge/i);
+    cleanup();
+
+    // 3. NSPanel Gen 2: step 2 opens cover + plugs in USB-C + waits to start; step 3 skips re-opening and starts by unplugging USB
+    const gen2 = await KILN['sonoff-nspanel-pro-gen2']!();
+    if (gen2.kind !== 'wizard') throw new Error('expected wizard');
+    const vGen2 = render(<WizardReadingGuide frame={gen2.frame} base="/sonoff-nspanel-pro-gen2" pathname="/sonoff-nspanel-pro-gen2/undo" undo />);
+    const s2_g2 = [...vGen2.container.querySelectorAll('#guide-remove .isteps li')].map((el) => el.textContent ?? '');
+    expect(s2_g2.length).toBe(4);
+    expect(s2_g2[3]).toMatch(/Plug a USB-C data cable.*wait for the panel to start/i);
+    const s3_g2 = [...vGen2.container.querySelectorAll('#guide-recovery .isteps li')].map((el) => el.textContent ?? '');
+    expect(s3_g2.length).toBe(3);
+    expect(s3_g2[0]).toMatch(/Unplug the USB cable/i);
+    expect(s3_g2[1]).toMatch(/Press and hold the UBOOT button/i);
+    expect(s3_g2[2]).toMatch(/Let go after about 2 seconds/i);
   });
 });
 

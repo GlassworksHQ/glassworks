@@ -52,7 +52,8 @@
     },
     "recoveryNote": {
       "title": "Use a USB-C to USB-A data cable (and do not use pinhole G)",
-      "body": "USB-C to USB-C cables won't connect to this panel, and the bottom pinhole is only a reset button. During Undo, Kiln restarts into recovery mode automatically."
+      "body": "USB-C to USB-C cables won't connect to this panel, and the bottom pinhole is only a reset button. During Undo, Kiln restarts into recovery mode automatically.",
+      "scope": "cable"
     },
     "recoveryHelp": {
       "title": "Screen showed the Shelly logo or an Android robot (\"No command\")?",

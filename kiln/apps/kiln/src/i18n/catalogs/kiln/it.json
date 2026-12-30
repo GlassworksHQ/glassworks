@@ -1798,5 +1798,7 @@
   "guide.undo.autoRecoveryBody": "Questa volta non serve ponticellare contatti né tenere premuti pulsanti. Al termine della rimozione di {app}, {the} si riavvia direttamente in modalità di ripristino così Kiln può ripristinare il backup.",
   "guide.tablet.screenLockNote": "Se {the} ha un PIN, una sequenza o una password, disattiva il blocco schermo nelle impostazioni di Android prima di attivare lo spegnimento per inattività, così non chiederà di sbloccarlo al risveglio.",
   "guide.undo.skipFactoryOnly": "Disponibile solo con «{factory}» — Kiln non salta questo passaggio con «{keep}».",
-  "guide.device.mouseAllow": "Quando Android chiede conferma per il debug USB su {the}, scegli Consenti con un mouse USB."
+  "guide.device.mouseAllow": "Quando Android chiede conferma per il debug USB su {the}, scegli Consenti con un mouse USB.",
+  "guide.undo.skippedStep2": "Hai saltato il passaggio 2? Apri prima il pannello come mostrato sopra.",
+  "guide.undo.unplugUsb": "**Scollega il cavo USB** in modo che il pannello sia spento."
 }

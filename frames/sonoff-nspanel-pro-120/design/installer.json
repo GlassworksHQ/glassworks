@@ -153,13 +153,15 @@
     },
     "recoveryNote": {
       "title": "Keep mains power disconnected",
-      "body": "Leave the rear power box disconnected while the case is open. Power the panel only through the internal micro-USB cable from this computer."
+      "body": "Leave the rear power box disconnected while the case is open. Power the panel only through the internal micro-USB cable from this computer.",
+      "scope": "power"
     },
     "recoveryHelp": {
       "title": "Screen showed the SONOFF logo or an Android robot (\"No command\")?",
       "body": "The panel either missed the UBOOT–GND bridge or didn't see a USB data connection from this computer. With the rear power box detached, unplug USB, try another micro-USB data cable or computer port, and bridge UBOOT and GND while plugging back in."
     },
     "usbAccessSteps": 3,
+    "usbConnectStep": "**Plug a micro-USB data cable** from this computer into the internal socket at the bottom of the board (keep the rear power box disconnected) and **wait for the panel to start**.",
     "recoverySteps": [
       "**Disconnect all power**, including USB.",
       "**Remove the four screws** from the back cover.",

@@ -1798,5 +1798,7 @@
   "guide.undo.autoRecoveryBody": "Diesmal musst du keine Kontakte überbrücken und keine Tasten gedrückt halten. Nach „{app} entfernen“ startet {the} direkt in den Wiederherstellungsmodus, damit Kiln dein Backup zurückspielen kann.",
   "guide.tablet.screenLockNote": "Falls {the} eine PIN, ein Muster oder ein Passwort hat, schalte die Bildschirmsperre in den Android-Einstellungen aus, bevor du ein Standby-Zeitlimit aktivierst, damit es beim Aufwachen nicht entsperrt werden muss.",
   "guide.undo.skipFactoryOnly": "Nur bei „{factory}“ verfügbar — bei „{keep}“ überspringt Kiln diesen Schritt nicht.",
-  "guide.device.mouseAllow": "Wenn Android auf {the} nach USB-Debugging fragt, wähle mit einer USB-Maus „Zulassen“."
+  "guide.device.mouseAllow": "Wenn Android auf {the} nach USB-Debugging fragt, wähle mit einer USB-Maus „Zulassen“.",
+  "guide.undo.skippedStep2": "Schritt 2 übersprungen? Öffne das Panel zuerst wie oben gezeigt.",
+  "guide.undo.unplugUsb": "**Zieh das USB-Kabel ab**, damit das Panel ausgeschaltet ist."
 }

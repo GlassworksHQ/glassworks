@@ -1836,5 +1836,7 @@
   "guide.undo.autoRecoveryBody": "No need to bridge pads or hold any buttons this time. After Remove {app} finishes, {the} restarts straight into recovery mode so Kiln can restore your backup.",
   "guide.tablet.screenLockNote": "If {the} has a PIN, pattern, or password, turn off its screen lock in Android Settings before setting an idle timeout so it doesn’t ask to unlock when waking.",
   "guide.undo.skipFactoryOnly": "Only offered with “{factory}” — Kiln doesn’t skip this step with “{keep}”.",
-  "guide.device.mouseAllow": "When Android asks about USB debugging on {the}, choose Allow with a USB mouse."
+  "guide.device.mouseAllow": "When Android asks about USB debugging on {the}, choose Allow with a USB mouse.",
+  "guide.undo.skippedStep2": "Skipped step 2? Open the panel first, as shown above.",
+  "guide.undo.unplugUsb": "**Unplug the USB cable** so the panel is powered off."
 }

@@ -1798,5 +1798,7 @@
   "guide.undo.autoRecoveryBody": "Inutile cette fois de ponter des contacts ou de maintenir un bouton. Une fois {app} retiré, {the} redémarre directement en mode récupération pour que Kiln restaure ta sauvegarde.",
   "guide.tablet.screenLockNote": "Si {the} a un code PIN, un schéma ou un mot de passe, désactive le verrouillage d’écran dans les paramètres Android avant d’activer la mise en veille, afin qu’il ne demande pas de déverrouillage au réveil.",
   "guide.undo.skipFactoryOnly": "Uniquement proposé avec « {factory} » — Kiln ne saute pas cette étape avec « {keep} ».",
-  "guide.device.mouseAllow": "Quand Android demande l’autorisation de débogage USB sur {the}, choisis Autoriser avec une souris USB."
+  "guide.device.mouseAllow": "Quand Android demande l’autorisation de débogage USB sur {the}, choisis Autoriser avec une souris USB.",
+  "guide.undo.skippedStep2": "Tu as passé l’étape 2 ? Ouvre d’abord le panneau comme indiqué ci-dessus.",
+  "guide.undo.unplugUsb": "**Débranche le câble USB** pour que le panneau soit éteint."
 }

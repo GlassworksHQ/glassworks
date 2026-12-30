@@ -20,7 +20,7 @@ export interface RecoveryMethod {
   title: string;
   detail: string;
   steps: string[];
-  note?: { title: string; body: string; link?: { text: string; href: string } };
+  note?: { title: string; body: string; scope?: 'power' | 'cable' | 'recovery'; link?: { text: string; href: string } };
   /** Whether to show the frame's animated recovery diagram beside `steps` (defaults to false when methods are used). */
   showRecovery?: boolean;
   /** Optional browser-assisted action before Connect (`adb-loader` calls `Panel.rebootToLoader()` over WebUSB ADB). */
@@ -70,8 +70,10 @@ export interface FrameWords {
   kilnFromStep?: number;
   /** Number of leading steps in `recoverySteps` needed to physically reach an internal USB port (shown before ADB Undo steps). */
   usbAccessSteps?: number;
-  /** Optional hardware warning shown prominently on the Connect screen (e.g. a USB cable requirement). */
-  recoveryNote?: { title: string; body: string; link?: { text: string; href: string } };
+  /** Step appended after `usbAccessSteps` on Undo step 2 to plug the internal USB cable in and let the panel boot normally. */
+  usbConnectStep?: string;
+  /** Optional hardware warning shown prominently on the Connect screen (e.g. a USB cable requirement or mains warning). */
+  recoveryNote?: { title: string; body: string; scope?: 'power' | 'cable' | 'recovery'; link?: { text: string; href: string } };
   /** Optional troubleshooting note shown on the error screen only after Connect fails (e.g. Android "No command"). */
   recoveryHelp?: { title: string; body: string };
   /**
@@ -307,8 +309,15 @@ export function frameWords(w: unknown, silent: readonly string[]): FrameWords {
       throw new Error('installer.json words.usbAccessSteps: must be a valid prefix length of recoverySteps');
     }
   }
+  if (o.usbConnectStep !== undefined && (typeof o.usbConnectStep !== 'string' || !o.usbConnectStep)) {
+    throw new Error('installer.json words.usbConnectStep: must be a non-empty string');
+  }
   if (o.recoveryNote !== undefined) {
     need(o.recoveryNote, 'recoveryNote.', ['title', 'body']);
+    const scope: unknown = o.recoveryNote.scope;
+    if (scope !== undefined && scope !== 'power' && scope !== 'cable' && scope !== 'recovery') {
+      throw new Error(`installer.json words.recoveryNote.scope: unknown scope ${String(scope)}`);
+    }
     if (o.recoveryNote.link !== undefined) need(o.recoveryNote.link, 'recoveryNote.link.', ['text', 'href']);
   }
   if (o.recoveryHelp !== undefined) {

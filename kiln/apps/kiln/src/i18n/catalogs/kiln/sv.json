@@ -1798,5 +1798,7 @@
   "guide.undo.autoRecoveryBody": "Den här gången behöver du inte bygla kontakter eller hålla in några knappar. När {app} har tagits bort startar {the} om direkt i återställningsläget så att Kiln kan återställa din säkerhetskopia.",
   "guide.tablet.screenLockNote": "Om {the} har en PIN-kod, ett mönster eller ett lösenord, stäng av skärmlåset i Android-inställningarna innan du slår på skärmsläckning så att den inte ber om upplåsning när den vaknar.",
   "guide.undo.skipFactoryOnly": "Erbjuds bara med ”{factory}” — Kiln hoppar inte över det här steget med ”{keep}”.",
-  "guide.device.mouseAllow": "När Android frågar om USB-felsökning på {the}, välj Tillåt med en USB-mus."
+  "guide.device.mouseAllow": "När Android frågar om USB-felsökning på {the}, välj Tillåt med en USB-mus.",
+  "guide.undo.skippedStep2": "Hoppade du över steg 2? Öppna panelen först, som visas ovan.",
+  "guide.undo.unplugUsb": "**Koppla ur USB-kabeln** så att panelen är avstängd."
 }

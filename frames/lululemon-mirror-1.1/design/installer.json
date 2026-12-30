@@ -48,7 +48,8 @@
     },
     "recoveryNote": {
       "title": "Use 1.8 V UART only — never 3.3 V or 5 V",
-      "body": "The A53_UART header on the NXP i.MX8M Mini board is strictly 1.8 V logic. Connect TX, RX, and GND with a 1.8 V USB-TTL adapter alongside a USB data cable to this computer."
+      "body": "The A53_UART header on the NXP i.MX8M Mini board is strictly 1.8 V logic. Connect TX, RX, and GND with a 1.8 V USB-TTL adapter alongside a USB data cable to this computer.",
+      "scope": "power"
     },
     "kilnFromStep": 2,
     "recoverySteps": [

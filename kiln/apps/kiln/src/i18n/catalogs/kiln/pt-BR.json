@@ -1798,5 +1798,7 @@
   "guide.undo.autoRecoveryBody": "Desta vez não é preciso fazer ponte nos contatos nem segurar nenhum botão. Depois de remover o {app}, {the} reinicia direto no modo de recuperação para o Kiln restaurar seu backup.",
   "guide.tablet.screenLockNote": "Se {the} tiver PIN, padrão ou senha, desative o bloqueio de tela nas configurações do Android antes de ativar o tempo de inatividade, para que ele não peça desbloqueio ao acordar.",
   "guide.undo.skipFactoryOnly": "Disponível apenas com “{factory}” — o Kiln não pula esta etapa com “{keep}”.",
-  "guide.device.mouseAllow": "Quando o Android perguntar sobre a depuração USB em {the}, escolha Permitir usando um mouse USB."
+  "guide.device.mouseAllow": "Quando o Android perguntar sobre a depuração USB em {the}, escolha Permitir usando um mouse USB.",
+  "guide.undo.skippedStep2": "Pulou a etapa 2? Abra o painel primeiro, como mostrado acima.",
+  "guide.undo.unplugUsb": "**Desconecte o cabo USB** para que o painel fique desligado."
 }

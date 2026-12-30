@@ -1798,5 +1798,7 @@
   "guide.undo.autoRecoveryBody": "Dit keer hoef je geen contactpunten te overbruggen of knoppen ingedrukt te houden. Nadat {app} is verwijderd, start {the} vanzelf opnieuw op in de herstelmodus zodat Kiln je back-up kan terugzetten.",
   "guide.tablet.screenLockNote": "Als {the} een pincode, patroon of wachtwoord heeft, schakel dan eerst de schermvergrendeling uit in de Android-instellingen voordat je een time-out instelt, zodat je niet hoeft te ontgrendelen bij het ontwaken.",
   "guide.undo.skipFactoryOnly": "Alleen beschikbaar bij “{factory}” — bij “{keep}” slaat Kiln deze stap niet over.",
-  "guide.device.mouseAllow": "Wanneer Android op {the} om USB-foutopsporing vraagt, kies je Toestaan met een USB-muis."
+  "guide.device.mouseAllow": "Wanneer Android op {the} om USB-foutopsporing vraagt, kies je Toestaan met een USB-muis.",
+  "guide.undo.skippedStep2": "Stap 2 overgeslagen? Open het paneel eerst zoals hierboven getoond.",
+  "guide.undo.unplugUsb": "**Koppel de USB-kabel los** zodat het paneel uit staat."
 }

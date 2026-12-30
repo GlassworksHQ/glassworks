@@ -51,7 +51,8 @@
     },
     "recoveryNote": {
       "title": "Release the TP1–TP2 bridge before connecting",
-      "body": "TP1–TP2 holds the eMMC bus low to enter MaskROM. Once PoE powers the panel on for ~2 seconds, remove the bridge completely before connecting in Kiln so the eMMC can initialize."
+      "body": "TP1–TP2 holds the eMMC bus low to enter MaskROM. Once PoE powers the panel on for ~2 seconds, remove the bridge completely before connecting in Kiln so the eMMC can initialize.",
+      "scope": "recovery"
     },
     "usbAccessSteps": 1,
     "recoverySteps": [

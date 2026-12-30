@@ -522,12 +522,19 @@ export function WizardReadingGuide({
     ? t('guide.prompt.serialSentence', { listed: firstPick })
     : t('guide.prompt.sentence', { listed: firstPick });
 
-  const renderManualRecovery = (includeHandoff: boolean, includeNote = true, includePrompt = true) => {
-    const preSteps = recoverySteps
-      ? (kilnFrom !== undefined ? recoverySteps.slice(0, kilnFrom) : recoverySteps)
+  const renderManualRecovery = (
+    includeHandoff: boolean,
+    includeNote = true,
+    includePrompt = true,
+    stepsOverride?: readonly string[],
+  ) => {
+    const activeSteps = stepsOverride ?? recoverySteps;
+    const effectiveKilnFrom = stepsOverride ? undefined : kilnFrom;
+    const preSteps = activeSteps
+      ? (effectiveKilnFrom !== undefined ? activeSteps.slice(0, effectiveKilnFrom) : activeSteps)
       : [];
-    const postSteps = recoverySteps && kilnFrom !== undefined
-      ? recoverySteps.slice(kilnFrom)
+    const postSteps = activeSteps && effectiveKilnFrom !== undefined
+      ? activeSteps.slice(effectiveKilnFrom)
       : [];
     const methodIds = methods?.map((m) => m.id) ?? [];
 
@@ -619,9 +626,18 @@ export function WizardReadingGuide({
     );
   };
 
+  const noteForStep2 = Boolean(frame.recoveryNote && (frame.recoveryNote.scope === 'power' || frame.recoveryNote.scope === 'cable'));
+
   const renderRecoverySection = (sectionId: string, heading: string, lede?: string) => {
     const handoffInRecovery = !undo || skipsRemove;
-    const noteAlreadyShownInRemove = undo && !skipsRemove;
+    const noteAlreadyShownInRemove = undo && !skipsRemove && noteForStep2;
+    const alreadyOpenOnUndo = Boolean(undo && !skipsRemove && !autoRecoveryOnUndo && frame.usbAccessSteps && !methods?.length);
+    const trimmedUndoSteps = alreadyOpenOnUndo && frame.recoverySteps
+      ? [
+          ...(frame.usbConnectStep ? [t('guide.undo.unplugUsb')] : []),
+          ...frame.recoverySteps.slice(frame.usbAccessSteps),
+        ]
+      : undefined;
     return (
       <section id={sectionId} className={g.section} aria-labelledby={`${sectionId}-h`}>
         <div className={g.sectionHead}>
@@ -654,7 +670,10 @@ export function WizardReadingGuide({
             </Collapsible.Root>
           </>
         ) : (
-          renderManualRecovery(handoffInRecovery, !noteAlreadyShownInRemove, true)
+          <>
+            {alreadyOpenOnUndo && <p className="small">{t('guide.undo.skippedStep2')}</p>}
+            {renderManualRecovery(handoffInRecovery, !noteAlreadyShownInRemove, true, trimmedUndoSteps)}
+          </>
         )}
 
       {(frame.recoveryHelp || frame.drivers) && (
@@ -754,7 +773,7 @@ export function WizardReadingGuide({
                   <h2 id="guide-remove-h" tabIndex={-1}>{`${undoStepNumbers.remove}. ${t('undo.remove.title', { app: frame.app })}`}</h2>
                   <p>{forReader(frame.undo.giveBack.lede, info.handheld)}</p>
                 </div>
-                {frame.recoveryNote && (
+                {noteForStep2 && frame.recoveryNote && (
                   <Note tone="info" title={forReader(frame.recoveryNote.title, info.handheld)}>
                     {forReader(frame.recoveryNote.body, info.handheld)}
                     {frame.recoveryNote.link && <>{' '}<a className="link" href={frame.recoveryNote.link.href} target="_blank" rel="noopener">{frame.recoveryNote.link.text}</a></>}
@@ -766,7 +785,10 @@ export function WizardReadingGuide({
                       <Instructions
                         key={`${frame.id}:usb-access`}
                         start={1}
-                        steps={frame.recoverySteps.slice(0, frame.usbAccessSteps).map((step) => frameRich(forReader(step, info.handheld)))}
+                        steps={[
+                          ...frame.recoverySteps.slice(0, frame.usbAccessSteps),
+                          ...(frame.usbConnectStep ? [frame.usbConnectStep] : []),
+                        ].map((step) => frameRich(forReader(step, info.handheld)))}
                         label={t('connect.steps')}
                       />
                     </div>

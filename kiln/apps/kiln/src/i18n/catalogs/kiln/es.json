@@ -1798,5 +1798,7 @@
   "guide.undo.autoRecoveryBody": "Esta vez no hace falta puentear contactos ni mantener ningún botón pulsado. Al terminar de quitar {app}, {the} se reinicia directamente en modo de recuperación para que Kiln restaure tu copia de seguridad.",
   "guide.tablet.screenLockNote": "Si {the} tiene PIN, patrón o contraseña, desactiva el bloqueo de pantalla en los ajustes de Android antes de activar el apagado por inactividad para que no pida desbloquear al encenderse.",
   "guide.undo.skipFactoryOnly": "Solo disponible con «{factory}» — Kiln no omite este paso con «{keep}».",
-  "guide.device.mouseAllow": "Cuando Android pregunte por la depuración USB en {the}, elige Permitir con un ratón USB."
+  "guide.device.mouseAllow": "Cuando Android pregunte por la depuración USB en {the}, elige Permitir con un ratón USB.",
+  "guide.undo.skippedStep2": "¿Saltaste el paso 2? Abre primero el panel como se muestra arriba.",
+  "guide.undo.unplugUsb": "**Desconecta el cable USB** para que el panel esté apagado."
 }
