@@ -5,7 +5,19 @@ import type { DashboardRecipe } from "@/lib/recipes";
 import { manage as m } from "./Manage";
 import s from "./Recipes.module.css";
 
-export function CopyPromptButton({ prompt }: { prompt: string }) {
+export type CopyPromptLabels = {
+  copy: string;
+  copied: string;
+  failed: string;
+};
+
+const DEFAULT_COPY_LABELS: CopyPromptLabels = {
+  copy: "Copy prompt",
+  copied: "Copied prompt ✓",
+  failed: "Expand & copy manually",
+};
+
+export function CopyPromptButton({ prompt, labels = DEFAULT_COPY_LABELS }: { prompt: string; labels?: CopyPromptLabels }) {
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
 
   async function copy() {
@@ -20,7 +32,7 @@ export function CopyPromptButton({ prompt }: { prompt: string }) {
 
   return (
     <button type="button" className={s.copyBtn} onClick={copy}>
-      {state === "copied" ? "Copied prompt ✓" : state === "failed" ? "Expand & copy manually" : "Copy prompt"}
+      {state === "copied" ? labels.copied : state === "failed" ? labels.failed : labels.copy}
     </button>
   );
 }

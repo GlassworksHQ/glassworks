@@ -10,7 +10,7 @@ export const OTHER_LANGS = LANGS.filter((l) => l !== "en");
 export const LANG_KEY = "site.lang";
 
 /** The pages that exist in every language. The docs, the blog and the rest are in English only. */
-const TRANSLATED = /^\/(?:(?:frames|panes|shards)(?:\/[^/]+)?|vitro|buying-guide)?$/;
+const TRANSLATED = /^\/(?:(?:frames|panes|shards|dashboards)(?:\/[^/]+)?|vitro|buying-guide)?$/;
 
 /** [path], an English address, has a page in the other languages too. */
 export const isTranslated = (path: string) => TRANSLATED.test(path);

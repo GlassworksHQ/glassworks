@@ -19,6 +19,7 @@ describe("addresses", () => {
     expect(linkIn("pt-BR", "/shards/photos")).toBe("/pt-BR/shards/photos");
     expect(linkIn("de", "/frames/lululemon-mirror-1.1")).toBe("/de/frames/lululemon-mirror-1.1");
     expect(linkIn("de", "/buying-guide")).toBe("/de/buying-guide");
+    expect(linkIn("de", "/dashboards/rooms")).toBe("/de/dashboards/rooms");
     expect(linkIn("en", "/frames")).toBe("/frames");
     for (const only of ["/docs/vitro", "/blog", "/developers", "/frames/aqara-s1-plus/render.webp", "https://kiln.glassworks.dev", "#guide"]) {
       expect(linkIn("de", only)).toBe(only);
