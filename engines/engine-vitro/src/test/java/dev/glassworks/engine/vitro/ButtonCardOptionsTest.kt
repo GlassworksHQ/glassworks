@@ -87,6 +87,51 @@ class ButtonCardOptionsTest {
     private fun field(vararg styles: String) =
         """"name": "N", "custom_fields": {"f": "F"}, "styles": {"grid": [{"grid-template-areas": "\"f\" \"n\""}, {"grid-template-columns": "1fr"}, {"grid-template-rows": "auto auto"}], "custom_fields": {"f": [${styles.joinToString { "{$it}" }}]}}"""
 
+    // --- rows and columns without room for what's in them, measured in Firefox (GeckoView's engine) ---
+
+    /** The tops and heights of `f` over `n`, in a grid with [room] px and [rows]; a line is 22 px. */
+    private fun rows(room: Int, rows: String, f: String, n: String = ""): List<Rect> {
+        val card = button(""""name": "N", "custom_fields": {"f": "F"}, "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "${room}px"}],
+            "grid": [{"grid-template-areas": "\"f\" \"n\""}, {"grid-template-columns": "1fr"}, {"grid-template-rows": "$rows"}],
+            "name": [$n], "custom_fields": {"f": [{"line-height": "22px"}$f]}}""")
+        return listOf(box(card, text(card, "F")), box(card, text(card, "N")))
+    }
+
+    private fun middles(what: String, f: Double, n: Double, at: List<Rect>) {
+        assertEquals("$what: the field", f, at[0].exactCenterY().toDouble(), 1.0)
+        assertEquals("$what: the name", n, at[1].exactCenterY().toDouble(), 1.0)
+    }
+
+    @Test fun autoRowsWithoutRoomShareIt() {
+        val pad = """, {"padding": "6px"}"""
+        middles("two of 21 px", 10.5, 31.5, rows(42, "auto auto", pad))
+        middles("the name's is full at 22 px, the field's takes the rest", 17.25, 45.75, rows(57, "auto auto", pad))
+        middles("with room, each is as tall as its text", 17.0, 45.0, rows(56, "auto auto", pad))
+        middles("only an auto row gives", 10.0, 31.0, rows(42, "auto min-content", pad))
+        middles("neither gives", 17.0, 45.0, rows(42, "min-content min-content", pad))
+        middles("what may show outside its box doesn't give", 17.0, 38.0, rows(42, "auto auto", """$pad, {"overflow": "visible"}"""))
+        assertEquals("the field stays as tall as its text", 34, rows(42, "auto auto", pad)[0].height())
+    }
+
+    @Test fun aRowOrColumnIsNeverSmallerThanAnImageCellsOwnSize() {
+        store.putLocal(EntityState("light.a", "on", emptyMap()))
+        fun card(height: Int, cell: String, grid: String = "") = button(""""entity": "light.a", "name": "N", "styles": {"card": [{"padding": "0"}, {"border": "none"}, {"height": "${height}px"}],
+            "grid": [$grid], "img_cell": [$cell]}""")
+        val tall = card(42, """{"height": "60px"}""")
+        near("the name under a 60 px cell in a 1fr row", 60, box(tall, text(tall, "N")).top, 2)
+        // 180 px and two paddings of 40 px in a column of 200 px: it's 260 px wide, from the card's start.
+        val wide = card(80, """{"width": "180px"}, {"padding": "0 40px"}""")
+        near("the cell", 0, box(wide, icon(wide).parent as View).left)
+        near("the icon in its middle", 130, box(wide, icon(wide)).centerX())
+        near("the name in the middle of the same column", 130, box(wide, text(wide, "N")).centerX())
+        // `width: 100%` holds no column open: the paddings go past it on both sides.
+        val full = card(80, """{"padding": "0 100px"}""")
+        near("a cell as wide as its column", -100, box(full, icon(full).parent as View).left)
+        // The other fr column keeps what's left, none here.
+        val two = card(80, """{"width": "250px"}""", """{"grid-template-areas": "\"i n\""}, {"grid-template-columns": "1fr 1fr"}, {"grid-template-rows": "1fr"}""")
+        near("the second column starts after the cell", 250, box(two, text(two, "N")).left)
+    }
+
     // --- text parts ---
 
     @Test fun aTextsRadiusInPercentIsRound() {

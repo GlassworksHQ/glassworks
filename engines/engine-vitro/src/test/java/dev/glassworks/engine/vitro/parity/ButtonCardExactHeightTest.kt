@@ -98,6 +98,18 @@ class ButtonCardExactHeightTest {
         assertEquals(35.0, exact(one), 0.01)
     }
 
+    /** The paddings over and under a cell are rounded together: 7.5 and 7.5 device px are 15, not 8 and 8. */
+    @Test fun aCellsPaddingsAreRoundedOnce() {
+        for (cell in listOf("""{"height":"30px"}""", """{"height":"60px"},{"max-height":"30px"}""", """{"height":"30px"},{"max-height":"100%"}""")) {
+            val card = button("""{"icon":"mdi:home","name":"Lamp","styles":{"card":[{"padding":"0"}],"img_cell":[$cell,{"padding":"5px 0"}]}}""").inCell(486)
+            // 45 px of cell, 15 of paddings, a 33 px line and 2 of border.
+            assertEquals(cell, 95, card.measuredHeight)
+            assertEquals(cell, 95.0, exact(card), 0.01)
+        }
+        val limited = button("""{"icon":"mdi:home","name":"Lamp","styles":{"card":[{"padding":"0"}],"img_cell":[{"max-height":"30.2px"}]}}""").inCell(486)
+        assertEquals("a square icon cut off at 30.2 px", 80.3, exact(limited), 0.02)
+    }
+
     @Test fun anEmptyCustomFieldIsOnlyItsPadding() {
         // button-card draws `<div id="a" class="ellipsis"></div>`: no line in it. A blank one collapses (`white-space: nowrap`).
         for ((value, style) in listOf("" to "", " " to "", "" to ""","custom_fields":{"a":[{"line-height":"40px"}]}""")) {
