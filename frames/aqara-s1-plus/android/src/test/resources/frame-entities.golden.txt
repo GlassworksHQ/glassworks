@@ -50,6 +50,7 @@ custom_wake_word_url
 timer_sound
 wake_sound_url
 timer_sound_url
+reply_speaker
 notify
 do_not_disturb
 play_media
@@ -136,6 +137,7 @@ custom_wake_word_url
 timer_sound
 wake_sound_url
 timer_sound_url
+reply_speaker
 notify
 do_not_disturb
 play_media
@@ -204,6 +206,7 @@ custom_wake_word_url
 timer_sound
 wake_sound_url
 timer_sound_url
+reply_speaker
 notify
 do_not_disturb
 play_media
@@ -273,6 +276,7 @@ custom_wake_word_url
 timer_sound
 wake_sound_url
 timer_sound_url
+reply_speaker
 notify
 do_not_disturb
 play_media
@@ -338,6 +342,7 @@ custom_wake_word_url
 timer_sound
 wake_sound_url
 timer_sound_url
+reply_speaker
 notify
 do_not_disturb
 play_media
@@ -407,6 +412,7 @@ custom_wake_word_url
 timer_sound
 wake_sound_url
 timer_sound_url
+reply_speaker
 notify
 do_not_disturb
 play_media
@@ -480,6 +486,7 @@ custom_wake_word_url
 timer_sound
 wake_sound_url
 timer_sound_url
+reply_speaker
 notify
 do_not_disturb
 play_media

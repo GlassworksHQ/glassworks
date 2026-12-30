@@ -97,6 +97,9 @@ class GenericParts(pocketOffered: Boolean = true) : AppParts {
     /** What the voice overlay shows. Main thread. */
     var voiceUi = VoiceUi()
 
+    /** A tap on the assistant's question: listens for the answer. Null while no device runs. */
+    @Volatile private var answerVoice: (() -> Unit)? = null
+
     /** One thread for settings work that must keep its order off the main thread (Music's volume). */
     private val settingsWorker by lazy { Executors.newSingleThreadExecutor { r -> Thread(r, "gw-settings").apply { isDaemon = true } } }
 
@@ -142,6 +145,7 @@ class GenericParts(pocketOffered: Boolean = true) : AppParts {
         val voice = VoiceOverlay(activity).apply {
             touch = { runtime.frame.input == Input.TOUCH }
             onCancel = { runtime.voiceCancel?.invoke() }
+            onAnswer = { answerVoice?.invoke() }
             onShowingChanged = showing::showing
         }
         val notes = NotificationOverlay(activity, notifications, notificationImages(activity)).apply {
@@ -282,8 +286,10 @@ class GenericParts(pocketOffered: Boolean = true) : AppParts {
             onVoiceEvent = { e -> main.post { onVoiceEvent(runtime, e) } },
             createInput = { cfg, words, onWordsChanged -> VoiceEngine(ctx, cfg, words, onWordsChanged) },
             maxWakeWords = runtime.frame.maxWakeWords,
+            homeAssistant = host.homeAssistant,
         )
-        host.onStop { assist.closeSounds() }
+        answerVoice = { exec.execute { assist.answer() } }
+        host.onStop { answerVoice = null; assist.close() }
         val panes = listOf(
             SendspinPane(paneContext, haBase = { prefs.haBase }, hub = music),
             assist,

@@ -398,7 +398,7 @@ class PanelDevice(
         for (key in (applySwitches() + off).distinct()) emit(PanelEvent.SettingChanged(key))
     }
 
-    /** What the shards read from Home Assistant over ESPHome. */
+    /** What the shards and the assistant's speaker read from Home Assistant over ESPHome. */
     private val homeAssistant = DeviceHomeAssistant()
 
     /**
@@ -422,7 +422,7 @@ class PanelDevice(
         panes = devicePanes
         runtime.panes = devicePanes
         shards = runtime.extensions?.panes(
-            paneContext, { this.identity }, devicePanes.firstNotNullOfOrNull { it as? VoiceMicrophone }, homeAssistant,
+            paneContext, { this.identity }, devicePanes.firstNotNullOfOrNull { it as? VoiceMicrophone }, homeAssistant.reader(),
         ).orEmpty()
         shardUpdates = runtime.extensions?.updates(ctx, PanelExtensions.UpdatesLink(
             paneContext.publishStates, paneContext.entitiesChanged, check = { updates.onCommand(UpdateManager.CMD_CHECK) },
@@ -692,6 +692,7 @@ class PanelDevice(
         override val exec get() = this@PanelDevice.exec
         override val voicePlayer get() = this@PanelDevice.voicePlayer
         override val mediaPlayer get() = this@PanelDevice.mediaPlayer
+        override val homeAssistant = this@PanelDevice.homeAssistant.reader()
         override val announcing get() = this@PanelDevice.announcing
         override fun chimes() = this@PanelDevice.chimes()
         override fun silenceChimes() { synchronized(this@PanelDevice) { chimePlayer }?.cancel() }
@@ -922,7 +923,9 @@ class PanelDevice(
         when (c.command) {
             MediaCommand.PLAY -> mediaPlayer.resume()
             MediaCommand.PAUSE -> mediaPlayer.pause()
-            MediaCommand.STOP, MediaCommand.CLEAR_PLAYLIST -> mediaPlayer.stop()
+            // The music first: an announcement that ends would go on with it.
+            MediaCommand.STOP -> { mediaPlayer.stop(); if (announcing) voicePlayer.stop() }
+            MediaCommand.CLEAR_PLAYLIST -> mediaPlayer.stop()
             MediaCommand.TOGGLE -> if (mediaPlayer.isPlaying) mediaPlayer.pause() else mediaPlayer.resume()
             MediaCommand.MUTE -> volume.mute(true)
             MediaCommand.UNMUTE -> volume.mute(false)

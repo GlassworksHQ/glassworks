@@ -235,6 +235,34 @@ class AssistPaneTest {
         assertEquals(PanelEvent.SpeakerClaimed(false), events.last())
     }
 
+    /** #5423: nothing runs while a question waits for a tap, so the music goes on meanwhile. */
+    @Test
+    fun aQuestionThatWaitsLetsTheMusicGoOn() {
+        speaker.playing = true
+        val p = pane()
+        p.dispatch(VoiceEvent.Listening)
+        p.dispatch(VoiceEvent.Speaking)
+        p.dispatch(VoiceEvent.Question)
+        assertEquals(1, speaker.resumes)
+        assertEquals(PanelEvent.SpeakerClaimed(false), events.last())
+        assertEquals("Idle", p.satellite)
+        assertEquals(VoiceEvent.Question, heard.last())
+    }
+
+    @Test
+    fun repliesGoWhereHomeAssistantsTextEntitySays() {
+        val p = pane()
+        val e = p.entities().single { it.objectId == "reply_speaker" }
+        assertEquals("", prefs.replySpeaker)
+        fun say(id: String) = e.command(ProtoMessage(ProtoWriter().string(2, id).toByteArray()))
+        say(" media_player.kitchen ")
+        assertEquals("media_player.kitchen", prefs.replySpeaker)
+        say("light.kitchen")
+        assertEquals("not a media player: nothing changes", "media_player.kitchen", prefs.replySpeaker)
+        say("")
+        assertEquals("", prefs.replySpeaker)
+    }
+
     @Test
     fun anErrorLetsTheMusicGoOnToo() {
         speaker.playing = true
@@ -709,7 +737,7 @@ class AssistPaneTest {
         val p = pane().also { panes += it }
         assertNull(created)
         assertEquals(
-            listOf("mute_microphone", "wake_sound", "voice_overlay", "mic_gain", "wake_word_threshold", "voice_status", "custom_wake_word_url", "timer_sound", "wake_sound_url", "timer_sound_url"),
+            listOf("mute_microphone", "wake_sound", "voice_overlay", "mic_gain", "wake_word_threshold", "voice_status", "custom_wake_word_url", "timer_sound", "wake_sound_url", "timer_sound_url", "reply_speaker"),
             p.entities().map { it.objectId },
         )
         prefs.micMuted = true

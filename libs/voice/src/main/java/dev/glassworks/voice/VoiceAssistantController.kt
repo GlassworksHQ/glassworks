@@ -95,6 +95,7 @@ public class VoiceAssistantController(
         private const val AWAIT_TIMEOUT_MS = 60_000L
         private const val PLAY_TIMEOUT_MS = 10 * 60_000L
         private const val CONVERSATION_TIMEOUT_MS = 300_000L // esphome conversation_timeout default
+        private const val QUESTION_MS = 30_000L
         private const val MAX_PREROLL_CHUNKS = 25 // 2 s of 80 ms chunks
         private const val CHUNK_BYTES = 2_560 // 80 ms
 
@@ -145,6 +146,8 @@ public class VoiceAssistantController(
     private var continueConversation = false
     /** The wake word that began this conversation, or null: a tap or an announcement did. */
     private var conversationWord: String? = null
+    /** Since when a question waits for [answerQuestion], or null. The state is [State.IDLE]. */
+    private var questionSince: Long? = null
     private var runStartUrl: String? = null
     private var streamingTts = false
     private var playGen = 0
@@ -226,6 +229,21 @@ public class VoiceAssistantController(
     /** A person tapped the microphone. The run has no wake word and goes straight to listening. */
     public fun startListening(): Boolean = requestRun(null)
 
+    /**
+     * The person wants to answer the question that waits ([VoiceEvent.Question]): listens now, in the same conversation and for
+     * the assistant that asked. False if none waits.
+     */
+    public fun answerQuestion(): Boolean {
+        var started = false
+        locked {
+            if (questionSince == null || state != State.IDLE) return@locked
+            questionSince = null
+            started = startRun(null, this, followUp = true)
+            if (!started) add { emit(VoiceEvent.Idle) }
+        }
+        return started
+    }
+
     private fun requestRun(phrase: String?, match: WakeWordMatch? = null): Boolean {
         var started = false
         locked {
@@ -269,6 +287,7 @@ public class VoiceAssistantController(
             .string(5, named)
         val checked = match?.takeIf { it.owner === wakeWordAudioSubscription }
         preroll.clear()
+        questionSince = null
         runStartUrl = null
         streamingTts = false
         continueConversation = false
@@ -391,7 +410,7 @@ public class VoiceAssistantController(
         var cancelled = false
         locked {
             when (state) {
-                State.IDLE -> return@locked
+                State.IDLE -> if (questionSince == null) return@locked
                 State.STARTING, State.STREAMING, State.AWAITING ->
                     sendRun(Msg.VOICE_ASSISTANT_REQUEST, ProtoWriter()) // start=false: HA stops the pipeline
                 State.RESPONDING, State.ANNOUNCING -> {
@@ -404,6 +423,7 @@ public class VoiceAssistantController(
             cancelled = true
             discardRun = true
             continueConversation = false
+            questionSince = null
             streamingTts = false
             setState(State.IDLE)
             add { emit(VoiceEvent.Idle) }
@@ -442,7 +462,11 @@ public class VoiceAssistantController(
                     setState(State.IDLE)
                     add { player.stop(); emit(VoiceEvent.Idle) }
                 }
-                State.IDLE -> Unit
+                State.IDLE -> questionSince?.let {
+                    if (clock() - it < QUESTION_MS) return@locked
+                    questionSince = null
+                    add { emit(VoiceEvent.Idle) }
+                }
             }
         }
     }
@@ -559,7 +583,7 @@ public class VoiceAssistantController(
                 }
                 VoiceEventType.INTENT_PROGRESS -> {
                     val url = runStartUrl
-                    if (data["tts_start_streaming"] == "1" && url != null && !streamingTts && !discardRun) {
+                    if (data["tts_start_streaming"] == "1" && url != null && !streamingTts && !discardRun && player.streamsReplies) {
                         streamingTts = true
                         playResponse(url, this)
                     }
@@ -623,29 +647,38 @@ public class VoiceAssistantController(
         val gen = ++playGen
         setState(State.RESPONDING)
         val resolved = resolveUrl(url)
-        fx += { startPlayback(gen, listOf(resolved), startConversation = false) { emit(VoiceEvent.Speaking) } }
-    }
-
-    /**
-     * Effect: starts playback for [gen] unless the run was cancelled or the controller closed since the
-     * effect was collected. [before] runs first (the events that go with it).
-     */
-    private fun startPlayback(gen: Int, urls: List<String>, startConversation: Boolean, before: () -> Unit) {
-        synchronized(playbackStart) {
-            if (synchronized(lock) { closed || gen != playGen }) return
-            before()
-            player.play(urls) { ok -> onPlaybackDone(gen, ok, startConversation) }
+        fx += {
+            startPlayback(gen) {
+                emit(VoiceEvent.Speaking)
+                player.playReply(resolved) { end -> onPlaybackDone(gen, end, startConversation = false) }
+            }
         }
     }
 
-    private fun onPlaybackDone(gen: Int, ok: Boolean, startConversation: Boolean) {
+    /**
+     * Effect: starts the playback of [gen], and the events that go with it, unless the run was cancelled or the controller
+     * closed since the effect was collected.
+     */
+    private fun startPlayback(gen: Int, start: () -> Unit) {
+        synchronized(playbackStart) {
+            if (synchronized(lock) { closed || gen != playGen }) return
+            start()
+        }
+    }
+
+    private fun onPlaybackDone(gen: Int, end: ReplyEnd, startConversation: Boolean) {
         locked {
             if (gen != playGen) return@locked
             // ESPHome sends this after media-player playback, for TTS responses as well.
-            send(Msg.VOICE_ASSISTANT_ANNOUNCE_FINISHED, ProtoWriter().bool(1, ok))
+            send(Msg.VOICE_ASSISTANT_ANNOUNCE_FINISHED, ProtoWriter().bool(1, end != ReplyEnd.FAILED))
             val followUp = state == State.RESPONDING && continueConversation
             setState(State.IDLE)
-            if (!((startConversation || followUp) && ok && startRun(null, this, followUp = followUp))) add { emit(VoiceEvent.Idle) }
+            if (followUp && end == ReplyEnd.UNSURE && !closed) {
+                questionSince = clock()
+                add { emit(VoiceEvent.Question) }
+            } else if (!((startConversation || followUp) && end == ReplyEnd.QUIET && startRun(null, this, followUp = followUp))) {
+                add { emit(VoiceEvent.Idle) }
+            }
         }
     }
 
@@ -657,13 +690,15 @@ public class VoiceAssistantController(
                 return@locked
             }
             if (state == State.STARTING || state == State.STREAMING) sendRun(Msg.VOICE_ASSISTANT_REQUEST, ProtoWriter())
+            questionSince = null // the announcement takes its place on the screen
             val gen = ++playGen
             setState(State.ANNOUNCING)
             val urls = listOf(preannounceMediaId, mediaId).filter { it.isNotEmpty() }.map(resolveUrl)
             add {
-                startPlayback(gen, urls, startConversation) {
+                startPlayback(gen) {
                     emit(VoiceEvent.Reply(text, announcement = true))
                     emit(VoiceEvent.Speaking)
+                    player.play(urls) { ok -> onPlaybackDone(gen, if (ok) ReplyEnd.QUIET else ReplyEnd.FAILED, startConversation) }
                 }
             }
         }
