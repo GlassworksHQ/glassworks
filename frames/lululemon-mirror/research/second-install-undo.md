@@ -35,8 +35,12 @@ hotspot stayed off, for one. How does Kiln tell the right one, also when the lat
 - **A stopped install must never be a dead end.** If no original is there, the restore point the later install saved is the only
   thing that undoes its half-done write. Kiln offers it from fastboot mode only, says that it isn't the original system, and asks
   for one confirmation. It can't be used over USB, where the Mirror still runs.
-- **A restore point that can't be read** could be the one that says the system was replaced. Then Kiln goes back only over USB, or
-  once that restore point's ZIP is picked.
+- **A restore point that can't be read** could be the one that says the system was replaced. Then Kiln goes back over USB, or once
+  that restore point's ZIP is picked. A Mirror that doesn't start may have neither: then the person can take the risk, which the
+  page names, and the buttons go.
+- **What USB showed counts for the buttons too.** A file no install here explains keeps them off, after a reload as well, until a
+  ZIP explains it.
+- **Two restore points with a file in different places** never count as one system, even if a third one fits both.
 
 ## What we tried
 
