@@ -22,7 +22,7 @@ const STOCK = { boot_a: fill(65536, 0xa1), boot_b: fill(65536, 0xb1), vbmeta_a: 
 const PATCHED = fill(65536, 0xee);
 const GW_ENV = buildUbootEnvImage({ glassworks_frame: 'lululemon-mirror-1.1', bootcmd: 'booti' });
 const plan = { ...mirror11Recipe().backup, isPatched: async (b: Uint8Array) => b[0] === 0xee };
-const backup = () => new Map(Object.entries({ ...STOCK, boot: STOCK.boot_a }).map(([k, v]) => [k, v.slice()]));
+const backup = (): Map<string, Uint8Array> => new Map(Object.entries({ ...STOCK, boot: STOCK.boot_a }).map(([k, v]) => [k, v.slice()]));
 const BLOCKS = ['boot_a', 'boot_b', 'vbmeta_a', 'misc', 'dtbo_a', 'mmcblk2', 'userdata'] as const;
 
 const dirs: string[] = [];
