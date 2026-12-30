@@ -1,0 +1,5 @@
+{% set ns = namespace(found=[]) %}
+{% for e in integration_entities('esphome') if e.startswith('media_player.') and states[e] %}
+{% set ns.found = ns.found + [[e, states[e].name, device_attr(e, 'model') or '', device_attr(e, 'connections') | map('last') | list]] %}
+{% endfor %}
+{{ ns.found }}

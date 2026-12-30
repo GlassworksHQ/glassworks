@@ -41,17 +41,17 @@ internal object TestedSpeakers {
 
     /**
      * The question that lists ESPHome's media players. The panel can't read Home Assistant's registries over ESPHome, but an action's
-     * response goes through a template of the device's own. The action is one that only reads, for a statistic that doesn't exist.
+     * response goes through a template of the device's own (`speakers.jinja`). The action is one that only reads, for a statistic that doesn't exist.
      * Any answer also says that Home Assistant lets this panel run actions.
      */
-    val question = HomeAssistantAction(
-        "recorder.get_statistics",
-        mapOf("start_time" to "2020-01-01 00:00:00", "end_time" to "2020-01-02 00:00:00", "statistic_ids" to "glassworks:none", "period" to "month", "types" to "mean"),
-        "{% set ns = namespace(found=[]) %}" +
-            "{% for e in integration_entities('esphome') if e.startswith('media_player.') and states[e] %}" +
-            "{% set ns.found = ns.found + [[e, states[e].name, device_attr(e, 'model') or '', device_attr(e, 'connections') | map('last') | list]] %}" +
-            "{% endfor %}{{ ns.found }}",
-    )
+    val question by lazy {
+        val template = checkNotNull(TestedSpeakers::class.java.getResource("/dev/glassworks/assist/speakers.jinja")).readText()
+        HomeAssistantAction(
+            "recorder.get_statistics",
+            mapOf("start_time" to "2020-01-01T00:00:00", "end_time" to "2020-01-02T00:00:00", "statistic_ids" to "glassworks:none", "period" to "month", "types" to "mean"),
+            template,
+        )
+    }
 
     /** The answer's players, or none if it isn't one. [ownMac] is this panel's. */
     fun parse(response: String, ownMac: String): List<Speaker> = try {
