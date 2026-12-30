@@ -1,6 +1,6 @@
 // What a failure means for the person at the panel: what happened, whether anything was written, and
 // the one most likely fix. Prefer the failed check to a guess based on an error's wording.
-import { BackupRefused, BootMismatchError, BootUnreadableError, PendingReset, WipeFailed, WipeRefused, type InstallStop } from '@glassworks/kiln-core';
+import { BackupRefused, BootMismatchError, BootUnreadableError, PendingReset, StorageNotErased, WipeFailed, WipeRefused, type InstallStop } from '@glassworks/kiln-core';
 import { kilnText as t } from '../i18n/kiln';
 import { diagnose, diagnosisAdvice } from './diagnosis';
 import type { Changed, Failure } from './state';
@@ -51,6 +51,11 @@ const rules = (): Rule[] => [
   // undo's factory reset (kiln-core wipe.ts), first: their messages carry the device's own words, which other rules match
   { test: (e) => e instanceof WipeRefused, title: t('explain.wipeRefused.title'), fix: t('explain.wipeRefused.fix') },
   { test: (e) => e instanceof WipeFailed, title: t('explain.wipeFailed.title'), fix: t('explain.wipeFailed.fix') },
+  // undo's erase of the app storage: nothing is restored yet, and another run starts over with it
+  { test: (e) => e instanceof StorageNotErased && e.started, title: t('explain.storage.title'), fix: t('explain.storage.fix') },
+  { test: (e) => e instanceof StorageNotErased && e.why === 'copy', title: t('explain.storageCopy.title'), fix: t('explain.storageCopy.fix') },
+  { test: (e) => e instanceof StorageNotErased && e.why === 'flush', title: t('explain.storageRefused.title'), fix: t('explain.storageRefused.fixFlush') },
+  { test: (e) => e instanceof StorageNotErased, title: t('explain.storageRefused.title'), fix: t('explain.storageRefused.fix') },
   // undo's checkRestorable and recovery-mode boot comparison, before any write; the reason is in `raw`, under More help.
   // First, because its words ("install") match the disconnect rule's /stall/.
   { test: (e) => e instanceof BootMismatchError, title: t('explain.bootMismatch.title'), fix: t('explain.bootMismatch.fix') },
@@ -118,11 +123,14 @@ export function explain(
   const changed = !installed && (!none || known);
   if (e instanceof PendingReset) {
     const own = e.kind === 'own-wipe';
-    const title = own ? t('explain.pendingReset.own.title') : t('explain.pendingReset.other.title');
-    const said = own ? t('explain.pendingReset.own.said') : t('explain.pendingReset.other.said');
-    const fix = own ? t('explain.pendingReset.own.fix') : t('explain.pendingReset.other.fix');
+    const first = e.kind === 'clear-first';
+    const ask = e.kind === 'ask-first';
+    const title = own ? t('explain.pendingReset.own.title') : first ? t('explain.pendingReset.first.title') : ask ? t('explain.pendingReset.ask.title') : t('explain.pendingReset.other.title');
+    const said = own ? t('explain.pendingReset.own.said') : first || ask ? t('explain.pendingReset.first.said') : t('explain.pendingReset.other.said');
+    const fix = own ? t('explain.pendingReset.own.fix') : first ? t('explain.pendingReset.first.fix') : ask ? t('explain.pendingReset.ask.fix') : t('explain.pendingReset.other.fix');
     const tips: [string, string][] = own
       ? [[t('explain.tips.pendingReset.own.title'), t('explain.tips.pendingReset.own.body')]]
+      : first || ask ? []
       : [[t('explain.tips.pendingReset.other.title'), t('explain.tips.pendingReset.other.body')]];
     return {
       title,
@@ -147,7 +155,7 @@ export function explain(
   const installStop = stop?.check ? stop : undefined;
   const unconfirmedLoader = stop?.loader === 'unconfirmed';
   const diagnosis = diagnose(e, installStop);
-  const precise = diagnosis && !(e instanceof BackupRefused) && !(e instanceof WipeRefused) && !(e instanceof WipeFailed)
+  const precise = diagnosis && !(e instanceof BackupRefused) && !(e instanceof WipeRefused) && !(e instanceof WipeFailed) && !(e instanceof StorageNotErased)
     ? diagnosisAdvice(diagnosis) : undefined;
   // On an installed panel a cancelled picker is the adb one: the recovery-mode advice doesn't apply.
   const bootCheckStop: Failure['bootCheckStop'] = e instanceof BootMismatchError
@@ -169,6 +177,7 @@ export function explain(
     : recoveryOpen ? t('explain.said.recoveryOpen')
     : e instanceof WipeRefused ? t('explain.said.wipeRefused')
     : e instanceof WipeFailed ? t('explain.said.wipeFailed')
+    : e instanceof StorageNotErased ? (e.started ? t('explain.said.storage') : t('explain.said.storageRefused'))
     : installed ? t('explain.said.installed')
     : written === 'verified' ? t('explain.said.written')
     : written === 'maybe' ? t('explain.said.maybe')
@@ -187,7 +196,7 @@ export function explain(
     ? t('explain.bootInterrupted.fix')
     : keptNeedsReconnect
       ? t('explain.fix.loaderKeptReconnect')
-      : (before && e instanceof BackupRefused) || bootCheckStop || e instanceof WipeRefused || e instanceof WipeFailed
+      : (before && e instanceof BackupRefused) || bootCheckStop || e instanceof WipeRefused || e instanceof WipeFailed || e instanceof StorageNotErased
         ? ruleFix
         : before && named('NotFoundError')(e) && at === pickAt
           ? t('explain.fix.thenUndo', { fix: ruleFix }, ['fix'])
