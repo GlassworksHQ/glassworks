@@ -65,7 +65,9 @@ class HistoryChartsRtlTest {
     // columns, including the column past the container that a left-aligned canvas can occupy.
     private fun canvasInk(widthPx: Int, boxCss: Float = widthPx / 1.5f, insetCss: Float = 0f): IntRange {
         val ctx = chartTestContext(end)
-        val chart = ChartView(ctx.context, 1.5f)
+        // The grid supplies exactWidthCss in page units. These pixel ranges were measured at hdpi.
+        assertEquals(1.5f, ctx.dp, 0f)
+        val chart = ChartView(ctx.context, ctx.dp)
         val grid = HaGridLayout(ctx.context, 12, 12, 12, stretch = true)
         grid.addView(chart, HaGridLayout.LayoutParams(12).apply { exactWidthCss = boxCss })
         chart.setScene { w -> ChartScene().apply { rect(ChartScene.Rect(RectF(0f, 0f, w - insetCss, 8f), Color.WHITE)) } }
@@ -76,21 +78,21 @@ class HistoryChartsRtlTest {
         return ink.first()..ink.last()
     }
 
-    @Test
+    @Test @Config(qualifiers = "hdpi")
     fun rtlCanvasSnapsItsHalfPixelLeftEdgeTowardTheRight() {
         // w150, w324, w672 at hdpi. At w672 a 639 CSS px canvas starts at -0.5 and ends at 958.
         hebrew()
         for (width in listOf(175, 436, 958)) assertEquals(0 until width, canvasInk(width))
     }
 
-    @Test
+    @Test @Config(qualifiers = "hdpi")
     fun rtlPlotKeepsItsScaleInsideTheClip() {
         hebrew()
         // A point 11 CSS px from the end of the 639 px canvas lands at (639 - 11) * 1.5 = 942.
         assertEquals(0 until 942, canvasInk(958, insetCss = 11f))
     }
 
-    @Test
+    @Test @Config(qualifiers = "hdpi")
     fun rtlCanvasLeavesTheExtraColumnAtTheLeftOfAFractionalCell() {
         // w498: the grid cell is 497.8 CSS px. After padding and border, its 464 px canvas is
         // 696 device px wide in a 697 px box. The split lines and series start one column later.
@@ -98,7 +100,7 @@ class HistoryChartsRtlTest {
         assertEquals(1..696, canvasInk(697, 497.8f - 50f / 1.5f))
     }
 
-    @Test
+    @Test @Config(qualifiers = "hdpi")
     fun ltrCanvasStillStartsAtTheLeftAndRoundsItsRightEdgeUp() {
         HaLocale.set(FrontendLocale(), notify = false)
         assertEquals(0..958, canvasInk(958))

@@ -948,6 +948,35 @@
   word-break: break-word;
 }
 
+.restoreAnyway {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.restoreAnywayBox {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--edge);
+  background: var(--glass);
+}
+
+.manualFallback {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+
+.manualFallbackBox {
+  width: 100%;
+  display: grid;
+  gap: 14px;
+  padding-top: 4px;
+}
+
 .undoFootWrap :global(.foot) {
   padding-top: 14px;
 }
