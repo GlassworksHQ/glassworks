@@ -6,13 +6,11 @@ package dev.glassworks.engine.vitro.ui
 
 import dev.glassworks.engine.vitro.cards.gapText
 import dev.glassworks.engine.vitro.cards.readsGap
-import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.NativeOptions
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.model.LayoutGrid
 import dev.glassworks.engine.vitro.model.LayoutGrids
 import dev.glassworks.engine.vitro.model.ViewConfig
-import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
@@ -22,10 +20,9 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
  * Why a grid of [view] goes to HA's frontend in this window and theme: the `mediaquery` that matches leaves a card in a
  * column as wide as a card Vitro doesn't measure, or the gap is a variable's value Vitro can't read. Null: Vitro draws them.
  */
-internal fun VitroView.layoutGridDecision(view: ViewConfig): WebFallback.Decision? {
+internal fun ViewChecks.layoutGridDecision(view: ViewConfig): WebFallback.Decision? {
     if (view.layoutGrids.isEmpty()) return null
-    val scripts = IslandScripts.of(resourcesList)
-    val theme by lazy { viewTheme(view) }
+    val theme by lazy { themes().view(view) }
     for (grid in view.layoutGrids) {
         // The real card draws itself.
         if (grid.card?.inIsland(scripts) == true) continue
@@ -45,7 +42,7 @@ internal fun VitroView.layoutGridDecision(view: ViewConfig): WebFallback.Decisio
  * that holds others has a theme of its own. Null: a
  * card_mod on the way gives one the gap uses by a template, whose answer Home Assistant has yet to send.
  */
-private fun VitroView.varsAt(grid: LayoutGrid, theme: ResolvedTheme, gap: String): Map<String, String>? {
+private fun varsAt(grid: LayoutGrid, theme: ResolvedTheme, gap: String): Map<String, String>? {
     var handed = emptyMap<String, String>()
     val sheets = ArrayList<String>()
     var inModCard = false
@@ -71,9 +68,6 @@ private fun templated(gap: String, sheets: List<String>): Boolean {
     }
 }
 
-private fun VitroView.windowMatches(query: String): Boolean =
-    VisibilityCondition.evaluateMediaQuery(query, viewport.widthCss, viewport.heightCss) == true
-
 /**
  * The window has another size: a view whose grid Vitro doesn't draw at it goes to HA's frontend. The soft keyboard and bars
  * shown for a moment don't change the window's size ([HostViewport.resized]), so nobody loses the page while typing.
@@ -83,6 +77,6 @@ internal fun VitroView.layoutGridsResized() {
     if (dashboard?.views?.any { it.layoutGrids.isNotEmpty() } != true) return
     mainHandler.post {
         // Only a grid's own reason: any other waits for the next opening, as before.
-        if (webViewIndex == null && dashboard?.views?.any { layoutGridDecision(it) != null } == true) leaveForFrontend()
+        if (webViewIndex == null && dashboard?.views?.any { viewChecks().layoutGridDecision(it) != null } == true) leaveForFrontend()
     }
 }
