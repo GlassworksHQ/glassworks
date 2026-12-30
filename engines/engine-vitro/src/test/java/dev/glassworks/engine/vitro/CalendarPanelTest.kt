@@ -820,8 +820,10 @@ class CalendarPanelTest {
 
     private fun crowd() {
         events = JSONArray()
-        for (day in 1..28) repeat(6) { i ->
-            events.put(JSONObject().put("summary", "Event $i").put("start", "2026-11-%02d".format(day)).put("end", "2026-11-%02d".format(day + 1)))
+        // Every day of the month's six weeks, and the days around them.
+        val first = java.time.LocalDate.parse("2026-10-20")
+        for (day in 0L..55L) repeat(6) { i ->
+            events.put(JSONObject().put("summary", "Event $i").put("start", "${first.plusDays(day)}").put("end", "${first.plusDays(day + 1)}"))
         }
     }
 
@@ -855,6 +857,8 @@ class CalendarPanelTest {
             // From the middle of the grid, where the events are: none of them opens.
             drag(panel, place.exactCenterX(), place.exactCenterY(), place.exactCenterY() - far)
             assertTrue("the last week at $w by $h", whole(numbers(grid).last()))
+            val more = all(grid).filterIsInstance<TextView>().last { it.isClickable && it.text.startsWith("+") }
+            assertTrue("its +N at $w by $h: ${more.bottom} of ${grid.height}", whole(more) && more.top > numbers(grid).last().top)
             System.getProperty("vitro.mockupDir")?.let { dir ->
                 val bitmap = Bitmap.createBitmap(panel.width, panel.height, Bitmap.Config.ARGB_8888)
                 panel.draw(Canvas(bitmap))

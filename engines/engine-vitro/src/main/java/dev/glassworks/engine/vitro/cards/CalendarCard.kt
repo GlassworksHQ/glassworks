@@ -71,6 +71,7 @@ class CalendarCardView internal constructor(
 
     /** How far a finger has scrolled the month as drawn, CSS px. Null: it's where FullCalendar puts it ([MonthScroll]). */
     private var monthDrag: Float? = null
+    private var weeksScroll: CalendarWeeksScroll? = null
     /**
      * `rows: auto` in a sections grid: the calendar is as tall as its events (hui-calendar-card.ts, `autoHeight`). So it is
      * over the screensaver, where nobody can scroll it and an empty rest would only make the cards smaller.
@@ -227,6 +228,8 @@ class CalendarCardView internal constructor(
 
     /** What the calendars' answers change: the spinner, the warning of the ones that failed, and the events. */
     private fun onFeed() {
+        // The same month under a finger, or still moving, is drawn again once it stands.
+        if (drawn == view to anchor && weeksScroll?.hold(::onFeed) == true) return
         val waiting = panel == null && !feed.loaded
         spinner.visibility = if (waiting) VISIBLE else GONE
         column.visibility = if (waiting) INVISIBLE else VISIBLE
@@ -453,6 +456,7 @@ class CalendarCardView internal constructor(
         if (drawn != view to anchor) monthDrag = null
         drawn = view to anchor
         body.removeAllViews()
+        weeksScroll = null
         val tz = HaLocale.timeZone()
         val shown = when (view) {
             LIST -> listView(tz).also { (it as? CalendarListView)?.keepScroll = scrolled }
@@ -594,6 +598,7 @@ class CalendarCardView internal constructor(
         private val rowDayTops = FloatArray(rows)
         private var scrollCss = 0f
         private var scrollMax = 0f
+        private var windowCss = 0f
         private var namesMicro: Boolean? = null
 
         /**
@@ -671,7 +676,7 @@ class CalendarCardView internal constructor(
                 { day -> title(DAY, day, tz) }, { day -> anchor = day; view = DAY; refresh() },
             )
             if (rows > 1) weeks.monthTap = cells
-            if (rows > 1 && !autoHeight) weeks.scroll = CalendarWeeksScroll(weeks, { scrollCss * ctx.dp }, { scrollMax * ctx.dp }, ::scrollWeeks)
+            if (rows > 1 && !autoHeight) weeks.scroll = CalendarWeeksScroll(weeks, { scrollCss * ctx.dp }, { scrollMax * ctx.dp }, ::scrollWeeks).also { weeksScroll = it }
             val ends = days.map { addDays(it, 1, tz) }
             // HA's narrow month: the bars first, then the dots (narrowMonthEventOrder), each by FullCalendar's order.
             // Its desktop one: FullCalendar's order alone.
@@ -1058,6 +1063,14 @@ class CalendarCardView internal constructor(
                 timed.forEach { t -> t.shown = t.level < shownLevels[t.row * cols + t.col] }
                 bars.forEach { b -> CalendarWeekPacking.sliceBarRuns(b.from, b.to, b.isStart, b.isEnd, b.level, b.row * cols, shownLevels, b.runs) }
             }
+            if (rows > 1 && !autoHeight) {
+                // The last week's "+N" can end below its week. The scroller goes on to its end, as FullCalendar's does
+                // (measured on Home Assistant's page, 20261125.7 at 320 x 320: 233 px to scroll for weeks of 212).
+                val last = rows - 1
+                val end = (0 until cols).filter { !fits[last * cols + it] }.maxOfOrNull { rowTops[last] + rowDayTops[last] + contentCss[last * cols + it] + link } ?: 0f
+                if (end - windowCss > scrollMax + 0.5f) scrollMax = end - windowCss
+                monthDrag?.let { scrollCss = it.coerceIn(0f, scrollMax) }
+            }
             visibleEvents()
             val rtl = pageRtl(this)
             for (b in bars) {
@@ -1084,6 +1097,7 @@ class CalendarCardView internal constructor(
             val visible = hCss - 2f * line - headerCss
             val outcomes = scrollOutcomes(content, visible, wCss)
             val window = monthScrollHold?.takeIf { it in outcomes } ?: MonthScroll.settled(outcomes)
+            windowCss = visible
             scrollMax = (content - visible).takeIf { it > 0.5f && rows > 1 && !autoHeight } ?: 0f
             scrollCss = monthDrag?.coerceIn(0f, scrollMax) ?: outcomes.getValue(window)
             monthScrollCss = scrollCss

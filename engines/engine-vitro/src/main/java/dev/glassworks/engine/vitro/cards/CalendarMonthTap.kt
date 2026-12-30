@@ -205,12 +205,14 @@ internal class CalendarMonthTap(
             return
         }
         val initial = pickEntryDay(direction, previouslyFocusedRect)
+        if (initial >= 0) reveal(initial)
         if (initial >= 0) setKeyboardFocused(initial + 1) else clearKeyboardFocus()
     }
 
     fun syncFocusAfterLayout() {
         if (!weeks.isFocused || keyboardFocused == NO_NODE) return
-        if (visibleCellRect(keyboardFocused - 1) != null) return
+        // Scrolled out of sight, it keeps its place: the next key brings it back ([revealFocused]).
+        if (weeks.scroll?.scrolls == true || visibleCellRect(keyboardFocused - 1) != null) return
         val first = firstVisibleDay()
         if (first >= 0) setKeyboardFocused(first + 1) else clearKeyboardFocus()
     }
@@ -218,6 +220,7 @@ internal class CalendarMonthTap(
     fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (!weeks.hasFocus()) return false
         val code = event.keyCode
+        if (event.action == KeyEvent.ACTION_DOWN && !KeyEvent.isModifierKey(code)) revealFocused()
         if (isConfirmKey(code)) {
             if (!weeks.isFocused || keyboardFocused == NO_NODE) return false
             if (!event.hasNoModifiers()) return false
@@ -290,8 +293,16 @@ internal class CalendarMonthTap(
         weeks.reveal(top, top + (rowHs[index / cols] + lineCss()) * dp)
     }
 
+    /** The focused day or event, back in sight after a wheel or a finger scrolled it away. */
+    private fun revealFocused() {
+        if (weeks.isFocused) {
+            if (keyboardFocused != NO_NODE) reveal(keyboardFocused - 1)
+        } else weeks.focusedChild?.let { weeks.reveal(it.top.toFloat(), it.bottom.toFloat()) }
+    }
+
     private fun focusTarget(target: Target, fromTouch: Boolean = false): Boolean = when (target) {
         is Target.Day -> {
+            reveal(target.index)
             val node = target.index + 1
             if (visibleCellRect(target.index) == null) {
                 false
@@ -307,6 +318,8 @@ internal class CalendarMonthTap(
         }
         is Target.Child -> {
             pendingConfirmKey = 0
+            reveal(target.dayIndex)
+            weeks.reveal(target.view.top.toFloat(), target.view.bottom.toFloat())
             if (fromTouch) target.view.requestFocusFromTouch() else target.view.requestFocus()
         }
     }

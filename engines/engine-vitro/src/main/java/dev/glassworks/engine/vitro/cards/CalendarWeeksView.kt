@@ -50,10 +50,14 @@ internal class CalendarWeeksView(
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean = scroll?.intercept(ev) ?: false
 
-    override fun computeScroll() { scroll?.tick() }
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        val handled = super.dispatchTouchEvent(ev)
+        scroll?.let { if (handled || ev.actionMasked != MotionEvent.ACTION_DOWN) it.touched(ev) }
+        return handled
+    }
 
     override fun onDetachedFromWindow() {
-        scroll?.stop()
+        scroll?.drop()
         super.onDetachedFromWindow()
     }
 

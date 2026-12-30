@@ -29,6 +29,11 @@ internal class CalendarWeeksScroll(
     private var downY = 0f
     private var lastY = Float.NaN
     private var dragging = false
+    private var finger = false
+    private var waiting: (() -> Unit)? = null
+
+    /** A fling's next step, before the frame is drawn: the lines between the weeks are drawn before the weeks' own view is. */
+    private val step = Runnable(::tick)
     private val moved = IntArray(2)
 
     init { view.isNestedScrollingEnabled = true }
@@ -114,7 +119,7 @@ internal class CalendarWeeksScroll(
             return
         }
         scroller.fling(0, top().roundToInt(), 0, speed.roundToInt(), 0, 0, 0, floor(max()).toInt())
-        view.postInvalidateOnAnimation()
+        view.postOnAnimation(step)
     }
 
     private fun end() {
@@ -125,12 +130,31 @@ internal class CalendarWeeksScroll(
         view.stopNestedScroll()
     }
 
-    /** The next step of a fling ([View.computeScroll]). */
-    fun tick() {
+    private fun tick() {
         if (!scroller.computeScrollOffset()) return
         val end = floor(max()).toInt()
         moveTo(if (scroller.currY >= end) max() else scroller.currY.toFloat())
-        if (!scroller.isFinished) view.postInvalidateOnAnimation()
+        if (scroller.isFinished) settle() else view.postOnAnimation(step)
+    }
+
+    /** Whether a finger is on the weeks or they still move: then [draw] waits for them to stand, the last one asked for. */
+    fun hold(draw: () -> Unit): Boolean {
+        if (!finger && scroller.isFinished) return false
+        waiting = draw
+        return true
+    }
+
+    /** Every touch of the weeks or what's in them, once it has been handled. */
+    fun touched(e: MotionEvent) {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> finger = true
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { finger = false; settle() }
+        }
+    }
+
+    /** After the click the lifted finger may have made, which is posted too. */
+    private fun settle() {
+        if (waiting != null) view.post { if (!finger && scroller.isFinished) waiting?.also { waiting = null }?.invoke() }
     }
 
     /** Scrolls [px] further, as far as it goes. Returns how far that was. */
@@ -141,6 +165,16 @@ internal class CalendarWeeksScroll(
         return to - from
     }
 
-    /** Stops a fling: the month has been drawn again or something else moves it. */
-    fun stop() = scroller.abortAnimation()
+    /** Stops a fling: something else moves the weeks. */
+    fun stop() {
+        scroller.abortAnimation()
+        settle()
+    }
+
+    /** These weeks are gone, and with them what waited. */
+    fun drop() {
+        waiting = null
+        scroller.abortAnimation()
+        view.removeCallbacks(step)
+    }
 }

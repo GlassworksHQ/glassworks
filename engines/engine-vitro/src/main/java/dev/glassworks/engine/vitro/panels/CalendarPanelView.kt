@@ -115,7 +115,7 @@ internal class CalendarPanelView(
             addView(picker, FrameLayout.LayoutParams(WRAP_CONTENT, px(40), Gravity.CENTER_VERTICAL or
                 if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT))
         }, LayoutParams(0, MATCH_PARENT, 1f))
-        bar.addView(iconButton("mdi:refresh", HaText.ui("ui.common.refresh")) { card?.refreshPanel() }, LayoutParams(px(48), px(48)))
+        bar.addView(iconButton("mdi:refresh", HaText.ui("ui.common.refresh")) { discover(); card?.refreshPanel() }, LayoutParams(px(48), px(48)))
         addView(bar, LayoutParams(MATCH_PARENT, px(56)))
         val body = MirrorLinearLayout(context)
         listScroll.addView(lists, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -188,23 +188,38 @@ internal class CalendarPanelView(
         val states = store.subscribeAny { ids -> if (ids.any { it.startsWith("calendar.") }) ctx.main.post(refresh) }
         val display = store.subscribe(EntityStore.DISPLAY_KEY) { ctx.main.post(refresh) }
         val snapshot = store.subscribeSnapshot { ctx.main.post(refresh) }
-        stopWatching = { states(); display(); snapshot() }
+        val connection = ctx.watchConnection { up -> if (up) ctx.main.post(::discover) }
+        // hass.states grows while Home Assistant starts. A calendar without a registry entry is only there.
+        var running = ctx.haConfig().optString("state") == "RUNNING"
+        val config = ctx.watchConfig { next ->
+            val now = next.optString("state") == "RUNNING"
+            if (now && !running) ctx.main.post(::discover)
+            running = now
+        }
+        stopWatching = { states(); display(); snapshot(); connection(); config() }
         if (card == null) ctx.main.postDelayed(timeout, 5000L)
-        if (!store.answeredAll) {
-            val gen = generation
-            ctx.callWs(JSONObject().put("type", "get_states")) { ok, result, _ ->
-                val ids = if (ok && result is JSONArray) calendarStateIds(result) else null
-                ctx.main.post {
-                    if (gen != generation || leaving || store.answeredAll) return@post
-                    if (ids == null) handOff() else {
-                        discovered = ids
-                        gone = store.orderedIds().filter { it.startsWith("calendar.") && it !in ids }.mapNotNull { store[it] }.associateBy { it.entityId }
-                        update()
-                    }
-                }
+        discover()
+        update()
+    }
+
+    /** Asks which calendars there are, when the store follows only some entities. The newest answer counts. */
+    private fun discover() {
+        val store = ctx.store
+        if (!isAttachedToWindow || leaving || store.answeredAll) return
+        val gen = ++generation
+        // As it was when asked: what another subscription brings before the answer is newer than the answer.
+        val had = store.orderedIds().filter { it.startsWith("calendar.") }.mapNotNull { store[it] }
+        ctx.callWs(JSONObject().put("type", "get_states")) { ok, result, _ ->
+            val ids = if (ok && result is JSONArray) calendarStateIds(result) else null
+            ctx.main.post {
+                if (gen != generation || leaving || store.answeredAll) return@post
+                if (ids != null) {
+                    discovered = ids
+                    gone = had.filter { it.entityId !in ids }.associateBy { it.entityId }
+                    update()
+                } else if (discovered == null) handOff()
             }
         }
-        update()
     }
 
     override fun stop() {
