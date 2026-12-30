@@ -192,8 +192,9 @@ internal class EnergyFlowStill(private val ctx: VitroCardContext) : ViewGroup(ct
         val text = words?.let { s ->
             cssText(ctx, ctx.pageSize(PageSize.S), color).apply { text = s; maxLines = 1 }.also { addView(it) }
         }
-        // A 24 px icon's words (the charge) are 14.4 px tall in the middle of its 26; the others 12, a hair under their row's top.
-        return if (iconCss == 24f) Part(image, 24f, text, top, top + 5.8f, 14.4f) else Part(image, 12f, text, top, if (icon == null) top else top + 0.167f, 12f)
+        // A 24 px icon's words (the charge) are 1.2 times their size tall in the middle of its 26; the others 12, a hair under their row's top.
+        val grown = ctx.pageSize(PageSize.S) / 12f
+        return if (iconCss == 24f) Part(image, 24f, text, top, top + 5.8f - 7.2f * (grown * ctx.theme.fontScale - 1f), 14.4f * grown) else Part(image, 12f, text, top, if (icon == null) top else top + 0.167f, 12f)
     }
 
     private fun circle(color: Int, parts: List<Part>, label: String?, above: Boolean, said: String, tap: Boolean = false): Circle {
@@ -351,7 +352,7 @@ internal class EnergyFlowStill(private val ctx: VitroCardContext) : ViewGroup(ct
                 p.icon?.let { put(it, x, c.top + p.top) }
                 p.text?.let { words(it, x + iconCss, c.top + p.textTop, p.lineCss) }
             }
-            c.label?.let { words(it, middle - min(SIZE, CssFlex.width(it) / dp) / 2f, if (c.above) c.top - 20f else c.top + SIZE, 19.2f) }
+            c.label?.let { words(it, middle - min(SIZE, CssFlex.width(it) / dp) / 2f, if (c.above) c.top - 20f else c.top + SIZE, 1.6f * ctx.pageSize(PageSize.S)) }
             put(c.button, c.left, c.top)
         }
     }

@@ -18,7 +18,9 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.PageSize
 import dev.glassworks.engine.vitro.cards.applyHaRipple
+import dev.glassworks.engine.vitro.cards.pageSize
 import dev.glassworks.ui.Inter
 import kotlin.math.max
 import kotlin.math.min

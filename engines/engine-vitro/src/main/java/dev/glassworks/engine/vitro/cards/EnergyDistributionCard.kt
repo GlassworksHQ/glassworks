@@ -215,7 +215,7 @@ internal fun energyMessage(ctx: VitroCardContext, words: String): GeckoWrapText 
     breakWord = true
     breakHyphens = true
     pageParagraph = true
-    setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14f * ctx.theme.fontScale)
+    setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, ctx.pageCssPx(PageSize.M))
     setTextColor(ctx.theme.primaryTextColor)
     cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f)
     includeFontPadding = false
