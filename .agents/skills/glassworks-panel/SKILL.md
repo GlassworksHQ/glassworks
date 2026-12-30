@@ -63,6 +63,8 @@ for i in $(seq 30); do
   sleep 2
 done
 if [ "$STATUS" = 200 ]; then
+  # an earlier token for this panel ends when the new one is there
+  [ ! -f "$AUTH/token" ] || curl -sS -o /dev/null -X DELETE -H @"$AUTH/token" "$PANEL/manage/api/clients/self"
   sed -n 's/.*"token" *: *"\([^"]*\)".*/Authorization: Bearer \1/p' "$AUTH/answer.json" > "$AUTH/token"
   rm "$AUTH/answer.json" "$AUTH/request.json"
 fi
@@ -88,7 +90,7 @@ curl -sS -H @"$AUTH/token" "$PANEL/manage/api/clients/self"
 | `software` | Install official updates and shards (add-ons) |
 | `screen` | Take screenshots. They show whatever is on the screen, so ask first |
 
-For more access, ask again with every scope you need, such as `["diagnostics","settings"]`. `expires_in` is in seconds, and the example is a week.
+For more access, ask again with every scope you need, such as `["diagnostics","settings"]`. `expires_in` is in seconds, and the example is a week. You keep the access you have until the new request is approved.
 
 ## 2. See how it's doing
 
@@ -179,8 +181,10 @@ curl -sS -H @"$AUTH/token" -H 'Content-Type: application/json' "$PANEL/manage/ap
 Give the access back:
 
 ```sh
-curl -sS -X DELETE -H @"$AUTH/token" "$PANEL/manage/api/clients/self" && rm "$AUTH/token"
+curl -sSf -X DELETE -H @"$AUTH/token" "$PANEL/manage/api/clients/self" && rm "$AUTH/token"
 ```
+
+If this fails, ask the user to revoke it on the panel's Security page.
 
 ## When something doesn't work
 

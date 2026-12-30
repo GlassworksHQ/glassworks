@@ -45,6 +45,8 @@ class FakePanel(BaseHTTPRequestHandler):
             return self.answer(*(self.server.polls.pop(0) if known else (401, {"code": "unauthorized"})))
         if self.headers.get("Authorization") != f"Bearer {TOKEN}":
             return self.answer(401, {"code": "unauthorized"})
+        if self.command == "DELETE" and self.server.broken:
+            return self.answer(500, {"code": "persistence_failed"})
         if path == "/screen":
             return self.answer(200, b"\xff\xd8\xff\xe0JPEG", "image/jpeg")
         return self.answer(200, {"ok": True, "path": path})
@@ -65,14 +67,14 @@ class PanelGuideTest(unittest.TestCase):
         self.home.mkdir()
         self.empty.mkdir()
         self.panel = ThreadingHTTPServer(("127.0.0.1", 0), FakePanel)
-        self.panel.seen, self.panel.polls = [], []
+        self.panel.seen, self.panel.polls, self.panel.broken = [], [], False
         threading.Thread(target=self.panel.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
         self.addCleanup(self.panel.server_close)
         self.addCleanup(self.panel.shutdown)
         self.auth = self.home / ".config/glassworks/192.0.2.40"
         self.variables, *self.steps = blocks()
 
-    def step(self, having):
+    def step(self, having, fails=False):
         """Runs the one block that has [having], in a new shell, from an empty folder."""
         found = [b for b in self.steps if having in b]
         self.assertEqual(1, len(found), having)
@@ -82,7 +84,7 @@ class PanelGuideTest(unittest.TestCase):
                            capture_output=True, text=True, timeout=60)
         for secret in (TOKEN, "poll-secret"):
             self.assertNotIn(secret, r.stdout + r.stderr)
-        self.assertEqual("", r.stderr)
+        self.assertEqual(fails, bool(r.returncode or r.stderr), r.stderr)
         return r.stdout.strip()
 
     def last(self):
@@ -115,10 +117,22 @@ class PanelGuideTest(unittest.TestCase):
                 self.assertIn('"ok":true', self.step(having))
                 self.assertEqual((method, path, body), self.last()[:3])
                 self.assertEqual("idle-60-1" if having == "Idempotency-Key" else None, self.last()[3])
+        # asking for more ends the old token only once the new one is there
+        self.panel.polls = [(403, {"code": "enrollment_denied"}), (200, {"token": TOKEN})]
+        for status, ended in ("403", 0), ("200", 1):
+            self.step('"verification_code"')
+            self.assertEqual(status, self.step("enroll/poll"))
+            self.assertEqual(ended, sum(command == "DELETE" for command, *_ in self.panel.seen))
+            self.assertTrue(token.exists())
+
         self.assertEqual(3, self.step("/logs?").count('"ok":true'))
         self.assertEqual("200 image/jpeg", self.step("/api/screen"))
         self.assertTrue((self.empty / "panel.jpg").read_bytes().startswith(b"\xff\xd8"))
-        self.step("-X DELETE")
+        self.panel.broken = True
+        self.step("-X DELETE -H @\"$AUTH/token\" \"$PANEL/manage/api/clients/self\" && rm", fails=True)
+        self.assertTrue(token.exists())
+        self.panel.broken = False
+        self.step("-X DELETE -H @\"$AUTH/token\" \"$PANEL/manage/api/clients/self\" && rm")
         self.assertEqual(("DELETE", "/clients/self"), self.last()[:2])
         self.assertFalse(token.exists())
         self.assertEqual(["panel.jpg"], [f.name for f in self.empty.iterdir()])

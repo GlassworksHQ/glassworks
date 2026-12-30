@@ -31,7 +31,7 @@ function vitro(text: string): string {
   const files = [...scripts.map((f) => `${VITRO}/scripts/${f}`), ...VITRO_RULES];
   const tools = `## Get the tools
 
-The steps below use a few Python scripts. Download them into a temporary folder. You can [read them first](${links.s1}/tree/main/${VITRO}/scripts). They need Python 3, and PyYAML for a dashboard in YAML (\`python3 -m pip install pyyaml\`).
+The steps below use a few Python scripts. Download them into a temporary folder. You can [read them first](${links.s1}/tree/main/${VITRO}/scripts). They need Python 3.10 or newer, and PyYAML for a dashboard in YAML (\`python3 -m pip install pyyaml\`).
 
 \`\`\`sh
 (mkdir -m 700 ${TOOLS} && cd ${TOOLS} && for f in \\
