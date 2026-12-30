@@ -64,8 +64,8 @@ picker, Android landing page or installer to opt out in this browser. **What’s
 submission includes the model and, when recognized, the firmware or OS build (or Android major version for
 Generic Android). Failures and abandoned runs (closing the tab, leaving the flow or canceling a picker) include
 a step, a fixed reason and the last milestone. Each result can also say which try it was (1st, 2nd, 3rd to 5th, later),
-the version of Kiln and the computer's system in one word, and where in the connect part it stopped. Successes include a time range. APK download clicks include the
-build line and ABI. See the [privacy policy](https://www.glassworks.dev/privacy#kiln-stats) and
+the version of Kiln and the computer's system in one word, and where in the connect part it stopped. Successes include
+a time range. APK download clicks include the build line and ABI. See the [privacy policy](https://www.glassworks.dev/privacy#kiln-stats) and
 [how results are counted](../gather/README.md#shared-installs).
 
 If you're testing an unmerged change, use the beta link the maintainer sent. Check the PR and commit shown
