@@ -847,6 +847,42 @@ log shows "its surface is gone: asking for a new one" and the screen is framed. 
 `am instrument -w -e class dev.glassworks.engine.vitro.ui.SurfaceRecoveryDeviceTest
 dev.glassworks.engine.vitro.test/androidx.test.runner.AndroidJUnitRunner`.
 
+## A crash while a web view moves and the surface goes (2026-12-30, #4949)
+
+On CI's Android 10 emulator the app once crashed with a null pointer in `hwuiTask1`, right where the window lost its
+surface. Read in Android's source (`android-10.0.0_r41`, verified on an API 29 emulator):
+
+1. A buffer takes longer than 500 ms. HWUI draws that frame into a scratch buffer (`ReliableSurface`).
+2. The next frame's `prepareTree` queues "the `SurfaceView` moved" for a worker, then `reserveNext` fails.
+3. `DrawFrameTask::run` lets the UI thread go before it waits for the workers. `ThreadedRenderer.draw` releases the
+   window's `Surface`.
+4. The worker calls `deferTransactionUntilSurface` with that `Surface`, whose native pointer is now 0: fault address `0xd0`.
+
+It is Android's own bug, with any `SurfaceView`. Android 9 has no step 2, and Android 11 keeps the surface in step 3 (read).
+`SurfaceRecovery` runs after all of it and can't help.
+
+**The fix** (`LostSurfaceGuard`, engine-gecko): HWUI waits for its workers before it lets the UI thread go if the frame
+holds a mutable bitmap it can't keep as a texture. A frame that may crash draws one, 65,536 pixels wide and clipped away.
+
+| On an API 29 emulator | Without | With |
+|---|---|---|
+| A test app, 12 moving `SurfaceView`s, producer disconnected | crashed at the 1st or 2nd loss, 3 of 3 runs | 34 losses, no crash |
+| The same with one `SurfaceView` | 60 losses, no crash: the race is rare | 40 losses, no crash |
+| SurfaceFlinger's thread held up while the screen comes on | crashed at the 1st or 2nd loss, 5 of 5 runs | 84 wakes, 28 losses, no crash |
+| `LostSurfaceGuardDeviceTest`, 12 of our web views | crashed | 20 losses, no crash |
+
+The first two rows ran with the guard in every frame.
+
+**What it costs, and what it leaves out.** In every moving frame, the guard made frames up to twice as long. So it runs only
+while a web view moves, after a stall or in the first 2 s after the screen or the page came up: 3 of 1,200 ordinary frames.
+A first stall later, in the middle of a scroll, can still crash (seen in a test that forces it). A limit of 30 frames
+instead of 2 s was too short: the wakes crashed.
+
+**Not tried:** a real panel. The S1 loses its surface only on some wakes (#3917); nobody has seen it crash there.
+
+To run it: `am instrument -w -e class dev.glassworks.engine.vitro.ui.LostSurfaceGuardDeviceTest
+dev.glassworks.engine.vitro.test/androidx.test.runner.AndroidJUnitRunner`, with `-e plain true` to see the crash.
+
 ## Islands captured before their icons (2026-12-01)
 
 ### Question
