@@ -602,7 +602,11 @@ internal class BubbleUses(private val raw: org.json.JSONObject, private val enti
         BubbleStyles.CIRCLE -> !separator && icon
         BubbleStyles.STATE -> !standalone && !separator && hasHeader && !BubbleStateLine.content(raw, button, entity).isNullOrEmpty()
         BubbleStyles.RANGE_FILL -> hasSubSlider && hasHeader || media || (!standalone && !separator && !popUp && button == "slider" && entity != null && !isColorSlider)
-        BubbleStyles.SUB_BUTTON, BubbleStyles.SUB_ICON -> hasHeader && subIndices.isNotEmpty()
+        BubbleStyles.SUB_BUTTON -> hasHeader && subIndices.isNotEmpty()
+        // types/slider/index.js moves the same icon into the inline slider's info wrapper.
+        BubbleStyles.SUB_ICON -> hasHeader && (subIndices.isNotEmpty() || subsObj?.all.orEmpty().any {
+            it.inlineSlider && it.raw.optBoolean("show_button_info") && it.raw.optBoolean("show_icon", true)
+        })
         BubbleStyles.POP_UP, BubbleStyles.POP_UP_BACKGROUND, BubbleStyles.POP_UP_CONTAINER -> popUp
         BubbleStyles.CLOSE_BUTTON, BubbleStyles.CLOSE_ICON -> showsClose
         BubbleStyles.BACKDROP -> hasBackdrop

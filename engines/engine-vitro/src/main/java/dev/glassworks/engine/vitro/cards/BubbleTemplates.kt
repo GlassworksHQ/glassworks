@@ -16,6 +16,8 @@ internal class BubbleTemplates {
     private data class Key(val template: String, val entity: String?)
     private val requests = mutableMapOf<Key, MutableList<(String) -> Unit>>()
 
+    private val lastUsers = mutableMapOf<Key, String?>()
+
     /** Register during card construction. Leave literal fields out, and pending answers blank. */
     fun bind(raw: JSONObject, entity: String?, content: List<String>?, changed: () -> Unit): Map<String, String> {
         val answers = mutableMapOf<String, String>()
@@ -55,35 +57,58 @@ internal class BubbleTemplates {
         val readsUser = USER.containsMatchIn(key.template)
         var live = true
         var generation = 0
+        var failures = 0
+        var retry: Runnable? = null
         var cancel: (() -> Unit)? = null
         fun open() {
             if (!live) return
-            if (readsUser) {
-                val user = ctx.haUser().opt("name") as? String
-                if (vars.has("user") && vars.opt("user") == (user ?: JSONObject.NULL)) return
-                vars.put("user", user ?: JSONObject.NULL)
-            }
             val current = ++generation
             cancel?.invoke()
-            render("")
             val request = JSONObject().put("type", "render_template").put("template", key.template)
                 .put("strict", false).put("report_errors", false)
             if (vars.length() > 0) request.put("variables", JSONObject(vars.toString()))
             cancel = ctx.subscribeWs(request, { event ->
                 val result = event.opt("result")
                 ctx.main.post {
-                    if (live && current == generation) render(when (result) {
+                    if (!live || current != generation) return@post
+                    failures = 0
+                    render(when (result) {
                         null, JSONObject.NULL -> ""
                         is Number -> JSONObject.numberToString(result)
                         else -> result.toString()
                     })
                 }
-            }, {})
+            }, {
+                ctx.main.post {
+                    if (!live || current != generation) return@post
+                    generation++
+                    cancel?.invoke()
+                    cancel = null
+                    // render-template.js: ten seconds per refusal, up to one minute.
+                    failures = minOf(failures + 1, 6)
+                    retry = Runnable { open() }.also { ctx.main.postDelayed(it, 10_000L * failures) }
+                }
+            })
         }
-        val unwatch = if (readsUser) ctx.watchToken { ctx.main.post { open() } } else null
-        open()
+        fun refresh() {
+            if (!live) return
+            if (readsUser) {
+                val user = ctx.haUser().opt("name") as? String
+                if (vars.has("user") && lastUsers[key] == user) return
+                // Keep the previous result through a hide/show, but never across a user change.
+                if (key in lastUsers && lastUsers[key] != user) render("")
+                lastUsers[key] = user
+                vars.put("user", user ?: JSONObject.NULL)
+            }
+            retry?.let { ctx.main.removeCallbacks(it) }
+            failures = 0
+            open()
+        }
+        val unwatch = if (readsUser) ctx.watchToken { ctx.main.post { refresh() } } else null
+        refresh()
         return {
             live = false
+            retry?.let { ctx.main.removeCallbacks(it) }
             unwatch?.invoke()
             cancel?.invoke()
         }

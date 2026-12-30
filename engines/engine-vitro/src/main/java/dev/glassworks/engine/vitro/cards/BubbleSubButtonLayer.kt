@@ -331,7 +331,7 @@ internal class BubbleSubButtonView(
             line.setTextColor(color)
             val name = if (!showsIcon) null else resolvedIcon ?: s?.let { MdiIcons.resolveIconName(null, it) }
             if (name == null) icon.visibility = GONE else {
-                icon.setIcon(name, color)
+                icon.setIcon(name, look.paint(BubbleStyles.SUB_ICON, "color", unset = color) ?: color)
                 icon.visibility = VISIBLE
             }
             check()
@@ -443,7 +443,7 @@ internal class BubbleSubButtonView(
     private val hasImage get() = picture.visibility == VISIBLE
     private val hasIcon get() = icon.visibility == VISIBLE
     /** `.icon-with-state` and `.icon-without-state`; a picture is 20 px. */
-    private val cssIconSize = if (inlineSub) null else look.subIconSize()
+    private val cssIconSize = look.subIconSize()
     private val iconSize get() = when {
         hasImage -> 20f
         !hasIcon -> 0f

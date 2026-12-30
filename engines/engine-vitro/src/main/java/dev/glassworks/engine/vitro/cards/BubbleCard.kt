@@ -18,6 +18,8 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.compat.ButtonCardCompat
+import dev.glassworks.engine.vitro.compat.NativeOptions
+import dev.glassworks.engine.vitro.ui.releaseBuildListeners
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
@@ -63,6 +65,7 @@ class BubbleCardView internal constructor(
     ctx: VitroCardContext,
     private val config: CardConfig,
     private val look: BubbleLook,
+    private val showWebCard: (() -> Unit)? = null,
 ) : CardSurface(ctx), ExactHeight {
     constructor(ctx: VitroCardContext, config: CardConfig) : this(ctx, config, BubbleLook.of(ctx, config))
 
@@ -299,7 +302,12 @@ class BubbleCardView internal constructor(
         }
         answers = templates.bind(raw, config.entity, null) {
             val inset = renderTitle()
-            subLayer?.least = inset
+            subLayer?.let { layer ->
+                if (layer.least != inset) {
+                    layer.least = inset
+                    layer.requestLayout()
+                }
+            }
             row.requestLayout()
         }
         val inset = renderTitle()
@@ -559,7 +567,7 @@ class BubbleCardView internal constructor(
             val on = s != null && palette.isStateOn(s)
             // A pop-up's header without a `button_type` keeps its icon in the text color, on or off (`noColor`).
             val noColor = buttonType == "name" || (inPopUp && raw.text("button_type") == null)
-            val iconColor = colors.paint(BubbleStyles.ICON, "color", unset = textColor, inline = true) ?: if (on && !noColor) palette.iconColor(s!!, raw) else ctx.theme.primaryTextColor
+            val iconColor = colors.paint(BubbleStyles.ICON, "color", unset = textColor, inline = true) ?: if (on && !noColor) palette.iconColor(s!!, raw) else textColor
             // Bubble's `getIcon` has no icon for an entity that doesn't exist (no state to take one from): the
             // icon's circle stays empty, unless the card sets one. So it does without any entity.
             val configIcon = ownIcon
@@ -589,7 +597,18 @@ class BubbleCardView internal constructor(
         // tools/style-processor.js asks HA for the whole sheet when no JavaScript splits it.
         // Repaint the existing controls so an answer cannot interrupt a slider drag or dismiss a menu.
         if (conditional != null) templates.watch(conditional, eid) { css ->
-            colors = BubbleLook.of(BubbleStyles.parse(css), ctx.theme, ctx.cardVars, BubbleUses(raw, eid))
+            // Checking the branches at build time cannot validate a particular rendered sheet
+            // or a var() that resolves to a gradient in the current theme.
+            if ("{%" in css || NativeOptions.defReasons("bubbleButtonColors", css).isNotEmpty()) {
+                showWebCard?.invoke()
+                return@watch
+            }
+            val next = BubbleLook.of(BubbleStyles.parse(css), ctx.theme, ctx.cardVars, BubbleUses(raw, eid))
+            if (next.unreadable) {
+                showWebCard?.invoke()
+                return@watch
+            }
+            colors = next
             surface?.setColor(colors.background(BubbleStyles.CARD, inline = true) ?: 0)
             name.setTextColor(colors.paint(BubbleStyles.NAME, "color", textColor) ?: textColor)
             val stateColor = colors.paint(BubbleStyles.STATE, "color", textColor) ?: textColor
@@ -758,7 +777,25 @@ internal object BubbleCardSpec : CardSpec(
         HaGridSize(12, asked?.toInt()?.coerceAtLeast(1), asked)
     },
     // A theme can hold a gradient where the card's `styles` name a color, or a border Vitro doesn't draw: a web card then.
-    build = { BubbleLook.of(ctx, card).let { if (it.unreadable || BubbleFrame.of(card, ctx.theme, ctx.cardVars).unreadable) island() else BubbleCardView(ctx, card, it) } },
+    build = {
+        val look = BubbleLook.of(ctx, card)
+        when {
+            look.unreadable || BubbleFrame.of(card, ctx.theme, ctx.cardVars).unreadable -> island()
+            card.raw.text("styles")?.contains("{%") == true -> {
+                // Keep the slot the parent measured. The web card owns future updates until a rebuild
+                // (including a theme change) tries the native card again.
+                val slot = FrameLayout(ctx.context)
+                slot.addView(BubbleCardView(ctx, card, look) {
+                    val native = slot.getChildAt(0) as? BubbleCardView ?: return@BubbleCardView
+                    slot.removeView(native)
+                    releaseBuildListeners(native)
+                    slot.addView(island())
+                }, MATCH_PARENT, MATCH_PARENT)
+                slot
+            }
+            else -> BubbleCardView(ctx, card, look)
+        }
+    },
     optionCheck = { listOfNotNull(BubbleSubButtons.menuReason(raw), BubbleSubButtons.shortReason(raw)).forEach { reasons += it } },
     // Bubble Card 3.4.3 (its messages are translated; these are its English ones).
     configError = {
