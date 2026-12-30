@@ -6879,6 +6879,7 @@
           },
           "icon_animation": {
             "values": [
+              true,
               false
             ]
           },
@@ -6960,6 +6961,7 @@
           },
           "icon_animation": {
             "values": [
+              true,
               false
             ]
           },
@@ -12010,7 +12012,11 @@
           },
           "secondary_info": {
             "values": [
-              "state"
+              "name",
+              "state",
+              "last-changed",
+              "last-updated",
+              "none"
             ]
           },
           "icon_type": {
@@ -12823,7 +12829,8 @@
           "icon_color": "@mushroomRgbColor",
           "display_mode": {
             "values": [
-              "slider"
+              "slider",
+              "buttons"
             ]
           },
           "tap_action": "@action",
