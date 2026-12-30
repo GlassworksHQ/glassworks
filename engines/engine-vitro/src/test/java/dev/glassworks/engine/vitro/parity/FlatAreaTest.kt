@@ -31,6 +31,15 @@ class FlatAreaTest {
     }
 
     @Test
+    fun fortyCssPixelsStillHoldFiveTilesAt213Dpi() {
+        val density = 213f / 160
+        val side = (40 * density).roundToInt()
+        val fill = FlatArea.worst(screen(side, side, dark), screen(side, side, wrong), density, emptyList(), 0)!!
+        assertEquals(25, fill.tiles)
+        assertTrue(fill.score > ParityGates.MAX_REGION)
+    }
+
+    @Test
     fun aSingleMaskedPixelOrNonuniformTileSplitsTheSurface() {
         val web = screen(8 * 31, 8, dark)
         val vitro = screen(8 * 31, 8, wrong)

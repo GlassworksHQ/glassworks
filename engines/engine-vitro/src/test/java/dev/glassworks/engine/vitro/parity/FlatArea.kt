@@ -4,7 +4,6 @@
 
 package dev.glassworks.engine.vitro.parity
 
-import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /** A small shift in the color of a whole surface can escape every 16 px mean in [ParityDiff]. */
@@ -35,7 +34,8 @@ object FlatArea {
 
     /** Only complete tiles inside both visible cells. A region mask touching even one pixel breaks the fill. */
     fun worst(web: Screen, vitro: Screen, density: Float, masks: List<IntArray>, margin: Int): Fill? {
-        val step = (TILE * density).roundToInt().coerceAtLeast(1)
+        // Rounding 10.65 up at 213 dpi would leave only four full tiles in 40 CSS px.
+        val step = (TILE * density).toInt().coerceAtLeast(1)
         val a = web.slot
         val b = vitro.slot
         val x0 = maxOf(0, -a[0], -b[0])
