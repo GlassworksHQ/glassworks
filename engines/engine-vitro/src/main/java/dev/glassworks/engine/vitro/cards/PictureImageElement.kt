@@ -102,6 +102,7 @@ internal class PictureImageElement(
             onVideoSize = { w, h -> takeNaturalSize(w, h) },
             cardType = "picture-elements",
             still = imageView,
+            initialAspect = aspectRatio,
         ) { bmp -> showBitmap(bmp) }
     }
 

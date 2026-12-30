@@ -79,8 +79,8 @@ it("links Features to the shards, and Features and the footer to the gallery, in
     const features = renderToStaticMarkup(<PanesPage lang={lang} />);
     const footer = renderToStaticMarkup(<SiteFooter layout="quiet" lang={lang} />);
     expect(features.includes(`href="${lang === "en" ? "" : "/de"}/shards"`)).toBe(true);
-    expect(features.includes('href="/dashboards"')).toBe(true);
-    expect(footer.includes('href="/dashboards"')).toBe(true);
+    expect(features.includes(`href="${lang === "en" ? "" : "/de"}/dashboards"`)).toBe(true);
+    expect(footer.includes(`href="${lang === "en" ? "" : "/de"}/dashboards"`)).toBe(true);
     for (const { cover } of dashboards.slice(0, 2)) expect(features).toContain(`${cover}.jpg`);
   }
 });

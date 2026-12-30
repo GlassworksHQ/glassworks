@@ -468,6 +468,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
   }
   scanWifi(): Promise<void> { return this.setUp.scanWifi(); }
   joinWifi(ssid: string, psk: string): Promise<void> { return this.setUp.joinWifi(ssid, psk); }
+  get fresh(): number { return this.setUp.fresh; }
   get panesDraft(): Record<string, boolean> | undefined { return this.setUp.panesDraft; }
   set panesDraft(v: Record<string, boolean> | undefined) { this.setUp.panesDraft = v; }
   get haAddress(): string | undefined { return this.setUp.haAddress; }
