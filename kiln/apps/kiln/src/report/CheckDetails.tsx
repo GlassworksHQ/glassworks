@@ -160,7 +160,13 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, includeEv
                 <p className={x.note}>{t('handoff.contactPreview', { contact: preview.facts.contact })}</p>
               )}
               {!!log?.length && <LogReview log={log} busy={busy} included={!!excerpt} change={setExcerpt} />}
-              <details className={x.optional} open={noteOpen} onToggle={(e) => setNoteOpen(e.currentTarget.open)}>
+              <details
+                className={x.optional}
+                open={noteOpen}
+                onToggle={(e) => {
+                  setNoteOpen(e.currentTarget.open);
+                }}
+              >
                 <summary>{t('handoff.optional')}</summary>
                 <label>
                   {t('handoff.note')}
