@@ -464,13 +464,17 @@ export async function checkRestorable(plan: BackupPlan, files: ReadonlyMap<strin
  *
  * A plan that `erasesStorage` has the app storage erased first, after every check: the original system can't open what
  * ours saved there, so a stop between the two must never leave the original system with ours. What is erased goes to
- * `keepStorage` before that, and undo stops if it can't be kept. `onProgress` hears of it as the part APP_STORAGE: `read`
+ * `opts.keepStorage` before that, and undo stops if it can't be kept. `onProgress` hears of it as the part APP_STORAGE: `read`
  * for the copy, which writes nothing, and `write` once the erase begins. A
  * request waiting in the plan's `bootMessage` would send the original system to recovery, so it stops undo as well.
  */
 export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, files: Map<string, Uint8Array>, log: (s: string) => void,
   onProgress?: (part: string, phase: 'read' | 'write' | 'verify', done: number, total: number) => void,
-  restoreLoader?: (fb: InstallerLink, log: (s: string) => void) => Promise<void>, wipe?: string, pendingResetPart?: string, keepStorage?: (start: Uint8Array) => Promise<void>): Promise<void> {
+  restoreLoader?: (fb: InstallerLink, log: (s: string) => void) => Promise<void>, wipe?: string,
+  pendingResetPart?: string, opts?: {
+    /** Keeps what `erasesStorage` is about to erase. Without it, such a plan is refused. */
+    keepStorage?: (start: Uint8Array) => Promise<void>;
+  }): Promise<void> {
   let wipeRead: Uint8Array | undefined;
   let storage: { read: () => Promise<Uint8Array>; erase: () => Promise<void>; keep: (start: Uint8Array) => Promise<void> } | undefined;
   fb.log = log; // what the connection itself has to say, as on an install
@@ -478,8 +482,8 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
     await checkRestorable(plan, files);
     await plan.checkUndo?.(fb, files);
     if (plan.erasesStorage) {
-      if (!(fb.readStorage && fb.eraseStorage && keepStorage)) throw new StorageNotErased('this connection can\'t keep and erase the app storage. Nothing was written.', false);
-      storage = { read: fb.readStorage.bind(fb), erase: fb.eraseStorage.bind(fb), keep: keepStorage };
+      if (!(fb.readStorage && fb.eraseStorage && opts?.keepStorage)) throw new StorageNotErased('this connection can\'t keep and erase the app storage. Nothing was written.', false);
+      storage = { read: fb.readStorage.bind(fb), erase: fb.eraseStorage.bind(fb), keep: opts.keepStorage };
     }
     if (plan.bootMessage) await nothingWaiting(fb, plan.bootMessage, log, plan.bootMessageNote);
     if (wipe) wipeRead = await checkWipe(fb, wipe);

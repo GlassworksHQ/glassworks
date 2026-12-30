@@ -225,7 +225,7 @@ class Mirror {
 }
 
 const undo = (m: Mirror, cut?: Cut, files = backup(), log: string[] = []) =>
-  restoreFromBackup(plan, m.connect(cut), files, (l) => log.push(l), undefined, undefined, undefined, undefined, async (start) => { m.kept.push(start); });
+  restoreFromBackup(plan, m.connect(cut), files, (l) => log.push(l), undefined, undefined, undefined, undefined, { keepStorage: async (start) => { m.kept.push(start); } });
 const isBack = (m: Mirror) => {
   expect(m.env()).toEqual(STOCK.uboot_env);
   expect(m.bytes('boot_b')).toEqual(STOCK.boot_b);
@@ -337,7 +337,7 @@ describe.each<[string, string | undefined]>([
     const m = mirror();
     const link = m.connect();
     link.reboot = async () => { throw new Error('the device was disconnected'); };
-    await expect(restoreFromBackup(plan, link, backup(), () => {}, undefined, undefined, undefined, undefined, async () => {})).rejects.toThrow('disconnected');
+    await expect(restoreFromBackup(plan, link, backup(), () => {}, undefined, undefined, undefined, undefined, { keepStorage: async () => {} })).rejects.toThrow('disconnected');
     m.unplug('none');
     expect(await m.start()).toBe('stock');
     isBack(m);
@@ -432,7 +432,7 @@ describe.each<[string, string | undefined]>([
     const read = link.readPartition.bind(link);
     link.readPartition = (n, p) => { reads.push(n); return read(n, p); };
     const log: string[] = [];
-    await expect(restoreFromBackup(plan, link, backup(), (l) => log.push(l), undefined, undefined, undefined, undefined, async () => {})).rejects.toBeInstanceOf(PendingReset);
+    await expect(restoreFromBackup(plan, link, backup(), (l) => log.push(l), undefined, undefined, undefined, undefined, { keepStorage: async () => {} })).rejects.toBeInstanceOf(PendingReset);
     expect(log.find((l) => l.startsWith('misc: slot data'))).toMatch(/^misc: slot data at 0x800: 00 41 42 30 01 00( 00){26}$/);
     expect(reads.filter((n) => n === 'misc')).toHaveLength(1);
   });

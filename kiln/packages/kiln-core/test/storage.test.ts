@@ -30,7 +30,7 @@ const message = (command: string, recovery = '') => {
   return m;
 };
 const undo = (plan: BackupPlan, fb: InstallerLink, keep?: (d: Uint8Array) => Promise<void>, log: string[] = [], parts: string[] = []) =>
-  restoreFromBackup(plan, fb, files(), (l) => log.push(l), (p, phase) => parts.push(`${p} ${phase}`), undefined, undefined, undefined, keep);
+  restoreFromBackup(plan, fb, files(), (l) => log.push(l), (p, phase) => parts.push(`${p} ${phase}`), undefined, undefined, undefined, { keepStorage: keep });
 
 describe('a plan that erases the app storage', () => {
   const plan: BackupPlan = { ...base, erasesStorage: true, bootMessage: 'misc' };

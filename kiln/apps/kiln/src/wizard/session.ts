@@ -342,7 +342,7 @@ export class Session extends StandardSession {
         phasePct: phase === 'write' ? write : verify, title: t('undo.restoring.title'),
         sub: phase === 'write' ? t('undo.restoring.writing', { part }) : t('undo.restoring.verifying', { part }), bars: { flash: write, verify },
       });
-    }, this.d.recipe.restoreLoader, wipe, pendingResetPart, (start) => this.keepStorage(start)).catch((e: unknown) => {
+    }, this.d.recipe.restoreLoader, wipe, pendingResetPart, { keepStorage: (start) => this.keepStorage(start) }).catch((e: unknown) => {
       if (e instanceof StorageNotErased && !e.started) this.dispatch({ type: 'nothing-written' });
       throw e;
     });

@@ -270,7 +270,7 @@ describe('Mirror 1.1 Kiln recipe', () => {
       ['uboot_env', stockEnv],
       ['vbmeta_a', new Uint8Array(64)],
     ]);
-    await restoreFromBackup(recipe.backup, link, files, () => {}, undefined, undefined, undefined, undefined, async () => { order.push('kept'); });
+    await restoreFromBackup(recipe.backup, link, files, () => {}, undefined, undefined, undefined, undefined, { keepStorage: async () => { order.push('kept'); } });
     expect(order).toEqual(['kept', 'app storage', 'uboot_env', 'flush', 'boot_b', 'flush']);
     expect(written.get('boot_b')).toEqual(stockBootB);
     expect(rebooted).toBe(true);
