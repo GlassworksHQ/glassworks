@@ -57,6 +57,7 @@
   "ha.signIn.here": "Aanmelden bij Home Assistant wordt geopend. Je komt vanzelf hier terug zodra je bent aangemeld.",
   "ha.signIn.window": "Meld je aan bij Home Assistant in het venster dat is geopend. Deze stap gaat vanzelf verder zodra het paneel is aangemeld.",
   "ha.error.noSignInPage": "De inlogpagina van je paneel is nog niet klaar. Kijk of het op wifi zit en probeer het nog eens.",
+  "ha.error.needsIPv4": "Je paneel is verbonden. Om via Kiln in te loggen, heeft het paneel een IPv4-adres van je netwerk nodig.",
   "ha.error.popUpBlocked": "Je browser heeft het inlogvenster geblokkeerd. Sta pop-ups voor deze pagina toe en probeer het nog eens.",
   "ha.signIn.closed": "Het aanmeldvenster sloot voordat het paneel was aangemeld. Meld je opnieuw aan.",
   "radio.status": "Status: {status}",

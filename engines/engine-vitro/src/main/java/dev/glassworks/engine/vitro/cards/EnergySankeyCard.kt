@@ -64,7 +64,7 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
         companion object {
             /** The flow of the resource [config] names, else of the card's [own]. Before 2027.1 HA doesn't read `resource`. */
             fun metered(config: CardConfig, haConfig: JSONObject, own: String?, now: Boolean): Kind {
-                val named = (config.raw.opt("resource") as? String)?.takeIf { own == null || HaRelease.hasReported(HaChange.ENERGY_RESOURCES, haConfig) }
+                val named = (config.raw.opt("resource") as? String)?.takeIf { own == null || HaRelease.has(HaChange.ENERGY_RESOURCES, haConfig) }
                 val kinds = values().filter { it.meter != null && it.now == now }
                 return kinds.firstOrNull { it.meter == named } ?: kinds.first { it.meter == (own ?: "water") }
             }
@@ -79,7 +79,7 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
     private var data: EnergyData? = null
     private var drawn: SankeyChart? = null
     private val zoom = SankeyZoom()
-    private val january get() = HaRelease.has(HaChange.ENERGY_RESOURCES, ctx.haConfig())
+    private val january = HaRelease.has(HaChange.ENERGY_RESOURCES, ctx.haConfig())
     private val modern get() = HaRelease.has(HaChange.SANKEY_ZOOM_LABELS, ctx.haConfig())
     private val touch = SankeyTouch(chart, ctx.dp, zoom, { modern }, ::toggleZoom, ::moved) { x, y ->
         guarded("energy") { tapped(x, y) }
@@ -243,7 +243,7 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
 
     /** What the sensor [id] reads: watts, or how fast it flows in the card's unit. */
     private fun reading(id: String): Double? = ctx.store[id]?.let {
-        if (kind.power) EnergyPowerGraph.watts(it.state, unit(id)) else FlowRates.rate(it.state, unit(id), rateUnit)
+        if (kind.power) EnergyPowerGraph.watts(it.state, unit(id), january) else FlowRates.rate(it.state, unit(id), rateUnit)
     }
 
     /** What the sensors say now, each with its name and unit: what a flow of now is drawn from. */

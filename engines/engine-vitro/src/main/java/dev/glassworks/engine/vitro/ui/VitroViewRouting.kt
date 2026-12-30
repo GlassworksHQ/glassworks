@@ -163,7 +163,10 @@ internal fun VitroView.peekState(card: CardConfig): EntityState? = card.entity?.
  */
 internal fun VitroView.stateForBuild(card: CardConfig): EntityState? {
     val id = card.entity ?: return null
-    return store[id] ?: run { if (!store.isMissing(id)) scheduler.pendingGuessed?.add(id); null }
+    return store[id] ?: run {
+        if (!store.isMissing(id) && !scheduler.loading.inPlace(scheduler.buildingIndex, card)) scheduler.pendingGuessed?.add(id)
+        null
+    }
 }
 
 /**
@@ -544,9 +547,11 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     if (!scrollBg) applyBackdrop(theme)
     val iconWebChanged = !previousIcons.sameCards(iconWeb)
     val inputs = viewCache.preparedNative[index]
-    if (inputs?.partial != null && scheduler.wouldHoldForStates(index, viewCfg)) {
+    val outdated = inputs?.matches(store, isAdminForBuild()) == false || inputs?.partial?.stillFits?.invoke() == false
+    // Nobody has seen it. If it's built now anyway, it waits for its states as a page opened for the first time does.
+    if (inputs != null && (outdated || inputs.partial != null) && scheduler.wouldHoldForStates(index, viewCfg)) {
         dropView(index, keepIslands = false)
-    } else if (inputs?.matches(store, isAdminForBuild()) == false || inputs?.partial?.stillFits?.invoke() == false) {
+    } else if (outdated) {
         viewCache.staleViews += index
     }
     val candidate = if (forceRebuild || iconWebChanged || index in viewCache.staleViews) null else viewCache[index]

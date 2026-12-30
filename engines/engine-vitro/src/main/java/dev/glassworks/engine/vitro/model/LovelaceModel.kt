@@ -661,13 +661,17 @@ object CardRouter {
         return out
     }
 
-    internal fun scanReferencedEntities(view: ViewConfig): Set<String> {
+    /**
+     * The walk behind [referencedEntities]. The `entity` of a card in [primaryOf] (compared by identity) isn't counted: what's left
+     * is every other use of an entity in [view], in those cards too.
+     */
+    internal fun scanReferencedEntities(view: ViewConfig, primaryOf: Set<CardConfig> = emptySet()): Set<String> {
         view.scans.incrementAndGet()
         val out = LinkedHashSet<String>()
         view.backgroundObject?.let { bg -> addMediaImageEntity(bg.opt("image"), out) }
         fun scanJson(v: Any?) = ConfigEntities.scan(v, out)
         fun walkCard(c: CardConfig) {
-            c.entity?.let { out += it }
+            if (c !in primaryOf) c.entity?.let { out += it }
             c.entities().forEach { it.referencedEntities(out) }
             ConfigEntities.actionTargets(c.raw, out)
             addMediaImageEntity(c.raw.opt("image"), out)

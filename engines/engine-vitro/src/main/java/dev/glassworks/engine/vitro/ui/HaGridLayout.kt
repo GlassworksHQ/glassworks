@@ -253,19 +253,18 @@ internal class HaGridLayout(
         }
     }
 
-    /** The held cards, each with the `importantForAccessibility` it had. */
-    private var heldBack: java.util.IdentityHashMap<View, Int>? = null
+    private var heldBack: MutableSet<View>? = null
 
     /**
      * [child] keeps its place until the cards before it are in ([PreparedSections]). Meanwhile it isn't drawn, and neither a
      * touch, TalkBack nor a keyboard's focus gets to it.
      */
     fun holdBack(child: View, held: Boolean) {
-        if (held == (heldBack?.containsKey(child) == true)) return
+        if (held == (heldBack?.contains(child) == true)) return
         if (held) {
-            val children = heldBack ?: java.util.IdentityHashMap<View, Int>().also { heldBack = it }
-            children[child] = child.importantForAccessibility
-            child.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            val children = heldBack ?: java.util.Collections.newSetFromMap(java.util.IdentityHashMap<View, Boolean>()).also { heldBack = it }
+            children += child
+            child.holdAccess(this)
         } else {
             letGo(child)
         }
@@ -274,17 +273,16 @@ internal class HaGridLayout(
 
     private fun letGo(child: View) {
         val children = heldBack ?: return
-        val before = children.remove(child) ?: return
+        if (!children.remove(child)) return
         if (children.isEmpty()) heldBack = null
-        // Unless the card chose another meanwhile.
-        if (child.importantForAccessibility == IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS) child.importantForAccessibility = before
+        child.letAccess(this)
     }
 
     private fun holds(view: View): Boolean {
         val children = heldBack ?: return false
         var at: View? = view
         while (at != null && at !== this) {
-            if (children.containsKey(at)) return true
+            if (at in children) return true
             at = at.parent as? View
         }
         return false
@@ -300,14 +298,14 @@ internal class HaGridLayout(
         heldBack == null && super.onRequestFocusInDescendants(direction, previouslyFocusedRect)
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean =
-        heldBack?.keys?.any { ev.x >= it.left && ev.x < it.right && ev.y >= it.top && ev.y < it.bottom } == true || super.onInterceptTouchEvent(ev)
+        heldBack?.any { ev.x >= it.left && ev.x < it.right && ev.y >= it.top && ev.y < it.bottom } == true || super.onInterceptTouchEvent(ev)
 
     override fun dispatchDraw(canvas: Canvas) {
         if (cull?.allSkipped != true) super.dispatchDraw(canvas)
     }
 
     override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
-        if (failedChildren?.contains(child) == true || heldBack?.containsKey(child) == true) return false
+        if (failedChildren?.contains(child) == true || heldBack?.contains(child) == true) return false
         if (cull?.owner?.skips(child) == true) return false
         val saved = canvas.saveCount
         return try {
