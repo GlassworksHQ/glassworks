@@ -1174,12 +1174,6 @@ export function DeviceReadingGuide({
                   <li key={item}>{forReader(item, info.handheld)}</li>
                 ))}
               </ul>
-              {w['app.toImage'] && (
-                <p className="small">
-                  {w['app.toImage']}{' '}
-                  <Link className="link" href={base}>{t('app.toImage')}</Link>
-                </p>
-              )}
             </section>
 
             <section id="guide-connect" className={g.section} aria-labelledby="guide-connect-h">
