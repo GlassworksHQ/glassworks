@@ -101,9 +101,17 @@ internal class HaStateControlToggle(
     private var reported: Boolean? = null
     private var askedCount = 0
 
+    /** The cover was seen moving the way that was asked. From then on, any other way or end is its own. */
+    private var askedMoves = false
+
+    /** What the cover did when a later tap turned a request around: left from the request before, so no answer yet. */
+    private var leftover: EntityState? = null
+
     private fun shown(state: EntityState?) = asked ?: checked(state)
 
     private fun askCover(on: Boolean) {
+        leftover = if (asked != null) ctx.store[entityId] else null
+        askedMoves = false
         asked = on
         val count = ++askedCount
         bind(ctx.store[entityId])
@@ -113,6 +121,20 @@ internal class HaStateControlToggle(
                 asked = null
                 bind(ctx.store[entityId])
             }
+        }
+    }
+
+    /**
+     * A garage door that hits something opens again by itself, and `closing`, `opening` and `open` are all "on". HA's
+     * switch then keeps saying closed. A state from before the asked movement can still arrive late and changes nothing.
+     */
+    private fun followAsked(state: EntityState?) {
+        val on = asked ?: return
+        if (state === leftover) return
+        when (state?.state) {
+            if (on) "opening" else "closing" -> askedMoves = true
+            if (on) onState else offState -> Unit
+            else -> if (askedMoves) asked = null
         }
     }
 
@@ -210,6 +232,7 @@ internal class HaStateControlToggle(
         val isOn = checked(state)
         if (isOn != reported || !enabled || pair) asked = null
         reported = isOn
+        followAsked(state)
         toggle.visibility = if (pair) GONE else VISIBLE
         turnOn.visibility = if (pair) VISIBLE else GONE
         turnOff.visibility = turnOn.visibility

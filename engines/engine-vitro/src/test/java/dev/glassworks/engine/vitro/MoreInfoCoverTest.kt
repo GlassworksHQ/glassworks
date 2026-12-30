@@ -610,6 +610,57 @@ class MoreInfoCoverTest {
         assertEquals(true to "Close cover", s.spoken)
     }
 
+    @Test fun legacySwitchShowsACoverThatTurnsAroundByItself() {
+        val open = true to "Close cover"
+        val s = coverSwitch("open")
+        s.view.performClick()
+        report("closing")
+        assertFalse(s.up)
+        report("opening")
+        assertTrue("it hit something and opens again", s.up)
+        assertEquals(open, s.spoken)
+        report("open")
+        assertTrue(s.up)
+        assertEquals(open, s.spoken)
+        s.view.performClick()
+        report("closing")
+        report("open")
+        assertTrue("stopped halfway", s.up)
+        assertEquals(open, s.spoken)
+        s.view.performClick()
+        assertEquals("the next tap closes", List(3) { "cover.close_cover" }, calls.map { it.first })
+    }
+
+    @Test fun legacySwitchKeepsTheRequestThroughUpdatesFromBeforeIt() {
+        val s = coverSwitch("open")
+        s.view.performClick()
+        for (position in listOf(100, 80, 60)) {
+            store.putLocal(cover(if (position == 100) "open" else "closing", 3, "current_position" to position))
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertFalse("at $position", s.up)
+        }
+        report("closed")
+        s.view.performClick()
+        report("opening")
+        s.view.performClick()
+        assertFalse(s.up)
+        store.putLocal(cover("opening", 3, "current_position" to 20))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertFalse("a late opening after the tap", s.up)
+        report("closing")
+        assertFalse(s.up)
+        // Turned around while it closes, and once more: the opening in between belongs to the tap before.
+        s.view.performClick()
+        assertTrue(s.up)
+        s.view.performClick()
+        assertFalse(s.up)
+        report("opening")
+        assertFalse("the opening asked for before", s.up)
+        report("closing")
+        report("closed")
+        assertFalse(s.up)
+    }
+
     @Test fun legacySwitchGoesBackWhenItsCommandIsRefused() {
         replies.clear()
         val s = coverSwitch("open")
