@@ -228,6 +228,12 @@
   min-height: 44px;
 }
 
+.statsFoot {
+  padding-top: 16px;
+  display: flex;
+  justify-content: center;
+}
+
 @media (max-width: 360px) {
   .page {
     padding: 0 16px calc(20px + env(safe-area-inset-bottom));
