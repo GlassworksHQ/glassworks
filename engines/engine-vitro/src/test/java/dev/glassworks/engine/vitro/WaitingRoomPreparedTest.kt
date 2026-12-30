@@ -62,7 +62,7 @@ class WaitingRoomPreparedTest {
     private fun top(v: View) = IntArray(2).also(v::getLocationInWindow)[1]
     private fun picture() = Bitmap.createBitmap(480, 1600, Bitmap.Config.ARGB_8888).also { page.draw(Canvas(it)) }
 
-    private fun prepare(sections: Boolean, initialCount: String = "2") {
+    private fun prepare(sections: Boolean, initialCount: String = "2", graphFirst: Boolean = false) {
         for ((id, state, more) in listOf(
             Triple("todo.home", initialCount, mapOf("supported_features" to 15)),
             Triple("weather.home", "sunny", mapOf("friendly_name" to "Garden", "temperature" to 12.2, "temperature_unit" to "°C", "humidity" to 76)),
@@ -79,8 +79,11 @@ class WaitingRoomPreparedTest {
         activity.setContentView(page, FrameLayout.LayoutParams(480, 1600))
         layout()
         val home = """{"path":"home","cards":[{"type":"button","tap_action":{"action":"navigate","navigation_path":"/lovelace/room"}}]}"""
-        val cards = """{"type":"todo-list","entity":"todo.home","title":"Shopping"},{"type":"weather-forecast","entity":"weather.home","forecast_type":"daily"},
-            {"type":"history-graph","title":"Today","entities":["sensor.office"]},{"type":"tile","entity":"light.below"}"""
+        val todo = """{"type":"todo-list","entity":"todo.home","title":"Shopping"}"""
+        val weather = """{"type":"weather-forecast","entity":"weather.home","forecast_type":"daily"}"""
+        val graph = """{"type":"history-graph","title":"Today","entities":["sensor.office"]}"""
+        val below = """{"type":"tile","entity":"light.below"}"""
+        val cards = if (graphFirst) "$graph,$below" else "$todo,$weather,$graph,$below"
         val room = if (sections) """{"path":"room","type":"sections","max_columns":1,"sections":[{"type":"grid","cards":[$cards]}]}""" else """{"path":"room","cards":[$cards]}"""
         page.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[$home,$room]}""")), "home")
         idle(6_000)
@@ -97,11 +100,21 @@ class WaitingRoomPreparedTest {
     }
 
     @Test fun aPreparedGraphUsesTheChartKindAtOpening() {
-        prepare(sections = false)
+        prepare(sections = false, graphFirst = true)
         val graph = all(page.viewCache[1]!!).filterIsInstance<HistoryGraphCardView>().single()
         assertTrue(graph.willBeExact)
         store.putLocal(EntityState("sensor.office", "warm", mapOf("friendly_name" to "Office")))
-        openAndAnswer()
+        idle()
+        assertTrue(asked.isEmpty())
+        page.navigateToView("room")
+        layout()
+        idle()
+        layout()
+        val below = all(page.viewCache[1]!!).filterIsInstance<TileCardView>().single()
+        val place = top(below)
+        answerAll()
+        assertTrue(graph.standIn.isShown)
+        assertEquals(place, top(below))
     }
 
     private fun opens(sections: Boolean) {

@@ -135,6 +135,15 @@ class WaitingRoomTest {
         assertTrue(todo.room.shows)
     }
 
+    @Test fun detachingWhileTheShapesShowClearsThem() {
+        val p = page()
+        val todo = p.cards().keys.filterIsInstance<TodoListCardView>().single()
+        p.idle(600)
+        assertTrue(todo.room.shows)
+        p.root.removeView(p.page)
+        assertFalse(todo.room.shows)
+    }
+
     @Test fun aNewSessionClearsTheOldCardsEvenBeforeDetach() {
         for (delay in listOf(100L, 600L)) {
             val p = page()

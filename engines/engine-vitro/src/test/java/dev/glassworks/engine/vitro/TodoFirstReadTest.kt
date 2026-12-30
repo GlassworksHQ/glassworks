@@ -178,8 +178,7 @@ class TodoFirstReadTest {
         val p = page("2")
         val card = p.card
         val old = p.reads.single()
-        p.idle(600)
-        assertTrue(card.room.shows)
+        p.idle(100)
         p.root.removeView(p.page)
         assertTrue(old.ended)
         assertFalse(card.room.shows)
