@@ -1360,10 +1360,13 @@ class HomesSignInTest {
     private fun homesFile() =
         homes.javaClass.getDeclaredField("sp").apply { isAccessible = true }.get(homes) as SharedPreferences
 
+    private fun denied(reason: String?) =
+        HaAuth::class.java.getDeclaredField("accessDenied").apply { isAccessible = true }.set(HaAuth, reason)
+
     /** Pocket looks from the main thread, at any moment: signed out must never be there with what it says about a sign-in. */
     @Test fun whoeverSeesTheSignInGoneSeesWhatItLeftBehind() {
         val (a, _) = two()
-        HaAuth.accessDenied = "test"
+        denied("test")
         x.ended += "x-one"
         ask(force = true).get()
         assertTrue(HaAuth.homeRefused)
@@ -1382,7 +1385,7 @@ class HomesSignInTest {
         val (a, _) = two()
         x.ended += "x-one"
         ask(force = true).get()
-        HaAuth.accessDenied = "test"
+        denied("test")
         failCommit(homesFile()) {
             val done = LinkedBlockingQueue<Boolean>()
             HaAuth.signOut("test") { done += it }
@@ -1392,7 +1395,7 @@ class HomesSignInTest {
         assertTrue(HaAuth.homeRefused)
         assertEquals("test", HaAuth.accessDenied)
         assertFalse(HaAuth.takeLeftHome())
-        HaAuth.accessDenied = null
+        denied(null)
     }
 
     @Test fun aSignOutAfterExpiryThatWasNotSavedSaysSo() {
